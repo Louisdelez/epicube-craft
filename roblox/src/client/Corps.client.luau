@@ -13,22 +13,11 @@ local Workspace = game:GetService("Workspace")
 local Epicube = ReplicatedStorage:WaitForChild("Epicube")
 local Reglages = require(Epicube:WaitForChild("Reglages"))
 local Modeles = require(Epicube:WaitForChild("Modeles"))
-local Apparence = require(Epicube:WaitForChild("Apparence"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
 local Bruits = require(script.Parent:WaitForChild("Bruits"))
+local Pieces = require(script.Parent:WaitForChild("Pieces"))
 local T = Reglages.Bloc
 local vivants = Workspace:WaitForChild("Vivants")
-
--- Faces dans l'ordre du jeu (+X, -X, +Y, -Y, +Z, -Z), et leur ombre (mesh::SHADE).
-local FACES = {
-	Enum.NormalId.Right,
-	Enum.NormalId.Left,
-	Enum.NormalId.Top,
-	Enum.NormalId.Bottom,
-	Enum.NormalId.Back,
-	Enum.NormalId.Front,
-}
-local OMBRE = { 204 / 255, 204 / 255, 1, 128 / 255, 166 / 255, 166 / 255 }
 
 local dossier = Instance.new("Folder")
 dossier.Name = "EpicubeCorps"
@@ -65,46 +54,7 @@ local function vec(t: { number }): Vector3
 	return Vector3.new(t[1], t[2], t[3])
 end
 
-local function construire(def: { any }, k: number, parent: Instance, planche: string?): { Piece }
-	local pieces = {}
-	for _, d in def do
-		local partie = Instance.new("Part")
-		partie.Anchored = true
-		partie.CanCollide = false
-		partie.CanQuery = false
-		partie.CanTouch = false
-		partie.CastShadow = false
-		partie.Material = Enum.Material.SmoothPlastic
-		partie.Size = (vec(d.h) * 2 * k * T):Max(Vector3.one * 0.02)
-		-- Une piece couverte par ses images est pleine : Roblox trace alors le trait d'encre autour (il ignore
-		-- les pieces invisibles). Les autres (seconde couche du skin...) restent transparentes.
-		partie.Transparency = if d.o == 1 then 0 else 1
-		partie.Color = Color3.new(0.07, 0.05, 0.13)
-		for f = 1, 6 do
-			local r = d.f[f]
-			local image = Apparence.faceDe(planche or "modeles", r[1], r[2], r[3], r[4], r[5], r[6])
-			if image then
-				local decal = Instance.new("Decal")
-				decal.Face = FACES[f]
-				decal.Color3 = Color3.new(OMBRE[f], OMBRE[f], OMBRE[f])
-				decal.TextureContent = image
-				decal.Parent = partie
-			else
-				-- Sans images, une boite grise : le corps garde sa forme.
-				partie.Transparency = 0
-				partie.Color = Color3.fromRGB(150, 140, 160)
-			end
-		end
-		partie.Parent = parent
-		-- Meme ordre que Blockbench et le jeu : z, puis y, puis x.
-		local r = d.r
-		local rot = CFrame.Angles(0, 0, math.rad(r[3]))
-			* CFrame.Angles(0, math.rad(r[2]), 0)
-			* CFrame.Angles(math.rad(r[1]), 0, 0)
-		table.insert(pieces, { partie = partie, c = vec(d.c), pivot = vec(d.p), rot = rot, l = d.l })
-	end
-	return pieces
-end
+local construire = Pieces.construire
 
 -- Le trait d'encre du jeu (post.wgsl) autour des creatures et des joueurs : un contour sombre.
 local ENCRE = Color3.new(0.07, 0.05, 0.13)

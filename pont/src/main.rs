@@ -167,6 +167,9 @@ struct Session {
     out: Vec<Value>,
     /// Derniere tenue donnee de chaque joueur.
     gear: HashMap<u32, Value>,
+    /// Objets au sol et projectiles deja annonces.
+    drops: HashSet<u32>,
+    projs: HashSet<u32>,
     seen: Instant,
     counter: u32,
 }
@@ -203,6 +206,8 @@ impl Session {
             time: None,
             out: Vec::new(),
             gear: HashMap::new(),
+            drops: HashSet::new(),
+            projs: HashSet::new(),
             seen: Instant::now(),
             counter: 0,
         }
@@ -440,6 +445,28 @@ impl Session {
                     self.out.push(line);
                 }
             }
+            // Les objets poses au sol et les projectiles : chacun une fois, quel que soit le joueur du pont qui le
+            // voit. L'experience les fait tomber et voler comme le jeu.
+            ServerMsg::DropSpawn { id, pos, vel, item } => {
+                if self.drops.insert(id) {
+                    self.out.push(json!(["d", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), item]));
+                }
+            }
+            ServerMsg::DropRemove { id } => {
+                if self.drops.remove(&id) {
+                    self.out.push(json!(["dr", id]));
+                }
+            }
+            ServerMsg::ProjSpawn { id, pos, vel, kind } => {
+                if self.projs.insert(id) {
+                    self.out.push(json!(["pj", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), kind]));
+                }
+            }
+            ServerMsg::ProjRemove { id } => {
+                if self.projs.remove(&id) {
+                    self.out.push(json!(["pr", id]));
+                }
+            }
             // La tenue d'un joueur (armure, objet en main), pour qu'on le voie equipe : des numeros d'objets.
             ServerMsg::Gear { id, armor, held } => {
                 let line = json!(["g", id, armor[0], armor[1], armor[2], armor[3], held]);
@@ -454,8 +481,8 @@ impl Session {
                     self.out.push(line);
                 }
             }
-            ServerMsg::PlayerHurt { id, .. } if !own.contains(&id) => {
-                let line = json!(["ph", id]);
+            ServerMsg::PlayerHurt { id, kind } if !own.contains(&id) => {
+                let line = json!(["ph", id, kind]);
                 if !self.out.contains(&line) {
                     self.out.push(line);
                 }

@@ -666,8 +666,17 @@ local function recevoirMonde(e: { any })
 	elseif genre == "ph" then
 		local groupe = autres[e[2]]
 		if groupe and groupe.PrimaryPart then
-			Etat:FireAllClients("son", "frappe", groupe.PrimaryPart.Position)
+			Etat:FireAllClients("son", "frappe", groupe.PrimaryPart.Position, e[3])
 		end
+	elseif genre == "d" then
+		-- Un objet pose au sol, ou un projectile : chaque joueur le fait tomber et voler comme le jeu.
+		Etat:FireAllClients("objet", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
+	elseif genre == "dr" then
+		Etat:FireAllClients("objetParti", e[2])
+	elseif genre == "pj" then
+		Etat:FireAllClients("tir", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
+	elseif genre == "pr" then
+		Etat:FireAllClients("tirFini", e[2])
 	elseif genre == "pl" then
 		-- Un son demande par un mod, par son nom : l'experience ne joue que ceux qu'elle connait.
 		local ou = if typeof(e[3]) == "number" then versRoblox(e[3], e[4], e[5]) else nil

@@ -1,0 +1,134 @@
+# Epicube Craft dans Roblox : le plan complet
+
+But : que le jeu soit le même dans Roblox que sur les autres plateformes. La partie elle-même (règles, monde, créatures, modes de jeu) tourne déjà sur la machine de l'hôte : elle est identique par construction. Tout ce plan porte sur ce que le joueur Roblox **voit, entend et fait**.
+
+Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le remplace).
+
+## 1. Entrer et jouer
+
+| Sujet | État |
+|---|---|
+| Choisir sa partie, en changer, une salle Roblox par partie | ✅ |
+| Rejoindre, être accueilli, renaître | ✅ |
+| Écran de mort du jeu (« Vous êtes mort », bouton pour renaître) au lieu de celui de Roblox | 🔧 |
+| Mode spectateur (on traverse tout, pas de barre) | 🔧 |
+| Changer de dimension (Abîme, Zénith) : le monde change et le ciel aussi | 🔧 |
+
+## 2. Se déplacer comme dans le jeu
+
+| Sujet | État |
+|---|---|
+| Marcher à la vitesse du jeu, sauter à la hauteur du jeu | ✅ |
+| Courir (Maj) à la vitesse du jeu, le champ de vision qui s'élargit | 🔧 |
+| S'accroupir (Ctrl) : plus lent, on ne tombe pas du bord, le corps se penche | 🔧 |
+| Voler en mode créatif (double saut), monter et descendre | 🔧 |
+| Nager dans l'eau et la lave, remonter, couler | 🔧 |
+| Grimper aux échelles et aux bambous | 🔧 |
+| Monter dans un chariot | 🔧 (le clic est fait, il faut suivre le chariot) |
+| Vue à la première personne par défaut, F5 pour la vue de dos et de face | 🔧 |
+| Balancement de la tête en marchant, la caméra qui penche quand on est touché | 🔧 |
+
+## 3. Le monde
+
+| Sujet | État |
+|---|---|
+| Vraies textures des blocs, ombre des faces | ✅ |
+| Plantes en croix, liquides, objets à plat | ✅ |
+| État des blocs : four allumé, sens des bûches et des façades, portes, lanternes allumées | 🔧 |
+| Hauteur de l'eau qui coule | 🔧 |
+| Formes particulières (dalles, plaques, boutons, rails, fils) | 🔧 |
+| Lumière des blocs : torches, lanternes, lave éclairent autour d'elles | 🔧 |
+| Lumière douce dans les coins (occlusion) | ⛔ Roblox ne la calcule pas bloc par bloc ; sa propre lumière d'ambiance s'en approche |
+| Vagues de l'eau, herbes qui ondulent | ⛔ demandent un programme de rendu que Roblox ne permet pas ; les textures restent celles du jeu |
+| Ciel, soleil, lune, étoiles, brouillard, nuit | ✅ |
+| Nuages | ✅ (à la distance de vue de Roblox, le jeu les cache aussi dans le brouillard) |
+| Distance de vue : 3 morceaux autour du joueur | ⛔ limite de Roblox (nombre de pièces) ; le brouillard du jeu y est réglé |
+| Traits d'encre autour des créatures et des joueurs | ✅ |
+| Traits d'encre sur les blocs | ⛔ Roblox ne trace que 31 contours à la fois |
+| Contour du bloc visé | ✅ (cadre de Roblox) → 🔧 le rendre identique au cadre du jeu |
+| Fissures et barre d'avancement quand on casse un bloc | 🔧 |
+| Éclats quand un bloc casse, étincelles des coups critiques | ✅ |
+
+## 4. Les êtres
+
+| Sujet | État |
+|---|---|
+| Modèles et textures du jeu pour toutes les créatures | ✅ |
+| Tous les joueurs avec le modèle du joueur et le skin par défaut | ✅ |
+| Skins choisis par les joueurs | ⛔ interdit : aucune image faite par un joueur n'entre dans Roblox sans sa modération ; skin par défaut pour tous |
+| Armure portée, objet en main | ✅ |
+| Postures : s'accroupir, viser à l'arc, parer au bouclier, coup de bras, tête qui suit le regard | 🔧 |
+| Rougeur quand on est touché | 🔧 |
+| Petits des créatures (taille réduite) | 🔧 |
+| Corps du dragon Ryûjin (anneaux), lueur de la lanterne et du Braisier | 🔧 |
+| Créatures des mods (taille, teinte) | 🔧 pour les modes livrés avec le jeu |
+| Nom et plateforme au-dessus des têtes | ✅ |
+| Voix des créatures | ✅ |
+
+## 5. Objets qui bougent
+
+| Sujet | État |
+|---|---|
+| Objets posés au sol (chute, rotation, flottement) | ✅ |
+| Flèches, lances, kunai, boules de feu | ✅ |
+| Tirer à l'arc (tension, jauge sous le viseur) | 🔧 |
+| Lancer une arme de jet | 🔧 |
+| Lever le bouclier | 🔧 |
+| Manger, boire | 🔧 (le clic droit avec la nourriture en main) |
+
+## 6. L'écran
+
+| Sujet | État |
+|---|---|
+| Barre rapide, cœurs, onigiris, barre d'expérience, nom de l'objet tenu | ✅ |
+| Cœurs qui tremblent quand la vie est basse, cœurs verts empoisonné, sombres en mode extrême | 🔧 |
+| Bulles d'air sous l'eau, armure au-dessus des cœurs | 🔧 |
+| Viseur, jauge de recharge de l'arme | 🔧 (le viseur est fait) |
+| Barre de vie du boss | 🔧 |
+| Toutes les fenêtres (sac, établi, four, coffre, marchand, autel, enclume, palette créative) | ✅ |
+| Lueur des objets enchantés, usure | ✅ |
+| Messages au milieu de l'écran (mode de jeu, entrée dans un monde) | 🔧 (textes fixes du jeu seulement) |
+| Écran F3 (informations) | 🔧 |
+| Écrans propres aux modes de jeu (Bed Wars, Sky Wars…) : leurs 31 scripts | 🔧 exécutés tels quels dans Roblox |
+| Images des modes de jeu | 🔧 |
+| Menu pause, réglages du jeu | 🔧 réglages utiles dans Roblox : vue, sensibilité, volumes, échelle de l'écran, traits d'encre, balancement |
+| Liste des amis | ⛔ remplacée par celle de Roblox (les comptes du jeu ne passent pas dans Roblox) |
+| Manette et écran tactile | ✅ (Roblox) → 🔧 boutons tactiles du jeu (sauter, poser, casser, courir, s'accroupir) |
+
+## 7. Parler
+
+| Sujet | État |
+|---|---|
+| Phrases toutes faites, bulles au-dessus des têtes | ✅ |
+| Chat écrit libre avec les autres plateformes | ⛔ interdit par nos règles (âge, modération) |
+| Voix | ⛔ interdit par nos règles ; le vocal de Roblox reste entre joueurs Roblox |
+| Commandes du chat (/mode, /heure…) | ⛔ pas de texte libre ; les commandes utiles aux joueurs passent par des boutons |
+
+## 8. Sons
+
+| Sujet | État |
+|---|---|
+| Bruitages, ambiances, musiques du jeu | ✅ |
+| Tambour taiko (son fabriqué par le jeu) | 🔧 l'outil l'enregistre à chaque hauteur |
+| Ambiances de l'eau, du feu et de la lave près des blocs | 🔧 |
+| Musiques propres aux lieux (Abîme, Zénith, boss) | 🔧 |
+| Sons des modes de jeu | 🔧 |
+
+## 9. Publier
+
+| Sujet | État |
+|---|---|
+| Envoyer images et sons à Roblox, activer les images modifiables | 🔧 c'est à toi (ton compte Roblox) |
+| Installer le pont sur le serveur epic-01 et l'adresse /pont/ sur le VPS | 🔧 |
+| Questionnaire de maturité, description honnête | 🔧 c'est à toi |
+
+## Ordre de travail
+
+1. Le monde : états des blocs, formes, lumière, fissures, cadre visé.
+2. Les êtres : postures, rougeur, petits, dragon, lueurs.
+3. Se déplacer : courir, s'accroupir, voler, nager, grimper, chariot, caméra.
+4. L'écran : mort, spectateur, cœurs et bulles, boss, messages, F3, réglages, boutons tactiles.
+5. Les modes de jeu : leurs écrans, leurs images, leurs sons.
+6. Combat à distance : arc, jet, bouclier, manger.
+7. Sons restants, dimensions.
+8. Essais complets dans Studio, puis le pont sur epic-01.
