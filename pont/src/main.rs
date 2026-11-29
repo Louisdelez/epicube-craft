@@ -76,7 +76,7 @@ const SILENCE: Duration = Duration::from_secs(20);
 /// Tranches du monde donnees par echange, au plus : le reste attend le suivant.
 const SECTIONS_PER_TURN: usize = 40;
 /// Distance de vue demandee a la partie pour un joueur du pont, en morceaux.
-const VIEW: u8 = 8;
+const VIEW: u8 = 4;
 /// En hauteur, on ne donne que les tranches a moins de tant de blocs d'un joueur : les grottes profondes
 /// et les cimes lointaines feraient des dizaines de milliers de pieces pour rien.
 const REACH_UP: f64 = 56.0;

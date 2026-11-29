@@ -139,7 +139,7 @@ RunService.RenderStepped:Connect(function()
 	local derive = (os.clock() - debut) * 0.9
 	-- Jusqu'au bout du brouillard, comme dans le jeu.
 	local vueChunks = moi:GetAttribute("EpicubeVue")
-	local portee = ((if typeof(vueChunks) == "number" then vueChunks else 8) * 16) - 8
+	local portee = ((if typeof(vueChunks) == "number" then vueChunks else 4) * 16) - 8
 	local n = math.ceil(portee / CASE) + 1
 	local ci, cj = math.floor((oeil.X + derive) / CASE), math.floor(oeil.Z / CASE)
 	local vus: { [string]: boolean } = {}

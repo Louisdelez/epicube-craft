@@ -83,10 +83,10 @@ Lighting.ExposureCompensation = 0
 Lighting.Ambient = Color3.new(0.04, 0.04, 0.04)
 -- Le brouillard du jeu : il commence a 55 % de la vue et couvre tout 8 blocs avant son bout. La vue est celle
 -- des parametres (4 a 12 morceaux), que la partie suit.
-local VUE = 8 * 16
+local VUE = 4 * 16
 local function suivreLaVue()
 	local v = moi:GetAttribute("EpicubeVue")
-	VUE = (if typeof(v) == "number" then math.clamp(v, 4, 12) else 8) * 16
+	VUE = (if typeof(v) == "number" then math.clamp(v, 4, 12) else 4) * 16
 end
 moi:GetAttributeChangedSignal("EpicubeVue"):Connect(suivreLaVue)
 suivreLaVue()

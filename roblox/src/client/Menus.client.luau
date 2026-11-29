@@ -34,7 +34,9 @@ local SEIGAIHA = 174
 -- Les reglages, leurs valeurs de depart (settings.rs). Chacun est un attribut du joueur, que les autres
 -- scripts lisent ; le serveur les garde d'une visite a l'autre.
 local DEFAUT: { [string]: any } = {
-	EpicubeVue = 8,
+	-- 4 morceaux au depart (le plus petit du jeu) : Roblox dessine chaque face en piece, et 8 morceaux
+	-- font tomber l'image sous 20 par seconde. Chacun monte la vue dans les parametres.
+	EpicubeVue = 4,
 	EpicubeChamp = 70,
 	EpicubeSensibilite = 1,
 	EpicubeInterface = 0,
