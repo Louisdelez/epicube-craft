@@ -15,6 +15,7 @@ local Reglages = require(Epicube:WaitForChild("Reglages"))
 local Modeles = require(Epicube:WaitForChild("Modeles"))
 local Apparence = require(Epicube:WaitForChild("Apparence"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
+local Bruits = require(script.Parent:WaitForChild("Bruits"))
 local T = Reglages.Bloc
 local vivants = Workspace:WaitForChild("Vivants")
 
@@ -45,6 +46,9 @@ type Corps = {
 	dernier: Vector3?,
 	-- Le corps du joueur lui-meme : on le cache quand la camera est dans sa tete.
 	moi: boolean,
+	-- Une creature : son genre, et le temps avant qu'elle donne de la voix.
+	genre: number?,
+	voix: number,
 }
 local actifs: { [any]: Corps } = {}
 local LOIN = CFrame.new(0, -10000, 0)
@@ -95,8 +99,17 @@ local function ajouter(cle: any, def: { any }, cadence: number, suivre: () -> CF
 	if actifs[cle] or not def then
 		return
 	end
-	actifs[cle] =
-		{ pieces = construire(def, 1), k = 1, suivre = suivre, pas = 0, cadence = cadence, dernier = nil, moi = moi }
+	actifs[cle] = {
+		pieces = construire(def, 1),
+		k = 1,
+		suivre = suivre,
+		pas = 0,
+		cadence = cadence,
+		dernier = nil,
+		moi = moi,
+		genre = nil,
+		voix = 7 + 16 * math.random(),
+	}
 end
 
 -- Le nom au-dessus de la tete, dessine comme dans le jeu, au-dessus de la piece `sur`.
@@ -163,6 +176,9 @@ local function surVivant(objet: Instance)
 		end
 		return repere(boite.Position - Vector3.new(0, boite.Size.Y / 2, 0), boite.CFrame.LookVector)
 	end, false)
+	if actifs[boite] and typeof(genre) == "number" then
+		actifs[boite].genre = genre
+	end
 	local nom = boite:GetAttribute("EpicubeNom")
 	if typeof(nom) == "string" then
 		etiqueter(boite, boite, boite.Size.Y / 2 + 0.5 * T, nom, tonumber(boite:GetAttribute("EpicubePlateforme")) or 0)
@@ -243,6 +259,16 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 		c.dernier = pieds
+		-- Une creature donne de la voix de temps en temps, quand on est assez pres (lib.rs).
+		if c.genre then
+			c.voix -= 1 / 60
+			if c.voix <= 0 then
+				c.voix = 7 + 16 * math.random()
+				if camera and (camera.CFrame.Position - pieds).Magnitude < 20 * T then
+					Bruits.voix(c.genre, pieds + Vector3.new(0, 0.5 * T, 0), 0)
+				end
+			end
+		end
 		local balance = math.sin(c.pas) * 0.6
 		local cache = c.moi
 			and camera

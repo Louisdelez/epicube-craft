@@ -265,7 +265,14 @@ function Ecran.bouton(
 	zone.MouseLeave:Connect(function()
 		peindre(false)
 	end)
-	zone.Activated:Connect(surClic)
+	zone.Activated:Connect(function()
+		-- Le clic des boutons du jeu.
+		local ok, Bruits = pcall(require, script.Parent:FindFirstChild("Bruits") :: ModuleScript)
+		if ok then
+			Bruits.jouer("clic", nil, 0.6)
+		end
+		surClic()
+	end)
 	return zone
 end
 

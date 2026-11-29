@@ -263,6 +263,7 @@ ContextActionService:SetTitle("EpicubePoser", "Poser")
 -- dimensions, memes couleurs, meme police que client/src/hud.rs. Une unite d'interface vaut `s` pixels.
 local Objets = require(ReplicatedStorage.Epicube:WaitForChild("Objets"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
+local Bruits = require(script.Parent:WaitForChild("Bruits"))
 local B = Ecran.BLANC
 
 -- La vie et la barre d'objets de Roblox laissent la place a celles du jeu.
@@ -525,9 +526,11 @@ local function dessinerFenetre()
 		end
 		local z = zone(calqueFenetre, x, y, cellule, cellule)
 		z.MouseButton1Click:Connect(function()
+			Bruits.jouer("case", nil, 0.5)
 			Geste:FireServer("clic", i, false)
 		end)
 		z.MouseButton2Click:Connect(function()
+			Bruits.jouer("case", nil, 0.5)
 			Geste:FireServer("clic", i, true)
 		end)
 		z.MouseEnter:Connect(function()
@@ -613,6 +616,7 @@ local function dessinerFenetre()
 			montrerBulle({})
 		end)
 		z.Activated:Connect(function()
+			Bruits.jouer("fabrique", nil, 0.5)
 			Geste:FireServer("fabrique", index)
 		end)
 	end
@@ -655,6 +659,9 @@ local function afficher()
 end
 
 local function ouvrirFenetre(n: number)
+	if (n == 0) ~= (fenetre == 0) then
+		Bruits.jouer(if n == 0 then "ferme" else "ouvre", nil, 0.6)
+	end
 	fenetre = n
 	afficher()
 end
@@ -772,7 +779,14 @@ moi:GetAttributeChangedSignal("EpicubeParle"):Connect(dessinerBoutons)
 local function suivrePersonnage(perso: Model)
 	local humain = perso:WaitForChild("Humanoid", 10) :: Humanoid?
 	if humain then
-		humain.HealthChanged:Connect(dessinerHud)
+		local avant = humain.Health
+		humain.HealthChanged:Connect(function(vie)
+			if vie < avant - 0.01 then
+				Bruits.jouer("blessure", nil, 0.9)
+			end
+			avant = vie
+			dessinerHud()
+		end)
 	end
 	dessinerHud()
 end
@@ -808,6 +822,7 @@ local function dessinerMenu()
 	if not menuOuvert then
 		return
 	end
+	Bruits.humeur("menu")
 	local t = taille()
 	local s = Ecran.echelle(t)
 	local w, h = t.X, t.Y
@@ -884,13 +899,14 @@ local function avis(texte: string?)
 	dessinerHud()
 end
 
-Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
+Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any)
 	if quoi == "menu" then
 		if a == true then
 			menuOuvert, menuFermable = true, b == true
 			ouvrirFenetre(0)
 		elseif a == false then
 			menuOuvert = false
+			Bruits.humeur("jour")
 			if avisTexte then
 				avis("Connexion à la partie...")
 			end
@@ -912,6 +928,19 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
 		dessinerMenu()
 	elseif quoi == "sac" then
 		avisTexte = nil
+		-- Un objet de plus dans le sac, sans l'avoir pris a la souris : on l'a ramasse.
+		local function total(contenu: { any }): number
+			local n = 0
+			for _, x in contenu do
+				if typeof(x) == "table" then
+					n += x[2]
+				end
+			end
+			return n
+		end
+		if fenetre == 0 and typeof(a) == "table" and total(a) > total(sac) then
+			Bruits.jouer("ramasse", nil, 0.6)
+		end
 		local avant = sac[choisie]
 		sac = a
 		tenu = b
@@ -931,6 +960,21 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
 		if phrase and typeof(a) == "Instance" and a:IsA("BasePart") then
 			TextChatService:DisplayBubble(a, phrase)
 		end
+	elseif quoi == "son" then
+		-- Un son de la partie : casse ou pose d'un bloc, son de la partie, coup recu par une creature ou un
+		-- joueur, son d'un mod.
+		if a == "bloc" then
+			Bruits.bloc(c, d, b)
+		elseif a == "partie" then
+			Bruits.partie(c, d, b)
+		elseif a == "creature" then
+			Bruits.jouer("frappe", b, 0.9)
+			Bruits.voix(c, b, 1)
+		elseif a == "frappe" then
+			Bruits.jouer("frappe", b, 0.9)
+		elseif a == "nom" and typeof(c) == "string" then
+			Bruits.jouer(c, b, math.clamp(tonumber(d) or 1, 0, 2))
+		end
 	elseif quoi == "ferme" then
 		avis("La partie s'est fermée. Nouvel essai...")
 		ouvrirFenetre(0)
@@ -941,3 +985,65 @@ redessiner()
 
 -- Le serveur sait si ce joueur doit choisir sa partie : on le lui demande une fois pret.
 Choix:FireServer("bonjour")
+
+-- ---------------------------------------------------------------- les pas, les ambiances, la musique
+
+-- Comme dans le jeu (lib.rs, sound_frame) : un pas par demi-balancement, sur la matiere foulee ; les
+-- boucles d'ambiance selon le ciel au-dessus de la tete, l'heure et la hauteur.
+local Sons = require(ReplicatedStorage.Epicube:WaitForChild("Sons"))
+local foulee = 0
+local dernierePlace: Vector3? = nil
+local sondeBas = RaycastParams.new()
+sondeBas.FilterType = Enum.RaycastFilterType.Include
+sondeBas.FilterDescendantsInstances = { monde }
+local sondeHaut = RaycastParams.new()
+sondeHaut.FilterType = Enum.RaycastFilterType.Include
+sondeHaut.FilterDescendantsInstances = { monde }
+RunService.Heartbeat:Connect(function()
+	local perso = moi.Character
+	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+	if not racine or not humain then
+		return
+	end
+	if humain.Health <= 0 then
+		Bruits.humeur("mort")
+	elseif not menuOuvert then
+		Bruits.humeur("jour")
+	end
+	local ici = racine.Position
+	if dernierePlace and humain.FloorMaterial ~= Enum.Material.Air and not racine.Anchored then
+		local d = Vector3.new(ici.X - dernierePlace.X, 0, ici.Z - dernierePlace.Z).Magnitude / T
+		if d < 2 then
+			-- Le pas du jeu : 2,2 radians de balancement par bloc, un pas par demi-tour.
+			local avant = math.floor(foulee / math.pi)
+			foulee += d * 2.2
+			if math.floor(foulee / math.pi) ~= avant then
+				local sol = Workspace:Raycast(
+					ici,
+					Vector3.new(0, -(humain.HipHeight + racine.Size.Y / 2 + 0.6 * T), 0),
+					sondeBas
+				)
+				local b = sol and sol.Instance:GetAttribute("b")
+				local m = if typeof(b) == "number" then Sons.matieres[b] else nil
+				if m then
+					Bruits.jouer("pas_" .. m[1], nil, 0.45)
+				end
+			end
+		end
+	end
+	dernierePlace = ici
+	-- Le ciel au-dessus : en plein air, sous un toit, ou au fond d'une grotte.
+	local tete = ici + Vector3.new(0, 1.6 * T, 0)
+	local toit = Workspace:Raycast(tete, Vector3.new(0, 40 * T, 0), sondeHaut)
+	local ouvert = if toit then 0 else 1
+	local heure = (ReplicatedStorage:GetAttribute("EpicubeHeure") or 0.25) :: number
+	local nuit = math.sin(heure * 2 * math.pi) < 0
+	local origine = ReplicatedStorage:GetAttribute("EpicubeOrigine")
+	local hauteur = if typeof(origine) == "Vector3" then ici.Y / T + origine.Y else 64
+	local haut = math.clamp((hauteur - 80) / 40, 0, 1)
+	Bruits.ambiance("jour", if ouvert > 0 and not nuit then 0.7 else 0)
+	Bruits.ambiance("nuit", if ouvert > 0 and nuit then 0.6 else 0)
+	Bruits.ambiance("grotte", if ouvert == 0 and hauteur < 60 then 0.7 else 0)
+	Bruits.ambiance("vent", haut * ouvert * 0.8)
+end)

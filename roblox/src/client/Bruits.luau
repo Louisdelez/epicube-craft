@@ -1,0 +1,233 @@
+--!strict
+-- Les sons du jeu dans Roblox (client/src/audio.rs et sounds.rs) : memes bruitages, memes ambiances, memes
+-- musiques. Les bruitages sont des morceaux d'un seul fichier (voir l'outil `ecrire_les_sons_roblox`) :
+-- Roblox n'en joue que la partie demandee.
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
+
+local Epicube = ReplicatedStorage:WaitForChild("Epicube")
+local Sons = require(Epicube:WaitForChild("Sons"))
+local Images = require(Epicube:WaitForChild("Images"))
+local Reglages = require(Epicube:WaitForChild("Reglages"))
+local T = Reglages.Bloc
+
+local Bruits = {}
+
+-- Portee d'un bruitage, en blocs (audio::RANGE).
+Bruits.PORTEE = 24
+
+local function adresse(fichier: string, id: number): string?
+	if id ~= 0 then
+		return "rbxassetid://" .. id
+	end
+	return if RunService:IsStudio() then "rbxasset://sounds/epicube/" .. fichier else nil
+end
+
+local bruitages = adresse("bruitages.wav", Images.sons.bruitages)
+
+-- Un bruitage, par son nom (« casse_bois »...) : une de ses variantes au hasard. `ou` : la place du son dans
+-- le monde (unites Roblox), ou nil pour un son de l'interface ou du joueur lui-meme.
+function Bruits.jouer(nom: string, ou: Vector3?, volume: number?, hauteur: number?, portee: number?)
+	local variantes = Sons.bruitages[nom]
+	if not variantes or not bruitages then
+		return
+	end
+	local morceau = variantes[math.random(#variantes)]
+	local vitesse = hauteur or 1
+	local son = Instance.new("Sound")
+	son.SoundId = bruitages
+	son.Volume = (volume or 1) * 0.8
+	son.PlaybackSpeed = vitesse
+	son.PlaybackRegionsEnabled = true
+	son.PlaybackRegion = NumberRange.new(morceau[1], morceau[1] + morceau[2])
+	local duree = morceau[2] / vitesse + 0.5
+	if ou then
+		local point = Instance.new("Attachment")
+		point.WorldPosition = ou
+		point.Parent = Workspace.Terrain
+		son.RollOffMode = Enum.RollOffMode.Linear
+		son.RollOffMinDistance = 2 * T
+		son.RollOffMaxDistance = (portee or Bruits.PORTEE) * T
+		son.Parent = point
+		Debris:AddItem(point, duree)
+	else
+		son.Parent = SoundService
+		Debris:AddItem(son, duree)
+	end
+	son:Play()
+end
+
+-- Casse ou pose d'un bloc (sounds::block_changed).
+function Bruits.bloc(ancien: number, nouveau: number, ou: Vector3)
+	-- Air, eau, lave, tete de piston, fil, fil-piege : rien a entendre.
+	local function calme(b: number): boolean
+		return Sons.calmes[b] == true or Sons.matieres[b] == nil
+	end
+	if not calme(ancien) and calme(nouveau) then
+		Bruits.jouer("casse_" .. Sons.matieres[ancien][2], ou, 0.9)
+	elseif calme(ancien) and not calme(nouveau) then
+		local m = Sons.matieres[nouveau][2]
+		if m == "pierre" or m == "bois" then
+			Bruits.jouer("pose", ou, 0.8)
+		else
+			Bruits.jouer("coup_" .. m, ou, 0.8, 0.8)
+		end
+	end
+end
+
+-- Voix d'une creature (sounds::voice), par son genre.
+local VOIX: { [number]: { any } } = {
+	[0] = { "cerf", 0.9 },
+	[1] = { "sanglier", 1.0 },
+	[2] = { "tanuki", 1.1 },
+	[3] = { "grue", 1.25 },
+	[4] = { "oni", 0.8 },
+	[5] = { "squelette", 1.0 },
+	[6] = { "araignee", 1.0 },
+	[7] = { "lanterne", 1.0 },
+	[8] = { "yurei", 0.9 },
+	[9] = { "wanyudo", 0.85 },
+	[10] = { "ryujin", 0.7 },
+	[13] = { "villageois", 1.0 },
+}
+-- `stress` : 0 au repos, 1 blessee, 2 mourante.
+function Bruits.voix(genre: number?, ou: Vector3, stress: number)
+	local v = genre and VOIX[genre]
+	if not v then
+		return
+	end
+	local volume, courbe, portee = 0.55, 1.0, 18
+	if stress == 1 then
+		volume, courbe, portee = 0.9, 1.18, 24
+	elseif stress == 2 then
+		volume, courbe, portee = 1.0, 0.72, 28
+	end
+	Bruits.jouer(v[1], ou, volume, v[2] * courbe, if genre == 10 then 90 else portee)
+end
+
+-- Sons demandes par la partie (sounds::server), par leur numero.
+function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
+	if genre == 1 then
+		Bruits.jouer("explosion", ou, 1, 1, 72)
+	elseif genre == 2 then
+		Bruits.jouer("levier", ou, 0.8)
+	elseif genre == 3 then
+		Bruits.jouer("bouton", ou, 0.8)
+	elseif genre == 4 then
+		Bruits.jouer("piston", ou, 0.9, if hauteur == 0 then 1 else 0.8)
+	elseif genre == 5 then
+		Bruits.jouer("distributeur", ou, 0.8)
+	elseif genre == 6 then
+		Bruits.jouer("parade", ou, 1)
+	elseif genre == 7 then
+		Bruits.jouer("coffre_ouvre", ou, 0.8)
+	elseif genre == 8 then
+		Bruits.jouer("coffre_ferme", ou, 0.8)
+	elseif genre == 9 then
+		Bruits.jouer("parade", ou, 1, 0.6)
+	elseif genre == 10 then
+		Bruits.jouer("pieces", ou, 1, 0.7)
+	elseif genre == 11 then
+		Bruits.jouer("parade", ou, 1, 0.8)
+	elseif genre == 12 then
+		Bruits.jouer("pieces", ou, 0.35, 1.6)
+	end
+end
+
+-- Les ambiances : des boucles dont le volume suit ce qui entoure le joueur (audio::ambience).
+local boucles: { [string]: Sound } = {}
+local cibles: { [string]: number } = {}
+for nom, fichier in Sons.ambiances do
+	local url = adresse(fichier, Images.sons.ambiances[nom] or 0)
+	if url then
+		local son = Instance.new("Sound")
+		son.SoundId = url
+		son.Looped = true
+		son.Volume = 0
+		son.Parent = SoundService
+		boucles[nom] = son
+	end
+end
+function Bruits.ambiance(nom: string, niveau: number)
+	cibles[nom] = niveau
+end
+
+-- La musique : un morceau, puis un long silence, comme le vent (audio.rs).
+local musique: Sound? = nil
+local humeur = "jour"
+local silence = 20
+local dernier: string? = nil
+function Bruits.humeur(h: string)
+	if h ~= humeur then
+		humeur = h
+		if musique then
+			musique:Stop()
+			musique:Destroy()
+			musique = nil
+		end
+		silence = if h == "menu" or h == "mort" then 0 else 5
+	end
+end
+local function prochainMorceau(): (string?, string?)
+	local choix = {}
+	for nom, fichier in Sons.musiques do
+		local famille = string.match(nom, "^(.-)_%d+$") or nom
+		if famille == humeur and nom ~= dernier then
+			table.insert(choix, { nom, fichier })
+		end
+	end
+	if #choix == 0 then
+		for nom, fichier in Sons.musiques do
+			if (string.match(nom, "^(.-)_%d+$") or nom) == humeur then
+				table.insert(choix, { nom, fichier })
+			end
+		end
+	end
+	if #choix == 0 then
+		return nil, nil
+	end
+	local c = choix[math.random(#choix)]
+	return c[1], c[2]
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	for nom, son in boucles do
+		local cible = cibles[nom] or 0
+		son.Volume += (cible - son.Volume) * math.min(dt * 1.5, 1)
+		if son.Volume > 0.01 and not son.IsPlaying then
+			son:Play()
+		elseif son.Volume <= 0.01 and son.IsPlaying then
+			son:Pause()
+		end
+	end
+	if musique and not musique.IsPlaying then
+		musique:Destroy()
+		musique = nil
+		-- Entre deux morceaux, un long silence ; le menu et la mort reprennent tout de suite.
+		silence = if humeur == "menu" then 0 else 40 + 80 * math.random()
+	end
+	if not musique then
+		silence -= dt
+		if silence <= 0 then
+			local nom, fichier = prochainMorceau()
+			local url = nom and fichier and adresse(fichier, Images.sons.musiques[nom] or 0)
+			if url then
+				local son = Instance.new("Sound")
+				son.SoundId = url
+				son.Volume = 0.6 * 0.6
+				son.Looped = humeur == "menu"
+				son.Parent = SoundService
+				son:Play()
+				musique = son
+				dernier = nom
+			else
+				silence = 30
+			end
+		end
+	end
+end)
+
+return Bruits

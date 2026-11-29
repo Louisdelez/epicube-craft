@@ -108,7 +108,7 @@ pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
             }
         }
     }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(BOX * 16);
     if !any {
         return out;
     }

@@ -320,6 +320,10 @@ impl Session {
                 if let Some(c) = self.world.get_mut(&(cx, cz)) {
                     if (0..shared::chunk::H as i32).contains(&pos[1]) {
                         let i = shared::chunk::idx((pos[0] & 15) as usize, pos[1] as usize, (pos[2] & 15) as usize);
+                        // Chaque joueur du pont recoit le meme changement : le son ne part qu'au premier.
+                        if c.b[i] != b {
+                            self.out.push(json!(["bc", pos[0], pos[1], pos[2], c.b[i], b]));
+                        }
                         (c.b[i], c.m[i]) = (b, m);
                     }
                 }
@@ -402,7 +406,36 @@ impl Session {
                     }
                 }
             }
-            // Tout le reste (voix, textes, skins, sons, fenetres...) s'arrete ici.
+            // Les sons de la partie, pour que l'experience les joue comme le jeu : par leur numero, ou par leur
+            // nom de fichier (un identifiant, jamais affiche). Chaque joueur du pont les recoit : une fois suffit.
+            ServerMsg::Sound { pos, kind, pitch } => {
+                let line = json!(["snd", pos[0], pos[1], pos[2], kind, pitch]);
+                if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
+            ServerMsg::MobHurt { id } => {
+                let line = json!(["mh", id]);
+                if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
+            ServerMsg::PlayerHurt { id, .. } if !own.contains(&id) => {
+                let line = json!(["ph", id]);
+                if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
+            ServerMsg::Play { name, pos, volume } if name.len() <= 40 && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b':') => {
+                let line = match pos {
+                    Some(at) => json!(["pl", name, round(at[0]), round(at[1]), round(at[2]), round(volume as f64)]),
+                    None => json!(["pl", name, Value::Null, Value::Null, Value::Null, round(volume as f64)]),
+                };
+                if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
+            // Tout le reste (voix, textes, skins, fenetres...) s'arrete ici.
             _ => {}
         }
     }

@@ -705,3 +705,102 @@ mod tests {
         }
     }
 }
+
+/// Outil : les sons de l'experience Roblox. Roblox limite le nombre de sons que l'on peut lui envoyer :
+/// les bruitages du jeu sont mis bout a bout dans un seul fichier (dist/roblox/sons/bruitages.wav, mono,
+/// 22 050 Hz), dont l'experience joue chaque fois le bon morceau ; les ambiances et les musiques sont
+/// copiees telles quelles. roblox/src/commun/Sons.luau dit ou est chaque bruitage, et la matiere de
+/// chaque bloc (pas, casse). A relancer quand un son change :
+/// cargo test -p client --lib ecrire_les_sons_roblox -- --ignored
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod sons_roblox {
+    use super::*;
+
+    /// Un fichier WAV mono, 16 bits.
+    fn wav_of(samples: &[i16], rate: u32) -> Vec<u8> {
+        let mut wav = Vec::with_capacity(44 + samples.len() * 2);
+        let data_len = (samples.len() * 2) as u32;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&rate.to_le_bytes());
+        wav.extend_from_slice(&(rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for s in samples {
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+        wav
+    }
+
+    #[test]
+    #[ignore]
+    fn ecrire_les_sons_roblox() {
+        const RATE: u32 = 22_050;
+        let root = Path::new("../audio");
+        let out = Path::new("../dist/roblox/sons");
+        let _ = std::fs::remove_dir_all(out);
+        std::fs::create_dir_all(out).unwrap();
+        let mut samples: Vec<i16> = Vec::new();
+        let mut groups: std::collections::BTreeMap<String, Vec<(f64, f64)>> = Default::default();
+        for path in audio_files(&root.join("sfx")) {
+            let Some(clip) = decode(&path) else { continue };
+            let start = samples.len() as f64 / RATE as f64;
+            // Reechantillonnage lineaire vers 22 050 Hz.
+            let n = (clip.data.len() as f64 * RATE as f64 / clip.rate as f64) as usize;
+            for i in 0..n {
+                let x = i as f64 * clip.rate as f64 / RATE as f64;
+                let (a, k) = (x.floor() as usize, x.fract() as f32);
+                let s0 = clip.data.get(a).copied().unwrap_or(0.0);
+                let s1 = clip.data.get(a + 1).copied().unwrap_or(s0);
+                samples.push(((s0 + (s1 - s0) * k).clamp(-1.0, 1.0) * 32767.0) as i16);
+            }
+            let len = n as f64 / RATE as f64;
+            groups.entry(group(&name_of(&path)).to_string()).or_default().push((start, len));
+            // Un dixieme de seconde de silence entre deux bruitages.
+            samples.extend(std::iter::repeat(0).take(RATE as usize / 10));
+        }
+        std::fs::write(out.join("bruitages.wav"), wav_of(&samples, RATE)).unwrap();
+        let mut lua = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_sons_roblox`). Ne pas modifier a la main.\n-- Les sons du jeu. Chaque bruitage est un morceau de bruitages.wav : { debut, duree } en secondes, une\n-- entree par variante (le jeu en tire une au hasard).\nlocal Sons = {}\n\nSons.bruitages = {\n");
+        for (name, parts) in &groups {
+            let v: Vec<String> = parts.iter().map(|(a, l)| format!("{{ {:.3}, {:.3} }}", a, l)).collect();
+            lua += &format!("\t{name} = {{ {} }},\n", v.join(", "));
+        }
+        lua += "}\n";
+        for (dir, key) in [("ambiance", "ambiances"), ("musique", "musiques")] {
+            lua += &format!("\n-- Les {key}, chacune dans son fichier (sons/<nom>.<ext>).\nSons.{key} = {{\n");
+            for path in audio_files(&root.join(dir)) {
+                let mut file = name_of(&path);
+                let stem = file.rsplit_once('.').map_or(file.as_str(), |x| x.0).to_string();
+                // Roblox refuse les fichiers de plus de 20 Mo : ceux-la passent en mono, a 22 050 Hz.
+                if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 19_000_000 {
+                    let clip = decode(&path).unwrap();
+                    let n = (clip.data.len() as f64 * RATE as f64 / clip.rate as f64) as usize;
+                    let pcm: Vec<i16> = (0..n).map(|i| (clip.data.get((i as f64 * clip.rate as f64 / RATE as f64) as usize).copied().unwrap_or(0.0).clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+                    file = format!("{stem}.wav");
+                    std::fs::write(out.join(&file), wav_of(&pcm, RATE)).unwrap();
+                } else {
+                    std::fs::copy(&path, out.join(&file)).unwrap();
+                }
+                lua += &format!("\t{stem} = \"{file}\",\n");
+            }
+            lua += "}\n";
+        }
+        // La matiere de chaque bloc : le son des pas, et celui de la casse.
+        lua += "\n-- Pour chaque bloc : { pas, casse } (client/src/sounds.rs, material).\nSons.matieres = {\n";
+        for b in 1..shared::mods::FIRST_BLOCK {
+            let (pas, casse) = crate::sounds::material(b);
+            lua += &format!("\t[{b}] = {{ \"{pas}\", \"{casse}\" }},\n");
+        }
+        // Les blocs qui ne font aucun bruit en apparaissant ou en disparaissant (sounds::block_changed).
+        use shared::blocks::{AIR, LAVA, PISTON_HEAD, TRIPWIRE, WATER, WIRE};
+        lua += &format!("}}\n\n-- Blocs muets quand ils apparaissent ou disparaissent.\nSons.calmes = {{ [{AIR}] = true, [{WATER}] = true, [{LAVA}] = true, [{PISTON_HEAD}] = true, [{WIRE}] = true, [{TRIPWIRE}] = true }}\n\nreturn Sons\n");
+        std::fs::write("../roblox/src/commun/Sons.luau", lua).unwrap();
+        println!("{} bruitages, {:.0} secondes", groups.len(), samples.len() as f64 / RATE as f64);
+    }
+}

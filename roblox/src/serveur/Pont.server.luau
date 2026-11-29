@@ -213,6 +213,8 @@ local function dessiner(cx: number, cz: number, sy: number, texte: string)
 		local info = palette[bloc] or INCONNU
 		local tuiles = Apparence.faces(bloc)
 		local piece = modele:Clone()
+		-- Le bloc, pour le bruit des pas de chaque joueur.
+		piece:SetAttribute("b", bloc)
 		piece.Color = info.couleur
 		if info.forme == 1 then
 			-- Un cube plein, ou plusieurs fusionnes. Un bloc a trous (feuillage, verre) se voit a travers ses
@@ -612,6 +614,30 @@ local function recevoirMonde(e: { any })
 			creatures[e[2]]:Destroy()
 			creatures[e[2]] = nil
 		end
+	elseif genre == "bc" then
+		-- Un bloc change : chaque joueur entend la casse ou la pose, comme dans le jeu.
+		Etat:FireAllClients("son", "bloc", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
+	elseif genre == "snd" then
+		Etat:FireAllClients("son", "partie", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
+	elseif genre == "mh" then
+		local groupe = creatures[e[2]]
+		if groupe and groupe.PrimaryPart then
+			Etat:FireAllClients(
+				"son",
+				"creature",
+				groupe.PrimaryPart.Position,
+				groupe.PrimaryPart:GetAttribute("EpicubeGenre")
+			)
+		end
+	elseif genre == "ph" then
+		local groupe = autres[e[2]]
+		if groupe and groupe.PrimaryPart then
+			Etat:FireAllClients("son", "frappe", groupe.PrimaryPart.Position)
+		end
+	elseif genre == "pl" then
+		-- Un son demande par un mod, par son nom : l'experience ne joue que ceux qu'elle connait.
+		local ou = if typeof(e[3]) == "number" then versRoblox(e[3], e[4], e[5]) else nil
+		Etat:FireAllClients("son", "nom", ou, e[2], e[6])
 	elseif genre == "t" then
 		-- L'heure du jeu, une part de journee (0 : lever du soleil). Chaque joueur en tire le ciel et la
 		-- lumiere, comme le jeu (voir Jeu.client).

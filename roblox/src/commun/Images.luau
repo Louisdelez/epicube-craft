@@ -23,4 +23,24 @@ Images.modeles = 0
 Images.soleil = 0
 Images.lune = 0
 
+-- Les sons (dist/roblox/sons/) : les bruitages mis bout a bout, puis chaque ambiance et chaque musique.
+-- 0 : pas encore envoye. Dans Studio, l'experience lit alors les fichiers sur le disque.
+Images.sons = {
+	bruitages = 0,
+	ambiances = { eau = 0, feu = 0, grotte = 0, jour = 0, lave = 0, nuit = 0, sous_eau = 0, vent = 0, yomi = 0 },
+	musiques = {
+		boss_1 = 0,
+		ciel_1 = 0,
+		jour_1 = 0,
+		jour_2 = 0,
+		jour_3 = 0,
+		jour_4 = 0,
+		jour_5 = 0,
+		jour_6 = 0,
+		menu_1 = 0,
+		mort_1 = 0,
+		yomi_1 = 0,
+	},
+}
+
 return Images
