@@ -811,8 +811,16 @@ fn prelude() -> String {
     format!("local OP = {{{}}}\n{PRELUDE}", table.join(","))
 }
 
-/// Nombre d'erreurs de script rencontrees depuis le lancement : les essais s'assurent qu'un jeu n'en fait pas.
-pub static SCRIPT_ERRORS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+thread_local! {
+    /// Nombre d'erreurs de script rencontrees sur ce fil : les essais s'assurent qu'un jeu n'en fait pas,
+    /// sans compter celles que d'autres essais, lances en meme temps, provoquent expres.
+    static SCRIPT_ERRORS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Erreurs de script rencontrees jusqu'ici sur ce fil.
+pub fn script_errors() -> u32 {
+    SCRIPT_ERRORS.with(|c| c.get())
+}
 
 const PRELUDE: &str = r##"
 local call = _call
@@ -1210,7 +1218,7 @@ impl Loaded {
         r.errors += 1;
         // Un script qui echoue a chaque tick ne noie pas le journal.
         if r.errors <= 20 {
-            SCRIPT_ERRORS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            SCRIPT_ERRORS.with(|c| c.set(c.get() + 1));
             eprintln!("[mod {}] {what} : {e}", self.pack.manifest.id);
         }
     }
@@ -1953,7 +1961,7 @@ mod tests {
         names.retain(|n| n != "faction" && n != "smp");
         assert!(names.len() >= 15, "{names:?}");
         for name in names {
-            let before = SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed);
+            let before = script_errors();
             let pack = mode(&name);
             let shown = pack.manifest.mode.as_ref().unwrap_or_else(|| panic!("{name} : pas de rubrique mode")).name.clone();
             let (mut srv, rx) = server(vec![pack]);
@@ -1976,7 +1984,7 @@ mod tests {
                     srv.on_msg(2, ClientMsg::Respawn);
                 }
             }
-            let errors = SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed) - before;
+            let errors = script_errors() - before;
             assert_eq!(errors, 0, "{name} ({shown}) : erreurs de script");
             let status = rx.try_iter().filter_map(|m| if let ServerMsg::ModMsg { name: n, data, .. } = m { (n == "etat").then_some(data) } else { None }).last();
             assert!(status.is_some_and(|t| !t.contains("attente")), "{name} : la partie n'a pas commence");
@@ -2014,7 +2022,7 @@ mod tests {
     #[test]
     fn a_world_of_factions() {
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let before = SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed);
+        let before = script_errors();
         let pack = mode("faction");
         assert!(pack.manifest.mode.as_ref().is_some_and(|m| m.keep_world), "le monde des factions est garde");
         let (mut srv, rx) = server(vec![pack]);
@@ -2084,14 +2092,14 @@ mod tests {
             srv.mod_event("tick", None, &[]);
         }
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::ModMsg { name, data, .. } if name == "etat" && data.contains("Dojo"))));
-        assert_eq!(SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed) - before, 0, "erreurs de script");
+        assert_eq!(script_errors() - before, 0, "erreurs de script");
         sm::clear_content();
     }
 
     #[test]
     fn a_world_of_smp() {
         let _alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-        let before = SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed);
+        let before = script_errors();
         let pack = mode("smp");
         assert!(pack.manifest.mode.as_ref().is_some_and(|m| m.keep_world));
         let (mut srv, rx) = server(vec![pack]);
@@ -2178,7 +2186,7 @@ mod tests {
         assert_eq!(srv.clients[&1].pos[0], 500.5);
         srv.chat(1, "/regles".into());
         srv.chat(1, "/homes".into());
-        assert_eq!(SCRIPT_ERRORS.load(std::sync::atomic::Ordering::Relaxed) - before, 0, "erreurs de script");
+        assert_eq!(script_errors() - before, 0, "erreurs de script");
         sm::clear_content();
     }
 
