@@ -499,8 +499,16 @@ end
 
 origine = ReplicatedStorage:GetAttribute("EpicubeOrigine")
 ReplicatedStorage:GetAttributeChangedSignal("EpicubeOrigine"):Connect(function()
+	-- Une nouvelle origine : ce qui etait dessine n'est plus a sa place. Les tranches recues avant la
+	-- premiere origine, elles, attendent encore d'etre dessinees : on les garde.
+	local avant = origine
 	origine = ReplicatedStorage:GetAttribute("EpicubeOrigine")
-	Dessin.toutEffacer()
+	if avant ~= nil and avant ~= origine then
+		for cleTranche in tranches do
+			effacer(cleTranche)
+		end
+		parMorceau = {}
+	end
 end)
 
 return Dessin
