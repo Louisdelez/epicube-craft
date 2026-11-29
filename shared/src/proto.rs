@@ -3,9 +3,41 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 22;
+pub const PROTOCOL_VERSION: u32 = 23;
 
 /// Nature d'une ligne de chat.
+/// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
+pub mod platform {
+    pub const PC: u8 = 0;
+    pub const MOBILE: u8 = 1;
+    pub const WEB: u8 = 2;
+    pub const TV: u8 = 3;
+    pub const ROBLOX: u8 = 4;
+
+    /// La plateforme de ce programme.
+    pub fn here() -> u8 {
+        if cfg!(target_arch = "wasm32") {
+            WEB
+        } else if cfg!(target_os = "tvos") {
+            TV
+        } else if cfg!(any(target_os = "android", target_os = "ios")) {
+            MOBILE
+        } else {
+            PC
+        }
+    }
+
+    pub fn name(p: u8) -> &'static str {
+        match p {
+            MOBILE => "mobile",
+            WEB => "navigateur",
+            TV => "télévision",
+            ROBLOX => "Roblox",
+            _ => "ordinateur",
+        }
+    }
+}
+
 pub mod chat {
     /// Message d'un joueur.
     pub const SAY: u8 = 0;
@@ -98,7 +130,8 @@ pub enum WindowKind {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ClientMsg {
     /// `account` : jeton remis par le launcher, pour un joueur connecte a son compte.
-    Hello { version: u32, name: String, view: u8, account: Option<String> },
+    /// `platform` : d'ou il joue (voir le module `platform`).
+    Hello { version: u32, name: String, view: u8, account: Option<String>, platform: u8 },
     /// Reponse au defi du serveur : la signature du nombre recu et de l'adresse composee par le joueur.
     Proof { address: String, sig: Vec<u8> },
     Pos { pos: [f64; 3], yaw: f64, pitch: f64, on_ground: bool },
@@ -174,7 +207,7 @@ pub enum ServerMsg {
     Chunk { cx: i32, cz: i32, data: Vec<u8> },
     Unload { cx: i32, cz: i32 },
     /// `account` : identifiant de compte du joueur (voir `shared::account`).
-    PlayerJoin { id: u32, name: String, account: [u8; 16] },
+    PlayerJoin { id: u32, name: String, account: [u8; 16], platform: u8 },
     PlayerPos { id: u32, pos: [f64; 3], yaw: f64, pitch: f64 },
     PlayerLeave { id: u32 },
     Time { time: f64 },

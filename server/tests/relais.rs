@@ -17,7 +17,7 @@ fn a_player_joins_through_the_relay() {
     let mut reply = [0u8; 3];
     stream.read_exact(&mut reply).expect("le relais repond");
     assert_eq!(&reply, b"OK\n");
-    write_msg(&mut stream, &ClientMsg::Hello { version: PROTOCOL_VERSION, name: "Relaye".into(), view: 2, account: None }).unwrap();
+    write_msg(&mut stream, &ClientMsg::Hello { version: PROTOCOL_VERSION, name: "Relaye".into(), view: 2, account: None, platform: 0 }).unwrap();
     let end = Instant::now() + Duration::from_secs(10);
     let mut chunks = 0;
     let mut welcomed = false;

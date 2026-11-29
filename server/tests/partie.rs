@@ -20,7 +20,7 @@ impl Bot {
         let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let mut bot = Bot { stream, chunks: HashMap::new(), drops: Vec::new(), removed: Vec::new(), id: 0 };
-        bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: None });
+        bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: None, platform: 0 });
         let (id, spawn) = bot.wait("Welcome", |m| match m {
             ServerMsg::Welcome { id, spawn, .. } => Some((*id, *spawn)),
             _ => None,
@@ -236,7 +236,7 @@ mod comptes {
     /// Se presente, releve le defi s'il y en a un, et renvoie le verdict : identifiant de joueur, ou motif du refus.
     fn join(port: u16, name: &str, token: Option<String>, session: &[u8; 32], address: &str) -> (Bot, Result<u32, String>) {
         let mut bot = open(port);
-        bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: token });
+        bot.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name: name.into(), view: 2, account: token, platform: 0 });
         let verdict = loop {
             let step = bot.wait("verdict", |m| match m {
                 ServerMsg::Challenge { nonce } => Some(Err(Ok(*nonce))),

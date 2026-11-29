@@ -27,7 +27,7 @@ fn mods_are_downloaded_on_join() {
 
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
-    write_msg(&mut stream, &ClientMsg::Hello { version: PROTOCOL_VERSION, name: "Aki".into(), view: 2, account: None }).unwrap();
+    write_msg(&mut stream, &ClientMsg::Hello { version: PROTOCOL_VERSION, name: "Aki".into(), view: 2, account: None, platform: 0 }).unwrap();
     // Le serveur annonce ses mods avant de laisser entrer.
     let infos = wait(&mut stream, "Mods", |m| match m {
         ServerMsg::Mods { mods, .. } => Some(mods),

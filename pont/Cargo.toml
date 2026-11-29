@@ -1,0 +1,18 @@
+[package]
+name = "pont"
+version = "0.17.0"
+edition = "2021"
+publish = false
+
+# Le pont : il fait entrer dans une partie d'Epicube Craft des joueurs qui ne peuvent parler que le web
+# (une experience Roblox). Voir docs/roblox.md.
+[[bin]]
+name = "epicube-craft-pont"
+path = "src/main.rs"
+
+[dependencies]
+shared = { path = "../shared" }
+tiny_http = "0.12"
+serde_json = "1"
+base64 = "0.22"
+ureq = { version = "2", features = ["json"] }

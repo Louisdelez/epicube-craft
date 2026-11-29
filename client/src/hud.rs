@@ -618,11 +618,13 @@ impl App {
         let (w, h) = (ui.w, ui.h);
         self.draw_overlays(ui);
 
-        // Pseudos des autres joueurs.
-        for (x, y, name) in &self.labels {
-            let tw = Ui::text_width(name, s);
-            ui.rect(x - tw / 2.0 - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.4]);
-            ui.text(x - tw / 2.0, y - 4.0 * s, s, name, WHITE);
+        // Pseudos des autres joueurs, precedes du logo de leur plateforme.
+        for (x, y, name, platform) in &self.labels {
+            let tw = Ui::text_width(name, s) + 11.0 * s;
+            let left = (x - tw / 2.0).floor();
+            ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.4]);
+            platform_logo(ui, left, y - 4.0 * s, s, *platform);
+            ui.text(left + 11.0 * s, y - 4.0 * s, s, name, WHITE);
         }
 
         if grabbed {
@@ -841,6 +843,62 @@ impl App {
                 ui.text((w - Ui::text_width(line, ts)) / 2.0, top + 8.0 * s + step * k as f32, ts, line, WHITE);
             }
             ui.text((w - Ui::text_width(sub, s)) / 2.0, top + 12.0 * s + step * lines.len() as f32, s, sub, [0.9, 0.9, 0.9, 1.0]);
+        }
+    }
+}
+
+/// Le logo d'une plateforme, en pixel art, dans un carre de 8 x 8 points : un ecran d'ordinateur, un
+/// telephone, un globe, une television, ou un cube pour Roblox.
+pub fn platform_logo(ui: &mut Ui, x: f32, y: f32, s: f32, platform: u8) {
+    use shared::proto::platform as p;
+    let ink = [1.0, 1.0, 1.0, 0.95];
+    let mut px = |ui: &mut Ui, ax: f32, ay: f32, w: f32, h: f32| ui.rect(x + ax * s, y + ay * s, w * s, h * s, ink);
+    match platform {
+        p::MOBILE => {
+            // Un telephone debout, et son bouton.
+            px(ui, 2.0, 0.0, 4.0, 1.0);
+            px(ui, 2.0, 7.0, 4.0, 1.0);
+            px(ui, 2.0, 0.0, 1.0, 8.0);
+            px(ui, 5.0, 0.0, 1.0, 8.0);
+            px(ui, 3.5, 5.5, 1.0, 1.0);
+        }
+        p::WEB => {
+            // Un globe : son tour, son equateur, son meridien.
+            px(ui, 2.0, 0.0, 4.0, 1.0);
+            px(ui, 2.0, 7.0, 4.0, 1.0);
+            px(ui, 0.0, 2.0, 1.0, 4.0);
+            px(ui, 7.0, 2.0, 1.0, 4.0);
+            px(ui, 1.0, 1.0, 1.0, 1.0);
+            px(ui, 6.0, 1.0, 1.0, 1.0);
+            px(ui, 1.0, 6.0, 1.0, 1.0);
+            px(ui, 6.0, 6.0, 1.0, 1.0);
+            px(ui, 1.0, 3.5, 6.0, 1.0);
+            px(ui, 3.5, 1.0, 1.0, 6.0);
+        }
+        p::TV => {
+            // Un grand ecran pose sur deux pieds.
+            px(ui, 0.0, 0.0, 8.0, 1.0);
+            px(ui, 0.0, 5.0, 8.0, 1.0);
+            px(ui, 0.0, 0.0, 1.0, 6.0);
+            px(ui, 7.0, 0.0, 1.0, 6.0);
+            px(ui, 1.0, 7.0, 2.0, 1.0);
+            px(ui, 5.0, 7.0, 2.0, 1.0);
+        }
+        p::ROBLOX => {
+            // Un cube plein, perce en son milieu.
+            px(ui, 1.0, 1.0, 6.0, 2.0);
+            px(ui, 1.0, 5.0, 6.0, 2.0);
+            px(ui, 1.0, 3.0, 2.0, 2.0);
+            px(ui, 5.0, 3.0, 2.0, 2.0);
+        }
+        _ => {
+            // Un ecran d'ordinateur sur son pied.
+            px(ui, 0.0, 0.0, 8.0, 1.0);
+            px(ui, 0.0, 4.0, 8.0, 1.0);
+            px(ui, 0.0, 0.0, 1.0, 5.0);
+            px(ui, 7.0, 0.0, 1.0, 5.0);
+            px(ui, 3.0, 5.0, 2.0, 2.0);
+            px(ui, 2.0, 7.0, 4.0, 1.0);
         }
     }
 }

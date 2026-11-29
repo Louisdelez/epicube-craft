@@ -197,6 +197,8 @@ struct Pending {
 struct Client {
     tx: Sender<ServerMsg>,
     name: String,
+    /// D'ou il joue (voir `shared::proto::platform`).
+    platform: u8,
     /// Identifiant du compte : celui du jeton, ou un identifiant hors ligne tire du pseudo.
     account: shared::account::Id,
     /// Le compte a ete verifie (jeton signe et defi releve).
@@ -583,6 +585,7 @@ impl Client {
         Client {
                         tx,
                         name: String::new(),
+                        platform: 0,
                         account: [0; 16],
                         verified: false,
                         pending: None,
@@ -1120,7 +1123,12 @@ impl Server {
             self.enter(dim);
         }
         match msg {
-            ClientMsg::Hello { version, name, view, account } => self.hello(id, version, name, view, account),
+            ClientMsg::Hello { version, name, view, account, platform } => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.platform = platform.min(shared::proto::platform::ROBLOX);
+                }
+                self.hello(id, version, name, view, account)
+            }
             ClientMsg::Proof { address, sig } => self.proof(id, address, sig),
             ClientMsg::ModWant { hash, offset } => self.mod_part(id, hash, offset),
             ClientMsg::ModsReady => {
@@ -1386,7 +1394,7 @@ impl Server {
             .iter()
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
-                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0) }];
+                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0) }];
                 // Leur skin, s'ils en ont envoye un.
                 msgs.extend(c.skin.clone().map(|data| ServerMsg::PlayerSkin { id: *oid, data }));
                 msgs
@@ -1471,7 +1479,8 @@ impl Server {
         }
         self.broadcast_all(ServerMsg::Roster { name: name.clone(), here: true }, None);
         self.announce(&format!("{name} a rejoint la partie"), shared::proto::chat::INFO);
-        self.broadcast_all(ServerMsg::PlayerJoin { id, name, account }, Some(id));
+        let platform = self.clients.get(&id).map_or(0, |c| c.platform);
+        self.broadcast_all(ServerMsg::PlayerJoin { id, name, account, platform }, Some(id));
         self.count_players();
         self.mod_event("join", Some(id), &[]);
         // Aide au developpement : EPICUBE_DEMO=abime ou zenith envoie le joueur dans la dimension.

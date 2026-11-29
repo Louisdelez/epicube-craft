@@ -937,3 +937,45 @@ pub fn build() -> Img {
     img
 }
 
+
+#[cfg(test)]
+mod palette_pont {
+    /// Outil : ecrit la couleur moyenne de chaque bloc dans pont/src/palette.rs, pour le pont Roblox.
+    /// A relancer quand une texture change : cargo test -p client --lib ecrire_la_palette -- --ignored
+    #[test]
+    #[ignore]
+    fn ecrire_la_palette() {
+        use shared::blocks;
+        let img = super::build();
+        let mean = |tile: u16| -> [u8; 4] {
+            let (tx, ty) = ((tile % 32) as usize * super::TILE, (tile / 32) as usize * super::TILE);
+            let (mut s, mut n, mut a) = ([0u64; 3], 0u64, 0u64);
+            for y in 0..super::TILE {
+                for x in 0..super::TILE {
+                    let i = ((ty + y) * super::AT + tx + x) * 4;
+                    let al = img.0[i + 3] as u64;
+                    a += al;
+                    if al > 40 {
+                        for k in 0..3 {
+                            s[k] += img.0[i + k] as u64;
+                        }
+                        n += 1;
+                    }
+                }
+            }
+            let n1 = n.max(1);
+            [(s[0] / n1) as u8, (s[1] / n1) as u8, (s[2] / n1) as u8, (a / (super::TILE * super::TILE) as u64) as u8]
+        };
+        let mut out = String::from("//! Couleur moyenne de chaque bloc, tiree des textures du jeu (outil : test `ecrire_la_palette` du client).\n//! (bloc, forme, [rouge, vert, bleu, opacite] du dessus). Formes : 1 cube, 2 croix, 3 a plat, 4 liquide, 5 petit volume.\npub const PALETTE: &[(u8, u8, [u8; 4])] = &[\n");
+        for b in 1..shared::mods::FIRST_BLOCK {
+            if blocks::shape(b) == blocks::Shape::None {
+                continue;
+            }
+            // La face 2 est le dessus : c'est elle que l'on voit le plus (l'herbe est verte, pas brune).
+            let c = mean(blocks::tile(b, 0, 2));
+            out += &format!("    ({b}, {}, [{}, {}, {}, {}]),\n", blocks::shape(b) as u8, c[0], c[1], c[2], c[3]);
+        }
+        out += "];\n";
+        std::fs::write("../pont/src/palette.rs", out).unwrap();
+    }
+}

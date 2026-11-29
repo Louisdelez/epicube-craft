@@ -215,6 +215,8 @@ impl BlockSource for World {
 
 struct Remote {
     name: String,
+    /// D'ou il joue : un petit logo le dit a cote de son pseudo.
+    platform: u8,
     target: Vec3,
     shown: Vec3,
     yaw: f32,
@@ -861,7 +863,7 @@ pub struct App {
     /// Vie du boss (0 a 1) quand il y en a un.
     boss: Option<f32>,
     /// Pseudos a afficher : (x, y a l'ecran, texte).
-    labels: Vec<(f32, f32, String)>,
+    labels: Vec<(f32, f32, String, u8)>,
     debug: bool,
     fps: f32,
     /// Durees des dernieres images, en millisecondes (les plus recentes a la fin).
@@ -1135,7 +1137,7 @@ impl App {
                     self.light.remove(&(cx, cz));
                 }
                 ServerMsg::BlockChange { pos, b, m } => self.block_change(self.loc_cell(pos), b, m),
-                ServerMsg::PlayerJoin { id, name, .. } => {
+                ServerMsg::PlayerJoin { id, name, platform, .. } => {
                     self.info = Some((format!("{name} est dans la partie"), 4.0));
                     // Une case de skin libre pour lui ; a defaut, il porte le skin de depart.
                     let taken: Vec<usize> = self.others.values().map(|r| r.slot).collect();
@@ -1143,7 +1145,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, swing: 0.0, guard: false, aim: false, sneak: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, swing: 0.0, guard: false, aim: false, sneak: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -2740,7 +2742,7 @@ impl App {
             let clip = vp * head.extend(1.0);
             if clip.w > 0.1 {
                 let (nx, ny) = (clip.x / clip.w, clip.y / clip.w);
-                self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, r.name.clone()));
+                self.labels.push(((nx * 0.5 + 0.5) * w, (0.5 - ny * 0.5) * h, r.name.clone(), r.platform));
             }
         }
 
@@ -2920,7 +2922,7 @@ impl Shell {
                 let st = &self.settings;
                 let name = self.account.as_ref().map_or(st.name.clone(), |a| a.name.clone());
                 let token = self.account.as_ref().map(|a| a.token.clone());
-                net.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name, view: st.view as u8, account: token });
+                net.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name, view: st.view as u8, account: token, platform: shared::proto::platform::here() });
                 let mut game = App::new(net, st);
                 game.session = self.account.as_ref().map(|a| a.secret);
                 game.address = shared::account::normal_address(addr);

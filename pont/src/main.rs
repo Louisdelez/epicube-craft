@@ -1,0 +1,619 @@
+//! Le pont d'Epicube Craft : il fait entrer dans une partie des joueurs dont la plateforme ne sait parler
+//! que le web. Une experience Roblox, par exemple, ne peut ouvrir aucune connexion directe : son serveur
+//! envoie ici, quelques fois par seconde, ce que font ses joueurs, et recoit en retour ce qui a change
+//! dans le monde. Pour la partie, chaque joueur du pont est un joueur comme un autre.
+//!
+//! Regles que le pont applique lui-meme, pour proteger les joueurs des deux cotes :
+//! - aucun texte libre ne le traverse : seulement des phrases toutes faites, designees par leur numero ;
+//! - aucun nom ne le traverse : les joueurs du pont portent un nom neutre dans la partie, et la partie
+//!   ne lui donne les autres joueurs que par leur numero ;
+//! - aucune voix ne le traverse ;
+//! - il n'obeit qu'a qui presente sa cle (variable PONT_CLE).
+mod maille;
+mod palette;
+
+use base64::Engine;
+use maille::{World, SECTIONS};
+use serde_json::{json, Value};
+use shared::chunk::Chunk;
+use shared::proto::{chat, read_msg, write_msg, ClientMsg, ServerMsg, PROTOCOL_VERSION};
+use std::collections::{HashMap, HashSet};
+use std::io::{BufReader, BufWriter, Read, Write};
+use std::net::TcpStream;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Les phrases que les joueurs peuvent echanger a travers le pont. Leur ordre est leur numero : il ne
+/// change jamais, on n'ajoute qu'a la fin.
+pub const PHRASES: [&str; 12] = [
+    "Bonjour !",
+    "Suis-moi",
+    "J'arrive",
+    "Attends-moi",
+    "Par ici",
+    "Bien joué !",
+    "Merci",
+    "Oui",
+    "Non",
+    "À l'aide !",
+    "Attention !",
+    "Au revoir",
+];
+
+/// Un joueur du pont que l'on n'entend plus pendant ce delai quitte la partie.
+const SILENCE: Duration = Duration::from_secs(20);
+/// Tranches du monde donnees par echange, au plus : le reste attend le suivant.
+const SECTIONS_PER_TURN: usize = 40;
+/// Distance de vue demandee a la partie pour un joueur du pont, en morceaux.
+const VIEW: u8 = 3;
+/// En hauteur, on ne donne que les tranches a moins de tant de blocs d'un joueur : les grottes profondes
+/// et les cimes lointaines feraient des dizaines de milliers de pieces pour rien.
+const REACH_UP: f64 = 56.0;
+
+/// La connexion d'un joueur a la partie : un fil qui lit, un fil qui ecrit.
+struct Link {
+    tx: Sender<ClientMsg>,
+    rx: Receiver<ServerMsg>,
+}
+
+fn connect(addr: &str) -> std::io::Result<Link> {
+    // « adresse#salle » : une partie relayee par Epicube Hub.
+    let (host, room) = addr.split_once('#').map_or((addr, None), |(h, r)| (h, Some(r)));
+    let mut stream = TcpStream::connect(host)?;
+    stream.set_nodelay(true)?;
+    if let Some(room) = room {
+        stream.write_all(format!("JOIN {room}\n").as_bytes())?;
+        stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+        let mut reply = [0u8; 3];
+        if stream.read_exact(&mut reply).is_err() || &reply != b"OK\n" {
+            return Err(std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "partie hors ligne"));
+        }
+        stream.set_read_timeout(None)?;
+    }
+    let read_half = stream.try_clone()?;
+    let (in_tx, in_rx) = mpsc::channel::<ServerMsg>();
+    std::thread::spawn(move || {
+        let mut r = BufReader::new(read_half);
+        while let Ok(msg) = read_msg::<_, ServerMsg>(&mut r) {
+            if in_tx.send(msg).is_err() {
+                break;
+            }
+        }
+    });
+    let (out_tx, out_rx) = mpsc::channel::<ClientMsg>();
+    std::thread::spawn(move || {
+        let mut w = BufWriter::new(stream);
+        while let Ok(msg) = out_rx.recv() {
+            if write_msg(&mut w, &msg).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(Link { tx: out_tx, rx: in_rx })
+}
+
+struct Player {
+    /// La connexion, une fois etablie ; d'ici la, le resultat de la tentative.
+    link: Option<Link>,
+    pending: Option<Receiver<Result<Link, String>>>,
+    /// Son numero dans la partie, une fois accueilli.
+    id: Option<u32>,
+    /// Morceaux, joueurs et creatures que la partie lui montre.
+    chunks: HashSet<(i32, i32)>,
+    players: HashSet<u32>,
+    mobs: HashSet<u32>,
+    pos: [f64; 3],
+    /// Ce qui ne concerne que lui, a rendre au prochain echange.
+    out: Vec<Value>,
+    seen: Instant,
+    gone: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Body {
+    kind: u8,
+    pos: [f64; 3],
+    yaw: f64,
+}
+
+/// Le serveur d'une experience, relie a une partie : ses joueurs, et le monde tel qu'il lui a ete donne.
+struct Session {
+    party: String,
+    players: HashMap<String, Player>,
+    world: World,
+    /// Tranches a redessiner, et empreinte de ce qui a deja ete donne pour chacune.
+    dirty: HashSet<(i32, i32, i32)>,
+    given: HashMap<(i32, i32, i32), u64>,
+    /// Les autres joueurs de la partie et ses creatures : etat courant, et dernier etat donne.
+    others: HashMap<u32, Body>,
+    others_given: HashMap<u32, Body>,
+    mobs: HashMap<u32, Body>,
+    mobs_given: HashMap<u32, Body>,
+    /// Noms des autres joueurs, pour reconnaitre qui dit une phrase toute faite. Ils ne sortent pas d'ici.
+    names: HashMap<String, u32>,
+    platforms: HashMap<u32, u8>,
+    time: Option<f64>,
+    out: Vec<Value>,
+    seen: Instant,
+    counter: u32,
+}
+
+#[derive(Default)]
+struct State {
+    sessions: HashMap<String, Session>,
+    next: u64,
+}
+
+fn hash(data: &[u8]) -> u64 {
+    // FNV-1a : il suffit de savoir si une tranche a change.
+    data.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3)) | 1
+}
+
+fn round(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+impl Session {
+    fn new(party: String) -> Session {
+        Session {
+            party,
+            players: HashMap::new(),
+            world: World::new(),
+            dirty: HashSet::new(),
+            given: HashMap::new(),
+            others: HashMap::new(),
+            others_given: HashMap::new(),
+            mobs: HashMap::new(),
+            mobs_given: HashMap::new(),
+            names: HashMap::new(),
+            platforms: HashMap::new(),
+            time: None,
+            out: Vec::new(),
+            seen: Instant::now(),
+            counter: 0,
+        }
+    }
+
+    /// Un joueur de l'experience entre dans la partie, sous un nom neutre.
+    fn enter(&mut self, token: &str) {
+        if self.players.contains_key(token) || self.players.len() >= 64 {
+            return;
+        }
+        self.counter += 1;
+        // Rien de ce que le joueur a choisi ou porte ailleurs : un nom que le pont fabrique.
+        let salt = hash(token.as_bytes()) % 9000 + 1000;
+        let name = format!("Roblox_{salt}");
+        let (tx, rx) = mpsc::channel();
+        let addr = self.party.clone();
+        std::thread::spawn(move || {
+            let made = connect(&addr).map_err(|e| e.to_string()).inspect(|link| {
+                let _ = link.tx.send(ClientMsg::Hello { version: PROTOCOL_VERSION, name, view: VIEW, account: None, platform: shared::proto::platform::ROBLOX });
+            });
+            let _ = tx.send(made);
+        });
+        self.players.insert(
+            token.to_string(),
+            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], out: Vec::new(), seen: Instant::now(), gone: false },
+        );
+    }
+
+    fn mark(&mut self, cx: i32, cz: i32, sy: i32) {
+        if (0..SECTIONS).contains(&sy) && self.world.contains_key(&(cx, cz)) {
+            self.dirty.insert((cx, cz, sy));
+        }
+    }
+
+    /// Lit ce que la partie a dit a chacun des joueurs du pont, et tient a jour le monde commun.
+    fn listen(&mut self) {
+        let tokens: Vec<String> = self.players.keys().cloned().collect();
+        let own: HashSet<u32> = self.players.values().filter_map(|p| p.id).collect();
+        for token in tokens {
+            let mut msgs = Vec::new();
+            {
+                let p = self.players.get_mut(&token).expect("joueur");
+                if let Some(rx) = &p.pending {
+                    match rx.try_recv() {
+                        Ok(Ok(link)) => (p.link, p.pending) = (Some(link), None),
+                        Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
+                            p.pending = None;
+                            p.gone = true;
+                            p.out.push(json!(["x", "injoignable"]));
+                        }
+                        Err(TryRecvError::Empty) => {}
+                    }
+                }
+                if let Some(link) = &p.link {
+                    loop {
+                        match link.rx.try_recv() {
+                            Ok(m) => msgs.push(m),
+                            Err(TryRecvError::Empty) => break,
+                            Err(TryRecvError::Disconnected) => {
+                                if !p.gone {
+                                    p.gone = true;
+                                    p.out.push(json!(["x", "perdue"]));
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            for msg in msgs {
+                self.hear(&token, msg, &own);
+            }
+        }
+    }
+
+    fn hear(&mut self, token: &str, msg: ServerMsg, own: &HashSet<u32>) {
+        let Some(p) = self.players.get_mut(token) else { return };
+        match msg {
+            ServerMsg::Welcome { id, spawn, time, .. } => {
+                p.id = Some(id);
+                p.pos = spawn;
+                p.out.push(json!(["w", id, round(spawn[0]), round(spawn[1]), round(spawn[2])]));
+                self.time = Some(time);
+                // Un joueur du pont n'est pas un « autre joueur » pour l'experience : elle a deja son personnage.
+                self.others.remove(&id);
+            }
+            // Les mods de la partie : leurs blocs s'afficheront d'une couleur neutre. On entre sans les telecharger.
+            ServerMsg::Mods { .. } => {
+                if let Some(link) = &p.link {
+                    let _ = link.tx.send(ClientMsg::ModsReady);
+                }
+            }
+            ServerMsg::Refused { .. } => {
+                p.gone = true;
+                // La raison est un texte libre de la partie : elle ne traverse pas.
+                p.out.push(json!(["x", "refuse"]));
+            }
+            ServerMsg::Chunk { cx, cz, data } => {
+                p.chunks.insert((cx, cz));
+                if let Some(c) = Chunk::decode(&data) {
+                    self.world.insert((cx, cz), c);
+                    for sy in 0..SECTIONS {
+                        self.dirty.insert((cx, cz, sy));
+                    }
+                    // Les voisins montraient peut-etre un flanc que ce morceau vient cacher, ou l'inverse.
+                    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        for sy in 0..SECTIONS {
+                            self.mark(cx + dx, cz + dz, sy);
+                        }
+                    }
+                }
+            }
+            ServerMsg::Unload { cx, cz } => {
+                p.chunks.remove(&(cx, cz));
+            }
+            ServerMsg::BlockChange { pos, b, m } => {
+                let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
+                if let Some(c) = self.world.get_mut(&(cx, cz)) {
+                    if (0..shared::chunk::H as i32).contains(&pos[1]) {
+                        let i = shared::chunk::idx((pos[0] & 15) as usize, pos[1] as usize, (pos[2] & 15) as usize);
+                        (c.b[i], c.m[i]) = (b, m);
+                    }
+                }
+                // La tranche du bloc, et celles qu'il touche.
+                let sy = pos[1] >> 4;
+                self.mark(cx, cz, sy);
+                for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+                    let (x, y, z) = (pos[0] + dx, pos[1] + dy, pos[2] + dz);
+                    self.mark(x >> 4, z >> 4, y >> 4);
+                }
+            }
+            ServerMsg::PlayerJoin { id, name, platform, .. } => {
+                self.names.insert(name, id);
+                self.platforms.insert(id, platform);
+            }
+            ServerMsg::PlayerPos { id, pos, yaw, .. } => {
+                if !own.contains(&id) {
+                    p.players.insert(id);
+                    // Pour un joueur, le « genre » est sa plateforme : l'experience affiche le logo qui convient.
+                    let kind = self.platforms.get(&id).copied().unwrap_or(0);
+                    self.others.insert(id, Body { kind, pos, yaw });
+                }
+            }
+            ServerMsg::PlayerLeave { id } | ServerMsg::PlayerHide { id } => {
+                p.players.remove(&id);
+            }
+            ServerMsg::MobSpawn { id, kind, pos, yaw, .. } => {
+                p.mobs.insert(id);
+                self.mobs.insert(id, Body { kind, pos, yaw });
+            }
+            ServerMsg::MobPos { id, pos, yaw } => {
+                if let Some(m) = self.mobs.get_mut(&id) {
+                    (m.pos, m.yaw) = (pos, yaw);
+                }
+            }
+            ServerMsg::MobRemove { id } => {
+                p.mobs.remove(&id);
+            }
+            ServerMsg::Time { time } => self.time = Some(time),
+            ServerMsg::Teleport { pos } | ServerMsg::Dimension { pos, .. } => {
+                p.pos = pos;
+                p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
+            }
+            ServerMsg::Stats { hp, hunger, .. } => p.out.push(json!(["h", round(hp), round(hunger)])),
+            ServerMsg::Inventory { inv, .. } => {
+                // La barre rapide : pour chaque case, l'objet et son nombre.
+                let bar: Vec<Value> = inv.iter().take(9).map(|s| s.map_or(json!(0), |s| json!([s.id, s.n]))).collect();
+                p.out.push(json!(["b", bar]));
+            }
+            // Une phrase d'un autre joueur ne passe que si c'est, mot pour mot, l'une des phrases toutes faites.
+            ServerMsg::Chat { text, kind } if kind == chat::SAY => {
+                if let Some((name, said)) = text.strip_prefix('<').and_then(|t| t.split_once("> ")) {
+                    if let (Some(id), Some(k)) = (self.names.get(name), PHRASES.iter().position(|p| *p == said)) {
+                        if !own.contains(id) {
+                            let line = json!(["c", id, k]);
+                            if !self.out.contains(&line) {
+                                self.out.push(line);
+                            }
+                        }
+                    }
+                }
+            }
+            // Tout le reste (voix, textes, skins, sons, fenetres...) s'arrete ici.
+            _ => {}
+        }
+    }
+
+    /// Ce que fait un joueur de l'experience : sa position, puis ses gestes.
+    fn act(&mut self, token: &str, said: &Value) {
+        let Some(p) = self.players.get_mut(token) else { return };
+        p.seen = Instant::now();
+        let Some(link) = &p.link else { return };
+        if p.id.is_none() || p.gone {
+            return;
+        }
+        let num = |v: &Value| v.as_f64().filter(|n| n.is_finite());
+        if let Some(pos) = said["p"].as_array() {
+            if let (Some(x), Some(y), Some(z)) = (pos.first().and_then(num), pos.get(1).and_then(num), pos.get(2).and_then(num)) {
+                let (yaw, pitch) = (pos.get(3).and_then(num).unwrap_or(0.0), pos.get(4).and_then(num).unwrap_or(0.0));
+                p.pos = [x, y, z];
+                let _ = link.tx.send(ClientMsg::Pos { pos: [x, y, z], yaw, pitch: pitch.clamp(-1.55, 1.55), on_ground: pos.get(5).and_then(Value::as_bool).unwrap_or(true) });
+            }
+        }
+        let cell = |a: &[Value], at: usize| -> Option<[i32; 3]> {
+            let n = |k: usize| a.get(at + k).and_then(Value::as_i64).filter(|v| v.abs() < 30_000_000).map(|v| v as i32);
+            Some([n(0)?, n(1)?, n(2)?])
+        };
+        for a in said["a"].as_array().into_iter().flatten().take(16) {
+            let Some(a) = a.as_array() else { continue };
+            let msg = match a.first().and_then(Value::as_str) {
+                Some("creuse") => cell(a, 1).map(|pos| ClientMsg::Dig { pos }),
+                Some("pose") => cell(a, 1).zip(cell(a, 4)).map(|t| ClientMsg::Use { target: Some(t) }),
+                Some("case") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 9).map(|n| ClientMsg::Select(n as u8)),
+                Some("frappe") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Attack { id: id as u32, sprint: false }),
+                Some("renait") => Some(ClientMsg::Respawn),
+                Some("geste") => Some(ClientMsg::Swing { miss: false }),
+                // Une phrase toute faite, par son numero : jamais de texte venu de l'experience.
+                Some("dit") => a.get(1).and_then(Value::as_u64).and_then(|k| PHRASES.get(k as usize)).map(|p| ClientMsg::Chat { text: p.to_string() }),
+                _ => None,
+            };
+            if let Some(msg) = msg {
+                let _ = link.tx.send(msg);
+            }
+        }
+    }
+
+    /// Ce qui a change dans le monde commun depuis le dernier echange.
+    fn tell(&mut self) -> Vec<Value> {
+        let mut out = std::mem::take(&mut self.out);
+        // Morceaux que plus aucun joueur du pont ne voit.
+        let seen: HashSet<(i32, i32)> = self.players.values().flat_map(|p| p.chunks.iter().copied()).collect();
+        let lost: Vec<(i32, i32)> = self.world.keys().filter(|k| !seen.contains(k)).copied().collect();
+        for (cx, cz) in lost {
+            self.world.remove(&(cx, cz));
+            self.dirty.retain(|k| (k.0, k.1) != (cx, cz));
+            self.given.retain(|k, _| (k.0, k.1) != (cx, cz));
+            out.push(json!(["u", cx, cz]));
+        }
+        // Les tranches a redessiner, les plus proches d'un joueur d'abord.
+        let spots: Vec<[f64; 3]> = self.players.values().filter(|p| p.id.is_some()).map(|p| p.pos).collect();
+        let near = |k: &(i32, i32, i32)| -> i64 {
+            let c = [k.0 as f64 * 16.0 + 8.0, k.2 as f64 * 16.0 + 8.0, k.1 as f64 * 16.0 + 8.0];
+            spots.iter().map(|p| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)) as i64).min().unwrap_or(0)
+        };
+        let high = |k: &(i32, i32, i32)| -> bool { spots.iter().any(|p| (p[1] - (k.2 as f64 * 16.0 + 8.0)).abs() <= REACH_UP) };
+        // Les tranches donnees dont tous les joueurs se sont eloignes en hauteur sont retirees, et a refaire
+        // s'ils reviennent.
+        let far: Vec<(i32, i32, i32)> = self.given.iter().filter(|(k, print)| **print != 0 && !high(k)).map(|(k, _)| *k).collect();
+        for key in far {
+            self.given.remove(&key);
+            self.dirty.insert(key);
+            out.push(json!(["s", key.0, key.1, key.2, ""]));
+        }
+        let mut todo: Vec<(i32, i32, i32)> = self.dirty.iter().copied().filter(|k| high(k)).collect();
+        todo.sort_by_key(near);
+        let mut sent = 0;
+        for key in todo {
+            if sent >= SECTIONS_PER_TURN {
+                break;
+            }
+            self.dirty.remove(&key);
+            let boxes = maille::section(&self.world, key.0, key.1, key.2);
+            let print = if boxes.is_empty() { 0 } else { hash(&boxes) };
+            if self.given.get(&key).copied().unwrap_or(0) == print {
+                continue;
+            }
+            self.given.insert(key, print);
+            out.push(json!(["s", key.0, key.1, key.2, base64::engine::general_purpose::STANDARD.encode(&boxes)]));
+            sent += 1;
+        }
+        // Autres joueurs et creatures : ceux que plus personne ne voit s'en vont, les autres bougent.
+        let own: HashSet<u32> = self.players.values().filter_map(|p| p.id).collect();
+        let watched: HashSet<u32> = self.players.values().flat_map(|p| p.players.iter().copied()).collect();
+        self.others.retain(|id, _| watched.contains(id) && !own.contains(id));
+        let watched: HashSet<u32> = self.players.values().flat_map(|p| p.mobs.iter().copied()).collect();
+        self.mobs.retain(|id, _| watched.contains(id));
+        for (tag, gone, now, given) in [("p", "l", &self.others, &mut self.others_given), ("m", "mr", &self.mobs, &mut self.mobs_given)] {
+            let left: Vec<u32> = given.keys().filter(|id| !now.contains_key(id)).copied().collect();
+            for id in left {
+                given.remove(&id);
+                out.push(json!([gone, id]));
+            }
+            for (id, b) in now {
+                if given.get(id) != Some(b) {
+                    given.insert(*id, *b);
+                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw)]));
+                }
+            }
+        }
+        if let Some(t) = self.time.take() {
+            out.push(json!(["t", round(t)]));
+        }
+        out
+    }
+
+    /// Un echange complet : entrees, sorties, gestes, puis ce qui a change.
+    fn exchange(&mut self, body: &Value) -> Value {
+        self.seen = Instant::now();
+        for token in body["entrer"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            if token.len() >= 8 && token.len() <= 64 && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+                self.enter(token);
+            }
+        }
+        for token in body["sortir"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            self.players.remove(token);
+        }
+        self.listen();
+        if let Some(said) = body["joueurs"].as_object() {
+            for (token, v) in said {
+                self.act(token, v);
+            }
+        }
+        self.players.retain(|_, p| p.seen.elapsed() < SILENCE);
+        let world = self.tell();
+        let mut each = serde_json::Map::new();
+        for (token, p) in &mut self.players {
+            if !p.out.is_empty() {
+                each.insert(token.clone(), Value::Array(std::mem::take(&mut p.out)));
+            }
+        }
+        self.players.retain(|_, p| !p.gone);
+        json!({ "monde": world, "joueurs": each })
+    }
+}
+
+/// Les parties publiques de l'annuaire d'Epicube Hub, de notre version du jeu. Les noms des parties et de
+/// leurs hotes sont des textes libres : ils restent ici, l'experience ne recoit que le mode et l'affluence.
+fn parties(hub: &str) -> Value {
+    let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
+    let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or(json!([]));
+    let out: Vec<Value> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["private"].as_bool() != Some(true) && s["address"].as_str().is_some_and(|a| !a.is_empty()))
+        .map(|s| json!({ "id": s["id"], "mode": s["mode"], "joueurs": s["players"], "places": s["max_players"] }))
+        .collect();
+    json!(out)
+}
+
+/// L'adresse d'une partie de l'annuaire, par son identifiant : le pont ne se connecte nulle part ailleurs.
+fn address(hub: &str, id: &str) -> Option<String> {
+    let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
+    let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok()?.into_json().ok()?;
+    list.as_array()?.iter().find(|s| s["id"].as_str() == Some(id) && s["private"].as_bool() != Some(true))?["address"].as_str().filter(|a| !a.is_empty()).map(str::to_string)
+}
+
+fn palette() -> Value {
+    json!(palette::PALETTE.iter().map(|(b, shape, c)| json!([b, shape, c[0], c[1], c[2], c[3]])).collect::<Vec<_>>())
+}
+
+fn reply(req: tiny_http::Request, code: u16, body: Value) {
+    let text = body.to_string();
+    let header = tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"application/json; charset=utf-8"[..]).expect("en-tete");
+    let _ = req.respond(tiny_http::Response::from_string(text).with_status_code(code).with_header(header));
+}
+
+/// Compare deux cles sans s'arreter a la premiere difference.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
+fn serve(mut req: tiny_http::Request, state: &Mutex<State>, key: &str, hub: &str, fixed: &Option<String>) {
+    let path = req.url().split('?').next().unwrap_or("").trim_end_matches('/').to_string();
+    if path == "/pont/sante" {
+        return reply(req, 200, json!({ "ok": true, "version": PROTOCOL_VERSION }));
+    }
+    let given = req.headers().iter().find(|h| h.field.equiv("X-Epicube-Pont")).map(|h| h.value.as_str().to_string()).unwrap_or_default();
+    if key.is_empty() || !same(&given, key) {
+        return reply(req, 401, json!({ "erreur": "cle" }));
+    }
+    let mut text = String::new();
+    if req.as_reader().take(512 << 10).read_to_string(&mut text).is_err() {
+        return reply(req, 400, json!({ "erreur": "corps" }));
+    }
+    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let post = *req.method() == tiny_http::Method::Post;
+    match (post, path.as_str()) {
+        (false, "/pont/parties") => reply(req, 200, json!({ "parties": parties(hub) })),
+        (true, "/pont/session") => {
+            // Une partie de l'annuaire, par son identifiant ; ou celle que le pont sert en propre (PONT_PARTIE).
+            let party = match (fixed, body["partie"].as_str()) {
+                (Some(addr), _) => Some(addr.clone()),
+                (None, Some(id)) => address(hub, id),
+                _ => None,
+            };
+            let Some(party) = party else { return reply(req, 404, json!({ "erreur": "partie" })) };
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            st.sessions.retain(|_, s| s.seen.elapsed() < SILENCE * 2);
+            if st.sessions.len() >= 200 {
+                return reply(req, 503, json!({ "erreur": "plein" }));
+            }
+            st.next += 1;
+            let id = format!("{:016x}", hash(format!("{}-{:?}-{}", st.next, Instant::now(), key).as_bytes()));
+            st.sessions.insert(id.clone(), Session::new(party));
+            drop(st);
+            reply(req, 200, json!({ "session": id, "blocs": palette(), "phrases": PHRASES, "hauteur": shared::chunk::H, "version": PROTOCOL_VERSION }))
+        }
+        (true, p) if p.starts_with("/pont/session/") => {
+            let id = p.trim_start_matches("/pont/session/").trim_end_matches("/echange");
+            let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
+            match st.sessions.get_mut(id) {
+                Some(s) => {
+                    let out = s.exchange(&body);
+                    drop(st);
+                    reply(req, 200, out)
+                }
+                None => {
+                    drop(st);
+                    reply(req, 410, json!({ "erreur": "session" }))
+                }
+            }
+        }
+        _ => reply(req, 404, json!({ "erreur": "chemin" })),
+    }
+}
+
+fn main() {
+    let key = std::env::var("PONT_CLE").unwrap_or_default();
+    if key.len() < 24 {
+        eprintln!("PONT_CLE manquante ou trop courte (24 caracteres au moins) : le pont ne demarre pas sans cle.");
+        std::process::exit(1);
+    }
+    let bind = std::env::var("PONT_ADRESSE").unwrap_or_else(|_| "0.0.0.0:8090".into());
+    let hub = std::env::var("EPICUBE_HUB").ok().map(|u| u.trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| "https://epicube.ch".into());
+    // Pour les essais : une seule partie, donnee par son adresse.
+    let fixed = std::env::var("PONT_PARTIE").ok().filter(|a| !a.is_empty());
+    let server = Arc::new(tiny_http::Server::http(&bind).unwrap_or_else(|e| {
+        eprintln!("Impossible d'ecouter sur {bind} : {e}");
+        std::process::exit(1);
+    }));
+    println!("Pont d'Epicube Craft a l'ecoute sur {bind} (protocole {PROTOCOL_VERSION}, annuaire {hub})");
+    let state = Arc::new(Mutex::new(State::default()));
+    let workers: Vec<_> = (0..8)
+        .map(|_| {
+            let (server, state, key, hub, fixed) = (server.clone(), state.clone(), key.clone(), hub.clone(), fixed.clone());
+            std::thread::spawn(move || {
+                while let Ok(req) = server.recv() {
+                    serve(req, &state, &key, &hub, &fixed);
+                }
+            })
+        })
+        .collect();
+    for w in workers {
+        let _ = w.join();
+    }
+}

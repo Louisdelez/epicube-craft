@@ -1,0 +1,23 @@
+{
+  "name": "EpicubeCraft",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Epicube": { "$path": "src/commun" }
+    },
+    "ServerScriptService": {
+      "Epicube": { "$path": "src/serveur" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Epicube": { "$path": "src/client" }
+      }
+    },
+    "HttpService": {
+      "$properties": { "HttpEnabled": true }
+    },
+    "Lighting": {
+      "$properties": { "GlobalShadows": true, "Brightness": 2.5, "ClockTime": 12 }
+    }
+  }
+}

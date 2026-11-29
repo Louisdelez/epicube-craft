@@ -1,0 +1,187 @@
+//! Le monde, resume pour un moteur qui ne dessine pas bloc par bloc : par tranche de 16 x 16 x 16, les blocs
+//! qui se voient (ceux qui touchent de l'air, de l'eau, du verre...), fusionnes en grandes boites.
+//! Un sous-sol plein ne coute rien ; une plaine tient en quelques dizaines de boites.
+use shared::blocks::{self, Shape};
+use shared::chunk::{Chunk, H};
+use std::collections::HashMap;
+
+/// Tranches par morceau de monde.
+pub const SECTIONS: i32 = (H / 16) as i32;
+
+pub type World = HashMap<(i32, i32), Chunk>;
+
+/// Bloc a cet endroit ; None si le morceau n'est pas charge.
+fn at(world: &World, x: i32, y: i32, z: i32) -> Option<u8> {
+    if y < 0 || y >= H as i32 {
+        return Some(blocks::AIR);
+    }
+    world.get(&(x >> 4, z >> 4)).map(|c| c.get((x & 15) as usize, y as usize, (z & 15) as usize))
+}
+
+/// Ce bloc se voit-il ? Un cube plein est cache quand ses six voisins sont des cubes opaques ; un liquide
+/// ne montre que sa surface. Un voisin pas encore charge compte comme opaque : on ne dessine pas de murs
+/// qui disparaitront a l'arrivee du morceau voisin.
+fn shows(world: &World, x: i32, y: i32, z: i32, b: u8) -> bool {
+    let fluid = blocks::shape(b) == Shape::Fluid;
+    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+        // Sous le monde, rien a voir.
+        if y + dy < 0 {
+            continue;
+        }
+        match at(world, x + dx, y + dy, z + dz) {
+            None => {}
+            Some(n) if fluid => {
+                if n != b && !blocks::opaque(n) {
+                    return true;
+                }
+            }
+            Some(n) => {
+                if !blocks::opaque(n) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Les boites d'une tranche : pour chacune, sept octets (x, y, z dans la tranche, largeur, hauteur,
+/// profondeur, bloc). Seuls les cubes et les liquides fusionnent ; plantes et petits objets restent seuls.
+pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
+    let Some(chunk) = world.get(&(cx, cz)) else { return Vec::new() };
+    let (bx, by, bz) = (cx * 16, sy * 16, cz * 16);
+    let idx = |x: usize, y: usize, z: usize| (y * 16 + z) * 16 + x;
+    // Ce qui se voit dans la tranche (0 : rien).
+    let mut grid = [0u8; 4096];
+    let mut any = false;
+    for y in 0..16 {
+        for z in 0..16 {
+            for x in 0..16 {
+                let b = chunk.get(x, by as usize + y, z);
+                if b != blocks::AIR && shows(world, bx + x as i32, by + y as i32, bz + z as i32, b) {
+                    grid[idx(x, y, z)] = b;
+                    any = true;
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if !any {
+        return out;
+    }
+    let merges = |b: u8| matches!(blocks::shape(b), Shape::Cube | Shape::Fluid);
+    for y in 0..16 {
+        for z in 0..16 {
+            for x in 0..16 {
+                let b = grid[idx(x, y, z)];
+                if b == 0 {
+                    continue;
+                }
+                let (mut sx, mut sy_, mut sz) = (1, 1, 1);
+                if merges(b) {
+                    while x + sx < 16 && grid[idx(x + sx, y, z)] == b {
+                        sx += 1;
+                    }
+                    let row = |g: &[u8; 4096], yy: usize, zz: usize| (x..x + sx).all(|xx| g[idx(xx, yy, zz)] == b);
+                    while z + sz < 16 && row(&grid, y, z + sz) {
+                        sz += 1;
+                    }
+                    while y + sy_ < 16 && (z..z + sz).all(|zz| row(&grid, y + sy_, zz)) {
+                        sy_ += 1;
+                    }
+                }
+                for yy in y..y + sy_ {
+                    for zz in z..z + sz {
+                        for xx in x..x + sx {
+                            grid[idx(xx, yy, zz)] = 0;
+                        }
+                    }
+                }
+                out.extend_from_slice(&[x as u8, y as u8, z as u8, sx as u8, sy_ as u8, sz as u8, b]);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flat(height: usize) -> Chunk {
+        let mut c = Chunk::new();
+        for y in 0..height {
+            for z in 0..16 {
+                for x in 0..16 {
+                    c.set(x, y, z, if y + 1 == height { blocks::GRASS } else { blocks::STONE });
+                }
+            }
+        }
+        c
+    }
+
+    #[test]
+    fn a_plain_is_one_box_and_its_depths_cost_nothing() {
+        let mut world = World::new();
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                world.insert((cx, cz), flat(40));
+            }
+        }
+        // Le sous-sol, entoure de pierre : rien a dessiner.
+        assert!(section(&world, 0, 0, 0).is_empty());
+        assert!(section(&world, 0, 0, 1).is_empty());
+        // La surface : une seule boite d'herbe, de 16 x 1 x 16, a la hauteur 39 (7 dans sa tranche).
+        assert_eq!(section(&world, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS]);
+        // Au-dessus : de l'air.
+        assert!(section(&world, 0, 0, 3).is_empty());
+    }
+
+    #[test]
+    fn a_hole_shows_its_walls_and_missing_neighbours_show_nothing() {
+        let mut world = World::new();
+        for cx in -1..=1 {
+            for cz in -1..=1 {
+                world.insert((cx, cz), flat(40));
+            }
+        }
+        // On creuse un puits de deux blocs : ses parois et son fond apparaissent.
+        world.get_mut(&(0, 0)).unwrap().set(5, 39, 5, blocks::AIR);
+        world.get_mut(&(0, 0)).unwrap().set(5, 38, 5, blocks::AIR);
+        let boxes = section(&world, 0, 0, 2);
+        let stone: usize = boxes.chunks(7).filter(|b| b[6] == blocks::STONE).map(|b| b[3] as usize * b[4] as usize * b[5] as usize).sum();
+        assert_eq!(stone, 5, "quatre parois et le fond : {boxes:?}");
+        let grass: usize = boxes.chunks(7).filter(|b| b[6] == blocks::GRASS).map(|b| b[3] as usize * b[4] as usize * b[5] as usize).sum();
+        assert_eq!(grass, 255);
+        // Un morceau seul, sans voisins charges : ses flancs ne sont pas dessines.
+        let mut alone = World::new();
+        alone.insert((0, 0), flat(40));
+        assert_eq!(section(&alone, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS]);
+        assert!(section(&alone, 0, 0, 1).is_empty());
+    }
+
+    #[test]
+    fn water_shows_only_its_surface_and_plants_stand_alone() {
+        let mut world = World::new();
+        let mut c = flat(32);
+        for y in 32..36 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    c.set(x, y, z, blocks::WATER);
+                }
+            }
+        }
+        world.insert((0, 0), c);
+        let boxes = section(&world, 0, 0, 2);
+        // Une seule nappe : la surface de l'eau (hauteur 35, soit 3 dans la tranche).
+        assert_eq!(boxes, [0, 3, 0, 16, 1, 16, blocks::WATER]);
+        // Deux fleurs cote a cote ne fusionnent pas.
+        let mut world = World::new();
+        let mut c = flat(40);
+        c.set(3, 40, 3, blocks::FLOWER);
+        c.set(4, 40, 3, blocks::FLOWER);
+        world.insert((0, 0), c);
+        let flowers = section(&world, 0, 0, 2).chunks(7).filter(|b| b[6] == blocks::FLOWER).count();
+        assert_eq!(flowers, 2);
+    }
+}
