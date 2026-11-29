@@ -199,6 +199,8 @@ type Joueur = {
 	accroupi: boolean,
 	vol: boolean,
 	plane: boolean,
+	-- Sorti de la partie par « Se deconnecter » : il n'y rentre qu'en la choisissant de nouveau.
+	dehors: boolean,
 }
 local joueurs: { [Player]: Joueur } = {}
 local parJeton: { [string]: Player } = {}
@@ -298,6 +300,7 @@ local function arrivee(joueur: Player)
 		accroupi = false,
 		vol = false,
 		plane = false,
+		dehors = false,
 	}
 	joueurs[joueur] = d
 	parJeton[d.jeton] = joueur
@@ -405,6 +408,15 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		end
 	elseif quoi == "vise" or quoi == "garde" then
 		table.insert(d.actes, { quoi, a == true })
+	elseif quoi == "vue" then
+		if typeof(a) == "number" and a == math.floor(a) and a >= 4 and a <= 12 then
+			table.insert(d.actes, { "vue", a })
+		end
+	elseif quoi == "modejeu" or quoi == "difficulte" then
+		-- Le menu pause : la partie decide si le changement est permis.
+		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a <= 3 then
+			table.insert(d.actes, { quoi, a })
+		end
 	elseif quoi == "mod" then
 		-- L'ecran d'un mode parle a son script : trois mots courts (le pont les verifie aussi).
 		if typeof(a) == "table" then
@@ -762,7 +774,7 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	elseif genre == "xp" then
 		Etat:FireClient(joueur, "xp", e[2], e[3])
 	elseif genre == "mo" then
-		Etat:FireClient(joueur, "mode", e[2], e[3] == true)
+		Etat:FireClient(joueur, "mode", e[2], e[3] == true, tonumber(e[4]) or 2, e[5] == true)
 	elseif genre == "mods" then
 		-- Les modes livres avec le jeu que joue la partie : leur ecran tourne chez le joueur.
 		Etat:FireClient(joueur, "modes", e[2])
@@ -795,7 +807,7 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		d.accueilli = false
 		Etat:FireClient(joueur, "ferme")
 		task.delay(5, function()
-			if joueurs[joueur] == d then
+			if joueurs[joueur] == d and not d.dehors then
 				table.insert(aEntrer, d.jeton)
 			end
 		end)
@@ -815,7 +827,9 @@ local function ouvrir(): (boolean, number)
 	aEntrer = {}
 	for _, d in joueurs do
 		d.accueilli = false
-		table.insert(aEntrer, d.jeton)
+		if not d.dehors then
+			table.insert(aEntrer, d.jeton)
+		end
 	end
 	tranches = {}
 	for _, d in joueurs do
@@ -969,16 +983,55 @@ task.spawn(function()
 	end
 end)
 
+-- « Se deconnecter » (menu pause du jeu) : le joueur sort de la partie, son personnage attend, fige.
+local function deconnecter(joueur: Player)
+	local d = joueurs[joueur]
+	if not d or d.dehors then
+		return
+	end
+	d.dehors = true
+	local i = table.find(aEntrer, d.jeton)
+	if i then
+		table.remove(aEntrer, i)
+	elseif session then
+		table.insert(aSortir, d.jeton)
+	end
+	-- Un nouveau jeton pour la prochaine entree.
+	parJeton[d.jeton] = nil
+	d.jeton = HttpService:GenerateGUID(false)
+	parJeton[d.jeton] = joueur
+	d.accueilli, d.apparition, d.derniere, d.actes = false, nil, nil, {}
+	local racine = joueur.Character and joueur.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if racine then
+		racine.Anchored = true
+	end
+end
+
+-- Il revient dans la partie de ce serveur.
+local function reentrer(joueur: Player)
+	local d = joueurs[joueur]
+	if d and d.dehors then
+		d.dehors = false
+		if session then
+			table.insert(aEntrer, d.jeton)
+		end
+	end
+end
+
 local function rejoindre(joueur: Player, id: string)
 	if STUDIO then
 		if id ~= partie then
 			changerDePartie(id)
+		end
+		for j in joueurs do
+			reentrer(j)
 		end
 		fermerMenus()
 		return
 	end
 	if SALLE and id == partie then
 		auMenu[joueur] = nil
+		reentrer(joueur)
 		Etat:FireClient(joueur, "menu", false)
 		return
 	end
@@ -1015,7 +1068,12 @@ Choix.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 				typeof(nom) == "string"
 				and #nom <= 24
 				and string.match(nom, "^Epicube%a+$")
-				and (typeof(v) == "number" or typeof(v) == "boolean")
+				and (
+					typeof(v) == "number"
+					or typeof(v) == "boolean"
+					-- Les touches choisies : « nom=Touche;... », des lettres et des chiffres seulement.
+					or (typeof(v) == "string" and #v <= 600 and string.match(v, "^[%w=;]*$") ~= nil)
+				)
 			then
 				propres[nom] = v
 			end
@@ -1026,6 +1084,9 @@ Choix.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 				DataStoreService:GetDataStore("EpicubeReglages"):SetAsync(tostring(joueur.UserId), propres)
 			end)
 		end)
+	elseif quoi == "quitte" then
+		deconnecter(joueur)
+		montrerMenu(joueur)
 	elseif quoi == "ferme" then
 		-- On ne ferme le choix que la ou il y a une partie a jouer.
 		if partie then

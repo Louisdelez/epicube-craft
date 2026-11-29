@@ -171,6 +171,43 @@ function Ecran.texte(parent: Instance, x: number, y: number, s: number, texte: s
 	return boite
 end
 
+-- Un titre (Ui::title) : grandes lettres, ombre d'`ombre` pixels.
+function Ecran.titre(parent: Instance, x: number, y: number, s: number, ombre: number, texte: string, c: C): Frame
+	local kk = k(s)
+	local boite = Instance.new("Frame")
+	boite.BackgroundTransparency = 1
+	boite.Size = UDim2.fromScale(1, 1)
+	boite.Parent = parent
+	x, y = math.floor(x), math.floor(y + (8 * s - Police.hauteur * kk) / 2)
+	ombre = math.max(1, math.floor(ombre + 0.5))
+	lettres_(boite, x + ombre, y + ombre, kk, texte, { c[1] * 0.22, c[2] * 0.22, c[3] * 0.24, c[4] or 1 })
+	lettres_(boite, x, y, kk, texte, c)
+	return boite
+end
+
+-- Un disque en marches (Ui::disc), comme le grand soleil rouge des menus.
+function Ecran.disque(parent: Instance, cx: number, cy: number, rayon: number, pas: number, c: C)
+	local n = math.floor(rayon / pas)
+	for j = -n, n - 1 do
+		local y = (j + 0.5) * pas
+		local demi = math.floor(math.sqrt(math.max(rayon * rayon - y * y, 0)) / pas + 0.5) * pas
+		Ecran.rect(parent, cx - demi, cy + j * pas, demi * 2, pas, c)
+	end
+end
+
+-- Un bouton que Roblox ne laisse pas utiliser (menu.rs, partie privee) : gris, sans effet.
+function Ecran.grise(parent: Instance, x: number, y: number, l: number, h: number, s: number, texte: string)
+	Ecran.biseau(parent, x, y, l, h, s, { 0.2, 0.2, 0.24, 1 }, { 0.3, 0.3, 0.36, 1 }, { 0.1, 0.1, 0.12, 1 })
+	Ecran.texte(
+		parent,
+		x + math.floor((l - Ecran.largeur(texte, s)) / 2),
+		y + math.floor((h - 8 * s) / 2),
+		s,
+		texte,
+		{ 0.72, 0.74, 0.8, 1 }
+	)
+end
+
 local function image(
 	parent: Instance,
 	x: number,
@@ -208,6 +245,17 @@ function Ecran.icone(parent: Instance, x: number, y: number, taille: number, id:
 		tuile = faces and faces[3]
 	end
 	return image(parent, x, y, taille, taille, tuile, teinte)
+end
+
+-- Une tuile repetee sur tout l'ecran (le fond des menus : les vagues seigaiha), cases de `cote` pixels.
+function Ecran.motif(parent: Instance, tuile: number, cote: number): ImageLabel?
+	local i = image(parent, 0, 0, 0, 0, tuile)
+	if i then
+		i.Size = UDim2.fromScale(1, 1)
+		i.ScaleType = Enum.ScaleType.Tile
+		i.TileSize = UDim2.fromOffset(math.floor(cote), math.floor(cote))
+	end
+	return i
 end
 
 -- Une pile (Ui::item) : son icone, son nombre en bas a droite, sa barre d'usure, et une lueur si elle est

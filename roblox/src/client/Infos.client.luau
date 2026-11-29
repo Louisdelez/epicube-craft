@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local moi = Players.LocalPlayer
 local Reglages = require(ReplicatedStorage:WaitForChild("Epicube"):WaitForChild("Reglages"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
+local Touches = require(script.Parent:WaitForChild("Touches"))
 local T = Reglages.Bloc
 
 local gui = Instance.new("ScreenGui")
@@ -26,9 +27,71 @@ calque.BackgroundTransparency = 1
 calque.Size = UDim2.fromScale(1, 1)
 calque.Parent = gui
 
+-- Les bordures des chunks (F6, lib.rs) : les quatre aretes jaunes du chunk ou l'on se trouve, et un cadre
+-- bleu tous les 16 blocs de haut.
+local bordures: Model? = nil
+local function piece(parent: Instance, centre: Vector3, demi: Vector3, couleur: Color3)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Material = Enum.Material.Neon
+	p.Color = couleur
+	p.Size = demi * 2 * T
+	p.Position = centre
+	p.Parent = parent
+end
+local ouChunk = ""
+RunService.Heartbeat:Connect(function()
+	local b = bordures
+	local origine = ReplicatedStorage:GetAttribute("EpicubeOrigine")
+	local perso = moi.Character
+	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not b or typeof(origine) ~= "Vector3" or not racine then
+		return
+	end
+	local p = racine.Position / T + origine
+	local cx, cz = math.floor(p.X / 16) * 16, math.floor(p.Z / 16) * 16
+	local milieu = math.floor(p.Y / 16) * 16 + 8
+	local cle = `{cx},{cz},{milieu}`
+	if cle == ouChunk then
+		return
+	end
+	ouChunk = cle
+	b:ClearAllChildren()
+	local function versRoblox(x: number, y: number, z: number): Vector3
+		return (Vector3.new(x, y, z) - origine) * T
+	end
+	for _, d in { { 0, 0 }, { 16, 0 }, { 0, 16 }, { 16, 16 } } do
+		piece(b, versRoblox(cx + d[1], milieu, cz + d[2]), Vector3.new(0.04, 40, 0.04), Color3.fromRGB(255, 220, 60))
+	end
+	for k = -2, 3 do
+		local y = milieu - 8 + k * 16
+		for _, c in { { 8, 0, 8, 0.03 }, { 8, 16, 8, 0.03 }, { 0, 8, 0.03, 8 }, { 16, 8, 0.03, 8 } } do
+			piece(b, versRoblox(cx + c[1], y, cz + c[2]), Vector3.new(c[3], 0.03, c[4]), Color3.fromRGB(90, 170, 255))
+		end
+	end
+end)
+
 UserInputService.InputBegan:Connect(function(entree, prise)
-	if not prise and entree.KeyCode == Enum.KeyCode.F3 then
+	if prise or moi:GetAttribute("EpicubeOptions") == true then
+		return
+	end
+	if Touches.est("informations", entree.KeyCode) then
 		gui.Enabled = not gui.Enabled
+	elseif Touches.est("bordures", entree.KeyCode) then
+		if bordures then
+			bordures:Destroy()
+			bordures = nil
+		else
+			local m = Instance.new("Model")
+			m.Name = "EpicubeBordures"
+			m.Parent = Workspace.CurrentCamera
+			bordures = m
+			ouChunk = ""
+		end
 	end
 end)
 
@@ -121,7 +184,7 @@ RunService.RenderStepped:Connect(function(dt)
 		table.insert(droite, "Effets : " .. table.concat(e, ", "))
 	end
 	table.insert(droite, "")
-	table.insert(droite, "F3 infos - F5 vue")
+	table.insert(droite, `{Touches.nomDe(Touches.de("informations"))} infos - {Touches.nomDe(Touches.de("vue"))} vue`)
 	-- Chaque ligne sur son bandeau sombre, pour rester lisible sur tous les fonds.
 	for i, l in gauche do
 		if l ~= "" then

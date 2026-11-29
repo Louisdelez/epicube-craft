@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Epicube = ReplicatedStorage:WaitForChild("Epicube")
 local Reglages = require(Epicube:WaitForChild("Reglages"))
 local Textures = require(Epicube:WaitForChild("Textures"))
+local Touches = require(script.Parent:WaitForChild("Touches"))
 local T = Reglages.Bloc
 local moi = Players.LocalPlayer
 local liens = ReplicatedStorage:WaitForChild("EpicubeLiens")
@@ -204,7 +205,7 @@ local function appliquerVue()
 	end
 end
 UserInputService.InputBegan:Connect(function(entree, prise)
-	if not prise and entree.KeyCode == Enum.KeyCode.F5 then
+	if not prise and Touches.est("vue", entree.KeyCode) and moi:GetAttribute("EpicubeOptions") ~= true then
 		vue = (vue + 1) % 3
 		appliquerVue()
 	end
@@ -283,7 +284,18 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 
 	-- Ce que veut le joueur : clavier, manette ou doigt (le module de commandes de Roblox les reunit).
 	local direction = Vector3.zero
-	if controles and not menu then
+	-- Au clavier, les touches choisies dans les parametres ; a la manette et au doigt, celles de Roblox.
+	local clavier = UserInputService:GetLastInputType() == Enum.UserInputType.Keyboard
+		or UserInputService:GetLastInputType() == Enum.UserInputType.MouseMovement
+		or string.find(UserInputService:GetLastInputType().Name, "MouseButton") ~= nil
+	if clavier and not menu and not UserInputService:GetFocusedTextBox() then
+		local mx = (if Touches.tenue("droite") then 1 else 0) - (if Touches.tenue("gauche") then 1 else 0)
+		local mz = (if Touches.tenue("avancer") then 1 else 0) - (if Touches.tenue("reculer") then 1 else 0)
+		direction = droite * mx + avant * mz
+		if direction.Magnitude > 1 then
+			direction = direction.Unit
+		end
+	elseif controles and not menu then
 		local mv = controles:GetMoveVector()
 		direction = droite * mv.X + avant * -mv.Z
 		if direction.Magnitude > 1 then
@@ -291,11 +303,16 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 		end
 	end
 	local saut = not menu
-		and (touche(Enum.KeyCode.Space, Enum.KeyCode.ButtonA) or humain.Jump or moi:GetAttribute("EpicubeSaut") == true)
+		and (
+			Touches.tenue("sauter")
+			or touche(Enum.KeyCode.ButtonA)
+			or (humain.Jump and not clavier)
+			or moi:GetAttribute("EpicubeSaut") == true
+		)
 	humain.Jump = false
 	local enAvant = direction:Dot(avant) > 0.5
 	tapT += dt
-	if not menu and touche(Enum.KeyCode.W, Enum.KeyCode.Z, Enum.KeyCode.Up) and tapT > 0.05 then
+	if not menu and Touches.tenue("avancer") and tapT > 0.05 then
 		-- Deux appuis rapproches sur « avancer » font courir.
 		if not UserInputService:GetFocusedTextBox() and tapT < 0.3 then
 			verrouCourse = true
@@ -305,7 +322,8 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 		verrouCourse = false
 	end
 	local course = (
-		touche(Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
+		Touches.tenue("courir")
+		or touche(Enum.KeyCode.ButtonL3)
 		or moi:GetAttribute("EpicubeCourse") == true
 		or verrouCourse
 	)
@@ -313,7 +331,8 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 		and enAvant
 	local bas = not menu
 		and (
-			touche(Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonR3)
+			Touches.tenue("descendre")
+			or touche(Enum.KeyCode.ButtonR3)
 			or moi:GetAttribute("EpicubeBoutonAccroupi") == true
 		)
 

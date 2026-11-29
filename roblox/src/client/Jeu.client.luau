@@ -81,9 +81,15 @@ Lighting.EnvironmentDiffuseScale = 0
 Lighting.EnvironmentSpecularScale = 0
 Lighting.ExposureCompensation = 0
 Lighting.Ambient = Color3.new(0.04, 0.04, 0.04)
--- Le brouillard du jeu : il commence a 55 % de la vue et couvre tout 8 blocs avant son bout. La vue est ici
--- celle que le pont donne : trois morceaux autour du joueur.
-local VUE = 3 * 16
+-- Le brouillard du jeu : il commence a 55 % de la vue et couvre tout 8 blocs avant son bout. La vue est celle
+-- des parametres (4 a 12 morceaux), que la partie suit.
+local VUE = 8 * 16
+local function suivreLaVue()
+	local v = moi:GetAttribute("EpicubeVue")
+	VUE = (if typeof(v) == "number" then math.clamp(v, 4, 12) else 8) * 16
+end
+moi:GetAttributeChangedSignal("EpicubeVue"):Connect(suivreLaVue)
+suivreLaVue()
 Lighting.FogStart = VUE * 0.55 * T
 Lighting.FogEnd = (VUE - 8) * T
 
@@ -163,6 +169,9 @@ RunService.RenderStepped:Connect(function()
 	end
 	local camera = Workspace.CurrentCamera
 	sousEau = camera ~= nil and sousLEau(camera.CFrame.Position)
+	if moi:GetAttribute("EpicubeSousEau") ~= sousEau then
+		moi:SetAttribute("EpicubeSousEau", sousEau)
+	end
 	if sousEau then
 		horizon, moment = c3(0.06, 0.2, 0.5), "eau"
 		debut, fin = 1 * T, 24 * T
@@ -371,6 +380,7 @@ local Objets = require(ReplicatedStorage.Epicube:WaitForChild("Objets"))
 local Modeles = require(ReplicatedStorage.Epicube:WaitForChild("Modeles"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
 local Bruits = require(script.Parent:WaitForChild("Bruits"))
+local Touches = require(script.Parent:WaitForChild("Touches"))
 local B = Ecran.BLANC
 
 -- La vie et la barre d'objets de Roblox laissent la place a celles du jeu.
@@ -397,7 +407,6 @@ end
 local calqueHud = calque("Hud", 1)
 local calqueFenetre = calque("Fenetre", 2)
 local calqueCurseur = calque("Curseur", 3)
-local calqueMenu = calque("Menu", 4)
 
 -- Le contenu du sac (36 cases : les neuf premieres sont la barre rapide) et ce que tient le curseur.
 local sac: { any } = table.create(36, 0)
@@ -1310,17 +1319,7 @@ local function basculerSac()
 	end
 end
 
-local chiffres = {
-	Enum.KeyCode.One,
-	Enum.KeyCode.Two,
-	Enum.KeyCode.Three,
-	Enum.KeyCode.Four,
-	Enum.KeyCode.Five,
-	Enum.KeyCode.Six,
-	Enum.KeyCode.Seven,
-	Enum.KeyCode.Eight,
-	Enum.KeyCode.Nine,
-}
+local ouvrirPhrases: () -> ()
 UserInputService.InputBegan:Connect(function(entree, prise)
 	if prise then
 		return
@@ -1337,7 +1336,12 @@ UserInputService.InputBegan:Connect(function(entree, prise)
 		end
 		return
 	end
-	local i = table.find(chiffres, entree.KeyCode)
+	local i = nil
+	for k = 1, 9 do
+		if Touches.est("case" .. k, entree.KeyCode) then
+			i = k
+		end
+	end
 	if i then
 		choisir(i)
 	elseif entree.KeyCode == Enum.KeyCode.ButtonR1 then
@@ -1345,13 +1349,16 @@ UserInputService.InputBegan:Connect(function(entree, prise)
 	elseif entree.KeyCode == Enum.KeyCode.ButtonL1 then
 		choisir((choisie - 2) % 9 + 1)
 	elseif
-		entree.KeyCode == Enum.KeyCode.E
+		Touches.est("inventaire", entree.KeyCode)
 		or entree.KeyCode == Enum.KeyCode.ButtonY
 		or (entree.KeyCode == Enum.KeyCode.Escape and fenetre ~= 0)
 	then
 		basculerSac()
-	elseif entree.KeyCode == Enum.KeyCode.Q then
+	elseif Touches.est("jeter", entree.KeyCode) then
 		Geste:FireServer("jette")
+	elseif Touches.est("chat", entree.KeyCode) and fenetre == 0 and moi:GetAttribute("EpicubeParle") == true then
+		-- La touche du chat ouvre les phrases toutes faites.
+		ouvrirPhrases()
 	end
 end)
 -- La molette fait defiler la barre rapide, comme dans le jeu.
@@ -1370,16 +1377,18 @@ end)
 -- Parties. Les phrases n'existent que si Roblox permet au joueur de discuter.
 local calqueBoutons = calque("Boutons", 1)
 local phrasesOuvertes = false
-local function dessinerBoutons()
+local dessinerBoutons: () -> ()
+ouvrirPhrases = function()
+	phrasesOuvertes = not phrasesOuvertes
+	dessinerBoutons()
+end
+dessinerBoutons = function()
 	vider(calqueBoutons)
 	local t = taille()
 	local s = Ecran.echelle(t)
 	local w, h = t.X, t.Y
 	local bh, bw = 20 * s, 56 * s
 	Ecran.bouton(calqueBoutons, w - bw - 6 * s, h - bh - 6 * s, bw, bh, s, "Sac", basculerSac)
-	Ecran.bouton(calqueBoutons, w - bw - 6 * s, 6 * s, bw, bh, s, "Parties", function()
-		Choix:FireServer("menu")
-	end)
 	if moi:GetAttribute("EpicubeParle") == true then
 		Ecran.bouton(calqueBoutons, 6 * s, h - bh - 6 * s, bw, bh, s, "Phrases", function()
 			phrasesOuvertes = not phrasesOuvertes
@@ -1457,131 +1466,41 @@ UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(dessinerHud)
 -- La taille de l'interface, choisie dans les reglages.
 moi:GetAttributeChangedSignal("EpicubeInterface"):Connect(redessiner)
 
--- ---------------------------------------------------------------- le choix de la partie
+-- ---------------------------------------------------------------- l'avis au milieu de l'ecran
 
--- Les parties ouvertes, sur toutes les plateformes : leur mode et leur affluence. Leurs noms, ecrits par
--- leurs hotes, ne viennent pas jusqu'ici. Une fenetre du jeu, comme sa liste des parties.
-local menuOuvert, menuFermable = false, false
-local menuAvis = "Recherche des parties..."
-local menuVue: { any } = {}
-local menuNumero = 0
-
-local function nomDuMode(n: number): string
-	local m = Reglages.Modes[n + 1]
-	return if m then m[2] else Reglages.AutreMode
-end
-
-local function dessinerMenu()
-	vider(calqueMenu)
-	if not menuOuvert then
-		return
-	end
-	Bruits.humeur("menu")
-	moi:SetAttribute("EpicubeMenu", true)
-	local t = taille()
-	local s = Ecran.echelle(t)
-	local w, h = t.X, t.Y
-	Ecran.rect(calqueMenu, 0, 0, w, h, { 0, 0, 0.02, 0.55 }).Active = true
-	local pw, ph = math.min(260 * s, w - 8 * s), math.min(200 * s, h - 8 * s)
-	local px, py = math.floor((w - pw) / 2), math.floor((h - ph) / 2)
-	Ecran.biseau(calqueMenu, px, py, pw, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
-	Ecran.texte(calqueMenu, px + 8 * s, py + 6 * s, s, "Choisir une partie", Ecran.TITRE)
-	Ecran.texte(
-		calqueMenu,
-		px + 8 * s,
-		py + 18 * s,
-		s,
-		"Ordinateur, mobile, navigateur, télévision et Roblox.",
-		{ 0.72, 0.74, 0.8, 1 }
-	)
-	if menuFermable then
-		Ecran.bouton(calqueMenu, px + pw - 20 * s, py + 4 * s, 16 * s, 12 * s, s, "x", function()
-			Choix:FireServer("ferme")
-		end)
-	end
-	local defile = Instance.new("ScrollingFrame")
-	defile.BackgroundTransparency = 1
-	defile.BorderSizePixel = 0
-	defile.ScrollBarThickness = 2 * s
-	defile.Position = UDim2.fromOffset(px + 8 * s, py + 32 * s)
-	defile.Size = UDim2.fromOffset(pw - 16 * s, ph - 52 * s)
-	local lh = 22 * s
-	defile.CanvasSize = UDim2.fromOffset(0, #menuVue * lh)
-	defile.Parent = calqueMenu
-	for i, p in menuVue do
-		local y = (i - 1) * lh
-		local lw = pw - 20 * s
-		local function peindre(survol: boolean): Instance
-			local f = Instance.new("Frame")
-			f.BackgroundTransparency = 1
-			f.Size = UDim2.fromScale(1, 1)
-			f.Parent = defile
-			local fond = if p.ici then { 0.42, 0.33, 0.12, 1 } elseif survol then Ecran.CASE_VIVE else Ecran.CASE
-			Ecran.biseau(f, s, y + s, lw - 2 * s, lh - 2 * s, s, fond, Ecran.PANNEAU_SOMBRE, Ecran.PANNEAU_CLAIR)
-			Ecran.texte(f, 6 * s, y + 3 * s, s, `Partie {i}  -  {nomDuMode(p.mode)}`, B)
-			local affluence = if p.places > 0 then `{p.joueurs} / {p.places} joueurs` else "Partie d'essai"
-			Ecran.texte(
-				f,
-				6 * s,
-				y + 12 * s,
-				s,
-				if p.ici then affluence .. "  -  Vous y êtes" else affluence,
-				if p.ici then Ecran.TITRE else { 0.72, 0.74, 0.8, 1 }
-			)
-			return f
-		end
-		local dessin = peindre(false)
-		local z = zone(defile, 0, y, lw, lh)
-		z.MouseEnter:Connect(function()
-			dessin:Destroy()
-			dessin = peindre(true)
-		end)
-		z.MouseLeave:Connect(function()
-			dessin:Destroy()
-			dessin = peindre(false)
-		end)
-		z.Activated:Connect(function()
-			menuAvis = "Connexion à la partie..."
-			dessinerMenu()
-			Choix:FireServer("partie", menuNumero, i)
-		end)
-	end
-	Ecran.texte(calqueMenu, px + 8 * s, py + ph - 16 * s, s, menuAvis, { 0.72, 0.74, 0.8, 1 })
-end
+-- L'ecran-titre, la liste des parties, la pause et les parametres sont dans Menus.client.
 
 local function avis(texte: string?)
 	avisTexte = texte
 	dessinerHud()
 end
 
+-- Un menu s'ouvre (pause, parametres) : la fenetre ouverte se ferme, comme Echap dans le jeu.
+moi:GetAttributeChangedSignal("EpicubeOptions"):Connect(function()
+	if moi:GetAttribute("EpicubeOptions") == true and fenetre ~= 0 then
+		ouvrirFenetre(0)
+	end
+end)
+-- Un message du menu au milieu de l'ecran (« Ce monde n'autorise pas... »).
+moi:GetAttributeChangedSignal("EpicubeInfo"):Connect(function()
+	local texte = moi:GetAttribute("EpicubeInfo")
+	if typeof(texte) == "string" and texte ~= "" then
+		message = { texte, os.clock() + 3 }
+		dessinerHud()
+	end
+end)
+
 Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any)
 	if quoi == "menu" then
 		if a == true then
-			menuOuvert, menuFermable = true, b == true
 			ouvrirFenetre(0)
 		elseif a == false then
-			menuOuvert = false
-			moi:SetAttribute("EpicubeMenu", fenetre ~= 0)
-			Bruits.humeur("jour")
 			if avisTexte then
 				avis("Connexion à la partie...")
 			end
-		elseif a == "depart" then
-			menuAvis = "En route vers la partie..."
-		elseif a == "echec" then
-			menuAvis = "Impossible de rejoindre cette partie pour l'instant."
 		elseif a == "fin" then
-			menuOuvert, menuFermable = true, false
-			menuAvis = "Cette partie est terminée. Choisissez-en une autre."
 			avis("Cette partie est terminée.")
 		end
-		dessinerMenu()
-	elseif quoi == "parties" then
-		menuVue, menuNumero = a, b
-		menuAvis = if #menuVue == 0
-			then "Aucune partie ouverte pour l'instant."
-			else "Choisissez une partie pour la rejoindre."
-		dessinerMenu()
 	elseif quoi == "sac" then
 		avisTexte = nil
 		-- Un objet de plus dans le sac, sans l'avoir pris a la souris : on l'a ramasse.
@@ -1642,6 +1561,10 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		mode = tonumber(a) or 0
 		extreme = b == true
 		moi:SetAttribute("EpicubeMode", mode)
+		-- Pour le menu pause : le mode extreme, la difficulte, et si le monde laisse changer de mode.
+		moi:SetAttribute("EpicubeExtreme", extreme)
+		moi:SetAttribute("EpicubeDifficulte", tonumber(c) or 2)
+		moi:SetAttribute("EpicubeTriche", d == true)
 		afficher()
 	elseif quoi == "monde" then
 		-- Un autre monde : le gong, et son nom au milieu de l'ecran (lib.rs).
@@ -1722,7 +1645,7 @@ RunService.Heartbeat:Connect(function()
 	-- La musique du lieu : la mort, le boss, puis celle du monde (audio::Mood).
 	if (moi:GetAttribute("EpicubeVie") or 20) <= 0 then
 		Bruits.humeur("mort")
-	elseif not menuOuvert then
+	elseif moi:GetAttribute("EpicubeOptions") ~= true then
 		Bruits.humeur(
 			if moi:GetAttribute("EpicubeBoss") ~= nil then "boss" else ({ "jour", "yomi", "ciel" })[dim + 1] or "jour"
 		)
@@ -1851,7 +1774,6 @@ RunService.Heartbeat:Connect(function(dt)
 	if
 		enfonce
 		and fenetre == 0
-		and not menuOuvert
 		and moi:GetAttribute("EpicubeEcranMod") ~= true
 		and moi:GetAttribute("EpicubeOptions") ~= true
 		and (moi:GetAttribute("EpicubeVie") or 20) > 0
@@ -1910,7 +1832,6 @@ RunService.Heartbeat:Connect(function(dt)
 	local appui = droitAppui
 	droitAppui = false
 	local libre = fenetre == 0
-		and not menuOuvert
 		and moi:GetAttribute("EpicubeEcranMod") ~= true
 		and moi:GetAttribute("EpicubeOptions") ~= true
 		and (moi:GetAttribute("EpicubeVie") or 20) > 0

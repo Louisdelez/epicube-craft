@@ -40,7 +40,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Lumière douce dans les coins (occlusion) | ⛔ Roblox ne la calcule pas bloc par bloc ; sa propre lumière d'ambiance s'en approche |
 | Vagues de l'eau, herbes qui ondulent | ⛔ demandent un programme de rendu que Roblox ne permet pas ; les textures restent celles du jeu |
 | Ciel, soleil, lune, étoiles, brouillard, nuit | ✅ |
-| Nuages | ✅ (à la distance de vue de Roblox, le jeu les cache aussi dans le brouillard) |
+| Nuages | ✅ (les boules blanches du jeu, à 250 blocs, même bruit et même dérive ; réglage « Nuages ») |
 | Distance de vue : 3 morceaux autour du joueur | ⛔ limite de Roblox (nombre de pièces) ; le brouillard du jeu y est réglé |
 | Traits d'encre autour des créatures et des joueurs | ✅ |
 | Traits d'encre sur les blocs | ⛔ Roblox ne trace que 31 contours à la fois |
@@ -90,7 +90,10 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Écran F3 (informations) | ✅ (sans la graine ni le biome, que l'expérience ne connaît pas) |
 | Écrans propres aux modes de jeu (Bed Wars, Sky Wars…) : leurs 31 scripts | ✅ exécutés tels quels dans Roblox ; seuls passent les modes livrés avec le jeu, reconnus à leur empreinte, et les noms des joueurs y deviennent « Explorateur N » |
 | Images des modes de jeu (lits, générateurs, boutiques…) sur leurs blocs et dans le sac | ✅ |
-| Réglages du jeu (bouton « Réglages ») : champ de vision, taille de l'interface, balancement, contours à l'encre, les quatre volumes, gardés d'une visite à l'autre | ✅ (le menu pause et la sensibilité restent ceux de Roblox) |
+| Menus du jeu à l'identique : écran-titre (vagues, soleil rouge, pétales), « Jouer » (modes et parties, recherche, ping), pause (« II », ou en refermant le menu de Roblox), paramètres et leurs pages Son, Performances, Contrôles | ✅ (plein écran, synchro et résolution en gris : Roblox les garde ; pas de skin dessiné, de mods, de micro ni d'amis, comme dans le navigateur) |
+| Paramètres : distance de vue (la partie suit), champ de vision, sensibilité, taille de l'interface, nuages, balancement, contours, volumes, touches à changer, gardés d'une visite à l'autre | ✅ |
+| Pause : mode de jeu et difficulté (la partie décide), « Se déconnecter » sort vraiment de la partie | ✅ |
+| Bordures des chunks (F6), changer de mode (F4) | ✅ |
 | Liste des amis | ⛔ remplacée par celle de Roblox (les comptes du jeu ne passent pas dans Roblox) |
 | Manette et écran tactile, avec les boutons du jeu (Frapper, Utiliser, Bas, Vue, Sac) | ✅ |
 

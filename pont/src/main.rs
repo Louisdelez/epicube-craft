@@ -76,7 +76,7 @@ const SILENCE: Duration = Duration::from_secs(20);
 /// Tranches du monde donnees par echange, au plus : le reste attend le suivant.
 const SECTIONS_PER_TURN: usize = 40;
 /// Distance de vue demandee a la partie pour un joueur du pont, en morceaux.
-const VIEW: u8 = 3;
+const VIEW: u8 = 8;
 /// En hauteur, on ne donne que les tranches a moins de tant de blocs d'un joueur : les grottes profondes
 /// et les cimes lointaines feraient des dizaines de milliers de pieces pour rien.
 const REACH_UP: f64 = 56.0;
@@ -519,7 +519,7 @@ impl Session {
             ServerMsg::Ride { id } => p.out.push(json!(["ri", id])),
             ServerMsg::ShieldDown { secs } => p.out.push(json!(["sd", round(secs as f64)])),
             // Le mode de jeu du joueur : le creatif a sa palette et n'a ni vie ni faim a l'ecran.
-            ServerMsg::Rules { mode, rules } => p.out.push(json!(["mo", mode, rules.hardcore])),
+            ServerMsg::Rules { mode, rules } => p.out.push(json!(["mo", mode, rules.hardcore, rules.difficulty, rules.cheats])),
             ServerMsg::Knock { vel } => p.out.push(json!(["k", round(vel[0]), round(vel[1]), round(vel[2])])),
             // Une phrase d'un autre joueur ne passe que si c'est, mot pour mot, l'une des phrases toutes faites.
             ServerMsg::Chat { text, kind } if kind == chat::SAY => {
@@ -683,6 +683,11 @@ impl Session {
                 Some("tire") => a.get(1).and_then(num).map(|c| ClientMsg::Shoot { charge: c.clamp(0.0, 1.0) }),
                 Some("vise") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Aim),
                 Some("garde") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Block),
+                // Le menu pause : changer de mode de jeu et de difficulte (la partie decide si c'est permis).
+                // La distance de vue choisie dans les parametres, en morceaux (4 a 12, comme le jeu).
+                Some("vue") => a.get(1).and_then(Value::as_u64).filter(|n| (4..=12).contains(n)).map(|n| ClientMsg::SetView(n as u8)),
+                Some("modejeu") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 4).map(|n| ClientMsg::SetMode(n as u8)),
+                Some("difficulte") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 4).map(|n| ClientMsg::SetDifficulty(n as u8)),
                 // Une phrase toute faite, par son numero : jamais de texte venu de l'experience.
                 Some("dit") => a.get(1).and_then(Value::as_u64).and_then(|k| PHRASES.get(k as usize)).map(|p| ClientMsg::Chat { text: p.to_string() }),
                 _ => None,
