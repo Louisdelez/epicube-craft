@@ -28,6 +28,14 @@ end
 
 local bruitages = adresse("bruitages.wav", Images.sons.bruitages)
 
+-- Les volumes choisis dans les reglages (general, puis par famille), comme dans le jeu.
+local moi = game:GetService("Players").LocalPlayer
+local function volumeDe(famille: string, defaut: number): number
+	local general = moi:GetAttribute("EpicubeVolGeneral")
+	local v = moi:GetAttribute(famille)
+	return (if typeof(general) == "number" then general else 1) * (if typeof(v) == "number" then v else defaut)
+end
+
 -- Un bruitage, par son nom (« casse_bois »...) : une de ses variantes au hasard. `ou` : la place du son dans
 -- le monde (unites Roblox), ou nil pour un son de l'interface ou du joueur lui-meme.
 function Bruits.jouer(nom: string, ou: Vector3?, volume: number?, hauteur: number?, portee: number?)
@@ -39,7 +47,7 @@ function Bruits.jouer(nom: string, ou: Vector3?, volume: number?, hauteur: numbe
 	local vitesse = hauteur or 1
 	local son = Instance.new("Sound")
 	son.SoundId = bruitages
-	son.Volume = (volume or 1) * 0.8
+	son.Volume = (volume or 1) * 0.8 * volumeDe("EpicubeVolBruitages", 1)
 	son.PlaybackSpeed = vitesse
 	son.PlaybackRegionsEnabled = true
 	son.PlaybackRegion = NumberRange.new(morceau[1], morceau[1] + morceau[2])
@@ -199,12 +207,16 @@ end
 RunService.Heartbeat:Connect(function(dt)
 	for nom, son in boucles do
 		local cible = cibles[nom] or 0
+		cible *= volumeDe("EpicubeVolAmbiance", 0.7)
 		son.Volume += (cible - son.Volume) * math.min(dt * 1.5, 1)
 		if son.Volume > 0.01 and not son.IsPlaying then
 			son:Play()
 		elseif son.Volume <= 0.01 and son.IsPlaying then
 			son:Pause()
 		end
+	end
+	if musique then
+		musique.Volume = 0.6 * volumeDe("EpicubeVolMusique", 0.6)
 	end
 	if musique and not musique.IsPlaying then
 		musique:Destroy()
@@ -220,7 +232,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if url then
 				local son = Instance.new("Sound")
 				son.SoundId = url
-				son.Volume = 0.6 * 0.6
+				son.Volume = 0.6 * volumeDe("EpicubeVolMusique", 0.6)
 				son.Looped = humeur == "menu"
 				son.Parent = SoundService
 				son:Play()

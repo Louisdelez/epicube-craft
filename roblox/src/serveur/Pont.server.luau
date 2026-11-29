@@ -19,6 +19,7 @@
 -- Chaque partie a sa salle : un serveur Roblox reserve, qui ne montre qu'elle. Un serveur public est un
 -- accueil, ou l'on choisit sa partie avant d'y partir. Dans Studio, ou l'on ne peut pas changer de
 -- serveur, la partie choisie s'ouvre sur place.
+local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local TeleportService = game:GetService("TeleportService")
@@ -205,6 +206,8 @@ local aEntrer: { string } = {}
 local aSortir: { string } = {}
 -- Les joueurs qui ont le choix des parties sous les yeux, et l'heure de leur dernier choix.
 local auMenu: { [Player]: boolean } = {}
+-- L'heure du dernier enregistrement des reglages de chaque joueur.
+local reglagesGardes: { [Player]: number } = {}
 local dernierChoix: { [Player]: number } = {}
 
 local function pieds(perso: Model): (BasePart?, Humanoid?, number)
@@ -302,6 +305,15 @@ local function arrivee(joueur: Player)
 	if session then
 		table.insert(aEntrer, d.jeton)
 	end
+	-- Ses reglages de la derniere visite.
+	task.spawn(function()
+		local ok, gardes = pcall(function()
+			return DataStoreService:GetDataStore("EpicubeReglages"):GetAsync(tostring(joueur.UserId))
+		end)
+		if ok and typeof(gardes) == "table" then
+			Etat:FireClient(joueur, "reglages", gardes)
+		end
+	end)
 	-- Roblox decide qui peut discuter (age, reglages des parents) : on s'y tient aussi pour les phrases toutes faites.
 	task.spawn(function()
 		local ok, permis = pcall(function()
@@ -331,6 +343,7 @@ Players.PlayerRemoving:Connect(function(joueur)
 	end
 	auMenu[joueur] = nil
 	dernierChoix[joueur] = nil
+	reglagesGardes[joueur] = nil
 end)
 
 -- Un bloc, tel que le joueur l'envoie : des entiers, a portee de main.
@@ -991,6 +1004,28 @@ Choix.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		end
 	elseif quoi == "menu" then
 		montrerMenu(joueur)
+	elseif quoi == "reglages" then
+		-- Les reglages du joueur (vue, volumes...), gardes pour sa prochaine visite : des nombres et des oui/non.
+		if typeof(a) ~= "table" or os.clock() - (reglagesGardes[joueur] or -math.huge) < 5 then
+			return
+		end
+		local propres = {}
+		for nom, v in a do
+			if
+				typeof(nom) == "string"
+				and #nom <= 24
+				and string.match(nom, "^Epicube%a+$")
+				and (typeof(v) == "number" or typeof(v) == "boolean")
+			then
+				propres[nom] = v
+			end
+		end
+		reglagesGardes[joueur] = os.clock()
+		task.spawn(function()
+			pcall(function()
+				DataStoreService:GetDataStore("EpicubeReglages"):SetAsync(tostring(joueur.UserId), propres)
+			end)
+		end)
 	elseif quoi == "ferme" then
 		-- On ne ferme le choix que la ou il y a une partie a jouer.
 		if partie then

@@ -91,16 +91,13 @@ local function demarrer(id: string)
 	local draw = {
 		text = function(x: any, y: any, texte: any, r: any, g: any, b: any, a: any)
 			if #sc.traces < MAX then
-				table.insert(
-					sc.traces,
-					{
-						"t",
-						tonumber(x) or 0,
-						tonumber(y) or 0,
-						string.sub(tostring(texte), 1, 200),
-						couleur(r, g, b, a),
-					}
-				)
+				table.insert(sc.traces, {
+					"t",
+					tonumber(x) or 0,
+					tonumber(y) or 0,
+					string.sub(tostring(texte), 1, 200),
+					couleur(r, g, b, a),
+				})
 			end
 		end,
 		rect = function(x: any, y: any, l: any, h: any, r: any, g: any, b: any, a: any)

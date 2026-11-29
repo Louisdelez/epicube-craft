@@ -625,7 +625,10 @@ task.spawn(function()
 			for i, e in liste do
 				local trait = e[1].modele:FindFirstChildOfClass("Highlight")
 				if trait then
-					trait.Enabled = i <= 31 and e[2] < 28 * T and not e[1].moi
+					trait.Enabled = i <= 31
+						and e[2] < 28 * T
+						and not e[1].moi
+						and Players.LocalPlayer:GetAttribute("EpicubeEncre") ~= false
 				end
 			end
 		end

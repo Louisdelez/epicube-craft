@@ -211,6 +211,24 @@ UserInputService.InputBegan:Connect(function(entree, prise)
 end)
 task.defer(appliquerVue)
 
+-- Au doigt, deux boutons du jeu de plus (touch.rs) : « Vue », et « Bas » qui accroupit ou releve.
+local ContextActionService = game:GetService("ContextActionService")
+ContextActionService:BindAction("EpicubeVue", function(_, etat)
+	if etat == Enum.UserInputState.Begin then
+		vue = (vue + 1) % 3
+		appliquerVue()
+	end
+	return Enum.ContextActionResult.Pass
+end, true)
+ContextActionService:SetTitle("EpicubeVue", "Vue")
+ContextActionService:BindAction("EpicubeBas", function(_, etat)
+	if etat == Enum.UserInputState.Begin then
+		moi:SetAttribute("EpicubeBoutonAccroupi", moi:GetAttribute("EpicubeBoutonAccroupi") ~= true)
+	end
+	return Enum.ContextActionResult.Pass
+end, true)
+ContextActionService:SetTitle("EpicubeBas", "Bas")
+
 local controles: any = nil
 task.spawn(function()
 	local ok, module = pcall(function()
@@ -259,7 +277,9 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	local droite = Vector3.new(-math.cos(lacet), 0, math.sin(lacet))
 	local mode = moi:GetAttribute("EpicubeMode") or 0
 	local faim = moi:GetAttribute("EpicubeFaim") or 20
-	local menu = moi:GetAttribute("EpicubeMenu") == true or moi:GetAttribute("EpicubeEcranMod") == true
+	local menu = moi:GetAttribute("EpicubeMenu") == true
+		or moi:GetAttribute("EpicubeEcranMod") == true
+		or moi:GetAttribute("EpicubeOptions") == true
 
 	-- Ce que veut le joueur : clavier, manette ou doigt (le module de commandes de Roblox les reunit).
 	local direction = Vector3.zero
@@ -427,14 +447,20 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	if auSol and not vol then
 		balance += auPas * dt * 2.2
 	end
-	local marche = if auSol and not vol then math.min(auPas, 4.5) / 4.5 else 0
+	-- Le balancement se coupe dans les reglages.
+	local marche = if auSol
+			and not vol
+			and moi:GetAttribute("EpicubeBalancement") ~= false
+		then math.min(auPas, 4.5) / 4.5
+		else 0
 	local yeux = (p + Vector3.new(0, YEUX - BAISSE * accroupiK, 0)) * T
 	oeil.Position = yeux
 		+ droite * math.sin(balance) * 0.035 * marche * T
 		+ Vector3.new(0, math.abs(math.sin(balance * 2)) * 0.045 * marche * T, 0)
 	-- Le champ de vision s'elargit de 15 % en courant, de 10 % en vol.
 	local large = if course and auPas > 0.1 then 1.15 elseif vol then 1.1 else 1
-	camera.FieldOfView += (70 * large - camera.FieldOfView) * math.min(dt * 8, 1)
+	local champ = (moi:GetAttribute("EpicubeChamp") or 70) :: number
+	camera.FieldOfView += (champ * large - camera.FieldOfView) * math.min(dt * 8, 1)
 
 	-- Ce que la partie doit savoir du corps.
 	moi:SetAttribute("EpicubeTangage", tangage)

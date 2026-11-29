@@ -27,6 +27,11 @@ Ecran.TITRE = { 1, 0.9, 0.6, 1 }
 
 -- L'echelle du jeu (Settings::fit) : un entier, d'apres la hauteur utile de l'ecran.
 function Ecran.echelle(taille: Vector2): number
+	-- La taille de l'interface choisie dans les reglages, ou celle qui convient a l'ecran.
+	local choisie = game:GetService("Players").LocalPlayer:GetAttribute("EpicubeInterface")
+	if typeof(choisie) == "number" and choisie >= 1 then
+		return math.floor(choisie)
+	end
 	return math.max(1, math.floor(math.min(taille.Y, taille.X * 9 / 16) / 360))
 end
 

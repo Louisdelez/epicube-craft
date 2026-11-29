@@ -359,8 +359,9 @@ end
 
 ContextActionService:BindAction("EpicubeCasser", casser, true, Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonR2)
 ContextActionService:BindAction("EpicubePoser", poser, true, Enum.UserInputType.MouseButton2, Enum.KeyCode.ButtonL2)
-ContextActionService:SetTitle("EpicubeCasser", "Casser")
-ContextActionService:SetTitle("EpicubePoser", "Poser")
+-- Au doigt, les memes boutons que le jeu (touch.rs) : Frapper, Utiliser.
+ContextActionService:SetTitle("EpicubeCasser", "Frapper")
+ContextActionService:SetTitle("EpicubePoser", "Utiliser")
 
 -- ---------------------------------------------------------------- l'ecran, dessine comme celui du jeu
 
@@ -1453,6 +1454,8 @@ if Workspace.CurrentCamera then
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(redessiner)
 end
 UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(dessinerHud)
+-- La taille de l'interface, choisie dans les reglages.
+moi:GetAttributeChangedSignal("EpicubeInterface"):Connect(redessiner)
 
 -- ---------------------------------------------------------------- le choix de la partie
 
@@ -1850,6 +1853,7 @@ RunService.Heartbeat:Connect(function(dt)
 		and fenetre == 0
 		and not menuOuvert
 		and moi:GetAttribute("EpicubeEcranMod") ~= true
+		and moi:GetAttribute("EpicubeOptions") ~= true
 		and (moi:GetAttribute("EpicubeVie") or 20) > 0
 	then
 		bloc, _, creature, autre, b = viser()
@@ -1908,6 +1912,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local libre = fenetre == 0
 		and not menuOuvert
 		and moi:GetAttribute("EpicubeEcranMod") ~= true
+		and moi:GetAttribute("EpicubeOptions") ~= true
 		and (moi:GetAttribute("EpicubeVie") or 20) > 0
 	local c = sac[choisie]
 	local enMain = if typeof(c) == "table" then c[1] else nil
