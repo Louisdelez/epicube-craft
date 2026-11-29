@@ -155,7 +155,7 @@ pub fn service_key() -> Option<[u8; 32]> {
 
 /// Seconde courante depuis 1970.
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// Octets tires au hasard par le systeme.

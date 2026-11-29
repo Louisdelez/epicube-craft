@@ -472,7 +472,7 @@ mod tests {
                 chunks.insert((cx, cz), shared::gen::generate(0, 5, cx, cz));
             }
         }
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let (mut n, mut tris) = (0, 0);
         for cz in -2..3 {
             for cx in -2..3 {

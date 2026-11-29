@@ -13,6 +13,7 @@ pub struct Account {
 }
 
 /// Lit le compte dans l'environnement. Ok(None) : le jeu a ete lance sans launcher, on joue hors ligne.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn from_env() -> Result<Option<Account>, String> {
     let Ok(token) = std::env::var(account::TOKEN_ENV) else { return Ok(None) };
     let secret = std::env::var(account::SESSION_ENV).ok().and_then(|k| account::parse_key(&k)).ok_or("clé de session absente ou illisible")?;

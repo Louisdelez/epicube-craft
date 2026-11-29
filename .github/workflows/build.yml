@@ -28,7 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Bibliotheques systeme (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libudev-dev
       # Le mod d'exemple en Rust sert aux essais des mods WebAssembly.
       - name: Mod d'exemple (WebAssembly)
         shell: bash

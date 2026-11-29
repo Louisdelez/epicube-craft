@@ -3,7 +3,7 @@
 //! `mark("etape")` clot l'etape en cours et ouvre la suivante ; tant que la mesure n'est pas lancee
 //! (`start`), un appel ne coute qu'un test. Sert au mode `EPICUBE_BENCH=<secondes>`.
 use std::cell::RefCell;
-use std::time::Instant;
+use web_time::Instant;
 
 #[derive(Default)]
 struct Prof {

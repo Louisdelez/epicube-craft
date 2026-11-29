@@ -21,7 +21,7 @@ pub fn parse(text: &str) -> Option<i64> {
 
 /// Graine au hasard, tiree de l'horloge.
 pub fn random() -> i64 {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0x9E37_79B9);
+    let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0x9E37_79B9);
     // Un compteur garantit deux graines differentes meme tirees dans le meme instant.
     static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let turn = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

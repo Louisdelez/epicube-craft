@@ -179,7 +179,7 @@ impl App {
 
     /// Ce que donnerait l'enclume, et son prix en niveaux.
     fn forge_cost(&self) -> Option<u32> {
-        server::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()).map(|out| shared::ench::anvil_cost(out.ench))
+        shared::ench::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()).map(|out| shared::ench::anvil_cost(out.ench))
     }
 
     /// Clic dans une fenetre ouverte : case d'inventaire ou recette.
@@ -384,7 +384,7 @@ impl App {
                         let text = format!("Forger : niv. {cost}");
                         ui.text(x + ((bw - Ui::text_width(&text, s)) / 2.0).floor(), y + 5.0 * s, s, &text, if ok { WHITE } else { [1.0, 0.5, 0.5, 1.0] });
                         // Ce que l'on obtiendra.
-                        if let Some(out) = server::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()) {
+                        if let Some(out) = shared::ench::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()) {
                             let list: Vec<String> = out.ench.list().into_iter().map(|(e, l)| shared::ench::label(e, l)).collect();
                             // Sur deux colonnes, sous les cases.
                             for (k, line) in list.iter().take(6).enumerate() {

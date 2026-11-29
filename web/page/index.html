@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<base href="/jouer/">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Epicube Craft</title>
+<meta name="description" content="Epicube Craft, dans le navigateur : rejoignez les parties en ligne sans rien installer.">
+<meta name="theme-color" content="#0d0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Epicube Craft">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<canvas id="jeu" tabindex="0"></canvas>
+<div id="attente"><img src="icone-192.png" alt=""><div id="etat">Chargement d'Epicube Craft…</div><small>La première fois, le jeu se télécharge ; ensuite il démarre tout de suite.</small></div>
+<script src="fengari-web.js"></script>
+<script src="lua.js"></script>
+<script type="module" src="page.js"></script>
+</body>
+</html>

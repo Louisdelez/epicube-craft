@@ -1,9 +1,9 @@
 //! L'annuaire des parties en ligne, vu du jeu : toutes les parties, quelle que soit la machine qui
 //! les heberge. Les echanges avec Epicube Hub se font sur un fil a part.
-use crate::friends::{agent, signed};
+use crate::plat::{Fail, Req};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 const GAME: &str = "epicube-craft";
 /// La liste se rafraichit toute seule a ce rythme tant que l'ecran est ouvert.
@@ -66,6 +66,7 @@ pub struct Browser {
 /// Mesure le ping d'une partie, en millisecondes : l'aller-retour d'un message jusqu'au serveur du jeu,
 /// relais compris si la partie passe par lui. Une partie d'une version qui ne repond pas avant
 /// l'entree donne le temps mis a la joindre.
+#[cfg(not(target_arch = "wasm32"))]
 fn measure(addr: &str) -> Option<u32> {
     use shared::proto::{read_msg, write_msg, ClientMsg, ServerMsg};
     use std::io::{Read, Write};
@@ -127,17 +128,19 @@ fn listed(v: &serde_json::Value) -> Listed {
     }
 }
 
-fn fetch(token: &Option<String>) -> Result<Vec<Listed>, String> {
+async fn fetch(token: Option<String>) -> Result<Vec<Listed>, String> {
     // Seules les parties de notre version du jeu peuvent nous recevoir.
-    let url = format!("{}/api/games/{GAME}/servers?protocol={}", server::party::hub(), shared::proto::PROTOCOL_VERSION);
-    let v: serde_json::Value = signed(agent().get(&url), token)
+    let url = format!("{}/api/games/{GAME}/servers?protocol={}", crate::plat::hub(), shared::proto::PROTOCOL_VERSION);
+    let v = Req::get(&url)
+        .signed(&token)
         .call()
+        .await
         .map_err(|e| match e {
-            ureq::Error::Status(code, _) => format!("l'annuaire a répondu {code}"),
-            ureq::Error::Transport(_) => "annuaire injoignable".to_string(),
+            Fail::Status(r) => format!("l'annuaire a répondu {}", r.status),
+            Fail::Transport => "annuaire injoignable".to_string(),
         })?
-        .into_json()
-        .map_err(|_| "réponse de l'annuaire illisible".to_string())?;
+        .json()
+        .ok_or_else(|| "réponse de l'annuaire illisible".to_string())?;
     Ok(v.as_array().map(|a| a.iter().map(listed).collect()).unwrap_or_default())
 }
 
@@ -168,8 +171,8 @@ impl Browser {
 
     fn refresh(&self) {
         let (tx, token) = (self.tx.clone(), self.token.clone());
-        std::thread::spawn(move || {
-            let _ = tx.send(fetch(&token));
+        crate::plat::spawn(async move {
+            let _ = tx.send(fetch(token).await);
         });
     }
 
@@ -195,6 +198,8 @@ impl Browser {
             }
         }
         due.sort();
+        // Dans un navigateur, pas de connexion directe : pas de mesure.
+        #[cfg(not(target_arch = "wasm32"))]
         for (_, addr) in due.into_iter().take(PINGS_AT_ONCE.saturating_sub(self.measuring.len())) {
             self.measuring.insert(addr.clone());
             let tx = self.ping_tx.clone();

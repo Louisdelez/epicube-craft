@@ -189,6 +189,8 @@ impl App {
             return;
         }
         // Saisie : la ligne tapee, son curseur clignotant, et en gris la fin de la suggestion.
+        crate::osk::want(&c.text);
+        crate::osk::open(false);
         let (ix, iy, iw) = (x, h - 62.0 * s, ui.w - 8.0 * s);
         ui.rect(ix, iy, iw, 12.0 * s, [0.0, 0.0, 0.02, 0.7]);
         let sug = c.suggestions(self.rules.cheats);

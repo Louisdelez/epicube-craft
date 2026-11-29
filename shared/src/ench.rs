@@ -255,6 +255,18 @@ pub fn anvil_cost(result: Ench) -> u32 {
     1 + result.list().iter().map(|(_, l)| *l as u32).sum::<u32>()
 }
 
+/// Ce que donne l'enclume pour deux objets : il faut deux fois le meme, qui s'use.
+pub fn forged(a: Option<crate::items::Stack>, b: Option<crate::items::Stack>) -> Option<crate::items::Stack> {
+    let (a, b) = (a?, b?);
+    let max = crate::items::max_dur(a.id);
+    if a.id != b.id || max == 0 {
+        return None;
+    }
+    let dur = (a.dur as u32 + b.dur as u32 + max as u32 * 12 / 100).min(max as u32) as u16;
+    Some(crate::items::Stack { dur, ench: a.ench.merge(b.ench, a.id), ..a })
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

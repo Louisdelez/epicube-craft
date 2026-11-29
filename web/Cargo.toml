@@ -1,0 +1,13 @@
+[package]
+name = "epicube-craft-web"
+version = "0.16.0"
+edition = "2021"
+publish = false
+
+# Le jeu dans un navigateur : un module WebAssembly que la page charge (voir web/page et scripts/web.sh).
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+client = { path = "../client" }
+wasm-bindgen = "0.2"

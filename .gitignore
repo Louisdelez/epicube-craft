@@ -23,3 +23,6 @@ Thumbs.db
 exemples/**/target/
 exemples/**/*.wasm
 exemples/**/Cargo.lock
+
+# Archive des donnees de l'application Android, refaite a chaque construction.
+android/assets/donnees.zip

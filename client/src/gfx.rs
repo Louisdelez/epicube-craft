@@ -168,12 +168,19 @@ pub struct Gfx {
     win: (u32, u32),
     bind: wgpu::BindGroup,
     post_layout: wgpu::BindGroupLayout,
+    nearest: wgpu::Sampler,
     ubuf: wgpu::Buffer,
     pbuf: wgpu::Buffer,
     pub meshes: HashMap<(i32, i32), ChunkMesh>,
     pub backend: String,
     /// Aucune carte graphique utilisable : Windows calcule l'image sur le processeur, tres lentement.
     pub software: bool,
+    /// De quoi refaire la surface d'affichage : sur un telephone, le systeme la retire quand l'application
+    /// passe a l'arriere-plan et en donne une neuve a son retour.
+    instance: wgpu::Instance,
+    window: Arc<Window>,
+    /// L'application est a l'arriere-plan : rien ne se dessine.
+    pub asleep: bool,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
     atlas_tex: wgpu::Texture,
@@ -235,6 +242,7 @@ fn make_targets(
     size: (u32, u32),
     layout: &wgpu::BindGroupLayout,
     pbuf: &wgpu::Buffer,
+    nearest: &wgpu::Sampler,
 ) -> Targets {
     let tex = |label: &str, format: wgpu::TextureFormat| {
         device
@@ -259,6 +267,7 @@ fn make_targets(
             wgpu::BindGroupEntry { binding: 0, resource: pbuf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&color) },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(nearest) },
         ],
     });
     // Scene plus petite que l'ecran : une image intermediaire recoit les contours, puis est agrandie.
@@ -270,6 +279,7 @@ fn make_targets(
             wgpu::BindGroupEntry { binding: 0, resource: pbuf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(ink.as_ref().unwrap_or(&color)) },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(nearest) },
         ],
     });
     Targets { color, depth, post_bind, ink, blit_bind }
@@ -291,6 +301,20 @@ impl Gfx {
             "" | "vulkan" => &[wgpu::Backends::VULKAN, wgpu::Backends::PRIMARY, wgpu::Backends::GL],
             _ => &[wgpu::Backends::PRIMARY, wgpu::Backends::GL],
         };
+        // Android n'accorde qu'une surface par fenetre : un seul essai, tous moteurs confondus, et l'on
+        // prend la meilleure carte qu'il propose.
+        // prend la meilleure carte qu'il propose. On choisit donc le moteur avant de creer la surface : une
+        // vraie carte en Vulkan si elle existe, sinon en OpenGL, et le rendu logiciel en dernier.
+        #[cfg(target_arch = "wasm32")]
+        let mobile = [wgpu::Backends::GL];
+        #[cfg(not(target_arch = "wasm32"))]
+        let mobile: [wgpu::Backends; 1] = {
+            let probe = wgpu::Instance::new(wgpu::InstanceDescriptor::default());
+            let all = probe.enumerate_adapters(wgpu::Backends::all());
+            let real = |b: wgpu::Backend| all.iter().any(|a| a.get_info().backend == b && a.get_info().device_type != wgpu::DeviceType::Cpu);
+            [if real(wgpu::Backend::Vulkan) || !real(wgpu::Backend::Gl) && all.iter().any(|a| a.get_info().backend == wgpu::Backend::Vulkan) { wgpu::Backends::VULKAN } else { wgpu::Backends::GL }]
+        };
+        let tries: &[wgpu::Backends] = if cfg!(any(target_os = "android", target_arch = "wasm32")) { &mobile } else { tries };
         let (mut found, mut fallback) = (None, None);
         for &backends in tries {
             let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..Default::default() });
@@ -303,18 +327,19 @@ impl Gfx {
             let Some(adapter) = adapter else { continue };
             // Un rendu calcule par le processeur : on le garde de cote, une vraie carte peut suivre.
             if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
-                fallback.get_or_insert((surface, adapter));
+                fallback.get_or_insert((instance, surface, adapter));
                 continue;
             }
-            found = Some((surface, adapter));
+            found = Some((instance, surface, adapter));
             break;
         }
         let found = found.or(fallback);
-        let (surface, adapter) = found.expect("aucune carte graphique compatible trouvee");
+        let (instance, surface, adapter) = found.expect("aucune carte graphique compatible trouvee");
         let info = adapter.get_info();
         let backend = format!("{:?} - {}", info.backend, info.name);
         println!("Rendu : {backend}");
         // Tout ce que le systeme propose : utile pour comprendre un mauvais choix ou un pilote manquant.
+        #[cfg(not(target_arch = "wasm32"))]
         for a in wgpu::Instance::new(wgpu::InstanceDescriptor::default()).enumerate_adapters(wgpu::Backends::all()) {
             let i = a.get_info();
             println!("  carte : {:?} - {} ({:?}, pilote {} {})", i.backend, i.name, i.device_type, i.driver, i.driver_info);
@@ -332,7 +357,11 @@ impl Gfx {
                 label: None,
                 required_features: wgpu::Features::empty(),
                 // OpenGL n'offre pas toutes les limites habituelles : on prend ce que la carte sait faire.
-                required_limits: if info.backend == wgpu::Backend::Gl {
+                required_limits: if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) {
+                    // Un telephone : le jeu de limites le plus modeste (le jeu ne calcule rien sur la carte),
+                    // avec les tailles de texture que celle-ci accepte.
+                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
+                } else if info.backend == wgpu::Backend::Gl {
                     wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits())
                 } else {
                     wgpu::Limits::default()
@@ -460,6 +489,14 @@ impl Gfx {
                 uniform_entry(0),
                 texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }),
                 texture_entry(2, wgpu::TextureSampleType::Float { filterable: false }),
+                // La profondeur se lit a travers un echantillonneur « au plus proche » : sans lui, WebGL
+                // tient la texture pour incomplete et n'en rend que des zeros.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+                    count: None,
+                },
             ],
         });
 
@@ -537,7 +574,8 @@ impl Gfx {
         let dynbuf = || Dyn::new(&device, 1 << 16);
         let (sky_buf, ent_buf, over_buf, ui_buf) = (dynbuf(), dynbuf(), dynbuf(), dynbuf());
 
-        let targets = make_targets(&device, &config, (w, h), &post_layout, &pbuf);
+        let nearest = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("au plus proche"), ..Default::default() });
+        let targets = make_targets(&device, &config, (w, h), &post_layout, &pbuf, &nearest);
         Gfx {
             software,
             fault,
@@ -564,9 +602,31 @@ impl Gfx {
             post_layout,
             ubuf,
             pbuf,
+            nearest,
             meshes: HashMap::new(),
             backend,
             atlas_tex: tex,
+            instance,
+            window,
+            asleep: false,
+        }
+    }
+
+    /// L'application passe a l'arriere-plan : sa surface d'affichage n'est plus valable.
+    pub fn suspend(&mut self) {
+        self.asleep = true;
+    }
+
+    /// L'application revient au premier plan : on lui refait une surface.
+    pub fn resume(&mut self) {
+        if !self.asleep {
+            return;
+        }
+        if let Ok(surface) = self.instance.create_surface(self.window.clone()) {
+            let size = self.window.inner_size();
+            self.surface = surface;
+            self.asleep = false;
+            self.resize(size.width.max(1), size.height.max(1));
         }
     }
 
@@ -618,7 +678,7 @@ impl Gfx {
         let scale = scale.clamp(0.25, 1.0);
         if (scale - self.scale).abs() > 1e-3 {
             self.scale = scale;
-            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf);
+            self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
         }
     }
 
@@ -672,7 +732,7 @@ impl Gfx {
         self.config.width = ((w as f32 * self.res).round() as u32).max(1);
         self.config.height = ((h as f32 * self.res).round() as u32).max(1);
         self.surface.configure(&self.device, &self.config);
-        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf);
+        self.targets = make_targets(&self.device, &self.config, self.scene_size(), &self.post_layout, &self.pbuf, &self.nearest);
     }
 
     /// `i2` : triangles a dessiner des deux cotes, ranges a la suite de `i` dans le meme tampon.
@@ -727,6 +787,9 @@ impl Gfx {
         overlay: &[Vtx],
         ui: &[V2],
     ) {
+        if self.asleep {
+            return;
+        }
         crate::prof::mark("gpu:image");
         let frame = match self.surface.get_current_texture() {
             Ok(f) => f,

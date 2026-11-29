@@ -3,7 +3,7 @@
 use shared::mods::{self as sm, Pack};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use crate::plat::{Fail, Req};
 
 /// Adresse d'Epicube Hub : celle que le launcher donne au jeu, ou le service public.
 pub const HUB_ENV: &str = "EPICUBE_HUB";
@@ -55,20 +55,15 @@ fn hub() -> String {
     std::env::var(HUB_ENV).ok().map(|u| u.trim().trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| DEFAULT_HUB.to_string())
 }
 
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout(Duration::from_secs(60)).build()
-}
-
-fn problem(e: ureq::Error) -> String {
+fn problem(e: Fail) -> String {
     match e {
-        ureq::Error::Status(code, _) => format!("le Hub a répondu {code}"),
-        ureq::Error::Transport(_) => "Epicube Hub est injoignable".to_string(),
+        Fail::Status(r) => format!("le Hub a répondu {}", r.status),
+        Fail::Transport => "Epicube Hub est injoignable".to_string(),
     }
 }
 
-fn fetch_list() -> Result<Vec<Entry>, String> {
-    let text = agent().get(&format!("{}/api/games/{GAME}/mods", hub())).call().map_err(problem)?.into_string().map_err(|e| e.to_string())?;
-    let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| "réponse du Hub illisible".to_string())?;
+async fn fetch_list() -> Result<Vec<Entry>, String> {
+    let value = Req::get(&format!("{}/api/games/{GAME}/mods", hub())).timeout(60).call().await.map_err(problem)?.json().ok_or_else(|| "réponse du Hub illisible".to_string())?;
     let field = |v: &serde_json::Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
     Ok(value
         .as_array()
@@ -88,11 +83,8 @@ fn fetch_list() -> Result<Vec<Entry>, String> {
 }
 
 /// Telecharge un mod, le verifie, et le range dans le dossier `mods`.
-fn fetch_mod(e: &Entry) -> Result<(), String> {
-    use std::io::Read;
-    let res = agent().get(&format!("{}/api/games/{GAME}/mods/{}/download", hub(), e.id)).call().map_err(problem)?;
-    let mut bytes = Vec::new();
-    res.into_reader().take(sm::MAX_SIZE as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+async fn fetch_mod(e: &Entry) -> Result<(), String> {
+    let bytes = Req::get(&format!("{}/api/games/{GAME}/mods/{}/download", hub(), e.id)).timeout(60).call().await.map_err(problem)?.body;
     if bytes.len() > sm::MAX_SIZE {
         return Err("mod trop gros".into());
     }
@@ -143,8 +135,8 @@ impl Library {
 
     fn refresh(&self) {
         let tx = self.tx.clone();
-        std::thread::spawn(move || {
-            let _ = tx.send(Reply::List(fetch_list()));
+        crate::plat::spawn(async move {
+            let _ = tx.send(Reply::List(fetch_list().await));
         });
     }
 
@@ -178,8 +170,8 @@ impl Library {
         self.busy = Some(e.id.clone());
         self.note = None;
         let (tx, e) = (self.tx.clone(), e.clone());
-        std::thread::spawn(move || {
-            let result = fetch_mod(&e);
+        crate::plat::spawn(async move {
+            let result = fetch_mod(&e).await;
             let _ = tx.send(Reply::Installed(e.id, result));
         });
     }
@@ -223,7 +215,7 @@ mod tests {
                 if done(lib) {
                     return;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(std::time::Duration::from_millis(50));
             }
             panic!("le Hub n'a pas répondu");
         };

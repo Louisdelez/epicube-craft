@@ -3,7 +3,8 @@
 //! La barre des amis s'ouvre sur tous les ecrans, y compris en partie ; les echanges avec Epicube Hub
 //! se font sur des fils a part.
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::{Duration, Instant};
+use crate::plat::{Fail, Req};
+use web_time::{Duration, Instant};
 
 /// Un compte : son identifiant et son pseudo ; pour un ami, s'il est en ligne, ce qu'il fait, et le
 /// nombre de ses messages que l'on n'a pas lus.
@@ -61,32 +62,17 @@ pub struct Friends {
     tx: Sender<Reply>,
 }
 
-pub fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(8)).timeout(Duration::from_secs(15)).build()
-}
-
-/// Presente le compte du joueur, s'il en a un.
-pub fn signed(r: ureq::Request, token: &Option<String>) -> ureq::Request {
-    match token {
-        Some(t) => r.set("Authorization", &format!("Bearer {t}")),
-        None => r,
-    }
-}
-
 fn url(path: &str) -> String {
-    format!("{}/api/friends{path}", server::party::hub())
+    format!("{}/api/friends{path}", crate::plat::hub())
 }
 
 /// Message d'erreur du Hub, tel qu'il l'a ecrit pour le joueur.
-fn said(e: ureq::Error) -> String {
-    match e {
-        ureq::Error::Status(_, r) => r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_else(|| "demande refusée".to_string()),
-        ureq::Error::Transport(_) => "Epicube Hub est injoignable.".to_string(),
-    }
+fn said(e: Fail) -> String {
+    e.said("demande refusée", "Epicube Hub est injoignable.")
 }
 
-fn fetch(token: &Option<String>) -> Result<List, String> {
-    let v: serde_json::Value = signed(agent().get(&url("")), token).call().map_err(said)?.into_json().map_err(|e| e.to_string())?;
+async fn fetch(token: Option<String>) -> Result<List, String> {
+    let v = Req::get(&url("")).signed(&token).call().await.map_err(said)?.json().ok_or_else(|| "réponse illisible".to_string())?;
     let list = |k: &str| -> Vec<Buddy> {
         v[k].as_array()
             .into_iter()
@@ -135,8 +121,8 @@ impl Friends {
             return;
         }
         let (tx, token) = (self.tx.clone(), self.token.clone());
-        std::thread::spawn(move || {
-            let _ = tx.send(Reply::List(fetch(&token)));
+        crate::plat::spawn(async move {
+            let _ = tx.send(Reply::List(fetch(token).await));
         });
     }
 
@@ -192,13 +178,13 @@ impl Friends {
         }
     }
 
-    fn act(&self, request: ureq::Request, body: Option<serde_json::Value>, done: String) {
+    fn act(&self, request: Req, body: Option<serde_json::Value>, done: String) {
         let (tx, token) = (self.tx.clone(), self.token.clone());
-        std::thread::spawn(move || {
-            let request = signed(request, &token);
+        crate::plat::spawn(async move {
+            let request = request.signed(&token);
             let sent = match body {
-                Some(b) => request.send_json(b),
-                None => request.call(),
+                Some(b) => request.json(b).call().await,
+                None => request.call().await,
             };
             let _ = tx.send(Reply::Done(sent.map(|_| done).map_err(said)));
         });
@@ -210,17 +196,17 @@ impl Friends {
         if name.is_empty() {
             return;
         }
-        self.act(agent().post(&url("")), Some(serde_json::json!({ "username": name })), format!("Demande envoyée à {name}."));
+        self.act(Req::post(&url("")), Some(serde_json::json!({ "username": name })), format!("Demande envoyée à {name}."));
         self.name.clear();
     }
 
     pub fn accept(&mut self, b: &Buddy) {
-        self.act(agent().post(&url(&format!("/{}/accept", b.id))), None, format!("{} est votre ami.", b.name));
+        self.act(Req::post(&url(&format!("/{}/accept", b.id))), None, format!("{} est votre ami.", b.name));
     }
 
     /// Retire un ami, refuse une demande ou en annule une.
     pub fn remove(&mut self, b: &Buddy) {
-        self.act(agent().delete(&url(&format!("/{}", b.id))), None, format!("{} : retiré.", b.name));
+        self.act(Req::delete(&url(&format!("/{}", b.id))), None, format!("{} : retiré.", b.name));
     }
 
     /// Ouvre la conversation avec un ami.
@@ -242,8 +228,8 @@ impl Friends {
         let Some(buddy) = &self.chat_with else { return };
         self.chat_asked = Instant::now();
         let (tx, token, id, after) = (self.tx.clone(), self.token.clone(), buddy.id.clone(), self.chat.last().map_or(0, |m| m.id));
-        std::thread::spawn(move || {
-            let got = signed(agent().get(&url(&format!("/{id}/messages"))).query("after", &after.to_string()), &token).call().ok().and_then(|r| r.into_json::<serde_json::Value>().ok());
+        crate::plat::spawn(async move {
+            let got = Req::get(&url(&format!("/{id}/messages"))).query("after", &after.to_string()).signed(&token).call().await.ok().and_then(|r| r.json());
             if let Some(v) = got {
                 let lines = v
                     .as_array()
@@ -264,8 +250,8 @@ impl Friends {
         }
         self.input.clear();
         let (tx, token, id) = (self.tx.clone(), self.token.clone(), buddy.id.clone());
-        std::thread::spawn(move || {
-            let sent = signed(agent().post(&url(&format!("/{id}/messages"))), &token).send_json(serde_json::json!({ "body": body }));
+        crate::plat::spawn(async move {
+            let sent = Req::post(&url(&format!("/{id}/messages"))).signed(&token).json(serde_json::json!({ "body": body })).call().await;
             let _ = tx.send(Reply::Sent(sent.map(|_| ()).map_err(said)));
         });
     }
@@ -274,8 +260,10 @@ impl Friends {
 /// Dit aux amis du joueur qu'il est en jeu, tant que le jeu tourne. Sans compte, ne fait rien.
 pub fn start_presence(token: Option<String>) {
     let Some(token) = token else { return };
-    let _ = std::thread::Builder::new().name("presence".into()).spawn(move || loop {
-        let _ = signed(agent().post(&url("/presence")), &Some(token.clone())).send_json(serde_json::json!({ "place": "game", "label": "Epicube Craft" }));
-        std::thread::sleep(Duration::from_secs(30));
+    crate::plat::spawn(async move {
+        loop {
+            let _ = Req::post(&url("/presence")).signed(&Some(token.clone())).json(serde_json::json!({ "place": "game", "label": "Epicube Craft" })).call().await;
+            crate::plat::sleep(30).await;
+        }
     });
 }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["shared", "server", "client", "modkit"]
+members = ["shared", "server", "client", "modkit", "android", "web"]
 # Les mods d'exemple se compilent a part, en WebAssembly.
 exclude = ["exemples"]
 
@@ -12,3 +12,7 @@ opt-level = 3
 # Optimisation a l'echelle du programme entier : compilation plus longue, executable plus rapide.
 lto = "fat"
 codegen-units = 1
+
+# winit, avec un correctif : sur Android, les manches d'une manette (voir vendor/winit, « Epicube Craft »).
+[patch.crates-io]
+winit = { path = "vendor/winit" }

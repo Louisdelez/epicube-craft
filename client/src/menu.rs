@@ -102,9 +102,16 @@ impl W<'_> {
         self.ui.text(x, y - 10.0 * s, s, title, GREY);
         let edge = if focused { [0.55, 0.68, 0.9, 1.0] } else { [0.36, 0.37, 0.44, 1.0] };
         self.ui.bevel(x, y, w, h, s, [0.05, 0.05, 0.07, 1.0], [0.02, 0.02, 0.03, 1.0], edge);
+        if focused {
+            crate::osk::want(value);
+        }
         let cursor = if focused && blink { "_" } else { "" };
         self.ui.text(x + 5.0 * s, (y + (h - 8.0 * s) / 2.0).floor(), s, &format!("{value}{cursor}"), WHITE);
-        self.click && self.over(x, y, w, h)
+        let hit = self.click && self.over(x, y, w, h);
+        if hit {
+            crate::osk::open(true);
+        }
+        hit
     }
 }
 
@@ -118,6 +125,7 @@ fn type_into(value: &mut String, inp: &Input, max: usize, allow: fn(char) -> boo
             value.push(ch);
         }
     }
+    crate::osk::want(value);
 }
 
 fn name_char(c: char) -> bool {
@@ -177,7 +185,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Settings;
             }
             y += bh + gap;
-            if wd.button(x, y, bw, bh, "Quitter") {
+            // Dans un navigateur, on ferme l'onglet.
+            if !crate::plat::WEB && wd.button(x, y, bw, bh, "Quitter") {
                 action = Action::Quit;
             }
             // Sous quel nom on joue : le compte du launcher, ou hors ligne.
@@ -187,7 +196,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 None => format!("Hors ligne : {}", sh.settings.name),
             };
             wd.ui.text(w - Ui::text_width(&who, s) - 4.0 * s, h - 12.0 * s, s, &who, GREY);
-            wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.15", GREY);
+            wd.ui.text(4.0 * s, h - 12.0 * s, s, "Epicube Craft 0.16", GREY);
         }
         Screen::Multi => {
             title(&mut wd, "Jouer", (h * 0.03).floor(), 3.0 * s);
@@ -266,7 +275,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             let rows = b.shown();
             wd.ui.text(lx, head + 6.0 * s, s, &format!("{picked_name} : {} partie{}", rows.len(), if rows.len() > 1 { "s" } else { "" }), [1.0, 0.86, 0.36, 1.0]);
             // Recherche parmi les parties, puis le petit « + » : creer sa propre partie de ce mode.
-            let hostable = sh.modes.iter().position(|m| m.id == b.mode);
+            // Dans un navigateur, on rejoint les parties des autres : pas de « + ».
+            let hostable = sh.modes.iter().position(|m| m.id == b.mode).filter(|_| !crate::plat::WEB);
             // A cote du « + », un interrupteur a glissiere : allume, la partie que l'on cree est privee (reservee aux amis).
             let label = "Privée";
             let (sw, sh_) = (22.0 * s, 12.0 * s);
@@ -375,8 +385,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             b.page = b.page.min(pages - 1);
             let state = match &b.list {
                 None => Some("Recherche des parties en ligne...".to_string()),
-                Some(Err(e)) => Some(format!("Parties indisponibles : {e}. Le « + » crée la vôtre.")),
-                Some(Ok(_)) if rows.is_empty() => Some("Aucune partie pour le moment. Le « + » crée la vôtre.".to_string()),
+                Some(Err(e)) => Some(if crate::plat::WEB { format!("Parties indisponibles : {e}.") } else { format!("Parties indisponibles : {e}. Le « + » crée la vôtre.") }),
+                Some(Ok(_)) if rows.is_empty() => Some(if crate::plat::WEB { "Aucune partie pour le moment." } else { "Aucune partie pour le moment. Le « + » crée la vôtre." }.to_string()),
                 _ => None,
             };
             if let Some(text) = state {
@@ -820,15 +830,15 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x1, row(7.0) + 12.0 * s, cw, bh, "Skin") {
                 sh.skin = Some(crate::skin::Editor::open());
             }
-            if !in_game && wd.button(x2, row(6.0) + 12.0 * s, cw, bh, "Mods") {
+            if !in_game && !crate::plat::WEB && wd.button(x2, row(6.0) + 12.0 * s, cw, bh, "Mods") {
                 sh.library = Some(crate::library::Library::open());
             }
             // Ressources modifiables.
             let ry = row(8.0) + 14.0 * s;
-            if wd.button(x1, ry, cw, bh, "Exporter les ressources") {
+            if !crate::plat::WEB && wd.button(x1, ry, cw, bh, "Exporter les ressources") {
                 action = Action::Export;
             }
-            if wd.button(x2, ry, cw, bh, "Recharger les ressources") {
+            if !crate::plat::WEB && wd.button(x2, ry, cw, bh, "Recharger les ressources") {
                 action = Action::Reload;
             }
             if let Some(msg) = &sh.status {

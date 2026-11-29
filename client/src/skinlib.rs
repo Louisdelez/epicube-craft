@@ -1,6 +1,6 @@
 //! La bibliotheque de skins : ce que les joueurs ont publie, a feuilleter et a porter. Elle vit sur
 //! Epicube Hub ; les echanges se font sur un fil a part pour que l'ecran ne se fige jamais.
-use crate::friends::{agent, signed};
+use crate::plat::{escape as query, Fail, Req};
 use crate::skin;
 use crate::ui::Ui;
 use glam::Mat3;
@@ -56,39 +56,26 @@ pub struct Shelf {
 }
 
 fn base() -> String {
-    format!("{}/api/skins", server::party::hub())
+    format!("{}/api/skins", crate::plat::hub())
 }
 
-fn problem(e: ureq::Error) -> String {
-    match e {
-        ureq::Error::Status(_, r) => r.into_json::<serde_json::Value>().ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_else(|| "la bibliothèque a refusé".into()),
-        ureq::Error::Transport(_) => "bibliothèque injoignable".to_string(),
-    }
+fn problem(e: Fail) -> String {
+    e.said("la bibliothèque a refusé", "bibliothèque injoignable")
 }
 
-/// Garde les lettres, chiffres et quelques signes : de quoi ecrire un nom dans une adresse.
-fn query(text: &str) -> String {
-    text.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
-}
-
-fn fetch(q: &str, page: usize, mine: Option<&str>) -> Result<(Vec<Entry>, usize), String> {
-    use std::io::Read;
-    let mut url = format!("{}?q={}&page={page}&per={PER_PAGE}", base(), query(q));
+async fn fetch(q: String, page: usize, mine: Option<String>) -> Result<(Vec<Entry>, usize), String> {
+    let mut url = format!("{}?q={}&page={page}&per={PER_PAGE}", base(), query(&q));
     if let Some(id) = mine {
         url += &format!("&mine={id}");
     }
-    let v: serde_json::Value = agent().get(&url).call().map_err(problem)?.into_json().map_err(|_| "réponse illisible".to_string())?;
+    let v = Req::get(&url).call().await.map_err(problem)?.json().ok_or_else(|| "réponse illisible".to_string())?;
     let text = |e: &serde_json::Value, k: &str| e[k].as_str().unwrap_or_default().to_string();
     let mut out = Vec::new();
     for e in v["skins"].as_array().cloned().unwrap_or_default().iter().take(PER_PAGE) {
         let id = text(e, "id");
-        let mut bytes = Vec::new();
-        let Ok(res) = agent().get(&format!("{}/{id}/png", base())).call() else { continue };
-        if res.into_reader().take(64 << 10).read_to_end(&mut bytes).is_err() {
-            continue;
-        }
+        let Ok(res) = Req::get(&format!("{}/{id}/png", base())).call().await else { continue };
         // Une image qui n'est pas un skin est passee sous silence.
-        if let Ok(px) = skin::decode(&bytes) {
+        if let Ok(px) = skin::decode(&res.body[..res.body.len().min(64 << 10)]) {
             out.push(Entry { id, name: text(e, "name"), author: text(e, "author"), owner: text(e, "owner"), px });
         }
     }
@@ -102,8 +89,8 @@ impl Shelf {
         let mut shelf = Shelf { list: None, pages: 1, page: 0, query: String::new(), name: String::new(), mine_only: false, picked: None, me: None, token, note: String::new(), fresh: Vec::new(), asked: String::new(), rx, tx };
         if let Some(t) = shelf.token.clone() {
             let tx = shelf.tx.clone();
-            std::thread::spawn(move || {
-                let me = signed(agent().get(&format!("{}/me", base())), &Some(t)).call().ok().and_then(|r| r.into_json::<serde_json::Value>().ok()).and_then(|v| v["id"].as_str().map(str::to_string));
+            crate::plat::spawn(async move {
+                let me = Req::get(&format!("{}/me", base())).signed(&Some(t)).call().await.ok().and_then(|r| r.json()).and_then(|v| v["id"].as_str().map(str::to_string));
                 if let Some(id) = me {
                     let _ = tx.send(Reply::Me(id));
                 }
@@ -119,8 +106,8 @@ impl Shelf {
         self.asked = self.query.clone();
         let (tx, q, page) = (self.tx.clone(), self.query.clone(), self.page);
         let mine = if self.mine_only { self.me.clone() } else { None };
-        std::thread::spawn(move || {
-            let _ = tx.send(Reply::Page(fetch(&q, page, mine.as_deref())));
+        crate::plat::spawn(async move {
+            let _ = tx.send(Reply::Page(fetch(q, page, mine).await));
         });
     }
 
@@ -163,16 +150,16 @@ impl Shelf {
         }
         let (tx, token, png) = (self.tx.clone(), self.token.clone(), skin::encode(px));
         self.note = "Publication...".into();
-        std::thread::spawn(move || {
-            let res = signed(agent().post(&format!("{}?name={}", base(), query(&name))), &token).set("Content-Type", "image/png").send_bytes(&png);
+        crate::plat::spawn(async move {
+            let res = Req::post(&format!("{}?name={}", base(), query(&name))).signed(&token).bytes("image/png", png).call().await;
             let _ = tx.send(Reply::Done(res.map(|_| format!("« {name} » est publié.")).map_err(problem)));
         });
     }
 
     fn remove(&mut self, id: String) {
         let (tx, token) = (self.tx.clone(), self.token.clone());
-        std::thread::spawn(move || {
-            let res = signed(agent().delete(&format!("{}/{id}", base())), &token).call();
+        crate::plat::spawn(async move {
+            let res = Req::delete(&format!("{}/{id}", base())).signed(&token).call().await;
             let _ = tx.send(Reply::Done(res.map(|_| "Skin retiré de la bibliothèque.".to_string()).map_err(problem)));
         });
     }
@@ -204,7 +191,11 @@ impl Shelf {
                 let cursor = if focused && blink { "_" } else { "" };
                 ui.text(bx + 4.0 * s, by + 3.0 * s, s, &format!("{value}{cursor}"), [1.0; 4]);
             }
-            hit(bx, by, bw, bh) && click
+            let touched = hit(bx, by, bw, bh) && click;
+            if touched {
+                crate::osk::open(true);
+            }
+            touched
         };
 
         // ---- En haut : la recherche, « mes skins », les pages.

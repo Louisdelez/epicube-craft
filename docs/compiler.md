@@ -92,3 +92,48 @@ Sous Windows, le jeu n'ouvre pas de fenêtre de terminal ; lancé depuis un term
 - Le jeu est développé sur macOS. Les versions Windows et Linux compilent, mais n'ont pas encore été essayées en jeu.
 - Sur macOS, l'exécutable n'est ni signé ni empaqueté en application (`.app`).
 - En fenêtre, macOS peut plafonner l'affichage à la fréquence de l'écran même synchro verticale coupée ; le plein écran lève cette limite.
+
+## Android
+
+Epicube Craft tourne sur les téléphones, les tablettes et les téléviseurs Android (Android 8 et suivants). L'application est le même jeu que sur ordinateur : le paquet `android` n'est qu'un point d'entrée qui lance le paquet `client`.
+
+Il faut le SDK et le NDK d'Android, `cargo-apk`, les cibles de Rust et Java 17 (il ne sert qu'à signer l'application) :
+
+```bash
+cargo install cargo-apk
+rustup target add aarch64-linux-android x86_64-linux-android
+brew install openjdk@17
+sh scripts/android.sh --release
+```
+
+Le résultat est `target/release/apk/epicube-craft-android.apk`. Il contient le jeu pour les processeurs ARM (les appareils) et x86_64 (les émulateurs), et une archive des sons et des modes de jeu que l'application sort à son premier lancement, dans son dossier privé ; les réglages, les mondes et le skin y sont gardés aussi.
+
+- **Commandes.** Le pouce gauche déplace (un manche apparaît sous le doigt ; poussé à fond vers l'avant, on court), le reste de l'écran tourne le regard, et des boutons font sauter, frapper, utiliser, s'accroupir, ouvrir le sac, le chat, la pause et changer de vue. Toucher une case de la barre rapide la choisit. Dans les menus, le doigt tient lieu de souris. `EPICUBE_TACTILE=1` essaie ces commandes sur un ordinateur, la souris tenant lieu de doigt.
+- **Signature.** Sans rien dire, l'application est signée avec la clé de mise au point d'Android : de quoi l'installer sur ses appareils, pas la publier. Pour un store : `EPICUBE_CLE=chemin/vers/cle.jks EPICUBE_CLE_PASSE=... sh scripts/android.sh --release`.
+- **Clavier à l'écran.** Toucher un champ de saisie (recherche, pseudo, message) fait monter un clavier dessiné par le jeu ; le chat le fait monter tout seul. Il sert aussi à la manette.
+- **Manette et télévision.** L'application paraît dans le lanceur d'Android TV. Une manette joue comme sur ordinateur (voir [le guide du joueur](jouer.md)) ; avec une simple télécommande, la croix pousse le curseur des menus et le bouton central clique. Les manches arrivent par un correctif de `winit` gardé dans `vendor/winit` (chercher « Epicube Craft ») : sans lui, Android les présente comme de faux doigts.
+
+## Navigateur (application web)
+
+Epicube Craft tourne aussi dans un navigateur, sans rien installer, et s'installe comme une application (PWA) sur ordinateur, téléphone, tablette — iPhone et iPad compris. C'est le même jeu, compilé en WebAssembly ; le paquet `web` n'est qu'un point d'entrée et `web/page/` la page qui le charge.
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli   # à la version de wasm-bindgen inscrite dans Cargo.lock
+sh scripts/web.sh
+```
+
+Le résultat est le dossier `dist/web/`. Epicube Hub le sert à l'adresse `/jouer` : on le copie dans son dépôt (`jeux/epicube-craft/`) avant de bâtir l'image du serveur. `EPICUBE_ESSAI=1 sh scripts/web.sh` construit plus vite, pour essayer une modification ; la page ouverte avec `?essai` continue de tourner en arrière-plan, pour les essais automatiques.
+
+Ce qui change dans un navigateur :
+
+- **On rejoint, on n'héberge pas.** Un navigateur ne peut ni ouvrir un port ni faire tourner le serveur du jeu : pas de partie solo ni de « + ». Les parties se rejoignent par la passerelle WebSocket du Hub (`/api/relay/ws`), qui fait suivre les octets à la partie.
+- **Le compte** est celui du site d'Epicube Hub : connecté au site, on l'est dans le jeu.
+- **Les réglages et le skin** sont gardés par le navigateur ; les sons arrivent du site après le premier geste du joueur (les navigateurs l'exigent).
+- **Les mods** : les blocs, objets, textures et scripts Lua fonctionnent (Lua tourne dans la page, par `web/page/lua.js` et fengari) ; les mods en Rust (WebAssembly) ne tournent pas. `web/page/fengari-web.js` est fengari 0.1.4 (licence MIT), avec une retouche : son seul `Function("…")` est devenu une fonction ordinaire, pour respecter la politique de sécurité du site, qui interdit d'évaluer du texte.
+- **Pas de micro** : on entend le chat vocal, on n'y parle pas.
+- **Rendu** : WebGL 2.
+
+## iPhone, iPad, Apple TV
+
+En attendant une application native, l'iPhone et l'iPad passent par l'application web : dans Safari, « Sur l'écran d'accueil ». Une application native demande Xcode sur le Mac qui compile, et un compte développeur Apple pour la distribuer.

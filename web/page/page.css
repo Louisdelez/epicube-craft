@@ -1,0 +1,6 @@
+/* La page d'Epicube Craft : le canevas du jeu occupe tout l'ecran. */
+html, body { margin: 0; height: 100%; background: #0d0d12; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; outline: none; image-rendering: pixelated; }
+#attente { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff; font: 15px/1.4 system-ui, sans-serif; background: #0d0d12; text-align: center; padding: 24px; }
+#attente img { width: 96px; height: 96px; image-rendering: pixelated; }
+#attente small { color: #8a8a96; }

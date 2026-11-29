@@ -6,14 +6,17 @@
 //!   client.lua    ce qu'il fait a l'ecran du joueur (facultatif)
 //!   textures/     les images PNG de ses blocs
 //! Le serveur d'une partie envoie ses mods aux joueurs qui ne les ont pas : rien a installer a la main.
+#[cfg(not(target_arch = "wasm32"))]
 use mlua::{HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(not(target_arch = "wasm32"))]
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 use std::sync::RwLock;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
 
 /// Dossier des mods installes, a cote du jeu ou du serveur.
@@ -468,53 +471,60 @@ pub fn item_by_key(key: &str) -> Option<u16> {
 }
 
 // ---------------------------------------------------------------- bac a sable Lua
+#[cfg(not(target_arch = "wasm32"))]
+pub use lua::*;
 
-/// Memoire qu'un mod peut occuper.
-const MEMORY: usize = 64 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+mod lua {
+    use super::*;
 
-/// Heure limite de l'appel en cours : au-dela, le script est interrompu.
-struct Deadline(Cell<Instant>);
+    /// Memoire qu'un mod peut occuper.
+    const MEMORY: usize = 64 << 20;
 
-/// Un interprete Lua ferme : ni fichiers, ni reseau, ni systeme, memoire et temps bornes.
-/// Un mod recu d'un serveur ne peut agir que par les fonctions que le jeu lui donne.
-pub fn sandbox() -> mlua::Result<Lua> {
-    let lua = Lua::new_with(StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8, LuaOptions::default())?;
-    lua.set_memory_limit(MEMORY)?;
-    let g = lua.globals();
-    for name in ["dofile", "loadfile", "load", "loadstring", "require", "collectgarbage"] {
-        g.set(name, Value::Nil)?;
-    }
-    if let Ok(s) = g.get::<Table>("string") {
-        s.set("dump", Value::Nil)?;
-    }
-    lua.set_app_data(Deadline(Cell::new(Instant::now() + Duration::from_secs(3600))));
-    lua.set_hook(HookTriggers::new().every_nth_instruction(1000), |lua, _| {
-        match lua.app_data_ref::<Deadline>() {
-            Some(d) if Instant::now() > d.0.get() => Err(mlua::Error::runtime("le script a mis trop de temps : interrompu")),
-            _ => Ok(VmState::Continue),
+    /// Heure limite de l'appel en cours : au-dela, le script est interrompu.
+    struct Deadline(Cell<Instant>);
+
+    /// Un interprete Lua ferme : ni fichiers, ni reseau, ni systeme, memoire et temps bornes.
+    /// Un mod recu d'un serveur ne peut agir que par les fonctions que le jeu lui donne.
+    pub fn sandbox() -> mlua::Result<Lua> {
+        let lua = Lua::new_with(StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8, LuaOptions::default())?;
+        lua.set_memory_limit(MEMORY)?;
+        let g = lua.globals();
+        for name in ["dofile", "loadfile", "load", "loadstring", "require", "collectgarbage"] {
+            g.set(name, Value::Nil)?;
         }
-    });
-    Ok(lua)
-}
-
-/// Donne `ms` millisecondes au prochain appel du script.
-pub fn allow(lua: &Lua, ms: u64) {
-    if let Some(d) = lua.app_data_ref::<Deadline>() {
-        d.0.set(Instant::now() + Duration::from_millis(ms));
+        if let Ok(s) = g.get::<Table>("string") {
+            s.set("dump", Value::Nil)?;
+        }
+        lua.set_app_data(Deadline(Cell::new(Instant::now() + Duration::from_secs(3600))));
+        lua.set_hook(HookTriggers::new().every_nth_instruction(1000), |lua, _| {
+            match lua.app_data_ref::<Deadline>() {
+                Some(d) if Instant::now() > d.0.get() => Err(mlua::Error::runtime("le script a mis trop de temps : interrompu")),
+                _ => Ok(VmState::Continue),
+            }
+        });
+        Ok(lua)
     }
-}
 
-/// Execute le texte d'un script, jamais du code deja compile.
-pub fn run(lua: &Lua, name: &str, source: &str) -> mlua::Result<()> {
-    allow(lua, 2000);
-    lua.load(source).set_name(format!("={name}")).set_mode(mlua::ChunkMode::Text).exec()
-}
+    /// Donne `ms` millisecondes au prochain appel du script.
+    pub fn allow(lua: &Lua, ms: u64) {
+        if let Some(d) = lua.app_data_ref::<Deadline>() {
+            d.0.set(Instant::now() + Duration::from_millis(ms));
+        }
+    }
 
-/// Message d'erreur d'un script, sur une ligne.
-pub fn error_line(e: &mlua::Error) -> String {
-    let text = e.to_string();
-    let line = text.lines().next().unwrap_or("erreur");
-    line.strip_prefix("runtime error: ").unwrap_or(line).to_string()
+    /// Execute le texte d'un script, jamais du code deja compile.
+    pub fn run(lua: &Lua, name: &str, source: &str) -> mlua::Result<()> {
+        allow(lua, 2000);
+        lua.load(source).set_name(format!("={name}")).set_mode(mlua::ChunkMode::Text).exec()
+    }
+
+    /// Message d'erreur d'un script, sur une ligne.
+    pub fn error_line(e: &mlua::Error) -> String {
+        let text = e.to_string();
+        let line = text.lines().next().unwrap_or("erreur");
+        line.strip_prefix("runtime error: ").unwrap_or(line).to_string()
+    }
 }
 
 #[cfg(test)]

@@ -42,6 +42,28 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 En vol (créatif et spectateur) : `Espace` monte, `Ctrl` gauche descend, `Maj` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 
+### Manette
+
+Une manette branchée est reconnue toute seule, sur ordinateur, sur Android (téléphone, tablette, télévision) et dans le navigateur.
+
+| Bouton | En jeu | Dans les menus |
+| --- | --- | --- |
+| Manche gauche | se déplacer (à fond vers l'avant : courir) | pousser le curseur |
+| Manche droit | regarder | faire défiler |
+| A | sauter | cliquer |
+| B | s'accroupir (reste enclenché) | retour |
+| X | changer de vue | clic droit |
+| Y | inventaire | inventaire |
+| Gâchette droite / gauche | frapper / utiliser | clic / clic droit |
+| LB / RB | case précédente / suivante | faire défiler |
+| Start, Select | pause, chat | retour |
+
+Quand un champ attend du texte, un clavier monte à l'écran : on y tape avec le curseur et A.
+
+### Écran tactile
+
+Le pouce gauche déplace, le reste de l'écran tourne le regard, des boutons font le reste ; toucher un champ de saisie fait monter le clavier.
+
 ### Armes
 
 - **Arc yumi** : maintenir le clic droit pour tendre la corde, relâcher pour tirer. Une jauge sous le viseur indique la tension.

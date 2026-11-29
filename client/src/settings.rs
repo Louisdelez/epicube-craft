@@ -83,7 +83,7 @@ impl Settings {
         if !std::path::Path::new(FILE).exists() && std::path::Path::new(OLD_FILE).exists() {
             let _ = fs::rename(OLD_FILE, FILE);
         }
-        let Ok(text) = fs::read_to_string(FILE) else { return s };
+        let Some(text) = crate::plat::load(FILE).and_then(|b| String::from_utf8(b).ok()) else { return s };
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
@@ -146,7 +146,7 @@ impl Settings {
             self.address
         );
         let text = text + &self.controls.to_text();
-        if let Err(e) = fs::write(FILE, text) {
+        if let Err(e) = crate::plat::store(FILE, text.as_bytes()) {
             eprintln!("Parametres non enregistres : {e}");
         }
     }
@@ -162,6 +162,12 @@ impl Settings {
 
     pub fn volumes(&self) -> crate::audio::Volumes {
         crate::audio::Volumes { voice: self.vol_voice, master: self.vol_master, sfx: self.vol_sfx, ambience: self.vol_ambience, music: self.vol_music }
+    }
+
+    /// Facteur d'echelle de l'interface pour un ecran de `w` x `h` pixels. Sur un ecran etroit (une fenetre
+    /// de navigateur, un telephone), c'est la largeur qui decide : les menus doivent y tenir.
+    pub fn fit(&self, w: f32, h: f32) -> f32 {
+        self.scale(h.min(w * 9.0 / 16.0))
     }
 
     /// Facteur d'echelle de l'interface pour une fenetre de hauteur `h`.

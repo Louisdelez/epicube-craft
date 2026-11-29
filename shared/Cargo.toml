@@ -12,7 +12,17 @@ base64 = "0.22"
 ed25519-dalek = "2"
 sha2 = "0.10"
 getrandom = "0.2"
-mlua = { version = "0.10", features = ["lua54", "vendored"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
-wasmtime = { version = "51.0.0", default-features = false, features = ["cranelift", "runtime"] }
 epicube-mod = { path = "../modkit" }
+web-time = "1"
+
+# Les scripts des mods : Lua et WebAssembly, dans leur bac a sable.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+mlua = { version = "0.10", features = ["lua54", "vendored"] }
+wasmtime = { version = "51.0.0", default-features = false, features = ["cranelift", "runtime"] }
+
+# Dans un navigateur : le hasard vient de lui, et Lua tourne dans la page (voir web/lua.js).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen = "0.2"
+js-sys = "0.3"

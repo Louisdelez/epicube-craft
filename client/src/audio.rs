@@ -13,11 +13,13 @@ use rodio::source::ChannelVolume;
 use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
 use std::cell::RefCell;
 use std::collections::HashMap;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use web_time::Instant;
 
 pub const DIR: &str = "audio";
 const RATE: u32 = 44_100;
@@ -200,6 +202,7 @@ fn name_of(p: &Path) -> String {
 }
 
 /// Decode un fichier entier en mono.
+#[cfg(not(target_arch = "wasm32"))]
 fn decode(path: &Path) -> Option<Clip> {
     let src = Decoder::new(BufReader::new(File::open(path).ok()?)).ok()?;
     let (ch, rate) = (src.channels().max(1) as usize, src.sample_rate());
@@ -227,12 +230,14 @@ pub fn drop_mod_clips() {
 pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
     let (stream, handle) = OutputStream::try_default().ok()?;
     let mut clips: HashMap<String, Vec<Clip>> = HashMap::new();
+    #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("sfx")) {
         if let Some(c) = decode(&p) {
             clips.entry(group(&name_of(&p)).to_string()).or_default().push(c);
         }
     }
     let mut loops = HashMap::new();
+    #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("ambiance")) {
         let Ok(file) = File::open(&p) else { continue };
         let (Ok(src), Ok(sink)) = (Decoder::new_looped(BufReader::new(file)), Sink::try_new(&handle)) else { continue };
@@ -251,7 +256,7 @@ pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
         loops.len(),
         tracks.values().map(|v| v.len()).sum::<usize>()
     );
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos()) | 1;
+    let seed = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(7, |d| d.subsec_nanos()) | 1;
     AUDIO.with(|a| {
         *a.borrow_mut() = Some(Audio {
             voices: HashMap::new(),
@@ -358,8 +363,25 @@ impl Audio {
                 self.gap -= dt;
                 let once_done = self.mood == Mood::Death && self.last_track.is_some();
                 if self.gap <= 0.0 && !once_done && level > 0.001 {
+                    #[cfg(target_arch = "wasm32")]
+                    let ready = web::track_ready(self);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let ready = true;
+                    if !ready {
+                        // Le morceau arrive du site : on reessaiera a la prochaine image.
+                        return;
+                    }
                     if let Some(path) = self.next_track() {
+                        #[cfg(not(target_arch = "wasm32"))]
                         let src = File::open(&path).ok().and_then(|f| Decoder::new(BufReader::new(f)).ok());
+                        #[cfg(target_arch = "wasm32")]
+                        let src = web::take_track(&path).and_then(|b| Decoder::new(std::io::Cursor::new(b)).ok());
+                        // Le morceau n'est pas arrive (connexion coupee) : on attend avant d'en redemander un.
+                        #[cfg(target_arch = "wasm32")]
+                        if src.is_none() {
+                            self.gap = 30.0;
+                            return;
+                        }
                         if let (Some(src), Ok(sink)) = (src, Sink::try_new(&self.handle)) {
                             sink.set_volume(0.0);
                             sink.append(src);
@@ -426,7 +448,114 @@ pub fn volumes(vol: Volumes) {
 
 /// A appeler a chaque image : fondus des ambiances et enchainement des musiques.
 pub fn update(dt: f32) {
+    #[cfg(target_arch = "wasm32")]
+    with(web::unpack);
     with(|a| a.update(dt.min(0.25)));
+}
+
+/// Dans un navigateur, les sons ne sont pas dans un dossier : ils arrivent du site, en fond, une fois la
+/// sortie audio ouverte (au premier geste du joueur, le navigateur l'exige).
+#[cfg(target_arch = "wasm32")]
+pub use web::start as web_start;
+
+#[cfg(target_arch = "wasm32")]
+mod web {
+    use super::*;
+    use crate::plat::Req;
+
+    thread_local! {
+        /// Fichiers arrives et pas encore decodes : (dossier, nom, contenu).
+        static INBOX: RefCell<Vec<(&'static str, String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+        /// Le prochain morceau de musique : son nom, et son contenu une fois arrive.
+        static TRACK: RefCell<Option<(PathBuf, Option<Vec<u8>>)>> = const { RefCell::new(None) };
+        static STARTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Une archive toute simple : pour chaque fichier, la longueur de son nom (2 octets), son nom, sa
+    /// longueur (4 octets), son contenu.
+    fn unpak(data: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let (mut out, mut at) = (Vec::new(), 0usize);
+        while at + 2 <= data.len() {
+            let n = u16::from_le_bytes([data[at], data[at + 1]]) as usize;
+            at += 2;
+            let Some(name) = data.get(at..at + n).and_then(|b| std::str::from_utf8(b).ok()) else { break };
+            at += n;
+            let Some(len) = data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize) else { break };
+            at += 4;
+            let Some(body) = data.get(at..at + len) else { break };
+            at += len;
+            out.push((name.to_string(), body.to_vec()));
+        }
+        out
+    }
+
+    pub fn start(vol: Volumes) {
+        if STARTED.with(|s| s.replace(true)) {
+            return;
+        }
+        if init(Path::new(DIR), vol).is_none() {
+            return;
+        }
+        crate::plat::spawn(async {
+            if let Ok(r) = Req::get("audio/musique.txt").call().await {
+                let names = String::from_utf8_lossy(&r.body).lines().map(|l| ("musique", l.trim().to_string(), Vec::new())).filter(|l| !l.1.is_empty()).collect::<Vec<_>>();
+                INBOX.with(|i| i.borrow_mut().extend(names));
+            }
+            for (dir, file) in [("sfx", "audio/sfx.pak"), ("ambiance", "audio/ambiance.pak")] {
+                if let Ok(r) = Req::get(file).timeout(120).call().await {
+                    let files = unpak(&r.body).into_iter().map(|(n, b)| (dir, n, b)).collect::<Vec<_>>();
+                    INBOX.with(|i| i.borrow_mut().extend(files));
+                }
+            }
+        });
+    }
+
+    /// A chaque image, quelques fichiers arrives sont decodes : tout d'un coup figerait le jeu.
+    pub fn unpack(a: &mut Audio) {
+        for _ in 0..3 {
+            let Some((dir, name, bytes)) = INBOX.with(|i| i.borrow_mut().pop()) else { return };
+            let key = group(&name).to_string();
+            match dir {
+                "musique" => a.tracks.entry(key).or_default().push(PathBuf::from(name)),
+                "sfx" => {
+                    if let Ok(src) = Decoder::new(std::io::Cursor::new(bytes)) {
+                        let (ch, rate) = (src.channels().max(1) as usize, src.sample_rate());
+                        let all: Vec<f32> = src.convert_samples().collect();
+                        let data = all.chunks(ch).map(|c| c.iter().sum::<f32>() / ch as f32).collect();
+                        a.clips.entry(key).or_default().push(Clip { rate, data });
+                    }
+                }
+                _ => {
+                    let (Ok(src), Ok(sink)) = (Decoder::new_looped(std::io::Cursor::new(bytes)), Sink::try_new(&a.handle)) else { continue };
+                    sink.set_volume(0.0);
+                    sink.append(src);
+                    sink.pause();
+                    a.loops.insert(key, Loop { sink, cur: 0.0, target: 0.0 });
+                }
+            }
+        }
+    }
+
+    /// Le morceau a jouer est-il arrive ? Sinon on le demande au site, une fois.
+    pub fn track_ready(a: &mut Audio) -> bool {
+        match TRACK.with(|t| t.borrow().as_ref().map(|(_, b)| b.is_some())) {
+            Some(ready) => ready,
+            None => {
+                let Some(path) = a.next_track() else { return true };
+                TRACK.with(|t| *t.borrow_mut() = Some((path.clone(), None)));
+                crate::plat::spawn(async move {
+                    let got = Req::get(&format!("audio/musique/{}", path.display())).timeout(120).call().await.map(|r| r.body).unwrap_or_default();
+                    TRACK.with(|t| *t.borrow_mut() = Some((path, Some(got))));
+                });
+                false
+            }
+        }
+    }
+
+    /// Le morceau telecharge. Il a ete tire au sort a la demande : c'est lui que l'on joue.
+    pub fn take_track(_wanted: &Path) -> Option<Vec<u8>> {
+        TRACK.with(|t| t.borrow_mut().take()).and_then(|(_, b)| b).filter(|b| !b.is_empty())
+    }
 }
 
 /// Ajoute de la voix a jouer pour le joueur `id` (mono, 16 kHz).

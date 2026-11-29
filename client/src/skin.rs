@@ -269,12 +269,11 @@ pub fn encode(skin: &[u8]) -> Vec<u8> {
 
 /// Le skin enregistre du joueur, ou celui de depart.
 pub fn load() -> Vec<u8> {
-    std::fs::read(FILE).ok().and_then(|d| decode(&d).ok()).unwrap_or_else(default_skin)
+    crate::plat::load(FILE).and_then(|d| decode(&d).ok()).unwrap_or_else(default_skin)
 }
 
 pub fn save(skin: &[u8]) -> Result<(), String> {
-    let _ = std::fs::create_dir_all("saves");
-    std::fs::write(FILE, encode(skin)).map_err(|e| e.to_string())
+    crate::plat::store(FILE, &encode(skin))
 }
 
 /// Dessine un personnage dans l'interface : `view` l'oriente, `walk` balance ses membres, `feet` est la

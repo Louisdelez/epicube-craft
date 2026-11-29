@@ -734,16 +734,7 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
 }
 
 
-/// Ce que donne l'enclume pour deux objets : il faut deux fois le meme, qui s'use.
-pub fn forged(a: Slot, b: Slot) -> Option<Stack> {
-    let (a, b) = (a?, b?);
-    let max = items::max_dur(a.id);
-    if a.id != b.id || max == 0 {
-        return None;
-    }
-    let dur = (a.dur as u32 + b.dur as u32 + max as u32 * 12 / 100).min(max as u32) as u16;
-    Some(Stack { dur, ench: a.ench.merge(b.ench, a.id), ..a })
-}
+pub use shared::ench::forged;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
 pub(crate) fn sharp(ench: shared::ench::Ench) -> f64 {

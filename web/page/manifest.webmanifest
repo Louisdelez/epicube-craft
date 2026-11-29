@@ -1,0 +1,17 @@
+{
+  "name": "Epicube Craft",
+  "short_name": "Epicube Craft",
+  "description": "Epicube Craft, dans le navigateur : rejoignez les parties en ligne sans rien installer.",
+  "lang": "fr",
+  "start_url": "/jouer/",
+  "scope": "/jouer/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d0d12",
+  "theme_color": "#0d0d12",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

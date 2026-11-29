@@ -3,6 +3,9 @@ name = "client"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+path = "src/lib.rs"
+
 [[bin]]
 name = "epicube-craft"
 path = "src/main.rs"
@@ -12,20 +15,47 @@ winresource = "0.1"
 
 [dependencies]
 shared = { path = "../shared" }
-server = { path = "../server" }
 wgpu = { version = "22.1", features = ["vulkan-portability"] }
 winit = "0.29"
 pollster = "0.3"
 bytemuck = { version = "1", features = ["derive"] }
 glam = "0.27"
-env_logger = "0.11"
 png = "0.17"
 serde_json = "1"
 base64 = "0.22"
+web-time = "1"
+log = "0.4"
+
+# Partout sauf dans un navigateur : le serveur du jeu (partie solo, parties hebergees), le son, le micro.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+server = { path = "../server" }
+env_logger = "0.11"
 rodio = { version = "0.19", default-features = false, features = ["vorbis", "wav", "mp3", "flac"] }
 cpal = "0.15"
 ureq = { version = "2", features = ["json"] }
 
+# Dans un navigateur : le jeu rejoint les parties par Epicube Hub, et tout passe par la page.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "22.1", features = ["webgl"] }
+rodio = { version = "0.19", default-features = false, features = ["vorbis", "wav", "symphonia-mp3", "symphonia-flac", "wasm-bindgen"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+console_log = "1"
+getrandom = { version = "0.2", features = ["js"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "Element", "HtmlCanvasElement", "HtmlElement", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Request", "RequestInit", "Response", "Headers", "Navigator", "UrlSearchParams", "Url"] }
+
+# Manettes, sur ordinateur (sur Android, elles passent par la fenetre).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+gilrs = "0.11"
+
 # macOS : reglage de la couche d'affichage (agrandissement net, sans lissage).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2"
+
+# Android : la fenetre est une activite native ; les sons et les modes de jeu voyagent dans une archive.
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.29", features = ["android-native-activity"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+android_logger = "0.14"

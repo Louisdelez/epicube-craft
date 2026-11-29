@@ -41,6 +41,10 @@ impl Mesher {
         let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2)).clamp(1, 6);
         let queue: Queue = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
         let (tx, rx): (Sender<Done>, Receiver<Done>) = mpsc::channel();
+        // Dans un navigateur, pas de fils de travail : `poll` maille un chunk par image.
+        #[cfg(target_arch = "wasm32")]
+        let (threads, _) = (1, &tx);
+        #[cfg(not(target_arch = "wasm32"))]
         for k in 0..threads {
             let (queue, tx) = (queue.clone(), tx.clone());
             let _ = std::thread::Builder::new().name(format!("maillage-{k}")).spawn(move || loop {
@@ -104,8 +108,18 @@ impl Mesher {
 
     /// Un maillage termine, s'il y en a un.
     pub fn poll(&mut self) -> Option<Done> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let job = self.queue.0.lock().ok()?.pop_front()?;
+            self.flying.remove(&job.key);
+            return Some(Done { key: job.key, epoch: job.epoch, mesh: mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1) });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         let done = self.rx.try_recv().ok()?;
-        self.flying.remove(&done.key);
-        Some(done)
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.flying.remove(&done.key);
+            Some(done)
+        }
     }
 }
