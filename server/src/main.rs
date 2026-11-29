@@ -75,6 +75,7 @@ fn main() {
     };
     println!("Serveur Epicube Craft en ecoute sur le port {port} - monde : {} - {entry}", dir.display());
     let stop = handle.stopper();
+    #[cfg(not(target_os = "tvos"))]
     if let Err(e) = ctrlc::set_handler(move || {
         println!("Arret demande, sauvegarde...");
         stop();

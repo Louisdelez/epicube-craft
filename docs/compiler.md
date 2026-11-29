@@ -149,6 +149,23 @@ Le résultat est `dist/ios/Epicube Craft.app` et `dist/epicube-craft-ios.ipa`. `
 - **Dossiers.** Une application iOS ne peut rien écrire chez elle : les mondes, les réglages et le skin vont dans son dossier de documents (visible dans l'app Fichiers) ; les sons et les modes de jeu, livrés dans l'application, y sont reliés à chaque lancement.
 - **Encoche.** Les commandes tactiles restent dans la zone sûre de l'écran.
 - **Signature.** Apple n'installe que des applications signées, et le `.ipa` produit ne l'est pas. Pour ses propres appareils, un identifiant Apple gratuit suffit (l'application est à renouveler tous les 7 jours) : `EPICUBE_SIGNATURE="Apple Development: …" EPICUBE_PROFIL=profil.mobileprovision sh scripts/ios.sh`, ou un outil comme AltStore ou Sideloadly, qui signe le `.ipa` avec l'identifiant de celui qui l'installe. L'App Store et TestFlight demandent le programme payant d'Apple.
-- **Ce qui manque encore.** La manette, et les mods en Rust (Apple interdit de compiler du code sur l'appareil).
+- **Manette.** Une manette reliée à l'iPhone ou à l'iPad est reconnue toute seule, comme sur ordinateur.
+- **Ce qui manque encore.** Les mods en Rust (Apple interdit de compiler du code sur l'appareil).
+
+## Apple TV
+
+L'application Apple TV est encore le même jeu, piloté à la manette ou à la télécommande :
+
+```bash
+rustup target add aarch64-apple-tvos
+sh scripts/tvos.sh                # l'application pour l'Apple TV
+sh scripts/tvos.sh --simulateur   # pour le simulateur de ce Mac
+```
+
+Le résultat est `dist/tvos/Epicube Craft.app` et `dist/epicube-craft-tvos.ipa`, à signer comme l'application iOS. Sur un Mac à processeur Intel, le simulateur demande un Rust « nightly » et ses sources (`rustup toolchain install nightly --component rust-src`) : Rust ne livre pas cette cible toute faite.
+
+- **Commandes.** Une manette joue comme sur ordinateur. La télécommande de l'Apple TV pousse le curseur des menus avec sa surface tactile, clique en appuyant, et revient en arrière avec lecture/pause ; pour jouer vraiment, il faut une manette. Quand un champ attend du texte, le clavier du jeu monte à l'écran.
+- **Bibliothèques retouchées.** Les bibliothèques de fenêtre, de rendu, de son et d'accès au système ne connaissaient pas l'Apple TV. Des copies retouchées vivent dans `vendor/` et remplacent les originales (`[patch.crates-io]` dans `Cargo.toml`, qui dit pour chacune ce qui change) : pour l'essentiel, « iOS » y devient « iOS ou tvOS », et les appels propres à l'iPhone (barre d'état, orientation, toucher multiple) sont écartés.
+- **Ce qui manque encore.** Les mods en Rust, le micro (l'Apple TV n'en a pas), et l'icône à étages qu'exige l'App Store de l'Apple TV.
 
 L'application web reste le moyen le plus simple sur iPhone et iPad : dans Safari, « Sur l'écran d'accueil ».

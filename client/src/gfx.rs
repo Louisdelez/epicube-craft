@@ -357,7 +357,7 @@ impl Gfx {
                 label: None,
                 required_features: wgpu::Features::empty(),
                 // OpenGL n'offre pas toutes les limites habituelles : on prend ce que la carte sait faire.
-                required_limits: if cfg!(any(target_os = "android", target_os = "ios", target_arch = "wasm32")) {
+                required_limits: if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", target_arch = "wasm32")) {
                     // Un telephone : le jeu de limites le plus modeste (le jeu ne calcule rien sur la carte),
                     // avec les tailles de texture que celle-ci accepte.
                     wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
@@ -623,7 +623,7 @@ impl Gfx {
             return;
         }
         // iPhone, iPad : la surface survit a l'arriere-plan, il suffit de se remettre a dessiner.
-        if cfg!(target_os = "ios") {
+        if cfg!(any(target_os = "ios", target_os = "tvos")) {
             self.asleep = false;
             return;
         }

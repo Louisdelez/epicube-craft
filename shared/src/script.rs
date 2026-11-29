@@ -94,15 +94,20 @@ mod web {
 mod native {
 use super::*;
 use mlua::{Function, Lua, Value, Variadic};
+#[cfg(not(target_os = "tvos"))]
 use std::sync::OnceLock;
+#[cfg(not(target_os = "tvos"))]
 use wasmtime::{Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
 
 
 /// Memoire qu'un mod WebAssembly peut occuper.
+#[cfg(not(target_os = "tvos"))]
 const WASM_MEMORY: usize = 512 << 20;
 /// Pas de l'horloge qui interrompt un mod trop lent, en millisecondes.
+#[cfg(not(target_os = "tvos"))]
 const EPOCH_MS: u64 = 5;
 
+#[cfg(not(target_os = "tvos"))]
 struct Ctx {
     api: Api,
     limits: StoreLimits,
@@ -110,6 +115,7 @@ struct Ctx {
     last_error: Option<String>,
 }
 
+#[cfg(not(target_os = "tvos"))]
 pub struct Wasm {
     store: Store<Ctx>,
     memory: Memory,
@@ -119,6 +125,7 @@ pub struct Wasm {
 
 pub enum Script {
     Lua { lua: Lua, handle: Function },
+    #[cfg(not(target_os = "tvos"))]
     Wasm(Box<Wasm>),
 }
 
@@ -145,6 +152,7 @@ fn from_val(lua: &Lua, v: &Val) -> mlua::Result<Value> {
 }
 
 /// Le moteur WebAssembly, partage par tous les mods, et son horloge.
+#[cfg(not(target_os = "tvos"))]
 fn engine() -> &'static Engine {
     static ENGINE: OnceLock<Engine> = OnceLock::new();
     ENGINE.get_or_init(|| {
@@ -161,6 +169,7 @@ fn engine() -> &'static Engine {
 }
 
 /// Lit des octets dans la memoire du mod.
+#[cfg(not(target_os = "tvos"))]
 fn read(memory: &Memory, store: impl wasmtime::AsContext, ptr: u32, len: u32) -> Option<Vec<u8>> {
     let data = memory.data(&store);
     data.get(ptr as usize..(ptr as usize).checked_add(len as usize)?).map(|s| s.to_vec())
@@ -186,7 +195,14 @@ impl Script {
         built.map_err(|e| crate::mods::error_line(&e))
     }
 
+    /// Sur l'Apple TV, rien ne peut etre compile a la volee : les mods en Rust n'y tournent pas.
+    #[cfg(target_os = "tvos")]
+    pub fn wasm(_bytes: &[u8], _api: Api) -> Result<Script, String> {
+        Err("les mods en Rust ne tournent pas sur l'Apple TV".into())
+    }
+
     /// Charge un mod Rust compile en WebAssembly, et appelle sa fonction de demarrage.
+    #[cfg(not(target_os = "tvos"))]
     pub fn wasm(bytes: &[u8], api: Api) -> Result<Script, String> {
         let engine = engine();
         let module = Module::new(engine, bytes).map_err(|e| format!("WebAssembly illisible : {e}"))?;
@@ -246,6 +262,7 @@ impl Script {
                 };
                 call().map_err(|e| crate::mods::error_line(&e))
             }
+            #[cfg(not(target_os = "tvos"))]
             Script::Wasm(w) => {
                 let Wasm { store, memory, alloc, handle } = &mut **w;
                 let data = encode(args);

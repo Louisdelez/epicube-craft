@@ -13,6 +13,24 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
-# winit, avec un correctif : sur Android, les manches d'une manette (voir vendor/winit, « Epicube Craft »).
+# Bibliotheques retouchees, gardees dans vendor/ :
+# - winit : sur Android, les manches d'une manette ; l'Apple TV reconnue comme un systeme Apple.
+# - wgpu, wgpu-core, wgpu-hal : l'Apple TV reconnue comme un systeme Apple (rendu Metal).
+# - lua-src : Lua se construit pour l'Apple TV comme pour iOS.
+# - cpal, coreaudio-rs, coreaudio-sys, mach2 : le son sur l'Apple TV.
+# - objc, block, dispatch : l'Apple TV reconnue comme un systeme Apple.
+# - objc2 : deux fonctions que les compilateurs recents refusent sont retirees (simulateur de l'Apple TV).
 [patch.crates-io]
 winit = { path = "vendor/winit" }
+wgpu = { path = "vendor/wgpu" }
+wgpu-core = { path = "vendor/wgpu-core" }
+wgpu-hal = { path = "vendor/wgpu-hal" }
+lua-src = { path = "vendor/lua-src" }
+objc2 = { path = "vendor/objc2" }
+mach2 = { path = "vendor/mach2" }
+coreaudio-sys = { path = "vendor/coreaudio-sys" }
+coreaudio-rs = { path = "vendor/coreaudio-rs" }
+cpal = { path = "vendor/cpal" }
+dispatch = { path = "vendor/dispatch" }
+block = { path = "vendor/block" }
+objc = { path = "vendor/objc" }

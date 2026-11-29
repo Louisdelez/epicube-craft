@@ -44,7 +44,7 @@ En vol (créatif et spectateur) : `Espace` monte, `Ctrl` gauche descend, `Maj` a
 
 ### Manette
 
-Une manette branchée est reconnue toute seule, sur ordinateur, sur Android (téléphone, tablette, télévision) et dans le navigateur.
+Une manette branchée est reconnue toute seule, sur ordinateur, sur Android (téléphone, tablette, télévision), sur iPhone, iPad et Apple TV, et dans le navigateur.
 
 | Bouton | En jeu | Dans les menus |
 | --- | --- | --- |

@@ -186,6 +186,7 @@ impl WinitView {
     ) -> Id<Self> {
         let this: Id<Self> = unsafe { msg_send_id![Self::alloc(), initWithFrame: frame] };
 
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
         this.setMultipleTouchEnabled(true);
 
         if let Some(scale_factor) = platform_attributes.scale_factor {
@@ -349,21 +350,26 @@ declare_class!(
 impl WinitViewController {
     pub(crate) fn set_prefers_status_bar_hidden(&self, val: bool) {
         self.state.prefers_status_bar_hidden.set(val);
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
         self.setNeedsStatusBarAppearanceUpdate();
     }
 
     pub(crate) fn set_preferred_status_bar_style(&self, val: UIStatusBarStyle) {
         self.state.preferred_status_bar_style.set(val);
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
         self.setNeedsStatusBarAppearanceUpdate();
     }
 
     pub(crate) fn set_prefers_home_indicator_auto_hidden(&self, val: bool) {
         self.state.prefers_home_indicator_auto_hidden.set(val);
-        let os_capabilities = app_state::os_capabilities();
-        if os_capabilities.home_indicator_hidden {
-            self.setNeedsUpdateOfHomeIndicatorAutoHidden();
-        } else {
-            os_capabilities.home_indicator_hidden_err_msg("ignoring")
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
+        {
+            let os_capabilities = app_state::os_capabilities();
+            if os_capabilities.home_indicator_hidden {
+                self.setNeedsUpdateOfHomeIndicatorAutoHidden();
+            } else {
+                os_capabilities.home_indicator_hidden_err_msg("ignoring")
+            }
         }
     }
 
@@ -371,11 +377,14 @@ impl WinitViewController {
         self.state
             .preferred_screen_edges_deferring_system_gestures
             .set(val);
-        let os_capabilities = app_state::os_capabilities();
-        if os_capabilities.defer_system_gestures {
-            self.setNeedsUpdateOfScreenEdgesDeferringSystemGestures();
-        } else {
-            os_capabilities.defer_system_gestures_err_msg("ignoring")
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
+        {
+            let os_capabilities = app_state::os_capabilities();
+            if os_capabilities.defer_system_gestures {
+                self.setNeedsUpdateOfScreenEdgesDeferringSystemGestures();
+            } else {
+                os_capabilities.defer_system_gestures_err_msg("ignoring")
+            }
         }
     }
 
@@ -402,6 +411,7 @@ impl WinitViewController {
             }
         };
         self.state.supported_orientations.set(mask);
+        #[cfg(not(target_os = "tvos"))] // Epicube Craft : absent de l'Apple TV
         UIViewController::attemptRotationToDeviceOrientation();
     }
 

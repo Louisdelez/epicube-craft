@@ -32,6 +32,7 @@ Téléchargez l'archive de votre système depuis la page des [versions](../../re
 | Linux | carte graphique compatible Vulkan, bibliothèque son ALSA |
 | macOS | Metal (tous les Mac récents) ; clic droit puis « Ouvrir » au premier lancement, l'exécutable n'étant pas signé |
 | Android (téléphone, tablette, télévision) | Android 8 ou plus ; installer le fichier `.apk` |
+| Apple TV | tvOS 15 ou plus, avec une manette ; un fichier `.ipa` à signer de la même façon |
 | iPhone, iPad | iOS 15 ou plus ; un fichier `.ipa` à signer avec son identifiant Apple (voir [compiler](docs/compiler.md)) |
 | Navigateur, iPhone, iPad | rien à installer : [epicube.ch/jouer](https://epicube.ch/jouer), que l'on peut ajouter à l'écran d'accueil ; on y rejoint les parties en ligne |
 

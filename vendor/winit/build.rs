@@ -10,9 +10,10 @@ fn main() {
         android_platform: { target_os = "android" },
         wasm_platform: { all(target_family = "wasm", not(target_os = "emscripten")) },
         macos_platform: { target_os = "macos" },
-        ios_platform: { target_os = "ios" },
+        // Epicube Craft : l'Apple TV est un iOS sans ecran tactile.
+        ios_platform: { any(target_os = "ios", target_os = "tvos") },
         windows_platform: { target_os = "windows" },
-        apple: { any(target_os = "ios", target_os = "macos") },
+        apple: { any(target_os = "ios", target_os = "macos", target_os = "tvos") },
         free_unix: { all(unix, not(apple), not(android_platform), not(target_os = "emscripten")) },
         redox: { target_os = "redox" },
 

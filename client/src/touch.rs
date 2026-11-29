@@ -68,7 +68,7 @@ pub fn buttons(w: f32, h: f32, s: f32) -> Vec<(Btn, f32, f32, f32, &'static str)
     let (left, right) = insets();
     let w = w - right;
     // Sur un telephone, le haut de l'ecran porte la barre du systeme : les boutons passent dessous.
-    let top = if cfg!(any(target_os = "android", target_os = "ios")) { u(12.0) } else { 0.0 };
+    let top = if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) { u(12.0) } else { 0.0 };
     vec![
         (Btn::Jump, w - u(38.0), h - u(62.0), u(19.0), "Saut"),
         (Btn::Hit, w - u(86.0), h - u(44.0), u(19.0), "Frapper"),

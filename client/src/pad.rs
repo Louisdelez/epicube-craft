@@ -44,7 +44,7 @@ pub struct Pad {
     pressed: Vec<B>,
     released: Vec<B>,
     sneak: bool,
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
     gil: Option<gilrs::Gilrs>,
 }
 
@@ -62,7 +62,7 @@ fn dead(v: (f32, f32)) -> (f32, f32) {
 impl Pad {
     pub fn new() -> Pad {
         Pad {
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
             gil: gilrs::Gilrs::new().ok(),
             ..Default::default()
         }
@@ -125,7 +125,7 @@ impl Pad {
     }
 
     /// Releve la manette de l'ordinateur ou du navigateur.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
     pub fn poll(&mut self) {
         use gilrs::{Axis, Button, EventType};
         let Some(mut gil) = self.gil.take() else { return };
@@ -187,8 +187,93 @@ impl Pad {
         self.gil = Some(gil);
     }
 
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    /// Android : la manette arrive par les evenements de la fenetre, rien a relever ici.
+    #[cfg(target_os = "android")]
     pub fn poll(&mut self) {}
+
+    /// iPhone, iPad, Apple TV : le systeme tient la liste des manettes ; on lit leur etat a chaque image.
+    /// La telecommande de l'Apple TV en est une petite : sa surface tactile sert de manche, son clic de
+    /// bouton A, lecture/pause de retour.
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    pub fn poll(&mut self) {
+        use objc::runtime::{Object, BOOL, NO};
+        use objc::{class, msg_send, sel, sel_impl};
+        #[link(name = "GameController", kind = "framework")]
+        extern "C" {}
+        let nil: *mut Object = std::ptr::null_mut();
+        let (mut left, mut right) = ((0.0f32, 0.0f32), (0.0f32, 0.0f32));
+        let mut down: Vec<B> = Vec::new();
+        unsafe {
+            let pressed = |input: *mut Object| -> bool {
+                if input.is_null() {
+                    return false;
+                }
+                let on: BOOL = msg_send![input, isPressed];
+                on != NO
+            };
+            let stick = |pad: *mut Object| -> (f32, f32) {
+                if pad.is_null() {
+                    return (0.0, 0.0);
+                }
+                let (x, y): (*mut Object, *mut Object) = (msg_send![pad, xAxis], msg_send![pad, yAxis]);
+                (msg_send![x, value], msg_send![y, value])
+            };
+            let strongest = |a: (f32, f32), b: (f32, f32)| if b.0 * b.0 + b.1 * b.1 > a.0 * a.0 + a.1 * a.1 { b } else { a };
+            let all: *mut Object = msg_send![class!(GCController), controllers];
+            let count: usize = if all.is_null() { 0 } else { msg_send![all, count] };
+            for i in 0..count {
+                let pad: *mut Object = msg_send![all, objectAtIndex: i];
+                let full: *mut Object = msg_send![pad, extendedGamepad];
+                if full != nil {
+                    left = strongest(left, stick(msg_send![full, leftThumbstick]));
+                    let r = stick(msg_send![full, rightThumbstick]);
+                    right = strongest(right, (r.0, -r.1));
+                    let cross: *mut Object = msg_send![full, dpad];
+                    let buttons: [(B, *mut Object); 16] = [
+                        (B::A, msg_send![full, buttonA]),
+                        (B::B, msg_send![full, buttonB]),
+                        (B::X, msg_send![full, buttonX]),
+                        (B::Y, msg_send![full, buttonY]),
+                        (B::L1, msg_send![full, leftShoulder]),
+                        (B::R1, msg_send![full, rightShoulder]),
+                        (B::L2, msg_send![full, leftTrigger]),
+                        (B::R2, msg_send![full, rightTrigger]),
+                        (B::L3, msg_send![full, leftThumbstickButton]),
+                        (B::R3, msg_send![full, rightThumbstickButton]),
+                        (B::Start, msg_send![full, buttonMenu]),
+                        (B::Select, msg_send![full, buttonOptions]),
+                        (B::Up, msg_send![cross, up]),
+                        (B::Down, msg_send![cross, down]),
+                        (B::Left, msg_send![cross, left]),
+                        (B::Right, msg_send![cross, right]),
+                    ];
+                    down.extend(buttons.into_iter().filter(|(_, input)| pressed(*input)).map(|(b, _)| b));
+                    continue;
+                }
+                let small: *mut Object = msg_send![pad, microGamepad];
+                if small != nil {
+                    left = strongest(left, stick(msg_send![small, dpad]));
+                    if pressed(msg_send![small, buttonA]) {
+                        down.push(B::A);
+                    }
+                    if pressed(msg_send![small, buttonX]) {
+                        down.push(B::Start);
+                    }
+                }
+            }
+        }
+        (self.left, self.right) = (left, right);
+        for b in [B::A, B::B, B::X, B::Y, B::L1, B::R1, B::L2, B::R2, B::L3, B::R3, B::Start, B::Select, B::Up, B::Down, B::Left, B::Right] {
+            self.press(b, down.contains(&b));
+        }
+        if left.0.abs() > 0.5 || left.1.abs() > 0.5 || right.0.abs() > 0.5 || right.1.abs() > 0.5 {
+            self.on = true;
+        }
+        // L'Apple TV n'a ni souris ni ecran tactile : la manette est toujours l'appareil en main.
+        if cfg!(target_os = "tvos") {
+            self.on = true;
+        }
+    }
 
     fn holds(&self, b: B) -> bool {
         self.held.contains(&b)

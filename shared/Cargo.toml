@@ -19,6 +19,9 @@ web-time = "1"
 # Les scripts des mods : Lua et WebAssembly, dans leur bac a sable.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 mlua = { version = "0.10", features = ["lua54", "vendored"] }
+
+# Les mods en Rust (WebAssembly) : partout ou l'on peut compiler du code a la volee, donc pas sur l'Apple TV.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "tvos")))'.dependencies]
 wasmtime = { version = "51.0.0", default-features = false, features = ["cranelift", "runtime"] }
 
 # Dans un navigateur : le hasard vient de lui, et Lua tourne dans la page (voir web/lua.js).

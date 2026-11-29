@@ -59,7 +59,7 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use web_time::{Duration, Instant};
 use ui::Ui;
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "tvos")))]
 use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, ElementState, Event, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -3489,7 +3489,7 @@ fn dock_icon() {}
 /// Le jeu lit ses sons, ses ressources et ses sauvegardes dans le dossier courant. Lance d'un double
 /// clic, ce dossier depend du systeme (le dossier personnel, la racine du disque...) : s'il ne contient
 /// pas les donnees du jeu, on se place a cote de l'executable, ou dans le projet qui l'a compile.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
 fn enter_data_dir() {
     if Path::new(audio::DIR).is_dir() {
         return;
@@ -3507,7 +3507,7 @@ fn enter_data_dir() {
 /// reglages et le skin vont dans son dossier de documents ; les sons et les modes de jeu, livres dans
 /// l'application, y sont relies. Ce lien est refait a chaque lancement : l'application change de place a
 /// chaque installation.
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
 fn enter_data_dir() {
     let (Ok(exe), Some(home)) = (std::env::current_exe(), std::env::var_os("HOME")) else { return };
     let Some(bundle) = exe.parent() else { return };
@@ -3748,10 +3748,10 @@ pub fn run() {
         .with_title("Epicube Craft")
         // Fenetre et barre des taches (Windows, Linux).
         .with_window_icon(Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok());
-    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "tvos")))]
     let builder = builder.with_inner_size(LogicalSize::new(1280.0, 720.0));
     // iPhone, iPad : tout l'ecran, sans la barre du systeme ni la barre d'accueil.
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
     let builder = {
         use winit::platform::ios::WindowBuilderExtIOS;
         builder.with_prefers_status_bar_hidden(true).with_prefers_home_indicator_hidden(true)
@@ -3810,7 +3810,7 @@ pub fn run() {
         showcase: false,
         library: None,
         skin: None,
-        touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
+        touch: touch::Touch::new(cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) || std::env::var_os("EPICUBE_TACTILE").is_some()),
         osk: osk::Osk::default(),
         pad: pad::Pad::new(),
         shelf: None,
@@ -3907,6 +3907,16 @@ pub fn run() {
     let mut geste_t = 0.0f32;
 
     let mut input = Input::default();
+
+    // Apple TV : le curseur de la telecommande part du milieu de l'ecran.
+
+    #[cfg(target_os = "tvos")]
+
+    {
+
+        input.mouse = (gfx.size().0 / 2.0, gfx.size().1 / 2.0);
+
+    }
     let mut grabbed = false;
     // EPICUBE_TACTILE=1 : la souris tient lieu de doigt, pour essayer les commandes tactiles sur un ordinateur.
     let mouse_finger = std::env::var_os("EPICUBE_TACTILE").is_some();
@@ -3958,6 +3968,10 @@ pub fn run() {
                             shell.pad.on = false;
                         }
                     }
+                    // Sur l'Apple TV, les seuls « doigts » sont ceux de la telecommande, lus comme une manette.
+                    #[cfg(target_os = "tvos")]
+                    WindowEvent::Touch(_) => {}
+                    #[cfg(not(target_os = "tvos"))]
                     WindowEvent::Touch(t) => {
                         let (x, y) = (t.location.x as f32 * gfx.res(), t.location.y as f32 * gfx.res());
                         let (w, h) = gfx.size();
@@ -4112,7 +4126,7 @@ pub fn run() {
                             }
                         }
                         // iPhone : la zone sure de l'ecran, hors de l'encoche et des coins arrondis.
-                        #[cfg(target_os = "ios")]
+                        #[cfg(any(target_os = "ios", target_os = "tvos"))]
                         if let (Ok(inner), Ok(outer)) = (window.inner_position(), window.outer_position()) {
                             let (size, all) = (window.inner_size(), window.outer_size());
                             let left = (inner.x - outer.x).max(0) as f32;
