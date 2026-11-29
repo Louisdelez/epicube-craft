@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
+local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -185,17 +186,20 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	table.insert(droite, "")
 	table.insert(droite, `{Touches.nomDe(Touches.de("informations"))} infos - {Touches.nomDe(Touches.de("vue"))} vue`)
-	-- Chaque ligne sur son bandeau sombre, pour rester lisible sur tous les fonds.
+	-- Chaque ligne sur son bandeau sombre, pour rester lisible sur tous les fonds. A gauche, sous les boutons
+	-- de Roblox ; a droite, sous le bouton de pause.
+	local hautGauche = GuiService:GetGuiInset().Y
+	local hautDroite = 28 * s
 	for i, l in gauche do
 		if l ~= "" then
-			local y = (3 + (i - 1) * 10) * s
+			local y = hautGauche + (3 + (i - 1) * 10) * s
 			Ecran.rect(calque, 2 * s, y, Ecran.largeur(l, s) + 4 * s, 10 * s, FOND)
 			Ecran.texte(calque, 4 * s, y + s, s, l, Ecran.BLANC)
 		end
 	end
 	for i, l in droite do
 		if l ~= "" then
-			local y, tw = (3 + (i - 1) * 10) * s, Ecran.largeur(l, s)
+			local y, tw = hautDroite + (3 + (i - 1) * 10) * s, Ecran.largeur(l, s)
 			Ecran.rect(calque, w - tw - 6 * s, y, tw + 4 * s, 10 * s, FOND)
 			Ecran.texte(calque, w - tw - 4 * s, y + s, s, l, Ecran.BLANC)
 		end
