@@ -88,7 +88,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Lueur des objets enchantés, usure | ✅ |
 | Message au milieu de l'écran à l'entrée dans un monde | ✅ (les messages écrits par la partie ou les mods ne passent pas : texte libre) |
 | Écran F3 (informations) | 🔧 |
-| Écrans propres aux modes de jeu (Bed Wars, Sky Wars…) : leurs 31 scripts | 🔧 exécutés tels quels dans Roblox |
+| Écrans propres aux modes de jeu (Bed Wars, Sky Wars…) : leurs 31 scripts | ✅ exécutés tels quels dans Roblox ; seuls passent les modes livrés avec le jeu, reconnus à leur empreinte, et les noms des joueurs y deviennent « Explorateur N » |
 | Images des modes de jeu | 🔧 |
 | Menu pause, réglages du jeu | 🔧 réglages utiles dans Roblox : vue, sensibilité, volumes, échelle de l'écran, traits d'encre, balancement |
 | Liste des amis | ⛔ remplacée par celle de Roblox (les comptes du jeu ne passent pas dans Roblox) |

@@ -136,6 +136,8 @@ struct Player {
     pos: [f64; 3],
     /// Le monde ou il se trouve : 0 la surface, 1 Yomi, 2 Takamagahara.
     dim: u8,
+    /// Les modes de la partie livres avec le jeu, reconnus a leur empreinte : seuls leurs ecrans passent.
+    livres: HashSet<String>,
     /// Ce qui ne concerne que lui, a rendre au prochain echange.
     out: Vec<Value>,
     seen: Instant,
@@ -193,6 +195,39 @@ fn hash(data: &[u8]) -> u64 {
     data.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3)) | 1
 }
 
+/// Les modes livres avec le jeu et leur empreinte (fichier ecrit par l'outil `ecrire_les_modes_roblox`).
+mod livres;
+
+fn hex(h: &[u8]) -> String {
+    h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Un texte d'un mode, ou chaque nom de joueur (en mot entier) devient « Explorateur N ».
+fn neutral(names: &HashMap<String, u32>, text: &str) -> String {
+    let mut list: Vec<(&String, &u32)> = names.iter().filter(|(n, _)| !n.is_empty()).collect();
+    list.sort_by_key(|(n, _)| std::cmp::Reverse(n.len()));
+    let mut out = text.to_string();
+    for (name, id) in list {
+        let mut done = String::new();
+        let mut rest = out.as_str();
+        while let Some(at) = rest.find(name.as_str()) {
+            let before = rest[..at].chars().next_back();
+            let after = rest[at + name.len()..].chars().next();
+            let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && c != '_');
+            done.push_str(&rest[..at]);
+            if edge(before) && edge(after) {
+                done.push_str(&format!("Explorateur {id}"));
+            } else {
+                done.push_str(name);
+            }
+            rest = &rest[at + name.len()..];
+        }
+        done.push_str(rest);
+        out = done;
+    }
+    out
+}
+
 fn round(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
@@ -240,7 +275,7 @@ impl Session {
         });
         self.players.insert(
             token.to_string(),
-            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, out: Vec::new(), seen: Instant::now(), gone: false },
+            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, livres: HashSet::new(), out: Vec::new(), seen: Instant::now(), gone: false },
         );
     }
 
@@ -292,6 +327,17 @@ impl Session {
     }
 
     fn hear(&mut self, token: &str, msg: ServerMsg, own: &HashSet<u32>) {
+        // Un message du script d'un mode a son ecran : seulement d'un mode livre avec le jeu (son texte est
+        // celui du jeu), et les noms des joueurs y deviennent des noms neutres.
+        if let ServerMsg::ModMsg { mod_id, name, data } = &msg {
+            let data = neutral(&self.names, data);
+            if let Some(p) = self.players.get_mut(token) {
+                if p.livres.contains(mod_id) && name.len() <= 32 && data.len() <= 4096 {
+                    p.out.push(json!(["mm", mod_id, name, data]));
+                }
+            }
+            return;
+        }
         let Some(p) = self.players.get_mut(token) else { return };
         match msg {
             ServerMsg::Welcome { id, spawn, time, dim, .. } => {
@@ -305,7 +351,12 @@ impl Session {
                 self.others.remove(&id);
             }
             // Les mods de la partie : leurs blocs s'afficheront d'une couleur neutre. On entre sans les telecharger.
-            ServerMsg::Mods { .. } => {
+            // Ceux qui sont livres avec le jeu, tels quels, ont leur ecran dans l'experience.
+            ServerMsg::Mods { mods, .. } => {
+                p.livres = mods.iter().filter(|m| livres::LIVRES.iter().any(|(id, h)| *id == m.id && *h == hex(&m.hash))).map(|m| m.id.clone()).collect();
+                let mut ids: Vec<&String> = p.livres.iter().collect();
+                ids.sort();
+                p.out.push(json!(["mods", ids]));
                 if let Some(link) = &p.link {
                     let _ = link.tx.send(ClientMsg::ModsReady);
                 }
@@ -604,6 +655,14 @@ impl Session {
                 Some("fabrique") => a.get(1).and_then(Value::as_u64).filter(|n| (*n as usize) < shared::craft::recipes().len()).map(|n| ClientMsg::Craft { recipe: n as u16 }),
                 Some("jette") => Some(ClientMsg::DropItem { all: false }),
                 Some("geste") => Some(ClientMsg::Swing { miss: false }),
+                // L'ecran d'un mode livre parle a son script : un nom et une donnee courts, sans texte libre.
+                Some("mod") => {
+                    let word = |k: usize, max: usize| a.get(k).and_then(Value::as_str).filter(|s| s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || "_/-. ".contains(c)));
+                    match (word(1, 32), word(2, 32), word(3, 32)) {
+                        (Some(id), Some(name), Some(data)) if p.livres.contains(id) => Some(ClientMsg::ModMsg { mod_id: id.into(), name: name.into(), data: data.into() }),
+                        _ => None,
+                    }
+                }
                 // Un coup dans le vide ; le clic droit sans bloc vise (manger, boire, enfiler une armure).
                 Some("rate") => Some(ClientMsg::Swing { miss: true }),
                 Some("utilise") => Some(ClientMsg::Use { target: None }),
@@ -882,6 +941,56 @@ mod tests {
         let start = reglages.find("Reglages.Phrases = {").expect("phrases");
         let phrases: Vec<&str> = reglages[start..].lines().skip(1).take_while(|l| !l.starts_with('}')).filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\",")).collect();
         assert_eq!(phrases, PHRASES, "Reglages.Phrases");
+    }
+
+    /// Ce que l'outil `ecrire_les_modes_roblox` ecrit : la liste des modes livres et de leur empreinte, et
+    /// l'ecran de chacun, tel quel, en module de l'experience Roblox.
+    fn modes_roblox() -> Vec<(std::path::PathBuf, String)> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut dirs: Vec<_> = std::fs::read_dir(root.join("modes")).expect("modes").flatten().map(|e| e.path()).filter(|p| p.join("mod.json").exists()).collect();
+        dirs.sort();
+        let mut list = String::from("// Fichier ecrit par un outil (pont : test `ecrire_les_modes_roblox`). Ne pas modifier a la main.\n// Les modes livres avec le jeu, et l'empreinte de chacun : un mode modifie n'a pas d'ecran dans Roblox.\npub const LIVRES: &[(&str, &str)] = &[\n");
+        let mut files = Vec::new();
+        for dir in dirs {
+            let pack = shared::mods::Pack::from_dir(&dir).expect("mode");
+            let id = pack.manifest.id.clone();
+            list += &format!("    (\"{id}\", \"{}\"),\n", hex(&pack.hash));
+            if let Some(code) = pack.text("client.lua") {
+                let lua = format!(
+                    "--!nocheck\n-- Fichier ecrit par un outil (pont : test `ecrire_les_modes_roblox`). Ne pas modifier a la main.\n-- L'ecran du mode « {id} », tel que le jeu l'execute (modes/{id}/client.lua).\nreturn function(on, send, draw, screen, sound, player, chat, print)\n{code}\nend\n"
+                );
+                files.push((root.join(format!("roblox/src/client/Modes/{id}.luau")), lua));
+            }
+        }
+        list += "];\n";
+        files.push((root.join("pont/src/livres.rs"), list));
+        files
+    }
+
+    #[test]
+    #[ignore]
+    fn ecrire_les_modes_roblox() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../roblox/src/client/Modes");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for (path, text) in modes_roblox() {
+            std::fs::write(path, text).unwrap();
+        }
+    }
+
+    /// Les ecrans des modes et leurs empreintes suivent les modes du jeu.
+    #[test]
+    fn the_bundled_modes_are_up_to_date() {
+        for (path, text) in modes_roblox() {
+            let on_disk = std::fs::read_to_string(&path).unwrap_or_default();
+            assert!(on_disk == text, "{} n'est plus a jour : cargo test -p pont ecrire_les_modes_roblox -- --ignored", path.display());
+        }
+    }
+
+    #[test]
+    fn names_become_neutral_in_mode_texts() {
+        let names: HashMap<String, u32> = [("Ren".to_string(), 3), ("Ren2".to_string(), 7)].into();
+        assert_eq!(neutral(&names, "Rouge : Ren, Ren2 (Rennes)"), "Rouge : Explorateur 3, Explorateur 7 (Rennes)");
     }
 
     /// Deux joueurs de la meme salle, l'un passe a Yomi : chacun garde son monde, et ce qui arrive dans

@@ -1522,6 +1522,13 @@ mod palette_pont {
                 out += &format!("\t[{id}] = {speed},\n");
             }
         }
+        // Le mot de chaque objet, tel que les scripts des modes le nomment (draw.icon).
+        out += "}\n\n-- Le mot de chaque objet, tel que les modes le nomment.\nObjets.cles = {\n";
+        for id in shared::commands::all_items() {
+            if id < shared::mods::FIRST_ITEM {
+                out += &format!("\t[\"{}\"] = {id},\n", shared::commands::item_word(id));
+            }
+        }
         // Les lames qui sifflent quand on les brandit (plus de 2,5 de degats).
         out += "}\n\n-- Les armes qui sifflent quand on les brandit.\nObjets.lames = { ";
         let lames: Vec<String> = (1..shared::mods::FIRST_ITEM).filter(|id| items::weapon(Some(*id)).dmg > 2.5).map(|id| format!("[{id}] = true")).collect();

@@ -1845,7 +1845,13 @@ RunService.Heartbeat:Connect(function(dt)
 	repos -= dt
 	minageFrac = nil
 	local bloc, _, creature, autre, b = nil, nil, nil, nil, nil
-	if enfonce and fenetre == 0 and not menuOuvert and (moi:GetAttribute("EpicubeVie") or 20) > 0 then
+	if
+		enfonce
+		and fenetre == 0
+		and not menuOuvert
+		and moi:GetAttribute("EpicubeEcranMod") ~= true
+		and (moi:GetAttribute("EpicubeVie") or 20) > 0
+	then
 		bloc, _, creature, autre, b = viser()
 	end
 	local temps: number? = nil
@@ -1899,7 +1905,10 @@ RunService.Heartbeat:Connect(function(dt)
 	attente -= dt
 	local appui = droitAppui
 	droitAppui = false
-	local libre = fenetre == 0 and not menuOuvert and (moi:GetAttribute("EpicubeVie") or 20) > 0
+	local libre = fenetre == 0
+		and not menuOuvert
+		and moi:GetAttribute("EpicubeEcranMod") ~= true
+		and (moi:GetAttribute("EpicubeVie") or 20) > 0
 	local c = sac[choisie]
 	local enMain = if typeof(c) == "table" then c[1] else nil
 	local aDistance = enMain == YUMI or enMain == YARI or enMain == KUNAI or enMain == Modeles.bouclier

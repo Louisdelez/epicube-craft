@@ -259,7 +259,7 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	local droite = Vector3.new(-math.cos(lacet), 0, math.sin(lacet))
 	local mode = moi:GetAttribute("EpicubeMode") or 0
 	local faim = moi:GetAttribute("EpicubeFaim") or 20
-	local menu = moi:GetAttribute("EpicubeMenu") == true
+	local menu = moi:GetAttribute("EpicubeMenu") == true or moi:GetAttribute("EpicubeEcranMod") == true
 
 	-- Ce que veut le joueur : clavier, manette ou doigt (le module de commandes de Roblox les reunit).
 	local direction = Vector3.zero

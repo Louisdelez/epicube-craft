@@ -392,6 +392,18 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		end
 	elseif quoi == "vise" or quoi == "garde" then
 		table.insert(d.actes, { quoi, a == true })
+	elseif quoi == "mod" then
+		-- L'ecran d'un mode parle a son script : trois mots courts (le pont les verifie aussi).
+		if typeof(a) == "table" then
+			local ok = true
+			for k = 1, 3 do
+				local v = a[k]
+				ok = ok and typeof(v) == "string" and #v <= 32 and string.match(v, "^[%w_/%-%. ]*$") ~= nil
+			end
+			if ok then
+				table.insert(d.actes, { "mod", a[1], a[2], a[3] })
+			end
+		end
 	elseif quoi == "renait" then
 		-- Seulement apres une mort, et une fois.
 		if d.mort then
@@ -734,6 +746,11 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		Etat:FireClient(joueur, "xp", e[2], e[3])
 	elseif genre == "mo" then
 		Etat:FireClient(joueur, "mode", e[2], e[3] == true)
+	elseif genre == "mods" then
+		-- Les modes livres avec le jeu que joue la partie : leur ecran tourne chez le joueur.
+		Etat:FireClient(joueur, "modes", e[2])
+	elseif genre == "mm" then
+		Etat:FireClient(joueur, "modMsg", e[2], e[3], e[4])
 	elseif genre == "bs" then
 		-- La vie du boss, de 0 a 1 (rien : plus de boss) ; le chariot ou il monte ; son bouclier brise.
 		joueur:SetAttribute("EpicubeBoss", if typeof(e[2]) == "number" then e[2] else nil)
