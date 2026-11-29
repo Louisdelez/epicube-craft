@@ -22,7 +22,6 @@
 local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local TeleportService = game:GetService("TeleportService")
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -32,6 +31,7 @@ local Workspace = game:GetService("Workspace")
 
 local Reglages = require(ReplicatedStorage.Epicube.Reglages)
 local Base64 = require(ReplicatedStorage.Epicube.Base64)
+local Apparence = require(ReplicatedStorage.Epicube.Apparence)
 local T = Reglages.Bloc
 local PAS = 1 / Reglages.Echanges
 
@@ -137,6 +137,62 @@ local function effacer(cleTranche: string)
 	end
 end
 
+-- Les faces d'une piece, dans l'ordre du jeu : +X, -X, +Y, -Y, +Z, -Z.
+local FACES = {
+	Enum.NormalId.Right,
+	Enum.NormalId.Left,
+	Enum.NormalId.Top,
+	Enum.NormalId.Bottom,
+	Enum.NormalId.Back,
+	Enum.NormalId.Front,
+}
+
+-- Une texture par face, repetee a chaque bloc. Chaque joueur y met l'image de la tuile (voir Apparence) :
+-- le serveur ne fait que dire laquelle.
+local function revetir(piece: BasePart, tuiles: { number }, pas: number, lesquelles: { number }?, transparence: number?)
+	for _, i in lesquelles or { 1, 2, 3, 4, 5, 6 } do
+		local texture = Instance.new("Texture")
+		texture.Face = FACES[i]
+		texture.StudsPerTileU = pas
+		texture.StudsPerTileV = pas
+		texture.Transparency = transparence or 0
+		texture:SetAttribute("t", tuiles[i])
+		texture.Parent = piece
+	end
+end
+
+-- Les numeros des faces dont le bit est mis.
+local function faceListe(masque: number): { number }
+	local liste = {}
+	for i = 1, 6 do
+		if bit32.btest(masque, bit32.lshift(1, i - 1)) then
+			table.insert(liste, i)
+		end
+	end
+	return liste
+end
+
+-- Une plante, comme dans le jeu : deux plans en croix, que l'on traverse.
+local function croix(groupe: Model, centre: Vector3, tuile: number, couleur: Color3)
+	for k, angle in { math.pi / 4, -math.pi / 4 } do
+		local plan = modele:Clone()
+		plan.Size = Vector3.new(0.05, T, T * math.sqrt(2))
+		plan.CFrame = CFrame.new(centre) * CFrame.Angles(0, angle, 0)
+		plan.Transparency = 1
+		plan.Color = couleur
+		plan.CanCollide = false
+		-- Un seul des deux plans se vise : on ne casse la plante qu'une fois.
+		plan.CanQuery = k == 1
+		for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
+			local image = Instance.new("Decal")
+			image.Face = face
+			image:SetAttribute("t", tuile)
+			image.Parent = plan
+		end
+		plan.Parent = groupe
+	end
+end
+
 local function dessiner(cx: number, cz: number, sy: number, texte: string)
 	local cleTranche = `{cx},{cz},{sy}`
 	effacer(cleTranche)
@@ -147,34 +203,58 @@ local function dessiner(cx: number, cz: number, sy: number, texte: string)
 	local groupe = Instance.new("Model")
 	groupe.Name = cleTranche
 	local bx, by, bz = cx * 16, sy * 16, cz * 16
-	for i = 0, buffer.len(donnees) - 7, 7 do
+	-- Huit octets par boite : position, taille, bloc, et les faces qui se voient (un bit par face).
+	for i = 0, buffer.len(donnees) - 8, 8 do
 		local x, y, z = buffer.readu8(donnees, i), buffer.readu8(donnees, i + 1), buffer.readu8(donnees, i + 2)
 		local sx, sh, sz = buffer.readu8(donnees, i + 3), buffer.readu8(donnees, i + 4), buffer.readu8(donnees, i + 5)
-		local info = palette[buffer.readu8(donnees, i + 6)] or INCONNU
+		local bloc = buffer.readu8(donnees, i + 6)
+		local visibles = buffer.readu8(donnees, i + 7)
+		local info = palette[bloc] or INCONNU
+		local tuiles = Apparence.faces(bloc)
 		local piece = modele:Clone()
 		piece.Color = info.couleur
 		if info.forme == 1 then
-			-- Un cube plein, ou plusieurs fusionnes.
+			-- Un cube plein, ou plusieurs fusionnes. Un bloc a trous (feuillage, verre) se voit a travers ses
+			-- textures : la piece elle-meme s'efface.
 			piece.Size = Vector3.new(sx, sh, sz) * T
 			piece.Position = versRoblox(bx + x + sx / 2, by + y + sh / 2, bz + z + sz / 2)
-			piece.Transparency = if info.opacite < 0.9 then 0.35 else 0
+			if info.opacite < 0.9 then
+				piece.Transparency = if tuiles then 1 else 0.35
+			end
+			if tuiles then
+				revetir(piece, tuiles, T, faceListe(visibles))
+			end
 		elseif info.forme == 4 then
 			-- Un liquide : on le traverse, sa surface est un peu plus basse que le bord du bloc.
 			piece.Size = Vector3.new(sx * T, sh * T - 0.4, sz * T)
 			piece.Position = versRoblox(bx + x + sx / 2, by + y + sh / 2, bz + z + sz / 2) - Vector3.new(0, 0.2, 0)
-			piece.Transparency = 0.45
+			piece.Transparency = if tuiles then 1 else 0.45
 			piece.CanCollide = false
-			piece.Material = Enum.Material.Glass
+			if tuiles then
+				revetir(piece, tuiles, T, faceListe(visibles), 0.25)
+			else
+				piece.Material = Enum.Material.Glass
+			end
 		elseif info.forme == 2 then
-			-- Une plante, une torche : un petit volume que l'on traverse.
+			-- Une plante, une torche : deux plans en croix, que l'on traverse.
+			local centre = versRoblox(bx + x + 0.5, by + y + 0.5, bz + z + 0.5)
+			if tuiles then
+				croix(groupe, centre, tuiles[3], info.couleur)
+				piece:Destroy()
+				continue
+			end
 			piece.Size = Vector3.new(0.45, 0.8, 0.45) * T
-			piece.Position = versRoblox(bx + x + 0.5, by + y + 0.4, bz + z + 0.5)
+			piece.Position = centre - Vector3.new(0, 0.1 * T, 0)
 			piece.CanCollide = false
 		else
-			-- Un objet pose a plat.
+			-- Un objet pose a plat, ou un petit objet.
 			piece.Size = Vector3.new(0.9, 0.12, 0.9) * T
 			piece.Position = versRoblox(bx + x + 0.5, by + y + 0.06, bz + z + 0.5)
 			piece.CanCollide = false
+			if tuiles then
+				piece.Transparency = 1
+				revetir(piece, tuiles, 0.9 * T, { 3 })
+			end
 		end
 		piece.Parent = groupe
 	end
@@ -522,8 +602,9 @@ local function recevoirMonde(e: { any })
 			creatures[e[2]] = nil
 		end
 	elseif genre == "t" then
-		-- L'heure du jeu est une part de journee qui commence a six heures.
-		Lighting.ClockTime = (e[2] * 24 + 6) % 24
+		-- L'heure du jeu, une part de journee (0 : lever du soleil). Chaque joueur en tire le ciel et la
+		-- lumiere, comme le jeu (voir Jeu.client).
+		ReplicatedStorage:SetAttribute("EpicubeHeure", e[2])
 	elseif genre == "c" then
 		-- Une phrase toute faite d'un joueur d'ailleurs : son numero seul a voyage.
 		local groupe = autres[e[2]]

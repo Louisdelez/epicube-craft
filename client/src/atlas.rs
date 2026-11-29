@@ -979,6 +979,98 @@ mod palette_pont {
         std::fs::write("../pont/src/palette.rs", out).unwrap();
     }
 
+    /// Outil : les images de l'experience Roblox, tirees des vraies textures du jeu (celles du code, puis
+    /// celles de assets/ par-dessus, comme au lancement du jeu). Ecrit dist/roblox/images/t<tuile>.png pour
+    /// chaque tuile qu'utilisent les blocs et les icones des objets, agrandies sans flou (Roblox lisse les
+    /// textures : une tuile agrandie au plus proche garde ses pixels nets), et la table
+    /// roblox/src/commun/Textures.luau. A relancer quand une texture change :
+    /// cargo test -p client --lib ecrire_les_images_roblox -- --ignored
+    #[test]
+    #[ignore]
+    fn ecrire_les_images_roblox() {
+        use shared::{blocks, items};
+        const FOIS: usize = 4;
+        // Dans l'ordre du jeu (build_assets) : textures et modeles du code, fichiers de assets/, puis icones.
+        let dir = std::path::Path::new("../assets");
+        let mut img = super::build();
+        let mut models = crate::models::build(&mut img);
+        let mut log = crate::assets::load(dir, &mut img, &mut models);
+        let mut shapes = crate::items3d::build(&mut img);
+        log.extend(crate::items3d::load(dir, &mut img, &mut shapes));
+        crate::items3d::icons(&mut img, &shapes);
+        println!("{}", log.len());
+        let dir = std::path::Path::new("../dist/roblox/images");
+        std::fs::create_dir_all(dir).unwrap();
+        let mut tiles = std::collections::BTreeSet::new();
+        let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- Les textures du jeu : pour chaque bloc, la tuile de chacune de ses faces (+X, -X, +Y, -Y, +Z, -Z) ;\n-- pour chaque objet, la tuile de son icone. L'image d'une tuile s'appelle t<tuile> (voir Images).\nlocal Textures = {}\n\nTextures.faces = {\n");
+        for b in 1..shared::mods::FIRST_BLOCK {
+            if blocks::shape(b) == blocks::Shape::None {
+                continue;
+            }
+            let f: Vec<u16> = (0..6).map(|f| blocks::tile(b, 0, f)).collect();
+            tiles.extend(f.iter().copied());
+            if f.iter().all(|t| *t == f[0]) {
+                out += &format!("\t[{b}] = {},\n", f[0]);
+            } else {
+                out += &format!("\t[{b}] = {{ {} }},\n", f.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "));
+            }
+        }
+        out += "}\n\nTextures.icones = {\n";
+        let mut ids: Vec<u16> = (1..shared::mods::FIRST_BLOCK as u16).filter(|b| blocks::shape(*b as u8) != blocks::Shape::None).collect();
+        ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
+        ids.sort();
+        ids.dedup();
+        for id in ids {
+            let t = items::icon(id);
+            tiles.insert(t);
+            out += &format!("\t[{id}] = {t},\n");
+        }
+        // Le soleil et la lune du ciel du jeu.
+        tiles.insert(blocks::t::SUN);
+        tiles.insert(blocks::t::MOON);
+        out += &format!("}}\n\n-- Le soleil et la lune du ciel.\nTextures.soleil = {}\nTextures.lune = {}\n", blocks::t::SUN, blocks::t::MOON);
+        out += "\nTextures.places = {\n";
+        // Les tuiles rangees dans des planches de 1024 x 1024 (16 x 16 tuiles a la taille du jeu) : une seule
+        // image a envoyer a Roblox, que l'experience redecoupe chez le joueur (voir Apparence).
+        // Ou trouver chaque tuile : { planche, colonne, ligne } (en tuiles de 64 pixels).
+        let per = 16usize;
+        let mut sheets: Vec<Vec<u8>> = Vec::new();
+        for (i, t) in tiles.iter().enumerate() {
+            let (s, c, r) = (i / (per * per), i % per, (i / per) % per);
+            if sheets.len() <= s {
+                sheets.push(vec![0u8; (per * super::TILE) * (per * super::TILE) * 4]);
+            }
+            let (tx, ty) = ((*t % 32) as usize * super::TILE, (*t / 32) as usize * super::TILE);
+            for y in 0..super::TILE {
+                let from = ((ty + y) * super::AT + tx) * 4;
+                let to = ((r * super::TILE + y) * per * super::TILE + c * super::TILE) * 4;
+                sheets[s][to..to + super::TILE * 4].copy_from_slice(&img.0[from..from + super::TILE * 4]);
+            }
+            out += &format!("\t[{t}] = {{ {}, {c}, {r} }},\n", s + 1);
+        }
+        out += "}\n\nreturn Textures\n";
+        let side = (per * super::TILE) as u32;
+        for (s, px) in sheets.iter().enumerate() {
+            std::fs::write(format!("../dist/roblox/planche-{}.png", s + 1), crate::assets::encode_png(px, side, side).unwrap()).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir).unwrap();
+        let side = super::TILE * FOIS;
+        for t in &tiles {
+            let (tx, ty) = ((*t % 32) as usize * super::TILE, (*t / 32) as usize * super::TILE);
+            let mut px = vec![0u8; side * side * 4];
+            for y in 0..side {
+                for x in 0..side {
+                    let i = ((ty + y / FOIS) * super::AT + tx + x / FOIS) * 4;
+                    px[(y * side + x) * 4..][..4].copy_from_slice(&img.0[i..i + 4]);
+                }
+            }
+            std::fs::write(dir.join(format!("t{t}.png")), crate::assets::encode_png(&px, side as u32, side as u32).unwrap()).unwrap();
+        }
+        std::fs::write("../roblox/src/commun/Textures.luau", out).unwrap();
+        println!("{} images", tiles.len());
+    }
+
     /// Outil : ecrit la table des objets et des recettes de l'experience Roblox
     /// (roblox/src/commun/Objets.luau). Les noms sont ceux du jeu : ils voyagent dans l'experience,
     /// pas sur le reseau. A relancer quand un objet ou une recette change :

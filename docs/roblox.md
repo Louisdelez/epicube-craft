@@ -32,9 +32,9 @@ Ce que cela laisse passer : le monde, les positions, les gestes (casser, poser, 
 
 ## Ce qui fonctionne, ce qui manque
 
-Fonctionne : choisir sa partie parmi celles qui sont ouvertes, et en changer en cours de jeu (bouton « Parties »), entrer dans la partie, voir le monde en blocs (couleurs tirées des textures du jeu), s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser des blocs (en gardant le bouton enfoncé, avec la même durée qu'ailleurs) et en poser, ramasser, la barre rapide, le sac de 36 cases (touche E ou bouton « Sac » : déplacer, partager une pile, jeter avec Q), la fabrication (la liste des recettes dont on a les ingrédients ; celles de l'établi s'ouvrent devant un établi), frapper les créatures et les autres joueurs (la partie décide si le coup porte), le recul, la vie, mourir et renaître, les phrases toutes faites.
+Fonctionne : choisir sa partie parmi celles qui sont ouvertes, et en changer en cours de jeu (bouton « Parties »), entrer dans la partie, voir le monde avec les vraies textures du jeu, son ciel (dégradé, coucher orange, nuit étoilée, soleil et lune), sa lumière (sans ombres portées, bleutée la nuit) et son brouillard couleur d'horizon, les icônes des objets, s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser des blocs (en gardant le bouton enfoncé, avec la même durée qu'ailleurs) et en poser, ramasser, la barre rapide, le sac de 36 cases (touche E ou bouton « Sac » : déplacer, partager une pile, jeter avec Q), la fabrication (la liste des recettes dont on a les ingrédients ; celles de l'établi s'ouvrent devant un établi), frapper les créatures et les autres joueurs (la partie décide si le coup porte), le recul, la vie, mourir et renaître, les phrases toutes faites.
 
-Manque encore : les coffres, le four et les autres meubles (leurs fenêtres se referment aussitôt), l'armure, les textures (les blocs sont unis), la forme des créatures (des boîtes), les interfaces propres aux modes de jeu.
+Manque encore : les coffres, le four et les autres meubles (leurs fenêtres se referment aussitôt), l'armure, la forme des créatures et des joueurs des autres plateformes (des boîtes), l'allure des menus, les traits d'encre autour des objets (Roblox n'a pas d'effet pour les dessiner), les interfaces propres aux modes de jeu.
 
 Chaque partie a sa salle : un serveur Roblox réservé qui ne montre qu'elle. Un serveur public de l'expérience est un accueil, où l'on choisit sa partie avant d'y être envoyé. La mémoire partagée de l'expérience (`MemoryStoreService`) retient la salle de chaque partie, pour que tous les joueurs Roblox d'une même partie se retrouvent ensemble ; quand une salle est pleine, une autre s'ouvre pour la même partie. Quand une partie se termine, sa salle renvoie ses joueurs à l'accueil. Dans Studio, où l'on ne change pas de serveur, la partie choisie s'ouvre sur place.
 
@@ -74,6 +74,25 @@ Pour la publier :
 1. Dans Studio : *File > Publish to Roblox*.
 2. *Game Settings > Security* : activer *Allow HTTP Requests*, et ajouter le secret `epicube_pont` dont la valeur est la `PONT_CLE` du pont. La clé n'est jamais écrite dans les scripts.
 3. Remplir le questionnaire de maturité de l'expérience ; décrire honnêtement qu'elle affiche un monde partagé avec des joueurs d'autres plateformes.
+
+## Les textures
+
+L'expérience montre les textures du jeu, pixel pour pixel. Roblox ne répète une image sur une face que si elle tient seule dans son fichier, et limite le nombre d'images que l'on peut envoyer : les 232 textures voyagent donc rangées dans une seule planche, et chaque joueur les y redécoupe à son arrivée (`roblox/src/commun/Apparence.luau`, avec les images modifiables de Roblox). Le ciel est peint de la même façon, à chaque changement de couleur.
+
+```bash
+scripts/roblox-images.sh
+```
+
+écrit `dist/roblox/planche-1.png` (les textures), `dist/roblox/images/` (chaque texture à part, dont `t165.png` le soleil et `t166.png` la lune) et `roblox/src/commun/Textures.luau`. Sur un Mac où Studio est installé, il copie aussi les images dans le dossier de Studio : les essais dans Studio les lisent là, sans rien envoyer.
+
+Avant de publier :
+
+1. Envoyer `planche-1.png`, `t165.png` et `t166.png` à Roblox (*Asset Manager* de Studio, ou le *Creator Hub*), et écrire leurs numéros dans `roblox/src/commun/Images.luau`.
+2. *Game Settings > Security* : activer *Allow Mesh / Image APIs*. Roblox demande pour cela que le propriétaire de l'expérience ait vérifié son âge et son identité.
+
+Sans cela, les blocs gardent leur couleur moyenne et le jeu reste jouable.
+
+Le pont dit, pour chaque boîte, quelles faces se voient : seules celles-là reçoivent une texture.
 
 ## Plateformes
 

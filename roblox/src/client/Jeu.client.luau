@@ -18,6 +18,161 @@ local T = Reglages.Bloc
 local moi = Players.LocalPlayer
 local monde = Workspace:WaitForChild("Monde")
 local vivants = Workspace:WaitForChild("Vivants")
+local Apparence = require(ReplicatedStorage.Epicube:WaitForChild("Apparence"))
+local Textures = require(ReplicatedStorage.Epicube:WaitForChild("Textures"))
+
+-- ---------------------------------------------------------------- les textures du jeu
+
+-- Le serveur dit quelle tuile va sur chaque face ; l'image elle-meme est decoupee ici (voir Apparence).
+local function habillerFace(objet: Instance)
+	if objet:IsA("Texture") or objet:IsA("Decal") then
+		local t = objet:GetAttribute("t")
+		if typeof(t) == "number" then
+			Apparence.habiller(objet, t)
+		end
+	end
+end
+monde.DescendantAdded:Connect(habillerFace)
+for _, objet in monde:GetDescendants() do
+	habillerFace(objet)
+end
+
+-- ---------------------------------------------------------------- le ciel et la lumiere
+
+-- Calcules comme dans le jeu (client/src/lib.rs, a chaque image) : un ciel en degrade du zenith a
+-- l'horizon, orange au coucher, bleu nuit la nuit ; une lumiere qui vient du ciel, sans ombres portees,
+-- bleutee la nuit ; un brouillard couleur d'horizon ; des couleurs un peu plus vives (passe finale).
+local Lighting = game:GetService("Lighting")
+for _, ancien in Lighting:GetChildren() do
+	if ancien:IsA("Sky") or ancien:IsA("Atmosphere") or ancien:IsA("PostEffect") or ancien:IsA("Clouds") then
+		ancien:Destroy()
+	end
+end
+local ciel = Instance.new("Sky")
+do
+	local Images = require(ReplicatedStorage.Epicube:WaitForChild("Images"))
+	local studio = RunService:IsStudio()
+	local function astre(id: number, tuile: number): string?
+		if id ~= 0 then
+			return "rbxassetid://" .. id
+		end
+		return if studio then "rbxasset://textures/epicube/t" .. tuile .. ".png" else nil
+	end
+	local soleil, lune = astre(Images.soleil, Textures.soleil), astre(Images.lune, Textures.lune)
+	ciel.CelestialBodiesShown = soleil ~= nil and lune ~= nil
+	ciel.SunTextureId = soleil or ""
+	ciel.MoonTextureId = lune or ""
+end
+ciel.SunAngularSize = 7
+ciel.MoonAngularSize = 4.5
+ciel.StarCount = 1500
+ciel.Parent = Lighting
+local vif = Instance.new("ColorCorrectionEffect")
+vif.Saturation = 0.08
+vif.Parent = Lighting
+Lighting.GlobalShadows = false
+Lighting.Brightness = 0
+Lighting.EnvironmentDiffuseScale = 0
+Lighting.EnvironmentSpecularScale = 0
+Lighting.ExposureCompensation = 0
+Lighting.Ambient = Color3.new(0.04, 0.04, 0.04)
+-- Le brouillard du jeu : il commence a 55 % de la vue et couvre tout 8 blocs avant son bout. La vue est ici
+-- celle que le pont donne : trois morceaux autour du joueur.
+local VUE = 3 * 16
+Lighting.FogStart = VUE * 0.55 * T
+Lighting.FogEnd = (VUE - 8) * T
+
+-- Le ciel du jeu est une boite autour de la camera : uni sous l'horizon, en degrade sur les cotes
+-- jusqu'a 0,55 de la distance, uni au-dessus. Ses six faces sont peintes ici, a chaque changement de
+-- couleur ; une seule par image, comme Roblox le demande.
+local AssetService = game:GetService("AssetService")
+local COTE = 64
+local faces: { any } = {}
+do
+	local ok = pcall(function()
+		for k = 1, 3 do
+			faces[k] = AssetService:CreateEditableImage({ Size = Vector2.new(COTE, COTE) })
+		end
+	end)
+	if ok then
+		local cote, dessus, dessous =
+			Content.fromObject(faces[1]), Content.fromObject(faces[2]), Content.fromObject(faces[3])
+		local s = ciel :: any
+		s.SkyboxBackContent, s.SkyboxFrontContent, s.SkyboxLeftContent, s.SkyboxRightContent = cote, cote, cote, cote
+		s.SkyboxUpContent, s.SkyboxDownContent = dessus, dessous
+	else
+		faces = {}
+	end
+end
+local zenithPeint, horizonPeint = Color3.new(), Color3.new()
+local jamaisPeint = true
+local prochaine = 1
+local function proche(a: Color3, b: Color3): boolean
+	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.01
+end
+local function peindre(zenith: Color3, horizon: Color3)
+	if #faces == 0 then
+		return
+	end
+	if prochaine == 1 and not jamaisPeint and proche(zenith, zenithPeint) and proche(horizon, horizonPeint) then
+		return
+	end
+	if prochaine == 1 then
+		zenithPeint, horizonPeint = zenith, horizon
+		jamaisPeint = false
+	end
+	local pixels = buffer.create(COTE * COTE * 4)
+	for y = 0, COTE - 1 do
+		local c: Color3
+		if prochaine == 2 then
+			c = zenithPeint
+		elseif prochaine == 3 then
+			c = horizonPeint
+		else
+			-- Hauteur sur la face, de 1 en haut a -1 en bas, rapportee a la distance de la face.
+			local h = 1 - 2 * (y + 0.5) / COTE
+			c = if h <= 0 then horizonPeint else horizonPeint:Lerp(zenithPeint, math.min(h / 0.55, 1))
+		end
+		local r, g, b = math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)
+		for x = 0, COTE - 1 do
+			local i = (y * COTE + x) * 4
+			buffer.writeu8(pixels, i, r)
+			buffer.writeu8(pixels, i + 1, g)
+			buffer.writeu8(pixels, i + 2, b)
+			buffer.writeu8(pixels, i + 3, 255)
+		end
+	end
+	pcall(function()
+		faces[prochaine]:WritePixelsBuffer(Vector2.zero, Vector2.new(COTE, COTE), pixels)
+	end)
+	prochaine = prochaine % 3 + 1
+end
+
+local function c3(r: number, g: number, b: number): Color3
+	return Color3.new(r, g, b)
+end
+local heureRecue, quand = 0.25, os.clock()
+ReplicatedStorage:GetAttributeChangedSignal("EpicubeHeure"):Connect(function()
+	heureRecue, quand = ReplicatedStorage:GetAttribute("EpicubeHeure") or 0.25, os.clock()
+end)
+heureRecue = ReplicatedStorage:GetAttribute("EpicubeHeure") or 0.25
+
+RunService.RenderStepped:Connect(function()
+	-- Entre deux nouvelles de la partie, le temps passe : une journee dure dix minutes.
+	local t = (heureRecue + (os.clock() - quand) / 600) % 1
+	local sn = math.sin(t * 2 * math.pi)
+	local jour = math.clamp(sn * 3 + 0.5, 0, 1)
+	local crepuscule = 1 - math.min(math.abs(sn) * 4, 1)
+	local zenith = c3(0.01, 0.015, 0.05):Lerp(c3(0.26, 0.50, 0.92), jour):Lerp(c3(0.5, 0.36, 0.5), crepuscule * 0.25)
+	local horizon = c3(0.03, 0.05, 0.11):Lerp(c3(0.66, 0.82, 0.97), jour):Lerp(c3(0.98, 0.56, 0.28), crepuscule * 0.6)
+	local teinte = c3(0.62, 0.72, 1.0):Lerp(c3(1.0, 0.98, 0.93), jour):Lerp(c3(1.0, 0.72, 0.5), crepuscule * 0.5)
+	-- La lumiere du ciel en plein air, celle du jeu : 0,8 puissance 15 fois ce qui manque au jour.
+	local force = 0.8 ^ (15 * (1 - (0.3 + 0.7 * jour)))
+	Lighting.OutdoorAmbient = c3(teinte.R * force, teinte.G * force, teinte.B * force)
+	Lighting.ClockTime = (t * 24 + 6) % 24
+	Lighting.FogColor = horizon
+	peindre(zenith, horizon)
+end)
 
 -- ---------------------------------------------------------------- viser
 
@@ -172,6 +327,16 @@ local function nouvelleCase(parent: Instance, taille: number): (TextButton, Fram
 	pastille.BorderSizePixel = 0
 	pastille.Visible = false
 	pastille.Parent = bouton
+	-- L'icone de l'objet, celle du jeu ; la pastille de couleur ne se voit que si l'image manque.
+	local icone = Instance.new("ImageLabel")
+	icone.Name = "Icone"
+	icone.Size = UDim2.fromScale(1.3, 1.3)
+	icone.AnchorPoint = Vector2.new(0.5, 0.5)
+	icone.Position = UDim2.fromScale(0.5, 0.5)
+	icone.BackgroundTransparency = 1
+	icone.ResampleMode = Enum.ResamplerMode.Pixelated
+	icone.Visible = false
+	icone.Parent = pastille
 	local nombre = Instance.new("TextLabel")
 	nombre.BackgroundTransparency = 1
 	nombre.Size = UDim2.new(1, -3, 1, -2)
@@ -191,6 +356,12 @@ local function remplir(pastille: Frame, nombre: TextLabel, contenu: any)
 		local info = Objets.objets[contenu[1]]
 		pastille.BackgroundColor3 = if info then info.couleur else Color3.fromRGB(190, 190, 200)
 		pastille.Visible = true
+		local icone = pastille:FindFirstChild("Icone") :: ImageLabel?
+		if icone then
+			local tuile = Textures.icones[contenu[1]]
+			icone.Visible = tuile ~= nil and Apparence.habiller(icone, tuile)
+			pastille.BackgroundTransparency = if icone.Visible then 1 else 0
+		end
 		nombre.Text = if contenu[2] > 1 then tostring(contenu[2]) else ""
 	else
 		pastille.Visible = false
@@ -386,6 +557,20 @@ local function listerRecettes()
 			pastille.BorderSizePixel = 0
 			pastille.BackgroundColor3 = if info then info.couleur else Color3.fromRGB(190, 190, 200)
 			pastille.Parent = ligne
+			local tuile = Textures.icones[recette.sortie]
+			if tuile then
+				local icone = Instance.new("ImageLabel")
+				icone.Size = UDim2.fromOffset(23, 23)
+				icone.Position = UDim2.fromOffset(-3, -3)
+				icone.BackgroundTransparency = 1
+				icone.ResampleMode = Enum.ResamplerMode.Pixelated
+				icone.Parent = pastille
+				if Apparence.habiller(icone, tuile) then
+					pastille.BackgroundTransparency = 1
+				else
+					icone:Destroy()
+				end
+			end
 			ligne.Activated:Connect(function()
 				Geste:FireServer("fabrique", index)
 			end)
