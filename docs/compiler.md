@@ -134,6 +134,21 @@ Ce qui change dans un navigateur :
 - **Le micro** est celui de la page : le navigateur demande son accord au joueur quand il active le chat vocal.
 - **Rendu** : WebGL 2.
 
-## iPhone, iPad, Apple TV
+## iPhone et iPad
 
-En attendant une application native, l'iPhone et l'iPad passent par l'application web : dans Safari, « Sur l'écran d'accueil ». Une application native demande Xcode sur le Mac qui compile, et un compte développeur Apple pour la distribuer.
+L'application iPhone et iPad est le même jeu que sur ordinateur, avec les commandes tactiles : elle héberge des parties, joue en solo et rejoint les parties en ligne. Il faut Xcode (pour le SDK d'iOS) et les cibles de Rust :
+
+```bash
+rustup target add aarch64-apple-ios x86_64-apple-ios aarch64-apple-ios-sim
+sh scripts/ios.sh                # l'application pour les appareils
+sh scripts/ios.sh --simulateur   # pour le simulateur de ce Mac : installée et lancée s'il est ouvert
+```
+
+Le résultat est `dist/ios/Epicube Craft.app` et `dist/epicube-craft-ios.ipa`. `ios/Info.plist` est la fiche de l'application (nom, orientation paysage, micro, icônes).
+
+- **Dossiers.** Une application iOS ne peut rien écrire chez elle : les mondes, les réglages et le skin vont dans son dossier de documents (visible dans l'app Fichiers) ; les sons et les modes de jeu, livrés dans l'application, y sont reliés à chaque lancement.
+- **Encoche.** Les commandes tactiles restent dans la zone sûre de l'écran.
+- **Signature.** Apple n'installe que des applications signées, et le `.ipa` produit ne l'est pas. Pour ses propres appareils, un identifiant Apple gratuit suffit (l'application est à renouveler tous les 7 jours) : `EPICUBE_SIGNATURE="Apple Development: …" EPICUBE_PROFIL=profil.mobileprovision sh scripts/ios.sh`, ou un outil comme AltStore ou Sideloadly, qui signe le `.ipa` avec l'identifiant de celui qui l'installe. L'App Store et TestFlight demandent le programme payant d'Apple.
+- **Ce qui manque encore.** La manette, et les mods en Rust (Apple interdit de compiler du code sur l'appareil).
+
+L'application web reste le moyen le plus simple sur iPhone et iPad : dans Safari, « Sur l'écran d'accueil ».

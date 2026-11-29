@@ -622,6 +622,11 @@ impl Gfx {
         if !self.asleep {
             return;
         }
+        // iPhone, iPad : la surface survit a l'arriere-plan, il suffit de se remettre a dessiner.
+        if cfg!(target_os = "ios") {
+            self.asleep = false;
+            return;
+        }
         if let Ok(surface) = self.instance.create_surface(self.window.clone()) {
             let size = self.window.inner_size();
             self.surface = surface;

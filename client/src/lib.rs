@@ -59,6 +59,7 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use web_time::{Duration, Instant};
 use ui::Ui;
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, ElementState, Event, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
@@ -3488,6 +3489,7 @@ fn dock_icon() {}
 /// Le jeu lit ses sons, ses ressources et ses sauvegardes dans le dossier courant. Lance d'un double
 /// clic, ce dossier depend du systeme (le dossier personnel, la racine du disque...) : s'il ne contient
 /// pas les donnees du jeu, on se place a cote de l'executable, ou dans le projet qui l'a compile.
+#[cfg(not(target_os = "ios"))]
 fn enter_data_dir() {
     if Path::new(audio::DIR).is_dir() {
         return;
@@ -3498,6 +3500,25 @@ fn enter_data_dir() {
         if std::env::set_current_dir(dir).is_ok() {
             println!("Dossier du jeu : {}", dir.display());
         }
+    }
+}
+
+/// iPhone, iPad, Apple TV : l'application ne peut rien ecrire dans son propre dossier. Les mondes, les
+/// reglages et le skin vont dans son dossier de documents ; les sons et les modes de jeu, livres dans
+/// l'application, y sont relies. Ce lien est refait a chaque lancement : l'application change de place a
+/// chaque installation.
+#[cfg(target_os = "ios")]
+fn enter_data_dir() {
+    let (Ok(exe), Some(home)) = (std::env::current_exe(), std::env::var_os("HOME")) else { return };
+    let Some(bundle) = exe.parent() else { return };
+    let docs = Path::new(&home).join("Documents");
+    let _ = std::fs::create_dir_all(&docs);
+    if std::env::set_current_dir(&docs).is_err() {
+        return;
+    }
+    for name in [audio::DIR, "modes"] {
+        let _ = std::fs::remove_file(name);
+        let _ = std::os::unix::fs::symlink(bundle.join(name), name);
     }
 }
 
@@ -3727,8 +3748,14 @@ pub fn run() {
         .with_title("Epicube Craft")
         // Fenetre et barre des taches (Windows, Linux).
         .with_window_icon(Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE).ok());
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
     let builder = builder.with_inner_size(LogicalSize::new(1280.0, 720.0));
+    // iPhone, iPad : tout l'ecran, sans la barre du systeme ni la barre d'accueil.
+    #[cfg(target_os = "ios")]
+    let builder = {
+        use winit::platform::ios::WindowBuilderExtIOS;
+        builder.with_prefers_status_bar_hidden(true).with_prefers_home_indicator_hidden(true)
+    };
     // Dans un navigateur, la fenetre est le canevas de la page, qui en occupe toute la surface.
     #[cfg(target_arch = "wasm32")]
     let builder = {
@@ -4083,6 +4110,14 @@ pub fn run() {
                             if acting && has("frappe") && (before % 0.9) > (geste_t % 0.9) {
                                 input.lmb_click = true;
                             }
+                        }
+                        // iPhone : la zone sure de l'ecran, hors de l'encoche et des coins arrondis.
+                        #[cfg(target_os = "ios")]
+                        if let (Ok(inner), Ok(outer)) = (window.inner_position(), window.outer_position()) {
+                            let (size, all) = (window.inner_size(), window.outer_size());
+                            let left = (inner.x - outer.x).max(0) as f32;
+                            let right = (all.width as f32 - size.width as f32 - left).max(0.0);
+                            touch::set_insets(left * gfx.res(), right * gfx.res());
                         }
                         {
                             let (playing, s) = (shell.playing(), shell.settings.fit(gfx.size().0, gfx.size().1));

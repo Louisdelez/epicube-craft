@@ -185,8 +185,8 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Settings;
             }
             y += bh + gap;
-            // Dans un navigateur, on ferme l'onglet.
-            if !crate::plat::WEB && wd.button(x, y, bw, bh, "Quitter") {
+            // Dans un navigateur, on ferme l'onglet ; sur iPhone et iPad, on quitte par le systeme.
+            if !crate::plat::WEB && !cfg!(target_os = "ios") && wd.button(x, y, bw, bh, "Quitter") {
                 action = Action::Quit;
             }
             // Sous quel nom on joue : le compte du launcher, ou hors ligne.

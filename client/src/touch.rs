@@ -47,9 +47,26 @@ pub struct Touch {
     sneak: bool,
 }
 
+/// Marges a laisser a gauche et a droite, en pixels : l'encoche et les coins arrondis d'un telephone tenu
+/// en paysage. Le jeu les releve aupres du systeme a chaque image.
+static INSETS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_insets(left: f32, right: f32) {
+    let pack = ((left.clamp(0.0, 4000.0) as u32) << 16) | right.clamp(0.0, 4000.0) as u32;
+    INSETS.store(pack, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn insets() -> (f32, f32) {
+    let pack = INSETS.load(std::sync::atomic::Ordering::Relaxed);
+    ((pack >> 16) as f32, (pack & 0xffff) as f32)
+}
+
 /// Place des boutons : (bouton, centre x, centre y, demi-cote, texte), pour un ecran de `w` x `h` pixels.
 pub fn buttons(w: f32, h: f32, s: f32) -> Vec<(Btn, f32, f32, f32, &'static str)> {
     let u = |v: f32| v * s;
+    // Rien sous l'encoche : tout se joue entre les deux marges.
+    let (left, right) = insets();
+    let w = w - right;
     // Sur un telephone, le haut de l'ecran porte la barre du systeme : les boutons passent dessous.
     let top = if cfg!(any(target_os = "android", target_os = "ios")) { u(12.0) } else { 0.0 };
     vec![
@@ -57,8 +74,8 @@ pub fn buttons(w: f32, h: f32, s: f32) -> Vec<(Btn, f32, f32, f32, &'static str)
         (Btn::Hit, w - u(86.0), h - u(44.0), u(19.0), "Frapper"),
         (Btn::Use, w - u(74.0), h - u(96.0), u(19.0), "Utiliser"),
         (Btn::Sneak, w - u(128.0), h - u(34.0), u(13.0), "Bas"),
-        (Btn::Pause, u(14.0), top + u(14.0), u(10.0), "II"),
-        (Btn::Chat, u(38.0), top + u(14.0), u(10.0), "..."),
+        (Btn::Pause, left + u(14.0), top + u(14.0), u(10.0), "II"),
+        (Btn::Chat, left + u(38.0), top + u(14.0), u(10.0), "..."),
         (Btn::Inventory, w - u(14.0), top + u(40.0), u(10.0), "Sac"),
         (Btn::View, w - u(38.0), top + u(40.0), u(10.0), "Vue"),
     ]
@@ -204,7 +221,7 @@ impl Touch {
                 pad(ui, f.start.0 + sx * STICK_R * s, f.start.1 - sy * STICK_R * s, 13.0 * s, true);
             }
             None => {
-                let (cx, cy) = (56.0 * s, h - 60.0 * s);
+                let (cx, cy) = (insets().0 + 56.0 * s, h - 60.0 * s);
                 pad(ui, cx, cy, STICK_R * s, false);
                 pad(ui, cx, cy, 13.0 * s, false);
             }

@@ -32,6 +32,7 @@ Téléchargez l'archive de votre système depuis la page des [versions](../../re
 | Linux | carte graphique compatible Vulkan, bibliothèque son ALSA |
 | macOS | Metal (tous les Mac récents) ; clic droit puis « Ouvrir » au premier lancement, l'exécutable n'étant pas signé |
 | Android (téléphone, tablette, télévision) | Android 8 ou plus ; installer le fichier `.apk` |
+| iPhone, iPad | iOS 15 ou plus ; un fichier `.ipa` à signer avec son identifiant Apple (voir [compiler](docs/compiler.md)) |
 | Navigateur, iPhone, iPad | rien à installer : [epicube.ch/jouer](https://epicube.ch/jouer), que l'on peut ajouter à l'écran d'accueil ; on y rejoint les parties en ligne |
 
 Les commandes principales : `ZQSD` (ou `WASD`) pour bouger, `Espace` pour sauter, `E` pour l'inventaire, `T` pour le chat, `/` pour une commande, `V` pour parler, `F3` pour les informations. Une manette est reconnue toute seule ; sur un écran tactile, des commandes s'affichent. Le détail est dans le [guide du joueur](docs/jouer.md).
