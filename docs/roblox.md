@@ -28,13 +28,13 @@ Relier Roblox à d'autres plateformes est peu courant. On applique donc des règ
 | Liens | Aucun lien ni invitation vers l'extérieur dans l'expérience. |
 | Accès | Le pont n'obéit qu'à qui présente sa clé, et ne se connecte qu'aux parties publiques de l'annuaire. |
 
-Ce que cela laisse passer : le monde, les positions, les gestes (casser, poser, frapper), la vie, la barre rapide (des couleurs et des nombres), l'heure, et le numéro des phrases toutes faites.
+Ce que cela laisse passer : le monde, les positions, les gestes (casser, poser, frapper), la vie, le contenu du sac (des numéros d'objets et des nombres ; leurs noms sont écrits dans l'expérience), l'heure, et le numéro des phrases toutes faites.
 
 ## Ce qui fonctionne, ce qui manque
 
-Fonctionne : entrer dans une partie, voir le monde en blocs (couleurs tirées des textures du jeu), s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser et poser des blocs, la barre rapide, les phrases toutes faites.
+Fonctionne : entrer dans une partie, voir le monde en blocs (couleurs tirées des textures du jeu), s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser des blocs (en gardant le bouton enfoncé, avec la même durée qu'ailleurs) et en poser, ramasser, la barre rapide, le sac de 36 cases (touche E ou bouton « Sac » : déplacer, partager une pile, jeter avec Q), la fabrication (la liste des recettes dont on a les ingrédients ; celles de l'établi s'ouvrent devant un établi), frapper les créatures et les autres joueurs (la partie décide si le coup porte), le recul, la vie, mourir et renaître, les phrases toutes faites.
 
-Manque encore : l'inventaire complet et la fabrication, les textures (les blocs sont unis), la forme des créatures (des boîtes), le choix de la partie depuis Roblox (l'expérience entre dans la partie que le pont lui donne), les interfaces propres aux modes de jeu.
+Manque encore : les coffres, le four et les autres meubles (leurs fenêtres se referment aussitôt), l'armure, les textures (les blocs sont unis), la forme des créatures (des boîtes), le choix de la partie depuis Roblox (l'expérience entre dans la partie que le pont lui donne), les interfaces propres aux modes de jeu.
 
 Limites dues à Roblox : environ un quart de seconde de retard sur les autres joueurs (les échanges ne sont pas continus), et un monde affiché sur trois morceaux autour du joueur.
 

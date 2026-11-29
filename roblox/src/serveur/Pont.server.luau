@@ -397,7 +397,23 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		end
 	elseif quoi == "frappe" then
 		if typeof(a) == "number" and creatures[a] then
+			table.insert(d.actes, { "geste" })
 			table.insert(d.actes, { "frappe", a })
+		end
+	elseif quoi == "tape" then
+		-- Un coup a un joueur d'une autre plateforme : la partie decide s'il porte (regles du mode de jeu).
+		if typeof(a) == "number" and autres[a] then
+			table.insert(d.actes, { "tape", a })
+		end
+	elseif quoi == "sac" or quoi == "ferme" or quoi == "jette" then
+		table.insert(d.actes, { quoi })
+	elseif quoi == "clic" then
+		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a <= 35 then
+			table.insert(d.actes, { "clic", a, b == true })
+		end
+	elseif quoi == "fabrique" then
+		if typeof(a) == "number" and a == math.floor(a) and a >= 1 and a <= 4000 then
+			table.insert(d.actes, { "fabrique", a - 1 })
 		end
 	elseif quoi == "dit" then
 		-- Une phrase toute faite, au plus toutes les deux secondes, et seulement si Roblox le permet a ce joueur.
@@ -442,6 +458,7 @@ local function recevoirMonde(e: { any })
 			local piece
 			groupe, piece = corps(Vector3.new(0.6, 1.8, 0.6) * T, Color3.fromRGB(235, 200, 120), "Explorateur")
 			etiquette(piece, `Explorateur {id} · {Reglages.Plateformes[e[3]] or "Ordinateur"}`)
+			piece:SetAttribute("EpicubeJoueur", id)
 			autres[id] = groupe
 		end
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
@@ -505,18 +522,19 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 			humain.Health = math.clamp(e[2], 0, 20) / 20 * humain.MaxHealth
 		end
 		Etat:FireClient(joueur, "faim", e[3])
-	elseif genre == "b" then
-		-- La barre rapide : pour chaque case, la couleur de l'objet et son nombre. Les noms restent dans le jeu.
-		local cases = {}
-		for i, c in e[2] do
-			if typeof(c) == "table" then
-				local info = palette[c[1]]
-				cases[i] = { couleur = if info then info.couleur else Color3.fromRGB(190, 190, 200), nombre = c[2] }
-			else
-				cases[i] = false
-			end
+	elseif genre == "i" then
+		-- Le sac : pour chaque case, le numero de l'objet et son nombre. Leurs noms sont dans l'experience.
+		Etat:FireClient(joueur, "sac", e[2], e[3])
+	elseif genre == "f" then
+		-- Une fenetre s'ouvre ou se ferme dans la partie : 0 rien, 1 le sac, 2 l'etabli.
+		Etat:FireClient(joueur, "fenetre", e[2])
+	elseif genre == "k" then
+		-- Un coup recu : le recul, en blocs par seconde.
+		local perso = joueur.Character
+		local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if racine and not racine.Anchored then
+			racine.AssemblyLinearVelocity = Vector3.new(e[2], e[3], e[4]) * T
 		end
-		Etat:FireClient(joueur, "barre", cases)
 	elseif genre == "x" then
 		-- La partie s'est fermee pour ce joueur : il y retournera au prochain essai.
 		d.accueilli = false

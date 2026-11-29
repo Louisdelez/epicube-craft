@@ -334,11 +334,31 @@ impl Session {
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             ServerMsg::Stats { hp, hunger, .. } => p.out.push(json!(["h", round(hp), round(hunger)])),
-            ServerMsg::Inventory { inv, .. } => {
-                // La barre rapide : pour chaque case, l'objet et son nombre.
-                let bar: Vec<Value> = inv.iter().take(9).map(|s| s.map_or(json!(0), |s| json!([s.id, s.n]))).collect();
-                p.out.push(json!(["b", bar]));
+            ServerMsg::Inventory { inv, cursor, .. } => {
+                // Le sac (les neuf premieres cases sont la barre rapide) et ce que tient le curseur : pour
+                // chaque case, l'objet et son nombre. Les noms sont dans l'experience, pas ici.
+                let cell = |s: &shared::items::Slot| s.map_or(json!(0), |s| json!([s.id, s.n]));
+                let bag: Vec<Value> = inv.iter().take(36).map(cell).collect();
+                p.out.push(json!(["i", bag, cell(&cursor)]));
             }
+            // Une fenetre s'ouvre : le sac (1) et l'etabli (2) existent dans l'experience ; les autres (four,
+            // coffre, marchand...) pas encore, on les referme pour ne pas y laisser le joueur enferme.
+            ServerMsg::Window { kind } => {
+                use shared::proto::WindowKind as W;
+                let n = match kind {
+                    W::None => 0,
+                    W::Inventory => 1,
+                    W::Table => 2,
+                    _ => {
+                        if let Some(link) = &p.link {
+                            let _ = link.tx.send(ClientMsg::CloseWindow);
+                        }
+                        0
+                    }
+                };
+                p.out.push(json!(["f", n]));
+            }
+            ServerMsg::Knock { vel } => p.out.push(json!(["k", round(vel[0]), round(vel[1]), round(vel[2])])),
             // Une phrase d'un autre joueur ne passe que si c'est, mot pour mot, l'une des phrases toutes faites.
             ServerMsg::Chat { text, kind } if kind == chat::SAY => {
                 if let Some((name, said)) = text.strip_prefix('<').and_then(|t| t.split_once("> ")) {
@@ -385,6 +405,16 @@ impl Session {
                 Some("case") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 9).map(|n| ClientMsg::Select(n as u8)),
                 Some("frappe") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Attack { id: id as u32, sprint: false }),
                 Some("renait") => Some(ClientMsg::Respawn),
+                Some("tape") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Hit { id: id as u32, sprint: false }),
+                Some("sac") => Some(ClientMsg::OpenInventory),
+                Some("ferme") => Some(ClientMsg::CloseWindow),
+                Some("clic") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 36).map(|n| ClientMsg::Click {
+                    slot: shared::proto::SlotRef::Inv(n as u8),
+                    right: a.get(2).and_then(Value::as_bool).unwrap_or(false),
+                    shift: false,
+                }),
+                Some("fabrique") => a.get(1).and_then(Value::as_u64).filter(|n| (*n as usize) < shared::craft::recipes().len()).map(|n| ClientMsg::Craft { recipe: n as u16 }),
+                Some("jette") => Some(ClientMsg::DropItem { all: false }),
                 Some("geste") => Some(ClientMsg::Swing { miss: false }),
                 // Une phrase toute faite, par son numero : jamais de texte venu de l'experience.
                 Some("dit") => a.get(1).and_then(Value::as_u64).and_then(|k| PHRASES.get(k as usize)).map(|p| ClientMsg::Chat { text: p.to_string() }),

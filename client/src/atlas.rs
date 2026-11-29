@@ -978,4 +978,51 @@ mod palette_pont {
         out += "];\n";
         std::fs::write("../pont/src/palette.rs", out).unwrap();
     }
+
+    /// Outil : ecrit la table des objets et des recettes de l'experience Roblox
+    /// (roblox/src/commun/Objets.luau). Les noms sont ceux du jeu : ils voyagent dans l'experience,
+    /// pas sur le reseau. A relancer quand un objet ou une recette change :
+    /// cargo test -p client --lib ecrire_les_objets -- --ignored
+    #[test]
+    #[ignore]
+    fn ecrire_les_objets() {
+        use shared::{blocks, craft, items};
+        let mut img = super::build();
+        let shapes = crate::items3d::build(&mut img);
+        crate::items3d::icons(&mut img, &shapes);
+        let mean = |tile: u16| -> [u8; 3] {
+            let (tx, ty) = ((tile % 32) as usize * super::TILE, (tile / 32) as usize * super::TILE);
+            let (mut s, mut n) = ([0u64; 3], 0u64);
+            for y in 0..super::TILE {
+                for x in 0..super::TILE {
+                    let i = ((ty + y) * super::AT + tx + x) * 4;
+                    if img.0[i + 3] > 40 {
+                        for k in 0..3 {
+                            s[k] += img.0[i + k] as u64;
+                        }
+                        n += 1;
+                    }
+                }
+            }
+            let n = n.max(1);
+            [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8]
+        };
+        let quote = |s: &str| s.replace('\\', "").replace('"', "'");
+        let mut ids: Vec<u16> = (1..shared::mods::FIRST_BLOCK as u16).filter(|b| blocks::shape(*b as u8) != blocks::Shape::None).collect();
+        ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
+        ids.sort();
+        ids.dedup();
+        let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_objets`). Ne pas modifier a la main.\n-- Les objets du jeu : leur nom, leur couleur et la taille de leur pile ; puis les recettes, dans l'ordre du jeu.\nlocal Objets = {}\n\nObjets.objets = {\n");
+        for id in &ids {
+            let c = if *id < 256 { mean(blocks::tile(*id as u8, 0, 2)) } else { mean(items::icon(*id)) };
+            out += &format!("\t[{id}] = {{ nom = \"{}\", couleur = Color3.fromRGB({}, {}, {}), pile = {} }},\n", quote(&items::name(*id)), c[0], c[1], c[2], items::max_stack(*id));
+        }
+        out += "}\n\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";
+        for r in craft::recipes() {
+            let need: Vec<String> = craft::ingredients(r).iter().map(|(id, n)| format!("{{ {id}, {n} }}")).collect();
+            out += &format!("\t{{ sortie = {}, nombre = {}, grand = {}, faut = {{ {} }} }},\n", r.out, r.n, r.w > 2 || r.h > 2, need.join(", "));
+        }
+        out += "}\n\nreturn Objets\n";
+        std::fs::write("../roblox/src/commun/Objets.luau", out).unwrap();
+    }
 }
