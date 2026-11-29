@@ -12,8 +12,16 @@
 --     joueurs de Roblox portent ailleurs un nom neutre fabrique par le pont ;
 --   * aucun identifiant ni donnee de joueur Roblox ne sort : le pont ne connait qu'un jeton tire au hasard ;
 --   * aucune voix ne passe : le vocal reste celui de Roblox, avec ses propres regles d'age ;
---   * un joueur a qui Roblox ne permet pas de discuter ne voit pas non plus les phrases toutes faites.
+--   * un joueur a qui Roblox ne permet pas de discuter ne voit pas non plus les phrases toutes faites ;
+--   * les parties se choisissent par leur mode et leur affluence : leur nom, ecrit par leur hote, ne
+--     traverse pas.
+--
+-- Chaque partie a sa salle : un serveur Roblox reserve, qui ne montre qu'elle. Un serveur public est un
+-- accueil, ou l'on choisit sa partie avant d'y partir. Dans Studio, ou l'on ne peut pas changer de
+-- serveur, la partie choisie s'ouvre sur place.
 local HttpService = game:GetService("HttpService")
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local TeleportService = game:GetService("TeleportService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +44,9 @@ Geste.Parent = liens
 local Etat = Instance.new("RemoteEvent")
 Etat.Name = "Etat"
 Etat.Parent = liens
+local Choix = Instance.new("RemoteEvent")
+Choix.Name = "Choix"
+Choix.Parent = liens
 liens.Parent = ReplicatedStorage
 
 local monde = Instance.new("Folder")
@@ -58,9 +69,18 @@ do
 	elseif RunService:IsStudio() then
 		cle = Reglages.CleStudio
 	else
-		warn("Epicube Craft : le secret « " .. Reglages.Secret .. " » n'est pas regle, le pont refusera l'experience.")
+		warn(
+			"Epicube Craft : le secret « " .. Reglages.Secret .. " » n'est pas regle, le pont refusera l'experience."
+		)
 	end
 end
+
+-- Quelle sorte de serveur : dans Studio, on choisit sur place ; une salle reservee joue une seule partie ;
+-- un serveur public est un accueil.
+local STUDIO = RunService:IsStudio()
+local SALLE = not STUDIO and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+-- La partie de ce serveur, par son identifiant dans l'annuaire : rien tant qu'elle n'est pas choisie.
+local partie: string? = nil
 
 local function demande(chemin: string, corps: any): (any, number)
 	local ok, reponse = pcall(function()
@@ -220,7 +240,8 @@ end
 local function placer(groupe: Model, x: number, y: number, z: number, lacet: number, neuf: boolean)
 	local piece = groupe.PrimaryPart :: BasePart
 	-- Dans le jeu, l'avant est (sin, 0, cos) ; dans Roblox, une piece regarde vers -Z.
-	local but = CFrame.new(versRoblox(x, y, z) + Vector3.new(0, piece.Size.Y / 2, 0)) * CFrame.Angles(0, lacet + math.pi, 0)
+	local but = CFrame.new(versRoblox(x, y, z) + Vector3.new(0, piece.Size.Y / 2, 0))
+		* CFrame.Angles(0, lacet + math.pi, 0)
 	if neuf then
 		piece.CFrame = but
 	else
@@ -249,6 +270,9 @@ local joueurs: { [Player]: Joueur } = {}
 local parJeton: { [string]: Player } = {}
 local aEntrer: { string } = {}
 local aSortir: { string } = {}
+-- Les joueurs qui ont le choix des parties sous les yeux, et l'heure de leur dernier choix.
+local auMenu: { [Player]: boolean } = {}
+local dernierChoix: { [Player]: number } = {}
 
 local function pieds(perso: Model): (BasePart?, Humanoid?, number)
 	local racine = perso:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -321,10 +345,22 @@ local function surPersonnage(joueur: Player, perso: Model)
 end
 
 local function arrivee(joueur: Player)
-	local d: Joueur = { jeton = HttpService:GenerateGUID(false), accueilli = false, apparition = nil, derniere = nil, actes = {}, dit = 0, parle = false, mort = false }
+	local d: Joueur = {
+		jeton = HttpService:GenerateGUID(false),
+		accueilli = false,
+		apparition = nil,
+		derniere = nil,
+		actes = {},
+		dit = 0,
+		parle = false,
+		mort = false,
+	}
 	joueurs[joueur] = d
 	parJeton[d.jeton] = joueur
-	table.insert(aEntrer, d.jeton)
+	-- Sans partie ouverte, personne n'entre ; a l'ouverture, tous les joueurs presents entrent.
+	if session then
+		table.insert(aEntrer, d.jeton)
+	end
 	-- Roblox decide qui peut discuter (age, reglages des parents) : on s'y tient aussi pour les phrases toutes faites.
 	task.spawn(function()
 		local ok, permis = pcall(function()
@@ -352,6 +388,8 @@ Players.PlayerRemoving:Connect(function(joueur)
 		parJeton[d.jeton] = nil
 		joueurs[joueur] = nil
 	end
+	auMenu[joueur] = nil
+	dernierChoix[joueur] = nil
 end)
 
 -- Un bloc, tel que le joueur l'envoie : des entiers, a portee de main.
@@ -549,10 +587,10 @@ end
 
 -- ---------------------------------------------------------------- la boucle d'echange
 
-local function ouvrir()
-	local reponse = demande("/session", {})
+local function ouvrir(): (boolean, number)
+	local reponse, code = demande("/session", { partie = partie })
 	if not reponse or not reponse.session then
-		return false
+		return false, code
 	end
 	session = reponse.session
 	palette = {}
@@ -570,14 +608,274 @@ local function ouvrir()
 	end
 	parMorceau = {}
 	attente = {}
-	return true
+	return true, 200
+end
+
+-- Une autre partie : on quitte proprement celle d'avant, et le monde, les joueurs et les creatures d'avant
+-- disparaissent.
+local function changerDePartie(id: string?)
+	local ancienne = session
+	if ancienne then
+		local tous = {}
+		for _, d in joueurs do
+			table.insert(tous, d.jeton)
+		end
+		task.spawn(demande, "/session/" .. ancienne .. "/echange", { sortir = tous })
+	end
+	session = nil
+	partie = id
+	origine = nil
+	ReplicatedStorage:SetAttribute("EpicubeOrigine", nil)
+	for cleTranche in tranches do
+		effacer(cleTranche)
+	end
+	parMorceau, attente = {}, {}
+	for _, liste in { autres, creatures } do
+		for n, groupe in liste do
+			groupe:Destroy()
+			liste[n] = nil
+		end
+	end
+	aEntrer, aSortir = {}, {}
+	for joueur, d in joueurs do
+		d.accueilli, d.apparition, d.derniere, d.actes = false, nil, nil, {}
+		local racine = joueur.Character and joueur.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if racine then
+			racine.Anchored = true
+		end
+	end
+end
+
+-- ---------------------------------------------------------------- choisir sa partie
+
+-- Les salles : pour chaque partie, le code de sa salle reservee ; pour chaque salle, sa partie. Gardes un
+-- mois, et rafraichis tant que la salle vit. Un code de salle sert encore apres la fermeture du serveur.
+local salles = if STUDIO then nil else MemoryStoreService:GetSortedMap("EpicubeSalles")
+local GARDE = 30 * 24 * 3600
+
+local function noterSalle(id: string, code: string, prive: string)
+	if not salles then
+		return
+	end
+	pcall(function()
+		salles:SetAsync("salle:" .. prive, { partie = id, code = code }, GARDE)
+	end)
+	pcall(function()
+		salles:SetAsync("partie:" .. id, code, GARDE)
+	end)
+end
+
+-- Le code de la salle d'une partie ; une salle neuve s'il n'y en a pas encore, ou si l'ancienne est pleine.
+local function salleDe(id: string, neuve: boolean): string?
+	if not salles then
+		return nil
+	end
+	if not neuve then
+		local ok, code = pcall(function()
+			return salles:GetAsync("partie:" .. id)
+		end)
+		if ok and typeof(code) == "string" then
+			return code
+		end
+	end
+	local ok, code, prive = pcall(function()
+		return TeleportService:ReserveServer(game.PlaceId)
+	end)
+	if not ok or typeof(code) ~= "string" or typeof(prive) ~= "string" then
+		return nil
+	end
+	noterSalle(id, code, prive)
+	return code
+end
+
+local function partir(qui: { Player }, code: string?): boolean
+	local options = Instance.new("TeleportOptions")
+	if code then
+		options.ReservedServerAccessCode = code
+	end
+	return (pcall(function()
+		TeleportService:TeleportAsync(game.PlaceId, qui, options)
+	end))
+end
+
+TeleportService.TeleportInitFailed:Connect(function(joueur: Player)
+	Etat:FireClient(joueur, "menu", "echec")
+end)
+
+-- La liste montree aux joueurs : le numero du mode, l'affluence, et si c'est la partie d'ici. Les
+-- identifiants restent sur ce serveur ; un joueur designe une partie par son rang dans la liste, et par
+-- le numero de la liste, pour ne pas en choisir une autre si elle a change entre-temps.
+local identifiants: { string } = {}
+local vue: { any } = {}
+local numeroListe = 0
+local listeTot = true
+
+local function montrerMenu(joueur: Player)
+	auMenu[joueur] = true
+	listeTot = true
+	Etat:FireClient(joueur, "menu", true, session ~= nil)
+	if numeroListe > 0 then
+		Etat:FireClient(joueur, "parties", vue, numeroListe)
+	end
+end
+
+local function fermerMenus()
+	for joueur in auMenu do
+		Etat:FireClient(joueur, "menu", false)
+	end
+	auMenu = {}
 end
 
 task.spawn(function()
+	local derniere = -math.huge
 	while true do
-		if not session and not ouvrir() then
-			task.wait(5)
+		if next(auMenu) and (listeTot or os.clock() - derniere > 10) then
+			listeTot = false
+			derniere = os.clock()
+			local reponse = demande("/parties", {})
+			if reponse and typeof(reponse.parties) == "table" then
+				identifiants, vue = {}, {}
+				for _, p in reponse.parties do
+					if typeof(p) == "table" and typeof(p.id) == "string" then
+						table.insert(identifiants, p.id)
+						table.insert(vue, {
+							mode = tonumber(p.mode) or -1,
+							joueurs = tonumber(p.joueurs) or 0,
+							places = tonumber(p.places) or 0,
+							ici = p.id == partie,
+						})
+					end
+				end
+				numeroListe += 1
+				for joueur in auMenu do
+					Etat:FireClient(joueur, "parties", vue, numeroListe)
+				end
+			end
+		end
+		task.wait(0.5)
+	end
+end)
+
+local function rejoindre(joueur: Player, id: string)
+	if STUDIO then
+		if id ~= partie then
+			changerDePartie(id)
+		end
+		fermerMenus()
+		return
+	end
+	if SALLE and id == partie then
+		auMenu[joueur] = nil
+		Etat:FireClient(joueur, "menu", false)
+		return
+	end
+	Etat:FireClient(joueur, "menu", "depart")
+	task.spawn(function()
+		local code = salleDe(id, false)
+		if code and partir({ joueur }, code) then
+			return
+		end
+		-- La salle est peut-etre pleine : une autre pour la meme partie.
+		code = salleDe(id, true)
+		if not (code and partir({ joueur }, code)) and joueur.Parent then
+			Etat:FireClient(joueur, "menu", "echec")
+		end
+	end)
+end
+
+Choix.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
+	if quoi == "bonjour" then
+		-- Un joueur arrive : a l'accueil, ou dans Studio sans partie, il choisit.
+		if not SALLE and not partie then
+			montrerMenu(joueur)
+		end
+	elseif quoi == "menu" then
+		montrerMenu(joueur)
+	elseif quoi == "ferme" then
+		-- On ne ferme le choix que la ou il y a une partie a jouer.
+		if partie then
+			auMenu[joueur] = nil
+			Etat:FireClient(joueur, "menu", false)
+		end
+	elseif quoi == "partie" then
+		if not auMenu[joueur] or os.clock() - (dernierChoix[joueur] or -math.huge) < 2 then
+			return
+		end
+		if a ~= numeroListe or typeof(b) ~= "number" or not identifiants[b] then
+			-- La liste a change : le joueur la revoit avant de choisir.
+			Etat:FireClient(joueur, "parties", vue, numeroListe)
+			return
+		end
+		dernierChoix[joueur] = os.clock()
+		rejoindre(joueur, identifiants[b])
+	end
+end)
+
+-- Une salle apprend sa partie de la memoire partagee de l'experience.
+if SALLE and salles then
+	for _ = 1, 5 do
+		local ok, note = pcall(function()
+			return salles:GetAsync("salle:" .. game.PrivateServerId)
+		end)
+		if ok and typeof(note) == "table" and typeof(note.partie) == "string" then
+			partie = note.partie
+			local code = note.code
+			task.spawn(function()
+				while true do
+					if typeof(code) == "string" then
+						noterSalle(note.partie, code, game.PrivateServerId)
+					end
+					task.wait(3600)
+				end
+			end)
+			break
+		end
+		task.wait(3)
+	end
+end
+
+-- La partie n'est plus ouverte : dans une salle, tout le monde repart a l'accueil ; dans Studio, on en
+-- choisit une autre.
+local function partieFinie()
+	if SALLE then
+		for _, joueur in Players:GetPlayers() do
+			Etat:FireClient(joueur, "menu", "fin")
+		end
+		task.wait(4)
+		partir(Players:GetPlayers(), nil)
+	else
+		changerDePartie(nil)
+		for _, joueur in Players:GetPlayers() do
+			montrerMenu(joueur)
+			Etat:FireClient(joueur, "menu", "fin")
+		end
+	end
+end
+
+local echecs = 0
+task.spawn(function()
+	while true do
+		if not partie then
+			-- Une salle qui ne sait pas sa partie renvoie ses joueurs a l'accueil.
+			if SALLE and #Players:GetPlayers() > 0 then
+				partieFinie()
+			end
+			task.wait(1)
 			continue
+		end
+		if not session then
+			local ok, code = ouvrir()
+			if not ok then
+				-- L'annuaire ne connait plus la partie, plusieurs fois de suite : elle est terminee.
+				echecs = if code == 404 then echecs + 1 else 0
+				if echecs >= 3 then
+					echecs = 0
+					partieFinie()
+				end
+				task.wait(5)
+				continue
+			end
+			echecs = 0
 		end
 		local envoi = { entrer = aEntrer, sortir = aSortir, joueurs = {} }
 		aEntrer, aSortir = {}, {}
@@ -595,7 +893,8 @@ task.spawn(function()
 					else
 						local regard = racine.CFrame.LookVector
 						d.derniere = Vector3.new(x, y, z)
-						dit.p = { x, y, z, math.atan2(regard.X, regard.Z), 0, humain.FloorMaterial ~= Enum.Material.Air }
+						dit.p =
+							{ x, y, z, math.atan2(regard.X, regard.Z), 0, humain.FloorMaterial ~= Enum.Material.Air }
 					end
 				end
 				if #d.actes > 0 then
@@ -607,7 +906,13 @@ task.spawn(function()
 			dit.v = 1
 			envoi.joueurs[d.jeton] = dit
 		end
-		local reponse, code = demande("/session/" .. (session :: string) .. "/echange", envoi)
+		local cetteSession = session :: string
+		local reponse, code = demande("/session/" .. cetteSession .. "/echange", envoi)
+		if session ~= cetteSession then
+			-- On a change de partie pendant l'echange : sa reponse ne compte plus.
+			task.wait(PAS)
+			continue
+		end
 		if reponse then
 			-- Les joueurs d'abord : c'est l'accueil du premier qui fixe l'origine du monde. Une erreur sur un
 			-- evenement ne doit pas arreter l'echange.

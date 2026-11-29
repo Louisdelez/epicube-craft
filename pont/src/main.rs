@@ -41,6 +41,36 @@ pub const PHRASES: [&str; 12] = [
     "Au revoir",
 ];
 
+/// Les modes de jeu que l'experience sait nommer, par leur identifiant dans l'annuaire. Comme les
+/// phrases, ils voyagent par leur numero (leurs noms sont ecrits dans l'experience) ; un mode absent
+/// de la liste devient « un autre mode ». L'ordre ne change jamais, on n'ajoute qu'a la fin.
+pub const MODES: [&str; 33] = [
+    "survie", "creatif", "ageofempire", "arrow", "bedwars", "buildwar", "catchthecow", "chaos", "discosheep", "domination", "epicsmash",
+    "faction", "fallenkingdoms", "fightclub", "gladiators", "hungergames", "icerunner", "kingofthehill", "moutron", "payday", "pitchout",
+    "pvpswap", "rush", "sheepwars", "skyfall", "skywars", "smp", "survivor", "teamfortress", "totem", "uhc", "uhcrun", "uhctheme",
+];
+
+/// Le numero d'un mode de jeu, -1 pour un mode que l'experience ne connait pas.
+fn mode_index(mode: &str) -> i64 {
+    MODES.iter().position(|m| *m == mode).map_or(-1, |i| i as i64)
+}
+
+/// Parties au plus dans la liste donnee a l'experience.
+const LIST_MAX: usize = 60;
+
+/// Les parties d'essai (PONT_PARTIE) : « adresse » ou « adresse@mode », separees par des virgules. Elles
+/// prennent la place de l'annuaire, sous les noms essai-1, essai-2...
+fn test_parties(spec: &str) -> Vec<(String, String)> {
+    spec.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| match s.split_once('@') {
+            Some((addr, mode)) => (addr.to_string(), mode.to_string()),
+            None => (s.to_string(), "survie".to_string()),
+        })
+        .collect()
+}
+
 /// Un joueur du pont que l'on n'entend plus pendant ce delai quitte la partie.
 const SILENCE: Duration = Duration::from_secs(20);
 /// Tranches du monde donnees par echange, au plus : le reste attend le suivant.
@@ -526,8 +556,13 @@ impl Session {
 }
 
 /// Les parties publiques de l'annuaire d'Epicube Hub, de notre version du jeu. Les noms des parties et de
-/// leurs hotes sont des textes libres : ils restent ici, l'experience ne recoit que le mode et l'affluence.
-fn parties(hub: &str) -> Value {
+/// leurs hotes sont des textes libres : ils restent ici, l'experience ne recoit que le numero du mode et
+/// l'affluence.
+fn parties(hub: &str, fixed: &[(String, String)]) -> Value {
+    if !fixed.is_empty() {
+        let out: Vec<Value> = fixed.iter().enumerate().map(|(i, (_, mode))| json!({ "id": format!("essai-{}", i + 1), "mode": mode_index(mode), "joueurs": 0, "places": 0 })).collect();
+        return json!(out);
+    }
     let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
     let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok().and_then(|r| r.into_json().ok()).unwrap_or(json!([]));
     let out: Vec<Value> = list
@@ -535,13 +570,19 @@ fn parties(hub: &str) -> Value {
         .into_iter()
         .flatten()
         .filter(|s| s["private"].as_bool() != Some(true) && s["address"].as_str().is_some_and(|a| !a.is_empty()))
-        .map(|s| json!({ "id": s["id"], "mode": s["mode"], "joueurs": s["players"], "places": s["max_players"] }))
+        .filter(|s| s["id"].as_str().is_some_and(|id| id.len() <= 64))
+        .take(LIST_MAX)
+        .map(|s| json!({ "id": s["id"], "mode": mode_index(s["mode"].as_str().unwrap_or("")), "joueurs": s["players"].as_u64().unwrap_or(0).min(1000), "places": s["max_players"].as_u64().unwrap_or(0).min(1000) }))
         .collect();
     json!(out)
 }
 
 /// L'adresse d'une partie de l'annuaire, par son identifiant : le pont ne se connecte nulle part ailleurs.
-fn address(hub: &str, id: &str) -> Option<String> {
+fn address(hub: &str, fixed: &[(String, String)], id: &str) -> Option<String> {
+    if !fixed.is_empty() {
+        let n: usize = id.strip_prefix("essai-")?.parse().ok()?;
+        return fixed.get(n.checked_sub(1)?).map(|(addr, _)| addr.clone());
+    }
     let url = format!("{hub}/api/games/epicube-craft/servers?protocol={PROTOCOL_VERSION}");
     let list: Value = ureq::get(&url).timeout(Duration::from_secs(8)).call().ok()?.into_json().ok()?;
     list.as_array()?.iter().find(|s| s["id"].as_str() == Some(id) && s["private"].as_bool() != Some(true))?["address"].as_str().filter(|a| !a.is_empty()).map(str::to_string)
@@ -562,7 +603,7 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-fn serve(mut req: tiny_http::Request, state: &Mutex<State>, key: &str, hub: &str, fixed: &Option<String>) {
+fn serve(mut req: tiny_http::Request, state: &Mutex<State>, key: &str, hub: &str, fixed: &[(String, String)]) {
     let path = req.url().split('?').next().unwrap_or("").trim_end_matches('/').to_string();
     if path == "/pont/sante" {
         return reply(req, 200, json!({ "ok": true, "version": PROTOCOL_VERSION }));
@@ -578,13 +619,13 @@ fn serve(mut req: tiny_http::Request, state: &Mutex<State>, key: &str, hub: &str
     let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let post = *req.method() == tiny_http::Method::Post;
     match (post, path.as_str()) {
-        (false, "/pont/parties") => reply(req, 200, json!({ "parties": parties(hub) })),
+        (_, "/pont/parties") => reply(req, 200, json!({ "parties": parties(hub, fixed) })),
         (true, "/pont/session") => {
-            // Une partie de l'annuaire, par son identifiant ; ou celle que le pont sert en propre (PONT_PARTIE).
-            let party = match (fixed, body["partie"].as_str()) {
-                (Some(addr), _) => Some(addr.clone()),
-                (None, Some(id)) => address(hub, id),
-                _ => None,
+            // Une partie de l'annuaire, par son identifiant. Sans identifiant, pour les essais : la premiere
+            // des parties que le pont sert en propre (PONT_PARTIE).
+            let party = match body["partie"].as_str() {
+                Some(id) => address(hub, fixed, id),
+                None => fixed.first().map(|(addr, _)| addr.clone()),
             };
             let Some(party) = party else { return reply(req, 404, json!({ "erreur": "partie" })) };
             let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
@@ -625,8 +666,8 @@ fn main() {
     }
     let bind = std::env::var("PONT_ADRESSE").unwrap_or_else(|_| "0.0.0.0:8090".into());
     let hub = std::env::var("EPICUBE_HUB").ok().map(|u| u.trim_end_matches('/').to_string()).filter(|u| u.starts_with("http")).unwrap_or_else(|| "https://epicube.ch".into());
-    // Pour les essais : une seule partie, donnee par son adresse.
-    let fixed = std::env::var("PONT_PARTIE").ok().filter(|a| !a.is_empty());
+    // Pour les essais : des parties donnees par leur adresse, a la place de l'annuaire.
+    let fixed = test_parties(&std::env::var("PONT_PARTIE").unwrap_or_default());
     let server = Arc::new(tiny_http::Server::http(&bind).unwrap_or_else(|e| {
         eprintln!("Impossible d'ecouter sur {bind} : {e}");
         std::process::exit(1);
@@ -645,5 +686,35 @@ fn main() {
         .collect();
     for w in workers {
         let _ = w.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// L'experience Roblox ecrit les noms des phrases et des modes : les deux listes vont ensemble.
+    #[test]
+    fn the_experience_knows_the_same_phrases_and_modes() {
+        let reglages = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../roblox/src/commun/Reglages.luau")).expect("Reglages.luau");
+        let modes: Vec<&str> = reglages.lines().filter_map(|l| l.trim().strip_prefix("{ \"")).filter_map(|l| l.split('"').next()).collect();
+        assert_eq!(modes, MODES, "Reglages.Modes");
+        let start = reglages.find("Reglages.Phrases = {").expect("phrases");
+        let phrases: Vec<&str> = reglages[start..].lines().skip(1).take_while(|l| !l.starts_with('}')).filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\",")).collect();
+        assert_eq!(phrases, PHRASES, "Reglages.Phrases");
+    }
+
+    #[test]
+    fn test_parties_and_mode_numbers() {
+        let t = test_parties("127.0.0.1:1@creatif, 127.0.0.1:2");
+        assert_eq!(t, [("127.0.0.1:1".to_string(), "creatif".to_string()), ("127.0.0.1:2".to_string(), "survie".to_string())]);
+        assert_eq!(address("", &t, "essai-2").as_deref(), Some("127.0.0.1:2"));
+        assert_eq!(address("", &t, "essai-0"), None);
+        assert_eq!(address("", &t, "essai-3"), None);
+        assert_eq!(mode_index("bedwars"), 4);
+        assert_eq!(mode_index("Mon mode a moi"), -1);
+        let list = parties("", &t);
+        assert_eq!(list[0]["mode"], 1);
+        assert_eq!(list[1]["id"], "essai-2");
     }
 }

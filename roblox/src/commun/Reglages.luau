@@ -40,6 +40,46 @@ Reglages.Phrases = {
 	"Au revoir",
 }
 
+-- Les modes de jeu, par numero : leur identifiant dans l'annuaire et leur nom. Le pont envoie le numero,
+-- jamais le nom choisi par l'hote ; -1 est un mode que l'experience ne connait pas. L'ordre est celui du
+-- pont et ne change jamais.
+Reglages.Modes = {
+	{ "survie", "Survie" },
+	{ "creatif", "Créatif" },
+	{ "ageofempire", "Age Of Empire" },
+	{ "arrow", "Arrow" },
+	{ "bedwars", "Bed Wars" },
+	{ "buildwar", "BuildWar" },
+	{ "catchthecow", "Catch The Cow" },
+	{ "chaos", "Chaos" },
+	{ "discosheep", "DiscoSheep" },
+	{ "domination", "Domination" },
+	{ "epicsmash", "EpicSmash" },
+	{ "faction", "PvP Faction" },
+	{ "fallenkingdoms", "Fallen Kingdoms" },
+	{ "fightclub", "FightClub" },
+	{ "gladiators", "Gladiators" },
+	{ "hungergames", "Hunger Games" },
+	{ "icerunner", "IceRunner" },
+	{ "kingofthehill", "King Of The Hill" },
+	{ "moutron", "MouTron" },
+	{ "payday", "PayDay" },
+	{ "pitchout", "PitchOut" },
+	{ "pvpswap", "PvPSwap" },
+	{ "rush", "Rush" },
+	{ "sheepwars", "SheepWars" },
+	{ "skyfall", "SkyFall" },
+	{ "skywars", "Sky Wars" },
+	{ "smp", "SMP" },
+	{ "survivor", "Survivor" },
+	{ "teamfortress", "TeamFortress" },
+	{ "totem", "Totem" },
+	{ "uhc", "UHC" },
+	{ "uhcrun", "UHC Run" },
+	{ "uhctheme", "UHC Theme" },
+}
+Reglages.AutreMode = "Autre mode"
+
 -- Nom des plateformes des autres joueurs, par numero (voir le jeu : shared::proto::platform).
 Reglages.Plateformes = { [0] = "Ordinateur", [1] = "Mobile", [2] = "Navigateur", [3] = "Télévision", [4] = "Roblox" }
 

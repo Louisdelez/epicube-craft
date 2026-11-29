@@ -24,7 +24,7 @@ Relier Roblox à d'autres plateformes est peu courant. On applique donc des règ
 | Voix | Aucune voix ne traverse. Le vocal est celui de Roblox, avec sa propre vérification d'âge. |
 | Pseudos | Les joueurs d'ailleurs s'appellent « Explorateur N » dans Roblox ; les joueurs Roblox s'appellent « Roblox_1234 » ailleurs. Aucun nom choisi par un joueur ne traverse. |
 | Données | Aucun identifiant Roblox ne sort : le pont ne connaît qu'un jeton tiré au hasard à chaque visite. |
-| Textes de la partie | Noms des parties, raisons de refus, messages du serveur : tout texte libre s'arrête au pont. |
+| Textes de la partie | Noms des parties, raisons de refus, messages du serveur : tout texte libre s'arrête au pont. Dans Roblox, une partie se choisit par son numéro, son mode de jeu (un nom écrit dans l'expérience, jamais celui donné par l'hôte) et son nombre de joueurs. |
 | Liens | Aucun lien ni invitation vers l'extérieur dans l'expérience. |
 | Accès | Le pont n'obéit qu'à qui présente sa clé, et ne se connecte qu'aux parties publiques de l'annuaire. |
 
@@ -32,9 +32,11 @@ Ce que cela laisse passer : le monde, les positions, les gestes (casser, poser, 
 
 ## Ce qui fonctionne, ce qui manque
 
-Fonctionne : entrer dans une partie, voir le monde en blocs (couleurs tirées des textures du jeu), s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser des blocs (en gardant le bouton enfoncé, avec la même durée qu'ailleurs) et en poser, ramasser, la barre rapide, le sac de 36 cases (touche E ou bouton « Sac » : déplacer, partager une pile, jeter avec Q), la fabrication (la liste des recettes dont on a les ingrédients ; celles de l'établi s'ouvrent devant un établi), frapper les créatures et les autres joueurs (la partie décide si le coup porte), le recul, la vie, mourir et renaître, les phrases toutes faites.
+Fonctionne : choisir sa partie parmi celles qui sont ouvertes, et en changer en cours de jeu (bouton « Parties »), entrer dans la partie, voir le monde en blocs (couleurs tirées des textures du jeu), s'y déplacer, voir les autres joueurs et leur plateforme, les créatures, l'heure du jour, casser des blocs (en gardant le bouton enfoncé, avec la même durée qu'ailleurs) et en poser, ramasser, la barre rapide, le sac de 36 cases (touche E ou bouton « Sac » : déplacer, partager une pile, jeter avec Q), la fabrication (la liste des recettes dont on a les ingrédients ; celles de l'établi s'ouvrent devant un établi), frapper les créatures et les autres joueurs (la partie décide si le coup porte), le recul, la vie, mourir et renaître, les phrases toutes faites.
 
-Manque encore : les coffres, le four et les autres meubles (leurs fenêtres se referment aussitôt), l'armure, les textures (les blocs sont unis), la forme des créatures (des boîtes), le choix de la partie depuis Roblox (l'expérience entre dans la partie que le pont lui donne), les interfaces propres aux modes de jeu.
+Manque encore : les coffres, le four et les autres meubles (leurs fenêtres se referment aussitôt), l'armure, les textures (les blocs sont unis), la forme des créatures (des boîtes), les interfaces propres aux modes de jeu.
+
+Chaque partie a sa salle : un serveur Roblox réservé qui ne montre qu'elle. Un serveur public de l'expérience est un accueil, où l'on choisit sa partie avant d'y être envoyé. La mémoire partagée de l'expérience (`MemoryStoreService`) retient la salle de chaque partie, pour que tous les joueurs Roblox d'une même partie se retrouvent ensemble ; quand une salle est pleine, une autre s'ouvre pour la même partie. Quand une partie se termine, sa salle renvoie ses joueurs à l'accueil. Dans Studio, où l'on ne change pas de serveur, la partie choisie s'ouvre sur place.
 
 Limites dues à Roblox : environ un quart de seconde de retard sur les autres joueurs (les échanges ne sont pas continus), et un monde affiché sur trois morceaux autour du joueur.
 
@@ -50,9 +52,9 @@ PONT_CLE=<24 caractères au moins> ./target/release/epicube-craft-pont
 | `PONT_CLE` | La clé que l'expérience doit présenter (en-tête `X-Epicube-Pont`). Obligatoire. |
 | `PONT_ADRESSE` | Adresse d'écoute, `0.0.0.0:8090` par défaut. |
 | `EPICUBE_HUB` | L'annuaire des parties, `https://epicube.ch` par défaut. |
-| `PONT_PARTIE` | Pour les essais : l'adresse d'une seule partie, sans passer par l'annuaire. |
+| `PONT_PARTIE` | Pour les essais : des parties données par leur adresse, à la place de l'annuaire, séparées par des virgules ; `adresse@mode` donne leur mode (`127.0.0.1:25565@creatif`). |
 
-Le pont répond à `GET /pont/sante` (sans clé), `GET /pont/parties`, `POST /pont/session` et `POST /pont/session/<id>/echange`. Un échange porte, dans un sens, les entrées, les sorties, la position et les gestes de chaque joueur ; dans l'autre, ce qui a changé. Le monde n'est pas envoyé bloc par bloc : par tranche de 16 × 16 × 16, le pont ne garde que les blocs qui se voient et les fusionne en grandes boîtes (`pont/src/maille.rs`).
+Le pont répond à `GET /pont/sante` (sans clé), `/pont/parties` (la liste des parties, par le numéro de leur mode dans `MODES`), `POST /pont/session` et `POST /pont/session/<id>/echange`. Un échange porte, dans un sens, les entrées, les sorties, la position et les gestes de chaque joueur ; dans l'autre, ce qui a changé. Le monde n'est pas envoyé bloc par bloc : par tranche de 16 × 16 × 16, le pont ne garde que les blocs qui se voient et les fusionne en grandes boîtes (`pont/src/maille.rs`).
 
 `pont/Dockerfile` en fait une image, à construire depuis la racine du dépôt. Le serveur web qui la précède doit laisser passer `/pont/` vers elle.
 
@@ -65,7 +67,7 @@ cd roblox
 rojo build -o ../dist/EpicubeCraft.rbxlx
 ```
 
-Le fichier s'ouvre dans Roblox Studio. Pour un essai local : lancer une partie, lancer le pont avec `PONT_PARTIE` et la clé d'essai de `roblox/src/commun/Reglages.luau`, puis « Play » dans Studio (l'expérience s'adresse alors à `127.0.0.1:8090`).
+Le fichier s'ouvre dans Roblox Studio. Pour un essai local : lancer une partie, lancer le pont avec `PONT_PARTIE` et la clé d'essai de `roblox/src/commun/Reglages.luau`, puis « Play » dans Studio (l'expérience s'adresse alors à `127.0.0.1:8090`). `selene src` vérifie les scripts.
 
 Pour la publier :
 

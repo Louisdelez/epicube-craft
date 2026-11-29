@@ -13,6 +13,7 @@ local Reglages = require(ReplicatedStorage:WaitForChild("Epicube"):WaitForChild(
 local liens = ReplicatedStorage:WaitForChild("EpicubeLiens")
 local Geste = liens:WaitForChild("Geste") :: RemoteEvent
 local Etat = liens:WaitForChild("Etat") :: RemoteEvent
+local Choix = liens:WaitForChild("Choix") :: RemoteEvent
 local T = Reglages.Bloc
 local moi = Players.LocalPlayer
 local monde = Workspace:WaitForChild("Monde")
@@ -372,7 +373,8 @@ local function listerRecettes()
 			ligne.TextSize = 14
 			ligne.TextXAlignment = Enum.TextXAlignment.Left
 			ligne.TextColor3 = Color3.new(1, 1, 1)
-			ligne.Text = (if info then info.nom else "Objet") .. (if recette.nombre > 1 then "  ×" .. recette.nombre else "")
+			ligne.Text = (if info then info.nom else "Objet")
+				.. (if recette.nombre > 1 then "  ×" .. recette.nombre else "")
 			ligne.Parent = recettes
 			-- Le nom commence apres la pastille de couleur.
 			local marge = Instance.new("UIPadding")
@@ -446,7 +448,17 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
-local chiffres = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine }
+local chiffres = {
+	Enum.KeyCode.One,
+	Enum.KeyCode.Two,
+	Enum.KeyCode.Three,
+	Enum.KeyCode.Four,
+	Enum.KeyCode.Five,
+	Enum.KeyCode.Six,
+	Enum.KeyCode.Seven,
+	Enum.KeyCode.Eight,
+	Enum.KeyCode.Nine,
+}
 UserInputService.InputBegan:Connect(function(entree, prise)
 	if prise then
 		return
@@ -531,8 +543,185 @@ avis.TextColor3 = Color3.new(1, 1, 1)
 avis.Text = "Connexion à la partie…"
 avis.Parent = ecran
 
+-- ---------------------------------------------------------------- le choix de la partie
+
+-- Les parties ouvertes, sur toutes les plateformes : leur mode et leur affluence. Leurs noms, ecrits par
+-- leurs hotes, ne viennent pas jusqu'ici.
+local choixEcran = Instance.new("ScreenGui")
+choixEcran.Name = "EpicubeParties"
+choixEcran.ResetOnSpawn = false
+choixEcran.DisplayOrder = 10
+choixEcran.Parent = moi:WaitForChild("PlayerGui")
+
+local voile = Instance.new("Frame")
+voile.Size = UDim2.fromScale(1, 1)
+voile.BackgroundColor3 = Color3.new(0, 0, 0)
+voile.BackgroundTransparency = 0.35
+voile.BorderSizePixel = 0
+voile.Active = true
+voile.Visible = false
+voile.Parent = choixEcran
+
+local carte = Instance.new("Frame")
+carte.AnchorPoint = Vector2.new(0.5, 0.5)
+carte.Position = UDim2.fromScale(0.5, 0.5)
+carte.Size = UDim2.fromOffset(480, 430)
+carte.BackgroundColor3 = SOMBRE
+carte.BorderSizePixel = 0
+carte.Parent = voile
+local carteTaille = Instance.new("UISizeConstraint")
+carteTaille.MaxSize = Vector2.new(480, 430)
+carteTaille.Parent = carte
+-- Sur un petit ecran, la carte se serre.
+local function ajuster()
+	local camera = Workspace.CurrentCamera
+	local largeur = if camera then camera.ViewportSize.X else 480
+	carte.Size = UDim2.fromOffset(math.min(480, largeur - 20), 430)
+end
+ajuster()
+if Workspace.CurrentCamera then
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(ajuster)
+end
+
+local function texte(
+	parent: Instance,
+	x: number,
+	y: number,
+	l: number,
+	h: number,
+	taille: number,
+	gras: boolean,
+	contenu: string
+): TextLabel
+	local t = Instance.new("TextLabel")
+	t.Position = UDim2.fromOffset(x, y)
+	t.Size = if l > 0 then UDim2.fromOffset(l, h) else UDim2.new(1, l - x, 0, h)
+	t.BackgroundTransparency = 1
+	t.Font = if gras then Enum.Font.GothamBold else Enum.Font.Gotham
+	t.TextSize = taille
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.TextWrapped = true
+	t.Text = contenu
+	t.Parent = parent
+	return t
+end
+
+local choixTitre = texte(carte, 16, 12, -16, 28, 22, true, "Choisir une partie")
+choixTitre.TextColor3 = OR
+texte(
+	carte,
+	16,
+	42,
+	-16,
+	36,
+	14,
+	false,
+	"Les parties ouvertes d'Epicube Craft, sur ordinateur, mobile, navigateur, télévision et Roblox."
+)
+
+local fermerChoix = Instance.new("TextButton")
+fermerChoix.AnchorPoint = Vector2.new(1, 0)
+fermerChoix.Position = UDim2.new(1, -10, 0, 10)
+fermerChoix.Size = UDim2.fromOffset(30, 30)
+fermerChoix.BackgroundColor3 = CASE
+fermerChoix.BorderSizePixel = 0
+fermerChoix.Font = Enum.Font.GothamBold
+fermerChoix.TextSize = 18
+fermerChoix.TextColor3 = Color3.new(1, 1, 1)
+fermerChoix.Text = "×"
+fermerChoix.Visible = false
+fermerChoix.Parent = carte
+fermerChoix.Activated:Connect(function()
+	Choix:FireServer("ferme")
+end)
+
+local lignes = Instance.new("ScrollingFrame")
+lignes.Position = UDim2.fromOffset(12, 86)
+lignes.Size = UDim2.new(1, -24, 0, 290)
+lignes.BackgroundColor3 = Color3.fromRGB(12, 12, 18)
+lignes.BorderSizePixel = 0
+lignes.ScrollBarThickness = 6
+lignes.CanvasSize = UDim2.fromOffset(0, 0)
+lignes.Parent = carte
+
+local choixAvis = texte(carte, 16, 384, -16, 36, 14, false, "Recherche des parties…")
+choixAvis.TextColor3 = Color3.fromRGB(200, 200, 215)
+
+local function nomDuMode(n: number): string
+	local m = Reglages.Modes[n + 1]
+	return if m then m[2] else Reglages.AutreMode
+end
+
+local function montrerParties(vue: { any }, numero: number)
+	for _, enfant in lignes:GetChildren() do
+		enfant:Destroy()
+	end
+	for i, p in vue do
+		local ligne = Instance.new("TextButton")
+		ligne.Position = UDim2.fromOffset(4, 4 + (i - 1) * 50)
+		ligne.Size = UDim2.new(1, -14, 0, 46)
+		ligne.BackgroundColor3 = if p.ici then Color3.fromRGB(60, 52, 30) else CASE
+		ligne.BorderSizePixel = 0
+		ligne.AutoButtonColor = true
+		ligne.Text = ""
+		ligne.Parent = lignes
+		texte(ligne, 12, 4, 0, 20, 15, true, "Partie " .. i .. "  ·  " .. nomDuMode(p.mode)).Size =
+			UDim2.new(1, -24, 0, 20)
+		local affluence = if p.places > 0 then p.joueurs .. " / " .. p.places .. " joueurs" else "Partie d'essai"
+		local bas =
+			texte(ligne, 12, 24, 0, 18, 13, false, if p.ici then affluence .. "  ·  Vous y êtes" else affluence)
+		bas.Size = UDim2.new(1, -24, 0, 18)
+		bas.TextColor3 = if p.ici then OR else Color3.fromRGB(190, 190, 205)
+		ligne.Activated:Connect(function()
+			choixAvis.Text = "Connexion à la partie…"
+			Choix:FireServer("partie", numero, i)
+		end)
+	end
+	lignes.CanvasSize = UDim2.fromOffset(0, #vue * 50 + 8)
+	choixAvis.Text = if #vue == 0
+		then "Aucune partie ouverte pour l'instant. La liste se met à jour toute seule."
+		else "Touchez une partie pour la rejoindre."
+end
+
+-- Un bouton pour changer de partie en cours de jeu.
+local boutonParties = Instance.new("TextButton")
+boutonParties.AnchorPoint = Vector2.new(1, 0)
+boutonParties.Position = UDim2.new(1, -10, 0, 12)
+boutonParties.Size = UDim2.fromOffset(110, 34)
+boutonParties.BackgroundColor3 = ROUGE
+boutonParties.BorderSizePixel = 0
+boutonParties.Font = Enum.Font.GothamBold
+boutonParties.TextSize = 15
+boutonParties.TextColor3 = Color3.new(1, 1, 1)
+boutonParties.Text = "Parties"
+boutonParties.Parent = ecran
+boutonParties.Activated:Connect(function()
+	Choix:FireServer("menu")
+end)
+
 Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
-	if quoi == "sac" then
+	if quoi == "menu" then
+		if a == true then
+			voile.Visible = true
+			fermerChoix.Visible = b == true
+			ouvrirFenetre(0)
+		elseif a == false then
+			voile.Visible = false
+			avis.Text = "Connexion à la partie…"
+		elseif a == "depart" then
+			choixAvis.Text = "En route vers la partie…"
+		elseif a == "echec" then
+			choixAvis.Text = "Impossible de rejoindre cette partie pour l'instant. Essayez-en une autre."
+		elseif a == "fin" then
+			voile.Visible = true
+			fermerChoix.Visible = false
+			choixAvis.Text = "Cette partie est terminée. Choisissez-en une autre."
+			avis.Text = "Cette partie est terminée."
+		end
+	elseif quoi == "parties" then
+		montrerParties(a, b)
+	elseif quoi == "sac" then
 		avis.Visible = false
 		sac = a
 		tenu = b
@@ -551,3 +740,6 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
 		ouvrirFenetre(0)
 	end
 end)
+
+-- Le serveur sait si ce joueur doit choisir sa partie : on le lui demande une fois pret.
+Choix:FireServer("bonjour")
