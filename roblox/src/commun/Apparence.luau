@@ -21,18 +21,21 @@ local TUILE = 64
 local FOIS = 2
 local COTE = TUILE * FOIS
 
-local planches: { [number]: any } = {}
+local planches: { [any]: any } = {}
 local faites: { [number]: any } = {}
 
-local function planche(n: number): any
+-- Une planche, par son numero, ou "modeles".
+local function planche(n: any): any
 	local deja = planches[n]
 	if deja ~= nil then
 		return deja
 	end
-	local id = Images.planches[n] or 0
+	local id = (if n == "modeles" then Images.modeles else Images.planches[n]) or 0
 	local source = if id ~= 0
 		then Content.fromAssetId(id)
-		elseif RunService:IsStudio() then Content.fromUri("rbxasset://textures/epicube/planche-" .. n .. ".png")
+		elseif RunService:IsStudio() then Content.fromUri(
+			"rbxasset://textures/epicube/planche-" .. tostring(n) .. ".png"
+		)
 		else nil
 	local image: any = false
 	if source then
@@ -85,6 +88,48 @@ function Apparence.tuile(t: number): any
 		end
 	end
 	faites[t] = resultat
+	return if resultat then resultat else nil
+end
+
+-- Une face d'un modele, decoupee dans la planche des modeles et agrandie au plus proche ; retournee
+-- comme dans le jeu. nil si la planche manque.
+local morceaux: { [string]: any } = {}
+function Apparence.face(x: number, y: number, l: number, h: number, retourneL: number, retourneH: number): any
+	local cle = `{x},{y},{l},{h},{retourneL},{retourneH}`
+	local deja = morceaux[cle]
+	if deja ~= nil then
+		return if deja then deja else nil
+	end
+	local p = planche("modeles")
+	local resultat: any = false
+	if p then
+		local ok, contenu = pcall(function()
+			local brut = p:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(l, h))
+			local fois = math.clamp(math.floor(128 / math.max(l, h)), 1, 16)
+			local L, H = l * fois, h * fois
+			local grand = buffer.create(L * H * 4)
+			for yy = 0, H - 1 do
+				local sy = yy // fois
+				if retourneH == 1 then
+					sy = h - 1 - sy
+				end
+				for xx = 0, L - 1 do
+					local sx = xx // fois
+					if retourneL == 1 then
+						sx = l - 1 - sx
+					end
+					buffer.writeu32(grand, (yy * L + xx) * 4, buffer.readu32(brut, (sy * l + sx) * 4))
+				end
+			end
+			local image = AssetService:CreateEditableImage({ Size = Vector2.new(L, H) })
+			image:WritePixelsBuffer(Vector2.zero, Vector2.new(L, H), grand)
+			return Content.fromObject(image)
+		end)
+		if ok then
+			resultat = contenu
+		end
+	end
+	morceaux[cle] = resultat
 	return if resultat then resultat else nil
 end
 

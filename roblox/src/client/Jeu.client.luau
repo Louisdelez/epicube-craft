@@ -82,70 +82,31 @@ local VUE = 3 * 16
 Lighting.FogStart = VUE * 0.55 * T
 Lighting.FogEnd = (VUE - 8) * T
 
--- Le ciel du jeu est une boite autour de la camera : uni sous l'horizon, en degrade sur les cotes
--- jusqu'a 0,55 de la distance, uni au-dessus. Ses six faces sont peintes ici, a chaque changement de
--- couleur ; une seule par image, comme Roblox le demande.
-local AssetService = game:GetService("AssetService")
-local COTE = 64
-local faces: { any } = {}
-do
-	local ok = pcall(function()
-		for k = 1, 3 do
-			faces[k] = AssetService:CreateEditableImage({ Size = Vector2.new(COTE, COTE) })
-		end
-	end)
-	if ok then
-		local cote, dessus, dessous =
-			Content.fromObject(faces[1]), Content.fromObject(faces[2]), Content.fromObject(faces[3])
-		local s = ciel :: any
-		s.SkyboxBackContent, s.SkyboxFrontContent, s.SkyboxLeftContent, s.SkyboxRightContent = cote, cote, cote, cote
-		s.SkyboxUpContent, s.SkyboxDownContent = dessus, dessous
-	else
-		faces = {}
+-- Le ciel du jeu est un degrade, du zenith a l'horizon. Roblox ne peint son ciel qu'avec des images
+-- envoyees : le degrade est calcule a quatre moments (lever, jour, coucher, nuit, voir l'outil
+-- `ecrire_les_images_roblox`), et le ciel passe de l'un a l'autre avec l'heure.
+local Images = require(ReplicatedStorage.Epicube:WaitForChild("Images"))
+local function imageDuCiel(moment: string, part: string): string?
+	local id = Images.ciel[moment][part]
+	if id ~= 0 then
+		return "rbxassetid://" .. id
 	end
+	return if RunService:IsStudio() then `rbxasset://textures/epicube/ciel-{moment}-{part}.png` else nil
 end
-local zenithPeint, horizonPeint = Color3.new(), Color3.new()
-local jamaisPeint = true
-local prochaine = 1
-local function proche(a: Color3, b: Color3): boolean
-	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B) < 0.01
-end
-local function peindre(zenith: Color3, horizon: Color3)
-	if #faces == 0 then
+local momentAffiche = ""
+local function montrerCiel(moment: string)
+	if moment == momentAffiche then
 		return
 	end
-	if prochaine == 1 and not jamaisPeint and proche(zenith, zenithPeint) and proche(horizon, horizonPeint) then
+	local cote, dessus, dessous =
+		imageDuCiel(moment, "cote"), imageDuCiel(moment, "dessus"), imageDuCiel(moment, "dessous")
+	-- Sans images envoyees, le ciel de Roblox reste ; le reste de l'apparence n'en depend pas.
+	if not (cote and dessus and dessous) then
 		return
 	end
-	if prochaine == 1 then
-		zenithPeint, horizonPeint = zenith, horizon
-		jamaisPeint = false
-	end
-	local pixels = buffer.create(COTE * COTE * 4)
-	for y = 0, COTE - 1 do
-		local c: Color3
-		if prochaine == 2 then
-			c = zenithPeint
-		elseif prochaine == 3 then
-			c = horizonPeint
-		else
-			-- Hauteur sur la face, de 1 en haut a -1 en bas, rapportee a la distance de la face.
-			local h = 1 - 2 * (y + 0.5) / COTE
-			c = if h <= 0 then horizonPeint else horizonPeint:Lerp(zenithPeint, math.min(h / 0.55, 1))
-		end
-		local r, g, b = math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)
-		for x = 0, COTE - 1 do
-			local i = (y * COTE + x) * 4
-			buffer.writeu8(pixels, i, r)
-			buffer.writeu8(pixels, i + 1, g)
-			buffer.writeu8(pixels, i + 2, b)
-			buffer.writeu8(pixels, i + 3, 255)
-		end
-	end
-	pcall(function()
-		faces[prochaine]:WritePixelsBuffer(Vector2.zero, Vector2.new(COTE, COTE), pixels)
-	end)
-	prochaine = prochaine % 3 + 1
+	momentAffiche = moment
+	ciel.SkyboxBk, ciel.SkyboxFt, ciel.SkyboxLf, ciel.SkyboxRt = cote, cote, cote, cote
+	ciel.SkyboxUp, ciel.SkyboxDn = dessus, dessous
 end
 
 local function c3(r: number, g: number, b: number): Color3
@@ -163,7 +124,6 @@ RunService.RenderStepped:Connect(function()
 	local sn = math.sin(t * 2 * math.pi)
 	local jour = math.clamp(sn * 3 + 0.5, 0, 1)
 	local crepuscule = 1 - math.min(math.abs(sn) * 4, 1)
-	local zenith = c3(0.01, 0.015, 0.05):Lerp(c3(0.26, 0.50, 0.92), jour):Lerp(c3(0.5, 0.36, 0.5), crepuscule * 0.25)
 	local horizon = c3(0.03, 0.05, 0.11):Lerp(c3(0.66, 0.82, 0.97), jour):Lerp(c3(0.98, 0.56, 0.28), crepuscule * 0.6)
 	local teinte = c3(0.62, 0.72, 1.0):Lerp(c3(1.0, 0.98, 0.93), jour):Lerp(c3(1.0, 0.72, 0.5), crepuscule * 0.5)
 	-- La lumiere du ciel en plein air, celle du jeu : 0,8 puissance 15 fois ce qui manque au jour.
@@ -171,7 +131,12 @@ RunService.RenderStepped:Connect(function()
 	Lighting.OutdoorAmbient = c3(teinte.R * force, teinte.G * force, teinte.B * force)
 	Lighting.ClockTime = (t * 24 + 6) % 24
 	Lighting.FogColor = horizon
-	peindre(zenith, horizon)
+	-- Le moment du ciel : lever et coucher le temps que le ciel change de couleur, jour ou nuit sinon.
+	local moment = if crepuscule > 0.5
+		then (if math.cos(t * 2 * math.pi) > 0 then "lever" else "coucher")
+		elseif sn > 0 then "jour"
+		else "nuit"
+	montrerCiel(moment)
 end)
 
 -- ---------------------------------------------------------------- viser

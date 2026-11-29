@@ -7,6 +7,17 @@ local Images = {}
 
 Images.planches = { 0 }
 
+-- Le ciel du jeu a quatre moments (dist/roblox/images/ciel-<moment>-<cote|dessus|dessous>.png).
+Images.ciel = {
+	lever = { cote = 0, dessus = 0, dessous = 0 },
+	jour = { cote = 0, dessus = 0, dessous = 0 },
+	coucher = { cote = 0, dessus = 0, dessous = 0 },
+	nuit = { cote = 0, dessus = 0, dessous = 0 },
+}
+
+-- Les modeles des creatures et du joueur (dist/roblox/planche-modeles.png).
+Images.modeles = 0
+
 -- Le soleil et la lune du ciel (dist/roblox/images/t165.png et t166.png) : le ciel de Roblox ne prend que
 -- des images envoyees, pas des images decoupees.
 Images.soleil = 0

@@ -1069,6 +1069,89 @@ mod palette_pont {
         }
         std::fs::write("../roblox/src/commun/Textures.luau", out).unwrap();
         println!("{} images", tiles.len());
+
+        // Les modeles : les creatures, chacune avec sa case de 256 x 256 pixels, et le joueur avec le skin
+        // par defaut (les skins dessines par les joueurs ne vont pas dans Roblox : aucune image d'un joueur
+        // n'y entre sans passer par la moderation de Roblox). Une planche de 1024 x 1024, et la table
+        // roblox/src/commun/Modeles.luau : pour chaque piece, sa boite, son inclinaison, son attache, son
+        // balancement, et le rectangle de chacune de ses faces dans la planche.
+        use crate::models::{cell_origin, CELL, NAMES};
+        const W: usize = 1024;
+        let mut sheet = vec![0u8; W * W * 4];
+        let place = |i: usize| ((i % 4) * CELL, (i / 4) * CELL);
+        for i in 0..NAMES.len() {
+            let ((ox, oy), (dx, dy)) = (cell_origin(i), place(i));
+            for y in 0..CELL {
+                let from = ((oy + y) * super::AT + ox) * 4;
+                let to = ((dy + y) * W + dx) * 4;
+                sheet[to..to + CELL * 4].copy_from_slice(&img.0[from..from + CELL * 4]);
+            }
+        }
+        let (skx, sky) = place(NAMES.len());
+        let skin = crate::skin::default_skin();
+        for y in 0..crate::skin::SIZE {
+            let from = y * crate::skin::SIZE * 4;
+            let to = ((sky + y) * W + skx) * 4;
+            sheet[to..to + crate::skin::SIZE * 4].copy_from_slice(&skin[from..from + crate::skin::SIZE * 4]);
+        }
+        std::fs::write("../dist/roblox/planche-modeles.png", crate::assets::encode_png(&sheet, W as u32, W as u32).unwrap()).unwrap();
+        let v3 = |v: glam::Vec3| format!("{{ {}, {}, {} }}", r4(v.x), r4(v.y), r4(v.z));
+        fn r4(x: f32) -> f32 {
+            (x * 10000.0).round() / 10000.0
+        }
+        // Une face : son rectangle dans la planche (x, y, largeur, hauteur) et si l'image y est retournee.
+        let face = |uv: [f32; 4], to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
+            let (a, b) = (to_cell(uv[0], uv[1]), to_cell(uv[2], uv[3]));
+            let (x0, x1, y0, y1) = (a.0.min(b.0).round(), a.0.max(b.0).round(), a.1.min(b.1).round(), a.1.max(b.1).round());
+            format!("{{ {}, {}, {}, {}, {}, {} }}", x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0), (b.0 < a.0) as u8, (b.1 < a.1) as u8)
+        };
+        let model = |m: &crate::models::Model, to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
+            let mut s = String::from("{\n");
+            for part in &m.parts {
+                let faces: Vec<String> = part.uv.iter().map(|uv| face(*uv, to_cell)).collect();
+                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, faces.join(", "));
+            }
+            s + "\t}"
+        };
+        let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- Les modeles du jeu, en blocs : x a droite, y en haut, z en avant, origine aux pieds. Pour chaque piece :\n-- c son centre, h ses demi-tailles, r son inclinaison (degres, appliquee z puis y puis x autour de p),\n-- p son attache, l son balancement en marchant (0, 1 ou -1), et f ses faces (+X, -X, +Y, -Y, +Z, -Z) :\n-- { x, y, largeur, hauteur, retournee en largeur, retournee en hauteur } dans planche-modeles.png.\nlocal Modeles = {}\n\nModeles.creatures = {\n");
+        for (i, m) in models.iter().enumerate() {
+            let (ox, oy) = cell_origin(i);
+            let (dx, dy) = place(i);
+            let to_cell = move |u: f32, v: f32| (u * super::AT as f32 - ox as f32 + dx as f32, v * super::AT as f32 - oy as f32 + dy as f32);
+            out += &format!("\t[{i}] = {},\n", model(m, &to_cell));
+        }
+        // Le joueur : le modele du jeu, sur le skin par defaut range dans la planche.
+        let (sx, sy) = crate::skin::origin(crate::skin::DEFAULT);
+        let player = crate::skin::model(crate::skin::DEFAULT);
+        let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - 1.0) * super::AT as f32 - sy as f32 + sky as f32);
+        out += &format!("}}\n\nModeles.joueur = {}\n\nreturn Modeles\n", model(&player, &to_skin));
+        std::fs::write("../roblox/src/commun/Modeles.luau", out).unwrap();
+
+        // Le ciel : Roblox ne peint son ciel qu'avec des images envoyees. Le degrade du jeu (lib.rs, a chaque
+        // image) est donc calcule a quatre moments : lever, jour, coucher, nuit. Trois images par moment : un
+        // cote (uni sous l'horizon, en degrade jusqu'a 0,55 de la hauteur), le dessus, le dessous.
+        let mix3 = |a: [f32; 3], b: [f32; 3], k: f32| [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+        for (name, t) in [("lever", 0.0f32), ("jour", 0.25), ("coucher", 0.5), ("nuit", 0.75)] {
+            let sn = (t * std::f32::consts::TAU).sin();
+            let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0);
+            let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
+            let zenith = mix3(mix3([0.01, 0.015, 0.05], [0.26, 0.50, 0.92], day), [0.5, 0.36, 0.5], dusk * 0.25);
+            let horizon = mix3(mix3([0.03, 0.05, 0.11], [0.66, 0.82, 0.97], day), [0.98, 0.56, 0.28], dusk * 0.6);
+            let px = |c: [f32; 3]| [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8, 255];
+            const S: usize = 128;
+            let mut side = vec![0u8; S * S * 4];
+            for y in 0..S {
+                let h = 1.0 - 2.0 * (y as f32 + 0.5) / S as f32;
+                let c = if h <= 0.0 { horizon } else { mix3(horizon, zenith, (h / 0.55).min(1.0)) };
+                for x in 0..S {
+                    side[(y * S + x) * 4..][..4].copy_from_slice(&px(c));
+                }
+            }
+            let flat = |c: [f32; 3]| px(c).repeat(16 * 16);
+            for (part, data, size) in [("cote", side, S), ("dessus", flat(zenith), 16), ("dessous", flat(horizon), 16)] {
+                std::fs::write(dir.join(format!("ciel-{name}-{part}.png")), crate::assets::encode_png(&data, size as u32, size as u32).unwrap()).unwrap();
+            }
+        }
     }
 
     /// Outil : ecrit la table des objets et des recettes de l'experience Roblox

@@ -32,6 +32,7 @@ local Workspace = game:GetService("Workspace")
 local Reglages = require(ReplicatedStorage.Epicube.Reglages)
 local Base64 = require(ReplicatedStorage.Epicube.Base64)
 local Apparence = require(ReplicatedStorage.Epicube.Apparence)
+local Modeles = require(ReplicatedStorage.Epicube.Modeles)
 local T = Reglages.Bloc
 local PAS = 1 / Reglages.Echanges
 
@@ -329,6 +330,21 @@ local function placer(groupe: Model, x: number, y: number, z: number, lacet: num
 	end
 end
 
+-- La taille d'un modele du jeu, en blocs : la boite que l'on vise. Le corps lui-meme est dessine par chaque
+-- joueur (voir Corps.client).
+local function taille(def: { any }?, defaut: Vector3): Vector3
+	if not def then
+		return defaut
+	end
+	local large, haut, profond = 0.1, 0.1, 0.1
+	for _, d in def do
+		large = math.max(large, math.abs(d.c[1]) + d.h[1])
+		haut = math.max(haut, d.c[2] + d.h[2])
+		profond = math.max(profond, math.abs(d.c[3]) + d.h[3])
+	end
+	return Vector3.new(large * 2, haut, profond * 2)
+end
+
 -- Couleur stable tiree d'un numero : chaque genre de creature a la sienne.
 local function teinte(n: number): Color3
 	return Color3.fromHSV((n * 0.137) % 1, 0.45, 0.85)
@@ -574,7 +590,12 @@ local function recevoirMonde(e: { any })
 		local neuf = groupe == nil
 		if neuf then
 			local piece
-			groupe, piece = corps(Vector3.new(0.6, 1.8, 0.6) * T, Color3.fromRGB(235, 200, 120), "Explorateur")
+			groupe, piece = corps(
+				taille(Modeles.joueur, Vector3.new(0.6, 1.8, 0.6)) * T,
+				Color3.fromRGB(235, 200, 120),
+				"Explorateur"
+			)
+			piece.Transparency = 1
 			etiquette(piece, `Explorateur {id} · {Reglages.Plateformes[e[3]] or "Ordinateur"}`)
 			piece:SetAttribute("EpicubeJoueur", id)
 			autres[id] = groupe
@@ -591,8 +612,14 @@ local function recevoirMonde(e: { any })
 		local neuf = groupe == nil
 		if neuf then
 			local piece
-			groupe, piece = corps(Vector3.new(0.8, 0.9, 0.8) * T, teinte(e[3]), "Creature")
+			local def = Modeles.creatures[e[3]]
+			groupe, piece = corps(taille(def, Vector3.new(0.8, 0.9, 0.8)) * T, teinte(e[3]), "Creature")
 			piece:SetAttribute("EpicubeCreature", id)
+			-- Le genre de la creature : chaque joueur y met son modele. Un genre inconnu reste une boite.
+			if def then
+				piece.Transparency = 1
+				piece:SetAttribute("EpicubeGenre", e[3])
+			end
 			creatures[id] = groupe
 		end
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
