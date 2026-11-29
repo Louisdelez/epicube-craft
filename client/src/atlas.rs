@@ -1119,7 +1119,11 @@ mod palette_pont {
         let hud = [("coeur", blocks::t::HEART), ("coeurVide", blocks::t::HEART_EMPTY), ("onigiri", blocks::t::FOOD), ("onigiriVide", blocks::t::FOOD_EMPTY), ("bulle", blocks::t::BUBBLE), ("armure", blocks::t::ARMOR), ("armureVide", blocks::t::ARMOR_EMPTY)];
         tiles.insert(blocks::t::SUN);
         tiles.insert(blocks::t::MOON);
+        // Le fond des menus (vagues seigaiha) et les boules des nuages.
+        tiles.insert(blocks::t::SEIGAIHA);
+        tiles.insert(blocks::t::PUFF);
         out += &format!("}}\n\n-- Le soleil et la lune du ciel.\nTextures.soleil = {}\nTextures.lune = {}\n", blocks::t::SUN, blocks::t::MOON);
+        out += &format!("\n-- Le fond des menus et les boules des nuages.\nTextures.seigaiha = {}\nTextures.nuage = {}\n", blocks::t::SEIGAIHA, blocks::t::PUFF);
         out += &format!("\n-- Les quatre fissures du bloc que l'on casse, de la plus fine a la plus marquee.\nTextures.fissures = {}\n", blocks::t::CRACK0);
         out += &format!("\n-- Les icones du HUD : {} points de cote, {} pixels par point, dans le coin haut-gauche de leur tuile.\nTextures.hud = {{ points = {}, pixels = {}", crate::pixels::HUD_DOTS, crate::pixels::HUD_PX, crate::pixels::HUD_DOTS, crate::pixels::HUD_PX);
         for (name, t) in hud {
