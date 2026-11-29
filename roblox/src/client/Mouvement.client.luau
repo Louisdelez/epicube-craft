@@ -487,3 +487,24 @@ RunService:BindToRenderStep("EpicubeVueDeFace", Enum.RenderPriority.Camera.Value
 	local tete = oeil.Position
 	camera.CFrame = CFrame.lookAt(tete + regard * 4 * T, tete)
 end)
+
+-- Un coup recu fait pencher la tete un instant (lib.rs : 0,4 s, jusqu'a 0,12 radian).
+local secousse = 0
+local vieAvant = 20
+moi:GetAttributeChangedSignal("EpicubeVie"):Connect(function()
+	local vie = (moi:GetAttribute("EpicubeVie") or 20) :: number
+	if vie < vieAvant - 0.01 and vie > 0 then
+		secousse = 0.4
+	end
+	vieAvant = vie
+end)
+RunService:BindToRenderStep("EpicubeSecousse", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	if secousse <= 0 then
+		return
+	end
+	secousse = math.max(secousse - dt, 0)
+	local k = math.clamp(secousse / 0.4, 0, 1)
+	local roulis = math.sin((1 - k) ^ 2 * math.pi) * 0.12
+	local camera = Workspace.CurrentCamera
+	camera.CFrame *= CFrame.Angles(0, 0, roulis)
+end)

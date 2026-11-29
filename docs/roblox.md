@@ -58,6 +58,16 @@ Le pont répond à `GET /pont/sante` (sans clé), `/pont/parties` (la liste des 
 
 `pont/Dockerfile` en fait une image, à construire depuis la racine du dépôt. Le serveur web qui la précède doit laisser passer `/pont/` vers elle.
 
+Sur Epic-01 (`deploy/epic-01/`) : l'image est construite ailleurs, puis déposée avec `compose.yml`, `epicube-pont.service` et `installer-pont.sh` :
+
+```
+docker build --platform linux/amd64 -f pont/Dockerfile -t epicube-craft-pont:AAAAMMJJ-nom .
+docker save epicube-craft-pont:AAAAMMJJ-nom | gzip > epicube-craft-pont-AAAAMMJJ-nom.tar.gz
+sudo sh installer-pont.sh epicube-craft-pont-AAAAMMJJ-nom.tar.gz AAAAMMJJ-nom
+```
+
+La première installation tire une clé au hasard dans `/srv/epicube/epicube-pont/pont.env` : c'est le secret `epicube_pont` de l'expérience. Le pont écoute sur `10.0.0.4:30890` ; le frontal lui renvoie `https://epicube.ch/pont/` (bloc `location /pont/` du réglage nginx d'epicube.ch).
+
 ## L'expérience
 
 Il faut [Rojo](https://rojo.space) (`cargo install rojo`) :

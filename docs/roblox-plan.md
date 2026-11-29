@@ -19,13 +19,13 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Sujet | État |
 |---|---|
 | Marcher à la vitesse du jeu, sauter à la hauteur du jeu | ✅ |
-| Courir (Maj) à la vitesse du jeu, le champ de vision qui s'élargit | 🔧 |
-| S'accroupir (Ctrl) : plus lent, on ne tombe pas du bord, le corps se penche | 🔧 |
-| Voler en mode créatif (double saut), monter et descendre | 🔧 |
-| Nager dans l'eau, remonter, couler | 🔧 |
+| Courir (Maj) à la vitesse du jeu, le champ de vision qui s'élargit | ✅ |
+| S'accroupir (Ctrl) : plus lent, on ne tombe pas du bord, le corps se penche | ✅ |
+| Voler en mode créatif (double saut), monter et descendre | ✅ |
+| Nager dans l'eau, remonter, couler | ✅ |
 | Monter dans un chariot, en descendre en sautant | ✅ |
-| Vue à la première personne par défaut, F5 pour la vue de dos et de face | 🔧 |
-| Balancement de la tête en marchant, la caméra qui penche quand on est touché | 🔧 |
+| Vue à la première personne par défaut, F5 pour la vue de dos et de face | ✅ |
+| Balancement de la tête en marchant, la caméra qui penche quand on est touché | ✅ |
 
 ## 3. Le monde
 
@@ -33,10 +33,10 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 |---|---|
 | Vraies textures des blocs, ombre des faces | ✅ |
 | Plantes en croix, liquides, objets à plat | ✅ |
-| État des blocs : four allumé, sens des bûches et des façades, portes, lanternes allumées | 🔧 |
-| Hauteur de l'eau qui coule | 🔧 |
-| Formes particulières (dalles, plaques, boutons, rails, fils) | 🔧 |
-| Lumière des blocs : torches, lanternes, lave éclairent autour d'elles | 🔧 |
+| État des blocs : four allumé, sens des bûches et des façades, portes, lanternes allumées | ✅ |
+| Hauteur de l'eau qui coule | ✅ |
+| Formes particulières (dalles, plaques, boutons, rails, fils) | ✅ |
+| Lumière des blocs : torches, lanternes, lave éclairent autour d'elles | ✅ |
 | Lumière douce dans les coins (occlusion) | ⛔ Roblox ne la calcule pas bloc par bloc ; sa propre lumière d'ambiance s'en approche |
 | Vagues de l'eau, herbes qui ondulent | ⛔ demandent un programme de rendu que Roblox ne permet pas ; les textures restent celles du jeu |
 | Ciel, soleil, lune, étoiles, brouillard, nuit | ✅ |
@@ -56,10 +56,10 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Tous les joueurs avec le modèle du joueur et le skin par défaut | ✅ |
 | Skins choisis par les joueurs | ⛔ interdit : aucune image faite par un joueur n'entre dans Roblox sans sa modération ; skin par défaut pour tous |
 | Armure portée, objet en main | ✅ |
-| Postures : s'accroupir, viser à l'arc, parer au bouclier, coup de bras, tête qui suit le regard | 🔧 |
-| Rougeur quand on est touché | 🔧 |
-| Petits des créatures (taille réduite) | 🔧 |
-| Corps du dragon Ryûjin (anneaux), lueur de la lanterne et du Braisier | 🔧 |
+| Postures : s'accroupir, viser à l'arc, parer au bouclier, coup de bras, tête qui suit le regard | ✅ |
+| Rougeur quand on est touché | ✅ |
+| Petits des créatures (taille réduite) | ✅ |
+| Corps du dragon Ryûjin (anneaux), lueur de la lanterne et du Braisier | ✅ |
 | Créatures des modes livrés (taille, teinte) | ✅ (un modèle propre à un mode prend la silhouette de sa créature de base) |
 | Nom et plateforme au-dessus des têtes | ✅ |
 | Voix des créatures | ✅ |
@@ -111,7 +111,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Tambour taiko (son fabriqué par le jeu) | ✅ l'outil l'enregistre à ses 25 hauteurs |
 | Ambiances de l'eau, du feu et de la lave près des blocs, sous l'eau, Yomi, le vent | ✅ |
 | Musiques propres aux lieux (Yomi, Takamagahara, boss) | ✅ |
-| Sons des modes de jeu | 🔧 |
+| Sons des modes de jeu | ✅ (ce sont des sons du jeu) |
 
 ## 9. Publier
 

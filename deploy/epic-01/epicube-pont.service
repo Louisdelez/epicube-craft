@@ -1,0 +1,16 @@
+[Unit]
+Description=Pont d'Epicube Craft (expérience Roblox)
+Requires=docker.service
+After=docker.service network-online.target
+RequiresMountsFor=/srv/epicube
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+WorkingDirectory=/srv/epicube/epicube-pont
+ExecStart=/usr/bin/docker compose -f /srv/epicube/epicube-pont/compose.yml up -d --pull never
+ExecStop=/usr/bin/docker compose -f /srv/epicube/epicube-pont/compose.yml stop --timeout 30
+TimeoutStartSec=120
+TimeoutStopSec=60
+[Install]
+WantedBy=multi-user.target
