@@ -33,6 +33,8 @@ type Corps = {
 	tenue: (() -> string?)?,
 	porte: string,
 	cache: boolean?,
+	-- Dans un autre monde que ce joueur : il ne se voit pas.
+	ailleurs: boolean?,
 	armure: { Piece },
 	objet: Tenu?,
 	k: number,
@@ -351,10 +353,24 @@ Players.PlayerRemoving:Connect(retirer)
 RunService.RenderStepped:Connect(function(dt)
 	local camera = Workspace.CurrentCamera
 	local parties, reperes = {}, {}
+	local maDim = Players.LocalPlayer:GetAttribute("EpicubeDim") or 0
 	for cle, c in actifs do
 		local base = c.suivre()
 		if not base then
 			retirer(cle)
+			continue
+		end
+		-- Un etre d'un autre monde (la surface, Yomi, Takamagahara) : ce joueur ne le voit pas.
+		local src0: any = c.source
+		local ailleurs = src0 ~= nil and not c.moi and (src0:GetAttribute("EpicubeDim") or 0) ~= maDim
+		if ailleurs ~= (c.ailleurs == true) then
+			c.ailleurs = ailleurs
+			c.modele.Parent = if ailleurs then nil else dossier
+			if etiquettes[cle] then
+				etiquettes[cle].Enabled = not ailleurs
+			end
+		end
+		if ailleurs then
 			continue
 		end
 		local pieds = base.Position
@@ -577,7 +593,7 @@ task.spawn(function()
 			local liste = {}
 			for _, c in actifs do
 				local p = c.pieces[1]
-				if p then
+				if p and not c.ailleurs then
 					table.insert(liste, { c, (p.partie.Position - camera.CFrame.Position).Magnitude })
 				end
 			end

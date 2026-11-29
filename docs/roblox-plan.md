@@ -12,7 +12,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Rejoindre, être accueilli, renaître | ✅ |
 | Écran de mort du jeu (« Vous êtes mort », bouton pour renaître) au lieu de celui de Roblox | 🔧 |
 | Mode spectateur (on traverse tout, pas de barre) | 🔧 |
-| Changer de dimension (Abîme, Zénith) : le monde change et le ciel aussi | 🔧 |
+| Changer de monde (Yomi, Takamagahara) : chaque joueur voit le sien, avec son ciel, son brouillard et sa musique | ✅ |
 
 ## 2. Se déplacer comme dans le jeu
 
@@ -22,9 +22,8 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Courir (Maj) à la vitesse du jeu, le champ de vision qui s'élargit | 🔧 |
 | S'accroupir (Ctrl) : plus lent, on ne tombe pas du bord, le corps se penche | 🔧 |
 | Voler en mode créatif (double saut), monter et descendre | 🔧 |
-| Nager dans l'eau et la lave, remonter, couler | 🔧 |
-| Grimper aux échelles et aux bambous | 🔧 |
-| Monter dans un chariot | 🔧 (le clic est fait, il faut suivre le chariot) |
+| Nager dans l'eau, remonter, couler | 🔧 |
+| Monter dans un chariot, en descendre en sautant | ✅ |
 | Vue à la première personne par défaut, F5 pour la vue de dos et de face | 🔧 |
 | Balancement de la tête en marchant, la caméra qui penche quand on est touché | 🔧 |
 
@@ -110,8 +109,8 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 |---|---|
 | Bruitages, ambiances, musiques du jeu | ✅ |
 | Tambour taiko (son fabriqué par le jeu) | 🔧 l'outil l'enregistre à chaque hauteur |
-| Ambiances de l'eau, du feu et de la lave près des blocs | 🔧 |
-| Musiques propres aux lieux (Abîme, Zénith, boss) | 🔧 |
+| Ambiances de l'eau, du feu et de la lave près des blocs, sous l'eau, Yomi, le vent | ✅ |
+| Musiques propres aux lieux (Yomi, Takamagahara, boss) | ✅ |
 | Sons des modes de jeu | 🔧 |
 
 ## 9. Publier

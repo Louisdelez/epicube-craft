@@ -1094,6 +1094,13 @@ mod palette_pont {
             ("fil", bk::WIRE),
             ("corde", bk::TRIPWIRE),
             ("rail", bk::RAIL),
+            // Ceux qu'on entend de pres (sounds::emitter) : feu, eau et lave.
+            ("torche", bk::TORCH),
+            ("irori", bk::IRORI),
+            ("braise", bk::EMBER),
+            ("onibi", bk::ONIBI),
+            ("four", bk::FURNACE),
+            ("fumoir", bk::SMOKER),
         ];
         out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
         for (name, b) in speciaux_ids {
@@ -1396,12 +1403,21 @@ mod palette_pont {
         // image) est donc calcule a quatre moments : lever, jour, coucher, nuit. Trois images par moment : un
         // cote (uni sous l'horizon, en degrade jusqu'a 0,55 de la hauteur), le dessus, le dessous.
         let mix3 = |a: [f32; 3], b: [f32; 3], k: f32| [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-        for (name, t) in [("lever", 0.0f32), ("jour", 0.25), ("coucher", 0.5), ("nuit", 0.75)] {
+        // Yomi et Takamagahara ont un ciel fige (lib.rs) : rouge sombre sans jour, crepuscule violet ; et sous
+        // l'eau, un bleu uni.
+        for (name, t) in [("lever", 0.0f32), ("jour", 0.25), ("coucher", 0.5), ("nuit", 0.75), ("yomi", -1.0), ("takamagahara", -2.0), ("eau", -3.0)] {
             let sn = (t * std::f32::consts::TAU).sin();
             let day = (sn * 3.0 + 0.5).clamp(0.0, 1.0);
             let dusk = 1.0 - (sn.abs() * 4.0).min(1.0);
-            let zenith = mix3(mix3([0.01, 0.015, 0.05], [0.26, 0.50, 0.92], day), [0.5, 0.36, 0.5], dusk * 0.25);
-            let horizon = mix3(mix3([0.03, 0.05, 0.11], [0.66, 0.82, 0.97], day), [0.98, 0.56, 0.28], dusk * 0.6);
+            let (zenith, horizon) = match name {
+                "yomi" => ([0.14, 0.03, 0.02], [0.24, 0.06, 0.03]),
+                "takamagahara" => ([0.03, 0.01, 0.07], [0.10, 0.05, 0.16]),
+                "eau" => ([0.06, 0.2, 0.5], [0.06, 0.2, 0.5]),
+                _ => (
+                    mix3(mix3([0.01, 0.015, 0.05], [0.26, 0.50, 0.92], day), [0.5, 0.36, 0.5], dusk * 0.25),
+                    mix3(mix3([0.03, 0.05, 0.11], [0.66, 0.82, 0.97], day), [0.98, 0.56, 0.28], dusk * 0.6),
+                ),
+            };
             let px = |c: [f32; 3]| [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8, 255];
             const S: usize = 128;
             let mut side = vec![0u8; S * S * 4];

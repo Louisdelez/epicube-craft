@@ -123,6 +123,20 @@ ReplicatedStorage:GetAttributeChangedSignal("EpicubeHeure"):Connect(function()
 end)
 heureRecue = ReplicatedStorage:GetAttribute("EpicubeHeure") or 0.25
 
+-- L'oeil est-il sous l'eau ? (lib.rs : le bloc ou se trouve l'oeil.)
+local dansLeMonde = OverlapParams.new()
+dansLeMonde.FilterType = Enum.RaycastFilterType.Include
+dansLeMonde.FilterDescendantsInstances = { monde }
+local function sousLEau(oeil: Vector3): boolean
+	for _, piece in Workspace:GetPartBoundsInBox(CFrame.new(oeil), Vector3.one * 0.05, dansLeMonde) do
+		if piece:GetAttribute("b") == Textures.blocs.eau then
+			return true
+		end
+	end
+	return false
+end
+local sousEau = false
+
 RunService.RenderStepped:Connect(function()
 	-- Entre deux nouvelles de la partie, le temps passe : une journee dure dix minutes.
 	local t = (heureRecue + (os.clock() - quand) / 600) % 1
@@ -131,16 +145,38 @@ RunService.RenderStepped:Connect(function()
 	local crepuscule = 1 - math.min(math.abs(sn) * 4, 1)
 	local horizon = c3(0.03, 0.05, 0.11):Lerp(c3(0.66, 0.82, 0.97), jour):Lerp(c3(0.98, 0.56, 0.28), crepuscule * 0.6)
 	local teinte = c3(0.62, 0.72, 1.0):Lerp(c3(1.0, 0.98, 0.93), jour):Lerp(c3(1.0, 0.72, 0.5), crepuscule * 0.5)
-	-- La lumiere du ciel en plein air, celle du jeu : 0,8 puissance 15 fois ce qui manque au jour.
-	local force = 0.8 ^ (15 * (1 - (0.3 + 0.7 * jour)))
-	Lighting.OutdoorAmbient = c3(teinte.R * force, teinte.G * force, teinte.B * force)
-	Lighting.ClockTime = (t * 24 + 6) % 24
-	Lighting.FogColor = horizon
+	local clarte, ambiante = 0.3 + 0.7 * jour, 0.04
+	local debut, fin = VUE * 0.55 * T, (VUE - 8) * T
 	-- Le moment du ciel : lever et coucher le temps que le ciel change de couleur, jour ou nuit sinon.
 	local moment = if crepuscule > 0.5
 		then (if math.cos(t * 2 * math.pi) > 0 then "lever" else "coucher")
 		elseif sn > 0 then "jour"
 		else "nuit"
+	local dim = moi:GetAttribute("EpicubeDim") or 0
+	if dim == 1 then
+		-- Yomi : ni ciel ni jour, une lueur rouge permanente, un brouillard serre.
+		horizon, clarte, ambiante, moment = c3(0.24, 0.06, 0.03), 0, 0.16, "yomi"
+		debut, fin = 12 * T, math.min(VUE - 8, 90) * T
+	elseif dim == 2 then
+		-- Takamagahara : un crepuscule violet fige.
+		horizon, teinte, clarte, ambiante, moment = c3(0.10, 0.05, 0.16), c3(0.82, 0.74, 1.0), 0.8, 0.10, "takamagahara"
+	end
+	local camera = Workspace.CurrentCamera
+	sousEau = camera ~= nil and sousLEau(camera.CFrame.Position)
+	if sousEau then
+		horizon, moment = c3(0.06, 0.2, 0.5), "eau"
+		debut, fin = 1 * T, 24 * T
+	end
+	-- La lumiere du ciel en plein air, celle du jeu : 0,8 puissance 15 fois ce qui manque au jour.
+	local force = 0.8 ^ (15 * (1 - clarte))
+	Lighting.OutdoorAmbient = c3(teinte.R * force, teinte.G * force, teinte.B * force)
+	Lighting.Ambient = c3(ambiante, ambiante, ambiante)
+	Lighting.ClockTime = (t * 24 + 6) % 24
+	Lighting.FogColor = horizon
+	Lighting.FogStart, Lighting.FogEnd = debut, fin
+	-- Les astres : le soleil et la lune a la surface seulement, les etoiles aussi a Takamagahara.
+	ciel.CelestialBodiesShown = dim == 0 and not sousEau and ciel.SunTextureId ~= ""
+	ciel.StarCount = if sousEau or dim == 1 then 0 else 1500
 	montrerCiel(moment)
 end)
 
@@ -179,8 +215,19 @@ local function viser(): (Vector3?, Vector3?, number?, number?)
 		point = UserInputService:GetMouseLocation()
 	end
 	local rayon = camera:ViewportPointToRay(point.X, point.Y)
-	local touche = Workspace:Raycast(rayon.Origin, rayon.Direction * 400, filtre)
-	if not touche then
+	-- Les etres d'un autre monde (surface, Yomi, Takamagahara) ne se voient pas ici : le regard les traverse.
+	local maDim = moi:GetAttribute("EpicubeDim") or 0
+	local depart, reste = rayon.Origin, 400
+	local touche = Workspace:Raycast(depart, rayon.Direction * reste, filtre)
+	for _ = 1, 6 do
+		if not touche or (touche.Instance:GetAttribute("EpicubeDim") or maDim) == maDim then
+			break
+		end
+		reste -= (touche.Position - depart).Magnitude + 0.05
+		depart = touche.Position + rayon.Direction * 0.05
+		touche = if reste > 0 then Workspace:Raycast(depart, rayon.Direction * reste, filtre) else nil
+	end
+	if not touche or (touche.Instance:GetAttribute("EpicubeDim") or maDim) ~= maDim then
 		return nil, nil, nil
 	end
 	if (touche.Position - racine.Position).Magnitude > (Reglages.Portee + 1.5) * T then
@@ -1415,6 +1462,7 @@ Choix:FireServer("bonjour")
 local Sons = require(ReplicatedStorage.Epicube:WaitForChild("Sons"))
 local foulee = 0
 local dernierePlace: Vector3? = nil
+local ecoute, pres = 0, { 0, 0, 0 }
 local sondeBas = RaycastParams.new()
 sondeBas.FilterType = Enum.RaycastFilterType.Include
 sondeBas.FilterDescendantsInstances = { monde }
@@ -1428,10 +1476,14 @@ RunService.Heartbeat:Connect(function()
 	if not racine or not humain then
 		return
 	end
+	local dim = moi:GetAttribute("EpicubeDim") or 0
+	-- La musique du lieu : la mort, le boss, puis celle du monde (audio::Mood).
 	if humain.Health <= 0 then
 		Bruits.humeur("mort")
 	elseif not menuOuvert then
-		Bruits.humeur("jour")
+		Bruits.humeur(
+			if moi:GetAttribute("EpicubeBoss") ~= nil then "boss" else ({ "jour", "yomi", "ciel" })[dim + 1] or "jour"
+		)
 	end
 	local ici = racine.Position
 	if dernierePlace and moi:GetAttribute("EpicubeAuSol") == true and not racine.Anchored then
@@ -1465,8 +1517,47 @@ RunService.Heartbeat:Connect(function()
 	local hauteur = if typeof(origine) == "Vector3" then ici.Y / T + origine.Y else 64
 	-- Le vent se leve au-dessus de 170 blocs, comme dans le jeu.
 	local haut = math.clamp((hauteur - 170) / 60, 0, 1)
-	Bruits.ambiance("jour", if ouvert > 0 and not nuit then 0.7 else 0)
-	Bruits.ambiance("nuit", if ouvert > 0 and nuit then 0.6 else 0)
-	Bruits.ambiance("grotte", if ouvert == 0 and hauteur < 60 then 0.7 else 0)
-	Bruits.ambiance("vent", haut * ouvert * 0.8)
+	local surface = dim == 0 and not sousEau
+	Bruits.ambiance("jour", if surface and ouvert > 0 and not nuit then 0.7 else 0)
+	Bruits.ambiance("nuit", if surface and ouvert > 0 and nuit then 0.6 else 0)
+	Bruits.ambiance("grotte", if surface and ouvert == 0 and hauteur < 60 then 0.7 else 0)
+	Bruits.ambiance("vent", if dim == 2 then 0.7 elseif surface then haut * ouvert * 0.8 else 0)
+	Bruits.ambiance("yomi", if dim == 1 then 0.8 else 0)
+	Bruits.ambiance("sous_eau", if sousEau then 0.8 else 0)
+	-- Feu, eau et lave les plus proches, ecoutes deux fois par seconde (lib.rs).
+	ecoute -= 1 / 60
+	if ecoute <= 0 then
+		ecoute = 0.5
+		local TB = Textures.blocs
+		local loin = { math.huge, math.huge, math.huge }
+		for _, piece in Workspace:GetPartBoundsInBox(CFrame.new(tete), Vector3.new(15, 9, 15) * T, dansLeMonde) do
+			local b = piece:GetAttribute("b")
+			local k = if b == TB.torche
+					or b == TB.irori
+					or b == TB.braise
+					or b == TB.onibi
+				then 1
+				elseif (b == TB.four or b == TB.fumoir) and bit32.btest(piece:GetAttribute("m") or 0, 1) then 1
+				elseif b == TB.eau then 2
+				elseif b == TB.lave then 3
+				else nil
+			if k then
+				-- Le point de la piece le plus proche de l'oeil (une piece peut couvrir plusieurs blocs).
+				local p = piece.CFrame:PointToObjectSpace(tete)
+				local h = piece.Size / 2
+				local proche = piece.CFrame:PointToWorldSpace(
+					Vector3.new(math.clamp(p.X, -h.X, h.X), math.clamp(p.Y, -h.Y, h.Y), math.clamp(p.Z, -h.Z, h.Z))
+				)
+				loin[k] = math.min(loin[k], (proche - tete).Magnitude / T)
+			end
+		end
+		pres = {
+			math.max(1 - loin[1] / 6, 0) * 0.8,
+			math.max(1 - loin[2] / 8, 0) * 0.5,
+			math.max(1 - loin[3] / 8, 0) * 0.8,
+		}
+	end
+	Bruits.ambiance("feu", if sousEau then 0 else pres[1])
+	Bruits.ambiance("eau", if sousEau then 0 else pres[2])
+	Bruits.ambiance("lave", pres[3])
 end)

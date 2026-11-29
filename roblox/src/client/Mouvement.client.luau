@@ -142,6 +142,17 @@ local envoye = ""
 local regardReel: Vector3? = nil
 local dernierEnvoi = 0
 
+-- Le chariot ou l'on est monte : la boite que le serveur place pour lui.
+local vivants = Workspace:WaitForChild("Vivants")
+local function chariotDe(id: number): BasePart?
+	for _, x in vivants:GetDescendants() do
+		if x:IsA("BasePart") and x:GetAttribute("EpicubeCreature") == id then
+			return x
+		end
+	end
+	return nil
+end
+
 -- L'oeil : la camera de Roblox le suit, a hauteur des yeux du jeu.
 local oeil = Instance.new("Part")
 oeil.Name = "EpicubeOeil"
@@ -309,86 +320,97 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 		plane = false
 	end
 
-	if vol then
-		local vitesse = if course then 28 else 12
-		vel = direction * vitesse + Vector3.new(0, ((if saut then 1 else 0) - (if bas then 1 else 0)) * 10, 0)
-	elseif plane then
-		-- On file la ou l'on regarde : piquer fait prendre de la vitesse, cabrer la rend en hauteur.
-		local vue3 =
-			Vector3.new(math.sin(lacet) * math.cos(tangage), math.sin(tangage), math.cos(lacet) * math.cos(tangage))
-		local vitesse = math.clamp(vel.Magnitude + (-vue3.Y * 22 - 0.6 - vel.Magnitude * 0.03) * dt, 4, 45)
-		local chute = 1.6 + math.max(9 - vitesse, 0) * 0.9
-		local voulu = vue3 * vitesse - Vector3.new(0, chute, 0)
-		vel += (voulu - vel) * math.min(3 * dt, 1)
+	-- En chariot : on suit le chariot, on regarde ou l'on veut, sauter fait descendre (lib.rs).
+	local chariot = moi:GetAttribute("EpicubeChariot")
+	local ancre = if typeof(chariot) == "number" then chariotDe(chariot) else nil
+	if ancre then
+		p = (ancre.Position - Vector3.new(0, ancre.Size.Y / 2, 0)) / T + Vector3.new(0, 0.3, 0)
+		vel, auSol, contreMur, vol, plane, accroupi = Vector3.zero, true, false, false, false, false
+		if nouveauSaut then
+			Geste:FireServer("interagit", chariot)
+		end
 	else
-		local ticks = dt * 20
-		local vitesse = if course then 5.612 else 4.317
-		local dessous = blocEn(p - Vector3.new(0, 0.1, 0))
-		if dessous == SABLE_DES_AMES then
-			vitesse *= 0.58
-		end
-		if moi:GetAttribute("EpicubeGarde") == true or moi:GetAttribute("EpicubeVise") == true then
-			vitesse *= 0.35
-		end
-		if accroupi then
-			vitesse *= 0.3
-		end
-		local frottement, limite
-		if dansEau then
-			frottement, limite = 0.8, vitesse * 0.51
-		elseif auSol then
-			frottement, limite = (if dessous == GLACE then 0.8918 else 0.546), vitesse
+		if vol then
+			local vitesse = if course then 28 else 12
+			vel = direction * vitesse + Vector3.new(0, ((if saut then 1 else 0) - (if bas then 1 else 0)) * 10, 0)
+		elseif plane then
+			-- On file la ou l'on regarde : piquer fait prendre de la vitesse, cabrer la rend en hauteur.
+			local vue3 =
+				Vector3.new(math.sin(lacet) * math.cos(tangage), math.sin(tangage), math.cos(lacet) * math.cos(tangage))
+			local vitesse = math.clamp(vel.Magnitude + (-vue3.Y * 22 - 0.6 - vel.Magnitude * 0.03) * dt, 4, 45)
+			local chute = 1.6 + math.max(9 - vitesse, 0) * 0.9
+			local voulu = vue3 * vitesse - Vector3.new(0, chute, 0)
+			vel += (voulu - vel) * math.min(3 * dt, 1)
 		else
-			frottement, limite = 0.91, vitesse * 1.03
-		end
-		local garde = frottement ^ ticks
-		local _, mx = amortir(vel.X, direction.X * limite, garde)
-		local _, mz = amortir(vel.Z, direction.Z * limite, garde)
-		local vy = vel.Y
-		if dansEau then
-			-- On coule doucement ; « sauter » fait remonter, et contre une berge on se hisse.
-			local _, my = amortir(vy, if saut then 1.6 else -1.6, garde)
-			vy = my
-			if saut and contreMur then
-				vy = 7
+			local ticks = dt * 20
+			local vitesse = if course then 5.612 else 4.317
+			local dessous = blocEn(p - Vector3.new(0, 0.1, 0))
+			if dessous == SABLE_DES_AMES then
+				vitesse *= 0.58
 			end
-		else
-			sautCd -= dt
-			if not saut then
-				sautCd = 0
+			if moi:GetAttribute("EpicubeGarde") == true or moi:GetAttribute("EpicubeVise") == true then
+				vitesse *= 0.35
 			end
-			if saut and auSol and sautCd <= 0 then
-				vy = 9.2474
-				sautCd = 0.5
-				if course then
-					mx += avant.X * 4
-					mz += avant.Z * 4
+			if accroupi then
+				vitesse *= 0.3
+			end
+			local frottement, limite
+			if dansEau then
+				frottement, limite = 0.8, vitesse * 0.51
+			elseif auSol then
+				frottement, limite = (if dessous == GLACE then 0.8918 else 0.546), vitesse
+			else
+				frottement, limite = 0.91, vitesse * 1.03
+			end
+			local garde = frottement ^ ticks
+			local _, mx = amortir(vel.X, direction.X * limite, garde)
+			local _, mz = amortir(vel.Z, direction.Z * limite, garde)
+			local vy = vel.Y
+			if dansEau then
+				-- On coule doucement ; « sauter » fait remonter, et contre une berge on se hisse.
+				local _, my = amortir(vy, if saut then 1.6 else -1.6, garde)
+				vy = my
+				if saut and contreMur then
+					vy = 7
+				end
+			else
+				sautCd -= dt
+				if not saut then
+					sautCd = 0
+				end
+				if saut and auSol and sautCd <= 0 then
+					vy = 9.2474
+					sautCd = 0.5
+					if course then
+						mx += avant.X * 4
+						mz += avant.Z * 4
+					end
+				end
+				local _, my = amortir(vy, -78.4, 0.98 ^ ticks)
+				vy = my
+				if auSol and vy <= 0 then
+					vy = math.min(vy, -0.005 / math.max(dt, 1e-4))
 				end
 			end
-			local _, my = amortir(vy, -78.4, 0.98 ^ ticks)
-			vy = my
-			if auSol and vy <= 0 then
-				vy = math.min(vy, -0.005 / math.max(dt, 1e-4))
-			end
+			vel = Vector3.new(mx, vy, mz)
 		end
-		vel = Vector3.new(mx, vy, mz)
-	end
 
-	if mode == 3 then
-		-- Un spectateur traverse les murs.
-		p += vel * dt
-		auSol, contreMur = false, false
-	else
-		if accroupi and auSol and vel.Y <= 0 then
-			-- Le pas qui ferait quitter le sol est retenu, un axe apres l'autre.
-			if not tient(p + Vector3.new(vel.X * dt, 0, 0)) then
-				vel = Vector3.new(0, vel.Y, vel.Z)
+		if mode == 3 then
+			-- Un spectateur traverse les murs.
+			p += vel * dt
+			auSol, contreMur = false, false
+		else
+			if accroupi and auSol and vel.Y <= 0 then
+				-- Le pas qui ferait quitter le sol est retenu, un axe apres l'autre.
+				if not tient(p + Vector3.new(vel.X * dt, 0, 0)) then
+					vel = Vector3.new(0, vel.Y, vel.Z)
+				end
+				if not tient(p + Vector3.new(vel.X, 0, vel.Z) * dt) then
+					vel = Vector3.new(vel.X, vel.Y, 0)
+				end
 			end
-			if not tient(p + Vector3.new(vel.X, 0, vel.Z) * dt) then
-				vel = Vector3.new(vel.X, vel.Y, 0)
-			end
+			p, vel, auSol, contreMur = deplacer(p, vel, dt)
 		end
-		p, vel, auSol, contreMur = deplacer(p, vel, dt)
 	end
 	pos = p
 	accroupiK += ((if accroupi then 1 else 0) - accroupiK) * math.min(dt * 10, 1)

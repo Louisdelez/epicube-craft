@@ -225,7 +225,7 @@ Textures.lumieres = {
 Textures.speciaux = { dalle = 177, plaque = 144, bouton = 143, crochet = 188, corde = 187, filPoint = 128, filBras = 129, filMonte = 130, poussoirFace = 145, poussoirTige = 150, voile = 411, verrou = 11, }
 
 -- Les blocs que le dessin traite a part.
-Textures.blocs = { eau = 8, lave = 9, lit = 35, cadran = 57, porte = 47, teteDePoussoir = 54, torii = 39, relais = 48, balance = 49, plaque = 51, bouton = 50, crochet = 65, levier = 31, lanterne = 32, fil = 30, corde = 64, rail = 61, }
+Textures.blocs = { eau = 8, lave = 9, lit = 35, cadran = 57, porte = 47, teteDePoussoir = 54, torii = 39, relais = 48, balance = 49, plaque = 51, bouton = 50, crochet = 65, levier = 31, lanterne = 32, fil = 30, corde = 64, rail = 61, torche = 29, irori = 74, braise = 38, onibi = 88, four = 23, fumoir = 73, }
 
 Textures.icones = {
 	[1] = 4097,

@@ -134,6 +134,8 @@ struct Player {
     players: HashSet<u32>,
     mobs: HashSet<u32>,
     pos: [f64; 3],
+    /// Le monde ou il se trouve : 0 la surface, 1 Yomi, 2 Takamagahara.
+    dim: u8,
     /// Ce qui ne concerne que lui, a rendre au prochain echange.
     out: Vec<Value>,
     seen: Instant,
@@ -148,16 +150,19 @@ struct Body {
     /// Inclinaison du regard (joueurs), et une creature petite (petit d'animal).
     pitch: f64,
     baby: bool,
+    /// Le monde ou il se trouve.
+    dim: u8,
 }
 
 /// Le serveur d'une experience, relie a une partie : ses joueurs, et le monde tel qu'il lui a ete donne.
 struct Session {
     party: String,
     players: HashMap<String, Player>,
-    world: World,
-    /// Tranches a redessiner, et empreinte de ce qui a deja ete donne pour chacune.
-    dirty: HashSet<(i32, i32, i32)>,
-    given: HashMap<(i32, i32, i32), u64>,
+    /// Un monde par dimension (surface, Yomi, Takamagahara) : chaque joueur voit celui ou il se trouve.
+    worlds: HashMap<u8, World>,
+    /// Tranches a redessiner, et empreinte de ce qui a deja ete donne pour chacune : (monde, x, z, tranche).
+    dirty: HashSet<(u8, i32, i32, i32)>,
+    given: HashMap<(u8, i32, i32, i32), u64>,
     /// Les autres joueurs de la partie et ses creatures : etat courant, et dernier etat donne.
     others: HashMap<u32, Body>,
     others_given: HashMap<u32, Body>,
@@ -197,7 +202,7 @@ impl Session {
         Session {
             party,
             players: HashMap::new(),
-            world: World::new(),
+            worlds: HashMap::new(),
             dirty: HashSet::new(),
             given: HashMap::new(),
             others: HashMap::new(),
@@ -235,13 +240,13 @@ impl Session {
         });
         self.players.insert(
             token.to_string(),
-            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], out: Vec::new(), seen: Instant::now(), gone: false },
+            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, out: Vec::new(), seen: Instant::now(), gone: false },
         );
     }
 
-    fn mark(&mut self, cx: i32, cz: i32, sy: i32) {
-        if (0..SECTIONS).contains(&sy) && self.world.contains_key(&(cx, cz)) {
-            self.dirty.insert((cx, cz, sy));
+    fn mark(&mut self, dim: u8, cx: i32, cz: i32, sy: i32) {
+        if (0..SECTIONS).contains(&sy) && self.worlds.get(&dim).is_some_and(|w| w.contains_key(&(cx, cz))) {
+            self.dirty.insert((dim, cx, cz, sy));
         }
     }
 
@@ -289,9 +294,11 @@ impl Session {
     fn hear(&mut self, token: &str, msg: ServerMsg, own: &HashSet<u32>) {
         let Some(p) = self.players.get_mut(token) else { return };
         match msg {
-            ServerMsg::Welcome { id, spawn, time, .. } => {
+            ServerMsg::Welcome { id, spawn, time, dim, .. } => {
                 p.id = Some(id);
                 p.pos = spawn;
+                p.dim = dim;
+                p.out.push(json!(["dim", dim]));
                 p.out.push(json!(["w", id, round(spawn[0]), round(spawn[1]), round(spawn[2])]));
                 self.time = Some(time);
                 // Un joueur du pont n'est pas un « autre joueur » pour l'experience : elle a deja son personnage.
@@ -310,15 +317,16 @@ impl Session {
             }
             ServerMsg::Chunk { cx, cz, data } => {
                 p.chunks.insert((cx, cz));
+                let dim = p.dim;
                 if let Some(c) = Chunk::decode(&data) {
-                    self.world.insert((cx, cz), c);
+                    self.worlds.entry(dim).or_default().insert((cx, cz), c);
                     for sy in 0..SECTIONS {
-                        self.dirty.insert((cx, cz, sy));
+                        self.dirty.insert((dim, cx, cz, sy));
                     }
                     // Les voisins montraient peut-etre un flanc que ce morceau vient cacher, ou l'inverse.
                     for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
                         for sy in 0..SECTIONS {
-                            self.mark(cx + dx, cz + dz, sy);
+                            self.mark(dim, cx + dx, cz + dz, sy);
                         }
                     }
                 }
@@ -328,22 +336,23 @@ impl Session {
             }
             ServerMsg::BlockChange { pos, b, m } => {
                 let (cx, cz) = (pos[0] >> 4, pos[2] >> 4);
-                if let Some(c) = self.world.get_mut(&(cx, cz)) {
+                let dim = p.dim;
+                if let Some(c) = self.worlds.get_mut(&dim).and_then(|w| w.get_mut(&(cx, cz))) {
                     if (0..shared::chunk::H as i32).contains(&pos[1]) {
                         let i = shared::chunk::idx((pos[0] & 15) as usize, pos[1] as usize, (pos[2] & 15) as usize);
                         // Chaque joueur du pont recoit le meme changement : le son ne part qu'au premier.
                         if c.b[i] != b {
-                            self.out.push(json!(["bc", pos[0], pos[1], pos[2], c.b[i], b]));
+                            self.out.push(json!(["bc", pos[0], pos[1], pos[2], c.b[i], b, dim]));
                         }
                         (c.b[i], c.m[i]) = (b, m);
                     }
                 }
                 // La tranche du bloc, et celles qu'il touche.
                 let sy = pos[1] >> 4;
-                self.mark(cx, cz, sy);
+                self.mark(dim, cx, cz, sy);
                 for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
                     let (x, y, z) = (pos[0] + dx, pos[1] + dy, pos[2] + dz);
-                    self.mark(x >> 4, z >> 4, y >> 4);
+                    self.mark(dim, x >> 4, z >> 4, y >> 4);
                 }
             }
             ServerMsg::PlayerJoin { id, name, platform, .. } => {
@@ -355,7 +364,7 @@ impl Session {
                     p.players.insert(id);
                     // Pour un joueur, le « genre » est sa plateforme : l'experience affiche le logo qui convient.
                     let kind = self.platforms.get(&id).copied().unwrap_or(0);
-                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false });
+                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false, dim: p.dim });
                 }
             }
             ServerMsg::PlayerLeave { id } | ServerMsg::PlayerHide { id } => {
@@ -363,7 +372,7 @@ impl Session {
             }
             ServerMsg::MobSpawn { id, kind, pos, yaw, baby, .. } => {
                 p.mobs.insert(id);
-                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby });
+                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby, dim: p.dim });
             }
             ServerMsg::MobPos { id, pos, yaw } => {
                 if let Some(m) = self.mobs.get_mut(&id) {
@@ -374,8 +383,24 @@ impl Session {
                 p.mobs.remove(&id);
             }
             ServerMsg::Time { time } => self.time = Some(time),
-            ServerMsg::Teleport { pos } | ServerMsg::Dimension { pos, .. } => {
+            ServerMsg::Teleport { pos } => {
                 p.pos = pos;
+                p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
+            }
+            // Un autre monde (Yomi, Takamagahara, ou le retour a la surface) : ce joueur n'y voit plus rien
+            // de l'ancien ; la partie va lui en donner les morceaux.
+            // Le meme monde, renvoye : une nouvelle origine pour le client du jeu, rien a changer ici.
+            ServerMsg::Dimension { dim, pos } if dim == p.dim => {
+                p.pos = pos;
+                p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
+            }
+            ServerMsg::Dimension { dim, pos } => {
+                p.dim = dim;
+                p.chunks.clear();
+                p.players.clear();
+                p.mobs.clear();
+                p.pos = pos;
+                p.out.push(json!(["dim", dim]));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             ServerMsg::Stats { hp, hunger, .. } => p.out.push(json!(["h", round(hp), round(hunger)])),
@@ -424,6 +449,10 @@ impl Session {
                 p.out.push(json!(["of", offers, shelves]));
             }
             ServerMsg::Xp { level, progress } => p.out.push(json!(["xp", level, round(progress as f64)])),
+            // La vie du boss (de 0 a 1), ou plus de boss ; le chariot ou l'on monte ; le bouclier brise.
+            ServerMsg::Boss { hp } => p.out.push(json!(["bs", hp.map(round)])),
+            ServerMsg::Ride { id } => p.out.push(json!(["ri", id])),
+            ServerMsg::ShieldDown { secs } => p.out.push(json!(["sd", round(secs as f64)])),
             // Le mode de jeu du joueur : le creatif a sa palette et n'a ni vie ni faim a l'ecran.
             ServerMsg::Rules { mode, .. } => p.out.push(json!(["mo", mode])),
             ServerMsg::Knock { vel } => p.out.push(json!(["k", round(vel[0]), round(vel[1]), round(vel[2])])),
@@ -443,7 +472,7 @@ impl Session {
             // Les sons de la partie, pour que l'experience les joue comme le jeu : par leur numero, ou par leur
             // nom de fichier (un identifiant, jamais affiche). Chaque joueur du pont les recoit : une fois suffit.
             ServerMsg::Sound { pos, kind, pitch } => {
-                let line = json!(["snd", pos[0], pos[1], pos[2], kind, pitch]);
+                let line = json!(["snd", pos[0], pos[1], pos[2], kind, pitch, p.dim]);
                 if !self.out.contains(&line) {
                     self.out.push(line);
                 }
@@ -452,7 +481,7 @@ impl Session {
             // voit. L'experience les fait tomber et voler comme le jeu.
             ServerMsg::DropSpawn { id, pos, vel, item } => {
                 if self.drops.insert(id) {
-                    self.out.push(json!(["d", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), item]));
+                    self.out.push(json!(["d", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), item, p.dim]));
                 }
             }
             ServerMsg::DropRemove { id } => {
@@ -462,7 +491,7 @@ impl Session {
             }
             ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                 if self.projs.insert(id) {
-                    self.out.push(json!(["pj", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), kind]));
+                    self.out.push(json!(["pj", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), kind, p.dim]));
                 }
             }
             ServerMsg::ProjRemove { id } => {
@@ -499,8 +528,8 @@ impl Session {
             }
             ServerMsg::Play { name, pos, volume } if name.len() <= 40 && name.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b':') => {
                 let line = match pos {
-                    Some(at) => json!(["pl", name, round(at[0]), round(at[1]), round(at[2]), round(volume as f64)]),
-                    None => json!(["pl", name, Value::Null, Value::Null, Value::Null, round(volume as f64)]),
+                    Some(at) => json!(["pl", name, round(at[0]), round(at[1]), round(at[2]), round(volume as f64), p.dim]),
+                    None => json!(["pl", name, Value::Null, Value::Null, Value::Null, round(volume as f64), p.dim]),
                 };
                 if !self.out.contains(&line) {
                     self.out.push(line);
@@ -584,34 +613,38 @@ impl Session {
         }
     }
 
-    /// Ce qui a change dans le monde commun depuis le dernier echange.
+    /// Ce qui a change dans les mondes depuis le dernier echange.
     fn tell(&mut self) -> Vec<Value> {
         let mut out = std::mem::take(&mut self.out);
-        // Morceaux que plus aucun joueur du pont ne voit.
-        let seen: HashSet<(i32, i32)> = self.players.values().flat_map(|p| p.chunks.iter().copied()).collect();
-        let lost: Vec<(i32, i32)> = self.world.keys().filter(|k| !seen.contains(k)).copied().collect();
-        for (cx, cz) in lost {
-            self.world.remove(&(cx, cz));
-            self.dirty.retain(|k| (k.0, k.1) != (cx, cz));
-            self.given.retain(|k, _| (k.0, k.1) != (cx, cz));
-            out.push(json!(["u", cx, cz]));
+        // Morceaux que plus aucun joueur du pont ne voit, dans chaque monde.
+        let dims: Vec<u8> = self.worlds.keys().copied().collect();
+        for dim in &dims {
+            let seen: HashSet<(i32, i32)> = self.players.values().filter(|p| p.dim == *dim).flat_map(|p| p.chunks.iter().copied()).collect();
+            let world = self.worlds.get_mut(dim).expect("monde");
+            let lost: Vec<(i32, i32)> = world.keys().filter(|k| !seen.contains(k)).copied().collect();
+            for (cx, cz) in lost {
+                world.remove(&(cx, cz));
+                self.dirty.retain(|k| (k.0, k.1, k.2) != (*dim, cx, cz));
+                self.given.retain(|k, _| (k.0, k.1, k.2) != (*dim, cx, cz));
+                out.push(json!(["u", cx, cz, dim]));
+            }
         }
-        // Les tranches a redessiner, les plus proches d'un joueur d'abord.
-        let spots: Vec<[f64; 3]> = self.players.values().filter(|p| p.id.is_some()).map(|p| p.pos).collect();
-        let near = |k: &(i32, i32, i32)| -> i64 {
-            let c = [k.0 as f64 * 16.0 + 8.0, k.2 as f64 * 16.0 + 8.0, k.1 as f64 * 16.0 + 8.0];
-            spots.iter().map(|p| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)) as i64).min().unwrap_or(0)
+        // Les tranches a redessiner, les plus proches d'un joueur de leur monde d'abord.
+        let spots: Vec<(u8, [f64; 3])> = self.players.values().filter(|p| p.id.is_some()).map(|p| (p.dim, p.pos)).collect();
+        let near = |k: &(u8, i32, i32, i32)| -> i64 {
+            let c = [k.1 as f64 * 16.0 + 8.0, k.3 as f64 * 16.0 + 8.0, k.2 as f64 * 16.0 + 8.0];
+            spots.iter().filter(|(d, _)| *d == k.0).map(|(_, p)| ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)) as i64).min().unwrap_or(i64::MAX)
         };
-        let high = |k: &(i32, i32, i32)| -> bool { spots.iter().any(|p| (p[1] - (k.2 as f64 * 16.0 + 8.0)).abs() <= REACH_UP) };
+        let high = |k: &(u8, i32, i32, i32)| -> bool { spots.iter().any(|(d, p)| *d == k.0 && (p[1] - (k.3 as f64 * 16.0 + 8.0)).abs() <= REACH_UP) };
         // Les tranches donnees dont tous les joueurs se sont eloignes en hauteur sont retirees, et a refaire
         // s'ils reviennent.
-        let far: Vec<(i32, i32, i32)> = self.given.iter().filter(|(k, print)| **print != 0 && !high(k)).map(|(k, _)| *k).collect();
+        let far: Vec<(u8, i32, i32, i32)> = self.given.iter().filter(|(k, print)| **print != 0 && !high(k)).map(|(k, _)| *k).collect();
         for key in far {
             self.given.remove(&key);
             self.dirty.insert(key);
-            out.push(json!(["s", key.0, key.1, key.2, ""]));
+            out.push(json!(["s", key.1, key.2, key.3, "", key.0]));
         }
-        let mut todo: Vec<(i32, i32, i32)> = self.dirty.iter().copied().filter(|k| high(k)).collect();
+        let mut todo: Vec<(u8, i32, i32, i32)> = self.dirty.iter().copied().filter(|k| high(k)).collect();
         todo.sort_by_key(near);
         let mut sent = 0;
         for key in todo {
@@ -619,13 +652,14 @@ impl Session {
                 break;
             }
             self.dirty.remove(&key);
-            let boxes = maille::section(&self.world, key.0, key.1, key.2);
+            let Some(world) = self.worlds.get(&key.0) else { continue };
+            let boxes = maille::section(world, key.1, key.2, key.3);
             let print = if boxes.is_empty() { 0 } else { hash(&boxes) };
             if self.given.get(&key).copied().unwrap_or(0) == print {
                 continue;
             }
             self.given.insert(key, print);
-            out.push(json!(["s", key.0, key.1, key.2, base64::engine::general_purpose::STANDARD.encode(&boxes)]));
+            out.push(json!(["s", key.1, key.2, key.3, base64::engine::general_purpose::STANDARD.encode(&boxes), key.0]));
             sent += 1;
         }
         // Autres joueurs et creatures : ceux que plus personne ne voit s'en vont, les autres bougent.
@@ -643,7 +677,7 @@ impl Session {
             for (id, b) in now {
                 if given.get(id) != Some(b) {
                     given.insert(*id, *b);
-                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8]));
+                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8, b.dim]));
                 }
             }
         }
@@ -840,6 +874,58 @@ mod tests {
         let start = reglages.find("Reglages.Phrases = {").expect("phrases");
         let phrases: Vec<&str> = reglages[start..].lines().skip(1).take_while(|l| !l.starts_with('}')).filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\",")).collect();
         assert_eq!(phrases, PHRASES, "Reglages.Phrases");
+    }
+
+    /// Deux joueurs de la meme salle, l'un passe a Yomi : chacun garde son monde, et ce qui arrive dans
+    /// l'un porte son numero.
+    #[test]
+    fn each_player_sees_the_world_they_are_in() {
+        let mut s = Session::new("essai".into());
+        let own = HashSet::new();
+        s.enter("a");
+        s.enter("b");
+        let chunk = |b: u8| {
+            let mut c = Chunk::new();
+            c.b[shared::chunk::idx(3, 5, 3)] = b;
+            c.encode()
+        };
+        for (t, id) in [("a", 1), ("b", 2)] {
+            s.hear(t, ServerMsg::Welcome { id, seed: 0, spawn: [3.5, 6.0, 3.5], time: 0.0, dim: 0 }, &own);
+            s.hear(t, ServerMsg::Chunk { cx: 0, cz: 0, data: chunk(1) }, &own);
+        }
+        let out = s.tell();
+        let sections: Vec<&Value> = out.iter().filter(|e| e[0] == "s").collect();
+        assert!(!sections.is_empty() && sections.iter().all(|e| e[5] == 0), "{out:?}");
+        assert_eq!(s.players["a"].out[0], json!(["dim", 0]));
+
+        // « a » franchit le torii : la partie lui donne le meme morceau, mais de Yomi.
+        s.players.get_mut("a").unwrap().out.clear();
+        s.hear("a", ServerMsg::Dimension { dim: 1, pos: [3.5, 6.0, 3.5] }, &own);
+        assert_eq!(s.players["a"].out[0], json!(["dim", 1]));
+        s.hear("a", ServerMsg::Chunk { cx: 0, cz: 0, data: chunk(4) }, &own);
+        let out = s.tell();
+        assert!(out.iter().any(|e| e[0] == "s" && e[5] == 1), "{out:?}");
+        // « b » voit toujours la surface : elle reste.
+        assert!(!out.iter().any(|e| e[0] == "u"), "{out:?}");
+        assert_eq!(s.worlds[&0][&(0, 0)].b[shared::chunk::idx(3, 5, 3)], 1);
+        assert_eq!(s.worlds[&1][&(0, 0)].b[shared::chunk::idx(3, 5, 3)], 4);
+
+        // Un bloc casse a Yomi ne touche pas la surface, et son bruit dit de quel monde il vient.
+        s.hear("a", ServerMsg::BlockChange { pos: [3, 5, 3], b: 0, m: 0 }, &own);
+        assert_eq!(s.worlds[&0][&(0, 0)].b[shared::chunk::idx(3, 5, 3)], 1);
+        let out = s.tell();
+        assert!(out.iter().any(|e| e[0] == "bc" && e[6] == 1), "{out:?}");
+
+        // Le meme monde renvoye (nouvelle origine) : rien ne s'efface.
+        s.players.get_mut("a").unwrap().out.clear();
+        s.hear("a", ServerMsg::Dimension { dim: 1, pos: [3.5, 6.0, 3.5] }, &own);
+        assert_eq!(s.players["a"].out, vec![json!(["tp", 3.5, 6.0, 3.5])]);
+
+        // « b » s'en va : la surface n'a plus de temoin, ses morceaux partent.
+        s.players.get_mut("b").unwrap().chunks.clear();
+        let out = s.tell();
+        assert!(out.iter().any(|e| e[0] == "u" && e[3] == 0), "{out:?}");
+        assert!(!out.iter().any(|e| e[0] == "u" && e[3] == 1), "{out:?}");
     }
 
     #[test]

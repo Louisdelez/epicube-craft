@@ -30,10 +30,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Reglages = require(ReplicatedStorage.Epicube.Reglages)
-local Base64 = require(ReplicatedStorage.Epicube.Base64)
-local Apparence = require(ReplicatedStorage.Epicube.Apparence)
 local Modeles = require(ReplicatedStorage.Epicube.Modeles)
-local Textures = require(ReplicatedStorage.Epicube.Textures)
 local T = Reglages.Bloc
 local PAS = 1 / Reglages.Echanges
 
@@ -110,406 +107,19 @@ end
 local session: string? = nil
 -- Le bloc d'Epicube Craft place a l'origine de Roblox : le monde est immense, Roblox n'aime pas les grands nombres.
 local origine: Vector3? = nil
--- Par bloc : sa forme, sa couleur, son opacite.
-local palette: { [number]: { forme: number, couleur: Color3, opacite: number } } = {}
-local INCONNU = { forme = 1, couleur = Color3.fromRGB(150, 120, 170), opacite = 1 }
--- Tranches dessinees, par « cx,cz,sy », et leurs cles par morceau « cx,cz ».
-local tranches: { [string]: Model } = {}
-local parMorceau: { [string]: { [string]: boolean } } = {}
--- Tranches recues qui attendent d'etre dessinees : en dessiner trop d'un coup figerait le serveur.
-local attente: { any } = {}
-
-local modele = Instance.new("Part")
-modele.Anchored = true
-modele.Material = Enum.Material.SmoothPlastic
-modele.TopSurface = Enum.SurfaceType.Smooth
-modele.BottomSurface = Enum.SurfaceType.Smooth
-modele.CastShadow = false
+-- La forme, la couleur et l'opacite de chaque bloc, que chaque joueur recoit pour dessiner.
+local palette: { any } = {}
+-- Les tranches du monde telles que le pont les donne (des boites, en texte), par monde (0 la surface, 1 Yomi,
+-- 2 Takamagahara) puis par morceau « cx,cz ». Le serveur ne dessine rien : chaque joueur dessine celles du
+-- monde ou il se trouve (client/Dessin.luau). Deux joueurs de la meme salle peuvent etre l'un a la surface,
+-- l'autre a Yomi.
+type Morceau = { cx: number, cz: number, s: { [number]: string } }
+local tranches: { [number]: { [string]: Morceau } } = {}
 
 local function versRoblox(x: number, y: number, z: number): Vector3
 	local o = origine :: Vector3
 	return Vector3.new((x - o.X) * T, (y - o.Y) * T, (z - o.Z) * T)
 end
-
-local function effacer(cleTranche: string)
-	local ancien = tranches[cleTranche]
-	if ancien then
-		ancien:Destroy()
-		tranches[cleTranche] = nil
-	end
-end
-
--- Les faces d'une piece, dans l'ordre du jeu : +X, -X, +Y, -Y, +Z, -Z, et leur ombre (mesh::SHADE) : le jeu
--- assombrit les cotes et le dessous, la lumiere de Roblox venant de partout.
-local FACES = {
-	Enum.NormalId.Right,
-	Enum.NormalId.Left,
-	Enum.NormalId.Top,
-	Enum.NormalId.Bottom,
-	Enum.NormalId.Back,
-	Enum.NormalId.Front,
-}
-local OMBRE = { 204 / 255, 204 / 255, 1, 128 / 255, 166 / 255, 166 / 255 }
-local B = Textures.blocs
-local S = Textures.speciaux
--- Accroches (signal::ATTACH) : sol, quatre murs, plafond.
-local ACCROCHES = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 } }
-local function accroche(m: number): { number }
-	return ACCROCHES[math.min(bit32.band(bit32.rshift(m, 1), 7), 5) + 1]
-end
--- Tour du dessus des relais (mesh::TURN).
-local TOUR = { 0, 2, 1, 3 }
-
--- Une texture par face, repetee a chaque bloc. Chaque joueur y met l'image de la tuile (voir Apparence) :
--- le serveur ne fait que dire laquelle. `decalage` : ou commence la tuile sur chaque face, pour qu'une boite
--- plus petite qu'un bloc montre la partie de la tuile qu'elle recouvre, comme le jeu (mesh::cuboid).
-local function revetir(
-	piece: BasePart,
-	tuiles: { number },
-	pas: number,
-	lesquelles: { number }?,
-	transparence: number?,
-	decalage: { { number } }?,
-	quartsDessus: number?
-)
-	for _, i in lesquelles or { 1, 2, 3, 4, 5, 6 } do
-		local texture = Instance.new("Texture")
-		texture.Face = FACES[i]
-		texture.StudsPerTileU = pas
-		texture.StudsPerTileV = pas
-		texture.Transparency = transparence or 0
-		texture.Color3 = Color3.new(OMBRE[i], OMBRE[i], OMBRE[i])
-		if decalage then
-			texture.OffsetStudsU = (decalage[i][1] % 1) * pas
-			texture.OffsetStudsV = (decalage[i][2] % 1) * pas
-		end
-		texture:SetAttribute("t", tuiles[i])
-		if i == 3 and quartsDessus and quartsDessus % 4 ~= 0 then
-			texture:SetAttribute("r", quartsDessus)
-		end
-		texture.Parent = piece
-	end
-end
-
--- Les numeros des faces dont le bit est mis.
-local function faceListe(masque: number): { number }
-	local liste = {}
-	for i = 1, 6 do
-		if bit32.btest(masque, bit32.lshift(1, i - 1)) then
-			table.insert(liste, i)
-		end
-	end
-	return liste
-end
-
--- Un pave dans un bloc (mesh::cuboid) : de `mn` a `mx` (fractions du bloc), le coin du bloc en `coin`.
-local function pave(
-	groupe: Model,
-	coin: Vector3,
-	mn: { number },
-	mx: { number },
-	tuiles: { number },
-	bloc: number,
-	quarts: number?,
-	solide: boolean?,
-	transparence: number?
-): BasePart
-	local piece = modele:Clone()
-	piece.Size = (Vector3.new(mx[1] - mn[1], mx[2] - mn[2], mx[3] - mn[3]) * T):Max(Vector3.one * 0.05)
-	piece.Position = coin + Vector3.new(mn[1] + mx[1], mn[2] + mx[2], mn[3] + mx[3]) * T / 2
-	piece.Transparency = 1
-	piece.CanCollide = solide == true
-	piece:SetAttribute("b", bloc)
-	-- Ou commence chaque face dans sa tuile (u, v au coin haut-gauche de la face vue de dehors).
-	local decalage = {
-		{ 1 - mx[3], 1 - mx[2] },
-		{ mn[3], 1 - mx[2] },
-		{ mn[1], mn[3] },
-		{ mn[1], 1 - mx[3] },
-		{ mn[1], 1 - mx[2] },
-		{ 1 - mx[1], 1 - mx[2] },
-	}
-	revetir(piece, tuiles, T, nil, transparence, decalage, quarts)
-	piece.Parent = groupe
-	return piece
-end
-
--- Un plan horizontal a la hauteur `h` du bloc, sa tuile tournee de `quarts` (rails, cordes, fils).
-local function aPlat(
-	groupe: Model,
-	coin: Vector3,
-	h: number,
-	tuile: number,
-	quarts: number,
-	bloc: number,
-	teinte: Color3?
-): BasePart
-	local piece = modele:Clone()
-	piece.Size = Vector3.new(T, 0.05, T)
-	piece.Position = coin + Vector3.new(0.5 * T, h * T, 0.5 * T)
-	piece.Transparency = 1
-	piece.CanCollide = false
-	piece:SetAttribute("b", bloc)
-	local image = Instance.new("Decal")
-	image.Face = Enum.NormalId.Top
-	image:SetAttribute("t", tuile)
-	if quarts % 4 ~= 0 then
-		image:SetAttribute("r", quarts % 4)
-	end
-	if teinte then
-		image:SetAttribute("teinte", teinte)
-	end
-	image.Parent = piece
-	piece.Parent = groupe
-	return piece
-end
-
--- Une plante, une torche, un levier : deux plans en croix, de (0,15 ; 0,15) a (0,85 ; 0,85), que l'on
--- traverse. Levier et lanterne s'accrochent aussi aux murs et au plafond.
-local function croix(groupe: Model, coin: Vector3, tuile: number, couleur: Color3, bloc: number, m: number)
-	local a = if bloc == B.levier or bloc == B.lanterne then accroche(m) else { 0, -1, 0 }
-	local ox, oz = a[1] * 0.3, a[3] * 0.3
-	local leve = if a[2] == 0 then 0.2 else 0
-	local renverse = a[2] > 0
-	local centre = coin + Vector3.new(0.5 + ox, 0.5 + leve, 0.5 + oz) * T
-	for k, angle in { math.pi / 4, -math.pi / 4 } do
-		local plan = modele:Clone()
-		plan.Size = Vector3.new(0.05, T, T * 0.7 * math.sqrt(2))
-		plan.CFrame = CFrame.new(centre)
-			* CFrame.Angles(0, angle, 0)
-			* (if renverse then CFrame.Angles(math.pi, 0, 0) else CFrame.identity)
-		plan.Transparency = 1
-		plan.Color = couleur
-		plan.CanCollide = false
-		-- Un seul des deux plans se vise : on ne casse la plante qu'une fois.
-		plan.CanQuery = k == 1
-		plan:SetAttribute("b", bloc)
-		for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
-			local image = Instance.new("Decal")
-			image.Face = face
-			image:SetAttribute("t", tuile)
-			image.Parent = plan
-		end
-		plan.Parent = groupe
-	end
-end
-
--- La lumiere d'un bloc qui eclaire (blocks::emit) : chaude, et qui s'eteint a autant de blocs que son niveau.
-local function eclairer(piece: BasePart, bloc: number, m: number)
-	local l = Textures.lumieres[bloc]
-	local niveau = if typeof(l) == "table" then l[m] else l
-	if not niveau or niveau <= 0 then
-		return
-	end
-	local lumiere = Instance.new("PointLight")
-	lumiere.Color = Color3.new(1, 0.85, 0.62)
-	lumiere.Range = math.min(niveau * T, 60)
-	lumiere.Brightness = 0.6 + niveau / 15
-	lumiere.Shadows = false
-	lumiere.Parent = piece
-end
-
--- Les formes a part (client/src/mesh.rs) : un bloc seul, dont le coin est en `coin`.
-local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number, voisins: number, info: any): boolean
-	local tuiles = Apparence.faces(bloc, m)
-	if not tuiles then
-		return false
-	end
-	if bloc == B.teteDePoussoir then
-		-- Tete de poussoir : un plateau au bout d'une tige.
-		local face = bit32.band(m, 7)
-		local axe, loin = face // 2 + 1, face % 2 == 0
-		local mn, mx = { 0, 0, 0 }, { 1, 1, 1 }
-		mn[axe], mx[axe] = if loin then 0.75 else 0, if loin then 1 else 0.25
-		local t = table.create(6, S.poussoirFace)
-		t[face + 1] = tuiles[face + 1]
-		pave(groupe, coin, mn, mx, t, bloc, nil, true)
-		local mn2, mx2 = { 0.375, 0.375, 0.375 }, { 0.625, 0.625, 0.625 }
-		mn2[axe], mx2[axe] = if loin then 0 else 0.25, if loin then 0.75 else 1
-		pave(groupe, coin, mn2, mx2, table.create(6, S.poussoirTige), bloc, nil, true)
-	elseif bloc == B.torii then
-		-- Voile d'un torii allume : une lame translucide au milieu du cadre.
-		if bit32.band(m, 2) ~= 0 then
-			local mn, mx = { 0, 0, 0.49 }, { 1, 1, 0.51 }
-			if bit32.band(m, 1) == 1 then
-				mn, mx = { 0.49, 0, 0 }, { 0.51, 1, 1 }
-			end
-			local p = pave(groupe, coin, mn, mx, table.create(6, S.voile), bloc, nil, false, 0.22)
-			eclairer(p, bloc, m)
-		else
-			pave(groupe, coin, { 0, 0, 0 }, { 1, 1, 1 }, tuiles, bloc, nil, true)
-		end
-	elseif bloc == B.lit or bloc == B.cadran then
-		local h = if bloc == B.lit then 0.5625 else 0.375
-		pave(groupe, coin, { 0, 0, 0 }, { 1, h, 1 }, tuiles, bloc, nil, true)
-	elseif bloc == B.porte then
-		-- Une porte ouverte se voit a travers et se traverse.
-		local ouverte = bit32.band(m, 1) == 1
-		pave(
-			groupe,
-			coin,
-			{ 0, 0, 0 },
-			{ 1, 1, 1 },
-			tuiles,
-			bloc,
-			nil,
-			not ouverte,
-			if ouverte then 1 - 90 / 255 else 0
-		)
-	elseif bloc == B.relais or bloc == B.balance then
-		local t = table.create(6, S.dalle)
-		t[3] = tuiles[3]
-		local k = bit32.band(m, 3)
-		pave(groupe, coin, { 0, 0, 0 }, { 1, 0.125, 1 }, t, bloc, TOUR[k + 1], true)
-		if bloc == B.relais and bit32.band(m, 32) ~= 0 then
-			-- Verrou : une barre en travers.
-			local mn, mx = { 0.44, 0.125, 0.12 }, { 0.56, 0.2, 0.88 }
-			if k >= 2 then
-				mn, mx = { 0.12, 0.125, 0.44 }, { 0.88, 0.2, 0.56 }
-			end
-			pave(groupe, coin, mn, mx, table.create(6, S.verrou), bloc)
-		end
-	elseif bloc == B.plaque then
-		local h = if bit32.band(m, 1) == 1 then 0.03 else 0.0625
-		pave(groupe, coin, { 0.0625, 0, 0.0625 }, { 0.9375, h, 0.9375 }, table.create(6, S.plaque), bloc)
-	elseif bloc == B.bouton or bloc == B.crochet then
-		-- Sceau hanko : petit pave colle a son support, enfonce quand il est presse.
-		local a = accroche(m)
-		local axe = if a[1] ~= 0 then 1 elseif a[2] ~= 0 then 2 else 3
-		local profond = if bit32.band(m, 1) == 1 then 0.0625 else 0.125
-		local mn, mx = { 0.3125, 0.375, 0.3125 }, { 0.6875, 0.625, 0.6875 }
-		if axe == 2 then
-			mn[3], mx[3] = 0.375, 0.625
-		end
-		if a[axe] > 0 then
-			mn[axe], mx[axe] = 1 - profond, 1
-		else
-			mn[axe], mx[axe] = 0, profond
-		end
-		pave(groupe, coin, mn, mx, table.create(6, if bloc == B.crochet then S.crochet else S.bouton), bloc)
-	elseif info.forme == 2 then
-		croix(groupe, coin, tuiles[1], info.couleur, bloc, m)
-	elseif bloc == B.fil then
-		-- Fil de reiseki : un point central, un bras vers chaque cote relie, un trait qui grimpe.
-		local charge = bit32.band(m, 15) / 15
-		local teinte = Color3.fromRGB(70 + 185 * charge, 40 + 120 * charge, 110 + 145 * charge)
-		aPlat(groupe, coin, 0.034, S.filPoint, 0, bloc, teinte)
-		local cotes = { Enum.NormalId.Left, Enum.NormalId.Right, Enum.NormalId.Front, Enum.NormalId.Back }
-		local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-		for k = 0, 3 do
-			if bit32.btest(voisins, bit32.lshift(1, k)) then
-				aPlat(groupe, coin, 0.03, S.filBras, TOUR[k + 1], bloc, teinte)
-			end
-			if bit32.btest(voisins, bit32.lshift(1, k + 4)) then
-				local d = dirs[k + 1]
-				local plan = modele:Clone()
-				plan.Size = if d[1] ~= 0 then Vector3.new(0.05, T, T) else Vector3.new(T, T, 0.05)
-				plan.Position = coin + Vector3.new(0.5 + d[1] * 0.47, 0.5, 0.5 + d[2] * 0.47) * T
-				plan.Transparency = 1
-				plan.CanCollide = false
-				local image = Instance.new("Decal")
-				image.Face = cotes[k + 1]
-				image:SetAttribute("t", S.filMonte)
-				image:SetAttribute("teinte", teinte)
-				image.Parent = plan
-				plan.Parent = groupe
-			end
-		end
-	elseif bloc == B.corde then
-		-- Corde tendue a mi-hauteur, dans l'axe de ses voisines ; rougie quand elle est tendue.
-		local teinte = if bit32.band(m, 1) == 1 then Color3.fromRGB(255, 210, 210) else nil
-		aPlat(groupe, coin, 0.45, S.corde, if voisins == 1 then 0 else 1, bloc, teinte)
-	elseif info.forme == 3 then
-		-- Rails : droits dans un axe, ou l'un des quatre virages.
-		local forme = bit32.band(m, 7)
-		local quarts = if forme >= 2 then ({ 0, 3, 1, 2 })[math.min(forme - 2, 3) + 1] else forme
-		local t = if bloc == B.rail or forme < 2
-			then tuiles[3]
-			else (Apparence.faces(bloc, bit32.band(m, 8)) or tuiles)[3]
-		aPlat(groupe, coin, 0.04, t, quarts, bloc)
-	else
-		return false
-	end
-	return true
-end
-
-local function dessiner(cx: number, cz: number, sy: number, texte: string)
-	local cleTranche = `{cx},{cz},{sy}`
-	effacer(cleTranche)
-	if texte == "" or not origine then
-		return
-	end
-	local donnees = Base64.decoder(texte)
-	local groupe = Instance.new("Model")
-	groupe.Name = cleTranche
-	local bx, by, bz = cx * 16, sy * 16, cz * 16
-	-- Dix octets par boite : position, taille, bloc, faces qui se voient (un bit par face), meta, voisinage.
-	for i = 0, buffer.len(donnees) - 10, 10 do
-		local x, y, z = buffer.readu8(donnees, i), buffer.readu8(donnees, i + 1), buffer.readu8(donnees, i + 2)
-		local sx, sh, sz = buffer.readu8(donnees, i + 3), buffer.readu8(donnees, i + 4), buffer.readu8(donnees, i + 5)
-		local bloc = buffer.readu8(donnees, i + 6)
-		local visibles = buffer.readu8(donnees, i + 7)
-		local m = buffer.readu8(donnees, i + 8)
-		local voisins = buffer.readu8(donnees, i + 9)
-		local info = palette[bloc] or INCONNU
-		local coin = versRoblox(bx + x, by + y, bz + z)
-		if particulier(groupe, coin, bloc, m, voisins, info) then
-			continue
-		end
-		local tuiles = Apparence.faces(bloc, m)
-		local piece = modele:Clone()
-		-- Le bloc, pour le bruit des pas de chaque joueur.
-		piece:SetAttribute("b", bloc)
-		piece.Color = info.couleur
-		if info.forme == 4 then
-			-- Un liquide : on le traverse. Sa surface est a 0,875 du bloc quand il dort, plus bas quand il
-			-- s'ecoule ; pleine quand le meme liquide le recouvre (sa face du dessus ne se voit pas).
-			local haut = if bit32.btest(visibles, 4)
-				then (if m == 0 or m >= 8 then 0.875 else 0.875 * (8 - m) / 8)
-				else 1
-			piece.Size = Vector3.new(sx, sh - 1 + haut, sz) * T
-			piece.Position = coin + Vector3.new(sx, sh - 1 + haut, sz) * T / 2
-			piece.Transparency = if tuiles then 1 else 0.45
-			piece.CanCollide = false
-			if tuiles then
-				revetir(piece, tuiles, T, faceListe(visibles), if bloc == B.eau then 0.25 else 0)
-			else
-				piece.Material = Enum.Material.Glass
-			end
-		else
-			-- Un cube plein, ou plusieurs fusionnes. Un bloc a trous (feuillage, verre) se voit a travers ses
-			-- textures : la piece elle-meme s'efface.
-			piece.Size = Vector3.new(sx, sh, sz) * T
-			piece.Position = coin + Vector3.new(sx, sh, sz) * T / 2
-			if info.opacite < 0.9 then
-				piece.Transparency = if tuiles then 1 else 0.35
-			end
-			if tuiles then
-				revetir(piece, tuiles, T, faceListe(visibles))
-			end
-		end
-		eclairer(piece, bloc, m)
-		piece.Parent = groupe
-	end
-	groupe.Parent = monde
-	tranches[cleTranche] = groupe
-	local morceau = `{cx},{cz}`
-	parMorceau[morceau] = parMorceau[morceau] or {}
-	parMorceau[morceau][cleTranche] = true
-end
-
--- A chaque image, on dessine des tranches pendant quelques millisecondes, pas plus.
-RunService.Heartbeat:Connect(function()
-	-- Rien ne se place tant que le premier joueur n'a pas fixe l'origine du monde.
-	if not origine then
-		return
-	end
-	local debut = os.clock()
-	while #attente > 0 and os.clock() - debut < 0.006 do
-		local e = table.remove(attente, 1)
-		dessiner(e[2], e[3], e[4], e[5])
-	end
-end)
 
 -- ---------------------------------------------------------------- les autres : joueurs et creatures
 
@@ -575,6 +185,11 @@ type Joueur = {
 	dit: number,
 	parle: boolean,
 	mort: boolean,
+	-- Le monde ou il se trouve, et s'il faut lui en donner les tranches a sa prochaine place connue.
+	dim: number,
+	aDonner: boolean,
+	-- La tranche sous ses pieds, une fois qu'il l'a dessinee.
+	solVu: string?,
 	-- Son numero dans la partie, une fois accueilli.
 	numero: number?,
 	-- Ce que dit son corps : au sol, l'inclinaison du regard, accroupi, en vol, en vol plane.
@@ -613,20 +228,23 @@ local function teleporter(joueur: Player, pos: Vector3)
 	end
 end
 
--- Le personnage attend, fige, que le sol sous ses pieds soit dessine.
+-- Le personnage attend, fige, que le sol sous ses pieds soit dessine chez lui.
 local function attendreLeSol(joueur: Player, pos: Vector3)
 	local perso = joueur.Character
 	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not racine then
+	local d = joueurs[joueur]
+	if not racine or not d then
 		return
 	end
 	racine.Anchored = true
 	teleporter(joueur, pos)
+	local cleTranche = `{math.floor(pos.X / 16)},{math.floor(pos.Z / 16)},{math.floor((pos.Y - 1) / 16)}`
+	d.solVu = nil
+	Etat:FireClient(joueur, "attendsSol", cleTranche)
 	task.spawn(function()
 		local limite = os.clock() + 8
-		local cleTranche = `{math.floor(pos.X / 16)},{math.floor(pos.Z / 16)},{math.floor((pos.Y - 1) / 16)}`
-		while os.clock() < limite and not tranches[cleTranche] do
-			task.wait(0.2)
+		while os.clock() < limite and d.solVu ~= cleTranche do
+			task.wait(0.1)
 		end
 		if racine.Parent then
 			teleporter(joueur, pos)
@@ -672,6 +290,8 @@ local function arrivee(joueur: Player)
 		dit = 0,
 		parle = false,
 		mort = false,
+		dim = 0,
+		aDonner = true,
 		auSol = true,
 		tangage = 0,
 		accroupi = false,
@@ -801,6 +421,10 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 				table.insert(d.actes, { nom, v })
 			end
 		end
+	elseif quoi == "sol" then
+		if typeof(a) == "string" and #a < 40 then
+			d.solVu = a
+		end
 	elseif quoi == "forge" then
 		table.insert(d.actes, { "forge" })
 	elseif quoi == "prend" then
@@ -833,19 +457,57 @@ end)
 
 -- ---------------------------------------------------------------- ce que dit le pont
 
+-- Ce qui n'interesse que les joueurs d'un monde : un son, un objet qui tombe, une tranche.
+local function auxJoueursDe(dim: number?, ...: any)
+	for joueur, d in joueurs do
+		if d.accueilli and d.dim == (dim or 0) then
+			Etat:FireClient(joueur, ...)
+		end
+	end
+end
+
+-- Toutes les tranches de son monde a un joueur qui y arrive, les plus proches de lui d'abord.
+local function donnerLeMonde(joueur: Player, d: Joueur, pres: Vector3)
+	d.aDonner = false
+	local liste = {}
+	for _, m in tranches[d.dim] or {} do
+		for sy, texte in m.s do
+			table.insert(liste, { m.cx, m.cz, sy, texte })
+		end
+	end
+	local function loin(t: { any }): number
+		return (t[1] * 16 + 8 - pres.X) ^ 2 + (t[3] * 16 + 8 - pres.Y) ^ 2 + (t[2] * 16 + 8 - pres.Z) ^ 2
+	end
+	table.sort(liste, function(a, b)
+		return loin(a) < loin(b)
+	end)
+	-- Par paquets : un seul envoi trop gros attendrait.
+	for i = 1, #liste, 24 do
+		Etat:FireClient(joueur, "tranches", table.move(liste, i, math.min(i + 23, #liste), 1, {}))
+	end
+end
+
 local function recevoirMonde(e: { any })
 	local genre = e[1]
 	if genre == "s" then
-		table.insert(attente, e)
-	elseif not origine and genre ~= "u" and genre ~= "t" then
+		local dim, morceau = e[6] or 0, `{e[2]},{e[3]}`
+		tranches[dim] = tranches[dim] or {}
+		local m = tranches[dim][morceau]
+		if not m then
+			m = { cx = e[2], cz = e[3], s = {} }
+			tranches[dim][morceau] = m
+		end
+		m.s[e[4]] = if e[5] == "" then nil else e[5]
+		auxJoueursDe(dim, "tranche", e[2], e[3], e[4], e[5])
+	elseif genre == "u" then
+		local dim = e[4] or 0
+		if tranches[dim] then
+			tranches[dim][`{e[2]},{e[3]}`] = nil
+		end
+		auxJoueursDe(dim, "morceauParti", e[2], e[3])
+	elseif not origine and genre ~= "t" then
 		-- Joueurs et creatures attendent que le monde ait une origine ; le pont redira ou ils sont.
 		return
-	elseif genre == "u" then
-		local morceau = `{e[2]},{e[3]}`
-		for cleTranche in parMorceau[morceau] or {} do
-			effacer(cleTranche)
-		end
-		parMorceau[morceau] = nil
 	elseif genre == "p" then
 		-- Un joueur d'une autre plateforme : un nom neutre, et la plateforme d'ou il joue.
 		local id = e[2]
@@ -865,8 +527,9 @@ local function recevoirMonde(e: { any })
 			piece:SetAttribute("EpicubeJoueur", id)
 			autres[id] = groupe
 		end
-		-- L'inclinaison du regard : la tete la suit (lib.rs, Stance).
-		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeTangage", e[8] or 0)
+		-- L'inclinaison du regard : la tete la suit (lib.rs, Stance). Son monde : seuls ceux qui y sont le voient.
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeTangage", e[8] or 0);
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeDim", e[10] or 0)
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
 	elseif genre == "l" then
 		if autres[e[2]] then
@@ -896,6 +559,7 @@ local function recevoirMonde(e: { any })
 			end
 			creatures[id] = groupe
 		end
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeDim", e[10] or 0)
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
 	elseif genre == "mr" then
 		if creatures[e[2]] then
@@ -916,9 +580,9 @@ local function recevoirMonde(e: { any })
 		end
 	elseif genre == "bc" then
 		-- Un bloc change : chaque joueur entend la casse ou la pose, comme dans le jeu.
-		Etat:FireAllClients("son", "bloc", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
+		auxJoueursDe(e[7], "son", "bloc", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
 	elseif genre == "snd" then
-		Etat:FireAllClients("son", "partie", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
+		auxJoueursDe(e[7], "son", "partie", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
 	elseif genre == "a" then
 		-- Un geste d'un joueur : coup de bras, garde, arc, accroupi. Chaque joueur le voit sur son corps.
 		local function poser(o: Instance)
@@ -950,7 +614,8 @@ local function recevoirMonde(e: { any })
 				"EpicubeBlesse",
 				(groupe.PrimaryPart:GetAttribute("EpicubeBlesse") or 0) + 1
 			)
-			Etat:FireAllClients(
+			auxJoueursDe(
+				groupe.PrimaryPart:GetAttribute("EpicubeDim"),
 				"son",
 				"creature",
 				groupe.PrimaryPart.Position,
@@ -964,21 +629,27 @@ local function recevoirMonde(e: { any })
 				"EpicubeBlesse",
 				(groupe.PrimaryPart:GetAttribute("EpicubeBlesse") or 0) + 1
 			)
-			Etat:FireAllClients("son", "frappe", groupe.PrimaryPart.Position, e[3])
+			auxJoueursDe(
+				groupe.PrimaryPart:GetAttribute("EpicubeDim"),
+				"son",
+				"frappe",
+				groupe.PrimaryPart.Position,
+				e[3]
+			)
 		end
 	elseif genre == "d" then
 		-- Un objet pose au sol, ou un projectile : chaque joueur le fait tomber et voler comme le jeu.
-		Etat:FireAllClients("objet", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
+		auxJoueursDe(e[10], "objet", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
 	elseif genre == "dr" then
 		Etat:FireAllClients("objetParti", e[2])
 	elseif genre == "pj" then
-		Etat:FireAllClients("tir", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
+		auxJoueursDe(e[10], "tir", e[2], versRoblox(e[3], e[4], e[5]), Vector3.new(e[6], e[7], e[8]) * T, e[9])
 	elseif genre == "pr" then
 		Etat:FireAllClients("tirFini", e[2])
 	elseif genre == "pl" then
 		-- Un son demande par un mod, par son nom : l'experience ne joue que ceux qu'elle connait.
 		local ou = if typeof(e[3]) == "number" then versRoblox(e[3], e[4], e[5]) else nil
-		Etat:FireAllClients("son", "nom", ou, e[2], e[6])
+		auxJoueursDe(e[7], "son", "nom", ou, e[2], e[6])
 	elseif genre == "t" then
 		-- L'heure du jeu, une part de journee (0 : lever du soleil). Chaque joueur en tire le ciel et la
 		-- lumiere, comme le jeu (voir Jeu.client).
@@ -999,7 +670,13 @@ end
 
 local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	local genre = e[1]
-	if genre == "w" then
+	if genre == "dim" then
+		-- Un autre monde : ce joueur efface tout, et recoit les tranches du nouveau a sa prochaine place.
+		d.dim = e[2]
+		d.aDonner = true
+		joueur:SetAttribute("EpicubeDim", e[2])
+		Etat:FireClient(joueur, "monde", e[2])
+	elseif genre == "w" then
 		d.numero = e[2]
 		local pos = Vector3.new(e[3], e[4], e[5])
 		if not origine then
@@ -1008,10 +685,17 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		end
 		d.accueilli = true
 		d.apparition = pos
+		Etat:FireClient(joueur, "palette", palette)
+		if d.aDonner then
+			donnerLeMonde(joueur, d, pos)
+		end
 		attendreLeSol(joueur, pos)
 	elseif genre == "tp" then
 		local pos = Vector3.new(e[2], e[3], e[4])
 		d.apparition = d.apparition or pos
+		if d.aDonner then
+			donnerLeMonde(joueur, d, pos)
+		end
 		attendreLeSol(joueur, pos)
 	elseif genre == "h" then
 		local perso = joueur.Character
@@ -1038,6 +722,13 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		Etat:FireClient(joueur, "xp", e[2], e[3])
 	elseif genre == "mo" then
 		Etat:FireClient(joueur, "mode", e[2])
+	elseif genre == "bs" then
+		-- La vie du boss, de 0 a 1 (rien : plus de boss) ; le chariot ou il monte ; son bouclier brise.
+		joueur:SetAttribute("EpicubeBoss", if typeof(e[2]) == "number" then e[2] else nil)
+	elseif genre == "ri" then
+		joueur:SetAttribute("EpicubeChariot", if typeof(e[2]) == "number" then e[2] else nil)
+	elseif genre == "sd" then
+		Etat:FireClient(joueur, "bouclierBrise", e[2])
 	elseif genre == "k" then
 		-- Un coup recu : le recul, en blocs par seconde.
 		local perso = joueur.Character
@@ -1065,21 +756,18 @@ local function ouvrir(): (boolean, number)
 		return false, code
 	end
 	session = reponse.session
-	palette = {}
-	for _, b in reponse.blocs do
-		palette[b[1]] = { forme = b[2], couleur = Color3.fromRGB(b[3], b[4], b[5]), opacite = b[6] / 255 }
-	end
+	palette = reponse.blocs
 	-- Une nouvelle session : tout le monde y entre de nouveau, et le monde se redessine.
 	aEntrer = {}
 	for _, d in joueurs do
 		d.accueilli = false
 		table.insert(aEntrer, d.jeton)
 	end
-	for cleTranche in tranches do
-		effacer(cleTranche)
+	tranches = {}
+	for _, d in joueurs do
+		d.aDonner = true
 	end
-	parMorceau = {}
-	attente = {}
+	Etat:FireAllClients("monde", 0)
 	return true, 200
 end
 
@@ -1098,10 +786,8 @@ local function changerDePartie(id: string?)
 	partie = id
 	origine = nil
 	ReplicatedStorage:SetAttribute("EpicubeOrigine", nil)
-	for cleTranche in tranches do
-		effacer(cleTranche)
-	end
-	parMorceau, attente = {}, {}
+	tranches = {}
+	Etat:FireAllClients("monde", 0)
 	for _, liste in { autres, creatures } do
 		for n, groupe in liste do
 			groupe:Destroy()
@@ -1111,6 +797,7 @@ local function changerDePartie(id: string?)
 	aEntrer, aSortir = {}, {}
 	for joueur, d in joueurs do
 		d.accueilli, d.apparition, d.derniere, d.actes = false, nil, nil, {}
+		d.aDonner = true
 		local racine = joueur.Character and joueur.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if racine then
 			racine.Anchored = true
