@@ -18,6 +18,9 @@ Images.ciel = {
 -- Les modeles des creatures et du joueur (dist/roblox/planche-modeles.png).
 Images.modeles = 0
 
+-- Les objets en volume, tels qu'on les tient (dist/roblox/planche-objets.png).
+Images.objets = 0
+
 -- Le soleil et la lune du ciel (dist/roblox/images/t165.png et t166.png) : le ciel de Roblox ne prend que
 -- des images envoyees, pas des images decoupees.
 Images.soleil = 0

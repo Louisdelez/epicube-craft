@@ -9,6 +9,7 @@ local Epicube = ReplicatedStorage:WaitForChild("Epicube")
 local Apparence = require(Epicube:WaitForChild("Apparence"))
 local Textures = require(Epicube:WaitForChild("Textures"))
 local Police = require(Epicube:WaitForChild("Police"))
+local Objets = require(Epicube:WaitForChild("Objets"))
 
 local Ecran = {}
 
@@ -198,13 +199,33 @@ function Ecran.icone(parent: Instance, x: number, y: number, taille: number, id:
 	return image(parent, x, y, taille, taille, Textures.icones[id], teinte)
 end
 
--- Une pile (Ui::item) : son icone et son nombre en bas a droite.
-function Ecran.objet(parent: Instance, x: number, y: number, taille: number, id: number, n: number)
+-- Une pile (Ui::item) : son icone, son nombre en bas a droite, sa barre d'usure, et une lueur si elle est
+-- enchantee. `case` : { objet, nombre, usure, enchantements } tel que le pont l'envoie.
+function Ecran.objet(parent: Instance, x: number, y: number, taille: number, case: { any })
+	local id, n = case[1], case[2]
 	Ecran.icone(parent, x, y, taille, id)
+	local s = taille / 16
 	if n > 1 then
-		local s = taille / 16
 		local t = tostring(n)
 		Ecran.texte(parent, x + taille - Ecran.largeur(t, s) + s, y + taille - 8 * s, s, t, Ecran.BLANC)
+	end
+	local info = Objets.objets[id]
+	local max = if info then info.usure else 0
+	local reste = case[3]
+	if max > 0 and typeof(reste) == "number" and reste < max then
+		local part = reste / max
+		Ecran.rect(parent, x + s, y + taille - 3 * s, taille - 2 * s, 2 * s, Ecran.ENCRE)
+		Ecran.rect(
+			parent,
+			x + s,
+			y + taille - 3 * s,
+			math.ceil((taille - 2 * s) * part / s) * s,
+			s,
+			{ 1 - part, 0.3 + 0.6 * part, 0.2, 1 }
+		)
+	end
+	if typeof(case[4]) == "table" and #case[4] > 0 then
+		Ecran.rect(parent, x, y, taille, taille, { 0.66, 0.36, 1, 0.2 })
 	end
 end
 

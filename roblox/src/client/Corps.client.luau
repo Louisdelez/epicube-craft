@@ -35,8 +35,17 @@ dossier.Name = "EpicubeCorps"
 dossier.Parent = Workspace
 
 type Piece = { partie: BasePart, c: Vector3, pivot: Vector3, rot: CFrame, l: number }
+-- L'objet tenu : ses pieces, a sa taille, et comment il se tient (lib.rs, push_person).
+type Tenu = { pieces: { Piece }, id: number, taille: number }
 type Corps = {
 	pieces: { Piece },
+	-- Le modele qui regroupe ses pieces (pour le trait d'encre), sa tenue, ses plaques d'armure, son objet.
+	modele: Model,
+	tenue: (() -> string?)?,
+	porte: string,
+	cache: boolean?,
+	armure: { Piece },
+	objet: Tenu?,
 	k: number,
 	-- Pieds et orientation du corps, ou nil quand il n'existe plus.
 	suivre: () -> CFrame?,
@@ -51,13 +60,12 @@ type Corps = {
 	voix: number,
 }
 local actifs: { [any]: Corps } = {}
-local LOIN = CFrame.new(0, -10000, 0)
 
 local function vec(t: { number }): Vector3
 	return Vector3.new(t[1], t[2], t[3])
 end
 
-local function construire(def: { any }, k: number): { Piece }
+local function construire(def: { any }, k: number, parent: Instance, planche: string?): { Piece }
 	local pieces = {}
 	for _, d in def do
 		local partie = Instance.new("Part")
@@ -71,7 +79,7 @@ local function construire(def: { any }, k: number): { Piece }
 		partie.Transparency = 1
 		for f = 1, 6 do
 			local r = d.f[f]
-			local image = Apparence.face(r[1], r[2], r[3], r[4], r[5], r[6])
+			local image = Apparence.faceDe(planche or "modeles", r[1], r[2], r[3], r[4], r[5], r[6])
 			if image then
 				local decal = Instance.new("Decal")
 				decal.Face = FACES[f]
@@ -84,7 +92,7 @@ local function construire(def: { any }, k: number): { Piece }
 				partie.Color = Color3.fromRGB(150, 140, 160)
 			end
 		end
-		partie.Parent = dossier
+		partie.Parent = parent
 		-- Meme ordre que Blockbench et le jeu : z, puis y, puis x.
 		local r = d.r
 		local rot = CFrame.Angles(0, 0, math.rad(r[3]))
@@ -95,12 +103,38 @@ local function construire(def: { any }, k: number): { Piece }
 	return pieces
 end
 
-local function ajouter(cle: any, def: { any }, cadence: number, suivre: () -> CFrame?, moi: boolean)
+-- Le trait d'encre du jeu (post.wgsl) autour des creatures et des joueurs : un contour sombre.
+local ENCRE = Color3.new(0.07, 0.05, 0.13)
+
+local function ajouter(
+	cle: any,
+	def: { any },
+	cadence: number,
+	suivre: () -> CFrame?,
+	moi: boolean,
+	tenue: (() -> string?)?
+)
 	if actifs[cle] or not def then
 		return
 	end
+	local modele = Instance.new("Model")
+	-- Le corps du joueur lui-meme : l'inventaire en montre une copie (Jeu.client).
+	modele.Name = if moi then "Moi" else "Corps"
+	modele.Parent = dossier
+	local trait = Instance.new("Highlight")
+	trait.FillTransparency = 1
+	trait.OutlineColor = ENCRE
+	trait.OutlineTransparency = 0.15
+	trait.DepthMode = Enum.HighlightDepthMode.Occluded
+	trait.Enabled = false
+	trait.Parent = modele
 	actifs[cle] = {
-		pieces = construire(def, 1),
+		modele = modele,
+		tenue = tenue,
+		porte = "",
+		armure = {},
+		objet = nil,
+		pieces = construire(def, 1, modele),
 		k = 1,
 		suivre = suivre,
 		pas = 0,
@@ -139,14 +173,67 @@ end
 local function retirer(cle: any)
 	local c = actifs[cle]
 	if c then
-		for _, p in c.pieces do
-			p.partie:Destroy()
-		end
+		c.modele:Destroy()
 		actifs[cle] = nil
 	end
 	if etiquettes[cle] then
 		etiquettes[cle]:Destroy()
 		etiquettes[cle] = nil
+	end
+end
+
+-- La tenue a change : les plaques d'armure (lib.rs, gear_boxes) et l'objet en main (items3d).
+local function habiller(c: Corps, tenue: string)
+	c.porte = tenue
+	for _, p in c.armure do
+		p.partie:Destroy()
+	end
+	c.armure = {}
+	if c.objet then
+		for _, p in c.objet.pieces do
+			p.partie:Destroy()
+		end
+		c.objet = nil
+	end
+	local n = {}
+	for x in string.gmatch(tenue, "%d+") do
+		table.insert(n, tonumber(x))
+	end
+	for i = 1, 4 do
+		local piece = Modeles.armures[n[i] or 0]
+		if piece then
+			for _, b in piece.plaques do
+				local partie = Instance.new("Part")
+				partie.Anchored = true
+				partie.CanCollide = false
+				partie.CanQuery = false
+				partie.CanTouch = false
+				partie.CastShadow = false
+				partie.Material = Enum.Material.SmoothPlastic
+				partie.Color = Color3.fromRGB(b.k[1], b.k[2], b.k[3])
+				partie.Size = (vec(b.h) * 2 * T):Max(Vector3.one * 0.02)
+				partie.Parent = c.modele
+				-- Une plaque de jambe se balance autour de la hanche, comme la jambe qu'elle couvre.
+				local centre = vec(b.c)
+				table.insert(c.armure, {
+					partie = partie,
+					c = centre,
+					pivot = Vector3.new(centre.X, 0.76, 0),
+					rot = CFrame.identity,
+					l = b.l,
+				})
+			end
+		end
+	end
+	local id = n[5] or 0
+	local def = Modeles.objets[id]
+	if id ~= 0 and def then
+		local taille = if id == Modeles.bouclier
+			then 0.7
+			elseif id == Modeles.arc then 0.75
+			elseif Modeles.poses[id] == 1 then 0.6
+			else 0.26
+		c.objet = { pieces = construire(def, taille, c.modele, "objets"), id = id, taille = taille }
 	end
 end
 
@@ -170,12 +257,23 @@ local function surVivant(objet: Instance)
 		return
 	end
 	local boite = objet :: BasePart
-	ajouter(boite, def, if joueur ~= nil then 2.2 else 3.0, function()
-		if not boite.Parent then
-			return nil
-		end
-		return repere(boite.Position - Vector3.new(0, boite.Size.Y / 2, 0), boite.CFrame.LookVector)
-	end, false)
+	ajouter(
+		boite,
+		def,
+		if joueur ~= nil then 2.2 else 3.0,
+		function()
+			if not boite.Parent then
+				return nil
+			end
+			return repere(boite.Position - Vector3.new(0, boite.Size.Y / 2, 0), boite.CFrame.LookVector)
+		end,
+		false,
+		if joueur ~= nil
+			then function()
+				return boite:GetAttribute("EpicubeTenue") :: string?
+			end
+			else nil
+	)
 	if actifs[boite] and typeof(genre) == "number" then
 		actifs[boite].genre = genre
 	end
@@ -216,15 +314,24 @@ local function surPersonnage(joueur: Player, perso: Model)
 	if joueur ~= Players.LocalPlayer then
 		etiqueter(joueur, racine, 1.94 * T - humain.HipHeight - racine.Size.Y / 2 + 0.5 * T, joueur.DisplayName, 4)
 	end
-	ajouter(joueur, Modeles.joueur, 2.2, function()
-		if not racine.Parent or perso ~= joueur.Character then
-			return nil
+	ajouter(
+		joueur,
+		Modeles.joueur,
+		2.2,
+		function()
+			if not racine.Parent or perso ~= joueur.Character then
+				return nil
+			end
+			return repere(
+				racine.Position - Vector3.new(0, humain.HipHeight + racine.Size.Y / 2, 0),
+				racine.CFrame.LookVector
+			)
+		end,
+		joueur == Players.LocalPlayer,
+		function()
+			return joueur:GetAttribute("EpicubeTenue") :: string?
 		end
-		return repere(
-			racine.Position - Vector3.new(0, humain.HipHeight + racine.Size.Y / 2, 0),
-			racine.CFrame.LookVector
-		)
-	end, joueur == Players.LocalPlayer)
+	)
 end
 local function surJoueur(joueur: Player)
 	joueur.CharacterAdded:Connect(function(perso)
@@ -269,10 +376,25 @@ RunService.RenderStepped:Connect(function()
 				end
 			end
 		end
+		if c.tenue then
+			local tenue = c.tenue() or ""
+			if tenue ~= c.porte then
+				habiller(c, tenue)
+			end
+		end
 		local balance = math.sin(c.pas) * 0.6
 		local cache = c.moi
 			and camera
 			and (camera.CFrame.Position - (pieds + Vector3.new(0, 1.6 * T, 0))).Magnitude < 1.2 * T
+		-- La camera dans la tete du joueur : son propre corps s'efface, il ne cache pas la vue.
+		if cache ~= c.cache then
+			c.cache = cache
+			for _, x in c.modele:GetDescendants() do
+				if x:IsA("BasePart") or x:IsA("Decal") then
+					(x :: any).LocalTransparencyModifier = if cache then 1 else 0
+				end
+			end
+		end
 		for _, p in c.pieces do
 			local q = p.rot
 			if p.l ~= 0 then
@@ -281,10 +403,71 @@ RunService.RenderStepped:Connect(function()
 			local centre = p.pivot + q:VectorToWorldSpace(p.c - p.pivot)
 			table.insert(parties, p.partie)
 			-- La camera dans la tete du joueur : son propre corps s'ecarte, il ne cache pas la vue.
-			table.insert(reperes, if cache then LOIN else base * CFrame.new(centre * c.k * T) * q)
+			table.insert(reperes, base * CFrame.new(centre * c.k * T) * q)
+		end
+		for _, p in c.armure do
+			local q = if p.l ~= 0 then CFrame.Angles(balance * p.l, 0, 0) else CFrame.identity
+			local centre = p.pivot + q:VectorToWorldSpace(p.c - p.pivot)
+			table.insert(parties, p.partie)
+			table.insert(reperes, base * CFrame.new(centre * T) * q)
+		end
+		local objet = c.objet
+		if objet then
+			-- La main droite : au bout du bras, qui se balance (Stance::hand).
+			local epaule = Vector3.new(-0.36, 1.44, 0)
+			local bras = CFrame.Angles(balance, 0, 0)
+			local main = epaule + bras:VectorToWorldSpace(Vector3.new(0, -0.68, 0.03))
+			local prise: CFrame, centre: Vector3
+			if objet.id == Modeles.bouclier then
+				prise = bras * CFrame.Angles(0, math.pi / 2, 0)
+				centre = main + Vector3.new(-0.08, 0.1, 0)
+			elseif objet.id == Modeles.arc then
+				prise = bras * CFrame.Angles(0, math.pi / 2, 0)
+				centre = main
+			elseif Modeles.poses[objet.id] == 1 then
+				-- Un outil se tient par le manche, pointe en avant.
+				prise = bras * CFrame.Angles(1.25, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+				centre = main + prise:VectorToWorldSpace(Vector3.new(0, 0.6 * 0.42, 0))
+			else
+				prise = bras
+				centre = main + bras:VectorToWorldSpace(Vector3.new(0, -0.06, 0.1))
+			end
+			local tenir = base * CFrame.new(centre * T) * prise
+			for _, p in objet.pieces do
+				local centrePiece = p.pivot + p.rot:VectorToWorldSpace(p.c - p.pivot)
+				table.insert(parties, p.partie)
+				table.insert(reperes, tenir * CFrame.new(centrePiece * objet.taille * T) * p.rot)
+			end
 		end
 	end
 	if #parties > 0 then
 		Workspace:BulkMoveTo(parties, reperes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end)
+
+-- Roblox ne trace que 31 contours a la fois : ceux des corps les plus proches, les autres s'en passent (au
+-- loin, le jeu efface aussi ses traits).
+task.spawn(function()
+	while true do
+		local camera = Workspace.CurrentCamera
+		if camera then
+			local liste = {}
+			for _, c in actifs do
+				local p = c.pieces[1]
+				if p then
+					table.insert(liste, { c, (p.partie.Position - camera.CFrame.Position).Magnitude })
+				end
+			end
+			table.sort(liste, function(a, b)
+				return a[2] < b[2]
+			end)
+			for i, e in liste do
+				local trait = e[1].modele:FindFirstChildOfClass("Highlight")
+				if trait then
+					trait.Enabled = i <= 31 and e[2] < 28 * T and not e[1].moi
+				end
+			end
+		end
+		task.wait(0.5)
 	end
 end)

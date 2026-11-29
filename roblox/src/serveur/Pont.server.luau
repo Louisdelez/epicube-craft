@@ -345,6 +345,8 @@ type Joueur = {
 	dit: number,
 	parle: boolean,
 	mort: boolean,
+	-- Son numero dans la partie, une fois accueilli.
+	numero: number?,
 }
 local joueurs: { [Player]: Joueur } = {}
 local parJeton: { [string]: Player } = {}
@@ -526,8 +528,24 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 	elseif quoi == "sac" or quoi == "ferme" or quoi == "jette" then
 		table.insert(d.actes, { quoi })
 	elseif quoi == "clic" then
-		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a <= 35 then
-			table.insert(d.actes, { "clic", a, b == true })
+		-- a : { quelle case, son numero, bouton droit, touche majuscule }.
+		local genres = { sac = 35, grille = 8, sortie = 0, armure = 3, contenu = 26 }
+		if typeof(a) == "table" and typeof(a[1]) == "string" and genres[a[1]] and typeof(a[2]) == "number" then
+			local n = a[2]
+			if n == math.floor(n) and n >= 0 and n <= genres[a[1]] then
+				table.insert(d.actes, { "clic", a[1], n, a[3] == true, a[4] == true })
+			end
+		end
+	elseif quoi == "enchante" or quoi == "echange" then
+		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a <= 5 then
+			table.insert(d.actes, { quoi, a })
+		end
+	elseif quoi == "forge" then
+		table.insert(d.actes, { "forge" })
+	elseif quoi == "prend" then
+		-- Mode creatif : un objet de la palette (la partie verifie le mode de jeu).
+		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a < 65536 then
+			table.insert(d.actes, { "prend", a })
 		end
 	elseif quoi == "fabrique" then
 		if typeof(a) == "number" and a == math.floor(a) and a >= 1 and a <= 4000 then
@@ -614,6 +632,18 @@ local function recevoirMonde(e: { any })
 			creatures[e[2]]:Destroy()
 			creatures[e[2]] = nil
 		end
+	elseif genre == "g" then
+		-- La tenue d'un joueur : armure et objet en main, que chaque joueur dessine sur son corps.
+		local tenue = `{e[3]},{e[4]},{e[5]},{e[6]},{e[7]}`
+		local groupe = autres[e[2]]
+		if groupe and groupe.PrimaryPart then
+			groupe.PrimaryPart:SetAttribute("EpicubeTenue", tenue)
+		end
+		for joueur, d in joueurs do
+			if d.numero == e[2] then
+				joueur:SetAttribute("EpicubeTenue", tenue)
+			end
+		end
 	elseif genre == "bc" then
 		-- Un bloc change : chaque joueur entend la casse ou la pose, comme dans le jeu.
 		Etat:FireAllClients("son", "bloc", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
@@ -659,6 +689,7 @@ end
 local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	local genre = e[1]
 	if genre == "w" then
+		d.numero = e[2]
 		local pos = Vector3.new(e[3], e[4], e[5])
 		if not origine then
 			origine = Vector3.new(math.floor(pos.X), math.floor(pos.Y), math.floor(pos.Z))
@@ -679,11 +710,23 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		end
 		Etat:FireClient(joueur, "faim", e[3])
 	elseif genre == "i" then
-		-- Le sac : pour chaque case, le numero de l'objet et son nombre. Leurs noms sont dans l'experience.
-		Etat:FireClient(joueur, "sac", e[2], e[3])
+		-- Le sac, le curseur, l'armure, la grille et sa sortie : des numeros d'objets et des nombres. Leurs
+		-- noms sont dans l'experience.
+		Etat:FireClient(joueur, "sac", e[2], e[3], { armure = e[4], grille = e[5], sortie = e[6], forge = e[7] })
 	elseif genre == "f" then
-		-- Une fenetre s'ouvre ou se ferme dans la partie : 0 rien, 1 le sac, 2 l'etabli.
+		-- Une fenetre s'ouvre ou se ferme dans la partie : 0 rien, 1 le sac, 2 l'etabli, 3 le four, 4 un coffre,
+		-- 5 un marchand, 6 l'autel, 7 l'enclume.
 		Etat:FireClient(joueur, "fenetre", e[2])
+	elseif genre == "ct" then
+		Etat:FireClient(joueur, "contenu", e[2], e[3], e[4])
+	elseif genre == "tr" then
+		Etat:FireClient(joueur, "marchand", e[2])
+	elseif genre == "of" then
+		Etat:FireClient(joueur, "offres", e[2], e[3])
+	elseif genre == "xp" then
+		Etat:FireClient(joueur, "xp", e[2], e[3])
+	elseif genre == "mo" then
+		Etat:FireClient(joueur, "mode", e[2])
 	elseif genre == "k" then
 		-- Un coup recu : le recul, en blocs par seconde.
 		local perso = joueur.Character

@@ -300,6 +300,19 @@ local choisie = 1
 local fenetre = 0
 local faim = 20
 local nomJusqua = 0
+-- L'armure portee, la grille de fabrication et sa sortie, le conteneur ouvert (four, coffre), les offres du
+-- marchand et de l'autel, l'enclume, l'experience et le mode de jeu (1 : creatif, 3 : spectateur).
+local armure: { any } = table.create(4, 0)
+local grille: { any } = table.create(9, 0)
+local sortie: any = 0
+local contenu: { any } = table.create(27, 0)
+local flamme, cuisson = 0, 0
+local marchand: { any } = {}
+local offres: { any } = {}
+local etageres = 0
+local forge: any = 0
+local niveau, progres = 0, 0
+local mode = 0
 local avisTexte: string? = "Connexion à la partie..."
 
 local function taille(): Vector2
@@ -379,7 +392,7 @@ local function dessinerHud()
 		case(calqueHud, x + s, by + s, cellule - 2 * s, s, false)
 		local c = sac[i]
 		if typeof(c) == "table" then
-			Ecran.objet(calqueHud, x + 2 * s, by + 2 * s, 16 * s, c[1], c[2])
+			Ecran.objet(calqueHud, x + 2 * s, by + 2 * s, 16 * s, c)
 		end
 		zone(calqueHud, x, by, cellule, cellule).Activated:Connect(function()
 			choisir(i)
@@ -397,7 +410,21 @@ local function dessinerHud()
 	local humain = moi.Character and moi.Character:FindFirstChildOfClass("Humanoid")
 	local vie = if humain and humain.MaxHealth > 0 then humain.Health / humain.MaxHealth * 20 else 20
 	local hud = Textures.hud
-	for i = 0, 9 do
+	-- Experience : une barre fine au-dessus de la barre rapide, et le niveau en son milieu.
+	local mortel = mode ~= 1 and mode ~= 3
+	if mortel and (niveau > 0 or progres > 0) then
+		local xw, xy = 9 * cellule, by - 5 * s
+		Ecran.rect(calqueHud, bx, xy, xw, 2 * s, { 0.05, 0.08, 0.05, 0.8 })
+		Ecran.rect(calqueHud, bx, xy, math.floor(xw * math.clamp(progres, 0, 1)), 2 * s, { 0.5, 1, 0.3, 1 })
+		if niveau > 0 then
+			local texte = tostring(niveau)
+			local tx = math.floor(bx + (xw - Ecran.largeur(texte, s)) / 2)
+			Ecran.texte(calqueHud, tx + s, xy - 7 * s, s, texte, { 0, 0, 0, 0.8 })
+			Ecran.texte(calqueHud, tx, xy - 8 * s, s, texte, { 0.5, 1, 0.3, 1 })
+		end
+	end
+	-- Un createur ou un spectateur n'a ni vie ni faim.
+	for i = 0, if mortel then 9 else -1 do
 		local x = bx + i * 8 * s
 		Ecran.hud(calqueHud, x, iy, s, hud.coeurVide, 0, 9, B)
 		local plein = math.clamp((vie - i * 2) / 2, 0, 1)
@@ -484,15 +511,50 @@ end
 
 local function compter(): { [number]: number }
 	local total = {}
-	for _, contenu in sac do
-		if typeof(contenu) == "table" then
-			total[contenu[1]] = (total[contenu[1]] or 0) + contenu[2]
+	for _, pile in sac do
+		if typeof(pile) == "table" then
+			total[pile[1]] = (total[pile[1]] or 0) + pile[2]
 		end
 	end
 	return total
 end
 
 local RCOLS = 7
+local TITRES = { "Inventaire", "Établi", "Four", "Coffre", "Marchand", "Autel d'enchantement", "Enclume" }
+local CRISTAL = 0
+for id, info in Objets.objets do
+	if info.nom == "Cristal" and id < 256 then
+		CRISTAL = id
+	end
+end
+
+-- Les lignes d'une info-bulle pour une pile : son nom, ses enchantements, ce qu'elle protege.
+local function bulleDe(c: { any }): { string }
+	local lignes = { nomDe(c[1]) }
+	if typeof(c[4]) == "table" then
+		for _, e in c[4] do
+			local noms = Objets.enchantements[e[1]]
+			if noms then
+				table.insert(lignes, "  " .. (noms[e[2]] or noms[1]))
+			end
+		end
+	end
+	local info = Objets.objets[c[1]]
+	if info and info.armure > 0 then
+		table.insert(
+			lignes,
+			if info.robustesse > 0
+				then `Armure +{info.armure}, robustesse +{info.robustesse}`
+				else `Armure +{info.armure}`
+		)
+	end
+	return lignes
+end
+
+local function payer(niveaux: number): boolean
+	return mode == 1 or niveau >= niveaux
+end
+
 local function dessinerFenetre()
 	vider(calqueFenetre)
 	montrerBulle({})
@@ -503,64 +565,373 @@ local function dessinerFenetre()
 	local s = Ecran.echelle(t)
 	local w, h = t.X, t.Y
 	local cellule = 18 * s
-	local voile = Ecran.rect(calqueFenetre, 0, 0, w, h, { 0, 0, 0.02, 0.55 })
-	voile.Active = true
-	-- Les recettes : celles d'un etabli devant un etabli, celles de 2 x 2 cases sinon.
+	Ecran.rect(calqueFenetre, 0, 0, w, h, { 0, 0, 0.02, 0.55 }).Active = true
+	-- La disposition du jeu (hud.rs, layout).
+	local creatif = fenetre == 1 and mode == 1
 	local liste = {}
-	for index, r in Objets.recettes do
-		if fenetre == 2 or not r.grand then
-			table.insert(liste, index)
+	if not creatif and (fenetre == 1 or fenetre == 2) then
+		for index, r in Objets.recettes do
+			if fenetre == 2 or not r.grand then
+				table.insert(liste, index)
+			end
 		end
 	end
-	local pw, ph = 9 * cellule + 16 * s, 4 * cellule + 38 * s
-	local rw = RCOLS * cellule + 12 * s + 4 * s
+	local rangs = if fenetre == 1 then 4 else 3
+	local pw, ph = 9 * cellule + 16 * s, (4 + rangs) * cellule + 38 * s
+	local rw = if #liste == 0 and not creatif then 0 else RCOLS * cellule + 12 * s + 4 * s
 	local px, py = math.floor((w - pw - rw) / 2), math.floor((h - ph) / 2)
+	local x0, yt = px + 8 * s, py + 18 * s
 	Ecran.biseau(calqueFenetre, px, py, pw, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
-	Ecran.texte(calqueFenetre, px + 8 * s, py + 6 * s, s, if fenetre == 2 then "Établi" else "Inventaire", Ecran.TITRE)
-	local x0, yi = px + 8 * s, py + 18 * s
-	local function caseDuSac(i: number, x: number, y: number)
+	Ecran.texte(calqueFenetre, px + 8 * s, py + 6 * s, s, TITRES[fenetre] or "", Ecran.TITRE)
+
+	-- Une case : son contenu, son survol, ses clics. `genre` et `n` disent laquelle a la partie.
+	local function caseDe(genre: string, n: number, x: number, y: number, c: any, silhouette: number?)
 		case(calqueFenetre, x + s, y + s, cellule - 2 * s, s, false)
-		local c = sac[i + 1]
 		if typeof(c) == "table" then
-			Ecran.objet(calqueFenetre, x + s, y + s, cellule - 2 * s, c[1], c[2])
+			Ecran.objet(calqueFenetre, x + s, y + s, cellule - 2 * s, c)
+		elseif silhouette then
+			-- Case d'equipement vide : la silhouette de la piece attendue.
+			Ecran.icone(calqueFenetre, x + s, y + s, cellule - 2 * s, silhouette, { 0, 0, 0, 0.28 })
 		end
 		local z = zone(calqueFenetre, x, y, cellule, cellule)
+		local survol: Frame? = nil
 		z.MouseButton1Click:Connect(function()
 			Bruits.jouer("case", nil, 0.5)
-			Geste:FireServer("clic", i, false)
+			local maj = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+				or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+			Geste:FireServer("clic", { genre, n, false, maj })
 		end)
 		z.MouseButton2Click:Connect(function()
 			Bruits.jouer("case", nil, 0.5)
-			Geste:FireServer("clic", i, true)
+			Geste:FireServer("clic", { genre, n, true, false })
 		end)
 		z.MouseEnter:Connect(function()
+			survol = Ecran.rect(calqueFenetre, x + s, y + s, cellule - 2 * s, cellule - 2 * s, { 1, 1, 1, 0.12 })
 			if typeof(c) == "table" and typeof(tenu) ~= "table" then
-				montrerBulle({ nomDe(c[1]) })
+				montrerBulle(bulleDe(c))
 			end
 		end)
 		z.MouseLeave:Connect(function()
+			if survol then
+				survol:Destroy()
+			end
 			montrerBulle({})
 		end)
 	end
+
+	if fenetre == 1 then
+		for _, i in { 0, 1, 3, 4 } do
+			caseDe("grille", i, x0 + (4.5 + i % 3) * cellule, yt + (1 + i // 3) * cellule, grille[i + 1])
+		end
+		caseDe("sortie", 0, x0 + 7.5 * cellule, yt + 1.5 * cellule, sortie)
+		for i = 0, 3 do
+			caseDe("armure", i, x0, yt + i * cellule, armure[i + 1], 388 + i)
+		end
+		Ecran.texte(calqueFenetre, x0 + 6.6 * cellule, yt + 1.5 * cellule + 5 * s, s, "=>", B)
+		-- Le personnage en volume, avec sa tenue, entre l'armure et la grille (hud.rs, draw_doll).
+		local moiCorps = Workspace:FindFirstChild("EpicubeCorps") and Workspace.EpicubeCorps:FindFirstChild("Moi")
+		local perso = moi.Character
+		local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if moiCorps and racine then
+			local vue = Instance.new("ViewportFrame")
+			vue.BackgroundTransparency = 1
+			vue.Position = UDim2.fromOffset(x0 + cellule + 2 * s, yt + s)
+			vue.Size = UDim2.fromOffset(3 * cellule - 2 * s, 4 * cellule - 2 * s)
+			vue.Ambient = Color3.new(0.75, 0.75, 0.75)
+			vue.LightColor = Color3.new(1, 1, 1)
+			vue.LightDirection = Vector3.new(-0.3, -1, -0.6)
+			vue.Parent = calqueFenetre
+			local copie = moiCorps:Clone()
+			for _, x in copie:GetDescendants() do
+				if x:IsA("Highlight") then
+					x:Destroy()
+				elseif x:IsA("BasePart") or x:IsA("Decal") then
+					-- En vue subjective, le corps est efface du monde ; pas de sa copie.
+					(x :: any).LocalTransparencyModifier = 0
+				end
+			end
+			copie.Parent = vue
+			local centre = racine.Position - Vector3.new(0, 0.3 * T, 0)
+			local cam = Instance.new("Camera")
+			cam.FieldOfView = 30
+			cam.CFrame = CFrame.lookAt(centre + racine.CFrame.LookVector * 7.4 * T + Vector3.new(0, 0.4 * T, 0), centre)
+			cam.Parent = vue
+			vue.CurrentCamera = cam
+		end
+	elseif fenetre == 2 then
+		for i = 0, 8 do
+			caseDe("grille", i, x0 + (1.5 + i % 3) * cellule, yt + (i // 3) * cellule, grille[i + 1])
+		end
+		caseDe("sortie", 0, x0 + 6.5 * cellule, yt + cellule, sortie)
+		Ecran.texte(calqueFenetre, x0 + 5 * cellule, yt + cellule + 5 * s, s, "=>", B)
+	elseif fenetre == 3 then
+		caseDe("contenu", 0, x0 + 2.5 * cellule, yt, contenu[1])
+		caseDe("contenu", 1, x0 + 2.5 * cellule, yt + 2 * cellule, contenu[2])
+		caseDe("contenu", 2, x0 + 6 * cellule, yt + cellule, contenu[3])
+		-- Flamme restante, puis avancement de la cuisson.
+		local fx, fy = x0 + 2.5 * cellule + 4 * s, yt + cellule + 3 * s
+		Ecran.rect(calqueFenetre, fx, fy, 10 * s, 12 * s, Ecran.PANNEAU_SOMBRE)
+		local haut = 12 * s * math.clamp(flamme, 0, 1)
+		local feu = Ecran.rect(calqueFenetre, fx, fy + 12 * s - haut, 10 * s, haut, { 1, 1, 1, 1 })
+		local degrade = Instance.new("UIGradient")
+		degrade.Rotation = 90
+		degrade.Color = ColorSequence.new(Color3.new(1, 0.85, 0.2), Color3.new(0.95, 0.3, 0.05))
+		degrade.Parent = feu
+		local bx2, by2 = x0 + 4 * cellule, yt + cellule + 7 * s
+		Ecran.rect(calqueFenetre, bx2, by2, 1.6 * cellule, 4 * s, Ecran.PANNEAU_SOMBRE)
+		Ecran.rect(calqueFenetre, bx2, by2, 1.6 * cellule * math.clamp(cuisson, 0, 1), 4 * s, { 0.92, 0.92, 0.92, 1 })
+	elseif fenetre == 4 then
+		for i = 0, 26 do
+			caseDe("contenu", i, x0 + (i % 9) * cellule, yt + (i // 9) * cellule, contenu[i + 1])
+		end
+	elseif fenetre == 5 then
+		-- Les offres du marchand : ce qu'il demande, une fleche, ce qu'il donne. Vert si l'on peut payer.
+		local total = compter()
+		for i, offre in marchand do
+			local k = i - 1
+			local x, y = x0 + (k // 3) * 4.5 * cellule, yt + (k % 3) * cellule
+			local prix, donne = offre[1], offre[2]
+			local ok = typeof(prix) == "table" and (total[prix[1]] or 0) >= prix[2]
+			local function peindre(survol: boolean): Frame
+				local f = Instance.new("Frame")
+				f.BackgroundTransparency = 1
+				f.Size = UDim2.fromScale(1, 1)
+				f.Parent = calqueFenetre
+				local fond = if ok
+					then (if survol then { 0.30, 0.66, 0.38, 1 } else { 0.20, 0.44, 0.26, 1 })
+					elseif survol then Ecran.CASE_VIVE
+					else Ecran.CASE
+				Ecran.biseau(
+					f,
+					x + s,
+					y + s,
+					4 * cellule - 2 * s,
+					cellule - 2 * s,
+					s,
+					fond,
+					Ecran.PANNEAU_SOMBRE,
+					Ecran.PANNEAU_CLAIR
+				)
+				if typeof(prix) == "table" then
+					Ecran.objet(f, x + 4 * s, y + s, cellule - 2 * s, prix)
+				end
+				Ecran.texte(f, x + 1.55 * cellule, y + 5 * s, s, "=>", B)
+				if typeof(donne) == "table" then
+					Ecran.objet(f, x + 2.7 * cellule, y + s, cellule - 2 * s, donne)
+				end
+				return f
+			end
+			local dessin = peindre(false)
+			local z = zone(calqueFenetre, x, y, 4 * cellule, cellule)
+			z.MouseEnter:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(true)
+				if typeof(donne) == "table" and typeof(prix) == "table" then
+					montrerBulle({
+						`{nomDe(donne[1])} x{donne[2]}`,
+						`  contre {prix[2]} {nomDe(prix[1])} ({total[prix[1]] or 0})`,
+					})
+				end
+			end)
+			z.MouseLeave:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(false)
+				montrerBulle({})
+			end)
+			z.Activated:Connect(function()
+				Bruits.jouer("pieces", nil, 0.7)
+				Geste:FireServer("echange", k)
+			end)
+		end
+	elseif fenetre == 6 then
+		caseDe("grille", 0, x0 + 0.5 * cellule, yt + 0.3 * cellule, grille[1])
+		caseDe("grille", 1, x0 + 0.5 * cellule, yt + 1.6 * cellule, grille[2], CRISTAL)
+		local ox, oy0, bw, bh = px + 8 * s + 2 * cellule, py + 18 * s, pw - 16 * s - 2 * cellule, cellule - 2 * s
+		if #offres == 0 then
+			local objet = grille[1]
+			local note = if typeof(objet) == "table"
+					and typeof(objet[4]) == "table"
+					and #objet[4] > 0
+				then "Déjà enchanté"
+				else "Posez un objet"
+			Ecran.texte(calqueFenetre, ox + 4 * s, oy0 + 6 * s, s, note, { 0.7, 0.72, 0.8, 1 })
+		end
+		local cristaux = if typeof(grille[2]) == "table" and grille[2][1] == CRISTAL then grille[2][2] else 0
+		for i, o in offres do
+			local oy = oy0 + (i - 1) * (bh + 2 * s)
+			local ok = payer(o[1]) and (mode == 1 or cristaux >= i)
+			local function peindre(survol: boolean): Frame
+				local f = Instance.new("Frame")
+				f.BackgroundTransparency = 1
+				f.Size = UDim2.fromScale(1, 1)
+				f.Parent = calqueFenetre
+				local fond = if ok
+					then (if survol then { 0.42, 0.3, 0.66, 1 } else { 0.3, 0.22, 0.48, 1 })
+					else { 0.16, 0.15, 0.2, 1 }
+				Ecran.biseau(f, ox, oy, bw, bh, s, fond, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
+				local noms = Objets.enchantements[o[2]]
+				local encre = if ok then B else { 0.55, 0.56, 0.62, 1 }
+				Ecran.texte(
+					f,
+					ox + 4 * s,
+					oy + 4 * s,
+					s,
+					(if noms then noms[o[3]] or noms[1] else "?") .. " ...",
+					encre
+				)
+				local prix = `niv. {o[1]}  -{i}`
+				Ecran.texte(
+					f,
+					ox + bw - Ecran.largeur(prix, s) - 4 * s,
+					oy + 4 * s,
+					s,
+					prix,
+					if ok then { 0.6, 1, 0.5, 1 } else { 1, 0.5, 0.5, 1 }
+				)
+				return f
+			end
+			local dessin = peindre(false)
+			local z = zone(calqueFenetre, ox, oy, bw, bh)
+			z.MouseEnter:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(ok)
+			end)
+			z.MouseLeave:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(false)
+			end)
+			z.Activated:Connect(function()
+				if ok then
+					Geste:FireServer("enchante", i - 1)
+				end
+			end)
+		end
+		local biblio = `Bibliothèques : {etageres} / 15`
+		Ecran.texte(
+			calqueFenetre,
+			px + pw - Ecran.largeur(biblio, s) - 8 * s,
+			py + 6 * s,
+			s,
+			biblio,
+			{ 0.7, 0.72, 0.8, 1 }
+		)
+	elseif fenetre == 7 then
+		caseDe("grille", 0, x0 + cellule, yt + 0.2 * cellule, grille[1])
+		caseDe("grille", 1, x0 + 3 * cellule, yt + 0.2 * cellule, grille[2])
+		Ecran.texte(calqueFenetre, x0 + 2.2 * cellule, yt + 0.2 * cellule + 5 * s, s, "+", B)
+		local fx, fy, bw, bh = px + 8 * s + 5 * cellule, py + 18 * s + 0.2 * cellule, 3.5 * cellule, cellule
+		if typeof(forge) == "table" then
+			local cout = forge[1]
+			local ok = payer(cout)
+			local function peindre(survol: boolean): Frame
+				local f = Instance.new("Frame")
+				f.BackgroundTransparency = 1
+				f.Size = UDim2.fromScale(1, 1)
+				f.Parent = calqueFenetre
+				local fond = if ok
+					then (if survol then { 0.30, 0.66, 0.38, 1 } else { 0.22, 0.5, 0.3, 1 })
+					else { 0.16, 0.15, 0.2, 1 }
+				Ecran.biseau(f, fx, fy, bw, bh, s, fond, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
+				local texte = `Forger : niv. {cout}`
+				Ecran.texte(
+					f,
+					fx + math.floor((bw - Ecran.largeur(texte, s)) / 2),
+					fy + 5 * s,
+					s,
+					texte,
+					if ok then B else { 1, 0.5, 0.5, 1 }
+				)
+				return f
+			end
+			local dessin = peindre(false)
+			local z = zone(calqueFenetre, fx, fy, bw, bh)
+			z.MouseEnter:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(ok)
+			end)
+			z.MouseLeave:Connect(function()
+				dessin:Destroy()
+				dessin = peindre(false)
+			end)
+			z.Activated:Connect(function()
+				if ok then
+					Geste:FireServer("forge")
+				end
+			end)
+			-- Ce que l'on obtiendra, sur deux colonnes, sous les cases.
+			for k, e in forge[2] or {} do
+				if k > 6 then
+					break
+				end
+				local noms = Objets.enchantements[e[1]]
+				local ligne = if noms then noms[e[2]] or noms[1] else "?"
+				Ecran.texte(
+					calqueFenetre,
+					x0 + cellule + ((k - 1) // 3) * 4.2 * cellule,
+					yt + 1.4 * cellule + ((k - 1) % 3) * 9 * s,
+					s,
+					ligne,
+					{ 0.8, 0.66, 1, 1 }
+				)
+			end
+		else
+			Ecran.texte(calqueFenetre, fx, fy + 5 * s, s, "Deux objets pareils", { 0.7, 0.72, 0.8, 1 })
+		end
+	end
+
+	-- Le sac et la barre rapide, sous la partie propre a la fenetre.
+	local yi = yt + rangs * cellule + 8 * s
 	for i = 9, 35 do
 		local k = i - 9
-		caseDuSac(i, x0 + (k % 9) * cellule, yi + (k // 9) * cellule)
+		caseDe("sac", i, x0 + (k % 9) * cellule, yi + (k // 9) * cellule, sac[i + 1])
 	end
 	for i = 0, 8 do
-		caseDuSac(i, x0 + i * cellule, yi + 3 * cellule + 4 * s)
+		caseDe("sac", i, x0 + i * cellule, yi + 3 * cellule + 4 * s, sac[i + 1])
 	end
-	-- Le panneau des recettes, a droite : une icone par recette, verte si l'on a de quoi la faire.
+
+	-- A droite : les recettes (verte si l'on a de quoi la faire), ou tous les objets en mode creatif.
+	if rw == 0 then
+		return
+	end
 	local rx = px + pw + 4 * s
 	Ecran.biseau(calqueFenetre, rx, py, rw - 4 * s, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
-	Ecran.texte(calqueFenetre, rx + 6 * s, py + 6 * s, s, "Recettes", Ecran.TITRE)
+	Ecran.texte(
+		calqueFenetre,
+		rx + 6 * s,
+		py + 6 * s,
+		s,
+		if creatif then "Tous les objets" else "Recettes",
+		Ecran.TITRE
+	)
 	local defile = Instance.new("ScrollingFrame")
 	defile.BackgroundTransparency = 1
 	defile.BorderSizePixel = 0
 	defile.ScrollBarThickness = s * 2
 	defile.Position = UDim2.fromOffset(rx + 6 * s, py + 18 * s)
 	defile.Size = UDim2.fromOffset(RCOLS * cellule + 2 * s, ph - 22 * s)
-	defile.CanvasSize = UDim2.fromOffset(0, math.ceil(#liste / RCOLS) * cellule)
 	defile.Parent = calqueFenetre
+	if creatif then
+		defile.CanvasSize = UDim2.fromOffset(0, math.ceil(#Objets.palette / RCOLS) * cellule)
+		for k, id in Objets.palette do
+			local x, y = ((k - 1) % RCOLS) * cellule, ((k - 1) // RCOLS) * cellule
+			case(defile, x + s, y + s, cellule - 2 * s, s, false)
+			Ecran.icone(defile, x + s, y + s, cellule - 2 * s, id)
+			local z = zone(defile, x, y, cellule, cellule)
+			z.MouseEnter:Connect(function()
+				montrerBulle({ nomDe(id) })
+			end)
+			z.MouseLeave:Connect(function()
+				montrerBulle({})
+			end)
+			z.Activated:Connect(function()
+				-- Curseur vide : on prend une pile de l'objet. Curseur plein : on le jette.
+				Bruits.jouer("case", nil, 0.5)
+				Geste:FireServer("prend", if typeof(tenu) == "table" then 0 else id)
+			end)
+		end
+		return
+	end
+	defile.CanvasSize = UDim2.fromOffset(0, math.ceil(#liste / RCOLS) * cellule)
 	local total = compter()
 	for k, index in liste do
 		local r = Objets.recettes[index]
@@ -577,7 +948,6 @@ local function dessinerFenetre()
 				elseif survol then Ecran.CASE_VIVE
 				else Ecran.CASE
 			local f = Instance.new("Frame")
-			f.Name = "Dessin"
 			f.BackgroundTransparency = 1
 			f.Size = UDim2.fromScale(1, 1)
 			f.Parent = defile
@@ -635,7 +1005,7 @@ local function dessinerMain()
 		f.BackgroundTransparency = 1
 		f.Size = UDim2.fromOffset(16 * s, 16 * s)
 		f.Parent = calqueCurseur
-		Ecran.objet(f, 0, 0, 16 * s, tenu[1], tenu[2])
+		Ecran.objet(f, 0, 0, 16 * s, tenu)
 		main = f
 	end
 end
@@ -929,9 +1299,9 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 	elseif quoi == "sac" then
 		avisTexte = nil
 		-- Un objet de plus dans le sac, sans l'avoir pris a la souris : on l'a ramasse.
-		local function total(contenu: { any }): number
+		local function total(piles: { any }): number
 			local n = 0
-			for _, x in contenu do
+			for _, x in piles do
 				if typeof(x) == "table" then
 					n += x[2]
 				end
@@ -948,6 +1318,27 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		if typeof(apres) == "table" and (typeof(avant) ~= "table" or avant[1] ~= apres[1]) then
 			nomJusqua = os.clock() + 2.5
 		end
+		if typeof(c) == "table" then
+			armure = c.armure or armure
+			grille = c.grille or grille
+			sortie = c.sortie or 0
+			forge = c.forge or 0
+		end
+		afficher()
+	elseif quoi == "contenu" then
+		contenu, flamme, cuisson = a, tonumber(b) or 0, tonumber(c) or 0
+		dessinerFenetre()
+	elseif quoi == "marchand" then
+		marchand = a
+		dessinerFenetre()
+	elseif quoi == "offres" then
+		offres, etageres = a, tonumber(b) or 0
+		dessinerFenetre()
+	elseif quoi == "xp" then
+		niveau, progres = tonumber(a) or 0, tonumber(b) or 0
+		dessinerHud()
+	elseif quoi == "mode" then
+		mode = tonumber(a) or 0
 		afficher()
 	elseif quoi == "faim" then
 		faim = tonumber(a) or faim
@@ -1041,7 +1432,8 @@ RunService.Heartbeat:Connect(function()
 	local nuit = math.sin(heure * 2 * math.pi) < 0
 	local origine = ReplicatedStorage:GetAttribute("EpicubeOrigine")
 	local hauteur = if typeof(origine) == "Vector3" then ici.Y / T + origine.Y else 64
-	local haut = math.clamp((hauteur - 80) / 40, 0, 1)
+	-- Le vent se leve au-dessus de 170 blocs, comme dans le jeu.
+	local haut = math.clamp((hauteur - 170) / 60, 0, 1)
 	Bruits.ambiance("jour", if ouvert > 0 and not nuit then 0.7 else 0)
 	Bruits.ambiance("nuit", if ouvert > 0 and nuit then 0.6 else 0)
 	Bruits.ambiance("grotte", if ouvert == 0 and hauteur < 60 then 0.7 else 0)

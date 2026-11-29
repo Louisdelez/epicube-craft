@@ -165,6 +165,8 @@ struct Session {
     platforms: HashMap<u32, u8>,
     time: Option<f64>,
     out: Vec<Value>,
+    /// Derniere tenue donnee de chaque joueur.
+    gear: HashMap<u32, Value>,
     seen: Instant,
     counter: u32,
 }
@@ -200,6 +202,7 @@ impl Session {
             platforms: HashMap::new(),
             time: None,
             out: Vec::new(),
+            gear: HashMap::new(),
             seen: Instant::now(),
             counter: 0,
         }
@@ -368,30 +371,53 @@ impl Session {
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             ServerMsg::Stats { hp, hunger, .. } => p.out.push(json!(["h", round(hp), round(hunger)])),
-            ServerMsg::Inventory { inv, cursor, .. } => {
-                // Le sac (les neuf premieres cases sont la barre rapide) et ce que tient le curseur : pour
-                // chaque case, l'objet et son nombre. Les noms sont dans l'experience, pas ici.
-                let cell = |s: &shared::items::Slot| s.map_or(json!(0), |s| json!([s.id, s.n]));
+            ServerMsg::Inventory { inv, cursor, armor, craft, craft_out } => {
+                // Le sac (les neuf premieres cases sont la barre rapide), ce que tient le curseur, l'armure
+                // portee, la grille de fabrication et ce qu'elle donne. Pour chaque case : l'objet, son nombre,
+                // et s'il y a lieu son usure et ses enchantements, en nombres. Les noms sont dans l'experience.
                 let bag: Vec<Value> = inv.iter().take(36).map(cell).collect();
-                p.out.push(json!(["i", bag, cell(&cursor)]));
+                let armor: Vec<Value> = armor.iter().take(4).map(cell).collect();
+                // L'enclume : ce que donneraient les deux objets poses, et son prix en niveaux (comme le jeu le
+                // calcule de son cote).
+                let forge = shared::ench::forged(craft.first().copied().flatten(), craft.get(1).copied().flatten())
+                    .map_or(json!(0), |out| json!([shared::ench::anvil_cost(out.ench), out.ench.list().iter().map(|(e, l)| json!([e, l])).collect::<Vec<_>>()]));
+                let craft: Vec<Value> = craft.iter().take(9).map(cell).collect();
+                p.out.push(json!(["i", bag, cell(&cursor), armor, craft, cell(&craft_out), forge]));
             }
-            // Une fenetre s'ouvre : le sac (1) et l'etabli (2) existent dans l'experience ; les autres (four,
-            // coffre, marchand...) pas encore, on les referme pour ne pas y laisser le joueur enferme.
+            // Une fenetre s'ouvre ou se ferme : 0 aucune, 1 le sac, 2 l'etabli, 3 le four, 4 un coffre, 5 un
+            // marchand, 6 l'autel d'enchantement, 7 l'enclume.
             ServerMsg::Window { kind } => {
                 use shared::proto::WindowKind as W;
                 let n = match kind {
                     W::None => 0,
                     W::Inventory => 1,
                     W::Table => 2,
-                    _ => {
-                        if let Some(link) = &p.link {
-                            let _ = link.tx.send(ClientMsg::CloseWindow);
-                        }
-                        0
-                    }
+                    W::Furnace => 3,
+                    W::Chest => 4,
+                    W::Trade => 5,
+                    W::Enchant => 6,
+                    W::Anvil => 7,
                 };
                 p.out.push(json!(["f", n]));
             }
+            // Le conteneur ouvert (four, coffre) et, pour le four, la flamme et la cuisson.
+            ServerMsg::Container { slots, progress } => {
+                let slots: Vec<Value> = slots.iter().take(27).map(cell).collect();
+                p.out.push(json!(["ct", slots, round(progress[0]), round(progress[1])]));
+            }
+            // Les offres d'un marchand. Son titre est un texte de la partie : il reste ici.
+            ServerMsg::Trades { offers, .. } => {
+                let offers: Vec<Value> = offers.iter().take(6).map(|(cost, out)| json!([cell(&Some(*cost)), cell(&Some(*out))])).collect();
+                p.out.push(json!(["tr", offers]));
+            }
+            // Les trois offres de l'autel : leur prix en niveaux, et l'enchantement montre (numero, niveau).
+            ServerMsg::Offers { offers, shelves } => {
+                let offers: Vec<Value> = offers.iter().take(3).map(|o| json!([o.cost, o.shown.0, o.shown.1])).collect();
+                p.out.push(json!(["of", offers, shelves]));
+            }
+            ServerMsg::Xp { level, progress } => p.out.push(json!(["xp", level, round(progress as f64)])),
+            // Le mode de jeu du joueur : le creatif a sa palette et n'a ni vie ni faim a l'ecran.
+            ServerMsg::Rules { mode, .. } => p.out.push(json!(["mo", mode])),
             ServerMsg::Knock { vel } => p.out.push(json!(["k", round(vel[0]), round(vel[1]), round(vel[2])])),
             // Une phrase d'un autre joueur ne passe que si c'est, mot pour mot, l'une des phrases toutes faites.
             ServerMsg::Chat { text, kind } if kind == chat::SAY => {
@@ -411,6 +437,14 @@ impl Session {
             ServerMsg::Sound { pos, kind, pitch } => {
                 let line = json!(["snd", pos[0], pos[1], pos[2], kind, pitch]);
                 if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
+            // La tenue d'un joueur (armure, objet en main), pour qu'on le voie equipe : des numeros d'objets.
+            ServerMsg::Gear { id, armor, held } => {
+                let line = json!(["g", id, armor[0], armor[1], armor[2], armor[3], held]);
+                if self.gear.get(&id) != Some(&line) {
+                    self.gear.insert(id, line.clone());
                     self.out.push(line);
                 }
             }
@@ -471,11 +505,29 @@ impl Session {
                 Some("tape") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Hit { id: id as u32, sprint: false }),
                 Some("sac") => Some(ClientMsg::OpenInventory),
                 Some("ferme") => Some(ClientMsg::CloseWindow),
-                Some("clic") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 36).map(|n| ClientMsg::Click {
-                    slot: shared::proto::SlotRef::Inv(n as u8),
-                    right: a.get(2).and_then(Value::as_bool).unwrap_or(false),
-                    shift: false,
-                }),
+                // Un clic dans une fenetre : quelle case (sac, grille, sortie, armure, conteneur), lequel des boutons.
+                Some("clic") => {
+                    use shared::proto::SlotRef as S;
+                    let n = a.get(2).and_then(Value::as_u64).unwrap_or(0);
+                    let slot = match a.get(1).and_then(Value::as_str) {
+                        Some("sac") if n < 36 => Some(S::Inv(n as u8)),
+                        Some("grille") if n < 9 => Some(S::Craft(n as u8)),
+                        Some("sortie") => Some(S::CraftOut),
+                        Some("armure") if n < 4 => Some(S::Armor(n as u8)),
+                        Some("contenu") if n < 27 => Some(S::Cont(n as u8)),
+                        _ => None,
+                    };
+                    slot.map(|slot| ClientMsg::Click {
+                        slot,
+                        right: a.get(3).and_then(Value::as_bool).unwrap_or(false),
+                        shift: a.get(4).and_then(Value::as_bool).unwrap_or(false),
+                    })
+                }
+                Some("enchante") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 3).map(|n| ClientMsg::Enchant { index: n as u8 }),
+                Some("forge") => Some(ClientMsg::Forge),
+                Some("echange") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 6).map(|n| ClientMsg::Trade { index: n as u8 }),
+                // Mode creatif : prendre un objet de la palette (la partie verifie le mode), 0 jette le curseur.
+                Some("prend") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 65536).map(|n| ClientMsg::Pick { id: n as u16 }),
                 Some("fabrique") => a.get(1).and_then(Value::as_u64).filter(|n| (*n as usize) < shared::craft::recipes().len()).map(|n| ClientMsg::Craft { recipe: n as u16 }),
                 Some("jette") => Some(ClientMsg::DropItem { all: false }),
                 Some("geste") => Some(ClientMsg::Swing { miss: false }),
@@ -585,6 +637,16 @@ impl Session {
         }
         self.players.retain(|_, p| !p.gone);
         json!({ "monde": world, "joueurs": each })
+    }
+}
+
+/// Une case d'inventaire, en nombres : 0 si elle est vide, sinon [objet, nombre], et [objet, nombre, usure,
+/// [[enchantement, niveau]...]] pour un objet qui s'use ou qui est enchante.
+fn cell(s: &shared::items::Slot) -> Value {
+    match s {
+        None => json!(0),
+        Some(s) if s.dur == 0 && s.ench.is_empty() => json!([s.id, s.n]),
+        Some(s) => json!([s.id, s.n, s.dur, s.ench.list().iter().map(|(e, l)| json!([e, l])).collect::<Vec<_>>()]),
     }
 }
 

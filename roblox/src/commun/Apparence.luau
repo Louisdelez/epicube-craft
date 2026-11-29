@@ -30,7 +30,8 @@ local function planche(n: any): any
 	if deja ~= nil then
 		return deja
 	end
-	local id = (if n == "modeles" then Images.modeles else Images.planches[n]) or 0
+	local id = (if n == "modeles" then Images.modeles elseif n == "objets" then Images.objets else Images.planches[n])
+		or 0
 	local source = if id ~= 0
 		then Content.fromAssetId(id)
 		elseif RunService:IsStudio() then Content.fromUri(
@@ -94,13 +95,21 @@ end
 -- Une face d'un modele, decoupee dans la planche des modeles et agrandie au plus proche ; retournee
 -- comme dans le jeu. nil si la planche manque.
 local morceaux: { [string]: any } = {}
-function Apparence.face(x: number, y: number, l: number, h: number, retourneL: number, retourneH: number): any
-	local cle = `{x},{y},{l},{h},{retourneL},{retourneH}`
+function Apparence.faceDe(
+	nom: string,
+	x: number,
+	y: number,
+	l: number,
+	h: number,
+	retourneL: number,
+	retourneH: number
+): any
+	local cle = `{nom},{x},{y},{l},{h},{retourneL},{retourneH}`
 	local deja = morceaux[cle]
 	if deja ~= nil then
 		return if deja then deja else nil
 	end
-	local p = planche("modeles")
+	local p = planche(nom)
 	local resultat: any = false
 	if p then
 		local ok, contenu = pcall(function()
@@ -131,6 +140,10 @@ function Apparence.face(x: number, y: number, l: number, h: number, retourneL: n
 	end
 	morceaux[cle] = resultat
 	return if resultat then resultat else nil
+end
+
+function Apparence.face(x: number, y: number, l: number, h: number, retourneL: number, retourneH: number): any
+	return Apparence.faceDe("modeles", x, y, l, h, retourneL, retourneH)
 end
 
 -- Habille une texture de face, un autocollant ou une image d'ecran avec la tuile t.

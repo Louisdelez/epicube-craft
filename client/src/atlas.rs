@@ -1193,7 +1193,96 @@ mod palette_pont {
         let (sx, sy) = crate::skin::origin(crate::skin::DEFAULT);
         let player = crate::skin::model(crate::skin::DEFAULT);
         let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - 1.0) * super::AT as f32 - sy as f32 + sky as f32);
-        out += &format!("}}\n\nModeles.joueur = {}\n\nreturn Modeles\n", model(&player, &to_skin));
+        out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, &to_skin));
+
+        // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans une
+        // planche a part (planche-objets.png), chaque rectangle de l'atlas une seule fois.
+        let mut rects: Vec<(usize, usize, usize, usize)> = Vec::new();
+        let px_of = |uv: [f32; 4]| {
+            let (a0, b0, a1, b1) = (uv[0] * super::AT as f32, uv[1] * super::AT as f32, uv[2] * super::AT as f32, uv[3] * super::AT as f32);
+            let (x0, x1, y0, y1) = (a0.min(a1).round() as usize, a0.max(a1).round() as usize, b0.min(b1).round() as usize, b0.max(b1).round() as usize);
+            (x0, y0, (x1 - x0).max(1), (y1 - y0).max(1))
+        };
+        let mut ids: Vec<u16> = shapes.keys().copied().filter(|id| *id != 0).collect();
+        ids.sort();
+        for id in &ids {
+            for part in &shapes[id].parts {
+                for uv in part.uv {
+                    let r = px_of(uv);
+                    if !rects.contains(&r) {
+                        rects.push(r);
+                    }
+                }
+            }
+        }
+        // Rangement en etageres, les plus hauts d'abord.
+        let mut order: Vec<usize> = (0..rects.len()).collect();
+        order.sort_by_key(|i| std::cmp::Reverse(rects[*i].3));
+        let mut placed = vec![(0usize, 0usize); rects.len()];
+        let (mut x, mut y, mut shelf) = (0usize, 0usize, 0usize);
+        for i in order {
+            let (_, _, w, h) = rects[i];
+            if x + w + 1 > W {
+                x = 0;
+                y += shelf + 1;
+                shelf = 0;
+            }
+            assert!(y + h <= W, "planche des objets trop petite");
+            placed[i] = (x, y);
+            x += w + 1;
+            shelf = shelf.max(h);
+        }
+        let mut objets = vec![0u8; W * W * 4];
+        for (i, (sx, sy, w, h)) in rects.iter().enumerate() {
+            let (dx, dy) = placed[i];
+            for yy in 0..*h {
+                let from = ((sy + yy) * super::AT + sx) * 4;
+                let to = ((dy + yy) * W + dx) * 4;
+                objets[to..to + w * 4].copy_from_slice(&img.0[from..from + w * 4]);
+            }
+        }
+        std::fs::write("../dist/roblox/planche-objets.png", crate::assets::encode_png(&objets, W as u32, W as u32).unwrap()).unwrap();
+        out += "\n-- Les objets en volume, tels qu'on les tient : memes pieces, faces dans planche-objets.png.\nModeles.objets = {\n";
+        for id in &ids {
+            let mut s = String::from("{\n");
+            for part in &shapes[id].parts {
+                let faces: Vec<String> = part
+                    .uv
+                    .iter()
+                    .map(|uv| {
+                        let r = px_of(*uv);
+                        let (dx, dy) = placed[rects.iter().position(|q| *q == r).unwrap()];
+                        format!("{{ {dx}, {dy}, {}, {}, {}, {} }}", r.2, r.3, (uv[2] < uv[0]) as u8, (uv[3] < uv[1]) as u8)
+                    })
+                    .collect();
+                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, faces.join(", "));
+            }
+            out += &format!("\t[{id}] = {}\t}},\n", s);
+        }
+        // Comment on tient chaque objet : 1 un outil (par le manche, pointe en avant), 0 le reste.
+        out += "}\n\n-- 1 : un outil, tenu par le manche ; 0 : le reste.\nModeles.poses = {\n";
+        for id in &ids {
+            let tool = *id >= 256 && matches!(crate::itemdefs::pose(*id), crate::items3d::Pose::Tool);
+            out += &format!("\t[{id}] = {},\n", tool as u8);
+        }
+        out += &format!("}}\nModeles.bouclier = {}\nModeles.arc = {}\n", items::SHIELD, items::YUMI);
+        // L'armure portee : des plaques de couleur posees sur le joueur (lib.rs, gear_boxes).
+        out += "\n-- L'armure : pour chaque piece, son emplacement e (0 tete, 1 torse, 2 jambes, 3 pieds) et ses plaques
+-- { centre, demi-tailles, couleur, balancement }.\nModeles.armures = {\n";
+        let mut pieces: Vec<u16> = (items::ARMOR_BASE..items::ARMOR_END).collect();
+        pieces.push(items::HAGOROMO);
+        for id in pieces {
+            let slot = if id == items::HAGOROMO { 1 } else { items::armor(id).map_or(0, |a| a.0 as usize) };
+            let mut gear = [0u16; 4];
+            gear[slot] = id;
+            let mut boxes = Vec::new();
+            crate::gear_boxes(0.0, gear, &mut |c, _q, h, col| {
+                let leg = if slot >= 2 { if c.x > 0.0 { 1 } else { -1 } } else { 0 };
+                boxes.push(format!("{{ c = {}, h = {}, k = {{ {}, {}, {} }}, l = {leg} }}", v3(c), v3(h), col[0], col[1], col[2]));
+            });
+            out += &format!("\t[{id}] = {{ e = {slot}, plaques = {{ {} }} }},\n", boxes.join(", "));
+        }
+        out += "}\n\nreturn Modeles\n";
         std::fs::write("../roblox/src/commun/Modeles.luau", out).unwrap();
 
         // La police a points du jeu : pour chaque caractere de 32 a 255, sa largeur, sa hauteur, sa premiere
@@ -1273,7 +1362,30 @@ mod palette_pont {
         let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_objets`). Ne pas modifier a la main.\n-- Les objets du jeu : leur nom, leur couleur et la taille de leur pile ; puis les recettes, dans l'ordre du jeu.\nlocal Objets = {}\n\nObjets.objets = {\n");
         for id in &ids {
             let c = if *id < 256 { mean(blocks::tile(*id as u8, 0, 2)) } else { mean(items::icon(*id)) };
-            out += &format!("\t[{id}] = {{ nom = \"{}\", couleur = Color3.fromRGB({}, {}, {}), pile = {} }},\n", quote(&items::name(*id)), c[0], c[1], c[2], items::max_stack(*id));
+            // usure : l'usure d'un objet neuf (0 : il ne s'use pas) ; armure, robustesse : ce qu'il protege.
+            out += &format!(
+                "\t[{id}] = {{ nom = \"{}\", couleur = Color3.fromRGB({}, {}, {}), pile = {}, usure = {}, armure = {}, robustesse = {} }},\n",
+                quote(&items::name(*id)),
+                c[0],
+                c[1],
+                c[2],
+                items::max_stack(*id),
+                items::max_dur(*id),
+                items::armor_points(*id),
+                items::armor_toughness(*id)
+            );
+        }
+        // La palette du mode creatif (App::palette), sans les objets des mods.
+        out += "}\n\n-- La palette du mode creatif, dans l'ordre du jeu.\nObjets.palette = { ";
+        let palette: Vec<String> = (1..256u16).filter(|id| items::place_block(*id) == Some(*id as u8)).chain(crate::items3d::ids()).map(|id| id.to_string()).collect();
+        let mut seen = std::collections::HashSet::new();
+        let palette: Vec<String> = palette.into_iter().filter(|id| seen.insert(id.clone())).collect();
+        out += &palette.join(", ");
+        // Le nom des enchantements, a chaque niveau (ench::label).
+        out += " }\n\n-- Le nom de chaque enchantement, par niveau.\nObjets.enchantements = {\n";
+        for e in 0..shared::ench::COUNT {
+            let names: Vec<String> = (1..=5u8).map(|l| format!("\"{}\"", quote(&shared::ench::label(e, l)))).collect();
+            out += &format!("\t[{e}] = {{ {} }},\n", names.join(", "));
         }
         out += "}\n\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";
         for r in craft::recipes() {
