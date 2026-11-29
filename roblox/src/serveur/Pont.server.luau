@@ -577,6 +577,12 @@ type Joueur = {
 	mort: boolean,
 	-- Son numero dans la partie, une fois accueilli.
 	numero: number?,
+	-- Ce que dit son corps : au sol, l'inclinaison du regard, accroupi, en vol, en vol plane.
+	auSol: boolean,
+	tangage: number,
+	accroupi: boolean,
+	vol: boolean,
+	plane: boolean,
 }
 local joueurs: { [Player]: Joueur } = {}
 local parJeton: { [string]: Player } = {}
@@ -666,6 +672,11 @@ local function arrivee(joueur: Player)
 		dit = 0,
 		parle = false,
 		mort = false,
+		auSol = true,
+		tangage = 0,
+		accroupi = false,
+		vol = false,
+		plane = false,
 	}
 	joueurs[joueur] = d
 	parJeton[d.jeton] = joueur
@@ -748,7 +759,7 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 	elseif quoi == "frappe" then
 		if typeof(a) == "number" and creatures[a] then
 			table.insert(d.actes, { "geste" })
-			table.insert(d.actes, { "frappe", a })
+			table.insert(d.actes, { "frappe", a, b == true })
 		end
 	elseif quoi == "tape" then
 		-- Un coup a un joueur d'une autre plateforme : la partie decide s'il porte (regles du mode de jeu).
@@ -773,6 +784,22 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 	elseif quoi == "interagit" then
 		if typeof(a) == "number" and creatures[a] then
 			table.insert(d.actes, { "interagit", a })
+		end
+	elseif quoi == "corps" then
+		-- L'etat du corps, calcule chez le joueur comme dans le jeu : au sol, regard, accroupi, vol, vol plane.
+		if typeof(a) ~= "table" then
+			return
+		end
+		d.auSol = a[1] == true
+		if typeof(a[2]) == "number" and a[2] == a[2] then
+			d.tangage = math.clamp(a[2], -1.55, 1.55)
+		end
+		for k, nom in { [3] = "accroupi", [4] = "vol", [5] = "plane" } do
+			local v = a[k] == true
+			if v ~= (d :: any)[nom] then
+				(d :: any)[nom] = v
+				table.insert(d.actes, { nom, v })
+			end
 		end
 	elseif quoi == "forge" then
 		table.insert(d.actes, { "forge" })
@@ -838,6 +865,8 @@ local function recevoirMonde(e: { any })
 			piece:SetAttribute("EpicubeJoueur", id)
 			autres[id] = groupe
 		end
+		-- L'inclinaison du regard : la tete la suit (lib.rs, Stance).
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeTangage", e[8] or 0)
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
 	elseif genre == "l" then
 		if autres[e[2]] then
@@ -851,7 +880,14 @@ local function recevoirMonde(e: { any })
 		if neuf then
 			local piece
 			local def = Modeles.creatures[e[3]]
-			groupe, piece = corps(taille(def, Vector3.new(0.8, 0.9, 0.8)) * T, teinte(e[3]), "Creature")
+			-- Un petit : le meme modele, a 0,55 de sa taille.
+			local petit = e[9] == 1
+			groupe, piece = corps(
+				taille(def, Vector3.new(0.8, 0.9, 0.8)) * T * (if petit then 0.55 else 1),
+				teinte(e[3]),
+				"Creature"
+			)
+			piece:SetAttribute("EpicubePetit", petit)
 			piece:SetAttribute("EpicubeCreature", id)
 			-- Le genre de la creature : chaque joueur y met son modele. Un genre inconnu reste une boite.
 			if def then
@@ -883,9 +919,37 @@ local function recevoirMonde(e: { any })
 		Etat:FireAllClients("son", "bloc", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
 	elseif genre == "snd" then
 		Etat:FireAllClients("son", "partie", versRoblox(e[2] + 0.5, e[3] + 0.5, e[4] + 0.5), e[5], e[6])
+	elseif genre == "a" then
+		-- Un geste d'un joueur : coup de bras, garde, arc, accroupi. Chaque joueur le voit sur son corps.
+		local function poser(o: Instance)
+			local acte = e[3]
+			if acte == 0 then
+				o:SetAttribute("EpicubeCoup", (o:GetAttribute("EpicubeCoup") or 0) + 1)
+			elseif acte == 1 or acte == 2 then
+				o:SetAttribute("EpicubeGarde", acte == 1)
+			elseif acte == 3 or acte == 4 then
+				o:SetAttribute("EpicubeVise", acte == 3)
+			elseif acte == 5 or acte == 6 then
+				o:SetAttribute("EpicubeAccroupi", acte == 5)
+			end
+		end
+		local groupe = autres[e[2]]
+		if groupe and groupe.PrimaryPart then
+			poser(groupe.PrimaryPart)
+		end
+		for joueur, d in joueurs do
+			if d.numero == e[2] then
+				poser(joueur)
+			end
+		end
 	elseif genre == "mh" then
 		local groupe = creatures[e[2]]
 		if groupe and groupe.PrimaryPart then
+			-- Rougeur d'un coup recu (lib.rs : 0,3 s).
+			groupe.PrimaryPart:SetAttribute(
+				"EpicubeBlesse",
+				(groupe.PrimaryPart:GetAttribute("EpicubeBlesse") or 0) + 1
+			)
 			Etat:FireAllClients(
 				"son",
 				"creature",
@@ -896,6 +960,10 @@ local function recevoirMonde(e: { any })
 	elseif genre == "ph" then
 		local groupe = autres[e[2]]
 		if groupe and groupe.PrimaryPart then
+			groupe.PrimaryPart:SetAttribute(
+				"EpicubeBlesse",
+				(groupe.PrimaryPart:GetAttribute("EpicubeBlesse") or 0) + 1
+			)
 			Etat:FireAllClients("son", "frappe", groupe.PrimaryPart.Position, e[3])
 		end
 	elseif genre == "d" then
@@ -1297,8 +1365,9 @@ task.spawn(function()
 					else
 						local regard = racine.CFrame.LookVector
 						d.derniere = Vector3.new(x, y, z)
-						dit.p =
-							{ x, y, z, math.atan2(regard.X, regard.Z), 0, humain.FloorMaterial ~= Enum.Material.Air }
+						-- Le regard et le sol, tels que le joueur les donne (son corps bouge comme dans le jeu,
+						-- voir Mouvement.client).
+						dit.p = { x, y, z, math.atan2(regard.X, regard.Z), d.tangage, d.auSol }
 					end
 				end
 				if #d.actes > 0 then

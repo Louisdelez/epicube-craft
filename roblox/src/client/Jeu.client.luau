@@ -221,6 +221,8 @@ local function casser(_, etat: Enum.UserInputState)
 	if etat == Enum.UserInputState.Begin then
 		enfonce = true
 		dernier = os.clock()
+		-- Le coup de bras, que son propre corps montre aussi.
+		moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
 		local bloc, _, creature, autre = viser()
 		if creature then
 			Geste:FireServer("frappe", creature)
@@ -1031,6 +1033,8 @@ RunService.RenderStepped:Connect(function()
 end)
 
 local function afficher()
+	-- Une fenetre ouverte libere la souris : on ne bouge plus (comme dans le jeu).
+	moi:SetAttribute("EpicubeMenu", fenetre ~= 0)
 	dessinerHud()
 	dessinerFenetre()
 	dessinerMain()
@@ -1201,6 +1205,7 @@ local function dessinerMenu()
 		return
 	end
 	Bruits.humeur("menu")
+	moi:SetAttribute("EpicubeMenu", true)
 	local t = taille()
 	local s = Ecran.echelle(t)
 	local w, h = t.X, t.Y
@@ -1284,6 +1289,7 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 			ouvrirFenetre(0)
 		elseif a == false then
 			menuOuvert = false
+			moi:SetAttribute("EpicubeMenu", fenetre ~= 0)
 			Bruits.humeur("jour")
 			if avisTexte then
 				avis("Connexion à la partie...")
@@ -1326,6 +1332,21 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		if typeof(apres) == "table" and (typeof(avant) ~= "table" or avant[1] ~= apres[1]) then
 			nomJusqua = os.clock() + 2.5
 		end
+		-- La robe de plumes, dans le sac ou portee, fait planer (Mouvement.client).
+		local robe = false
+		for _, x in sac do
+			if typeof(x) == "table" and x[1] == 373 then
+				robe = true
+			end
+		end
+		if typeof(c) == "table" then
+			for _, x in c.armure or {} do
+				if typeof(x) == "table" and x[1] == 373 then
+					robe = true
+				end
+			end
+		end
+		moi:SetAttribute("EpicubeObjet373", robe)
 		if typeof(c) == "table" then
 			armure = c.armure or armure
 			grille = c.grille or grille
@@ -1347,9 +1368,11 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		dessinerHud()
 	elseif quoi == "mode" then
 		mode = tonumber(a) or 0
+		moi:SetAttribute("EpicubeMode", mode)
 		afficher()
 	elseif quoi == "faim" then
 		faim = tonumber(a) or faim
+		moi:SetAttribute("EpicubeFaim", faim)
 		dessinerHud()
 	elseif quoi == "fenetre" then
 		ouvrirFenetre(a)
@@ -1411,7 +1434,7 @@ RunService.Heartbeat:Connect(function()
 		Bruits.humeur("jour")
 	end
 	local ici = racine.Position
-	if dernierePlace and humain.FloorMaterial ~= Enum.Material.Air and not racine.Anchored then
+	if dernierePlace and moi:GetAttribute("EpicubeAuSol") == true and not racine.Anchored then
 		local d = Vector3.new(ici.X - dernierePlace.X, 0, ici.Z - dernierePlace.Z).Magnitude / T
 		if d < 2 then
 			-- Le pas du jeu : 2,2 radians de balancement par bloc, un pas par demi-tour.

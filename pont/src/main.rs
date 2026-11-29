@@ -145,6 +145,9 @@ struct Body {
     kind: u8,
     pos: [f64; 3],
     yaw: f64,
+    /// Inclinaison du regard (joueurs), et une creature petite (petit d'animal).
+    pitch: f64,
+    baby: bool,
 }
 
 /// Le serveur d'une experience, relie a une partie : ses joueurs, et le monde tel qu'il lui a ete donne.
@@ -347,20 +350,20 @@ impl Session {
                 self.names.insert(name, id);
                 self.platforms.insert(id, platform);
             }
-            ServerMsg::PlayerPos { id, pos, yaw, .. } => {
+            ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                 if !own.contains(&id) {
                     p.players.insert(id);
                     // Pour un joueur, le « genre » est sa plateforme : l'experience affiche le logo qui convient.
                     let kind = self.platforms.get(&id).copied().unwrap_or(0);
-                    self.others.insert(id, Body { kind, pos, yaw });
+                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false });
                 }
             }
             ServerMsg::PlayerLeave { id } | ServerMsg::PlayerHide { id } => {
                 p.players.remove(&id);
             }
-            ServerMsg::MobSpawn { id, kind, pos, yaw, .. } => {
+            ServerMsg::MobSpawn { id, kind, pos, yaw, baby, .. } => {
                 p.mobs.insert(id);
-                self.mobs.insert(id, Body { kind, pos, yaw });
+                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby });
             }
             ServerMsg::MobPos { id, pos, yaw } => {
                 if let Some(m) = self.mobs.get_mut(&id) {
@@ -475,6 +478,13 @@ impl Session {
                     self.out.push(line);
                 }
             }
+            // Les gestes d'un joueur (coup de bras, garde, arc, accroupi), pour que chacun le voie faire.
+            ServerMsg::PlayerAct { id, act } => {
+                let line = json!(["a", id, act]);
+                if !self.out.contains(&line) {
+                    self.out.push(line);
+                }
+            }
             ServerMsg::MobHurt { id } => {
                 let line = json!(["mh", id]);
                 if !self.out.contains(&line) {
@@ -527,9 +537,13 @@ impl Session {
                 Some("creuse") => cell(a, 1).map(|pos| ClientMsg::Dig { pos }),
                 Some("pose") => cell(a, 1).zip(cell(a, 4)).map(|t| ClientMsg::Use { target: Some(t) }),
                 Some("case") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 9).map(|n| ClientMsg::Select(n as u8)),
-                Some("frappe") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Attack { id: id as u32, sprint: false }),
+                Some("frappe") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Attack { id: id as u32, sprint: a.get(2).and_then(Value::as_bool).unwrap_or(false) }),
+                // Les allures du joueur, que la partie doit connaitre : accroupi, en vol (creatif), en vol plane.
+                Some("accroupi") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Sneak),
+                Some("vol") => a.get(1).and_then(Value::as_bool).map(ClientMsg::SetFly),
+                Some("plane") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Glide),
                 Some("renait") => Some(ClientMsg::Respawn),
-                Some("tape") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Hit { id: id as u32, sprint: false }),
+                Some("tape") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Hit { id: id as u32, sprint: a.get(2).and_then(Value::as_bool).unwrap_or(false) }),
                 Some("sac") => Some(ClientMsg::OpenInventory),
                 Some("ferme") => Some(ClientMsg::CloseWindow),
                 // Un clic dans une fenetre : quelle case (sac, grille, sortie, armure, conteneur), lequel des boutons.
@@ -629,7 +643,7 @@ impl Session {
             for (id, b) in now {
                 if given.get(id) != Some(b) {
                     given.insert(*id, *b);
-                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw)]));
+                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8]));
                 }
             }
         }

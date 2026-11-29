@@ -47,6 +47,20 @@ type Corps = {
 	-- Une creature : son genre, et le temps avant qu'elle donne de la voix.
 	genre: number?,
 	voix: number,
+	-- Ou lire ses gestes (attributs Epicube*) : la boite du serveur, ou le joueur Roblox.
+	source: Instance?,
+	joueur: boolean,
+	-- Posture du joueur : accroupi (de 0 a 1), dernier coup de bras, rougeur d'un coup recu.
+	accroupi: number,
+	coups: number,
+	depuisCoup: number,
+	blessures: number,
+	rouge: number,
+	rougi: boolean,
+	vitesse: number,
+	-- Le corps du dragon : ses anneaux, et les places qu'ils suivent.
+	anneaux: { BasePart },
+	trace: { Vector3 },
 }
 local actifs: { [any]: Corps } = {}
 
@@ -82,6 +96,17 @@ local function ajouter(
 	trait.Enabled = false
 	trait.Parent = modele
 	actifs[cle] = {
+		source = nil,
+		joueur = def == Modeles.joueur,
+		accroupi = 0,
+		coups = 0,
+		depuisCoup = 10,
+		blessures = 0,
+		rouge = 0,
+		rougi = false,
+		vitesse = 0,
+		anneaux = {},
+		trace = {},
 		modele = modele,
 		tenue = tenue,
 		porte = "",
@@ -227,8 +252,27 @@ local function surVivant(objet: Instance)
 			end
 			else nil
 	)
-	if actifs[boite] and typeof(genre) == "number" then
-		actifs[boite].genre = genre
+	local c = actifs[boite]
+	if c then
+		c.source = boite
+		if typeof(genre) == "number" then
+			c.genre = genre
+			-- Un petit : le meme modele, a 0,55.
+			if boite:GetAttribute("EpicubePetit") == true then
+				c.k = 0.55
+				for _, piece in c.pieces do
+					piece.partie.Size *= 0.55
+				end
+			end
+			-- La lanterne hantee luit dans le noir ; le Braisier brille de lui-meme.
+			if genre == 7 or genre == 9 then
+				local lueur = Instance.new("PointLight")
+				lueur.Color = if genre == 7 then Color3.new(1, 0.85, 0.62) else Color3.new(1, 0.6, 0.3)
+				lueur.Range = 8 * T
+				lueur.Brightness = if genre == 7 then 1.2 else 2
+				lueur.Parent = c.pieces[1].partie
+			end
+		end
 	end
 	local nom = boite:GetAttribute("EpicubeNom")
 	if typeof(nom) == "string" then
@@ -285,6 +329,9 @@ local function surPersonnage(joueur: Player, perso: Model)
 			return joueur:GetAttribute("EpicubeTenue") :: string?
 		end
 	)
+	if actifs[joueur] then
+		actifs[joueur].source = joueur
+	end
 end
 local function surJoueur(joueur: Player)
 	joueur.CharacterAdded:Connect(function(perso)
@@ -301,7 +348,7 @@ end
 Players.PlayerRemoving:Connect(retirer)
 
 -- A chaque image, chaque corps suit ce qu'il represente et balance ses membres.
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
 	local camera = Workspace.CurrentCamera
 	local parties, reperes = {}, {}
 	for cle, c in actifs do
@@ -316,6 +363,8 @@ RunService.RenderStepped:Connect(function()
 			-- Un saut (teleportation) ne fait pas marcher.
 			if d < 2 then
 				c.pas += d * c.cadence
+				-- L'allure, en blocs par seconde : les membres balancent d'autant (push_person).
+				c.vitesse += ((if dt > 0 then d / dt else 0) - c.vitesse) * math.min(dt * 8, 1)
 			end
 		end
 		c.dernier = pieds
@@ -335,7 +384,89 @@ RunService.RenderStepped:Connect(function()
 				habiller(c, tenue)
 			end
 		end
-		local balance = math.sin(c.pas) * 0.6
+		local src = c.source
+		local function attribut(nom: string): any
+			-- Son propre corps : accroupi tel que le calcule le mouvement (Mouvement.client).
+			if c.moi and nom == "EpicubeAccroupi" then
+				nom = "EpicubeAccroupiCorps"
+			end
+			return if src then src:GetAttribute(nom) else nil
+		end
+		-- Les coups recus : le corps rougit 0,3 s (lib.rs).
+		local blessures = attribut("EpicubeBlesse") or 0
+		if blessures ~= c.blessures then
+			c.blessures = blessures
+			c.rouge = 0.3
+		end
+		c.rouge = math.max(c.rouge - dt, 0)
+		if (c.rouge > 0) ~= c.rougi then
+			c.rougi = c.rouge > 0
+			for _, x in c.modele:GetDescendants() do
+				if x:IsA("Decal") then
+					local o = x:GetAttribute("o") or x.Color3.R
+					x:SetAttribute("o", o)
+					x.Color3 = if c.rougi then Color3.new(o, o * 110 / 255, o * 110 / 255) else Color3.new(o, o, o)
+				end
+			end
+		end
+		-- La posture (lib.rs, push_person et Stance) : allure, accroupi, regard, garde, arc, coup de bras.
+		local foulee = math.sin(c.pas) * 0.6
+		local accroupi, tangage, garde, vise, frappe = 0, 0, false, false, 0
+		if c.joueur then
+			foulee *= math.clamp(c.vitesse / 4.3, 0, 1.35)
+			c.accroupi += ((if attribut("EpicubeAccroupi") == true then 1 else 0) - c.accroupi) * math.min(dt * 10, 1)
+			accroupi = c.accroupi
+			tangage = attribut("EpicubeTangage") or 0
+			garde = attribut("EpicubeGarde") == true
+			vise = attribut("EpicubeVise") == true
+			local coups = attribut("EpicubeCoup") or 0
+			if coups ~= c.coups then
+				c.coups = coups
+				c.depuisCoup = 0
+			end
+			c.depuisCoup += dt
+			-- Le coup de bras dure 0,3 s.
+			if c.depuisCoup < 0.3 then
+				frappe = math.sin(math.sqrt(c.depuisCoup / 0.3) * math.pi)
+			end
+		end
+		local niveau = -(1.5 + math.clamp(tangage, -1.2, 1.2))
+		local brasD: CFrame? = nil
+		if vise then
+			brasD = CFrame.Angles(niveau, 0, 0)
+		elseif garde then
+			brasD = CFrame.Angles(0, -0.5, 0) * CFrame.Angles(-1.15, 0, 0)
+		elseif frappe > 0 then
+			brasD = CFrame.Angles(0, 0, 0.2 * frappe) * CFrame.Angles(-(0.3 + 1.5 * frappe), 0, 0)
+		end
+		local brasG: CFrame? = if vise then CFrame.Angles(0, -0.45, 0) * CFrame.Angles(niveau, 0, 0) else nil
+		local souffle = os.clock()
+		-- Rotation d'un membre autour de son attache (Stance::limb).
+		local function membre(l: number, pivot: Vector3): CFrame
+			if pivot.Y > 1.2 then
+				local force = if pivot.X < 0 then brasD else brasG
+				if force then
+					return force
+				end
+				local ecart = math.sign(pivot.X) * (0.05 + 0.03 * math.sin(souffle * 1.8))
+				return CFrame.Angles(0, 0, ecart) * CFrame.Angles(foulee * l, 0, 0)
+			end
+			return CFrame.Angles(foulee * l, 0, 0)
+		end
+		-- Le haut du corps (Stance::upper) : la tete suit le regard, le buste se penche accroupi.
+		local function haut(centre: Vector3, q: CFrame, tete: boolean): (Vector3, CFrame)
+			if tete then
+				local cou = Vector3.new(0, 1.5, 0)
+				local regard = CFrame.Angles(-math.clamp(tangage, -1.1, 1.1) - 0.3 * accroupi, 0, 0)
+				centre, q = cou + regard:VectorToWorldSpace(centre - cou), regard * q
+			end
+			if accroupi > 0.001 and centre.Y > 0.8 then
+				local hanche = Vector3.new(0, 0.78, 0)
+				local penche = CFrame.Angles(0.38 * accroupi, 0, 0)
+				centre, q = hanche + penche:VectorToWorldSpace(centre - hanche), penche * q
+			end
+			return centre, q
+		end
 		local cache = c.moi
 			and camera
 			and (camera.CFrame.Position - (pieds + Vector3.new(0, 1.6 * T, 0))).Magnitude < 1.2 * T
@@ -348,48 +479,87 @@ RunService.RenderStepped:Connect(function()
 				end
 			end
 		end
+		local base2 = base * CFrame.new(0, -0.12 * accroupi * T, 0)
 		for _, p in c.pieces do
 			local q = p.rot
-			if p.l ~= 0 then
-				q = CFrame.Angles(balance * p.l, 0, 0) * q
+			local centre: Vector3
+			if c.joueur then
+				if p.l ~= 0 then
+					q = membre(p.l, p.pivot) * q
+				end
+				centre, q = haut(p.pivot + q:VectorToWorldSpace(p.c - p.pivot), q, p.l == 0 and p.c.Y > 1.5)
+			else
+				if p.l ~= 0 then
+					q = CFrame.Angles(foulee * p.l, 0, 0) * q
+				end
+				centre = p.pivot + q:VectorToWorldSpace(p.c - p.pivot)
 			end
-			local centre = p.pivot + q:VectorToWorldSpace(p.c - p.pivot)
 			table.insert(parties, p.partie)
-			-- La camera dans la tete du joueur : son propre corps s'ecarte, il ne cache pas la vue.
-			table.insert(reperes, base * CFrame.new(centre * c.k * T) * q)
+			table.insert(reperes, base2 * CFrame.new(centre * c.k * T) * q)
 		end
 		for _, p in c.armure do
-			local q = if p.l ~= 0 then CFrame.Angles(balance * p.l, 0, 0) else CFrame.identity
+			local q = if p.l ~= 0 then CFrame.Angles(foulee * p.l, 0, 0) else CFrame.identity
 			local centre = p.pivot + q:VectorToWorldSpace(p.c - p.pivot)
+			centre, q = haut(centre, q, centre.Y > 1.5)
 			table.insert(parties, p.partie)
-			table.insert(reperes, base * CFrame.new(centre * T) * q)
+			table.insert(reperes, base2 * CFrame.new(centre * T) * q)
 		end
 		local objet = c.objet
 		if objet then
-			-- La main droite : au bout du bras, qui se balance (Stance::hand).
+			-- La main droite, au bout du bras (Stance::hand), et la prise de l'objet (push_person).
 			local epaule = Vector3.new(-0.36, 1.44, 0)
-			local bras = CFrame.Angles(balance, 0, 0)
-			local main = epaule + bras:VectorToWorldSpace(Vector3.new(0, -0.68, 0.03))
+			local bras = membre(1, epaule)
+			local main, q = haut(epaule + bras:VectorToWorldSpace(Vector3.new(0, -0.68, 0.03)), bras, false)
 			local prise: CFrame, centre: Vector3
 			if objet.id == Modeles.bouclier then
-				prise = bras * CFrame.Angles(0, math.pi / 2, 0)
-				centre = main + Vector3.new(-0.08, 0.1, 0)
+				prise = if garde then CFrame.identity else q * CFrame.Angles(0, math.pi / 2, 0)
+				centre = main + (if garde then Vector3.new(0.12, 0.05, 0.14) else Vector3.new(-0.08, 0.1, 0))
 			elseif objet.id == Modeles.arc then
-				prise = bras * CFrame.Angles(0, math.pi / 2, 0)
-				centre = main
+				prise = if vise
+					then CFrame.Angles(-math.clamp(tangage, -1.2, 1.2), 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+					else q * CFrame.Angles(0, math.pi / 2, 0)
+				centre = main + (if vise then Vector3.new(0, 0, 0.1) else Vector3.zero)
 			elseif Modeles.poses[objet.id] == 1 then
 				-- Un outil se tient par le manche, pointe en avant.
-				prise = bras * CFrame.Angles(1.25, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+				prise = q * CFrame.Angles(1.25, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
 				centre = main + prise:VectorToWorldSpace(Vector3.new(0, 0.6 * 0.42, 0))
 			else
-				prise = bras
-				centre = main + bras:VectorToWorldSpace(Vector3.new(0, -0.06, 0.1))
+				prise = q
+				centre = main + q:VectorToWorldSpace(Vector3.new(0, -0.06, 0.1))
 			end
-			local tenir = base * CFrame.new(centre * T) * prise
+			local tenir = base2 * CFrame.new(centre * T) * prise
 			for _, p in objet.pieces do
 				local centrePiece = p.pivot + p.rot:VectorToWorldSpace(p.c - p.pivot)
 				table.insert(parties, p.partie)
 				table.insert(reperes, tenir * CFrame.new(centrePiece * objet.taille * T) * p.rot)
+			end
+		end
+		-- Le dragon Ryujin : des anneaux de jade, un sur trois dore, qui suivent sa tete.
+		if c.genre == 10 then
+			if not c.trace[1] or (c.trace[1] - pieds).Magnitude > 1.7 * T then
+				table.insert(c.trace, 1, pieds)
+				if #c.trace > 14 then
+					table.remove(c.trace)
+				end
+			end
+			for i = 2, #c.trace do
+				local anneau = c.anneaux[i]
+				if not anneau then
+					anneau = Instance.new("Part")
+					anneau.Anchored = true
+					anneau.CanCollide = false
+					anneau.CanQuery = false
+					anneau.Material = Enum.Material.SmoothPlastic
+					anneau.Size = Vector3.one * (1.05 - (i - 1) * 0.06) * 2 * T
+					anneau.Color = if (i - 1) % 3 == 0
+						then Color3.fromRGB(244, 204, 92)
+						elseif (i - 1) % 3 == 1 then Color3.fromRGB(64, 176, 126)
+						else Color3.fromRGB(40, 128, 96)
+					anneau.Parent = c.modele
+					c.anneaux[i] = anneau
+				end
+				table.insert(parties, anneau)
+				table.insert(reperes, CFrame.new(c.trace[i] + Vector3.new(0, T, 0)) * base.Rotation)
 			end
 		end
 	end
