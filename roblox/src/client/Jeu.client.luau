@@ -182,27 +182,72 @@ end)
 
 -- ---------------------------------------------------------------- viser
 
-local cadre = Instance.new("SelectionBox")
-cadre.LineThickness = 0.02
-cadre.Color3 = Color3.new(0, 0, 0)
-cadre.Transparency = 0.35
-cadre.SurfaceTransparency = 1
-local cible = Instance.new("Part")
-cible.Anchored = true
-cible.CanCollide = false
-cible.CanQuery = false
-cible.Transparency = 1
-cible.Size = Vector3.new(T, T, T) * 1.01
-cible.Parent = Workspace
-cadre.Adornee = cible
-cadre.Parent = cible
+-- Le cadre du bloc vise, celui du jeu (lib.rs, push_outline) : douze baguettes presque noires, a peine plus
+-- grandes que le bloc.
+local cadre = Instance.new("Model")
+cadre.Name = "EpicubeCadre"
+local baguettes: { { any } } = {}
+for axe = 1, 3 do
+	for _, ab in { { -1, -1 }, { -1, 1 }, { 1, -1 }, { 1, 1 } } do
+		local b = Instance.new("Part")
+		b.Anchored = true
+		b.CanCollide = false
+		b.CanQuery = false
+		b.CanTouch = false
+		b.CastShadow = false
+		b.Material = Enum.Material.SmoothPlastic
+		b.Color = Color3.fromRGB(12, 12, 12)
+		local cote = { 0.012, 0.012, 0.012 }
+		cote[axe] = 1.004
+		b.Size = Vector3.new(cote[1], cote[2], cote[3]) * T
+		local decale = { 0, 0, 0 }
+		decale[axe % 3 + 1] = ab[1] * 0.502
+		decale[(axe + 1) % 3 + 1] = ab[2] * 0.502
+		b.Parent = cadre
+		table.insert(baguettes, { b, Vector3.new(decale[1], decale[2], decale[3]) * T })
+	end
+end
+-- Les fissures du bloc que l'on casse : une boite a peine plus grande que lui, ses six faces fissurees.
+local fissure = Instance.new("Part")
+fissure.Name = "EpicubeFissure"
+fissure.Anchored = true
+fissure.CanCollide = false
+fissure.CanQuery = false
+fissure.CanTouch = false
+fissure.CastShadow = false
+fissure.Transparency = 1
+fissure.Size = Vector3.one * 1.006 * T
+for _, face in Enum.NormalId:GetEnumItems() do
+	local tex = Instance.new("Texture")
+	tex.Face = face
+	tex.StudsPerTileU, tex.StudsPerTileV = 1.006 * T, 1.006 * T
+	tex.Parent = fissure
+end
+local fissureMontree = -1
+local function montrerFissure(bloc: Vector3?, frac: number?)
+	local etape = if bloc and frac then math.min(math.floor(frac * 4), 3) else -1
+	if etape < 0 then
+		fissure.Parent = nil
+		fissureMontree = -1
+		return
+	end
+	fissure.Position = ((bloc :: Vector3) + Vector3.new(0.5, 0.5, 0.5)) * T
+	if etape ~= fissureMontree then
+		fissureMontree = etape
+		for _, tex in fissure:GetChildren() do
+			tex:SetAttribute("t", Textures.fissures + etape)
+			habillerFace(tex)
+		end
+	end
+	fissure.Parent = Workspace
+end
 
 local filtre = RaycastParams.new()
 filtre.FilterType = Enum.RaycastFilterType.Include
 filtre.FilterDescendantsInstances = { monde, vivants }
 
 -- Le bloc vise et la case libre devant lui, en blocs comptes depuis l'origine de Roblox ; ou la creature visee.
-local function viser(): (Vector3?, Vector3?, number?, number?)
+local function viser(): (Vector3?, Vector3?, number?, number?, number?)
 	local camera = Workspace.CurrentCamera
 	local perso = moi.Character
 	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -246,54 +291,49 @@ local function viser(): (Vector3?, Vector3?, number?, number?)
 	local function enBlocs(p: Vector3): Vector3
 		return Vector3.new(math.floor(p.X / T), math.floor(p.Y / T), math.floor(p.Z / T))
 	end
-	return enBlocs(dedans), enBlocs(devant), nil
+	-- Le bloc lui-meme, pour la duree du minage.
+	return enBlocs(dedans), enBlocs(devant), nil, nil, touche.Instance:GetAttribute("b")
 end
 
 RunService.RenderStepped:Connect(function()
 	local bloc = viser()
 	if bloc then
-		cible.Position = (bloc + Vector3.new(0.5, 0.5, 0.5)) * T
-		cadre.Visible = true
+		local centre = (bloc + Vector3.new(0.5, 0.5, 0.5)) * T
+		for _, b in baguettes do
+			b[1].CFrame = CFrame.new(centre + b[2])
+		end
+		cadre.Parent = Workspace
 	else
-		cadre.Visible = false
+		cadre.Parent = nil
 	end
 end)
 
 -- Casser demande du temps, comme partout ailleurs : tant que le bouton reste enfonce, on redemande le bloc
 -- vise quatre fois par seconde, et la partie le casse quand la duree y est. Un coup, lui, part a l'appui.
 local enfonce = false
-local dernier = 0
+-- Le temps depuis le dernier coup porte : la jauge sous le viseur se remplit a la cadence de l'arme.
+local depuisCoup = 10
 
 local function casser(_, etat: Enum.UserInputState)
 	if etat == Enum.UserInputState.Begin then
 		enfonce = true
-		dernier = os.clock()
 		-- Le coup de bras, que son propre corps montre aussi.
 		moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
 		local bloc, _, creature, autre = viser()
 		if creature then
 			Geste:FireServer("frappe", creature)
+			depuisCoup = 0
 		elseif autre then
 			Geste:FireServer("tape", autre)
-		elseif bloc then
-			Geste:FireServer("creuse", bloc)
+			depuisCoup = 0
+		elseif not bloc then
+			depuisCoup = 0
 		end
 	elseif etat == Enum.UserInputState.End or etat == Enum.UserInputState.Cancel then
 		enfonce = false
 	end
 	return Enum.ContextActionResult.Pass
 end
-
-RunService.Heartbeat:Connect(function()
-	if not enfonce or os.clock() - dernier < 0.25 then
-		return
-	end
-	dernier = os.clock()
-	local bloc = viser()
-	if bloc then
-		Geste:FireServer("creuse", bloc)
-	end
-end)
 
 local function poser(_, etat: Enum.UserInputState)
 	if etat ~= Enum.UserInputState.Begin then
@@ -319,6 +359,7 @@ ContextActionService:SetTitle("EpicubePoser", "Poser")
 -- Barre rapide, coeurs, onigiris, viseur, nom de l'objet tenu, fenetre du sac et des recettes : memes
 -- dimensions, memes couleurs, meme police que client/src/hud.rs. Une unite d'interface vaut `s` pixels.
 local Objets = require(ReplicatedStorage.Epicube:WaitForChild("Objets"))
+local Modeles = require(ReplicatedStorage.Epicube:WaitForChild("Modeles"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
 local Bruits = require(script.Parent:WaitForChild("Bruits"))
 local B = Ecran.BLANC
@@ -370,7 +411,14 @@ local etageres = 0
 local forge: any = 0
 local niveau, progres = 0, 0
 local mode = 0
+local extreme = false
+local mondeAffiche = -1
 local avisTexte: string? = "Connexion à la partie..."
+-- Un message au milieu de l'ecran, et jusqu'a quand (hud.rs, info) ; l'avancement du minage ; le bouclier
+-- abattu, et jusqu'a quand.
+local message: { any }? = nil
+local minageFrac: number? = nil
+local bouclierJusqua = 0
 
 local function taille(): Vector2
 	local camera = Workspace.CurrentCamera
@@ -421,14 +469,107 @@ local function dessinerHud()
 	local t = taille()
 	local s = Ecran.echelle(t)
 	local w, h = t.X, t.Y
+	local vie = (moi:GetAttribute("EpicubeVie") or 20) :: number
+	local mort = vie <= 0 and avisTexte == nil
+	local cx, cy = math.floor(w / 2), math.floor(h / 2)
 	-- Viseur : croix blanche cernee de noir, au milieu de l'ecran quand la souris y est tenue.
-	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-		local cx, cy = math.floor(w / 2), math.floor(h / 2)
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter and not mort then
 		for _, c in { { s, { 0, 0, 0, 0.5 } }, { 0, { 1, 1, 1, 0.9 } } } do
 			local o = c[1]
 			Ecran.rect(calqueHud, cx - 5 * s + o, cy - 0.5 * s + o, 10 * s, s, c[2])
 			Ecran.rect(calqueHud, cx - 0.5 * s + o, cy - 5 * s + o, s, 10 * s, c[2])
 		end
+	end
+	-- La jauge sous le viseur : la recharge de l'arme, ou le bouclier abattu qui attend d'etre releve.
+	local enMain = sac[choisie]
+	local idEnMain = if typeof(enMain) == "table" then enMain[1] else nil
+	local jauge: number? = nil
+	if bouclierJusqua > os.clock() and idEnMain == Modeles.bouclier then
+		jauge = 1 - (bouclierJusqua - os.clock()) / 5
+	else
+		local cadence = (idEnMain and Objets.cadence[idEnMain]) or 4
+		local k = depuisCoup * cadence
+		if cadence < 3.9 and k < 1 then
+			jauge = k
+		end
+	end
+	if jauge and not mort then
+		local gx, gy = cx - 8 * s, cy + 8 * s
+		Ecran.rect(calqueHud, gx - s, gy - s, 18 * s, 4 * s, { 0.07, 0.06, 0.13, 0.8 })
+		local plein = jauge >= 0.92
+		Ecran.rect(
+			calqueHud,
+			gx,
+			gy,
+			math.floor(16 * math.clamp(jauge, 0, 1)) * s,
+			2 * s,
+			if plein then { 0.91, 0.73, 0.23, 1 } else { 0.9, 0.9, 0.95, 1 }
+		)
+	end
+	-- L'avancement du minage, sous le viseur.
+	if minageFrac then
+		Ecran.rect(calqueHud, w / 2 - 12 * s, h / 2 + 9 * s, 24 * s, 3 * s, { 0, 0, 0, 0.6 })
+		Ecran.rect(calqueHud, w / 2 - 12 * s, h / 2 + 9 * s, 24 * s * minageFrac, 3 * s, B)
+	end
+	-- La barre de vie du boss, en haut de l'ecran.
+	local boss = moi:GetAttribute("EpicubeBoss")
+	if typeof(boss) == "number" then
+		local bw, bh = math.floor(w * 0.4), 5 * s
+		local x, y = math.floor((w - bw) / 2), 16 * s
+		local titre = "Ryûjin, dragon de Takamagahara"
+		Ecran.texte(calqueHud, (w - Ecran.largeur(titre, s)) / 2, y - 11 * s, s, titre, { 0.9, 0.6, 1, 1 })
+		Ecran.biseau(
+			calqueHud,
+			x - s,
+			y - s,
+			bw + 2 * s,
+			bh + 2 * s,
+			s,
+			{ 0, 0, 0, 0.7 },
+			Ecran.PANNEAU_SOMBRE,
+			Ecran.PANNEAU_CLAIR
+		)
+		Ecran.rect(calqueHud, x, y, bw * math.clamp(boss, 0, 1), bh, { 0.72, 0.25, 0.9, 1 })
+	end
+	-- Le message du milieu de l'ecran (entree dans un monde...), qui s'efface en sa derniere seconde.
+	local function messages()
+		if message and os.clock() < message[2] then
+			local a = math.min(message[2] - os.clock(), 1)
+			local tw = Ecran.largeur(message[1], s)
+			Ecran.rect(calqueHud, (w - tw) / 2 - 4 * s, h * 0.25 - 3 * s, tw + 8 * s, 14 * s, { 0, 0, 0, 0.4 * a })
+			Ecran.texte(calqueHud, (w - tw) / 2, h * 0.25, s, message[1], { 1, 0.95, 0.6, a })
+		end
+	end
+	-- L'ecran de mort du jeu : une bande rouge, « Vous etes mort », et de quoi renaitre (Entree, ou un appui).
+	local function fin()
+		if not mort then
+			return
+		end
+		local s2 = s * 2
+		local titre = "Vous êtes mort"
+		local suite = if extreme
+			then "Mode extrême : Entrée pour continuer en spectateur"
+			else "Appuyez sur Entrée pour réapparaître"
+		local haut = h / 2 - 30 * s
+		Ecran.rect(calqueHud, 0, haut, w, 28 * s + 22 * s, { 0.45, 0, 0, 0.55 })
+		Ecran.texte(calqueHud, (w - Ecran.largeur(titre, s2)) / 2, haut + 8 * s, s2, titre, B)
+		Ecran.texte(
+			calqueHud,
+			(w - Ecran.largeur(suite, s)) / 2,
+			haut + 12 * s + 22 * s,
+			s,
+			suite,
+			{ 0.9, 0.9, 0.9, 1 }
+		)
+		zone(calqueHud, 0, haut, w, 50 * s).Activated:Connect(function()
+			Geste:FireServer("renait")
+		end)
+	end
+	-- Un spectateur n'a ni barre rapide, ni vie, ni faim.
+	if mode == 3 then
+		messages()
+		fin()
+		return
 	end
 	-- Barre rapide.
 	local cellule = 20 * s
@@ -464,9 +605,8 @@ local function dessinerHud()
 	Ecran.rect(calqueHud, sx + cellule - s, by - s, 2 * s, cellule + 2 * s, clair)
 	-- Vie a gauche, faim a droite : dix icones de deux points chacune.
 	local iy = by - 12 * s
-	local humain = moi.Character and moi.Character:FindFirstChildOfClass("Humanoid")
-	local vie = if humain and humain.MaxHealth > 0 then humain.Health / humain.MaxHealth * 20 else 20
 	local hud = Textures.hud
+	local effets = (moi:GetAttribute("EpicubeEffets") or 0) :: number
 	-- Experience : une barre fine au-dessus de la barre rapide, et le niveau en son milieu.
 	local mortel = mode ~= 1 and mode ~= 3
 	if mortel and (niveau > 0 or progres > 0) then
@@ -480,23 +620,57 @@ local function dessinerHud()
 			Ecran.texte(calqueHud, tx, xy - 8 * s, s, texte, { 0.5, 1, 0.3, 1 })
 		end
 	end
+	-- L'armure au-dessus de la vie, seulement quand on en porte.
+	local points = 0
+	for _, c in armure do
+		if typeof(c) == "table" then
+			local o = Objets.objets[c[1]]
+			points += if o then o.armure else 0
+		end
+	end
+	if points > 0 and mortel then
+		for i = 0, 9 do
+			local x = bx + i * 8 * s
+			Ecran.hud(calqueHud, x, iy - 10 * s, s, hud.armureVide, 0, 9, B)
+			local plein = math.clamp((points - i * 2) / 2, 0, 1)
+			if plein > 0 then
+				Ecran.hud(calqueHud, x, iy - 10 * s, s, hud.armure, 0, if plein < 1 then 5 else 9, B)
+			end
+		end
+	end
 	-- Un createur ou un spectateur n'a ni vie ni faim.
 	for i = 0, if mortel then 9 else -1 do
 		local x = bx + i * 8 * s
-		Ecran.hud(calqueHud, x, iy, s, hud.coeurVide, 0, 9, B)
+		-- Les coeurs tremblent quand la vie est basse.
+		local tremble = if vie <= 6 then math.floor(math.sin(os.clock() * 14 + i * 1.7) * s + 0.5) else 0
+		Ecran.hud(calqueHud, x, iy + tremble, s, hud.coeurVide, 0, 9, B)
 		local plein = math.clamp((vie - i * 2) / 2, 0, 1)
 		if plein > 0 then
-			Ecran.hud(calqueHud, x, iy, s, hud.coeur, 0, if plein < 1 then 5 else 9, B)
+			-- Empoisonne : des coeurs verts. Mode extreme : des coeurs sombres, il n'y en aura pas d'autres.
+			local teinte = if bit32.btest(effets, 1)
+				then { 0.55, 0.85, 0.3, 1 }
+				elseif extreme then { 0.72, 0.42, 0.62, 1 }
+				else B
+			Ecran.hud(calqueHud, x, iy + tremble, s, hud.coeur, 0, if plein < 1 then 5 else 9, teinte)
 		end
 		local fx = bx + 9 * cellule - 8 * s - i * 8 * s
 		Ecran.hud(calqueHud, fx, iy, s, hud.onigiriVide, 0, 9, B)
 		local rassasie = math.clamp((faim - i * 2) / 2, 0, 1)
 		if rassasie > 0 then
+			-- Nausee : les onigiris verdissent.
+			local teinte = if bit32.btest(effets, 2) then { 0.7, 0.85, 0.4, 1 } else B
 			if rassasie < 1 then
-				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 4, 5, B)
+				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 4, 5, teinte)
 			else
-				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 0, 9, B)
+				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 0, 9, teinte)
 			end
+		end
+	end
+	-- Les bulles d'air sous l'eau, au-dessus des onigiris.
+	local air = (moi:GetAttribute("EpicubeAir") or 10) :: number
+	if air < 10 and mortel then
+		for i = 0, math.max(math.ceil(air), 0) - 1 do
+			Ecran.hud(calqueHud, bx + 9 * cellule - 8 * s - i * 8 * s, iy - 10 * s, s, hud.bulle, 0, 9, B)
 		end
 	end
 	-- Le nom de l'objet tenu, un instant apres l'avoir pris en main.
@@ -522,11 +696,27 @@ local function dessinerHud()
 		)
 		Ecran.texte(calqueHud, (w - l) / 2 + 6 * s, 17 * s, s, avisTexte, Ecran.TITRE)
 	end
+	messages()
+	fin()
 end
 
--- Le nom de l'objet tenu s'efface : on redessine le HUD pendant ce temps-la.
-RunService.Heartbeat:Connect(function()
-	if nomJusqua > 0 and os.clock() < nomJusqua + 0.1 and os.clock() > nomJusqua - 1 then
+-- Ce qui bouge a l'ecran (le nom de l'objet tenu qui s'efface, les coeurs qui tremblent, les jauges, le
+-- message du milieu) : on redessine le HUD vingt fois par seconde, le temps qu'il faut.
+local dernierDessin = 0
+RunService.Heartbeat:Connect(function(dt)
+	depuisCoup += dt
+	local maintenant = os.clock()
+	local vie = (moi:GetAttribute("EpicubeVie") or 20) :: number
+	local enMain = sac[choisie]
+	local cadence = if typeof(enMain) == "table" then Objets.cadence[enMain[1]] or 4 else 4
+	local vivant = (nomJusqua > 0 and maintenant < nomJusqua + 0.1 and maintenant > nomJusqua - 1)
+		or (vie > 0 and vie <= 6 and mode ~= 1 and mode ~= 3)
+		or minageFrac ~= nil
+		or (cadence < 3.9 and depuisCoup * cadence < 1.1)
+		or bouclierJusqua > maintenant - 0.1
+		or (message ~= nil and maintenant < message[2] + 0.1)
+	if vivant and maintenant - dernierDessin > 0.05 then
+		dernierDessin = maintenant
 		dessinerHud()
 	end
 end)
@@ -1119,6 +1309,18 @@ UserInputService.InputBegan:Connect(function(entree, prise)
 	if prise then
 		return
 	end
+	-- Mort : Entree (ou A, ou Start a la manette) fait renaitre.
+	if (moi:GetAttribute("EpicubeVie") or 20) <= 0 then
+		if
+			entree.KeyCode == Enum.KeyCode.Return
+			or entree.KeyCode == Enum.KeyCode.KeypadEnter
+			or entree.KeyCode == Enum.KeyCode.ButtonA
+			or entree.KeyCode == Enum.KeyCode.ButtonStart
+		then
+			Geste:FireServer("renait")
+		end
+		return
+	end
 	local i = table.find(chiffres, entree.KeyCode)
 	if i then
 		choisir(i)
@@ -1205,18 +1407,23 @@ end
 moi:GetAttributeChangedSignal("EpicubeParle"):Connect(dessinerBoutons)
 
 -- La vie suit celle du personnage ; tout se redessine a la taille de l'ecran.
-local function suivrePersonnage(perso: Model)
-	local humain = perso:WaitForChild("Humanoid", 10) :: Humanoid?
-	if humain then
-		local avant = humain.Health
-		humain.HealthChanged:Connect(function(vie)
-			if vie < avant - 0.01 then
-				Bruits.jouer("blessure", nil, 0.9)
-			end
-			avant = vie
-			dessinerHud()
-		end)
+-- La vie, l'air, les effets et le boss, tels que la partie les donne (voir le serveur, « h ») ; un coup recu
+-- s'entend.
+local vieAvant = 20
+moi:GetAttributeChangedSignal("EpicubeVie"):Connect(function()
+	local vie = (moi:GetAttribute("EpicubeVie") or 20) :: number
+	if vie < vieAvant - 0.01 then
+		Bruits.jouer("blessure", nil, 0.9)
 	end
+	vieAvant = vie
+	dessinerHud()
+end)
+for _, nom in { "EpicubeAir", "EpicubeEffets", "EpicubeBoss" } do
+	moi:GetAttributeChangedSignal(nom):Connect(function()
+		dessinerHud()
+	end)
+end
+local function suivrePersonnage(_perso: Model)
 	dessinerHud()
 end
 moi.CharacterAdded:Connect(suivrePersonnage)
@@ -1415,8 +1622,25 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		dessinerHud()
 	elseif quoi == "mode" then
 		mode = tonumber(a) or 0
+		extreme = b == true
 		moi:SetAttribute("EpicubeMode", mode)
 		afficher()
+	elseif quoi == "monde" then
+		-- Un autre monde : le gong, et son nom au milieu de l'ecran (lib.rs).
+		local dim = tonumber(a) or 0
+		if dim ~= mondeAffiche then
+			if mondeAffiche ~= -1 then
+				Bruits.jouer("gong", nil, 0.9)
+				local nom = ({ "la surface", "Yomi, le pays des morts", "Takamagahara, la plaine celeste" })[math.min(
+					dim,
+					2
+				) + 1]
+				message = { "Vous entrez dans " .. nom, os.clock() + 4 }
+			end
+			mondeAffiche = dim
+		end
+	elseif quoi == "bouclierBrise" then
+		bouclierJusqua = os.clock() + (tonumber(a) or 0)
 	elseif quoi == "faim" then
 		faim = tonumber(a) or faim
 		moi:SetAttribute("EpicubeFaim", faim)
@@ -1478,7 +1702,7 @@ RunService.Heartbeat:Connect(function()
 	end
 	local dim = moi:GetAttribute("EpicubeDim") or 0
 	-- La musique du lieu : la mort, le boss, puis celle du monde (audio::Mood).
-	if humain.Health <= 0 then
+	if (moi:GetAttribute("EpicubeVie") or 20) <= 0 then
 		Bruits.humeur("mort")
 	elseif not menuOuvert then
 		Bruits.humeur(
@@ -1560,4 +1784,94 @@ RunService.Heartbeat:Connect(function()
 	Bruits.ambiance("feu", if sousEau then 0 else pres[1])
 	Bruits.ambiance("eau", if sousEau then 0 else pres[2])
 	Bruits.ambiance("lave", pres[3])
+end)
+
+-- ---------------------------------------------------------------- le minage
+
+-- La duree pour casser un bloc (items::break_time_with) : sa durete, l'outil qui lui convient, la pioche
+-- qu'il demande, l'efficacite de l'outil.
+local EFFICACITE = 3
+local function efficaciteDe(c: any): number
+	if typeof(c) == "table" and typeof(c[4]) == "table" then
+		for _, e in c[4] do
+			if e[1] == EFFICACITE then
+				return e[2]
+			end
+		end
+	end
+	return 0
+end
+local function tempsDeMinage(b: number, objet: number?, efficacite: number): number?
+	local m = Objets.minage[b]
+	if not m or m[1] < 0 then
+		return nil
+	end
+	local durete, meilleur, pioche = m[1], m[2], m[3]
+	local outil = if objet then Objets.outils[objet] else nil
+	local juste = outil ~= nil and meilleur >= 0 and outil[1] == meilleur
+	local bonus = if juste and efficacite > 0 then efficacite ^ 2 + 1 else 0
+	local mult = 1
+	if juste then
+		mult = ({ 2, 4, 6, 8, 9 })[(outil :: any)[2] + 1]
+	elseif (objet == Objets.ciseaux.id and Objets.ciseaux.blocs[b]) or (outil and outil[1] == 3 and Objets.lame[b]) then
+		-- Les ciseaux coupent net feuillage et fourrure ; une lame tranche le bambou.
+		mult = 15
+	end
+	mult += bonus
+	local recolte = pioche < 0 or (outil ~= nil and outil[1] == 0 and outil[2] >= pioche)
+	return if recolte then durete * 1.5 / mult else durete * 5
+end
+
+-- Tant que le bouton reste enfonce sur un bloc, le temps s'ajoute ; le bras frappe en rythme, le bloc
+-- resonne, les fissures se creusent ; le bloc n'est demande a la partie qu'une fois le temps ecoule.
+local minage: { pos: Vector3, prog: number }? = nil
+local rythme, resonne, repos = 0, 0, 0
+RunService.Heartbeat:Connect(function(dt)
+	repos -= dt
+	minageFrac = nil
+	local bloc, _, creature, autre, b = nil, nil, nil, nil, nil
+	if enfonce and fenetre == 0 and not menuOuvert and (moi:GetAttribute("EpicubeVie") or 20) > 0 then
+		bloc, _, creature, autre, b = viser()
+	end
+	local temps: number? = nil
+	if bloc and not creature and not autre and typeof(b) == "number" then
+		if mode == 1 then
+			-- Creatif : tout casse d'un coup. Aventure et spectateur : rien ne se casse.
+			temps = 0
+		elseif mode == 0 then
+			local c = sac[choisie]
+			temps = tempsDeMinage(b, if typeof(c) == "table" then c[1] else nil, efficaciteDe(c))
+		end
+	end
+	if not bloc or not temps then
+		minage = nil
+		montrerFissure(nil, nil)
+		return
+	end
+	local prog = if minage and minage.pos == bloc then minage.prog + dt else 0
+	rythme -= dt
+	if rythme <= 0 then
+		rythme = 0.3
+		moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
+	end
+	resonne -= dt
+	if resonne <= 0 then
+		resonne = 0.26
+		local m = Sons.matieres[b :: number]
+		if m then
+			Bruits.jouer("coup_" .. m[2], (bloc + Vector3.new(0.5, 0.5, 0.5)) * T, 0.7)
+		end
+	end
+	if prog >= temps and repos <= 0 then
+		Geste:FireServer("creuse", bloc)
+		minage = nil
+		repos = 0.22
+		montrerFissure(nil, nil)
+	else
+		minage = { pos = bloc, prog = prog }
+		if temps > 0 then
+			minageFrac = math.min(prog / temps, 1)
+		end
+		montrerFissure(bloc, minageFrac)
+	end
 end)

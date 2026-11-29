@@ -403,7 +403,8 @@ impl Session {
                 p.out.push(json!(["dim", dim]));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
-            ServerMsg::Stats { hp, hunger, .. } => p.out.push(json!(["h", round(hp), round(hunger)])),
+            // Vie, faim, air (sous l'eau) et effets (1 : poison, 2 : nausee).
+            ServerMsg::Stats { hp, hunger, air, effects } => p.out.push(json!(["h", round(hp), round(hunger), round(air), effects])),
             ServerMsg::Inventory { inv, cursor, armor, craft, craft_out } => {
                 // Le sac (les neuf premieres cases sont la barre rapide), ce que tient le curseur, l'armure
                 // portee, la grille de fabrication et ce qu'elle donne. Pour chaque case : l'objet, son nombre,
@@ -454,7 +455,7 @@ impl Session {
             ServerMsg::Ride { id } => p.out.push(json!(["ri", id])),
             ServerMsg::ShieldDown { secs } => p.out.push(json!(["sd", round(secs as f64)])),
             // Le mode de jeu du joueur : le creatif a sa palette et n'a ni vie ni faim a l'ecran.
-            ServerMsg::Rules { mode, .. } => p.out.push(json!(["mo", mode])),
+            ServerMsg::Rules { mode, rules } => p.out.push(json!(["mo", mode, rules.hardcore])),
             ServerMsg::Knock { vel } => p.out.push(json!(["k", round(vel[0]), round(vel[1]), round(vel[2])])),
             // Une phrase d'un autre joueur ne passe que si c'est, mot pour mot, l'une des phrases toutes faites.
             ServerMsg::Chat { text, kind } if kind == chat::SAY => {

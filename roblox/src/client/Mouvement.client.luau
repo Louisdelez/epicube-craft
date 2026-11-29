@@ -236,7 +236,8 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humain = perso and perso:FindFirstChildOfClass("Humanoid")
 	local camera = Workspace.CurrentCamera
-	if not racine or not humain or not camera or humain.Health <= 0 then
+	-- Mort (l'ecran de mort du jeu attend) : le corps ne bouge plus.
+	if not racine or not humain or not camera or (moi:GetAttribute("EpicubeVie") or 20) <= 0 then
 		return
 	end
 	local hauteur = humain.HipHeight + racine.Size.Y / 2

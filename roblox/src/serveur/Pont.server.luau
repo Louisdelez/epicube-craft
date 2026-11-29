@@ -264,10 +264,9 @@ local function surPersonnage(joueur: Player, perso: Model)
 	if not d then
 		return
 	end
-	if d.mort then
-		d.mort = false
-		table.insert(d.actes, { "renait" })
-	end
+	-- La mort est celle du jeu (voir « h ») : le personnage de Roblox ne meurt pas, il attend l'ecran de mort.
+	humain:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	humain.BreakJointsOnDeath = false
 	local ou = d.derniere or d.apparition
 	if d.accueilli and ou then
 		attendreLeSol(joueur, ou)
@@ -275,7 +274,6 @@ local function surPersonnage(joueur: Player, perso: Model)
 		(perso:FindFirstChild("HumanoidRootPart") :: BasePart).Anchored = true
 	end
 	humain.Died:Connect(function()
-		d.mort = true
 		d.derniere = nil
 	end)
 end
@@ -388,6 +386,12 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		end
 	elseif quoi == "sac" or quoi == "ferme" or quoi == "jette" then
 		table.insert(d.actes, { quoi })
+	elseif quoi == "renait" then
+		-- Seulement apres une mort, et une fois.
+		if d.mort then
+			d.mort = false
+			table.insert(d.actes, { "renait" })
+		end
 	elseif quoi == "clic" then
 		-- a : { quelle case, son numero, bouton droit, touche majuscule }.
 		local genres = { sac = 35, grille = 8, sortie = 0, armure = 3, contenu = 26 }
@@ -698,11 +702,13 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 		end
 		attendreLeSol(joueur, pos)
 	elseif genre == "h" then
-		local perso = joueur.Character
-		local humain = perso and perso:FindFirstChildOfClass("Humanoid")
-		if humain and humain.Health > 0 then
-			humain.Health = math.clamp(e[2], 0, 20) / 20 * humain.MaxHealth
-		end
+		-- Vie, faim, air et effets, comme le jeu les dessine. A zero, l'ecran de mort du jeu : le joueur
+		-- choisit quand renaitre.
+		local vie = math.clamp(tonumber(e[2]) or 20, 0, 20)
+		d.mort = vie <= 0
+		joueur:SetAttribute("EpicubeVie", vie)
+		joueur:SetAttribute("EpicubeAir", math.clamp(tonumber(e[4]) or 10, 0, 10))
+		joueur:SetAttribute("EpicubeEffets", tonumber(e[5]) or 0)
 		Etat:FireClient(joueur, "faim", e[3])
 	elseif genre == "i" then
 		-- Le sac, le curseur, l'armure, la grille et sa sortie : des numeros d'objets et des nombres. Leurs
@@ -721,7 +727,7 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	elseif genre == "xp" then
 		Etat:FireClient(joueur, "xp", e[2], e[3])
 	elseif genre == "mo" then
-		Etat:FireClient(joueur, "mode", e[2])
+		Etat:FireClient(joueur, "mode", e[2], e[3] == true)
 	elseif genre == "bs" then
 		-- La vie du boss, de 0 a 1 (rien : plus de boss) ; le chariot ou il monte ; son bouclier brise.
 		joueur:SetAttribute("EpicubeBoss", if typeof(e[2]) == "number" then e[2] else nil)
@@ -1043,7 +1049,7 @@ task.spawn(function()
 			local perso = joueur.Character
 			if d.accueilli and perso and origine then
 				local racine, humain, hauteur = pieds(perso)
-				if racine and humain and humain.Health > 0 and not racine.Anchored then
+				if racine and humain and not d.mort and not racine.Anchored then
 					local p = racine.Position
 					local x, y, z = p.X / T + origine.X, (p.Y - hauteur) / T + origine.Y, p.Z / T + origine.Z
 					-- Tombe sous le monde : retour au point d'apparition.

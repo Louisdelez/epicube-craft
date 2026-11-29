@@ -1120,6 +1120,7 @@ mod palette_pont {
         tiles.insert(blocks::t::SUN);
         tiles.insert(blocks::t::MOON);
         out += &format!("}}\n\n-- Le soleil et la lune du ciel.\nTextures.soleil = {}\nTextures.lune = {}\n", blocks::t::SUN, blocks::t::MOON);
+        out += &format!("\n-- Les quatre fissures du bloc que l'on casse, de la plus fine a la plus marquee.\nTextures.fissures = {}\n", blocks::t::CRACK0);
         out += &format!("\n-- Les icones du HUD : {} points de cote, {} pixels par point, dans le coin haut-gauche de leur tuile.\nTextures.hud = {{ points = {}, pixels = {}", crate::pixels::HUD_DOTS, crate::pixels::HUD_PX, crate::pixels::HUD_DOTS, crate::pixels::HUD_PX);
         for (name, t) in hud {
             tiles.insert(t);
@@ -1496,7 +1497,38 @@ mod palette_pont {
             let names: Vec<String> = (1..=5u8).map(|l| format!("\"{}\"", quote(&shared::ench::label(e, l)))).collect();
             out += &format!("\t[{e}] = {{ {} }},\n", names.join(", "));
         }
-        out += "}\n\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";
+        // Le minage (items::break_time_with) : pour chaque bloc, sa durete, l'outil qui lui convient et le
+        // niveau de pioche qu'il demande ; pour chaque outil, son genre et son niveau ; pour chaque objet, sa
+        // cadence de frappe (items::weapon). L'experience en tire la meme duree que le jeu.
+        out += "}\n\n-- Le minage : { durete, outil qui convient (-1 : aucun), pioche demandee (-1 : aucune) }.\nObjets.minage = {\n";
+        for b in 1..shared::mods::FIRST_BLOCK {
+            let b = b as u8;
+            let h = items::hardness(b);
+            if blocks::shape(b) == blocks::Shape::None && b != blocks::AIR {
+                continue;
+            }
+            out += &format!("\t[{b}] = {{ {h}, {}, {} }},\n", items::best_tool(b).map_or(-1, |t| t as i32), items::min_pick(b).map_or(-1, |t| t as i32));
+        }
+        out += "}\n\n-- Les outils : { genre, niveau } (0 pioche, 1 pelle, 2 hache, 3 sabre...).\nObjets.outils = {\n";
+        for id in 1..shared::mods::FIRST_ITEM {
+            if let Some((k, t)) = items::tool(id) {
+                out += &format!("\t[{id}] = {{ {k}, {t} }},\n");
+            }
+        }
+        out += "}\n\n-- La cadence de frappe des objets qui ne frappent pas a 4 coups par seconde.\nObjets.cadence = {\n";
+        for id in 1..shared::mods::FIRST_ITEM {
+            let speed = items::weapon(Some(id)).speed;
+            if speed != 4.0 {
+                out += &format!("\t[{id}] = {speed},\n");
+            }
+        }
+        out += &format!(
+            "}}\n\n-- Ce que coupent net les ciseaux, et ce que tranche une lame.\nObjets.ciseaux = {{ id = {}, blocs = {{ {} }} }}\nObjets.lame = {{ {} }}\n",
+            items::SHEARS,
+            [blocks::LEAVES, blocks::CEDAR_LEAVES, blocks::MAPLE_LEAVES, blocks::WISTERIA, blocks::WOOL, blocks::TALLGRASS, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", "),
+            [blocks::BAMBOO, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", ")
+        );
+        out += "\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";
         for r in craft::recipes() {
             let need: Vec<String> = craft::ingredients(r).iter().map(|(id, n)| format!("{{ {id}, {n} }}")).collect();
             out += &format!("\t{{ sortie = {}, nombre = {}, grand = {}, faut = {{ {} }} }},\n", r.out, r.n, r.w > 2 || r.h > 2, need.join(", "));

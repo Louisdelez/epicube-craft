@@ -10,8 +10,8 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 |---|---|
 | Choisir sa partie, en changer, une salle Roblox par partie | ✅ |
 | Rejoindre, être accueilli, renaître | ✅ |
-| Écran de mort du jeu (« Vous êtes mort », bouton pour renaître) au lieu de celui de Roblox | 🔧 |
-| Mode spectateur (on traverse tout, pas de barre) | 🔧 |
+| Écran de mort du jeu (« Vous êtes mort », Entrée ou un appui pour renaître) au lieu de celui de Roblox | ✅ |
+| Mode spectateur (on traverse tout, pas de barre) | ✅ |
 | Changer de monde (Yomi, Takamagahara) : chaque joueur voit le sien, avec son ciel, son brouillard et sa musique | ✅ |
 
 ## 2. Se déplacer comme dans le jeu
@@ -44,8 +44,8 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Distance de vue : 3 morceaux autour du joueur | ⛔ limite de Roblox (nombre de pièces) ; le brouillard du jeu y est réglé |
 | Traits d'encre autour des créatures et des joueurs | ✅ |
 | Traits d'encre sur les blocs | ⛔ Roblox ne trace que 31 contours à la fois |
-| Contour du bloc visé | ✅ (cadre de Roblox) → 🔧 le rendre identique au cadre du jeu |
-| Fissures et barre d'avancement quand on casse un bloc | 🔧 |
+| Contour du bloc visé, le même que celui du jeu | ✅ |
+| Fissures et barre d'avancement quand on casse un bloc, même durée de minage que le jeu | ✅ |
 | Éclats quand un bloc casse, étincelles des coups critiques | ✅ |
 
 ## 4. Les êtres
@@ -80,13 +80,13 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Sujet | État |
 |---|---|
 | Barre rapide, cœurs, onigiris, barre d'expérience, nom de l'objet tenu | ✅ |
-| Cœurs qui tremblent quand la vie est basse, cœurs verts empoisonné, sombres en mode extrême | 🔧 |
-| Bulles d'air sous l'eau, armure au-dessus des cœurs | 🔧 |
-| Viseur, jauge de recharge de l'arme | 🔧 (le viseur est fait) |
-| Barre de vie du boss | 🔧 |
+| Cœurs qui tremblent quand la vie est basse, cœurs verts empoisonné, sombres en mode extrême | ✅ |
+| Bulles d'air sous l'eau, armure au-dessus des cœurs | ✅ |
+| Viseur, jauge de recharge de l'arme et du bouclier abattu | ✅ |
+| Barre de vie du boss | ✅ |
 | Toutes les fenêtres (sac, établi, four, coffre, marchand, autel, enclume, palette créative) | ✅ |
 | Lueur des objets enchantés, usure | ✅ |
-| Messages au milieu de l'écran (mode de jeu, entrée dans un monde) | 🔧 (textes fixes du jeu seulement) |
+| Message au milieu de l'écran à l'entrée dans un monde | ✅ (les messages écrits par la partie ou les mods ne passent pas : texte libre) |
 | Écran F3 (informations) | 🔧 |
 | Écrans propres aux modes de jeu (Bed Wars, Sky Wars…) : leurs 31 scripts | 🔧 exécutés tels quels dans Roblox |
 | Images des modes de jeu | 🔧 |

@@ -535,7 +535,7 @@ pub fn hardness(b: B) -> f64 {
 }
 
 /// Genre d'outil qui accelere le minage du bloc.
-fn best_tool(b: B) -> Option<u8> {
+pub fn best_tool(b: B) -> Option<u8> {
     if b >= crate::mods::FIRST_BLOCK {
         return match crate::mods::with(b, |d| d.tool)? {
             crate::mods::tool::PICK => Some(PICK),
@@ -555,7 +555,7 @@ fn best_tool(b: B) -> Option<u8> {
 }
 
 /// Niveau de pioche minimal pour que le bloc donne quelque chose.
-fn min_pick(b: B) -> Option<u8> {
+pub fn min_pick(b: B) -> Option<u8> {
     match b {
         STONE | COBBLE | BRICK | FURNACE | SMOKER | COAL_ORE | ABYSS_ROCK | ZENITH_STONE | SLATE | BASALT | CRYSTAL => Some(0),
         IRON_ORE | IRON_BLOCK => Some(1),

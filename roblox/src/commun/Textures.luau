@@ -509,6 +509,9 @@ Textures.icones = {
 Textures.soleil = 165
 Textures.lune = 166
 
+-- Les quatre fissures du bloc que l'on casse, de la plus fine a la plus marquee.
+Textures.fissures = 168
+
 -- Les icones du HUD : 9 points de cote, 7 pixels par point, dans le coin haut-gauche de leur tuile.
 Textures.hud = { points = 9, pixels = 7, coeur = 160, coeurVide = 161, onigiri = 162, onigiriVide = 163, bulle = 164, armure = 1009, armureVide = 1010 }
 

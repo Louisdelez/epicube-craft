@@ -11,6 +11,7 @@ set -e
 cd "$(dirname "$0")/.."
 cargo test -p client --lib ecrire_les_images_roblox -- --ignored --quiet
 cargo test -p client --lib ecrire_les_sons_roblox -- --ignored --quiet
+cargo test -p client --lib ecrire_les_objets -- --ignored --quiet
 contenu="/Applications/RobloxStudio.app/Contents/Resources/content"
 if [ -d "$contenu" ]; then
 	rm -rf "$contenu/textures/epicube" "$contenu/sounds/epicube"
