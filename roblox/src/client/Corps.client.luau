@@ -14,6 +14,7 @@ local Epicube = ReplicatedStorage:WaitForChild("Epicube")
 local Reglages = require(Epicube:WaitForChild("Reglages"))
 local Modeles = require(Epicube:WaitForChild("Modeles"))
 local Apparence = require(Epicube:WaitForChild("Apparence"))
+local Ecran = require(script.Parent:WaitForChild("Ecran"))
 local T = Reglages.Bloc
 local vivants = Workspace:WaitForChild("Vivants")
 
@@ -98,6 +99,30 @@ local function ajouter(cle: any, def: { any }, cadence: number, suivre: () -> CF
 		{ pieces = construire(def, 1), k = 1, suivre = suivre, pas = 0, cadence = cadence, dernier = nil, moi = moi }
 end
 
+-- Le nom au-dessus de la tete, dessine comme dans le jeu, au-dessus de la piece `sur`.
+local etiquettes: { [any]: BillboardGui } = {}
+local function etiqueter(cle: any, sur: BasePart, hauteur: number, nom: string, plateforme: number)
+	if etiquettes[cle] then
+		etiquettes[cle]:Destroy()
+	end
+	local camera = Workspace.CurrentCamera
+	local s = Ecran.echelle(if camera then camera.ViewportSize else Vector2.new(1280, 720))
+	local panneau = Instance.new("BillboardGui")
+	panneau.AlwaysOnTop = true
+	panneau.MaxDistance = 40 * T
+	panneau.LightInfluence = 0
+	panneau.Adornee = sur
+	panneau.StudsOffsetWorldSpace = Vector3.new(0, hauteur, 0)
+	local dedans = Instance.new("Frame")
+	dedans.BackgroundTransparency = 1
+	dedans.Size = UDim2.fromScale(1, 1)
+	dedans.Parent = panneau
+	local taille = Ecran.etiquette(dedans, s, nom, plateforme)
+	panneau.Size = UDim2.fromOffset(taille.X, taille.Y)
+	panneau.Parent = dossier
+	etiquettes[cle] = panneau
+end
+
 local function retirer(cle: any)
 	local c = actifs[cle]
 	if c then
@@ -105,6 +130,10 @@ local function retirer(cle: any)
 			p.partie:Destroy()
 		end
 		actifs[cle] = nil
+	end
+	if etiquettes[cle] then
+		etiquettes[cle]:Destroy()
+		etiquettes[cle] = nil
 	end
 end
 
@@ -134,6 +163,10 @@ local function surVivant(objet: Instance)
 		end
 		return repere(boite.Position - Vector3.new(0, boite.Size.Y / 2, 0), boite.CFrame.LookVector)
 	end, false)
+	local nom = boite:GetAttribute("EpicubeNom")
+	if typeof(nom) == "string" then
+		etiqueter(boite, boite, boite.Size.Y / 2 + 0.5 * T, nom, tonumber(boite:GetAttribute("EpicubePlateforme")) or 0)
+	end
 	boite.AncestryChanged:Connect(function()
 		if not boite:IsDescendantOf(Workspace) then
 			retirer(boite)
@@ -161,6 +194,11 @@ local function surPersonnage(joueur: Player, perso: Model)
 	local humain = perso:FindFirstChildOfClass("Humanoid")
 	if not racine or not humain then
 		return
+	end
+	-- Le nom Roblox, avec le logo de Roblox, comme le jeu montre les joueurs ; pas le sien.
+	humain.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	if joueur ~= Players.LocalPlayer then
+		etiqueter(joueur, racine, 1.94 * T - humain.HipHeight - racine.Size.Y / 2 + 0.5 * T, joueur.DisplayName, 4)
 	end
 	ajouter(joueur, Modeles.joueur, 2.2, function()
 		if not racine.Parent or perso ~= joueur.Character then

@@ -1020,15 +1020,84 @@ mod palette_pont {
         ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
         ids.sort();
         ids.dedup();
+        // Un bloc plein a pour icone un petit cube vu de trois quarts (Ui::cube) : il est dessine ici, sous le
+        // numero CUBE + bloc.
+        const CUBE: u16 = 4096;
         for id in ids {
-            let t = items::icon(id);
+            let t = if id < 256 && blocks::shape(id as u8) == blocks::Shape::Cube { CUBE + id } else { items::icon(id) };
             tiles.insert(t);
             out += &format!("\t[{id}] = {t},\n");
         }
-        // Le soleil et la lune du ciel du jeu.
+        // Le soleil et la lune du ciel du jeu, et les icones du HUD.
+        let hud = [("coeur", blocks::t::HEART), ("coeurVide", blocks::t::HEART_EMPTY), ("onigiri", blocks::t::FOOD), ("onigiriVide", blocks::t::FOOD_EMPTY), ("bulle", blocks::t::BUBBLE), ("armure", blocks::t::ARMOR), ("armureVide", blocks::t::ARMOR_EMPTY)];
         tiles.insert(blocks::t::SUN);
         tiles.insert(blocks::t::MOON);
         out += &format!("}}\n\n-- Le soleil et la lune du ciel.\nTextures.soleil = {}\nTextures.lune = {}\n", blocks::t::SUN, blocks::t::MOON);
+        out += &format!("\n-- Les icones du HUD : {} points de cote, {} pixels par point, dans le coin haut-gauche de leur tuile.\nTextures.hud = {{ points = {}, pixels = {}", crate::pixels::HUD_DOTS, crate::pixels::HUD_PX, crate::pixels::HUD_DOTS, crate::pixels::HUD_PX);
+        for (name, t) in hud {
+            tiles.insert(t);
+            out += &format!(", {name} = {t}");
+        }
+        out += " }\n";
+        // Les pixels d'une tuile : celle de l'atlas, ou une icone de cube dessinee comme le fait Ui::cube.
+        let tile_px = |t: u16| -> Vec<u8> {
+            let n = super::TILE;
+            let mut px = vec![0u8; n * n * 4];
+            let atlas = |tile: u16, x: usize, y: usize| -> [u8; 4] {
+                let i = (((tile / 32) as usize * n + y) * super::AT + (tile % 32) as usize * n + x) * 4;
+                [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
+            };
+            if t < CUBE {
+                for y in 0..n {
+                    for x in 0..n {
+                        px[(y * n + x) * 4..][..4].copy_from_slice(&atlas(t, x, y));
+                    }
+                }
+                return px;
+            }
+            let b = (t - CUBE) as u8;
+            let pt = |a: f32, c: f32| (a * n as f32, c * n as f32);
+            // Point dans un parallelogramme (p0, p1, p3) : ses coordonnees (a, b) de 0 a 1, s'il y est.
+            let inside = |p: (f32, f32), p0: (f32, f32), p1: (f32, f32), p3: (f32, f32)| -> Option<(f32, f32)> {
+                let (ux, uy, vx, vy) = (p1.0 - p0.0, p1.1 - p0.1, p3.0 - p0.0, p3.1 - p0.1);
+                let det = ux * vy - uy * vx;
+                let (dx, dy) = (p.0 - p0.0, p.1 - p0.1);
+                let (a, c) = ((dx * vy - dy * vx) / det, (ux * dy - uy * dx) / det);
+                (0.0..=1.0).contains(&a).then_some(()).and((0.0..=1.0).contains(&c).then_some((a, c)))
+            };
+            let o = 0.04;
+            let hexa = [pt(0.5, 0.04 - o), pt(0.96 + o, 0.27), pt(0.96 + o, 0.75), pt(0.5, 0.98 + o), pt(0.04 - o, 0.75), pt(0.04 - o, 0.27)];
+            let in_tri = |p: (f32, f32), a: (f32, f32), b2: (f32, f32), c: (f32, f32)| {
+                let s = |p1: (f32, f32), p2: (f32, f32), p3: (f32, f32)| (p1.0 - p3.0) * (p2.1 - p3.1) - (p2.0 - p3.0) * (p1.1 - p3.1);
+                let (d1, d2, d3) = (s(p, a, b2), s(p, b2, c), s(p, c, a));
+                !((d1 < 0.0 || d2 < 0.0 || d3 < 0.0) && (d1 > 0.0 || d2 > 0.0 || d3 > 0.0))
+            };
+            // Les trois faces : (coins haut-gauche, haut-droit, bas-gauche de la tuile), face du bloc, ombre.
+            let faces = [
+                ((pt(0.04, 0.27), pt(0.5, 0.04), pt(0.5, 0.5)), 2usize, 1.0f32),
+                ((pt(0.04, 0.27), pt(0.5, 0.5), pt(0.04, 0.75)), 4, 0.8),
+                ((pt(0.5, 0.5), pt(0.96, 0.27), pt(0.5, 0.98)), 0, 0.62),
+            ];
+            for y in 0..n {
+                for x in 0..n {
+                    let p = (x as f32 + 0.5, y as f32 + 0.5);
+                    let mut c = [0u8; 4];
+                    if (1..5).any(|k| in_tri(p, hexa[0], hexa[k], hexa[k + 1])) {
+                        c = [18, 15, 33, 255];
+                    }
+                    for ((p0, p1, p3), side, shade) in faces {
+                        if let Some((a, bb)) = inside(p, p0, p1, p3) {
+                            let s = atlas(blocks::tile(b, 0, side), ((a * n as f32) as usize).min(n - 1), ((bb * n as f32) as usize).min(n - 1));
+                            if s[3] > 0 {
+                                c = [(s[0] as f32 * shade) as u8, (s[1] as f32 * shade) as u8, (s[2] as f32 * shade) as u8, 255];
+                            }
+                        }
+                    }
+                    px[(y * n + x) * 4..][..4].copy_from_slice(&c);
+                }
+            }
+            px
+        };
         out += "\nTextures.places = {\n";
         // Les tuiles rangees dans des planches de 1024 x 1024 (16 x 16 tuiles a la taille du jeu) : une seule
         // image a envoyer a Roblox, que l'experience redecoupe chez le joueur (voir Apparence).
@@ -1040,11 +1109,11 @@ mod palette_pont {
             if sheets.len() <= s {
                 sheets.push(vec![0u8; (per * super::TILE) * (per * super::TILE) * 4]);
             }
-            let (tx, ty) = ((*t % 32) as usize * super::TILE, (*t / 32) as usize * super::TILE);
+            let src = tile_px(*t);
             for y in 0..super::TILE {
-                let from = ((ty + y) * super::AT + tx) * 4;
+                let from = y * super::TILE * 4;
                 let to = ((r * super::TILE + y) * per * super::TILE + c * super::TILE) * 4;
-                sheets[s][to..to + super::TILE * 4].copy_from_slice(&img.0[from..from + super::TILE * 4]);
+                sheets[s][to..to + super::TILE * 4].copy_from_slice(&src[from..from + super::TILE * 4]);
             }
             out += &format!("\t[{t}] = {{ {}, {c}, {r} }},\n", s + 1);
         }
@@ -1057,12 +1126,12 @@ mod palette_pont {
         std::fs::create_dir_all(dir).unwrap();
         let side = super::TILE * FOIS;
         for t in &tiles {
-            let (tx, ty) = ((*t % 32) as usize * super::TILE, (*t / 32) as usize * super::TILE);
+            let src = tile_px(*t);
             let mut px = vec![0u8; side * side * 4];
             for y in 0..side {
                 for x in 0..side {
-                    let i = ((ty + y / FOIS) * super::AT + tx + x / FOIS) * 4;
-                    px[(y * side + x) * 4..][..4].copy_from_slice(&img.0[i..i + 4]);
+                    let i = ((y / FOIS) * super::TILE + x / FOIS) * 4;
+                    px[(y * side + x) * 4..][..4].copy_from_slice(&src[i..i + 4]);
                 }
             }
             std::fs::write(dir.join(format!("t{t}.png")), crate::assets::encode_png(&px, side as u32, side as u32).unwrap()).unwrap();
@@ -1126,6 +1195,20 @@ mod palette_pont {
         let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - 1.0) * super::AT as f32 - sy as f32 + sky as f32);
         out += &format!("}}\n\nModeles.joueur = {}\n\nreturn Modeles\n", model(&player, &to_skin));
         std::fs::write("../roblox/src/commun/Modeles.luau", out).unwrap();
+
+        // La police a points du jeu : pour chaque caractere de 32 a 255, sa largeur, sa hauteur, sa premiere
+        // rangee (0 = haut des capitales), son avance, et ses rangees (# : un point).
+        let mut police = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- La police a points du jeu (client/src/font.rs) : { largeur, hauteur, premiere rangee, avance, rangees }.\n-- Une ligne fait 16 points ; le texte du jeu en dessine 8 par unite d'interface.\nlocal Police = {}\n\nPolice.hauteur = ");
+        police += &format!("{}\n\nPolice.lettres = {{\n", crate::font::HEIGHT);
+        for code in 32u32..256 {
+            let Some(ch) = char::from_u32(code) else { continue };
+            let Some(shape) = crate::font::shape(ch) else { continue };
+            let w = crate::font::width(&shape);
+            let rows: Vec<String> = shape.rows.iter().map(|r| format!("{r:.<w$}").chars().take(w).collect()).collect();
+            police += &format!("\t[{code}] = {{ {w}, {}, {}, {}, \"{}\" }},\n", rows.len(), shape.top, w + 1, rows.join("/"));
+        }
+        police += "}\n\nreturn Police\n";
+        std::fs::write("../roblox/src/commun/Police.luau", police).unwrap();
 
         // Le ciel : Roblox ne peint son ciel qu'avec des images envoyees. Le degrade du jeu (lib.rs, a chaque
         // image) est donc calcule a quatre moments : lever, jour, coucher, nuit. Trois images par moment : un

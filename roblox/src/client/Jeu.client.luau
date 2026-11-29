@@ -257,18 +257,39 @@ ContextActionService:BindAction("EpicubePoser", poser, true, Enum.UserInputType.
 ContextActionService:SetTitle("EpicubeCasser", "Casser")
 ContextActionService:SetTitle("EpicubePoser", "Poser")
 
--- ---------------------------------------------------------------- l'ecran : barre rapide, sac, recettes, phrases
+-- ---------------------------------------------------------------- l'ecran, dessine comme celui du jeu
 
+-- Barre rapide, coeurs, onigiris, viseur, nom de l'objet tenu, fenetre du sac et des recettes : memes
+-- dimensions, memes couleurs, meme police que client/src/hud.rs. Une unite d'interface vaut `s` pixels.
 local Objets = require(ReplicatedStorage.Epicube:WaitForChild("Objets"))
-local SOMBRE = Color3.fromRGB(18, 18, 26)
-local CASE = Color3.fromRGB(40, 40, 54)
-local OR = Color3.fromRGB(255, 220, 110)
-local ROUGE = Color3.fromRGB(180, 52, 44)
+local Ecran = require(script.Parent:WaitForChild("Ecran"))
+local B = Ecran.BLANC
+
+-- La vie et la barre d'objets de Roblox laissent la place a celles du jeu.
+pcall(function()
+	local StarterGui = game:GetService("StarterGui")
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
 
 local ecran = Instance.new("ScreenGui")
 ecran.Name = "Epicube"
 ecran.ResetOnSpawn = false
+ecran.IgnoreGuiInset = true
 ecran.Parent = moi:WaitForChild("PlayerGui")
+local function calque(nom: string, ordre: number): Frame
+	local f = Instance.new("Frame")
+	f.Name = nom
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.fromScale(1, 1)
+	f.ZIndex = ordre
+	f.Parent = ecran
+	return f
+end
+local calqueHud = calque("Hud", 1)
+local calqueFenetre = calque("Fenetre", 2)
+local calqueCurseur = calque("Curseur", 3)
+local calqueMenu = calque("Menu", 4)
 
 -- Le contenu du sac (36 cases : les neuf premieres sont la barre rapide) et ce que tient le curseur.
 local sac: { any } = table.create(36, 0)
@@ -276,197 +297,189 @@ local tenu: any = 0
 local choisie = 1
 -- 0 : rien d'ouvert ; 1 : le sac ; 2 : l'etabli.
 local fenetre = 0
+local faim = 20
+local nomJusqua = 0
+local avisTexte: string? = "Connexion à la partie..."
 
-local function nouvelleCase(parent: Instance, taille: number): (TextButton, Frame, TextLabel)
-	local bouton = Instance.new("TextButton")
-	bouton.Size = UDim2.fromOffset(taille, taille)
-	bouton.BackgroundColor3 = CASE
-	bouton.BorderSizePixel = 0
-	bouton.Text = ""
-	bouton.AutoButtonColor = false
-	bouton.Parent = parent
-	local pastille = Instance.new("Frame")
-	pastille.AnchorPoint = Vector2.new(0.5, 0.5)
-	pastille.Position = UDim2.fromScale(0.5, 0.5)
-	pastille.Size = UDim2.fromScale(0.62, 0.62)
-	pastille.BorderSizePixel = 0
-	pastille.Visible = false
-	pastille.Parent = bouton
-	-- L'icone de l'objet, celle du jeu ; la pastille de couleur ne se voit que si l'image manque.
-	local icone = Instance.new("ImageLabel")
-	icone.Name = "Icone"
-	icone.Size = UDim2.fromScale(1.3, 1.3)
-	icone.AnchorPoint = Vector2.new(0.5, 0.5)
-	icone.Position = UDim2.fromScale(0.5, 0.5)
-	icone.BackgroundTransparency = 1
-	icone.ResampleMode = Enum.ResamplerMode.Pixelated
-	icone.Visible = false
-	icone.Parent = pastille
-	local nombre = Instance.new("TextLabel")
-	nombre.BackgroundTransparency = 1
-	nombre.Size = UDim2.new(1, -3, 1, -2)
-	nombre.TextXAlignment = Enum.TextXAlignment.Right
-	nombre.TextYAlignment = Enum.TextYAlignment.Bottom
-	nombre.Font = Enum.Font.GothamBold
-	nombre.TextSize = 13
-	nombre.TextColor3 = Color3.new(1, 1, 1)
-	nombre.TextStrokeTransparency = 0.3
-	nombre.Text = ""
-	nombre.Parent = bouton
-	return bouton, pastille, nombre
+local function taille(): Vector2
+	local camera = Workspace.CurrentCamera
+	return if camera then camera.ViewportSize else Vector2.new(1280, 720)
 end
-
-local function remplir(pastille: Frame, nombre: TextLabel, contenu: any)
-	if typeof(contenu) == "table" then
-		local info = Objets.objets[contenu[1]]
-		pastille.BackgroundColor3 = if info then info.couleur else Color3.fromRGB(190, 190, 200)
-		pastille.Visible = true
-		local icone = pastille:FindFirstChild("Icone") :: ImageLabel?
-		if icone then
-			local tuile = Textures.icones[contenu[1]]
-			icone.Visible = tuile ~= nil and Apparence.habiller(icone, tuile)
-			pastille.BackgroundTransparency = if icone.Visible then 1 else 0
-		end
-		nombre.Text = if contenu[2] > 1 then tostring(contenu[2]) else ""
-	else
-		pastille.Visible = false
-		nombre.Text = ""
-	end
-end
-
-local function nomDe(contenu: any): string
-	if typeof(contenu) ~= "table" then
-		return ""
-	end
-	local info = Objets.objets[contenu[1]]
+local function nomDe(id: number): string
+	local info = Objets.objets[id]
 	return if info then info.nom else "Objet"
 end
 
--- La barre rapide, en bas de l'ecran, et le nom de l'objet tenu.
-local barre = Instance.new("Frame")
-barre.AnchorPoint = Vector2.new(0.5, 1)
-barre.Position = UDim2.new(0.5, 0, 1, -10)
-barre.Size = UDim2.fromOffset(9 * 46 + 4, 50)
-barre.BackgroundColor3 = SOMBRE
-barre.BackgroundTransparency = 0.25
-barre.BorderSizePixel = 0
-barre.Parent = ecran
-local nomTenu = Instance.new("TextLabel")
-nomTenu.AnchorPoint = Vector2.new(0.5, 1)
-nomTenu.Position = UDim2.new(0.5, 0, 1, -64)
-nomTenu.Size = UDim2.fromOffset(300, 20)
-nomTenu.BackgroundTransparency = 1
-nomTenu.Font = Enum.Font.GothamBold
-nomTenu.TextSize = 15
-nomTenu.TextColor3 = Color3.new(1, 1, 1)
-nomTenu.TextStrokeTransparency = 0.4
-nomTenu.Text = ""
-nomTenu.Parent = ecran
-
-local rapides = {}
-for i = 1, 9 do
-	local bouton, pastille, nombre = nouvelleCase(barre, 42)
-	bouton.Position = UDim2.fromOffset(4 + (i - 1) * 46, 4)
-	local tour = Instance.new("UIStroke")
-	tour.Color = OR
-	tour.Thickness = 2
-	tour.Enabled = i == 1
-	tour.Parent = bouton
-	rapides[i] = { bouton = bouton, pastille = pastille, nombre = nombre, tour = tour }
-end
-
-local function choisir(i: number)
-	choisie = i
-	for k, c in rapides do
-		c.tour.Enabled = k == i
+local function vider(f: Instance)
+	for _, enfant in f:GetChildren() do
+		enfant:Destroy()
 	end
-	nomTenu.Text = nomDe(sac[i])
+end
+
+-- Une zone cliquable, invisible.
+local function zone(parent: Instance, x: number, y: number, l: number, h: number): TextButton
+	local z = Instance.new("TextButton")
+	z.BackgroundTransparency = 1
+	z.Text = ""
+	z.Position = UDim2.fromOffset(math.floor(x), math.floor(y))
+	z.Size = UDim2.fromOffset(math.floor(l), math.floor(h))
+	z.ZIndex = 5
+	z.Parent = parent
+	return z
+end
+
+-- Case en creux (hud.rs, slot) : bord sombre en haut a gauche.
+local function case(parent: Instance, x: number, y: number, cote: number, s: number, vive: boolean)
+	Ecran.biseau(
+		parent,
+		x,
+		y,
+		cote,
+		cote,
+		s,
+		if vive then Ecran.CASE_VIVE else Ecran.CASE,
+		Ecran.PANNEAU_SOMBRE,
+		Ecran.PANNEAU_CLAIR
+	)
+end
+
+local choisir: (number) -> ()
+
+local function dessinerHud()
+	vider(calqueHud)
+	local t = taille()
+	local s = Ecran.echelle(t)
+	local w, h = t.X, t.Y
+	-- Viseur : croix blanche cernee de noir, au milieu de l'ecran quand la souris y est tenue.
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+		local cx, cy = math.floor(w / 2), math.floor(h / 2)
+		for _, c in { { s, { 0, 0, 0, 0.5 } }, { 0, { 1, 1, 1, 0.9 } } } do
+			local o = c[1]
+			Ecran.rect(calqueHud, cx - 5 * s + o, cy - 0.5 * s + o, 10 * s, s, c[2])
+			Ecran.rect(calqueHud, cx - 0.5 * s + o, cy - 5 * s + o, s, 10 * s, c[2])
+		end
+	end
+	-- Barre rapide.
+	local cellule = 20 * s
+	local bx, by = math.floor((w - 9 * cellule) / 2), h - cellule - 3 * s
+	Ecran.biseau(
+		calqueHud,
+		bx - 2 * s,
+		by - 2 * s,
+		9 * cellule + 4 * s,
+		cellule + 4 * s,
+		s,
+		{ 0.1, 0.1, 0.13, 0.75 },
+		Ecran.PANNEAU_CLAIR,
+		Ecran.PANNEAU_SOMBRE
+	)
+	for i = 1, 9 do
+		local x = bx + (i - 1) * cellule
+		case(calqueHud, x + s, by + s, cellule - 2 * s, s, false)
+		local c = sac[i]
+		if typeof(c) == "table" then
+			Ecran.objet(calqueHud, x + 2 * s, by + 2 * s, 16 * s, c[1], c[2])
+		end
+		zone(calqueHud, x, by, cellule, cellule).Activated:Connect(function()
+			choisir(i)
+		end)
+	end
+	-- Case choisie : cadre clair par-dessus.
+	local sx = bx + (choisie - 1) * cellule
+	local clair = { 1, 0.95, 0.7, 1 }
+	Ecran.rect(calqueHud, sx - s, by - s, cellule + 2 * s, 2 * s, clair)
+	Ecran.rect(calqueHud, sx - s, by + cellule - s, cellule + 2 * s, 2 * s, clair)
+	Ecran.rect(calqueHud, sx - s, by - s, 2 * s, cellule + 2 * s, clair)
+	Ecran.rect(calqueHud, sx + cellule - s, by - s, 2 * s, cellule + 2 * s, clair)
+	-- Vie a gauche, faim a droite : dix icones de deux points chacune.
+	local iy = by - 12 * s
+	local humain = moi.Character and moi.Character:FindFirstChildOfClass("Humanoid")
+	local vie = if humain and humain.MaxHealth > 0 then humain.Health / humain.MaxHealth * 20 else 20
+	local hud = Textures.hud
+	for i = 0, 9 do
+		local x = bx + i * 8 * s
+		Ecran.hud(calqueHud, x, iy, s, hud.coeurVide, 0, 9, B)
+		local plein = math.clamp((vie - i * 2) / 2, 0, 1)
+		if plein > 0 then
+			Ecran.hud(calqueHud, x, iy, s, hud.coeur, 0, if plein < 1 then 5 else 9, B)
+		end
+		local fx = bx + 9 * cellule - 8 * s - i * 8 * s
+		Ecran.hud(calqueHud, fx, iy, s, hud.onigiriVide, 0, 9, B)
+		local rassasie = math.clamp((faim - i * 2) / 2, 0, 1)
+		if rassasie > 0 then
+			if rassasie < 1 then
+				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 4, 5, B)
+			else
+				Ecran.hud(calqueHud, fx, iy, s, hud.onigiri, 0, 9, B)
+			end
+		end
+	end
+	-- Le nom de l'objet tenu, un instant apres l'avoir pris en main.
+	local tenuEnMain = sac[choisie]
+	if typeof(tenuEnMain) == "table" and os.clock() < nomJusqua then
+		local nom = nomDe(tenuEnMain[1])
+		local a = math.min(nomJusqua - os.clock(), 1)
+		Ecran.texte(calqueHud, (w - Ecran.largeur(nom, s)) / 2, iy - 14 * s, s, nom, { 1, 1, 1, a })
+	end
+	-- Un message en haut de l'ecran (partie en cours de connexion, partie fermee).
+	if avisTexte then
+		local l = Ecran.largeur(avisTexte, s) + 12 * s
+		Ecran.biseau(
+			calqueHud,
+			(w - l) / 2,
+			14 * s,
+			l,
+			14 * s,
+			s,
+			Ecran.PANNEAU,
+			Ecran.PANNEAU_CLAIR,
+			Ecran.PANNEAU_SOMBRE
+		)
+		Ecran.texte(calqueHud, (w - l) / 2 + 6 * s, 17 * s, s, avisTexte, Ecran.TITRE)
+	end
+end
+
+-- Le nom de l'objet tenu s'efface : on redessine le HUD pendant ce temps-la.
+RunService.Heartbeat:Connect(function()
+	if nomJusqua > 0 and os.clock() < nomJusqua + 0.1 and os.clock() > nomJusqua - 1 then
+		dessinerHud()
+	end
+end)
+
+choisir = function(i: number)
+	choisie = i
+	nomJusqua = os.clock() + 2.5
 	Geste:FireServer("case", i - 1)
-end
-for i, c in rapides do
-	c.bouton.Activated:Connect(function()
-		choisir(i)
-	end)
+	dessinerHud()
 end
 
--- Le sac : ses vingt-sept cases, la barre rapide en dessous, et a droite ce que l'on peut fabriquer.
-local panneau = Instance.new("Frame")
-panneau.AnchorPoint = Vector2.new(0.5, 0.5)
-panneau.Position = UDim2.fromScale(0.5, 0.45)
-panneau.Size = UDim2.fromOffset(9 * 46 + 16 + 230, 4 * 46 + 60)
-panneau.BackgroundColor3 = SOMBRE
-panneau.BackgroundTransparency = 0.05
-panneau.BorderSizePixel = 0
-panneau.Visible = false
-panneau.Parent = ecran
-local titre = Instance.new("TextLabel")
-titre.Position = UDim2.fromOffset(10, 6)
-titre.Size = UDim2.fromOffset(300, 22)
-titre.BackgroundTransparency = 1
-titre.Font = Enum.Font.GothamBold
-titre.TextSize = 17
-titre.TextXAlignment = Enum.TextXAlignment.Left
-titre.TextColor3 = OR
-titre.Text = "Sac"
-titre.Parent = panneau
-local survol = Instance.new("TextLabel")
-survol.Position = UDim2.fromOffset(120, 6)
-survol.Size = UDim2.fromOffset(9 * 46 - 112, 22)
-survol.BackgroundTransparency = 1
-survol.Font = Enum.Font.Gotham
-survol.TextSize = 14
-survol.TextXAlignment = Enum.TextXAlignment.Right
-survol.TextColor3 = Color3.new(1, 1, 1)
-survol.Text = ""
-survol.Parent = panneau
-
-local cases = {}
-for case = 0, 35 do
-	local bouton, pastille, nombre = nouvelleCase(panneau, 42)
-	-- En haut les cases du sac (9 a 35), en bas la barre rapide (0 a 8), un peu detachee.
-	local rang = if case < 9 then 3 else (case - 9) // 9
-	local colonne = case % 9
-	bouton.Position = UDim2.fromOffset(8 + colonne * 46, 34 + rang * 46 + (if case < 9 then 8 else 0))
-	cases[case] = { bouton = bouton, pastille = pastille, nombre = nombre }
-	bouton.MouseEnter:Connect(function()
-		survol.Text = nomDe(sac[case + 1])
-	end)
-	-- Un clic prend ou pose la pile ; un clic droit, la moitie ou un seul.
-	bouton.MouseButton1Click:Connect(function()
-		Geste:FireServer("clic", case, false)
-	end)
-	bouton.MouseButton2Click:Connect(function()
-		Geste:FireServer("clic", case, true)
-	end)
+-- Une info-bulle (hud.rs) : un cadre violet sombre, la premiere ligne en blanc.
+local bulle: Frame? = nil
+local function montrerBulle(lignes: { string })
+	if bulle then
+		bulle:Destroy()
+		bulle = nil
+	end
+	if #lignes == 0 then
+		return
+	end
+	local s = Ecran.echelle(taille())
+	local tw = 0
+	for _, l in lignes do
+		tw = math.max(tw, Ecran.largeur(l, s))
+	end
+	tw += 8 * s
+	local th = #lignes * 10 * s + 6 * s
+	local boite = Instance.new("Frame")
+	boite.BackgroundTransparency = 1
+	boite.Size = UDim2.fromOffset(tw, th)
+	boite.Parent = calqueCurseur
+	Ecran.biseau(boite, 0, 0, tw, th, s, { 0.06, 0.03, 0.12, 0.96 }, { 0.36, 0.2, 0.62, 1 }, { 0.16, 0.08, 0.3, 1 })
+	for i, l in lignes do
+		Ecran.texte(boite, 4 * s, 4 * s + (i - 1) * 10 * s, s, l, if i == 1 then B else { 0.75, 0.75, 0.8, 1 })
+	end
+	bulle = boite
 end
-
-local recettes = Instance.new("ScrollingFrame")
-recettes.Position = UDim2.fromOffset(9 * 46 + 16, 34)
-recettes.Size = UDim2.fromOffset(222, 4 * 46 + 16)
-recettes.BackgroundColor3 = Color3.fromRGB(12, 12, 18)
-recettes.BorderSizePixel = 0
-recettes.ScrollBarThickness = 6
-recettes.CanvasSize = UDim2.fromOffset(0, 0)
-recettes.Parent = panneau
-local titreRecettes = Instance.new("TextLabel")
-titreRecettes.Position = UDim2.fromOffset(9 * 46 + 16, 6)
-titreRecettes.Size = UDim2.fromOffset(222, 22)
-titreRecettes.BackgroundTransparency = 1
-titreRecettes.Font = Enum.Font.GothamBold
-titreRecettes.TextSize = 15
-titreRecettes.TextXAlignment = Enum.TextXAlignment.Left
-titreRecettes.TextColor3 = OR
-titreRecettes.Text = "Fabriquer"
-titreRecettes.Parent = panneau
-
--- Ce que tient le curseur, pres du pointeur.
-local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(26, 26)
-main.AnchorPoint = Vector2.new(0.5, 0.5)
-main.BorderSizePixel = 0
-main.Visible = false
-main.ZIndex = 10
-main.Parent = ecran
 
 local function compter(): { [number]: number }
 	local total = {}
@@ -478,94 +491,171 @@ local function compter(): { [number]: number }
 	return total
 end
 
--- Les recettes dont on a les ingredients. Sans etabli, seulement celles qui tiennent dans 2 x 2 cases.
-local function listerRecettes()
-	for _, enfant in recettes:GetChildren() do
-		enfant:Destroy()
-	end
+local RCOLS = 7
+local function dessinerFenetre()
+	vider(calqueFenetre)
+	montrerBulle({})
 	if fenetre == 0 then
 		return
 	end
-	local total = compter()
-	local rang = 0
-	for index, recette in Objets.recettes do
-		local possible = fenetre == 2 or not recette.grand
-		if possible then
-			for _, besoin in recette.faut do
-				if (total[besoin[1]] or 0) < besoin[2] then
-					possible = false
-					break
-				end
-			end
-		end
-		if possible then
-			local info = Objets.objets[recette.sortie]
-			local ligne = Instance.new("TextButton")
-			ligne.Position = UDim2.fromOffset(3, 3 + rang * 30)
-			ligne.Size = UDim2.new(1, -12, 0, 27)
-			ligne.BackgroundColor3 = CASE
-			ligne.BorderSizePixel = 0
-			ligne.Font = Enum.Font.Gotham
-			ligne.TextSize = 14
-			ligne.TextXAlignment = Enum.TextXAlignment.Left
-			ligne.TextColor3 = Color3.new(1, 1, 1)
-			ligne.Text = (if info then info.nom else "Objet")
-				.. (if recette.nombre > 1 then "  ×" .. recette.nombre else "")
-			ligne.Parent = recettes
-			-- Le nom commence apres la pastille de couleur.
-			local marge = Instance.new("UIPadding")
-			marge.PaddingLeft = UDim.new(0, 30)
-			marge.Parent = ligne
-			local pastille = Instance.new("Frame")
-			pastille.Position = UDim2.fromOffset(-25, 5)
-			pastille.Size = UDim2.fromOffset(17, 17)
-			pastille.BorderSizePixel = 0
-			pastille.BackgroundColor3 = if info then info.couleur else Color3.fromRGB(190, 190, 200)
-			pastille.Parent = ligne
-			local tuile = Textures.icones[recette.sortie]
-			if tuile then
-				local icone = Instance.new("ImageLabel")
-				icone.Size = UDim2.fromOffset(23, 23)
-				icone.Position = UDim2.fromOffset(-3, -3)
-				icone.BackgroundTransparency = 1
-				icone.ResampleMode = Enum.ResamplerMode.Pixelated
-				icone.Parent = pastille
-				if Apparence.habiller(icone, tuile) then
-					pastille.BackgroundTransparency = 1
-				else
-					icone:Destroy()
-				end
-			end
-			ligne.Activated:Connect(function()
-				Geste:FireServer("fabrique", index)
-			end)
-			rang += 1
+	local t = taille()
+	local s = Ecran.echelle(t)
+	local w, h = t.X, t.Y
+	local cellule = 18 * s
+	local voile = Ecran.rect(calqueFenetre, 0, 0, w, h, { 0, 0, 0.02, 0.55 })
+	voile.Active = true
+	-- Les recettes : celles d'un etabli devant un etabli, celles de 2 x 2 cases sinon.
+	local liste = {}
+	for index, r in Objets.recettes do
+		if fenetre == 2 or not r.grand then
+			table.insert(liste, index)
 		end
 	end
-	recettes.CanvasSize = UDim2.fromOffset(0, rang * 30 + 6)
+	local pw, ph = 9 * cellule + 16 * s, 4 * cellule + 38 * s
+	local rw = RCOLS * cellule + 12 * s + 4 * s
+	local px, py = math.floor((w - pw - rw) / 2), math.floor((h - ph) / 2)
+	Ecran.biseau(calqueFenetre, px, py, pw, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
+	Ecran.texte(calqueFenetre, px + 8 * s, py + 6 * s, s, if fenetre == 2 then "Établi" else "Inventaire", Ecran.TITRE)
+	local x0, yi = px + 8 * s, py + 18 * s
+	local function caseDuSac(i: number, x: number, y: number)
+		case(calqueFenetre, x + s, y + s, cellule - 2 * s, s, false)
+		local c = sac[i + 1]
+		if typeof(c) == "table" then
+			Ecran.objet(calqueFenetre, x + s, y + s, cellule - 2 * s, c[1], c[2])
+		end
+		local z = zone(calqueFenetre, x, y, cellule, cellule)
+		z.MouseButton1Click:Connect(function()
+			Geste:FireServer("clic", i, false)
+		end)
+		z.MouseButton2Click:Connect(function()
+			Geste:FireServer("clic", i, true)
+		end)
+		z.MouseEnter:Connect(function()
+			if typeof(c) == "table" and typeof(tenu) ~= "table" then
+				montrerBulle({ nomDe(c[1]) })
+			end
+		end)
+		z.MouseLeave:Connect(function()
+			montrerBulle({})
+		end)
+	end
+	for i = 9, 35 do
+		local k = i - 9
+		caseDuSac(i, x0 + (k % 9) * cellule, yi + (k // 9) * cellule)
+	end
+	for i = 0, 8 do
+		caseDuSac(i, x0 + i * cellule, yi + 3 * cellule + 4 * s)
+	end
+	-- Le panneau des recettes, a droite : une icone par recette, verte si l'on a de quoi la faire.
+	local rx = px + pw + 4 * s
+	Ecran.biseau(calqueFenetre, rx, py, rw - 4 * s, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
+	Ecran.texte(calqueFenetre, rx + 6 * s, py + 6 * s, s, "Recettes", Ecran.TITRE)
+	local defile = Instance.new("ScrollingFrame")
+	defile.BackgroundTransparency = 1
+	defile.BorderSizePixel = 0
+	defile.ScrollBarThickness = s * 2
+	defile.Position = UDim2.fromOffset(rx + 6 * s, py + 18 * s)
+	defile.Size = UDim2.fromOffset(RCOLS * cellule + 2 * s, ph - 22 * s)
+	defile.CanvasSize = UDim2.fromOffset(0, math.ceil(#liste / RCOLS) * cellule)
+	defile.Parent = calqueFenetre
+	local total = compter()
+	for k, index in liste do
+		local r = Objets.recettes[index]
+		local x, y = ((k - 1) % RCOLS) * cellule, ((k - 1) // RCOLS) * cellule
+		local ok = true
+		for _, besoin in r.faut do
+			if (total[besoin[1]] or 0) < besoin[2] then
+				ok = false
+			end
+		end
+		local function peindre(survol: boolean)
+			local fond = if ok
+				then (if survol then { 0.30, 0.66, 0.38, 1 } else { 0.20, 0.44, 0.26, 1 })
+				elseif survol then Ecran.CASE_VIVE
+				else Ecran.CASE
+			local f = Instance.new("Frame")
+			f.Name = "Dessin"
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.fromScale(1, 1)
+			f.Parent = defile
+			Ecran.biseau(
+				f,
+				x + s,
+				y + s,
+				cellule - 2 * s,
+				cellule - 2 * s,
+				s,
+				fond,
+				Ecran.PANNEAU_SOMBRE,
+				Ecran.PANNEAU_CLAIR
+			)
+			local a = if ok then 1 else 0.4
+			Ecran.icone(f, x + s, y + s, cellule - 2 * s, r.sortie, { a, a, a, 1 })
+			return f
+		end
+		local dessin = peindre(false)
+		local z = zone(defile, x, y, cellule, cellule)
+		z.MouseEnter:Connect(function()
+			dessin:Destroy()
+			dessin = peindre(true)
+			local lignes = { nomDe(r.sortie) .. (if r.nombre > 1 then " x" .. r.nombre else "") }
+			for _, besoin in r.faut do
+				table.insert(lignes, `  {besoin[2]} {nomDe(besoin[1])} ({total[besoin[1]] or 0})`)
+			end
+			if r.grand then
+				table.insert(lignes, "  (établi)")
+			end
+			montrerBulle(lignes)
+		end)
+		z.MouseLeave:Connect(function()
+			dessin:Destroy()
+			dessin = peindre(false)
+			montrerBulle({})
+		end)
+		z.Activated:Connect(function()
+			Geste:FireServer("fabrique", index)
+		end)
+	end
 end
 
+-- Ce que tient le curseur, et l'info-bulle, suivent la souris.
+local main: Frame? = nil
+local function dessinerMain()
+	if main then
+		main:Destroy()
+		main = nil
+	end
+	if typeof(tenu) == "table" and fenetre ~= 0 then
+		local s = Ecran.echelle(taille())
+		local f = Instance.new("Frame")
+		f.BackgroundTransparency = 1
+		f.Size = UDim2.fromOffset(16 * s, 16 * s)
+		f.Parent = calqueCurseur
+		Ecran.objet(f, 0, 0, 16 * s, tenu[1], tenu[2])
+		main = f
+	end
+end
+RunService.RenderStepped:Connect(function()
+	local p = UserInputService:GetMouseLocation()
+	local s = Ecran.echelle(taille())
+	if main then
+		main.Position = UDim2.fromOffset(p.X - 8 * s, p.Y - 8 * s)
+	end
+	if bulle then
+		local t = taille()
+		local l, h = bulle.AbsoluteSize.X, bulle.AbsoluteSize.Y
+		bulle.Position = UDim2.fromOffset(math.min(p.X + 12 * s, t.X - l), math.clamp(p.Y - 4 * s, 0, t.Y - h))
+	end
+end)
+
 local function afficher()
-	for i, c in rapides do
-		remplir(c.pastille, c.nombre, sac[i])
-	end
-	for case, c in cases do
-		remplir(c.pastille, c.nombre, sac[case + 1])
-	end
-	nomTenu.Text = nomDe(sac[choisie])
-	if typeof(tenu) == "table" then
-		local info = Objets.objets[tenu[1]]
-		main.BackgroundColor3 = if info then info.couleur else Color3.fromRGB(190, 190, 200)
-	end
-	main.Visible = typeof(tenu) == "table" and fenetre ~= 0
-	listerRecettes()
+	dessinerHud()
+	dessinerFenetre()
+	dessinerMain()
 end
 
 local function ouvrirFenetre(n: number)
 	fenetre = n
-	panneau.Visible = n ~= 0
-	titre.Text = if n == 2 then "Établi" else "Sac"
-	titreRecettes.Text = if n == 2 then "Fabriquer (établi)" else "Fabriquer"
 	afficher()
 end
 
@@ -577,26 +667,6 @@ local function basculerSac()
 		ouvrirFenetre(0)
 	end
 end
-
-local boutonSac = Instance.new("TextButton")
-boutonSac.AnchorPoint = Vector2.new(1, 1)
-boutonSac.Position = UDim2.new(1, -10, 1, -10)
-boutonSac.Size = UDim2.fromOffset(90, 36)
-boutonSac.BackgroundColor3 = ROUGE
-boutonSac.BorderSizePixel = 0
-boutonSac.Font = Enum.Font.GothamBold
-boutonSac.TextSize = 15
-boutonSac.TextColor3 = Color3.new(1, 1, 1)
-boutonSac.Text = "Sac"
-boutonSac.Parent = ecran
-boutonSac.Activated:Connect(basculerSac)
-
-RunService.RenderStepped:Connect(function()
-	if main.Visible then
-		local p = UserInputService:GetMouseLocation()
-		main.Position = UDim2.fromOffset(p.X + 14, p.Y - 22)
-	end
-end)
 
 local chiffres = {
 	Enum.KeyCode.One,
@@ -620,262 +690,239 @@ UserInputService.InputBegan:Connect(function(entree, prise)
 		choisir(choisie % 9 + 1)
 	elseif entree.KeyCode == Enum.KeyCode.ButtonL1 then
 		choisir((choisie - 2) % 9 + 1)
-	elseif entree.KeyCode == Enum.KeyCode.E or entree.KeyCode == Enum.KeyCode.ButtonY then
+	elseif
+		entree.KeyCode == Enum.KeyCode.E
+		or entree.KeyCode == Enum.KeyCode.ButtonY
+		or (entree.KeyCode == Enum.KeyCode.Escape and fenetre ~= 0)
+	then
 		basculerSac()
 	elseif entree.KeyCode == Enum.KeyCode.Q then
 		Geste:FireServer("jette")
 	end
 end)
-
--- Les phrases toutes faites : un bouton, puis la liste. Le bouton n'existe que si Roblox permet au joueur de discuter.
-local ouvrir = Instance.new("TextButton")
-ouvrir.AnchorPoint = Vector2.new(0, 1)
-ouvrir.Position = UDim2.new(0, 10, 1, -10)
-ouvrir.Size = UDim2.fromOffset(110, 36)
-ouvrir.BackgroundColor3 = ROUGE
-ouvrir.BorderSizePixel = 0
-ouvrir.Font = Enum.Font.GothamBold
-ouvrir.TextSize = 15
-ouvrir.TextColor3 = Color3.new(1, 1, 1)
-ouvrir.Text = "Phrases"
-ouvrir.Visible = false
-ouvrir.Parent = ecran
-
-local liste = Instance.new("Frame")
-liste.AnchorPoint = Vector2.new(0, 1)
-liste.Position = UDim2.new(0, 10, 1, -52)
-liste.Size = UDim2.fromOffset(170, #Reglages.Phrases * 30 + 6)
-liste.BackgroundColor3 = SOMBRE
-liste.BackgroundTransparency = 0.1
-liste.BorderSizePixel = 0
-liste.Visible = false
-liste.Parent = ecran
-for i, phrase in Reglages.Phrases do
-	local ligne = Instance.new("TextButton")
-	ligne.Position = UDim2.fromOffset(3, 3 + (i - 1) * 30)
-	ligne.Size = UDim2.new(1, -6, 0, 27)
-	ligne.BackgroundColor3 = CASE
-	ligne.BorderSizePixel = 0
-	ligne.Font = Enum.Font.Gotham
-	ligne.TextSize = 14
-	ligne.TextColor3 = Color3.new(1, 1, 1)
-	ligne.Text = phrase
-	ligne.Parent = liste
-	ligne.Activated:Connect(function()
-		liste.Visible = false
-		Geste:FireServer("dit", i)
-	end)
-end
-ouvrir.Activated:Connect(function()
-	liste.Visible = not liste.Visible
+-- La molette fait defiler la barre rapide, comme dans le jeu.
+UserInputService.InputChanged:Connect(function(entree, prise)
+	if
+		not prise
+		and fenetre == 0
+		and entree.UserInputType == Enum.UserInputType.MouseWheel
+		and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+	then
+		choisir((choisie - 1 - math.sign(entree.Position.Z)) % 9 + 1)
+	end
 end)
 
-local function permission()
-	ouvrir.Visible = moi:GetAttribute("EpicubeParle") == true
-	if not ouvrir.Visible then
-		liste.Visible = false
+-- Les boutons a l'ecran (pour le doigt et la manette, comme les boutons tactiles du jeu) : Sac, Phrases,
+-- Parties. Les phrases n'existent que si Roblox permet au joueur de discuter.
+local calqueBoutons = calque("Boutons", 1)
+local phrasesOuvertes = false
+local function dessinerBoutons()
+	vider(calqueBoutons)
+	local t = taille()
+	local s = Ecran.echelle(t)
+	local w, h = t.X, t.Y
+	local bh, bw = 20 * s, 56 * s
+	Ecran.bouton(calqueBoutons, w - bw - 6 * s, h - bh - 6 * s, bw, bh, s, "Sac", basculerSac)
+	Ecran.bouton(calqueBoutons, w - bw - 6 * s, 6 * s, bw, bh, s, "Parties", function()
+		Choix:FireServer("menu")
+	end)
+	if moi:GetAttribute("EpicubeParle") == true then
+		Ecran.bouton(calqueBoutons, 6 * s, h - bh - 6 * s, bw, bh, s, "Phrases", function()
+			phrasesOuvertes = not phrasesOuvertes
+			dessinerBoutons()
+		end)
+		if phrasesOuvertes then
+			local lh = 14 * s
+			local lw = 90 * s
+			local y0 = h - bh - 10 * s - #Reglages.Phrases * lh
+			Ecran.biseau(
+				calqueBoutons,
+				6 * s,
+				y0 - 2 * s,
+				lw,
+				#Reglages.Phrases * lh + 4 * s,
+				s,
+				Ecran.PANNEAU,
+				Ecran.PANNEAU_CLAIR,
+				Ecran.PANNEAU_SOMBRE
+			)
+			for i, phrase in Reglages.Phrases do
+				local y = y0 + (i - 1) * lh
+				local fond = Ecran.rect(calqueBoutons, 8 * s, y, lw - 4 * s, lh - s, Ecran.CASE)
+				Ecran.texte(calqueBoutons, 12 * s, y + 3 * s, s, phrase, B)
+				local z = zone(calqueBoutons, 8 * s, y, lw - 4 * s, lh - s)
+				z.MouseEnter:Connect(function()
+					fond.BackgroundColor3 = Color3.new(Ecran.CASE_VIVE[1], Ecran.CASE_VIVE[2], Ecran.CASE_VIVE[3])
+				end)
+				z.MouseLeave:Connect(function()
+					fond.BackgroundColor3 = Color3.new(Ecran.CASE[1], Ecran.CASE[2], Ecran.CASE[3])
+				end)
+				z.Activated:Connect(function()
+					phrasesOuvertes = false
+					dessinerBoutons()
+					Geste:FireServer("dit", i)
+				end)
+			end
+		end
 	end
 end
-moi:GetAttributeChangedSignal("EpicubeParle"):Connect(permission)
-permission()
+moi:GetAttributeChangedSignal("EpicubeParle"):Connect(dessinerBoutons)
 
--- Un message tant que la partie n'est pas jointe.
-local avis = Instance.new("TextLabel")
-avis.AnchorPoint = Vector2.new(0.5, 0)
-avis.Position = UDim2.new(0.5, 0, 0, 12)
-avis.Size = UDim2.fromOffset(420, 34)
-avis.BackgroundColor3 = SOMBRE
-avis.BackgroundTransparency = 0.2
-avis.BorderSizePixel = 0
-avis.Font = Enum.Font.GothamBold
-avis.TextSize = 15
-avis.TextColor3 = Color3.new(1, 1, 1)
-avis.Text = "Connexion à la partie…"
-avis.Parent = ecran
+-- La vie suit celle du personnage ; tout se redessine a la taille de l'ecran.
+local function suivrePersonnage(perso: Model)
+	local humain = perso:WaitForChild("Humanoid", 10) :: Humanoid?
+	if humain then
+		humain.HealthChanged:Connect(dessinerHud)
+	end
+	dessinerHud()
+end
+moi.CharacterAdded:Connect(suivrePersonnage)
+if moi.Character then
+	task.spawn(suivrePersonnage, moi.Character)
+end
+local function redessiner()
+	afficher()
+	dessinerBoutons()
+end
+if Workspace.CurrentCamera then
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(redessiner)
+end
+UserInputService:GetPropertyChangedSignal("MouseBehavior"):Connect(dessinerHud)
 
 -- ---------------------------------------------------------------- le choix de la partie
 
 -- Les parties ouvertes, sur toutes les plateformes : leur mode et leur affluence. Leurs noms, ecrits par
--- leurs hotes, ne viennent pas jusqu'ici.
-local choixEcran = Instance.new("ScreenGui")
-choixEcran.Name = "EpicubeParties"
-choixEcran.ResetOnSpawn = false
-choixEcran.DisplayOrder = 10
-choixEcran.Parent = moi:WaitForChild("PlayerGui")
-
-local voile = Instance.new("Frame")
-voile.Size = UDim2.fromScale(1, 1)
-voile.BackgroundColor3 = Color3.new(0, 0, 0)
-voile.BackgroundTransparency = 0.35
-voile.BorderSizePixel = 0
-voile.Active = true
-voile.Visible = false
-voile.Parent = choixEcran
-
-local carte = Instance.new("Frame")
-carte.AnchorPoint = Vector2.new(0.5, 0.5)
-carte.Position = UDim2.fromScale(0.5, 0.5)
-carte.Size = UDim2.fromOffset(480, 430)
-carte.BackgroundColor3 = SOMBRE
-carte.BorderSizePixel = 0
-carte.Parent = voile
-local carteTaille = Instance.new("UISizeConstraint")
-carteTaille.MaxSize = Vector2.new(480, 430)
-carteTaille.Parent = carte
--- Sur un petit ecran, la carte se serre.
-local function ajuster()
-	local camera = Workspace.CurrentCamera
-	local largeur = if camera then camera.ViewportSize.X else 480
-	carte.Size = UDim2.fromOffset(math.min(480, largeur - 20), 430)
-end
-ajuster()
-if Workspace.CurrentCamera then
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(ajuster)
-end
-
-local function texte(
-	parent: Instance,
-	x: number,
-	y: number,
-	l: number,
-	h: number,
-	taille: number,
-	gras: boolean,
-	contenu: string
-): TextLabel
-	local t = Instance.new("TextLabel")
-	t.Position = UDim2.fromOffset(x, y)
-	t.Size = if l > 0 then UDim2.fromOffset(l, h) else UDim2.new(1, l - x, 0, h)
-	t.BackgroundTransparency = 1
-	t.Font = if gras then Enum.Font.GothamBold else Enum.Font.Gotham
-	t.TextSize = taille
-	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.TextWrapped = true
-	t.Text = contenu
-	t.Parent = parent
-	return t
-end
-
-local choixTitre = texte(carte, 16, 12, -16, 28, 22, true, "Choisir une partie")
-choixTitre.TextColor3 = OR
-texte(
-	carte,
-	16,
-	42,
-	-16,
-	36,
-	14,
-	false,
-	"Les parties ouvertes d'Epicube Craft, sur ordinateur, mobile, navigateur, télévision et Roblox."
-)
-
-local fermerChoix = Instance.new("TextButton")
-fermerChoix.AnchorPoint = Vector2.new(1, 0)
-fermerChoix.Position = UDim2.new(1, -10, 0, 10)
-fermerChoix.Size = UDim2.fromOffset(30, 30)
-fermerChoix.BackgroundColor3 = CASE
-fermerChoix.BorderSizePixel = 0
-fermerChoix.Font = Enum.Font.GothamBold
-fermerChoix.TextSize = 18
-fermerChoix.TextColor3 = Color3.new(1, 1, 1)
-fermerChoix.Text = "×"
-fermerChoix.Visible = false
-fermerChoix.Parent = carte
-fermerChoix.Activated:Connect(function()
-	Choix:FireServer("ferme")
-end)
-
-local lignes = Instance.new("ScrollingFrame")
-lignes.Position = UDim2.fromOffset(12, 86)
-lignes.Size = UDim2.new(1, -24, 0, 290)
-lignes.BackgroundColor3 = Color3.fromRGB(12, 12, 18)
-lignes.BorderSizePixel = 0
-lignes.ScrollBarThickness = 6
-lignes.CanvasSize = UDim2.fromOffset(0, 0)
-lignes.Parent = carte
-
-local choixAvis = texte(carte, 16, 384, -16, 36, 14, false, "Recherche des parties…")
-choixAvis.TextColor3 = Color3.fromRGB(200, 200, 215)
+-- leurs hotes, ne viennent pas jusqu'ici. Une fenetre du jeu, comme sa liste des parties.
+local menuOuvert, menuFermable = false, false
+local menuAvis = "Recherche des parties..."
+local menuVue: { any } = {}
+local menuNumero = 0
 
 local function nomDuMode(n: number): string
 	local m = Reglages.Modes[n + 1]
 	return if m then m[2] else Reglages.AutreMode
 end
 
-local function montrerParties(vue: { any }, numero: number)
-	for _, enfant in lignes:GetChildren() do
-		enfant:Destroy()
+local function dessinerMenu()
+	vider(calqueMenu)
+	if not menuOuvert then
+		return
 	end
-	for i, p in vue do
-		local ligne = Instance.new("TextButton")
-		ligne.Position = UDim2.fromOffset(4, 4 + (i - 1) * 50)
-		ligne.Size = UDim2.new(1, -14, 0, 46)
-		ligne.BackgroundColor3 = if p.ici then Color3.fromRGB(60, 52, 30) else CASE
-		ligne.BorderSizePixel = 0
-		ligne.AutoButtonColor = true
-		ligne.Text = ""
-		ligne.Parent = lignes
-		texte(ligne, 12, 4, 0, 20, 15, true, "Partie " .. i .. "  ·  " .. nomDuMode(p.mode)).Size =
-			UDim2.new(1, -24, 0, 20)
-		local affluence = if p.places > 0 then p.joueurs .. " / " .. p.places .. " joueurs" else "Partie d'essai"
-		local bas =
-			texte(ligne, 12, 24, 0, 18, 13, false, if p.ici then affluence .. "  ·  Vous y êtes" else affluence)
-		bas.Size = UDim2.new(1, -24, 0, 18)
-		bas.TextColor3 = if p.ici then OR else Color3.fromRGB(190, 190, 205)
-		ligne.Activated:Connect(function()
-			choixAvis.Text = "Connexion à la partie…"
-			Choix:FireServer("partie", numero, i)
+	local t = taille()
+	local s = Ecran.echelle(t)
+	local w, h = t.X, t.Y
+	Ecran.rect(calqueMenu, 0, 0, w, h, { 0, 0, 0.02, 0.55 }).Active = true
+	local pw, ph = math.min(260 * s, w - 8 * s), math.min(200 * s, h - 8 * s)
+	local px, py = math.floor((w - pw) / 2), math.floor((h - ph) / 2)
+	Ecran.biseau(calqueMenu, px, py, pw, ph, s, Ecran.PANNEAU, Ecran.PANNEAU_CLAIR, Ecran.PANNEAU_SOMBRE)
+	Ecran.texte(calqueMenu, px + 8 * s, py + 6 * s, s, "Choisir une partie", Ecran.TITRE)
+	Ecran.texte(
+		calqueMenu,
+		px + 8 * s,
+		py + 18 * s,
+		s,
+		"Ordinateur, mobile, navigateur, télévision et Roblox.",
+		{ 0.72, 0.74, 0.8, 1 }
+	)
+	if menuFermable then
+		Ecran.bouton(calqueMenu, px + pw - 20 * s, py + 4 * s, 16 * s, 12 * s, s, "x", function()
+			Choix:FireServer("ferme")
 		end)
 	end
-	lignes.CanvasSize = UDim2.fromOffset(0, #vue * 50 + 8)
-	choixAvis.Text = if #vue == 0
-		then "Aucune partie ouverte pour l'instant. La liste se met à jour toute seule."
-		else "Touchez une partie pour la rejoindre."
+	local defile = Instance.new("ScrollingFrame")
+	defile.BackgroundTransparency = 1
+	defile.BorderSizePixel = 0
+	defile.ScrollBarThickness = 2 * s
+	defile.Position = UDim2.fromOffset(px + 8 * s, py + 32 * s)
+	defile.Size = UDim2.fromOffset(pw - 16 * s, ph - 52 * s)
+	local lh = 22 * s
+	defile.CanvasSize = UDim2.fromOffset(0, #menuVue * lh)
+	defile.Parent = calqueMenu
+	for i, p in menuVue do
+		local y = (i - 1) * lh
+		local lw = pw - 20 * s
+		local function peindre(survol: boolean): Instance
+			local f = Instance.new("Frame")
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.fromScale(1, 1)
+			f.Parent = defile
+			local fond = if p.ici then { 0.42, 0.33, 0.12, 1 } elseif survol then Ecran.CASE_VIVE else Ecran.CASE
+			Ecran.biseau(f, s, y + s, lw - 2 * s, lh - 2 * s, s, fond, Ecran.PANNEAU_SOMBRE, Ecran.PANNEAU_CLAIR)
+			Ecran.texte(f, 6 * s, y + 3 * s, s, `Partie {i}  -  {nomDuMode(p.mode)}`, B)
+			local affluence = if p.places > 0 then `{p.joueurs} / {p.places} joueurs` else "Partie d'essai"
+			Ecran.texte(
+				f,
+				6 * s,
+				y + 12 * s,
+				s,
+				if p.ici then affluence .. "  -  Vous y êtes" else affluence,
+				if p.ici then Ecran.TITRE else { 0.72, 0.74, 0.8, 1 }
+			)
+			return f
+		end
+		local dessin = peindre(false)
+		local z = zone(defile, 0, y, lw, lh)
+		z.MouseEnter:Connect(function()
+			dessin:Destroy()
+			dessin = peindre(true)
+		end)
+		z.MouseLeave:Connect(function()
+			dessin:Destroy()
+			dessin = peindre(false)
+		end)
+		z.Activated:Connect(function()
+			menuAvis = "Connexion à la partie..."
+			dessinerMenu()
+			Choix:FireServer("partie", menuNumero, i)
+		end)
+	end
+	Ecran.texte(calqueMenu, px + 8 * s, py + ph - 16 * s, s, menuAvis, { 0.72, 0.74, 0.8, 1 })
 end
 
--- Un bouton pour changer de partie en cours de jeu.
-local boutonParties = Instance.new("TextButton")
-boutonParties.AnchorPoint = Vector2.new(1, 0)
-boutonParties.Position = UDim2.new(1, -10, 0, 12)
-boutonParties.Size = UDim2.fromOffset(110, 34)
-boutonParties.BackgroundColor3 = ROUGE
-boutonParties.BorderSizePixel = 0
-boutonParties.Font = Enum.Font.GothamBold
-boutonParties.TextSize = 15
-boutonParties.TextColor3 = Color3.new(1, 1, 1)
-boutonParties.Text = "Parties"
-boutonParties.Parent = ecran
-boutonParties.Activated:Connect(function()
-	Choix:FireServer("menu")
-end)
+local function avis(texte: string?)
+	avisTexte = texte
+	dessinerHud()
+end
 
 Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
 	if quoi == "menu" then
 		if a == true then
-			voile.Visible = true
-			fermerChoix.Visible = b == true
+			menuOuvert, menuFermable = true, b == true
 			ouvrirFenetre(0)
 		elseif a == false then
-			voile.Visible = false
-			avis.Text = "Connexion à la partie…"
+			menuOuvert = false
+			if avisTexte then
+				avis("Connexion à la partie...")
+			end
 		elseif a == "depart" then
-			choixAvis.Text = "En route vers la partie…"
+			menuAvis = "En route vers la partie..."
 		elseif a == "echec" then
-			choixAvis.Text = "Impossible de rejoindre cette partie pour l'instant. Essayez-en une autre."
+			menuAvis = "Impossible de rejoindre cette partie pour l'instant."
 		elseif a == "fin" then
-			voile.Visible = true
-			fermerChoix.Visible = false
-			choixAvis.Text = "Cette partie est terminée. Choisissez-en une autre."
-			avis.Text = "Cette partie est terminée."
+			menuOuvert, menuFermable = true, false
+			menuAvis = "Cette partie est terminée. Choisissez-en une autre."
+			avis("Cette partie est terminée.")
 		end
+		dessinerMenu()
 	elseif quoi == "parties" then
-		montrerParties(a, b)
+		menuVue, menuNumero = a, b
+		menuAvis = if #menuVue == 0
+			then "Aucune partie ouverte pour l'instant."
+			else "Choisissez une partie pour la rejoindre."
+		dessinerMenu()
 	elseif quoi == "sac" then
-		avis.Visible = false
+		avisTexte = nil
+		local avant = sac[choisie]
 		sac = a
 		tenu = b
+		local apres = sac[choisie]
+		if typeof(apres) == "table" and (typeof(avant) ~= "table" or avant[1] ~= apres[1]) then
+			nomJusqua = os.clock() + 2.5
+		end
 		afficher()
+	elseif quoi == "faim" then
+		faim = tonumber(a) or faim
+		dessinerHud()
 	elseif quoi == "fenetre" then
 		ouvrirFenetre(a)
 	elseif quoi == "bulle" then
@@ -885,11 +932,12 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any)
 			TextChatService:DisplayBubble(a, phrase)
 		end
 	elseif quoi == "ferme" then
-		avis.Text = "La partie s'est fermée. Nouvel essai…"
-		avis.Visible = true
+		avis("La partie s'est fermée. Nouvel essai...")
 		ouvrirFenetre(0)
 	end
 end)
+
+redessiner()
 
 -- Le serveur sait si ce joueur doit choisir sa partie : on le lui demande une fois pret.
 Choix:FireServer("bonjour")

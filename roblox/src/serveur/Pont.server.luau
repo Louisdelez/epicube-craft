@@ -284,24 +284,6 @@ end)
 local autres: { [number]: Model } = {}
 local creatures: { [number]: Model } = {}
 
-local function etiquette(parent: BasePart, texte: string)
-	local panneau = Instance.new("BillboardGui")
-	panneau.Size = UDim2.fromOffset(220, 26)
-	panneau.StudsOffset = Vector3.new(0, 4.2, 0)
-	panneau.AlwaysOnTop = false
-	panneau.MaxDistance = 120
-	local ligne = Instance.new("TextLabel")
-	ligne.Size = UDim2.fromScale(1, 1)
-	ligne.BackgroundTransparency = 0.5
-	ligne.BackgroundColor3 = Color3.new(0, 0, 0)
-	ligne.TextColor3 = Color3.new(1, 1, 1)
-	ligne.Font = Enum.Font.GothamBold
-	ligne.TextScaled = true
-	ligne.Text = texte
-	ligne.Parent = panneau
-	panneau.Parent = parent
-end
-
 local function corps(taille: Vector3, couleur: Color3, nom: string): (Model, Part)
 	local groupe = Instance.new("Model")
 	groupe.Name = nom
@@ -596,7 +578,9 @@ local function recevoirMonde(e: { any })
 				"Explorateur"
 			)
 			piece.Transparency = 1
-			etiquette(piece, `Explorateur {id} · {Reglages.Plateformes[e[3]] or "Ordinateur"}`)
+			-- Un nom neutre et le numero de sa plateforme : chaque joueur les affiche comme le jeu (Corps.client).
+			piece:SetAttribute("EpicubeNom", `Explorateur {id}`)
+			piece:SetAttribute("EpicubePlateforme", e[3])
 			piece:SetAttribute("EpicubeJoueur", id)
 			autres[id] = groupe
 		end
