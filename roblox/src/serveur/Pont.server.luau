@@ -33,6 +33,7 @@ local Reglages = require(ReplicatedStorage.Epicube.Reglages)
 local Base64 = require(ReplicatedStorage.Epicube.Base64)
 local Apparence = require(ReplicatedStorage.Epicube.Apparence)
 local Modeles = require(ReplicatedStorage.Epicube.Modeles)
+local Textures = require(ReplicatedStorage.Epicube.Textures)
 local T = Reglages.Bloc
 local PAS = 1 / Reglages.Echanges
 
@@ -138,7 +139,8 @@ local function effacer(cleTranche: string)
 	end
 end
 
--- Les faces d'une piece, dans l'ordre du jeu : +X, -X, +Y, -Y, +Z, -Z.
+-- Les faces d'une piece, dans l'ordre du jeu : +X, -X, +Y, -Y, +Z, -Z, et leur ombre (mesh::SHADE) : le jeu
+-- assombrit les cotes et le dessous, la lumiere de Roblox venant de partout.
 local FACES = {
 	Enum.NormalId.Right,
 	Enum.NormalId.Left,
@@ -147,17 +149,44 @@ local FACES = {
 	Enum.NormalId.Back,
 	Enum.NormalId.Front,
 }
+local OMBRE = { 204 / 255, 204 / 255, 1, 128 / 255, 166 / 255, 166 / 255 }
+local B = Textures.blocs
+local S = Textures.speciaux
+-- Accroches (signal::ATTACH) : sol, quatre murs, plafond.
+local ACCROCHES = { { 0, -1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 } }
+local function accroche(m: number): { number }
+	return ACCROCHES[math.min(bit32.band(bit32.rshift(m, 1), 7), 5) + 1]
+end
+-- Tour du dessus des relais (mesh::TURN).
+local TOUR = { 0, 2, 1, 3 }
 
 -- Une texture par face, repetee a chaque bloc. Chaque joueur y met l'image de la tuile (voir Apparence) :
--- le serveur ne fait que dire laquelle.
-local function revetir(piece: BasePart, tuiles: { number }, pas: number, lesquelles: { number }?, transparence: number?)
+-- le serveur ne fait que dire laquelle. `decalage` : ou commence la tuile sur chaque face, pour qu'une boite
+-- plus petite qu'un bloc montre la partie de la tuile qu'elle recouvre, comme le jeu (mesh::cuboid).
+local function revetir(
+	piece: BasePart,
+	tuiles: { number },
+	pas: number,
+	lesquelles: { number }?,
+	transparence: number?,
+	decalage: { { number } }?,
+	quartsDessus: number?
+)
 	for _, i in lesquelles or { 1, 2, 3, 4, 5, 6 } do
 		local texture = Instance.new("Texture")
 		texture.Face = FACES[i]
 		texture.StudsPerTileU = pas
 		texture.StudsPerTileV = pas
 		texture.Transparency = transparence or 0
+		texture.Color3 = Color3.new(OMBRE[i], OMBRE[i], OMBRE[i])
+		if decalage then
+			texture.OffsetStudsU = (decalage[i][1] % 1) * pas
+			texture.OffsetStudsV = (decalage[i][2] % 1) * pas
+		end
 		texture:SetAttribute("t", tuiles[i])
+		if i == 3 and quartsDessus and quartsDessus % 4 ~= 0 then
+			texture:SetAttribute("r", quartsDessus)
+		end
 		texture.Parent = piece
 	end
 end
@@ -173,17 +202,88 @@ local function faceListe(masque: number): { number }
 	return liste
 end
 
--- Une plante, comme dans le jeu : deux plans en croix, que l'on traverse.
-local function croix(groupe: Model, centre: Vector3, tuile: number, couleur: Color3)
+-- Un pave dans un bloc (mesh::cuboid) : de `mn` a `mx` (fractions du bloc), le coin du bloc en `coin`.
+local function pave(
+	groupe: Model,
+	coin: Vector3,
+	mn: { number },
+	mx: { number },
+	tuiles: { number },
+	bloc: number,
+	quarts: number?,
+	solide: boolean?,
+	transparence: number?
+): BasePart
+	local piece = modele:Clone()
+	piece.Size = (Vector3.new(mx[1] - mn[1], mx[2] - mn[2], mx[3] - mn[3]) * T):Max(Vector3.one * 0.05)
+	piece.Position = coin + Vector3.new(mn[1] + mx[1], mn[2] + mx[2], mn[3] + mx[3]) * T / 2
+	piece.Transparency = 1
+	piece.CanCollide = solide == true
+	piece:SetAttribute("b", bloc)
+	-- Ou commence chaque face dans sa tuile (u, v au coin haut-gauche de la face vue de dehors).
+	local decalage = {
+		{ 1 - mx[3], 1 - mx[2] },
+		{ mn[3], 1 - mx[2] },
+		{ mn[1], mn[3] },
+		{ mn[1], 1 - mx[3] },
+		{ mn[1], 1 - mx[2] },
+		{ 1 - mx[1], 1 - mx[2] },
+	}
+	revetir(piece, tuiles, T, nil, transparence, decalage, quarts)
+	piece.Parent = groupe
+	return piece
+end
+
+-- Un plan horizontal a la hauteur `h` du bloc, sa tuile tournee de `quarts` (rails, cordes, fils).
+local function aPlat(
+	groupe: Model,
+	coin: Vector3,
+	h: number,
+	tuile: number,
+	quarts: number,
+	bloc: number,
+	teinte: Color3?
+): BasePart
+	local piece = modele:Clone()
+	piece.Size = Vector3.new(T, 0.05, T)
+	piece.Position = coin + Vector3.new(0.5 * T, h * T, 0.5 * T)
+	piece.Transparency = 1
+	piece.CanCollide = false
+	piece:SetAttribute("b", bloc)
+	local image = Instance.new("Decal")
+	image.Face = Enum.NormalId.Top
+	image:SetAttribute("t", tuile)
+	if quarts % 4 ~= 0 then
+		image:SetAttribute("r", quarts % 4)
+	end
+	if teinte then
+		image:SetAttribute("teinte", teinte)
+	end
+	image.Parent = piece
+	piece.Parent = groupe
+	return piece
+end
+
+-- Une plante, une torche, un levier : deux plans en croix, de (0,15 ; 0,15) a (0,85 ; 0,85), que l'on
+-- traverse. Levier et lanterne s'accrochent aussi aux murs et au plafond.
+local function croix(groupe: Model, coin: Vector3, tuile: number, couleur: Color3, bloc: number, m: number)
+	local a = if bloc == B.levier or bloc == B.lanterne then accroche(m) else { 0, -1, 0 }
+	local ox, oz = a[1] * 0.3, a[3] * 0.3
+	local leve = if a[2] == 0 then 0.2 else 0
+	local renverse = a[2] > 0
+	local centre = coin + Vector3.new(0.5 + ox, 0.5 + leve, 0.5 + oz) * T
 	for k, angle in { math.pi / 4, -math.pi / 4 } do
 		local plan = modele:Clone()
-		plan.Size = Vector3.new(0.05, T, T * math.sqrt(2))
-		plan.CFrame = CFrame.new(centre) * CFrame.Angles(0, angle, 0)
+		plan.Size = Vector3.new(0.05, T, T * 0.7 * math.sqrt(2))
+		plan.CFrame = CFrame.new(centre)
+			* CFrame.Angles(0, angle, 0)
+			* (if renverse then CFrame.Angles(math.pi, 0, 0) else CFrame.identity)
 		plan.Transparency = 1
 		plan.Color = couleur
 		plan.CanCollide = false
 		-- Un seul des deux plans se vise : on ne casse la plante qu'une fois.
 		plan.CanQuery = k == 1
+		plan:SetAttribute("b", bloc)
 		for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
 			local image = Instance.new("Decal")
 			image.Face = face
@@ -192,6 +292,145 @@ local function croix(groupe: Model, centre: Vector3, tuile: number, couleur: Col
 		end
 		plan.Parent = groupe
 	end
+end
+
+-- La lumiere d'un bloc qui eclaire (blocks::emit) : chaude, et qui s'eteint a autant de blocs que son niveau.
+local function eclairer(piece: BasePart, bloc: number, m: number)
+	local l = Textures.lumieres[bloc]
+	local niveau = if typeof(l) == "table" then l[m] else l
+	if not niveau or niveau <= 0 then
+		return
+	end
+	local lumiere = Instance.new("PointLight")
+	lumiere.Color = Color3.new(1, 0.85, 0.62)
+	lumiere.Range = math.min(niveau * T, 60)
+	lumiere.Brightness = 0.6 + niveau / 15
+	lumiere.Shadows = false
+	lumiere.Parent = piece
+end
+
+-- Les formes a part (client/src/mesh.rs) : un bloc seul, dont le coin est en `coin`.
+local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number, voisins: number, info: any): boolean
+	local tuiles = Apparence.faces(bloc, m)
+	if not tuiles then
+		return false
+	end
+	if bloc == B.teteDePoussoir then
+		-- Tete de poussoir : un plateau au bout d'une tige.
+		local face = bit32.band(m, 7)
+		local axe, loin = face // 2 + 1, face % 2 == 0
+		local mn, mx = { 0, 0, 0 }, { 1, 1, 1 }
+		mn[axe], mx[axe] = if loin then 0.75 else 0, if loin then 1 else 0.25
+		local t = table.create(6, S.poussoirFace)
+		t[face + 1] = tuiles[face + 1]
+		pave(groupe, coin, mn, mx, t, bloc, nil, true)
+		local mn2, mx2 = { 0.375, 0.375, 0.375 }, { 0.625, 0.625, 0.625 }
+		mn2[axe], mx2[axe] = if loin then 0 else 0.25, if loin then 0.75 else 1
+		pave(groupe, coin, mn2, mx2, table.create(6, S.poussoirTige), bloc, nil, true)
+	elseif bloc == B.torii then
+		-- Voile d'un torii allume : une lame translucide au milieu du cadre.
+		if bit32.band(m, 2) ~= 0 then
+			local mn, mx = { 0, 0, 0.49 }, { 1, 1, 0.51 }
+			if bit32.band(m, 1) == 1 then
+				mn, mx = { 0.49, 0, 0 }, { 0.51, 1, 1 }
+			end
+			local p = pave(groupe, coin, mn, mx, table.create(6, S.voile), bloc, nil, false, 0.22)
+			eclairer(p, bloc, m)
+		else
+			pave(groupe, coin, { 0, 0, 0 }, { 1, 1, 1 }, tuiles, bloc, nil, true)
+		end
+	elseif bloc == B.lit or bloc == B.cadran then
+		local h = if bloc == B.lit then 0.5625 else 0.375
+		pave(groupe, coin, { 0, 0, 0 }, { 1, h, 1 }, tuiles, bloc, nil, true)
+	elseif bloc == B.porte then
+		-- Une porte ouverte se voit a travers et se traverse.
+		local ouverte = bit32.band(m, 1) == 1
+		pave(
+			groupe,
+			coin,
+			{ 0, 0, 0 },
+			{ 1, 1, 1 },
+			tuiles,
+			bloc,
+			nil,
+			not ouverte,
+			if ouverte then 1 - 90 / 255 else 0
+		)
+	elseif bloc == B.relais or bloc == B.balance then
+		local t = table.create(6, S.dalle)
+		t[3] = tuiles[3]
+		local k = bit32.band(m, 3)
+		pave(groupe, coin, { 0, 0, 0 }, { 1, 0.125, 1 }, t, bloc, TOUR[k + 1], true)
+		if bloc == B.relais and bit32.band(m, 32) ~= 0 then
+			-- Verrou : une barre en travers.
+			local mn, mx = { 0.44, 0.125, 0.12 }, { 0.56, 0.2, 0.88 }
+			if k >= 2 then
+				mn, mx = { 0.12, 0.125, 0.44 }, { 0.88, 0.2, 0.56 }
+			end
+			pave(groupe, coin, mn, mx, table.create(6, S.verrou), bloc)
+		end
+	elseif bloc == B.plaque then
+		local h = if bit32.band(m, 1) == 1 then 0.03 else 0.0625
+		pave(groupe, coin, { 0.0625, 0, 0.0625 }, { 0.9375, h, 0.9375 }, table.create(6, S.plaque), bloc)
+	elseif bloc == B.bouton or bloc == B.crochet then
+		-- Sceau hanko : petit pave colle a son support, enfonce quand il est presse.
+		local a = accroche(m)
+		local axe = if a[1] ~= 0 then 1 elseif a[2] ~= 0 then 2 else 3
+		local profond = if bit32.band(m, 1) == 1 then 0.0625 else 0.125
+		local mn, mx = { 0.3125, 0.375, 0.3125 }, { 0.6875, 0.625, 0.6875 }
+		if axe == 2 then
+			mn[3], mx[3] = 0.375, 0.625
+		end
+		if a[axe] > 0 then
+			mn[axe], mx[axe] = 1 - profond, 1
+		else
+			mn[axe], mx[axe] = 0, profond
+		end
+		pave(groupe, coin, mn, mx, table.create(6, if bloc == B.crochet then S.crochet else S.bouton), bloc)
+	elseif info.forme == 2 then
+		croix(groupe, coin, tuiles[1], info.couleur, bloc, m)
+	elseif bloc == B.fil then
+		-- Fil de reiseki : un point central, un bras vers chaque cote relie, un trait qui grimpe.
+		local charge = bit32.band(m, 15) / 15
+		local teinte = Color3.fromRGB(70 + 185 * charge, 40 + 120 * charge, 110 + 145 * charge)
+		aPlat(groupe, coin, 0.034, S.filPoint, 0, bloc, teinte)
+		local cotes = { Enum.NormalId.Left, Enum.NormalId.Right, Enum.NormalId.Front, Enum.NormalId.Back }
+		local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+		for k = 0, 3 do
+			if bit32.btest(voisins, bit32.lshift(1, k)) then
+				aPlat(groupe, coin, 0.03, S.filBras, TOUR[k + 1], bloc, teinte)
+			end
+			if bit32.btest(voisins, bit32.lshift(1, k + 4)) then
+				local d = dirs[k + 1]
+				local plan = modele:Clone()
+				plan.Size = if d[1] ~= 0 then Vector3.new(0.05, T, T) else Vector3.new(T, T, 0.05)
+				plan.Position = coin + Vector3.new(0.5 + d[1] * 0.47, 0.5, 0.5 + d[2] * 0.47) * T
+				plan.Transparency = 1
+				plan.CanCollide = false
+				local image = Instance.new("Decal")
+				image.Face = cotes[k + 1]
+				image:SetAttribute("t", S.filMonte)
+				image:SetAttribute("teinte", teinte)
+				image.Parent = plan
+				plan.Parent = groupe
+			end
+		end
+	elseif bloc == B.corde then
+		-- Corde tendue a mi-hauteur, dans l'axe de ses voisines ; rougie quand elle est tendue.
+		local teinte = if bit32.band(m, 1) == 1 then Color3.fromRGB(255, 210, 210) else nil
+		aPlat(groupe, coin, 0.45, S.corde, if voisins == 1 then 0 else 1, bloc, teinte)
+	elseif info.forme == 3 then
+		-- Rails : droits dans un axe, ou l'un des quatre virages.
+		local forme = bit32.band(m, 7)
+		local quarts = if forme >= 2 then ({ 0, 3, 1, 2 })[math.min(forme - 2, 3) + 1] else forme
+		local t = if bloc == B.rail or forme < 2
+			then tuiles[3]
+			else (Apparence.faces(bloc, bit32.band(m, 8)) or tuiles)[3]
+		aPlat(groupe, coin, 0.04, t, quarts, bloc)
+	else
+		return false
+	end
+	return true
 end
 
 local function dessiner(cx: number, cz: number, sy: number, texte: string)
@@ -204,61 +443,52 @@ local function dessiner(cx: number, cz: number, sy: number, texte: string)
 	local groupe = Instance.new("Model")
 	groupe.Name = cleTranche
 	local bx, by, bz = cx * 16, sy * 16, cz * 16
-	-- Huit octets par boite : position, taille, bloc, et les faces qui se voient (un bit par face).
-	for i = 0, buffer.len(donnees) - 8, 8 do
+	-- Dix octets par boite : position, taille, bloc, faces qui se voient (un bit par face), meta, voisinage.
+	for i = 0, buffer.len(donnees) - 10, 10 do
 		local x, y, z = buffer.readu8(donnees, i), buffer.readu8(donnees, i + 1), buffer.readu8(donnees, i + 2)
 		local sx, sh, sz = buffer.readu8(donnees, i + 3), buffer.readu8(donnees, i + 4), buffer.readu8(donnees, i + 5)
 		local bloc = buffer.readu8(donnees, i + 6)
 		local visibles = buffer.readu8(donnees, i + 7)
+		local m = buffer.readu8(donnees, i + 8)
+		local voisins = buffer.readu8(donnees, i + 9)
 		local info = palette[bloc] or INCONNU
-		local tuiles = Apparence.faces(bloc)
+		local coin = versRoblox(bx + x, by + y, bz + z)
+		if particulier(groupe, coin, bloc, m, voisins, info) then
+			continue
+		end
+		local tuiles = Apparence.faces(bloc, m)
 		local piece = modele:Clone()
 		-- Le bloc, pour le bruit des pas de chaque joueur.
 		piece:SetAttribute("b", bloc)
 		piece.Color = info.couleur
-		if info.forme == 1 then
+		if info.forme == 4 then
+			-- Un liquide : on le traverse. Sa surface est a 0,875 du bloc quand il dort, plus bas quand il
+			-- s'ecoule ; pleine quand le meme liquide le recouvre (sa face du dessus ne se voit pas).
+			local haut = if bit32.btest(visibles, 4)
+				then (if m == 0 or m >= 8 then 0.875 else 0.875 * (8 - m) / 8)
+				else 1
+			piece.Size = Vector3.new(sx, sh - 1 + haut, sz) * T
+			piece.Position = coin + Vector3.new(sx, sh - 1 + haut, sz) * T / 2
+			piece.Transparency = if tuiles then 1 else 0.45
+			piece.CanCollide = false
+			if tuiles then
+				revetir(piece, tuiles, T, faceListe(visibles), if bloc == B.eau then 0.25 else 0)
+			else
+				piece.Material = Enum.Material.Glass
+			end
+		else
 			-- Un cube plein, ou plusieurs fusionnes. Un bloc a trous (feuillage, verre) se voit a travers ses
 			-- textures : la piece elle-meme s'efface.
 			piece.Size = Vector3.new(sx, sh, sz) * T
-			piece.Position = versRoblox(bx + x + sx / 2, by + y + sh / 2, bz + z + sz / 2)
+			piece.Position = coin + Vector3.new(sx, sh, sz) * T / 2
 			if info.opacite < 0.9 then
 				piece.Transparency = if tuiles then 1 else 0.35
 			end
 			if tuiles then
 				revetir(piece, tuiles, T, faceListe(visibles))
 			end
-		elseif info.forme == 4 then
-			-- Un liquide : on le traverse, sa surface est un peu plus basse que le bord du bloc.
-			piece.Size = Vector3.new(sx * T, sh * T - 0.4, sz * T)
-			piece.Position = versRoblox(bx + x + sx / 2, by + y + sh / 2, bz + z + sz / 2) - Vector3.new(0, 0.2, 0)
-			piece.Transparency = if tuiles then 1 else 0.45
-			piece.CanCollide = false
-			if tuiles then
-				revetir(piece, tuiles, T, faceListe(visibles), 0.25)
-			else
-				piece.Material = Enum.Material.Glass
-			end
-		elseif info.forme == 2 then
-			-- Une plante, une torche : deux plans en croix, que l'on traverse.
-			local centre = versRoblox(bx + x + 0.5, by + y + 0.5, bz + z + 0.5)
-			if tuiles then
-				croix(groupe, centre, tuiles[3], info.couleur)
-				piece:Destroy()
-				continue
-			end
-			piece.Size = Vector3.new(0.45, 0.8, 0.45) * T
-			piece.Position = centre - Vector3.new(0, 0.1 * T, 0)
-			piece.CanCollide = false
-		else
-			-- Un objet pose a plat, ou un petit objet.
-			piece.Size = Vector3.new(0.9, 0.12, 0.9) * T
-			piece.Position = versRoblox(bx + x + 0.5, by + y + 0.06, bz + z + 0.5)
-			piece.CanCollide = false
-			if tuiles then
-				piece.Transparency = 1
-				revetir(piece, tuiles, 0.9 * T, { 3 })
-			end
 		end
+		eclairer(piece, bloc, m)
 		piece.Parent = groupe
 	end
 	groupe.Parent = monde

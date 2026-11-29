@@ -53,7 +53,21 @@ local function planche(n: any): any
 	return image
 end
 
-local function decouper(p: any, colonne: number, ligne: number): any
+-- Tourne une image carree d'un quart de tour dans le sens des aiguilles d'une montre, `fois` fois.
+local function tourner(pixels: buffer, cote: number, fois: number): buffer
+	for _ = 1, fois % 4 do
+		local neuf = buffer.create(cote * cote * 4)
+		for y = 0, cote - 1 do
+			for x = 0, cote - 1 do
+				buffer.writeu32(neuf, (y * cote + x) * 4, buffer.readu32(pixels, ((cote - 1 - x) * cote + y) * 4))
+			end
+		end
+		pixels = neuf
+	end
+	return pixels
+end
+
+local function decouper(p: any, colonne: number, ligne: number, quarts: number?): any
 	local brut = p:ReadPixelsBuffer(Vector2.new(colonne * TUILE, ligne * TUILE), Vector2.new(TUILE, TUILE))
 	local grand = buffer.create(COTE * COTE * 4)
 	for y = 0, COTE - 1 do
@@ -62,6 +76,9 @@ local function decouper(p: any, colonne: number, ligne: number): any
 		for x = 0, COTE - 1 do
 			buffer.writeu32(grand, (cible + x) * 4, buffer.readu32(brut, (source + x // FOIS) * 4))
 		end
+	end
+	if quarts and quarts % 4 ~= 0 then
+		grand = tourner(grand, COTE, quarts)
 	end
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(COTE, COTE) })
 	image:WritePixelsBuffer(Vector2.zero, Vector2.new(COTE, COTE), grand)
@@ -89,6 +106,30 @@ function Apparence.tuile(t: number): any
 		end
 	end
 	faites[t] = resultat
+	return if resultat then resultat else nil
+end
+
+-- Une tuile tournee de `quarts` quarts de tour (rails, bras des fils, dessus des relais : quad_r du jeu).
+local tournees: { [string]: any } = {}
+function Apparence.tuileTournee(t: number, quarts: number): any
+	if quarts % 4 == 0 then
+		return Apparence.tuile(t)
+	end
+	local cle = `{t},{quarts % 4}`
+	local deja = tournees[cle]
+	if deja ~= nil then
+		return if deja then deja else nil
+	end
+	local place = Textures.places[t]
+	local resultat: any = false
+	local p = place and planche(place[1])
+	if p then
+		local ok, contenu = pcall(decouper, p, place[2], place[3], quarts)
+		if ok then
+			resultat = contenu
+		end
+	end
+	tournees[cle] = resultat
 	return if resultat then resultat else nil
 end
 
@@ -147,8 +188,8 @@ function Apparence.face(x: number, y: number, l: number, h: number, retourneL: n
 end
 
 -- Habille une texture de face, un autocollant ou une image d'ecran avec la tuile t.
-function Apparence.habiller(objet: Instance, t: number): boolean
-	local image = Apparence.tuile(t)
+function Apparence.habiller(objet: Instance, t: number, quarts: number?): boolean
+	local image = if quarts and quarts % 4 ~= 0 then Apparence.tuileTournee(t, quarts) else Apparence.tuile(t)
 	if image == nil then
 		return false
 	end
@@ -169,8 +210,13 @@ function Apparence.habiller(objet: Instance, t: number): boolean
 	return ok
 end
 
--- La tuile de chaque face d'un bloc (+X, -X, +Y, -Y, +Z, -Z), ou nil pour un bloc sans texture connue.
-function Apparence.faces(bloc: number): { number }?
+-- La tuile de chaque face d'un bloc (+X, -X, +Y, -Y, +Z, -Z) dans l'etat `meta`, ou nil pour un bloc sans
+-- texture connue.
+function Apparence.faces(bloc: number, meta: number?): { number }?
+	local etats = Textures.etats[bloc]
+	if etats and meta and etats[meta] then
+		return etats[meta]
+	end
 	local f = Textures.faces[bloc]
 	if f == nil then
 		return nil

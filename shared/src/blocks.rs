@@ -398,6 +398,30 @@ pub fn emit(b: B, m: u8) -> u8 {
     }
 }
 
+/// La meta qui compte pour l'apparence d'un bloc : la plus petite qui lui donne les memes textures et la
+/// meme lumiere. Deux blocs voisins de meme apparence peuvent etre dessines d'un seul tenant (pont Roblox).
+pub fn look_meta(b: B, m: u8) -> u8 {
+    static TABLE: std::sync::OnceLock<Vec<[u8; 256]>> = std::sync::OnceLock::new();
+    if b >= crate::mods::FIRST_BLOCK {
+        return 0;
+    }
+    let table = TABLE.get_or_init(|| {
+        (0..crate::mods::FIRST_BLOCK as u16)
+            .map(|b| {
+                let b = b as B;
+                let mut first: std::collections::HashMap<([u16; 6], u8), u8> = std::collections::HashMap::new();
+                let mut out = [0u8; 256];
+                for m in 0..=255u8 {
+                    let key = (std::array::from_fn(|f| tile(b, m, f)), emit(b, m));
+                    out[m as usize] = *first.entry(key).or_insert(m);
+                }
+                out
+            })
+            .collect()
+    });
+    table[b as usize][m as usize]
+}
+
 /// Tuile de l'atlas pour une face. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
 pub fn tile(b: B, m: u8, f: usize) -> u16 {
     match b {

@@ -18,6 +18,45 @@ fn at(world: &World, x: i32, y: i32, z: i32) -> Option<u8> {
     world.get(&(x >> 4, z >> 4)).map(|c| c.get((x & 15) as usize, y as usize, (z & 15) as usize))
 }
 
+/// Bloc et meta a cet endroit ; de l'air hors du monde ou des morceaux charges.
+fn at_bm(world: &World, x: i32, y: i32, z: i32) -> (u8, u8) {
+    if y < 0 || y >= H as i32 {
+        return (blocks::AIR, 0);
+    }
+    match world.get(&(x >> 4, z >> 4)) {
+        Some(c) => {
+            let i = shared::chunk::idx((x & 15) as usize, y as usize, (z & 15) as usize);
+            (c.b[i], c.m[i])
+        }
+        None => (blocks::AIR, 0),
+    }
+}
+
+/// Les blocs que le jeu dessine a leur facon (lit, cadran, porte, tete de poussoir, voile du torii) :
+/// chacun a part, avec sa meta entiere.
+fn special(b: u8) -> bool {
+    matches!(b, blocks::BED | blocks::SUNDIAL | blocks::DOOR | blocks::PISTON_HEAD | blocks::ABYSS_PORTAL) || !matches!(blocks::shape(b), Shape::Cube | Shape::Fluid)
+}
+
+/// Ce que le dessin d'un bloc doit savoir de ses voisins (client/src/mesh.rs) : pour un fil, ses bras (bits 0
+/// a 3, dans l'ordre +X, -X, +Z, -Z) et ceux qui grimpent (bits 4 a 7) ; pour une corde, 1 si elle court
+/// selon x.
+fn extra(world: &World, x: i32, y: i32, z: i32, b: u8) -> u8 {
+    match b {
+        blocks::WIRE => {
+            let get = |q: [i32; 3]| at_bm(world, q[0], q[1], q[2]);
+            let links = shared::signal::links(&get, [x, y, z]);
+            let arms = shared::signal::pointed(links);
+            (0..4).fold(0u8, |acc, k| acc | (arms[k] as u8) << k | ((links[k] == 2) as u8) << (k + 4))
+        }
+        blocks::TRIPWIRE => {
+            let side = |dx: i32| matches!(at(world, x + dx, y, z), Some(blocks::TRIPWIRE | blocks::HOOK));
+            (side(1) || side(-1)) as u8
+        }
+        _ => 0,
+    }
+}
+
 /// Ce bloc se voit-il ? Un cube plein est cache quand ses six voisins sont des cubes opaques ; un liquide
 /// ne montre que sa surface. Un voisin pas encore charge compte comme opaque : on ne dessine pas de murs
 /// qui disparaitront a l'arrivee du morceau voisin.
@@ -46,7 +85,7 @@ fn shows(world: &World, x: i32, y: i32, z: i32, b: u8) -> bool {
 }
 
 /// Octets par boite.
-pub const BOX: usize = 8;
+pub const BOX: usize = 10;
 
 /// Les faces d'une boite qui se voient, un bit par face dans l'ordre du jeu (+X, -X, +Y, -Y, +Z, -Z) : une
 /// face se voit si l'un des blocs qu'elle touche laisse passer le regard. L'experience ne revet que celles-la.
@@ -87,22 +126,24 @@ fn faces(world: &World, start: [i32; 3], size: [i32; 3], b: u8) -> u8 {
     mask
 }
 
-/// Les boites d'une tranche : pour chacune, huit octets (x, y, z dans la tranche, largeur, hauteur,
-/// profondeur, bloc, faces qui se voient). Seuls les cubes et les liquides fusionnent ; plantes et petits
-/// objets restent seuls.
+/// Les boites d'une tranche : pour chacune, dix octets (x, y, z dans la tranche, largeur, hauteur,
+/// profondeur, bloc, faces qui se voient, meta, voisinage). Seuls les cubes et les liquides de meme
+/// apparence fusionnent ; plantes, petits objets et blocs de forme particuliere restent seuls.
 pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
     let Some(chunk) = world.get(&(cx, cz)) else { return Vec::new() };
     let (bx, by, bz) = (cx * 16, sy * 16, cz * 16);
     let idx = |x: usize, y: usize, z: usize| (y * 16 + z) * 16 + x;
-    // Ce qui se voit dans la tranche (0 : rien).
-    let mut grid = [0u8; 4096];
+    // Ce qui se voit dans la tranche (0 : rien) : le bloc, et la meta qui compte pour son dessin.
+    let mut grid = [0u16; 4096];
     let mut any = false;
     for y in 0..16 {
         for z in 0..16 {
             for x in 0..16 {
-                let b = chunk.get(x, by as usize + y, z);
+                let i = shared::chunk::idx(x, by as usize + y, z);
+                let (b, m) = (chunk.b[i], chunk.m[i]);
                 if b != blocks::AIR && shows(world, bx + x as i32, by + y as i32, bz + z as i32, b) {
-                    grid[idx(x, y, z)] = b;
+                    let m = if special(b) || blocks::shape(b) == Shape::Fluid { m } else { blocks::look_meta(b, m) };
+                    grid[idx(x, y, z)] = b as u16 | (m as u16) << 8;
                     any = true;
                 }
             }
@@ -112,20 +153,21 @@ pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
     if !any {
         return out;
     }
-    let merges = |b: u8| matches!(blocks::shape(b), Shape::Cube | Shape::Fluid);
+    let merges = |b: u8| matches!(blocks::shape(b), Shape::Cube | Shape::Fluid) && !special(b);
     for y in 0..16 {
         for z in 0..16 {
             for x in 0..16 {
-                let b = grid[idx(x, y, z)];
-                if b == 0 {
+                let key = grid[idx(x, y, z)];
+                if key == 0 {
                     continue;
                 }
+                let (b, m) = ((key & 0xff) as u8, (key >> 8) as u8);
                 let (mut sx, mut sy_, mut sz) = (1, 1, 1);
                 if merges(b) {
-                    while x + sx < 16 && grid[idx(x + sx, y, z)] == b {
+                    while x + sx < 16 && grid[idx(x + sx, y, z)] == key {
                         sx += 1;
                     }
-                    let row = |g: &[u8; 4096], yy: usize, zz: usize| (x..x + sx).all(|xx| g[idx(xx, yy, zz)] == b);
+                    let row = |g: &[u16; 4096], yy: usize, zz: usize| (x..x + sx).all(|xx| g[idx(xx, yy, zz)] == key);
                     while z + sz < 16 && row(&grid, y, z + sz) {
                         sz += 1;
                     }
@@ -141,7 +183,8 @@ pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
                     }
                 }
                 let mask = if merges(b) { faces(world, [bx + x as i32, by + y as i32, bz + z as i32], [sx as i32, sy_ as i32, sz as i32], b) } else { 0x3f };
-                out.extend_from_slice(&[x as u8, y as u8, z as u8, sx as u8, sy_ as u8, sz as u8, b, mask]);
+                let near = if merges(b) { 0 } else { extra(world, bx + x as i32, by + y as i32, bz + z as i32, b) };
+                out.extend_from_slice(&[x as u8, y as u8, z as u8, sx as u8, sy_ as u8, sz as u8, b, mask, m, near]);
             }
         }
     }
@@ -177,7 +220,7 @@ mod tests {
         assert!(section(&world, 0, 0, 1).is_empty());
         // La surface : une seule boite d'herbe, de 16 x 1 x 16, a la hauteur 39 (7 dans sa tranche).
         // Seul le dessus se voit : les voisins sont pleins, le dessous aussi.
-        assert_eq!(section(&world, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS, 0b000100]);
+        assert_eq!(section(&world, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS, 0b000100, 0, 0]);
         // Au-dessus : de l'air.
         assert!(section(&world, 0, 0, 3).is_empty());
     }
@@ -205,7 +248,7 @@ mod tests {
         // Un morceau seul, sans voisins charges : ses flancs ne sont pas dessines.
         let mut alone = World::new();
         alone.insert((0, 0), flat(40));
-        assert_eq!(section(&alone, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS, 0b000100]);
+        assert_eq!(section(&alone, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS, 0b000100, 0, 0]);
         assert!(section(&alone, 0, 0, 1).is_empty());
     }
 
@@ -223,7 +266,7 @@ mod tests {
         world.insert((0, 0), c);
         let boxes = section(&world, 0, 0, 2);
         // Une seule nappe : la surface de l'eau (hauteur 35, soit 3 dans la tranche).
-        assert_eq!(boxes, [0, 3, 0, 16, 1, 16, blocks::WATER, 0b000100]);
+        assert_eq!(boxes, [0, 3, 0, 16, 1, 16, blocks::WATER, 0b000100, 0, 0]);
         // Deux fleurs cote a cote ne fusionnent pas.
         let mut world = World::new();
         let mut c = flat(40);

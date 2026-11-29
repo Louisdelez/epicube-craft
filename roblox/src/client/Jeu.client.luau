@@ -28,7 +28,12 @@ local function habillerFace(objet: Instance)
 	if objet:IsA("Texture") or objet:IsA("Decal") then
 		local t = objet:GetAttribute("t")
 		if typeof(t) == "number" then
-			Apparence.habiller(objet, t)
+			Apparence.habiller(objet, t, objet:GetAttribute("r") :: number?)
+			-- La couleur que le jeu donne a certaines faces (fil de reiseki selon sa charge).
+			local teinte = objet:GetAttribute("teinte")
+			if typeof(teinte) == "Color3" then
+				(objet :: any).Color3 = teinte
+			end
 		end
 	end
 end

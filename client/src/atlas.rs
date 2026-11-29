@@ -1015,11 +1015,91 @@ mod palette_pont {
                 out += &format!("\t[{b}] = {{ {} }},\n", f.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "));
             }
         }
-        out += "}\n\nTextures.icones = {\n";
         let mut ids: Vec<u16> = (1..shared::mods::FIRST_BLOCK as u16).filter(|b| blocks::shape(*b as u8) != blocks::Shape::None).collect();
         ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
         ids.sort();
         ids.dedup();
+        // Les autres etats des blocs (four allume, facade tournee, porte ouverte, eau qui coule...) : pour chaque
+        // meta dont les faces different de celles de la meta 0, ses six tuiles.
+        out += "}\n\n-- Les autres etats des blocs : Textures.etats[bloc][meta] = les six tuiles, quand elles different.\nTextures.etats = {\n";
+        for b in 1..shared::mods::FIRST_BLOCK {
+            if blocks::shape(b) == blocks::Shape::None {
+                continue;
+            }
+            let of = |m: u8| -> [u16; 6] { std::array::from_fn(|f| blocks::tile(b, m, f)) };
+            let base = of(0);
+            let states: Vec<String> = (1..=255u8)
+                .filter(|m| of(*m) != base)
+                .map(|m| {
+                    let f = of(m);
+                    tiles.extend(f.iter().copied());
+                    format!("[{m}] = {{ {} }}", f.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "))
+                })
+                .collect();
+            if !states.is_empty() {
+                out += &format!("\t[{b}] = {{ {} }},\n", states.join(", "));
+            }
+        }
+        // La lumiere que donne chaque bloc (blocks::emit), de 1 a 15 : un nombre, ou une table par meta.
+        out += "}\n\n-- La lumiere des blocs qui eclairent : un niveau de 1 a 15, ou une table par meta.\nTextures.lumieres = {\n";
+        for b in 1..shared::mods::FIRST_BLOCK {
+            let levels: Vec<u8> = (0..=255u8).map(|m| blocks::emit(b, m)).collect();
+            if levels.iter().all(|l| *l == 0) {
+                continue;
+            }
+            if levels.iter().all(|l| *l == levels[0]) {
+                out += &format!("\t[{b}] = {},\n", levels[0]);
+            } else {
+                let lit: Vec<String> = levels.iter().enumerate().filter(|(_, l)| **l > 0).map(|(m, l)| format!("[{m}] = {l}")).collect();
+                out += &format!("\t[{b}] = {{ {} }},\n", lit.join(", "));
+            }
+        }
+        // Les tuiles des formes particulieres (client/src/mesh.rs).
+        let speciaux = [
+            ("dalle", blocks::t::SLAB_SIDE),
+            ("plaque", blocks::t::PLATE),
+            ("bouton", blocks::t::BUTTON),
+            ("crochet", blocks::t::HOOK),
+            ("corde", blocks::t::ROPE),
+            ("filPoint", blocks::t::WIRE_DOT),
+            ("filBras", blocks::t::WIRE_ARM),
+            ("filMonte", blocks::t::WIRE_V),
+            ("poussoirFace", blocks::t::PISTON_FACE),
+            ("poussoirTige", blocks::t::PISTON_ARM),
+            ("voile", blocks::t::VEIL),
+            ("verrou", blocks::t::BEDROCK),
+        ];
+        out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
+        for (name, t) in speciaux {
+            tiles.insert(t);
+            out += &format!(" {name} = {t},");
+        }
+        // Les blocs que le dessin traite a part (client/src/mesh.rs).
+        use shared::blocks as bk;
+        let speciaux_ids = [
+            ("eau", bk::WATER),
+            ("lave", bk::LAVA),
+            ("lit", bk::BED),
+            ("cadran", bk::SUNDIAL),
+            ("porte", bk::DOOR),
+            ("teteDePoussoir", bk::PISTON_HEAD),
+            ("torii", bk::ABYSS_PORTAL),
+            ("relais", bk::REPEATER),
+            ("balance", bk::COMPARATOR),
+            ("plaque", bk::PLATE),
+            ("bouton", bk::BUTTON),
+            ("crochet", bk::HOOK),
+            ("levier", bk::LEVER),
+            ("lanterne", bk::SIGTORCH),
+            ("fil", bk::WIRE),
+            ("corde", bk::TRIPWIRE),
+            ("rail", bk::RAIL),
+        ];
+        out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
+        for (name, b) in speciaux_ids {
+            out += &format!(" {name} = {b},");
+        }
+        out += " }\n\nTextures.icones = {\n";
         // Un bloc plein a pour icone un petit cube vu de trois quarts (Ui::cube) : il est dessine ici, sous le
         // numero CUBE + bloc.
         const CUBE: u16 = 4096;
