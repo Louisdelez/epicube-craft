@@ -70,10 +70,10 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 |---|---|
 | Objets posés au sol (chute, rotation, flottement) | ✅ |
 | Flèches, lances, kunai, boules de feu | ✅ |
-| Tirer à l'arc (tension, jauge sous le viseur) | 🔧 |
-| Lancer une arme de jet | 🔧 |
-| Lever le bouclier | 🔧 |
-| Manger, boire | 🔧 (le clic droit avec la nourriture en main) |
+| Tirer à l'arc (tension, jauge sous le viseur) | ✅ |
+| Lancer une arme de jet | ✅ |
+| Lever le bouclier | ✅ |
+| Manger, boire, enfiler une armure (clic droit maintenu, comme le jeu) ; frapper en gardant le clic | ✅ |
 
 ## 6. L'écran
 
@@ -108,7 +108,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Sujet | État |
 |---|---|
 | Bruitages, ambiances, musiques du jeu | ✅ |
-| Tambour taiko (son fabriqué par le jeu) | 🔧 l'outil l'enregistre à chaque hauteur |
+| Tambour taiko (son fabriqué par le jeu) | ✅ l'outil l'enregistre à ses 25 hauteurs |
 | Ambiances de l'eau, du feu et de la lave près des blocs, sous l'eau, Yomi, le vent | ✅ |
 | Musiques propres aux lieux (Yomi, Takamagahara, boss) | ✅ |
 | Sons des modes de jeu | 🔧 |

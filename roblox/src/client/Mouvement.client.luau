@@ -440,6 +440,8 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	moi:SetAttribute("EpicubeTangage", tangage)
 	moi:SetAttribute("EpicubeAuSol", auSol)
 	moi:SetAttribute("EpicubeAccroupiCorps", accroupi)
+	-- En pleine course : un coup porte en courant fait reculer plus loin.
+	moi:SetAttribute("EpicubeCourt", course and auPas > 0.1)
 	local etat = `{auSol}{accroupi}{vol}{plane}`
 	if etat ~= envoye or os.clock() - dernierEnvoi > 0.2 then
 		envoye, dernierEnvoi = etat, os.clock()

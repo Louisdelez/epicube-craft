@@ -525,6 +525,9 @@ Objets.cadence = {
 	[369] = 0.6,
 }
 
+-- Les armes qui sifflent quand on les brandit.
+Objets.lames = { [301] = true, [302] = true, [303] = true, [304] = true, [305] = true, [306] = true, [307] = true, [309] = true, [310] = true, [311] = true, [312] = true, [313] = true, [314] = true, [315] = true, [360] = true, [361] = true, [362] = true, [363] = true, [366] = true, [367] = true, [368] = true, [369] = true }
+
 -- Ce que coupent net les ciseaux, et ce que tranche une lame.
 Objets.ciseaux = { id = 343, blocs = { [16] = true, [75] = true, [76] = true, [91] = true, [36] = true, [43] = true, [83] = true } }
 Objets.lame = { [71] = true, [83] = true }

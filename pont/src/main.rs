@@ -604,6 +604,13 @@ impl Session {
                 Some("fabrique") => a.get(1).and_then(Value::as_u64).filter(|n| (*n as usize) < shared::craft::recipes().len()).map(|n| ClientMsg::Craft { recipe: n as u16 }),
                 Some("jette") => Some(ClientMsg::DropItem { all: false }),
                 Some("geste") => Some(ClientMsg::Swing { miss: false }),
+                // Un coup dans le vide ; le clic droit sans bloc vise (manger, boire, enfiler une armure).
+                Some("rate") => Some(ClientMsg::Swing { miss: true }),
+                Some("utilise") => Some(ClientMsg::Use { target: None }),
+                // L'arc (la tension, de 0 a 1) et les armes de jet ; viser ; lever le bouclier.
+                Some("tire") => a.get(1).and_then(num).map(|c| ClientMsg::Shoot { charge: c.clamp(0.0, 1.0) }),
+                Some("vise") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Aim),
+                Some("garde") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Block),
                 // Une phrase toute faite, par son numero : jamais de texte venu de l'experience.
                 Some("dit") => a.get(1).and_then(Value::as_u64).and_then(|k| PHRASES.get(k as usize)).map(|p| ClientMsg::Chat { text: p.to_string() }),
                 _ => None,

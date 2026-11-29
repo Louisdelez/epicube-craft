@@ -1522,8 +1522,12 @@ mod palette_pont {
                 out += &format!("\t[{id}] = {speed},\n");
             }
         }
+        // Les lames qui sifflent quand on les brandit (plus de 2,5 de degats).
+        out += "}\n\n-- Les armes qui sifflent quand on les brandit.\nObjets.lames = { ";
+        let lames: Vec<String> = (1..shared::mods::FIRST_ITEM).filter(|id| items::weapon(Some(*id)).dmg > 2.5).map(|id| format!("[{id}] = true")).collect();
+        out += &lames.join(", ");
         out += &format!(
-            "}}\n\n-- Ce que coupent net les ciseaux, et ce que tranche une lame.\nObjets.ciseaux = {{ id = {}, blocs = {{ {} }} }}\nObjets.lame = {{ {} }}\n",
+            " }}\n\n-- Ce que coupent net les ciseaux, et ce que tranche une lame.\nObjets.ciseaux = {{ id = {}, blocs = {{ {} }} }}\nObjets.lame = {{ {} }}\n",
             items::SHEARS,
             [blocks::LEAVES, blocks::CEDAR_LEAVES, blocks::MAPLE_LEAVES, blocks::WISTERIA, blocks::WOOL, blocks::TALLGRASS, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", "),
             [blocks::BAMBOO, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", ")

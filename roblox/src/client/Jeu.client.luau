@@ -313,6 +313,7 @@ end)
 local enfonce = false
 -- Le temps depuis le dernier coup porte : la jauge sous le viseur se remplit a la cadence de l'arme.
 local depuisCoup = 10
+local brandi = false
 
 local function casser(_, etat: Enum.UserInputState)
 	if etat == Enum.UserInputState.Begin then
@@ -320,13 +321,21 @@ local function casser(_, etat: Enum.UserInputState)
 		-- Le coup de bras, que son propre corps montre aussi.
 		moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
 		local bloc, _, creature, autre = viser()
-		if creature then
-			Geste:FireServer("frappe", creature)
+		-- Une lame siffle quand on la brandit (voir plus bas).
+		brandi = true
+		-- Bouclier leve : on ne frappe pas.
+		if moi:GetAttribute("EpicubeGarde") == true then
+			return Enum.ContextActionResult.Pass
+		end
+		if creature and depuisCoup > 0.12 then
+			Geste:FireServer("frappe", creature, moi:GetAttribute("EpicubeCourt") == true)
 			depuisCoup = 0
-		elseif autre then
+		elseif autre and depuisCoup > 0.12 then
 			Geste:FireServer("tape", autre)
 			depuisCoup = 0
-		elseif not bloc then
+		elseif not bloc and not creature and not autre then
+			-- Un coup dans le vide : l'arme doit quand meme revenir en garde.
+			Geste:FireServer("rate")
 			depuisCoup = 0
 		end
 	elseif etat == Enum.UserInputState.End or etat == Enum.UserInputState.Cancel then
@@ -335,16 +344,15 @@ local function casser(_, etat: Enum.UserInputState)
 	return Enum.ContextActionResult.Pass
 end
 
+-- Le clic droit, comme dans le jeu (lib.rs) : l'arc se tend tant qu'on le tient, une arme de jet part a
+-- l'appui, le bouclier se leve ; sinon, une creature propose ce qu'elle a (echanges, chariot), et le reste du
+-- temps on pose, on mange, on boit, on enfile, quatre fois par seconde tant que le bouton reste enfonce.
+local droitEnfonce, droitAppui = false, false
 local function poser(_, etat: Enum.UserInputState)
-	if etat ~= Enum.UserInputState.Begin then
-		return Enum.ContextActionResult.Pass
-	end
-	local bloc, devant, creature = viser()
-	if creature then
-		-- Comme le clic droit du jeu sur une creature : un villageois propose ses echanges, un chariot emmene.
-		Geste:FireServer("interagit", creature)
-	elseif bloc and devant then
-		Geste:FireServer("pose", bloc, devant)
+	if etat == Enum.UserInputState.Begin then
+		droitEnfonce, droitAppui = true, true
+	elseif etat == Enum.UserInputState.End or etat == Enum.UserInputState.Cancel then
+		droitEnfonce = false
 	end
 	return Enum.ContextActionResult.Pass
 end
@@ -417,6 +425,8 @@ local avisTexte: string? = "Connexion à la partie..."
 -- Un message au milieu de l'ecran, et jusqu'a quand (hud.rs, info) ; l'avancement du minage ; le bouclier
 -- abattu, et jusqu'a quand.
 local message: { any }? = nil
+-- La tension de l'arc, en secondes.
+local tension = 0
 local minageFrac: number? = nil
 local bouclierJusqua = 0
 
@@ -484,7 +494,11 @@ local function dessinerHud()
 	local enMain = sac[choisie]
 	local idEnMain = if typeof(enMain) == "table" then enMain[1] else nil
 	local jauge: number? = nil
-	if bouclierJusqua > os.clock() and idEnMain == Modeles.bouclier then
+	if tension > 0 then
+		-- L'arc tendu : la force du tir (items::draw_power).
+		local k = math.clamp(tension, 0, 1)
+		jauge = (k * k + 2 * k) / 3
+	elseif bouclierJusqua > os.clock() and idEnMain == Modeles.bouclier then
 		jauge = 1 - (bouclierJusqua - os.clock()) / 5
 	else
 		local cadence = (idEnMain and Objets.cadence[idEnMain]) or 4
@@ -714,6 +728,7 @@ RunService.Heartbeat:Connect(function(dt)
 		or minageFrac ~= nil
 		or (cadence < 3.9 and depuisCoup * cadence < 1.1)
 		or bouclierJusqua > maintenant - 0.1
+		or tension > 0
 		or (message ~= nil and maintenant < message[2] + 0.1)
 	if vivant and maintenant - dernierDessin > 0.05 then
 		dernierDessin = maintenant
@@ -1873,5 +1888,88 @@ RunService.Heartbeat:Connect(function(dt)
 			minageFrac = math.min(prog / temps, 1)
 		end
 		montrerFissure(bloc, minageFrac)
+	end
+end)
+
+-- ---------------------------------------------------------------- le clic droit, la frappe maintenue
+
+local YUMI, YARI, KUNAI = Modeles.arc, 366, 370
+local attente, vise, garde = 0, false, false
+RunService.Heartbeat:Connect(function(dt)
+	attente -= dt
+	local appui = droitAppui
+	droitAppui = false
+	local libre = fenetre == 0 and not menuOuvert and (moi:GetAttribute("EpicubeVie") or 20) > 0
+	local c = sac[choisie]
+	local enMain = if typeof(c) == "table" then c[1] else nil
+	local aDistance = enMain == YUMI or enMain == YARI or enMain == KUNAI or enMain == Modeles.bouclier
+	if brandi then
+		brandi = false
+		if enMain and Objets.lames[enMain] then
+			Bruits.jouer("lame", nil, 0.5)
+		end
+	end
+	if enMain == YUMI then
+		if droitEnfonce and libre then
+			tension += dt
+		elseif tension > 0 then
+			Geste:FireServer("tire", math.min(tension, 1))
+			tension = 0
+			moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
+		end
+	else
+		tension = 0
+		if (enMain == YARI or enMain == KUNAI) and appui and libre and attente <= 0 then
+			attente = 0.35
+			moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
+			Geste:FireServer("tire", 1)
+		end
+	end
+	-- Viser a l'arc et lever le bouclier : la partie le sait, et son propre corps le montre.
+	if (tension > 0) ~= vise then
+		vise = tension > 0
+		moi:SetAttribute("EpicubeVise", vise)
+		Geste:FireServer("vise", vise)
+	end
+	local leve = enMain == Modeles.bouclier and droitEnfonce and libre and bouclierJusqua <= os.clock()
+	if leve ~= garde then
+		garde = leve
+		moi:SetAttribute("EpicubeGarde", garde)
+		Geste:FireServer("garde", garde)
+	end
+	if not libre then
+		return
+	end
+	local bloc, devant, creature, autre = viser()
+	-- La frappe maintenue : un nouveau coup des que l'arme est revenue en garde.
+	if enfonce and not garde and (creature or autre) then
+		local cadence = (enMain and Objets.cadence[enMain]) or 4
+		if depuisCoup >= 1 / cadence then
+			depuisCoup = 0
+			moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
+			if creature then
+				Geste:FireServer("frappe", creature, moi:GetAttribute("EpicubeCourt") == true)
+			else
+				Geste:FireServer("tape", autre)
+			end
+		end
+	end
+	if aDistance then
+		return
+	end
+	if creature then
+		if appui then
+			Geste:FireServer("interagit", creature)
+		end
+		return
+	end
+	if (appui or droitEnfonce) and attente <= 0 then
+		attente = 0.25
+		moi:SetAttribute("EpicubeCoup", (moi:GetAttribute("EpicubeCoup") or 0) + 1)
+		if bloc and devant then
+			Geste:FireServer("pose", bloc, devant)
+		else
+			Geste:FireServer("utilise")
+		end
 	end
 end)

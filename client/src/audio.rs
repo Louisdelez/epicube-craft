@@ -765,6 +765,21 @@ mod sons_roblox {
             // Un dixieme de seconde de silence entre deux bruitages.
             samples.extend(std::iter::repeat(0).take(RATE as usize / 10));
         }
+        // Le tambour taiko, que le jeu fabrique au lieu de le lire : un coup a chacune de ses 25 hauteurs.
+        for pitch in 0..=24u8 {
+            let clip = super::drum_samples(pitch, 1.0);
+            let start = samples.len() as f64 / RATE as f64;
+            let n = (clip.len() as f64 * RATE as f64 / super::RATE as f64) as usize;
+            for i in 0..n {
+                let x = i as f64 * super::RATE as f64 / RATE as f64;
+                let (a, k) = (x.floor() as usize, x.fract() as f32);
+                let s0 = clip.get(a).copied().unwrap_or(0.0);
+                let s1 = clip.get(a + 1).copied().unwrap_or(s0);
+                samples.push(((s0 + (s1 - s0) * k).clamp(-1.0, 1.0) * 32767.0) as i16);
+            }
+            groups.entry(format!("taiko_{pitch}")).or_default().push((start, n as f64 / RATE as f64));
+            samples.extend(std::iter::repeat(0).take(RATE as usize / 10));
+        }
         std::fs::write(out.join("bruitages.wav"), wav_of(&samples, RATE)).unwrap();
         let mut lua = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_sons_roblox`). Ne pas modifier a la main.\n-- Les sons du jeu. Chaque bruitage est un morceau de bruitages.wav : { debut, duree } en secondes, une\n-- entree par variante (le jeu en tire une au hasard).\nlocal Sons = {}\n\nSons.bruitages = {\n");
         for (name, parts) in &groups {

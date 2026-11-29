@@ -110,7 +110,10 @@ end
 
 -- Sons demandes par la partie (sounds::server), par leur numero.
 function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
-	if genre == 1 then
+	if genre == 0 then
+		-- Le tambour taiko d'un bloc a notes, a sa hauteur (audio::drum).
+		Bruits.jouer(`taiko_{math.clamp(math.floor(hauteur), 0, 24)}`, ou, 1, 1, 32)
+	elseif genre == 1 then
 		Bruits.jouer("explosion", ou, 1, 1, 72)
 	elseif genre == 2 then
 		Bruits.jouer("levier", ou, 0.8)

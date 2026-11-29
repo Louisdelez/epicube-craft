@@ -384,8 +384,14 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		if typeof(a) == "number" and autres[a] then
 			table.insert(d.actes, { "tape", a })
 		end
-	elseif quoi == "sac" or quoi == "ferme" or quoi == "jette" then
+	elseif quoi == "sac" or quoi == "ferme" or quoi == "jette" or quoi == "utilise" or quoi == "rate" then
 		table.insert(d.actes, { quoi })
+	elseif quoi == "tire" then
+		if typeof(a) == "number" and a == a then
+			table.insert(d.actes, { "tire", math.clamp(a, 0, 1) })
+		end
+	elseif quoi == "vise" or quoi == "garde" then
+		table.insert(d.actes, { quoi, a == true })
 	elseif quoi == "renait" then
 		-- Seulement apres une mort, et une fois.
 		if d.mort then
