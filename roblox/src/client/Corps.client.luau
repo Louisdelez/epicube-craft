@@ -76,7 +76,10 @@ local function construire(def: { any }, k: number, parent: Instance, planche: st
 		partie.CastShadow = false
 		partie.Material = Enum.Material.SmoothPlastic
 		partie.Size = (vec(d.h) * 2 * k * T):Max(Vector3.one * 0.02)
-		partie.Transparency = 1
+		-- Une piece couverte par ses images est pleine : Roblox trace alors le trait d'encre autour (il ignore
+		-- les pieces invisibles). Les autres (seconde couche du skin...) restent transparentes.
+		partie.Transparency = if d.o == 1 then 0 else 1
+		partie.Color = Color3.new(0.07, 0.05, 0.13)
 		for f = 1, 6 do
 			local r = d.f[f]
 			local image = Apparence.faceDe(planche or "modeles", r[1], r[2], r[3], r[4], r[5], r[6])

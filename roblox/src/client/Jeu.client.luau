@@ -657,7 +657,7 @@ local function dessinerFenetre()
 			local centre = racine.Position - Vector3.new(0, 0.3 * T, 0)
 			local cam = Instance.new("Camera")
 			cam.FieldOfView = 30
-			cam.CFrame = CFrame.lookAt(centre + racine.CFrame.LookVector * 7.4 * T + Vector3.new(0, 0.4 * T, 0), centre)
+			cam.CFrame = CFrame.lookAt(centre + racine.CFrame.LookVector * 4.4 * T + Vector3.new(0, 0.3 * T, 0), centre)
 			cam.Parent = vue
 			vue.CurrentCamera = cam
 		end

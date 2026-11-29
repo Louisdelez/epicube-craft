@@ -1174,11 +1174,19 @@ mod palette_pont {
             let (x0, x1, y0, y1) = (a.0.min(b.0).round(), a.0.max(b.0).round(), a.1.min(b.1).round(), a.1.max(b.1).round());
             format!("{{ {}, {}, {}, {}, {}, {} }}", x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0), (b.0 < a.0) as u8, (b.1 < a.1) as u8)
         };
+        // Une face entierement couverte par sa texture : la piece peut etre pleine, et Roblox trace son contour.
+        let covered = |sheet: &[u8], uv: [f32; 4], to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> bool {
+            let (a, b) = (to_cell(uv[0], uv[1]), to_cell(uv[2], uv[3]));
+            let (x0, x1, y0, y1) = (a.0.min(b.0).round() as usize, a.0.max(b.0).round() as usize, a.1.min(b.1).round() as usize, a.1.max(b.1).round() as usize);
+            (y0..y1.max(y0 + 1)).all(|y| (x0..x1.max(x0 + 1)).all(|x| sheet.get((y * W + x) * 4 + 3).is_some_and(|al| *al == 255)))
+        };
         let model = |m: &crate::models::Model, to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
             let mut s = String::from("{\n");
             for part in &m.parts {
                 let faces: Vec<String> = part.uv.iter().map(|uv| face(*uv, to_cell)).collect();
-                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, faces.join(", "));
+                // o : la piece est pleine (toutes ses faces couvertes) ; sinon elle reste transparente.
+                let full = part.uv.iter().all(|uv| covered(&sheet, *uv, to_cell));
+                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
             }
             s + "\t}"
         };
@@ -1255,7 +1263,12 @@ mod palette_pont {
                         format!("{{ {dx}, {dy}, {}, {}, {}, {} }}", r.2, r.3, (uv[2] < uv[0]) as u8, (uv[3] < uv[1]) as u8)
                     })
                     .collect();
-                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, faces.join(", "));
+                let full = part.uv.iter().all(|uv| {
+                    let r = px_of(*uv);
+                    let (dx, dy) = placed[rects.iter().position(|q| *q == r).unwrap()];
+                    (dy..dy + r.3).all(|y| (dx..dx + r.2).all(|x| objets[(y * W + x) * 4 + 3] == 255))
+                });
+                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
             }
             out += &format!("\t[{id}] = {}\t}},\n", s);
         }
