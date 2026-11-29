@@ -525,6 +525,8 @@ impl Session {
                 }
                 Some("enchante") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 3).map(|n| ClientMsg::Enchant { index: n as u8 }),
                 Some("forge") => Some(ClientMsg::Forge),
+                // Clic droit sur une creature : parler au villageois, monter dans le chariot.
+                Some("interagit") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Interact { id: id as u32 }),
                 Some("echange") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 6).map(|n| ClientMsg::Trade { index: n as u8 }),
                 // Mode creatif : prendre un objet de la palette (la partie verifie le mode), 0 jette le curseur.
                 Some("prend") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 65536).map(|n| ClientMsg::Pick { id: n as u16 }),

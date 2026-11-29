@@ -540,6 +540,10 @@ Geste.OnServerEvent:Connect(function(joueur: Player, quoi: any, a: any, b: any)
 		if typeof(a) == "number" and a == math.floor(a) and a >= 0 and a <= 5 then
 			table.insert(d.actes, { quoi, a })
 		end
+	elseif quoi == "interagit" then
+		if typeof(a) == "number" and creatures[a] then
+			table.insert(d.actes, { "interagit", a })
+		end
 	elseif quoi == "forge" then
 		table.insert(d.actes, { "forge" })
 	elseif quoi == "prend" then

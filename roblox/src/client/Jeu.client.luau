@@ -245,8 +245,11 @@ local function poser(_, etat: Enum.UserInputState)
 	if etat ~= Enum.UserInputState.Begin then
 		return Enum.ContextActionResult.Pass
 	end
-	local bloc, devant = viser()
-	if bloc and devant then
+	local bloc, devant, creature = viser()
+	if creature then
+		-- Comme le clic droit du jeu sur une creature : un villageois propose ses echanges, un chariot emmene.
+		Geste:FireServer("interagit", creature)
+	elseif bloc and devant then
 		Geste:FireServer("pose", bloc, devant)
 	end
 	return Enum.ContextActionResult.Pass
