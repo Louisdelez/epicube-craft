@@ -44,7 +44,7 @@ js-sys = "0.3"
 console_error_panic_hook = "0.1"
 console_log = "1"
 getrandom = { version = "0.2", features = ["js"] }
-web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "Element", "HtmlCanvasElement", "HtmlElement", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Request", "RequestInit", "Response", "Headers", "Navigator", "UrlSearchParams", "Url"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Location", "Storage", "Element", "HtmlCanvasElement", "HtmlElement", "WebSocket", "BinaryType", "MessageEvent", "CloseEvent", "Event", "Request", "RequestInit", "Response", "Headers", "Navigator", "UrlSearchParams", "Url", "MediaDevices", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack", "AudioContext", "BaseAudioContext", "MediaStreamAudioSourceNode", "ScriptProcessorNode", "AudioProcessingEvent", "AudioBuffer", "AudioNode", "AudioDestinationNode"] }
 
 # Manettes, sur ordinateur (sur Android, elles passent par la fenetre).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

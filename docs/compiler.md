@@ -131,7 +131,7 @@ Ce qui change dans un navigateur :
 - **Le compte** est celui du site d'Epicube Hub : connecté au site, on l'est dans le jeu.
 - **Les réglages et le skin** sont gardés par le navigateur ; les sons arrivent du site après le premier geste du joueur (les navigateurs l'exigent).
 - **Les mods** : les blocs, objets, textures et scripts Lua fonctionnent (Lua tourne dans la page, par `web/page/lua.js` et fengari) ; les mods en Rust (WebAssembly) ne tournent pas. `web/page/fengari-web.js` est fengari 0.1.4 (licence MIT), avec une retouche : son seul `Function("…")` est devenu une fonction ordinaire, pour respecter la politique de sécurité du site, qui interdit d'évaluer du texte.
-- **Pas de micro** : on entend le chat vocal, on n'y parle pas.
+- **Le micro** est celui de la page : le navigateur demande son accord au joueur quand il active le chat vocal.
 - **Rendu** : WebGL 2.
 
 ## iPhone, iPad, Apple TV

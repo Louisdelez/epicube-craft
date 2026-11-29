@@ -62,26 +62,114 @@ pub use real::Mic;
 #[cfg(target_arch = "wasm32")]
 pub use none::Mic;
 
-/// Dans un navigateur, le chat vocal n'est pas encore disponible : on ecoute, on ne parle pas.
+/// Dans un navigateur : le micro vient de la page. Le navigateur demande son accord au joueur ; le son
+/// capte passe par le meme decoupage en tranches que sur ordinateur.
 #[cfg(target_arch = "wasm32")]
 mod none {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use wasm_bindgen::prelude::*;
+    use wasm_bindgen::JsCast;
+
+    /// Ce qui doit vivre aussi longtemps que la capture.
+    #[derive(Default)]
+    struct Live {
+        ctx: Option<web_sys::AudioContext>,
+        stream: Option<web_sys::MediaStream>,
+        tap: Option<Closure<dyn FnMut(web_sys::AudioProcessingEvent)>>,
+    }
+
     pub struct Mic {
+        rx: Receiver<Vec<u8>>,
+        shared: Arc<Shared>,
+        live: Rc<RefCell<Live>>,
         pub device: String,
     }
 
     impl Mic {
+        /// Demande le micro a la page. La reponse du joueur arrive plus tard : d'ici la, le micro est muet.
         pub fn open() -> Result<Mic, String> {
-            Err("le micro n'est pas disponible dans un navigateur".into())
+            let devices = web_sys::window().map(|w| w.navigator()).and_then(|n| n.media_devices().ok()).ok_or("ce navigateur ne donne pas accès au micro")?;
+            let constraints = web_sys::MediaStreamConstraints::new();
+            constraints.set_audio(&JsValue::TRUE);
+            let asked = devices.get_user_media_with_constraints(&constraints).map_err(|_| "micro refusé par le navigateur".to_string())?;
+            let shared = Arc::new(Shared::default());
+            let (tx, rx): (Sender<Vec<u8>>, Receiver<Vec<u8>>) = mpsc::channel();
+            let live: Rc<RefCell<Live>> = Rc::default();
+            let (keep, state) = (live.clone(), shared.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                let Ok(stream) = wasm_bindgen_futures::JsFuture::from(asked).await.and_then(|s| s.dyn_into::<web_sys::MediaStream>()) else {
+                    log::warn!("Micro : accès refusé");
+                    return;
+                };
+                let built = (|| -> Result<(), JsValue> {
+                    let ctx = web_sys::AudioContext::new()?;
+                    let source = ctx.create_media_stream_source(&stream)?;
+                    let node = ctx.create_script_processor_with_buffer_size_and_number_of_input_channels_and_number_of_output_channels(4096, 1, 1)?;
+                    let rate = ctx.sample_rate() as u32;
+                    let (mut resampler, mut mono, mut framer) = ((0u32, 0.0f32, 0u32), Vec::<f32>::new(), Framer::new());
+                    let tap = Closure::<dyn FnMut(web_sys::AudioProcessingEvent)>::new(move |e: web_sys::AudioProcessingEvent| {
+                        let Ok(input) = e.input_buffer().and_then(|b| b.get_channel_data(0)) else { return };
+                        mono.clear();
+                        voice::resample(&input, rate, &mut resampler, &mut mono);
+                        let (held, by_voice) = (state.held.load(Ordering::Relaxed), state.by_voice.load(Ordering::Relaxed));
+                        let threshold = f32::from_bits(state.threshold.load(Ordering::Relaxed));
+                        framer.push(&mono, held, by_voice, threshold, |level, frame| {
+                            state.level.store(level.to_bits(), Ordering::Relaxed);
+                            state.talking.store(frame.is_some(), Ordering::Relaxed);
+                            if let Some(f) = frame {
+                                let _ = tx.send(f);
+                            }
+                        });
+                    });
+                    node.set_onaudioprocess(Some(tap.as_ref().unchecked_ref()));
+                    source.connect_with_audio_node(&node)?;
+                    // Le noeud ne tourne que relie a la sortie ; il n'y ecrit rien, on ne s'entend pas.
+                    node.connect_with_audio_node(&ctx.destination())?;
+                    *keep.borrow_mut() = Live { ctx: Some(ctx), stream: Some(stream.clone()), tap: Some(tap) };
+                    Ok(())
+                })();
+                if built.is_err() {
+                    log::warn!("Micro : capture impossible");
+                }
+            });
+            Ok(Mic { rx, shared, live, device: "micro du navigateur".into() })
         }
-        pub fn set(&self, _held: bool, _by_voice: bool, _threshold: f32) {}
+
+        pub fn set(&self, held: bool, by_voice: bool, threshold: f32) {
+            self.shared.held.store(held, Ordering::Relaxed);
+            self.shared.by_voice.store(by_voice, Ordering::Relaxed);
+            self.shared.threshold.store(threshold.to_bits(), Ordering::Relaxed);
+        }
+
         pub fn level(&self) -> f32 {
-            0.0
+            f32::from_bits(self.shared.level.load(Ordering::Relaxed))
         }
+
         pub fn talking(&self) -> bool {
-            false
+            self.shared.talking.load(Ordering::Relaxed)
         }
+
         pub fn frames(&self) -> Vec<Vec<u8>> {
-            Vec::new()
+            self.rx.try_iter().collect()
+        }
+    }
+
+    /// Le micro se ferme avec le jeu : le navigateur eteint son temoin.
+    impl Drop for Mic {
+        fn drop(&mut self) {
+            let live = std::mem::take(&mut *self.live.borrow_mut());
+            if let Some(stream) = live.stream {
+                for track in stream.get_tracks().iter() {
+                    if let Ok(track) = track.dyn_into::<web_sys::MediaStreamTrack>() {
+                        track.stop();
+                    }
+                }
+            }
+            if let Some(ctx) = live.ctx {
+                let _ = ctx.close();
+            }
         }
     }
 }
