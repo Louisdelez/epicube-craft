@@ -196,7 +196,13 @@ end
 
 -- L'icone d'un objet (Ui::icon) : un petit cube pour un bloc plein, sa tuile sinon.
 function Ecran.icone(parent: Instance, x: number, y: number, taille: number, id: number, teinte: C?): ImageLabel?
-	return image(parent, x, y, taille, taille, Textures.icones[id], teinte)
+	local tuile = Textures.icones[id]
+	if not tuile and id >= 160 and id < 256 then
+		-- Un bloc d'un mode livre : le dessus du bloc.
+		local faces = Apparence.faces(id)
+		tuile = faces and faces[3]
+	end
+	return image(parent, x, y, taille, taille, tuile, teinte)
 end
 
 -- Une pile (Ui::item) : son icone, son nombre en bas a droite, sa barre d'usure, et une lueur si elle est

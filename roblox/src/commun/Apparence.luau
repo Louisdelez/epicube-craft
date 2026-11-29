@@ -9,6 +9,7 @@
 -- Si Roblox refuse (images modifiables non autorisees, memoire de l'appareil), les blocs gardent leur
 -- couleur moyenne : le jeu reste jouable.
 local AssetService = game:GetService("AssetService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Textures = require(script.Parent.Textures)
@@ -212,7 +213,31 @@ end
 
 -- La tuile de chaque face d'un bloc (+X, -X, +Y, -Y, +Z, -Z) dans l'etat `meta`, ou nil pour un bloc sans
 -- texture connue.
+-- Les blocs des modes livres avec le jeu (a partir de 160) : le serveur note leurs tuiles (dessus, cotes,
+-- dessous), une image du mode par son nom ou une texture du jeu par son numero.
+local function blocDeMode(bloc: number): { number }?
+	local note = ReplicatedStorage:GetAttribute("EpicubeBlocMode" .. bloc)
+	if typeof(note) ~= "string" then
+		return nil
+	end
+	local t: { number } = {}
+	for morceau in string.gmatch(note, "[^|]+") do
+		local n = tonumber(morceau) or Textures.modes[morceau]
+		if not n or n == 0 then
+			return nil
+		end
+		table.insert(t, n)
+	end
+	if #t ~= 3 then
+		return nil
+	end
+	return { t[2], t[2], t[1], t[3], t[2], t[2] }
+end
+
 function Apparence.faces(bloc: number, meta: number?): { number }?
+	if bloc >= 160 then
+		return blocDeMode(bloc)
+	end
 	local etats = Textures.etats[bloc]
 	if etats and meta and etats[meta] then
 		return etats[meta]

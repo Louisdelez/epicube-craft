@@ -59,12 +59,15 @@ type Corps = {
 	blessures: number,
 	rouge: number,
 	rougi: boolean,
+	-- La teinte d'une creature de mode (blanc sinon).
+	teinte: { number }?,
 	vitesse: number,
 	-- Le corps du dragon : ses anneaux, et les places qu'ils suivent.
 	anneaux: { BasePart },
 	trace: { Vector3 },
 }
 local actifs: { [any]: Corps } = {}
+local colorer: (Corps) -> ()
 
 local function vec(t: { number }): Vector3
 	return Vector3.new(t[1], t[2], t[3])
@@ -222,6 +225,19 @@ local function repere(pieds: Vector3, regard: Vector3): CFrame
 	return CFrame.new(pieds) * CFrame.Angles(0, math.atan2(regard.X, regard.Z), 0)
 end
 
+-- Les couleurs d'un corps : l'ombre de chaque face, la teinte d'une creature de mode, la rougeur d'un coup.
+colorer = function(c: Corps)
+	local t = c.teinte or { 1, 1, 1 }
+	local r = if c.rougi then 110 / 255 else 1
+	for _, x in c.modele:GetDescendants() do
+		if x:IsA("Decal") then
+			local o = x:GetAttribute("o") or x.Color3.R
+			x:SetAttribute("o", o)
+			x.Color3 = Color3.new(o * t[1], o * r * t[2], o * r * t[3])
+		end
+	end
+end
+
 -- Les boites que place le serveur : creatures et joueurs des autres plateformes.
 local function surVivant(objet: Instance)
 	if not objet:IsA("BasePart") then
@@ -259,11 +275,23 @@ local function surVivant(objet: Instance)
 		c.source = boite
 		if typeof(genre) == "number" then
 			c.genre = genre
-			-- Un petit : le meme modele, a 0,55.
-			if boite:GetAttribute("EpicubePetit") == true then
-				c.k = 0.55
+			-- Un petit : le meme modele, a 0,55. Une creature d'un mode : a sa taille et a sa teinte.
+			local k = if boite:GetAttribute("EpicubePetit") == true then 0.55 else 1
+			local allure = boite:GetAttribute("EpicubeAllure")
+			local note = allure and ReplicatedStorage:GetAttribute("EpicubeAllure" .. tostring(allure))
+			if typeof(note) == "string" then
+				local taille, r, g, b = string.match(note, "^([%d%.]+),(%d+),(%d+),(%d+)$")
+				if taille then
+					k *= tonumber(taille) :: number
+					c.teinte =
+						{ (tonumber(r) :: number) / 255, (tonumber(g) :: number) / 255, (tonumber(b) :: number) / 255 }
+					colorer(c)
+				end
+			end
+			if k ~= 1 then
+				c.k = k
 				for _, piece in c.pieces do
-					piece.partie.Size *= 0.55
+					piece.partie.Size *= k
 				end
 			end
 			-- La lanterne hantee luit dans le noir ; le Braisier brille de lui-meme.
@@ -417,13 +445,7 @@ RunService.RenderStepped:Connect(function(dt)
 		c.rouge = math.max(c.rouge - dt, 0)
 		if (c.rouge > 0) ~= c.rougi then
 			c.rougi = c.rouge > 0
-			for _, x in c.modele:GetDescendants() do
-				if x:IsA("Decal") then
-					local o = x:GetAttribute("o") or x.Color3.R
-					x:SetAttribute("o", o)
-					x.Color3 = if c.rougi then Color3.new(o, o * 110 / 255, o * 110 / 255) else Color3.new(o, o, o)
-				end
-			end
+			colorer(c)
 		end
 		-- La posture (lib.rs, push_person et Stance) : allure, accroupi, regard, garde, arc, coup de bras.
 		local foulee = math.sin(c.pas) * 0.6

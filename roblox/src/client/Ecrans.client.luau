@@ -93,7 +93,13 @@ local function demarrer(id: string)
 			if #sc.traces < MAX then
 				table.insert(
 					sc.traces,
-					{ "t", tonumber(x) or 0, tonumber(y) or 0, string.sub(tostring(texte), 1, 200), couleur(r, g, b, a) }
+					{
+						"t",
+						tonumber(x) or 0,
+						tonumber(y) or 0,
+						string.sub(tostring(texte), 1, 200),
+						couleur(r, g, b, a),
+					}
 				)
 			end
 		end,

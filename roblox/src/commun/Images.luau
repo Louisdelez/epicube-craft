@@ -5,7 +5,7 @@
 -- 0 : pas encore envoyee. Dans Studio, l'experience lit alors la planche sur le disque.
 local Images = {}
 
-Images.planches = { 0 }
+Images.planches = { 0, 0 }
 
 -- Le ciel du jeu a quatre moments, plus ceux des autres mondes (dist/roblox/images/ciel-<moment>-<cote|dessus|dessous>.png).
 Images.ciel = {

@@ -580,6 +580,10 @@ local function recevoirMonde(e: { any })
 				piece:SetAttribute("EpicubeGenre", e[3])
 			end
 			creatures[id] = groupe
+			if (e[11] or 0) > 0 then
+				-- Une creature d'un mode : la silhouette de sa creature de base, a sa taille et a sa teinte.
+				(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeAllure", e[11])
+			end
 		end
 		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeDim", e[10] or 0)
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
@@ -749,6 +753,14 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	elseif genre == "mods" then
 		-- Les modes livres avec le jeu que joue la partie : leur ecran tourne chez le joueur.
 		Etat:FireClient(joueur, "modes", e[2])
+	elseif genre == "mb" then
+		-- L'apparence des blocs et des creatures des modes livres, pour tous les joueurs de la salle.
+		for _, b in (if typeof(e[2]) == "table" then e[2] else {}) do
+			ReplicatedStorage:SetAttribute("EpicubeBlocMode" .. b[1], `{b[2]}|{b[3]}|{b[4]}`)
+		end
+		for _, m in (if typeof(e[3]) == "table" then e[3] else {}) do
+			ReplicatedStorage:SetAttribute("EpicubeAllure" .. m[1], `{m[2]},{m[3]},{m[4]},{m[5]}`)
+		end
 	elseif genre == "mm" then
 		Etat:FireClient(joueur, "modMsg", e[2], e[3], e[4])
 	elseif genre == "bs" then

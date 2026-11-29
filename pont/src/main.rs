@@ -154,6 +154,8 @@ struct Body {
     baby: bool,
     /// Le monde ou il se trouve.
     dim: u8,
+    /// L'apparence d'une creature de mod (0 : celle de sa creature de base).
+    skin: u8,
 }
 
 /// Le serveur d'une experience, relie a une partie : ses joueurs, et le monde tel qu'il lui a ete donne.
@@ -352,11 +354,22 @@ impl Session {
             }
             // Les mods de la partie : leurs blocs s'afficheront d'une couleur neutre. On entre sans les telecharger.
             // Ceux qui sont livres avec le jeu, tels quels, ont leur ecran dans l'experience.
-            ServerMsg::Mods { mods, .. } => {
+            ServerMsg::Mods { mods, content, tiles } => {
                 p.livres = mods.iter().filter(|m| livres::LIVRES.iter().any(|(id, h)| *id == m.id && *h == hex(&m.hash))).map(|m| m.id.clone()).collect();
                 let mut ids: Vec<&String> = p.livres.iter().collect();
                 ids.sort();
                 p.out.push(json!(["mods", ids]));
+                // L'apparence de leurs blocs (« mode/fichier.png » pour une image du mode, un numero pour une
+                // texture du jeu) et de leurs creatures (taille, teinte) : l'experience a les memes images.
+                let own = |key: &str| key.split(':').next().is_some_and(|m| p.livres.contains(m));
+                let tile = |t: u16| match tiles.iter().find(|d| d.tile == t) {
+                    Some(d) if p.livres.contains(&d.mod_id) => json!(format!("{}/{}", d.mod_id, d.file)),
+                    Some(_) => json!(0),
+                    None => json!(t),
+                };
+                let blocks: Vec<Value> = content.blocks.iter().filter(|b| own(&b.key)).map(|b| json!([b.id, tile(b.tiles[0]), tile(b.tiles[1]), tile(b.tiles[2])])).collect();
+                let mobs: Vec<Value> = content.mobs.iter().filter(|m| own(&m.key)).map(|m| json!([m.id, round(m.scale as f64), m.color[0], m.color[1], m.color[2]])).collect();
+                p.out.push(json!(["mb", blocks, mobs]));
                 if let Some(link) = &p.link {
                     let _ = link.tx.send(ClientMsg::ModsReady);
                 }
@@ -415,15 +428,15 @@ impl Session {
                     p.players.insert(id);
                     // Pour un joueur, le « genre » est sa plateforme : l'experience affiche le logo qui convient.
                     let kind = self.platforms.get(&id).copied().unwrap_or(0);
-                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false, dim: p.dim });
+                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false, dim: p.dim, skin: 0 });
                 }
             }
             ServerMsg::PlayerLeave { id } | ServerMsg::PlayerHide { id } => {
                 p.players.remove(&id);
             }
-            ServerMsg::MobSpawn { id, kind, pos, yaw, baby, .. } => {
+            ServerMsg::MobSpawn { id, kind, skin, pos, yaw, baby } => {
                 p.mobs.insert(id);
-                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby, dim: p.dim });
+                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby, dim: p.dim, skin });
             }
             ServerMsg::MobPos { id, pos, yaw } => {
                 if let Some(m) = self.mobs.get_mut(&id) {
@@ -744,7 +757,7 @@ impl Session {
             for (id, b) in now {
                 if given.get(id) != Some(b) {
                     given.insert(*id, *b);
-                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8, b.dim]));
+                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8, b.dim, b.skin]));
                 }
             }
         }

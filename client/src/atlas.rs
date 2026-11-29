@@ -1186,6 +1186,38 @@ mod palette_pont {
             }
             px
         };
+        // Les images des modes livres avec le jeu (lits de Bed Wars...) : des tuiles de plus, numerotees a
+        // partir de 60000, que le pont designe par « mode/textures/fichier.png ».
+        let mut extra: std::collections::HashMap<u16, Vec<u8>> = Default::default();
+        out += "\n-- Les images des modes livres avec le jeu, par « mode/textures/fichier.png ».\nTextures.modes = {\n";
+        let mut modes: Vec<_> = std::fs::read_dir("../modes").unwrap().flatten().map(|e| e.path()).collect();
+        modes.sort();
+        for dir in modes {
+            let Ok(entries) = std::fs::read_dir(dir.join("textures")) else { continue };
+            let mut files: Vec<_> = entries.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "png")).collect();
+            files.sort();
+            for file in files {
+                let Ok((rgba, w, h)) = crate::assets::decode_png(&std::fs::read(&file).unwrap()) else { continue };
+                let t = 60000 + extra.len() as u16;
+                let n = super::TILE;
+                let mut px = vec![0u8; n * n * 4];
+                for y in 0..n {
+                    for x in 0..n {
+                        let i = ((y * h as usize / n) * w as usize + x * w as usize / n) * 4;
+                        px[(y * n + x) * 4..][..4].copy_from_slice(&rgba[i..i + 4]);
+                    }
+                }
+                extra.insert(t, px);
+                let key = format!("{}/textures/{}", dir.file_name().unwrap().to_string_lossy(), file.file_name().unwrap().to_string_lossy());
+                out += &format!("\t[\"{key}\"] = {t},\n");
+            }
+        }
+        out += "}\n";
+        let mut tiles: Vec<u16> = tiles.into_iter().collect();
+        let mut sorted_extra: Vec<u16> = extra.keys().copied().collect();
+        sorted_extra.sort();
+        tiles.extend(sorted_extra);
+        let tile_px = |t: u16| -> Vec<u8> { extra.get(&t).cloned().unwrap_or_else(|| tile_px(t)) };
         out += "\nTextures.places = {\n";
         // Les tuiles rangees dans des planches de 1024 x 1024 (16 x 16 tuiles a la taille du jeu) : une seule
         // image a envoyer a Roblox, que l'experience redecoupe chez le joueur (voir Apparence).
@@ -1524,9 +1556,12 @@ mod palette_pont {
         }
         // Le mot de chaque objet, tel que les scripts des modes le nomment (draw.icon).
         out += "}\n\n-- Le mot de chaque objet, tel que les modes le nomment.\nObjets.cles = {\n";
+        // Le premier objet de ce mot l'emporte, comme dans commands::item_from.
+        let mut seen = std::collections::HashSet::new();
         for id in shared::commands::all_items() {
-            if id < shared::mods::FIRST_ITEM {
-                out += &format!("\t[\"{}\"] = {id},\n", shared::commands::item_word(id));
+            let word = shared::commands::item_word(id);
+            if id < shared::mods::FIRST_ITEM && seen.insert(word.clone()) {
+                out += &format!("\t[\"{word}\"] = {id},\n");
             }
         }
         // Les lames qui sifflent quand on les brandit (plus de 2,5 de degats).
