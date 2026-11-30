@@ -104,6 +104,8 @@ Chaque point retire 4 % des dégâts ; un coup violent en perce une partie, d'au
 
 Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 
+![Demi-blocs, marches, cloison shoji, palissade et échelle de corde](images/construction.png)
+
 | Bloc | Recette | Particularités |
 |---|---|---|
 | Demi-blocs (hinoki, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée ; un second demi-bloc sur le premier fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
