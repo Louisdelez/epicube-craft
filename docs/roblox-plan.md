@@ -104,7 +104,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Sujet | État |
 |---|---|
 | Phrases toutes faites, bulles au-dessus des têtes | ✅ |
-| Chat écrit libre avec les autres plateformes | ⛔ interdit par nos règles (âge, modération) |
+| Chat écrit libre avec les autres plateformes | ⛔ interdit par nos règles (âge, modération) ; la fenêtre et le champ de chat de Roblox sont cachés, comme dans le jeu |
 | Voix | ⛔ interdit par nos règles ; le vocal de Roblox reste entre joueurs Roblox |
 | Commandes du chat (/mode, /heure…) | ⛔ pas de texte libre ; les commandes utiles aux joueurs passent par des boutons |
 

@@ -396,6 +396,16 @@ pcall(function()
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 end)
+-- Pas de fenetre de chat ni de champ de texte libre : le jeu parle par ses phrases toutes faites (bouton
+-- « Phrases »), qui s'affichent en bulles au-dessus des tetes.
+task.spawn(function()
+	for _, nom in { "ChatWindowConfiguration", "ChatInputBarConfiguration" } do
+		local config = TextChatService:WaitForChild(nom, 30)
+		if config then
+			(config :: any).Enabled = false
+		end
+	end
+end)
 
 local ecran = Instance.new("ScreenGui")
 ecran.Name = "Epicube"
