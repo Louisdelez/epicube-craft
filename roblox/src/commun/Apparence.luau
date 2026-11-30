@@ -25,11 +25,38 @@ local COTE = TUILE * FOIS
 local planches: { [any]: any } = {}
 local faites: { [number]: any } = {}
 
--- Une planche, par son numero, ou "modeles".
-local function planche(n: any): any
+-- Ce que les images modifiables occupent deja : Roblox en limite la memoire selon l'appareil. Au premier
+-- refus, on dit ou l'on en etait.
+local nombre, octets, signale = 0, 0, false
+local function compter(taille: Vector2)
+	nombre += 1
+	octets += taille.X * taille.Y * 4
+end
+local function refus(quoi: string, err: any)
+	if not signale then
+		signale = true
+		warn(
+			`Epicube Craft : {quoi} refusee par Roblox apres {nombre} images ({math.floor(octets / 1048576)} Mo) :`,
+			err
+		)
+	end
+end
+function Apparence.memoire(): (number, number)
+	return nombre, octets
+end
+
+-- Une planche, par son numero, ou "modeles" : ses pixels, lus une fois puis gardes dans la memoire du
+-- script. L'image modifiable qui a servi a la lire est aussitot rendue : Roblox compte ces images dans
+-- un budget de memoire limite, que les tuiles decoupees doivent avoir pour elles.
+type Planche = { pixels: buffer, largeur: number }
+local enCours: { [any]: boolean } = {}
+local function planche(n: any): Planche?
+	while enCours[n] do
+		task.wait()
+	end
 	local deja = planches[n]
 	if deja ~= nil then
-		return deja
+		return if deja then deja else nil
 	end
 	local id = (if n == "modeles" then Images.modeles elseif n == "objets" then Images.objets else Images.planches[n])
 		or 0
@@ -39,19 +66,34 @@ local function planche(n: any): any
 			"rbxasset://textures/epicube/planche-" .. tostring(n) .. ".png"
 		)
 		else nil
-	local image: any = false
+	local lue: any = false
 	if source then
-		local ok, lue = pcall(function()
-			return AssetService:CreateEditableImageAsync(source)
+		enCours[n] = true
+		local ok, res = pcall(function()
+			local image = AssetService:CreateEditableImageAsync(source)
+			local taille = image.Size
+			local pixels = image:ReadPixelsBuffer(Vector2.zero, taille)
+			image:Destroy()
+			return { pixels = pixels, largeur = taille.X }
 		end)
-		if ok and lue then
-			image = lue
+		enCours[n] = nil
+		if ok and res then
+			lue = res
 		else
-			warn("Epicube Craft : planche de textures " .. n .. " illisible :", lue)
+			refus("planche " .. tostring(n), res)
 		end
 	end
-	planches[n] = image
-	return image
+	planches[n] = lue
+	return if lue then lue else nil
+end
+
+-- Un rectangle de pixels d'une planche.
+local function lire(p: Planche, x: number, y: number, l: number, h: number): buffer
+	local brut = buffer.create(l * h * 4)
+	for ligne = 0, h - 1 do
+		buffer.copy(brut, ligne * l * 4, p.pixels, ((y + ligne) * p.largeur + x) * 4, l * 4)
+	end
+	return brut
 end
 
 -- Tourne une image carree d'un quart de tour dans le sens des aiguilles d'une montre, `fois` fois.
@@ -68,8 +110,8 @@ local function tourner(pixels: buffer, cote: number, fois: number): buffer
 	return pixels
 end
 
-local function decouper(p: any, colonne: number, ligne: number, quarts: number?): any
-	local brut = p:ReadPixelsBuffer(Vector2.new(colonne * TUILE, ligne * TUILE), Vector2.new(TUILE, TUILE))
+local function decouper(p: Planche, colonne: number, ligne: number, quarts: number?): any
+	local brut = lire(p, colonne * TUILE, ligne * TUILE, TUILE, TUILE)
 	local grand = buffer.create(COTE * COTE * 4)
 	for y = 0, COTE - 1 do
 		local source = (y // FOIS) * TUILE
@@ -82,6 +124,7 @@ local function decouper(p: any, colonne: number, ligne: number, quarts: number?)
 		grand = tourner(grand, COTE, quarts)
 	end
 	local image = AssetService:CreateEditableImage({ Size = Vector2.new(COTE, COTE) })
+	compter(image.Size)
 	image:WritePixelsBuffer(Vector2.zero, Vector2.new(COTE, COTE), grand)
 	return Content.fromObject(image)
 end
@@ -101,6 +144,8 @@ function Apparence.tuile(t: number): any
 			local ok, contenu = pcall(decouper, p, place[2], place[3])
 			if ok then
 				resultat = contenu
+			else
+				refus("tuile " .. t, contenu)
 			end
 		elseif RunService:IsStudio() then
 			resultat = "rbxasset://textures/epicube/t" .. t .. ".png"
@@ -155,7 +200,7 @@ function Apparence.faceDe(
 	local resultat: any = false
 	if p then
 		local ok, contenu = pcall(function()
-			local brut = p:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(l, h))
+			local brut = lire(p :: Planche, x, y, l, h)
 			local fois = math.clamp(math.floor(128 / math.max(l, h)), 1, 16)
 			local L, H = l * fois, h * fois
 			local grand = buffer.create(L * H * 4)
@@ -173,11 +218,14 @@ function Apparence.faceDe(
 				end
 			end
 			local image = AssetService:CreateEditableImage({ Size = Vector2.new(L, H) })
+			compter(image.Size)
 			image:WritePixelsBuffer(Vector2.zero, Vector2.new(L, H), grand)
 			return Content.fromObject(image)
 		end)
 		if ok then
 			resultat = contenu
+		else
+			refus("face de modele", contenu)
 		end
 	end
 	morceaux[cle] = resultat

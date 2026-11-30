@@ -31,7 +31,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 
 | Sujet | État |
 |---|---|
-| Vraies textures des blocs, ombre des faces | ✅ |
+| Vraies textures des blocs, ombre des faces | ✅ (les planches sont lues puis rendues tout de suite : la mémoire d'images de Roblox reste aux tuiles) |
 | Plantes en croix, liquides, objets à plat | ✅ |
 | État des blocs : four allumé, sens des bûches et des façades, portes, lanternes allumées | ✅ |
 | Hauteur de l'eau qui coule | ✅ |
@@ -56,6 +56,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Tous les joueurs avec le modèle du joueur et le skin par défaut | ✅ |
 | Skins choisis par les joueurs | ⛔ interdit : aucune image faite par un joueur n'entre dans Roblox sans sa modération ; skin par défaut pour tous |
 | Armure portée, objet en main | ✅ |
+| Objet tenu (ou bras) en bas à droite de l'écran, à la première personne : coup de bras, arc qui se tend, bouclier levé, balancement, retard sur le regard | ✅ |
 | Postures : s'accroupir, viser à l'arc, parer au bouclier, coup de bras, tête qui suit le regard | ✅ |
 | Rougeur quand on est touché | ✅ |
 | Petits des créatures (taille réduite) | ✅ |
@@ -94,6 +95,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Paramètres : distance de vue (la partie suit), champ de vision, sensibilité, taille de l'interface, nuages, balancement, contours, volumes, touches à changer, gardés d'une visite à l'autre | ✅ |
 | Pause : mode de jeu et difficulté (la partie décide), « Se déconnecter » sort vraiment de la partie | ✅ |
 | Bordures des chunks (F6), changer de mode (F4) | ✅ |
+| La liste des joueurs de Roblox se range pendant les menus (elle cachait « Rejoindre ») | ✅ |
 | Liste des amis | ⛔ remplacée par celle de Roblox (les comptes du jeu ne passent pas dans Roblox) |
 | Manette et écran tactile, avec les boutons du jeu (Frapper, Utiliser, Bas, Vue, Sac) | ✅ |
 

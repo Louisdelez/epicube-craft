@@ -14,6 +14,7 @@ local Epicube = ReplicatedStorage:WaitForChild("Epicube")
 local Reglages = require(Epicube:WaitForChild("Reglages"))
 local Textures = require(Epicube:WaitForChild("Textures"))
 local Touches = require(script.Parent:WaitForChild("Touches"))
+local Partage = require(script.Parent:WaitForChild("Partage"))
 local T = Reglages.Bloc
 local moi = Players.LocalPlayer
 local liens = ReplicatedStorage:WaitForChild("EpicubeLiens")
@@ -193,6 +194,7 @@ end
 -- La vue (F5) : a la premiere personne, de dos, de face.
 local function appliquerVue()
 	local camera = Workspace.CurrentCamera
+	Partage.vue = vue
 	camera.CameraSubject = oeil
 	if vue == 0 then
 		moi.CameraMode = Enum.CameraMode.LockFirstPerson
@@ -471,7 +473,7 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	-- L'oeil : a 1,62 bloc, un peu plus bas accroupi, balance en marchant (lib.rs).
 	local auPas = Vector3.new(vel.X, 0, vel.Z).Magnitude
 	if auSol and not vol then
-		balance += auPas * dt * 2.2
+		balance += auPas * dt * 1.9
 	end
 	-- Le balancement se coupe dans les reglages.
 	local marche = if auSol
@@ -479,6 +481,7 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 			and moi:GetAttribute("EpicubeBalancement") ~= false
 		then math.min(auPas, 4.5) / 4.5
 		else 0
+	Partage.balance, Partage.marche = balance, marche
 	local yeux = (p + Vector3.new(0, YEUX - BAISSE * accroupiK, 0)) * T
 	oeil.Position = yeux
 		+ droite * math.sin(balance) * 0.035 * marche * T

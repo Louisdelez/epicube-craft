@@ -950,6 +950,7 @@ local function dessinerBouton(s: number, w: number)
 	end)
 end
 
+local listeRoblox: boolean? = nil
 dessiner = function()
 	vider(fond)
 	vider(calque)
@@ -966,6 +967,14 @@ dessiner = function()
 	libere.Visible = ouvert
 	if (moi:GetAttribute("EpicubeOptions") == true) ~= ouvert then
 		moi:SetAttribute("EpicubeOptions", ouvert)
+	end
+	-- La liste des joueurs de Roblox, en haut a droite, couvrirait les boutons « Rejoindre » : elle se
+	-- range tant qu'un menu du jeu occupe l'ecran.
+	if listeRoblox ~= not ouvert then
+		listeRoblox = not ouvert
+		pcall(function()
+			game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, not ouvert)
+		end)
 	end
 	if not ouvert then
 		for _, b in champs do

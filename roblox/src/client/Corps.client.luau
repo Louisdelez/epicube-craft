@@ -218,6 +218,15 @@ local function habiller(c: Corps, tenue: string)
 			else 0.26
 		c.objet = { pieces = construire(def, taille, c.modele, "objets"), id = id, taille = taille }
 	end
+	-- La camera dans sa tete : les pieces neuves s'effacent comme le reste du corps (Main.client montre
+	-- l'objet tenu en bas a droite de l'ecran).
+	if c.cache then
+		for _, x in c.modele:GetDescendants() do
+			if x:IsA("BasePart") or x:IsA("Decal") then
+				(x :: any).LocalTransparencyModifier = 1
+			end
+		end
+	end
 end
 
 -- Pieds et orientation : le modele regarde vers +z, la ou regarde la piece qu'il suit.

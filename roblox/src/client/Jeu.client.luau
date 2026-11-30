@@ -387,6 +387,7 @@ local Modeles = require(ReplicatedStorage.Epicube:WaitForChild("Modeles"))
 local Ecran = require(script.Parent:WaitForChild("Ecran"))
 local Bruits = require(script.Parent:WaitForChild("Bruits"))
 local Touches = require(script.Parent:WaitForChild("Touches"))
+local Partage = require(script.Parent:WaitForChild("Partage"))
 local B = Ecran.BLANC
 
 -- La vie et la barre d'objets de Roblox laissent la place a celles du jeu.
@@ -753,6 +754,10 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 choisir = function(i: number)
+	-- Changer d'arme la remet en garde (lib.rs, select).
+	if i ~= choisie then
+		depuisCoup = 0
+	end
 	choisie = i
 	nomJusqua = os.clock() + 2.5
 	Geste:FireServer("case", i - 1)
@@ -1866,6 +1871,10 @@ RunService.Heartbeat:Connect(function(dt)
 			Geste:FireServer("tire", 1)
 		end
 	end
+	-- Ce que la main a l'ecran doit montrer (Main.client).
+	Partage.enMain = enMain or 0
+	Partage.tension = tension
+	Partage.depuisCoup = depuisCoup
 	-- Viser a l'arc et lever le bouclier : la partie le sait, et son propre corps le montre.
 	if (tension > 0) ~= vise then
 		vise = tension > 0
