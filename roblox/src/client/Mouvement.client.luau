@@ -259,6 +259,13 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 	if not racine or not humain or not camera or (moi:GetAttribute("EpicubeVie") or 20) <= 0 then
 		return
 	end
+	-- Roblox remet parfois sa camera en position fixe (apres un long deplacement) : elle suit toujours l'oeil.
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		camera.CameraType = Enum.CameraType.Custom
+	end
+	if camera.CameraSubject ~= oeil then
+		camera.CameraSubject = oeil
+	end
 	local hauteur = humain.HipHeight + racine.Size.Y / 2
 	local ici = (racine.Position - Vector3.new(0, hauteur, 0)) / T
 	-- Le serveur tient le corps (le monde se charge) ou vient de le deplacer : on repart de la.

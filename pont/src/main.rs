@@ -142,6 +142,9 @@ struct Player {
     out: Vec<Value>,
     seen: Instant,
     gone: bool,
+    /// Ou la partie vient de l'envoyer, et quand : les positions d'avant, encore en route depuis Roblox, ne
+    /// doivent pas l'y ramener (un mode le croirait tombe dans le vide).
+    sent_to: Option<([f64; 3], Instant)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -277,7 +280,7 @@ impl Session {
         });
         self.players.insert(
             token.to_string(),
-            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, livres: HashSet::new(), out: Vec::new(), seen: Instant::now(), gone: false },
+            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, livres: HashSet::new(), out: Vec::new(), seen: Instant::now(), gone: false, sent_to: None },
         );
     }
 
@@ -449,6 +452,7 @@ impl Session {
             ServerMsg::Time { time } => self.time = Some(time),
             ServerMsg::Teleport { pos } => {
                 p.pos = pos;
+                p.sent_to = Some((pos, Instant::now()));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             // Un autre monde (Yomi, Takamagahara, ou le retour a la surface) : ce joueur n'y voit plus rien
@@ -456,6 +460,7 @@ impl Session {
             // Le meme monde, renvoye : une nouvelle origine pour le client du jeu, rien a changer ici.
             ServerMsg::Dimension { dim, pos } if dim == p.dim => {
                 p.pos = pos;
+                p.sent_to = Some((pos, Instant::now()));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             ServerMsg::Dimension { dim, pos } => {
@@ -465,6 +470,7 @@ impl Session {
                 p.mobs.clear();
                 p.pos = pos;
                 p.out.push(json!(["dim", dim]));
+                p.sent_to = Some((pos, Instant::now()));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
             // Vie, faim, air (sous l'eau) et effets (1 : poison, 2 : nausee).
@@ -617,8 +623,17 @@ impl Session {
         if let Some(pos) = said["p"].as_array() {
             if let (Some(x), Some(y), Some(z)) = (pos.first().and_then(num), pos.get(1).and_then(num), pos.get(2).and_then(num)) {
                 let (yaw, pitch) = (pos.get(3).and_then(num).unwrap_or(0.0), pos.get(4).and_then(num).unwrap_or(0.0));
-                p.pos = [x, y, z];
-                let _ = link.tx.send(ClientMsg::Pos { pos: [x, y, z], yaw, pitch: pitch.clamp(-1.55, 1.55), on_ground: pos.get(5).and_then(Value::as_bool).unwrap_or(true) });
+                // Juste apres un envoi par la partie, une position loin de la destination date d'avant : on
+                // l'ignore, jusqu'a ce que Roblox ait deplace le joueur (dix secondes au plus).
+                let stale = match p.sent_to {
+                    Some((to, at)) if at.elapsed() < Duration::from_secs(10) => (x - to[0]).powi(2) + (y - to[1]).powi(2) + (z - to[2]).powi(2) > 16.0,
+                    _ => false,
+                };
+                if !stale {
+                    p.sent_to = None;
+                    p.pos = [x, y, z];
+                    let _ = link.tx.send(ClientMsg::Pos { pos: [x, y, z], yaw, pitch: pitch.clamp(-1.55, 1.55), on_ground: pos.get(5).and_then(Value::as_bool).unwrap_or(true) });
+                }
             }
         }
         let cell = |a: &[Value], at: usize| -> Option<[i32; 3]> {
@@ -1009,6 +1024,31 @@ mod tests {
     fn names_become_neutral_in_mode_texts() {
         let names: HashMap<String, u32> = [("Ren".to_string(), 3), ("Ren2".to_string(), 7)].into();
         assert_eq!(neutral(&names, "Rouge : Ren, Ren2 (Rennes)"), "Rouge : Explorateur 3, Explorateur 7 (Rennes)");
+    }
+
+    /// Envoye sur son ile au debut d'une partie de Bed Wars : les positions d'avant, encore en route depuis
+    /// Roblox, ne le ramenent pas en bas (le mode le croirait tombe dans le vide).
+    #[test]
+    fn positions_from_before_a_teleport_are_ignored() {
+        let mut s = Session::new("essai".into());
+        let own = HashSet::new();
+        s.enter("a");
+        let (tx, to_game) = mpsc::channel::<ClientMsg>();
+        let (_from_game, rx) = mpsc::channel::<ServerMsg>();
+        {
+            let p = s.players.get_mut("a").unwrap();
+            p.link = Some(Link { tx, rx });
+            p.id = Some(1);
+        }
+        s.hear("a", ServerMsg::Teleport { pos: [164.5, 252.0, 16.5] }, &own);
+        let moved = |to_game: &Receiver<ClientMsg>| -> Vec<[f64; 3]> { to_game.try_iter().filter_map(|m| if let ClientMsg::Pos { pos, .. } = m { Some(pos) } else { None }).collect() };
+        s.act("a", &json!({ "p": [138.5, 127.0, 16.5, 0, 0, true] }));
+        assert!(moved(&to_game).is_empty(), "la position d'avant est ignoree");
+        s.act("a", &json!({ "p": [164.5, 252.0, 16.5, 0, 0, true] }));
+        assert_eq!(moved(&to_game), vec![[164.5, 252.0, 16.5]]);
+        // Arrive : il va ou il veut.
+        s.act("a", &json!({ "p": [150.0, 240.0, 10.0, 0, 0, false] }));
+        assert_eq!(moved(&to_game), vec![[150.0, 240.0, 10.0]]);
     }
 
     /// Deux joueurs de la meme salle, l'un passe a Yomi : chacun garde son monde, et ce qui arrive dans

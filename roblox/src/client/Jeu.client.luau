@@ -178,7 +178,13 @@ RunService.RenderStepped:Connect(function()
 	end
 	-- La lumiere du ciel en plein air, celle du jeu : 0,8 puissance 15 fois ce qui manque au jour.
 	local force = 0.8 ^ (15 * (1 - clarte))
-	Lighting.OutdoorAmbient = c3(teinte.R * force, teinte.G * force, teinte.B * force)
+	local r, g, b = teinte.R * force, teinte.G * force, teinte.B * force
+	-- Les aplats de celluloid du jeu (shader.wgsl, shade) : l'intensite arrondie au sixieme, aux trois quarts ;
+	-- la nuit en devient plus claire de moitie. Jamais sous la lueur ambiante.
+	local pic = math.max(r, g, b, 0.001)
+	local k = 0.25 + 0.75 * (math.floor(pic * 6 + 0.5) / 6) / pic
+	r, g, b = math.max(r * k, ambiante), math.max(g * k, ambiante), math.max(b * k, ambiante)
+	Lighting.OutdoorAmbient = c3(math.min(r, 1), math.min(g, 1), math.min(b, 1))
 	Lighting.Ambient = c3(ambiante, ambiante, ambiante)
 	Lighting.ClockTime = (t * 24 + 6) % 24
 	Lighting.FogColor = horizon

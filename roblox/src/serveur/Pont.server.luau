@@ -201,6 +201,8 @@ type Joueur = {
 	plane: boolean,
 	-- Sorti de la partie par « Se deconnecter » : il n'y rentre qu'en la choisissant de nouveau.
 	dehors: boolean,
+	-- Le numero de la derniere attente du sol : une attente plus ancienne ne relache pas le corps.
+	attenteSol: number,
 }
 local joueurs: { [Player]: Joueur } = {}
 local parJeton: { [string]: Player } = {}
@@ -238,18 +240,34 @@ local function attendreLeSol(joueur: Player, pos: Vector3)
 	local perso = joueur.Character
 	local racine = perso and perso:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local d = joueurs[joueur]
-	if not racine or not d then
+	if not d then
+		return
+	end
+	if not racine then
+		-- Le corps s'est perdu (une chute sans fin) : un nouveau, qui attendra le sol a son tour.
+		d.derniere = pos
+		task.spawn(function()
+			pcall(function()
+				joueur:LoadCharacter()
+			end)
+		end)
 		return
 	end
 	racine.Anchored = true
 	teleporter(joueur, pos)
 	local cleTranche = `{math.floor(pos.X / 16)},{math.floor(pos.Z / 16)},{math.floor((pos.Y - 1) / 16)}`
 	d.solVu = nil
+	d.attenteSol += 1
+	local numero = d.attenteSol
 	Etat:FireClient(joueur, "attendsSol", cleTranche)
 	task.spawn(function()
-		local limite = os.clock() + 8
-		while os.clock() < limite and d.solVu ~= cleTranche do
+		-- Le monde d'une partie qui commence peut mettre du temps a venir : on attend jusqu'a trente secondes.
+		local limite = os.clock() + 30
+		while os.clock() < limite and d.solVu ~= cleTranche and d.attenteSol == numero do
 			task.wait(0.1)
+		end
+		if d.attenteSol ~= numero then
+			return
 		end
 		if racine.Parent then
 			teleporter(joueur, pos)
@@ -301,6 +319,7 @@ local function arrivee(joueur: Player)
 		vol = false,
 		plane = false,
 		dehors = false,
+		attenteSol = 0,
 	}
 	joueurs[joueur] = d
 	parJeton[d.jeton] = joueur
