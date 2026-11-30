@@ -33,20 +33,30 @@ Images.lune = 109075455632910
 -- Les sons (dist/roblox/sons/) : les bruitages mis bout a bout, puis chaque ambiance et chaque musique.
 -- 0 : pas encore envoye. Dans Studio, l'experience lit alors les fichiers sur le disque.
 Images.sons = {
-	bruitages = 0,
-	ambiances = { eau = 0, feu = 0, grotte = 0, jour = 0, lave = 0, nuit = 0, sous_eau = 0, vent = 0, yomi = 0 },
+	bruitages = 120285356265423,
+	ambiances = {
+		eau = 99243243932163,
+		feu = 76104405503773,
+		grotte = 99344730321817,
+		jour = 76031965813854,
+		lave = 126189816179647,
+		nuit = 134211287137970,
+		sous_eau = 89405545943068,
+		vent = 118741681172745,
+		yomi = 97863159307094,
+	},
 	musiques = {
-		boss_1 = 0,
-		ciel_1 = 0,
-		jour_1 = 0,
-		jour_2 = 0,
-		jour_3 = 0,
-		jour_4 = 0,
-		jour_5 = 0,
-		jour_6 = 0,
-		menu_1 = 0,
-		mort_1 = 0,
-		yomi_1 = 0,
+		boss_1 = 115345778580348,
+		ciel_1 = 128585206954466,
+		jour_1 = 100169406911610,
+		jour_2 = 136641470124942,
+		jour_3 = 104462634234463,
+		jour_4 = 117272367490720,
+		jour_5 = 91429163965427,
+		jour_6 = 77048629442090,
+		menu_1 = 80370118580473,
+		mort_1 = 95798062787187,
+		yomi_1 = 137034639329806,
 	},
 }
 
