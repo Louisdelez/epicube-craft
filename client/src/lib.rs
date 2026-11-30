@@ -71,6 +71,11 @@ const HEIGHT: f32 = 1.8;
 const EYE: f32 = 1.62;
 /// Duree d'un coup de bras, en secondes.
 const SWING: f32 = 0.3;
+fn regard() -> (f32, f32) {
+    let v: Vec<f32> = std::env::var("EPICUBE_REGARD").unwrap_or_default().split(',').filter_map(|t| t.trim().parse().ok()).collect();
+    (v.first().copied().unwrap_or(0.0).to_radians(), v.get(1).copied().unwrap_or(0.0).to_radians())
+}
+
 /// Aide au developpement : EPICUBE_COUP=0.4 fige tous les coups de bras a cet avancement (0 a 1).
 fn frozen_swing() -> Option<f32> {
     static AT: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
@@ -198,18 +203,15 @@ impl World {
 }
 
 impl BlockSource for World {
-    fn solid_at(&self, x: i32, y: i32, z: i32) -> bool {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(u8, u8)> {
         if y < 0 || y >= H as i32 {
-            return false;
+            return Some((AIR, 0));
         }
-        match self.chunks.get(&(x >> 4, z >> 4)) {
-            Some(c) => {
-                let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
-                blocks::solid(c.b[i], c.m[i])
-            }
-            // Zone pas encore recue : mur invisible.
-            None => true,
-        }
+        // Zone pas encore recue : None, un mur invisible.
+        self.chunks.get(&(x >> 4, z >> 4)).map(|c| {
+            let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
+            (c.b[i], c.m[i])
+        })
     }
 }
 
@@ -969,8 +971,9 @@ impl App {
             lost: None,
             pos: Vec3::ZERO,
             vel: Vec3::ZERO,
-            yaw: 0.0,
-            pitch: 0.0,
+            // Aide au developpement : EPICUBE_REGARD=lacet,tangage (en degres) oriente le regard au depart.
+            yaw: regard().0,
+            pitch: regard().1,
             on_ground: false,
             hit_wall: false,
             fly: false,
@@ -2087,6 +2090,14 @@ impl App {
                     self.vel.y = self.vel.y.min(-0.005 / dt.max(1e-4));
                 }
             }
+            // Echelle de corde : on monte en sautant ou en avancant contre le mur, on reste accroche
+            // accroupi, et sinon on descend doucement, sans prendre de vitesse.
+            let ladder = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::ROPE_LADDER);
+            if ladder && !in_water {
+                let climb = jump || (self.hit_wall && wish.length() > 0.1);
+                let vy = if climb { 3.0 } else if self.sneaking { 0.0 } else { self.vel.y.max(-3.0) };
+                (self.vel.y, self.vel_end.y) = (vy, vy);
+            }
         }
         if self.mode == shared::rules::SPECTATOR {
             // Un spectateur traverse les murs.
@@ -2104,7 +2115,7 @@ impl App {
             }
             let walking = !self.fly && !self.gliding;
             let before = self.pos;
-            let r = move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, dt);
+            let r = move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, if walking { shared::physics::STEP as f32 } else { 0.0 }, dt);
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             // Aide au developpement : EPICUBE_MESURE=1 ecrit la hauteur et la longueur de chaque saut.

@@ -324,6 +324,29 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                         }
                     }
+                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat => {
+                        // Demi-blocs et marches font de l'ombre a ce qui est dessous : leur case est sombre,
+                        // ils prennent la lumiere la plus forte de leurs voisins.
+                        let lit = if matches!(sh, Shape::Slab | Shape::Stairs) {
+                            let (mut s, mut k) = (sky[i], blk[i]);
+                            for d in [1isize, -1, P as isize, -(P as isize), LAYER as isize, -(LAYER as isize)] {
+                                let j = i as isize + d;
+                                if j >= 0 && (j as usize) < bl.len() && opacity(bl[j as usize]) < 15 {
+                                    s = s.max(sky[j as usize]);
+                                    k = k.max(blk[j as usize]);
+                                }
+                            }
+                            [s * 17, (k * 17).max(glow), 0, 0]
+                        } else {
+                            own
+                        };
+                        let near = |dx: i32, dz: i32| bl[(i as isize + dx as isize + dz as isize * P as isize) as usize];
+                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        let rot = if b == TATAMI { (m & 1) as usize } else { 0 };
+                        for bx in boxes(b, m, false, near) {
+                            cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
+                        }
+                    }
                     Shape::Cube | Shape::Fluid => {
                         let fluid = sh == Shape::Fluid;
                         let above = if y + 1 < H { bl[i + LAYER] } else { AIR };

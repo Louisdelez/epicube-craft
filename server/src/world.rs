@@ -416,13 +416,10 @@ impl World {
 }
 
 impl BlockSource for World {
-    fn solid_at(&self, x: i32, y: i32, z: i32) -> bool {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(u8, u8)> {
         if y < 0 || y >= H as i32 {
-            return false;
+            return Some((blocks::AIR, 0));
         }
-        match self.get([x, y, z]) {
-            Some((b, m)) => blocks::solid(b, m),
-            None => true,
-        }
+        self.get([x, y, z])
     }
 }

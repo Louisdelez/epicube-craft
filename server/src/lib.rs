@@ -575,6 +575,9 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "circuits") {
             srv.demo_circuits();
         }
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
+            srv.demo_construction();
+        }
         srv
     }
 }
@@ -1457,6 +1460,12 @@ impl Server {
             c.inv[16] = Some(Stack::new(items::KUNAI, 16));
             c.inv[17] = Some(Stack::new(items::ARROW, 32));
         }
+        // EPICUBE_DEMO=construction : les blocs de charpente et de maconnerie en main.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
+            for (slot, b) in (blocks::PLANK_SLAB..=blocks::TATAMI).rev().enumerate() {
+                c.inv[slot] = Some(Stack::new(b as items::Id, 64));
+            }
+        }
         c.inv_dirty = true;
         c.stats_dirty = true;
         c.mode = saved_mode.unwrap_or(rules.mode);
@@ -1497,6 +1506,8 @@ impl Server {
         }
         let feet = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
         let in_water = self.world.get(feet).is_some_and(|(b, _)| b == WATER);
+        // Une echelle retient : on n'y prend pas de vitesse de chute.
+        let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| b == blocks::ROPE_LADDER));
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.
         let fall = self.clients.get(&id).filter(|c| on_ground && !c.on_ground && !c.fly && !c.dead).map(|c| c.fall_peak - pos[1]);
         if let Some(fall) = fall {
@@ -1533,7 +1544,7 @@ impl Server {
             }
             c.gliding = false;
         }
-        if c.fly || in_water || c.riding.is_some() || c.gliding {
+        if c.fly || in_water || on_ladder || c.riding.is_some() || c.gliding {
             c.fall_peak = pos[1];
         } else if on_ground {
             let fall = c.fall_peak - pos[1];
@@ -2267,7 +2278,19 @@ impl Server {
         }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
         let Some(nb) = items::place_block(st.id) else { return false };
-        let Some((target, _)) = self.world.get(pos) else { return false };
+        let Some((target, tm)) = self.world.get(pos) else { return false };
+        // Un demi-bloc pose sur son pareil, par la face libre, le complete en bloc plein.
+        let face = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
+        if blocks::shape(nb) == blocks::Shape::Slab && target == nb && ((tm & 3 == 0 && face == [0, 1, 0]) || (tm & 3 == 1 && face == [0, -1, 0])) {
+            if !self.mod_allows("place", id, pos, nb) || !self.world.set(pos, nb, 2) {
+                return false;
+            }
+            if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
+                c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                c.inv_dirty = true;
+            }
+            return true;
+        }
         let cell = if items::replaceable(target) { pos } else { place };
         let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
         if dist > 1 {
@@ -2287,6 +2310,13 @@ impl Server {
             // Un piquet de shimenawa ne se plante que dans un mur.
             blocks::HOOK if attach == 0 || attach == 5 => return false,
             blocks::HOOK => attach << 1,
+            // L'echelle de corde ne pend qu'a un mur.
+            blocks::ROPE_LADDER if attach == 0 || attach == 5 => return false,
+            blocks::ROPE_LADDER => attach << 1,
+            // Sous un plafond, le demi-bloc et la marche se posent en haut, renverses.
+            b if blocks::shape(b) == blocks::Shape::Slab => (normal == [0, -1, 0]) as u8,
+            b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if normal == [0, -1, 0] { 4 } else { 0 },
+            blocks::TATAMI => (shared::signal::index4(look) >= 2) as u8,
             // La tremie se deverse vers le bloc vise, jamais vers le haut.
             blocks::HOPPER => {
                 let a = shared::signal::neg(normal);
@@ -3034,6 +3064,79 @@ impl Server {
     }
 }
 
+impl Server {
+    /// Aide au developpement : EPICUBE_DEMO=construction dresse devant le joueur les blocs de charpente et de
+    /// maconnerie (demi-blocs, marches, palissade, cloisons shoji, echelle, tatamis).
+    fn demo_construction(&mut self) {
+        use shared::blocks::*;
+        let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let put = |srv: &mut Server, x: i32, dy: i32, z: i32, b: B, m: u8| {
+            let p = [o[0] + x, o[1] + dy, o[2] + z];
+            srv.world.ensure((p[0] >> 4, p[2] >> 4));
+            srv.world.set(p, b, m);
+        };
+        for z in -8..=12 {
+            for x in -1..=13 {
+                put(self, x, -1, z, GRASS, 0);
+                for dy in 0..9 {
+                    put(self, x, dy, z, AIR, 0);
+                }
+            }
+        }
+        // Demi-blocs des cinq matieres, puis un double et un demi-bloc du haut.
+        let slabs = [PLANK_SLAB, STONE_SLAB, COBBLE_SLAB, KAWARA_SLAB, VERMILION_SLAB];
+        let stairs = [PLANK_STAIRS, STONE_STAIRS, COBBLE_STAIRS, KAWARA_STAIRS, VERMILION_STAIRS];
+        for (k, b) in slabs.into_iter().enumerate() {
+            put(self, 2 * k as i32, 0, 0, b, 0);
+        }
+        put(self, 10, 0, 0, PLANK_SLAB, 2);
+        put(self, 12, 1, 0, STONE_SLAB, 1);
+        // Marches des cinq matieres, tournees vers le joueur, et une marche renversee.
+        for (k, b) in stairs.into_iter().enumerate() {
+            put(self, 2 * k as i32, 0, 2, b, 2);
+        }
+        put(self, 10, 1, 2, STONE_STAIRS, 2 | 4);
+        // Un escalier de sanctuaire qui monte sur une terrasse.
+        for (k, x) in (0..4).enumerate() {
+            for dy in 0..k as i32 {
+                put(self, 12, dy, 2 + x, STONE, 0);
+            }
+            put(self, 12, k as i32, 2 + x, STONE_STAIRS, 2);
+        }
+        // Une palissade en equerre, une cloison shoji entre deux poteaux.
+        for x in 0..6 {
+            put(self, x, 0, 5, PALISADE, 0);
+        }
+        for z in 6..8 {
+            put(self, 5, 0, z, PALISADE, 0);
+        }
+        for dy in 0..2 {
+            put(self, 7, dy, 5, PLANKS, 0);
+            put(self, 11, dy, 5, PLANKS, 0);
+            for x in 8..11 {
+                put(self, x, dy, 5, SHOJI, 0);
+            }
+        }
+        // Un mur, une echelle de corde contre lui ; des tatamis croises.
+        for x in 0..3 {
+            for dy in 0..4 {
+                put(self, x, dy, 10, PLANKS, 0);
+            }
+        }
+        for dy in 0..4 {
+            put(self, 1, dy, 9, ROPE_LADDER, 3 << 1);
+        }
+        for x in 7..11 {
+            for z in 7..10 {
+                put(self, x, 0, z, TATAMI, ((x + z) & 1) as u8);
+            }
+        }
+        self.world.updates.clear();
+        // Le joueur arrive devant la vitrine, tourne vers elle.
+        self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 4.5];
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3210,6 +3313,34 @@ mod sim_tests {
             }
         }
         println!("generation : {gen:.2} ms par chunk ; encodage : {:.2} ms, {} octets en moyenne", t.elapsed().as_secs_f64() * 1000.0 / n as f64, bytes / n);
+    }
+
+    #[test]
+    fn slabs_merge_and_ladders_hang_on_walls() {
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        let give = |srv: &mut Server, b: B| {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.sel = 0;
+            cl.inv[0] = Some(Stack::new(b as u16, 8));
+        };
+        // Un demi-bloc pose sur le sol, puis un second par-dessus : un bloc plein, pour deux demi-blocs.
+        let floor = [c[0] + 2, c[1], c[2]];
+        let up = [floor[0], floor[1] + 1, floor[2]];
+        give(&mut srv, STONE_SLAB);
+        assert!(srv.place(id, floor, up));
+        assert_eq!(srv.world.get(up), Some((STONE_SLAB, 0)));
+        assert!(srv.place(id, up, [up[0], up[1] + 1, up[2]]));
+        assert_eq!(srv.world.get(up), Some((STONE_SLAB, 2)));
+        assert_eq!(srv.clients[&id].inv[0].map(|s| s.n), Some(6));
+        // Une echelle de corde ne se pose pas au sol, mais contre un mur.
+        give(&mut srv, ROPE_LADDER);
+        let spot = [c[0] - 2, c[1] + 1, c[2]];
+        assert!(!srv.place(id, [spot[0], c[1], spot[2]], spot));
+        let wall = [spot[0] - 1, spot[1], spot[2]];
+        srv.world.set(wall, STONE, 0);
+        assert!(srv.place(id, wall, spot));
+        assert_eq!(srv.world.get(spot).map(|x| x.0), Some(ROPE_LADDER));
     }
 
     #[test]

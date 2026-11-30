@@ -331,7 +331,7 @@ impl Server {
                     }
                 }
                 m.vel += (want - m.vel) * (4.0 * DT).min(1.0);
-                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, DT);
+                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             }
             if !flying {
             let speed = mk::speed(m.kind);
@@ -453,7 +453,7 @@ impl Server {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
-            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, DT);
+            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             m.on_ground = r.on_ground;
             if r.hit_wall && m.on_ground && want.length_squared() > 0.01 {
                 m.vel.y = 8.2;

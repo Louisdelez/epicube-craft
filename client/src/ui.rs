@@ -129,10 +129,53 @@ impl Ui {
         face(self, [pt(0.5, 0.5), pt(0.96, 0.27), pt(0.96, 0.75), pt(0.5, 0.98)], 0, 0.62);
     }
 
+    /// Demi-bloc, marche, palissade ou natte vus comme le cube : leurs boites, des plus basses et plus
+    /// lointaines aux plus proches.
+    fn shaped(&mut self, x: f32, y: f32, size: f32, b: u8) {
+        let e = 1.0 / 32.0;
+        // Meme vue que `cube` : le coin (0, 1, 0) en haut, +X a droite, +Z a gauche.
+        let pt = |p: [f32; 3]| [x + (0.5 + 0.46 * (p[0] - p[2])) * size, y + (0.04 + 0.23 * (p[0] + p[2]) + 0.48 * (1.0 - p[1])) * size];
+        // Une palissade montre un troncon, poteau et traverses.
+        let near = |dx: i32, dz: i32| if dz == 0 && dx != 0 { b } else { blocks::AIR };
+        let mut parts = blocks::boxes(b, 0, false, near);
+        parts.sort_by(|a, c| (a[1], a[0] + a[2]).partial_cmp(&(c[1], c[0] + c[2])).unwrap_or(std::cmp::Ordering::Equal));
+        let uvw = Self::white();
+        for k in &parts {
+            let ring = [[k[0], k[4], k[2]], [k[3], k[4], k[2]], [k[3], k[1], k[2]], [k[3], k[1], k[5]], [k[0], k[1], k[5]], [k[0], k[4], k[5]]].map(pt);
+            let c = ring.iter().fold([0.0, 0.0], |a, q| [a[0] + q[0] / 6.0, a[1] + q[1] / 6.0]);
+            let grow = 0.04 * size;
+            let ring = ring.map(|q| {
+                let (dx, dy) = (q[0] - c[0], q[1] - c[1]);
+                let l = (dx * dx + dy * dy).sqrt().max(1e-3);
+                [q[0] + dx / l * grow, q[1] + dy / l * grow]
+            });
+            for i in 1..5 {
+                for q in [ring[0], ring[i], ring[i + 1]] {
+                    self.v.push(V2 { pos: self.ndc(q), uv: uvw, color: crate::ui::INK });
+                }
+            }
+        }
+        for k in &parts {
+            let (x0, y0, z0, x1, y1, z1) = (k[0], k[1], k[2], k[3], k[4], k[5]);
+            let face = |ui: &mut Ui, corners: [[f32; 3]; 4], tex: [[f32; 2]; 4], side: usize, shade: f32| {
+                let (u, v) = tile_uv(blocks::tile(b, 0, side));
+                let uv = tex.map(|q| [u + q[0].clamp(0.0, 1.0) * e, v + q[1].clamp(0.0, 1.0) * e]);
+                ui.quad4(corners.map(pt), uv, [[shade, shade, shade, 1.0]; 4]);
+            };
+            face(self, [[x0, y1, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1]], [[1.0 - z1, x0], [1.0 - z0, x0], [1.0 - z0, x1], [1.0 - z1, x1]], 2, 1.0);
+            face(self, [[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], [[x0, 1.0 - y1], [x1, 1.0 - y1], [x1, 1.0 - y0], [x0, 1.0 - y0]], 4, 0.8);
+            face(self, [[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], [[1.0 - z1, 1.0 - y1], [1.0 - z0, 1.0 - y1], [1.0 - z0, 1.0 - y0], [1.0 - z1, 1.0 - y0]], 0, 0.62);
+        }
+    }
+
     /// Icone d'un objet, sans quantite.
     pub fn icon(&mut self, x: f32, y: f32, size: f32, id: u16, tint: [f32; 4]) {
-        if id < 256 && blocks::shape(id as u8) == Shape::Cube && tint[0] > 0.9 {
+        let sh = if id < 256 { blocks::shape(id as u8) } else { Shape::None };
+        if sh == Shape::Cube && tint[0] > 0.9 {
             self.cube(x, y, size, id as u8);
+        } else if matches!(sh, Shape::Slab | Shape::Stairs | Shape::Fence) && tint[0] > 0.9 {
+            // En relief ; une natte, vue de biais, ne serait qu'un trait : elle se montre a plat, comme l'echelle.
+            self.shaped(x, y, size, id as u8);
         } else {
             self.tile(x, y, size, items::icon(id), 1.0, tint);
         }

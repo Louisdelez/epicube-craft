@@ -141,6 +141,32 @@ pub const BOOKSHELF: B = 95;
 /// Enclume : on y reunit deux objets semblables et leurs enchantements.
 pub const ANVIL: B = 96;
 
+// Menuiserie et maconnerie : demi-blocs (meta : 0 en bas, 1 en haut, 2 les deux moities), marches
+// (meta : bits 0-1 cote haut dans DIRS4, bit 2 renversee), palissade, cloisons, echelle, tatami.
+/// Demi-plancher de hinoki (engawa).
+pub const PLANK_SLAB: B = 97;
+pub const STONE_SLAB: B = 98;
+pub const COBBLE_SLAB: B = 99;
+/// Demi-tuiles kawara (des tuiles kawara, BRICK).
+pub const KAWARA_SLAB: B = 100;
+pub const VERMILION_SLAB: B = 101;
+/// Marches de hinoki.
+pub const PLANK_STAIRS: B = 102;
+/// Marches de pierre, comme celles des sanctuaires.
+pub const STONE_STAIRS: B = 103;
+pub const COBBLE_STAIRS: B = 104;
+/// Pente de toit en tuiles kawara.
+pub const KAWARA_STAIRS: B = 105;
+pub const VERMILION_STAIRS: B = 106;
+/// Palissade de bambou : un poteau, relie a ses voisines ; on ne la saute pas.
+pub const PALISADE: B = 107;
+/// Cloison shoji : une paroi shoji (GLASS) mince, reliee a ses voisines.
+pub const SHOJI: B = 108;
+/// Echelle de corde, accrochee a un mur (meta comme un sceau : bits 1 a 3).
+pub const ROPE_LADDER: B = 109;
+/// Tatami : natte de paille posee au sol (meta : bit 0 = tournee d'un quart).
+pub const TATAMI: B = 110;
+
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
     pub const GRASS_TOP: u16 = 0;
@@ -311,6 +337,9 @@ pub mod t {
     pub const ENCHANT_SIDE: u16 = 415;
     pub const BOOKSHELF: u16 = 416;
     pub const ANVIL: u16 = 417;
+    pub const PALISADE: u16 = 1015;
+    pub const LADDER: u16 = 1016;
+    pub const TATAMI: u16 = 1017;
     /// Objets des autres mondes : ITEM_REALM + (id - 372).
     pub const ITEM_REALM: u16 = 436;
     /// Pieces d'armure : trois rangees de huit tuiles, a droite des modeles de creatures.
@@ -329,6 +358,18 @@ pub enum Shape {
     Fluid,
     /// Petit volume pose ou accroche, qu'on traverse : relais, balance, sceau, dalle.
     Thin,
+    /// Demi-bloc : en bas, en haut, ou les deux moities (alors un cube plein).
+    Slab,
+    /// Marche : un demi-bloc et un quart de bloc par-dessus, du cote haut.
+    Stairs,
+    /// Palissade : un poteau et des traverses vers ses voisines ; haute d'un bloc et demi pour qui s'y heurte.
+    Fence,
+    /// Cloison mince (shoji, vitre), reliee a ses voisines.
+    Pane,
+    /// Echelle accrochee a un mur : on la traverse, on y grimpe.
+    Ladder,
+    /// Natte posee au sol, epaisse d'un seizieme de bloc.
+    Mat,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -338,6 +379,12 @@ pub fn shape(b: B) -> Shape {
         SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK => Shape::Thin,
+        PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
+        PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
+        PALISADE => Shape::Fence,
+        SHOJI => Shape::Pane,
+        ROPE_LADDER => Shape::Ladder,
+        TATAMI => Shape::Mat,
         _ if b >= crate::mods::FIRST_BLOCK && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
@@ -351,10 +398,96 @@ pub fn is_signal(b: B) -> bool {
     )
 }
 
-/// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte)
+/// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
+/// et cloisons comptent : leurs volumes exacts sont dans `boxes`.
 pub fn solid(b: B, m: u8) -> bool {
-    // Le voile d'un torii allume (bit 1) se traverse.
-    shape(b) == Shape::Cube && !(b == DOOR && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0)
+    match shape(b) {
+        // Le voile d'un torii allume (bit 1) se traverse.
+        Shape::Cube => !(b == DOOR && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Mat => true,
+        _ => false,
+    }
+}
+
+/// Matiere d'un demi-bloc ou d'une marche : le bloc plein dont il prend l'aspect, la durete et l'outil.
+pub fn material(b: B) -> B {
+    match b {
+        PLANK_SLAB | PLANK_STAIRS => PLANKS,
+        STONE_SLAB | STONE_STAIRS => STONE,
+        COBBLE_SLAB | COBBLE_STAIRS => COBBLE,
+        KAWARA_SLAB | KAWARA_STAIRS => BRICK,
+        VERMILION_SLAB | VERMILION_STAIRS => VERMILION,
+        _ => b,
+    }
+}
+
+/// Une palissade ou une cloison se relie-t-elle au bloc voisin `n` ?
+pub fn links_to(b: B, n: B) -> bool {
+    match shape(b) {
+        Shape::Fence => shape(n) == Shape::Fence || opaque(n),
+        Shape::Pane => shape(n) == Shape::Pane || opaque(n),
+        _ => false,
+    }
+}
+
+/// Boite d'un bloc, de (x0, y0, z0) a (x1, y1, z1), en blocs depuis son coin.
+pub type Box6 = [f32; 6];
+
+/// Les boites d'un bloc : `collide` pour les corps (une palissade monte alors plus haut qu'un saut), sinon pour
+/// le dessin. `near(dx, dz)` donne le bloc voisin a la meme hauteur, pour les palissades et les cloisons.
+/// Vide pour un bloc qu'on traverse ou qui n'a pas de forme a lui.
+pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Box6> {
+    let arms = |w: f32, h: f32| -> Vec<Box6> {
+        let (a, z) = (0.5 - w, 0.5 + w);
+        let links: Vec<bool> = crate::signal::DIRS4.iter().map(|d| links_to(b, near(d[0], d[2]))).collect();
+        let mut v = vec![[a, 0.0, a, z, h, z]];
+        // Une cloison seule se tend d'un bord a l'autre ; une palissade seule n'est qu'un poteau.
+        let lone = !links.iter().any(|l| *l) && shape(b) == Shape::Pane;
+        for (k, d) in crate::signal::DIRS4.iter().enumerate() {
+            if links[k] || (lone && k < 2) {
+                v.push(match d {
+                    [1, _, _] => [z, 0.0, a, 1.0, h, z],
+                    [-1, _, _] => [0.0, 0.0, a, a, h, z],
+                    [_, _, 1] => [a, 0.0, z, z, h, 1.0],
+                    _ => [a, 0.0, 0.0, z, h, a],
+                });
+            }
+        }
+        v
+    };
+    match shape(b) {
+        Shape::Slab => match m & 3 {
+            0 => vec![[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]],
+            1 => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0]],
+            _ => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
+        },
+        Shape::Stairs => {
+            let flip = m & 4 != 0;
+            let (lo, hi) = if flip { (0.5, 0.0) } else { (0.0, 0.5) };
+            let step = match crate::signal::DIRS4[(m & 3) as usize] {
+                [1, _, _] => [0.5, hi, 0.0, 1.0, hi + 0.5, 1.0],
+                [-1, _, _] => [0.0, hi, 0.0, 0.5, hi + 0.5, 1.0],
+                [_, _, 1] => [0.0, hi, 0.5, 1.0, hi + 0.5, 1.0],
+                _ => [0.0, hi, 0.0, 1.0, hi + 0.5, 0.5],
+            };
+            vec![[0.0, lo, 0.0, 1.0, lo + 0.5, 1.0], step]
+        }
+        Shape::Fence if collide => arms(0.125, 1.625),
+        Shape::Fence => arms(0.125, 1.0),
+        Shape::Pane => arms(0.0625, 1.0),
+        Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
+        Shape::Ladder if !collide => {
+            let a = crate::signal::attach_of(m);
+            vec![match a {
+                [1, _, _] => [0.9375, 0.0, 0.0, 1.0, 1.0, 1.0],
+                [-1, _, _] => [0.0, 0.0, 0.0, 0.0625, 1.0, 1.0],
+                [_, _, 1] => [0.0, 0.0, 0.9375, 1.0, 1.0, 1.0],
+                _ => [0.0, 0.0, 0.0, 1.0, 1.0, 0.0625],
+            }]
+        }
+        Shape::Cube if collide && solid(b, m) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
+        _ => vec![],
+    }
 }
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
@@ -371,6 +504,8 @@ pub fn opacity(b: B) -> u8 {
         WATER => 2,
         LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA => 1,
         LAVA => 15,
+        // Un toit de demi-tuiles fait de l'ombre ; le bloc prend alors la lumiere de ses voisins.
+        _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => 15,
         _ if opaque(b) => 15,
         _ => 0,
     }
@@ -571,6 +706,11 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::BOOKSHELF,
         },
         ANVIL => t::ANVIL,
+        PLANK_SLAB..=VERMILION_STAIRS => tile(material(b), 0, f),
+        PALISADE => t::PALISADE,
+        SHOJI => t::GLASS,
+        ROPE_LADDER => t::LADDER,
+        TATAMI => t::TATAMI,
         COMPOSTER => {
             if f != 2 {
                 t::COMPOST_SIDE

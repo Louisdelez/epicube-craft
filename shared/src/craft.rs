@@ -148,6 +148,26 @@ fn builtin() -> &'static [Recipe] {
         let (iron, gold) = (IRON_INGOT, GOLD_INGOT);
         add(&mut v, &["I I", "IKI", " I "], &[('I', iron), ('K', CHEST as Id)], HOPPER as Id, 1);
         add(&mut v, &["LLL", "PVP", "PPP"], &[('L', LEATHER), ('P', p), ('V', d)], NOTE as Id, 1);
+        // Menuiserie et maconnerie : trois blocs en ligne font six demi-blocs, six en escalier quatre marches.
+        // Tuiles kawara : de la pierre noircie au charbon.
+        add(&mut v, &["SC", "CS"], &[('S', st), ('C', COAL)], BRICK as Id, 4);
+        for (mat, slab, stairs) in [
+            (PLANKS, PLANK_SLAB, PLANK_STAIRS),
+            (STONE, STONE_SLAB, STONE_STAIRS),
+            (COBBLE, COBBLE_SLAB, COBBLE_STAIRS),
+            (BRICK, KAWARA_SLAB, KAWARA_STAIRS),
+            (VERMILION, VERMILION_SLAB, VERMILION_STAIRS),
+        ] {
+            let m = [('M', mat as Id)];
+            add(&mut v, &["MMM"], &m, slab as Id, 6);
+            add(&mut v, &["M  ", "MM ", "MMM"], &m, stairs as Id, 4);
+            // Deux demi-blocs l'un sur l'autre redonnent le bloc plein.
+            add(&mut v, &["H", "H"], &[('H', slab as Id)], mat as Id, 1);
+        }
+        add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
+        add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
+        add(&mut v, &["TST", "TST"], &[('T', STRING), ('S', s)], ROPE_LADDER as Id, 3);
+        add(&mut v, &["WWW", "WWW"], &[('W', WHEAT_ITEM)], TATAMI as Id, 2);
         add(&mut v, &["I I", "ISI", "I I"], &[('I', iron), ('S', s)], RAIL as Id, 16);
         add(&mut v, &["G G", "GSG", "GVG"], &[('G', gold), ('S', s), ('V', d)], POWERED_RAIL as Id, 6);
         add(&mut v, &["I I", "IDI", "IVI"], &[('I', iron), ('D', PLATE as Id), ('V', d)], DETECTOR_RAIL as Id, 6);
@@ -305,5 +325,20 @@ mod tests {
         // Rien de valide.
         let g = grid([p, 0, 0, 0, 0, 0, 0, 0, s]);
         assert!(match_grid(&g).is_none());
+    }
+
+    /// Chaque bloc de construction a sa recette, et deux recettes ne se marchent pas dessus.
+    #[test]
+    fn building_blocks_are_craftable_and_recipes_unique() {
+        for b in PLANK_SLAB..=TATAMI {
+            assert!(recipes().iter().any(|r| r.out == b as Id), "pas de recette pour {}", crate::items::name(b as Id));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for r in recipes() {
+            assert!(seen.insert((r.w, r.h, r.cells.clone())), "deux recettes identiques (dont {})", crate::items::name(r.out));
+        }
+        // Trois planches en ligne : six demi-planchers.
+        let g = grid([PLANKS as Id, PLANKS as Id, PLANKS as Id, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(match_grid(&g).map(|r| (r.out, r.n)), Some((PLANK_SLAB as Id, 6)));
     }
 }

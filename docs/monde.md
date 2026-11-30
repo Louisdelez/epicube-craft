@@ -100,6 +100,21 @@ Quatre pièces : casque **kabuto**, cuirasse **dō**, cuissards **haidate**, jam
 
 Chaque point retire 4 % des dégâts ; un coup violent en perce une partie, d'autant moins que l'armure est robuste, et elle n'arrête jamais plus de 80 %. L'armure protège des coups, des flèches, des explosions et de la lave, pas de la chute, de la noyade ni de la faim. Chaque pièce s'use à chaque coup encaissé.
 
+## Construction
+
+Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
+
+| Bloc | Recette | Particularités |
+|---|---|---|
+| Demi-blocs (hinoki, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée ; un second demi-bloc sur le premier fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
+| Marches (mêmes matières) | 6 blocs en escalier → 4 | tournées vers le joueur, renversées sous un plafond ; on les gravit sans sauter |
+| Palissade de bambou | bambou et bâtons → 3 | se raccorde à ses voisines et aux murs ; trop haute pour être sautée |
+| Cloison shoji | 6 parois shoji → 16 | mince, laisse passer la lumière, se raccorde comme la palissade |
+| Échelle de corde | ficelle et bâtons → 3 | s'accroche à un mur ; on y grimpe en avançant ou en sautant, accroupi on s'y arrête ; elle évite les chutes |
+| Tatami | 6 gerbes de riz → 2 | natte posée au sol, tournée selon le regard |
+
+Les tuiles kawara elles-mêmes se font avec de la pierre et du charbon. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
+
 ## Ferme et cuisine
 
 - **Cultures** : riz, daikon, soja, thé, kabocha, bambou. Elles poussent sur une terre labourée, plus vite près de l'eau. L'engrais (os broyé) les fait grandir.

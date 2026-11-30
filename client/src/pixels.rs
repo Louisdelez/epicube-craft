@@ -613,6 +613,66 @@ const KAWARA: Map = [
 ];
 const KAWARA_PAL: &Pal = &[('j', 0x2E3440), ('a', 0x4A5366), ('b', 0x66718A), ('c', 0x8C97AE)];
 
+// Palissade de bambou : quatre tiges serrees, les noeuds decales d'une tige a l'autre.
+const PALISADE: Map = [
+    "lbBblbBblbBblbBb",
+    "lbBblbBblnnnlbBb",
+    "lbBblbBblbBblbBb",
+    "lnnnlbBblbBblbBb",
+    "lbBblbBblbBblbBb",
+    "lbBblbBblbBblnnn",
+    "lbBblnnnlbBblbBb",
+    "lbBblbBblbBblbBb",
+    "lbBblbBblbBblbBb",
+    "lbBblbBblnnnlbBb",
+    "lbBblbBblbBblbBb",
+    "lnnnlbBblbBblbBb",
+    "lbBblbBblbBblbBb",
+    "lbBblbBblbBblnnn",
+    "lbBblnnnlbBblbBb",
+    "lbBblbBblbBblbBb",
+];
+// Echelle de corde : deux cordes torsadees et quatre barreaux de bois, noues aux cordes.
+const ROPE_LADDER: Map = [
+    "..rR........rR..",
+    "..RRWWWWWWWWRR..",
+    "..RRwwwwwwwwRR..",
+    "..Rr........Rr..",
+    "..rR........rR..",
+    "..RRWWWWWWWWRR..",
+    "..RRwwwwwwwwRR..",
+    "..Rr........Rr..",
+    "..rR........rR..",
+    "..RRWWWWWWWWRR..",
+    "..RRwwwwwwwwRR..",
+    "..Rr........Rr..",
+    "..rR........rR..",
+    "..RRWWWWWWWWRR..",
+    "..RRwwwwwwwwRR..",
+    "..Rr........Rr..",
+];
+const LADDER_PAL: &Pal = &[('r', 0xC8A872), ('R', 0x8E7448), ('w', 0x8A5C36), ('W', 0xB8854F)];
+// Tatami : paille de jonc tressee en rangs, bordee de deux liseres de tissu (heri).
+const TATAMI: Map = [
+    "hHaaaaaaaaacaaHh",
+    "hHbbbbbbbcbbbbHh",
+    "hHaaaaacaaaaaaHh",
+    "hHbbbcbbbbbbbbHh",
+    "hHacaaaaaaaaaaHh",
+    "hHbbbbbbbbbbcbHh",
+    "hHaaaaaaaacaaaHh",
+    "hHbbbbbbcbbbbbHh",
+    "hHaaaacaaaaaaaHh",
+    "hHbbcbbbbbbbbbHh",
+    "hHcaaaaaaaaaacHh",
+    "hHbbbbbbbbbcbbHh",
+    "hHaaaaaaacaaaaHh",
+    "hHbbbbbcbbbbbbHh",
+    "hHaaacaaaaaaaaHh",
+    "hHbcbbbbbbbbbbHh",
+];
+const TATAMI_PAL: &Pal = &[('a', 0xCFC58A), ('b', 0xBDB276), ('c', 0xA69A5E), ('h', 0x2E4A3A), ('H', 0x5B7B64)];
+
 const BENCH_TOP: Map = [
     "aaaaaaaaaaaaaaaa",
     "accccdccccdcccca",
@@ -3015,6 +3075,10 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&KABOCHA_SIDE, KABOCHA_PAL).blit(img, t::KABOCHA_SIDE, 255);
     kabocha_top().blit(img, t::KABOCHA_TOP, 255);
     Canvas::cutout(&BAMBOO_STALK, BAMBOO_PAL).blit(img, t::BAMBOO, 255);
+    // Menuiserie : palissade, echelle de corde, tatami.
+    Canvas::tiled(&PALISADE, BAMBOO_PAL).blit(img, t::PALISADE, 255);
+    Canvas::cutout(&ROPE_LADDER, LADDER_PAL).blit(img, t::LADDER, 255);
+    Canvas::tiled(&TATAMI, TATAMI_PAL).lock(TATAMI_PAL, "hH").sprinkle(&["c"], TATAMI_PAL, 6, 95).blit(img, t::TATAMI, 255);
     boards(CEDAR_PAL, 131).over(&Canvas::cutout(&BANDS, KARAKURI_PAL)).blit(img, t::COMPOST_SIDE, 255);
     let soil: &Pal = &[('a', 0x5A3A28), ('k', 0x4A3320), ('x', 0x6B4A2A)];
     let ripe: &Pal = &[('a', 0x5A3A28), ('k', 0x6B4A2A), ('x', 0xE6EED2)];

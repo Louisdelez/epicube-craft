@@ -347,7 +347,41 @@ pub fn ids() -> Vec<u16> {
 
 /// Blocs qui ne sont pas des cubes : leur modele est leur dessin, en epaisseur.
 pub fn flat_ids() -> Vec<u16> {
-    (1..256u16).filter(|id| !matches!(shape(*id as u8), Shape::Cube | Shape::None | Shape::Fluid) && items::place_block(*id).is_some()).collect()
+    (1..256u16).filter(|id| !matches!(shape(*id as u8), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
+}
+
+/// Demi-blocs, marches, palissades et nattes : tenus ou poses au sol, ils gardent leur forme.
+fn solid_shape(id: u16) -> bool {
+    id < 256 && matches!(shape(id as u8), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat)
+}
+
+/// Modele d'un bloc de construction : ses boites, chaque face habillee de la partie de tuile qu'elle couvre.
+pub fn block_model(b: u8) -> Model {
+    let near = |dx: i32, dz: i32| if dz == 0 && dx != 0 { b } else { shared::blocks::AIR };
+    let e = 0.0004;
+    let mut model = Model::default();
+    for k in shared::blocks::boxes(b, 0, false, near) {
+        let (mn, mx) = (Vec3::new(k[0], k[1], k[2]), Vec3::new(k[3], k[4], k[5]));
+        let c = (mn + mx) / 2.0 - Vec3::splat(0.5);
+        let h = (mx - mn) / 2.0;
+        // Pour chaque face : la partie de la tuile qu'elle couvre (u de gauche a droite, v de haut en bas).
+        let spans = [
+            (1.0 - mx.z, 1.0 - mn.z, 1.0 - mx.y, 1.0 - mn.y),
+            (mn.z, mx.z, 1.0 - mx.y, 1.0 - mn.y),
+            (mn.x, mx.x, mn.z, mx.z),
+            (mn.x, mx.x, 1.0 - mx.z, 1.0 - mn.z),
+            (mn.x, mx.x, 1.0 - mx.y, 1.0 - mn.y),
+            (1.0 - mx.x, 1.0 - mn.x, 1.0 - mx.y, 1.0 - mn.y),
+        ];
+        let uv = std::array::from_fn(|f| {
+            let (u0, v0) = crate::atlas::tile_uv(shared::blocks::tile(b, 0, f));
+            let s = 1.0 / 32.0 - 2.0 * e;
+            let (a, b2, c2, d) = spans[f];
+            [u0 + e + a * s, v0 + e + c2 * s, u0 + e + b2 * s, v0 + e + d * s]
+        });
+        model.parts.push(Part { c, h, rot: Vec3::ZERO, pivot: c, leg: 0, uv });
+    }
+    model
 }
 
 /// Case de texture d'un objet dans l'atlas : coin haut-gauche et cote.
@@ -641,6 +675,9 @@ pub fn build(img: &mut Img) -> Shapes {
     let mut shapes = Shapes::new();
     for id in flat_ids() {
         shapes.insert(id, extrude(img, id));
+    }
+    for id in (1..256u16).filter(|id| solid_shape(*id) && items::place_block(*id).is_some()) {
+        shapes.insert(id, block_model(id as u8));
     }
     for id in ids() {
         if let Some(model) = bake(img, id, &itemdefs::design(id)) {

@@ -385,8 +385,10 @@ impl Gfx {
         // Format non sRGB : les couleurs sont ecrites telles qu'on les voit.
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
+        // Aide au developpement : EPICUBE_PHOTO=fichier.png enregistre l'image du jeu (voir `photo`).
+        let copy = if photo_path().is_some() && caps.usages.contains(wgpu::TextureUsages::COPY_SRC) { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | copy,
             format,
             width: w,
             height: h,
@@ -956,8 +958,57 @@ impl Gfx {
             }
         }
         crate::prof::mark("gpu:envoi");
+        let shot = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) && photo_due();
+        let (bw, bh) = (self.config.width, self.config.height);
+        let row = (bw * 4).div_ceil(256) * 256;
+        let buf = shot.then(|| {
+            let b = self.device.create_buffer(&wgpu::BufferDescriptor { label: Some("photo"), size: (row * bh) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+            enc.copy_texture_to_buffer(
+                frame.texture.as_image_copy(),
+                wgpu::ImageCopyBuffer { buffer: &b, layout: wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(bh) } },
+                wgpu::Extent3d { width: bw, height: bh, depth_or_array_layers: 1 },
+            );
+            b
+        });
         self.queue.submit(Some(enc.finish()));
+        if let Some(b) = buf {
+            b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
+            self.device.poll(wgpu::Maintain::Wait);
+            photo(&b.slice(..).get_mapped_range(), bw, bh, row, self.config.format);
+        }
         crate::prof::mark("gpu:present");
         frame.present();
     }
+}
+
+/// Aide au developpement : EPICUBE_PHOTO=fichier.png enregistre l'image du jeu apres EPICUBE_PHOTO_DELAI
+/// secondes (10 par defaut), puis quitte. Sert a regarder le jeu sans ecran.
+fn photo_path() -> Option<String> {
+    std::env::var("EPICUBE_PHOTO").ok().filter(|p| !p.is_empty())
+}
+
+fn photo_due() -> bool {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = *START.get_or_init(std::time::Instant::now);
+    let wait: f32 = std::env::var("EPICUBE_PHOTO_DELAI").ok().and_then(|v| v.parse().ok()).unwrap_or(10.0);
+    start.elapsed().as_secs_f32() >= wait
+}
+
+fn photo(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) {
+    let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for px in data[(y * row) as usize..][..(w * 4) as usize].chunks_exact(4) {
+            rgba.extend_from_slice(&if bgra { [px[2], px[1], px[0], 255] } else { [px[0], px[1], px[2], 255] });
+        }
+    }
+    let path = photo_path().unwrap_or_default();
+    let ok = std::fs::File::create(&path).ok().and_then(|f| {
+        let mut e = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        e.write_header().ok()?.write_image_data(&rgba).ok()
+    });
+    eprintln!("Photo {} : {path}", if ok.is_some() { "enregistree" } else { "ratee" });
+    std::process::exit(0);
 }

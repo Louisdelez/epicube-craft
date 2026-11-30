@@ -473,12 +473,12 @@ pub fn place_block(id: Id) -> Option<B> {
 
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin) || b == CACTUS
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat) || b == CACTUS
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
     match b {
-        LEVER | BUTTON | SIGTORCH | HOOK => crate::signal::attach_of(m),
+        LEVER | BUTTON | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
         _ => [0, -1, 0],
@@ -495,6 +495,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         LOTUS => below == WATER,
         BAMBOO => matches!(below, GRASS | DIRT | BAMBOO),
         CACTUS => matches!(below, SAND | CACTUS),
+        ROPE_LADDER => opaque(below),
+        TATAMI => solid(below, 0),
         TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL => {
             opaque(below) || below == GLASS
         }
@@ -511,8 +513,14 @@ pub fn hardness(b: B) -> f64 {
     if let Some(h) = crate::mods::with(b, |d| d.hardness as f64) {
         return h;
     }
+    if matches!(shape(b), Shape::Slab | Shape::Stairs) {
+        return hardness(material(b));
+    }
     match b {
         AIR | WATER | LAVA | BEDROCK => -1.0,
+        TATAMI | SHOJI => 0.3,
+        ROPE_LADDER => 0.4,
+        PALISADE => 1.5,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | TEA | STEM | LOTUS | ONIBI | TORCH | WIRE | LEVER | SIGTORCH | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | TRIPWIRE | HOOK => 0.0,
         LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | BED | SUNDIAL => 0.2,
         GLASS | LAMP | EMBER | RAIL | POWERED_RAIL | DETECTOR_RAIL | BAMBOO | STALACTITE => 0.3,
@@ -544,7 +552,11 @@ pub fn best_tool(b: B) -> Option<u8> {
             _ => None,
         };
     }
+    if matches!(shape(b), Shape::Slab | Shape::Stairs) {
+        return best_tool(material(b));
+    }
     match b {
+        PALISADE | ROPE_LADDER => Some(AXE),
         STONE | COBBLE | BRICK | FURNACE | GOLD_ORE | IRON_ORE | COAL_ORE | DIAMOND_ORE | VOLT_ORE | IRON_BLOCK | ENCHANT_TABLE | ANVIL
         | OBSIDIAN | ABYSS_ROCK | ZENITH_STONE | ICE | LAMP | PISTON | STICKY_PISTON | PISTON_HEAD | OBSERVER | VOLT_BLOCK
         | DROPPER | HOPPER | RAIL | POWERED_RAIL | DETECTOR_RAIL | SMOKER | SLATE | CRYSTAL | BASALT | STALACTITE | SPAWNER | SATETSU | BONE_BLOCK | CRIMSON_MOSS => Some(PICK),
@@ -557,6 +569,7 @@ pub fn best_tool(b: B) -> Option<u8> {
 /// Niveau de pioche minimal pour que le bloc donne quelque chose.
 pub fn min_pick(b: B) -> Option<u8> {
     match b {
+        _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => min_pick(material(b)),
         STONE | COBBLE | BRICK | FURNACE | SMOKER | COAL_ORE | ABYSS_ROCK | ZENITH_STONE | SLATE | BASALT | CRYSTAL => Some(0),
         IRON_ORE | IRON_BLOCK => Some(1),
         GOLD_ORE | DIAMOND_ORE | VOLT_ORE => Some(2),
@@ -717,6 +730,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         CARROT => one(CARROT_ITEM, if m >= 3 { rng.range(2, 5) } else { 1 }),
+        // Un demi-bloc double rend ses deux moities.
+        PLANK_SLAB..=VERMILION_SLAB if m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
     }
 }
@@ -899,6 +914,20 @@ pub fn name(id: Id) -> String {
             ENCHANT_TABLE => "Autel d'enchantement",
             BOOKSHELF => "Bibliotheque",
             ANVIL => "Enclume",
+            PLANK_SLAB => "Demi-plancher de hinoki",
+            STONE_SLAB => "Dalle de pierre",
+            COBBLE_SLAB => "Demi-muraille",
+            KAWARA_SLAB => "Demi-tuiles kawara",
+            VERMILION_SLAB => "Demi-bloc laque vermillon",
+            PLANK_STAIRS => "Marches de hinoki",
+            STONE_STAIRS => "Marches de sanctuaire",
+            COBBLE_STAIRS => "Marches de muraille",
+            KAWARA_STAIRS => "Pente de toit kawara",
+            VERMILION_STAIRS => "Marches laquees vermillon",
+            PALISADE => "Palissade de bambou",
+            SHOJI => "Cloison shoji",
+            ROPE_LADDER => "Echelle de corde",
+            TATAMI => "Tatami",
             KABOCHA => "Kabocha",
             BAMBOO => "Bambou",
             COMPOSTER => "Bac a compost",

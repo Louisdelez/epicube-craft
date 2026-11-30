@@ -241,7 +241,18 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
     let atlas = dir.join("textures").join("atlas.png");
     if let Ok(data) = fs::read(&atlas) {
         match decode_png(&data) {
-            Ok((rgba, w, h)) if w == AT && h == AT => {
+            Ok((mut rgba, w, h)) if w == AT && h == AT => {
+                // Une case vide dans le fichier garde la texture du code : un atlas exporte avant l'arrivee d'un
+                // bloc ne l'efface pas.
+                let t = crate::atlas::TILE;
+                for (ty, tx) in (0..AT / t).flat_map(|ty| (0..AT / t).map(move |tx| (ty, tx))) {
+                    let row = |y: usize| ((ty * t + y) * AT + tx * t) * 4..((ty * t + y) * AT + tx * t + t) * 4;
+                    if (0..t).all(|y| rgba[row(y)].chunks_exact(4).all(|p| p[3] == 0)) {
+                        for y in 0..t {
+                            rgba[row(y)].copy_from_slice(&img.0[row(y)]);
+                        }
+                    }
+                }
                 img.0 = rgba;
                 log.push(format!("Textures : {}", atlas.display()));
             }
@@ -268,6 +279,25 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::{atlas, models};
+
+    /// Un atlas exporte avant l'arrivee d'un bloc garde la texture que le code lui dessine, et rien ne la recouvre.
+    #[test]
+    fn exported_atlas_keeps_new_tiles() {
+        let mut img = atlas::build();
+        let mut models = models::build(&mut img);
+        load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets")), &mut img, &mut models);
+        let shapes = crate::items3d::build(&mut img);
+        crate::items3d::icons(&mut img, &shapes);
+        let before = atlas::build();
+        for t in [shared::blocks::t::PALISADE, shared::blocks::t::LADDER, shared::blocks::t::TATAMI] {
+            let (tx, ty) = ((t % 32) as usize * atlas::TILE, (t / 32) as usize * atlas::TILE);
+            let seen = (0..atlas::TILE).flat_map(|y| (0..atlas::TILE).map(move |x| (x, y))).filter(|(x, y)| img.0[((ty + y) * AT + tx + x) * 4 + 3] > 0).count();
+            assert!(seen > 200, "tuile {t} vide");
+            // Ni les modeles ni les objets ne l'ont recouverte : elle est restee celle du code.
+            let same = (0..atlas::TILE).all(|y| { let i = ((ty + y) * AT + tx) * 4; img.0[i..i + atlas::TILE * 4] == before.0[i..i + atlas::TILE * 4] });
+            assert!(same, "tuile {t} recouverte");
+        }
+    }
 
     #[test]
     fn bbmodel_roundtrip() {

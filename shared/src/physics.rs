@@ -1,31 +1,51 @@
-//! Collision d'une boite alignee sur les axes contre la grille de blocs.
-use glam::Vec3;
+//! Collision d'une boite alignee sur les axes contre les blocs : cubes, demi-blocs, marches, palissades.
+//! Un seul calcul, en double precision, sert au client et au serveur ; la version en simple precision
+//! du client n'en est qu'une traduction.
+use crate::blocks::{self, B};
+use glam::{DVec3, Vec3};
 
 pub trait BlockSource {
-    /// Vrai si le bloc arrete les entites (les zones non chargees doivent etre solides).
-    fn solid_at(&self, x: i32, y: i32, z: i32) -> bool;
+    /// Le bloc et sa meta ; None pour une zone pas encore chargee, qui arrete tout.
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)>;
 }
 
-const EPS: f32 = 1e-3;
+const EPS: f64 = 1e-3;
+/// Hauteur qu'un corps au sol franchit sans sauter : une marche, un demi-bloc, une natte.
+pub const STEP: f64 = 0.6;
 
-/// `pos` = centre des pieds, `hw` = demi-largeur, `h` = hauteur.
-pub fn overlaps(w: &impl BlockSource, pos: Vec3, hw: f32, h: f32) -> bool {
-    let x0 = (pos.x - hw + EPS).floor() as i32;
-    let x1 = (pos.x + hw - EPS).floor() as i32;
-    let y0 = (pos.y + EPS).floor() as i32;
-    let y1 = (pos.y + h - EPS).floor() as i32;
-    let z0 = (pos.z - hw + EPS).floor() as i32;
-    let z1 = (pos.z + hw - EPS).floor() as i32;
-    for y in y0..=y1 {
-        for z in z0..=z1 {
-            for x in x0..=x1 {
-                if w.solid_at(x, y, z) {
-                    return true;
+/// Boites qui chevauchent le corps (centre des pieds `pos`, demi-largeur `hw`, hauteur `h`), en coordonnees
+/// du monde. La rangee sous les pieds compte aussi : une palissade y depasse d'un demi-bloc.
+fn hits(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> Vec<[f64; 6]> {
+    let (lo, hi) = (pos - DVec3::new(hw - EPS, -EPS, hw - EPS), pos + DVec3::new(hw - EPS, h - EPS, hw - EPS));
+    let mut out = Vec::new();
+    for y in (lo.y.floor() as i32 - 1)..=(hi.y.floor() as i32) {
+        for z in (lo.z.floor() as i32)..=(hi.z.floor() as i32) {
+            for x in (lo.x.floor() as i32)..=(hi.x.floor() as i32) {
+                let (b, m) = match w.cell(x, y, z) {
+                    Some(c) => c,
+                    // Zone non chargee : un mur, sauf sous les pieds (la rangee de plus).
+                    None if y >= lo.y.floor() as i32 => (blocks::STONE, 0),
+                    None => continue,
+                };
+                if !blocks::solid(b, m) {
+                    continue;
+                }
+                let near = |dx: i32, dz: i32| w.cell(x + dx, y, z + dz).map_or(blocks::AIR, |c| c.0);
+                for bx in blocks::boxes(b, m, true, near) {
+                    let a = [x as f64 + bx[0] as f64, y as f64 + bx[1] as f64, z as f64 + bx[2] as f64, x as f64 + bx[3] as f64, y as f64 + bx[4] as f64, z as f64 + bx[5] as f64];
+                    if a[0] < hi.x && a[3] > lo.x && a[1] < hi.y && a[4] > lo.y && a[2] < hi.z && a[5] > lo.z {
+                        out.push(a);
+                    }
                 }
             }
         }
     }
-    false
+    out
+}
+
+/// En simple precision, pour le client.
+pub fn overlaps(w: &impl BlockSource, pos: Vec3, hw: f32, h: f32) -> bool {
+    d::overlaps(w, pos.as_dvec3(), hw as f64, h as f64)
 }
 
 pub struct MoveResult {
@@ -33,82 +53,31 @@ pub struct MoveResult {
     pub hit_wall: bool,
 }
 
-/// Deplace le corps de `vel * dt`, axe par axe, en s'arretant contre les blocs.
-pub fn move_body(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, hw: f32, h: f32, dt: f32) -> MoveResult {
-    let mut res = MoveResult { on_ground: false, hit_wall: false };
-    let dist = vel.abs().max_element() * dt;
-    let steps = (dist / 0.4).ceil().max(1.0) as i32;
-    let sdt = dt / steps as f32;
-    for _ in 0..steps {
-        pos.y += vel.y * sdt;
-        if overlaps(w, *pos, hw, h) {
-            if vel.y < 0.0 {
-                pos.y = pos.y.floor() + 1.0;
-                res.on_ground = true;
-            } else {
-                pos.y = (pos.y + h).floor() - h - EPS;
-            }
-            vel.y = 0.0;
-        }
-        pos.x += vel.x * sdt;
-        if overlaps(w, *pos, hw, h) {
-            if vel.x > 0.0 {
-                pos.x = (pos.x + hw).floor() - hw - EPS;
-            } else {
-                pos.x = (pos.x - hw).floor() + 1.0 + hw + EPS;
-            }
-            vel.x = 0.0;
-            res.hit_wall = true;
-        }
-        pos.z += vel.z * sdt;
-        if overlaps(w, *pos, hw, h) {
-            if vel.z > 0.0 {
-                pos.z = (pos.z + hw).floor() - hw - EPS;
-            } else {
-                pos.z = (pos.z - hw).floor() + 1.0 + hw + EPS;
-            }
-            vel.z = 0.0;
-            res.hit_wall = true;
-        }
-    }
-    res
+/// Deplace le corps de `vel * dt`, axe par axe, en s'arretant contre les blocs ; au sol, il franchit tout
+/// seul ce qui ne depasse pas `step` (0 pour ne rien franchir).
+pub fn move_body(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, hw: f32, h: f32, step: f32, dt: f32) -> MoveResult {
+    let (mut p, mut v) = (pos.as_dvec3(), vel.as_dvec3());
+    let r = d::move_body(w, &mut p, &mut v, hw as f64, h as f64, step as f64, dt as f64);
+    (*pos, *vel) = (p.as_vec3(), v.as_vec3());
+    MoveResult { on_ground: r.on_ground, hit_wall: r.hit_wall }
 }
 
 /// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
 pub fn step_drop(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, dt: f32) {
-    vel.y = (vel.y - 22.0 * dt).max(-40.0);
-    let r = move_body(w, pos, vel, 0.125, 0.25, dt);
-    let k = if r.on_ground { (1.0 - 8.0 * dt).max(0.0) } else { (1.0 - 0.5 * dt).max(0.0) };
-    vel.x *= k;
-    vel.z *= k;
+    let (mut p, mut v) = (pos.as_dvec3(), vel.as_dvec3());
+    d::step_drop(w, &mut p, &mut v, dt as f64);
+    (*pos, *vel) = (p.as_vec3(), v.as_vec3());
 }
 
-/// Les memes collisions en double precision, pour le serveur : a des dizaines de millions de blocs
-/// de l'origine, un flottant simple ne sait plus placer une creature a moins de deux blocs pres.
+/// Les collisions en double precision, pour le serveur : a des dizaines de millions de blocs de l'origine,
+/// un flottant simple ne sait plus placer une creature a moins de deux blocs pres.
 pub mod d {
-    use super::BlockSource;
+    use super::{hits, BlockSource, EPS};
     use glam::DVec3;
-
-    const EPS: f64 = 1e-3;
 
     /// `pos` = centre des pieds, `hw` = demi-largeur, `h` = hauteur.
     pub fn overlaps(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> bool {
-        let x0 = (pos.x - hw + EPS).floor() as i32;
-        let x1 = (pos.x + hw - EPS).floor() as i32;
-        let y0 = (pos.y + EPS).floor() as i32;
-        let y1 = (pos.y + h - EPS).floor() as i32;
-        let z0 = (pos.z - hw + EPS).floor() as i32;
-        let z1 = (pos.z + hw - EPS).floor() as i32;
-        for y in y0..=y1 {
-            for z in z0..=z1 {
-                for x in x0..=x1 {
-                    if w.solid_at(x, y, z) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        !hits(w, pos, hw, h).is_empty()
     }
 
     pub struct MoveResult {
@@ -116,43 +85,69 @@ pub mod d {
         pub hit_wall: bool,
     }
 
-    /// Deplace le corps de `vel * dt`, axe par axe, en s'arretant contre les blocs.
-    pub fn move_body(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, hw: f64, h: f64, dt: f64) -> MoveResult {
+    /// Avance d'un axe ; s'il y a un obstacle, le corps s'arrete contre lui. Vrai si l'axe est bloque.
+    fn slide(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, hw: f64, h: f64, axis: usize, by: f64) -> bool {
+        if by == 0.0 {
+            return false;
+        }
+        pos[axis] += by;
+        let hs = hits(w, *pos, hw, h);
+        if hs.is_empty() {
+            return false;
+        }
+        let half = if axis == 1 { 0.0 } else { hw };
+        if by > 0.0 {
+            // On recule jusqu'a la face la plus proche ; le corps commence a `pos - half` (ou aux pieds).
+            let wall = hs.iter().map(|b| b[axis]).fold(f64::INFINITY, f64::min);
+            let size = if axis == 1 { h } else { hw };
+            pos[axis] = (wall - size - EPS).min(pos[axis]);
+        } else {
+            let wall = hs.iter().map(|b| b[axis + 3]).fold(f64::NEG_INFINITY, f64::max);
+            pos[axis] = (wall + half + if axis == 1 { 0.0 } else { EPS }).max(pos[axis]);
+        }
+        vel[axis] = 0.0;
+        true
+    }
+
+    /// Deplace le corps de `vel * dt`, axe par axe, en s'arretant contre les blocs ; au sol, il franchit tout
+    /// seul ce qui ne depasse pas `step`.
+    pub fn move_body(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, hw: f64, h: f64, step: f64, dt: f64) -> MoveResult {
         let mut res = MoveResult { on_ground: false, hit_wall: false };
         let dist = vel.abs().max_element() * dt;
         let steps = (dist / 0.4).ceil().max(1.0) as i32;
         let sdt = dt / steps as f64;
         for _ in 0..steps {
-            pos.y += vel.y * sdt;
-            if overlaps(w, *pos, hw, h) {
-                if vel.y < 0.0 {
-                    pos.y = pos.y.floor() + 1.0;
-                    res.on_ground = true;
-                } else {
-                    pos.y = (pos.y + h).floor() - h - EPS;
-                }
-                vel.y = 0.0;
+            let falling = vel.y < 0.0;
+            if slide(w, pos, vel, hw, h, 1, vel.y * sdt) && falling {
+                res.on_ground = true;
             }
-            pos.x += vel.x * sdt;
-            if overlaps(w, *pos, hw, h) {
-                if vel.x > 0.0 {
-                    pos.x = (pos.x + hw).floor() - hw - EPS;
-                } else {
-                    pos.x = (pos.x - hw).floor() + 1.0 + hw + EPS;
+            let grounded = res.on_ground || overlaps(w, *pos - DVec3::Y * 0.02, hw, h);
+            let (from, before) = (*pos, *vel);
+            let (dx, dz) = (vel.x * sdt, vel.z * sdt);
+            let bx = slide(w, pos, vel, hw, h, 0, dx);
+            let bz = slide(w, pos, vel, hw, h, 2, dz);
+            if (bx || bz) && step > 0.0 && grounded {
+                // Une marche : on essaie le meme pas, souleve, puis on redescend sur ce qu'on a franchi.
+                let (mut p, mut v) = (from, before);
+                let lift = (1..=6).map(|k| step * k as f64 / 6.0).take_while(|y| !overlaps(w, from + DVec3::Y * *y, hw, h)).last();
+                if let Some(lift) = lift {
+                    p.y += lift;
+                    let sx = slide(w, &mut p, &mut v, hw, h, 0, dx);
+                    let sz = slide(w, &mut p, &mut v, hw, h, 2, dz);
+                    let mut down = DVec3::new(0.0, -1.0, 0.0);
+                    slide(w, &mut p, &mut down, hw, h, 1, -lift);
+                    let gain = |q: DVec3| (q.x - from.x).powi(2) + (q.z - from.z).powi(2);
+                    if p.y > from.y + 1e-6 && gain(p) > gain(*pos) + 1e-9 {
+                        *pos = p;
+                        vel.x = if sx { 0.0 } else { before.x };
+                        vel.z = if sz { 0.0 } else { before.z };
+                        res.on_ground = true;
+                        res.hit_wall |= sx || sz;
+                        continue;
+                    }
                 }
-                vel.x = 0.0;
-                res.hit_wall = true;
             }
-            pos.z += vel.z * sdt;
-            if overlaps(w, *pos, hw, h) {
-                if vel.z > 0.0 {
-                    pos.z = (pos.z + hw).floor() - hw - EPS;
-                } else {
-                    pos.z = (pos.z - hw).floor() + 1.0 + hw + EPS;
-                }
-                vel.z = 0.0;
-                res.hit_wall = true;
-            }
+            res.hit_wall |= bx || bz;
         }
         res
     }
@@ -160,12 +155,11 @@ pub mod d {
     /// Un pas de simulation d'un objet au sol ; identique sur le client et le serveur.
     pub fn step_drop(w: &impl BlockSource, pos: &mut DVec3, vel: &mut DVec3, dt: f64) {
         vel.y = (vel.y - 22.0 * dt).max(-40.0);
-        let r = move_body(w, pos, vel, 0.125, 0.25, dt);
+        let r = move_body(w, pos, vel, 0.125, 0.25, 0.0, dt);
         let k = if r.on_ground { (1.0 - 8.0 * dt).max(0.0) } else { (1.0 - 0.5 * dt).max(0.0) };
         vel.x *= k;
         vel.z *= k;
     }
-
 }
 
 #[cfg(test)]
@@ -175,8 +169,8 @@ mod tests {
     /// Bassin : sol plein sous y = 0, berge pleine pour x >= 1 jusqu'a y = 1.
     struct Pool;
     impl BlockSource for Pool {
-        fn solid_at(&self, x: i32, y: i32, _z: i32) -> bool {
-            y < 0 || (x >= 1 && y < 1)
+        fn cell(&self, x: i32, y: i32, _z: i32) -> Option<(B, u8)> {
+            Some((if y < 0 || (x >= 1 && y < 1) { blocks::STONE } else { blocks::AIR }, 0))
         }
     }
 
@@ -199,9 +193,57 @@ mod tests {
             } else {
                 vel.y = (vel.y - 28.0 * dt).max(-60.0);
             }
-            let r = move_body(&Pool, &mut pos, &mut vel, 0.3, 1.8, dt);
+            let r = move_body(&Pool, &mut pos, &mut vel, 0.3, 1.8, 0.0, dt);
             hit_wall = r.hit_wall;
         }
         assert!(pos.x > 1.3 && pos.y >= 0.999, "le nageur est reste dans l'eau : {pos:?}");
+    }
+
+    /// Un petit monde : sol plein sous y = 0, et les blocs donnes.
+    struct Grid(Vec<([i32; 3], B, u8)>);
+    impl BlockSource for Grid {
+        fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
+            if y < 0 {
+                return Some((blocks::STONE, 0));
+            }
+            Some(self.0.iter().find(|(p, _, _)| *p == [x, y, z]).map_or((blocks::AIR, 0), |(_, b, m)| (*b, *m)))
+        }
+    }
+
+    /// On marche vers +X pendant deux secondes, en sautant si `jump` ; renvoie la position atteinte.
+    fn walk(w: &Grid, jump: bool) -> Vec3 {
+        let (mut pos, mut vel) = (Vec3::new(0.5, 0.0, 0.5), Vec3::ZERO);
+        let dt: f32 = 1.0 / 60.0;
+        let mut ground = true;
+        for _ in 0..120 {
+            vel.x = 4.3;
+            vel.y = if jump && ground { 9.25 } else { vel.y - 28.0 * dt };
+            let r = move_body(w, &mut pos, &mut vel, 0.3, 1.8, STEP as f32, dt);
+            ground = r.on_ground;
+        }
+        pos
+    }
+
+    #[test]
+    fn walks_up_slabs_and_stairs_but_not_fences_or_blocks() {
+        // Un chemin de demi-blocs : on y monte sans sauter.
+        let p = walk(&Grid((2..14).map(|x| ([x, 0, 0], blocks::STONE_SLAB, 0)).collect()), false);
+        assert!(p.x > 3.0 && (p.y - 0.5).abs() < 0.01, "demi-bloc : {p:?}");
+        // Une marche puis une terrasse a sa hauteur : l'escalier se gravit en marchant.
+        let mut v = vec![([2, 0, 0], blocks::STONE_STAIRS, 0)];
+        v.extend((3..14).map(|x| ([x, 0, 0], blocks::STONE, 0)));
+        let p = walk(&Grid(v), false);
+        assert!(p.x > 4.0 && (p.y - 1.0).abs() < 0.01, "marche : {p:?}");
+        // Un bloc plein arrete qui marche, pas qui saute.
+        let wall = Grid(vec![([2, 0, 0], blocks::STONE, 0)]);
+        assert!(walk(&wall, false).x < 1.8);
+        assert!(walk(&wall, true).x > 3.0);
+        // Une palissade arrete meme qui saute.
+        let fence = Grid(vec![([2, 0, 0], blocks::PALISADE, 0)]);
+        let p = walk(&fence, true);
+        assert!(p.x < 2.4, "palissade franchie : {p:?}");
+        // Une natte se franchit sans y penser, et l'on reste dessus.
+        let p = walk(&Grid(vec![([2, 0, 0], blocks::TATAMI, 0), ([3, 0, 0], blocks::TATAMI, 0)]), false);
+        assert!(p.x > 3.0, "tatami : {p:?}");
     }
 }

@@ -20,7 +20,7 @@ Au lancement, les fichiers présents dans `assets/` remplacent ce que le jeu aur
 
 ### L'atlas
 
-Les blocs occupent des tuiles de 64 × 64 pixels, dessinées en 32 × 32 puis doublées. Le filtrage est au plus proche voisin : gardez des pixels francs. Chaque modèle de créature a sa case de 256 × 256 ; chaque objet, une case de 96 × 96.
+Les blocs occupent des tuiles de 64 × 64 pixels, dessinées en 32 × 32 puis doublées. Le filtrage est au plus proche voisin : gardez des pixels francs. Chaque modèle de créature a sa case de 256 × 256 ; chaque objet, une case de 96 × 96. Une tuile laissée entièrement transparente dans `atlas.png` garde le dessin du jeu : un atlas exporté avant l'arrivée d'un bloc ne l'efface pas.
 
 ### Les modèles
 
