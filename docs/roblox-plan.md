@@ -122,7 +122,8 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 
 | Sujet | État |
 |---|---|
-| Envoyer images et sons à Roblox, activer les images modifiables | 🔧 c'est à toi (ton compte Roblox) |
+| Envoyer les images à Roblox (4 planches, soleil, lune, 21 images de ciel) | ✅ envoyées, numéros dans `Images.luau` |
+| Envoyer les 21 sons à Roblox, activer les images modifiables | 🔧 c'est à toi (ton compte Roblox) |
 | Installer le pont sur le serveur epic-01 et l'adresse /pont/ sur le VPS | ✅ (https://epicube.ch/pont/sante répond, service actif sur epic-01) |
 | Questionnaire de maturité, description honnête | 🔧 c'est à toi |
 
