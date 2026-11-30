@@ -123,7 +123,7 @@ cargo install wasm-bindgen-cli   # à la version de wasm-bindgen inscrite dans C
 sh scripts/web.sh
 ```
 
-Le résultat est le dossier `dist/web/`. Epicube Hub le sert à l'adresse `/jouer` : on le copie dans son dépôt (`jeux/epicube-craft/`) avant de bâtir l'image du serveur. `EPICUBE_ESSAI=1 sh scripts/web.sh` construit plus vite, pour essayer une modification ; la page ouverte avec `?essai` continue de tourner en arrière-plan, pour les essais automatiques.
+Le résultat est le dossier `dist/web/`, servi à la racine de https://craft.epicube.ch (voir [Mettre le jeu web en ligne](#mettre-le-jeu-web-en-ligne)). `EPICUBE_ESSAI=1 sh scripts/web.sh` construit plus vite, pour essayer une modification ; la page ouverte avec `?essai` continue de tourner en arrière-plan, pour les essais automatiques.
 
 Ce qui change dans un navigateur :
 
@@ -169,3 +169,26 @@ Le résultat est `dist/tvos/Epicube Craft.app` et `dist/epicube-craft-tvos.ipa`,
 - **Ce qui manque encore.** Les mods en Rust, le micro (l'Apple TV n'en a pas), et l'icône à étages qu'exige l'App Store de l'Apple TV.
 
 L'application web reste le moyen le plus simple sur iPhone et iPad : dans Safari, « Sur l'écran d'accueil ».
+
+## Mettre le jeu web en ligne
+
+Le jeu web vit sur https://craft.epicube.ch. Tout ce qu'il faut est dans ce dépôt, sous `deploy/epic-01/web/` :
+
+- `Dockerfile`, `nginx.conf` : une image nginx qui ne contient que `dist/web/` ;
+- `compose.yml`, `epicube-craft-web.service`, `installer-web.sh` : le service sur Epic-01 (`10.0.0.4:30891`) ;
+- `craft.epicube.ch.nginx.conf` : le site sur le frontal (le VPS), qui ajoute HTTPS et la politique de sécurité,
+  et relaie `/api/` vers Epicube Hub (comptes, annuaire, passerelle des parties).
+
+Epic-01 ne compile rien : l'image est bâtie sur un poste de travail, déposée, puis chargée.
+
+```bash
+sh scripts/web.sh
+docker build --platform linux/amd64 --build-context jeu=dist/web -t epicube-craft-web:AAAAMMJJ deploy/epic-01/web
+docker save epicube-craft-web:AAAAMMJJ | gzip > epicube-craft-web-AAAAMMJJ.tar.gz
+scp epicube-craft-web-AAAAMMJJ.tar.gz deploy/epic-01/web/compose.yml deploy/epic-01/web/epicube-craft-web.service deploy/epic-01/web/installer-web.sh epic-01:web-depot/
+ssh -t epic-01 'cd ~/web-depot && sudo sh installer-web.sh epicube-craft-web-AAAAMMJJ.tar.gz AAAAMMJJ'
+```
+
+Le script garde l'ancienne image et la remet en service si la nouvelle ne répond pas. Sur le frontal, à faire
+une fois : l'enregistrement DNS `craft` vers le VPS, le certificat (`certbot certonly --webroot`), le site nginx,
+et `craft.epicube.ch` dans la règle `HostSNI` d'epicube.ch de l'aiguillage TLS (Traefik).

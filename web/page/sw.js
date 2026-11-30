@@ -14,8 +14,8 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  // Seuls les fichiers du jeu : le Hub (comptes, annuaire, parties) passe toujours par le reseau.
-  if (e.request.method !== "GET" || url.origin !== location.origin || !url.pathname.startsWith("/jouer")) return;
+  // Seuls les fichiers du jeu : comptes, annuaire et parties (/api/) passent toujours par le reseau.
+  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
   e.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const kept = await cache.match(e.request, { ignoreSearch: true });

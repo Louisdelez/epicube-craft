@@ -4,8 +4,8 @@
 # Il faut la cible de Rust (rustup target add wasm32-unknown-unknown) et wasm-bindgen
 # (cargo install wasm-bindgen-cli, a la meme version que dans Cargo.lock).
 #
-# Le dossier produit se copie tel quel dans le depot d'Epicube Hub (jeux/epicube-craft/), qui le sert
-# a l'adresse /jouer : le jeu y rejoint les parties par la passerelle du Hub.
+# Le dossier produit est servi tel quel a la racine de https://craft.epicube.ch (deploy/epic-01/web/) :
+# le jeu y rejoint les parties par la passerelle d'Epicube Hub, que le frontal relaie sous /api/.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -47,6 +47,6 @@ PY
 cp audio/musique/*.ogg audio/musique/*.mp3 audio/musique/*.flac audio/musique/*.wav "$out/audio/musique/" 2>/dev/null || true
 cp audio/CREDITS.md "$out/audio/"
 
-# Le code part compresse : le Hub sert le .gz a qui le demande.
+# Le code part compresse : le serveur web sert le .gz a qui le demande.
 gzip -9 -k "$out/epicube_craft_web_bg.wasm" "$out/epicube_craft_web.js" "$out/fengari-web.js"
 echo "Version web $version : $(du -sh "$out" | cut -f1) dans $out ($(du -h "$out/epicube_craft_web_bg.wasm.gz" | cut -f1) de code compresse)"

@@ -26,4 +26,4 @@ try {
   console.error(e);
   etat.textContent = "Le jeu n'a pas pu démarrer : ce navigateur ne sait pas afficher la 3D (WebGL 2), ou la connexion a été coupée.";
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { scope: "/jouer/" }).catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { scope: "/" }).catch(() => {});

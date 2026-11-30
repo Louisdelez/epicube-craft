@@ -1,0 +1,30 @@
+# La version web d'Epicube Craft sur Epic-01 : https://craft.epicube.ch.
+# Le frontal (nginx sur le VPS) lui renvoie le site par WireGuard (10.0.0.4:30891).
+name: epicube-craft-web
+services:
+  web:
+    image: epicube-craft-web:IMAGE
+    pull_policy: never
+    container_name: epicube-craft-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:30891:8080"
+      - "10.0.0.4:30891:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 1
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/sante]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
