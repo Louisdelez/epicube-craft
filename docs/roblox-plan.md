@@ -125,6 +125,7 @@ Légende : ✅ fait · 🔧 à faire · ⛔ impossible ou interdit (et ce qui le
 | Envoyer les images à Roblox (4 planches, soleil, lune, 21 images de ciel) | ✅ envoyées, numéros dans `Images.luau` |
 | Envoyer les 21 sons à Roblox | ✅ envoyés, numéros dans `Images.luau` |
 | Expérience « Epicube Craft » enregistrée sur Roblox (privée) | ✅ |
+| Questionnaire de classification rempli (résultat annoncé : « Mild », peur occasionnelle et violence répétée légères), chat vocal et caméra coupés | ✅ |
 | Activer les images modifiables pour l'expérience | 🔧 c'est à toi (ton compte Roblox) |
 | Installer le pont sur le serveur epic-01 et l'adresse /pont/ sur le VPS | ✅ (https://epicube.ch/pont/sante répond, service actif sur epic-01) |
 | Questionnaire de maturité, description honnête | 🔧 c'est à toi |
