@@ -18,6 +18,7 @@ pub mod party;
 mod rails;
 mod realms;
 mod signal;
+mod sommeil;
 mod sim;
 mod village;
 mod world;
@@ -276,6 +277,10 @@ struct Client {
     inv: [Slot; 36],
     /// Equipement porte : tete, torse, jambes, pieds.
     armor: [Slot; 4],
+    /// Couche dans ce futon, depuis tant de ticks.
+    sleeping: Option<([i32; 3], u32)>,
+    /// Ce qui l'a blesse en dernier (pour le message de mort).
+    cause: Option<sommeil::Cause>,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
     off_sent: u16,
@@ -454,6 +459,11 @@ struct Server {
     dig_ench: shared::ench::Ench,
     /// Breche du coup en cours (voir `blessure`).
     breach: u8,
+    /// Qui porte le coup en cours (pour le message de mort).
+    blame: Option<String>,
+    /// Les regles `pourcentage_dormeurs` (100 %) et `rayon_apparition` (10 blocs).
+    sleep_percent: u8,
+    spawn_radius: u32,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -536,6 +546,9 @@ impl Server {
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
             breach: 0,
+            blame: None,
+            sleep_percent: 100,
+            spawn_radius: 10,
             dig_ench: shared::ench::Ench::NONE,
             pvp: true,
             regen: true,
@@ -724,6 +737,8 @@ impl Client {
                         armor: [None; 4],
                         offhand: None,
                         off_sent: 0,
+                        sleeping: None,
+                        cause: None,
                         gear_sent: [0; 4],
                         xp: 0,
                         xp_dirty: false,
@@ -1180,6 +1195,7 @@ impl Server {
         let lift = if victim.3 { 4.5 } else { 1.2 };
         let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * lift) * w.knock;
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
+        self.blame = self.clients.get(&id).map(|c| c.name.clone());
         let struck = self.strike(target, dmg, knock, axe, kind);
         self.breach = 0;
         self.after_blow(id, held, ench, smash > 0.0, ready);
@@ -1400,6 +1416,7 @@ impl Server {
                 }
             }
             ClientMsg::SwapHands => self.swap_hands(id),
+            ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
             ClientMsg::Craft { recipe } => self.craft_recipe(id, recipe as usize),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
@@ -2528,21 +2545,7 @@ impl Server {
             self.explode_with(Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64 + 0.5, bed[2] as f64 + 0.5), 5.0, true);
             return;
         }
-        let night = !self.is_day();
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        c.home = Some([bed[0] as f64 + 0.5, bed[1] as f64 + 0.6, bed[2] as f64 + 0.5]);
-        if night {
-            // Comme dans Minecraft : le jour se leve, et la pluie s'arrete.
-            self.time = 0.02;
-            self.day += 1;
-            let day = self.day;
-            self.broadcast_all(ServerMsg::Time { time: 0.02, day }, None);
-            (self.weather.rain, self.weather.thunder, self.weather.rain_t, self.weather.thunder_t) = (false, false, 0, 0);
-            self.send_weather();
-            self.info(id, "Bonne nuit ! Point de reapparition defini");
-        } else {
-            self.info(id, "Point de reapparition defini (on ne dort que la nuit)");
-        }
+        self.lie_down(id, bed);
     }
 
     /// Houe et seaux. Renvoie vrai si l'objet tenu a servi.
@@ -3276,7 +3279,8 @@ impl Server {
             let vel = Vec3::new(self.rng.d() - 0.5, 1.0 + self.rng.d(), self.rng.d() - 0.5) * 3.0;
             self.spawn_drop(pos, vel, st, 1.5);
         }
-        self.announce(&format!("{name} est mort"), shared::proto::chat::INFO);
+        let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
+        self.announce(&sommeil::death_message(&name, cause.as_ref()), shared::proto::chat::INFO);
         // La mort revient au dernier joueur qui l'a frappe, s'il l'a fait dans les dix dernieres secondes.
         let killer = self
             .clients
@@ -3303,7 +3307,10 @@ impl Server {
             c.air = 10.0;
             return self.set_mode(id, shared::rules::SPECTATOR);
         }
-        let spawn = c.home.unwrap_or(spawn);
+        let _ = spawn;
+        let spawn = self.respawn_point(id);
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        c.cause = None;
         c.air = 10.0;
         c.dead = false;
         c.hp = 20.0;
@@ -3338,6 +3345,7 @@ impl Server {
             self.day += 1;
         }
         self.tick_weather();
+        self.tick_sleep();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
             self.enter(dim);

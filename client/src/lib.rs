@@ -259,6 +259,8 @@ struct Remote {
     guard: bool,
     aim: bool,
     sneak: bool,
+    /// Couche dans un futon.
+    sleeping: bool,
     /// Postures lissees : accroupi (0 a 1), en l'air (0 a 1).
     sneak_k: f32,
     air_k: f32,
@@ -500,6 +502,8 @@ struct Person {
     hit: f32,
     guard: bool,
     aim: bool,
+    /// Couche (dans un futon).
+    lying: bool,
     held: u16,
     off: u16,
     gear: [u16; 4],
@@ -566,6 +570,20 @@ fn turn_body(body_yaw: &mut f32, yaw: f32, speed: f32, dt: f32) {
 
 /// Dessine un joueur entier : son corps dans sa posture, son armure, l'objet qu'il tient.
 fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
+    let start = out.len();
+    push_person_standing(out, model, shapes, p, light);
+    // Couche dans un futon : tout le corps bascule sur le dos, la tete vers ou il regardait.
+    if p.lying {
+        let right = Vec3::new(p.body_yaw.cos(), 0.0, -p.body_yaw.sin());
+        let q = Quat::from_axis_angle(right, std::f32::consts::FRAC_PI_2);
+        for v in &mut out[start..] {
+            let d = Vec3::from(v.pos) - p.feet;
+            v.pos = (p.feet + q * d + Vec3::Y * 0.22).to_array();
+        }
+    }
+}
+
+fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
     let pi = std::f32::consts::PI;
     // Les membres balancent selon l'allure, s'ecartent en l'air ; le bras droit porte les gestes.
     let stride = p.walk.sin() * 0.6 * (p.speed / 4.3).clamp(0.0, 1.35);
@@ -968,6 +986,9 @@ pub struct App {
     armor: Vec<Slot>,
     /// La main gauche.
     offhand: Slot,
+    /// Couche dans un futon : ou, et depuis combien de temps (le fondu au noir).
+    sleep_at: Option<Vec3>,
+    sleep_t: f32,
     /// Pile du curseur qu'on glisse sur des cases : (0 gauche, 1 droit, 2 molette ; cases survolees).
     drag: Option<(u8, Vec<shared::proto::SlotRef>)>,
     /// Dernier clic dans une fenetre (case, instant), pour reconnaitre le double-clic.
@@ -1140,6 +1161,8 @@ impl App {
             inv: vec![None; 36],
             armor: vec![None; 4],
             offhand: None,
+            sleep_at: None,
+            sleep_t: 0.0,
             drag: None,
             last_click: None,
             cursor: None,
@@ -1272,7 +1295,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1369,6 +1392,8 @@ impl App {
                             a::RELEASE => r.aim = false,
                             a::SNEAK => r.sneak = true,
                             a::STAND => r.sneak = false,
+                            a::SLEEP => r.sleeping = true,
+                            a::WAKE => r.sleeping = false,
                             _ => {}
                         }
                     }
@@ -1454,6 +1479,14 @@ impl App {
                 }
                 ServerMsg::CloudRemove { id } => {
                     self.clouds.remove(&id);
+                }
+                ServerMsg::Sleep { bed } => {
+                    self.sleep_at = bed.map(|b| self.loc(b));
+                    self.sleep_t = 0.0;
+                    if let Some(b) = self.sleep_at {
+                        self.pos = b;
+                        self.vel = Vec3::ZERO;
+                    }
                 }
                 ServerMsg::DropRemove { id } => {
                     // Disparu tout pres de nous : on vient de le ramasser.
@@ -1941,6 +1974,8 @@ impl App {
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
                 k if *k == keys.key(Act::Mode) => self.cycle_mode(),
+                // Couche : Echap fait se relever plutot qu'ouvrir le menu.
+                KeyCode::Escape if self.sleep_at.is_some() => self.net.send(ClientMsg::LeaveBed),
                 KeyCode::Escape => {
                     if self.mods.as_ref().is_some_and(|m| m.screen_open()) {
                         // La fenetre d'un mod se ferme comme celles du jeu.
@@ -2187,6 +2222,10 @@ impl App {
     /// Renvoie vrai si le joueur court.
     /// Hauteur de l'oeil : elle descend quand on s'accroupit.
     fn eye_h(&self) -> f32 {
+        // Couche, l'oeil est au ras du futon.
+        if self.sleep_at.is_some() {
+            return 0.3;
+        }
         EYE - SNEAK_DROP * self.sneak_k
     }
 
@@ -2206,6 +2245,16 @@ impl App {
         if grabbed {
             self.yaw -= inp.dx * 0.0025 * st.sens;
             self.pitch = (self.pitch - inp.dy * 0.0025 * st.sens).clamp(-1.55, 1.55);
+        }
+        // Couche dans le futon : on ne bouge plus, on regarde seulement ; Maj fait se relever.
+        if let Some(bed) = self.sleep_at {
+            self.pos = bed;
+            self.vel = Vec3::ZERO;
+            self.sleep_t += dt;
+            if inp.pressed.contains(&self.keys.key(controls::Act::Down)) {
+                self.net.send(ClientMsg::LeaveBed);
+            }
+            return false;
         }
         // En chariot : on suit le chariot, on regarde ou l'on veut, Espace pour descendre.
         if let Some(id) = self.riding {
@@ -2994,7 +3043,7 @@ impl App {
                 None if r.swing > 0.0 => ((1.0 - r.swing / SWING).sqrt() * std::f32::consts::PI).sin(),
                 None => 0.0,
             };
-            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock };
+            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
@@ -3014,6 +3063,7 @@ impl App {
                 hit,
                 guard: self.blocking,
                 aim: self.draw_t > 0.0,
+                lying: self.sleep_at.is_some(),
                 held,
                 off: self.offhand.map_or(0, |st| st.id),
                 gear,

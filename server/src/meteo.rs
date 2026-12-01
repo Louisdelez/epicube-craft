@@ -399,7 +399,11 @@ mod tests {
         let day = srv.day;
         srv.set_weather(2, 5000);
         srv.time = 0.75;
+        srv.world.set([8, 300, 8], blocks::BED, 0);
         srv.sleep(1, [8, 300, 8]);
+        for _ in 0..crate::sommeil::SLEEP_TICKS + 1 {
+            srv.tick_sleep();
+        }
         assert_eq!(srv.day, day + 1, "on se reveille le lendemain (la lune change de phase)");
         assert!(!srv.weather.rain && !srv.weather.thunder, "et l'orage est passe");
         let msgs: Vec<ServerMsg> = rx.try_iter().collect();

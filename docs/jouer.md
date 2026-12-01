@@ -170,6 +170,12 @@ L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes q
 
 Ne vont pas ensemble : les quatre protections ; Tranchant, Châtiment, Fléau, Empalement, Densité et Brèche ; Agilité aquatique et Semelle givrante ; Fortune et Toucher de soie ; Infinité et Raccommodage ; Tir multiple et Perforation ; Impulsion avec Loyauté ou Canalisation. Un objet enchanté luit dans l'inventaire, et son infobulle liste ses enchantements.
 
+### Futon, mort et réapparition
+
+Le **futon** (trois laines sur trois planches) devient votre point de réapparition dès qu'on s'y couche, de jour comme de nuit. On n'y dort que la nuit (du soir à l'aube) ou pendant l'orage, et jamais quand un monstre rôde à moins de 8 blocs. Couché, l'écran s'assombrit ; au bout de cinq secondes, si tous les joueurs de la surface dorment (la règle `pourcentage_dormeurs`, 100 % au départ), la nuit passe : c'est l'aube du lendemain, et l'averse est partie. `Maj` ou `Échap` font se relever ; un coup réveille. Hors de la surface, le futon explose.
+
+À la mort, le chat dit ce qui l'a causée (« un oni terrasse Aiko », « Aiko tombe de trop haut », « Aiko a voulu nager dans la lave »…). On réapparaît à son futon s'il est encore là ; sinon, près du point d'apparition du monde, à 10 blocs au plus, sur un sol sûr.
+
 ### Remèdes et alambic
 
 Les **remèdes** sont les potions de Minecraft, dans des **tokkuri** (trois verres font trois tokkuri). On remplit un tokkuri en visant l'eau ; on boit un remède en tenant le clic droit 1,6 seconde, le ventre plein ou non, et le tokkuri vide revient.

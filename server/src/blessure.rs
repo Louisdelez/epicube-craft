@@ -80,6 +80,7 @@ impl Server {
     pub(crate) fn hurt(&mut self, id: u32, amount: f64, kind: Dmg, knock: Vec3, axe: bool, blow: u8) -> Struck {
         let roll = self.rng.d();
         let breach = std::mem::take(&mut self.breach);
+        let blame = self.blame.take();
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         if c.dead || !(amount > 0.0) || (shared::rules::invulnerable(c.mode) && !kind.bypasses_invulnerability()) {
             return Struck::Missed;
@@ -140,6 +141,13 @@ impl Server {
         c.absorb -= soak;
         c.hp -= d - soak;
         c.stats_dirty = true;
+        // Ce qui a blesse en dernier dira la mort ; un coup reveille qui dort.
+        c.cause = Some(crate::sommeil::Cause { kind, who: blame, fall: if kind == Dmg::Fall { amount + 3.0 } else { 0.0 } });
+        let woke = c.sleeping.is_some();
+        if woke {
+            self.wake(id);
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return Struck::Hurt };
         if !fresh {
             return Struck::Hurt;
         }

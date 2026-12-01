@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 28;
+pub const PROTOCOL_VERSION: u32 = 29;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -84,6 +84,9 @@ pub mod act {
     pub const RELEASE: u8 = 4;
     pub const SNEAK: u8 = 5;
     pub const STAND: u8 = 6;
+    /// Se couche dans un futon, puis se releve.
+    pub const SLEEP: u8 = 7;
+    pub const WAKE: u8 = 8;
 }
 
 /// Genres de coup recus par un joueur.
@@ -157,6 +160,8 @@ pub enum ClientMsg {
     Click { slot: SlotRef, right: bool, shift: bool },
     /// Echange l'objet tenu et celui de la main secondaire (touche F).
     SwapHands,
+    /// Se relever du futon.
+    LeaveBed,
     /// Dans une fenetre, une touche sur une case : 0 a 8 l'echange avec la barre rapide, `KEY_OFFHAND` avec
     /// la main secondaire.
     SlotKey { slot: SlotRef, key: u8 },
@@ -271,6 +276,8 @@ pub enum ServerMsg {
     CloudSpawn { id: u32, pos: [f64; 3], radius: f64, color: u32 },
     CloudSize { id: u32, radius: f64 },
     CloudRemove { id: u32 },
+    /// Le joueur est couche dans un futon (ou il se tient), ou s'en releve (None).
+    Sleep { bed: Option<[f64; 3]> },
     Info { text: String },
     /// `skin` : numero de la creature de mod (0 : une creature du jeu, de genre `kind`).
     MobSpawn { id: u32, kind: u8, skin: u8, pos: [f64; 3], yaw: f64, baby: bool },

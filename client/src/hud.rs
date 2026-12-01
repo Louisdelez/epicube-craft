@@ -1057,6 +1057,13 @@ impl App {
             self.draw_window(ui, inp, models, s);
         }
 
+        // Couche dans le futon : l'ecran s'assombrit en cinq secondes, et l'on sait comment se lever.
+        if self.sleep_at.is_some() {
+            let a = (self.sleep_t / 5.0).min(1.0) * 0.85;
+            ui.rect(0.0, 0.0, w, h, [0.02, 0.02, 0.07, a]);
+            let hint = "Maj ou Échap : se lever";
+            ui.text(((w - Ui::text_width(hint, s)) / 2.0).floor(), h - 60.0 * s, s, hint, [0.85, 0.85, 0.95, 1.0]);
+        }
         let dead = self.dead();
         let msg: Option<(String, &str)> = if let Some(l) = &self.lost {
             Some((l.clone(), "Échap pour ouvrir le menu"))

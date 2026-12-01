@@ -693,6 +693,7 @@ impl Server {
         for act in acts {
             match act {
                 Act::Hurt(id, dmg, knock, mob) => {
+                    self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
                     self.hurt_player(id, dmg, knock);
                     // Les epines renvoient le coup a la creature.
                     let back = self.thorns_reply(id);
@@ -833,7 +834,7 @@ impl Server {
                             done = true;
                             break;
                         }
-                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind));
+                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind, p.owner));
                         if let Some(t) = p.tip {
                             tipped.push((t, Some(*id), None));
                         }
@@ -911,7 +912,13 @@ impl Server {
             self.broadcast(ServerMsg::ProjRemove { id }, None);
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
-        for (id, dmg, knock, by_mob, kind) in hits {
+        for (id, dmg, knock, by_mob, kind, owner) in hits {
+            // Qui a tire : un joueur, un samourai squelette (fleche), un wanyudo (boule de feu).
+            self.blame = match owner {
+                Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
+                None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
+                None => Some(crate::sommeil::mob_label(mk::SKELETON)),
+            };
             // La boule de feu met le feu cinq secondes.
             if kind == 1 {
                 if let Some(c) = self.clients.get_mut(&id) {
