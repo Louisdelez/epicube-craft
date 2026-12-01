@@ -99,6 +99,6 @@ Trois pages de 2048 × 2048, empilées dans les coordonnées de texture (v de 0 
 |---|---|---|
 | 1 (v de 0 à 1) | en haut à gauche | tuiles des blocs et icônes (64 × 64), cases des modèles de créatures (256 × 256), police, cases des modèles d'objets (96 × 96) |
 | 2 (v de 1 à 2) | en bas à gauche | textures des mods et skins des joueurs, peintes à part |
-| 3 (v de 2 à 3) | en haut à droite | la suite du jeu : tuiles 2048 à 2175 pour les nouveaux blocs, icônes des nouveaux objets (2176 à 2303), puis leurs cases de modèles |
+| 3 (v de 2 à 3) | en haut à droite | la suite du jeu : tuiles 2048 à 2175 pour les nouveaux blocs, icônes des nouveaux objets (2176 à 2303), une rangée de huit cases de modèles de créatures, puis les cases des modèles des nouveaux objets |
 
 Le shader passe des coordonnées empilées à la place réelle dans la texture.

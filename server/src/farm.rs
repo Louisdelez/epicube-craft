@@ -324,16 +324,25 @@ impl Server {
         if !creative {
             c.inv[c.sel] = if st.n > 1 {
                 Some(Stack { n: st.n - 1, ..st })
-            } else if items::served_in_bowl(st.id) {
-                Some(Stack::new(items::BOWL, 1))
             } else {
-                None
+                items::leftover(st.id).map(|id| Stack::new(id, 1))
             };
+            // Le miel en pile laisse son tokkuri dans le sac.
+            if st.n > 1 && st.id == items::HACHIMITSU {
+                let _ = items::add_to(&mut c.inv, Stack::new(items::TOKKURI, 1));
+            }
         }
         c.inv_dirty = true;
         c.stats_dirty = true;
         if st.id == items::PEACH {
             self.blink(id);
+        }
+        // Le miel guerit le poison.
+        if st.id == items::HACHIMITSU {
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.effects.list.retain(|e| e.kind != shared::effects::POISON);
+                c.effects_dirty = true;
+            }
         }
         if roll < chance {
             for e in effects {
@@ -402,7 +411,28 @@ impl Server {
         f.fuel = Some(Stack::new(items::COAL, 4));
         let hearth = put(self, 10, 0, 6, IRORI, 1);
         self.world.irori.insert(hearth, vec![(Stack::new(items::RAW_BIRD, 1), 0.0)]);
+        // Satokibi au bord de la rigole, cactus fleuri sur le sable, kama plein d'eau.
+        put(self, 4, 0, 2, SATOKIBI, 0);
+        put(self, 4, 1, 2, SATOKIBI, 0);
+        put(self, 12, -1, 0, SAND, 0);
+        put(self, 12, 0, 0, CACTUS, 0);
+        put(self, 12, 1, 0, CACTUS, 0);
+        put(self, 12, 2, 0, CACTUS_FLOWER, 0);
+        put(self, 5, 0, 6, KAMA, 3);
+        // Une su-bako pleine de miel, des fleurs, deux mitsubachi qui butinent.
+        let hive = put(self, 12, 0, 6, BEEHIVE, blocks::hive_meta(1, 5));
+        for x in 11..=13 {
+            put(self, x, 0, 8, FLOWER, 0);
+        }
         self.world.updates.clear();
+        for k in 0..2 {
+            let at = Vec3::new(o[0] as f64 + 11.5 + k as f64, o[1] as f64 + 1.4, o[2] as f64 + 7.5);
+            self.spawn_mob(shared::mobs::BEE, at, 0.0, shared::mobs::max_hp(shared::mobs::BEE));
+            if let Some(b) = self.mobs.last_mut() {
+                b.bee.hive = Some(hive);
+                b.bee.out = 600.0;
+            }
+        }
         for (kind, x) in [(shared::mobs::SHEEP, 2.5), (shared::mobs::CHICKEN, 5.5), (shared::mobs::COW, 9.5)] {
             let at = Vec3::new(o[0] as f64 + x, o[1] as f64, o[2] as f64 + 9.5);
             self.spawn_mob(kind, at, 0.0, shared::mobs::max_hp(kind));

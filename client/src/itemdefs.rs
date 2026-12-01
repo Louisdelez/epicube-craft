@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -677,6 +677,24 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 7.0, 0.0], [7.0, 7.0, 4.0], ma(0xE87A2A, 0xB04A18, Pat::Bands));
             k.b([0.0, 7.0, 2.1], [3.6, 3.6, 0.4], m(0xFFD24A));
             k.b([1.6, 9.0, 2.0], [1.2, 1.2, 0.4], m(0xFFF0A0));
+        }
+        HACHIMITSU => {
+            // Le tokkuri plein de miel ambre, une goutte au bord.
+            let glaze = ma(0xEDE6D8, 0xC9BFAE, Pat::Bands);
+            let honey = ma(0xF2A62A, 0xC87A12, Pat::Bands);
+            k.b([0.0, 4.6, 0.0], [8.0, 7.6, 4.0], glaze);
+            k.b([0.0, 9.6, 0.0], [4.6, 2.6, 3.0], glaze);
+            k.b([0.0, 12.6, 0.0], [2.6, 3.6, 2.2], honey);
+            k.b([0.0, 14.8, 0.0], [3.4, 0.9, 2.6], m(0x3A5A8A));
+            k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
+            k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
+        }
+        MITSURO => {
+            // Un rayon de cire : des alveoles dorees serrees.
+            k.b([0.0, 7.0, 0.0], [11.0, 9.0, 2.4], ma(0xE8A82A, 0xB8781E, Pat::Dots));
+            for (x, y) in [(-3.0, 9.6), (0.0, 9.6), (3.0, 9.6), (-1.5, 7.0), (1.5, 7.0), (-3.0, 4.4), (0.0, 4.4), (3.0, 4.4)] {
+                k.b([x, y, 1.3], [2.2, 2.0, 0.3], m(0xF8D060));
+            }
         }
         KUROMITSU => {
             // Un pot de sucre noir, couvercle de bois.

@@ -10,7 +10,7 @@ Par défaut, le jeu fabrique ses textures et ses modèles au démarrage. Pour le
 2. Modifiez les fichiers.
 3. **Paramètres → Recharger les ressources**, ou relancez le jeu.
 
-Au lancement, les fichiers présents dans `assets/` remplacent ce que le jeu aurait fabriqué. Supprimez le dossier pour revenir à l'origine.
+Au lancement, les fichiers présents dans `assets/` remplacent ce que le jeu aurait fabriqué. Supprimez le dossier pour revenir à l'origine. Le dépôt n'en contient pas : un export ancien masquerait les textures et les modèles ajoutés depuis (c'est arrivé à la bibliothèque, à l'enclume et au bokken).
 
 | Fichier | Contenu | Outil |
 |---|---|---|

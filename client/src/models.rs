@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 14] = [
+pub const NAMES: [&str; 15] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -28,6 +28,7 @@ pub const NAMES: [&str; 14] = [
     "joueur",
     "chariot_daihachi",
     "villageois",
+    "mitsubachi",
 ];
 
 #[derive(Clone)]
@@ -185,6 +186,21 @@ fn crane(v: &mut Vec<Raw>) {
     pair(v, [0.073, 1.31, 0.35], [0.004, 0.022, 0.022], BLACK);
     legs(v, [0.07, 0.32, 0.0], [0.02, 0.3, 0.02], grey, 1);
     feet(v, [0.07, 0.015, 0.04], [0.035, 0.015, 0.07], grey, 1, 0.62);
+}
+
+fn bee(v: &mut Vec<Raw>) {
+    // Mitsubachi : un corps rond raye de jaune et de noir, deux ailes claires, des antennes, un dard.
+    let (gold, brown, wing) = ([244, 196, 52], [86, 58, 36], [226, 240, 255]);
+    b(v, [0.0, 0.3, 0.0], [0.22, 0.2, 0.3], gold);
+    for z in [-0.14, 0.02] {
+        b(v, [0.0, 0.3, z], [0.225, 0.205, 0.045], BLACK);
+    }
+    b(v, [0.0, 0.3, -0.31], [0.2, 0.18, 0.02], brown);
+    b(v, [0.0, 0.27, -0.36], [0.02, 0.02, 0.05], [40, 34, 30]);
+    eyes(v, 0.11, 0.33, 0.302, 0.055, [60, 40, 30]);
+    pair_r(v, [0.07, 0.56, 0.3], [0.012, 0.09, 0.012], BLACK, [30.0, 0.0, 0.0]);
+    pair_r(v, [0.16, 0.52, 0.0], [0.15, 0.008, 0.11], wing, [0.0, 0.0, 12.0]);
+    legs(v, [0.1, 0.07, 0.05], [0.015, 0.07, 0.015], BLACK, 1);
 }
 
 fn oni(v: &mut Vec<Raw>) {
@@ -429,6 +445,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         PIG => boar(&mut v),
         SHEEP => tanuki(&mut v),
         CHICKEN => crane(&mut v),
+        BEE => bee(&mut v),
         ZOMBIE => oni(&mut v),
         SKELETON => samurai(&mut v),
         SPIDER => tsuchigumo(&mut v),
@@ -443,9 +460,19 @@ pub fn raw(index: usize) -> Vec<Raw> {
     v
 }
 
-/// Coin haut-gauche de la case d'atlas d'un modele.
+/// Rangee des cases de modeles sur la troisieme page de l'atlas, sous ses huit rangees de tuiles.
+pub const PAGE3_MODEL_Y: usize = 2 * AT + 8 * crate::atlas::TILE;
+
+/// Coin haut-gauche de la case d'atlas d'un modele. Le yurei et le villageois, dont les textures recouvraient
+/// des tuiles de la premiere page, et les modeles venus ensuite ont leur case sur la troisieme.
 pub fn cell_origin(index: usize) -> (usize, usize) {
-    ((index % 8) * CELL, MODEL_Y + (index / 8) * CELL)
+    let page3 = |k: usize| ((k % 8) * CELL, PAGE3_MODEL_Y + (k / 8) * CELL);
+    match index {
+        8 => page3(0),
+        13 => page3(1),
+        i if i >= 14 => page3(i - 12),
+        i => ((i % 8) * CELL, MODEL_Y + (i / 8) * CELL),
+    }
 }
 
 /// Marge de lecture d'une face large de `size` pixels.
@@ -563,4 +590,37 @@ pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
 /// Construit tous les modeles integres et peint leurs textures dans l'atlas.
 pub fn build(img: &mut Img) -> Vec<Model> {
     (0..NAMES.len()).map(|i| bake(img, i, &raw(i))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Les textures des modeles de creatures ne tombent sur aucun pixel deja dessine (tuiles, icones, modeles
+    /// d'objets) : chaque modele ne remplit que le haut de sa case, dont le bas peut servir a autre chose.
+    #[test]
+    fn model_textures_overlap_nothing() {
+        let mut base = crate::atlas::build();
+        let shapes = crate::items3d::build(&mut base);
+        crate::items3d::icons(&mut base, &shapes);
+        let mut only = Img(vec![0u8; base.0.len()]);
+        build(&mut only);
+        let mut clash = Vec::new();
+        for i in 0..NAMES.len() {
+            let (ox, oy) = cell_origin(i);
+            let mut tiles = std::collections::BTreeSet::new();
+            for y in oy..oy + CELL {
+                for x in ox..ox + CELL {
+                    let k = (y * AT + x) * 4 + 3;
+                    if only.0[k] > 0 && base.0[k] > 0 {
+                        tiles.insert((y / crate::atlas::TILE) * 32 + x / crate::atlas::TILE);
+                    }
+                }
+            }
+            if !tiles.is_empty() {
+                clash.push(format!("{} sur les tuiles {:?}", NAMES[i], tiles));
+            }
+        }
+        assert!(clash.is_empty(), "des modeles recouvrent des dessins : {}", clash.join(" ; "));
+    }
 }

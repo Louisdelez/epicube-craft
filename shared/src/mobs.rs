@@ -24,6 +24,8 @@ pub const WYRM: u8 = 10;
 pub const CART: u8 = 12;
 /// Villageois : paisible, il commerce. Son metier tient dans son age (0 a 4).
 pub const VILLAGER: u8 = 13;
+/// Mitsubachi, l'abeille.
+pub const BEE: u8 = 14;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
@@ -44,6 +46,7 @@ pub fn size(kind: u8) -> (f64, f64) {
         BRAISIER => (0.55, 1.4),
         WYRM => (1.5, 2.0),
         CART => (0.5, 0.75),
+        BEE => (0.35, 0.6),
         _ => (0.3, 1.8),
     }
 }
@@ -54,6 +57,7 @@ pub fn max_hp(kind: u8) -> f64 {
         PIG => 10.0,
         SHEEP => 8.0,
         CHICKEN => 4.0,
+        BEE => 10.0,
         SPIDER => 16.0,
         SHADE => 30.0,
         BRAISIER => 14.0,
@@ -72,6 +76,7 @@ pub fn speed(kind: u8) -> f64 {
         SKELETON => 2.0,
         SPIDER => 3.2,
         BOMBYX => 2.2,
+        BEE => 2.4,
         _ => 4.0,
     }
 }
@@ -93,6 +98,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         COW | SHEEP => id == items::WHEAT_ITEM,
         PIG => id == items::CARROT_ITEM,
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS),
+        // L'abeille, les fleurs.
+        BEE => id == crate::blocks::FLOWER as Id || id == crate::blocks::CACTUS_FLOWER as Id,
         _ => false,
     }
 }

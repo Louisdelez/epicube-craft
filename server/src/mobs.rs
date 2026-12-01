@@ -5,6 +5,8 @@ use shared::blocks::*;
 use shared::mobs as mk;
 use shared::physics::d::{move_body, overlaps};
 
+pub(crate) mod abeilles;
+
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
     /// l'experience et le butin en plus.
@@ -36,6 +38,8 @@ pub struct Mob {
     egg: f64,
     /// Tondu (positif) : la fourrure repousse quand il broute.
     shorn: f64,
+    /// Ce que fait une abeille (voir `abeilles`).
+    pub(crate) bee: abeilles::Bee,
     /// Ou la creature est apparue : un villageois ne s'en eloigne pas.
     home: Vec3,
     fuse: f64,
@@ -94,6 +98,8 @@ enum Act {
     Shoot(Vec3, Vec3, u8),
     Drop(Vec3, Stack),
     Send(ServerMsg),
+    /// Piqure d'abeille : (joueur, abeille).
+    Sting(u32, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -218,6 +224,7 @@ impl Server {
             // Comme la poule : un oeuf toutes les 6000 a 12 000 ticks.
             egg: 300.0 + self.rng.d() * 300.0,
             shorn: 0.0,
+            bee: Default::default(),
             home: pos,
             fuse: 0.0,
             burn_t: 0.0,
@@ -345,7 +352,7 @@ impl Server {
                 .map(|p| (p, p.1.distance(m.pos)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE);
             if m.kind != mk::WYRM && (hostile && near.is_none_or(|(_, d)| d > 90.0) || m.pos.y < -10.0) {
                 m.dead = true;
                 continue;
@@ -394,6 +401,8 @@ impl Server {
                 if m.vel.length_squared() > 0.01 {
                     m.yaw = m.vel.x.atan2(m.vel.z);
                 }
+            } else if m.kind == mk::BEE {
+                self.bee_step(m, &players, &lovers, &mut acts);
             } else if m.kind == mk::BRAISIER {
                 // Plane a distance du joueur et lui lance des boules de feu.
                 m.timer -= DT;
@@ -791,6 +800,20 @@ impl Server {
                     self.spawn_drop(pos, vel, st, 0.5);
                 }
                 Act::Send(msg) => self.broadcast(msg, None),
+                // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
+                Act::Sting(id, mob) => {
+                    self.blame = Some(crate::sommeil::mob_label(mk::BEE));
+                    let _ = mob;
+                    self.hurt_player(id, 2.0, Vec3::ZERO);
+                    let secs = match self.rules.difficulty {
+                        shared::rules::NORMAL => 10,
+                        d if d > shared::rules::NORMAL => 18,
+                        _ => 0,
+                    };
+                    if secs > 0 {
+                        self.give_effect(id, shared::effects::Effect::new(shared::effects::POISON, 0, secs * 20));
+                    }
+                }
             }
         }
         if wyrm_dead {
@@ -944,6 +967,9 @@ impl Server {
                             m.hurt_cd = 0.35;
                             m.panic = 4.0;
                             m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
+                            if let (mk::BEE, Some(owner)) = (m.kind, p.owner) {
+                                Self::provoke_bee(m, owner, (m.id as f64 * 0.618).fract());
+                            }
                             let push = 5.0 + 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
                             m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * push + Vec3::Y * 3.0;
                             // Flamme : la cible brule cinq secondes ; Canalisation : la foudre tombe sur elle pendant l'orage.
@@ -1317,6 +1343,10 @@ impl Server {
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         m.panic = 4.0;
         m.flee_from = from;
+        // Une abeille frappee se venge.
+        if m.kind == mk::BEE {
+            Self::provoke_bee(m, id, (m.id as f64 * 0.618).fract());
+        }
         // Aura de feu : 4 secondes de feu par niveau. Fleau des arthropodes : lenteur IV de 1 a 1 + 0,5 x niveau secondes.
         let fire = ench.level(shared::ench::FIRE_ASPECT) as i32;
         if fire > 0 && m.kind != mk::BRAISIER {

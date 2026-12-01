@@ -471,6 +471,8 @@ struct Server {
     xp_due: Vec<(Vec3, u32)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
+    /// Le joueur qui casse le bloc en cours (une ruche cassee le designe a ses abeilles).
+    digger: Option<u32>,
     /// Breche du coup en cours (voir `blessure`).
     breach: u8,
     /// Qui porte le coup en cours (pour le message de mort).
@@ -568,6 +570,7 @@ impl Server {
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
+            digger: None,
             pvp: true,
             regen: true,
             spawning: true,
@@ -2217,8 +2220,10 @@ impl Server {
         }
         let harvest = items::can_harvest(b, held);
         self.dig_ench = tool_ench;
+        self.digger = Some(id);
         self.break_block(pos, harvest);
         self.dig_ench = shared::ench::Ench::NONE;
+        self.digger = None;
         // Un minerai qui lache sa gemme donne un peu d'experience ; rendu tel quel par le Toucher de soie, non.
         if harvest && tool_ench.level(shared::ench::SILK_TOUCH) == 0 {
             let xp = items::block_xp(b, &mut self.rng);
@@ -2262,6 +2267,11 @@ impl Server {
             loot.extend(ch.into_iter().flatten());
         }
         self.world.brewers.remove(&pos);
+        // Une ruche cassee libere ses abeilles, furieuses contre qui l'a cassee.
+        if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) {
+            let who = self.digger;
+            self.rouse_hive(pos, who);
+        }
         if let Some(grid) = self.world.irori.remove(&pos) {
             loot.extend(grid.into_iter().map(|x| x.0));
         }
@@ -2367,6 +2377,9 @@ impl Server {
                 return true;
             }
             if b == blocks::KAMA && self.kama_use(id, pos, bm) {
+                return true;
+            }
+            if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) && self.hive_use(id, pos, bm) {
                 return true;
             }
             // De la neige sur la neige : une couche de plus (huit au plus).
@@ -2767,6 +2780,8 @@ impl Server {
             blocks::REPEATER | blocks::COMPARATOR => shared::signal::index4(look),
             blocks::PISTON | blocks::STICKY_PISTON | blocks::DROPPER => shared::signal::index6(back),
             blocks::OBSERVER => shared::signal::index6(look),
+            // L'entree d'une ruche regarde le joueur.
+            blocks::BEE_NEST | blocks::BEEHIVE => shared::signal::index4(back),
             _ => 0,
         };
         let below = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).map(|(b, _)| b).unwrap_or(AIR);
@@ -3545,6 +3560,7 @@ impl Server {
         self.tick_orbs();
         self.tick_survival();
         self.tick_mobs();
+        self.tick_hives();
         self.tick_projs();
         self.random_ticks();
         self.tick_updates();

@@ -224,7 +224,10 @@ pub const ARMOR_BASE: Id = 380;
 pub const ARMOR_END: Id = ARMOR_BASE + 24;
 /// Objets ajoutes apres l'agrandissement de l'atlas : leurs icones sont sur sa troisieme page (ITEM_EXTRA).
 pub const EXTRA_BASE: Id = 427;
-pub const EXTRA_END: Id = 427;
+/// Hachimitsu (la fiole de miel) : un tokkuri de miel. Mitsuro (le rayon de miel) : la cire.
+pub const HACHIMITSU: Id = 427;
+pub const MITSURO: Id = 428;
+pub const EXTRA_END: Id = 429;
 /// Emplacements d'equipement.
 pub const HEAD: u8 = 0;
 pub const BODY: u8 = 1;
@@ -397,7 +400,7 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU) {
         16
     } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
@@ -416,6 +419,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         APPLE | PEACH => (4.0, 2.4),
         // Le nori, comme le varech seche : un point, vite mange.
         NORI => (1.0, 0.6),
+        // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
+        HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
         CARROT_ITEM => (3.0, 3.6),
         RAW_MEAT => (3.0, 1.8),
@@ -466,10 +471,22 @@ pub const EAT_TIME: f64 = 1.6;
 
 /// Duree du repas de cet aliment : 0,8 s pour le nori (16 ticks, comme le varech seche), 1,6 s sinon.
 pub fn eat_time(id: Id) -> f64 {
-    if id == NORI {
-        0.8
+    match id {
+        NORI => 0.8,
+        // Le miel se boit en 40 ticks.
+        HACHIMITSU => 2.0,
+        _ => EAT_TIME,
+    }
+}
+
+/// Ce qui reste dans la main apres le repas : le bol des soupes, le tokkuri du miel.
+pub fn leftover(id: Id) -> Option<Id> {
+    if served_in_bowl(id) {
+        Some(BOWL)
+    } else if id == HACHIMITSU {
+        Some(TOKKURI)
     } else {
-        EAT_TIME
+        None
     }
 }
 /// Le coup plongeant de la massue tetsubo, comme celui de la masse de Minecraft, en tombant de plus d'un
@@ -726,7 +743,7 @@ pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB)
+    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -808,6 +825,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
         // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
         SNOW_LAYER => one(SNOW_LAYER as Id, (m & 7) as i32 + 1),
+        // Le nid ne se ramasse qu'au Toucher de soie.
+        BEE_NEST => vec![],
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
@@ -944,6 +963,8 @@ pub fn name(id: Id) -> String {
         TANUKI_FOOT => "Patte de tanuki",
         EMBER_CREAM => "Creme de braise",
         KUROMITSU => "Kuromitsu",
+        HACHIMITSU => "Hachimitsu",
+        MITSURO => "Mitsuro (rayon de cire)",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1085,6 +1106,9 @@ pub fn name(id: Id) -> String {
             CACTUS_FLOWER => "Fleur de saboten",
             SNOW_LAYER => "Neige",
             KAMA => "Kama",
+            BEE_NEST => "Nid de mitsubachi",
+            BEEHIVE => "Su-bako",
+            WAX_BLOCK => "Bloc de cire",
             KOMBU => "Kombu",
             NORI_BLOCK => "Bloc de nori",
             REISHI => "Reishi",

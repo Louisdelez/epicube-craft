@@ -38,6 +38,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::BRAISIER => "un wanyūdō",
         mk::WYRM => "le Ryūjin",
         mk::VILLAGER => "un villageois",
+        mk::BEE => "une mitsubachi",
         _ => "une créature",
     }
     .to_string()

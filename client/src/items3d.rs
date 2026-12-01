@@ -32,9 +32,10 @@ const PER_ROW: usize = AT / ICELL;
 /// tuiles 320 a 383 laissees libres pour elle (lignes 640 a 768 de l'atlas).
 const MAIN_CELLS: usize = PER_ROW * 5 + 11;
 const EXTRA_Y: usize = 656;
-/// La suite, sur la troisieme page de l'atlas, sous ses huit premieres rangees de tuiles (2048 a 2303).
-const PAGE3_Y: usize = 2 * AT + 8 * TILE;
-const PAGE3_CELLS: usize = PER_ROW * ((AT - 8 * TILE) / ICELL);
+/// La suite, sur la troisieme page de l'atlas, sous ses huit premieres rangees de tuiles (2048 a 2303) et la
+/// rangee des modeles de creatures (voir `models::cell_origin`).
+const PAGE3_Y: usize = 2 * AT + 8 * TILE + crate::models::CELL;
+const PAGE3_CELLS: usize = PER_ROW * ((3 * AT - PAGE3_Y) / ICELL);
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -541,7 +542,9 @@ pub fn extrude(img: &Img, id: u16) -> Model {
 fn sample(img: &Img, r: [f32; 4], a: f32, b: f32) -> [u8; 4] {
     let x = ((r[0] + a * (r[2] - r[0])) * AT as f32) as usize;
     let y = ((r[1] + b * (r[3] - r[1])) * AT as f32) as usize;
-    let i = (y.min(AT - 1) * AT + x.min(AT - 1)) * 4;
+    // L'image du jeu a trois pages de haut : v va de 0 a 3.
+    let rows = img.0.len() / (AT * 4);
+    let i = (y.min(rows - 1) * AT + x.min(AT - 1)) * 4;
     [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
 }
 

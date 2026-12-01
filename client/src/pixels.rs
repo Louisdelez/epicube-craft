@@ -1257,6 +1257,139 @@ const NORI_TOP: Map = [
 ];
 const NORI_PAL: &Pal = &[('a', 0x1E2A1E), ('b', 0x2E4A2A), ('c', 0x3E5E34), ('y', 0xC9A56C)];
 
+/// Nid de mitsubachi : une boule de fibres beiges en couches ; devant, l'entree sombre, et le miel qui coule.
+const NEST_SIDE: Map = [
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+];
+const NEST_FRONT: Map = [
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbckkkkkkcbbba",
+    "bbcccckkkkcccccb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+    "aaabbbaaaabbbaaa",
+    "abbbccbbbbccbbba",
+    "bbccccccccccccbb",
+    "dddddddddddddddd",
+];
+const NEST_TOP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "abccccccccccccba",
+    "abcddddddddddcba",
+    "abcdaaaaaaaadcba",
+    "abcdabbbbbbadcba",
+    "abcdabccccbadcba",
+    "abcdabcddcbadcba",
+    "abcdabcddcbadcba",
+    "abcdabccccbadcba",
+    "abcdabbbbbbadcba",
+    "abcdaaaaaaaadcba",
+    "abcddddddddddcba",
+    "abccccccccccccba",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+];
+const NEST_PAL: &Pal = &[('a', 0xD8B878), ('b', 0xC8A060), ('c', 0xB8884A), ('d', 0x8A6234), ('k', 0x3A2418), ('h', 0xF2A62A)];
+/// Su-bako : une ruche de bois en boites empilees (jubako), une fente d'entree.
+const HIVE_SIDE: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "abaaaabaaaaabaaa",
+    "aaaabaaaaabaaaab",
+    "baaaaaabaaaaaaaa",
+    "kkkkkkkkkkkkkkkk",
+    "aabaaaaabaaaabaa",
+    "aaaaabaaaaabaaaa",
+    "abaaaaaaabaaaaab",
+    "kkkkkkkkkkkkkkkk",
+    "aaaabaaaaaabaaaa",
+    "baaaaaabaaaaaaba",
+    "aaabaaaaaabaaaaa",
+    "kkkkkkkkkkkkkkkk",
+    "abaaaaabaaaabaaa",
+    "aaaabaaaaaaaaaba",
+    "kkkkkkkkkkkkkkkk",
+];
+const HIVE_FRONT: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "abaaaabaaaaabaaa",
+    "aaaabaaaaabaaaab",
+    "baaaaaabaaaaaaaa",
+    "kkkkkkkkkkkkkkkk",
+    "aabaaaaabaaaabaa",
+    "aaaaabaaaaabaaaa",
+    "abaaaaaaabaaaaab",
+    "kkkkkkkkkkkkkkkk",
+    "aaaabaaaaaabaaaa",
+    "baaaaaabaaaaaaba",
+    "aaabaaaaaabaaaaa",
+    "kkkkkkkkkkkkkkkk",
+    "abaaddddddddbaaa",
+    "aaaaddddddddaaba",
+    "kkkkkkkkkkkkkkkk",
+];
+const HIVE_TOP: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "kaaabaaaaaabaaak",
+    "kaaaaaaabaaaaaak",
+    "kabaaaaaaaaaabak",
+    "kaaaaccccccaaaak",
+    "kaaaacaaaacaaaak",
+    "kaabacaaaacabaak",
+    "kaaaacaaaacaaaak",
+    "kaaaacaaaacaaaak",
+    "kaaaacaaaacaaaak",
+    "kabaaccccccaaabk",
+    "kaaaaaaaaaaaaaak",
+    "kaaabaaaaaabaaak",
+    "kaaaaaaabaaaaaak",
+    "kabaaaaaaaaaabak",
+    "kkkkkkkkkkkkkkkk",
+];
+const HIVE_PAL: &Pal = &[('a', 0xC8955A), ('b', 0xA87440), ('c', 0x86583F), ('k', 0x5E3A22), ('d', 0x2A1A12), ('h', 0xF2A62A)];
+/// Bloc de cire : des alveoles dorees.
+const WAX: Map = [
+    "abbbaaabbbaaabbb",
+    "bccbabccbabccbab",
+    "bccbabccbabccbab",
+    "abbbaaabbbaaabbb",
+    "aabbbaaabbbaaabb",
+    "abccbabccbabccba",
+    "abccbabccbabccba",
+    "aabbbaaabbbaaabb",
+    "abbbaaabbbaaabbb",
+    "bccbabccbabccbab",
+    "bccbabccbabccbab",
+    "abbbaaabbbaaabbb",
+    "aabbbaaabbbaaabb",
+    "abccbabccbabccba",
+    "abccbabccbabccba",
+    "aabbbaaabbbaaabb",
+];
+const WAX_PAL: &Pal = &[('a', 0xB8781E), ('b', 0xE8A82A), ('c', 0xF8D060)];
+
 /// Kama : fonte noire cerclee, deux rivets et un cercle de cuivre sous le rebord.
 const KAMA_SIDE: Map = [
     "kkkkkkkkkkkkkkkk",
@@ -3389,6 +3522,29 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&FUSUMA, iron_door).blit(img, t::IRON_DOOR, 255);
     Canvas::cutout(&KAMA_SIDE, KAMA_PAL).blit(img, t::KAMA_SIDE, 255);
     Canvas::tiled(&NORI_SIDE, NORI_PAL).blit(img, t::NORI_BLOCK_SIDE, 255);
+    // Nid et su-bako : leur entree, et le miel qui coule quand ils sont pleins.
+    let honey = |map: &Map, pal: &Pal| {
+        let mut c = Canvas::tiled(map, pal);
+        c.wrap = false;
+        // Coulures de miel, en pixels du dessin (doubles sur la toile).
+        for (x, top, len) in [(3, 7, 5), (6, 7, 3), (10, 7, 6), (12, 7, 2)] {
+            for y in 2 * top..2 * (top + len) {
+                for dx in 0..2 {
+                    c.set(2 * x + dx, y, if y == 2 * (top + len) - 1 { 0xFFF8C85A } else { 0xFFF2A62A });
+                }
+            }
+        }
+        c
+    };
+    Canvas::tiled(&NEST_SIDE, NEST_PAL).blit(img, t::NEST_SIDE, 255);
+    Canvas::tiled(&NEST_FRONT, NEST_PAL).blit(img, t::NEST_FRONT, 255);
+    honey(&NEST_FRONT, NEST_PAL).blit(img, t::NEST_FRONT_HONEY, 255);
+    Canvas::tiled(&NEST_TOP, NEST_PAL).blit(img, t::NEST_TOP, 255);
+    Canvas::tiled(&HIVE_SIDE, HIVE_PAL).blit(img, t::HIVE_SIDE, 255);
+    Canvas::tiled(&HIVE_FRONT, HIVE_PAL).blit(img, t::HIVE_FRONT, 255);
+    honey(&HIVE_FRONT, HIVE_PAL).blit(img, t::HIVE_FRONT_HONEY, 255);
+    Canvas::tiled(&HIVE_TOP, HIVE_PAL).blit(img, t::HIVE_TOP, 255);
+    Canvas::tiled(&WAX, WAX_PAL).blit(img, t::WAX_BLOCK, 255);
     Canvas::tiled(&NORI_TOP, NORI_PAL).blit(img, t::NORI_BLOCK_TOP, 255);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 

@@ -243,6 +243,24 @@ pub const KOMBU: B = 130;
 /// Bloc de nori (le bloc de varech seche) : neuf nori, un combustible.
 pub const NORI_BLOCK: B = 131;
 
+/// Nid de mitsubachi (le nid d'abeilles) et su-bako (la ruche) : meta = face avant (bits 0 et 1, un des
+/// DIRS4) et miel (bits 2 a 4, 0 a 5). Bloc de cire (le bloc de rayons de miel).
+pub const BEE_NEST: B = 132;
+pub const BEEHIVE: B = 133;
+pub const WAX_BLOCK: B = 134;
+
+/// Miel d'une ruche ou d'un nid (0 a 5).
+#[inline]
+pub fn honey(m: u8) -> u8 {
+    (m >> 2) & 7
+}
+
+/// Meta d'une ruche ou d'un nid : face avant et miel.
+#[inline]
+pub fn hive_meta(front: u8, honey: u8) -> u8 {
+    (front & 3) | (honey.min(5) << 2)
+}
+
 /// Meta d'une source d'eau qui porte du kombu : KELP + age (0 a 25).
 pub const KELP: u8 = 16;
 
@@ -476,6 +494,16 @@ pub mod t {
     /// portent les nouveaux blocs (2048 a 2175) et les icones des nouveaux objets (ITEM_EXTRA, 2176 a 2303).
     pub const PAGE3: u16 = 2048;
     pub const ITEM_EXTRA: u16 = PAGE3 + 128;
+    /// Nid de mitsubachi, su-bako et bloc de cire, sur la troisieme page.
+    pub const NEST_FRONT: u16 = PAGE3;
+    pub const NEST_FRONT_HONEY: u16 = PAGE3 + 1;
+    pub const NEST_SIDE: u16 = PAGE3 + 2;
+    pub const NEST_TOP: u16 = PAGE3 + 3;
+    pub const HIVE_FRONT: u16 = PAGE3 + 4;
+    pub const HIVE_FRONT_HONEY: u16 = PAGE3 + 5;
+    pub const HIVE_SIDE: u16 = PAGE3 + 6;
+    pub const HIVE_TOP: u16 = PAGE3 + 7;
+    pub const WAX_BLOCK: u16 = PAGE3 + 8;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -535,7 +563,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE
     )
 }
 
@@ -869,6 +897,26 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         CACTUS_FLOWER => t::CACTUS_FLOWER,
         SNOW_LAYER => t::SNOW,
         KOMBU => t::KOMBU,
+        // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
+        BEE_NEST | BEEHIVE => {
+            let nest = b == BEE_NEST;
+            let front = [0usize, 1, 4, 5][(m & 3) as usize];
+            if f == 2 || f == 3 {
+                if nest { t::NEST_TOP } else { t::HIVE_TOP }
+            } else if f == front {
+                match (nest, honey(m) >= 5) {
+                    (true, true) => t::NEST_FRONT_HONEY,
+                    (true, false) => t::NEST_FRONT,
+                    (false, true) => t::HIVE_FRONT_HONEY,
+                    (false, false) => t::HIVE_FRONT,
+                }
+            } else if nest {
+                t::NEST_SIDE
+            } else {
+                t::HIVE_SIDE
+            }
+        }
+        WAX_BLOCK => t::WAX_BLOCK,
         NORI_BLOCK => {
             if f == 2 || f == 3 {
                 t::NORI_BLOCK_TOP

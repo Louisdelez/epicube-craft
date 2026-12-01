@@ -134,7 +134,13 @@ fn builtin() -> &'static [Recipe] {
         // Neuf mochi font un bloc de mochi (et inversement) ; quatre kuromitsu, un bloc de mizuame.
         add(&mut v, &["MMM", "MMM", "MMM"], &[('M', MOCHI)], MOCHI_BLOCK as Id, 1);
         add(&mut v, &["M"], &[('M', MOCHI_BLOCK as Id)], MOCHI, 9);
-        add(&mut v, &["KK", "KK"], &[('K', KUROMITSU)], MIZUAME_BLOCK as Id, 1);
+        // Comme le bloc de miel : quatre hachimitsu ; et le miel donne trois kuromitsu (le sucre).
+        add(&mut v, &["HH", "HH"], &[('H', HACHIMITSU)], MIZUAME_BLOCK as Id, 1);
+        add(&mut v, &[" T ", "TMT", " T "], &[('M', MIZUAME_BLOCK as Id), ('T', TOKKURI)], HACHIMITSU, 4);
+        add(&mut v, &["H"], &[('H', HACHIMITSU)], KUROMITSU, 3);
+        // La su-bako : six planches et trois mitsuro ; quatre mitsuro, un bloc de cire.
+        add(&mut v, &["PPP", "MMM", "PPP"], &[('P', p), ('M', MITSURO)], BEEHIVE as Id, 1);
+        add(&mut v, &["MM", "MM"], &[('M', MITSURO)], WAX_BLOCK as Id, 1);
         add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
         add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', SHIITAKE as Id)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.

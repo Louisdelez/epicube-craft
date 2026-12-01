@@ -403,6 +403,8 @@ impl Server {
                 COMPOSTER => get(q).1.min(8),
                 // Kama : son niveau (la lave compte pour 3).
                 KAMA => crate::chaudron::kama_signal(get(q).1),
+                // Ruche et nid : leur miel, de 0 a 5.
+                BEE_NEST | BEEHIVE => blocks::honey(get(q).1),
                 _ => return None,
             })
         };

@@ -50,6 +50,22 @@ struct WorldSave {
     /// Les alambics (chaleur, infusion) et l'experience amassee par les fours (depuis VX68).
     brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
     furnace_xp: Vec<([i32; 3], f64)>,
+    /// Les abeilles dans leurs ruches (depuis VX69).
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+}
+
+/// Le monde d'avant les ruches (en-tete VX68).
+#[derive(Deserialize)]
+struct WorldSaveV8 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSave>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
 }
 
 /// Le monde d'avant les alambics (en-tete VX67).
@@ -76,7 +92,8 @@ struct WorldSaveV5 {
 
 /// En-tete des mondes : avec les alambics depuis VX68, la meteo depuis VX67 (VX65 : double precision, voir
 /// `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX68";
+const MAGIC: &[u8; 4] = b"VX69";
+const MAGIC_V8: &[u8; 4] = b"VX68";
 const MAGIC_V7: &[u8; 4] = b"VX67";
 const MAGIC_V5: &[u8; 4] = crate::SAVE_MAGIC;
 
@@ -124,6 +141,10 @@ const MAGIC_V4: &[u8; 4] = b"VX64";
 fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V8) {
+        let v: WorldSaveV8 = bincode::deserialize(body).ok()?;
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, ..Default::default() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V7) {
         let v: WorldSaveV7 = bincode::deserialize(body).ok()?;
@@ -188,6 +209,8 @@ pub struct World {
     /// Brumes de remede (voir `remedes`), et alambics : (chaleur, infusion en cours).
     pub clouds: Vec<crate::remedes::Cloud>,
     pub brewers: HashMap<[i32; 3], crate::remedes::Brewer>,
+    /// Les abeilles dans leurs ruches et leurs nids.
+    pub hives: HashMap<[i32; 3], Vec<crate::mobs::abeilles::Occupant>>,
     /// La meteo et les jours ecoules, gardes dans le monde de la surface.
     pub weather: crate::meteo::Weather,
     pub day: u64,
@@ -246,6 +269,7 @@ impl World {
             furnace_xp: HashMap::new(),
             clouds: Vec::new(),
             brewers: HashMap::new(),
+            hives: HashMap::new(),
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),
@@ -284,6 +308,7 @@ impl World {
                 w.furnaces = s.furnaces.into_iter().collect();
                 w.chests = s.chests.into_iter().collect();
                 w.brewers = s.brewers.into_iter().collect();
+                w.hives = s.hives.into_iter().collect();
                 w.furnace_xp = s.furnace_xp.into_iter().collect();
                 // Monde d'avant les 384 blocs de haut : tout ce qui est a la surface remonte de 64 blocs,
                 // comme les chunks eux-memes au moment ou ils sont relus.
@@ -388,6 +413,13 @@ impl World {
                         self.new_homes.push(p);
                         settled = true;
                     }
+                    // Un nid de la generation abrite deux ou trois mitsubachi.
+                    blocks::BEE_NEST => {
+                        self.hives.entry(p).or_insert_with(|| {
+                            let n = 2 + (shared::util::hash(p[0], p[1], p[2], seed) % 2) as usize;
+                            (0..n).map(|k| crate::mobs::abeilles::Occupant { nectar: false, ticks: 300 * k as u32, min: 600, hp: shared::mobs::max_hp(shared::mobs::BEE) }).collect()
+                        });
+                    }
                     _ => {}
                 }
             }
@@ -484,6 +516,7 @@ impl World {
             chests: self.chests.iter().map(|(k, v)| (*k, v.clone())).collect(),
             mobs,
             brewers: self.brewers.iter().map(|(k, v)| (*k, *v)).collect(),
+            hives: self.hives.iter().map(|(k, v)| (*k, v.clone())).collect(),
             furnace_xp: self.furnace_xp.iter().map(|(k, v)| (*k, *v)).collect(),
         };
         match bincode::serialize(&save) {

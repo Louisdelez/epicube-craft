@@ -1317,6 +1317,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     for y in h + 1..=top - 1 {
                         put(x, y, z, LOG);
                     }
+                    // Un cerisier sur vingt, dans la foret ou la plaine, porte un nid de mitsubachi contre son
+                    // tronc, sous le feuillage, tourne vers l'est, l'ouest ou le sud (jamais le nord).
+                    let nr = hash(x, 11, z, seed);
+                    if nr % 20 == 0 && matches!(column(seed, x, z).1, Biome::Forest | Biome::Plains) {
+                        let ny = top - 3;
+                        for k in 0..3u32 {
+                            let face = [2u8, 0, 1][((nr >> 5) + k) as usize % 3];
+                            let d = crate::signal::DIRS4[face as usize];
+                            let (lx, lz) = (x + d[0] - x0, z + d[2] - z0);
+                            if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&ny) && c.get(lx as usize, ny as usize, lz as usize) == AIR {
+                                set_m(&mut c, lx as usize, ny as usize, lz as usize, BEE_NEST, face);
+                                break;
+                            }
+                        }
+                    }
                 }
             }
         }
