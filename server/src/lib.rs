@@ -1634,8 +1634,9 @@ impl Server {
             c.fall_peak = pos[1];
         } else if on_ground {
             if !c.on_ground {
-                // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers.
-                landed = (c.fall_peak - pos[1] - 3.0).floor().max(0.0);
+                // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
+                // niveau de saut du lievre).
+                landed = (c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus()).floor().max(0.0);
             }
             c.fall_peak = pos[1];
         } else {
