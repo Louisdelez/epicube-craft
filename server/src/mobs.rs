@@ -46,6 +46,17 @@ pub struct Mob {
     phase: u8,
     phase_t: f64,
     angle: f64,
+    /// Joueur pris en chasse, et ticks depuis qu'il n'a plus ete vu (perdu au-dela de 60).
+    pub(crate) target: Option<u32>,
+    unseen: u32,
+    /// Chemin a suivre (positions des pieds), sa destination, et ticks avant de le recalculer.
+    path: Vec<Vec3>,
+    path_goal: Vec3,
+    path_cd: i32,
+    /// Secondes sans avancer alors qu'elle le voudrait : le chemin est refait.
+    stuck: f64,
+    /// Le prochain pas monte : il faut sauter.
+    leap: bool,
 }
 
 pub struct Proj {
@@ -73,6 +84,42 @@ enum Act {
 
 fn cell(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
+
+/// Mene une creature vers `goal` en suivant un chemin (voir `shared::path`), refait comme dans Minecraft :
+/// tous les 4 a 10 ticks quand la cible a bouge d'un bloc (plus rarement de loin), ou quand elle est
+/// coincee. Renvoie la vitesse voulue ; `m.leap` dit s'il faut sauter.
+/// Calculs de chemin permis par tick, pour tout le serveur : les autres attendent le tick suivant.
+const PATHS_PER_TICK: u32 = 8;
+
+fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
+    let (hw, h) = mk::size(m.kind);
+    let range = mk::follow_range(m.kind);
+    m.path_cd -= 1;
+    if ((m.path_cd <= 0 && (m.path.is_empty() || goal.distance(m.path_goal) > 1.0)) || m.stuck > 2.0) && *budget > 0 {
+        *budget -= 1;
+        let d = m.pos.distance(goal);
+        m.path_cd = 4 + rng.range(0, 7) + if d > 32.0 { 10 } else if d > 16.0 { 5 } else { 0 };
+        // La chute acceptee : 3 blocs, plus ce que la creature peut sacrifier de vie face a sa cible.
+        let max = mk::max_hp(m.kind);
+        let spare = (m.hp - max * 0.33 - (3.0 - difficulty as f64) * 4.0).max(0.0) as i32;
+        let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1 };
+        m.path = shared::path::find(world, &q, m.pos, goal).unwrap_or_default();
+        m.path_goal = goal;
+        m.stuck = 0.0;
+    }
+    // Les etapes atteintes tombent (a une demi-largeur pres, comme `maxDistanceToWaypoint`).
+    let close = if 2.0 * hw > 0.75 { hw } else { 0.75 - hw };
+    while let Some(p) = m.path.first() {
+        if Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).length() < close && (p.y - m.pos.y).abs() < 1.0 {
+            m.path.remove(0);
+        } else {
+            break;
+        }
+    }
+    let next = m.path.first().copied().unwrap_or(goal);
+    m.leap = next.y > m.pos.y + 0.6;
+    Vec3::new(next.x - m.pos.x, 0.0, next.z - m.pos.z).normalize_or_zero() * speed
 }
 
 fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
@@ -163,6 +210,13 @@ impl Server {
             phase: 0,
             phase_t: 6.0,
             angle: 0.0,
+            target: None,
+            unseen: 0,
+            path: Vec::new(),
+            path_goal: Vec3::ZERO,
+            path_cd: 0,
+            stuck: 0.0,
+            leap: false,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -232,6 +286,10 @@ impl Server {
             .filter(|c| c.ready && !c.dead && c.dim == self.dim)
             .filter_map(|c| c.riding.map(|id| (id, Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()))))
             .collect();
+        // Accroupis : on les repere de moins loin.
+        let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
+        let difficulty = self.rules.difficulty;
+        let mut paths = PATHS_PER_TICK;
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -350,7 +408,44 @@ impl Server {
                 };
             }
 
-            let target = near.filter(|((_, _, _, fly), d)| hostile && !fly && *d < 20.0);
+            // Le regard et la memoire, comme dans Minecraft : une fois sur dix ticks, une creature hostile
+            // choisit le plus proche des joueurs qu'elle voit dans sa portee de suivi (un cinquieme de moins
+            // pour qui est accroupi). Elle le garde tant qu'il reste a portee et qu'elle ne l'a pas perdu de
+            // vue plus de trois secondes. Une tsuchigumo ne chasse pas en plein jour a ciel ouvert.
+            if hostile {
+                let range = mk::follow_range(m.kind);
+                let eye = m.pos + Vec3::Y * h * 0.85;
+                if let Some(t) = m.target {
+                    match players.iter().find(|p| p.0 == t) {
+                        Some(p) if !p.3 && p.1.distance(m.pos) <= range => {
+                            if shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62) {
+                                m.unseen = 0;
+                            } else {
+                                m.unseen += 1;
+                            }
+                            if m.unseen > 60 {
+                                m.target = None;
+                            }
+                        }
+                        _ => m.target = None,
+                    }
+                    if m.target.is_none() {
+                        m.path.clear();
+                    }
+                }
+                let shy = m.kind == mk::SPIDER && day && self.top_solid(c[0], c[2]).is_none_or(|top| top < c[1]);
+                if m.target.is_none() && !shy && self.rng.range(0, 10) == 0 {
+                    m.target = players
+                        .iter()
+                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 })
+                        .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
+                        .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                        .map(|p| p.0);
+                    (m.unseen, m.path_cd) = (0, 0);
+                }
+            }
+            let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
+            m.leap = false;
             if let Some(((pid, ppos, _, _), dist)) = target {
                 let to = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z);
                 let flat = to.length();
@@ -358,15 +453,16 @@ impl Server {
                 face = Some(dir);
                 match m.kind {
                     mk::SKELETON => {
-                        // Garde ses distances et tire.
-                        want = if flat > 10.0 {
-                            dir * speed
+                        // Garde ses distances et tire, quand il voit sa cible.
+                        let seen = m.unseen == 0;
+                        want = if flat > 10.0 || !seen {
+                            steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths)
                         } else if flat < 6.0 {
                             -dir * speed
                         } else {
                             Vec3::ZERO
                         };
-                        if dist < 16.0 && m.atk_cd <= 0.0 {
+                        if seen && dist < 16.0 && m.atk_cd <= 0.0 {
                             m.atk_cd = 2.2;
                             let from = m.pos + Vec3::Y * 1.5;
                             let aim = *ppos + Vec3::Y * (1.0 + dist * 0.035) - from;
@@ -382,12 +478,12 @@ impl Server {
                             }
                         } else {
                             m.fuse = (m.fuse - DT).max(0.0);
-                            want = dir * speed;
+                            want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                     }
                     _ => {
                         if flat > 0.8 {
-                            want = dir * speed;
+                            want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
                         if reach && m.atk_cd <= 0.0 {
@@ -453,10 +549,18 @@ impl Server {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
+            let before = m.pos;
             let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             m.on_ground = r.on_ground;
-            if r.hit_wall && m.on_ground && want.length_squared() > 0.01 {
+            if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
                 m.vel.y = 8.2;
+            }
+            // Coincee : elle veut avancer mais ne bouge pas.
+            let moved = Vec3::new(m.pos.x - before.x, 0.0, m.pos.z - before.z).length();
+            if want.length_squared() > 0.01 && moved < want.length() * DT * 0.2 {
+                m.stuck += DT;
+            } else {
+                m.stuck = 0.0;
             }
             if let Some(dir) = face.or((want.length_squared() > 0.01).then(|| want.normalize())) {
                 m.yaw = dir.x.atan2(dir.z);

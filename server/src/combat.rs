@@ -636,6 +636,64 @@ mod tests {
         assert!(((20.0 - srv.clients[&2].hp) - (plain - 4.0).max(0.0)).abs() < 1e-9);
     }
 
+    /// Un oni voit le joueur de l'autre cote d'une riviere de lave, en fait le tour par le pont et le
+    /// rejoint sans jamais marcher dans la lave. Cache derriere un mur, le joueur est oublie apres 3 s.
+    #[test]
+    fn oni_finds_its_way_and_forgets_what_it_cannot_see() {
+        let mut srv = Server::new(7, None);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        // La nuit : l'oni ne brule pas au soleil.
+        srv.time = 0.6;
+        for cx in -1..=2 {
+            for cz in -1..=2 {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        // Une dalle de 24 x 24 en y = 300, et une riviere de lave en x = 12, sauf un pont en z = 18.
+        for x in 0..24 {
+            for z in 0..24 {
+                let b = if x == 12 && z != 18 { LAVA } else { STONE };
+                srv.world.set([x, 300, z], b, 0);
+                for y in 301..306 {
+                    srv.world.set([x, y, z], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [18.5, 301.0, 6.5]);
+        (cl.ready, cl.on_ground) = (true, true);
+        srv.clients.insert(1, cl);
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(5.5, 301.0, 6.5), 0.0, 20.0);
+        let mut close = false;
+        for _ in 0..(40 * 20) {
+            srv.tick_mobs();
+            let m = srv.mobs.iter().find(|m| m.kind == mk::ZOMBIE).expect("l'oni vit");
+            assert!(!(m.pos.x.floor() as i32 == 12 && m.pos.z.floor() as i32 != 18 && m.pos.y < 301.5), "dans la lave : {:?}", m.pos);
+            if m.pos.distance(Vec3::new(18.5, 301.0, 6.5)) < 2.0 {
+                close = true;
+                break;
+            }
+        }
+        assert!(close, "l'oni n'a pas rejoint le joueur");
+        // Un mur entre eux : apres trois secondes sans le voir, l'oni le perd.
+        let m = srv.mobs.iter_mut().find(|m| m.kind == mk::ZOMBIE).unwrap();
+        m.pos = Vec3::new(18.5, 301.0, 2.5);
+        for x in 14..24 {
+            for y in 301..306 {
+                srv.world.set([x, y, 4], STONE, 0);
+            }
+        }
+        for _ in 0..30 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs.iter().find(|m| m.kind == mk::ZOMBIE).unwrap().target.is_some(), "il s'en souvient encore");
+        for _ in 0..50 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs.iter().find(|m| m.kind == mk::ZOMBIE).unwrap().target.is_none(), "il l'a oublie");
+    }
+
     #[test]
     fn experience_altar_and_anvil() {
         use shared::ench as e;

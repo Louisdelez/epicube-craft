@@ -24,7 +24,8 @@ pub(crate) enum Dmg {
     Explosion,
     Fall,
     Lava,
-    /// Dans un feu.
+    /// Dans un feu (quand le feu existera).
+    #[allow(dead_code)]
     InFire,
     /// Le corps en feu.
     OnFire,

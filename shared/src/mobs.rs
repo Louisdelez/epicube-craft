@@ -86,6 +86,16 @@ pub fn lure(kind: u8) -> Option<Id> {
     }
 }
 
+/// Portee de suivi (l'attribut `follow_range` de Minecraft) : a quelle distance un monstre repere un
+/// joueur, et jusqu'ou il le poursuit. 35 blocs pour l'oni (le zombie), 16 pour les autres.
+pub fn follow_range(kind: u8) -> f64 {
+    match kind {
+        ZOMBIE => 35.0,
+        BRAISIER => 48.0,
+        _ => 16.0,
+    }
+}
+
 /// Degats infliges au joueur au contact.
 pub fn melee(kind: u8) -> f64 {
     match kind {

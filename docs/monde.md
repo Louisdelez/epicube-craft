@@ -55,6 +55,8 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 
 ## Créatures
 
+**Comment chassent les monstres.** Comme dans Minecraft, un monstre doit voir un joueur pour le prendre en chasse : un mur, du verre ou une porte fermée arrêtent son regard, pas l'eau ni l'herbe. Il le repère dans sa portée de suivi (35 blocs pour l'oni, 16 pour les autres), un cinquième de moins si le joueur est accroupi, et le garde tant qu'il reste à portée et qu'il ne l'a pas perdu de vue plus de trois secondes. Il cherche alors son chemin : il contourne les murs, saute d'un bloc, descend sans trop se blesser, évite l'eau et les abords de la lave, et ne marche jamais dans la lave ; si le joueur est hors d'atteinte, il va au plus près. La tsuchigumo ne chasse pas en plein jour à ciel ouvert.
+
 | Créature | Nature |
 |---|---|
 | Cerf sika, sanglier, tanuki, grue | animaux ; ils se nourrissent, se reproduisent et donnent viande, cuir, plumes, œufs |
