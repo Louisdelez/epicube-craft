@@ -211,6 +211,20 @@ pub const MOCHI_BLOCK: B = 115;
 /// Bloc de mizuame (le bloc de miel) : on y colle et on y glisse lentement ; il entraine aussi ses voisins,
 /// mais ne colle pas au mochi.
 pub const MIZUAME_BLOCK: B = 116;
+/// Sceau de kiri (le bouton de bois) : 30 ticks d'appui, une fleche le presse.
+pub const WOOD_BUTTON: B = 117;
+/// Dalle de sanctuaire (la plaque de pierre) : ne sent que les etres vivants.
+pub const STONE_PLATE: B = 118;
+/// Plateaux de balance a riz, leger et lourd (les plaques lestees) : force selon le nombre de choses posees
+/// (meta : la force, 0 a 15).
+pub const LIGHT_PLATE: B = 119;
+pub const HEAVY_PLATE: B = 120;
+/// Tansu a clochette (le coffre piege) : il donne autant de ki que de joueurs qui l'ouvrent (meta).
+pub const TRAPPED_CHEST: B = 121;
+/// Porte de kura (la porte en fer) : elle ne s'ouvre qu'au ki (bit 0 : ouverte).
+pub const IRON_DOOR: B = 122;
+/// Minerai de reiseki allume, quand on le touche ou qu'on marche dessus ; il s'eteint de lui-meme.
+pub const VOLT_ORE_LIT: B = 123;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -407,6 +421,12 @@ pub mod t {
     pub const REISHI0: u16 = 499;
     pub const MOCHI_BLOCK: u16 = 502;
     pub const MIZUAME_BLOCK: u16 = 503;
+    /// Plateau leger (dore), tansu a clochette, porte de kura, minerai de reiseki allume (et dans l'ardoise).
+    pub const LIGHT_PLATE: u16 = 299;
+    pub const TRAPPED_CHEST: u16 = 300;
+    pub const IRON_DOOR: u16 = 301;
+    pub const VOLT_ORE_LIT: u16 = 302;
+    pub const VOLT_ORE_LIT_SLATE: u16 = 303;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -449,7 +469,7 @@ pub fn shape(b: B) -> Shape {
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
-        REPEATER | COMPARATOR | BUTTON | PLATE | HOOK => Shape::Thin,
+        REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
         PALISADE => Shape::Fence,
@@ -466,6 +486,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR
     )
 }
 
@@ -474,7 +495,7 @@ pub fn is_signal(b: B) -> bool {
 pub fn solid(b: B, m: u8) -> bool {
     match shape(b) {
         // Le voile d'un torii allume (bit 1) se traverse.
-        Shape::Cube => !(b == DOOR && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
+        Shape::Cube => !(matches!(b, DOOR | IRON_DOOR) && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Mat => true,
         _ => false,
     }
@@ -566,7 +587,7 @@ pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
-    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK)
+    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK)
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -815,6 +836,19 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         },
         REISHI => t::REISHI0 + [0, 1, 1, 2][m.min(3) as usize],
         MOCHI_BLOCK => t::MOCHI_BLOCK,
+        WOOD_BUTTON => t::PLANKS,
+        STONE_PLATE => t::STONE,
+        LIGHT_PLATE => t::LIGHT_PLATE,
+        HEAVY_PLATE => t::IRON_BLOCK,
+        TRAPPED_CHEST => t::TRAPPED_CHEST,
+        IRON_DOOR => t::IRON_DOOR,
+        VOLT_ORE_LIT => {
+            if m & 1 == 1 {
+                t::VOLT_ORE_LIT_SLATE
+            } else {
+                t::VOLT_ORE_LIT
+            }
+        }
         MIZUAME_BLOCK => t::MIZUAME_BLOCK,
         TOISHI => match f {
             2 | 3 => t::TOISHI_TOP,

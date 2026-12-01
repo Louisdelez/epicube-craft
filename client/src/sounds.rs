@@ -31,10 +31,10 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW => ("neige", "terre"),
         PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | LEVER | TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
-        | BONE_BLOCK | HOOK => ("bois", "bois"),
+        | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON => ("bois", "bois"),
         GLASS | ICE | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL
-        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE => ("pierre", "metal"),
+        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         _ => ("pierre", "pierre"),
     }
@@ -104,6 +104,7 @@ pub fn block_changed(old: B, new: B, at: Vec3) {
 pub fn server(kind: u8, pitch: u8, at: Vec3) {
     match kind {
         kind::DRUM => audio::drum(pitch, at),
+        k if (kind::NOTE..kind::NOTE + 16).contains(&k) => audio::note(k - kind::NOTE, pitch, at),
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),

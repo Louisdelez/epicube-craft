@@ -69,6 +69,8 @@ pub mod sound {
     pub const ANVIL: u8 = 11;
     /// De l'experience gagnee.
     pub const XP: u8 = 12;
+    /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 15).
+    pub const NOTE: u8 = 32;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

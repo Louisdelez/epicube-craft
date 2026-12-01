@@ -410,6 +410,11 @@ impl Server {
         if b == LAVA {
             return self.lava_ignites(p);
         }
+        // Le minerai de reiseki allume s'eteint de lui-meme.
+        if b == blocks::VOLT_ORE_LIT {
+            self.world.set(p, blocks::VOLT_ORE, m);
+            return;
+        }
         // Le reishi grandit d'un age une fois sur dix, sans lumiere ni eau (comme la verrue du Nether).
         if b == blocks::REISHI {
             if m < 3 && self.rng.range(0, 10) == 0 {

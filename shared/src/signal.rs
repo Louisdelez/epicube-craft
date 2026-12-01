@@ -71,7 +71,7 @@ pub fn index6(v: [f64; 3]) -> u8 {
 
 /// Bloc qui peut etre charge et transmettre sa charge.
 pub fn conductor(b: B) -> bool {
-    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | EXPLOSIVE | ICE | HOPPER | TARGET)
+    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | TRAPPED_CHEST | EXPLOSIVE | ICE | HOPPER | TARGET)
 }
 
 /// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre
@@ -96,7 +96,7 @@ pub fn links(get: Get, p: P3) -> [u8; 4] {
         let q = add(p, *d);
         let (b, m) = get(q);
         let side = match b {
-            WIRE | LEVER | BUTTON | SIGTORCH | VOLT_BLOCK | PLATE | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL => true,
+            WIRE | LEVER | BUTTON | SIGTORCH | VOLT_BLOCK | PLATE | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => true,
             REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
             // Le daruma ne se relie que par son dos, d'ou sort le signal.
             OBSERVER => facing6(m) == *d,
@@ -151,7 +151,8 @@ pub fn wire_neighbors(get: Get, p: P3) -> Vec<P3> {
 pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
     let (b, m) = get(q);
     match b {
-        LEVER | BUTTON | PLATE | HOOK if m & 1 == 1 => 15,
+        LEVER | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE if m & 1 == 1 => 15,
+        LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => m & 15,
         DETECTOR_RAIL if m & 8 != 0 => 15,
         TARGET => m & 15,
         // La lanterne ne charge jamais le bloc qui la porte.
@@ -169,8 +170,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
 pub fn strong_to(get: Get, q: P3, d: P3) -> bool {
     let (b, m) = get(q);
     match b {
-        LEVER | BUTTON | HOOK => attach_of(m) == d,
-        PLATE | DETECTOR_RAIL => d == DOWN,
+        LEVER | BUTTON | HOOK | WOOD_BUTTON => attach_of(m) == d,
+        PLATE | DETECTOR_RAIL | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => d == DOWN,
         SIGTORCH => d == UP,
         REPEATER | COMPARATOR | OBSERVER => true,
         _ => false,
@@ -260,11 +261,11 @@ pub enum Push {
 pub fn push_kind(b: B, m: u8) -> Push {
     match b {
         AIR | WATER | LAVA => Push::Empty,
-        BEDROCK | OBSIDIAN | CHEST | FURNACE | DROPPER | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD => Push::Fixed,
+        BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD => Push::Fixed,
         PISTON | STICKY_PISTON if m & 8 != 0 => Push::Fixed,
         // Feux d'artifice deja amorces.
         EXPLOSIVE if m != 0 => Push::Fixed,
-        DOOR | BED | CACTUS => Push::Break,
+        DOOR | IRON_DOOR | BED | CACTUS => Push::Break,
         _ if shape(b) != Shape::Cube => Push::Break,
         _ => Push::Move,
     }

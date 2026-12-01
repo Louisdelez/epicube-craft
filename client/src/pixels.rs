@@ -3193,6 +3193,17 @@ pub fn paint(img: &mut Img) {
     for (k, pal) in [COAL_PAL, IRON_PAL, GOLD_PAL, DIAMOND_PAL, VOLT_PAL].into_iter().enumerate() {
         slate.clone().over(&Canvas::cutout(&ORE, pal)).blit(img, t::SLATE_ORE0 + k as u16, 255);
     }
+    // Minerai de reiseki touche : ses cristaux s'illuminent un moment.
+    let volt_lit: &Pal = &[('o', 0xC8A8FF), ('h', 0xFFF4FF), ('k', 0x8A5AE8)];
+    stone.clone().over(&Canvas::cutout(&ORE, volt_lit)).blit(img, t::VOLT_ORE_LIT, 255);
+    slate.clone().over(&Canvas::cutout(&ORE, volt_lit)).blit(img, t::VOLT_ORE_LIT_SLATE, 255);
+    // Plaque d'or, coffre piege (son fermoir rouge), porte de fer (un fusuma d'acier).
+    let gold: &Pal = &[('a', 0xA87A1E), ('b', 0xE8B93A), ('c', 0xFFE38A), ('d', 0xC8962A), ('s', 0xB8862A)];
+    Canvas::tiled(&STEEL, gold).lock(gold, "as").sprinkle(&["c"], gold, 10, 166).blit(img, t::LIGHT_PLATE, 255);
+    let trapped: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
+    Canvas::tiled(&TANSU, trapped).lock(trapped, "ais").fibers(color(trapped, 'c'), 16, 3, 7, false, 167).blit(img, t::TRAPPED_CHEST, 255);
+    let iron_door: &Pal = &[('w', 0x5A606B), ('p', 0xC8CED8), ('q', 0xA8AEB8), ('k', 0x3A3F48), ('r', 0x8E96A4), ('h', 0x2A2C33)];
+    Canvas::tiled(&FUSUMA, iron_door).blit(img, t::IRON_DOOR, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).
     Canvas::tiled(&GRASS, CRIMSON_PAL).sprinkle(&["c", "b", "a"], CRIMSON_PAL, 30, 161).sprinkle(&["d"], CRIMSON_PAL, 14, 162).blit(img, t::CRIMSON_MOSS, 255);

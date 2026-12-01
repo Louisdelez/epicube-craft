@@ -25,6 +25,32 @@ const K_TARGET_OFF: u8 = 9;
 /// Une tremie deplace un objet tous les 4 battements.
 const HOPPER_BEATS: u64 = 4;
 
+/// L'instrument du tambour selon le bloc qui le porte (NoteBlockInstrument de Minecraft) : 0 koto (par
+/// defaut), 1 taiko (pierre), 2 kakko (sable, gravier), 3 hyoshigi (verre), 4 shamisen grave (bois),
+/// 5 shakuhachi (bambou), 6 kane (cristal), 7 shamisen (laine), 8 furin (glace), 9 mokkin (ossements),
+/// 10 tekkin (fer), 11 petite cloche (sable des ames), 12 horagai (kabocha), 13 puce (bloc de reiseki),
+/// 14 biwa (tatami), 15 tintement (mousse lumineuse).
+pub(crate) fn instrument(below: B) -> u8 {
+    match below {
+        STONE | COBBLE | BRICK | OBSIDIAN | SLATE | ABYSS_ROCK | BEDROCK | COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | FURNACE | DROPPER | HOPPER | OBSERVER | PISTON | STICKY_PISTON => 1,
+        SAND | GRAVEL => 2,
+        GLASS => 3,
+        PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION => 4,
+        BAMBOO | PALISADE => 5,
+        CRYSTAL => 6,
+        WOOL => 7,
+        ICE => 8,
+        BONE_BLOCK => 9,
+        IRON_BLOCK => 10,
+        SOUL_SAND => 11,
+        KABOCHA => 12,
+        VOLT_BLOCK => 13,
+        TATAMI => 14,
+        GLOW_MOSS => 15,
+        _ => 0,
+    }
+}
+
 /// Duree d'appui d'un sceau, en battements.
 pub(crate) const BUTTON_BEATS: u64 = 10;
 /// Une dalle se relache ce nombre de battements apres le dernier passage.
@@ -33,6 +59,15 @@ const PLATE_BEATS: u64 = 10;
 const BURN_COUNT: usize = 8;
 const BURN_WINDOW: u64 = 30;
 const BURN_REST: u64 = 80;
+
+/// Duree d'appui d'un sceau, en battements : 10 pour le hanko de pierre, 15 pour le sceau de kiri.
+fn button_beats(b: B) -> u64 {
+    if b == WOOD_BUTTON {
+        15
+    } else {
+        BUTTON_BEATS
+    }
+}
 
 fn cell_of(p: Vec3) -> [i32; 3] {
     [p.x.floor() as i32, (p.y + 0.05).floor() as i32, p.z.floor() as i32]
@@ -94,7 +129,14 @@ impl Server {
 
     /// Fait sonner un tambour taiko.
     pub(crate) fn drum(&mut self, pos: [i32; 3], m: u8) {
-        self.sound(pos, shared::proto::sound::DRUM, m & 31);
+        // Comme le bloc musical : muet si un bloc le couvre ; l'instrument depend du bloc qui le porte.
+        if self.world.get(add(pos, [0, 1, 0])).is_some_and(|(b, _)| b != AIR) {
+            return;
+        }
+        let below = self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0);
+        let inst = instrument(below);
+        let kind = if inst == 1 { shared::proto::sound::DRUM } else { shared::proto::sound::NOTE + inst };
+        self.sound(pos, kind, m & 31);
     }
 
     /// Une fleche vient de se planter dans une cible : plus elle est pres du centre, plus le signal est fort.
@@ -106,6 +148,11 @@ impl Server {
             if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == shared::mobs::WYRM) {
                 m.hp -= 10.0;
             }
+            return;
+        }
+        // Une fleche enfonce le sceau de kiri.
+        if let Some((WOOD_BUTTON, m)) = self.world.get(cell) {
+            self.press_button(cell, m);
             return;
         }
         if !self.world.get(cell).is_some_and(|(b, _)| b == TARGET) {
@@ -149,7 +196,7 @@ impl Server {
             let above = add(p, [0, 1, 0]);
             let room = |slots: &[Slot], id: u16| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
             let peek = match self.world.get(above).map(|x| x.0) {
-                Some(CHEST | DROPPER | HOPPER) => self.world.chests.get(&above).and_then(|s| s.iter().flatten().next().copied()),
+                Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => self.world.chests.get(&above).and_then(|s| s.iter().flatten().next().copied()),
                 Some(FURNACE | SMOKER) => self.world.furnaces.get(&above).and_then(|f| f.output),
                 _ => None,
             };
@@ -188,7 +235,7 @@ impl Server {
     /// `d` : sens d'arrivee ; par le haut, un fourneau recoit a cuire, par le cote, du combustible.
     fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
         let done = match self.world.get(to).map(|x| x.0) {
-            Some(CHEST | DROPPER | HOPPER) => add_to(self.world.chests.entry(to).or_insert_with(|| vec![None; 27]), st).is_none(),
+            Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => add_to(self.world.chests.entry(to).or_insert_with(|| vec![None; 27]), st).is_none(),
             Some(FURNACE | SMOKER) => {
                 let f = self.world.furnaces.entry(to).or_default();
                 let slot = if d[1] < 0 { &mut f.input } else { &mut f.fuel };
@@ -216,13 +263,51 @@ impl Server {
         self.world.pending.push(Pending { due, pos, kind, val });
     }
 
-    /// Appui sur un sceau hanko.
+    /// Appui sur un sceau : le hanko de pierre reste enfonce 20 ticks, le sceau de kiri 30 (comme les boutons
+    /// de pierre et de bois de Minecraft).
     pub(crate) fn press_button(&mut self, pos: [i32; 3], m: u8) {
-        if m & 1 == 0 {
+        let b = self.world.get(pos).map_or(BUTTON, |x| x.0);
+        if m & 1 == 0 && matches!(b, BUTTON | WOOD_BUTTON) {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
-            self.world.set(pos, BUTTON, m | 1);
-            let due = self.world.rt + BUTTON_BEATS;
+            self.world.set(pos, b, m | 1);
+            let due = self.world.rt + button_beats(b);
             self.schedule(due, pos, K_BUTTON_OFF, 0);
+        }
+    }
+
+    /// Les deux piquets d'une corde que l'on coupe sans cisailles : ils sonnent un instant.
+    pub(crate) fn trip_hooks(&mut self, string: [i32; 3]) {
+        let rt = self.world.rt;
+        for d in DIRS4 {
+            let mut q = add(string, d);
+            for _ in 0..40 {
+                match self.world.get(q) {
+                    Some((TRIPWIRE, _)) => q = add(q, d),
+                    Some((HOOK, m)) => {
+                        self.world.plates.insert(q, rt);
+                        self.world.set(q, HOOK, m | 1);
+                        break;
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
+
+    /// Le minerai de reiseki s'allume quand on le touche ou qu'on marche dessus.
+    pub(crate) fn light_ore(&mut self, p: [i32; 3]) {
+        if let Some((VOLT_ORE, m)) = self.world.get(p) {
+            self.world.set(p, VOLT_ORE_LIT, m);
+        }
+    }
+
+    /// Le tansu a clochette donne autant de ki que de joueurs qui l'ont ouvert (15 au plus).
+    pub(crate) fn trapped_viewers(&mut self, p: [i32; 3]) {
+        if let Some((TRAPPED_CHEST, m)) = self.world.get(p) {
+            let n = self.clients.values().filter(|c| c.window == Win::Chest(p)).count().min(15) as u8;
+            if m & 15 != n {
+                self.world.set(p, TRAPPED_CHEST, (m & !15) | n);
+            }
         }
     }
 
@@ -230,24 +315,46 @@ impl Server {
     /// se tendent a leur passage ; les rails guetteurs ne sentent que les chariots.
     fn press_plates(&mut self, rt: u64) {
         let dim = self.dim;
-        let mut cells: Vec<([i32; 3], bool)> = self
+        // (case, chariot ?, vivant ?)
+        let mut cells: Vec<([i32; 3], bool, bool)> = self
             .clients
             .values()
-            .filter(|c| c.ready && !c.dead && c.dim == dim)
-            .map(|c| (cell_of(Vec3::from(c.pos)), false))
+            .filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR)
+            .map(|c| (cell_of(Vec3::from(c.pos)), false, true))
             .collect();
-        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), m.kind == shared::mobs::CART)));
-        cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false)));
-        for (c, cart) in cells {
+        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), m.kind == shared::mobs::CART, m.kind != shared::mobs::CART)));
+        cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false, false)));
+        cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false)));
+        let mut weighed: HashMap<[i32; 3], u32> = HashMap::new();
+        for (c, cart, living) in cells {
+            // Le minerai de reiseki s'allume sous les pas.
+            if living {
+                self.light_ore([c[0], c[1] - 1, c[2]]);
+            }
             let Some((b, m)) = self.world.get(c) else { continue };
             let bit = match b {
                 PLATE | TRIPWIRE => 1,
+                // La dalle de sanctuaire ne sent que les etres vivants.
+                STONE_PLATE if living => 1,
+                LIGHT_PLATE | HEAVY_PLATE => {
+                    *weighed.entry(c).or_default() += 1;
+                    continue;
+                }
                 DETECTOR_RAIL if cart => 8,
                 _ => continue,
             };
             self.world.plates.insert(c, rt);
             if m & bit == 0 {
                 self.world.set(c, b, m | bit);
+            }
+        }
+        // Les plateaux : le plateau leger compte un cran par chose posee, le lourd un par dix (15 au plus).
+        for (c, n) in weighed {
+            let Some((b, m)) = self.world.get(c) else { continue };
+            let s = if b == LIGHT_PLATE { n.min(15) } else { n.div_ceil(10).min(15) } as u8;
+            self.world.plates.insert(c, rt);
+            if m & 15 != s {
+                self.world.set(c, b, (m & !15) | s);
             }
         }
         if self.world.plates.is_empty() {
@@ -257,7 +364,8 @@ impl Server {
         for p in old {
             self.world.plates.remove(&p);
             match self.world.get(p) {
-                Some((b @ (PLATE | TRIPWIRE), m)) => self.world.set(p, b, m & !1),
+                Some((b @ (PLATE | TRIPWIRE | STONE_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
+                Some((b @ (LIGHT_PLATE | HEAVY_PLATE), m)) => self.world.set(p, b, m & !15),
                 Some((DETECTOR_RAIL, m)) => self.world.set(p, DETECTOR_RAIL, m & !8),
                 _ => false,
             };
@@ -289,7 +397,7 @@ impl Server {
         let back = add(p, neg(f));
         let read = |q: [i32; 3]| -> Option<u8> {
             Some(match get(q).0 {
-                CHEST | DROPPER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                CHEST | TRAPPED_CHEST | DROPPER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
@@ -445,7 +553,7 @@ impl Server {
                             plan.push(Pending { due: rt + 2, pos: p, kind: K_LAMP_OFF, val: 0 });
                         }
                     }
-                    DOOR => {
+                    DOOR | IRON_DOOR => {
                         // Bit 1 : memoire du dernier etat du signal, pour laisser la main au joueur entre-temps.
                         let on = sg::powered(&get, p) > 0;
                         if on != (m & 2 != 0) {
@@ -502,7 +610,8 @@ impl Server {
                             }
                             q = add(q, d);
                         }
-                        let on = closed && touched;
+                        // Une corde coupee sans cisailles fait sonner les piquets un instant.
+                        let on = (closed && touched) || self.world.plates.contains_key(&p);
                         if on != (m & 1 == 1) {
                             sets.push((p, b, m ^ 1));
                         }
@@ -515,9 +624,10 @@ impl Server {
                     }
                     TARGET if m & 15 != 0 && free => plan.push(Pending { due: rt + 10, pos: p, kind: K_TARGET_OFF, val: 0 }),
                     // Etats restes actifs dans une sauvegarde : on leur redonne une echeance.
-                    PLATE | TRIPWIRE if m & 1 == 1 => held.push(p),
+                    PLATE | TRIPWIRE | STONE_PLATE if m & 1 == 1 => held.push(p),
                     DETECTOR_RAIL if m & 8 != 0 => held.push(p),
-                    BUTTON if m & 1 == 1 && free => plan.push(Pending { due: rt + BUTTON_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
+                    BUTTON | WOOD_BUTTON if m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
+                    LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
                     OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
                     _ => {}
                 }
@@ -597,7 +707,7 @@ impl Server {
                     self.world.set(e.pos, b, m & !1);
                 }
             }
-            (K_BUTTON_OFF, BUTTON) => {
+            (K_BUTTON_OFF, BUTTON | WOOD_BUTTON) => {
                 self.world.set(e.pos, b, m & !1);
             }
             (K_PISTON, PISTON | STICKY_PISTON) => self.move_piston(e.pos, b, m, e.val == 1),
@@ -725,7 +835,7 @@ impl Server {
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
         match self.world.get(to).map(|x| x.0) {
             // Face a un conteneur, l'objet y entre directement.
-            Some(CHEST | DROPPER | HOPPER) => {
+            Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => {
                 let dst = self.world.chests.entry(to).or_insert_with(|| vec![None; 27]);
                 if let Some(left) = add_to(dst, one) {
                     if let Some(src) = self.world.chests.get_mut(&pos) {
@@ -1411,5 +1521,140 @@ mod tests {
         assert_eq!(meta(&srv, t), 1);
         srv.hit_target(t, Vec3::new(t[0] as f64 + 0.75, t[1] as f64 + 0.5, t[2] as f64 + 1.0));
         assert_eq!(meta(&srv, t), 8, "15 x 0,5 arrondi au-dessus");
+    }
+
+    #[test]
+    fn weighted_plates_buttons_trapped_chest_iron_door_ore_and_notes() {
+        // Plateaux : le leger compte un cran par objet pose, le lourd un cran par dix.
+        let (mut srv, c) = lab();
+        let (light, heavy, stone) = (at(c, -2, 0), at(c, 2, 0), at(c, 0, 2));
+        srv.world.set(light, LIGHT_PLATE, 0);
+        srv.world.set(heavy, HEAVY_PLATE, 0);
+        srv.world.set(stone, STONE_PLATE, 0);
+        let mid = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.01, p[2] as f64 + 0.5);
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        for _ in 0..3 {
+            srv.spawn_drop(mid(light), still, Stack::new(DIRT as u16, 1), 10.0);
+        }
+        for _ in 0..11 {
+            srv.spawn_drop(mid(heavy), still, Stack::new(DIRT as u16, 1), 10.0);
+        }
+        srv.spawn_drop(mid(stone), still, Stack::new(DIRT as u16, 1), 10.0);
+        beats(&mut srv, 1);
+        assert_eq!(meta(&srv, light) & 15, 3, "trois objets : force 3");
+        assert_eq!(meta(&srv, heavy) & 15, 2, "onze objets : force 2 sur le lourd");
+        assert_eq!(meta(&srv, stone) & 1, 0, "la dalle de sanctuaire ignore les objets");
+        srv.spawn_mob(shared::mobs::PIG, mid(stone), 0.0, 10.0);
+        beats(&mut srv, 1);
+        assert_eq!(meta(&srv, stone) & 1, 1, "mais pas les betes");
+        srv.drops.clear();
+        srv.mobs.clear();
+        beats(&mut srv, PLATE_BEATS as usize + 2);
+        assert_eq!(meta(&srv, light) & 15, 0);
+        assert_eq!(meta(&srv, heavy) & 15, 0);
+        assert_eq!(meta(&srv, stone) & 1, 0);
+
+        // Sceaux : le hanko de pierre tient 10 battements, le sceau de kiri 15 ; une fleche enfonce le kiri.
+        let (mut srv, c) = lab();
+        let (stone_b, wood_b) = (at(c, -1, 0), at(c, 1, 0));
+        srv.world.set(stone_b, BUTTON, 0);
+        srv.world.set(wood_b, WOOD_BUTTON, 0);
+        srv.press_button(stone_b, 0);
+        srv.press_button(wood_b, 0);
+        beats(&mut srv, 11);
+        assert_eq!(meta(&srv, stone_b) & 1, 0, "le hanko est remonte");
+        assert_eq!(meta(&srv, wood_b) & 1, 1, "le kiri tient encore");
+        beats(&mut srv, 5);
+        assert_eq!(meta(&srv, wood_b) & 1, 0);
+        srv.hit_target(wood_b, mid(wood_b));
+        assert_eq!(meta(&srv, wood_b) & 1, 1, "la fleche l'enfonce");
+        srv.hit_target(stone_b, mid(stone_b));
+        assert_eq!(meta(&srv, stone_b) & 1, 0, "pas le hanko de pierre");
+
+        // Tansu a clochette : un cran par joueur qui l'a ouvert, et la lampe a cote s'allume.
+        let (mut srv, c) = lab();
+        let (chest, lamp) = (at(c, 0, 0), at(c, 1, 0));
+        srv.world.set(chest, TRAPPED_CHEST, 0);
+        srv.world.set(lamp, LAMP, 0);
+        for id in 1..=2u32 {
+            let (tx, _rx) = mpsc::channel();
+            std::mem::forget(_rx);
+            let mut cl = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 - 2.5]);
+            cl.ready = true;
+            srv.clients.insert(id, cl);
+            srv.open_window(id, Win::Chest(chest));
+        }
+        assert_eq!(meta(&srv, chest) & 15, 2, "deux joueurs l'ont ouvert");
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, lamp) & 1, 1);
+        srv.close_window(1);
+        srv.close_window(2);
+        assert_eq!(meta(&srv, chest) & 15, 0);
+        beats(&mut srv, 4);
+        assert_eq!(meta(&srv, lamp) & 1, 0);
+
+        // Porte de kura : seul le ki l'ouvre.
+        let (mut srv, c) = lab();
+        let door = at(c, 0, 0);
+        srv.world.set(door, IRON_DOOR, 0);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, door) & 1, 1, "le levier l'ouvre");
+        srv.world.set(at(c, -1, 0), LEVER, 0);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, door) & 1, 0);
+
+        // Minerai de reiseki : il s'allume sous les pas et s'eteint au tick aleatoire suivant.
+        let (mut srv, c) = lab();
+        let ore = [c[0], c[1] - 1, c[2]];
+        srv.world.set(ore, VOLT_ORE, 1);
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        beats(&mut srv, 1);
+        assert_eq!(srv.world.get(ore), Some((VOLT_ORE_LIT, 1)), "allume, dans l'ardoise");
+        assert_eq!(blocks::emit(VOLT_ORE_LIT, 1), 9);
+        srv.clients.clear();
+        srv.random_tick(ore);
+        assert_eq!(srv.world.get(ore), Some((VOLT_ORE, 1)));
+
+        // Tambour : l'instrument depend du bloc qui le porte, et un bloc pose dessus l'etouffe.
+        assert_eq!((instrument(STONE), instrument(GLASS), instrument(PLANKS), instrument(DIRT)), (1, 3, 4, 0));
+        assert_eq!((instrument(IRON_BLOCK), instrument(ICE), instrument(BONE_BLOCK), instrument(GLOW_MOSS)), (10, 8, 9, 15));
+        let (mut srv, c) = lab();
+        let drum = at(c, 0, 0);
+        srv.world.set([c[0], c[1] - 1, c[2]], GLASS, 0);
+        srv.world.set(drum, NOTE, 7);
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 2.5, c[1] as f64, c[2] as f64 + 0.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let heard = |rx: &mpsc::Receiver<ServerMsg>| -> Vec<(u8, u8)> {
+            rx.try_iter().filter_map(|m| if let ServerMsg::Sound { kind, pitch, .. } = m { Some((kind, pitch)) } else { None }).collect()
+        };
+        srv.drum(drum, 7);
+        assert!(heard(&rx).contains(&(shared::proto::sound::NOTE + 3, 7)), "hyoshigi sur le verre");
+        srv.world.set([c[0], c[1] + 1, c[2]], PLANKS, 0);
+        srv.drum(drum, 7);
+        assert!(heard(&rx).is_empty(), "un bloc dessus l'etouffe");
+
+        // Corde coupee sans cisailles : les deux piquets sonnent un instant.
+        let (mut srv, c) = lab();
+        let (left, right) = (at(c, -2, 0), at(c, 2, 0));
+        srv.world.set(at(c, -3, 0), STONE, 0);
+        srv.world.set(at(c, 3, 0), STONE, 0);
+        srv.world.set(left, HOOK, 2 << 1);
+        srv.world.set(right, HOOK, 1 << 1);
+        for x in -1..=1 {
+            srv.world.set(at(c, x, 0), TRIPWIRE, 0);
+        }
+        beats(&mut srv, 3);
+        srv.trip_hooks(at(c, 0, 0));
+        srv.world.set(at(c, 0, 0), AIR, 0);
+        beats(&mut srv, 1);
+        assert_eq!((meta(&srv, left) & 1, meta(&srv, right) & 1), (1, 1));
+        beats(&mut srv, PLATE_BEATS as usize + 2);
+        assert_eq!((meta(&srv, left) & 1, meta(&srv, right) & 1), (0, 0));
     }
 }

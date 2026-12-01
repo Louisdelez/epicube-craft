@@ -592,7 +592,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         CACTUS => matches!(below, SAND | CACTUS),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
-        TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL => {
+        TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
             opaque(below) || below == GLASS
         }
         _ => true,
@@ -723,7 +723,7 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
 pub fn block_xp(b: B, rng: &mut Rng) -> u32 {
     match b {
         COAL_ORE => rng.range(0, 3) as u32,
-        VOLT_ORE => rng.range(1, 6) as u32,
+        VOLT_ORE | VOLT_ORE_LIT => rng.range(1, 6) as u32,
         DIAMOND_ORE => rng.range(3, 8) as u32,
         // Le cristal de roche, comme le lapis-lazuli : 2 a 5.
         CRYSTAL => rng.range(2, 6) as u32,
@@ -781,7 +781,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
-        VOLT_ORE => one(VOLT_DUST, rng.range(4, 6)),
+        VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
@@ -1046,6 +1046,13 @@ pub fn name(id: Id) -> String {
             YAKUEN => "Alambic yakuen",
             MOCHI_BLOCK => "Bloc de mochi",
             MIZUAME_BLOCK => "Bloc de mizuame",
+            WOOD_BUTTON => "Sceau de kiri",
+            STONE_PLATE => "Dalle de sanctuaire",
+            LIGHT_PLATE => "Plateau de balance leger",
+            HEAVY_PLATE => "Plateau de balance lourd",
+            TRAPPED_CHEST => "Tansu a clochette",
+            IRON_DOOR => "Porte de kura",
+            VOLT_ORE_LIT => "Minerai de reiseki allume",
             REISHI => "Reishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",

@@ -2161,6 +2161,10 @@ impl Server {
             return;
         }
         let Some((b, _)) = self.world.get(pos) else { return };
+        // Une corde coupee sans cisailles fait sonner ses piquets.
+        if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
+            self.trip_hooks(pos);
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.mode == shared::rules::CREATIVE {
             // Creatif : tout casse d'un coup, sans user l'outil ni rien laisser tomber.
@@ -2340,12 +2344,23 @@ impl Server {
                 return true;
             }
             let Some((b, bm)) = self.world.get(pos) else { return true };
+            // Toucher le minerai de reiseki l'allume.
+            if b == blocks::VOLT_ORE {
+                self.light_ore(pos);
+            }
             if self.farm_use(id, pos, place, b, bm) {
                 return true;
             }
             match b {
-                blocks::BUTTON => {
+                blocks::BUTTON | blocks::WOOD_BUTTON => {
                     self.press_button(pos, bm);
+                    return true;
+                }
+                // La porte de kura ne s'ouvre pas a la main.
+                blocks::IRON_DOOR => return true,
+                blocks::TRAPPED_CHEST => {
+                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
+                    self.open_window(id, Win::Chest(pos));
                     return true;
                 }
                 // Un fil isole passe de la croix au point (et inversement) d'un clic de la main vide ou d'un outil.
@@ -2777,6 +2792,7 @@ impl Server {
         c.send(ServerMsg::Window { kind: win.kind() });
         if let Some(p) = win.pos() {
             self.cont_dirty.insert(p);
+            self.trapped_viewers(p);
         }
         if let Win::Chest(p) = win {
             self.sound(p, shared::proto::sound::CHEST_OPEN, 0);
@@ -2791,6 +2807,10 @@ impl Server {
         }
         let chest = if let Win::Chest(p) = c.window { Some(p) } else { None };
         c.window = Win::None;
+        if let Some(p) = chest {
+            self.trapped_viewers(p);
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         let back: Vec<Stack> = c.craft.iter_mut().chain(std::iter::once(&mut c.cursor)).filter_map(|s| s.take()).collect();
         c.send(ServerMsg::Window { kind: WindowKind::None });
         for st in back {

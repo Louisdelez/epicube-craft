@@ -166,7 +166,10 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Élément | Rôle |
 |---|---|
 | Fil de reiseki | transporte le signal |
-| Levier de bambou, bouton, plaque, corde tendue et crochet | sources commandées par le joueur |
+| Levier de bambou, hanko (bouton de pierre), sceau de kiri (bouton de bois), plaque, dalle de sanctuaire, corde tendue et crochet | sources commandées par le joueur |
+| Plateaux de balance léger (or) et lourd (fer) | signal selon le nombre de choses posées dessus |
+| Tansu à clochette (coffre piégé) | signal selon le nombre de joueurs qui l'ont ouvert |
+| Porte de kura (porte en fer) | ne s'ouvre qu'au signal |
 | Lanterne hitodama | source permanente, éteinte quand son support est alimenté (inverseur) |
 | Bloc de reiseki | source permanente |
 | Relais | répète et retarde le signal, peut se verrouiller |
@@ -178,7 +181,7 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Piston, piston collant | poussent et tirent des blocs |
 | Distributeur | éjecte un objet, ou tire une flèche |
 | Entonnoir | transfère des objets entre conteneurs |
-| Tambour taiko | joue une note |
+| Tambour taiko | joue une note ; l'instrument dépend du bloc qui le porte |
 | Rails, rails de reiseki, rails détecteurs, chariot daihachi | transport |
 | Bloc de mochi, bloc de mizuame | entraînent leurs voisins quand un piston les pousse ; on rebondit sur le mochi, on colle au mizuame |
 
@@ -191,6 +194,12 @@ Comme dans Minecraft :
 - un piston déplace douze blocs au plus ; un bloc de **mochi** ou de **mizuame** entraîne ses voisins sur les côtés (le mizuame ne colle pas au mochi), et un piston collant ramène toute la structure ;
 - une balance compare avec tout ce qui émet sur ses côtés (fil, relais, levier, lanterne, sceau…), et lit à travers un bloc plein le conteneur qui est derrière (coffre, four, alambic, bac à compost…) ;
 - une flèche plantée dans une cible donne 15 × (0,5 − e) / 0,5, arrondi au-dessus, où e est l'écart au centre sur la face touchée.
+- le hanko de pierre reste enfoncé 1 s, le sceau de kiri 1,5 s, et une flèche enfonce le sceau de kiri ;
+- la plaque de bois sent tout (joueurs, créatures, objets), la dalle de sanctuaire seulement les êtres vivants ; le plateau léger donne un cran par chose posée, le plateau lourd un cran par dix (15 au plus) ;
+- le tansu à clochette donne un cran par joueur qui l'a ouvert, et alimente fortement le bloc qui le porte ;
+- le tambour joue l'instrument du bloc qui le porte (pierre : taiko ; sable : kakko ; verre : hyoshigi ; bois : shamisen grave ; bambou : shakuhachi ; cristal : kane ; laine : shamisen ; glace : fūrin ; os : mokkin ; fer : tekkin ; sable des âmes : clochette ; kabocha : horagai ; bloc de reiseki : puce de console ; tatami : biwa ; mousse lumineuse : tintement ; autre : koto), et se tait si un bloc le couvre ;
+- couper une corde tendue sans cisailles fait sonner ses deux crochets un instant ;
+- le minerai de reiseki s'allume quand on le touche ou qu'on marche dessus, et s'éteint de lui-même au hasard.
 
 On tombe sur le mochi sans se blesser (sauf accroupi) ; sur le mizuame, la chute ne fait qu'un cinquième des dégâts, on saute moitié moins haut et l'on glisse lentement le long de ses côtés.
 

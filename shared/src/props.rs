@@ -170,6 +170,13 @@ const ROWS: &[Row] = &[
     (REISHI, "reishi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (MOCHI_BLOCK, "bloc_de_mochi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (MIZUAME_BLOCK, "bloc_de_mizuame", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (WOOD_BUTTON, "sceau_de_kiri", 0.5, 0.5, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (STONE_PLATE, "dalle_de_sanctuaire", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
+    (LIGHT_PLATE, "plateau_leger", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
+    (HEAVY_PLATE, "plateau_lourd", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
+    (TRAPPED_CHEST, "tansu_a_clochette", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (IRON_DOOR, "porte_de_kura", 5.0, 5.0, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
+    (VOLT_ORE_LIT, "minerai_de_reiseki_allume", 3.0, 3.0, 9, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -221,9 +228,9 @@ mod tests {
         // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
         // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le feu, pour l'instant) : chacun a sa
         // fiche, et les numeros libres qui suivent n'en ont pas.
-        let missing: Vec<B> = (1..=MIZUAME_BLOCK).filter(|b| props(*b).is_none()).collect();
+        let missing: Vec<B> = (1..=VOLT_ORE_LIT).filter(|b| props(*b).is_none()).collect();
         assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
-        assert!((MIZUAME_BLOCK + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        assert!((VOLT_ORE_LIT + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
         for b in base_ids() {
             let p = props(b).unwrap();
             assert!(keys.insert(p.key), "nom en double : {}", p.key);

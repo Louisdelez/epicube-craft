@@ -305,9 +305,10 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                     cuboid(&mut out.ov, &mut out.oi, o, mn, mx, [t::BEDROCK; 6], 0, own);
                                 }
                             }
-                            PLATE => {
-                                let h = if m & 1 == 1 { 0.03 } else { 0.0625 };
-                                cuboid(&mut out.ov, &mut out.oi, o, [0.0625, 0.0, 0.0625], [0.9375, h, 0.9375], [t::PLATE; 6], 0, own);
+                            PLATE | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
+                                let down = if matches!(b, LIGHT_PLATE | HEAVY_PLATE) { m & 15 != 0 } else { m & 1 == 1 };
+                                let h = if down { 0.03 } else { 0.0625 };
+                                cuboid(&mut out.ov, &mut out.oi, o, [0.0625, 0.0, 0.0625], [0.9375, h, 0.9375], [tile(b, m, 0); 6], 0, own);
                             }
                             _ => {
                                 // Sceau hanko : petit pave colle a son support, enfonce quand il est presse.
@@ -319,7 +320,11 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                     (mn[2], mx[2]) = (0.375, 0.625);
                                 }
                                 (mn[axis], mx[axis]) = if a[axis] > 0 { (1.0 - depth, 1.0) } else { (0.0, depth) };
-                                let skin = if b == HOOK { t::HOOK } else { t::BUTTON };
+                                let skin = match b {
+                                    HOOK => t::HOOK,
+                                    WOOD_BUTTON => t::PLANKS,
+                                    _ => t::BUTTON,
+                                };
                                 cuboid(&mut out.ov, &mut out.oi, o, mn, mx, [skin; 6], 0, own);
                             }
                         }
@@ -365,7 +370,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         } else {
                             1.0
                         };
-                        let open_door = b == DOOR && m & 1 == 1;
+                        let open_door = matches!(b, DOOR | IRON_DOOR) && m & 1 == 1;
                         let trans = b == WATER || open_door;
                         let alpha = if open_door { 90 } else { 255 };
                         for (f, (n, corners)) in FACES.iter().enumerate() {

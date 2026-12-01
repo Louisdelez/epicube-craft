@@ -159,6 +159,12 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" T ", "TET", "SSS"], &[('T', torch), ('E', EMBER_CRYSTAL), ('S', st)], COMPARATOR as Id, 1);
         add(&mut v, &["S"], &[('S', st)], BUTTON as Id, 1);
         add(&mut v, &["PP"], &[('P', p)], PLATE as Id, 1);
+        // Les autres sceaux et dalles de Minecraft : bois, pierre, or et fer.
+        add(&mut v, &["P"], &[('P', p)], WOOD_BUTTON as Id, 1);
+        add(&mut v, &["SS"], &[('S', STONE as Id)], STONE_PLATE as Id, 1);
+        add(&mut v, &["GG"], &[('G', GOLD_INGOT)], LIGHT_PLATE as Id, 1);
+        add(&mut v, &["II"], &[('I', IRON_INGOT)], HEAVY_PLATE as Id, 1);
+        add(&mut v, &["II", "II", "II"], &[('I', IRON_INGOT)], IRON_DOOR as Id, 3);
         add(&mut v, &["PPP", "CIC", "CVC"], &[('P', p), ('C', c), ('I', IRON_INGOT), ('V', d)], PISTON as Id, 1);
         // Le riz colle : un onigiri rend le poussoir gluant.
         add(&mut v, &["O", "K"], &[('O', BREAD), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
@@ -194,6 +200,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["G G", "GSG", "GVG"], &[('G', gold), ('S', s), ('V', d)], POWERED_RAIL as Id, 6);
         add(&mut v, &["I I", "IDI", "IVI"], &[('I', iron), ('D', PLATE as Id), ('V', d)], DETECTOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
+        add(&mut v, &["CH"], &[('C', CHEST as Id), ('H', HOOK as Id)], TRAPPED_CHEST as Id, 1);
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         add(

@@ -608,6 +608,86 @@ pub fn drum(pitch: u8, at: Vec3) {
     });
 }
 
+/// Une note d'un tambour taiko pose sur un autre bloc : l'instrument (voir `shared::proto::sound::NOTE`) et sa
+/// hauteur, de 0 a 24 demi-tons.
+pub fn note(instrument: u8, pitch: u8, at: Vec3) {
+    with(|a| {
+        let (l, r) = spatial(a.ear, a.right, at, 48.0);
+        let k = a.vol.master * a.vol.sfx;
+        if (l.max(r)) * k > 0.01 {
+            let src = SamplesBuffer::new(1, RATE, note_samples(instrument, pitch));
+            let _ = a.handle.play_raw(ChannelVolume::new(src, vec![l * k, r * k]));
+        }
+    });
+}
+
+/// Les seize timbres du tambour taiko, fabriques par le programme (les instruments du bloc musical de
+/// Minecraft, a la japonaise) : 0 koto, 1 taiko, 2 kakko (caisse claire), 3 hyoshigi (claquoirs), 4 shamisen
+/// grave, 5 shakuhachi (flute de bambou), 6 kane (cloche), 7 shamisen, 8 furin (clochette de vent), 9 mokkin
+/// (xylophone de bois), 10 tekkin (de fer), 11 petite cloche, 12 horagai (conque), 13 puce (signal carre),
+/// 14 biwa, 15 tintement de ki.
+pub fn note_samples(instrument: u8, pitch: u8) -> Vec<f32> {
+    use std::f32::consts::TAU;
+    if instrument == 1 {
+        return drum_samples(pitch, 1.0);
+    }
+    // Comme Minecraft : la hauteur va de fa diese a fa diese deux octaves plus haut ; chaque instrument a
+    // son octave (grave pour le shamisen grave et la conque, aigue pour les cloches).
+    let octave = match instrument {
+        4 | 12 => -2.0,
+        7 | 14 => -1.0,
+        5 => 1.0,
+        6 | 8 | 9 | 10 => 2.0,
+        _ => 0.0,
+    };
+    let f = 185.0 * 2f32.powf((pitch.min(24) as f32 - 12.0) / 12.0 + octave);
+    let len = match instrument {
+        2 | 3 => 0.25,
+        6 | 8 | 10 => 1.6,
+        5 | 12 => 0.9,
+        _ => 1.0,
+    };
+    let n = (RATE as f32 * len) as usize;
+    let mut seed = 0x9E37_79B9u32 ^ (instrument as u32 * 7919 + pitch as u32);
+    let mut noise = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 9) as f32 / (1u32 << 22) as f32 - 1.0
+    };
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let s = |k: f32| (t * f * k * TAU).sin();
+            let v = match instrument {
+                // Cordes pincees : des harmoniques qui s'eteignent d'autant plus vite qu'elles sont hautes.
+                0 | 4 | 7 | 14 => {
+                    let buzz = if instrument == 7 || instrument == 14 { 0.25 } else { 0.1 };
+                    (s(1.0) * (-t * 3.0).exp() + 0.5 * s(2.0) * (-t * 5.0).exp() + 0.3 * s(3.0) * (-t * 8.0).exp() + buzz * s(5.0) * (-t * 14.0).exp()) * 0.55
+                }
+                // Caisse claire, claquoirs : du bruit bref, plus sec et plus aigu pour les claquoirs.
+                2 => (noise() * 0.8 + 0.4 * s(1.0)) * (-t * 22.0).exp() * 0.7,
+                3 => noise() * (-t * 60.0).exp() * 0.8,
+                // Flute de bambou : souffle et son qui montent doucement.
+                5 => ((s(1.0) + 0.2 * s(2.0)) * 0.6 + noise() * 0.06) * (1.0 - (-t * 18.0).exp()) * (-t * 3.2).exp(),
+                // Cloches : des partiels qui ne sont pas des multiples exacts, longs a s'eteindre.
+                6 | 8 | 11 => {
+                    let k = if instrument == 11 { 6.0 } else { 1.6 };
+                    (s(1.0) + 0.6 * s(2.76) + 0.4 * s(5.4) + 0.25 * s(8.93)) * (-t * k).exp() * 0.35
+                }
+                // Xylophones : bois sec ou fer qui sonne plus longtemps.
+                9 => (s(1.0) + 0.3 * s(3.9)) * (-t * 9.0).exp() * 0.6,
+                10 => (s(1.0) + 0.4 * s(2.0) + 0.2 * s(3.0)) * (-t * 3.0).exp() * 0.5,
+                // Conque : un bourdon grave et rauque.
+                12 => ((t * f).fract() * 2.0 - 1.0) * (1.0 - (-t * 12.0).exp()) * (-t * 2.5).exp() * 0.45,
+                // Signal carre de console.
+                13 => (if s(1.0) >= 0.0 { 0.3 } else { -0.3 }) * (-t * 4.0).exp(),
+                // Tintement de ki : une sinusoide claire, vite eteinte.
+                _ => (s(1.0) + 0.2 * s(4.0)) * (-t * 5.0).exp() * 0.6,
+            };
+            v.clamp(-1.0, 1.0)
+        })
+        .collect()
+}
+
 /// Peau frappee : une note grave dont la hauteur retombe vite, plus le claquement de la baguette.
 pub fn drum_samples(pitch: u8, volume: f32) -> Vec<f32> {
     let base = 62.0 * 2f32.powf(pitch.min(24) as f32 / 12.0);
@@ -630,6 +710,16 @@ pub fn drum_samples(pitch: u8, volume: f32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_note_instrument_sounds_and_fades() {
+        for inst in 0..16u8 {
+            let s = note_samples(inst, 12);
+            let peak = |r: std::ops::Range<usize>| s[r].iter().fold(0.0f32, |a, x| a.max(x.abs()));
+            assert!(peak(0..6000.min(s.len())) > 0.1, "l'instrument {inst} s'entend");
+            assert!(peak(s.len() - 1000..s.len()) < 0.1, "l'instrument {inst} s'eteint");
+        }
+    }
 
     #[test]
     fn drum_is_audible_and_fades() {
