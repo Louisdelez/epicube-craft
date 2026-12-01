@@ -580,6 +580,23 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
             srv.demo_construction();
         }
+        // Aide au developpement : EPICUBE_DEMO=lave fait apparaitre le joueur dans un bassin de lave de deux
+        // blocs de fond, bord de pierre a un bloc au-dessus de la lave.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "lave") {
+            let o = [srv.spawn[0].floor() as i32, srv.spawn[1].floor() as i32, srv.spawn[2].floor() as i32];
+            for dx in -4..=4i32 {
+                for dz in -4..=4i32 {
+                    for dy in -3..6 {
+                        let p = [o[0] + dx, o[1] + dy, o[2] + dz];
+                        srv.world.ensure((p[0] >> 4, p[2] >> 4));
+                        let rim = dx.abs() == 4 || dz.abs() == 4;
+                        let b = if dy == -3 || (rim && dy < 1) { blocks::STONE } else if !rim && dy < 0 { LAVA } else { AIR };
+                        srv.world.set(p, b, 0);
+                    }
+                }
+            }
+            srv.spawn = [o[0] as f64 + 0.5, o[1] as f64 - 2.0, o[2] as f64 + 0.5];
+        }
         srv
     }
 }
@@ -1505,7 +1522,8 @@ impl Server {
             return;
         }
         let feet = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
-        let in_water = self.world.get(feet).is_some_and(|(b, _)| b == WATER);
+        // L'eau et la lave freinent la chute : on n'y prend pas de degats en tombant dedans.
+        let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
         // Une echelle retient : on n'y prend pas de vitesse de chute.
         let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| b == blocks::ROPE_LADDER));
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.

@@ -601,6 +601,9 @@ impl App {
         if self.underwater {
             ui.rect(0.0, 0.0, w, h, [0.05, 0.2, 0.55, 0.28]);
         }
+        if self.underlava {
+            ui.rect(0.0, 0.0, w, h, [0.75, 0.2, 0.02, 0.55]);
+        }
         let (e, c) = ([0.0, 0.0, 0.0, 0.34], [0.0, 0.0, 0.0, 0.0]);
         let (bx, by) = (w * 0.2, h * 0.24);
         ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);

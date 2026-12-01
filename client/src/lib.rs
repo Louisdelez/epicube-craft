@@ -45,7 +45,7 @@ use menu::Action;
 use models::Model;
 use net::Net;
 use settings::Settings;
-use shared::blocks::{self, shape, t, Shape, AIR, WATER};
+use shared::blocks::{self, shape, t, Shape, AIR, LAVA, WATER};
 use shared::chunk::{idx, Chunk, H};
 use shared::items::{self, Slot};
 use shared::mobs as mk;
@@ -918,6 +918,8 @@ pub struct App {
     // Habillage.
     hurt_t: f32,
     underwater: bool,
+    /// La tete dans la lave : on n'y voit presque rien.
+    underlava: bool,
     /// Avancement du pas (balancement de la camera et de la main).
     bob: f32,
     /// Temps restant du mouvement de la main.
@@ -1055,6 +1057,7 @@ impl App {
             name_t: 0.0,
             hurt_t: 0.0,
             underwater: false,
+            underlava: false,
             bob: 0.0,
             swing: 0.0,
             fov: st.fov,
@@ -1975,9 +1978,12 @@ impl App {
         // Les pieds comptent aussi : on reste "dans l'eau" tant qu'on n'en est pas vraiment sorti.
         let in_water = self.world.block_at(self.pos + Vec3::Y * 0.1) == WATER
             || self.world.block_at(self.pos + Vec3::Y * 1.2) == WATER;
+        // La lave est epaisse : on y avance a peine et l'on s'y enfonce lentement.
+        let in_lava = !in_water && [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == LAVA);
+        let in_fluid = in_water || in_lava;
 
         // Accroupi : a petits pas, sans jamais tomber d'un bord.
-        let sneak = down && !self.fly && !self.gliding && !in_water && self.mode != shared::rules::SPECTATOR;
+        let sneak = down && !self.fly && !self.gliding && !in_fluid && self.mode != shared::rules::SPECTATOR;
         if sneak != self.sneaking {
             self.sneaking = sneak;
             self.net.send(ClientMsg::Sneak(sneak));
@@ -1997,10 +2003,10 @@ impl App {
             self.space_t = 0.0;
         }
         self.jump_prev = jump;
-        if !self.gliding && robed && fresh_jump && !self.on_ground && !in_water && !self.fly && self.vel.y < -2.0 {
+        if !self.gliding && robed && fresh_jump && !self.on_ground && !in_fluid && !self.fly && self.vel.y < -2.0 {
             self.gliding = true;
             self.net.send(ClientMsg::Glide(true));
-        } else if self.gliding && (!robed || self.on_ground || in_water || self.fly) {
+        } else if self.gliding && (!robed || self.on_ground || in_fluid || self.fly) {
             self.gliding = false;
             self.net.send(ClientMsg::Glide(false));
         }
@@ -2035,8 +2041,11 @@ impl App {
                 speed *= 0.3;
             }
             // Frottement par tick, et vitesse limite : au sol on s'arrete net, en l'air on garde son elan,
-            // sur la glace on glisse, dans l'eau tout est freine.
-            let (friction, limit) = if in_water {
+            // sur la glace on glisse, dans l'eau tout est freine, et dans la lave encore bien plus : comme
+            // dans Minecraft, la vitesse y est divisee par deux a chaque tick (moins d'un bloc par seconde).
+            let (friction, limit) = if in_lava {
+                (0.5f32, speed * 0.19)
+            } else if in_water {
                 (0.8f32, speed * 0.51)
             } else if self.on_ground {
                 (if under == shared::blocks::ICE { 0.8918 } else { 0.546 }, speed)
@@ -2054,9 +2063,9 @@ impl App {
             let (end_z, mid_z) = ease(self.vel.z, wish.z * limit, keep);
             (self.vel.x, self.vel.z) = (mid_x, mid_z);
             self.vel_end = Vec3::new(end_x, 0.0, end_z);
-            if in_water {
-                // On coule doucement ; « sauter » fait remonter.
-                let drift = if jump { 1.6 } else { -1.6 };
+            if in_fluid {
+                // On coule doucement ; « sauter » fait remonter. La lave, plus epaisse, va deux fois moins vite.
+                let drift = if in_lava { 0.8 } else { 1.6 } * if jump { 1.0 } else { -1.0 };
                 let (end_y, mid_y) = ease(self.vel.y, drift, keep);
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Contre une berge, un coup de rein permet de se hisser sur le bloc.
@@ -2093,7 +2102,7 @@ impl App {
             // Echelle de corde : on monte en sautant ou en avancant contre le mur, on reste accroche
             // accroupi, et sinon on descend doucement, sans prendre de vitesse.
             let ladder = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::ROPE_LADDER);
-            if ladder && !in_water {
+            if ladder && !in_fluid {
                 let climb = jump || (self.hit_wall && wish.length() > 0.1);
                 let vy = if climb { 3.0 } else if self.sneaking { 0.0 } else { self.vel.y.max(-3.0) };
                 (self.vel.y, self.vel_end.y) = (vy, vy);
@@ -2506,6 +2515,13 @@ impl App {
             fog = [0.06, 0.2, 0.5, 1.0];
             fog_end = 24.0;
         }
+        self.underlava = self.world.block_at(eye) == LAVA;
+        if self.underlava {
+            horizon = [0.6, 0.16, 0.02];
+            zenith = horizon;
+            fog = [0.6, 0.16, 0.02, 0.0];
+            fog_end = 2.0;
+        }
         let u = Uniforms {
             view_proj: (proj * view).to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.clock],
@@ -2516,7 +2532,7 @@ impl App {
 
         let mut sky_v = Vec::new();
         push_sky_dome(&mut sky_v, eye, zenith, horizon);
-        if !self.underwater && self.dim != 1 {
+        if !self.underwater && !self.underlava && self.dim != 1 {
             // Etoiles : elles tournent avec le ciel et s'effacent le jour.
             let night = if self.dim == 2 { 1.0 } else { 1.0 - day };
             if night > 0.05 {
