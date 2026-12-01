@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 25;
+pub const PROTOCOL_VERSION: u32 = 26;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -258,6 +258,11 @@ pub enum ServerMsg {
     Teleport { pos: [f64; 3] },
     DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16 },
     DropRemove { id: u32 },
+    /// Une orbe d'experience (voir `shared::orb`) : ou elle est, sa vitesse, sa valeur.
+    OrbSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], value: u32 },
+    /// Elle change de cap (elle suit un joueur) : sa place et sa vitesse.
+    OrbMove { id: u32, pos: [f64; 3], vel: [f64; 3] },
+    OrbRemove { id: u32 },
     Info { text: String },
     /// `skin` : numero de la creature de mod (0 : une creature du jeu, de genre `kind`).
     MobSpawn { id: u32, kind: u8, skin: u8, pos: [f64; 3], yaw: f64, baby: bool },

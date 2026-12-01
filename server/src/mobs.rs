@@ -628,7 +628,8 @@ impl Server {
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
                     };
-                    self.xp_due.push((who, xp));
+                    let _ = who;
+                    self.xp_due.push((m.pos, xp));
                 }
                 // Une creature de mod laisse le butin que son mod a choisi.
                 let own = shared::mods::with_mob(m.skin, |d| d.loot.clone());
@@ -1174,6 +1175,9 @@ impl Server {
         }
         for (kind, pos) in born {
             self.spawn_mob(kind, pos, -180.0, mk::max_hp(kind));
+            // Comme Minecraft : une naissance donne 1 a 7 points.
+            let xp = self.rng.range(1, 8) as u32;
+            self.spawn_xp(pos, xp);
         }
     }
 

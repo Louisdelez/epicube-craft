@@ -12,6 +12,7 @@ mod mains;
 mod meteo;
 mod mobs;
 mod mods;
+mod orbes;
 pub mod party;
 mod rails;
 mod realms;
@@ -278,6 +279,8 @@ struct Client {
     xp_dirty: bool,
     xp_seed: u64,
     held_sent: u16,
+    /// Ticks avant de pouvoir prendre l'orbe suivante (takeXpDelay).
+    xp_delay: u32,
     /// Son skin (une image PNG), tel qu'il l'a envoye : les autres le recoivent.
     skin: Option<Vec<u8>>,
     /// Postures montrees aux autres : arc tendu, accroupi.
@@ -438,8 +441,8 @@ struct Server {
     status: std::sync::Arc<party::Status>,
     /// Creatures mortes pendant ce tick, a annoncer aux mods : (dimension, genre, position).
     mod_deaths: Vec<(u8, u8, u8, Vec3)>,
-    /// Experience a remettre : (joueur, points).
-    xp_due: Vec<(u32, u32)>,
+    /// Experience a repandre en orbes : (ou, points).
+    xp_due: Vec<(Vec3, u32)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
 }
@@ -716,6 +719,7 @@ impl Client {
                         xp_dirty: false,
                         xp_seed: 0,
                         held_sent: 0,
+                        xp_delay: 0,
                         skin: None,
                         aiming: false,
                         sneaking: false,
@@ -1321,12 +1325,24 @@ impl Server {
             }
             ClientMsg::OpenInventory => self.open_window(id, Win::Inventory),
             ClientMsg::CloseWindow => self.close_window(id),
-            ClientMsg::Click { slot, right, shift } => self.click(id, slot, right, shift),
+            ClientMsg::Click { .. } | ClientMsg::SlotKey { .. } | ClientMsg::Collect { .. } | ClientMsg::ThrowSlot { .. } | ClientMsg::Spread { .. } => {
+                // Prendre ce qui sort d'un four rend l'experience des cuissons.
+                let watch = self.furnace_out(id);
+                match msg {
+                    ClientMsg::Click { slot, right, shift } => self.click(id, slot, right, shift),
+                    ClientMsg::SlotKey { slot, key } => self.slot_key(id, slot, key),
+                    ClientMsg::Collect { .. } => self.collect(id),
+                    ClientMsg::ThrowSlot { slot, all } => self.throw_slot(id, slot, all),
+                    ClientMsg::Spread { slots, mode } => self.spread(id, slots, mode),
+                    _ => {}
+                }
+                if let Some((p, n)) = watch {
+                    if self.world.furnaces.get(&p).map_or(0, |f| f.output.map_or(0, |s| s.n)) < n {
+                        self.pop_furnace_xp(id, p);
+                    }
+                }
+            }
             ClientMsg::SwapHands => self.swap_hands(id),
-            ClientMsg::SlotKey { slot, key } => self.slot_key(id, slot, key),
-            ClientMsg::Collect { .. } => self.collect(id),
-            ClientMsg::ThrowSlot { slot, all } => self.throw_slot(id, slot, all),
-            ClientMsg::Spread { slots, mode } => self.spread(id, slots, mode),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
             ClientMsg::Craft { recipe } => self.craft_recipe(id, recipe as usize),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
@@ -1545,7 +1561,7 @@ impl Server {
             .iter()
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
             .collect();
-        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).collect();
+        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.orb_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
@@ -1611,6 +1627,8 @@ impl Server {
             }
             c.inv[16] = Some(Stack::new(items::KUNAI, 16));
             c.inv[17] = Some(Stack::new(items::ARROW, 32));
+            // Une lanterne dans la main gauche.
+            c.offhand = Some(Stack::new(blocks::TORCH as items::Id, 16));
         }
         // EPICUBE_DEMO=construction : les blocs de charpente et de maconnerie en main.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
@@ -1760,20 +1778,10 @@ impl Server {
         self.broadcast(ServerMsg::Sound { pos, kind, pitch }, None);
     }
 
-    /// Donne de l'experience a un joueur. Le Raccommodage en prend d'abord sa part pour reparer ce qu'il porte.
+    /// Donne de l'experience a un joueur (le Raccommodage ne joue que sur les orbes, voir `orbes`).
     pub(crate) fn give_xp(&mut self, id: u32, points: u32) {
         let Some(c) = self.clients.get_mut(&id).filter(|c| points > 0 && !c.dead) else { return };
-        let mut left = points;
-        for st in c.inv.iter_mut().skip(c.sel).take(1).chain(c.armor.iter_mut()).flatten() {
-            let max = items::max_dur(st.id);
-            if st.ench.level(shared::ench::MENDING) > 0 && st.dur < max && left > 0 {
-                // Deux crans d'usure rendus par point d'experience.
-                let used = left.min((max - st.dur).div_ceil(2) as u32);
-                st.dur = (st.dur + (used * 2) as u16).min(max);
-                left -= used;
-                c.inv_dirty = true;
-            }
-        }
+        let left = points;
         c.xp = c.xp.saturating_add(left);
         c.xp_dirty = true;
         let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
@@ -2083,7 +2091,7 @@ impl Server {
         // Un minerai qui lache sa gemme donne un peu d'experience ; rendu tel quel par le Toucher de soie, non.
         if harvest && tool_ench.level(shared::ench::SILK_TOUCH) == 0 {
             let xp = items::block_xp(b, &mut self.rng);
-            self.give_xp(id, xp);
+            self.spawn_xp(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5), xp);
         }
     }
 
@@ -2107,6 +2115,11 @@ impl Server {
             return;
         }
         let mut loot: Vec<Stack> = Vec::new();
+        // Un four casse rend l'experience de ce qu'il a cuit.
+        if let Some(xp) = self.world.furnace_xp.remove(&pos) {
+            let n = xp.floor() as u32 + (self.rng.d() < xp.fract()) as u32;
+            self.spawn_xp(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5), n);
+        }
         if let Some(f) = self.world.furnaces.remove(&pos) {
             loot.extend([f.input, f.fuel, f.output].into_iter().flatten());
         }
@@ -2373,6 +2386,7 @@ impl Server {
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
             .collect();
         msgs.extend(self.mob_msgs());
+        msgs.extend(self.orb_msgs());
         for c in self.clients.values_mut().filter(|c| c.dim == dim) {
             c.moved = true;
         }
@@ -2393,6 +2407,7 @@ impl Server {
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
             .collect();
         msgs.extend(self.mob_msgs());
+        msgs.extend(self.orb_msgs());
         for c in self.clients.values_mut().filter(|c| c.dim == to) {
             c.moved = true;
         }
@@ -2828,6 +2843,7 @@ impl Server {
                 if f.cook >= craft::COOK_TIME {
                     f.cook = 0.0;
                     if let (Some(inp), Some(r)) = (f.input, result) {
+                        *self.world.furnace_xp.entry(*pos).or_default() += craft::smelt_xp(inp.id);
                         f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { None };
                         f.output = Some(match f.output {
                             Some(o) => Stack { n: o.n + 1, ..o },
@@ -3070,8 +3086,11 @@ impl Server {
         c.hp = 0.0;
         c.stats_dirty = true;
         c.inv_dirty = true;
+        // Comme Minecraft : 7 points par niveau, 100 au plus, en orbes la ou l'on tombe ; le reste est perdu.
+        let dropped = if c.mode == shared::rules::SPECTATOR { 0 } else { (shared::ench::level_of(c.xp).0 * 7).min(100) };
         (c.xp, c.xp_dirty) = (0, true);
         let pos = Vec3::from(c.pos) + Vec3::Y * 0.8;
+        self.xp_due.push((Vec3::from(c.pos), dropped));
         let stuff: Vec<Stack> = c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).filter_map(|s| s.take()).collect();
         println!("{} est mort", c.name);
         let name = c.name.clone();
@@ -3175,6 +3194,7 @@ impl Server {
         self.tick_furnaces();
         self.tick_irori();
         self.tick_drops();
+        self.tick_orbs();
         self.tick_survival();
         self.tick_mobs();
         self.tick_projs();
@@ -3302,8 +3322,8 @@ impl Server {
         for msg in gear {
             self.broadcast_all(msg, None);
         }
-        for (id, points) in std::mem::take(&mut self.xp_due) {
-            self.give_xp(id, points);
+        for (at, points) in std::mem::take(&mut self.xp_due) {
+            self.spawn_xp(at, points);
         }
         // Devant un autel, ce qui change dans les cases change ce qu'il propose.
         let altars: Vec<(u32, [i32; 3])> = self.clients.iter().filter(|(_, c)| c.inv_dirty).filter_map(|(id, c)| if let Win::Enchant(at) = c.window { Some((*id, at)) } else { None }).collect();

@@ -196,8 +196,12 @@ impl Server {
             Some(f) => {
                 if f.told && now.duration_since(f.bite).as_secs_f64() <= BITE_WINDOW {
                     c.send(ServerMsg::Info { text: format!("Prise : {}", items::name(catch.id)) });
+                    let at = Vec3::from(c.pos) + Vec3::Y * 0.5;
                     self.give(id, catch);
                     self.wear_held(id);
+                    // Comme Minecraft : une prise rapporte 1 a 6 points.
+                    let xp = self.rng.range(1, 7) as u32;
+                    self.spawn_xp(at, xp);
                 } else {
                     c.send(ServerMsg::Info { text: "Ligne remontee : rien au bout".to_string() });
                 }

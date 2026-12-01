@@ -10,6 +10,7 @@ pub mod ench;
 pub mod items;
 pub mod mobs;
 pub mod mods;
+pub mod orb;
 pub mod path;
 pub mod physics;
 pub mod props;

@@ -272,6 +272,19 @@ pub fn smelt(id: Id) -> Option<Id> {
     })
 }
 
+/// L'experience d'une cuisson, comme les recettes de four de Minecraft : lingot de fer 0,7, d'or 1,
+/// cuisine 0,35, verre et pierre 0,1, charbon de bois 0,15.
+pub fn smelt_xp(input: Id) -> f64 {
+    match input {
+        x if x == IRON_ORE as Id || x == SATETSU as Id => 0.7,
+        x if x == GOLD_ORE as Id => 1.0,
+        x if x == LOG as Id => 0.15,
+        TEA_LEAF => 0.1,
+        x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
+        _ => 0.1,
+    }
+}
+
 /// Ce qui se cuit sur un gril shichirin ou un foyer irori : la cuisine, pas les minerais.
 pub fn grills(id: Id) -> bool {
     smelt(id).is_some_and(|r| meal(r).is_some() || r == DRIED_TEA)

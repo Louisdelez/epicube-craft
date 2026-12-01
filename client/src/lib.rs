@@ -301,6 +301,17 @@ struct DropView {
     age: f32,
 }
 
+/// Une orbe d'experience, que le client fait voler entre deux nouvelles du serveur (pas de 1/20 s).
+struct OrbView {
+    pos: glam::DVec3,
+    prev: glam::DVec3,
+    vel: glam::DVec3,
+    value: u32,
+    /// Temps accumule vers le prochain pas, et age (pour l'image qui palpite).
+    acc: f32,
+    age: f32,
+}
+
 /// Eclat projete quand un bloc casse.
 struct Particle {
     pos: Vec3,
@@ -860,6 +871,7 @@ pub struct App {
     time: f32,
     others: HashMap<u32, Remote>,
     drops: HashMap<u32, DropView>,
+    orbs: HashMap<u32, OrbView>,
     /// Blocs en chute libre : position, vitesse, bloc et metadonnee.
     falling: HashMap<u32, (Vec3, Vec3, B, u8)>,
     mobs: HashMap<u32, MobView>,
@@ -1064,6 +1076,7 @@ impl App {
             time: 0.0,
             others: HashMap::new(),
             drops: HashMap::new(),
+            orbs: HashMap::new(),
             falling: HashMap::new(),
             mobs: HashMap::new(),
             riding: None,
@@ -1408,6 +1421,19 @@ impl App {
                 ServerMsg::FallingRemove { id } => {
                     self.falling.remove(&id);
                 }
+                ServerMsg::OrbSpawn { id, pos, vel, value } => {
+                    let p = self.loc(pos).as_dvec3();
+                    self.orbs.insert(id, OrbView { pos: p, prev: p, vel: glam::DVec3::from(vel), value, acc: 0.0, age: 0.0 });
+                }
+                ServerMsg::OrbMove { id, pos, vel } => {
+                    let p = self.loc(pos).as_dvec3();
+                    if let Some(o) = self.orbs.get_mut(&id) {
+                        (o.prev, o.pos, o.vel, o.acc) = (o.pos, p, glam::DVec3::from(vel), 0.0);
+                    }
+                }
+                ServerMsg::OrbRemove { id } => {
+                    self.orbs.remove(&id);
+                }
                 ServerMsg::DropRemove { id } => {
                     // Disparu tout pres de nous : on vient de le ramasser.
                     if self.drops.remove(&id).is_some_and(|d| d.pos.distance(self.pos + Vec3::Y * 0.8) < 2.2) {
@@ -1505,6 +1531,7 @@ impl App {
                     self.light.clear();
                     self.mobs.clear();
                     self.drops.clear();
+                    self.orbs.clear();
                     self.falling.clear();
                     self.projs.clear();
                     self.particles.clear();
@@ -1711,7 +1738,7 @@ impl App {
                     } else {
                         pos.x += (self.clock * 1.3 + seed * 6.0).sin() * 0.35;
                         pos.z += (self.clock * 1.1 + seed * 9.0).cos() * 0.35;
-                        push_box(out, pos, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.05), [250, 250, 255, a], Tex::Flat, l);
+                        push_box(out, pos, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.035), [255, 255, 255, a], Tex::Flat, l);
                     }
                 }
             }
@@ -2699,6 +2726,25 @@ impl App {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
         }
+        // Les orbes, au pas du serveur : elles filent vers le joueur le plus proche a 8 blocs.
+        if !self.orbs.is_empty() {
+            let mid = |p: Vec3| (p + Vec3::Y * 0.81).as_dvec3();
+            let mut players: Vec<glam::DVec3> = self.others.values().filter(|r| r.target != Vec3::ZERO).map(|r| mid(r.shown)).collect();
+            if !self.dead() && self.mode != shared::rules::SPECTATOR {
+                players.push(mid(self.pos));
+            }
+            for o in self.orbs.values_mut() {
+                o.age += dt;
+                o.acc += dt;
+                while o.acc >= 0.05 {
+                    o.acc -= 0.05;
+                    o.prev = o.pos;
+                    let target = players.iter().copied().filter(|p| p.distance_squared(o.pos) <= 64.0).min_by(|a, b| a.distance_squared(o.pos).total_cmp(&b.distance_squared(o.pos)));
+                    let wet = self.world.block_at((o.pos + glam::DVec3::Y * 0.25).as_vec3()) == WATER;
+                    shared::orb::step(&self.world, &mut o.pos, &mut o.vel, target, wet);
+                }
+            }
+        }
         // Les blocs en chute, comme sur le serveur : 0,04 bloc par tick a chaque tick, l'air freine de 2 %.
         for (pos, vel, _, _) in self.falling.values_mut() {
             vel.y -= 0.04 * 20.0 * 20.0 * dt;
@@ -2934,6 +2980,26 @@ impl App {
         for &(pos, _, b, m) in self.falling.values() {
             let l = self.light_at(pos + Vec3::Y * 0.5);
             push_box(&mut ents, pos, yaw_basis(0.0), Vec3::Y * 0.5, Vec3::splat(0.5), [255; 4], Tex::Tile(blocks::tile(b, m, 2)), l);
+        }
+        // Orbes d'experience : des hitodama, flammes d'ame vertes qui palpitent, la queue en arriere.
+        for o in self.orbs.values() {
+            let p = o.prev.lerp(o.pos, (o.acc / 0.05).min(1.0) as f64).as_vec3() + Vec3::Y * 0.2;
+            if p.distance_squared(eye) > 48.0 * 48.0 {
+                continue;
+            }
+            let size = 0.06 + shared::orb::icon(o.value) as f32 * 0.012;
+            let pulse = ((o.age * 10.0).sin() + 1.0) * 0.5;
+            let core = [(110.0 + 120.0 * pulse) as u8, 255, (90.0 + 60.0 * (1.0 - pulse)) as u8, 255];
+            let glow = [0, 255, 0, 0];
+            push_box(&mut ents, p, yaw_basis(o.age * 4.0), Vec3::ZERO, Vec3::splat(size), core, Tex::Flat, glow);
+            // La queue : deux flammeches plus petites, a l'oppose de la course (vers le haut a l'arret).
+            let v = o.vel.as_vec3();
+            let back = if v.length_squared() > 0.5 { -v.normalize() } else { Vec3::Y };
+            let sway = Vec3::new((o.age * 7.0).sin(), 0.0, (o.age * 6.0).cos()) * 0.03;
+            for (k, f) in [(1.0, 0.65), (2.0, 0.4)] {
+                let q = p + back * size * 1.6 * k + sway * k;
+                push_box(&mut ents, q, yaw_basis(o.age * 5.0 + k), Vec3::ZERO, Vec3::splat(size * f), [core[0], core[1], core[2], 255], Tex::Flat, glow);
+            }
         }
         // Objets au sol : petits cubes qui tournent et flottent.
         for d in self.drops.values() {

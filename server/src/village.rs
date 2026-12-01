@@ -49,6 +49,12 @@ impl Server {
         items::remove(&mut c.inv, offer.cost.id, offer.cost.n as u32);
         c.inv_dirty = true;
         self.give(id, offer.out);
+        // Comme Minecraft : un echange rapporte 3 a 6 points, en orbes aupres du villageois.
+        let at = self.clients.get(&id).and_then(|c| if let Win::Trade(mob) = c.window { self.mobs.iter().find(|m| m.id == mob).map(|m| m.pos) } else { None });
+        if let Some(at) = at {
+            let xp = self.rng.range(3, 7) as u32;
+            self.spawn_xp(at + Vec3::Y * 0.5, xp);
+        }
     }
 }
 

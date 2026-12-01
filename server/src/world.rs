@@ -143,6 +143,8 @@ pub struct World {
     /// Chunks generes d'avance, en attente d'etre charges par `ensure`.
     pub pregen: HashMap<(i32, i32), Chunk>,
     pub furnaces: HashMap<[i32; 3], Furnace>,
+    /// L'experience que chaque four a amassee en cuisant, rendue a qui en prend la sortie.
+    pub furnace_xp: HashMap<[i32; 3], f64>,
     pub chests: HashMap<[i32; 3], Vec<Slot>>,
     /// Foyers irori : aliments en train de cuire et secondes ecoulees (non sauvegarde).
     pub irori: HashMap<[i32; 3], Vec<(shared::items::Stack, f64)>>,
@@ -160,6 +162,8 @@ pub struct World {
     pub now: u64,
     /// Blocs en chute libre (voir `chute`).
     pub falling: Vec<crate::chute::Falling>,
+    /// Orbes d'experience (voir `orbes`).
+    pub orbs: Vec<crate::orbes::Orb>,
     /// La meteo et les jours ecoules, gardes dans le monde de la surface.
     pub weather: crate::meteo::Weather,
     pub day: u64,
@@ -214,6 +218,8 @@ impl World {
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
+            orbs: Vec::new(),
+            furnace_xp: HashMap::new(),
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),

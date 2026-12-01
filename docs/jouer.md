@@ -103,7 +103,7 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 
 ### Expérience et enchantements
 
-Vaincre une créature ou miner un minerai (charbon, reiseki, diamant, cristal) donne de l'**expérience** : la barre verte au-dessus de la barre rapide, et le niveau en son milieu. La mort l'emporte.
+L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes qui palpitent, comme les orbes de Minecraft : elles naissent d'une créature vaincue (5 points pour un monstre, 1 à 3 pour un animal), d'un minerai (charbon, reiseki, diamant, cristal), d'une naissance à l'élevage (1 à 7), d'une prise à la pêche (1 à 6), d'un échange avec un villageois (3 à 6) et de ce qu'on retire d'un four (1 point par lingot d'or, 0,7 par lingot de fer, 0,35 par plat, 0,1 pour la pierre et le verre). Une hitodama file vers le joueur le plus proche à 8 blocs, d'autant plus vite qu'il est près, et s'éteint au bout de 5 minutes ; on en prend une tous les deux ticks. Le **Raccommodage** d'un objet tenu, porté ou dans la main gauche en prend d'abord sa part. La barre verte au-dessus de la barre rapide montre la progression, et le niveau en son milieu. À la mort, on laisse 7 points par niveau (100 au plus) ; le reste est perdu.
 
 **L'autel d'enchantement** (un cristal de roche, deux diamants, quatre obsidiennes) enchante un objet encore vierge. On y pose l'objet et des cristaux de roche ; il propose trois offres :
 
