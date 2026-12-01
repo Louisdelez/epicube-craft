@@ -1057,6 +1057,29 @@ impl App {
             self.draw_window(ui, inp, models, s);
         }
 
+        // Le titre (/titre) : il apparait en une demi-seconde, reste trois secondes et demie, part en une.
+        if let Some((text, t)) = &self.title {
+            let a = if *t < 0.5 { t / 0.5 } else if *t < 4.0 { 1.0 } else { (5.0 - t).max(0.0) };
+            let big = s * 3.0;
+            let x = ((w - Ui::text_width(text, big)) / 2.0).floor();
+            let y = (h * 0.3).floor();
+            ui.text(x + big * 0.5, y + big * 0.5, big, text, [0.0, 0.0, 0.0, 0.6 * a]);
+            ui.text(x, y, big, text, [1.0, 1.0, 1.0, a]);
+        }
+        // Le tableau des scores, sur la droite : le titre, puis les joueurs du plus haut score au plus bas.
+        if let Some((title, lines)) = &self.sidebar {
+            let lh = 10.0 * s;
+            let width = std::iter::once(Ui::text_width(title, s)).chain(lines.iter().map(|(n, v)| Ui::text_width(&format!("{n}  {v}"), s))).fold(0.0f32, f32::max) + 12.0 * s;
+            let (x, y) = (w - width - 4.0 * s, (h * 0.35).floor());
+            ui.rect(x, y, width, lh * (lines.len() as f32 + 1.0) + 6.0 * s, [0.0, 0.0, 0.0, 0.4]);
+            ui.text(x + ((width - Ui::text_width(title, s)) / 2.0).floor(), y + 2.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
+            for (k, (name, v)) in lines.iter().enumerate() {
+                let ly = y + lh * (k as f32 + 1.0) + 3.0 * s;
+                ui.text(x + 4.0 * s, ly, s, name, WHITE);
+                let sv = v.to_string();
+                ui.text(x + width - Ui::text_width(&sv, s) - 4.0 * s, ly, s, &sv, [1.0, 0.4, 0.4, 1.0]);
+            }
+        }
         // Couche dans le futon : l'ecran s'assombrit en cinq secondes, et l'on sait comment se lever.
         if self.sleep_at.is_some() {
             let a = (self.sleep_t / 5.0).min(1.0) * 0.85;

@@ -110,7 +110,10 @@ impl Server {
                     c.veil_t = 0.0;
                 } else if c.veil_t >= 0.0 {
                     c.veil_t += DT;
-                    if c.veil_t >= VEIL_TIME {
+                    // Les regles delai_torii (80 ticks) et delai_torii_creatif (0).
+                    let rule = if c.mode == shared::rules::CREATIVE { shared::gamerules::PORTAL_CREATIVE_DELAY } else { shared::gamerules::PORTAL_DEFAULT_DELAY };
+                    let delay = (self.game.get(rule) as f64 / 20.0).max(DT);
+                    if c.veil_t >= delay {
                         go.push((*id, dim));
                     }
                 }

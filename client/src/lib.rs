@@ -989,6 +989,9 @@ pub struct App {
     /// Couche dans un futon : ou, et depuis combien de temps (le fondu au noir).
     sleep_at: Option<Vec3>,
     sleep_t: f32,
+    /// Le titre en grand (/titre) et depuis quand il est la ; le tableau des scores affiche.
+    title: Option<(String, f32)>,
+    sidebar: Option<(String, Vec<(String, i32)>)>,
     /// Pile du curseur qu'on glisse sur des cases : (0 gauche, 1 droit, 2 molette ; cases survolees).
     drag: Option<(u8, Vec<shared::proto::SlotRef>)>,
     /// Dernier clic dans une fenetre (case, instant), pour reconnaitre le double-clic.
@@ -1163,6 +1166,8 @@ impl App {
             offhand: None,
             sleep_at: None,
             sleep_t: 0.0,
+            title: None,
+            sidebar: None,
             drag: None,
             last_click: None,
             cursor: None,
@@ -1480,6 +1485,8 @@ impl App {
                 ServerMsg::CloudRemove { id } => {
                     self.clouds.remove(&id);
                 }
+                ServerMsg::Title { text } => self.title = Some((text, 0.0)),
+                ServerMsg::Sidebar { title, lines } => self.sidebar = (!title.is_empty()).then_some((title, lines)),
                 ServerMsg::Sleep { bed } => {
                     self.sleep_at = bed.map(|b| self.loc(b));
                     self.sleep_t = 0.0;
@@ -2814,6 +2821,13 @@ impl App {
         for d in self.drops.values_mut() {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
+        }
+        // Le titre s'efface au bout de cinq secondes.
+        if let Some((_, t)) = self.title.as_mut() {
+            *t += dt;
+            if *t > 5.0 {
+                self.title = None;
+            }
         }
         // Les brumes fondent d'elles-memes (3 blocs en 30 secondes).
         for c in self.clouds.values_mut() {

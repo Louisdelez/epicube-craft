@@ -88,6 +88,17 @@ impl Server {
         if kind.is_fire() && c.effects.has(fx::FIRE_RESISTANCE) {
             return Struck::Missed;
         }
+        // Les regles degats_de_noyade, degats_de_chute, degats_du_feu.
+        let rule = match kind {
+            Dmg::Drown => Some(shared::gamerules::DROWNING_DAMAGE),
+            Dmg::Fall => Some(shared::gamerules::FALL_DAMAGE),
+            k if k.is_fire() => Some(shared::gamerules::FIRE_DAMAGE),
+            _ => None,
+        };
+        if rule.is_some_and(|r| !self.game.on(r)) {
+            return Struck::Missed;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         // Encore invulnerable : seule la part qui depasse la blessure precedente passe, sans recul.
         let fresh = c.inv_t <= 0.0 || kind.bypasses_invulnerability();
         let dealt = if fresh {

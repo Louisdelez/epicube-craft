@@ -26,13 +26,6 @@ impl Server {
         self.clients.iter().find(|(_, c)| c.ready && cmd::plain(&c.name) == name).map(|(id, _)| *id)
     }
 
-    /// Joueur vise par une commande : celui qui est nomme, ou celui qui parle.
-    fn target(&self, id: u32, word: Option<&&str>) -> Result<u32, String> {
-        match word {
-            Some(w) => self.player_named(w).ok_or_else(|| format!("Aucun joueur ne s'appelle « {w} »")),
-            None => Ok(id),
-        }
-    }
 
     /// Voix d'un joueur : relayee a ceux qui sont assez pres pour l'entendre, dans le meme monde.
     /// Un spectateur ne se fait entendre que des autres spectateurs.
@@ -87,6 +80,8 @@ impl Server {
         }
         match self.command(id, &name, line) {
             Ok(reply) if reply.is_empty() => {}
+            // La regle retour_des_commandes tait ce que les commandes ont fait (pas leurs erreurs).
+            Ok(_) if !self.game.on(shared::gamerules::SEND_COMMAND_FEEDBACK) => {}
             Ok(reply) => self.tell(id, &reply, chat::INFO),
             Err(why) => self.tell(id, &why, chat::ERROR),
         }
@@ -125,10 +120,12 @@ impl Server {
                 if self.rules.hardcore {
                     return Err("Mode extrême : on ne change pas de mode de jeu".into());
                 }
-                let who = self.target(id, args.get(1))?;
-                self.set_mode(who, mode);
-                let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
-                Ok(if who == id { String::new() } else { format!("{whom} passe en mode {}", rules::mode_name(mode).to_lowercase()) })
+                let who = self.targets(id, args.get(1))?;
+                for w in &who {
+                    self.set_mode(*w, mode);
+                }
+                let whom: Vec<String> = who.iter().filter(|w| **w != id).filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect();
+                Ok(if whom.is_empty() { String::new() } else { format!("{} passe en mode {}", whom.join(", "), rules::mode_name(mode).to_lowercase()) })
             }
             "difficulte" => {
                 let d = cmd::index_of(&cmd::DIFFICULTIES, args[0]).ok_or_else(|| format!("Difficulté inconnue : {}. Choix : {}", args[0], cmd::DIFFICULTIES.join(", ")))?;
@@ -150,10 +147,17 @@ impl Server {
                 Ok(format!("Il est {:02}h{:02}", hour.floor() as u32 % 24, ((hour.fract() * 60.0).round() as u32).min(59)))
             }
             "tp" => {
-                let to: [f64; 3] = if args.len() >= 3 {
+                // /tp x y z ; /tp joueur ; /tp joueurs x y z ; /tp joueurs joueur (selecteurs compris).
+                let (who, dest): (Vec<u32>, &[&str]) = match args.len() {
+                    1 => (vec![id], &args[0..1]),
+                    2 => (self.targets(id, args.first())?, &args[1..2]),
+                    3 => (vec![id], &args[0..3]),
+                    _ => (self.targets(id, args.first())?, &args[1..4]),
+                };
+                let (to, dim): ([f64; 3], u8) = if dest.len() == 3 {
                     let mut p = [0.0; 3];
                     let here = self.clients.get(&id).map(|c| c.pos).unwrap_or_default();
-                    for (k, w) in args[..3].iter().enumerate() {
+                    for (k, w) in dest.iter().enumerate() {
                         // « ~ » : la coordonnee actuelle, « ~5 » : cinq blocs plus loin.
                         p[k] = match w.strip_prefix('~') {
                             Some("") => here[k],
@@ -165,18 +169,25 @@ impl Server {
                     if !p.iter().all(|v| v.is_finite()) || p[0].abs() > b || p[2].abs() > b || !(-64.0..=1024.0).contains(&p[1]) {
                         return Err("Ces coordonnées sont hors du monde".into());
                     }
-                    p
+                    (p, self.clients.get(&id).map_or(0, |c| c.dim))
                 } else {
-                    let other = self.player_named(args[0]).ok_or_else(|| format!("Aucun joueur ne s'appelle « {} »", args[0]))?;
-                    let (dim, mine) = (self.clients[&other].dim, self.clients[&id].dim);
-                    if dim != mine {
-                        return Err("Ce joueur est dans un autre monde".into());
-                    }
-                    self.clients[&other].pos
+                    let other = self.targets(id, dest.first())?;
+                    let other = *other.first().ok_or("Aucun joueur")?;
+                    (self.clients[&other].pos, self.clients[&other].dim)
                 };
-                let c = self.clients.get_mut(&id).ok_or("Joueur introuvable")?;
-                (c.pos, c.prev, c.fall_peak, c.moved) = (to, to, to[1], true);
-                c.send(ServerMsg::Teleport { pos: to });
+                let mut moved = 0;
+                for w in who {
+                    let Some(c) = self.clients.get_mut(&w) else { continue };
+                    if c.dim != dim {
+                        continue;
+                    }
+                    (c.pos, c.prev, c.fall_peak, c.moved) = (to, to, to[1], true);
+                    c.send(ServerMsg::Teleport { pos: to });
+                    moved += 1;
+                }
+                if moved == 0 {
+                    return Err("Personne à téléporter dans ce monde".into());
+                }
                 Ok(format!("Téléporté en {:.1} {:.1} {:.1}", to[0], to[1], to[2]))
             }
             "donner" => {
@@ -185,16 +196,18 @@ impl Server {
                     Some(w) => w.parse::<u32>().ok().filter(|n| (1..=2304).contains(n)).ok_or_else(|| format!("Quantité invalide : {w} (de 1 à 2304)"))?,
                     None => 1,
                 };
-                let who = self.target(id, args.get(2))?;
+                let who = self.targets(id, args.get(2))?;
                 let per = items::max_stack(item) as u32;
-                let mut left = n;
-                while left > 0 {
-                    let take = left.min(per);
-                    self.give(who, Stack::new(item, take as u8));
-                    left -= take;
+                for w in &who {
+                    let mut left = n;
+                    while left > 0 {
+                        let take = left.min(per);
+                        self.give(*w, Stack::new(item, take as u8));
+                        left -= take;
+                    }
                 }
-                let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
-                Ok(format!("{n} x {} pour {whom}", items::name(item)))
+                let whom: Vec<String> = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect();
+                Ok(format!("{n} x {} pour {}", items::name(item), whom.join(", ")))
             }
             "enchanter" => {
                 use shared::ench as e;
@@ -215,12 +228,35 @@ impl Server {
                 Ok(format!("{} : {}", items::name(st.id), e::label(which, level)))
             }
             "xp" => {
-                let levels = args[0].parse::<u32>().ok().filter(|n| (1..=100).contains(n)).ok_or_else(|| format!("Nombre de niveaux invalide : {} (de 1 à 100)", args[0]))?;
-                let who = self.target(id, args.get(1))?;
-                let c = self.clients.get_mut(&who).ok_or("Joueur introuvable")?;
-                let (level, _) = shared::ench::level_of(c.xp);
-                (c.xp, c.xp_dirty) = (shared::ench::points_for(level + levels), true);
-                Ok(format!("{} est au niveau {}", c.name, level + levels))
+                use shared::ench::{level_of, points_for};
+                // Comme /experience de Minecraft : ajouter, fixer ou voir, en points ou en niveaux ; « /xp 5 » ajoute
+                // cinq niveaux.
+                let (op, who_word, n_word, unit) = match cmd::plain(args[0]).as_str() {
+                    "ajouter" | "add" | "fixer" | "set" | "voir" | "query" => (cmd::plain(args[0]), args.get(1), args.get(2), args.get(3).map(|w| cmd::plain(w))),
+                    _ => ("ajouter".to_string(), args.get(1), args.first(), Some("niveaux".to_string())),
+                };
+                let who = self.targets(id, who_word)?;
+                let levels = unit.as_deref().is_none_or(|u| u.starts_with("niv") || u.starts_with("level"));
+                let mut out = Vec::new();
+                for w in who {
+                    let Some(c) = self.clients.get_mut(&w) else { continue };
+                    if op == "voir" || op == "query" {
+                        let (l, f) = level_of(c.xp);
+                        out.push(format!("{} : niveau {l} ({} points, {:.0} %)", c.name, c.xp, f * 100.0));
+                        continue;
+                    }
+                    let n: i64 = n_word.ok_or("Il manque le nombre")?.parse().map_err(|_| "Nombre invalide".to_string())?;
+                    let (level, _) = level_of(c.xp);
+                    let points = match (op.as_str(), levels) {
+                        ("ajouter" | "add", true) => points_for((level as i64 + n).clamp(0, 21863) as u32) as i64,
+                        ("ajouter" | "add", false) => c.xp as i64 + n,
+                        (_, true) => points_for(n.clamp(0, 21863) as u32) as i64,
+                        (_, false) => n,
+                    };
+                    (c.xp, c.xp_dirty) = (points.clamp(0, i32::MAX as i64) as u32, true);
+                    out.push(format!("{} est au niveau {}", c.name, level_of(c.xp).0));
+                }
+                Ok(out.join(" ; "))
             }
             "meteo" => {
                 let kind = cmd::index_of(&cmd::WEATHERS, args[0]).ok_or_else(|| format!("Meteo inconnue : {}. Choix : {}", args[0], cmd::WEATHERS.join(", ")))?;
@@ -241,9 +277,11 @@ impl Server {
                 if args[0] == "retirer" {
                     // /effet retirer [effet] [joueur]
                     let kind = args.get(1).and_then(|w| fx::by_key(w));
-                    let who = self.target(id, args.get(if kind.is_some() { 2 } else { 1 }))?;
-                    self.clear_effects(who, kind);
-                    let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
+                    let who = self.targets(id, args.get(if kind.is_some() { 2 } else { 1 }))?;
+                    for w in &who {
+                        self.clear_effects(*w, kind);
+                    }
+                    let whom = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect::<Vec<_>>().join(", ");
                     return Ok(match kind {
                         Some(k) => format!("{} retiré à {whom}", fx::DEFS[k as usize].name),
                         None => format!("Effets retirés à {whom}"),
@@ -259,23 +297,36 @@ impl Server {
                     Some(w) => w.parse::<u16>().ok().filter(|n| (1..=256).contains(n)).ok_or_else(|| format!("Niveau invalide : {w} (de 1 à 256)"))?,
                     None => 1,
                 };
-                let who = self.target(id, args.get(3))?;
-                self.give_effect(who, fx::Effect::new(kind, (level - 1) as u8, (secs * 20) as i32));
-                let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
+                let who = self.targets(id, args.get(3))?;
+                for w in &who {
+                    self.give_effect(*w, fx::Effect::new(kind, (level - 1) as u8, (secs * 20) as i32));
+                }
+                let whom = who.iter().filter_map(|w| self.clients.get(w).map(|c| c.name.clone())).collect::<Vec<_>>().join(", ");
                 Ok(format!("{} {} pour {whom}, {secs} s", fx::DEFS[kind as usize].name, fx::roman((level - 1) as u8)))
             }
             "vider" => {
-                let who = self.target(id, args.first())?;
-                let c = self.clients.get_mut(&who).ok_or("Joueur introuvable")?;
-                let n = c.inv.iter().chain(c.armor.iter()).flatten().count();
-                (c.inv, c.armor, c.inv_dirty) = ([None; 36], [None; 4], true);
-                Ok(format!("{n} piles retirées de l'inventaire de {}", c.name))
+                let mut out = Vec::new();
+                for who in self.targets(id, args.first())? {
+                    let Some(c) = self.clients.get_mut(&who) else { continue };
+                    let n = c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).flatten().count();
+                    (c.inv, c.armor, c.offhand, c.inv_dirty) = ([None; 36], [None; 4], None, true);
+                    out.push(format!("{n} piles retirées de l'inventaire de {}", c.name));
+                }
+                Ok(out.join(" ; "))
             }
             "tuer" => {
-                let who = self.target(id, args.first())?;
-                self.kill(who);
+                for who in self.targets(id, args.first())? {
+                    self.kill(who);
+                }
                 Ok(String::new())
             }
+            "regle" => self.cmd_rule(args),
+            "titre" => self.cmd_title(id, args),
+            "poser" => self.cmd_setblock(id, args),
+            "remplir" => self.cmd_fill(id, args),
+            "cloner" => self.cmd_clone(id, args),
+            "pointmonde" => self.cmd_world_spawn(id, args),
+            "tableau" => self.cmd_scoreboard(id, args),
             "invoquer" => {
                 let kind = cmd::mob_from(args[0]).ok_or_else(|| format!("Créature inconnue : {}. Choix : {}", args[0], cmd::MOBS.map(|m| m.0).join(", ")))?;
                 if self.rules.difficulty == rules::PEACEFUL && shared::mobs::hostile(kind) && kind != shared::mobs::WYRM {
@@ -496,6 +547,11 @@ mod tests {
                 "donner" => " diamant",
                 "enchanter" => " solidite 2",
                 "xp" => " 5",
+                "titre" => " @s Bonjour",
+                "poser" => " ~ ~2 ~ pierre",
+                "remplir" => " ~ ~2 ~ ~1 ~3 ~1 pierre",
+                "cloner" => " ~ ~ ~ ~1 ~1 ~1 ~3 ~ ~",
+                "tableau" => " liste",
                 "effet" => " vitesse 30 2",
                 "meteo" => " pluie",
                 "invoquer" => " cerf",

@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 29;
+pub const PROTOCOL_VERSION: u32 = 30;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -278,6 +278,10 @@ pub enum ServerMsg {
     CloudRemove { id: u32 },
     /// Le joueur est couche dans un futon (ou il se tient), ou s'en releve (None).
     Sleep { bed: Option<[f64; 3]> },
+    /// Un titre en grand au milieu de l'ecran (commande /titre) : 0,5 s pour apparaitre, 3,5 s, 1 s pour partir.
+    Title { text: String },
+    /// Le tableau des scores affiche sur le cote (titre, et lignes « nom : score ») ; vide pour le retirer.
+    Sidebar { title: String, lines: Vec<(String, i32)> },
     Info { text: String },
     /// `skin` : numero de la creature de mod (0 : une creature du jeu, de genre `kind`).
     MobSpawn { id: u32, kind: u8, skin: u8, pos: [f64; 3], yaw: f64, baby: bool },

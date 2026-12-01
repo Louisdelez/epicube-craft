@@ -640,7 +640,8 @@ impl Server {
                 wyrm_dead |= m.kind == mk::WYRM;
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
-                if let Some((who, _)) = m.slayer {
+                let drops = self.game.on(shared::gamerules::MOB_DROPS);
+                if let Some((who, _)) = m.slayer.filter(|_| drops) {
                     // Comme Minecraft : un monstre rapporte 5 points (le wanyudo, comme le blaze, 10), un animal 1 a
                     // 3, un petit rien ; le Ryujin 12 000 la premiere fois, 500 ensuite (le dragon de l'End).
                     let xp = match m.kind {
@@ -665,7 +666,7 @@ impl Server {
                 };
                 // Butin : jusqu'a un objet de plus par niveau, pour chaque sorte de butin.
                 let stacks: Vec<Stack> = stacks.into_iter().map(|st: Stack| Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st }).collect();
-                for st in stacks {
+                for st in stacks.into_iter().filter(|_| drops) {
                     // Un animal tondu n'a plus de fourrure a donner.
                     if !(m.shorn > 0.0 && st.id == WOOL as u16) {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
@@ -702,7 +703,10 @@ impl Server {
                         self.broadcast(ServerMsg::MobHurt { id: mob }, None);
                     }
                 }
-                Act::Explode(at) => self.explode(at, 3.0),
+                Act::Explode(at) => {
+                    self.blast = 2;
+                    self.explode(at, 3.0);
+                }
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -1142,6 +1146,17 @@ impl Server {
         for k in (1..blown.len()).rev() {
             blown.swap(k, self.rng.range(0, k as i32 + 1) as usize);
         }
+        // Le genre de l'explosion : un explosif ne perd rien de son butin (sauf regle), une creature n'abime rien
+        // sans la regle degats_des_creatures.
+        let kind = std::mem::take(&mut self.blast);
+        let (decay, breaks) = match kind {
+            1 => (self.game.on(shared::gamerules::TNT_EXPLOSION_DROP_DECAY), true),
+            2 => (self.game.on(shared::gamerules::MOB_EXPLOSION_DROP_DECAY), self.game.on(shared::gamerules::MOB_GRIEFING)),
+            _ => (self.game.on(shared::gamerules::BLOCK_EXPLOSION_DROP_DECAY), true),
+        };
+        if !breaks {
+            blown.clear();
+        }
         for p in &blown {
             let Some((b, _)) = self.world.get(*p) else { continue };
             if b == AIR {
@@ -1152,7 +1167,7 @@ impl Server {
                 self.prime(*p, fuse);
                 continue;
             }
-            let keep = self.rng.chance(1.0 / r.max(1.0));
+            let keep = !decay || self.rng.chance(1.0 / r.max(1.0));
             self.break_block(*p, keep);
         }
         if fire {
@@ -1190,7 +1205,9 @@ impl Server {
             c.last_hit = now;
             m.hp = 0.0;
             let at = m.pos + Vec3::Y * 0.3;
-            self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(items::CART, 1), 0.5);
+            if self.game.on(shared::gamerules::ENTITY_DROPS) {
+                self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(items::CART, 1), 0.5);
+            }
             return;
         }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
@@ -1382,7 +1399,13 @@ impl Server {
             return;
         }
         self.settle_villagers();
-        self.spawn_from_steles();
+        if self.game.on(shared::gamerules::SPAWNER_BLOCKS_WORK) {
+            self.spawn_from_steles();
+        }
+        // Les regles apparition_des_creatures et apparition_des_monstres.
+        if !self.game.on(shared::gamerules::SPAWN_MOBS) {
+            return;
+        }
         let day = self.is_day();
         let players: Vec<Vec3> = self
             .clients
@@ -1399,7 +1422,7 @@ impl Server {
             let count = |hostile: bool, mobs: &[Mob]| {
                 mobs.iter().filter(|m| mk::hostile(m.kind) == hostile && m.pos.distance(p) < 64.0).count()
             };
-            if count(true, &self.mobs) < 12 {
+            if count(true, &self.mobs) < 12 && self.game.on(shared::gamerules::SPAWN_MONSTERS) {
                 for _ in 0..3 {
                     let a = self.rng.d() * std::f64::consts::TAU;
                     let d = 20.0 + self.rng.d() * 24.0;

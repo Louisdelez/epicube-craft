@@ -75,7 +75,8 @@ impl Server {
             }
         }
         // Loin de tout joueur, le feu brule sans se propager.
-        let near = self.clients.values().any(|c| c.ready && c.dim == self.dim && Vec3::from(c.pos).distance(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) <= 128.0);
+        let radius = self.game.get(shared::gamerules::FIRE_SPREAD_RADIUS);
+        let near = radius < 0 || self.clients.values().any(|c| c.ready && c.dim == self.dim && Vec3::from(c.pos).distance(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) <= radius as f64);
         if !near {
             return;
         }

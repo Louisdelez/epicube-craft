@@ -275,11 +275,86 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/tuer [joueur]` | tue un joueur (soi-même par défaut) | oui |
 | `/invoquer <créature>` | fait apparaître une créature devant soi | oui |
 | `/apparition` | fixe son point de réapparition | oui |
+| `/regle [règle] [valeur]` | montre les règles de jeu, ou en change une (voir plus bas) | pour changer |
+| `/titre <joueurs> <texte>` | affiche un titre en grand au milieu de l'écran | oui |
+| `/poser <x> <y> <z> <bloc> [remplacer, garder, detruire]` | pose un bloc | oui |
+| `/remplir <x1> <y1> <z1> <x2> <y2> <z2> <bloc> [remplacer, creux, contour, garder, detruire]` | remplit un pavé (32 768 blocs au plus) | oui |
+| `/cloner <x1> <y1> <z1> <x2> <y2> <z2> <x> <y> <z> [masque]` | copie un pavé ailleurs | oui |
+| `/pointmonde [x y z]` | fixe le point d'apparition du monde | oui |
+| `/tableau objectif ajouter, retirer, afficher <nom>` ; `/tableau score fixer, ajouter, retirer <joueurs> <nom> <n>` ; `/tableau liste` | tableau des scores, affiché sur le côté | oui |
 | `/graine` | affiche la graine du monde | |
 | `/liste` | liste les joueurs connectés | |
 | `/dire <texte>` | annonce un message à tous | |
 | `/moi <texte>` | décrit une action : « * Joueur ... » | |
 | `/msg <joueur> <texte>` | message privé | |
+
+Partout où l'on attend des joueurs, les **sélecteurs** de Minecraft marchent : `@p` (le plus proche), `@a` (tous), `@r` (un au hasard), `@s` (soi-même). `/xp ajouter|fixer|voir <joueurs> <nombre> [points|niveaux]` règle l'expérience (`/xp 5` ajoute cinq niveaux), et `/tp` accepte `/tp <joueurs> <x y z>` ou `/tp <joueurs> <joueur>`.
+
+### Règles de jeu
+
+Les 59 règles de jeu de Minecraft, avec leurs valeurs d'origine. `/regle` les liste, `/regle <règle>` en montre une, `/regle <règle> <valeur>` la change (dans un monde qui autorise la triche) ; le nom anglais de Minecraft est accepté. Elles se gardent avec le monde. Certaines attendent encore ce qu'elles règlent (les raids, le gardien, les blocs de commande…) : elles prendront effet avec lui.
+
+| Règle | Nom de Minecraft | Valeur d'origine | Ce qu'elle règle |
+|---|---|---|---|
+| `cycle_du_jour` | `advance_time` | vrai | Le soleil avance |
+| `cycle_meteo` | `advance_weather` | vrai | La meteo change d'elle-meme |
+| `entree_dans_yomi` | `allow_entering_nether_using_portals` | vrai | Les torii menent a Yomi |
+| `butin_des_blocs` | `block_drops` | vrai | Un bloc casse laisse son objet |
+| `perte_explosion_blocs` | `block_explosion_drop_decay` | vrai | Une explosion de bloc (futon hors de la surface) perd une part de son butin |
+| `sortie_blocs_de_commande` | `command_block_output` | vrai | Les blocs de commande disent ce qu'ils font |
+| `blocs_de_commande_actifs` | `command_blocks_work` | vrai | Les blocs de commande obeissent |
+| `degats_de_noyade` | `drowning_damage` | vrai | On se noie |
+| `controle_du_vol_plane` | `elytra_movement_check` | vrai | Le serveur surveille le vol de la robe hagoromo |
+| `perles_perdues_a_la_mort` | `ender_pearls_vanish_on_death` | vrai | Les perles lancees disparaissent quand leur lanceur meurt |
+| `butin_des_entites` | `entity_drops` | vrai | Chariots et objets d'entites tombent quand on les casse |
+| `degats_de_chute` | `fall_damage` | vrai | Les chutes blessent |
+| `degats_du_feu` | `fire_damage` | vrai | Le feu et la lave brulent |
+| `rayon_du_feu` | `fire_spread_radius_around_player` | 128 | Le feu ne se propage qu'a ce nombre de blocs d'un joueur (-1 : partout) |
+| `pardon_des_morts` | `forgive_dead_players` | vrai | Les creatures oublient un joueur mort |
+| `degats_du_gel` | `freeze_damage` | vrai | Le gel blesse |
+| `sons_pour_tous` | `global_sound_events` | vrai | Certains sons s'entendent de partout |
+| `reapparition_immediate` | `immediate_respawn` | faux | On reapparait sans attendre |
+| `garder_inventaire` | `keep_inventory` | faux | On garde ses objets et son experience a la mort |
+| `sources_de_lave` | `lava_source_conversion` | faux | Deux sources de lave en font une troisieme |
+| `artisanat_limite` | `limited_crafting` | faux | On ne fabrique que les recettes connues |
+| `barre_de_reperage` | `locator_bar` | vrai | La barre de reperage montre les autres joueurs |
+| `journal_des_commandes` | `log_admin_commands` | vrai | Les commandes des administrateurs sont notees |
+| `blocs_par_commande` | `max_block_modifications` | 32768 | Blocs qu'une commande (/remplir, /cloner) change au plus |
+| `embranchements_max` | `max_command_forks` | 65536 | Embranchements d'une fonction de commandes |
+| `longueur_max_commandes` | `max_command_sequence_length` | 65536 | Commandes d'une fonction |
+| `entassement_max` | `max_entity_cramming` | 24 | Creatures entassees au-dela desquelles elles s'etouffent |
+| `vitesse_max_chariot` | `max_minecart_speed` | 8 | Vitesse du chariot daihachi, en blocs par seconde |
+| `hauteur_max_neige` | `max_snow_accumulation_height` | 1 | Couches de neige qu'une averse empile |
+| `butin_des_creatures` | `mob_drops` | vrai | Les creatures laissent leur butin |
+| `perte_explosion_creatures` | `mob_explosion_drop_decay` | vrai | Une explosion de creature perd une part de son butin |
+| `degats_des_creatures` | `mob_griefing` | vrai | Les creatures abiment le monde (explosions, oni qui ramassent...) |
+| `regeneration_naturelle` | `natural_health_regeneration` | vrai | On regagne de la vie le ventre plein |
+| `controle_des_deplacements` | `player_movement_check` | vrai | Le serveur surveille les deplacements |
+| `delai_torii_creatif` | `players_nether_portal_creative_delay` | 0 | Ticks dans un torii avant le voyage, en creatif |
+| `delai_torii` | `players_nether_portal_default_delay` | 80 | Ticks dans un torii avant le voyage |
+| `pourcentage_dormeurs` | `players_sleeping_percentage` | 100 | Part des joueurs qui doivent dormir pour que la nuit passe |
+| `projectiles_casseurs` | `projectiles_can_break_blocks` | vrai | Les projectiles cassent ce qui est fragile |
+| `combat_entre_joueurs` | `pvp` | vrai | Les joueurs peuvent se battre |
+| `raids` | `raids` | vrai | Les raids peuvent avoir lieu |
+| `vitesse_des_ticks_au_hasard` | `random_tick_speed` | 3 | Ticks au hasard par section de 16 blocs et par tick |
+| `informations_reduites` | `reduced_debug_info` | faux | L'ecran d'informations (F3) en dit moins |
+| `rayon_apparition` | `respawn_radius` | 10 | Rayon autour du point d'apparition ou l'on reapparait |
+| `retour_des_commandes` | `send_command_feedback` | vrai | Les commandes disent ce qu'elles ont fait |
+| `messages_de_progres` | `show_advancement_messages` | vrai | Les progres s'annoncent dans le chat |
+| `messages_de_mort` | `show_death_messages` | vrai | Les morts s'annoncent dans le chat |
+| `apparition_des_creatures` | `spawn_mobs` | vrai | Les creatures apparaissent d'elles-memes |
+| `apparition_des_monstres` | `spawn_monsters` | vrai | Les monstres apparaissent d'eux-memes |
+| `apparition_des_patrouilles` | `spawn_patrols` | vrai | Des patrouilles parcourent le pays |
+| `apparition_des_fantomes` | `spawn_phantoms` | vrai | Les fantomes visitent qui ne dort pas |
+| `apparition_des_marchands` | `spawn_wandering_traders` | vrai | Des marchands ambulants passent |
+| `apparition_des_gardiens` | `spawn_wardens` | vrai | Le gardien des profondeurs peut surgir |
+| `steles_actives` | `spawner_blocks_work` | vrai | Les steles maudites font surgir leurs creatures |
+| `spectateurs_explorent` | `spectators_generate_chunks` | vrai | Les spectateurs font naitre le terrain |
+| `explosifs_actifs` | `tnt_explodes` | vrai | Les explosifs explosent |
+| `perte_explosion_explosifs` | `tnt_explosion_drop_decay` | faux | Une explosion d'explosif perd une part de son butin |
+| `colere_universelle` | `universal_anger` | faux | Une creature provoquee s'en prend a tous les joueurs |
+| `sources_d_eau` | `water_source_conversion` | vrai | Deux sources d'eau en font une troisieme |
+| `rayon_des_chunks_d_apparition` | `spawn_chunk_radius` | 2 | Chunks gardes charges autour du point d'apparition |
 
 Les noms anglais sont acceptés (`/gamemode`, `/give`, `/time`, `/tp`, `/kill`...), de même qu'un début de mot sans ambiguïté (`/mode spec`). Les commandes marquées « triche » sont refusées, et ne sont pas proposées, dans un monde qui ne l'autorise pas.
 

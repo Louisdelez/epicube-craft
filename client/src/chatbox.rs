@@ -258,7 +258,8 @@ mod tests {
         let mut c = Chat { roster: vec!["Aiko".into()], ..Default::default() };
         c.show("/");
         assert_eq!(press(&mut c, &[], "mo"), None);
-        assert_eq!(c.suggestions(true), ["mode", "moi"]);
+        // Ce qui commence par « mo », puis ce qui le contient.
+        assert_eq!(c.suggestions(true), ["mode", "moi", "pointmonde"]);
         // Tab prend la suggestion choisie ; la fleche du bas passe a la suivante.
         press(&mut c, &[KeyCode::ArrowDown], "");
         press(&mut c, &[KeyCode::ArrowUp], "");
@@ -267,7 +268,8 @@ mod tests {
         press(&mut c, &[], "cr");
         press(&mut c, &[KeyCode::Tab], "");
         assert_eq!(c.text, "/mode creatif ");
-        assert_eq!(c.suggestions(true), ["Aiko"]);
+        // Les selecteurs de Minecraft, puis les joueurs presents.
+        assert_eq!(c.suggestions(true), ["@p", "@a", "@r", "@s", "Aiko"]);
         // Entree envoie et ferme.
         assert_eq!(press(&mut c, &[KeyCode::Enter], ""), Some("/mode creatif".to_string()));
         assert!(!c.open && c.text.is_empty());

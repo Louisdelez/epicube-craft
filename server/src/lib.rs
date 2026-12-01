@@ -4,6 +4,7 @@ mod blessure;
 mod chat;
 mod chute;
 mod combat;
+mod commandes;
 mod disque;
 mod farm;
 mod feu;
@@ -194,6 +195,16 @@ fn encode_player(p: &PlayerSave) -> Option<Vec<u8>> {
     let mut data = PLAYER_MAGIC.to_vec();
     data.extend(bincode::serialize(p).ok()?);
     Some(data)
+}
+
+/// Les regles de jeu notees dans la sauvegarde (`regles_du_jeu.txt`), sinon celles de Minecraft.
+fn save_dir_rules(dir: &Option<PathBuf>) -> shared::gamerules::GameRules {
+    dir.as_ref().and_then(|d| std::fs::read_to_string(d.join("regles_du_jeu.txt")).ok()).map_or_else(Default::default, |t| shared::gamerules::GameRules::from_text(&t))
+}
+
+/// Le tableau des scores note dans la sauvegarde (`tableau.txt`).
+fn save_dir_scores(dir: &Option<PathBuf>) -> commandes::Scoreboard {
+    dir.as_ref().and_then(|d| std::fs::read_to_string(d.join("tableau.txt")).ok()).map_or_else(Default::default, |t| commandes::Scoreboard::from_text(&t))
 }
 
 /// Remonte de 64 blocs les joueurs sauvegardes a la surface d'un ancien monde.
@@ -461,9 +472,11 @@ struct Server {
     breach: u8,
     /// Qui porte le coup en cours (pour le message de mort).
     blame: Option<String>,
-    /// Les regles `pourcentage_dormeurs` (100 %) et `rayon_apparition` (10 blocs).
-    sleep_percent: u8,
-    spawn_radius: u32,
+    /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature.
+    blast: u8,
+    /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
+    game: shared::gamerules::GameRules,
+    scores: commandes::Scoreboard,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -510,6 +523,7 @@ impl Server {
             None => shared::rules::Rules::default(),
         };
         let save_dir = dir.clone();
+        let save_dir_for_rules = dir.clone();
         let world = World::open(seed, dir.clone(), 0);
         if world.lifted {
             lift_players(&world);
@@ -547,8 +561,9 @@ impl Server {
             xp_due: Vec::new(),
             breach: 0,
             blame: None,
-            sleep_percent: 100,
-            spawn_radius: 10,
+            blast: 0,
+            game: save_dir_rules(&save_dir_for_rules),
+            scores: save_dir_scores(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
             pvp: true,
             regen: true,
@@ -1149,7 +1164,7 @@ impl Server {
         let Some(victim) = self.clients.get(&target).filter(|v| v.ready && !v.dead).map(|v| (Vec3::from(v.pos), v.dim, v.mode, v.on_ground)) else { return };
         let Some(c) = self.clients.get_mut(&id) else { return };
         let elapsed = now.duration_since(c.last_hit).as_secs_f64();
-        if !self.pvp || id == target || c.dead || c.blocking || elapsed < 0.1 || c.dim != victim.1 || shared::rules::invulnerable(victim.2) {
+        if !self.pvp || !self.game.on(shared::gamerules::PVP) || id == target || c.dead || c.blocking || elapsed < 0.1 || c.dim != victim.1 || shared::rules::invulnerable(victim.2) {
             return;
         }
         let held = c.held();
@@ -1724,6 +1739,10 @@ impl Server {
         for m in others.into_iter().chain(drops) {
             c.send(m);
         }
+        let sidebar = self.sidebar_msg();
+        if let Some(c) = self.clients.get(&id) {
+            c.send(sidebar);
+        }
         println!("{name} a rejoint la partie ({}, {})", shared::account::format_id(&account), if verified { "compte vérifié" } else { "sans compte" });
         self.info(id, &format!("Bienvenue, {name} !"));
         // Le chat propose les noms des joueurs : le nouveau recoit ceux des presents, et tous recoivent le sien.
@@ -1752,7 +1771,7 @@ impl Server {
         }
         // La garde rejoue le deplacement : a travers un mur, trop vite ou en l'air trop longtemps, le joueur
         // est renvoye ; un sol annonce sans bloc dessous n'est pas cru.
-        let on_ground = match self.garde(id, pos, on_ground) {
+        let on_ground = match if self.game.on(shared::gamerules::PLAYER_MOVEMENT_CHECK) { self.garde(id, pos, on_ground) } else { garde::Verdict::Accepte { sol: on_ground } } {
             garde::Verdict::Accepte { sol } => sol,
             garde::Verdict::Refuse(back) => {
                 if let Some(c) = self.clients.get_mut(&id) {
@@ -2246,7 +2265,7 @@ impl Server {
             }
             _ => {}
         }
-        if harvest {
+        if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
             loot.extend(items::drops_with(b, m, &mut self.rng, self.dig_ench));
         }
         for st in loot {
@@ -2418,6 +2437,10 @@ impl Server {
 
     /// Franchit un portail vers la dimension `to`.
     fn travel(&mut self, id: u32, to: u8) {
+        // La regle entree_dans_yomi ferme les torii.
+        if to == 1 && !self.game.on(shared::gamerules::ALLOW_ENTERING_YOMI) {
+            return;
+        }
         let from = self.dim;
         self.close_window(id);
         let Some(c) = self.clients.get(&id) else { return };
@@ -3037,7 +3060,7 @@ impl Server {
     // ---------------------------------------------------------------- survie
 
     fn tick_survival(&mut self) {
-        let (dim, regen) = (self.dim, self.regen);
+        let (dim, regen) = (self.dim, self.regen && self.game.on(shared::gamerules::NATURAL_REGENERATION));
         let dim = dim;
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         use shared::effects as fx;
@@ -3260,19 +3283,26 @@ impl Server {
         c.stats_dirty = true;
         c.inv_dirty = true;
         // Comme Minecraft : 7 points par niveau, 100 au plus, en orbes la ou l'on tombe ; le reste est perdu.
-        let dropped = if c.mode == shared::rules::SPECTATOR { 0 } else { (shared::ench::level_of(c.xp).0 * 7).min(100) };
-        (c.xp, c.xp_dirty) = (0, true);
+        // La regle garder_inventaire garde tout : objets et experience.
+        let keep = self.game.on(shared::gamerules::KEEP_INVENTORY);
+        let dropped = if c.mode == shared::rules::SPECTATOR || keep { 0 } else { (shared::ench::level_of(c.xp).0 * 7).min(100) };
+        if !keep {
+            (c.xp, c.xp_dirty) = (0, true);
+        }
         let pos = Vec3::from(c.pos) + Vec3::Y * 0.8;
         self.xp_due.push((Vec3::from(c.pos), dropped));
         // Malediction de disparition : l'objet s'efface au lieu de tomber.
-        let stuff: Vec<Stack> = c
-            .inv
-            .iter_mut()
-            .chain(c.armor.iter_mut())
-            .chain(std::iter::once(&mut c.offhand))
-            .filter_map(|s| s.take())
-            .filter(|st| st.ench.level(shared::ench::VANISHING_CURSE) == 0)
-            .collect();
+        let stuff: Vec<Stack> = if keep {
+            Vec::new()
+        } else {
+            c.inv
+                .iter_mut()
+                .chain(c.armor.iter_mut())
+                .chain(std::iter::once(&mut c.offhand))
+                .filter_map(|s| s.take())
+                .filter(|st| st.ench.level(shared::ench::VANISHING_CURSE) == 0)
+                .collect()
+        };
         println!("{} est mort", c.name);
         let name = c.name.clone();
         for st in stuff {
@@ -3280,7 +3310,9 @@ impl Server {
             self.spawn_drop(pos, vel, st, 1.5);
         }
         let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
-        self.announce(&sommeil::death_message(&name, cause.as_ref()), shared::proto::chat::INFO);
+        if self.game.on(shared::gamerules::SHOW_DEATH_MESSAGES) {
+            self.announce(&sommeil::death_message(&name, cause.as_ref()), shared::proto::chat::INFO);
+        }
         // La mort revient au dernier joueur qui l'a frappe, s'il l'a fait dans les dix dernieres secondes.
         let killer = self
             .clients
@@ -3291,6 +3323,10 @@ impl Server {
             .map(|k| k.name.clone())
             .unwrap_or_default();
         self.mod_event("death", Some(id), &[mods::Arg::S(killer)]);
+        // La regle reapparition_immediate saute l'ecran de la mort.
+        if self.game.on(shared::gamerules::IMMEDIATE_RESPAWN) {
+            self.respawn(id);
+        }
     }
 
     fn respawn(&mut self, id: u32) {
@@ -3340,9 +3376,12 @@ impl Server {
     fn tick(&mut self) {
         self.tick += 1;
         let before = self.time;
-        self.time = (self.time + 1.0 / (DAY_SECONDS * TPS as f64)).fract();
-        if self.time < before {
-            self.day += 1;
+        // La regle cycle_du_jour arrete le soleil.
+        if self.game.on(shared::gamerules::ADVANCE_TIME) {
+            self.time = (self.time + 1.0 / (DAY_SECONDS * TPS as f64)).fract();
+            if self.time < before {
+                self.day += 1;
+            }
         }
         self.tick_weather();
         self.tick_sleep();

@@ -22,6 +22,10 @@ impl Server {
 
     /// Amorce un explosif : il brille, puis saute.
     pub(crate) fn prime(&mut self, p: [i32; 3], delay: f64) {
+        // La regle explosifs_actifs les rend inertes.
+        if !self.game.on(shared::gamerules::TNT_EXPLODES) {
+            return;
+        }
         if self.world.get(p) == Some((EXPLOSIVE, 0)) {
             self.world.set(p, EXPLOSIVE, 1);
             self.world.primed.push((p, delay));
@@ -43,6 +47,7 @@ impl Server {
         for p in boom {
             if self.world.get(p).is_some_and(|(b, _)| b == EXPLOSIVE) {
                 self.world.set(p, AIR, 0);
+                self.blast = 1;
                 self.explode(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5), 4.0);
             }
         }
@@ -200,7 +205,9 @@ impl Server {
             let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
             let sources = sides.iter().filter(|&&s| s == 0).count();
             let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
-            let new = if b == WATER && sources >= 2 && (blocks::solid(under, under_m) || (under == WATER && under_m == 0)) {
+            // Les regles sources_d_eau (vraie) et sources_de_lave (fausse).
+            let converts = if b == WATER { self.game.on(shared::gamerules::WATER_SOURCE_CONVERSION) } else { self.game.on(shared::gamerules::LAVA_SOURCE_CONVERSION) };
+            let new = if converts && sources >= 2 && (blocks::solid(under, under_m) || (under == b && under_m == 0)) {
                 0
             } else if get(&self.world, add(p, [0, 1, 0])).0 == b {
                 8
@@ -349,7 +356,8 @@ impl Server {
                 continue;
             }
             // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
-            for _ in 0..(3 * H as i32 / 16) {
+            // La regle vitesse_des_ticks_au_hasard (3) : tant de blocs au hasard par section et par tick.
+            for _ in 0..(self.game.get(shared::gamerules::RANDOM_TICK_SPEED) * H as i32 / 16) {
                 let p = [
                     key.0 * 16 + self.rng.range(0, 16),
                     self.rng.range(1, H as i32 - 1),

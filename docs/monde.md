@@ -133,7 +133,7 @@ On l'allume au briquet (sur la face visée) ; la lave allume ce qui brûle autou
 
 ## Les explosions
 
-Comme dans Minecraft, une explosion lance 1 352 rayons : chacun perd de sa force en traversant les blocs, selon leur résistance (la terre et le bois cèdent vite, la pierre moins, l'obsidienne jamais), et fait sauter ceux qu'il traverse encore fort. Sous l'eau, rien ne saute. Un bloc qui saute ne laisse son objet qu'une fois sur « puissance » (une fois sur quatre pour l'explosif) ; un explosif touché s'amorce aussitôt. Les dégâts et le recul dépendent de la distance et de la part du corps à découvert : derrière un mur épais, on est à l'abri. Puissances : explosif 4, lanterne hantée 3, futon hors de la surface 5 (avec le feu).
+Comme dans Minecraft, une explosion lance 1 352 rayons : chacun perd de sa force en traversant les blocs, selon leur résistance (la terre et le bois cèdent vite, la pierre moins, l'obsidienne jamais), et fait sauter ceux qu'il traverse encore fort. Sous l'eau, rien ne saute. Un bloc qui saute ne laisse son objet qu'une fois sur « puissance » quand l'explosion vient d'une créature ou d'un futon ; celle d'un explosif rend tout (les règles `perte_explosion_*`) ; un explosif touché s'amorce aussitôt. Sans la règle `degats_des_creatures`, une créature qui explose ne casse rien. Les dégâts et le recul dépendent de la distance et de la part du corps à découvert : derrière un mur épais, on est à l'abri. Puissances : explosif 4, lanterne hantée 3, futon hors de la surface 5 (avec le feu).
 
 ## Blocs qui tombent
 

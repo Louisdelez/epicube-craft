@@ -72,7 +72,7 @@ impl Server {
 
     /// La regle de jeu `cycle_meteo` (vraie par defaut).
     fn rules_weather_cycle(&self) -> bool {
-        self.weather_cycle
+        self.weather_cycle && self.game.on(shared::gamerules::ADVANCE_WEATHER)
     }
 
     pub(crate) fn send_weather(&mut self) {

@@ -146,7 +146,7 @@ impl Server {
         let players: Vec<&Client> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == 0 && c.mode != shared::rules::SPECTATOR).collect();
         let asleep = players.iter().filter(|c| c.sleeping.is_some_and(|(_, t)| t >= SLEEP_TICKS)).count();
         let lying = players.iter().filter(|c| c.sleeping.is_some()).count();
-        let need = ((players.len() * self.sleep_percent as usize).div_ceil(100)).max(1);
+        let need = ((players.len() * self.game.get(shared::gamerules::SLEEPING_PERCENTAGE) as usize).div_ceil(100)).max(1);
         // Ou en est-on : « 1/2 joueurs dorment ».
         if self.tick % 20 == 0 && players.len() > 1 {
             let text = format!("{lying}/{need} joueurs dorment");
@@ -190,7 +190,7 @@ impl Server {
     /// une colonne au hasard dont le sol est solide et sec.
     pub(crate) fn spawn_spot(&mut self) -> [f64; 3] {
         let base = self.spawn;
-        let r = self.spawn_radius as i32;
+        let r = self.game.get(shared::gamerules::RESPAWN_RADIUS);
         if r == 0 {
             return base;
         }
@@ -286,7 +286,7 @@ mod tests {
             srv.tick_sleep();
         }
         assert_eq!(srv.day, day + 1, "le second joueur veille");
-        srv.sleep_percent = 50;
+        srv.game.0[shared::gamerules::SLEEPING_PERCENTAGE] = 50;
         srv.tick_sleep();
         assert_eq!(srv.day, day + 2);
         // Un coup reveille.

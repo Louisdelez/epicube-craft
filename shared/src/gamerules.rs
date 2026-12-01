@@ -1,0 +1,248 @@
+//! Les regles de jeu, comme les « game rules » de Minecraft 26.3 : leur nom (francais, et le nom anglais de
+//! Minecraft accepte aussi), leur valeur par defaut, et ce qu'elles reglent. On les change avec `/regle`.
+//!
+//! Certaines attendent encore ce qu'elles reglent (les raids, le gardien, les blocs de commande...) : elles
+//! se gardent deja, et prendront effet avec lui.
+
+/// Une regle : un interrupteur, ou un nombre.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Bool,
+    Int { min: i32, max: i32 },
+}
+
+pub struct Def {
+    pub key: &'static str,
+    /// Le nom de Minecraft.
+    pub en: &'static str,
+    pub kind: Kind,
+    pub default: i32,
+    pub help: &'static str,
+}
+
+const fn b(key: &'static str, en: &'static str, default: bool, help: &'static str) -> Def {
+    Def { key, en, kind: Kind::Bool, default: default as i32, help }
+}
+
+const fn n(key: &'static str, en: &'static str, default: i32, min: i32, max: i32, help: &'static str) -> Def {
+    Def { key, en, kind: Kind::Int { min, max }, default, help }
+}
+
+pub const ADVANCE_TIME: usize = 0;
+pub const ADVANCE_WEATHER: usize = 1;
+pub const ALLOW_ENTERING_YOMI: usize = 2;
+pub const BLOCK_DROPS: usize = 3;
+pub const BLOCK_EXPLOSION_DROP_DECAY: usize = 4;
+pub const COMMAND_BLOCK_OUTPUT: usize = 5;
+pub const COMMAND_BLOCKS_WORK: usize = 6;
+pub const DROWNING_DAMAGE: usize = 7;
+pub const ELYTRA_MOVEMENT_CHECK: usize = 8;
+pub const PEARLS_VANISH_ON_DEATH: usize = 9;
+pub const ENTITY_DROPS: usize = 10;
+pub const FALL_DAMAGE: usize = 11;
+pub const FIRE_DAMAGE: usize = 12;
+pub const FIRE_SPREAD_RADIUS: usize = 13;
+pub const FORGIVE_DEAD_PLAYERS: usize = 14;
+pub const FREEZE_DAMAGE: usize = 15;
+pub const GLOBAL_SOUND_EVENTS: usize = 16;
+pub const IMMEDIATE_RESPAWN: usize = 17;
+pub const KEEP_INVENTORY: usize = 18;
+pub const LAVA_SOURCE_CONVERSION: usize = 19;
+pub const LIMITED_CRAFTING: usize = 20;
+pub const LOCATOR_BAR: usize = 21;
+pub const LOG_ADMIN_COMMANDS: usize = 22;
+pub const MAX_BLOCK_MODIFICATIONS: usize = 23;
+pub const MAX_COMMAND_FORKS: usize = 24;
+pub const MAX_COMMAND_SEQUENCE: usize = 25;
+pub const MAX_ENTITY_CRAMMING: usize = 26;
+pub const MAX_MINECART_SPEED: usize = 27;
+pub const MAX_SNOW_HEIGHT: usize = 28;
+pub const MOB_DROPS: usize = 29;
+pub const MOB_EXPLOSION_DROP_DECAY: usize = 30;
+pub const MOB_GRIEFING: usize = 31;
+pub const NATURAL_REGENERATION: usize = 32;
+pub const PLAYER_MOVEMENT_CHECK: usize = 33;
+pub const PORTAL_CREATIVE_DELAY: usize = 34;
+pub const PORTAL_DEFAULT_DELAY: usize = 35;
+pub const SLEEPING_PERCENTAGE: usize = 36;
+pub const PROJECTILES_BREAK_BLOCKS: usize = 37;
+pub const PVP: usize = 38;
+pub const RAIDS: usize = 39;
+pub const RANDOM_TICK_SPEED: usize = 40;
+pub const REDUCED_DEBUG_INFO: usize = 41;
+pub const RESPAWN_RADIUS: usize = 42;
+pub const SEND_COMMAND_FEEDBACK: usize = 43;
+pub const SHOW_ADVANCEMENT_MESSAGES: usize = 44;
+pub const SHOW_DEATH_MESSAGES: usize = 45;
+pub const SPAWN_MOBS: usize = 46;
+pub const SPAWN_MONSTERS: usize = 47;
+pub const SPAWN_PATROLS: usize = 48;
+pub const SPAWN_PHANTOMS: usize = 49;
+pub const SPAWN_WANDERING_TRADERS: usize = 50;
+pub const SPAWN_WARDENS: usize = 51;
+pub const SPAWNER_BLOCKS_WORK: usize = 52;
+pub const SPECTATORS_GENERATE_CHUNKS: usize = 53;
+pub const TNT_EXPLODES: usize = 54;
+pub const TNT_EXPLOSION_DROP_DECAY: usize = 55;
+pub const UNIVERSAL_ANGER: usize = 56;
+pub const WATER_SOURCE_CONVERSION: usize = 57;
+pub const SPAWN_CHUNK_RADIUS: usize = 58;
+pub const COUNT: usize = 59;
+
+pub const DEFS: [Def; COUNT] = [
+    b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
+    b("cycle_meteo", "advance_weather", true, "La meteo change d'elle-meme"),
+    b("entree_dans_yomi", "allow_entering_nether_using_portals", true, "Les torii menent a Yomi"),
+    b("butin_des_blocs", "block_drops", true, "Un bloc casse laisse son objet"),
+    b("perte_explosion_blocs", "block_explosion_drop_decay", true, "Une explosion de bloc (futon hors de la surface) perd une part de son butin"),
+    b("sortie_blocs_de_commande", "command_block_output", true, "Les blocs de commande disent ce qu'ils font"),
+    b("blocs_de_commande_actifs", "command_blocks_work", true, "Les blocs de commande obeissent"),
+    b("degats_de_noyade", "drowning_damage", true, "On se noie"),
+    b("controle_du_vol_plane", "elytra_movement_check", true, "Le serveur surveille le vol de la robe hagoromo"),
+    b("perles_perdues_a_la_mort", "ender_pearls_vanish_on_death", true, "Les perles lancees disparaissent quand leur lanceur meurt"),
+    b("butin_des_entites", "entity_drops", true, "Chariots et objets d'entites tombent quand on les casse"),
+    b("degats_de_chute", "fall_damage", true, "Les chutes blessent"),
+    b("degats_du_feu", "fire_damage", true, "Le feu et la lave brulent"),
+    n("rayon_du_feu", "fire_spread_radius_around_player", 128, -1, 4096, "Le feu ne se propage qu'a ce nombre de blocs d'un joueur (-1 : partout)"),
+    b("pardon_des_morts", "forgive_dead_players", true, "Les creatures oublient un joueur mort"),
+    b("degats_du_gel", "freeze_damage", true, "Le gel blesse"),
+    b("sons_pour_tous", "global_sound_events", true, "Certains sons s'entendent de partout"),
+    b("reapparition_immediate", "immediate_respawn", false, "On reapparait sans attendre"),
+    b("garder_inventaire", "keep_inventory", false, "On garde ses objets et son experience a la mort"),
+    b("sources_de_lave", "lava_source_conversion", false, "Deux sources de lave en font une troisieme"),
+    b("artisanat_limite", "limited_crafting", false, "On ne fabrique que les recettes connues"),
+    b("barre_de_reperage", "locator_bar", true, "La barre de reperage montre les autres joueurs"),
+    b("journal_des_commandes", "log_admin_commands", true, "Les commandes des administrateurs sont notees"),
+    n("blocs_par_commande", "max_block_modifications", 32768, 1, 1_000_000, "Blocs qu'une commande (/remplir, /cloner) change au plus"),
+    n("embranchements_max", "max_command_forks", 65536, 0, 1_000_000, "Embranchements d'une fonction de commandes"),
+    n("longueur_max_commandes", "max_command_sequence_length", 65536, 0, 1_000_000, "Commandes d'une fonction"),
+    n("entassement_max", "max_entity_cramming", 24, 0, 1000, "Creatures entassees au-dela desquelles elles s'etouffent"),
+    n("vitesse_max_chariot", "max_minecart_speed", 8, 1, 1000, "Vitesse du chariot daihachi, en blocs par seconde"),
+    n("hauteur_max_neige", "max_snow_accumulation_height", 1, 0, 8, "Couches de neige qu'une averse empile"),
+    b("butin_des_creatures", "mob_drops", true, "Les creatures laissent leur butin"),
+    b("perte_explosion_creatures", "mob_explosion_drop_decay", true, "Une explosion de creature perd une part de son butin"),
+    b("degats_des_creatures", "mob_griefing", true, "Les creatures abiment le monde (explosions, oni qui ramassent...)"),
+    b("regeneration_naturelle", "natural_health_regeneration", true, "On regagne de la vie le ventre plein"),
+    b("controle_des_deplacements", "player_movement_check", true, "Le serveur surveille les deplacements"),
+    n("delai_torii_creatif", "players_nether_portal_creative_delay", 0, 0, 1_000_000, "Ticks dans un torii avant le voyage, en creatif"),
+    n("delai_torii", "players_nether_portal_default_delay", 80, 0, 1_000_000, "Ticks dans un torii avant le voyage"),
+    n("pourcentage_dormeurs", "players_sleeping_percentage", 100, 0, 100, "Part des joueurs qui doivent dormir pour que la nuit passe"),
+    b("projectiles_casseurs", "projectiles_can_break_blocks", true, "Les projectiles cassent ce qui est fragile"),
+    b("combat_entre_joueurs", "pvp", true, "Les joueurs peuvent se battre"),
+    b("raids", "raids", true, "Les raids peuvent avoir lieu"),
+    n("vitesse_des_ticks_au_hasard", "random_tick_speed", 3, 0, 4096, "Ticks au hasard par section de 16 blocs et par tick"),
+    b("informations_reduites", "reduced_debug_info", false, "L'ecran d'informations (F3) en dit moins"),
+    n("rayon_apparition", "respawn_radius", 10, 0, 1000, "Rayon autour du point d'apparition ou l'on reapparait"),
+    b("retour_des_commandes", "send_command_feedback", true, "Les commandes disent ce qu'elles ont fait"),
+    b("messages_de_progres", "show_advancement_messages", true, "Les progres s'annoncent dans le chat"),
+    b("messages_de_mort", "show_death_messages", true, "Les morts s'annoncent dans le chat"),
+    b("apparition_des_creatures", "spawn_mobs", true, "Les creatures apparaissent d'elles-memes"),
+    b("apparition_des_monstres", "spawn_monsters", true, "Les monstres apparaissent d'eux-memes"),
+    b("apparition_des_patrouilles", "spawn_patrols", true, "Des patrouilles parcourent le pays"),
+    b("apparition_des_fantomes", "spawn_phantoms", true, "Les fantomes visitent qui ne dort pas"),
+    b("apparition_des_marchands", "spawn_wandering_traders", true, "Des marchands ambulants passent"),
+    b("apparition_des_gardiens", "spawn_wardens", true, "Le gardien des profondeurs peut surgir"),
+    b("steles_actives", "spawner_blocks_work", true, "Les steles maudites font surgir leurs creatures"),
+    b("spectateurs_explorent", "spectators_generate_chunks", true, "Les spectateurs font naitre le terrain"),
+    b("explosifs_actifs", "tnt_explodes", true, "Les explosifs explosent"),
+    b("perte_explosion_explosifs", "tnt_explosion_drop_decay", false, "Une explosion d'explosif perd une part de son butin"),
+    b("colere_universelle", "universal_anger", false, "Une creature provoquee s'en prend a tous les joueurs"),
+    b("sources_d_eau", "water_source_conversion", true, "Deux sources d'eau en font une troisieme"),
+    n("rayon_des_chunks_d_apparition", "spawn_chunk_radius", 2, 0, 32, "Chunks gardes charges autour du point d'apparition"),
+];
+
+/// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
+pub fn find(word: &str) -> Option<usize> {
+    let w = word.to_ascii_lowercase();
+    DEFS.iter().position(|d| d.key == w || d.en == w || d.en.replace('_', "") == w.replace('_', ""))
+}
+
+/// Les valeurs de toutes les regles.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GameRules(pub [i32; COUNT]);
+
+impl Default for GameRules {
+    fn default() -> Self {
+        GameRules(std::array::from_fn(|i| DEFS[i].default))
+    }
+}
+
+impl GameRules {
+    pub fn on(&self, rule: usize) -> bool {
+        self.0[rule] != 0
+    }
+
+    pub fn get(&self, rule: usize) -> i32 {
+        self.0[rule]
+    }
+
+    /// Change une regle d'apres un mot (« vrai », « faux », un nombre). Renvoie la valeur retenue.
+    pub fn set(&mut self, rule: usize, word: &str) -> Result<i32, String> {
+        let d = &DEFS[rule];
+        let v = match d.kind {
+            Kind::Bool => match word.to_ascii_lowercase().as_str() {
+                "vrai" | "true" | "oui" | "1" => 1,
+                "faux" | "false" | "non" | "0" => 0,
+                _ => return Err(format!("{} attend vrai ou faux", d.key)),
+            },
+            Kind::Int { min, max } => {
+                let n: i32 = word.parse().map_err(|_| format!("{} attend un nombre", d.key))?;
+                if !(min..=max).contains(&n) {
+                    return Err(format!("{} va de {min} a {max}", d.key));
+                }
+                n
+            }
+        };
+        self.0[rule] = v;
+        Ok(v)
+    }
+
+    /// La valeur telle qu'on l'ecrit.
+    pub fn show(&self, rule: usize) -> String {
+        match DEFS[rule].kind {
+            Kind::Bool => if self.on(rule) { "vrai" } else { "faux" }.to_string(),
+            Kind::Int { .. } => self.0[rule].to_string(),
+        }
+    }
+
+    /// Les regles qui ne sont pas a leur valeur par defaut, une par ligne (« cle=valeur »).
+    pub fn to_text(&self) -> String {
+        (0..COUNT).filter(|i| self.0[*i] != DEFS[*i].default).map(|i| format!("{}={}\n", DEFS[i].key, self.0[i])).collect()
+    }
+
+    pub fn from_text(text: &str) -> GameRules {
+        let mut r = GameRules::default();
+        for line in text.lines() {
+            if let Some((k, v)) = line.split_once('=') {
+                if let (Some(i), Ok(n)) = (find(k.trim()), v.trim().parse::<i32>()) {
+                    r.0[i] = n;
+                }
+            }
+        }
+        r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fifty_nine_rules_with_minecraft_defaults() {
+        assert_eq!(DEFS.len(), 59);
+        let r = GameRules::default();
+        assert!(r.on(ADVANCE_TIME) && !r.on(KEEP_INVENTORY) && r.on(PVP));
+        assert_eq!((r.get(RANDOM_TICK_SPEED), r.get(SLEEPING_PERCENTAGE), r.get(RESPAWN_RADIUS), r.get(FIRE_SPREAD_RADIUS)), (3, 100, 10, 128));
+        assert_eq!(find("keepInventory"), Some(KEEP_INVENTORY));
+        assert_eq!(find("keep_inventory"), Some(KEEP_INVENTORY));
+        assert_eq!(find("garder_inventaire"), Some(KEEP_INVENTORY));
+        let mut r = r;
+        assert_eq!(r.set(KEEP_INVENTORY, "vrai"), Ok(1));
+        assert!(r.set(SLEEPING_PERCENTAGE, "150").is_err());
+        assert_eq!(GameRules::from_text(&r.to_text()), r);
+        // Les noms sont tous differents, en francais comme en anglais.
+        let keys: std::collections::HashSet<&str> = DEFS.iter().map(|d| d.key).collect();
+        let ens: std::collections::HashSet<&str> = DEFS.iter().map(|d| d.en).collect();
+        assert_eq!((keys.len(), ens.len()), (COUNT, COUNT));
+    }
+}

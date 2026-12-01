@@ -26,6 +26,12 @@ pub enum Arg {
     Command,
     /// Texte libre jusqu'au bout de la ligne.
     Text,
+    /// Une regle de jeu (voir `gamerules`).
+    Rule,
+    /// Un bloc.
+    Block,
+    /// Une coordonnee (un nombre, ou « ~ » pour la sienne).
+    Coord,
 }
 
 pub struct Spec {
@@ -66,6 +72,31 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "tuer", alias: "kill", args: &[(Arg::Player, false)], help: "Tue un joueur (soi-même par défaut)", cheat: true },
     Spec { name: "invoquer", alias: "summon", args: &[(Arg::Mob, true)], help: "Fait apparaître une créature devant soi", cheat: true },
     Spec { name: "apparition", alias: "spawnpoint", args: &[], help: "Fixe son point de réapparition ici", cheat: true },
+    Spec { name: "regle", alias: "gamerule", args: &[(Arg::Rule, false), (Arg::Text, false)], help: "Montre ou change une règle de jeu : /regle garder_inventaire vrai", cheat: false },
+    Spec { name: "titre", alias: "title", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Affiche un titre en grand : /titre @a Bienvenue", cheat: true },
+    Spec {
+        name: "poser",
+        alias: "setblock",
+        args: &[(Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Block, true), (Arg::Text, false)],
+        help: "Pose un bloc : /poser ~ ~1 ~ pierre [remplacer|garder|detruire]",
+        cheat: true,
+    },
+    Spec {
+        name: "remplir",
+        alias: "fill",
+        args: &[(Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Block, true), (Arg::Text, false)],
+        help: "Remplit un pave : /remplir x1 y1 z1 x2 y2 z2 bloc [remplacer|creux|contour|garder|detruire]",
+        cheat: true,
+    },
+    Spec {
+        name: "cloner",
+        alias: "clone",
+        args: &[(Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Coord, true), (Arg::Text, false)],
+        help: "Copie un pave : /cloner x1 y1 z1 x2 y2 z2 x y z [masque]",
+        cheat: true,
+    },
+    Spec { name: "pointmonde", alias: "setworldspawn", args: &[(Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false)], help: "Fixe le point d'apparition du monde (ici par défaut)", cheat: true },
+    Spec { name: "tableau", alias: "scoreboard", args: &[(Arg::Text, true)], help: "Tableau des scores : /tableau objectif ajouter|retirer|afficher <nom> ; /tableau score fixer|ajouter|retirer <joueur> <nom> <n> ; /tableau liste", cheat: true },
     Spec { name: "graine", alias: "seed", args: &[], help: "Affiche la graine du monde", cheat: false },
     Spec { name: "liste", alias: "list", args: &[], help: "Liste les joueurs connectés", cheat: false },
     Spec { name: "dire", alias: "say", args: &[(Arg::Text, true)], help: "Annonce un message à tous", cheat: false },
@@ -120,6 +151,9 @@ pub fn usage(spec: &Spec) -> String {
             Arg::Place => "x y z ou joueur",
             Arg::Command => "commande",
             Arg::Text => "texte",
+            Arg::Rule => "règle",
+            Arg::Block => "bloc",
+            Arg::Coord => "coordonnée",
         };
         out += &if *required { format!(" <{word}>") } else { format!(" [{word}]") };
     }
@@ -219,8 +253,12 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Mode => own(&MODES),
         Arg::Difficulty => own(&DIFFICULTIES),
         Arg::Time => TIMES.iter().map(|t| t.0.to_string()).collect(),
-        Arg::Player => players.to_vec(),
+        // Les selecteurs de Minecraft : le plus proche, tous, un au hasard, soi-meme.
+        Arg::Player => ["@p", "@a", "@r", "@s"].iter().map(|s| s.to_string()).chain(players.iter().cloned()).collect(),
         Arg::Item => all_items().into_iter().map(item_word).collect(),
+        Arg::Block => crate::blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).map(item_word).collect(),
+        Arg::Rule => crate::gamerules::DEFS.iter().map(|d| d.key.to_string()).collect(),
+        Arg::Coord => vec!["~".to_string()],
         Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).collect(),
         Arg::Weather => own(&WEATHERS),
         Arg::Effect => std::iter::once("retirer".to_string()).chain(crate::effects::DEFS.iter().map(|d| d.key.to_string())).collect(),
@@ -335,8 +373,11 @@ mod tests {
         // Apres la commande : les valeurs de l'argument.
         assert_eq!(suggest("/mode ", &players, true), MODES);
         assert_eq!(suggest("/mode cr", &players, true), ["creatif"]);
-        assert_eq!(suggest("/mode creatif ", &players, true), players);
-        assert_eq!(suggest("/mode creatif a", &players, true), ["Aiko"]);
+        // Les selecteurs de Minecraft, puis les joueurs.
+        let mut all = vec!["@p".to_string(), "@a".to_string(), "@r".to_string(), "@s".to_string()];
+        all.extend(players.iter().cloned());
+        assert_eq!(suggest("/mode creatif ", &players, true), all);
+        assert_eq!(suggest("/mode creatif a", &players, true), ["Aiko", "@a"]);
         assert!(suggest("/mode creatif", &players, true).is_empty(), "deja complet");
         assert!(suggest("/donner katana", &players, true).iter().all(|w| w.contains("katana")));
         assert!(suggest("/donner katana", &players, true).len() >= 4);
