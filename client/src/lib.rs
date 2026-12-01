@@ -193,8 +193,8 @@ impl World {
         let mut prev = p;
         loop {
             let (b, m) = self.block(p.x, p.y, p.z);
-            // Avec un seau vide, on vise aussi les sources de fluide.
-            if b != AIR && (shape(b) != Shape::Fluid || (fluids && m == 0)) {
+            // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
+            if b != AIR && (shape(b) != Shape::Fluid || (fluids && m == 0) || blocks::is_kelp(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
@@ -2148,7 +2148,8 @@ impl App {
 
         match (inp.lmb, self.target) {
             (true, Some((p, _))) => {
-                let (b, _) = self.world.block(p.x, p.y, p.z);
+                let (b, m) = self.world.block(p.x, p.y, p.z);
+                let b = if blocks::is_kelp(b, m) { blocks::KOMBU } else { b };
                 // Creatif : tout casse d'un coup. Aventure : rien ne se casse.
                 let time = match self.mode {
                     shared::rules::CREATIVE => Some(0.0),
@@ -2202,7 +2203,7 @@ impl App {
             if (before / 0.2).floor() != (self.eat_t / 0.2).floor() && self.eat_t > 0.3 {
                 audio::play("mange", 0.45);
             }
-            if self.eat_t >= items::EAT_TIME as f32 {
+            if self.eat_t >= food.map_or(items::EAT_TIME, items::eat_time) as f32 {
                 self.eat_t = 0.0;
                 self.net.send(ClientMsg::Use { target: None });
             }

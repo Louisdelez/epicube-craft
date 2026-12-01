@@ -1198,6 +1198,65 @@ const CACTUS_FLOWER: Map = [
 ];
 const CACTUS_FLOWER_PAL: &Pal = &[('p', 0xE86AA0), ('q', 0xF6A8C8), ('y', 0xF2D84A), ('g', 0x44894A)];
 
+/// Kombu : de longues lanieres brunes et vertes qui ondulent, avec de petites vessies.
+const KOMBU: Map = [
+    "...k.....l......",
+    "..kk....ll...k..",
+    "..k....ll...kk..",
+    "..kk...l....k...",
+    "...kb..ll..bk...",
+    "...k....l..kk...",
+    "..kk....ll..k...",
+    "..k.....l...kk..",
+    "..kk...ll....k..",
+    "...kb..l....bk..",
+    "...k...ll...k...",
+    "..kk....l...kk..",
+    "..k.....ll...k..",
+    "..kk.....l..kk..",
+    "...k....ll..k...",
+    "...kk...l...kk..",
+];
+const KOMBU_PAL: &Pal = &[('k', 0x5A7A2A), ('l', 0x7A6A2A), ('b', 0xA89A3A)];
+/// Bloc de nori : des feuilles d'algue sechee, noires et vertes, liees de paille.
+const NORI_SIDE: Map = [
+    "aabaaaabaaaabaaa",
+    "abbaaabbaaabbaab",
+    "aaaabaaaabaaaaba",
+    "yyyyyyyyyyyyyyyy",
+    "abaaaabaaaabaaaa",
+    "aabaabbaaabbaaab",
+    "baaaaaaabaaaaaba",
+    "aaabaaaaaaabaaaa",
+    "abaaabaaabaaaaba",
+    "aaaabbaaaaabbaaa",
+    "baaaaaabaaaaaaab",
+    "aabaaaaaabaaabaa",
+    "yyyyyyyyyyyyyyyy",
+    "aaabaaabaaaabaaa",
+    "abbaabbaaabbaaba",
+    "aaaaaaaabaaaaaaa",
+];
+const NORI_TOP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "abaaaaaaaaaaaaba",
+    "abaccccccccccaba",
+    "abacaaaaaaaacaba",
+    "abacabbbbbbacaba",
+    "abacabaaaabacaba",
+    "abacabaccabacaba",
+    "abacabaccabacaba",
+    "abacabaaaabacaba",
+    "abacabbbbbbacaba",
+    "abacaaaaaaaacaba",
+    "abaccccccccccaba",
+    "abaaaaaaaaaaaaba",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+];
+const NORI_PAL: &Pal = &[('a', 0x1E2A1E), ('b', 0x2E4A2A), ('c', 0x3E5E34), ('y', 0xC9A56C)];
+
 /// Kama : fonte noire cerclee, deux rivets et un cercle de cuivre sous le rebord.
 const KAMA_SIDE: Map = [
     "kkkkkkkkkkkkkkkk",
@@ -3329,6 +3388,8 @@ pub fn paint(img: &mut Img) {
     let iron_door: &Pal = &[('w', 0x5A606B), ('p', 0xC8CED8), ('q', 0xA8AEB8), ('k', 0x3A3F48), ('r', 0x8E96A4), ('h', 0x2A2C33)];
     Canvas::tiled(&FUSUMA, iron_door).blit(img, t::IRON_DOOR, 255);
     Canvas::cutout(&KAMA_SIDE, KAMA_PAL).blit(img, t::KAMA_SIDE, 255);
+    Canvas::tiled(&NORI_SIDE, NORI_PAL).blit(img, t::NORI_BLOCK_SIDE, 255);
+    Canvas::tiled(&NORI_TOP, NORI_PAL).blit(img, t::NORI_BLOCK_TOP, 255);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).
@@ -3375,6 +3436,7 @@ pub fn paint(img: &mut Img) {
         (t::SHIITAKE, &SHIITAKE, SHIITAKE_PAL),
         (t::BENITENGU, &BENITENGU, BENITENGU_PAL),
         (t::CACTUS_FLOWER, &CACTUS_FLOWER, CACTUS_FLOWER_PAL),
+        (t::KOMBU, &KOMBU, KOMBU_PAL),
         (t::SUN, &SUN, SUN_PAL),
         (t::MOON, &MOON, MOON_DISC_PAL),
     ] {

@@ -242,6 +242,42 @@ impl Server {
         self.world.set(up(p, 1), BAMBOO, if stop { 8 } else { 0 });
     }
 
+    /// Le kombu tient sur un kombu, ou sur le dessus plein d'un bloc (KelpBlock.canSurvive).
+    pub(crate) fn kelp_ok(&self, p: [i32; 3]) -> bool {
+        let (b, m) = self.block_at(up(p, -1));
+        blocks::is_kelp(b, m) || (b != WATER && opaque(b))
+    }
+
+    /// Le kombu au tick aleatoire (GrowingPlantHeadBlock) : seul le sommet pousse, 14 % des ticks, jusqu'a
+    /// l'age 25, dans une source d'eau au-dessus.
+    pub(crate) fn tick_kelp(&mut self, p: [i32; 3], m: u8) {
+        let age = m - blocks::KELP;
+        let top = up(p, 1);
+        if age >= 25 || self.block_at(top) != (WATER, 0) || self.rng.d() >= 0.14 {
+            return;
+        }
+        self.world.set(top, WATER, blocks::KELP + age + 1);
+    }
+
+    /// Coupe le kombu en `p` et tout ce qui pousse au-dessus : l'eau reste, les tiges tombent en objets.
+    pub(crate) fn cut_kelp(&mut self, p: [i32; 3], harvest: bool) {
+        let mut q = p;
+        let mut n = 0;
+        while self.world.get(q).is_some_and(|(b, m)| blocks::is_kelp(b, m)) {
+            self.world.set(q, WATER, 0);
+            n += 1;
+            q = up(q, 1);
+        }
+        // La tige coupee ne rend rien en creatif ; celles du dessus tombent toujours.
+        let drops = if harvest { n } else { n - 1 };
+        if drops > 0 && self.game.on(shared::gamerules::BLOCK_DROPS) {
+            let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+            for _ in 0..drops {
+                self.spawn_drop(at, Vec3::new(0.0, 1.0, 0.0), shared::items::Stack::new(KOMBU as u16, 1), 0.4);
+            }
+        }
+    }
+
     /// Le cactus touche-t-il la boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) ? On se pique des qu'on
     /// entre dans sa case : il est rentre d'un seizieme.
     pub(crate) fn touches_cactus(&self, pos: Vec3, hw: f64, h: f64) -> bool {
@@ -524,5 +560,61 @@ mod tests {
         assert!(srv.fertilize(field, GRASS, 0));
         let plants = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).filter(|(dx, dz)| matches!(get(&srv, [field[0] + dx, field[1] + 1, field[2] + dz]).0, TALLGRASS | FLOWER)).count();
         assert!(plants >= 5, "{plants} plantes");
+    }
+
+    #[test]
+    fn kombu_grows_in_water_and_is_cut() {
+        let (mut srv, c) = lab();
+        // Un bassin de 3 x 3, profond de 6, plein de sources.
+        for y in c[1]..c[1] + 6 {
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    srv.world.set([c[0] + dx, y, c[2] + dz], WATER, 0);
+                }
+            }
+        }
+        for y in c[1] - 1..c[1] + 7 {
+            for dz in -2..=2 {
+                for dx in -2..=2 {
+                    if dx == -2 || dx == 2 || dz == -2 || dz == 2 || y == c[1] - 1 {
+                        srv.world.set([c[0] + dx, y, c[2] + dz], STONE, 0);
+                    }
+                }
+            }
+        }
+        srv.run_updates(20);
+        // Le kombu se pose sur le fond, dans une source.
+        assert!(srv.kelp_ok(c));
+        srv.world.set(c, WATER, KELP + 20);
+        srv.run_updates(20);
+        assert_eq!(get(&srv, c), (WATER, KELP + 20), "l'eau a kombu reste une source pleine");
+        // Il pousse par le sommet jusqu'a l'age 25, ou jusqu'a la surface.
+        for _ in 0..400 {
+            for dy in 0..6 {
+                let p = [c[0], c[1] + dy, c[2]];
+                let (b, m) = get(&srv, p);
+                if is_kelp(b, m) && !is_kelp(get(&srv, up(p, 1)).0, get(&srv, up(p, 1)).1) {
+                    srv.tick_kelp(p, m);
+                }
+            }
+        }
+        let tall = (0..7).take_while(|dy| { let (b, m) = get(&srv, [c[0], c[1] + dy, c[2]]); is_kelp(b, m) }).count();
+        assert_eq!(tall, 6, "de l'age 20 a 25 : six tiges, jusqu'en haut du bassin");
+        assert_eq!(get(&srv, [c[0], c[1] + 5, c[2]]).1, KELP + 25);
+        // Couper la deuxieme tige : elle et celles du dessus tombent, l'eau reste.
+        srv.cut_kelp([c[0], c[1] + 1, c[2]], true);
+        assert_eq!(get(&srv, [c[0], c[1] + 1, c[2]]), (WATER, 0));
+        assert_eq!(get(&srv, [c[0], c[1] + 5, c[2]]), (WATER, 0));
+        assert!(is_kelp(get(&srv, c).0, get(&srv, c).1));
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == KOMBU as u16).count(), 5);
+        // Le fond retire : le kombu se detache.
+        srv.world.set([c[0], c[1] - 1, c[2]], WATER, 0);
+        srv.run_updates(2);
+        assert!(!is_kelp(get(&srv, c).0, get(&srv, c).1));
+        // Le nori : le kombu cuit, un point vite mange, neuf en bloc combustible.
+        assert_eq!(shared::craft::smelt(KOMBU as u16), Some(shared::items::NORI));
+        assert_eq!(shared::items::meal(shared::items::NORI), Some((1.0, 0.6)));
+        assert_eq!(shared::items::eat_time(shared::items::NORI), 0.8);
+        assert!((shared::craft::fuel(NORI_BLOCK as u16) - 200.05).abs() < 1e-9);
     }
 }

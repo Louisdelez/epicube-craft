@@ -102,7 +102,13 @@ impl Server {
         let Some((b, m)) = self.world.get(p) else { return };
         match b {
             SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
-            WATER => self.world.schedule(p, b, 5, 0),
+            WATER => {
+                // Le kombu sans appui se detache (et l'eau reste) ; l'eau repasse dans 5 ticks.
+                if blocks::is_kelp(b, m) && !self.kelp_ok(p) {
+                    self.cut_kelp(p, true);
+                }
+                self.world.schedule(p, b, 5, 0);
+            }
             // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
             FIRE => {
                 if self.fire_holds(p) {
@@ -213,8 +219,9 @@ impl Server {
             }
         }
 
-        let mut d = m;
-        if m != 0 {
+        // L'eau qui porte du kombu est une source.
+        let mut d = if blocks::is_kelp(b, m) { 0 } else { m };
+        if !blocks::fluid_source(b, m) {
             let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
             let sources = sides.iter().filter(|&&s| s == 0).count();
             let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
@@ -246,7 +253,7 @@ impl Server {
 
         let below = add(p, [0, -1, 0]);
         let (under, under_m) = get(&self.world, below);
-        if holds_fluid(under) && !(under == b && under_m == 0) {
+        if holds_fluid(under) && !(under == b && blocks::fluid_source(under, under_m)) {
             if b == LAVA && under == WATER {
                 self.world.set(below, STONE, 0);
                 return;
@@ -272,7 +279,7 @@ impl Server {
 
     /// Une case ou le fluide `b` peut passer : ou il peut couler, sauf une source du meme.
     fn fluid_passes(&self, q: [i32; 3], b: B) -> bool {
-        self.world.get(q).is_some_and(|(nb, nm)| holds_fluid(nb) && !(nb == b && nm == 0))
+        self.world.get(q).is_some_and(|(nb, nm)| holds_fluid(nb) && !(nb == b && blocks::fluid_source(nb, nm)))
     }
 
     /// Distance au trou le plus proche en partant de `q` (1000 s'il n'y en a pas a portee).
@@ -413,6 +420,10 @@ impl Server {
         let Some((b, m)) = self.world.get(p) else { return };
         if b == LAVA {
             return self.lava_ignites(p);
+        }
+        // Le kombu pousse dans l'eau.
+        if blocks::is_kelp(b, m) {
+            return self.tick_kelp(p, m);
         }
         // La neige et la glace fondent a la lumiere ; une stalactite fait goutter ce qui est sur son appui.
         if matches!(b, SNOW_LAYER | ICE) {

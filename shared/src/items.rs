@@ -411,6 +411,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
     }
     Some(match id {
         APPLE | PEACH => (4.0, 2.4),
+        // Le nori, comme le varech seche : un point, vite mange.
+        NORI => (1.0, 0.6),
         BREAD => (5.0, 6.0),
         CARROT_ITEM => (3.0, 3.6),
         RAW_MEAT => (3.0, 1.8),
@@ -458,6 +460,15 @@ pub fn always_edible(id: Id) -> bool {
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
+
+/// Duree du repas de cet aliment : 0,8 s pour le nori (16 ticks, comme le varech seche), 1,6 s sinon.
+pub fn eat_time(id: Id) -> f64 {
+    if id == NORI {
+        0.8
+    } else {
+        EAT_TIME
+    }
+}
 /// Le coup plongeant de la massue tetsubo, comme celui de la masse de Minecraft, en tombant de plus d'un
 /// bloc et demi : 4 points par bloc sur les 3 premiers, 2 sur les 5 suivants, 1 au-dela.
 pub fn smash_bonus(fall: f64) -> f64 {
@@ -484,8 +495,8 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER => 0.3,
-            CACTUS | BAMBOO | SATOKIBI => 0.5,
+            SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
+            CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
             _ => 0.0,
         },
@@ -595,6 +606,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         SHIITAKE | BENITENGU => opaque(below),
         CACTUS_FLOWER => below == CACTUS || opaque(below),
         // Une couche pleine sous la neige, verifiee par le serveur ; jamais sur la glace.
+        // Le kombu se pose dans une source d'eau, sur un bloc plein ou un autre kombu (verifie par le serveur).
+        KOMBU => opaque(below) || below == WATER,
         SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
@@ -1067,6 +1080,8 @@ pub fn name(id: Id) -> String {
             CACTUS_FLOWER => "Fleur de saboten",
             SNOW_LAYER => "Neige",
             KAMA => "Kama",
+            KOMBU => "Kombu",
+            NORI_BLOCK => "Bloc de nori",
             REISHI => "Reishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",

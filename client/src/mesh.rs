@@ -396,6 +396,14 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                     }
                     Shape::Cube | Shape::Fluid => {
                         let fluid = sh == Shape::Fluid;
+                        // Le kombu se balance dans son eau.
+                        if is_kelp(b, m) {
+                            for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
+                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                                let top = [own[0], own[1], 0, 128];
+                                quad(&mut out.ov, &mut out.oi2, pos, t::KOMBU, [[255; 4]; 4], [own, own, top, top]);
+                            }
+                        }
                         let above = if y + 1 < H { bl[i + LAYER] } else { AIR };
                         let hgt = if fluid {
                             if above == b {

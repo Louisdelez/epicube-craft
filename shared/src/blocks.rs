@@ -237,6 +237,26 @@ pub const SNOW_LAYER: B = 128;
 /// Kama, le chaudron de fer (meta : niveau dans les bits 0 et 1, contenu dans les bits 2 et 3 : eau, lave,
 /// neige poudreuse).
 pub const KAMA: B = 129;
+/// Kombu (le varech). Dans le monde, il vit dans l'eau : une source d'eau dont la meta vaut KELP + son age
+/// (0 a 25) ; ce numero sert a l'objet et a son image.
+pub const KOMBU: B = 130;
+/// Bloc de nori (le bloc de varech seche) : neuf nori, un combustible.
+pub const NORI_BLOCK: B = 131;
+
+/// Meta d'une source d'eau qui porte du kombu : KELP + age (0 a 25).
+pub const KELP: u8 = 16;
+
+/// Cette eau porte-t-elle du kombu ?
+#[inline]
+pub fn is_kelp(b: B, m: u8) -> bool {
+    b == WATER && m >= KELP
+}
+
+/// Une source de fluide : meta 0, ou de l'eau qui porte du kombu (toujours pleine).
+#[inline]
+pub fn fluid_source(b: B, m: u8) -> bool {
+    m == 0 || is_kelp(b, m)
+}
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -448,6 +468,10 @@ pub mod t {
     /// Kama : flanc et rebord.
     pub const KAMA_SIDE: u16 = 450;
     pub const KAMA_TOP: u16 = 451;
+    /// Kombu, et les flancs et le dessus du bloc de nori.
+    pub const KOMBU: u16 = 452;
+    pub const NORI_BLOCK_SIDE: u16 = 453;
+    pub const NORI_BLOCK_TOP: u16 = 454;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -488,7 +512,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -840,6 +864,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BENITENGU => t::BENITENGU,
         CACTUS_FLOWER => t::CACTUS_FLOWER,
         SNOW_LAYER => t::SNOW,
+        KOMBU => t::KOMBU,
+        NORI_BLOCK => {
+            if f == 2 || f == 3 {
+                t::NORI_BLOCK_TOP
+            } else {
+                t::NORI_BLOCK_SIDE
+            }
+        }
         KAMA => {
             if f == 2 {
                 t::KAMA_TOP

@@ -164,6 +164,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SS"], &[('S', STONE as Id)], STONE_PLATE as Id, 1);
         add(&mut v, &["GG"], &[('G', GOLD_INGOT)], LIGHT_PLATE as Id, 1);
         add(&mut v, &["II"], &[('I', IRON_INGOT)], HEAVY_PLATE as Id, 1);
+        add(&mut v, &["NNN", "NNN", "NNN"], &[('N', NORI)], NORI_BLOCK as Id, 1);
+        add(&mut v, &["B"], &[('B', NORI_BLOCK as Id)], NORI, 9);
         add(&mut v, &["I I", "I I", "III"], &[('I', IRON_INGOT)], KAMA as Id, 1);
         add(&mut v, &["II", "II", "II"], &[('I', IRON_INGOT)], IRON_DOOR as Id, 3);
         add(&mut v, &["PPP", "CIC", "CVC"], &[('P', p), ('C', c), ('I', IRON_INGOT), ('V', d)], PISTON as Id, 1);
@@ -303,6 +305,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         RAW_BIRD => YAKITORI,
         RAW_FISH => COOKED_FISH,
         TEA_LEAF => DRIED_TEA,
+        x if x == KOMBU as Id => NORI,
         KABOCHA_SLICE => ROAST_KABOCHA,
         EGG => TAMAGOYAKI,
         _ => return None,
@@ -338,6 +341,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == BAMBOO as Id => 2.5,
         x if x == PLANKS as Id || x == LOG as Id || x == CRAFT as Id || x == CHEST as Id => 15.0,
         x if x == SAPLING as Id => 5.0,
+        // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
+        x if x == NORI_BLOCK as Id => 200.05,
         _ => 0.0,
     }
 }

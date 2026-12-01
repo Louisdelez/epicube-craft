@@ -317,7 +317,7 @@ impl Server {
         c.saturation = (c.saturation + sat).min(c.hunger);
         let (effects, chance) = items::food_effects(st.id);
         // Un repas dure 1,6 s (32 ticks) : le client tient le clic droit, le serveur refuse plus rapide.
-        c.next_eat = now + Duration::from_millis(1450);
+        c.next_eat = now + Duration::from_millis((items::eat_time(st.id) * 906.0) as u64);
         if !creative {
             c.inv[c.sel] = if st.n > 1 {
                 Some(Stack { n: st.n - 1, ..st })

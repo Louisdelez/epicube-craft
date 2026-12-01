@@ -160,6 +160,7 @@ La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croiss
 - **Herbe** : elle meurt sous un bloc plein ou sous l'eau pleine, et gagne la terre voisine à la lumière.
 - **Cactus** : il pousse d'un bloc tous les 16 ticks au hasard, trois de haut au plus ; une fleur de saboten peut éclore au sommet. Il tombe si un bloc solide ou de la lave le touche sur un côté, et pique (1 point) ce qui le touche ; les objets qui le touchent sont détruits.
 - **Satokibi** : sur la terre, l'herbe ou le sable qui touche l'eau, trois de haut au plus, tous les 16 ticks au hasard. Il donne le kuromitsu (le sucre) et le washi (le papier). On en trouve sur les rives.
+- **Kombu** (le varech) : il pousse au fond des mers, dans les sources d'eau, par le sommet (14 % des ticks au hasard) jusqu'à l'âge 25 ; couper une tige fait tomber celles du dessus, l'eau reste. Il se pose sur un bloc plein ou un autre kombu, dans l'eau. Cuit, il donne le nori (un point de faim, mangé en 0,8 s) ; neuf nori font un bloc de nori, un combustible (200 s).
 - **Champignons** : ils tiennent sur un bloc plein, à l'ombre (moins de 13 de lumière), et s'étendent lentement, cinq au plus dans un voisinage de 9 × 3 × 9. Le shiitake entre dans l'œil de tsuchigumo fermenté. On en trouve dans les grottes.
 - **Élevage** : nourrir deux animaux adultes donne un petit.
 - **Pêche** : canne à pêche ; surtout des poissons, parfois un fugu (qui empoisonne) ou autre chose.

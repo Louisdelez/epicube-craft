@@ -2165,7 +2165,9 @@ impl Server {
         if !self.in_reach(id, pos) {
             return;
         }
-        let Some((b, _)) = self.world.get(pos) else { return };
+        let Some((b, m)) = self.world.get(pos) else { return };
+        // Dans l'eau, c'est le kombu qu'on coupe.
+        let b = if blocks::is_kelp(b, m) { blocks::KOMBU } else { b };
         // Une corde coupee sans cisailles fait sonner ses piquets.
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
@@ -2242,6 +2244,10 @@ impl Server {
         let Some((b, m)) = self.world.get(pos) else { return };
         if b == AIR {
             return;
+        }
+        // Le kombu coupe laisse son eau.
+        if blocks::is_kelp(b, m) {
+            return self.cut_kelp(pos, harvest);
         }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
@@ -2668,7 +2674,7 @@ impl Server {
             items::WATER_BUCKET | items::LAVA_BUCKET => {
                 let cell = if items::replaceable(b) { pos } else { place };
                 let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
-                if dist > 1 || !self.world.get(cell).is_some_and(|(cb, _)| items::replaceable(cb)) {
+                if dist > 1 || !self.world.get(cell).is_some_and(|(cb, cm)| items::replaceable(cb) && !blocks::is_kelp(cb, cm)) {
                     return false;
                 }
                 if st.id == items::WATER_BUCKET && self.dim == 1 {
@@ -2766,6 +2772,21 @@ impl Server {
         let below = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).map(|(b, _)| b).unwrap_or(AIR);
         if !items::replaceable(cur) || !items::support_ok(nb, below) {
             return false;
+        }
+        // Le kombu se pose dans une source d'eau : l'eau garde la plante, d'un age tire au hasard (0 a 24).
+        if nb == blocks::KOMBU {
+            if self.world.get(cell) != Some((WATER, 0)) || !self.kelp_ok(cell) {
+                return false;
+            }
+            let age = self.rng.range(0, 25) as u8;
+            self.world.set(cell, WATER, blocks::KELP + age);
+            if let Some(c) = self.clients.get_mut(&id) {
+                if c.mode != shared::rules::CREATIVE {
+                    c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                }
+                c.inv_dirty = true;
+            }
+            return true;
         }
         // Cactus, satokibi et champignons ne se posent que la ou ils tiendraient.
         if matches!(nb, blocks::CACTUS | blocks::SATOKIBI | blocks::SHIITAKE | blocks::BENITENGU) && self.plant_holds(cell, nb) == Some(false) {

@@ -1175,6 +1175,17 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             if biome == Biome::Swamp && h < SEA && r % 6 == 0 && c.get(lx, SEA as usize, lz) == WATER {
                 c.set(lx, SEA as usize + 1, lz, LOTUS);
             }
+            // Kombu dans les eaux profondes (pas sous la glace ni dans les marais) : une a dix tiges, le sommet
+            // d'un age de 20 a 23 comme dans Minecraft.
+            if h + 2 < SEA && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+                let tall = 1 + ((r >> 9) % 10) as usize;
+                let base = h as usize + 1;
+                let top = (base + tall - 1).min(SEA as usize - 1);
+                for y in base..=top {
+                    let age = if y == top { 20 + ((r >> 4) % 4) as u8 } else { ((r >> (y % 8)) % 25) as u8 };
+                    set_m(&mut c, lx, y, lz, WATER, KELP + age);
+                }
+            }
             // Satokibi sur les rives, au ras de l'eau : deux a quatre de haut, plus souvent deux.
             if h == SEA && r % 7 == 0 && matches!(c.get(lx, SEA as usize, lz), GRASS | SAND | DIRT) && c.get(lx, SEA as usize + 1, lz) == AIR {
                 let wet = [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
@@ -1614,5 +1625,23 @@ mod tests {
             leaves.insert(leaf);
         }
         assert_eq!(leaves.len(), 3);
+    }
+
+    #[test]
+    fn oceans_grow_kombu() {
+        let seed = 7;
+        let mut found = 0;
+        'search: for r in 0..60 {
+            for (cx, cz) in [(r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, -r)] {
+                if column(seed, cx * 16 + 8, cz * 16 + 8).0 + 6 < SEA {
+                    let c = generate(0, seed, cx, cz);
+                    found += (0..c.b.len()).filter(|&i| crate::blocks::is_kelp(c.b[i], c.m[i])).count();
+                    if found > 0 {
+                        break 'search;
+                    }
+                }
+            }
+        }
+        assert!(found > 0, "du kombu au fond des mers");
     }
 }
