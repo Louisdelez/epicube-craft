@@ -141,6 +141,12 @@ impl Server {
                     self.world.set(p, b, m & !8);
                 }
             }
+            // La neige sans appui disparait, sans rien laisser.
+            SNOW_LAYER => {
+                if !self.snow_fits(p) {
+                    self.world.set(p, AIR, 0);
+                }
+            }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
             CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | STEM => {
                 if self.plant_holds(p, b) == Some(false) {
@@ -170,6 +176,7 @@ impl Server {
             WATER | LAVA => self.fluid(p, b, m),
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
+            KAMA => self.kama_drip(p),
             _ => {}
         }
     }
@@ -406,6 +413,13 @@ impl Server {
         let Some((b, m)) = self.world.get(p) else { return };
         if b == LAVA {
             return self.lava_ignites(p);
+        }
+        // La neige et la glace fondent a la lumiere ; une stalactite fait goutter ce qui est sur son appui.
+        if matches!(b, SNOW_LAYER | ICE) {
+            return self.tick_melt(p, b, m);
+        }
+        if b == STALACTITE {
+            return self.tick_stalactite(p, m);
         }
         // Le minerai de reiseki allume s'eteint de lui-meme.
         if b == blocks::VOLT_ORE_LIT {

@@ -276,6 +276,43 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         let glow = [own[0], 200, 0, 0];
                         quad(&mut out.tv, &mut out.ti, pos, t::VEIL, [[255, 255, 255, 200]; 4], [glow; 4]);
                     }
+                    Shape::Cube if b == KAMA => {
+                        // Kama : quatre pieds, le fond, quatre parois, puis le contenu a (6 + 3 x niveau) / 16.
+                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        let o = [wx, wy, wz];
+                        for (mn, mx) in [
+                            ([0.0, 0.0, 0.0], [0.25, 0.1875, 0.25]),
+                            ([0.75, 0.0, 0.0], [1.0, 0.1875, 0.25]),
+                            ([0.0, 0.0, 0.75], [0.25, 0.1875, 1.0]),
+                            ([0.75, 0.0, 0.75], [1.0, 0.1875, 1.0]),
+                            ([0.0, 0.1875, 0.0], [1.0, 0.25, 1.0]),
+                            ([0.0, 0.25, 0.0], [0.125, 1.0, 1.0]),
+                            ([0.875, 0.25, 0.0], [1.0, 1.0, 1.0]),
+                            ([0.125, 0.25, 0.0], [0.875, 1.0, 0.125]),
+                            ([0.125, 0.25, 0.875], [0.875, 1.0, 1.0]),
+                        ] {
+                            cuboid(&mut out.ov, &mut out.oi, o, mn, mx, tiles, 0, own);
+                        }
+                        let level = m & 3;
+                        if level > 0 {
+                            let h = (6.0 + 3.0 * level as f32) / 16.0;
+                            let kind = (m >> 2) & 3;
+                            let skin = match kind {
+                                1 => t::LAVA,
+                                2 => t::SNOW,
+                                _ => t::WATER,
+                            };
+                            let mut pos = [[0f32; 3]; 4];
+                            for (k, c) in FACES[2].1.iter().enumerate() {
+                                pos[k] = [wx + 0.125 + c[0] * 0.75, wy + h, wz + 0.125 + c[2] * 0.75];
+                            }
+                            if kind == 0 {
+                                quad(&mut out.tv, &mut out.ti, pos, skin, [[255, 255, 255, 190]; 4], [own; 4]);
+                            } else {
+                                quad(&mut out.ov, &mut out.oi, pos, skin, [[255, 255, 255, 255]; 4], [own; 4]);
+                            }
+                        }
+                    }
                     Shape::Cube if b == CACTUS => {
                         // Cactus : rentre d'un seizieme sur les cotes.
                         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));

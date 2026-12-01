@@ -232,6 +232,11 @@ pub const SHIITAKE: B = 125;
 pub const BENITENGU: B = 126;
 /// Fleur de saboten (la fleur de cactus), qui eclot au sommet d'un cactus.
 pub const CACTUS_FLOWER: B = 127;
+/// Neige en couches (meta : couches - 1, de 0 a 7), qui tombe pendant les averses de neige et fond a la lumiere.
+pub const SNOW_LAYER: B = 128;
+/// Kama, le chaudron de fer (meta : niveau dans les bits 0 et 1, contenu dans les bits 2 et 3 : eau, lave,
+/// neige poudreuse).
+pub const KAMA: B = 129;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -440,6 +445,9 @@ pub mod t {
     pub const BENITENGU: u16 = 423;
     pub const CACTUS_FLOWER: u16 = 448;
     pub const FARMLAND_WET: u16 = 449;
+    /// Kama : flanc et rebord.
+    pub const KAMA_SIDE: u16 = 450;
+    pub const KAMA_TOP: u16 = 451;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -488,7 +496,7 @@ pub fn shape(b: B) -> Shape {
         PALISADE => Shape::Fence,
         SHOJI => Shape::Pane,
         ROPE_LADDER => Shape::Ladder,
-        TATAMI => Shape::Mat,
+        TATAMI | SNOW_LAYER => Shape::Mat,
         _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
@@ -499,7 +507,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA
     )
 }
 
@@ -509,7 +517,9 @@ pub fn solid(b: B, m: u8) -> bool {
     match shape(b) {
         // Le voile d'un torii allume (bit 1) se traverse.
         Shape::Cube => !(matches!(b, DOOR | IRON_DOOR) && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Mat => true,
+        // Une seule couche de neige ne retient rien.
+        Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane => true,
         _ => false,
     }
 }
@@ -560,6 +570,25 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         }
         v
     };
+    // Neige : une hauteur de deux seiziemes par couche, une de moins pour ce qui la touche.
+    if b == SNOW_LAYER {
+        let layers = (m & 7) as f32 + 1.0;
+        let h = if collide { layers - 1.0 } else { layers } / 8.0;
+        return if h > 0.0 { vec![[0.0, 0.0, 0.0, 1.0, h, 1.0]] } else { vec![] };
+    }
+    // Kama : un fond et quatre parois de deux seiziemes ; on peut y entrer.
+    if b == KAMA {
+        if !collide {
+            return vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]];
+        }
+        return vec![
+            [0.0, 0.0, 0.0, 1.0, 0.25, 1.0],
+            [0.0, 0.25, 0.0, 0.125, 1.0, 1.0],
+            [0.875, 0.25, 0.0, 1.0, 1.0, 1.0],
+            [0.125, 0.25, 0.0, 0.875, 1.0, 0.125],
+            [0.125, 0.25, 0.875, 0.875, 1.0, 1.0],
+        ];
+    }
     match shape(b) {
         Shape::Slab => match m & 3 {
             0 => vec![[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]],
@@ -602,7 +631,7 @@ pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
-    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS)
+    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -626,7 +655,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
     )
 }
 
@@ -659,6 +688,8 @@ pub const CROP_RIPE: u8 = 7;
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
         FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // Un kama de lave eclaire comme la lave.
+        KAMA => if (m >> 2) & 3 == 1 && m & 3 > 0 { 15 } else { 0 },
         _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
         _ => crate::props::props(b).map_or(0, |p| p.light),
     }
@@ -808,6 +839,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         SHIITAKE => t::SHIITAKE,
         BENITENGU => t::BENITENGU,
         CACTUS_FLOWER => t::CACTUS_FLOWER,
+        SNOW_LAYER => t::SNOW,
+        KAMA => {
+            if f == 2 {
+                t::KAMA_TOP
+            } else {
+                t::KAMA_SIDE
+            }
+        }
         CEDAR_LEAVES => t::CEDAR_LEAVES,
         MAPLE_LEAVES => t::MAPLE_LEAVES,
         MOSS => t::MOSS,

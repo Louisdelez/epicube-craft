@@ -29,12 +29,12 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
         | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER => ("herbe", "terre"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
-        SNOW => ("neige", "terre"),
+        SNOW | SNOW_LAYER => ("neige", "terre"),
         PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | LEVER | TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON => ("bois", "bois"),
         GLASS | ICE | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL
-        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR => ("pierre", "metal"),
+        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         _ => ("pierre", "pierre"),
     }
@@ -117,6 +117,7 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::ENCHANT => audio::play_tuned("pieces", Some(at), 1.0, 0.7, audio::RANGE),
         kind::ANVIL => audio::play_tuned("parade", Some(at), 1.0, 0.8, audio::RANGE),
         kind::XP => audio::play_tuned("pieces", Some(at), 0.35, 1.6, audio::RANGE),
+        kind::SPLASH => audio::play_at("plouf", at, 0.6),
         _ => {}
     }
 }

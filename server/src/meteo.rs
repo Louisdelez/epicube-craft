@@ -149,14 +149,17 @@ impl Server {
             }
             let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
             let Some(top) = self.top_solid_any(x, z) else { continue };
-            let p = [x, top, z];
-            if self.world.get(p) != Some((WATER, 0)) || self.sky_kind(x, top, z) != Precip::Snow {
-                continue;
+            // Sous une couche de neige, c'est la case du dessous qui gele.
+            let under = if self.world.get([x, top, z]).is_some_and(|(b, _)| b == blocks::SNOW_LAYER) { top - 1 } else { top };
+            let p = [x, under, z];
+            if self.world.get(p) == Some((WATER, 0)) && self.sky_kind(x, under, z) == Precip::Snow && !self.block_lit(p, 10) {
+                let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], under, z + d[1]]).is_some_and(|(b, _)| b != WATER));
+                if edge {
+                    self.world.set(p, blocks::ICE, 0);
+                }
             }
-            let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], top, z + d[1]]).is_some_and(|(b, _)| b != WATER));
-            if edge {
-                self.world.set(p, blocks::ICE, 0);
-            }
+            // La neige qui se pose, la pluie qui remplit les kamas.
+            self.precipitate(x, top, z);
         }
     }
 

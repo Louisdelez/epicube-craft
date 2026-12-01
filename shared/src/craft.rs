@@ -164,6 +164,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SS"], &[('S', STONE as Id)], STONE_PLATE as Id, 1);
         add(&mut v, &["GG"], &[('G', GOLD_INGOT)], LIGHT_PLATE as Id, 1);
         add(&mut v, &["II"], &[('I', IRON_INGOT)], HEAVY_PLATE as Id, 1);
+        add(&mut v, &["I I", "I I", "III"], &[('I', IRON_INGOT)], KAMA as Id, 1);
         add(&mut v, &["II", "II", "II"], &[('I', IRON_INGOT)], IRON_DOOR as Id, 3);
         add(&mut v, &["PPP", "CIC", "CVC"], &[('P', p), ('C', c), ('I', IRON_INGOT), ('V', d)], PISTON as Id, 1);
         // Le riz colle : un onigiri rend le poussoir gluant.

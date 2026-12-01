@@ -594,6 +594,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         SATOKIBI => matches!(below, SATOKIBI | GRASS | DIRT | SNOW | MOSS | SAND),
         SHIITAKE | BENITENGU => opaque(below),
         CACTUS_FLOWER => below == CACTUS || opaque(below),
+        // Une couche pleine sous la neige, verifiee par le serveur ; jamais sur la glace.
+        SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
         TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
@@ -786,6 +788,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
+        // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
+        SNOW_LAYER => one(SNOW_LAYER as Id, (m & 7) as i32 + 1),
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
@@ -1061,6 +1065,8 @@ pub fn name(id: Id) -> String {
             SHIITAKE => "Shiitake",
             BENITENGU => "Beni-tengu-take",
             CACTUS_FLOWER => "Fleur de saboten",
+            SNOW_LAYER => "Neige",
+            KAMA => "Kama",
             REISHI => "Reishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",

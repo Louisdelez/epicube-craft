@@ -401,6 +401,8 @@ impl Server {
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
+                // Kama : son niveau (la lave compte pour 3).
+                KAMA => crate::chaudron::kama_signal(get(q).1),
                 _ => return None,
             })
         };

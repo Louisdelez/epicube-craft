@@ -1198,6 +1198,46 @@ const CACTUS_FLOWER: Map = [
 ];
 const CACTUS_FLOWER_PAL: &Pal = &[('p', 0xE86AA0), ('q', 0xF6A8C8), ('y', 0xF2D84A), ('g', 0x44894A)];
 
+/// Kama : fonte noire cerclee, deux rivets et un cercle de cuivre sous le rebord.
+const KAMA_SIDE: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "hhhhhhhhhhhhhhhh",
+    "cccccccccccccccc",
+    "aaaaaaaaaaaaaaaa",
+    "aaraaaaaaaaaaraa",
+    "aaaaaabaaaaaaaaa",
+    "aaaaaaaaaaaaaaaa",
+    "abaaaaaaaaaabaaa",
+    "aaaaaaaaaaaaaaaa",
+    "aaaaaaaaabaaaaaa",
+    "aaaaaaaaaaaaaaaa",
+    "aaaabaaaaaaaaaba",
+    "dddddddddddddddd",
+    "kddk........kddk",
+    "kddk........kddk",
+    "kkkk........kkkk",
+];
+const KAMA_PAL: &Pal = &[('k', 0x1A1820), ('h', 0x5A5E6A), ('c', 0xB8733A), ('a', 0x34343E), ('b', 0x464854), ('r', 0x7A7E8A), ('d', 0x26262E)];
+/// Kama vu d'en haut : le rebord et le fond sombre.
+const KAMA_TOP: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "khhhhhhhhhhhhhhk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "kh............hk",
+    "khhhhhhhhhhhhhhk",
+    "kkkkkkkkkkkkkkkk",
+];
+
 // ---------------------------------------------------------------- circuits de reiseki
 
 const WIRE_DOT: Map = [
@@ -3288,6 +3328,8 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&TANSU, trapped).lock(trapped, "ais").fibers(color(trapped, 'c'), 16, 3, 7, false, 167).blit(img, t::TRAPPED_CHEST, 255);
     let iron_door: &Pal = &[('w', 0x5A606B), ('p', 0xC8CED8), ('q', 0xA8AEB8), ('k', 0x3A3F48), ('r', 0x8E96A4), ('h', 0x2A2C33)];
     Canvas::tiled(&FUSUMA, iron_door).blit(img, t::IRON_DOOR, 255);
+    Canvas::cutout(&KAMA_SIDE, KAMA_PAL).blit(img, t::KAMA_SIDE, 255);
+    Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).
     Canvas::tiled(&GRASS, CRIMSON_PAL).sprinkle(&["c", "b", "a"], CRIMSON_PAL, 30, 161).sprinkle(&["d"], CRIMSON_PAL, 14, 162).blit(img, t::CRIMSON_MOSS, 255);

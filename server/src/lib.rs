@@ -2,6 +2,7 @@
 pub mod accounts;
 mod blessure;
 mod chat;
+mod chaudron;
 mod chute;
 mod combat;
 mod commandes;
@@ -2074,7 +2075,8 @@ impl Server {
             d.vel += flow * 5.6 * DT;
             step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
             // Un objet qui touche un cactus est detruit, comme dans Minecraft.
-            if d.age > 300.0 || d.pos.y < -10.0 || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
+            let in_lava_kama = self.in_kama(d.pos).is_some_and(|(_, km)| chaudron::kama_kind(km) == chaudron::KAMA_LAVA);
+            if d.age > 300.0 || d.pos.y < -10.0 || in_lava_kama || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
                 removed.push(d.id);
                 continue;
             }
@@ -2281,6 +2283,10 @@ impl Server {
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
             loot.extend(items::drops_with(b, m, &mut self.rng, self.dig_ench));
         }
+        // La glace cassee sans Toucher de soie laisse de l'eau, si quelque chose la portait.
+        if harvest && b == blocks::ICE && m == 0 && self.dig_ench.level(shared::ench::SILK_TOUCH) == 0 {
+            self.ice_broken(pos);
+        }
         for st in loot {
             self.drop_at_block(pos, st);
         }
@@ -2318,7 +2324,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY)
+            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2352,6 +2358,20 @@ impl Server {
                 self.light_ore(pos);
             }
             if self.farm_use(id, pos, place, b, bm) {
+                return true;
+            }
+            if b == blocks::KAMA && self.kama_use(id, pos, bm) {
+                return true;
+            }
+            // De la neige sur la neige : une couche de plus (huit au plus).
+            if b == blocks::SNOW_LAYER && bm & 7 < 7 && self.clients.get(&id).is_some_and(|c| c.held() == Some(blocks::SNOW_LAYER as u16) && shared::rules::builds(c.mode)) {
+                self.world.set(pos, b, bm + 1);
+                if let Some(c) = self.clients.get_mut(&id) {
+                    if c.mode != shared::rules::CREATIVE {
+                        c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                    }
+                    c.inv_dirty = true;
+                }
                 return true;
             }
             match b {
@@ -3117,6 +3137,14 @@ impl Server {
             .filter(|(_, c)| self.precip_at([c.pos[0].floor() as i32, (c.pos[1] + 1.0).floor() as i32, c.pos[2].floor() as i32]) == meteo::Precip::Rain)
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui ont les pieds dans un kama, et les kamas qu'un joueur en feu vient d'eteindre.
+        let kama: HashMap<u32, ([i32; 3], u8)> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim)
+            .filter_map(|(id, c)| self.in_kama(Vec3::from(c.pos)).map(|k| (*id, k)))
+            .collect();
+        let mut doused: Vec<[i32; 3]> = Vec::new();
         // Ceux qui touchent un cactus (en mode qui peut etre blesse).
         let cactus: HashSet<u32> = self
             .clients
@@ -3303,6 +3331,17 @@ impl Server {
                     c.stats_dirty |= c.fire == 0;
                 }
             }
+            // Dans un kama : l'eau ou la neige eteint (un niveau de moins), la lave brule comme la lave.
+            if let Some((k, km)) = kama.get(id) {
+                if chaudron::kama_kind(*km) == chaudron::KAMA_LAVA {
+                    hurts.push((*id, 4.0, blessure::Dmg::Lava));
+                    c.set_fire(300);
+                } else if c.fire > 0 {
+                    c.fire = 0;
+                    c.stats_dirty = true;
+                    doused.push(*k);
+                }
+            }
             // Le cactus pique : 1 point (l'invulnerabilite n'en laisse passer qu'un par demi-seconde).
             if cactus.contains(id) {
                 hurts.push((*id, 1.0, blessure::Dmg::Cactus));
@@ -3321,6 +3360,11 @@ impl Server {
         }
         for (id, amount, kind) in hurts {
             self.hurt(id, amount, kind, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+        }
+        for k in doused {
+            if let Some((blocks::KAMA, km)) = self.world.get(k) {
+                self.world.set(k, blocks::KAMA, chaudron::kama_meta(chaudron::kama_kind(km), chaudron::kama_level(km).saturating_sub(1)));
+            }
         }
         let dead: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && c.hp <= 0.0).map(|(id, _)| *id).collect();
         for id in dead {

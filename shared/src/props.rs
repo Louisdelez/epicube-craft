@@ -181,6 +181,8 @@ const ROWS: &[Row] = &[
     (SHIITAKE, "shiitake", 0.0, 0.0, 1, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (BENITENGU, "beni_tengu_take", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (CACTUS_FLOWER, "fleur_de_saboten", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (SNOW_LAYER, "couche_de_neige", 0.1, 0.1, 0, T_PELLE, 0, true, (0, 0), true, P_DETRUIT),
+    (KAMA, "kama", 2.0, 2.0, 0, T_PIOCHE, 0, true, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -232,9 +234,9 @@ mod tests {
         // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
         // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le feu, pour l'instant) : chacun a sa
         // fiche, et les numeros libres qui suivent n'en ont pas.
-        let missing: Vec<B> = (1..=CACTUS_FLOWER).filter(|b| props(*b).is_none()).collect();
+        let missing: Vec<B> = (1..=KAMA).filter(|b| props(*b).is_none()).collect();
         assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
-        assert!((CACTUS_FLOWER + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        assert!((KAMA + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
         for b in base_ids() {
             let p = props(b).unwrap();
             assert!(keys.insert(p.key), "nom en double : {}", p.key);

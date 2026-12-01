@@ -567,6 +567,15 @@ impl Server {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
+            // Les pieds dans un kama : l'eau eteint, la lave brule.
+            if let Some((_, km)) = self.in_kama(m.pos) {
+                if crate::chaudron::kama_kind(km) == crate::chaudron::KAMA_LAVA {
+                    m.burn_t += DT * 4.0;
+                    m.hp -= 6.0 * DT;
+                } else {
+                    m.fire = 0;
+                }
+            }
             // Le cactus pique : un point par demi-seconde.
             if self.touches_cactus(m.pos, hw, h) {
                 m.hp -= 2.0 * DT;

@@ -69,6 +69,8 @@ pub mod sound {
     pub const ANVIL: u8 = 11;
     /// De l'experience gagnee.
     pub const XP: u8 = 12;
+    /// De l'eau versee ou puisee (seau, kama).
+    pub const SPLASH: u8 = 13;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 15).
     pub const NOTE: u8 = 32;
 }
