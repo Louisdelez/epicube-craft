@@ -138,9 +138,10 @@ impl Server {
     /// L'engrais fait pousser d'un coup ce qui prendrait des minutes.
     pub(crate) fn fertilize(&mut self, pos: [i32; 3], b: B, m: u8) -> bool {
         match b {
-            WHEAT | CARROT | SOY | STEM if m < 3 => {
-                let gain = 1 + self.rng.range(0, 2) as u8;
-                self.world.set(pos, b, (m + gain).min(3));
+            // Comme la poudre d'os : 2 a 5 stades d'un coup.
+            WHEAT | CARROT | SOY | STEM if crop_stage(m) < CROP_RIPE => {
+                let gain = self.rng.range(2, 6) as u8;
+                self.world.set(pos, b, crop_meta(crop_stage(m) + gain));
             }
             TEA if m < 3 => {
                 self.world.set(pos, b, m + 1);
@@ -476,11 +477,11 @@ mod tests {
         srv.world.set([c[0] + 1, c[1], c[2]], SOY, 0);
         assert!((srv.growth_chance(c, WHEAT) - best).abs() < 1e-4);
 
-        // A force de ticks, le riz murit ; il ne depasse jamais le stade 3.
-        for _ in 0..400 {
+        // A force de ticks, le riz murit ; il ne depasse jamais le dernier stade (7, comme Minecraft).
+        for _ in 0..800 {
             srv.random_tick(c);
         }
-        assert_eq!(meta(&srv, c), 3);
+        assert_eq!(crop_stage(meta(&srv, c)), CROP_RIPE);
     }
 
     #[test]
@@ -491,10 +492,10 @@ mod tests {
         srv.world.set(soil, FARMLAND, 0);
         srv.world.set([soil[0] + 2, soil[1], soil[2]], WATER, 0);
         srv.world.set(c, STEM, 0);
-        for _ in 0..2000 {
+        for _ in 0..3000 {
             srv.random_tick(c);
         }
-        assert_eq!(meta(&srv, c), 3);
+        assert_eq!(crop_stage(meta(&srv, c)), CROP_RIPE);
         let fruits = |srv: &Server| shared::signal::DIRS4.iter().filter(|d| srv.world.get(add(c, **d)).is_some_and(|x| x.0 == KABOCHA)).count();
         assert_eq!(fruits(&srv), 1, "une seule courge par tige");
 
@@ -528,13 +529,16 @@ mod tests {
         srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 0);
         srv.world.set(c, SOY, 0);
         let _rx = player(&mut srv, [c[0] + 1, c[1], c[2]], Some(Stack::new(items::FERTILIZER, 4)));
-        for _ in 0..3 {
+        // Comme la poudre d'os : 2 a 5 stades par dose ; quatre doses suffisent toujours.
+        for _ in 0..4 {
             let m = meta(&srv, c);
             srv.farm_use(1, c, c, SOY, m);
         }
-        assert_eq!(meta(&srv, c), 3, "trois doses suffisent toujours");
-        assert!(!srv.farm_use(1, c, c, SOY, 3), "une plante mure n'en veut plus");
-        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(2), "au plus trois doses, souvent deux");
+        assert_eq!(crop_stage(meta(&srv, c)), CROP_RIPE, "quatre doses suffisent toujours");
+        let ripe = meta(&srv, c);
+        let before = srv.clients[&1].inv[0].map(|s| s.n);
+        assert!(!srv.farm_use(1, c, c, SOY, ripe), "une plante mure n'en veut plus");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), before);
         let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(items::BENTO, 1)));
 
         // Compost : un bento (100 %) fait toujours monter d'un cran ; au septieme, l'engrais est pret.

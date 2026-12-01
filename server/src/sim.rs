@@ -304,17 +304,18 @@ impl Server {
         }
         let above = self.world.get(add(p, [0, 1, 0])).map(|x| x.0).unwrap_or(AIR);
         match b {
-            WHEAT | CARROT | SOY if m < 3 => {
+            // Huit stades, comme dans Minecraft.
+            WHEAT | CARROT | SOY if crop_stage(m) < CROP_RIPE => {
                 if self.crop_light(p) && self.rng.chance(self.growth_chance(p, b)) {
-                    self.world.set(p, b, m + 1);
+                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                 }
             }
             STEM => {
                 if !self.crop_light(p) || !self.rng.chance(self.growth_chance(p, b)) {
                     return;
                 }
-                if m < 3 {
-                    self.world.set(p, b, m + 1);
+                if crop_stage(m) < CROP_RIPE {
+                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                     return;
                 }
                 // Tige mure : une courge sur une case voisine libre, une seule a la fois.

@@ -3792,10 +3792,10 @@ mod sim_tests {
         srv.world.set(soil, FARMLAND, 0);
         let crop = [c[0], c[1] + 1, c[2]];
         srv.world.set(crop, WHEAT, 0);
-        for _ in 0..200 {
+        for _ in 0..400 {
             srv.random_tick(crop);
         }
-        assert_eq!(srv.world.get(crop), Some((WHEAT, 3)));
+        assert_eq!(srv.world.get(crop), Some((WHEAT, blocks::crop_meta(blocks::CROP_RIPE))));
         // Sans la terre labouree, la plante tombe.
         srv.world.set(soil, STONE, 0);
         cycles(&mut srv, 2);

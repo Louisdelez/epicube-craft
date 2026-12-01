@@ -722,7 +722,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
                 vec![]
             }
         }
-        SOY => one(SOY_BEANS, if m >= 3 { crop(rng) } else { 1 }),
+        SOY => one(SOY_BEANS, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         TEA => {
             let mut v = one(TEA as Id, 1);
             if m >= 3 {
@@ -733,7 +733,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune, comme la tige
         // de citrouille de Minecraft, ou l'age va de 0 a 7).
         STEM => {
-            let age = (m.min(3) as f64 * 7.0 / 3.0).round();
+            let age = crop_stage(m) as f64;
             let n = (0..3).filter(|_| rng.chance((age + 1.0) / 15.0)).count() as i32;
             if n > 0 {
                 one(KABOCHA_SEEDS, n)
@@ -749,13 +749,13 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         WHEAT => {
-            if m >= 3 {
+            if crop_stage(m) == CROP_RIPE {
                 vec![Stack::new(WHEAT_ITEM, 1), Stack::new(SEEDS, crop(rng) as u8)]
             } else {
                 one(SEEDS, 1)
             }
         }
-        CARROT => one(CARROT_ITEM, if m >= 3 { crop(rng) } else { 1 }),
+        CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         // Un demi-bloc double rend ses deux moities.
         PLANK_SLAB..=VERMILION_SLAB if m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),

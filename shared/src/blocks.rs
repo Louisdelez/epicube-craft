@@ -548,6 +548,25 @@ pub fn opacity(b: B) -> u8 {
 }
 
 /// Lumiere emise par le bloc (0..=15).
+/// Stade d'une culture (riz, daikon, soja, tige de kabocha), de 0 a 7 comme dans Minecraft. La metadonnee
+/// porte le stade avec le bit 8 ; sans lui, c'est l'ancien format a 4 stades (0 a 3), lu comme 0, 2, 4, 7 :
+/// une culture mure le reste.
+pub fn crop_stage(m: u8) -> u8 {
+    if m & 8 != 0 {
+        m & 7
+    } else {
+        [0, 2, 4, 7][m.min(3) as usize]
+    }
+}
+
+/// Metadonnee d'une culture au stade `stage` (0 a 7).
+pub fn crop_meta(stage: u8) -> u8 {
+    8 | stage.min(7)
+}
+
+/// Stade d'une culture mure.
+pub const CROP_RIPE: u8 = 7;
+
 /// Lumiere emise, comme dans Minecraft : les blocs qui s'allument (four, gril, lanterne andon, lanterne
 /// hitodama) n'eclairent qu'allumes ; les autres prennent la valeur de leur fiche (`props`).
 pub fn emit(b: B, m: u8) -> u8 {
@@ -679,11 +698,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::DIRT
             }
         }
-        WHEAT => t::WHEAT0 + m.min(3) as u16,
-        CARROT => t::CARROT0 + m.min(3) as u16,
-        SOY => t::SOY0 + m.min(3) as u16,
+        // Huit stades, quatre images : deux stades par image, la derniere pour la culture mure.
+        WHEAT => t::WHEAT0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
+        CARROT => t::CARROT0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
+        SOY => t::SOY0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         TEA => t::TEA0 + m.min(3) as u16,
-        STEM => t::STEM0 + m.min(3) as u16,
+        STEM => t::STEM0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         KABOCHA => {
             if f == 2 || f == 3 {
                 t::KABOCHA_TOP
