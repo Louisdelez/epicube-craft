@@ -38,6 +38,9 @@ pub struct Mob {
     home: Vec3,
     fuse: f64,
     burn_t: f64,
+    /// Ticks de feu (Aura de feu, Flamme) et secondes de lenteur IV (Fleau des arthropodes).
+    pub(crate) fire: i32,
+    pub(crate) slow_t: f64,
     tp_cd: f64,
     sent: Vec3,
     sent_yaw: f64,
@@ -75,6 +78,8 @@ pub struct Proj {
     owner: Option<u32>,
     /// Objet a laisser au sol la ou le projectile s'arrete.
     stack: Option<Stack>,
+    /// Enchantements de l'arc ou de la lance qui l'a lance (Frappe, Flamme, Loyaute, Canalisation).
+    ench: shared::ench::Ench,
 }
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
@@ -208,6 +213,8 @@ impl Server {
             home: pos,
             fuse: 0.0,
             burn_t: 0.0,
+            fire: 0,
+            slow_t: 0.0,
             tp_cd: 3.0,
             sent: pos,
             sent_yaw: 0.0,
@@ -397,7 +404,9 @@ impl Server {
                 move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             }
             if !flying {
-            let speed = mk::speed(m.kind);
+            // Lenteur IV : 60 % de vitesse en moins.
+            m.slow_t = (m.slow_t - DT).max(0.0);
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 };
             let mut want = Vec3::ZERO;
             let mut face: Option<Vec3> = None;
 
@@ -559,6 +568,16 @@ impl Server {
             if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {
                 m.hp -= 2.0 * DT;
             }
+            // En feu (Aura de feu, Flamme) : un point par seconde ; l'eau et la pluie l'eteignent.
+            if m.fire > 0 {
+                m.fire -= 1;
+                if body == WATER || self.precip_at(c) == crate::meteo::Precip::Rain {
+                    m.fire = 0;
+                } else if m.fire % 20 == 0 && m.kind != mk::BRAISIER {
+                    m.hp -= 1.0;
+                    acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+                }
+            }
             let before = m.pos;
             let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             m.on_ground = r.on_ground;
@@ -685,7 +704,7 @@ impl Server {
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
                     // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -711,6 +730,10 @@ impl Server {
 
     pub(crate) fn tick_projs(&mut self) {
         let mut hits = Vec::new();
+        // Effets des enchantements a l'impact : feu (Flamme) et foudre (Canalisation) ; lances qui reviennent.
+        let mut burn_players: Vec<u32> = Vec::new();
+        let mut bolts: Vec<Vec3> = Vec::new();
+        let mut homing: Vec<(Vec3, u32, Stack, u8)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
@@ -731,8 +754,32 @@ impl Server {
             let bonus = if p.crit { (crits.next().unwrap_or(0.0) * (base / 2.0 + 2.0).floor()).floor() } else { 0.0 };
             base + bonus
         };
+        let owners: HashMap<u32, Vec3> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, c.eye())).collect();
+        let storm = self.weather.rain && self.weather.thunder;
         for p in self.projs.iter_mut() {
             p.age += DT;
+            // La lance qui revient (Loyaute) : droit vers son lanceur, a travers tout.
+            if p.kind == 4 {
+                let Some(&eye) = p.owner.and_then(|o| owners.get(&o)) else {
+                    gone.push(p.id);
+                    if let Some(st) = p.stack.take() {
+                        left.push((p.pos, st));
+                    }
+                    continue;
+                };
+                let to = eye - p.pos;
+                if to.length() < 1.2 || p.age > 30.0 {
+                    gone.push(p.id);
+                    if let (Some(st), Some(o)) = (p.stack.take(), p.owner) {
+                        homing.push((p.pos, o, st, 0));
+                    }
+                    continue;
+                }
+                let speed = 10.0 + 8.0 * p.ench.level(shared::ench::LOYALTY) as f64;
+                p.vel = to.normalize() * speed;
+                p.pos += p.vel * DT;
+                continue;
+            }
             if p.kind != 1 {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 let wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
@@ -770,7 +817,15 @@ impl Server {
                     let d = p.pos - f;
                     if d.x.abs() < 0.4 && d.z.abs() < 0.4 && d.y > -0.1 && d.y < 1.9 {
                         let dmg = impact(p, &mut crits);
-                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none(), p.kind));
+                        // Frappe : 0,6 bloc par tick de recul de plus par niveau.
+                        let punch = Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
+                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind));
+                        if p.ench.level(shared::ench::FLAME) > 0 {
+                            burn_players.push(*id);
+                        }
+                        if p.ench.level(shared::ench::CHANNELING) > 0 && storm {
+                            bolts.push(f);
+                        }
                         done = true;
                         in_flesh = true;
                         break;
@@ -786,7 +841,15 @@ impl Server {
                             m.hurt_cd = 0.35;
                             m.panic = 4.0;
                             m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
-                            m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0;
+                            let push = 5.0 + 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
+                            m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * push + Vec3::Y * 3.0;
+                            // Flamme : la cible brule cinq secondes ; Canalisation : la foudre tombe sur elle pendant l'orage.
+                            if p.ench.level(shared::ench::FLAME) > 0 && m.kind != mk::BRAISIER {
+                                m.fire = m.fire.max(100);
+                            }
+                            if p.ench.level(shared::ench::CHANNELING) > 0 && storm {
+                                bolts.push(m.pos);
+                            }
                             hurt.push(m.id);
                             done = true;
                             in_flesh = true;
@@ -797,10 +860,15 @@ impl Server {
             }
             if done {
                 gone.push(p.id);
-                // Une fleche qui touche est perdue, un kunai une fois sur deux ; la lance se recupere toujours.
+                // Une fleche qui touche est perdue, un kunai une fois sur deux ; la lance se recupere toujours,
+                // et revient seule a son lanceur avec la Loyaute.
                 let keep = !in_flesh || p.kind == 2 || (p.kind == 3 && luck);
-                if let Some(st) = p.stack.take().filter(|_| keep && p.age <= 6.0) {
-                    left.push((p.pos, st));
+                let loyal = p.kind == 2 && p.ench.level(shared::ench::LOYALTY) > 0;
+                if let Some(st) = p.stack.take().filter(|_| keep && (p.age <= 6.0 || loyal)) {
+                    match p.owner.filter(|_| loyal) {
+                        Some(o) => homing.push((p.pos, o, st, p.ench.level(shared::ench::LOYALTY))),
+                        None => left.push((p.pos, st)),
+                    }
                 }
             }
         }
@@ -812,9 +880,8 @@ impl Server {
         for (id, dmg, knock, by_mob, kind) in hits {
             // La boule de feu met le feu cinq secondes.
             if kind == 1 {
-                if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
-                    c.stats_dirty |= c.fire == 0;
-                    c.fire = c.fire.max(100);
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.set_fire(100);
                 }
             }
             if by_mob {
@@ -834,6 +901,36 @@ impl Server {
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
+        }
+        for id in burn_players {
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.set_fire(100);
+            }
+        }
+        for at in bolts {
+            let cell = [at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32];
+            if self.precip_at(cell) == crate::meteo::Precip::Rain {
+                self.lightning(cell);
+            }
+        }
+        for (pos, owner, st, loyalty) in homing {
+            if loyalty == 0 {
+                // Revenue : elle retourne dans l'inventaire de son lanceur (ou tombe a ses pieds).
+                self.give(owner, st);
+                continue;
+            }
+            let id = self.next_drop;
+            self.next_drop += 1;
+            self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
+            let ench = st.ench;
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench });
+        }
+        // Les lances qui reviennent : leur cap change, les joueurs le suivent.
+        if self.tick % 4 == 0 {
+            let msgs: Vec<ServerMsg> = self.projs.iter().filter(|p| p.kind == 4).map(|p| ServerMsg::ProjSpawn { id: p.id, pos: p.pos.to_array(), vel: p.vel.to_array(), kind: 4 }).collect();
+            for m in msgs {
+                self.broadcast(m, None);
+            }
         }
     }
 
@@ -874,7 +971,14 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE });
+    }
+
+    /// Donne au dernier projectile lance les enchantements de l'arme.
+    pub(crate) fn enchant_last_proj(&mut self, ench: shared::ench::Ench) {
+        if let Some(p) = self.projs.last_mut() {
+            p.ench = ench;
+        }
     }
 
     pub(crate) fn explode(&mut self, at: Vec3, r: f64) {
@@ -958,7 +1062,9 @@ impl Server {
             let impact = (1.0 - dist) * exposure(&self.world, at, p, 0.3, 1.8);
             let dmg = (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
             let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
-            self.hurt_player_as(id, dmg, dir * impact * 20.0, crate::blessure::Dmg::Explosion);
+            // La Protection contre les explosions retient 15 % du recul par niveau porte.
+            let steady = self.clients.get(&id).map_or(0, |c| c.worn(shared::ench::BLAST_PROTECTION)) as f64;
+            self.hurt_player_as(id, dmg, dir * impact * 20.0 * (1.0 - 0.15 * steady).max(0.0), crate::blessure::Dmg::Explosion);
         }
         let mut hurt_mobs = Vec::new();
         for i in 0..self.mobs.len() {
@@ -1051,11 +1157,12 @@ impl Server {
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
         let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
         // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique, et le coup amortit la chute.
-        let smash = if held == Some(items::TETSUBO) && falling { items::smash_bonus(drop) } else { 0.0 };
+        // La Densite y ajoute un demi-point par bloc de chute et par niveau.
+        let smash = if held == Some(items::TETSUBO) && falling { crate::smash(drop, ench) } else { 0.0 };
         if smash > 0.0 {
             c.fall_peak = c.pos[1];
         }
-        let dmg = (base * power + smash) * if falling && ready && !sprint { 1.5 } else { 1.0 } + crate::sharp(ench) * t;
+        let dmg = (base * power + smash) * if falling && ready && !sprint { 1.5 } else { 1.0 } + (crate::sharp(ench) + crate::bonus_vs(ench, m.kind)) * t;
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;
@@ -1067,6 +1174,15 @@ impl Server {
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         m.panic = 4.0;
         m.flee_from = from;
+        // Aura de feu : 4 secondes de feu par niveau. Fleau des arthropodes : lenteur IV de 1 a 1 + 0,5 x niveau secondes.
+        let fire = ench.level(shared::ench::FIRE_ASPECT) as i32;
+        if fire > 0 && m.kind != mk::BRAISIER {
+            m.fire = m.fire.max(80 * fire);
+        }
+        let bane = ench.level(shared::ench::BANE_OF_ARTHROPODS) as f64;
+        if bane > 0.0 && crate::arthropod(m.kind) {
+            m.slow_t = m.slow_t.max(1.0 + self.rng.d() * 0.5 * bane);
+        }
         let hit_at = m.pos;
         // Une arme s'use a chaque coup, un outil deux fois plus vite.
         let roll = self.rng.d();
@@ -1087,6 +1203,7 @@ impl Server {
         for id in swept {
             self.broadcast(ServerMsg::MobHurt { id }, None);
         }
+        self.after_blow(id, held, ench, smash > 0.0, ready);
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         // L'ombre s'echappe quand on la frappe.
         if m.kind == mk::SHADE && m.hp > 0.0 {

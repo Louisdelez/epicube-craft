@@ -79,6 +79,7 @@ impl Server {
     /// autres (voir `shared::proto::blow`).
     pub(crate) fn hurt(&mut self, id: u32, amount: f64, kind: Dmg, knock: Vec3, axe: bool, blow: u8) -> Struck {
         let roll = self.rng.d();
+        let breach = std::mem::take(&mut self.breach);
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         if c.dead || !(amount > 0.0) || (shared::rules::invulnerable(c.mode) && !kind.bypasses_invulnerability()) {
             return Struck::Missed;
@@ -108,7 +109,12 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
         let mut d = dealt;
         if !kind.bypasses_armor() {
+            let before = d;
             d = c.armor_reduce(d, roll);
+            // Breche (le tetsubo) : l'armure ne retient que 85 % par niveau de ce qu'elle retiendrait.
+            if breach > 0 {
+                d = before - (before - d) * (1.0 - 0.15 * breach as f64).max(0.0);
+            }
         }
         if !kind.bypasses_effects() {
             if !kind.bypasses_invulnerability() {
@@ -116,10 +122,16 @@ impl Server {
             }
             if d > 0.0 && !kind.bypasses_invulnerability() {
                 use shared::ench as e;
+                // Les protections de Minecraft : 1 point par niveau pour toute blessure, 2 contre le feu, les
+                // explosions ou les projectiles pour la protection qui s'y consacre, 3 contre la chute.
                 let mut points = c.worn(e::PROTECTION);
-                if kind == Dmg::Fall {
-                    points += 3 * c.worn(e::FEATHER_FALLING);
-                }
+                points += match kind {
+                    Dmg::Fall => 3 * c.worn(e::FEATHER_FALLING),
+                    k if k.is_fire() => 2 * c.worn(e::FIRE_PROTECTION),
+                    Dmg::Explosion => 2 * c.worn(e::BLAST_PROTECTION),
+                    Dmg::Projectile => 2 * c.worn(e::PROJECTILE_PROTECTION),
+                    _ => 0,
+                };
                 d *= 1.0 - 0.04 * points.min(20) as f64;
             }
         }
@@ -209,6 +221,25 @@ impl Server {
 }
 
 impl Client {
+    /// Met le joueur en feu pour `ticks` (s'il ne brule pas deja plus longtemps) ; la Protection contre le
+    /// feu raccourcit la brulure de 15 % par niveau porte.
+    pub(crate) fn set_fire(&mut self, ticks: i32) {
+        if shared::rules::invulnerable(self.mode) {
+            return;
+        }
+        let keep = (1.0 - 0.15 * self.worn(shared::ench::FIRE_PROTECTION) as f64).max(0.0);
+        let t = (ticks as f64 * keep).floor() as i32;
+        if self.fire < t {
+            self.stats_dirty |= self.fire == 0;
+            self.fire = t;
+        }
+    }
+
+    /// Le niveau d'un enchantement sur la piece portee a l'emplacement `slot` (0 tete... 3 pieds).
+    pub(crate) fn wearing(&self, slot: usize, e: u8) -> u8 {
+        self.armor.get(slot).copied().flatten().map_or(0, |st| st.ench.level(e))
+    }
+
     /// La part d'un degat que l'armure laisse passer ; chaque piece s'use (la Solidite la menage).
     pub(crate) fn armor_reduce(&mut self, dmg: f64, roll: f64) -> f64 {
         use shared::ench as e;

@@ -126,23 +126,49 @@ L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes q
 
 | Enchantement | Sur | Effet |
 |---|---|---|
-| Tranchant I-V | lames, haches | plus de dégâts |
-| Recul I-II | lames, haches | repousse plus loin |
-| Butin I-III | lames, haches | les créatures laissent plus de butin |
+| Protection I-IV | armure | 4 % de dégâts en moins par niveau porté (80 % au plus, toutes protections comprises) |
+| Protection contre le feu I-IV | armure | 8 % de dégâts de feu en moins par niveau, et 15 % de brûlure en moins |
+| Protection contre les explosions I-IV | armure | 8 % de dégâts d'explosion en moins par niveau, et 15 % de recul en moins |
+| Protection contre les projectiles I-IV | armure | 8 % de dégâts de flèches et de jets en moins par niveau |
+| Épines I-III | armure (cuirasse à l'autel) | 15 % de chance par niveau de blesser qui vous frappe (1 à 5 points) |
+| Apnée I-III | casque | plus de souffle sous l'eau |
+| Affinité aquatique | casque | on mine sous l'eau aussi vite qu'à l'air libre |
+| Furtivité I-III (trésor) | jambières | accroupi, on avance à 45, 60 puis 75 % de la vitesse |
+| Chute amortie I-IV | sandales | 12 % de dégâts de chute en moins par niveau |
+| Agilité aquatique I-III | sandales | on nage un tiers plus près de la vitesse de marche par niveau |
+| Semelle givrante I-II (trésor) | sandales | l'eau gèle sous les pas dans un rayon de 3 ou 4 blocs, puis la glace fond |
+| Agilité des âmes I-III (trésor) | sandales | sur le sable des âmes, on file au lieu d'être retenu (les sandales s'usent) |
+| Tranchant I-V | lames, haches | 1 point de plus, puis 0,5 par niveau |
+| Châtiment I-V | lames, haches, tetsubo | 2,5 points par niveau contre les morts-vivants (oni, samouraï squelette, yūrei) |
+| Fléau des arthropodes I-V | lames, haches, tetsubo | 2,5 points par niveau contre la tsuchigumo et la lanterne hantée, et les ralentit |
+| Recul I-II | lames | repousse plus loin |
+| Aura de feu I-II | lames, tetsubo | la cible brûle 4 secondes par niveau |
+| Butin I-III | lames | les créatures laissent plus de butin |
 | Fauchage I-III | katana, naginata | le fauchage frappe plus fort les voisins |
-| Efficacité I-V | outils | mine plus vite |
+| Élan I-III | naginata | un coup en garde projette en avant (et creuse la faim) |
+| Efficacité I-V | outils (cisailles par l'enclume) | mine plus vite |
 | Fortune I-III | outils | les minerais donnent plus |
 | Toucher de soie | outils | le bloc tombe tel quel |
-| Solidité I-III | tout ce qui s'use | s'use moins souvent |
-| Raccommodage | tout ce qui s'use | l'expérience gagnée répare l'objet (jamais proposé par l'autel) |
-| Protection I-IV | armure | 4 % de dégâts en moins par niveau porté, chutes comprises |
-| Chute amortie I-IV | sandales | 12 % de dégâts de chute en moins par niveau (avec la Protection, 80 % au plus) |
-| Épines I-III | cuirasse | peut blesser qui vous frappe |
-| Apnée I-III | casque | plus de souffle sous l'eau |
 | Puissance I-V | arc | flèches plus fortes |
+| Frappe I-II | arc | flèches qui repoussent plus loin |
+| Flamme | arc | les flèches mettent le feu 5 secondes |
 | Infinité | arc | les flèches ne sont pas dépensées |
+| Loyauté I-III | yari | la lance revient seule à son lanceur, d'autant plus vite que le niveau est haut |
+| Empalement I-V | yari | 2,5 points par niveau contre les créatures aquatiques (il n'y en a pas encore) |
+| Impulsion I-III | yari | dans l'eau ou sous la pluie, la lance emporte son porteur au lieu de partir |
+| Canalisation | yari | pendant l'orage, la foudre tombe sur ce que la lance touche à ciel ouvert |
+| Densité I-V | tetsubo | le coup plongeant gagne un demi-point par bloc de chute et par niveau |
+| Brèche I-IV | tetsubo | l'armure de la cible retient 15 % de moins par niveau |
+| Rafale I-III (trésor) | tetsubo | après un coup plongeant, on rebondit haut en l'air (environ 7, 12, 17 blocs) |
+| Chance de la mer I-III | canne à pêche | plus de trésors, moins d'objets perdus |
+| Appât I-III | canne à pêche | ça mord 5 secondes plus tôt par niveau |
+| Tir multiple, Charge rapide, Perforation | arbalète | attendent l'arbalète |
+| Solidité I-III | tout ce qui s'use | s'use moins souvent |
+| Raccommodage (trésor) | tout ce qui s'use | les hitodama ramassées réparent l'objet |
+| Malédiction du lien (trésor) | ce qui se porte | la pièce ne s'ôte plus (sauf en créatif) |
+| Malédiction de disparition (trésor) | tout ce qui s'use ou se porte | l'objet s'efface à la mort au lieu de tomber |
 
-Fortune et Toucher de soie ne vont pas ensemble, ni Infinité et Raccommodage. Un objet enchanté luit dans l'inventaire, et son infobulle liste ses enchantements.
+Ne vont pas ensemble : les quatre protections ; Tranchant, Châtiment, Fléau, Empalement, Densité et Brèche ; Agilité aquatique et Semelle givrante ; Fortune et Toucher de soie ; Infinité et Raccommodage ; Tir multiple et Perforation ; Impulsion avec Loyauté ou Canalisation. Un objet enchanté luit dans l'inventaire, et son infobulle liste ses enchantements.
 
 ### Inventaire
 

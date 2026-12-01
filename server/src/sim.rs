@@ -158,6 +158,7 @@ impl Server {
             }
             WATER | LAVA => self.fluid(p, b, m),
             FIRE => self.fire_tick(p, m),
+            ICE if m > 0 => self.frosted_tick(p, m),
             _ => {}
         }
     }

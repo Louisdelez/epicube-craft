@@ -12,6 +12,12 @@ impl Server {
     /// Tire avec l'arc tenu, ou jette la lance ou le kunai tenu.
     pub(crate) fn shoot(&mut self, id: u32, charge: f64) {
         let now = Instant::now();
+        // Mouille (dans l'eau ou sous la pluie) : la lance d'Impulsion emporte son porteur.
+        let wet = self.clients.get(&id).is_some_and(|c| {
+            let p = Vec3::from(c.pos);
+            let cell = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
+            [0.1, 1.5].iter().any(|dy| self.world.get(cell(*dy)).is_some_and(|(b, _)| b == WATER)) || self.precip_at(cell(1.0)) == crate::meteo::Precip::Rain
+        });
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(st) = c.inv[c.sel] else { return };
         if c.dead || !charge.is_finite() || now.duration_since(c.last_hit).as_secs_f64() < 0.25 {
@@ -45,9 +51,25 @@ impl Server {
                 c.exhaustion += 0.05;
                 self.wear_held(id);
                 self.spawn_shot_crit(from, dir * ARROW_SPEED * power, 0, base, crit, Some(id), endless_stack);
+                self.enchant_last_proj(st.ench);
                 return;
             }
             items::YARI => {
+                // Impulsion : la lance ne part pas, elle emporte son porteur s'il est mouille (3 x (1 + niveau) / 4
+                // blocs par tick), et ne sert a rien au sec.
+                let riptide = st.ench.level(shared::ench::RIPTIDE);
+                if riptide > 0 {
+                    if wet {
+                        let vel = dir * 3.0 * (1.0 + riptide as f64) / 4.0 * 20.0;
+                        c.last_hit = now;
+                        c.fall_peak = c.pos[1];
+                        c.garde.elan(vel.length());
+                        c.send(ServerMsg::Knock { vel: vel.to_array() });
+                        c.exhaustion += 0.05;
+                        self.wear_held(id);
+                    }
+                    return;
+                }
                 // La lance part avec son usure : on la retrouve plantee la ou elle tombe.
                 if !creative {
                     c.inv[c.sel] = None;
@@ -70,6 +92,7 @@ impl Server {
             self.wear_held(id);
         }
         self.spawn_shot(from, vel, kind, dmg, Some(id), stack);
+        self.enchant_last_proj(st.ench);
     }
 
     /// Bouclier leve : pare ce qui vient de face. `knock` indique d'ou vient le coup.
@@ -828,6 +851,175 @@ mod tests {
         let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count).sum();
         let j = e::min_cost(e::SMITE, 3).div_ceil(2);
         assert!((j..2 * j).contains(&xp), "{xp} points rendus");
+    }
+
+    #[test]
+    fn protections_curses_and_blade_enchantments() {
+        use shared::ench as e;
+        // Protection contre le feu : 2 points par niveau contre le feu, et 15 % de brulure en moins.
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::STICK, 1));
+        let mut boots = Stack::new(items::armor_id(3, 0), 1);
+        boots.ench = e::Ench::NONE.with(e::FIRE_PROTECTION, 4);
+        srv.clients.get_mut(&1).unwrap().armor[3] = Some(boots);
+        srv.hurt(1, 10.0, crate::blessure::Dmg::InFire, Vec3::ZERO, false, 0);
+        let life = srv.clients[&1].hp;
+        assert!((life - (20.0 - 10.0 * (1.0 - 0.04 * 8.0))).abs() < 0.3, "{life}");
+        srv.clients.get_mut(&1).unwrap().set_fire(100);
+        assert_eq!(srv.clients[&1].fire, 40, "60 % de brulure en moins au niveau IV");
+        // Malediction du lien : le casque ne s'ote plus.
+        let mut helm = Stack::new(items::armor_id(0, 2), 1);
+        helm.ench = e::Ench::NONE.with(e::BINDING_CURSE, 1);
+        srv.clients.get_mut(&1).unwrap().armor[0] = Some(helm);
+        srv.open_window(1, Win::Inventory);
+        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Armor(0), right: false, shift: false });
+        assert!(srv.clients[&1].armor[0].is_some() && srv.clients[&1].cursor.is_none());
+        srv.on_msg(1, ClientMsg::SlotKey { slot: SlotRef::Armor(0), key: 5 });
+        assert!(srv.clients[&1].armor[0].is_some());
+        srv.close_window(1);
+        // Malediction de disparition : l'objet ne tombe pas a la mort.
+        let mut cursed = Stack::new(items::tool_id(items::SWORD, 2), 1);
+        cursed.ench = e::Ench::NONE.with(e::VANISHING_CURSE, 1);
+        srv.clients.get_mut(&1).unwrap().inv[4] = Some(cursed);
+        srv.kill(1);
+        assert!(!srv.drops.iter().any(|d| d.stack.id == cursed.id), "il s'efface");
+        assert!(srv.drops.iter().any(|d| d.stack.id == items::STICK));
+
+        // Chatiment contre un oni : 2,5 points par niveau ; Aura de feu : la cible brule.
+        let (mut srv, c) = lab();
+        let mut katana = Stack::new(items::tool_id(items::SWORD, 2), 1);
+        katana.ench = e::Ench::NONE.with(e::SMITE, 4).with(e::FIRE_ASPECT, 2);
+        let _rx = player(&mut srv, c, katana);
+        srv.time = 0.75;
+        let oni = target(&mut srv, c, 0.0, 2.0, mk::ZOMBIE);
+        rest(&mut srv, 2.0);
+        srv.attack(1, oni);
+        let plain = items::weapon(Some(katana.id)).dmg;
+        assert!((100.0 - hp(&srv, oni) - (plain + 10.0)).abs() < 1e-6, "{}", 100.0 - hp(&srv, oni));
+        assert_eq!(srv.mobs.iter().find(|m| m.id == oni).unwrap().fire, 160);
+        let before = hp(&srv, oni);
+        for _ in 0..41 {
+            srv.tick_mobs();
+        }
+        assert!(hp(&srv, oni) <= before - 2.0, "il brule : {} -> {}", before, hp(&srv, oni));
+        // Fleau des arthropodes : la tsuchigumo ralentit.
+        let mut axe = Stack::new(items::tool_id(items::AXE, 2), 1);
+        axe.ench = e::Ench::NONE.with(e::BANE_OF_ARTHROPODS, 3);
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(axe);
+        let spider = target(&mut srv, c, 1.5, 1.5, mk::SPIDER);
+        rest(&mut srv, 2.0);
+        srv.attack(1, spider);
+        assert!(srv.mobs.iter().find(|m| m.id == spider).unwrap().slow_t >= 1.0);
+    }
+
+    #[test]
+    fn breach_pierces_armor() {
+        use shared::ench as e;
+        let hit_with = |ench: e::Ench| {
+            let (mut srv, c) = lab();
+            srv.pvp = true;
+            let mut club = Stack::new(items::TETSUBO, 1);
+            club.ench = ench;
+            let _a = player(&mut srv, c, club);
+            let _b = rival(&mut srv, c, 2, 0.0, 1.5, None);
+            srv.clients.get_mut(&2).unwrap().armor = [0, 1, 2, 3].map(|s| Some(Stack::new(items::armor_id(s, 4), 1)));
+            rest(&mut srv, 2.0);
+            srv.on_msg(1, ClientMsg::Hit { id: 2, sprint: false });
+            20.0 - srv.clients[&2].hp
+        };
+        let (plain, pierced) = (hit_with(e::Ench::NONE), hit_with(e::Ench::NONE.with(e::BREACH, 4)));
+        assert!(pierced > plain * 1.5, "{plain} puis {pierced}");
+    }
+
+    #[test]
+    fn bow_and_spear_enchantments() {
+        use shared::ench as e;
+        // Flamme : la fleche met le feu ; Frappe : elle repousse plus loin.
+        let (mut srv, c) = lab();
+        let mut bow = Stack::new(items::YUMI, 1);
+        bow.ench = e::Ench::NONE.with(e::FLAME, 1).with(e::PUNCH, 2);
+        let _rx = player(&mut srv, c, bow);
+        srv.clients.get_mut(&1).unwrap().inv[1] = Some(Stack::new(items::ARROW, 4));
+        srv.time = 0.75;
+        let cow = target(&mut srv, c, 0.0, 6.0, mk::COW);
+        rest(&mut srv, 2.0);
+        srv.clients.get_mut(&1).unwrap().pitch = -0.02;
+        srv.shoot(1, 1.0);
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        let m = srv.mobs.iter().find(|m| m.id == cow).unwrap();
+        assert_eq!(m.fire, 100, "la fleche enflammee met le feu");
+        assert!(m.vel.z > 20.0, "Frappe II : {}", m.vel.z);
+        // Loyaute : la lance revient dans la main de son lanceur.
+        let (mut srv, c) = lab();
+        let mut yari = Stack::new(items::YARI, 1);
+        yari.ench = e::Ench::NONE.with(e::LOYALTY, 3);
+        let _rx = player(&mut srv, c, yari);
+        rest(&mut srv, 2.0);
+        srv.clients.get_mut(&1).unwrap().pitch = 0.3;
+        srv.shoot(1, 1.0);
+        assert!(srv.clients[&1].inv.iter().all(|s| s.is_none_or(|s| s.id != items::YARI)), "elle est partie");
+        for _ in 0..200 {
+            srv.tick_projs();
+        }
+        assert!(srv.clients[&1].inv.iter().flatten().any(|s| s.id == items::YARI), "elle est revenue");
+        assert!(srv.drops.is_empty());
+        // Impulsion : au sec, rien ; dans l'eau, le porteur s'envole et la lance reste en main.
+        let (mut srv, c) = lab();
+        let mut trident = Stack::new(items::YARI, 1);
+        trident.ench = e::Ench::NONE.with(e::RIPTIDE, 3);
+        let rx = player(&mut srv, c, trident);
+        rest(&mut srv, 2.0);
+        srv.shoot(1, 1.0);
+        assert!(srv.projs.is_empty() && srv.clients[&1].inv[0].is_some());
+        srv.world.set([c[0], c[1], c[2]], WATER, 0);
+        srv.shoot(1, 1.0);
+        let knock = rx.try_iter().find_map(|m| if let ServerMsg::Knock { vel } = m { Some(Vec3::from(vel)) } else { None }).expect("emporte");
+        assert!((knock.length() - 60.0).abs() < 1e-6, "3 x (1 + 3) / 4 blocs par tick : {}", knock.length());
+        assert!(srv.clients[&1].inv[0].is_some());
+    }
+
+    #[test]
+    fn frost_walker_freezes_water_that_melts_back() {
+        use shared::ench as e;
+        let (mut srv, c) = lab();
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.set([c[0] + dx, c[1] - 1, c[2] + dz], WATER, 0);
+            }
+        }
+        srv.world.set([c[0], c[1] - 1, c[2]], STONE, 0);
+        srv.world.updates.clear();
+        let _rx = player(&mut srv, c, Stack::new(items::STICK, 1));
+        let mut boots = Stack::new(items::armor_id(3, 2), 1);
+        boots.ench = e::Ench::NONE.with(e::FROST_WALKER, 2);
+        srv.clients.get_mut(&1).unwrap().armor[3] = Some(boots);
+        srv.frost_walk();
+        let iced = |srv: &Server| (-4..=4).flat_map(|dz| (-4..=4).map(move |dx| (dx, dz))).filter(|(dx, dz)| srv.world.get([c[0] + dx, c[1] - 1, c[2] + dz]).map(|x| x.0) == Some(ICE)).count();
+        // Rayon 4 (2 + niveau) : les cases du disque, sauf celle de pierre.
+        let disk = (-4..=4i32).flat_map(|dz| (-4..=4i32).map(move |dx| (dx, dz))).filter(|(dx, dz)| dx * dx + dz * dz <= 16).count() - 1;
+        assert_eq!(iced(&srv), disk);
+        // Sans le joueur, la glace givree fond.
+        srv.clients.get_mut(&1).unwrap().armor[3] = None;
+        srv.run_updates(2400);
+        assert_eq!(iced(&srv), 0, "toute la glace a fondu");
+    }
+
+    #[test]
+    fn luck_of_the_sea_brings_more_treasure() {
+        let treasures = |luck: u8| {
+            let mut rng = shared::util::Rng::new(9);
+            (0..20_000).filter(|_| {
+                let st = crate::farm::fishing_loot(&mut rng, luck);
+                matches!(st.id, items::GOLD_INGOT | items::PEARL | items::DIAMOND | items::MAKIMONO) || !st.ench.is_empty()
+            }).count() as f64 / 20_000.0
+        };
+        let (none, three) = (treasures(0), treasures(3));
+        assert!((none - 0.05).abs() < 0.01 && (three - 11.0 / 97.0).abs() < 0.015, "{none} puis {three}");
+        // Affinite aquatique : la tete sous l'eau ne ralentit plus.
+        assert_eq!(items::dig_factor(1.0, true, false), 1.0);
+        assert_eq!(items::dig_factor(1.0, true, true), 0.2);
     }
 
     #[test]

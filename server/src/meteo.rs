@@ -168,9 +168,8 @@ impl Server {
         let near = |q: Vec3| (q.x - at.x).abs() <= 3.0 && (q.z - at.z).abs() <= 3.0 && q.y >= at.y - 3.0 && q.y <= at.y + 9.0;
         let struck: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && near(Vec3::from(c.pos))).map(|(id, _)| *id).collect();
         for id in struck {
-            if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
-                c.stats_dirty |= c.fire == 0;
-                c.fire = c.fire.max(160);
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.set_fire(160);
             }
             self.hurt(id, 5.0, blessure::Dmg::Lightning, Vec3::ZERO, false, shared::proto::blow::PLAIN);
         }
@@ -184,6 +183,63 @@ impl Server {
                 self.ignite(q);
             }
         }
+    }
+}
+
+impl Server {
+    /// Semelle givrante, comme FrostWalker : sous les pieds d'un joueur au sol, l'eau calme a l'air libre gele en
+    /// glace givree dans un rayon de 2 + niveau blocs.
+    pub(crate) fn frost_walk(&mut self) {
+        let dim = self.dim;
+        let walkers: Vec<(Vec3, i32)> = self
+            .clients
+            .values()
+            .filter(|c| c.ready && !c.dead && c.dim == dim && c.on_ground && c.mode != shared::rules::SPECTATOR)
+            .filter_map(|c| {
+                let l = c.wearing(3, shared::ench::FROST_WALKER) as i32;
+                (l > 0).then(|| (Vec3::from(c.pos), l))
+            })
+            .collect();
+        for (p, l) in walkers {
+            let (x0, y, z0) = (p.x.floor() as i32, p.y.floor() as i32 - 1, p.z.floor() as i32);
+            // Les pieds dans l'eau : rien ne gele.
+            if self.world.get([x0, y + 1, z0]).is_some_and(|(b, _)| b == WATER) {
+                continue;
+            }
+            let r = (2 + l).min(16);
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    if dx * dx + dz * dz > r * r {
+                        continue;
+                    }
+                    let q = [x0 + dx, y, z0 + dz];
+                    if self.world.get(q) == Some((WATER, 0)) && self.world.get([q[0], y + 1, q[2]]).is_some_and(|(b, _)| b == AIR) {
+                        self.world.set(q, blocks::ICE, 1);
+                        let delay = 60 + self.rng.range(0, 61) as u64;
+                        self.world.schedule(q, blocks::ICE, delay, 0);
+                    }
+                }
+            }
+        }
+    }
+
+    /// La glace givree (meta 1 a 4 : age 0 a 3) fond peu a peu : une chance sur trois a chaque passage (ou a
+    /// coup sur avec moins de quatre voisines givrees), toutes les 20 a 40 ticks ; a son dernier age, elle
+    /// redevient de l'eau.
+    pub(crate) fn frosted_tick(&mut self, p: [i32; 3], m: u8) {
+        let near = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+            .iter()
+            .filter(|d| self.world.get([p[0] + d[0], p[1] + d[1], p[2] + d[2]]).is_some_and(|(b, mm)| b == blocks::ICE && mm > 0))
+            .count();
+        if self.rng.range(0, 3) == 0 || near < 4 {
+            if m >= 4 {
+                self.world.set(p, WATER, 0);
+                return;
+            }
+            self.world.set(p, blocks::ICE, m + 1);
+        }
+        let delay = 20 + self.rng.range(0, 21) as u64;
+        self.world.schedule(p, blocks::ICE, delay, 0);
     }
 }
 

@@ -1476,7 +1476,12 @@ impl App {
                 }
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
-                    if kind == 0 {
+                    // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
+                    if kind == 4 {
+                        if !self.projs.contains_key(&id) {
+                            audio::play_tuned("lame", Some(at), 0.6, 0.7, audio::RANGE);
+                        }
+                    } else if kind == 0 {
                         audio::play_at("tir", at, 0.8);
                     } else {
                         audio::play_tuned("wanyudo", Some(at), 0.8, 1.3, 32.0);
@@ -2086,7 +2091,9 @@ impl App {
                     _ => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
                         // Hate, fatigue, et cinq fois plus lent en l'air ou la tete sous l'eau.
-                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater);
+                        // Affinite aquatique : la tete sous l'eau ne ralentit plus.
+                        let aqua = self.armor.first().copied().flatten().is_some_and(|st| st.ench.level(shared::ench::AQUA_AFFINITY) > 0);
+                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater && !aqua);
                         items::break_time_with(b, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                 };
@@ -2290,10 +2297,15 @@ impl App {
             let ticks = dt * 20.0;
             // Vitesse et lenteur : +20 % et -15 % par niveau, comme dans Minecraft.
             let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
-            // Le sable des ames retient les pas.
+            // Le sable des ames retient les pas ; l'Agilite des ames y fait au contraire filer : 40,5 % plus vite,
+            // et 10,5 % de plus par niveau.
+            let boots = self.armor.get(3).copied().flatten().map_or(shared::ench::Ench::NONE, |st| st.ench);
             let under = self.world.block_at(self.pos - Vec3::Y * 0.1);
             if under == shared::blocks::SOUL_SAND {
-                speed *= 0.58;
+                match boots.level(shared::ench::SOUL_SPEED) {
+                    0 => speed *= 0.58,
+                    l => speed *= 1.405 + 0.105 * l as f32,
+                }
             }
             // Arc tendu ou bouclier leve : on avance a petits pas ; en mangeant, a 20 % (comme Minecraft).
             if self.blocking || self.draw_t > 0.0 {
@@ -2302,8 +2314,10 @@ impl App {
             if self.eat_t > 0.0 {
                 speed *= 0.2;
             }
+            // Accroupi : 30 % de la vitesse, 15 % de plus par niveau de Furtivite.
             if self.sneaking {
-                speed *= 0.3;
+                let swift = self.armor.get(2).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::SWIFT_SNEAK));
+                speed *= (0.3 + 0.15 * swift as f32).min(1.0);
             }
             // Frottement par tick, et vitesse limite : au sol on s'arrete net, en l'air on garde son elan,
             // sur la glace on glisse, dans l'eau tout est freine, et dans la lave encore bien plus : comme
@@ -2311,7 +2325,10 @@ impl App {
             let (friction, limit) = if in_lava {
                 (0.5f32, speed * 0.19)
             } else if in_water {
-                (0.8f32, speed * 0.51)
+                // Agilite aquatique : le frottement de l'eau et la poussee se rapprochent de ceux du sol, d'un
+                // tiers par niveau (de moitie moins hors du fond).
+                let strider = (boots.level(shared::ench::DEPTH_STRIDER).min(3) as f32 / 3.0) * if self.on_ground { 1.0 } else { 0.5 };
+                (0.8f32 + (0.546 - 0.8) * strider, speed * (0.51 + (1.0 - 0.51) * strider))
             } else if self.on_ground {
                 (if under == shared::blocks::ICE { 0.8918 } else { 0.546 }, speed)
             } else {
@@ -2763,7 +2780,7 @@ impl App {
             }
         }
         for p in self.projs.values_mut() {
-            if p.kind != 1 {
+            if p.kind != 1 && p.kind != 4 {
                 // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur tire de 0,05.
                 p.vel *= 0.99f32.powf(dt * 20.0);
                 p.vel.y -= 20.0 * dt;
@@ -3061,7 +3078,7 @@ impl App {
                 // Fleche, lance (longue hampe de bois) ou kunai (courte lame sombre).
                 let l = self.light_at(p.pos);
                 let (half, col) = match p.kind {
-                    2 => (Vec3::new(0.04, 0.04, 0.75), [150, 104, 64, 255]),
+                    2 | 4 => (Vec3::new(0.04, 0.04, 0.75), [150, 104, 64, 255]),
                     3 => (Vec3::new(0.06, 0.02, 0.16), [70, 70, 84, 255]),
                     _ => (Vec3::new(0.03, 0.03, 0.3), [200, 190, 170, 255]),
                 };

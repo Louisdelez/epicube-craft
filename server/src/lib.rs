@@ -448,6 +448,8 @@ struct Server {
     xp_due: Vec<(Vec3, u32)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
+    /// Breche du coup en cours (voir `blessure`).
+    breach: u8,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -529,6 +531,7 @@ impl Server {
             mod_kicks: Vec::new(),
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
+            breach: 0,
             dig_ench: shared::ench::Ench::NONE,
             pvp: true,
             regen: true,
@@ -855,6 +858,40 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
 pub use shared::ench::anvil;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
+/// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei.
+pub(crate) fn undead(kind: u8) -> bool {
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SKELETON | shared::mobs::SHADE)
+}
+
+/// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
+pub(crate) fn arthropod(kind: u8) -> bool {
+    matches!(kind, shared::mobs::SPIDER | shared::mobs::BOMBYX)
+}
+
+/// Le bonus d'une lame contre ce genre de creature : 2,5 par niveau de Chatiment contre les morts-vivants,
+/// de Fleau des arthropodes contre les arthropodes. (Empalement vise les creatures aquatiques : il n'y en
+/// a pas encore.)
+pub(crate) fn bonus_vs(ench: shared::ench::Ench, kind: u8) -> f64 {
+    use shared::ench as e;
+    let l = if undead(kind) {
+        ench.level(e::SMITE)
+    } else if arthropod(kind) {
+        ench.level(e::BANE_OF_ARTHROPODS)
+    } else {
+        0
+    };
+    2.5 * l as f64
+}
+
+/// Le coup plongeant du tetsubo, plus la Densite : un demi-point par bloc de chute et par niveau.
+pub(crate) fn smash(drop: f64, ench: shared::ench::Ench) -> f64 {
+    let base = items::smash_bonus(drop);
+    if base <= 0.0 {
+        return 0.0;
+    }
+    base + 0.5 * ench.level(shared::ench::DENSITY) as f64 * drop
+}
+
 pub(crate) fn sharp(ench: shared::ench::Ench) -> f64 {
     match ench.level(shared::ench::SHARPNESS) {
         0 => 0.0,
@@ -1119,11 +1156,13 @@ impl Server {
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
         let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
         // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique (et amortit la chute).
-        let smash = if held == Some(items::TETSUBO) && falling { items::smash_bonus(drop) } else { 0.0 };
+        let smash = if held == Some(items::TETSUBO) && falling { crate::smash(drop, ench) } else { 0.0 };
         if smash > 0.0 {
             c.fall_peak = c.pos[1];
         }
         let dmg = (base * power + smash) * if crit { 1.5 } else { 1.0 } + sharp(ench) * t;
+        // Breche : l'armure de la cible retient moins (voir `blessure`).
+        self.breach = ench.level(shared::ench::BREACH);
         let sweeping = ready && !crit && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         let axe = matches!(held.and_then(items::tool), Some((items::AXE, _)));
         c.last_hit = now;
@@ -1136,7 +1175,17 @@ impl Server {
         let lift = if victim.3 { 4.5 } else { 1.2 };
         let knock = (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * lift) * w.knock;
         let kind = if crit { blow::CRIT } else if sprint { blow::SPRINT } else { blow::PLAIN };
-        match self.strike(target, dmg, knock, axe, kind) {
+        let struck = self.strike(target, dmg, knock, axe, kind);
+        self.breach = 0;
+        self.after_blow(id, held, ench, smash > 0.0, ready);
+        if struck == Struck::Hurt {
+            // Aura de feu : 4 secondes de feu par niveau.
+            let fire = ench.level(shared::ench::FIRE_ASPECT) as i32;
+            if let Some(v) = self.clients.get_mut(&target).filter(|_| fire > 0) {
+                v.set_fire(80 * fire);
+            }
+        }
+        match struck {
             Struck::Missed => return,
             Struck::Blocked => {
                 // Un coup pare renvoie un peu celui qui l'a porte.
@@ -2085,7 +2134,7 @@ impl Server {
         let under = self.world.get(eye).is_some_and(|(w, _)| w == WATER);
         // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
         // cote, la tolerance couvre l'ecart.
-        let factor = items::dig_factor(c.effects.dig_factor(), true, under);
+        let factor = items::dig_factor(c.effects.dig_factor(), true, under && c.wearing(0, shared::ench::AQUA_AFFINITY) == 0);
         let time = time / factor.max(1e-6);
         // Tolerance sur la duree : le client mesure le temps de son cote.
         let now = Instant::now();
@@ -2768,6 +2817,10 @@ impl Server {
             if win != Win::Inventory || i >= 4 {
                 return;
             }
+            // Malediction du lien : la piece ne s'ote plus (sauf en creatif).
+            if c.armor[i].is_some_and(|st| st.ench.level(shared::ench::BINDING_CURSE) > 0) && c.mode != shared::rules::CREATIVE {
+                return;
+            }
             if shift {
                 if let Some(st) = c.armor[i].take() {
                     c.armor[i] = add_to(&mut c.inv, st);
@@ -2932,12 +2985,25 @@ impl Server {
             .filter(|(_, c)| self.precip_at([c.pos[0].floor() as i32, (c.pos[1] + 1.0).floor() as i32, c.pos[2].floor() as i32]) == meteo::Precip::Rain)
             .map(|(id, _)| *id)
             .collect();
+        self.frost_walk();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
                 continue;
             }
             let (p, q) = (Vec3::from(c.pos), Vec3::from(c.prev));
             c.prev = c.pos;
+            // Agilite des ames : les bottes s'usent (4 % par tick) quand on court sur le sable des ames.
+            let moved = Vec3::new(p.x - q.x, 0.0, p.z - q.z).length() > 1e-3;
+            let soul = self.world.get([p.x.floor() as i32, (p.y - 0.1).floor() as i32, p.z.floor() as i32]).is_some_and(|(b, _)| b == blocks::SOUL_SAND);
+            if moved && soul && c.on_ground && c.wearing(3, shared::ench::SOUL_SPEED) > 0 && !shared::rules::invulnerable(c.mode) && self.rng.d() < 0.04 {
+                if let Some(st) = c.armor[3].as_mut() {
+                    st.dur = st.dur.saturating_sub(1);
+                    if st.dur == 0 {
+                        c.armor[3] = None;
+                    }
+                    c.inv_dirty = true;
+                }
+            }
             if !shared::rules::invulnerable(c.mode) {
                 // Fatigue, comme dans Minecraft : marcher et s'accroupir ne coutent rien ; courir au sol coute
                 // 0,1 par bloc ; nager (ou marcher sous l'eau) 0,01 par bloc parcouru, en tous sens ; avancer
@@ -3082,10 +3148,7 @@ impl Server {
             // demi-seconde), et le joueur prend feu pour 15 secondes.
             if in_lava {
                 hurts.push((*id, 4.0, blessure::Dmg::Lava));
-                if c.fire < 300 {
-                    c.stats_dirty |= c.fire == 0;
-                    c.fire = 300;
-                }
+                c.set_fire(300);
             }
             // En feu : un point toutes les 20 ticks (hors de la lave) ; l'eau eteint.
             if c.fire > 0 {
@@ -3105,10 +3168,7 @@ impl Server {
             if flames.contains(&Some(blocks::FIRE)) || flames.contains(&Some(blocks::ONIBI)) {
                 let soul = flames.contains(&Some(blocks::ONIBI));
                 hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
-                if c.fire < 160 && !shared::rules::invulnerable(c.mode) {
-                    c.stats_dirty |= c.fire == 0;
-                    c.fire = 160;
-                }
+                c.set_fire(160);
             }
             // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
             if p.y < -64.0 {
@@ -3139,7 +3199,15 @@ impl Server {
         (c.xp, c.xp_dirty) = (0, true);
         let pos = Vec3::from(c.pos) + Vec3::Y * 0.8;
         self.xp_due.push((Vec3::from(c.pos), dropped));
-        let stuff: Vec<Stack> = c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).filter_map(|s| s.take()).collect();
+        // Malediction de disparition : l'objet s'efface au lieu de tomber.
+        let stuff: Vec<Stack> = c
+            .inv
+            .iter_mut()
+            .chain(c.armor.iter_mut())
+            .chain(std::iter::once(&mut c.offhand))
+            .filter_map(|s| s.take())
+            .filter(|st| st.ench.level(shared::ench::VANISHING_CURSE) == 0)
+            .collect();
         println!("{} est mort", c.name);
         let name = c.name.clone();
         for st in stuff {

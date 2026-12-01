@@ -21,8 +21,14 @@ fn rng_dur(seed: u64) -> f64 {
     (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64
 }
 
-pub(crate) fn fishing_loot(rng: &mut Rng) -> Stack {
-    let (kind, r) = (rng.d(), rng.d());
+/// Ce que remonte la ligne, comme la table de peche de Minecraft : poissons (85), objets perdus (10),
+/// tresors (5) ; chaque niveau de Chance de la mer (`luck`) retire 1 aux poissons et 2 aux objets perdus, et
+/// ajoute 2 aux tresors.
+pub(crate) fn fishing_loot(rng: &mut Rng, luck: u8) -> Stack {
+    let l = luck as f64;
+    let (fish, junk, treasure) = (85.0 - l, (10.0 - 2.0 * l).max(0.0), 5.0 + 2.0 * l);
+    let (k, r) = (rng.d() * (fish + junk + treasure), rng.d());
+    let kind = if k < fish { 0.0 } else if k < fish + junk { 0.9 } else { 1.0 };
     let id = if kind < 0.85 {
         if r < 0.87 {
             items::RAW_FISH
@@ -197,8 +203,11 @@ impl Server {
     /// Canne a peche : un clic sur l'eau lance la ligne, un autre la remonte.
     fn fish(&mut self, id: u32, pos: [i32; 3], b: B) {
         let now = Instant::now();
-        let wait = Duration::from_secs_f64(5.0 + self.rng.d() * 25.0);
-        let catch = fishing_loot(&mut self.rng);
+        // L'Appat raccourcit l'attente de 5 secondes par niveau ; la Chance de la mer ameliore la prise.
+        let rod = self.clients.get(&id).and_then(|c| c.inv[c.sel]).map_or(shared::ench::Ench::NONE, |st| st.ench);
+        let lure = rod.level(shared::ench::LURE) as f64;
+        let wait = Duration::from_secs_f64((5.0 + self.rng.d() * 25.0 - 5.0 * lure).max(1.0));
+        let catch = fishing_loot(&mut self.rng, rod.level(shared::ench::LUCK_OF_THE_SEA));
         let Some(c) = self.clients.get_mut(&id) else { return };
         match c.fishing.take() {
             None if b == WATER => {
@@ -227,10 +236,11 @@ impl Server {
         let now = Instant::now();
         let again = Duration::from_secs_f64(5.0 + self.rng.d() * 25.0);
         for c in self.clients.values_mut() {
-            let (dead, held, at) = (c.dead, c.held(), Vec3::from(c.pos));
+            let rod = c.held() == Some(items::FISHING_ROD) || c.offhand.is_some_and(|s| s.id == items::FISHING_ROD);
+            let (dead, at) = (c.dead, Vec3::from(c.pos));
             let Some(f) = c.fishing.as_mut() else { continue };
             let far = at.distance(Vec3::new(f.pos[0] as f64, f.pos[1] as f64, f.pos[2] as f64)) > 16.0;
-            if dead || far || held != Some(items::FISHING_ROD) {
+            if dead || far || !rod {
                 c.fishing = None;
             } else if !f.told && now >= f.bite {
                 f.told = true;
@@ -674,7 +684,7 @@ mod tests {
         let mut rng = Rng::new(3);
         let mut fish = 0;
         for _ in 0..2000 {
-            let st = fishing_loot(&mut rng);
+            let st = fishing_loot(&mut rng, 0);
             fish += matches!(st.id, items::RAW_FISH | items::FUGU) as u32;
         }
         assert!((1600..1800).contains(&fish), "environ 85 % de poisson : {fish} sur 2000");

@@ -100,6 +100,28 @@ impl Server {
         r
     }
 
+    /// Apres un coup : la Rafale du tetsubo relance en l'air qui vient d'asséner un coup plongeant (environ 7,
+    /// 12 puis 17 blocs) ; l'Elan de la naginata le projette en avant (et creuse la faim).
+    pub(crate) fn after_blow(&mut self, id: u32, held: Option<u16>, ench: shared::ench::Ench, smashed: bool, ready: bool) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let burst = ench.level(shared::ench::WIND_BURST) as usize;
+        if smashed && held == Some(items::TETSUBO) && burst > 0 {
+            let v = [0.0, 23.0, 30.0, 36.0][burst.min(3)];
+            let vel = Vec3::Y * v;
+            c.fall_peak = c.pos[1];
+            c.garde.elan(v);
+            c.send(ServerMsg::Knock { vel: vel.to_array() });
+        }
+        let lunge = ench.level(shared::ench::LUNGE) as f64;
+        if ready && held == Some(items::NAGINATA) && lunge > 0.0 && c.on_ground && !c.fly {
+            let look = Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos());
+            let vel = look * (8.0 * lunge) + Vec3::Y * 2.0;
+            c.exhaustion += lunge;
+            c.garde.elan(vel.length());
+            c.send(ServerMsg::Knock { vel: vel.to_array() });
+        }
+    }
+
     /// Touche F : la main droite et la main gauche echangent ce qu'elles tiennent.
     pub(crate) fn swap_hands(&mut self, id: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -190,6 +212,13 @@ impl Server {
         Some(out)
     }
 
+    /// Une piece d'armure maudite du lien : elle ne quitte pas sa case (sauf en creatif).
+    fn bound(&self, id: u32, slot: SlotRef) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        let SlotRef::Armor(i) = slot else { return false };
+        c.mode != shared::rules::CREATIVE && c.armor.get(i as usize).copied().flatten().is_some_and(|st| st.ench.level(shared::ench::BINDING_CURSE) > 0)
+    }
+
     fn window_open(&self, id: u32) -> bool {
         self.clients.get(&id).is_some_and(|c| !c.dead && c.window != Win::None)
     }
@@ -204,7 +233,7 @@ impl Server {
             KEY_OFFHAND => SlotRef::Offhand,
             _ => return,
         };
-        if slot == target {
+        if slot == target || self.bound(id, slot) {
             return;
         }
         let Some(b) = self.read_slot(id, target) else { return };
@@ -272,6 +301,9 @@ impl Server {
                 }
             }
         } else {
+            if self.bound(id, slot) {
+                return;
+            }
             let Some(Some(st)) = self.read_slot(id, slot) else { return };
             let n = if all { st.n } else { 1 };
             self.write_slot(id, slot, if st.n > n { Some(Stack { n: st.n - n, ..st }) } else { None });
