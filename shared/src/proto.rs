@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 26;
+pub const PROTOCOL_VERSION: u32 = 27;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -130,6 +130,8 @@ pub enum WindowKind {
     Enchant,
     /// Enclume : les deux objets a reunir dans les cases d'artisanat 0 et 1.
     Anvil,
+    /// Meule toishi : un ou deux objets dans les cases d'artisanat 0 et 1, le resultat en sortie.
+    Grindstone,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

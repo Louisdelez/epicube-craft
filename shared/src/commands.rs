@@ -164,6 +164,7 @@ pub fn all_items() -> Vec<Id> {
         .chain(items::COOKED_RICE..items::MORE_END)
         .chain(items::TOOL4_BASE..=items::SHIELD)
         .chain(items::TAMA_SHARD..items::REALM_END)
+        .chain(items::WASHI..items::LORE_END)
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         .chain(crate::mods::content().items.iter().map(|d| d.id))
         .collect()

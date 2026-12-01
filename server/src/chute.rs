@@ -2,7 +2,7 @@
 //! enclume. Sans appui, le bloc attend 2 ticks, puis devient un bloc en chute libre : la pesanteur lui donne
 //! 0,04 bloc par tick a chaque tick, l'air le freine de 2 %. Pose au sol, il reprend sa place de bloc si la
 //! case le permet ; sinon (une lanterne, un rail...) il tombe en objet. L'enclume blesse ce qu'elle ecrase :
-//! 2 points par bloc de chute au-dela du premier, 40 au plus.
+//! 2 points par bloc de chute au-dela du premier, 40 au plus ; elle s'abime parfois en tombant.
 use super::*;
 use shared::blocks::B;
 use shared::physics::d::move_body;
@@ -67,10 +67,19 @@ impl Server {
         list.retain(|f| !ids.contains(&f.id));
         list.append(&mut self.world.falling);
         self.world.falling = list;
-        for (id, pos, b, m, lands, fall) in gone {
+        for (id, pos, b, mut m, lands, fall) in gone {
             self.broadcast(ServerMsg::FallingRemove { id }, None);
             let cell = [pos.x.floor() as i32, (pos.y + 0.01).floor() as i32, pos.z.floor() as i32];
-            if lands {
+            // L'enclume s'abime en tombant : 5 % de chance, plus 5 % par bloc de chute au-dela du premier ;
+            // endommagee, elle casse.
+            let mut broken = false;
+            if b == blocks::ANVIL && lands && self.rng.d() < 0.05 + (fall - 1.0).ceil().max(0.0) * 0.05 {
+                broken = m >= 2;
+                m += 1;
+            }
+            if broken {
+                self.sound(cell, shared::proto::sound::ANVIL, 0);
+            } else if lands {
                 self.world.set(cell, b, m);
             } else {
                 self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);

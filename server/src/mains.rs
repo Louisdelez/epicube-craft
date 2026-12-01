@@ -130,7 +130,7 @@ impl Server {
                 v.extend((0..4).map(SlotRef::Armor));
             }
             Win::Table => v.extend((0..9).map(SlotRef::Craft)),
-            Win::Enchant(_) | Win::Anvil => v.extend((0..2).map(SlotRef::Craft)),
+            Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..self.world.chests.get(&p).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             _ => {}

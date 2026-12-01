@@ -117,8 +117,14 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["PPP", "PFP", "PPP"], &[('P', p), ('F', FLOWER as Id)], VERMILION as Id, 8);
         // Enchantements : l'autel, ses bibliotheques, et l'enclume.
         add(&mut v, &[" C ", "DOD", "OOO"], &[('C', CRYSTAL as Id), ('D', DIAMOND), ('O', OBSIDIAN as Id)], ENCHANT_TABLE as Id, 1);
-        add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', LEATHER)], BOOKSHELF as Id, 1);
+        // Comme Minecraft : trois roseaux (ici du bambou) font trois feuilles de papier washi, trois feuilles
+        // et un cuir un livre, trois livres et six planches une bibliotheque.
+        add(&mut v, &["BBB"], &[('B', BAMBOO as Id)], WASHI, 3);
+        add(&mut v, &["WW", "WL"], &[('W', WASHI), ('L', LEATHER)], BOOK, 1);
+        add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', BOOK)], BOOKSHELF as Id, 1);
         add(&mut v, &["BBB", " I ", "III"], &[('B', IRON_BLOCK as Id), ('I', IRON_INGOT)], ANVIL as Id, 1);
+        // La meule toishi : deux batons, une dalle de pierre, deux planches.
+        add(&mut v, &["SLS", "P P"], &[('S', s), ('L', STONE_SLAB as Id), ('P', p)], TOISHI as Id, 1);
         for kind in [PICK, AXE, SHOVEL, SWORD, HOE] {
             add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', tool_id(kind, 3))], tool_id(kind, 4), 1);
         }

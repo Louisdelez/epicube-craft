@@ -200,6 +200,8 @@ pub const ROPE_LADDER: B = 109;
 pub const TATAMI: B = 110;
 /// Feu (le feu de Minecraft) : il brule, se propage et s'eteint (voir `feu` du serveur).
 pub const FIRE: B = 111;
+/// Meule toishi (la meule de Minecraft) : elle ote les enchantements et rend leur experience.
+pub const TOISHI: B = 112;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -379,6 +381,15 @@ pub mod t {
     pub const HEART_WITHER: u16 = 1019;
     pub const HEART_GOLD: u16 = 1020;
     pub const FIRE: u16 = 1021;
+    /// Papier washi, livre, makimono.
+    pub const ITEM_LORE: [u16; 3] = [292, 293, 294];
+    // Les tuiles 320 a 383 restent vides : les textures des modeles d'objets y ont une rangee de plus.
+    /// La meule : sa pierre (cotes) et son bati (dessus et dessous).
+    pub const TOISHI: u16 = 295;
+    pub const TOISHI_TOP: u16 = 296;
+    /// L'enclume ebrechee puis endommagee.
+    pub const ANVIL_CHIPPED: u16 = 297;
+    pub const ANVIL_DAMAGED: u16 = 298;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -775,7 +786,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             2 | 3 => t::PLANKS,
             _ => t::BOOKSHELF,
         },
-        ANVIL => t::ANVIL,
+        ANVIL => match m {
+            0 => t::ANVIL,
+            1 => t::ANVIL_CHIPPED,
+            _ => t::ANVIL_DAMAGED,
+        },
+        TOISHI => match f {
+            2 | 3 => t::TOISHI_TOP,
+            _ => t::TOISHI,
+        },
         PLANK_SLAB..=VERMILION_STAIRS => tile(material(b), 0, f),
         PALISADE => t::PALISADE,
         SHOJI => t::GLASS,

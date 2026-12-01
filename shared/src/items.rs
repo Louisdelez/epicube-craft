@@ -27,19 +27,26 @@ impl Stack {
 
 /// Un objet s'ecrit en trois champs (objet, nombre, usure), comme il l'a toujours fait : les anciennes
 /// sauvegardes se relisent telles quelles. S'il est enchante, le bit fort du nombre l'annonce et ses
-/// enchantements suivent.
+/// quinze premiers enchantements suivent ; si le bit fort de ce nombre-la est mis, les autres (et les
+/// passages a l'enclume) suivent encore, en deux nombres.
 const ENCHANTED: u8 = 0x80;
+const MORE: u64 = 1 << 63;
 
 impl Serialize for Stack {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeTuple;
-        let plain = self.ench.is_empty();
-        let mut t = s.serialize_tuple(if plain { 3 } else { 4 })?;
+        let plain = self.ench == Ench::NONE;
+        let more = self.ench.1 != 0;
+        let mut t = s.serialize_tuple(if plain { 3 } else if more { 6 } else { 4 })?;
         t.serialize_element(&self.id)?;
         t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED }))?;
         t.serialize_element(&self.dur)?;
         if !plain {
-            t.serialize_element(&self.ench.0)?;
+            t.serialize_element(&(self.ench.0 | if more { MORE } else { 0 }))?;
+            if more {
+                t.serialize_element(&(self.ench.1 as u64))?;
+                t.serialize_element(&((self.ench.1 >> 64) as u64))?;
+            }
         }
         t.end()
     }
@@ -58,11 +65,23 @@ impl<'de> Deserialize<'de> for Stack {
                 let id: Id = seq.next_element()?.ok_or_else(missing)?;
                 let n: u8 = seq.next_element()?.ok_or_else(missing)?;
                 let dur: u16 = seq.next_element()?.ok_or_else(missing)?;
-                let ench = if n & ENCHANTED != 0 { Ench(seq.next_element()?.ok_or_else(missing)?) } else { Ench::NONE };
+                let ench = if n & ENCHANTED != 0 {
+                    let first: u64 = seq.next_element()?.ok_or_else(missing)?;
+                    let rest = if first & MORE != 0 {
+                        let lo: u64 = seq.next_element()?.ok_or_else(missing)?;
+                        let hi: u64 = seq.next_element()?.ok_or_else(missing)?;
+                        lo as u128 | (hi as u128) << 64
+                    } else {
+                        0
+                    };
+                    Ench(first & !MORE, rest)
+                } else {
+                    Ench::NONE
+                };
                 Ok(Stack { id, n: n & !ENCHANTED, dur, ench })
             }
         }
-        d.deserialize_tuple(4, V)
+        d.deserialize_tuple(6, V)
     }
 }
 
@@ -163,6 +182,12 @@ pub const PEACH: Id = 374;
 /// Koban : piece d'or ovale, monnaie des villages.
 pub const KOBAN: Id = 375;
 pub const REALM_END: Id = 376;
+/// Ecritoire : le papier washi (de bambou), le livre, et le makimono, rouleau enchante qui garde des
+/// enchantements pour l'enclume (le livre enchante de Minecraft).
+pub const WASHI: Id = 376;
+pub const BOOK: Id = 377;
+pub const MAKIMONO: Id = 378;
+pub const LORE_END: Id = 379;
 
 /// Armures : ARMOR_BASE + matiere * 4 + emplacement.
 pub const ARMOR_BASE: Id = 380;
@@ -341,7 +366,7 @@ pub fn max_stack(id: Id) -> u8 {
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | PEARL | BUCKET) {
         16
-    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA) || id == BED as Id {
+    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO) || id == BED as Id {
         1
     } else {
         64
@@ -437,6 +462,24 @@ pub fn compost_chance(id: Id) -> f64 {
         _ => 0.0,
     }
 }
+/// La matiere qui repare l'objet a l'enclume (Item.isValidRepairItem) : planches, pierre, fer, diamant,
+/// tamahagane pour les outils ; cuir, bambou, fer, or, diamant, tamahagane pour les armures ; fer pour les
+/// armes forgees, planches pour le bouclier, plumes pour la robe hagoromo.
+pub fn repair_item(id: Id) -> Option<Id> {
+    if let Some((_, tier)) = armor(id) {
+        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
+    }
+    if let Some((_, tier)) = tool(id) {
+        return [PLANKS as Id, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
+    }
+    match id {
+        TANTO | NAGINATA | TETSUBO => Some(IRON_INGOT),
+        SHIELD => Some(PLANKS as Id),
+        HAGOROMO => Some(FEATHER),
+        _ => None,
+    }
+}
+
 /// Tuile de l'atlas qui represente l'objet dans l'inventaire.
 pub fn icon(id: Id) -> u16 {
     if let Some(t) = crate::mods::with_item(id, |d| d.tile) {
@@ -463,6 +506,8 @@ pub fn icon(id: Id) -> u16 {
         }
     } else if (TAMA_SHARD..REALM_END).contains(&id) {
         t::ITEM_REALM + (id - TAMA_SHARD)
+    } else if (WASHI..LORE_END).contains(&id) {
+        t::ITEM_LORE[(id - WASHI) as usize]
     } else if (ARMOR_BASE..ARMOR_END).contains(&id) {
         let k = id - ARMOR_BASE;
         t::ITEM_ARMOR[(k / 8) as usize] + k % 8
@@ -694,6 +739,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         COBWEB => one(STRING, 1),
+        // Comme Minecraft : une bibliotheque rend trois livres (elle-meme au Toucher de soie).
+        BOOKSHELF => one(BOOK, 3),
         // Les autres feuillages laissent parfois une pousse ou une branche.
         CEDAR_LEAVES | MAPLE_LEAVES => foliage(rng, false),
         STONE => one(COBBLE as Id, 1),
@@ -825,6 +872,9 @@ pub fn name(id: Id) -> String {
         HAGOROMO => "Robe de plumes hagoromo",
         PEACH => "Peche celeste",
         KOBAN => "Koban",
+        WASHI => "Papier washi",
+        BOOK => "Livre",
+        MAKIMONO => "Makimono enchante",
         YUMI => "Arc yumi",
         YARI => "Lance yari",
         NAGINATA => "Naginata",
@@ -941,6 +991,7 @@ pub fn name(id: Id) -> String {
             ENCHANT_TABLE => "Autel d'enchantement",
             BOOKSHELF => "Bibliotheque",
             ANVIL => "Enclume",
+            TOISHI => "Meule toishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",
             COBBLE_SLAB => "Demi-muraille",
@@ -1107,11 +1158,11 @@ mod tests {
         assert!(can_harvest(OBSIDIAN, Some(best)));
         // Chaque objet a sa propre icone.
         let mut seen = std::collections::HashSet::new();
-        for id in (256..ITEM_END).chain(TOOL_BASE..TOOL_BASE + 20).chain(TOOL4_BASE..=SHIELD).chain(COOKED_RICE..MORE_END).chain(TAMA_SHARD..REALM_END).chain(ARMOR_BASE..ARMOR_END) {
+        for id in (256..ITEM_END).chain(TOOL_BASE..TOOL_BASE + 20).chain(TOOL4_BASE..=SHIELD).chain(COOKED_RICE..MORE_END).chain(TAMA_SHARD..REALM_END).chain(WASHI..LORE_END).chain(ARMOR_BASE..ARMOR_END) {
             assert!(seen.insert(icon(id)), "icone partagee par l'objet {id}");
             // Les icones d'objets ont leurs plages reservees, a l'ecart des textures de blocs.
             let tile = icon(id);
-            assert!((t::ITEM_TOOLS..128).contains(&tile) || (t::ITEM_MORE..t::CEDAR_LEAVES).contains(&tile) || (t::ITEM_REALM..t::ITEM_REALM + 12).contains(&tile) || t::ITEM_ARMOR.iter().any(|r| (*r..*r + 8).contains(&tile)), "l'objet {id} deborde sur la tuile {tile}");
+            assert!((t::ITEM_TOOLS..128).contains(&tile) || (t::ITEM_MORE..t::CEDAR_LEAVES).contains(&tile) || (t::ITEM_REALM..t::ITEM_REALM + 12).contains(&tile) || t::ITEM_ARMOR.iter().any(|r| (*r..*r + 8).contains(&tile)) || t::ITEM_LORE.contains(&tile), "l'objet {id} deborde sur la tuile {tile}");
         }
         // La hache frappe plus fort que le katana, mais bien plus lentement.
         let (axe, katana) = (weapon(Some(tool_id(AXE, 2))), weapon(Some(tool_id(SWORD, 2))));

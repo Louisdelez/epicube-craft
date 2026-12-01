@@ -107,6 +107,12 @@ impl App {
                 slots.push((SlotRef::Craft(0), x0 + cell, yt + 0.2 * cell));
                 slots.push((SlotRef::Craft(1), x0 + 3.0 * cell, yt + 0.2 * cell));
             }
+            WindowKind::Grindstone => {
+                // Deux cases l'une sur l'autre, la meule, puis le resultat.
+                slots.push((SlotRef::Craft(0), x0 + 2.0 * cell, yt + 0.3 * cell));
+                slots.push((SlotRef::Craft(1), x0 + 2.0 * cell, yt + 1.6 * cell));
+                slots.push((SlotRef::CraftOut, x0 + 6.0 * cell, yt + cell));
+            }
             WindowKind::Trade | WindowKind::None => {}
         }
         // Echanges : deux colonnes de trois offres, a la place de la grille.
@@ -180,9 +186,13 @@ impl App {
         self.offers.get(i).is_some_and(|o| self.pays(o.cost as u32) && (self.mode == shared::rules::CREATIVE || crystals > i))
     }
 
-    /// Ce que donnerait l'enclume, et son prix en niveaux.
+    /// Ce que donnerait l'enclume (l'objet et son prix en niveaux), comme le serveur le calcule.
+    fn forge(&self) -> Option<shared::ench::Forged> {
+        shared::ench::anvil(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), self.mode == shared::rules::CREATIVE)
+    }
+
     fn forge_cost(&self) -> Option<u32> {
-        shared::ench::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()).map(|out| shared::ench::anvil_cost(out.ench))
+        self.forge().map(|f| f.cost)
     }
 
     /// La case sous la souris, dans la fenetre ouverte.
@@ -362,6 +372,7 @@ impl App {
             WindowKind::Trade => &self.trade_title,
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",
+            WindowKind::Grindstone => "Meule toishi",
             WindowKind::None => "",
         };
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
@@ -471,7 +482,8 @@ impl App {
                         let text = format!("Forger : niv. {cost}");
                         ui.text(x + ((bw - Ui::text_width(&text, s)) / 2.0).floor(), y + 5.0 * s, s, &text, if ok { WHITE } else { [1.0, 0.5, 0.5, 1.0] });
                         // Ce que l'on obtiendra.
-                        if let Some(out) = shared::ench::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()) {
+                        if let Some(f) = self.forge() {
+                            let out = f.out;
                             let list: Vec<String> = out.ench.list().into_iter().map(|(e, l)| shared::ench::label(e, l)).collect();
                             // Sur deux colonnes, sous les cases.
                             for (k, line) in list.iter().take(6).enumerate() {
@@ -479,7 +491,29 @@ impl App {
                             }
                         }
                     }
-                    None => ui.text(x, y + 5.0 * s, s, "Deux objets pareils", [0.7, 0.72, 0.8, 1.0]),
+                    None => {
+                        // Rien a forger : soit il manque un objet, soit c'est trop cher (40 niveaux et plus).
+                        let dear = shared::ench::anvil(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), true).is_some();
+                        let text = if dear { "Trop cher !" } else { "Objet + matière, objet ou makimono" };
+                        ui.text(x, y + 5.0 * s, s, text, if dear { [1.0, 0.5, 0.5, 1.0] } else { [0.7, 0.72, 0.8, 1.0] });
+                    }
+                }
+            }
+            WindowKind::Grindstone => {
+                ui.text(x0 + 4.4 * cell, yt + cell + 5.0 * s, s, "=>", WHITE);
+                // L'experience que rendra la meule, a peu pres.
+                let points: u32 = [self.craft.first(), self.craft.get(1)]
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .flat_map(|st| st.ench.list())
+                    .filter(|(e, _)| !shared::ench::DEFS[*e as usize].curse)
+                    .map(|(e, l)| shared::ench::min_cost(e, l))
+                    .sum();
+                if points > 0 && self.craft_out.is_some() {
+                    let j = points.div_ceil(2);
+                    let text = format!("Expérience : {} à {}", j, 2 * j - 1);
+                    ui.text(x0 + 3.2 * cell, yt + 2.4 * cell, s, &text, [0.6, 1.0, 0.5, 1.0]);
                 }
             }
             WindowKind::Furnace => {

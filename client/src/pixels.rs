@@ -2315,6 +2315,63 @@ const KOBAN: Map = [
     "................",
     "................",
 ];
+/// Papier washi : une feuille claire aux fibres visibles, un coin replie.
+const WASHI: Map = [
+    "................",
+    "................",
+    "...kkkkkkkkk....",
+    "...kxxxxxxxXk...",
+    "...kxxdxxxxXXk..",
+    "...kxxxxxdxxxk..",
+    "...kxdxxxxxxxk..",
+    "...kxxxxdxxxxk..",
+    "...kxxxxxxxdxk..",
+    "...kxxdxxxxxxk..",
+    "...kxxxxxxdxxk..",
+    "...kxxxxxxxxxk..",
+    "...kxdxxxxxxxk..",
+    "...kkkkkkkkkkk..",
+    "................",
+    "................",
+];
+/// Livre : couverture de toile indigo cousue a la japonaise (fil sur la tranche), pages blanches.
+const BOOK: Map = [
+    "................",
+    "................",
+    "....kkkkkkkkk...",
+    "...kxXxxxxxxxk..",
+    "...kwXxxxxxxxk..",
+    "...kxXxxcccxxk..",
+    "...kwXxxcccxxk..",
+    "...kxXxxcccxxk..",
+    "...kwXxxcccxxk..",
+    "...kxXxxxxxxxk..",
+    "...kwXxxxxxxxk..",
+    "...kxXxxxxxxxk..",
+    "...kkwwwwwwwwk..",
+    "....kkkkkkkkk...",
+    "................",
+    "................",
+];
+/// Makimono enchante : un rouleau de soie violette deroule a moitie sur ses deux baguettes, ecrit d'or.
+const MAKIMONO: Map = [
+    "................",
+    "................",
+    "..kk........kk..",
+    ".kssk......kssk.",
+    ".kssxkkkkkkxssk.",
+    ".kssxxXxxyxxssk.",
+    ".kssxXxyxxxxssk.",
+    ".kssxxxxxyxxssk.",
+    ".kssxyxxXxxxssk.",
+    ".kssxxxyxxxxssk.",
+    ".kssxxxxxxyxssk.",
+    ".kssxkkkkkkxssk.",
+    ".kssk......kssk.",
+    "..kk........kk..",
+    "................",
+    "................",
+];
 const VERMILION_PAL: &Pal = &[('a', 0x7A1E18), ('b', 0xC8382A), ('c', 0xE0563E), ('d', 0xB02E24)];
 
 // ---------------------------------------------------------------- ciel
@@ -3156,6 +3213,9 @@ pub fn paint(img: &mut Img) {
     // ---- Villages et sanctuaires.
     boards(VERMILION_PAL, 181).blit(img, t::VERMILION, 255);
     Canvas::item(&KOBAN, &item_pal(0xE8B93A, 0xFFE38A, 0xA87A1E, 0)).blit(img, items::icon(items::KOBAN), 255);
+    Canvas::item(&WASHI, &item_pal(0xF4EEDC, 0xFFFFFF, 0xD8CDB0, 0)).blit(img, items::icon(items::WASHI), 255);
+    Canvas::item(&BOOK, &item_pal(0x2E3F7A, 0x1C2852, 0x22305E, 0xF2EEE4)).blit(img, items::icon(items::BOOK), 255);
+    Canvas::item(&MAKIMONO, &item_pal(0x8A4AC8, 0xC69AF0, 0x5E2E94, 0)).blit(img, items::icon(items::MAKIMONO), 255);
 
     // ---- Plantes et objets poses : fond transparent.
     for stage in 0..4u16 {

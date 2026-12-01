@@ -28,6 +28,10 @@ pub const N: usize = 32;
 pub const ITEM_Y: usize = 1472;
 pub const ICELL: usize = 96;
 const PER_ROW: usize = AT / ICELL;
+/// Cases de la zone d'origine (cinq rangees pleines et onze cases), puis une rangee de plus, dans les
+/// tuiles 320 a 383 laissees libres pour elle (lignes 640 a 768 de l'atlas).
+const MAIN_CELLS: usize = PER_ROW * 5 + 11;
+const EXTRA_Y: usize = 656;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -341,6 +345,7 @@ pub fn ids() -> Vec<u16> {
         .chain(items::COOKED_RICE..items::MORE_END)
         .chain(items::TOOL4_BASE..=items::SHIELD)
         .chain(items::TAMA_SHARD..items::REALM_END)
+        .chain(items::WASHI..items::LORE_END)
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         .collect()
 }
@@ -387,7 +392,12 @@ pub fn block_model(b: shared::blocks::B) -> Model {
 /// Case de texture d'un objet dans l'atlas : coin haut-gauche et cote.
 pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
     let k = ids().iter().position(|i| *i == id)?;
-    Some(((k % PER_ROW) * ICELL, ITEM_Y + (k / PER_ROW) * ICELL, ICELL))
+    if k < MAIN_CELLS {
+        Some(((k % PER_ROW) * ICELL, ITEM_Y + (k / PER_ROW) * ICELL, ICELL))
+    } else {
+        let j = k - MAIN_CELLS;
+        (j < PER_ROW).then_some((j * ICELL, EXTRA_Y, ICELL))
+    }
 }
 
 /// Taille en pixels des six faces d'une boite, a `density` pixels par unite.
@@ -741,7 +751,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= PER_ROW * 5 + 11, "plus d'objets que de cases de texture libres");
+        assert!(ids().len() <= MAIN_CELLS + PER_ROW, "plus d'objets que de cases de texture libres");
         let mut names = std::collections::HashSet::new();
         for id in ids() {
             let kit = itemdefs::design(id);

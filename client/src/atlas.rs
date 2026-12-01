@@ -733,6 +733,38 @@ fn paint_blocks(img: &mut Img) {
         c = over(c, rgb(40, 42, 52), cov((v - 0.5).abs() - 0.04));
         over(c, rgb(30, 30, 38), frame(u, v, 0.08))
     });
+    // Enclume ebrechee, puis endommagee : des fissures claires de plus en plus nombreuses.
+    for (tile, cracks) in [(t::ANVIL_CHIPPED, 2usize), (t::ANVIL_DAMAGED, 5)] {
+        img.tile(tile, move |u, v| {
+            let mut c = rgb(70, 72, 84);
+            c = over(c, rgb(110, 114, 130), cov(((u - v) + 0.2).abs() / 1.414 - 0.04));
+            c = over(c, rgb(40, 42, 52), cov((v - 0.5).abs() - 0.04));
+            let lines = [(0.2, 0.15, 0.45, 0.4), (0.7, 0.2, 0.55, 0.45), (0.3, 0.6, 0.15, 0.85), (0.8, 0.65, 0.6, 0.9), (0.45, 0.4, 0.62, 0.62)];
+            for &(x0, y0, x1, y1) in lines.iter().take(cracks) {
+                let (dx, dy) = (x1 - x0, y1 - y0);
+                let k = (((u - x0) * dx + (v - y0) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                let d = (u - x0 - k * dx).hypot(v - y0 - k * dy);
+                c = over(c, rgb(150, 154, 170), cov(d - 0.018));
+            }
+            over(c, rgb(30, 30, 38), frame(u, v, 0.08))
+        });
+    }
+    // Meule toishi : une roue de pierre a grain fin, cerclee de bois, sur un bati de hinoki.
+    img.tile(t::TOISHI, |u, v| {
+        let mut c = planks(u, v);
+        let r = (u - 0.5).hypot(v - 0.5);
+        let grain = ((u * 37.0).sin() * (v * 41.0).cos()) * 0.04;
+        c = shape(c, r - 0.42, rgb(150, 146, 138), 0.02);
+        c = over(c, mix(rgb(170, 166, 158), rgb(120, 116, 110), (v + grain).clamp(0.0, 1.0)), cov(r - 0.36));
+        c = over(c, rgb(96, 66, 40), cov(r - 0.08));
+        over(c, rgb(60, 40, 24), frame(u, v, 0.05))
+    });
+    img.tile(t::TOISHI_TOP, |u, v| {
+        let mut c = planks(u, v);
+        c = over(c, rgb(140, 136, 128), cov((u - 0.5).abs() - 0.22));
+        c = over(c, rgb(110, 106, 100), cov((u - 0.5).abs() - 0.05));
+        over(c, rgb(60, 40, 24), frame(u, v, 0.05))
+    });
     img.tile(t::IRON_BLOCK, |u, v| {
         let mut c = rgb(226, 230, 240);
         c = over(c, [1.0, 1.0, 1.0, 1.0], cov(((u + v) - 0.7).abs() / 1.414 - 0.05));

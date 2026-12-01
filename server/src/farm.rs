@@ -16,6 +16,11 @@ const IRORI_TIME: f64 = 30.0;
 const BITE_WINDOW: f64 = 2.0;
 
 /// Ce qu'on remonte au bout de la ligne : surtout du poisson, parfois un rebut, rarement un tresor.
+/// Un tirage de 0 a 1 tire d'une graine (l'usure des tresors peches).
+fn rng_dur(seed: u64) -> f64 {
+    (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64
+}
+
 pub(crate) fn fishing_loot(rng: &mut Rng) -> Stack {
     let (kind, r) = (rng.d(), rng.d());
     let id = if kind < 0.85 {
@@ -32,12 +37,20 @@ pub(crate) fn fishing_loot(rng: &mut Rng) -> Stack {
             4 => items::STRING,
             _ => items::STICK,
         }
-    } else if r < 0.5 {
-        items::GOLD_INGOT
-    } else if r < 0.85 {
-        items::PEARL
     } else {
-        items::DIAMOND
+        // Un tresor (5 %), comme Minecraft : un arc ou une canne enchantes (niveau 30, tresors compris), un
+        // makimono, ou de l'or, une perle, un diamant.
+        let seed = (rng.d() * 9.0e18) as u64;
+        // Comme Minecraft, l'arc et la canne peches sont tres uses : 0 a 25 % de leur solidite.
+        let enchanted = |id: items::Id| Stack { ench: shared::ench::with_levels(id, 30, seed), dur: ((rng_dur(seed) * 0.25 * items::max_dur(id) as f64) as u16).max(1), ..Stack::new(id, 1) };
+        return match (r * 6.0) as u32 {
+            0 => enchanted(items::YUMI),
+            1 => enchanted(items::FISHING_ROD),
+            2 => Stack { ench: shared::ench::random_any(seed), ..Stack::new(items::MAKIMONO, 1) },
+            3 => Stack::new(items::GOLD_INGOT, 1),
+            4 => Stack::new(items::PEARL, 1),
+            _ => Stack::new(items::DIAMOND, 1),
+        };
     };
     Stack::new(id, 1)
 }

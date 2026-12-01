@@ -105,13 +105,24 @@ Les mêmes règles valent contre les créatures et, quand la partie l'autorise, 
 
 L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes qui palpitent, comme les orbes de Minecraft : elles naissent d'une créature vaincue (5 points pour un monstre, 1 à 3 pour un animal), d'un minerai (charbon, reiseki, diamant, cristal), d'une naissance à l'élevage (1 à 7), d'une prise à la pêche (1 à 6), d'un échange avec un villageois (3 à 6) et de ce qu'on retire d'un four (1 point par lingot d'or, 0,7 par lingot de fer, 0,35 par plat, 0,1 pour la pierre et le verre). Une hitodama file vers le joueur le plus proche à 8 blocs, d'autant plus vite qu'il est près, et s'éteint au bout de 5 minutes ; on en prend une tous les deux ticks. Le **Raccommodage** d'un objet tenu, porté ou dans la main gauche en prend d'abord sa part. La barre verte au-dessus de la barre rapide montre la progression, et le niveau en son milieu. À la mort, on laisse 7 points par niveau (100 au plus) ; le reste est perdu.
 
-**L'autel d'enchantement** (un cristal de roche, deux diamants, quatre obsidiennes) enchante un objet encore vierge. On y pose l'objet et des cristaux de roche ; il propose trois offres :
+**L'autel d'enchantement** (un cristal de roche, deux diamants, quatre obsidiennes) enchante un objet encore vierge, ou un livre. On y pose l'objet et des cristaux de roche (le lapis de Minecraft) ; il propose jusqu'à trois offres, tirées comme dans Minecraft :
 
-- chaque offre affiche le niveau qu'il faut avoir atteint, et coûte 1, 2 ou 3 niveaux et autant de cristaux selon son rang ;
-- elle montre un enchantement ; d'autres peuvent venir avec, d'autant plus que l'offre est chère ;
-- des **bibliothèques** (six planches, trois cuirs) posées à deux blocs de l'autel, à sa hauteur ou juste au-dessus, rendent les offres plus fortes : quinze suffisent pour les offres de niveau 30.
+- le prix des offres dépend des **bibliothèques** posées à deux blocs de l'autel, à sa hauteur ou juste au-dessus (quinze suffisent pour une offre de niveau 30) ;
+- chaque offre affiche le niveau qu'il faut avoir atteint, coûte 1, 2 ou 3 niveaux et autant de cristaux selon son rang, et montre l'un des enchantements qu'elle pose ; d'autres peuvent venir avec, d'autant plus que l'offre est chère ;
+- la matière compte (l'« enchantabilité ») : l'or et le bois s'enchantent richement, la pierre et le fer d'armure pauvrement ; un bouclier, des cisailles, un briquet ou la robe hagoromo ne passent pas par l'autel, seulement par l'enclume ;
+- les **trésors** (Raccommodage, Semelle givrante, Agilité des âmes, Furtivité, Rafale et les deux malédictions) ne sortent jamais de l'autel : on les trouve en makimono dans les coffres des sanctuaires, des temples et des tombeaux, en pêchant, ou chez le prêtre kannushi (Raccommodage, 24 koban).
 
-**L'enclume** (trois blocs de fer, quatre lingots) réunit deux objets pareils : leur usure s'ajoute, leurs enchantements se combinent, et deux niveaux égaux donnent le suivant. Elle coûte un niveau par niveau d'enchantement obtenu, plus un.
+**Livres et makimono.** Trois bambous font trois feuilles de **papier washi** ; trois feuilles et un cuir, un **livre** ; trois livres et six planches, une bibliothèque (qui rend ses trois livres quand on la casse). Un livre enchanté à l'autel devient un **makimono**, un rouleau qui garde ses enchantements (un de moins s'il en tire plusieurs) pour les poser à l'enclume sur n'importe quel objet qui les accepte.
+
+**L'enclume** (trois blocs de fer, quatre lingots) travaille comme celle de Minecraft, objet à gauche, ajout à droite :
+
+- avec la **matière** de l'objet (planches, pierre, fer, or, diamant, tamahagane, cuir, bambou ; plumes pour la robe hagoromo), chaque unité répare un quart de l'usure, pour un niveau ;
+- avec un **objet pareil**, les usures s'ajoutent (plus 12 %) pour deux niveaux, et les enchantements se combinent : deux niveaux égaux donnent le suivant ;
+- avec un **makimono**, ses enchantements se posent, à moitié prix ;
+- chaque enchantement posé coûte son niveau fois un prix propre (de 1 pour Tranchant ou Protection à 8 pour Toucher de soie, Épines, Infinité ou les malédictions), et chaque passage à l'enclume rend le suivant plus cher (1, 3, 7, 15… niveaux de plus) ; à 40 niveaux et plus, c'est « trop cher » (sauf en créatif) ;
+- l'enclume s'abîme à l'usage, une fois sur huit environ : ébréchée, endommagée, puis elle casse. Elle s'abîme aussi en tombant.
+
+**La meule toishi** (deux bâtons, une dalle de pierre, deux planches) ôte tous les enchantements d'un objet, sauf les malédictions, et rend une partie de leur expérience en hitodama ; deux objets pareils posés ensemble s'y réunissent (plus 5 % d'usure). L'objet sorti de la meule oublie ses passages à l'enclume ; un makimono vidé redevient un livre.
 
 | Enchantement | Sur | Effet |
 |---|---|---|

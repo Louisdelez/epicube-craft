@@ -332,3 +332,24 @@ mod tests {
         assert_eq!(back, img.0);
     }
 }
+/// Aide au developpement : liste les tuiles de l'atlas que rien ne dessine (pour placer une tuile neuve).
+/// `cargo test -p client --lib list_free_tiles -- --ignored --nocapture`
+#[cfg(test)]
+mod free_tiles {
+    use super::*;
+    use crate::{atlas, models};
+    #[test]
+    #[ignore]
+    fn list_free_tiles() {
+        let mut img = atlas::build();
+        let mut models = models::build(&mut img);
+        load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../assets")), &mut img, &mut models);
+        let shapes = crate::items3d::build(&mut img);
+        crate::items3d::icons(&mut img, &shapes);
+        let free: Vec<u16> = (0..1024u16).filter(|t| {
+            let (tx, ty) = ((t % 32) as usize * atlas::TILE, (t / 32) as usize * atlas::TILE);
+            (0..atlas::TILE).all(|y| (0..atlas::TILE).all(|x| img.0[((ty + y) * AT + tx + x) * 4 + 3] == 0))
+        }).collect();
+        println!("LIBRES {:?}", free);
+    }
+}

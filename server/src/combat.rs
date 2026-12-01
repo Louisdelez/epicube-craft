@@ -751,7 +751,7 @@ mod tests {
         assert_eq!(srv.clients[&1].craft[0].unwrap().ench, got.ench);
         // Enclume : deux pioches se reunissent, leurs enchantements aussi.
         srv.close_window(1);
-        srv.open_window(1, Win::Anvil);
+        srv.open_window(1, Win::Anvil([0, 0, 0]));
         let pick = Stack::new(items::tool_id(items::PICK, 2), 1);
         {
             let cl = srv.clients.get_mut(&1).unwrap();
@@ -763,7 +763,9 @@ mod tests {
         assert_eq!(out.ench.list(), vec![(e::EFFICIENCY, 3), (e::UNBREAKING, 1)]);
         assert_eq!(out.dur, 30 + items::max_dur(pick.id) * 12 / 100);
         assert!(srv.clients[&1].craft[1].is_none());
-        assert_eq!(e::level_of(srv.clients[&1].xp).0, 27 - 5);
+        // Prix de Minecraft : reparation 2, Efficacite III (1 x 3), Solidite I (2 x 1).
+        assert_eq!(e::level_of(srv.clients[&1].xp).0, 27 - 7);
+        assert_eq!(out.ench.work(), 1, "un passage a l'enclume");
         // Un objet enchante survit a la sauvegarde ; un objet ordinaire s'ecrit comme avant.
         let bytes = bincode::serialize(&Some(out)).unwrap();
         assert_eq!(bincode::deserialize::<Slot>(&bytes).unwrap(), Some(out));
@@ -771,6 +773,61 @@ mod tests {
         // La mort emporte l'experience.
         srv.kill(1);
         assert_eq!(srv.clients[&1].xp, 0);
+    }
+
+    #[test]
+    fn books_makimono_and_the_grindstone() {
+        use shared::ench as e;
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::BOOK, 1));
+        srv.give_xp(1, e::points_for(30));
+        // Un livre a l'autel devient un makimono enchante.
+        let altar = [c[0], c[1], c[2] + 1];
+        srv.world.set(altar, ENCHANT_TABLE, 0);
+        srv.open_window(1, Win::Enchant(altar));
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.craft[0] = cl.inv[0].take();
+            cl.craft[1] = Some(Stack::new(CRYSTAL as u16, 3));
+        }
+        srv.on_msg(1, ClientMsg::Enchant { index: 0 });
+        let scroll = srv.clients[&1].craft[0].unwrap();
+        assert_eq!(scroll.id, items::MAKIMONO);
+        assert!(!scroll.ench.is_empty());
+        // Le makimono se pose sur un katana a l'enclume (s'il lui convient).
+        srv.close_window(1);
+        let anvil_at = [c[0] + 2, c[1], c[2]];
+        srv.world.set(anvil_at, ANVIL, 0);
+        srv.open_window(1, Win::Anvil(anvil_at));
+        let katana = Stack::new(items::tool_id(items::SWORD, 2), 1);
+        let mut book = Stack::new(items::MAKIMONO, 1);
+        book.ench = e::Ench::NONE.with(e::SMITE, 3);
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.craft[0] = Some(katana);
+            cl.craft[1] = Some(book);
+        }
+        srv.on_msg(1, ClientMsg::Forge);
+        let forged = srv.clients[&1].craft[0].unwrap();
+        assert_eq!(forged.ench.level(e::SMITE), 3);
+        assert!(srv.clients[&1].craft[1].is_none(), "le makimono est consomme");
+        // La meule ote tout (sauf les maledictions) et rend de l'experience en orbes.
+        srv.close_window(1);
+        let stone = [c[0] - 2, c[1], c[2]];
+        srv.world.set(stone, TOISHI, 0);
+        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])) });
+        assert_eq!(srv.clients[&1].window, Win::Grindstone(stone));
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.craft[0] = Some(Stack { ench: forged.ench.with(e::VANISHING_CURSE, 1), ..forged });
+        }
+        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::CraftOut, right: false, shift: false });
+        let clean = srv.clients[&1].cursor.unwrap();
+        assert_eq!(clean.ench.list(), vec![(e::VANISHING_CURSE, 1)]);
+        assert!(srv.clients[&1].craft[0].is_none());
+        let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count).sum();
+        let j = e::min_cost(e::SMITE, 3).div_ceil(2);
+        assert!((j..2 * j).contains(&xp), "{xp} points rendus");
     }
 
     #[test]

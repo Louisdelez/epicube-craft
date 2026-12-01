@@ -54,12 +54,14 @@ pub fn offers(profession: u8) -> Vec<Offer> {
             o(KOBAN, 6, tool_id(SWORD, 2), 1),
             o(KOBAN, 5, SHIELD, 1),
         ],
+        // Le pretre garde aussi les ecrits du sanctuaire : il achete du washi et vend un makimono de
+        // Raccommodage (le bibliothecaire de Minecraft).
         PRIEST => vec![
             o(ROTTEN, 32, KOBAN, 1),
             o(GOLD_INGOT, 3, KOBAN, 1),
-            o(BONE, 24, KOBAN, 1),
+            o(WASHI, 24, KOBAN, 1),
             o(KOBAN, 1, VOLT_DUST, 2),
-            o(KOBAN, 2, DRIED_TEA, 3),
+            Offer { cost: Stack::new(KOBAN, 24), out: Stack { ench: crate::ench::Ench::NONE.with(crate::ench::MENDING, 1), ..Stack::new(MAKIMONO, 1) } },
             o(KOBAN, 5, PEARL, 1),
         ],
         _ => vec![

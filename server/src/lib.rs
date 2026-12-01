@@ -64,7 +64,9 @@ enum Win {
     Trade(u32),
     /// Autel d'enchantement pose a cet endroit.
     Enchant([i32; 3]),
-    Anvil,
+    /// Enclume, et meule toishi, posees a cet endroit.
+    Anvil([i32; 3]),
+    Grindstone([i32; 3]),
 }
 
 impl Win {
@@ -77,7 +79,8 @@ impl Win {
             Win::Chest(_) => WindowKind::Chest,
             Win::Trade(_) => WindowKind::Trade,
             Win::Enchant(_) => WindowKind::Enchant,
-            Win::Anvil => WindowKind::Anvil,
+            Win::Anvil(_) => WindowKind::Anvil,
+            Win::Grindstone(_) => WindowKind::Grindstone,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -849,7 +852,7 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
 }
 
 
-pub use shared::ench::forged;
+pub use shared::ench::anvil;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
 pub(crate) fn sharp(ench: shared::ench::Ench) -> f64 {
@@ -975,7 +978,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil) && i < 2);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -1817,7 +1820,7 @@ impl Server {
     fn altar_offers(&self, id: u32, at: [i32; 3]) -> (Vec<shared::ench::Offer>, u8) {
         let shelves = self.shelves(at);
         let offers = match self.clients.get(&id).and_then(|c| c.craft[0].map(|st| (st, c.xp_seed))) {
-            Some((st, seed)) if st.ench.is_empty() => shared::ench::offers(st.id, shelves, seed),
+            Some((st, seed)) if st.ench.is_empty() && st.n == 1 => shared::ench::offers(st.id, shelves, seed),
             _ => Vec::new(),
         };
         (offers, shelves)
@@ -1838,6 +1841,10 @@ impl Server {
             return;
         }
         if let Some(st) = c.craft[0].as_mut() {
+            // Un livre enchante devient un makimono.
+            if st.id == items::BOOK {
+                *st = Stack::new(items::MAKIMONO, 1);
+            }
             st.ench = offer.ench;
         }
         if !free {
@@ -1851,19 +1858,36 @@ impl Server {
         self.sound(at, shared::proto::sound::ENCHANT, 0);
     }
 
-    /// Reunit les deux objets poses sur l'enclume : leurs enchantements se combinent, leur usure s'ajoute.
+    /// Forge sur l'enclume, comme AnvilMenu : l'objet de gauche recoit la matiere qui le repare, ou un objet
+    /// pareil, ou un makimono ; le prix suit les enchantements et les passages precedents. L'enclume s'abime
+    /// une fois sur huit environ (12 %) : ebrechee, endommagee, puis elle casse.
     fn forge(&mut self, id: u32) {
-        let Some(c) = self.clients.get_mut(&id).filter(|c| c.window == Win::Anvil) else { return };
-        let Some(out) = forged(c.craft[0], c.craft[1]) else { return };
-        let cost = shared::ench::anvil_cost(out.ench);
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let Win::Anvil(at) = c.window else { return };
         let free = c.mode == shared::rules::CREATIVE;
-        if !free && shared::ench::level_of(c.xp).0 < cost {
+        let Some(f) = anvil(c.craft[0], c.craft[1], free) else { return };
+        if !free && shared::ench::level_of(c.xp).0 < f.cost {
             return;
         }
-        (c.craft[0], c.craft[1], c.inv_dirty) = (Some(out), None, true);
-        let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32];
+        let right = c.craft[1].filter(|st| st.n > f.used).map(|st| Stack { n: st.n - f.used, ..st });
+        (c.craft[0], c.craft[1], c.inv_dirty) = (Some(f.out), right, true);
         if !free {
-            self.pay_levels(id, cost);
+            self.pay_levels(id, f.cost);
+        }
+        let roll = self.rng.d();
+        if !free && roll < 0.12 {
+            match self.world.get(at) {
+                Some((blocks::ANVIL, m)) if m >= 2 => {
+                    self.world.set(at, AIR, 0);
+                    self.close_window(id);
+                    self.sound(at, shared::proto::sound::ANVIL, 0);
+                    return;
+                }
+                Some((blocks::ANVIL, m)) => {
+                    self.world.set(at, blocks::ANVIL, m + 1);
+                }
+                _ => {}
+            }
         }
         self.sound(at, shared::proto::sound::ANVIL, 0);
     }
@@ -2265,7 +2289,11 @@ impl Server {
                     return true;
                 }
                 blocks::ANVIL => {
-                    self.open_window(id, Win::Anvil);
+                    self.open_window(id, Win::Anvil(pos));
+                    return true;
+                }
+                blocks::TOISHI => {
+                    self.open_window(id, Win::Grindstone(pos));
                     return true;
                 }
                 FURNACE => {
@@ -2678,6 +2706,26 @@ impl Server {
         }
 
         if slot == SlotRef::CraftOut {
+            // La meule : on prend l'objet desenchante, les deux cases se vident, l'experience s'en echappe.
+            if let Win::Grindstone(at) = win {
+                let Some((out, points)) = shared::ench::grind(c.craft[0], c.craft[1]) else { return };
+                if shift {
+                    let mut test = c.inv;
+                    if add_to(&mut test, out).is_some() {
+                        return;
+                    }
+                    c.inv = test;
+                } else if c.cursor.is_some() {
+                    return;
+                } else {
+                    c.cursor = Some(out);
+                }
+                (c.craft[0], c.craft[1]) = (None, None);
+                let xp = shared::ench::grind_xp(points, self.rng.d());
+                self.spawn_xp(Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.5, at[2] as f64 + 0.5), xp);
+                self.sound(at, shared::proto::sound::ANVIL, 0);
+                return;
+            }
             if !matches!(win, Win::Inventory | Win::Table) {
                 return;
             }
@@ -3341,7 +3389,11 @@ impl Server {
                     armor: c.armor.to_vec(),
                     cursor: c.cursor,
                     craft: c.craft.to_vec(),
-                    craft_out: if matches!(c.window, Win::Enchant(_) | Win::Anvil) { None } else { craft::result(&c.craft) },
+                    craft_out: match c.window {
+                        Win::Enchant(_) | Win::Anvil(_) => None,
+                        Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
+                        _ => craft::result(&c.craft),
+                    },
                     offhand: c.offhand,
                 });
             }

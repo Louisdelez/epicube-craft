@@ -489,8 +489,8 @@ impl Session {
                 let armor: Vec<Value> = armor.iter().take(4).map(cell).collect();
                 // L'enclume : ce que donneraient les deux objets poses, et son prix en niveaux (comme le jeu le
                 // calcule de son cote).
-                let forge = shared::ench::forged(craft.first().copied().flatten(), craft.get(1).copied().flatten())
-                    .map_or(json!(0), |out| json!([shared::ench::anvil_cost(out.ench), out.ench.list().iter().map(|(e, l)| json!([e, l])).collect::<Vec<_>>()]));
+                let forge = shared::ench::anvil(craft.first().copied().flatten(), craft.get(1).copied().flatten(), false)
+                    .map_or(json!(0), |f| json!([f.cost, f.out.ench.list().iter().map(|(e, l)| json!([e, l])).collect::<Vec<_>>()]));
                 let craft: Vec<Value> = craft.iter().take(9).map(cell).collect();
                 p.out.push(json!(["i", bag, cell(&cursor), armor, craft, cell(&craft_out), forge]));
             }
@@ -507,6 +507,7 @@ impl Session {
                     W::Trade => 5,
                     W::Enchant => 6,
                     W::Anvil => 7,
+                    W::Grindstone => 8,
                 };
                 p.out.push(json!(["f", n]));
             }

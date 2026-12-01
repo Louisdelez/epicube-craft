@@ -370,13 +370,14 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BOWL, 1, 3, 0.3),
         (items::IRON_INGOT, 1, 2, 0.15),
     ];
-    let shrine: [(u16, i32, i32, f32); 6] = [
+    let shrine: [(u16, i32, i32, f32); 7] = [
         (items::KOBAN, 2, 6, 0.9),
         (items::DRIED_TEA, 2, 5, 0.5),
         (items::GOLD_INGOT, 1, 3, 0.5),
         (items::VOLT_DUST, 2, 5, 0.4),
         (TORCH as u16, 2, 6, 0.4),
         (items::PEARL, 1, 1, 0.2),
+        (items::MAKIMONO, 1, 1, 0.15),
     ];
     let tomb: [(u16, i32, i32, f32); 8] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
@@ -388,7 +389,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::TANTO, 1, 1, 0.1),
         (items::TAMA_SHARD, 1, 1, 0.08),
     ];
-    let temple: [(u16, i32, i32, f32); 7] = [
+    let temple: [(u16, i32, i32, f32); 8] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -396,6 +397,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::DIAMOND, 1, 3, 0.4),
         (items::IRON_INGOT, 2, 5, 0.4),
         (items::YUMI, 1, 1, 0.15),
+        (items::MAKIMONO, 1, 1, 0.2),
     ];
     let ruin: [(u16, i32, i32, f32); 6] = [
         (OBSIDIAN as u16, 1, 3, 0.8),
@@ -418,7 +420,12 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     if let Some(table) = special {
         for (id, lo, hi, chance) in table {
             if rng.chance(*chance) {
-                slots[rng.range(0, 27) as usize] = Some(Stack::new(*id, rng.range(*lo, hi + 1).min(items::max_stack(*id) as i32) as u8));
+                let mut st = Stack::new(*id, rng.range(*lo, hi + 1).min(items::max_stack(*id) as i32) as u8);
+                // Un makimono trouve porte un enchantement au hasard, tresors compris.
+                if *id == items::MAKIMONO {
+                    st.ench = crate::ench::random_any(rng.range(0, i32::MAX) as u64);
+                }
+                slots[rng.range(0, 27) as usize] = Some(st);
             }
         }
         if dim == ZENITH {

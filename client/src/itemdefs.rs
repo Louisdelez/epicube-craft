@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -623,6 +623,36 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 6.6, 0.0], [6.8, 1.8, 1.6], m(0xD070A0));
             k.b([0.0, 6.6, 0.6], [1.4, 1.2, 0.6], GOLD);
             k.b([0.0, 1.2, 0.0], [7.4, 1.5, 1.5], trim);
+        }
+        WASHI => {
+            // Une feuille de papier aux fibres visibles, un coin replie.
+            k.b([0.0, 8.0, 0.0], [5.6, 6.8, 0.3], m(0xF4EEDC));
+            k.b([4.6, 13.6, 0.4], [1.0, 1.2, 0.2], m(0xD8CDB0));
+            for (x, y) in [(-2.5, 11.0), (1.5, 6.0), (-0.5, 3.5)] {
+                k.b([x, y, 0.32], [1.6, 0.25, 0.05], m(0xE2D8BE));
+            }
+        }
+        BOOK => {
+            // Couverture indigo, pages claires, couture sur la tranche.
+            k.b([0.0, 8.0, 0.0], [5.4, 6.8, 1.5], m(0x2E3F7A));
+            k.b([0.4, 8.0, 0.0], [4.8, 6.4, 1.1], m(0xF2EEE4));
+            k.b([0.4, 8.0, 0.0], [5.0, 6.6, 0.9], m(0x2E3F7A));
+            for y in [3.0, 6.0, 9.0, 12.0] {
+                k.b([-5.3, y, 0.0], [0.4, 0.5, 1.6], m(0xE2B84A));
+            }
+            k.b([1.0, 9.5, 1.0], [1.4, 3.0, 0.2], m(0xF2EEE4));
+        }
+        MAKIMONO => {
+            // Deux baguettes de bois, la soie violette tendue entre elles, des signes d'or.
+            for sx in [-1.0f32, 1.0] {
+                k.b([sx * 5.6, 8.0, 0.0], [1.1, 7.4, 1.1], m(0x86583F));
+                k.b([sx * 5.6, 15.6, 0.0], [0.7, 0.4, 0.7], m(0xE2B84A));
+                k.b([sx * 5.6, 0.4, 0.0], [0.7, 0.4, 0.7], m(0xE2B84A));
+            }
+            k.b([0.0, 8.0, 0.0], [4.6, 6.2, 0.3], m(0x8A4AC8));
+            for (x, y) in [(-2.0, 11.0), (1.0, 9.0), (-1.0, 6.0), (2.2, 4.0)] {
+                k.b([x, y, 0.35], [0.6, 1.4, 0.1], m(0xE2B84A));
+            }
         }
         KOBAN => {
             let g = ma(0xE8B93A, 0xB8861E, Pat::Bands);

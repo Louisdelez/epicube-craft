@@ -433,13 +433,14 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 c.inv_dirty = true;
                 // Le jeton : objet, nombre, usure, enchantements. Le nom de l'objet y est en clair, pour qu'il
                 // reste juste si les numeros des objets de mods changent d'une partie a l'autre.
-                Ok(vec![Val::Str(item_word(st.id)), Val::Num(st.n as f64), Val::Str(format!("{}*{}*{}*{}", item_word(st.id), st.n, st.dur, st.ench.0))])
+                Ok(vec![Val::Str(item_word(st.id)), Val::Num(st.n as f64), Val::Str(format!("{}*{}*{}*{}*{}", item_word(st.id), st.n, st.dur, st.ench.0, st.ench.1))])
             }),
             op::GIVE_STACK => srv(|s| {
                 let token = text(a, 1)?;
                 let parts: Vec<&str> = token.split('*').collect();
                 let stack = match parts.as_slice() {
-                    [word, n, dur, ench] => item_from(word).and_then(|id| Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?) })),
+                    [word, n, dur, ench] => item_from(word).and_then(|id| Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, 0) })),
+                    [word, n, dur, ench, more] => item_from(word).and_then(|id| Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more.parse().ok()?) })),
                     _ => None,
                 };
                 let who = pid(a)?;
