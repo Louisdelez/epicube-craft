@@ -1,0 +1,231 @@
+//! La fiche de chaque bloc du jeu : les valeurs de son equivalent dans Minecraft Java 26.3 (Blocks.java,
+//! FireBlock.java, etiquettes `mineable`), pour que le minage, les explosions, le feu et les poussoirs se
+//! comportent comme dans Minecraft. Voir docs/parite-minecraft.md.
+//!
+//! Choix faits la ou l'equivalence n'est pas evidente :
+//! - eau et lave : incassables (-1) dans Epicube, qui ne les vise pas ; resistance 100 comme Minecraft ;
+//! - neige : c'est un sol enneige qui rend de la terre, donc les valeurs du bloc d'herbe enneige ;
+//! - glycine celeste : un feuillage (Epicube la traite ainsi), pas la plante de chorus ;
+//! - mousse lumineuse : valeurs du lichen lumineux, mais un cube plein, donc pas remplacable ;
+//! - voile du torii et porte de lune : encore cassables (5) tant que leurs cadres ne les eteignent pas,
+//!   comme ceux de Minecraft ; resistance et lumiere de Minecraft ;
+//! - laine : cisaille (x5) ; feuillages : houe, cisaille (x15) et sabre (x1,5) ; toile : sabre ou cisaille.
+use crate::blocks::*;
+
+/// Outil qui convient.
+pub const T_AUCUN: u8 = 0;
+pub const T_PIOCHE: u8 = 1;
+pub const T_HACHE: u8 = 2;
+pub const T_PELLE: u8 = 3;
+pub const T_HOUE: u8 = 4;
+pub const T_EPEE: u8 = 5;
+pub const T_CISAILLE: u8 = 6;
+
+/// Ce que fait un poussoir de ce bloc : il le pousse, le detruit (en objet), ou bute dessus.
+pub const P_NORMAL: u8 = 0;
+pub const P_DETRUIT: u8 = 1;
+pub const P_BLOQUE: u8 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Props {
+    /// Nom stable, en francais sans accents : il ne change pas quand on renomme le bloc a l'ecran.
+    pub key: &'static str,
+    /// Duree de minage de base (-1 : incassable).
+    pub hardness: f32,
+    /// Resistance aux explosions.
+    pub resistance: f32,
+    /// Lumiere emise (allume, pour les blocs qui s'allument).
+    pub light: u8,
+    /// Outil qui convient (`T_*`).
+    pub tool: u8,
+    /// Niveau d'outil exige : 0 aucun, 1 bois, 2 pierre, 3 fer, 4 diamant.
+    pub tier: u8,
+    /// Sans le bon outil, le bloc ne laisse rien.
+    pub needs_tool: bool,
+    /// Inflammabilite : chance de prendre feu, chance de bruler (0, 0 : ininflammable).
+    pub flame: (u8, u8),
+    /// Un bloc pose a sa place le remplace (herbes, eau...).
+    pub replaceable: bool,
+    /// Ce que fait un poussoir (`P_*`).
+    pub piston: u8,
+}
+
+type Row = (B, &'static str, f32, f32, u8, u8, u8, bool, (u8, u8), bool, u8);
+
+const ROWS: &[Row] = &[
+    (STONE, "pierre", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (GRASS, "herbe", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (DIRT, "terre", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (COBBLE, "pierre_de_muraille", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (PLANKS, "planches", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (SAPLING, "jeune_cerisier", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (BEDROCK, "roche_mere", -1.0, 3600000.0, 0, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (WATER, "eau", -1.0, 100.0, 0, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
+    (LAVA, "lave", -1.0, 100.0, 15, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
+    (SAND, "sable", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (GRAVEL, "gravier", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (GOLD_ORE, "minerai_or", 3.0, 3.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
+    (IRON_ORE, "minerai_fer", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COAL_ORE, "minerai_charbon", 3.0, 3.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (LOG, "tronc_cedre", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (LEAVES, "feuilles", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (GLASS, "paroi_shoji", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (DIAMOND_ORE, "minerai_diamant", 3.0, 3.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
+    // Le minerai de redstone ne luit (9) que touche ; Epicube n'a pas encore cet etat : il reste eteint.
+    (VOLT_ORE, "minerai_reiseki", 3.0, 3.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
+    (SNOW, "neige", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (ICE, "glace", 0.5, 0.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (CRAFT, "etabli", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (FURNACE, "fourneau_kamado", 3.5, 3.5, 13, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (CHEST, "coffre_tansu", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (OBSIDIAN, "obsidienne", 50.0, 1200.0, 0, T_PIOCHE, 4, true, (0, 0), false, P_BLOQUE),
+    (FARMLAND, "terre_labouree", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (WHEAT, "riz", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (CARROT, "daikon", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (TORCH, "lanterne_papier", 0.0, 0.0, 14, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (WIRE, "fil_reiseki", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (LEVER, "levier_bambou", 0.5, 0.5, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (SIGTORCH, "lanterne_hitodama", 0.0, 0.0, 7, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (LAMP, "lanterne_andon", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (EXPLOSIVE, "feux_artifice", 0.0, 0.0, 0, T_AUCUN, 0, false, (15, 100), false, P_NORMAL),
+    (BED, "futon", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (WOOL, "fourrure", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (ABYSS_ROCK, "roche_yomi", 0.4, 0.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (EMBER, "bloc_braise", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (ABYSS_PORTAL, "voile_torii", 5.0, 0.0, 11, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (ZENITH_STONE, "pierre_celeste", 3.0, 9.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (ZENITH_PORTAL, "porte_lune", 5.0, 3600000.0, 15, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (BRICK, "tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (TALLGRASS, "herbes_susuki", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), true, P_DETRUIT),
+    (FLOWER, "lycoris_rouge", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (CACTUS, "cactus", 0.4, 0.4, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (IRON_BLOCK, "bloc_fer", 5.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (DOOR, "porte_fusuma", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (REPEATER, "relais_ofuda", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (COMPARATOR, "balance_onmyo", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (BUTTON, "sceau_hanko", 0.5, 0.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (PLATE, "plancher_rossignol", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (PISTON, "poussoir_karakuri", 1.5, 1.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (STICKY_PISTON, "poussoir_karakuri_gluant", 1.5, 1.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (PISTON_HEAD, "tete_poussoir", 1.5, 1.5, 0, T_PIOCHE, 0, false, (0, 0), false, P_BLOQUE),
+    (OBSERVER, "daruma_guetteur", 3.0, 3.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (VOLT_BLOCK, "bloc_reiseki", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (SUNDIAL, "cadran_solaire", 0.2, 0.2, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (DROPPER, "distributeur_karakuri", 3.5, 3.5, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (HOPPER, "tremie_masu", 3.0, 4.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (NOTE, "tambour_taiko", 0.8, 0.8, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (RAIL, "rail", 0.7, 0.7, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (POWERED_RAIL, "rail_reiseki", 0.7, 0.7, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (DETECTOR_RAIL, "rail_guetteur", 0.7, 0.7, 0, T_PIOCHE, 0, false, (0, 0), false, P_NORMAL),
+    (TRIPWIRE, "corde_shimenawa", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (HOOK, "piquet_shimenawa", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (TARGET, "cible_kyudo", 0.5, 0.5, 0, T_HOUE, 0, false, (15, 20), false, P_NORMAL),
+    (SOY, "soja", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (TEA, "theier", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (STEM, "tige_kabocha", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (KABOCHA, "kabocha", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (BAMBOO, "bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (60, 60), false, P_DETRUIT),
+    (COMPOSTER, "bac_compost", 0.6, 0.6, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (SMOKER, "gril_shichirin", 3.5, 3.5, 13, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (IRORI, "foyer_irori", 2.0, 2.0, 15, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (CEDAR_LEAVES, "feuillage_cedre", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (MAPLE_LEAVES, "feuillage_erable", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (MOSS, "mousse", 0.1, 0.1, 0, T_HOUE, 0, false, (0, 0), false, P_DETRUIT),
+    (GLOW_MOSS, "mousse_lumineuse", 0.2, 0.2, 7, T_HACHE, 0, false, (15, 100), false, P_DETRUIT),
+    (STALACTITE, "concretion", 1.5, 3.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (SLATE, "ardoise", 3.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (CRYSTAL, "cristal_roche", 1.5, 1.5, 5, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (BASALT, "basalte", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COBWEB, "toile_tsuchigumo", 4.0, 4.0, 0, T_EPEE, 1, true, (0, 0), false, P_DETRUIT),
+    (LOTUS, "lotus", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (SPAWNER, "stele_maudite", 5.0, 5.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (CRIMSON_MOSS, "mousse_pourpre", 0.4, 0.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (SOUL_SAND, "sable_ames", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (ONIBI, "onibi", 0.0, 0.0, 10, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
+    (BONE_BLOCK, "bloc_ossements", 2.0, 2.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (SATETSU, "satetsu", 30.0, 1200.0, 0, T_PIOCHE, 4, true, (0, 0), false, P_NORMAL),
+    (WISTERIA, "glycine_celeste", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (GATEWAY, "porte_celeste", -1.0, 3600000.0, 15, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
+    (VERMILION, "bois_vermillon", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (ENCHANT_TABLE, "autel_enchantement", 5.0, 1200.0, 7, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (BOOKSHELF, "bibliotheque", 1.5, 1.5, 0, T_HACHE, 0, false, (30, 20), false, P_NORMAL),
+    (ANVIL, "enclume", 5.0, 1200.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
+    (PLANK_SLAB, "demi_planches", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (STONE_SLAB, "demi_pierre", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COBBLE_SLAB, "demi_muraille", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (KAWARA_SLAB, "demi_tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (VERMILION_SLAB, "demi_bois_vermillon", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (PLANK_STAIRS, "marches_planches", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (STONE_STAIRS, "marches_pierre", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COBBLE_STAIRS, "marches_muraille", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (KAWARA_STAIRS, "marches_tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (VERMILION_STAIRS, "marches_bois_vermillon", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (PALISADE, "palissade_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (SHOJI, "cloison_shoji", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (ROPE_LADDER, "echelle_corde", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (TATAMI, "tatami", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+];
+
+fn table() -> &'static Vec<Option<Props>> {
+    static TABLE: std::sync::OnceLock<Vec<Option<Props>>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut t = vec![None; row(HIGH_END).max(crate::mods::FIRST_BLOCK as usize)];
+        for &(b, key, hardness, resistance, light, tool, tier, needs_tool, flame, replaceable, piston) in ROWS {
+            t[row(b)] = Some(Props { key, hardness, resistance, light, tool, tier, needs_tool, flame, replaceable, piston });
+        }
+        t
+    })
+}
+
+/// Rang d'un bloc du jeu dans la table : les premiers, puis ceux de `HIGH`.
+fn row(b: B) -> usize {
+    if b < crate::mods::FIRST_BLOCK {
+        b as usize
+    } else {
+        crate::mods::FIRST_BLOCK as usize + b.saturating_sub(HIGH.start) as usize
+    }
+}
+
+/// La fiche d'un bloc du jeu (None pour l'air, les blocs de mods et les numeros libres).
+pub fn props(b: B) -> Option<&'static Props> {
+    if b == AIR || crate::mods::is_mod_block(b) || (b >= crate::mods::FIRST_BLOCK && !(HIGH.start..HIGH_END).contains(&b)) {
+        return None;
+    }
+    table().get(row(b))?.as_ref()
+}
+
+/// Nom stable d'un bloc du jeu.
+pub fn key(b: B) -> Option<&'static str> {
+    props(b).map(|p| p.key)
+}
+
+/// Le bloc du jeu qui porte ce nom stable.
+pub fn by_key(key: &str) -> Option<B> {
+    ROWS.iter().find(|r| r.1 == key).map(|r| r.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chaque bloc du jeu a sa fiche, une seule, et chaque nom stable est unique.
+    #[test]
+    fn every_block_has_one_sheet() {
+        let mut keys = std::collections::HashSet::new();
+        // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
+        // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le tatami, pour l'instant) : chacun a sa
+        // fiche, et les numeros libres qui suivent n'en ont pas.
+        let missing: Vec<B> = (1..=TATAMI).filter(|b| props(*b).is_none()).collect();
+        assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
+        assert!((TATAMI + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        for b in base_ids() {
+            let p = props(b).unwrap();
+            assert!(keys.insert(p.key), "nom en double : {}", p.key);
+            assert_eq!(by_key(p.key), Some(b));
+        }
+        assert_eq!(ROWS.len(), keys.len(), "une ligne de trop ou en double");
+        assert!(props(AIR).is_none() && props(crate::mods::FIRST_BLOCK).is_none());
+        assert_eq!(props(OBSIDIAN).map(|p| p.resistance), Some(1200.0));
+        assert_eq!(props(PLANKS).map(|p| p.flame), Some((5, 20)));
+    }
+}

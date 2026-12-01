@@ -515,37 +515,13 @@ pub fn hardness(b: B) -> f64 {
     if let Some(h) = crate::mods::with(b, |d| d.hardness as f64) {
         return h;
     }
-    if matches!(shape(b), Shape::Slab | Shape::Stairs) {
-        return hardness(material(b));
-    }
-    match b {
-        AIR | WATER | LAVA | BEDROCK => -1.0,
-        TATAMI | SHOJI => 0.3,
-        ROPE_LADDER => 0.4,
-        PALISADE => 1.5,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | TEA | STEM | LOTUS | ONIBI | TORCH | WIRE | LEVER | SIGTORCH | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | TRIPWIRE | HOOK => 0.0,
-        LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | BED | SUNDIAL => 0.2,
-        GLASS | LAMP | EMBER | RAIL | POWERED_RAIL | DETECTOR_RAIL | BAMBOO | STALACTITE => 0.3,
-        CACTUS | ABYSS_ROCK => 0.4,
-        DIRT | SAND | FARMLAND | ICE | SNOW | PLATE | MOSS | GLOW_MOSS | SOUL_SAND | CRIMSON_MOSS => 0.5,
-        GRASS | GRAVEL | COMPOSTER => 0.6,
-        WOOL | NOTE | TARGET => 0.8,
-        STONE | PISTON | STICKY_PISTON | PISTON_HEAD | KABOCHA | CRYSTAL | BASALT => 1.5,
-        LOG | PLANKS | COBBLE | BRICK | IRORI | COBWEB | BONE_BLOCK | VERMILION | BOOKSHELF => 2.0,
-        CRAFT | CHEST => 2.5,
-        DOOR | ZENITH_STONE | OBSERVER | HOPPER | SLATE => 3.0,
-        GOLD_ORE | IRON_ORE | COAL_ORE | DIAMOND_ORE | VOLT_ORE => 3.0,
-        FURNACE | DROPPER | SMOKER => 3.5,
-        IRON_BLOCK | ABYSS_PORTAL | ZENITH_PORTAL | VOLT_BLOCK | SPAWNER | ENCHANT_TABLE | ANVIL => 5.0,
-        OBSIDIAN => 50.0,
-        SATETSU => 30.0,
-        GATEWAY => -1.0,
-        _ => 1.0,
-    }
+    // La fiche du bloc (valeurs de Minecraft, voir `props`).
+    crate::props::props(b).map_or(-1.0, |p| p.hardness as f64)
 }
 
 /// Genre d'outil qui accelere le minage du bloc.
 pub fn best_tool(b: B) -> Option<u8> {
+    use crate::props as pr;
     if crate::mods::is_mod_block(b) {
         return match crate::mods::with(b, |d| d.tool)? {
             crate::mods::tool::PICK => Some(PICK),
@@ -554,61 +530,73 @@ pub fn best_tool(b: B) -> Option<u8> {
             _ => None,
         };
     }
-    if matches!(shape(b), Shape::Slab | Shape::Stairs) {
-        return best_tool(material(b));
-    }
-    match b {
-        PALISADE | ROPE_LADDER => Some(AXE),
-        STONE | COBBLE | BRICK | FURNACE | GOLD_ORE | IRON_ORE | COAL_ORE | DIAMOND_ORE | VOLT_ORE | IRON_BLOCK | ENCHANT_TABLE | ANVIL
-        | OBSIDIAN | ABYSS_ROCK | ZENITH_STONE | ICE | LAMP | PISTON | STICKY_PISTON | PISTON_HEAD | OBSERVER | VOLT_BLOCK
-        | DROPPER | HOPPER | RAIL | POWERED_RAIL | DETECTOR_RAIL | SMOKER | SLATE | CRYSTAL | BASALT | STALACTITE | SPAWNER | SATETSU | BONE_BLOCK | CRIMSON_MOSS => Some(PICK),
-        LOG | PLANKS | CRAFT | CHEST | DOOR | BED | PLATE | SUNDIAL | NOTE | KABOCHA | BAMBOO | COMPOSTER | IRORI | VERMILION | BOOKSHELF => Some(AXE),
-        DIRT | GRASS | SAND | GRAVEL | FARMLAND | SNOW | MOSS | GLOW_MOSS | SOUL_SAND => Some(SHOVEL),
+    match pr::props(b)?.tool {
+        pr::T_PIOCHE => Some(PICK),
+        pr::T_HACHE => Some(AXE),
+        pr::T_PELLE => Some(SHOVEL),
+        pr::T_HOUE => Some(HOE),
+        pr::T_EPEE => Some(SWORD),
         _ => None,
     }
 }
 
-/// Niveau de pioche minimal pour que le bloc donne quelque chose.
+/// Niveau de pioche minimal pour que le bloc donne quelque chose (0 : bois), pour les blocs qui
+/// l'exigent.
 pub fn min_pick(b: B) -> Option<u8> {
-    match b {
-        _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => min_pick(material(b)),
-        STONE | COBBLE | BRICK | FURNACE | SMOKER | COAL_ORE | ABYSS_ROCK | ZENITH_STONE | SLATE | BASALT | CRYSTAL => Some(0),
-        IRON_ORE | IRON_BLOCK => Some(1),
-        GOLD_ORE | DIAMOND_ORE | VOLT_ORE => Some(2),
-        OBSIDIAN | SATETSU => Some(3),
-        _ => None,
-    }
+    let p = crate::props::props(b)?;
+    (p.needs_tool && p.tool == crate::props::T_PIOCHE).then(|| p.tier.saturating_sub(1))
 }
 
+/// Le bloc laissera-t-il quelque chose s'il est casse avec `held` ? Comme dans Minecraft, certains blocs
+/// exigent le bon outil, et d'un niveau suffisant : la pierre une pioche, la neige tassee une pelle, la
+/// toile un sabre ou une cisaille...
 pub fn can_harvest(b: B, held: Option<Id>) -> bool {
-    match min_pick(b) {
-        None => true,
-        Some(need) => matches!(held.and_then(tool), Some((PICK, tier)) if tier >= need),
+    use crate::props as pr;
+    let Some(p) = pr::props(b).filter(|p| p.needs_tool) else { return true };
+    if b == COBWEB && held == Some(SHEARS) {
+        return true;
+    }
+    let need = p.tier.saturating_sub(1);
+    match (held.and_then(tool), best_tool(b)) {
+        (Some((kind, tier)), Some(best)) => kind == best && tier >= need,
+        _ => false,
     }
 }
 
-/// Secondes necessaires pour casser le bloc, ou None s'il est incassable.
 pub fn break_time(b: B, held: Option<Id>) -> Option<f64> {
     break_time_with(b, held, 0)
 }
 
-/// Temps de minage avec un outil enchante d'Efficacite au niveau `efficiency`.
+/// Les feuillages, que la cisaille coupe net et que le sabre tranche un peu plus vite.
+fn foliage(b: B) -> bool {
+    matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)
+}
+
+/// Temps de minage avec un outil enchante d'Efficacite au niveau `efficiency`. Comme dans Minecraft : la
+/// duree vaut 1,5 x la durete divisee par la vitesse de l'outil (5 x sans l'outil exige), et
+/// l'Efficacite ajoute (niveau^2 + 1) a la vitesse du bon outil.
 pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
     let h = hardness(b);
     if h < 0.0 {
         return None;
     }
-    // L'efficacite ne sert qu'avec le bon outil : elle ajoute (niveau² + 1) a sa vitesse.
-    let right = matches!((held.and_then(tool), best_tool(b)), (Some((kind, _)), Some(best)) if kind == best);
-    let bonus = if right && efficiency > 0 { (efficiency as f64).powi(2) + 1.0 } else { 0.0 };
-    let mult = bonus + match (held.and_then(tool), best_tool(b)) {
-        (Some((kind, tier)), Some(best)) if kind == best => [2.0, 4.0, 6.0, 8.0, 9.0][tier as usize],
-        // Les ciseaux coupent net feuillage et fourrure ; une lame tranche le bambou.
-        _ if held == Some(SHEARS) && matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | WOOL | TALLGRASS | COBWEB) => 15.0,
-        (Some((SWORD, _)), _) if matches!(b, BAMBOO | COBWEB) => 15.0,
+    let kind = held.and_then(tool).map(|t| t.0);
+    // Le sabre fend le bambou d'un coup.
+    if kind == Some(SWORD) && b == BAMBOO {
+        return Some(0.0);
+    }
+    let speed = match (held.and_then(tool), best_tool(b)) {
+        // Regles propres a la cisaille et au sabre, avant la regle generale.
+        _ if held == Some(SHEARS) && (foliage(b) || b == COBWEB) => 15.0,
+        _ if held == Some(SHEARS) && b == WOOL => 5.0,
+        (Some((SWORD, _)), _) if b == COBWEB => 15.0,
+        (Some((k, tier)), Some(best)) if k == best => [2.0, 4.0, 6.0, 8.0, 9.0][tier as usize],
+        (Some((SWORD, _)), _) if foliage(b) || b == KABOCHA => 1.5,
         _ => 1.0,
     };
-    Some(if can_harvest(b, held) { h * 1.5 / mult } else { h * 5.0 })
+    let right = speed > 1.0 && matches!((kind, best_tool(b)), (Some(k), Some(best)) if k == best);
+    let speed = speed + if right && efficiency > 0 { (efficiency as f64).powi(2) + 1.0 } else { 0.0 };
+    Some(if can_harvest(b, held) { h * 1.5 / speed } else { h * 5.0 / speed })
 }
 
 /// Objets laisses par un bloc casse avec un outil enchante : le Toucher de soie rend le bloc tel quel,
@@ -1018,6 +1006,23 @@ mod tests {
         let pick = break_time(STONE, Some(tool_id(PICK, 0))).unwrap();
         assert!(pick < hand);
     }
+    #[test]
+    /// Les durees de minage de Minecraft 26.3 (en secondes, sans l'arrondi au tick).
+    fn mining_times_follow_minecraft() {
+        let t = |b: B, held: Option<Id>| break_time(b, held).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(near(t(STONE, None), 7.5), "pierre a la main : 1,5 x 5");
+        assert!(near(t(STONE, Some(tool_id(PICK, 0))), 1.125), "pierre, pioche de bois");
+        assert!(near(t(IRON_ORE, Some(tool_id(PICK, 0))), 7.5), "fer, pioche de bois : rien, 3 x 5 / 2");
+        assert!(near(t(OBSIDIAN, Some(tool_id(PICK, 3))), 9.375), "obsidienne, diamant");
+        assert!(near(t(COBWEB, None), 20.0) && near(t(COBWEB, Some(tool_id(SWORD, 0))), 0.4), "toile");
+        assert!(near(t(LEAVES, Some(SHEARS)), 0.02) && near(t(WOOL, Some(SHEARS)), 0.24), "cisaille");
+        assert_eq!(t(BAMBOO, Some(tool_id(SWORD, 1))), 0.0, "le sabre fend le bambou");
+        // La toile exige un sabre ou une cisaille ; la pierre une pioche.
+        assert!(!can_harvest(COBWEB, None) && can_harvest(COBWEB, Some(SHEARS)) && can_harvest(COBWEB, Some(tool_id(SWORD, 0))));
+        assert!(!can_harvest(STONE, Some(tool_id(AXE, 3))) && can_harvest(STONE, Some(tool_id(PICK, 0))));
+    }
+
     #[test]
     fn armor_protects_like_it_should() {
         // Chaque piece connait sa place et sa matiere.

@@ -10,6 +10,7 @@ pub mod items;
 pub mod mobs;
 pub mod mods;
 pub mod physics;
+pub mod props;
 pub mod proto;
 pub mod rules;
 pub mod script;

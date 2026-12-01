@@ -12,15 +12,16 @@ pub const HIGH: std::ops::Range<u16> = 2048..16384;
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
 pub const HIGH_END: B = HIGH.start;
 
-/// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None.
+/// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
+/// voir `props`) ou un numero de bloc de mod.
 #[inline]
 pub fn from_item(id: u16) -> Option<B> {
-    (id < 256 || (HIGH.start..HIGH_END).contains(&id)).then_some(id)
+    (crate::mods::is_mod_block(id) || crate::props::props(id).is_some()).then_some(id)
 }
 
-/// Les numeros des blocs du jeu, hors air et hors blocs de mods.
+/// Les numeros des blocs du jeu, hors air et hors blocs de mods : ceux qui ont une fiche.
 pub fn base_ids() -> impl Iterator<Item = B> {
-    (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END)
+    (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END).filter(|b| crate::props::props(*b).is_some())
 }
 
 /// Tous les numeros de blocs possibles : ceux du jeu, puis ceux reserves aux mods.
@@ -543,24 +544,13 @@ pub fn opacity(b: B) -> u8 {
 }
 
 /// Lumiere emise par le bloc (0..=15).
+/// Lumiere emise, comme dans Minecraft : les blocs qui s'allument (four, gril, lanterne andon, lanterne
+/// hitodama) n'eclairent qu'allumes ; les autres prennent la valeur de leur fiche (`props`).
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
-        LAVA | EMBER => 15,
-        TORCH => 14,
-        ABYSS_PORTAL | ZENITH_PORTAL => 11,
-        FURNACE | SMOKER if m & 1 == 1 => 13,
-        IRORI => 13,
-        CRYSTAL | ONIBI | GATEWAY => 10,
-        GLOW_MOSS => 9,
-        LAMP if m & 1 == 1 => 15,
-        SIGTORCH if m & 1 == 1 => 7,
-        REPEATER if m & 16 != 0 => 5,
-        COMPARATOR if m >> 4 != 0 => 5,
-        VOLT_BLOCK => 4,
-        // Explosif amorce.
-        EXPLOSIVE if m & 1 == 1 => 12,
+        FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
         _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
-        _ => 0,
+        _ => crate::props::props(b).map_or(0, |p| p.light),
     }
 }
 

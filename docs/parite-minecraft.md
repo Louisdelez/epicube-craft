@@ -34,7 +34,7 @@ Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait
 | Lot | Contenu | État |
 |---|---|---|
 | A1a | Numéros de blocs sur 16 bits : 14 000 places pour de nouveaux blocs (2048 à 16383), sans renuméroter les anciens | fait (2026-12-01) |
-| A1b | Une fiche de propriétés par bloc (dureté, résistance aux explosions, lumière, outil requis, inflammabilité) ; noms stables | à faire |
+| A1b | Une fiche de propriétés par bloc (dureté, résistance aux explosions, lumière, outil requis, inflammabilité, poussoirs) ; noms stables | fait (2026-12-01) : `shared/src/props.rs` |
 | A2 | Une file unique de ticks planifiés, des mises à jour de voisins dans un ordre fixe, des ticks aléatoires par section | à faire |
 | A3 | Effets de statut (genre, niveau, durée) ; un seul chemin pour toutes les blessures, avec un genre de dégât ; l'état « en feu » | à faire |
 | A4 | Une fiche par espèce de créature ; recherche de chemin, vue, mémoire de la cible, comportements par priorité | à faire |
@@ -69,3 +69,4 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-01 | (avant l'inventaire) | sauvegardes sûres, lave épaisse, chutes à la Minecraft, contrôle des déplacements par le serveur |
 | 2026-12-01 | A1a | blocs sur 16 bits ; anciens chunks relus tels quels ; les mondes d'avant la 0.14 (en-tête VX64) se relisent de nouveau |
 | 2026-12-01 | B (1) | fatigue (marcher 0, courir 0,1/bloc, saut 0,05 et 0,2, nage), soin rapide fractionnaire, Paisible, souffle de 15 s, pas de course à 6 de faim ; bouclier à 90° et usure 1 + dégâts dès 3 ; four en 10 s ; outils 59/131/250/1561/2031 ; piles de 16 (œuf, perle, seau) ; la difficulté ne règle plus les coups entre joueurs |
+| 2026-12-01 | A1b | fiche de chaque bloc aux valeurs de Minecraft (110 blocs) : dureté, outil et niveau exigés (la pierre veut une pioche, la toile un sabre ou une cisaille…), lumière, résistance aux explosions, inflammabilité, réaction aux poussoirs, nom stable ; durées de minage de Minecraft, y compris sans le bon outil ; cisaille ×15 sur les feuillages et ×5 sur la fourrure, sabre ×1,5 sur les feuillages et qui fend le bambou d'un coup |
