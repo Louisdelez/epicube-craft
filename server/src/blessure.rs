@@ -142,6 +142,28 @@ impl Server {
         Struck::Hurt
     }
 
+    /// Les epines du joueur `id` qu'on vient de frapper, comme dans Minecraft : chaque piece enchantee a
+    /// 15 % de chance par niveau de renvoyer de 1 a 5 points, et s'use alors de 2 de plus. Renvoie les degats
+    /// a rendre a l'agresseur.
+    pub(crate) fn thorns_reply(&mut self, id: u32) -> f64 {
+        let rolls: Vec<f64> = (0..8).map(|_| self.rng.d()).collect();
+        let Some(c) = self.clients.get_mut(&id) else { return 0.0 };
+        let mut total = 0.0;
+        for (k, s) in c.armor.iter_mut().enumerate() {
+            let Some(st) = s.as_mut() else { continue };
+            let level = st.ench.level(shared::ench::THORNS) as f64;
+            if level > 0.0 && rolls[2 * k] < 0.15 * level {
+                total += 1.0 + 4.0 * rolls[2 * k + 1];
+                st.dur = st.dur.saturating_sub(2);
+                if st.dur == 0 {
+                    *s = None;
+                }
+                c.inv_dirty = true;
+            }
+        }
+        total
+    }
+
     /// Donne un effet au joueur `id` (regle de cumul de Minecraft). Les effets instantanes agissent tout de
     /// suite ; l'absorption donne ses coeurs dores.
     pub(crate) fn give_effect(&mut self, id: u32, e: fx::Effect) {

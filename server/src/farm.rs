@@ -261,22 +261,27 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(st) = c.inv[c.sel] else { return };
         let Some((points, sat)) = items::meal(st.id) else { return };
-        // Le the se boit meme le ventre plein.
+        // Le the et la peche celeste se prennent meme le ventre plein (comme le fruit de chorus).
         let tea = st.id == items::GREEN_TEA;
-        if (c.hunger >= 20.0 && !tea) || now < c.next_eat {
+        // En creatif, on mange quand on veut, et rien ne s'use (comme dans Minecraft).
+        let creative = c.mode == shared::rules::CREATIVE;
+        if (c.hunger >= 20.0 && !items::always_edible(st.id) && !creative) || now < c.next_eat {
             return;
         }
         c.hunger = (c.hunger + points).min(20.0);
         c.saturation = (c.saturation + sat).min(c.hunger);
         let (effects, chance) = items::food_effects(st.id);
-        c.next_eat = now + Duration::from_millis(900);
-        c.inv[c.sel] = if st.n > 1 {
-            Some(Stack { n: st.n - 1, ..st })
-        } else if items::served_in_bowl(st.id) {
-            Some(Stack::new(items::BOWL, 1))
-        } else {
-            None
-        };
+        // Un repas dure 1,6 s (32 ticks) : le client tient le clic droit, le serveur refuse plus rapide.
+        c.next_eat = now + Duration::from_millis(1450);
+        if !creative {
+            c.inv[c.sel] = if st.n > 1 {
+                Some(Stack { n: st.n - 1, ..st })
+            } else if items::served_in_bowl(st.id) {
+                Some(Stack::new(items::BOWL, 1))
+            } else {
+                None
+            };
+        }
         c.inv_dirty = true;
         c.stats_dirty = true;
         if st.id == items::PEACH {

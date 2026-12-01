@@ -312,8 +312,10 @@ pub fn weapon(held: Option<Id>) -> Weapon {
         None => match id {
             TANTO => w(3.5, 2.6, 0.0, 0.6, 1),
             NAGINATA => w(6.0, 1.1, 1.5, 1.0, 1),
-            TETSUBO => w(9.0, 0.6, 0.0, 1.7, 1),
-            YARI => w(7.0, 1.1, 0.7, 1.0, 1),
+            // Comme la masse de Minecraft : 6, et son coup plongeant (`smash_bonus`).
+            TETSUBO => w(6.0, 0.6, 0.0, 1.7, 1),
+            // Comme le trident : 9 au corps a corps.
+            YARI => w(9.0, 1.1, 0.7, 1.0, 1),
             _ => w(1.0, 4.0, 0.0, 1.0, 0),
         },
     }
@@ -393,6 +395,25 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         RAW_BIRD => (vec![Effect::new(fx::HUNGER, 0, 600)], 0.3),
         FUGU => (vec![Effect::new(fx::POISON, 1, 1200), Effect::new(fx::HUNGER, 2, 300), Effect::new(fx::NAUSEA, 0, 300)], 1.0),
         _ => (Vec::new(), 0.0),
+    }
+}
+/// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
+pub fn always_edible(id: Id) -> bool {
+    matches!(id, GREEN_TEA | PEACH)
+}
+/// Duree d'un repas, en secondes (32 ticks dans Minecraft).
+pub const EAT_TIME: f64 = 1.6;
+/// Le coup plongeant de la massue tetsubo, comme celui de la masse de Minecraft, en tombant de plus d'un
+/// bloc et demi : 4 points par bloc sur les 3 premiers, 2 sur les 5 suivants, 1 au-dela.
+pub fn smash_bonus(fall: f64) -> f64 {
+    if fall <= 1.5 {
+        0.0
+    } else if fall <= 3.0 {
+        4.0 * fall
+    } else if fall <= 8.0 {
+        12.0 + 2.0 * (fall - 3.0)
+    } else {
+        22.0 + fall - 8.0
     }
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
@@ -627,7 +648,8 @@ pub fn block_xp(b: B, rng: &mut Rng) -> u32 {
         COAL_ORE => rng.range(0, 3) as u32,
         VOLT_ORE => rng.range(1, 6) as u32,
         DIAMOND_ORE => rng.range(3, 8) as u32,
-        CRYSTAL => rng.range(1, 4) as u32,
+        // Le cristal de roche, comme le lapis-lazuli : 2 a 5.
+        CRYSTAL => rng.range(2, 6) as u32,
         SPAWNER => rng.range(15, 44) as u32,
         _ => 0,
     }
@@ -636,6 +658,23 @@ pub fn block_xp(b: B, rng: &mut Rng) -> u32 {
 /// Objets laisses par un bloc casse.
 pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     let one = |id: Id, n: i32| vec![Stack::new(id, n as u8)];
+    // Le tirage des recoltes de Minecraft : 1, plus 3 essais a 4 chances sur 7.
+    let crop = |rng: &mut Rng| 1 + (0..3).filter(|_| rng.chance(0.5714286)).count() as i32;
+    // Feuillages, comme les feuilles de Minecraft : une pousse 1 fois sur 20, un ou deux batons 1 fois sur 50.
+    let foliage = |rng: &mut Rng, apple: bool| {
+        let mut v = Vec::new();
+        if rng.chance(0.05) {
+            v.push(Stack::new(SAPLING as Id, 1));
+        }
+        if rng.chance(0.02) {
+            v.push(Stack::new(STICK, rng.range(1, 3) as u8));
+        }
+        // La pomme : 1 fois sur 200 (le chene de Minecraft).
+        if apple && rng.chance(0.005) {
+            v.push(Stack::new(APPLE, 1));
+        }
+        v
+    };
     // Bloc de mod : lui-meme, l'objet que le mod a choisi, ou rien.
     match crate::mods::with(b, |d| d.drop) {
         Some(crate::mods::DROP_NOTHING) => return vec![],
@@ -656,38 +695,24 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         }
         COBWEB => one(STRING, 1),
         // Les autres feuillages laissent parfois une pousse ou une branche.
-        CEDAR_LEAVES | MAPLE_LEAVES => {
-            if rng.chance(0.06) {
-                one(SAPLING as Id, 1)
-            } else if rng.chance(0.08) {
-                one(STICK, 1)
-            } else {
-                vec![]
-            }
-        }
+        CEDAR_LEAVES | MAPLE_LEAVES => foliage(rng, false),
         STONE => one(COBBLE as Id, 1),
         GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
-        VOLT_ORE => one(VOLT_DUST, rng.range(3, 6)),
-        EMBER => one(EMBER_CRYSTAL, 2),
+        VOLT_ORE => one(VOLT_DUST, rng.range(4, 6)),
+        EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
-        LEAVES => {
-            if rng.chance(0.08) {
-                one(SAPLING as Id, 1)
-            } else if rng.chance(0.06) {
-                one(APPLE, 1)
-            } else {
-                vec![]
-            }
-        }
+        LEAVES => foliage(rng, true),
         TALLGRASS => {
-            // Les herbes folles cachent des semences de toutes sortes.
+            // Les herbes folles cachent des graines de riz une fois sur huit, comme les graines de ble de
+            // Minecraft. Epicube y cache aussi soja, daikon et kabocha, qui n'ont pas encore les sources de
+            // Minecraft (fermes des villages, butin des monstres).
             let r = rng.f();
-            if r < 0.12 {
+            if r < 0.125 {
                 one(SEEDS, 1)
-            } else if r < 0.17 {
+            } else if r < 0.175 {
                 one(SOY_BEANS, 1)
             } else if r < 0.21 {
                 one(CARROT_ITEM, 1)
@@ -697,7 +722,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
                 vec![]
             }
         }
-        SOY => one(SOY_BEANS, if m >= 3 { rng.range(2, 5) } else { 1 }),
+        SOY => one(SOY_BEANS, if m >= 3 { crop(rng) } else { 1 }),
         TEA => {
             let mut v = one(TEA as Id, 1);
             if m >= 3 {
@@ -705,7 +730,17 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
             v
         }
-        STEM => one(KABOCHA_SEEDS, if m >= 3 { rng.range(1, 4) } else { 1 }),
+        // La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune, comme la tige
+        // de citrouille de Minecraft, ou l'age va de 0 a 7).
+        STEM => {
+            let age = (m.min(3) as f64 * 7.0 / 3.0).round();
+            let n = (0..3).filter(|_| rng.chance((age + 1.0) / 15.0)).count() as i32;
+            if n > 0 {
+                one(KABOCHA_SEEDS, n)
+            } else {
+                vec![]
+            }
+        }
         GRAVEL => {
             if rng.chance(0.125) {
                 one(FLINT, 1)
@@ -715,12 +750,12 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         }
         WHEAT => {
             if m >= 3 {
-                vec![Stack::new(WHEAT_ITEM, 1), Stack::new(SEEDS, rng.range(1, 4) as u8)]
+                vec![Stack::new(WHEAT_ITEM, 1), Stack::new(SEEDS, crop(rng) as u8)]
             } else {
                 one(SEEDS, 1)
             }
         }
-        CARROT => one(CARROT_ITEM, if m >= 3 { rng.range(2, 5) } else { 1 }),
+        CARROT => one(CARROT_ITEM, if m >= 3 { crop(rng) } else { 1 }),
         // Un demi-bloc double rend ses deux moities.
         PLANK_SLAB..=VERMILION_SLAB if m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),

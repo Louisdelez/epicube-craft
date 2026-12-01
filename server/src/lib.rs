@@ -343,6 +343,10 @@ impl Client {
 
     /// Use l'objet tenu de `n` crans (il casse a zero). `roll` : un tirage de 0 a 1, pour la Solidite.
     fn wear(&mut self, n: u16, roll: f64) {
+        // En creatif, rien ne s'use (comme dans Minecraft).
+        if self.mode == shared::rules::CREATIVE {
+            return;
+        }
         let Some(st) = self.inv[self.sel].as_mut().filter(|st| n > 0 && items::max_dur(st.id) > 0) else { return };
         if roll >= 1.0 / (st.ench.level(shared::ench::UNBREAKING) as f64 + 1.0) {
             return;
@@ -1043,11 +1047,12 @@ impl Server {
         // l'enchantement suit la charge tout court.
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
         let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
-        let mut dmg = base * power * if crit { 1.5 } else { 1.0 } + sharp(ench) * t;
-        if held == Some(items::TETSUBO) && falling {
-            dmg += 3.0 * (drop - 1.5).clamp(0.0, 6.0);
+        // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique (et amortit la chute).
+        let smash = if held == Some(items::TETSUBO) && falling { items::smash_bonus(drop) } else { 0.0 };
+        if smash > 0.0 {
             c.fall_peak = c.pos[1];
         }
+        let dmg = (base * power + smash) * if crit { 1.5 } else { 1.0 } + sharp(ench) * t;
         let sweeping = ready && !crit && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         let axe = matches!(held.and_then(items::tool), Some((items::AXE, _)));
         c.last_hit = now;
@@ -1076,11 +1081,10 @@ impl Server {
         if let Some(v) = self.clients.get_mut(&target) {
             v.hit_by = Some((id, now));
         }
-        // Epines : la cuirasse de la cible peut blesser qui la frappe.
-        let thorns = self.clients.get(&target).map_or(0, |v| v.worn(shared::ench::THORNS));
-        if thorns > 0 && self.rng.chance(0.15 * thorns as f64) {
-            let hurt = 1.0 + self.rng.range(0, 4) as f64;
-            self.hurt(id, hurt, blessure::Dmg::Thorns, Vec3::ZERO, false, blow::PLAIN);
+        // Epines : l'armure de la cible peut blesser qui la frappe.
+        let back = self.thorns_reply(target);
+        if back > 0.0 {
+            self.hurt(id, back, blessure::Dmg::Thorns, Vec3::ZERO, false, blow::PLAIN);
         }
         if !sweeping {
             return;
@@ -2165,7 +2169,10 @@ impl Server {
                 return;
             }
         }
-        self.eat(id);
+        // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
+        if target.is_none() {
+            self.eat(id);
+        }
     }
 
     /// Franchit un portail vers la dimension `to`.
@@ -2358,6 +2365,14 @@ impl Server {
             _ => return false,
         };
         if let Some(c) = self.clients.get_mut(&id) {
+            if c.mode == shared::rules::CREATIVE {
+                // En creatif, l'objet tenu ne change pas ; un seau rempli s'ajoute au sac s'il n'y est pas.
+                if st.id == items::BUCKET && new_item != st.id && items::count(&c.inv, new_item) == 0 {
+                    let _ = items::add_to(&mut c.inv, Stack::new(new_item, 1));
+                    c.inv_dirty = true;
+                }
+                return true;
+            }
             let mut held = Stack { id: new_item, ..st };
             if new_item != st.id {
                 held.dur = items::max_dur(new_item);

@@ -917,6 +917,8 @@ pub struct App {
     dig_frac: Option<f32>,
     dig_cd: f32,
     use_cd: f32,
+    /// Secondes de clic droit tenu sur un aliment : a 1,6 s, on a mange.
+    eat_t: f32,
     info: Option<(String, f32)>,
     name_t: f32,
     // Habillage.
@@ -1059,6 +1061,7 @@ impl App {
             dig_frac: None,
             dig_cd: 0.0,
             use_cd: 0.0,
+            eat_t: 0.0,
             info: None,
             name_t: 0.0,
             hurt_t: 0.0,
@@ -1905,12 +1908,36 @@ impl App {
             }
             _ => self.dig = None,
         }
+        // Manger, comme dans Minecraft : clic droit tenu 1,6 s avec un aliment en main (le ventre pas plein,
+        // sauf the et peche celeste) ; on avance au ralenti pendant ce temps, et l'aliment compte a la fin.
+        let food = held.filter(|id| items::meal(*id).is_some() && (self.hunger < 20.0 || items::always_edible(*id) || self.mode == shared::rules::CREATIVE));
+        if food.is_some() && inp.rmb && !ranged && self.mode != shared::rules::SPECTATOR {
+            let before = self.eat_t;
+            self.eat_t += dt;
+            if (before / 0.2).floor() != (self.eat_t / 0.2).floor() && self.eat_t > 0.3 {
+                audio::play("mange", 0.45);
+            }
+            if self.eat_t >= items::EAT_TIME as f32 {
+                self.eat_t = 0.0;
+                self.net.send(ClientMsg::Use { target: None });
+            }
+        } else {
+            self.eat_t = 0.0;
+        }
         if (inp.rmb_click || inp.rmb) && self.use_cd <= 0.0 && !ranged {
             self.use_cd = 0.25;
+            // Un aliment en main sans bloc a utiliser : le geste de manger s'en charge.
+            if food.is_some() && self.target.is_none() {
+                return;
+            }
             self.swing = SWING;
             // Le serveur parle en coordonnees du monde.
             let target = self.target.map(|(p, prev)| (self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
-            self.net.send(ClientMsg::Use { target });
+            if let Some(t) = target {
+                self.net.send(ClientMsg::Use { target: Some(t) });
+            } else {
+                self.net.send(ClientMsg::Use { target: None });
+            }
         }
     }
 
@@ -2055,9 +2082,12 @@ impl App {
             if under == shared::blocks::SOUL_SAND {
                 speed *= 0.58;
             }
-            // Arc tendu ou bouclier leve : on avance a petits pas.
+            // Arc tendu ou bouclier leve : on avance a petits pas ; en mangeant, a 20 % (comme Minecraft).
             if self.blocking || self.draw_t > 0.0 {
                 speed *= 0.35;
+            }
+            if self.eat_t > 0.0 {
+                speed *= 0.2;
             }
             if self.sneaking {
                 speed *= 0.3;
@@ -2468,6 +2498,8 @@ impl App {
         }
         for p in self.projs.values_mut() {
             if p.kind != 1 {
+                // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur tire de 0,05.
+                p.vel *= 0.99f32.powf(dt * 20.0);
                 p.vel.y -= 20.0 * dt;
             }
             p.pos += p.vel * dt;

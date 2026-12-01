@@ -19,9 +19,10 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 |---|---|
 | Avancer, reculer, aller à gauche, à droite | `Z` `S` `Q` `D` |
 | Sauter, nager vers le haut | `Espace` |
-| Courir (si la faim le permet) | `Maj` gauche |
+| Courir (si la faim le permet) | `Ctrl` gauche |
 | Casser un bloc, frapper | clic gauche (maintenu pour miner) |
-| Poser un bloc, utiliser, manger | clic droit |
+| Poser un bloc, utiliser | clic droit |
+| Manger, boire | clic droit maintenu 1,6 s (on avance au ralenti) |
 | Choisir une case de la barre rapide | molette ou `1` à `9` |
 | Inventaire | `E` |
 | Jeter l'objet tenu | `A` (`Ctrl` + `A` : toute la pile) |
@@ -34,13 +35,13 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 | Menu pause, fermer une fenêtre | `Échap` |
 | Réapparaître après la mort | `Entrée` |
 
-**Le corps.** Le personnage se déplace comme dans Minecraft : 4,3 blocs par seconde à la marche, 5,6 en courant, un saut d'un bloc et quart. Au sol il s'arrête net ; en l'air il garde son élan ; sur la glace il glisse ; dans l'eau tout est freiné, et `Espace` fait remonter. La lave est bien plus épaisse : on y avance à moins d'un bloc par seconde, on s'y enfonce lentement, et l'on en sort en sautant contre le bord ; la tête dedans, on n'y voit presque rien. Tomber dans l'eau ou dans la lave ne fait pas de dégâts de chute. Sur une échelle de corde, on grimpe en avançant contre elle ou avec `Espace`, et accroupi on s'y tient immobile. Un demi-bloc ou une marche se gravit sans sauter. Un saut pris en courant porte plus loin, et `Espace` tenu fait ressauter. On court avec `Maj`, ou en appuyant deux fois de suite sur « avancer ». Tout cela ne dépend pas de la cadence d'affichage. Les autres joueurs et les créatures glissent d'une position à l'autre sans à-coups : le jeu estime leur vitesse et prolonge leur course entre deux nouvelles du serveur.
+**Le corps.** Le personnage se déplace comme dans Minecraft : 4,3 blocs par seconde à la marche, 5,6 en courant, un saut d'un bloc et quart. Au sol il s'arrête net ; en l'air il garde son élan ; sur la glace il glisse ; dans l'eau tout est freiné, et `Espace` fait remonter. La lave est bien plus épaisse : on y avance à moins d'un bloc par seconde, on s'y enfonce lentement, et l'on en sort en sautant contre le bord ; la tête dedans, on n'y voit presque rien. Tomber dans l'eau ou dans la lave ne fait pas de dégâts de chute. Sur une échelle de corde, on grimpe en avançant contre elle ou avec `Espace`, et accroupi on s'y tient immobile. Un demi-bloc ou une marche se gravit sans sauter. Un saut pris en courant porte plus loin, et `Espace` tenu fait ressauter. On court avec `Ctrl`, ou en appuyant deux fois de suite sur « avancer ». Tout cela ne dépend pas de la cadence d'affichage. Les autres joueurs et les créatures glissent d'une position à l'autre sans à-coups : le jeu estime leur vitesse et prolonge leur course entre deux nouvelles du serveur.
 
 **La vue.** `F5` change de vue : à la première personne (on voit son bras, tel que son skin le dessine), de dos, puis de face. De l'extérieur on se voit marcher, courir, sauter, frapper, exactement comme les autres nous voient : la tête suit le regard pendant que le buste tourne avec un temps de retard, les bras respirent au repos. Le champ de vision s'élargit en courant, et un coup reçu fait pencher la tête un instant.
 
-**S'accroupir** (`Ctrl` gauche maintenu) : on avance à petits pas sans jamais tomber d'un bord, et le regard s'abaisse. Les autres joueurs voient la posture, comme ils voient l'objet tenu, les coups de bras, le bouclier levé, l'arc tendu, la course et les sauts.
+**S'accroupir** (`Maj` gauche maintenu) : on avance à petits pas sans jamais tomber d'un bord, et le regard s'abaisse. Les autres joueurs voient la posture, comme ils voient l'objet tenu, les coups de bras, le bouclier levé, l'arc tendu, la course et les sauts.
 
-En vol (créatif et spectateur) : `Espace` monte, `Ctrl` gauche descend, `Maj` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
+En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 
 ### Manette
 
@@ -250,6 +251,5 @@ Si le jeu se ferme tout seul, il note la raison dans `plantage.txt`, à côté d
 ## Limites connues
 
 - Pas de choix du périphérique d'entrée pour le micro, ni de réduction de bruit ou d'annulation d'écho.
-- En créatif, seuls les blocs posés ne se consomment pas : nourriture, seaux et graines se consomment encore.
 - Pas de sélecteurs de cibles (`@p`, `@a`) dans les commandes.
 - Les touches ne sont pas reconfigurables.

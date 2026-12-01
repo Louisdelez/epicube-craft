@@ -66,7 +66,11 @@ pub struct Proj {
     age: f64,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai.
     kind: u8,
+    /// Degats ; pour une fleche, ses degats de base (2, plus la Puissance) : elle blesse de
+    /// vitesse (en blocs par tick) x base, arrondi au-dessus, comme dans Minecraft.
     dmg: f64,
+    /// Fleche tiree a pleine tension : un bonus critique de 0 a (degats / 2 + 1).
+    crit: bool,
     /// Joueur qui a tire : son projectile blesse les creatures, pas lui.
     owner: Option<u32>,
     /// Objet a laisser au sol la ou le projectile s'arrete.
@@ -75,7 +79,8 @@ pub struct Proj {
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
 enum Act {
-    Hurt(u32, f64, Vec3),
+    /// Coup sur un joueur : (joueur, degats, recul, creature qui frappe).
+    Hurt(u32, f64, Vec3, u32),
     Explode(Vec3),
     Shoot(Vec3, Vec3, u8),
     Drop(Vec3, Stack),
@@ -335,7 +340,7 @@ impl Server {
                     (1, Some(((pid, ppos, _, _), d))) => {
                         if d < 3.0 {
                             let dir = (*ppos - m.pos).normalize_or_zero();
-                            acts.push(Act::Hurt(*pid, 8.0, Vec3::new(dir.x, 0.0, dir.z) * 10.0 + Vec3::Y * 6.0));
+                            acts.push(Act::Hurt(*pid, 8.0, Vec3::new(dir.x, 0.0, dir.z) * 10.0 + Vec3::Y * 6.0, m.id));
                             m.phase = 0;
                             m.phase_t = 9.0;
                         } else if m.phase_t <= 0.0 {
@@ -466,7 +471,7 @@ impl Server {
                             m.atk_cd = 2.2;
                             let from = m.pos + Vec3::Y * 1.5;
                             let aim = *ppos + Vec3::Y * (1.0 + dist * 0.035) - from;
-                            acts.push(Act::Shoot(from, aim.normalize_or_zero() * 22.0, 0));
+                            acts.push(Act::Shoot(from, aim.normalize_or_zero() * 32.0, 0));
                         }
                     }
                     mk::BOMBYX => {
@@ -489,7 +494,7 @@ impl Server {
                         if reach && m.atk_cd <= 0.0 {
                             m.atk_cd = 1.0;
                             let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| mk::melee(m.kind));
-                            acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5));
+                            acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5, m.id));
                         }
                         // L'ombre comble la distance en se teleportant.
                         if m.kind == mk::SHADE && dist > 9.0 && m.tp_cd <= 0.0 {
@@ -608,8 +613,16 @@ impl Server {
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
                 if let Some((who, _)) = m.slayer {
-                    // Une creature hostile rapporte 5 points d'experience, un animal de 1 a 3.
-                    let xp = if mk::hostile(m.kind) { 5 } else { self.rng.range(1, 4) as u32 };
+                    // Comme Minecraft : un monstre rapporte 5 points (le wanyudo, comme le blaze, 10), un animal 1 a
+                    // 3, un petit rien ; le Ryujin 12 000 la premiere fois, 500 ensuite (le dragon de l'End).
+                    let xp = match m.kind {
+                        mk::WYRM if self.world.boss_dead => 500,
+                        mk::WYRM => 12_000,
+                        mk::BRAISIER => 10,
+                        k if mk::hostile(k) => 5,
+                        _ if m.age < 0.0 => 0,
+                        _ => self.rng.range(1, 4) as u32,
+                    };
                     self.xp_due.push((who, xp));
                 }
                 // Une creature de mod laisse le butin que son mod a choisi.
@@ -650,14 +663,23 @@ impl Server {
 
         for act in acts {
             match act {
-                Act::Hurt(id, dmg, knock) => self.hurt_player(id, dmg, knock),
+                Act::Hurt(id, dmg, knock, mob) => {
+                    self.hurt_player(id, dmg, knock);
+                    // Les epines renvoient le coup a la creature.
+                    let back = self.thorns_reply(id);
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob).filter(|_| back > 0.0) {
+                        m.hp -= back;
+                        self.broadcast(ServerMsg::MobHurt { id: mob }, None);
+                    }
+                }
                 Act::Explode(at) => self.explode(at, 3.0),
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    let dmg = if kind == 1 { 5.0 } else { 3.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, owner: None, stack: None });
+                    // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
+                    let dmg = if kind == 1 { 5.0 } else { 2.0 };
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -690,9 +712,24 @@ impl Server {
         // Objets a laisser au sol : (position, pile).
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
+        // Tirages du bonus critique des fleches (une fleche n'en tire qu'un).
+        let mut crits = (0..8).map(|_| self.rng.d()).collect::<Vec<f64>>().into_iter();
+        // Degats a l'impact : une fleche blesse de sa vitesse (blocs par tick) x ses degats de base, arrondi
+        // au-dessus, plus le bonus critique ; les autres projectiles, de leurs degats.
+        let impact = |p: &Proj, crits: &mut std::vec::IntoIter<f64>| -> f64 {
+            if p.kind != 0 {
+                return p.dmg;
+            }
+            let base = (p.vel.length() / 20.0 * p.dmg).ceil();
+            let bonus = if p.crit { (crits.next().unwrap_or(0.0) * (base / 2.0 + 2.0).floor()).floor() } else { 0.0 };
+            base + bonus
+        };
         for p in self.projs.iter_mut() {
             p.age += DT;
             if p.kind != 1 {
+                // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
+                let wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
+                p.vel *= if wet { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
                 p.vel.y -= 20.0 * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur.
@@ -721,7 +758,8 @@ impl Server {
                     let f = Vec3::from(cl.pos);
                     let d = p.pos - f;
                     if d.x.abs() < 0.4 && d.z.abs() < 0.4 && d.y > -0.1 && d.y < 1.9 {
-                        hits.push((*id, p.dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none()));
+                        let dmg = impact(p, &mut crits);
+                        hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none(), p.kind));
                         done = true;
                         in_flesh = true;
                         break;
@@ -733,7 +771,7 @@ impl Server {
                         let (hw, h) = mk::size(m.kind);
                         let d = p.pos - m.pos;
                         if d.x.abs() < hw + 0.15 && d.z.abs() < hw + 0.15 && d.y > -0.15 && d.y < h + 0.15 {
-                            m.hp -= p.dmg;
+                            m.hp -= impact(p, &mut crits);
                             m.hurt_cd = 0.35;
                             m.panic = 4.0;
                             m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
@@ -760,7 +798,14 @@ impl Server {
             self.broadcast(ServerMsg::ProjRemove { id }, None);
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
-        for (id, dmg, knock, by_mob) in hits {
+        for (id, dmg, knock, by_mob, kind) in hits {
+            // La boule de feu met le feu cinq secondes.
+            if kind == 1 {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
+                    c.stats_dirty |= c.fire == 0;
+                    c.fire = c.fire.max(100);
+                }
+            }
             if by_mob {
                 self.hurt_player_as(id, dmg, knock, crate::blessure::Dmg::Projectile);
             } else {
@@ -807,10 +852,15 @@ impl Server {
 
     /// Lance un projectile. `owner` : le joueur qui tire ; `stack` : ce qui restera au sol.
     pub(crate) fn spawn_shot(&mut self, pos: Vec3, vel: Vec3, kind: u8, dmg: f64, owner: Option<u32>, stack: Option<Stack>) {
+        self.spawn_shot_crit(pos, vel, kind, dmg, false, owner, stack);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn spawn_shot_crit(&mut self, pos: Vec3, vel: Vec3, kind: u8, dmg: f64, crit: bool, owner: Option<u32>, stack: Option<Stack>) {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, owner, stack });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack });
     }
 
     pub(crate) fn explode(&mut self, at: Vec3, r: f64) {
@@ -901,12 +951,12 @@ impl Server {
         let ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
         let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
-        let mut dmg = base * power * if falling && ready && !sprint { 1.5 } else { 1.0 } + crate::sharp(ench) * t;
-        if held == Some(items::TETSUBO) && falling {
-            // La massue ecrase : 3 points par bloc de chute au-dela d'un bloc et demi, et le coup amortit la chute.
-            dmg += 3.0 * (drop - 1.5).clamp(0.0, 6.0);
+        // La massue en tombant : le coup plongeant s'ajoute a l'arme avant le critique, et le coup amortit la chute.
+        let smash = if held == Some(items::TETSUBO) && falling { items::smash_bonus(drop) } else { 0.0 };
+        if smash > 0.0 {
             c.fall_peak = c.pos[1];
         }
+        let dmg = (base * power + smash) * if falling && ready && !sprint { 1.5 } else { 1.0 } + crate::sharp(ench) * t;
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;

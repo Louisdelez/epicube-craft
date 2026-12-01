@@ -37,8 +37,9 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("gauche", "Aller à gauche", KeyCode::KeyA),
     ("droite", "Aller à droite", KeyCode::KeyD),
     ("sauter", "Sauter, nager, monter en vol", KeyCode::Space),
-    ("courir", "Courir", KeyCode::ShiftLeft),
-    ("descendre", "S'accroupir, descendre en vol", KeyCode::ControlLeft),
+    // Comme Minecraft : Ctrl pour courir, Maj pour s'accroupir.
+    ("courir", "Courir", KeyCode::ControlLeft),
+    ("descendre", "S'accroupir, descendre en vol", KeyCode::ShiftLeft),
     ("inventaire", "Inventaire", KeyCode::KeyE),
     ("jeter", "Jeter l'objet tenu", KeyCode::KeyQ),
     ("chat", "Ouvrir le chat", KeyCode::KeyT),
@@ -191,6 +192,10 @@ impl Controls {
 
     /// Lit une ligne du fichier de reglages : « touche_avancer=KeyW|Z ». Faux si ce n'en est pas une.
     pub fn parse(&mut self, name: &str, value: &str) -> bool {
+        // La version des touches par defaut est lue par les reglages (voir `upgrade`).
+        if name == "touches_version" {
+            return true;
+        }
         let Some(index) = name.strip_prefix("touche_").and_then(|n| TABLE.iter().position(|t| t.0 == n)) else { return false };
         let (code, label) = value.split_once('|').unwrap_or((value, ""));
         if let Some(key) = candidates().into_iter().find(|k| format!("{k:?}") == code) {
@@ -200,9 +205,20 @@ impl Controls {
         true
     }
 
-    /// Lignes a ecrire dans le fichier de reglages.
+    /// Lignes a ecrire dans le fichier de reglages (avec la version des touches par defaut).
     pub fn to_text(&self) -> String {
-        (0..COUNT).map(|i| format!("touche_{}={:?}|{}\n", TABLE[i].0, self.keys[i], self.labels[i])).collect()
+        let keys: String = (0..COUNT).map(|i| format!("touche_{}={:?}|{}\n", TABLE[i].0, self.keys[i], self.labels[i])).collect();
+        format!("touches_version=2\n{keys}")
+    }
+
+    /// Un fichier de reglages d'avant la version 2 qui garde les anciennes touches par defaut (Maj pour
+    /// courir, Ctrl pour s'accroupir) passe a celles de Minecraft (Ctrl pour courir, Maj pour s'accroupir).
+    pub fn upgrade(&mut self, version: u32) {
+        let (run, down) = (Act::Sprint as usize, Act::Down as usize);
+        if version < 2 && self.keys[run] == KeyCode::ShiftLeft && self.keys[down] == KeyCode::ControlLeft {
+            self.keys.swap(run, down);
+            self.labels.swap(run, down);
+        }
     }
 }
 
@@ -214,7 +230,17 @@ mod tests {
     fn bindings_survive_the_settings_file() {
         let mut c = Controls::default();
         assert_eq!((c.key(Act::Forward), c.slot(8), c.slot_of(KeyCode::Digit3)), (KeyCode::KeyW, KeyCode::Digit9, Some(2)));
-        assert_eq!((c.shown_for(Act::Forward), c.shown_for(Act::Sprint), c.shown_for(Act::Info)), ("W".to_string(), "Maj gauche".to_string(), "F3".to_string()));
+        assert_eq!((c.shown_for(Act::Forward), c.shown_for(Act::Sprint), c.shown_for(Act::Info)), ("W".to_string(), "Ctrl gauche".to_string(), "F3".to_string()));
+        // Les anciennes touches par defaut passent a celles de Minecraft, une fois.
+        let mut old = Controls::default();
+        old.set(Act::Sprint as usize, KeyCode::ShiftLeft, None);
+        old.set(Act::Down as usize, KeyCode::ControlLeft, None);
+        old.upgrade(1);
+        assert_eq!((old.key(Act::Sprint), old.key(Act::Down)), (KeyCode::ControlLeft, KeyCode::ShiftLeft));
+        old.set(Act::Sprint as usize, KeyCode::ShiftLeft, None);
+        old.set(Act::Down as usize, KeyCode::ControlLeft, None);
+        old.upgrade(2);
+        assert_eq!(old.key(Act::Sprint), KeyCode::ShiftLeft, "un choix fait apres la version 2 reste");
         // Sur un clavier AZERTY, la touche « avancer » porte un Z : on l'apprend quand elle est enfoncee.
         c.learn(KeyCode::KeyW, "Z");
         assert_eq!(c.shown_for(Act::Forward), "Z");

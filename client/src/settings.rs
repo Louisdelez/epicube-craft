@@ -84,6 +84,7 @@ impl Settings {
             let _ = fs::rename(OLD_FILE, FILE);
         }
         let Some(text) = crate::plat::load(FILE).and_then(|b| String::from_utf8(b).ok()) else { return s };
+        let mut keys_version = 1;
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
@@ -111,11 +112,13 @@ impl Settings {
                 "ambiance" => s.vol_ambience = v.parse().unwrap_or(s.vol_ambience).clamp(0.0, 1.0),
                 "pseudo" if !v.is_empty() => s.name = v.chars().take(16).collect(),
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
+                "touches_version" => keys_version = v.parse().unwrap_or(1),
                 _ => {
                     s.controls.parse(k, v);
                 }
             }
         }
+        s.controls.upgrade(keys_version);
         s
     }
 

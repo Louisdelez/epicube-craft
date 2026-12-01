@@ -5,49 +5,61 @@
 //! d'un saut est critique (x 1,5) ; un katana a pleine charge fauche aussi les voisins de la cible.
 use super::*;
 
-/// Vitesse d'une fleche tiree a pleine tension, en blocs par seconde.
-const ARROW_SPEED: f64 = 42.0;
+/// Vitesse d'une fleche tiree a pleine tension, en blocs par seconde (3 blocs par tick, comme Minecraft).
+const ARROW_SPEED: f64 = 60.0;
 
 impl Server {
     /// Tire avec l'arc tenu, ou jette la lance ou le kunai tenu.
     pub(crate) fn shoot(&mut self, id: u32, charge: f64) {
         let now = Instant::now();
-        let lucky = self.rng.chance(0.25);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(st) = c.inv[c.sel] else { return };
         if c.dead || !charge.is_finite() || now.duration_since(c.last_hit).as_secs_f64() < 0.25 {
             return;
         }
+        // En creatif, ni fleche depensee, ni arme lancee perdue (comme dans Minecraft).
+        let creative = c.mode == shared::rules::CREATIVE;
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let from = c.eye() + dir * 0.5 - Vec3::Y * 0.1;
         let (vel, kind, dmg, stack) = match st.id {
             items::YUMI => {
                 let power = items::draw_power(charge);
-                if power < 0.1 || items::count(&c.inv, items::ARROW) == 0 {
+                if power < 0.1 || (items::count(&c.inv, items::ARROW) == 0 && !creative) {
                     return;
                 }
-                // Infinite : la fleche n'est pas depensee (et ne se ramasse pas). Puissance : un quart de plus par niveau, et un.
-                let endless = st.ench.level(shared::ench::INFINITY) > 0;
+                // Infinite : la fleche n'est pas depensee (et ne se ramasse pas).
+                let endless = st.ench.level(shared::ench::INFINITY) > 0 || creative;
                 if !endless {
                     items::remove(&mut c.inv, items::ARROW, 1);
                 }
-                let strength = match st.ench.level(shared::ench::POWER) {
-                    0 => 1.0,
-                    l => 1.0 + 0.25 * (l as f64 + 1.0),
+                // Comme Minecraft : degats de base 2, plus 0,5 par niveau de Puissance et 0,5 ; la vitesse suit la
+                // tension (60 blocs par seconde a fond) ; tiree a fond, la fleche est critique.
+                let base = 2.0 + match st.ench.level(shared::ench::POWER) {
+                    0 => 0.0,
+                    l => 0.5 * l as f64 + 0.5,
                 };
-                // De 2 a 9 points selon la tension ; une fleche tiree a fond peut porter plus fort encore.
-                let bonus = if power >= 0.99 && lucky { 2.0 } else { 0.0 };
-                (dir * (10.0 + (ARROW_SPEED - 10.0) * power), 0, (2.0 + 7.0 * power + bonus) * strength, (!endless).then(|| Stack::new(items::ARROW, 1)))
+                let crit = power >= 1.0;
+                let endless_stack = (!endless).then(|| Stack::new(items::ARROW, 1));
+                c.last_hit = now;
+                c.inv_dirty = true;
+                c.exhaustion += 0.05;
+                self.wear_held(id);
+                self.spawn_shot_crit(from, dir * ARROW_SPEED * power, 0, base, crit, Some(id), endless_stack);
+                return;
             }
             items::YARI => {
                 // La lance part avec son usure : on la retrouve plantee la ou elle tombe.
-                c.inv[c.sel] = None;
+                if !creative {
+                    c.inv[c.sel] = None;
+                }
                 let left = st.dur.saturating_sub(1);
-                (dir * 26.0, 2, 8.0, (left > 0).then_some(Stack { dur: left, ..st }))
+                (dir * 26.0, 2, 8.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
             }
             items::KUNAI => {
-                c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
-                (dir * 32.0, 3, 4.0, Some(Stack::new(items::KUNAI, 1)))
+                if !creative {
+                    c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                }
+                (dir * 32.0, 3, 4.0, (!creative).then(|| Stack::new(items::KUNAI, 1)))
             }
             _ => return,
         };
@@ -220,8 +232,8 @@ mod tests {
         }
         rest(&mut srv, 5.0);
         srv.attack(1, near);
-        // 9 x 1,5 (critique) + 3 par bloc de chute au-dela de 1,5.
-        assert!((100.0 - hp(&srv, near) - (13.5 + 9.0)).abs() < 0.01, "ecrasement : {}", 100.0 - hp(&srv, near));
+        // Comme la masse de Minecraft : (6 + 12 pour 3 blocs + 2 x 1,5 bloc de plus) x 1,5 (critique).
+        assert!((100.0 - hp(&srv, near) - (6.0 + 15.0) * 1.5).abs() < 0.01, "ecrasement : {}", 100.0 - hp(&srv, near));
         assert_eq!(srv.clients[&1].fall_peak, srv.clients[&1].pos[1], "le coup amortit la chute");
     }
 
