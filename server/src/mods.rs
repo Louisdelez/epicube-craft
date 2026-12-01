@@ -1772,7 +1772,7 @@ mod tests {
         for _ in 0..3 {
             srv.tick();
         }
-        assert!(srv.mobs.is_empty());
+        assert!(srv.mobs.iter().all(|m| m.skin != c.mobs[0].id), "le golem est mort");
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == heart).map(|d| d.stack.n as u32).sum::<u32>(), 2);
         assert!(chat_lines(&rx).contains(&"mort : essai:golem".to_string()));
         sm::clear_content();

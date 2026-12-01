@@ -15,6 +15,7 @@ mod mains;
 mod lanceur;
 mod lumiere;
 mod meteo;
+mod naissance;
 mod mobs;
 mod mods;
 mod orbes;
@@ -3611,6 +3612,7 @@ impl Server {
         self.tick_survival();
         self.tick_mobs();
         self.tick_hives();
+        self.natural_spawn();
         self.tick_projs();
         self.random_ticks();
         self.tick_updates();

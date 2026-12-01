@@ -33,6 +33,8 @@ pub struct Mob {
     pub(crate) breed_cd: f64,
     /// Secondes passees pres d'un partenaire, lui aussi pret.
     mate: f64,
+    /// Ticks passes sans joueur a 32 blocs (Mob.noActionTime) : un monstre finit par s'en aller.
+    quiet: u32,
     /// Negatif tant que l'animal est un petit.
     pub age: f64,
     egg: f64,
@@ -234,6 +236,7 @@ impl Server {
             love: 0.0,
             breed_cd: 0.0,
             mate: 0.0,
+            quiet: 0,
             age,
             // Comme la poule : un oeuf toutes les 6000 a 12 000 ticks.
             egg: 300.0 + self.rng.d() * 300.0,
@@ -280,32 +283,11 @@ impl Server {
     }
 
     /// Bloc plein le plus haut de la colonne.
-    fn top_solid(&self, x: i32, z: i32) -> Option<i32> {
+    pub(crate) fn top_solid(&self, x: i32, z: i32) -> Option<i32> {
         (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| b == LEAVES || blocks::solid(b, m)))
     }
 
-    pub(crate) fn sky_above(&self, p: Vec3) -> bool {
-        let c = cell(p);
-        self.top_solid(c[0], c[2]).is_none_or(|top| top < c[1])
-    }
-
-    /// Y a-t-il une source de lumiere a moins de 6 blocs ?
-    pub(crate) fn lit(&self, c: [i32; 3]) -> bool {
-        for dy in -4..=4 {
-            for dz in -6..=6 {
-                for dx in -6..=6 {
-                    if let Some((b, m)) = self.world.get([c[0] + dx, c[1] + dy, c[2] + dz]) {
-                        if b != AIR && emit(b, m) > 0 {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-        false
-    }
-
-    fn fits(&self, kind: u8, pos: Vec3) -> bool {
+    pub(crate) fn fits(&self, kind: u8, pos: Vec3) -> bool {
         let (hw, h) = mk::size(kind);
         let c = cell(pos);
         self.world.get(c).is_some_and(|(b, _)| b == AIR) && !overlaps(&self.world, pos, hw, h)
@@ -380,9 +362,32 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE);
-            if m.kind != mk::WYRM && (hostile && near.is_none_or(|(_, d)| d > 90.0) || m.pos.y < -10.0) {
+            if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
+            }
+            // Mob.checkDespawn : en paisible les monstres s'en vont ; a plus de 128 blocs de tout joueur, tout de
+            // suite ; au-dela de 32, apres 600 ticks sans joueur proche, une chance sur 800 par tick.
+            if crate::naissance::despawns(m.kind) {
+                if difficulty == shared::rules::PEACEFUL {
+                    m.dead = true;
+                    continue;
+                }
+                if let Some((_, d)) = near {
+                    if d > 128.0 {
+                        m.dead = true;
+                        continue;
+                    }
+                    if d > 32.0 {
+                        m.quiet += 1;
+                        if m.quiet > 600 && self.rng.range(0, 800) == 0 {
+                            m.dead = true;
+                            continue;
+                        }
+                    } else {
+                        m.quiet = 0;
+                    }
+                }
             }
             m.atk_cd -= DT;
             m.hurt_cd -= DT;
@@ -1549,73 +1554,17 @@ impl Server {
         if !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
-        let day = self.is_day();
         let players: Vec<Vec3> = self
             .clients
             .values()
             .filter(|c| c.ready && !c.dead && c.dim == self.dim)
             .map(|c| Vec3::from(c.pos))
             .collect();
+        // Le monde d'en haut a ses naissances a chaque tick (voir `naissance`).
         match self.dim {
-            1 => return self.spawn_abyss(&players),
-            2 => return self.spawn_zenith(&players),
+            1 => self.spawn_abyss(&players),
+            2 => self.spawn_zenith(&players),
             _ => {}
-        }
-        for p in players {
-            let count = |hostile: bool, mobs: &[Mob]| {
-                mobs.iter().filter(|m| mk::hostile(m.kind) == hostile && m.pos.distance(p) < 64.0).count()
-            };
-            if count(true, &self.mobs) < 12 && self.game.on(shared::gamerules::SPAWN_MONSTERS) {
-                for _ in 0..3 {
-                    let a = self.rng.d() * std::f64::consts::TAU;
-                    let d = 20.0 + self.rng.d() * 24.0;
-                    let (x, z) = ((p.x + a.sin() * d).floor() as i32, (p.z + a.cos() * d).floor() as i32);
-                    // De nuit a la surface, a toute heure dans les grottes.
-                    let y = if !day && self.rng.chance(0.5) {
-                        self.top_solid(x, z).map(|t| t + 1)
-                    } else {
-                        let start = self.rng.range(6, 52);
-                        (start - 8..start).rev().find(|&y| {
-                            self.world.get([x, y, z]).is_some_and(|(b, _)| b == AIR)
-                                && self.world.get([x, y - 1, z]).is_some_and(|(b, m)| blocks::solid(b, m))
-                        })
-                    };
-                    let Some(y) = y else { continue };
-                    let pos = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
-                    if day && self.sky_above(pos) {
-                        continue;
-                    }
-                    let roll = self.rng.range(0, 100);
-                    let kind = match roll {
-                        0..=34 => mk::ZOMBIE,
-                        35..=59 => mk::SKELETON,
-                        60..=79 => mk::SPIDER,
-                        80..=94 => mk::BOMBYX,
-                        _ => mk::SHADE,
-                    };
-                    if self.fits(kind, pos) && !self.lit([x, y, z]) {
-                        self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
-                    }
-                }
-            }
-            if day && count(false, &self.mobs) < 8 && self.rng.chance(0.2) {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let d = 16.0 + self.rng.d() * 28.0;
-                let (x, z) = ((p.x + a.sin() * d).floor() as i32, (p.z + a.cos() * d).floor() as i32);
-                let Some(top) = self.top_solid(x, z) else { continue };
-                if self.world.get([x, top, z]).is_none_or(|(b, _)| b != GRASS) {
-                    continue;
-                }
-                let kind = self.rng.range(0, 4) as u8;
-                for _ in 0..self.rng.range(2, 4) {
-                    let (ox, oz) = (self.rng.range(-2, 3), self.rng.range(-2, 3));
-                    let Some(t) = self.top_solid(x + ox, z + oz) else { continue };
-                    let pos = Vec3::new((x + ox) as f64 + 0.5, t as f64 + 1.0, (z + oz) as f64 + 0.5);
-                    if self.fits(kind, pos) {
-                        self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
-                    }
-                }
-            }
         }
     }
 

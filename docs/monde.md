@@ -70,7 +70,9 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 | Ryūjin | dragon de Takamagahara |
 | Villageois | commerçant |
 
-En difficulté paisible, aucune créature hostile n'apparaît (le Ryūjin excepté).
+**Naissances**, comme dans Minecraft : dans les chunks à portée des joueurs (17 × 17 autour de chacun), avec des plafonds proportionnés à leur nombre (70 monstres et 10 animaux pour 289 chunks). À chaque tick pour les monstres, tous les 400 ticks pour les animaux, chaque chunk tente trois groupes à un point tiré au hasard, jamais à moins de 24 blocs d'un joueur, quatre naissances au plus. Un monstre naît dans le noir (aucune lumière de bloc ; le ciel sous un tirage de 0 à 31, puis la lumière de l'instant sous un tirage de 0 à 7) sur un bloc plein ; un animal sur l'herbe, à plus de 8 de lumière. Tsuchigumo, oni, samouraï squelette et lanterne hantée sont aussi fréquents les uns que les autres, le yūrei dix fois plus rare ; tanuki, sanglier, grue et cerf viennent par quatre. Un chunk neuf a une chance sur dix de naître avec un troupeau. Un monstre à plus de 128 blocs de tout joueur disparaît aussitôt ; au-delà de 32, après 30 secondes sans joueur proche, il finit par s'en aller ; les animaux restent.
+
+En difficulté paisible, aucune créature hostile n'apparaît, et celles qui sont là s'en vont (le Ryūjin excepté).
 
 ## Outils et armes
 

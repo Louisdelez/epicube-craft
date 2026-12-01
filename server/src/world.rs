@@ -234,6 +234,8 @@ pub struct World {
     pub observed: Vec<[i32; 3]>,
     /// Futons des maisons que la generation vient de poser : un villageois nait pres de chacun.
     pub new_homes: Vec<[i32; 3]>,
+    /// Chunks neufs du monde d'en haut : ils peuvent naitre avec un troupeau.
+    pub new_chunks: Vec<(i32, i32)>,
     /// Explosifs amorces : (position, secondes restantes).
     pub primed: Vec<([i32; 3], f64)>,
     /// Le boss du Zenith a ete vaincu.
@@ -283,6 +285,7 @@ impl World {
             toggles: HashMap::new(),
             observed: Vec::new(),
             new_homes: Vec::new(),
+            new_chunks: Vec::new(),
             primed: Vec::new(),
             boss_dead: false,
             lifted: false,
@@ -376,6 +379,9 @@ impl World {
             // Un chunk illisible est mis de cote (jamais ecrase) avant d'etre regenere.
             let saved = self.chunk_path(key).and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
             let fresh = saved.is_none();
+            if fresh && self.dim == 0 {
+                self.new_chunks.push(key);
+            }
             // Le chunk a pu etre genere d'avance, en parallele, par `pregenerate`.
             let ahead = self.pregen.remove(&key);
             let c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.seed, key.0, key.1));

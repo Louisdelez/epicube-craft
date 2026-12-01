@@ -57,10 +57,13 @@ impl Server {
         let mut best_sky = if sky { self.sky_straight(p) } else { 0 };
         let mut best_blk = self.world.get(p).map_or(0, |(b, m)| blocks::emit(b, m));
         let reach = 15 - need.min(15) as usize;
-        // File par cout (0 a 15) : chaque case n'y est gardee qu'a son meilleur cout.
-        let mut cost: HashMap<[i32; 3], u8> = HashMap::new();
+        // File par cout (0 a 15) : chaque case n'y est gardee qu'a son meilleur cout, dans une grille locale de
+        // 31 x 31 x 31 autour de `p` (rien ne compte plus loin que 15 pas).
+        const SIDE: usize = 31;
+        let slot = |c: [i32; 3]| -> usize { ((c[0] - p[0] + 15) as usize * SIDE + (c[1] - p[1] + 15) as usize) * SIDE + (c[2] - p[2] + 15) as usize };
+        let mut cost = vec![u8::MAX; SIDE * SIDE * SIDE];
         let mut buckets: Vec<Vec<[i32; 3]>> = vec![Vec::new(); 16];
-        cost.insert(p, 0);
+        cost[slot(p)] = 0;
         buckets[0].push(p);
         for d in 0..=reach.min(15) {
             let cap = 15 - d as u8;
@@ -71,14 +74,14 @@ impl Server {
                 break;
             }
             for c in std::mem::take(&mut buckets[d]) {
-                if cost.get(&c) != Some(&(d as u8)) {
+                if cost[slot(c)] != d as u8 {
                     continue;
                 }
                 let Some((b, m)) = self.world.get(c) else { continue };
                 let dc = damp(b);
                 if d > 0 {
                     best_blk = best_blk.max(blocks::emit(b, m).saturating_sub(d as u8));
-                    if sky && dc < 15 {
+                    if sky && dc < 15 && best_sky < cap {
                         best_sky = best_sky.max(self.sky_straight(c).saturating_sub(d as u8));
                     }
                     if dc >= 15 {
@@ -93,10 +96,14 @@ impl Server {
                 }
                 for dir in DIRS6 {
                     let n = [c[0] + dir[0], c[1] + dir[1], c[2] + dir[2]];
-                    if n[1] < 0 || n[1] >= H as i32 || cost.get(&n).is_some_and(|&k| k as usize <= nd) {
+                    if n[1] < 0 || n[1] >= H as i32 {
                         continue;
                     }
-                    cost.insert(n, nd as u8);
+                    let k = slot(n);
+                    if cost[k] as usize <= nd {
+                        continue;
+                    }
+                    cost[k] = nd as u8;
                     buckets[nd].push(n);
                 }
             }
