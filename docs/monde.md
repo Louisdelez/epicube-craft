@@ -149,7 +149,14 @@ La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croiss
 
 ## Ferme et cuisine
 
-- **Cultures** : riz, daikon, soja, thé, kabocha, bambou. Elles poussent sur une terre labourée, plus vite près de l'eau. L'engrais (os broyé) les fait grandir.
+- **Cultures** : riz, daikon, soja, thé, kabocha, bambou, satokibi (la canne à sucre), cactus, champignons (shiitake et beni-tengu-take). L'engrais (os broyé) fait grandir les cultures, les pousses, le bambou et l'herbe.
+- **Lumière** : comme dans Minecraft, chaque case a une lumière du ciel et une lumière des blocs, de 0 à 15. Les cultures, les tiges de kabocha, le théier et le bambou poussent avec au moins 9 de lumière, le jour comme la nuit ; une culture tombe sous 8. Les pousses et l'herbe qui s'étend comptent le ciel assombri par l'heure et la pluie : la nuit, il leur faut une lanterne.
+- **Terre labourée** : son humidité va de 0 à 7. L'eau à 4 blocs autour (au même niveau ou un au-dessus) ou la pluie la remet à 7 ; sinon elle sèche d'un cran par tick au hasard et redevient terre, une fois sèche, si rien n'y pousse. Une terre humide (plus sombre) fait pousser plus vite ; planter en rangs alternés évite de se gêner.
+- **Pousses** : deux étapes avant l'arbre, une chance sur 7 par tick au hasard (l'engrais : 45 % par dose).
+- **Herbe** : elle meurt sous un bloc plein ou sous l'eau pleine, et gagne la terre voisine à la lumière.
+- **Cactus** : il pousse d'un bloc tous les 16 ticks au hasard, trois de haut au plus ; une fleur de saboten peut éclore au sommet. Il tombe si un bloc solide ou de la lave le touche sur un côté, et pique (1 point) ce qui le touche ; les objets qui le touchent sont détruits.
+- **Satokibi** : sur la terre, l'herbe ou le sable qui touche l'eau, trois de haut au plus, tous les 16 ticks au hasard. Il donne le kuromitsu (le sucre) et le washi (le papier). On en trouve sur les rives.
+- **Champignons** : ils tiennent sur un bloc plein, à l'ombre (moins de 13 de lumière), et s'étendent lentement, cinq au plus dans un voisinage de 9 × 3 × 9. Le shiitake entre dans l'œil de tsuchigumo fermenté. On en trouve dans les grottes.
 - **Élevage** : nourrir deux animaux adultes donne un petit.
 - **Pêche** : canne à pêche ; surtout des poissons, parfois un fugu (qui empoisonne) ou autre chose.
 - **Composteur** : transforme les restes de plantes en engrais.
@@ -208,3 +215,4 @@ On tombe sur le mochi sans se blesser (sauf accroupi) ; sur le mizuame, la chute
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Les créatures ne portent pas d'armure.
 - Le cuir ne se teint pas.
+- La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

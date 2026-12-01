@@ -68,6 +68,8 @@ pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
         (Dmg::Thorns, Some(w)) => format!("Les épines de {w} emportent {name}"),
         (Dmg::FallingBlock, _) => format!("Une enclume écrase {name}"),
         (Dmg::Lightning, _) => format!("La foudre de Raijin frappe {name}"),
+        (Dmg::Cactus, Some(w)) => format!("{name} se jette contre un saboten en fuyant {w}"),
+        (Dmg::Cactus, None) => format!("Un saboten pique {name} a mort"),
         (_, Some(w)) => format!("{w} terrasse {name}"),
         _ => format!("{name} meurt"),
     }

@@ -1,0 +1,528 @@
+//! Ce qui pousse, comme dans Minecraft 26.3 (CropBlock, FarmBlock, SaplingBlock, SpreadingSnowyDirtBlock,
+//! CactusBlock, SugarCaneBlock, MushroomBlock, BambooStalkBlock, SweetBerryBushBlock) :
+//! - cultures et tiges : un tick aleatoire sur `1 / (25 / points + 1)` avec au moins 9 de lumiere brute sur la
+//!   culture, le jour comme la nuit ; elles tombent si la lumiere descend sous 8 ;
+//! - terre labouree : humidite de 0 a 7, remise a 7 par l'eau a 4 blocs (au meme niveau ou un au-dessus) ou par
+//!   la pluie ; elle seche d'un cran par tick aleatoire, et redevient terre une fois seche et sans culture ;
+//! - pousses : un tick sur 7 avec 9 de lumiere a l'instant, deux etapes avant l'arbre ;
+//! - herbe : elle meurt sous un bloc plein ou de l'eau pleine, et gagne la terre voisine (4 essais, de 3 blocs
+//!   plus bas a 1 plus haut) avec 9 de lumiere a l'instant ;
+//! - cactus : age 0 a 15 a chaque tick ; a 15 il pousse d'un bloc (trois de haut au plus) ; a 8, une fleur
+//!   peut eclore au sommet (1 chance sur 10, 1 sur 4 a pleine hauteur) ; il tombe si un bloc solide ou de la
+//!   lave le touche de cote, et pique (1 point) ce qui le touche ;
+//! - satokibi : meme horloge, trois de haut, au bord de l'eau ;
+//! - champignons : un tick sur 25 ils s'etendent (5 au plus dans 9 x 3 x 9), a moins de 13 de lumiere, sur un
+//!   bloc plein ;
+//! - bambou : un tick sur 3, 16 de haut au plus, s'arrete parfois des 11 ;
+//! - theier : un tick sur 5, avec 9 de lumiere au-dessus.
+use super::*;
+use shared::blocks::*;
+use shared::signal::DIRS4;
+
+fn up(p: [i32; 3], dy: i32) -> [i32; 3] {
+    [p[0], p[1] + dy, p[2]]
+}
+
+/// Les cultures que la terre labouree garde (la terre ne redevient pas terre sous elles).
+pub(crate) fn keeps_farmland(b: B) -> bool {
+    matches!(b, WHEAT | CARROT | SOY | STEM)
+}
+
+impl Server {
+    fn block_at(&self, p: [i32; 3]) -> (B, u8) {
+        self.world.get(p).unwrap_or((AIR, 0))
+    }
+
+    /// FarmBlock.isNearWater : de l'eau a 4 blocs autour, au niveau de la terre ou un au-dessus.
+    pub(crate) fn farm_water_near(&self, p: [i32; 3]) -> bool {
+        (0..=1).any(|dy| (-4..=4).any(|dz| (-4..=4).any(|dx| self.block_at([p[0] + dx, p[1] + dy, p[2] + dz]).0 == WATER)))
+    }
+
+    /// Une terre labouree au tick aleatoire.
+    pub(crate) fn tick_farmland(&mut self, p: [i32; 3], m: u8) {
+        let wet = self.farm_water_near(p) || self.precip_at(up(p, 1)) == crate::meteo::Precip::Rain;
+        if wet {
+            if m < 7 {
+                self.world.set(p, FARMLAND, 7);
+            }
+        } else if m > 0 {
+            self.world.set(p, FARMLAND, m - 1);
+        } else if !keeps_farmland(self.block_at(up(p, 1)).0) {
+            self.world.set(p, DIRT, 0);
+        }
+    }
+
+    /// CropBlock.canSurvive : sur la terre labouree, avec 8 de lumiere brute (ou le ciel).
+    pub(crate) fn crop_ok(&self, p: [i32; 3]) -> bool {
+        self.block_at(up(p, -1)).0 == FARMLAND && self.bright(p, 8)
+    }
+
+    /// Un champignon tient sur un bloc plein, a moins de 13 de lumiere brute.
+    pub(crate) fn mushroom_ok(&self, p: [i32; 3]) -> bool {
+        opaque(self.block_at(up(p, -1)).0) && !self.bright(p, 13)
+    }
+
+    /// Le satokibi tient sur un satokibi, ou sur la terre ou le sable qui touche l'eau (ou la glace givree).
+    pub(crate) fn cane_ok(&self, p: [i32; 3]) -> bool {
+        let ground = up(p, -1);
+        match self.block_at(ground).0 {
+            SATOKIBI => true,
+            GRASS | DIRT | SNOW | MOSS | SAND | FARMLAND => DIRS4.iter().any(|d| {
+                let (b, m) = self.block_at([ground[0] + d[0], ground[1], ground[2] + d[2]]);
+                b == WATER || (b == ICE && m > 0)
+            }),
+            _ => false,
+        }
+    }
+
+    /// Le cactus tient sur le sable ou un cactus, sans rien de solide ni de lave sur ses cotes, sans liquide
+    /// au-dessus.
+    pub(crate) fn cactus_ok(&self, p: [i32; 3]) -> bool {
+        let side_free = DIRS4.iter().all(|d| {
+            let (b, m) = self.block_at([p[0] + d[0], p[1], p[2] + d[2]]);
+            b != LAVA && !(blocks::solid(b, m) && shape(b) != Shape::Mat)
+        });
+        let below = self.block_at(up(p, -1)).0;
+        let above = self.block_at(up(p, 1)).0;
+        side_free && matches!(below, SAND | CACTUS) && !matches!(above, WATER | LAVA)
+    }
+
+    /// SpreadingSnowyDirtBlock.canBeGrass : rien qui arrete toute la lumiere au-dessus, ni de l'eau pleine.
+    pub(crate) fn can_be_grass(&self, p: [i32; 3]) -> bool {
+        let (b, m) = self.block_at(up(p, 1));
+        if b == WATER && (m == 0 || m >= 8) {
+            return false;
+        }
+        crate::lumiere::damp(b) < 15
+    }
+
+    /// L'herbe au tick aleatoire : elle meurt a l'ombre totale, ou gagne la terre voisine.
+    pub(crate) fn tick_grass(&mut self, p: [i32; 3]) {
+        if !self.can_be_grass(p) {
+            self.world.set(p, DIRT, 0);
+            return;
+        }
+        if !self.bright_now(up(p, 1), 9) {
+            return;
+        }
+        for _ in 0..4 {
+            let q = [p[0] + self.rng.range(0, 3) - 1, p[1] + self.rng.range(0, 5) - 3, p[2] + self.rng.range(0, 3) - 1];
+            if self.block_at(q).0 == DIRT && self.can_be_grass(q) && self.block_at(up(q, 1)).0 != WATER {
+                self.world.set(q, GRASS, 0);
+            }
+        }
+    }
+
+    /// Une pousse avance d'une etape (bit 3 de la meta) ; a la seconde, c'est un arbre.
+    pub(crate) fn advance_tree(&mut self, p: [i32; 3], m: u8) {
+        if m & 8 == 0 {
+            self.world.set(p, SAPLING, m | 8);
+        } else {
+            self.grow_tree(p);
+        }
+    }
+
+    /// Le cactus au tick aleatoire (CactusBlock.randomTick).
+    pub(crate) fn tick_cactus(&mut self, p: [i32; 3], m: u8) {
+        let top = up(p, 1);
+        if self.block_at(top).0 != AIR {
+            return;
+        }
+        let age = m & 15;
+        let mut tall = 1;
+        while self.block_at(up(p, -tall)).0 == CACTUS {
+            tall += 1;
+            if tall == 3 && age == 15 {
+                return;
+            }
+        }
+        if age == 8 {
+            // La fleur ne tient que la ou un cactus tiendrait.
+            let fits = DIRS4.iter().all(|d| {
+                let (b, bm) = self.block_at([top[0] + d[0], top[1], top[2] + d[2]]);
+                b != LAVA && !(blocks::solid(b, bm) && shape(b) != Shape::Mat)
+            });
+            let odds = if tall >= 3 { 0.25 } else { 0.1 };
+            if fits && self.rng.d() <= odds {
+                self.world.set(top, CACTUS_FLOWER, 0);
+            }
+        } else if age == 15 && tall < 3 {
+            self.world.set(top, CACTUS, 0);
+            self.world.set(p, CACTUS, m & !15);
+            return;
+        }
+        if age < 15 {
+            self.world.set(p, CACTUS, (m & !15) | (age + 1));
+        }
+    }
+
+    /// Le satokibi au tick aleatoire (SugarCaneBlock.randomTick).
+    pub(crate) fn tick_cane(&mut self, p: [i32; 3], m: u8) {
+        if self.block_at(up(p, 1)).0 != AIR {
+            return;
+        }
+        let mut tall = 1;
+        while self.block_at(up(p, -tall)).0 == SATOKIBI {
+            tall += 1;
+        }
+        if tall >= 3 {
+            return;
+        }
+        if m & 15 == 15 {
+            self.world.set(up(p, 1), SATOKIBI, 0);
+            self.world.set(p, SATOKIBI, m & !15);
+        } else {
+            self.world.set(p, SATOKIBI, m + 1);
+        }
+    }
+
+    /// Un champignon au tick aleatoire (MushroomBlock.randomTick) : il s'etend s'il n'y en a pas deja cinq autour.
+    pub(crate) fn tick_mushroom(&mut self, p: [i32; 3], b: B) {
+        if self.rng.range(0, 25) != 0 {
+            return;
+        }
+        let mut left = 5;
+        for dy in -1..=1 {
+            for dz in -4..=4 {
+                for dx in -4..=4 {
+                    if self.block_at([p[0] + dx, p[1] + dy, p[2] + dz]).0 == b {
+                        left -= 1;
+                        if left <= 0 {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        let mut here = p;
+        let mut q = self.jitter(p);
+        for _ in 0..4 {
+            if self.block_at(q).0 == AIR && self.mushroom_ok(q) {
+                here = q;
+            }
+            q = self.jitter(here);
+        }
+        if self.block_at(q).0 == AIR && self.mushroom_ok(q) {
+            self.world.set(q, b, 0);
+        }
+    }
+
+    /// Un pas au hasard d'un champignon qui s'etend.
+    fn jitter(&mut self, from: [i32; 3]) -> [i32; 3] {
+        let dx = self.rng.range(0, 3) - 1;
+        let dy = self.rng.range(0, 2) - self.rng.range(0, 2);
+        let dz = self.rng.range(0, 3) - 1;
+        [from[0] + dx, from[1] + dy, from[2] + dz]
+    }
+
+    /// Le bambou au tick aleatoire : 16 de haut au plus ; la tige nouvelle s'arrete (bit 3) une fois sur quatre
+    /// des 11 de haut, et toujours a 16.
+    pub(crate) fn tick_bamboo(&mut self, p: [i32; 3], m: u8) {
+        if m & 8 != 0 || self.rng.range(0, 3) != 0 || self.block_at(up(p, 1)).0 != AIR || !self.bright(up(p, 1), 9) {
+            return;
+        }
+        let tall = self.bamboo_below(p) + 1;
+        if tall < 16 {
+            self.grow_bamboo(p, tall);
+        }
+    }
+
+    /// Bambous sous `p` (jusqu'a 16).
+    pub(crate) fn bamboo_below(&self, p: [i32; 3]) -> i32 {
+        let mut n = 0;
+        while n < 16 && self.block_at(up(p, -n - 1)).0 == BAMBOO {
+            n += 1;
+        }
+        n
+    }
+
+    /// Ajoute une tige au-dessus de `p`, ou la colonne fait `tall` de haut.
+    pub(crate) fn grow_bamboo(&mut self, p: [i32; 3], tall: i32) {
+        let stop = (tall >= 11 && self.rng.d() < 0.25) || tall == 15;
+        self.world.set(up(p, 1), BAMBOO, if stop { 8 } else { 0 });
+    }
+
+    /// Le cactus touche-t-il la boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) ? On se pique des qu'on
+    /// entre dans sa case : il est rentre d'un seizieme.
+    pub(crate) fn touches_cactus(&self, pos: Vec3, hw: f64, h: f64) -> bool {
+        const E: f64 = 1e-7;
+        let (x0, x1) = ((pos.x - hw + E).floor() as i32, (pos.x + hw - E).floor() as i32);
+        let (y0, y1) = ((pos.y + E).floor() as i32, (pos.y + h - E).floor() as i32);
+        let (z0, z1) = ((pos.z - hw + E).floor() as i32, (pos.z + hw - E).floor() as i32);
+        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| self.block_at([x, y, z]).0 == CACTUS)))
+    }
+
+    /// Une pousse ou un bloc qui ne tient plus tombe ; renvoie vrai si `b` est l'un de ceux que l'on verifie ici.
+    pub(crate) fn plant_holds(&self, p: [i32; 3], b: B) -> Option<bool> {
+        let ok = match b {
+            CACTUS => self.cactus_ok(p),
+            SATOKIBI => self.cane_ok(p),
+            SHIITAKE | BENITENGU => self.mushroom_ok(p),
+            WHEAT | CARROT | SOY | STEM => self.crop_ok(p),
+            _ => return None,
+        };
+        Some(ok)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// Un sol de pierre a l'air libre, 13 x 13, en altitude ; les chunks voisins sont charges.
+    fn lab() -> (Server, [i32; 3]) {
+        let mut srv = Server::new(7, None);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..=20 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.time = 0.25;
+        srv.weather = crate::meteo::Weather::default();
+        srv.world.updates.clear();
+        (srv, [8, 301, 8])
+    }
+
+    /// Couvre d'un toit de pierre la zone du labo, a `y`.
+    fn roof(srv: &mut Server, y: i32) {
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.set([8 + dx, y, 8 + dz], STONE, 0);
+            }
+        }
+    }
+
+    fn get(srv: &Server, p: [i32; 3]) -> (B, u8) {
+        srv.world.get(p).unwrap()
+    }
+
+    #[test]
+    fn farmland_keeps_moisture_and_dries_out() {
+        let (mut srv, c) = lab();
+        let soil = [c[0], c[1] - 1, c[2]];
+        srv.world.set(soil, FARMLAND, 7);
+        // Sans eau ni pluie : un cran par tick aleatoire, puis la terre.
+        for want in (0..7).rev() {
+            srv.tick_farmland(soil, get(&srv, soil).1);
+            assert_eq!(get(&srv, soil), (FARMLAND, want));
+        }
+        srv.tick_farmland(soil, 0);
+        assert_eq!(get(&srv, soil).0, DIRT, "seche et nue : redevient terre");
+        // Sous une culture, elle reste labouree.
+        srv.world.set(soil, FARMLAND, 0);
+        srv.world.set(c, WHEAT, 0);
+        srv.tick_farmland(soil, 0);
+        assert_eq!(get(&srv, soil), (FARMLAND, 0));
+        // L'eau a 4 blocs, ou un bloc plus haut, l'humecte ; a 5, non.
+        srv.world.set([soil[0] + 5, soil[1], soil[2]], WATER, 0);
+        srv.tick_farmland(soil, 0);
+        assert_eq!(get(&srv, soil).1, 0);
+        srv.world.set([soil[0] - 4, soil[1] + 1, soil[2]], WATER, 0);
+        srv.tick_farmland(soil, 0);
+        assert_eq!(get(&srv, soil).1, 7);
+        // La pluie aussi, a ciel ouvert, la ou il pleut.
+        srv.world.set([soil[0] - 4, soil[1] + 1, soil[2]], AIR, 0);
+        srv.world.set(soil, FARMLAND, 0);
+        srv.weather.rain = true;
+        let rains = srv.precip_at(c) == crate::meteo::Precip::Rain;
+        srv.tick_farmland(soil, 0);
+        assert_eq!(get(&srv, soil).1 == 7, rains);
+    }
+
+    #[test]
+    fn crops_need_light() {
+        let (mut srv, c) = lab();
+        let soil = [c[0], c[1] - 1, c[2]];
+        srv.world.set(soil, FARMLAND, 7);
+        srv.world.set(c, WHEAT, 0);
+        roof(&mut srv, c[1] + 2);
+        // Dans le noir, sous un toit et entoure de murs : rien ne pousse.
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                if dx == -6 || dx == 6 || dz == -6 || dz == 6 {
+                    for dy in 0..2 {
+                        srv.world.set([8 + dx, c[1] + dy, 8 + dz], STONE, 0);
+                    }
+                }
+            }
+        }
+        assert!(!srv.bright(c, 9));
+        for _ in 0..400 {
+            srv.random_tick(c);
+        }
+        assert_eq!(crop_stage(get(&srv, c).1), 0, "pas de pousse sous 9 de lumiere");
+        // Une lanterne a cote (14 - 1 = 13) : elle pousse.
+        srv.world.set([c[0] + 1, c[1], c[2]], TORCH, 0);
+        for _ in 0..400 {
+            srv.random_tick(c);
+        }
+        assert_eq!(crop_stage(get(&srv, c).1), CROP_RIPE);
+        // La lanterne enlevee, le riz ne tient plus (moins de 8) et tombe au premier changement voisin.
+        srv.world.set([c[0] + 1, c[1], c[2]], AIR, 0);
+        srv.run_updates(1);
+        assert_eq!(get(&srv, c).0, AIR);
+    }
+
+    #[test]
+    fn saplings_take_two_steps() {
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], DIRT, 0);
+        srv.world.set(c, SAPLING, 0);
+        srv.advance_tree(c, 0);
+        assert_eq!(get(&srv, c), (SAPLING, 8), "premiere etape");
+        srv.advance_tree(c, 8);
+        assert_eq!(get(&srv, c).0, LOG, "puis l'arbre");
+        // La nuit, sans lanterne, une pousse n'avance pas ; le jour, si.
+        let p = [c[0] - 4, c[1], c[2] - 4];
+        srv.world.set([p[0], p[1] - 1, p[2]], DIRT, 0);
+        srv.world.set(p, SAPLING, 0);
+        srv.time = 0.75;
+        for _ in 0..300 {
+            srv.random_tick(p);
+        }
+        assert_eq!(get(&srv, p), (SAPLING, 0), "la nuit, le ciel n'eclaire plus assez");
+        srv.time = 0.25;
+        for _ in 0..300 {
+            srv.random_tick(p);
+        }
+        assert_eq!(get(&srv, p).0, LOG);
+    }
+
+    #[test]
+    fn cactus_grows_flowers_breaks_and_pricks() {
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], SAND, 0);
+        srv.world.set(c, CACTUS, 0);
+        // A chaque tick aleatoire, un cran d'age ; au seizieme, un bloc de plus.
+        for _ in 0..15 {
+            srv.tick_cactus(c, get(&srv, c).1);
+        }
+        assert_eq!(get(&srv, c), (CACTUS, 15));
+        srv.tick_cactus(c, 15);
+        assert_eq!(get(&srv, [c[0], c[1] + 1, c[2]]), (CACTUS, 0));
+        assert_eq!(get(&srv, c), (CACTUS, 0));
+        // Trois de haut au plus (une fleur peut tout de meme eclore au sommet).
+        for _ in 0..400 {
+            for dy in 0..4 {
+                let p = [c[0], c[1] + dy, c[2]];
+                if get(&srv, p).0 == CACTUS {
+                    srv.tick_cactus(p, get(&srv, p).1);
+                }
+            }
+        }
+        assert_eq!(get(&srv, [c[0], c[1] + 2, c[2]]).0, CACTUS);
+        assert_ne!(get(&srv, [c[0], c[1] + 3, c[2]]).0, CACTUS);
+        // Fleur : au huitieme age, une chance sur 4 a pleine hauteur.
+        let mut flowers = 0;
+        for _ in 0..400 {
+            let top = [c[0], c[1] + 3, c[2]];
+            srv.world.set(top, AIR, 0);
+            srv.tick_cactus([c[0], c[1] + 2, c[2]], 8);
+            flowers += (get(&srv, top).0 == CACTUS_FLOWER) as i32;
+        }
+        assert!((70..130).contains(&flowers), "{flowers} fleurs sur 400");
+        // Un bloc pose contre lui le fait tomber.
+        srv.world.set([c[0] + 1, c[1] + 2, c[2]], PLANKS, 0);
+        srv.run_updates(1);
+        assert_ne!(get(&srv, [c[0], c[1] + 2, c[2]]).0, CACTUS);
+        assert!(srv.drops.iter().any(|d| d.stack.id == CACTUS as u16));
+        // Il ne se pose ni hors du sable, ni contre un bloc.
+        assert!(!srv.cactus_ok([c[0] - 3, c[1], c[2]]));
+        // Il pique qui le touche : on entre d'un seizieme dans sa case.
+        let at = Vec3::new(c[0] as f64 - 0.3 + 0.05, c[1] as f64, c[2] as f64 + 0.5);
+        assert!(srv.touches_cactus(at, 0.3, 1.8));
+        assert!(!srv.touches_cactus(at - Vec3::new(0.1, 0.0, 0.0), 0.3, 1.8));
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, at.to_array());
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        srv.tick_survival();
+        assert!(srv.clients[&1].hp < 20.0, "pique");
+    }
+
+    #[test]
+    fn satokibi_needs_water_and_stops_at_three() {
+        let (mut srv, c) = lab();
+        let ground = [c[0], c[1] - 1, c[2]];
+        srv.world.set(ground, SAND, 0);
+        assert!(!srv.cane_ok(c), "sans eau a cote du pied");
+        srv.world.set([ground[0] + 1, ground[1], ground[2]], WATER, 0);
+        assert!(srv.cane_ok(c));
+        srv.world.set(c, SATOKIBI, 0);
+        for _ in 0..200 {
+            for dy in 0..4 {
+                let p = [c[0], c[1] + dy, c[2]];
+                if get(&srv, p).0 == SATOKIBI {
+                    srv.random_tick(p);
+                }
+            }
+        }
+        let tall = (0..4).take_while(|dy| get(&srv, [c[0], c[1] + dy, c[2]]).0 == SATOKIBI).count();
+        assert_eq!(tall, 3);
+        // L'eau partie, tout tombe au premier changement.
+        srv.world.set([ground[0] + 1, ground[1], ground[2]], SAND, 0);
+        srv.run_updates(2);
+        assert_eq!(get(&srv, c).0, AIR);
+    }
+
+    #[test]
+    fn mushrooms_spread_in_the_shade_up_to_five() {
+        let (mut srv, c) = lab();
+        // A ciel ouvert, un champignon ne tient pas.
+        assert!(!srv.mushroom_ok(c));
+        roof(&mut srv, c[1] + 1);
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                if dx == -6 || dx == 6 || dz == -6 || dz == 6 {
+                    srv.world.set([8 + dx, c[1], 8 + dz], STONE, 0);
+                }
+            }
+        }
+        assert!(srv.mushroom_ok(c));
+        srv.world.set(c, SHIITAKE, 0);
+        for _ in 0..200_000 {
+            let p = [c[0] + srv.rng.range(-5, 6), c[1], c[2] + srv.rng.range(-5, 6)];
+            if get(&srv, p).0 == SHIITAKE {
+                srv.random_tick(p);
+            }
+        }
+        let n = (-5..=5).flat_map(|dz| (-5..=5).map(move |dx| (dx, dz))).filter(|(dx, dz)| get(&srv, [c[0] + dx, c[1], c[2] + dz]).0 == SHIITAKE).count();
+        assert!((5..=16).contains(&n), "{n} shiitake : ils s'etendent, sans en accumuler plus de cinq par voisinage");
+    }
+
+    #[test]
+    fn grass_dies_in_the_dark_and_spreads_in_the_light() {
+        let (mut srv, c) = lab();
+        let g = [c[0], c[1] - 1, c[2]];
+        srv.world.set(g, GRASS, 0);
+        for dx in 1..=2 {
+            srv.world.set([g[0] + dx, g[1], g[2]], DIRT, 0);
+        }
+        for _ in 0..200 {
+            srv.tick_grass(g);
+        }
+        assert_eq!(get(&srv, [g[0] + 1, g[1], g[2]]).0, GRASS, "l'herbe gagne la terre voisine");
+        srv.world.set(c, STONE, 0);
+        srv.tick_grass(g);
+        assert_eq!(get(&srv, g).0, DIRT, "sous un bloc plein, elle meurt");
+        // L'engrais sur l'herbe fait jaillir herbes et fleurs autour.
+        let field = [c[0] - 4, c[1] - 1, c[2] - 4];
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.set([field[0] + dx, field[1], field[2] + dz], GRASS, 0);
+            }
+        }
+        assert!(srv.fertilize(field, GRASS, 0));
+        let plants = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).filter(|(dx, dz)| matches!(get(&srv, [field[0] + dx, field[1] + 1, field[2] + dz]).0, TALLGRASS | FLOWER)).count();
+        assert!(plants >= 5, "{plants} plantes");
+    }
+}

@@ -567,6 +567,10 @@ impl Server {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
+            // Le cactus pique : un point par demi-seconde.
+            if self.touches_cactus(m.pos, hw, h) {
+                m.hp -= 2.0 * DT;
+            }
             // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
             let feet = self.world.get(c).map_or(AIR, |x| x.0);
             if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {

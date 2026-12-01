@@ -165,33 +165,50 @@ impl Server {
             TEA if m < 3 => {
                 self.world.set(pos, b, m + 1);
             }
+            // Une chance sur 0,45 de faire avancer la pousse d'une etape (deux avant l'arbre).
             SAPLING => {
-                if self.rng.chance(0.45) {
-                    self.grow_tree(pos);
+                if self.rng.d() < 0.45 {
+                    self.advance_tree(pos, m);
                 }
             }
+            // Une ou deux tiges, tant que la colonne fait moins de 16 et que son sommet n'est pas arrete.
             BAMBOO => {
                 let mut top = pos;
                 while self.world.get(add(top, [0, 1, 0])).is_some_and(|x| x.0 == BAMBOO) {
                     top = add(top, [0, 1, 0]);
                 }
+                let mut tall = self.bamboo_below(top) + 1;
                 let mut grown = false;
                 for _ in 0..self.rng.range(1, 3) {
-                    top = add(top, [0, 1, 0]);
-                    if self.world.get(top).is_some_and(|x| x.0 == AIR) {
-                        grown |= self.world.set(top, BAMBOO, 0);
+                    let stopped = self.world.get(top).is_some_and(|(_, tm)| tm & 8 != 0);
+                    if tall >= 16 || stopped || !self.world.get(add(top, [0, 1, 0])).is_some_and(|x| x.0 == AIR) {
+                        break;
                     }
+                    self.grow_bamboo(top, tall);
+                    top = add(top, [0, 1, 0]);
+                    tall += 1;
+                    grown = true;
                 }
                 return grown;
             }
+            // Comme GrassBlock.performBonemeal : 128 marches au hasard depuis la case du dessus, d'autant plus
+            // longues qu'on avance, sur l'herbe ; une fleur une fois sur 8, sinon des herbes.
             GRASS => {
-                // Herbes et fleurs jaillissent autour.
-                for _ in 0..10 {
-                    let q = add(pos, [self.rng.range(-3, 4), 0, self.rng.range(-3, 4)]);
-                    let up = add(q, [0, 1, 0]);
-                    if self.world.get(q).is_some_and(|x| x.0 == GRASS) && self.world.get(up).is_some_and(|x| x.0 == AIR) {
-                        let plant = if self.rng.chance(0.15) { FLOWER } else { TALLGRASS };
-                        self.world.set(up, plant, 0);
+                let start = add(pos, [0, 1, 0]);
+                'walk: for i in 0..128 {
+                    let mut q = start;
+                    for _ in 0..i / 16 {
+                        let dy = (self.rng.range(0, 3) - 1) * self.rng.range(0, 3) / 2;
+                        q = add(q, [self.rng.range(0, 3) - 1, dy, self.rng.range(0, 3) - 1]);
+                        let under = self.world.get(add(q, [0, -1, 0])).map_or(AIR, |x| x.0);
+                        let here = self.world.get(q).map_or(STONE, |x| x.0);
+                        if under != GRASS || blocks::solid(here, 0) {
+                            continue 'walk;
+                        }
+                    }
+                    if self.world.get(q).is_some_and(|x| x.0 == AIR) {
+                        let plant = if self.rng.range(0, 8) == 0 { FLOWER } else { TALLGRASS };
+                        self.world.set(q, plant, 0);
                     }
                 }
             }
@@ -487,13 +504,21 @@ mod tests {
         srv.world.set(c, WHEAT, 0);
         let dry = srv.growth_chance(c, WHEAT);
         assert!((dry - 1.0 / 13.0).abs() < 1e-4, "seche et seule (2 points) : 1 chance sur 13, obtenu {dry}");
-        // Champ entier, irrigue : le meilleur cas sans voisins de la meme culture.
+        // Champ entier, humide : le meilleur cas sans voisins de la meme culture. L'eau a 4 blocs humecte la
+        // terre au premier tick aleatoire (humidite 7).
         for dz in -1..=1 {
             for dx in -1..=1 {
                 srv.world.set([soil[0] + dx, soil[1], soil[2] + dz], FARMLAND, 0);
             }
         }
         srv.world.set([soil[0] + 3, soil[1], soil[2]], WATER, 0);
+        assert!((srv.growth_chance(c, WHEAT) - 1.0 / 7.0).abs() < 1e-4, "champ encore sec (4 points) : 1 chance sur 7, l'eau ne compte qu'une fois la terre humide");
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.random_tick([soil[0] + dx, soil[1], soil[2] + dz]);
+            }
+        }
+        assert_eq!(meta(&srv, soil), 7, "humidite 7 pres de l'eau");
         let best = srv.growth_chance(c, WHEAT);
         assert!((best - 1.0 / 3.0).abs() < 1e-4, "irrigue et entoure : 1 chance sur 3, obtenu {best}");
         // La meme culture en diagonale gene : la vitesse est divisee.
@@ -527,16 +552,17 @@ mod tests {
         let fruits = |srv: &Server| shared::signal::DIRS4.iter().filter(|d| srv.world.get(add(c, **d)).is_some_and(|x| x.0 == KABOCHA)).count();
         assert_eq!(fruits(&srv), 1, "une seule courge par tige");
 
-        // Bambou : il monte bloc par bloc, jusqu'a douze.
+        // Bambou : il monte bloc par bloc ; des 11 de haut il peut s'arreter, a 16 il s'arrete.
         let b0 = [c[0] - 4, c[1], c[2] - 4];
         srv.world.set(b0, BAMBOO, 0);
-        for _ in 0..600 {
-            for dy in 0..14 {
+        for _ in 0..900 {
+            for dy in 0..18 {
                 srv.random_tick([b0[0], b0[1] + dy, b0[2]]);
             }
         }
-        let height = (0..14).take_while(|dy| srv.world.get([b0[0], b0[1] + dy, b0[2]]).is_some_and(|x| x.0 == BAMBOO)).count();
-        assert_eq!(height, 12);
+        let height = (0..18).take_while(|dy| srv.world.get([b0[0], b0[1] + dy, b0[2]]).is_some_and(|x| x.0 == BAMBOO)).count() as i32;
+        assert!((12..=16).contains(&height), "{height} de haut");
+        assert_eq!(meta(&srv, [b0[0], b0[1] + height - 1, b0[2]]) & 8, 8, "le sommet est arrete");
 
         // Theier : il se cueille au clic droit et repart du stade 1.
         let tea = [c[0] + 4, c[1], c[2] + 4];

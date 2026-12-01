@@ -119,7 +119,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" C ", "DOD", "OOO"], &[('C', CRYSTAL as Id), ('D', DIAMOND), ('O', OBSIDIAN as Id)], ENCHANT_TABLE as Id, 1);
         // Comme Minecraft : trois roseaux (ici du bambou) font trois feuilles de papier washi, trois feuilles
         // et un cuir un livre, trois livres et six planches une bibliotheque.
-        add(&mut v, &["BBB"], &[('B', BAMBOO as Id)], WASHI, 3);
+        add(&mut v, &["BBB"], &[('B', SATOKIBI as Id)], WASHI, 3);
         add(&mut v, &["WW", "WL"], &[('W', WASHI), ('L', LEATHER)], BOOK, 1);
         add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', BOOK)], BOOKSHELF as Id, 1);
         add(&mut v, &["BBB", " I ", "III"], &[('B', IRON_BLOCK as Id), ('I', IRON_INGOT)], ANVIL as Id, 1);
@@ -129,14 +129,14 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
         add(&mut v, &["G", "D"], &[('G', GOLD_INGOT), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
         add(&mut v, &["G", "K"], &[('G', GOLD_INGOT), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
-        add(&mut v, &["B"], &[('B', BAMBOO as Id)], KUROMITSU, 1);
+        add(&mut v, &["B"], &[('B', SATOKIBI as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);
         // Neuf mochi font un bloc de mochi (et inversement) ; quatre kuromitsu, un bloc de mizuame.
         add(&mut v, &["MMM", "MMM", "MMM"], &[('M', MOCHI)], MOCHI_BLOCK as Id, 1);
         add(&mut v, &["M"], &[('M', MOCHI_BLOCK as Id)], MOCHI, 9);
         add(&mut v, &["KK", "KK"], &[('K', KUROMITSU)], MIZUAME_BLOCK as Id, 1);
         add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
-        add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', ROTTEN)], FERMENTED_EYE, 1);
+        add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', SHIITAKE as Id)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.
         add(&mut v, &["AAA", "ALA", "AAA"], &[('A', ARROW), ('L', LINGERING_POTION)], TIPPED_ARROW, 8);
         // La meule toishi : deux batons, une dalle de pierre, deux planches.

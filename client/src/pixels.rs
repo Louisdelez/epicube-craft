@@ -1117,6 +1117,87 @@ const HIGANBANA: Map = [
 ];
 const HIGANBANA_PAL: &Pal = &[('r', 0xD8322A), ('y', 0xF2C84A), ('g', 0x4E8A3A)];
 
+/// Satokibi : trois cannes a noeuds, quelques feuilles fines.
+const SATOKIBI: Map = [
+    "..g.....h....g..",
+    "..gl....h...lg..",
+    "..g.l...hl.l.g..",
+    "..n..l..n.l..n..",
+    "..g...l.g....g..",
+    "..g.....g....g..",
+    ".lg.....gl...g..",
+    "l.n.....n.l..n..",
+    "..g.....g..l.g..",
+    "..g.....g....g..",
+    "..g....lg....gl.",
+    "..n...l.n....n.l",
+    "..g.....g....g..",
+    "..g.....g....g..",
+    "..g.....g....g..",
+    "..n.....n....n..",
+];
+const SATOKIBI_PAL: &Pal = &[('g', 0x8CC45A), ('n', 0x5E8A3A), ('l', 0x6FAF4A), ('h', 0xB8E07A)];
+/// Shiitake : un chapeau brun mouchete de blanc sur un pied creme.
+const SHIITAKE: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".....cccccc.....",
+    "...cccwccccc....",
+    "..ccccccccwcc...",
+    "..cwcccccccccc..",
+    "..dddddddddddd..",
+    "......ssss......",
+    "......ssss......",
+    "......ssss......",
+    ".....ssssss.....",
+];
+const SHIITAKE_PAL: &Pal = &[('c', 0x8A5A36), ('w', 0xE8D8C0), ('d', 0x5E3A22), ('s', 0xEDE2C8)];
+/// Beni-tengu-take : un chapeau rouge seme de points blancs.
+const BENITENGU: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "......rrrr......",
+    "....rrwrrrrr....",
+    "...rrrrrrwrrr...",
+    "..rwrrrrrrrrwr..",
+    "..rrrrwrrrrrrr..",
+    "..dddddddddddd..",
+    "......ssss......",
+    "......ssss......",
+    "......ssss......",
+    "......ssss......",
+    ".....ssssss.....",
+];
+const BENITENGU_PAL: &Pal = &[('r', 0xD8322A), ('w', 0xF6F0E6), ('d', 0x9A2420), ('s', 0xF2EEE4)];
+/// Fleur de saboten : une touffe rose au coeur jaune.
+const CACTUS_FLOWER: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "....p..p..p.....",
+    "...pqp.pqpqp....",
+    "..pqyqppqyqp....",
+    "...pqpqpqqp.....",
+    "....p.pqp.p.....",
+    ".......p........",
+    "......ggg.......",
+    ".....ggggg......",
+    "....ggggggg.....",
+];
+const CACTUS_FLOWER_PAL: &Pal = &[('p', 0xE86AA0), ('q', 0xF6A8C8), ('y', 0xF2D84A), ('g', 0x44894A)];
+
 // ---------------------------------------------------------------- circuits de reiseki
 
 const WIRE_DOT: Map = [
@@ -3020,6 +3101,9 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&GRAVEL, GRAVEL_PAL).sprinkle(&["c"], GRAVEL_PAL, 20, 63).sprinkle(&["j"], GRAVEL_PAL, 14, 64).blit(img, t::GRAVEL, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
+    // La terre labouree humide, plus sombre.
+    let wet: &Pal = &[('a', 0x2A1C14), ('b', 0x3A281C), ('c', 0x4A3426)];
+    Canvas::tiled(&FARMLAND, wet).sprinkle(&["c"], wet, 18, 69).sprinkle(&["a"], wet, 18, 70).blit(img, t::FARMLAND_WET, 255);
 
     // ---- Fluides et minerais.
     water().blit(img, t::WATER, 200);
@@ -3245,6 +3329,10 @@ pub fn paint(img: &mut Img) {
         (t::LEVER, &LEVER, LEVER_PAL),
         (t::TALLGRASS, &SUSUKI, SUSUKI_PAL),
         (t::FLOWER, &HIGANBANA, HIGANBANA_PAL),
+        (t::SATOKIBI, &SATOKIBI, SATOKIBI_PAL),
+        (t::SHIITAKE, &SHIITAKE, SHIITAKE_PAL),
+        (t::BENITENGU, &BENITENGU, BENITENGU_PAL),
+        (t::CACTUS_FLOWER, &CACTUS_FLOWER, CACTUS_FLOWER_PAL),
         (t::SUN, &SUN, SUN_PAL),
         (t::MOON, &MOON, MOON_DISC_PAL),
     ] {

@@ -276,6 +276,11 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         let glow = [own[0], 200, 0, 0];
                         quad(&mut out.tv, &mut out.ti, pos, t::VEIL, [[255, 255, 255, 200]; 4], [glow; 4]);
                     }
+                    Shape::Cube if b == CACTUS => {
+                        // Cactus : rentre d'un seizieme sur les cotes.
+                        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+                        cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [0.0625, 0.0, 0.0625], [0.9375, 1.0, 0.9375], tiles, 0, own);
+                    }
                     Shape::Cube if b == PISTON_HEAD => {
                         // Tete de poussoir : un plateau au bout d'une tige.
                         let face = (m & 7) as usize;

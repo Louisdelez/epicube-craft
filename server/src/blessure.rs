@@ -40,6 +40,8 @@ pub(crate) enum Dmg {
     FallingBlock,
     /// La foudre.
     Lightning,
+    /// Les epines du cactus.
+    Cactus,
     /// Degat sans genre (scripts des modes).
     Generic,
 }

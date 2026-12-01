@@ -141,6 +141,12 @@ impl Server {
                     self.world.set(p, b, m & !8);
                 }
             }
+            // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
+            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | STEM => {
+                if self.plant_holds(p, b) == Some(false) {
+                    self.break_block(p, true);
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m))).map(|x| x.0);
@@ -368,15 +374,6 @@ impl Server {
         }
     }
 
-    fn water_near(&self, p: [i32; 3]) -> bool {
-        (-4..=4).any(|dz| (-4..=4).any(|dx| self.world.get(add(p, [dx, 0, dz])).is_some_and(|(b, _)| b == WATER)))
-    }
-
-    /// Une culture pousse a ciel ouvert, ou pres d'une lumiere.
-    fn crop_light(&self, p: [i32; 3]) -> bool {
-        self.sky_above(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) || self.lit(p)
-    }
-
     /// Chance de gagner un stade a chaque tick aleatoire. La terre sous le plant compte le plus
     /// (4 points irriguee, 2 seche), les huit voisines un peu (0,75 ou 0,25) ; la meme culture en
     /// diagonale, ou sur les deux axes a la fois, divise le tout par deux : planter en rangs alternes.
@@ -386,8 +383,8 @@ impl Server {
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let q = add(soil, [dx, 0, dz]);
-                if self.world.get(q).is_some_and(|x| x.0 == FARMLAND) {
-                    let wet = self.water_near(q);
+                if let Some((FARMLAND, fm)) = self.world.get(q) {
+                    let wet = fm > 0;
                     points += match (dx == 0 && dz == 0, wet) {
                         (true, true) => 3.0,
                         (true, false) => 1.0,
@@ -422,19 +419,19 @@ impl Server {
             }
             return;
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | SAPLING | GRASS | FARMLAND) {
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | SAPLING | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
             return;
         }
-        let above = self.world.get(add(p, [0, 1, 0])).map(|x| x.0).unwrap_or(AIR);
+        let above = add(p, [0, 1, 0]);
         match b {
-            // Huit stades, comme dans Minecraft.
+            // Huit stades, comme dans Minecraft, avec au moins 9 de lumiere brute sur la culture.
             WHEAT | CARROT | SOY if crop_stage(m) < CROP_RIPE => {
-                if self.crop_light(p) && self.rng.chance(self.growth_chance(p, b)) {
+                if self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
                     self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                 }
             }
             STEM => {
-                if !self.crop_light(p) || !self.rng.chance(self.growth_chance(p, b)) {
+                if !self.bright(p, 9) || !self.rng.chance(self.growth_chance(p, b)) {
                     return;
                 }
                 if crop_stage(m) < CROP_RIPE {
@@ -447,50 +444,28 @@ impl Server {
                 }
                 let q = add(p, DIRS4[self.rng.range(0, 4) as usize]);
                 let free = self.world.get(q).is_some_and(|x| x.0 == AIR);
-                let ground = self.world.get(add(q, [0, -1, 0])).is_some_and(|x| matches!(x.0, GRASS | DIRT | FARMLAND));
+                let ground = self.world.get(add(q, [0, -1, 0])).is_some_and(|x| matches!(x.0, GRASS | DIRT | FARMLAND | MOSS | SNOW));
                 if free && ground {
                     self.world.set(q, KABOCHA, 0);
                 }
             }
-            // Le theier refait des pousses tout seul, une fois sur cinq.
+            // Le theier refait des pousses tout seul, une fois sur cinq, avec 9 de lumiere au-dessus.
             TEA if m < 3 => {
-                if self.rng.chance(0.2) {
+                if self.rng.range(0, 5) == 0 && self.bright(above, 9) {
                     self.world.set(p, b, m + 1);
                 }
             }
-            BAMBOO => {
-                if above == AIR && self.rng.chance(1.0 / 3.0) {
-                    let mut height = 1;
-                    while height < 12 && self.world.get(add(p, [0, -height, 0])).is_some_and(|x| x.0 == BAMBOO) {
-                        height += 1;
-                    }
-                    if height < 12 {
-                        self.world.set(add(p, [0, 1, 0]), BAMBOO, 0);
-                    }
-                }
-            }
+            BAMBOO => self.tick_bamboo(p, m),
             SAPLING => {
-                if self.rng.chance(0.15) {
-                    self.grow_tree(p);
+                if self.bright_now(above, 9) && self.rng.range(0, 7) == 0 {
+                    self.advance_tree(p, m);
                 }
             }
-            GRASS => {
-                if opaque(above) || above == WATER {
-                    self.world.set(p, DIRT, 0);
-                } else {
-                    // L'herbe gagne un bloc de terre voisin a l'air libre.
-                    let q = add(p, [self.rng.range(-1, 2), self.rng.range(-1, 2), self.rng.range(-1, 2)]);
-                    let q_above = self.world.get(add(q, [0, 1, 0])).map(|x| x.0).unwrap_or(STONE);
-                    if self.world.get(q).is_some_and(|(qb, _)| qb == DIRT) && !opaque(q_above) && q_above != WATER {
-                        self.world.set(q, GRASS, 0);
-                    }
-                }
-            }
-            FARMLAND => {
-                if !matches!(above, WHEAT | CARROT | SOY | STEM) && !self.water_near(p) && self.rng.chance(0.3) {
-                    self.world.set(p, DIRT, 0);
-                }
-            }
+            GRASS => self.tick_grass(p),
+            FARMLAND => self.tick_farmland(p, m),
+            CACTUS => self.tick_cactus(p, m),
+            SATOKIBI => self.tick_cane(p, m),
+            SHIITAKE | BENITENGU => self.tick_mushroom(p, b),
             _ => {}
         }
     }

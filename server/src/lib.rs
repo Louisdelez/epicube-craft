@@ -5,11 +5,13 @@ mod chat;
 mod chute;
 mod combat;
 mod commandes;
+mod croissance;
 mod disque;
 mod farm;
 mod feu;
 mod garde;
 mod mains;
+mod lumiere;
 mod meteo;
 mod mobs;
 mod mods;
@@ -2071,7 +2073,8 @@ impl Server {
             let flow = shared::physics::fluid_flow(&self.world, d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32);
             d.vel += flow * 5.6 * DT;
             step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
-            if d.age > 300.0 || d.pos.y < -10.0 {
+            // Un objet qui touche un cactus est detruit, comme dans Minecraft.
+            if d.age > 300.0 || d.pos.y < -10.0 || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
                 removed.push(d.id);
                 continue;
             }
@@ -2744,6 +2747,10 @@ impl Server {
         if !items::replaceable(cur) || !items::support_ok(nb, below) {
             return false;
         }
+        // Cactus, satokibi et champignons ne se posent que la ou ils tiendraient.
+        if matches!(nb, blocks::CACTUS | blocks::SATOKIBI | blocks::SHIITAKE | blocks::BENITENGU) && self.plant_holds(cell, nb) == Some(false) {
+            return false;
+        }
         if blocks::solid(nb, 0) {
             // Pas de bloc plein dans un joueur.
             let blocked = self.clients.values().any(|c| {
@@ -3110,6 +3117,14 @@ impl Server {
             .filter(|(_, c)| self.precip_at([c.pos[0].floor() as i32, (c.pos[1] + 1.0).floor() as i32, c.pos[2].floor() as i32]) == meteo::Precip::Rain)
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui touchent un cactus (en mode qui peut etre blesse).
+        let cactus: HashSet<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
+            .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), 0.3, 1.8))
+            .map(|(id, _)| *id)
+            .collect();
         self.frost_walk();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
@@ -3287,6 +3302,10 @@ impl Server {
                     c.fire -= 1;
                     c.stats_dirty |= c.fire == 0;
                 }
+            }
+            // Le cactus pique : 1 point (l'invulnerabilite n'en laisse passer qu'un par demi-seconde).
+            if cactus.contains(id) {
+                hurts.push((*id, 1.0, blessure::Dmg::Cactus));
             }
             // Dans le feu : 1 point (2 dans l'onibi), et l'on brule au moins 8 secondes.
             let flames = [block(0.2), block(1.2)];

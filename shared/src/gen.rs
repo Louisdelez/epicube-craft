@@ -1037,10 +1037,12 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                             c.set(lx, y, lz, STALACTITE);
                         }
                     }
-                    // Partout ailleurs, un peu de mousse lumineuse de loin en loin.
+                    // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.
                     Cavern::Plain => {
                         if rock(above) && r % 70 == 0 {
                             c.set(lx, y + 1, lz, GLOW_MOSS);
+                        } else if rock(below) && (r >> 6) % 230 == 0 {
+                            c.set(lx, y, lz, if (r >> 4) & 1 == 0 { SHIITAKE } else { BENITENGU });
                         }
                     }
                 }
@@ -1172,6 +1174,19 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             // Lotus poses sur l'eau calme des marais.
             if biome == Biome::Swamp && h < SEA && r % 6 == 0 && c.get(lx, SEA as usize, lz) == WATER {
                 c.set(lx, SEA as usize + 1, lz, LOTUS);
+            }
+            // Satokibi sur les rives, au ras de l'eau : deux a quatre de haut, plus souvent deux.
+            if h == SEA && r % 7 == 0 && matches!(c.get(lx, SEA as usize, lz), GRASS | SAND | DIRT) && c.get(lx, SEA as usize + 1, lz) == AIR {
+                let wet = [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dz)| {
+                    let (nx, nz) = (lx as i32 + dx, lz as i32 + dz);
+                    (0..16).contains(&nx) && (0..16).contains(&nz) && c.get(nx as usize, SEA as usize, nz as usize) == WATER
+                });
+                if wet {
+                    let tall = 2 + ((r >> 10) % 3).min((r >> 13) % 3) as usize;
+                    for k in 1..=tall {
+                        c.set(lx, SEA as usize + k, lz, SATOKIBI);
+                    }
+                }
             }
             if h <= SEA || h as usize + 10 >= H {
                 continue;

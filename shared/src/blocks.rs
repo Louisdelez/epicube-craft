@@ -225,6 +225,13 @@ pub const TRAPPED_CHEST: B = 121;
 pub const IRON_DOOR: B = 122;
 /// Minerai de reiseki allume, quand on le touche ou qu'on marche dessus ; il s'eteint de lui-meme.
 pub const VOLT_ORE_LIT: B = 123;
+/// Satokibi (la canne a sucre) : pousse au bord de l'eau, jusqu'a trois de haut (meta : age, 0 a 15).
+pub const SATOKIBI: B = 124;
+/// Shiitake et beni-tengu-take (les champignons brun et rouge) : ils s'etendent a l'ombre.
+pub const SHIITAKE: B = 125;
+pub const BENITENGU: B = 126;
+/// Fleur de saboten (la fleur de cactus), qui eclot au sommet d'un cactus.
+pub const CACTUS_FLOWER: B = 127;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -427,6 +434,12 @@ pub mod t {
     pub const IRON_DOOR: u16 = 301;
     pub const VOLT_ORE_LIT: u16 = 302;
     pub const VOLT_ORE_LIT_SLATE: u16 = 303;
+    /// Satokibi, shiitake, beni-tengu-take, fleur de saboten, terre labouree humide.
+    pub const SATOKIBI: u16 = 421;
+    pub const SHIITAKE: u16 = 422;
+    pub const BENITENGU: u16 = 423;
+    pub const CACTUS_FLOWER: u16 = 448;
+    pub const FARMLAND_WET: u16 = 449;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -467,7 +480,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -577,6 +590,8 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
                 _ => [0.0, 0.0, 0.0, 1.0, 1.0, 0.0625],
             }]
         }
+        // Le cactus est rentre d'un seizieme sur les cotes et en haut : on s'y pique en le touchant.
+        Shape::Cube if b == CACTUS => vec![[0.0625, 0.0, 0.0625, 0.9375, 0.9375, 0.9375]],
         Shape::Cube if collide && solid(b, m) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         _ => vec![],
     }
@@ -587,7 +602,7 @@ pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
-    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK)
+    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS)
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -611,6 +626,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER
     )
 }
 
@@ -762,9 +778,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         CHEST => t::CHEST,
         OBSIDIAN => t::OBSIDIAN,
+        // Humide (meta 1 a 7), la terre labouree fonce.
         FARMLAND => {
             if f == 2 {
-                t::FARMLAND
+                if m > 0 {
+                    t::FARMLAND_WET
+                } else {
+                    t::FARMLAND
+                }
             } else {
                 t::DIRT
             }
@@ -783,6 +804,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         BAMBOO => t::BAMBOO,
+        SATOKIBI => t::SATOKIBI,
+        SHIITAKE => t::SHIITAKE,
+        BENITENGU => t::BENITENGU,
+        CACTUS_FLOWER => t::CACTUS_FLOWER,
         CEDAR_LEAVES => t::CEDAR_LEAVES,
         MAPLE_LEAVES => t::MAPLE_LEAVES,
         MOSS => t::MOSS,
