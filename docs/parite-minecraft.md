@@ -43,23 +43,82 @@ Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait
 
 ### Phase B : recaler les chiffres
 
-Tout ce qui existe mais s'écarte d'un chiffre : durée des outils, cuisson de 10 s, duretés, lumières, butins, 8 stades de pousse, touches (accroupi et courir), etc. Petit à faire, et une centaine d'éléments passent à « identique ».
+| Lot | Contenu | État |
+|---|---|---|
+| B1 | Faim, soin, Paisible, souffle, bouclier, four, outils, piles, difficulté hors JcJ | fait |
+| B2 | Butins des blocs, repas en 1,6 s, expérience, flèches, lance, massue, épines, créatif, touches | fait |
+| B3 | Le reste des écarts chiffrés : 8 stades de pousse, sable des âmes, vitesses des créatures, cuissons et butins restants | à faire |
 
 ### Phase C : les systèmes
 
-Feu ; eau et lave fidèles ; blocs qui tombent ; explosions par rayons ; météo et lune ; main secondaire ; orbes d'expérience ; enchantements complets, livres, enclume et meule ; alambic et potions ; sommeil, mort et réapparition ; règles de jeu et commandes.
+| Lot | Contenu | État |
+|---|---|---|
+| C1 | Eau et lave fidèles : recherche de la pente (4 blocs, 2 pour la lave), sources, lave qui fige en pierre lisse ou basalte, eau qui casse torches et cultures, courant qui pousse | à faire |
+| C2 | Blocs qui tombent en entités (sable, gravier, concrétions, enclume qui blesse), qui se cassent sur une torche | à faire |
+| C3 | Feu : bloc de feu, âge, propagation selon l'inflammabilité, briquet, lave qui allume, onibi (feu des âmes), corps en feu visible | à faire |
+| C4 | Explosions par rayons avec la résistance de chaque bloc, exposition, dégâts et recul exacts, explosif en entité, réactions en chaîne, rien sous l'eau | à faire |
+| C5 | Météo et lune : pluie, orage, foudre (Raijin), neige, gel des lacs, 8 phases de lune | à faire |
+| C6 | Main secondaire (touche `F`) et inventaire complet (double-clic, molette, touches 1 à 9 dans les fenêtres) | à faire |
+| C7 | Expérience en orbes (hitodama vertes) : attirées, fusion, 7 × niveau à la mort, expérience de cuisson, d'élevage, de pêche, de commerce | à faire |
+| C8 | Enchantements complets : livres (makimono), les 28 enchantements manquants, enchantabilité des matières, enclume complète, meule (toishi) | à faire |
+| C9 | Alambic (yakuen) et potions : fioles, 20 familles, prolonger, renforcer, inverser, potions jetables et persistantes, flèches à effet | à faire |
+| C10 | Sommeil, mort et réapparition : 5 s couché, pourcentage de dormeurs, futon cassé, rayon de réapparition, messages de mort | à faire |
+| C11 | Règles de jeu (`/regle`, les 59 règles) et commandes complètes (sélecteurs `@`, `/heure`, `/xp`, `/titre`, `/remplir`, `/poser`, `/tableau`…) | à faire |
+| C12 | Circuits fidèles (quasi-connectivité, poussoirs en 2 ticks, blocs collants, entrées latérales de la balance…) et nouveaux composants simples | à faire |
+| C13 | Agriculture complète (lumière, humidité, canne, cactus qui pousse et pique, champignons, varech…), glace et neige qui fondent et se forment | à faire |
+| C14 | Élevage aux chiffres de Minecraft, abeilles (mitsubachi), ruches, miel | à faire |
+| C15 | Automatisation : lanceur karakuri (distributeur), trémie à 5 cases, artisan karakuri, rails en pente, chariots dérivés | à faire |
+| C16 | Effets restants : vie renforcée, invisibilité et lueur vues par les autres, nausée à l'écran | à faire |
 
 ### Phase D : le contenu
 
-Minerais et métaux (cuivre…) ; couleurs ; essences de bois ; roches et maçonnerie ; rangements et postes de métier ; bateaux et montures ; créatures (faune, monstres, compagnons) ; villages vivants et raids.
+| Lot | Contenu | État |
+|---|---|---|
+| D1 | Créatures : une fiche par espèce (en données), comportements par priorité (A4b), remise à niveau des 13 espèces, apparition et disparition de Minecraft (catégories, plafonds, lumière, 128/32 blocs) | à faire |
+| D2 | Entités-objets et projectiles : boules de neige, œufs, perle qui se lance, fiole d'expérience, flotteur de pêche | à faire |
+| D3 | Véhicules et montures : bateaux, selle, wagonnets dérivés ; apprivoisement (chien-loup, neko, uma…) | à faire |
+| D4 | Minerais et métaux : cuivre (akagane) et ses blocs qui verdissent, or, minerais bruts, blocs de stockage | à faire |
+| D5 | Couleurs : 16 teintures, puis laine, tapis, verre, béton, terre cuite, lits, bougies, bannières | à faire |
+| D6 | Bois et végétation : 9 essences et leurs déclinaisons, écorçage, fleurs, canne, lianes, champignons | à faire |
+| D7 | Maçonnerie et roches : granite, diorite, andésite, tuf, grès, briques, murets | à faire |
+| D8 | Rangement et postes de métier : coffre double, tonneau, établis spécialisés, pupitre, livres | à faire |
+| D9 | Faune passive et aquatique | à faire |
+| D10 | Monstres de surface et leurs variantes | à faire |
+| D11 | Villages vivants (métiers par poste, niveaux, réassort, emploi du temps) et raids | à faire |
+| D12 | Abîme (Yomi) complet : ses créatures, forteresse et bastion | à faire |
+| D13 | Zénith et boss : Orochi, Kuraoni, cristaux, coquillages | à faire |
+| D14 | Orientation : cartes (ezu), boussoles, horloge (wadokei), longue-vue | à faire |
+| D15 | Océan et grottes : varech, coraux, prismarine, éponge, conduit, concrétions, géodes, sculk | à faire |
+| D16 | Décoration et collection : pots, tableaux, cadres, têtes, cloche, échafaudage, disques, archéologie | à faire |
+| D17 | Technique et créatif : barrière, lumière invisible, blocs de structure, œufs d'apparition | à faire |
 
 ### Phase E : le monde
 
-Générateur en 3D (falaises, surplombs) ; biomes au climat ; océans ; grottes ; structures ; Abîme et Zénith complets ; types de monde.
+| Lot | Contenu | État |
+|---|---|---|
+| E1 | Générateur 3D : version de génération, niveau de la mer de Minecraft, roche-mère en dégradé, graine 64 bits, bruits climatiques, courbes de relief, densité 3D interpolée, nappes locales | à faire |
+| E2 | Biomes au plus proche climat, en 3D, et les familles manquantes (océans, montagnes, forêts, savane, jungle, badlands…) | à faire |
+| E3 | Grottes : piliers, nouilles, ravins, biomes souterrains | à faire |
+| E4 | Minerais et décoration aux distributions de Minecraft | à faire |
+| E5 | Placement des structures (espacement, assemblage par pièces, terrain qui épouse) | à faire |
+| E6 | Structures de surface | à faire |
+| E7 | Structures souterraines et marines (sanctuaire-fort vers le Zénith, dōjō des épreuves, cité de Kurayami, palais de Ryūgū…) | à faire |
+| E8 | Yomi complet (génération) | à faire |
+| E9 | Zénith complet (génération, îles extérieures) | à faire |
+| E10 | Types de monde (plat, grand archipel, amplifié) et bordure réglable | à faire |
 
 ### Phase F : l'interface
 
-Écran de jeu (effets, titres), options et accessibilité, son, particules, progrès et statistiques.
+| Lot | Contenu | État |
+|---|---|---|
+| F1 | Écran de jeu : icônes d'effets dessinées, titres, liste des joueurs (`Tab`), écran de mort à boutons, voiles | à faire |
+| F2 | Options et accessibilité | à faire |
+| F3 | Son : catégories, atténuation, sons des grottes, musiques par contrée | à faire |
+| F4 | Particules | à faire |
+| F5 | Progrès (emaki des exploits) et statistiques (carnet du pèlerin) | à faire |
+| F6 | Touches restantes : clic molette (pipette), `F1`, `F2`, `F11` | à faire |
+
+Les lots s'enchaînent dans cet ordre, sans pause : chacun est codé, testé, essayé en jeu quand c'est utile, puis enregistré et envoyé.
 
 ## Suivi
 
