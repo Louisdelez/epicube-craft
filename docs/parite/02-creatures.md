@@ -1,0 +1,313 @@
+# Parité 02 — Créatures et entités
+
+Comparaison : Minecraft Java 26.3 (`sources/client-26.3`, lecture seule) ↔ Epicube Craft
+(`/Users/louis/Desktop/EpicubeCraft`, lecture seule). On reprend les **règles et les chiffres**,
+jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft relatifs à
+`net/minecraft/` ; chemins Epicube relatifs à la racine du dépôt. Voir aussi
+`notes/05-creatures-ia-apparition.md` (IA, chemins, apparitions) : cette note ne le répète pas.
+
+## Résumé chiffré
+
+- **161 types d'entités** dans `world/entity/EntityTypeIds.java` (liste complète vérifiée), dont
+  `minecraft:player` mis à part (hors périmètre : domaine « joueur »). **160 éléments comptés.**
+- **Identiques : 0.** **Différents : 23.** **Absents : 137.**
+- Epicube a **13 genres** de créatures (`shared/src/mobs.rs:8-26`) : 4 animaux, 5 monstres de
+  Surface, 1 volant de l'Abîme, 1 boss, 1 villageois, 1 chariot. S'y ajoutent les objets au sol,
+  4 projectiles (flèche, boule de feu, lance, kunai), le bloc explosif amorcé et une ligne de pêche
+  sans entité. Les mods peuvent habiller une créature de base (`shared/src/mods.rs:376`).
+- Aucun élément n'est strictement identique : même les créatures présentes ont souvent les bons PV
+  et dégâts (oni 20/3, tsuchigumo 16/2, lanterne 20 PV, mèche 1,5 s, rayon 3, Ryūjin 200 PV,
+  soin de 2 PV/s par cristal), mais leur IA, leurs vitesses, leur apparition ou leur butin diffèrent.
+- Repère pour les vitesses : pour une créature au sol, vitesse réelle ≈ 43 × s² blocs/s, où
+  s = attribut `MOVEMENT_SPEED` × modificateur du but (1,0 en général). C'est une approximation
+  (sol plat, friction 0,6) calculée d'après `LivingEntity.travel` et `Mob.setSpeed` ; à confirmer
+  par mesure en jeu.
+
+### Les 15 manques les plus importants (classés)
+
+1. **Socle d'IA** : recherche de chemin A*, ligne de vue, mémoire de cible, buts à priorités
+   (toutes les créatures en dépendent ; voir note 05).
+2. **Bateaux** (`*_boat`, `*_chest_boat`, radeaux : 22 entités) : aucun transport sur l'eau.
+3. **Compagnons apprivoisables** : loup et chat (1 chance sur 3, suit et se téléporte à 12 blocs).
+4. **Montures** : cheval, âne, mulet + selle (et le cochon monté).
+5. **Perle lancée et œil guide** (`ender_pearl`, `eye_of_ender`) : la perle d'esprit existe comme
+   objet mais ne se lance pas ; l'accès au Zénith se fabrique directement.
+6. **Faune aquatique** : poissons, calmars (encre), dauphin, tortue, axolotl ; les océans sont vides.
+7. **Variantes de biome des monstres** : noyé, momie, vagabond, embourbé, desséché, villageois zombie
+   (les listes d'apparition par biome n'existent qu'à Yomi).
+8. **Slime** (et cube de magma) : se divise, boules de slime, poids 100 dans les grottes.
+9. **Golem de fer et golem de neige** : défense et vie des villages.
+10. **Sorcière** et potions jetables (avec nuage d'effet).
+11. **Habitants de l'Abîme** : ghast, piglin (troc d'or), hoglin, strider, squelette wither.
+12. **Illageois et raids** : pillard, vindicateur, évocateur (totem), ravageur, vex.
+13. **Wither** (second boss, invoqué par le joueur).
+14. **Warden** (et son monde sonore : capteurs, hurleurs).
+15. **Décorations-entités** : cadre, tableau, support d'armure, coussin.
+
+---
+
+## 1. Animaux de ferme et d'élevage
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:cow` | 10 PV, s 0,2 (≈1,7 b/s), blé, bœuf 1-3 + cuir 0-2, **se trait au seau** | Cerf sika `COW` (`shared/src/mobs.rs:8`, butin `server/src/mobs.rs:84`) | différent : 10 PV, butin et blé identiques ; vitesse 1,2 b/s ; **pas de traite** ; petit 180 s au lieu de 1 200 s (`mobs.rs:942`), parents en pause 120 s au lieu de 300 s (`mobs.rs:935`), les amoureux ne se rejoignent pas | Traire la biche sika au seau → « lait de shika » (soigne les effets) ; aligner les durées d'élevage |
+| `minecraft:mooshroom` | vache des îles à champignons : bol → soupe, ciseaux → vache + 5 champignons, foudre change la couleur | — | absent | **Koke-shika** : cerf couvert de shiitake ; bol → soupe miso de champignons, ciseaux → cerf ordinaire |
+| `minecraft:pig` | 10 PV, s 0,25 (≈2,7 b/s), carotte/pomme de terre/betterave, porc 1-3, **se monte avec une selle** et une carotte sur un bâton ; foudre → piglin zombifié | Sanglier `PIG` (`shared/src/mobs.rs:9`) | différent : 10 PV et butin identiques ; 1,3 b/s ; carotte seule (`mobs.rs:83`) ; ni selle, ni monte, ni foudre | **Inoshishi** monté avec une selle de paille et un « radis au bout d'un bâton » |
+| `minecraft:sheep` | 8 PV, s 0,23, blé ; 1 laine + 1-2 mouton ; tonte 1-3 laines ; repousse en **mangeant l'herbe** ; 16 couleurs, teinture | Tanuki `SHEEP` (`shared/src/mobs.rs:10`, tonte `server/src/mobs.rs:893`) | différent : 8 PV et tonte 1-3 identiques ; meurt avec **1-2** laines au lieu de 1 ; repousse après 60-120 s fixes puis herbe → terre (`mobs.rs:476`) au lieu du but « brouter » aléatoire ; ni couleurs ni teinture ; 1,2 b/s au lieu de ≈2,3 | Teindre le pelage du tanuki (16 teintes) ; le faire brouter réellement |
+| `minecraft:chicken` | 4 PV, s 0,25, graines ; poulet 1 + plumes 0-2 ; **œuf toutes les 6 000-12 000 ticks** (300-600 s) ; chute lente ; jockey | Grue `CHICKEN` (`shared/src/mobs.rs:11`, œufs `server/src/mobs.rs:492`) | différent : PV, butin, appât identiques ; œuf toutes les 180-360 s (premier à 120-300 s) ; pas de chute lente (battement d'ailes) ; 1,0 b/s au lieu de ≈2,7 ; pas d'œuf lançable | Aligner la ponte sur 300-600 s ; la grue plane en tombant |
+| `minecraft:rabbit` | 3 PV, sauts, carottes, peau/patte de lapin ; variante tueuse | — | absent | **Tsuki-usagi** (lapin de la lune) ; variante rare « usagi démoniaque » aux yeux rouges |
+| `minecraft:goat` | 10 PV, charge (bélier) et pousse, grands sauts, cornes → instrument, se trait | — | absent | **Kamoshika** (serow japonais) des montagnes ; sa corne donne une conque **horagai** |
+| `minecraft:turtle` | 30 PV, pond sur sa plage natale, écaille de bébé → casque (respiration) | — | absent | **Umigame** (tortue d'Urashima) ; écaille → kabuto de tortue |
+| `minecraft:bee` | 10 PV, vole, pollinise (accélère les cultures), ruche, miel/cire, piqûre empoisonnée puis meurt | — | absent | **Mitsubachi** et ruche en tronc creux (**subako**) ; miel et cire d'abeille |
+| `minecraft:sniffer` | 14 PV, flaire et déterre des graines anciennes ; naît d'un œuf trouvé | — | absent | **Baku** (mangeur de rêves à trompe) : déterre des graines oubliées |
+| `minecraft:armadillo` | 12 PV, se roule en boule face au danger, perd des écailles (brosse) → armure de loup | — | absent | **Senzankō** (pangolin) : écailles → armure pour le chien-loup |
+
+## 2. Compagnons apprivoisables
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:wolf` | 8 PV (40 apprivoisé), 4 dégâts ; os : 1 chance sur 3 ; suit, se téléporte à 12 blocs, s'assoit, défend son maître ; collier teint ; armure ; 9 variantes par biome | — (aucun apprivoisement) | absent | **Ōkami / Shiba-inu** : messager des kami, apprivoisé à l'os |
+| `minecraft:cat` | 10 PV ; poisson cru 1/3 ; fait fuir creepers et phantoms ; cadeau au réveil ; 11 robes ; naît dans les villages et les huttes | — | absent | **Neko** (et **bakeneko** noir de la hutte de sorcière) ; la lanterne hantée le fuit |
+| `minecraft:ocelot` | 10 PV, jungle, confiance au poisson, effraie les creepers | — | absent | **Yamaneko** (chat sauvage d'Iriomote) |
+| `minecraft:parrot` | 6 PV, vole, graines, se pose sur l'épaule, imite les monstres proches, danse ; le cookie le tue | — | absent | **Mejiro** (oiseau blanc-œil) perché sur l'épaule |
+| `minecraft:fox` | 10 PV, dort le jour, porte un objet en gueule, chasse poules/lapins, se fie au joueur après élevage (baies sucrées) | — | absent | **Kitsune** roux (et blanc dans la neige) ; baies → inari-zushi pour l'attirer |
+| `minecraft:allay` | 20 PV, vole, rapporte les objets semblables à celui qu'on lui donne, attiré par les blocs musicaux ; se duplique avec un cristal d'améthyste en dansant | — | absent | **Kodama** (esprit d'arbre) : ramasse les objets pareils au sien, aime le taiko |
+
+## 3. Montures
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:horse` | 15-30 PV, vitesse et saut aléatoires, apprivoisé en le montant, selle, armure ; plaines/savane | — | absent | **Uma** (cheval de Kiso) ; selle et armure **bajō** |
+| `minecraft:donkey` | comme le cheval, coffre de 15 cases | — | absent | **Roba** (âne de bât) avec malle |
+| `minecraft:mule` | âne × cheval, coffre, stérile | — | absent | **Rabā** (mulet) |
+| `minecraft:llama` | 15-30 PV, coffre 3-15 cases, caravane en laisse, crache, tapis | — | absent | **Yak des cols** (caravane de montagne), crache ; tapis = furoshiki |
+| `minecraft:trader_llama` | lama du marchand ambulant, défend son maître | — | absent | Yak du colporteur |
+| `minecraft:camel` | 32 PV, 2 passagers, ruée, hauteur de tête au-dessus des zombies ; désert | — | absent | **Kirin des dunes** : deux cavaliers, élan |
+| `minecraft:camel_husk` | dromadaire mort-vivant monté par un desséché (déserts) | — | absent | Kirin momifié monté par un samouraï desséché |
+| `minecraft:skeleton_horse` | 15 PV ; « piège » d'orage (4 cavaliers squelettes) ; nage | — | absent | **Honeuma** (cheval d'os), piège de l'orage |
+| `minecraft:zombie_horse` | 25 PV ; naît avec un cavalier zombie à lance (plaines, poids 5) | — | absent | **Kubikire-uma** (cheval sans tête des légendes) |
+| `minecraft:strider` | 20 PV, marche sur la lave, champignon tordu sur un bâton, grelotte hors lave | — | absent | **Yōgan-gani** (crabe de lave) monté à Yomi |
+| `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une « larme séchée » mouillée | — | absent | **Ittan-momen** (rouleau de tissu volant) à quatre places |
+
+## 4. Faune sauvage et d'ambiance
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:panda` | 20 PV, 6 dégâts, bambou, 7 personnalités (paresseux, agressif…), éternue la boule de slime | — | absent | **Panda** des forêts de bambou (sasa) |
+| `minecraft:polar_bear` | 30 PV, 6 dégâts, neutre, défend ses petits ; neige | — | absent | **Higuma** (ours brun d'Hokkaidō) |
+| `minecraft:frog` | 10 PV, langue : mange slimes et petits cubes de magma → lumière-grenouille (3 couleurs selon le climat) | — | absent | **Gama** (crapaud) : avale les petits nuppeppō → pierre-luciole |
+| `minecraft:tadpole` | 6 PV, grandit en grenouille, se met en seau | — | absent | **Otamajakushi** |
+| `minecraft:bat` | 6 PV, ambiance des grottes (plafond 15) | — | absent | **Kōmori** (chauve-souris porte-bonheur) |
+
+## 5. Créatures aquatiques
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:cod` | 3 PV, banc, pêche au seau, poisson cru | — (le poisson ne s'obtient qu'à la ligne, `server/src/farm.rs:19`) | absent | **Saba** (maquereau) en bancs |
+| `minecraft:salmon` | 3 PV, rivières/océans froids, 3 tailles | — | absent | **Sake** (saumon) qui remonte les rivières |
+| `minecraft:pufferfish` | 3 PV, se gonfle, pique (poison), objet de potion | — (l'objet **fugu** existe) | absent | **Fugu** vivant qui se gonfle et empoisonne au contact |
+| `minecraft:tropical_fish` | 3 PV, 3 584 motifs, mers chaudes | — | absent | **Koi** et poissons des récifs d'Okinawa |
+| `minecraft:squid` | 10 PV, poche d'encre | — | absent | **Ika** : encre **sumi** (calligraphie, teinture noire) |
+| `minecraft:glow_squid` | 10 PV, grottes inondées sombres, encre luisante (panneaux, cadres) | — | absent | **Hotaru-ika** (calmar luciole) |
+| `minecraft:dolphin` | 10 PV, 3 dégâts, grâce du dauphin (nage), mène aux trésors si nourri de poisson | — | absent | **Iruka** qui guide vers les épaves |
+| `minecraft:axolotl` | 14 PV, chasse les créatures aquatiques avec le joueur, régénération, 5 couleurs | — | absent | **Ōsanshōuo** (salamandre géante) alliée sous l'eau |
+| `minecraft:nautilus` | 15 PV, 3 dégâts, monture sous-marine apprivoisable, coquille | — | absent | **Ōmugai** (nautile) monté sous l'eau |
+| `minecraft:zombie_nautilus` | nautile mort-vivant monté par un noyé | — | absent | Nautile des **funayūrei** |
+| `minecraft:drowned` | zombie aquatique (s 0,23, 20 PV), trident (6,25 % des naturels), coquille ; né d'un zombie noyé 30 s | — | absent | **Funayūrei** (fantômes de noyés à louche) ; lance yari rare |
+| `minecraft:guardian` | 30 PV, 6 dégâts, laser chargé, épines ; monuments | — | absent | **Shachihoko** gardien du palais englouti (Ryūgū-jō) |
+| `minecraft:elder_guardian` | 80 PV, 8 dégâts, 3 par monument, fatigue de minage | — | absent | Grand shachihoko qui alourdit les bras (fatigue) |
+
+## 6. Monstres de la Surface et des grottes
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:zombie` | 20 PV, 3 dégâts, armure 2, s 0,23 (≈2,3 b/s), portée 35 ; casse les portes (difficile), renforts, 5 % bébés, vise villageois/golems, brûle au soleil (feu 8 s, casque protège), chair 0-2 + fer/carotte/pomme de terre rares ; noyé après 30 s sous l'eau | Oni `ZOMBIE` (`shared/src/mobs.rs:12`, IA `server/src/mobs.rs:388`) | différent : 20 PV, 3 dégâts, chair 0-2, ≈2,4 b/s identiques ; **portée 20 sans ligne de vue**, pas d'armure, ni bébés, ni renforts, ni portes, ni villageois ciblés ; soleil = −2 PV/s sans feu ni casque (`mobs.rs:431`) ; pas de butin rare | Ajouter oni-bébés (5 %), renforts, casse-portes, et la vraie combustion au soleil |
+| `minecraft:husk` | zombie du désert, ne brûle pas, coup de faim ; devient zombie dans l'eau | — | absent | **Suna-oni** (oni des sables) qui affame |
+| `minecraft:zombie_villager` | villageois infecté ; soigné par faiblesse + pomme dorée (3-5 min) → réductions | — | absent | **Tsukimono** (villageois possédé), exorcisé à l'**ofuda** + pomme dorée |
+| `minecraft:skeleton` | 20 PV, s 0,25 (≈2,7 b/s), arc portée 15, une flèche toutes les 40 ticks (20 en difficile), tir latéral, fuit les loups, brûle au soleil, os 0-2 + flèches 0-2 ; devient vagabond dans la neige poudreuse | Samouraï squelette `SKELETON` (`shared/src/mobs.rs:13`, IA `server/src/mobs.rs:360`) | différent : 20 PV et butin identiques ; tir toutes les **2,2 s** à < 16 blocs, flèche 22 b/s et 3 dégâts fixes ; garde 6-10 blocs **sans tir latéral** ; 2,0 b/s ; pas d'épée de repli ni de fuite des loups | Tir latéral (30 % d'inversion toutes les 20 ticks), cadence 2 s / 1 s, recul sous la moitié de la portée |
+| `minecraft:stray` | squelette des neiges, flèches de lenteur | — | absent | **Yuki-samurai** (samouraï givré) |
+| `minecraft:bogged` | 16 PV, marais/chambres, flèches empoisonnées, se tond (champignons) | — | absent | Samouraï des marais à flèches de **fugu** |
+| `minecraft:parched` | 16 PV, désert, flèches à effet ; monte le dromadaire mort-vivant | — | absent | Samouraï desséché des dunes |
+| `minecraft:spider` | 16 PV, 2 dégâts, s 0,3 (≈3,9 b/s), **grimpe aux murs**, neutre en pleine lumière, saut d'attaque, voit à travers les murs ; fil 0-2 + œil 1/3 (joueur) ; jockey | Tsuchigumo `SPIDER` (`shared/src/mobs.rs:14`) | différent : 16 PV, 2 dégâts, fil 0-2 identiques ; **ne grimpe pas**, toujours hostile, pas de bond ; 3,2 b/s ; pas d'œil d'araignée | Escalade des murs (navigation « murs »), neutralité le jour, œil de tsuchigumo |
+| `minecraft:cave_spider` | 12 PV, poison, petite (passe 1 bloc) ; générateurs des mines | — | absent | **Jorōgumo** naine venimeuse des galeries |
+| `minecraft:creeper` | 20 PV, s 0,25, mèche 30 ticks, démarre à 3 blocs / annule au-delà de 7, rayon 3 (6 si chargé par la foudre), fuit chats et ocelots, s'allume au briquet ; poudre 0-2, disque si tué par un squelette | Lanterne hantée `BOMBYX` (`shared/src/mobs.rs:16`, IA `server/src/mobs.rs:376`) | différent : 20 PV, mèche 1,5 s, rayon 3, poudre 0-2 identiques ; mèche sous **2,8** blocs et décrue progressive au lieu de l'hystérésis 3/7 ; **dégâts d'explosion bien plus faibles** : (1−d/2r)×5r = 15 au centre (`mobs.rs:758`) contre ((i²+i)/2)×7×2r+1 = 43 en Minecraft ; ni charge, ni fuite, ni briquet | Formule d'explosion de Minecraft ; « lanterne foudroyée » (rayon ×2) ; elle fuit le neko |
+| `minecraft:slime` | taille 1/2/4, PV = taille², se divise en 2-4 à la mort, chunks à slime (y < 40) et marais la nuit selon la lune ; boules de slime | — | absent | **Nuppeppō** (amas de chair qui se divise) ; gelée → pistons collants |
+| `minecraft:witch` | 26 PV, potions lancées (poison, lenteur, faiblesse, dégâts), se soigne, résiste à la magie ; hutte des marais, raids ; foudre → villageois | — | absent | **Yamauba** (sorcière des montagnes) et sa hutte |
+| `minecraft:enderman` | 40 PV, 7 dégâts, s 0,3, portée 64 ; **neutre sauf si on le regarde** (citrouille protège) ; se téléporte (32 blocs) quand frappé par un projectile, sous la pluie, dans l'eau ; porte des blocs ; perle 0-1 | Yūrei `SHADE` (`shared/src/mobs.rs:18`, `server/src/mobs.rs:399`, `:857`) | différent : perle 0-1 identique ; **30 PV, 5 dégâts**, toujours hostile ; se téléporte près du joueur au-delà de 9 blocs (5 s) et s'enfuit de 8 blocs quand frappé ; ni regard, ni eau, ni blocs portés | Yūrei neutre qu'on ne doit pas regarder dans les yeux (masque nō = protection), 40 PV/7 |
+| `minecraft:silverfish` | 8 PV, sort des pierres infestées, réveille ses voisins | — | absent | **Ishi-mushi** (vers de pierre) des forteresses |
+| `minecraft:phantom` | 20 PV, vole, plonge ; naît la nuit au-dessus d'un joueur qui n'a pas dormi depuis 3 jours (72 000 ticks) ; membrane | — | absent | **Makura-gaeshi** (esprit des nuits sans sommeil) ; membrane → réparer la robe de plumes céleste (`shared/src/items.rs:159`) |
+| `minecraft:creaking` | 1 PV mais invulnérable, lié à un cœur de grinçant ; ne bouge pas quand on le regarde ; forêt pâle la nuit | — | absent | **Jubokko** (arbre vampire) lié à son cœur de bois |
+| `minecraft:breeze` | 30 PV, saute et lance des charges de vent ; chambres d'épreuve ; bâton → masse | — | absent | **Kamaitachi** (belette du vent) |
+| `minecraft:sulfur_cube` | cube des grottes soufrées ; avale un bloc et en prend la physique (12 archétypes : rebond, glisse, explosif, chaud…) ; se met en seau, se tond ; PV = 4 × taille | — | absent | **Mochi soufré** : avale un bloc et rebondit, glisse ou s'enflamme comme lui |
+| `minecraft:giant` | 100 PV, 50 dégâts, aucune IA, commandes seulement | — | absent | **Daidarabotchi** (géant) — décor de commande |
+
+## 7. Illageois et raids
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, bannière → présage (raid) | — | absent | **Nobushi** (bandits à l'arbalète) et leur tour de guet |
+| `minecraft:vindicator` | 24 PV, hache (≈13 dégâts), manoirs, raids | — | absent | **Sanzoku** à la hache des forêts sombres |
+| `minecraft:evoker` | 24 PV, mâchoires et vex, totem d'immortalité | — | absent | **Onmyōji renégat** ; totem → **omamori** de résurrection |
+| `minecraft:illusioner` | 32 PV, cécité et doubles ; inutilisé en survie | — | absent | Illusionniste **kitsune-tsuki** (commandes) |
+| `minecraft:ravager` | 100 PV, 12 dégâts, charge, rugissement, casse les feuilles/cultures ; raids | — | absent | **Ushi-oni** (bœuf-démon) |
+| `minecraft:vex` | 14 PV, 4 dégâts, traverse les murs, meurt en 30-119 s | — | absent | **Shikigami** de papier volant |
+
+## 8. Abîme (équivalent du Nether)
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:blaze` | 20 PV, 6 dégâts au contact, flotte, salve de 3 petites boules de feu (5 dégâts, enflamment), portée 48, craint l'eau ; forteresses et générateurs ; bâton 0-1 | Wanyūdō `BRAISIER` (`shared/src/mobs.rs:20`, IA `server/src/mobs.rs:313`) | différent : **14 PV**, une boule de feu (5 dégâts, sans feu) toutes les 3 s à < 20 blocs, plane à 8 blocs du joueur, cristal de braise 0-2 ; naît n'importe où dans l'air de Yomi (`mobs.rs:1062`), pas de forteresse ; ni contact ni eau | Salve de 3, 20 PV, apparition liée à une forteresse de Yomi |
+| `minecraft:ghast` | 10 PV, vole loin, boule de feu **explosive** (puissance 1) renvoyable ; larme | — | absent | **Ōkubi** (énorme tête flottante) qui crache des boules de feu |
+| `minecraft:magma_cube` | cube de lave qui se divise, armure = 3 × taille, crème de magma | — | absent | **Yōgan-nuppeppō** |
+| `minecraft:piglin` | 16 PV, 5 dégâts ; neutre si on porte de l'or ; **troc** d'un lingot d'or ; colère collective | — | absent | **Inoshishi-bito** de Yomi qui troquent contre l'or (koban) |
+| `minecraft:piglin_brute` | 50 PV, 7 dégâts, gardes des bastions, toujours hostiles | — | absent | Garde inoshishi du bastion |
+| `minecraft:zombified_piglin` | 20 PV, 5 dégâts, neutre, colère de groupe ; né de la foudre ou d'un portail | — | absent | **Gaki** (esprits affamés) en hordes |
+| `minecraft:hoglin` | 40 PV, 6 dégâts, élevable (champignon carmin), craint les champignons tordus | — | absent | **Yama-inoshishi** géant |
+| `minecraft:zoglin` | hoglin zombifié hors du Nether, attaque tout | — | absent | **Tatari-gami** (sanglier maudit) |
+| `minecraft:wither_skeleton` | 20 PV, épée de pierre, effet wither, crâne 2,5 % ; forteresses | — | absent | **Gashadokuro** (squelette noir géant) ; crâne → invocation d'Orochi |
+
+## 9. Zénith (équivalent de l'End)
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:endermite` | 8 PV, peut sortir d'une perle lancée, l'enderman le hait | — | absent | **Tama-mushi** né d'une perle d'esprit |
+| `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | — | absent | **Sazae-oni** (coquillage-démon) ; coquille → coffret **jūbako** portatif |
+
+## 10. Boss
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:ender_dragon` | 200 PV ; phases : tourne, mitraille (boule de feu à nuage acide), se pose sur le portail (souffle), charge ; soin +1 PV / 10 ticks par le cristal le plus proche ; 12 000 XP la première fois, œuf, portail de sortie, passerelles | Ryūjin `WYRM` (`shared/src/mobs.rs:22`, IA `server/src/mobs.rs:273`, soin `:1104`, mort `:565`) | différent : **200 PV et soin 2 PV/s identiques** ; 2 phases seulement (tourne à 42 blocs / pique 8 dégâts), boule de feu toutes les 4 s (5 dégâts, sans nuage) ; soigné si *un* cristal existe (pas de rayon ni de cristal « le plus proche ») ; butin : perle du Ryūjin + 8 diamants + porte céleste, **pas d'XP** (seul `xp_due` à 5 pour un hostile, `mobs.rs:508`), pas d'œuf ni de perchoir | Phases perchoir et souffle (« brume de Ryūjin »), XP 12 000, œuf de dragon → **tama** du Ryūjin |
+| `minecraft:wither` | 300 PV, armure 4, 3 têtes, crânes explosifs (bleus = plus forts), bouclier sous 50 %, détruit les blocs ; invoqué (4 sable des âmes + 3 crânes) ; étoile du Nether → balise | — | absent | **Orochi** à trois têtes, invoqué avec trois crânes de gashadokuro ; étoile → **phare tōrō** |
+| `minecraft:warden` | 500 PV, 30 dégâts, aveugle, colère par vibrations (paliers 40/80, max 150), attaque sonique, s'enterre après 60 s sans bruit ; invoqué par 4 avertissements de hurleur | — | absent | **Kuraoni** (oni des profondeurs, sans yeux) réveillé par les cloches de mousse sonore |
+
+## 11. PNJ et golems
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:villager` | 20 PV ; 13 métiers + chômeur + idiot, liés à un **bloc métier** ; 5 niveaux (XP), réapprovisionnement 2×/jour, prix selon réputation (ragots) et demande ; emploi du temps (travail 2 000, rendez-vous 9 000, repos 12 000) ; dort au lit ; se reproduit (nourriture + lits) ; invoque un golem de fer quand il a peur ; foudre → sorcière ; zombie → villageois zombie | Villageois `VILLAGER` (`shared/src/mobs.rs:26`, `server/src/village.rs:15`, échange `:24-52`, retour à la maison `server/src/mobs.rs:472`) | différent : 20 PV identiques ; un par maison, **5 métiers** fixés à la naissance (stockés dans l'âge), **6 offres fixes** payées en koban, sans niveau, stock, réputation ni réapprovisionnement ; pas d'emploi du temps, pas de bloc métier, pas de reproduction ni de golem ; reste à 14 blocs de son point d'apparition | Métiers liés à des blocs (four à charbon, métier à tisser…), niveaux, emploi du temps au futon |
+| `minecraft:wandering_trader` | 20 PV, apparaît près du joueur avec 2 lamas, offres rares, part après 40-60 min | — | absent | **Gyōshōnin** (colporteur) avec deux yaks |
+| `minecraft:iron_golem` | 100 PV, 15 dégâts (7,5-21,5), recul nul ; défend le village ; fabriqué (4 blocs de fer + citrouille) ; offre un coquelicot ; fer 3-5 | — | absent | **Niō** de fer (gardien de temple) |
+| `minecraft:snow_golem` | 4 PV, boules de neige, laisse de la neige, fond au chaud ; citrouille + 2 neige | — | absent | **Yuki-daruma** lanceur de boules de neige |
+| `minecraft:copper_golem` | 12 PV, trie les objets d'un coffre de cuivre vers des coffres, s'oxyde puis se fige en statue ; ciré, gratté | — | absent | **Karakuri** de cuivre (automate trieur) qui se patine |
+
+## 12. Projectiles
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:arrow` | gravité 0,05/tick² (20 b/s²), 3 b/tick à pleine tension (60 b/s), dégâts ∝ vitesse, critique, reste plantée et se ramasse, flèches à effet | Flèche, projectile 0 (`server/src/mobs.rs:51`, tir `server/src/combat.rs:40`) | différent : gravité 20 b/s² identique ; 42 b/s (`combat.rs:9`) ; dégâts 2-9 fixés par la tension ; perdue si elle touche une chair, retombe en objet sinon (pas d'entité plantée) ; pas de flèches à effet | Flèches à effet (poison de fugu, lenteur) |
+| `minecraft:spectral_arrow` | fait luire la cible 10 s | — | absent | Flèche-luciole (**hotaru-ya**) |
+| `minecraft:trident` | 8 dégâts lancé, loyauté / impulsion / canalisation | Lance **yari**, projectile 2 (`server/src/combat.rs:42`) | différent : 8 dégâts identiques, toujours récupérée, 26 b/s ; enchantements de lance non vérifiés ici (domaine enchantements) | — (garder yari ; ajouter loyauté) |
+| `minecraft:snowball` | 0 dégât (3 aux blaze), recul ; golem de neige | — | absent | **Yukidama** |
+| `minecraft:egg` | lancé : 1/8 poussin (1/32 : 4) | — (l'œuf existe en objet) | absent | Œuf de grue lancé, 1/8 grue-bébé |
+| `minecraft:ender_pearl` | lancée : téléporte, 5 dégâts au lanceur, 5 % endermite | — (perle d'esprit = objet, `shared/src/items.rs:88`, ne se lance pas) | absent | Lancer la **perle d'esprit** : saut d'âme |
+| `minecraft:eye_of_ender` | vole vers le fort le plus proche, se brise 20 % | — (le portail du Zénith se fabrique directement, `shared/src/craft.rs:177-182`) | absent | **Œil de kitsune** guidant vers le sanctuaire du portail |
+| `minecraft:experience_bottle` | 3-11 XP en éclatant | — | absent | Fiole de saké d'expérience |
+| `minecraft:splash_potion` | effet de zone à l'impact | — | absent | Fiole jetable de **yakuyu** |
+| `minecraft:lingering_potion` | laisse un nuage d'effet | — | absent | Fiole à brume persistante |
+| `minecraft:fireball` | boule de feu du ghast, explosion puissance 1, renvoyable | — | absent | Boule de feu de l'Ōkubi, renvoyable au katana |
+| `minecraft:small_fireball` | blaze/distributeur : 5 dégâts, enflamme | Boule de feu, projectile 1 (`server/src/mobs.rs:555`) | différent : 5 dégâts et absence de gravité identiques ; **n'enflamme ni la cible ni les blocs** | Mettre le feu (cible 5 s, bloc touché) |
+| `minecraft:dragon_fireball` | nuage acide 6 dégâts/s au sol | Boule de feu du Ryūjin, projectile 1 (`server/src/mobs.rs:300`) | différent : même projectile que le wanyūdō, sans nuage | Brume acide du Ryūjin |
+| `minecraft:wither_skull` | explosion, effet wither ; crânes bleus | — | absent | Crâne maudit d'Orochi |
+| `minecraft:shulker_bullet` | à tête chercheuse, lévitation 10 s | — | absent | Perle volante du sazae-oni |
+| `minecraft:llama_spit` | 1 dégât | — | absent | Crachat du yak |
+| `minecraft:wind_charge` | lancé par le joueur : rafale, grand saut | — | absent | **Kaze-dama** (boule de vent) |
+| `minecraft:breeze_wind_charge` | rafale du breeze | — | absent | Rafale du kamaitachi |
+| `minecraft:firework_rocket` | feu d'artifice : propulsion d'élytres, arbalète, explosion colorée | — (le bloc `EXPLOSIVE` s'appelle « Feux d'artifice », `shared/src/items.rs:863`, mais c'est la TNT) | absent | Fusée **hanabi** (renommer le bloc explosif « tonneau de poudre » pour éviter la confusion) |
+| `minecraft:fishing_bobber` | flotteur : attente 5-30 s (100-600 ticks), accroche les créatures, ramène des objets | Ligne de pêche (`server/src/farm.rs:7`, `:183`) | différent : attente 5-30 s identique, fenêtre de 2 s ; **aucune entité** (une case d'eau visée), n'accroche ni créature ni objet ; butin propre (`farm.rs:19`) | Flotteur **uki** visible qui accroche les créatures |
+| `minecraft:evoker_fangs` | mâchoires sortant du sol, 6 dégâts | — | absent | Mâchoires de shikigami |
+
+Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré une fois sur deux,
+`server/src/combat.rs:47`, `server/src/mobs.rs:648`) n'a pas d'équivalent Minecraft.
+
+## 13. Véhicules
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:oak_boat`, `spruce_boat`, `birch_boat`, `jungle_boat`, `acacia_boat`, `dark_oak_boat`, `mangrove_boat`, `cherry_boat`, `pale_oak_boat`, `poplar_boat` (10) | 2 passagers, embarque les créatures, glisse vite sur la glace (≈40 b/s sur glace bleue), casse en chutant | — | absent (×10) | **Wasen** / **sampan** dans chaque essence d'Epicube (cèdre, érable, glycine…) |
+| `minecraft:*_chest_boat` (10 : mêmes essences) | 1 passager + coffre de 27 cases | — | absent (×10) | Sampan à malle |
+| `minecraft:bamboo_raft`, `bamboo_chest_raft` | radeau de bambou (même rôle) | — | absent (×2) | **Ikada** de bambou |
+| `minecraft:minecart` | rails, 8 b/s max (0,4 b/tick), boost des rails alimentés, embarque les créatures, poussé par les entités, pente | Chariot daihachi `CART` (`shared/src/mobs.rs:24`, `server/src/rails.rs:29`, vitesse `:10`) | différent : **8 b/s max identique** ; accélère de 8 b/s² sur rail alimenté, freine à 12 b/s² sur rail éteint ; ne prend que le joueur, n'est pas poussé par les créatures ; le passager pousse à 3 b/s | Embarquer les créatures et les pousser |
+| `minecraft:chest_minecart` | coffre roulant 27 cases | — | absent | Daihachi à malle |
+| `minecraft:furnace_minecart` | locomotive à charbon | — | absent | **Kikansha** (locomotive à charbon) |
+| `minecraft:hopper_minecart` | aspire les objets, bloqué par rail activateur | — | absent | Daihachi-entonnoir |
+| `minecraft:tnt_minecart` | explose (rail activateur, chute, feu) | — | absent | Daihachi à poudre |
+| `minecraft:spawner_minecart` | générateur roulant (commandes seulement) | — | absent | Stèle maudite roulante (commande) |
+| `minecraft:command_block_minecart` | bloc de commande roulant | — | absent | Technique, sans thème |
+
+## 14. Décorations-entités
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:item_frame` | montre un objet, rotation 8 positions → signal du comparateur, carte | — | absent | **Tokonoma** murale (niche de présentation) |
+| `minecraft:glow_item_frame` | idem, lumineux (encre luisante) | — | absent | Tokonoma à encre de hotaru-ika |
+| `minecraft:painting` | 50+ motifs de tailles 1×1 à 4×4 | — | absent | **Kakejiku** (rouleaux suspendus) et estampes ukiyo-e originales |
+| `minecraft:armor_stand` | porte une armure complète, poses, petit/bras via commandes | — | absent | **Yoroi-kake** (présentoir d'armure de samouraï) |
+| `minecraft:leash_knot` | nœud de laisse sur une clôture ; laisse (10 blocs) | — | absent | Nœud de **shimenawa** ; laisse de corde de paille |
+| `minecraft:mannequin` | personnage figé à apparence de joueur (commandes, cartes) | — | absent | **Wara-ningyō** (poupée de paille) configurable |
+| `minecraft:cushion` | coussin posé sur un bloc, 16 couleurs, s'asseoir | — | absent | **Zabuton** coloré (s'asseoir sur le tatami) |
+
+## 15. Objets-entités et entités techniques
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:item` | objet au sol : disparaît en 6 000 ticks (5 min), délai de ramassage 10 ticks (40 si jeté), **fusionne** avec les piles voisines, brûle dans lave/feu, détruit par cactus et explosions, aspiré par les entonnoirs | Objet au sol (`server/src/lib.rs:1793`, `:1831`) | différent : 5 min et 0,5 s identiques (1,5 s si jeté, `lib.rs:1828`) ; **pas de fusion**, ne brûle pas, rayon de ramassage 1,5 bloc autour du centre du joueur | Fusion des piles et destruction par lave/feu/explosion |
+| `minecraft:experience_orb` | orbes qui volent vers le joueur, fusionnent, réparent par Raccommodage | Don direct au tueur (`server/src/lib.rs:1659`, `server/src/mobs.rs:508`) | différent : quantités 5 (hostile) et 1-3 (animal) identiques, mais **aucune orbe** : rien au sol, rien pour les autres joueurs ni pour les blocs (fours, minerais) | Petites **perles d'âme** qui roulent vers le joueur |
+| `minecraft:tnt` | entité amorcée : mèche 80 ticks (4 s), tombe et se fait pousser, puissance 4 | Bloc « Feux d'artifice » amorcé (`server/src/sim.rs:25`, `:32`) | différent : puissance 4 et mèche 4 s par le signal (`server/src/signal.rs:521`) identiques ; **2,5 s** au briquet (`server/src/lib.rs:2311`) ; reste un bloc immobile (ni chute ni poussée) ; formule de dégâts plus faible (voir creeper) | Entité « tonneau de poudre » qui tombe et se fait pousser, mèche 4 s partout |
+| `minecraft:falling_block` | sable/gravier/enclume deviennent une entité qui tombe (gravité), dégâts d'enclume, casse sur les torches | Chute par mise à jour de bloc (`server/src/sim.rs:69`) | différent : le bloc descend d'une case par mise à jour, **sans entité** ni vitesse ; pas d'enclume ni de dégâts | Entité de chute (sable, gravier, enclume **kanatoko**) |
+| `minecraft:end_crystal` | entité sur pilier, soigne le dragon, **explose (puissance 6)** quand on la frappe ; replaçable pour ressusciter le dragon | Bloc `CRYSTAL` sur pilier (`server/src/mobs.rs:1105`) | différent : soigne le Ryūjin (voir boss) mais c'est un bloc : ni explosion, ni cage, ni rayon, ni résurrection | Cristal-entité **reiseki** qui explose |
+| `minecraft:lightning_bolt` | foudre d'orage : 5 dégâts, feu, transforme cochon/villageois/creeper/mooshroom, piège à chevaux squelettes, paratonnerre | — (pas d'orage côté serveur trouvé) | absent | **Kaminari** de Raijin |
+| `minecraft:area_effect_cloud` | nuage d'effet (potion persistante, souffle du dragon) | — | absent | Brume d'effet |
+| `minecraft:ominous_item_spawner` | fait tomber des objets lors des épreuves sinistres | — | absent | Avec les chambres d'épreuve (domaine structures) |
+| `minecraft:marker` | point invisible pour commandes/packs | — | absent | Technique, sans thème |
+| `minecraft:interaction` | zone cliquable invisible (packs) | — | absent | Technique |
+| `minecraft:block_display` | affichage d'un bloc transformé (packs) | — | absent | Technique |
+| `minecraft:item_display` | affichage d'un objet transformé | — | absent | Technique |
+| `minecraft:text_display` | texte flottant | — | absent | Technique (utile pour les mods d'Epicube) |
+| `minecraft:player` | le joueur | présent | hors périmètre | — |
+
+---
+
+## Notes transverses (valables pour toutes les créatures)
+
+- **Apparition** (`server/src/mobs.rs:969-1044`) : tirage fixe 35/25/20/15/5 % sans biome, 12
+  monstres par joueur, distance 20-44, lumière « aucune source à moins de 6 blocs ». Minecraft :
+  listes pondérées par biome (`data/worldgen/BiomeDefaultFeatures.monsters` : araignée 100,
+  zombie 95, villageois zombie 5, squelette 100, creeper 100, slime 100, enderman 10, sorcière 5 ;
+  animaux de ferme : mouton 12, cochon 10, poule 10, vache 8, en groupes de 4), plafonds
+  70 / 10 / 15 / 5…, distance 24-128. Détails et idées : note 05, §2.8 et §6.5.
+- **Stèle maudite** (`server/src/mobs.rs:948`) = générateur de donjon (bloc, pas entité) : 15 %/s,
+  4 créatures à 9 blocs ; Minecraft : délai 200-800 ticks, 4 par vague, max 6.
+- **Monstres non sauvegardés** (`server/src/mobs.rs:178`) : en Minecraft ils le sont, avec le chunk.
+- **Disparition** à 90 blocs fixes ; Minecraft : 128 immédiat, 1/800 par tick au-delà de 32.
+- **Butin** codé en dur (`server/src/mobs.rs:78`) ; Minecraft : tables de butin en données
+  (`data/minecraft/loot_table/entities/*.json`, 88 fichiers), avec Butin, « tué par un joueur »,
+  « en feu » (viande cuite). Les mods d'Epicube ont déjà un butin en données (`mobs.rs:512`).
+- **Dégâts selon la difficulté** : Epicube applique la règle de Minecraft (facile = d/2+1,
+  difficile ×1,5, `shared/src/rules.rs:53`) — c'est bon.
+- **Points incertains** : vitesses en b/s (formule approchée) ; comportement exact du cube de soufre
+  et contenu de sa table de butin (vide, probablement rendue par code) ; existence d'un orage
+  ailleurs que dans `server/src/` (cherché seulement là).
+
+---
+
+## Ordre de travail proposé
+
+Chaque lot suppose les précédents. Effort : petit (≤ 2 jours), moyen (≤ 1-2 semaines), gros (plus).
+
+| # | Lot | Contenu | Pourquoi d'abord | Effort |
+|---|---|---|---|---|
+| 0 | **Registre d'espèces en données** | Remplacer le `u8` + `match` par une fiche par espèce : PV, vitesse (attribut Minecraft), dégâts, armure, portée de suivi, recul, catégorie (monstre/animal/eau/ambiance), taille, table de butin, appâts, XP ; le même format servira aux mods (`shared/src/mods.rs:376`) | Toutes les créatures suivantes s'ajoutent alors sans toucher au cœur | moyen |
+| 1 | **Socle d'IA** | A* borné + navigation sol / eau / vol / murs (araignée) ; ligne de vue, accroupi ×0,8, mémoire 60 ticks ; sélecteur de buts à verrous ; étalement 1 tick sur 2 (note 05 §6.1-6.4) | Sans lui, ni compagnons, ni montures, ni villageois, ni boss crédibles | gros |
+| 2 | **Apparition et disparition** | Catégories et plafonds, listes par biome (Surface, Yomi, Takamagahara), règles de lumière, groupes, despawn 128/32, sauvegarde des monstres | Les nouvelles espèces ont besoin d'un biome où naître | moyen |
+| 3 | **Remise à niveau des 13 existants** | Vitesses (≈2,7 b/s pour le squelette, 3,9 pour l'araignée…), squelette (cadence, tir latéral), lanterne (hystérésis 3/7, formule d'explosion), yūrei = enderman (neutre, regard, 40 PV/7, eau), wanyūdō = blaze (20 PV, salve de 3, feu), soleil = feu 8 s, ponte 300-600 s, élevage 1 200 s / 300 s + recherche de partenaire, butin rare, Ryūjin (perchoir, souffle, XP 12 000), villageois (voir lot 9) | Rapide, corrige l'existant avant d'agrandir | petit → moyen |
+| 4 | **Entités-objets et projectiles génériques** | Orbes d'XP, objets qui fusionnent/brûlent, TNT et bloc qui tombe en entités, projectiles lançables (boule de neige, œuf, perle d'esprit, fiole d'XP, potions jetables + nuage d'effet), flotteur de pêche, feu des boules de feu | Pré-requis de la sorcière, du golem de neige, des ghasts, des pêches et de la progression vers le Zénith (perle + œil) | moyen |
+| 5 | **Passagers et véhicules** | Système de monture générique (le chariot le fait déjà en partie), bateaux (22), selle, wagonnets dérivés (coffre, entonnoir, locomotive, poudre) | Débloque montures et transport sur l'eau | moyen |
+| 6 | **Apprivoisement et montures vivantes** | Propriétaire, « suivre / s'asseoir / se téléporter à 12 blocs », défense ; chien-loup, neko, yamaneko, mejiro, kitsune, kodama ; uma, roba, rabā, yak, kirin, sanglier monté | Dépend des lots 1 et 5 | moyen |
+| 7 | **Faune passive et aquatique** | Usagi, kamoshika, umigame, mitsubachi (+ ruche), baku, senzankō, panda, higuma, gama/têtard, kōmori, koke-shika ; poissons, ika, hotaru-ika, iruka, ōsanshōuo, ōmugai | Peuple le monde ; chaque espèce est petite une fois le lot 0 fait | gros (beaucoup d'espèces) |
+| 8 | **Monstres de Surface et variantes** | Suna-oni, tsukimono, funayūrei, yuki-samurai, samouraïs des marais et des dunes, jorōgumo, nuppeppō, yamauba, ishi-mushi, makura-gaeshi, jubokko, kamaitachi, mochi soufré, shachihoko (×2) | Dépend des lots 1, 2, 4 | gros |
+| 9 | **Villages vivants et raids** | Métiers liés à des blocs, niveaux, réapprovisionnement, emploi du temps, reproduction ; Niō de fer, yuki-daruma, karakuri ; colporteur ; nobushi, sanzoku, onmyōji renégat + shikigami, ushi-oni ; patrouilles et raids | Dépend des lots 1, 4, 6 | gros |
+| 10 | **Abîme (Yomi)** | Forteresse et bastion comme lieux d'apparition ; ōkubi, yōgan-nuppeppō, inoshishi-bito (troc), garde, gaki, yama-inoshishi, tatari-gami, gashadokuro, yōgan-gani | Dépend des lots 2, 4, 5 | gros |
+| 11 | **Zénith et boss** | Cristaux-entités explosifs, tama-mushi, sazae-oni + jūbako ; Orochi (invocation, crânes) ; Kuraoni (vibrations, colère, hurleurs) | Fin de partie ; dépend de tout le reste | gros |
+| 12 | **Décorations-entités** | Tokonoma (×2), kakejiku, yoroi-kake, shimenawa + laisse, wara-ningyō, zabuton | Indépendant après le lot 0 ; peut se faire en parallèle | moyen |
+| 13 | **Divers et technique** | Foudre (Raijin) et ses transformations, fusée hanabi (propulsion de la robe de plumes céleste), marqueur/interaction/affichages pour les mods, daidarabotchi, illusionniste | Finitions | petit → moyen |

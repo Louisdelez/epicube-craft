@@ -1,0 +1,68 @@
+# Parité avec Minecraft
+
+**Objectif :** Epicube Craft fonctionne exactement comme Minecraft Java 26.3, règle par règle et chiffre par chiffre, mais dans son propre univers : japonais, cartoon, manga, anime.
+
+On reprend les **règles et les chiffres** (vitesses, dégâts, durées, probabilités, recettes, comportements). On ne reprend jamais le code, les textures, les sons, les structures ni les noms propres de Minecraft. Chaque élément a son équivalent japonais, comme l'Abîme (Yomi), le Zénith (Takamagahara), les lanternes hitodama ou les daruma guetteurs.
+
+La référence est le code de Minecraft Java 26.3 (sorti le 15 septembre 2026), décompilé et étudié le 1er décembre 2026.
+
+## Où on en est
+
+Inventaire du 1er décembre 2026 : chaque élément de Minecraft, comparé à ce qu'Epicube fait aujourd'hui.
+
+| Domaine | Éléments | Identiques | Différents | Absents | Détail |
+|---|---:|---:|---:|---:|---|
+| Blocs et objets | 1 815 | 88 | 156 | 1 571 | [01-blocs-objets](parite/01-blocs-objets.md) |
+| Créatures et entités | 160 | 0 | 23 | 137 | [02-creatures](parite/02-creatures.md) |
+| Survie et mécaniques | 501 | 111 | 111 | 279 | [03-survie-mecaniques](parite/03-survie-mecaniques.md) |
+| Monde et génération | 231 | 26 | 86 | 119 | [04-monde-generation](parite/04-monde-generation.md) |
+| Logique des blocs et interface | 445 | 136 | 101 | 208 | [05-logique-interface](parite/05-logique-interface.md) |
+| **Total** | **3 152** | **361 (11 %)** | **477 (15 %)** | **2 314 (73 %)** | |
+
+« Identique » veut dire même rôle et mêmes chiffres, au thème près. « Différent » : l'élément existe mais au moins une règle ou un chiffre s'écarte (l'écart est donné dans le détail). « Absent » : rien ne joue ce rôle ; le détail propose un équivalent japonais.
+
+Ce qui est déjà fidèle : vitesses et frottements du joueur, armes et armures, minage et Fortune, faim et saturation, courbe d'expérience, table d'enchantement, combustibles, circuits (au tick près), hauteur du monde, portails, jour de 20 minutes.
+
+## L'ordre des chantiers
+
+Chaque phase s'appuie sur les précédentes. Les tableaux de détail donnent, domaine par domaine, l'ordre fin des lots.
+
+### Phase A : les fondations
+
+Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait.
+
+| Lot | Contenu | État |
+|---|---|---|
+| A1 | Numéros de blocs sur 16 bits (aujourd'hui 256 au plus, dont 49 libres) ; une fiche de propriétés par bloc (dureté, résistance aux explosions, lumière, outil requis, inflammabilité) ; noms stables | à faire |
+| A2 | Une file unique de ticks planifiés, des mises à jour de voisins dans un ordre fixe, des ticks aléatoires par section | à faire |
+| A3 | Effets de statut (genre, niveau, durée) ; un seul chemin pour toutes les blessures, avec un genre de dégât ; l'état « en feu » | à faire |
+| A4 | Une fiche par espèce de créature ; recherche de chemin, vue, mémoire de la cible, comportements par priorité | à faire |
+| A5 | Une version de génération dans chaque monde (les anciens mondes gardent leur terrain), niveau de la mer de Minecraft, graine 64 bits | à faire |
+
+### Phase B : recaler les chiffres
+
+Tout ce qui existe mais s'écarte d'un chiffre : durée des outils, cuisson de 10 s, duretés, lumières, butins, 8 stades de pousse, touches (accroupi et courir), etc. Petit à faire, et une centaine d'éléments passent à « identique ».
+
+### Phase C : les systèmes
+
+Feu ; eau et lave fidèles ; blocs qui tombent ; explosions par rayons ; météo et lune ; main secondaire ; orbes d'expérience ; enchantements complets, livres, enclume et meule ; alambic et potions ; sommeil, mort et réapparition ; règles de jeu et commandes.
+
+### Phase D : le contenu
+
+Minerais et métaux (cuivre…) ; couleurs ; essences de bois ; roches et maçonnerie ; rangements et postes de métier ; bateaux et montures ; créatures (faune, monstres, compagnons) ; villages vivants et raids.
+
+### Phase E : le monde
+
+Générateur en 3D (falaises, surplombs) ; biomes au climat ; océans ; grottes ; structures ; Abîme et Zénith complets ; types de monde.
+
+### Phase F : l'interface
+
+Écran de jeu (effets, titres), options et accessibilité, son, particules, progrès et statistiques.
+
+## Suivi
+
+Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont mis à jour.
+
+| Date | Lot | Ce qui a changé |
+|---|---|---|
+| 2026-12-01 | (avant l'inventaire) | sauvegardes sûres, lave épaisse, chutes à la Minecraft, contrôle des déplacements par le serveur |

@@ -1,0 +1,674 @@
+# Parité 01 — Blocs et objets : Minecraft Java 26.3 face à Epicube Craft
+
+Inventaire fait le 1er décembre 2026. Côté Minecraft : registres `net/minecraft/world/level/block/Blocks.java`
+(878 blocs déclarés un par un, plus 18 familles de 16 couleurs et 15 familles de cuivre à 8 états),
+`net/minecraft/world/item/Items.java`, `ToolMaterial.java`, `equipment/ArmorMaterials.java`, `food/Foods.java`,
+`MaceItem.java`, `TridentItem.java`, et la liste exhaustive des noms donnée par `assets/minecraft/blockstates/` (1 288)
+et `assets/minecraft/items/` (1 658). Côté Epicube : `shared/src/blocks.rs`, `items.rs`, `craft.rs`, avec quelques
+vérifications dans `server/src/` et `client/src/lib.rs`. Sauf mention, les chemins Epicube sont relatifs à
+`EpicubeCraft/shared/src/`.
+
+Le comptage est fait par un script sur la liste complète des **1815 noms internes** de Minecraft (blocs et objets
+réunis : un bloc qui a son objet compte une fois) : chaque nom est rangé dans exactement une ligne des tableaux,
+aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la ligne regroupe.
+
+## Résumé chiffré
+
+| | éléments | part |
+|---|---:|---:|
+| Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **88** | 5 % |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **156** | 9 % |
+| **absent** | **1571** | 87 % |
+| dont éléments techniques ou créatifs (air de grotte, blocs de commande, œufs d'apparition…) | 104 | |
+| absents qui comptent en survie (hors techniques) | 1467 | |
+
+| Catégorie | éléments | identique | différent | absent |
+|---|---:|---:|---:|---:|
+| 1. Terrains et roches naturelles | 169 | 9 | 10 | 150 |
+| 2. Minerais et blocs de matière | 30 | 4 | 10 | 16 |
+| 3. Cuivre | 120 | 0 | 0 | 120 |
+| 4. Végétation, arbres et cultures | 169 | 6 | 26 | 137 |
+| 5. Eau, lave et océan | 69 | 1 | 1 | 67 |
+| 6. Maçonnerie | 68 | 3 | 5 | 60 |
+| 7. Couleurs | 357 | 0 | 3 | 354 |
+| 8. Yomi (équivalent du Nether) | 20 | 0 | 4 | 16 |
+| 9. Zénith (équivalent de l'End) | 7 | 0 | 5 | 2 |
+| 10. Signal (redstone) | 31 | 8 | 13 | 10 |
+| 11. Rails et chariots | 9 | 1 | 3 | 5 |
+| 12. Lumière | 14 | 1 | 1 | 12 |
+| 13. Utilitaires, stockage et postes de métier | 47 | 3 | 10 | 34 |
+| 14. Décoration et divers | 16 | 0 | 0 | 16 |
+| 15. Blocs techniques et créatif | 10 | 0 | 0 | 10 |
+| 16. Bois et menuiserie | 239 | 3 | 4 | 232 |
+| 17. Matériaux | 65 | 15 | 6 | 44 |
+| 18. Outils | 73 | 3 | 23 | 47 |
+| 19. Armes | 33 | 3 | 14 | 16 |
+| 20. Armures | 42 | 12 | 12 | 18 |
+| 21. Nourriture | 37 | 16 | 6 | 15 |
+| 22. Transport | 23 | 0 | 0 | 23 |
+| 23. Objets de collection et créatif | 167 | 0 | 0 | 167 |
+| **Total** | **1815** | **88** | **156** | **1571** |
+
+Epicube possède aujourd'hui **111 identifiants de blocs** (0 à 110, air compris, `blocks.rs:6-168`) et **116 objets**
+(`items.rs:69-169`, dont 25 outils, 7 armes et 24 pièces d'armure). La plupart de ce qui existe est fidèle : les dégâts et
+cadences des outils et épées, les points d'armure, la robustesse et la formule d'armure, la vitesse de minage par
+matériau, la formule du temps de casse, la Fortune, les valeurs de faim et de saturation, les durées de combustion,
+le portail de Yomi (cadre 2×3, 4 s, rapport 8). Ce qui manque, c'est surtout de la **largeur** : les couleurs, les
+essences de bois, le cuivre, les potions, l'océan et la décoration.
+
+### Écarts transversaux (valables pour tous les blocs)
+
+1. **Pas de résistance aux explosions.** Epicube n'a qu'une dureté : une explosion casse tout bloc de dureté < 20
+   (`server/src/mobs.rs:745-752`) et en rend 30 %. Minecraft lance des rayons dont l'énergie est rongée par la
+   résistance de chaque bloc (pierre 6, planches 3, obsidienne et table d'enchantement 1 200, roche-mère 3 600 000),
+   et rend 1/rayon des blocs (25 % pour la TNT). Conséquence : chez Epicube, l'autel d'enchantement et l'enclume
+   (dureté 5, résistance 1 200 dans Minecraft) sautent à la dynamite. Dans les tableaux, une ligne reste
+   « identique » si tout le reste concorde : la résistance est traitée ici, une fois pour toutes.
+2. **Identifiants de blocs sur 8 bits** (`pub type B = u8`, `blocks.rs:4`), et les mods commencent à 160
+   (`mods.rs:33`) : il reste **49 places** pour les blocs du jeu, alors que Minecraft en a 1288. Tout ajout
+   d'envergure passe d'abord par là.
+3. **Durabilités décalées d'une unité** : Epicube donne 60/132/251/1 562/2 032 usages (`items.rs:262`) quand
+   Minecraft casse l'outil à 59/131/250/1 561/2 031 (`ItemStack.isBroken`, dégât ≥ maximum). Un coup de plus par outil.
+4. **Cuisson en 8 s** (`craft.rs:295`) au lieu de 200 ticks = 10 s (fumoir 5 s au lieu de 4 s chez Epicube).
+5. **Outil requis pour récolter** : Minecraft en marque plusieurs centaines (147 déclarations
+   `requiresCorrectToolForDrops` dans `Blocks.java`, que les copies et les familles de couleurs et de cuivre multiplient) ; Epicube
+   n'en connaît que 18 (`items.rs:570-579`). Tremie, distributeur, daruma, autel, enclume, bloc de reiseki, os,
+   mousse pourpre se récoltent donc à la main chez Epicube.
+6. **Pas d'orientation libre** : bûches, piliers, citrouilles sculptées, etc. n'ont pas d'axe ; les marches n'ont pas
+   de coins.
+
+## Les 15 manques les plus importants pour le jeu (classés)
+
+| # | Manque | Pourquoi d'abord | Proposition japonaise |
+|---:|---|---|---|
+| 1 | **Feu** (`fire`, `soul_fire`) : propagation, bois qui brûle, briquet qui enflamme, dégâts | la lave, le briquet, Yomi, les flèches enflammées, le fumoir… tout s'appuie dessus | « Kaji » : flammes orangées ; à Yomi, l'onibi déjà présent devient vrai feu bleu |
+| 2 | **Potions et alambic** (≈ 20 objets et blocs : alambic, fioles, verrue, poudre de blaze, œil fermenté, melon scintillant, souffle de dragon…) | effets, combat, exploration de Yomi ; c'est un des grands systèmes du jeu | « Kusuri » : remèdes de l'herboriste dans des fioles de céramique, alambic « yakken » (mortier à remèdes) |
+| 3 | **Perle lancée, œil et cadre du portail de l'End** | sans eux, pas de progression vers le dragon telle que Minecraft la règle (forteresses, 12 cadres) | Perle d'esprit qu'on lance pour se téléporter ; « Œil de Ryūjin » qui guide vers le sanctuaire ; cadres de « porte de lune » |
+| 4 | **Bateaux** (11 bateaux et radeaux, 11 avec coffre) | seul moyen de traverser l'océan ; pêche, exploration | Barque « sampan », radeau de bambou « ikada », « tarai-bune » (cuve flottante) |
+| 5 | **Cuivre** (minerai, lingot, 7 outils et armes, 4 armures, 120 blocs qui vert-de-grisent, paratonnerre, ampoule, golem) | tout un palier d'outils et de construction des versions récentes | Cuivre « dō » qui prend la patine vert-de-gris « rokushō » des toits de temples |
+| 6 | **Minerais bruts et pépites** (fer, or, cuivre bruts, pépites, blocs bruts) | règle la Fortune, la fonte en haut-fourneau, les butins | « Minerai brut » en pépites « tsubu » ; lingots coulés en barres « ita-gane » |
+| 7 | **Lapis-lazuli** (minerai, objet, bloc) | coût de chaque enchantement ; sans lui, l'autel n'a pas la règle de Minecraft | « Pierre d'ultramarine (gunjō) » des peintres |
+| 8 | **Teintures et les 16 couleurs** (≈ 350 noms : laine, tapis, verre, béton, terre cuite, lits, bannières, bougies…) | construction et décoration ; plus gros bloc d'absents | Teintures végétales « some » (indigo aizome, garance akane, carthame beni…) |
+| 9 | **Carte, boussole, horloge, longue-vue** (+ 16 cartes d'explorateur) | orientation et commerce des cartographes | Carte « ezu », boussole « hōi-ban », horloge « wadokei » à heures temporaires |
+| 10 | **Stockage** : tonneau, coffre piégé, coffre de l'Ender, boîtes de shulker, coffre double | le cœur de l'organisation d'une partie | Jarre « kame », coffre piégé « karakuri », « Coffre du kami » partagé, « furoshiki » enchanté |
+| 11 | **Postes de métier** : table de forge, meule, tailleur de pierre, métier à tisser, table de cartographie, d'archerie, pupitre, haut-fourneau | métiers des villageois, amélioration au tamahagane, réparation | Forge « kajiba », meule « toishi », tailleur « ishiku », métier « hata », table du cartographe, de l'archer, pupitre « kendai », haut-fourneau « tatara » |
+| 12 | **Les autres essences de bois** et leurs déclinaisons (trappes, portillons, panneaux, boutons, plaques, écorçage) | construction de base ; trappes et portillons sont des blocs de jeu, pas que de déco | Hinoki, matsu, kiri, keyaki, ichō, sakura… ; trappe « tsuki-ita », portillon « kido » |
+| 13 | **Pommes et carottes dorées, totem d'immortalité** | survie, combats de boss | « Pêche d'or de longévité », « Daikon doré », « Omamori d'immortalité » |
+| 14 | **Arbalète, flèches spéciales, charges** (arbalète, flèche spectrale, flèches à effet, boule de feu, charge de vent) | armes à distance et redstone (distributeurs) | Arbalète « dōkyū », flèche « kaburaya » sifflante (spectrale), « ofuda de vent » |
+| 15 | **Océan** (prismarine, varech, herbes et coraux, conduit, éponge, lanterne marine, cœur de la mer) | un tiers du monde ; monuments et ruines | Palais de Ryūgū-jō : « pierre de corail », « lanterne de Ryūgū », « joyau des marées » (conduit) |
+
+## Conventions des tableaux
+
+- **Élément Minecraft** : nom interne ; `*` remplace un mot (ex. `minecraft:*_wool` = les 16 laines).
+- **état** : `identique`, `différent` (en quoi, chiffres à l'appui) ou `absent`. Une famille est notée par son état
+  dominant ; l'écart est précisé.
+- Chiffres de dureté donnés en « dureté / résistance » ; temps de casse = dureté × 1,5 s avec le bon outil.
+- Quand l'élément Epicube remplace plusieurs éléments Minecraft (fusion), la ligne le dit.
+
+---
+
+## Blocs
+
+### 1. Terrains et roches naturelles
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:air` | vide | `AIR` blocks.rs:6 | identique | — |
+| `minecraft:cave_air` `minecraft:void_air` (×2) | air technique des grottes et hors du monde | — | absent (technique, sans effet visible) | — |
+| `minecraft:stone` | 1,5/6 ; pioche bois ; donne la pierre taillée | Pierre `STONE` blocks.rs:7 | identique | — |
+| `minecraft:grass_block` | 0,6 ; pelle ; donne de la terre ; s'étend sur la terre éclairée | Herbe `GRASS` blocks.rs:8 (propagation `server/src/sim.rs:311`) | identique | — |
+| `minecraft:dirt` | 0,5 ; pelle | Terre `DIRT` blocks.rs:9 | identique | — |
+| `minecraft:coarse_dirt` `minecraft:rooted_dirt` `minecraft:podzol` `minecraft:mycelium` (×4) | terre stérile, terre à racines (racines pendantes), podzol (champignons), mycélium (s'étend, champignons) ; 0,5–0,6 | — | absent | terre sèche de rizière, terre à racines de cèdre, humus de cryptomeria, « terre à shiitake » |
+| `minecraft:dirt_path` | chemin (pelle sur l'herbe), haut de 15/16, 0,65 | — | absent | « Sentier sandō » de gravier tassé |
+| `minecraft:farmland` | 0,6 ; houe ; humide à ≤ 4 de l'eau ; piétinée, redevient terre | Terre labourée `FARMLAND` blocks.rs:32 | différent : dureté 0,5 (items.rs:528) ; piétinement non trouvé | — |
+| `minecraft:clay` | 0,6 ; pelle ; donne 4 boules d'argile | — | absent | « Argile de potier (nendo) » au bord des rivières |
+| `minecraft:mud` `minecraft:packed_mud` `minecraft:mud_bricks` `minecraft:mud_brick_*` (×6) | boue (eau sur terre), boue tassée, briques crues et leurs demi-blocs, marches, muret | — | absent | boue de rizière « doro », torchis « tsuchikabe » et ses briques |
+| `minecraft:sand` | 0,5 ; pelle ; tombe | Sable `SAND` blocks.rs:16 (chute `server/src/sim.rs:69`) | identique | — |
+| `minecraft:red_sand` | sable rouge des badlands | — | absent | sable volcanique rouge d'Aso |
+| `minecraft:gravel` | 0,6 ; pelle ; tombe ; silex 10 % (14,3 / 25 / 100 % selon Fortune) | Gravier `GRAVEL` blocks.rs:17 | différent : silex 12,5 % sans table Fortune (items.rs:718-724) | — |
+| `minecraft:suspicious_sand` `minecraft:suspicious_gravel` (×2) | archéologie : se brossent et rendent un objet | — | absent | « Sable de kofun à fouiller » |
+| `minecraft:bedrock` | incassable | Roche-mère `BEDROCK` blocks.rs:13 | identique | — |
+| `minecraft:snow_block` | 0,2 ; pelle requise ; donne 4 boules de neige | Neige `SNOW` blocks.rs:20 | différent : c'est un sol enneigé (0,5, donne de la terre, items.rs:528 et 678), qui tient le rôle de l'herbe sous la neige ; aucun vrai bloc de neige | « Neige tassée (yukimuro) » |
+| `minecraft:snow` | couche de neige de 1 à 8 étages ; 0,1 ; pelle | — | absent | couches de neige poudreuse « yuki » |
+| `minecraft:powder_snow` | on s'y enfonce et on gèle ; s'escalade en bottes de cuir | — | absent | « Neige de yuki-onna » |
+| `minecraft:ice` | 0,5 ; pioche ; ne donne rien ; glisse (0,98) ; devient eau si on la casse, fond à la lumière ≥ 12 | Glace `ICE` blocks.rs:21 | différent : glisse comme il faut (`client/src/lib.rs:2051`) mais ne fond pas et ne laisse pas d'eau | — |
+| `minecraft:packed_ice` `minecraft:blue_ice` (×2) | glace compacte (0,5, ne fond pas) ; glace bleue (2,8, glisse 0,989) | — | absent | glace du lac Suwa, glace bleue de la mer d'Okhotsk |
+| `minecraft:frosted_ice` | glace temporaire des Semelles givrantes | — | absent | givre laissé par les waraji de yuki-onna |
+| `minecraft:obsidian` | 50/1 200 ; pioche diamant ; cadre de portail | `OBSIDIAN` blocks.rs:31 | identique | — |
+| `minecraft:crying_obsidian` | 50/1 200 ; lumière 10 ; sert à l'ancre de réapparition | — | absent | « Obsidienne en larmes » de Yomi |
+| `minecraft:granite` `minecraft:polished_granite` `minecraft:granite_*` `minecraft:polished_granite_*` (×7) | granite, poli, demi-blocs, marches, muret ; 1,5/6 | — | absent | granit « mikage » rose de Kobe |
+| `minecraft:diorite` `minecraft:polished_diorite` `minecraft:diorite_*` `minecraft:polished_diorite_*` (×7) | idem | — | absent | « Aji-ishi », pierre blanche tachetée de Shikoku |
+| `minecraft:andesite` `minecraft:polished_andesite` `minecraft:andesite_*` `minecraft:polished_andesite_*` (×7) | idem | — | absent | andésite d'Izu « anzan-ishi » |
+| `minecraft:calcite` | 0,75 ; pioche ; autour des géodes | — | absent | calcaire blanc « shikkui » |
+| `minecraft:*tuff*` (×14) | tuf et sa famille (poli, briques, sculpté, demi-blocs, marches, murets) ; 1,5/6 | — | absent | pierre d'Ōya, tuf vert taillé en briques |
+| `minecraft:deepslate` | 3,0/6 ; pioche ; donne l'ardoise taillée ; sous y = 0 | Ardoise `SLATE` blocks.rs:113 | différent : se donne elle-même et cuit en pierre (craft.rs:260) ; commence sous la cote 64 du monde d'Epicube | — |
+| `minecraft:cobbled_deepslate*` `minecraft:polished_deepslate*` `minecraft:deepslate_brick*` `minecraft:deepslate_tile*` `minecraft:chiseled_deepslate` `minecraft:cracked_deepslate_*` (×19) | ardoise taillée, polie, briques, carreaux, fendue, sculptée, avec demi-blocs, marches, murets ; 3,5/6 | — | absent | ardoise d'Ogatsu « suzuri-ishi » (pierre à encre) en dalles et carreaux |
+| `minecraft:reinforced_deepslate` | 55/1 200, insensible aux pistons ; cités anciennes | — | absent | ardoise scellée des cités englouties |
+| `minecraft:infested_*` (×7) | blocs piégés : un poisson d'argent en sort | — | absent | pierre hantée par les « mushi » |
+| `minecraft:pointed_dripstone` | 1,5/3 ; stalactite qui tombe et blesse, stalagmite qui double les dégâts de chute ; goutte vers un chaudron | Concrétion `STALACTITE` blocks.rs:111 | différent : dureté 0,3 (items.rs:526), ne tombe pas, ne blesse pas, ne goutte pas | — |
+| `minecraft:dripstone_block` | 1,5/1 ; fait pousser les concrétions sous l'eau | — | absent | roche de grotte calcaire « shōnyū-seki » |
+| `minecraft:amethyst_cluster` | 1,5 ; lumière 5 ; 4 éclats à la pioche (Fortune) ; pousse sur l'améthyste bourgeonnante | Cristal de roche `CRYSTAL` blocks.rs:115 | différent : lumière 10 (blocks.rs:522), se rend lui-même avec 1–3 XP (items.rs:639), ne pousse pas | — |
+| `minecraft:amethyst_block` `minecraft:budding_amethyst` `minecraft:small_amethyst_bud` `minecraft:medium_amethyst_bud` `minecraft:large_amethyst_bud` (×5) | bloc d'améthyste (1,5, carillonne) ; bloc bourgeonnant (inamovible, ne se récolte pas) ; 3 tailles de bourgeons (lumière 1 / 2 / 4) | — | absent | roche-mère de cristal « suishō » qui bourgeonne, pousses de cristal |
+| `minecraft:basalt` | 1,25/4,2 ; pioche ; orientable | Basalte `BASALT` blocks.rs:116 | différent : dureté 1,5 (items.rs:531), sans axe | — |
+| `minecraft:polished_basalt` `minecraft:smooth_basalt` (×2) | basalte poli et lisse | — | absent | basalte poli de Genbudō |
+| `minecraft:magma_block` | 0,5 ; brûle qui marche dessus (sauf accroupi) ; lumière 3 ; bulles descendantes | — | absent | « Roche ardente » de Yomi |
+| `minecraft:netherrack` | 0,4 ; pioche requise ; brûle sans fin une fois allumé | Roche de Yomi `ABYSS_ROCK` blocks.rs:43 | identique (le feu éternel suivra le feu, manque n° 1) | — |
+| `minecraft:soul_sand` | 0,5 ; pelle ; vitesse × 0,4 ; colonnes de bulles montantes | Sable des âmes `SOUL_SAND` blocks.rs:125 | différent : vitesse × 0,58 (`client/src/lib.rs:2033`), pas de colonne de bulles | — |
+| `minecraft:soul_soil` | 0,5 ; feu bleu ; pas de ralentissement | — | absent | « Terre des âmes » |
+| `minecraft:crimson_nylium` | 0,4 ; pioche ; donne de la netherrack sans Toucher de soie | Mousse pourpre `CRIMSON_MOSS` blocks.rs:123 | différent : dureté 0,5 (items.rs:528), récoltable sans pioche | — |
+| `minecraft:warped_nylium` | idem, bleu | — | absent | mousse bleu-vert du bois des âmes |
+| `minecraft:*blackstone*` (×17) | pierre noire, polie, briques, dorée (donne parfois des pépites), bouton, plaque, demi-blocs, marches, murets | — | absent | pierre noire de Nachi (« nachiguro », celle des pions de go) |
+| `minecraft:end_stone` | 3,0/9 ; pioche | Pierre céleste `ZENITH_STONE` blocks.rs:46 | identique | — |
+| `minecraft:end_stone_brick*` (×4) | briques de pierre de l'End et dérivés | — | absent | briques de pierre céleste |
+| `minecraft:purpur_*` (×4) | blocs, piliers, demi-blocs, marches des cités de l'End | — | absent | jade lilas du palais céleste |
+| `minecraft:sulfur` `minecraft:sulfur_slab` `minecraft:sulfur_stairs` `minecraft:sulfur_wall` `minecraft:polished_sulfur*` `minecraft:sulfur_brick*` `minecraft:chiseled_sulfur` (×13) | **nouveau en 26.3** : roche de soufre (1,5/6, pioche) et sa famille de 13 | — | absent | soufre jaune des sources chaudes « iō » (Owakudani) |
+| `minecraft:potent_sulfur` | **26.3** : sous l'eau, devient geyser (sec, mouillé, dormant, éruption, continu) | — | absent | « Kanketsusen », geyser d'onsen qui projette vers le haut |
+| `minecraft:sulfur_spike` | **26.3** : pointe de soufre (1,5/3), pousse comme une concrétion | — | absent | aiguille de soufre des fumerolles |
+| `minecraft:cinnabar` `minecraft:cinnabar_*` `minecraft:polished_cinnabar*` `minecraft:chiseled_cinnabar` (×13) | **26.3** : cinabre (1,5/6) et sa famille de 13 | — | absent | cinabre « shu », le rouge des torii ; s'accorde avec le bois laqué vermillon |
+
+### 2. Minerais et blocs de matière
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:coal_ore` | 3,0/3 ; pioche bois ; 1 charbon ; 0–2 XP ; Fortune | Minerai de charbon `COAL_ORE` blocks.rs:20 | identique (items.rs:679, 636) | — |
+| `minecraft:deepslate_coal_ore` `minecraft:deepslate_iron_ore` `minecraft:deepslate_gold_ore` `minecraft:deepslate_diamond_ore` `minecraft:deepslate_redstone_ore` (×5) | minerais dans l'ardoise : dureté 4,5 | les mêmes minerais, méta 1 (blocks.rs:578-623) | différent : dureté 3,0 au lieu de 4,5 (items.rs:535) | — |
+| `minecraft:iron_ore` | 3,0 ; pioche pierre ; 1 fer brut (Fortune) | Minerai de fer `IRON_ORE` blocks.rs:19 | différent : se donne lui-même, la Fortune n'y fait rien (items.rs:624) | — |
+| `minecraft:gold_ore` | 3,0 ; pioche fer ; 1 or brut | Minerai d'or `GOLD_ORE` blocks.rs:18 | différent : même écart que le fer | — |
+| `minecraft:nether_gold_ore` | 3,0 ; toute pioche ; 2–6 pépites ; 0–1 XP | `GOLD_ORE` méta 2, « or de Yomi » (blocks.rs:579) | différent : pioche de fer exigée et donne le minerai entier | — |
+| `minecraft:diamond_ore` | pioche fer ; 1 diamant ; 3–7 XP | `DIAMOND_ORE` blocks.rs:24 | identique | — |
+| `minecraft:redstone_ore` | pioche fer ; 4–5 poudres ; 1–5 XP ; s'allume (9) quand on le touche | Minerai de reiseki `VOLT_ORE` blocks.rs:25 | différent : 3–5 poudres (items.rs:681), ne s'allume pas | — |
+| `minecraft:copper_ore` `minecraft:deepslate_copper_ore` (×2) | pioche pierre ; 2–5 cuivre brut | — | absent | minerai de cuivre d'Ashio |
+| `minecraft:lapis_ore` `minecraft:deepslate_lapis_ore` (×2) | pioche pierre ; 4–9 lapis ; 2–5 XP | — | absent | « Pierre d'ultramarine (gunjō) » |
+| `minecraft:emerald_ore` `minecraft:deepslate_emerald_ore` (×2) | montagnes ; 1 émeraude ; 3–7 XP | — | absent | filon d'or à koban (mines de Sado) |
+| `minecraft:nether_quartz_ore` | 1 quartz ; 2–5 XP | — | absent | filon de cristal de braise dans la roche de Yomi |
+| `minecraft:ancient_debris` | 30/1 200 ; pioche diamant ; cuit en fragment | Sable de fer `SATETSU` blocks.rs:130 | identique (items.rs:539, 576 ; cuisson craft.rs:261 ; survit aux explosions) | — |
+| `minecraft:iron_block` | 5/6 ; pioche pierre ; 9 lingots | Bloc de fer `IRON_BLOCK` blocks.rs:52 | identique (craft.rs:128-129) | — |
+| `minecraft:redstone_block` | 5/6 ; pioche ; source de 15, sans lumière | Bloc de reiseki `VOLT_BLOCK` blocks.rs:70 | différent : émet 4 de lumière (blocks.rs:528), se récolte à la main | — |
+| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | — | absent | blocs « kinpaku » (or), de diamant, de koban, d'ultramarine |
+| `minecraft:coal_block` | 9 charbons ; combustible 800 s | — | absent | ballot de charbon de bois « sumi-dawara » |
+| `minecraft:netherite_block` | 50/1 200 ; 9 lingots ; base de balise | — | absent | bloc de tamahagane |
+| `minecraft:raw_iron_block` `minecraft:raw_gold_block` `minecraft:raw_copper_block` (×3) | 9 minerais bruts | — | absent | « ballots de minerai » |
+
+### 3. Cuivre
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:*copper_block` `minecraft:*exposed_copper` `minecraft:*weathered_copper` `minecraft:*oxidized_copper` `minecraft:*cut_copper*` `minecraft:*chiseled_copper` (×40) | cuivre plein, taillé, sculpté, demi-blocs et marches ; 4 états de vert-de-gris + 4 cirés ; 3/6 ; s'oxyde au hasard, se gratte à la hache | — | absent | tuiles de cuivre « dōban-buki » qui prennent la patine « rokushō » des toits de temples |
+| `minecraft:*copper_door` `minecraft:*copper_trapdoor` (×16) | porte et trappe de cuivre, s'ouvrent à la main **et** au signal | — | absent | porte de grille « kōshi » en cuivre |
+| `minecraft:*copper_grate` (×8) | grille ajourée, laisse passer la lumière et l'eau | — | absent | grille de cuivre « ajiro » |
+| `minecraft:*copper_bulb` (×8) | ampoule : bascule à chaque impulsion ; lumière 15/12/8/4 selon l'oxydation | — | absent | lanterne de bronze « tōrō » qui s'allume puis s'éteint à chaque signal |
+| `minecraft:*copper_chest` (×8) | coffre de cuivre, rangé par le golem de cuivre | — | absent | coffre « dōbitsu » |
+| `minecraft:*copper_golem_statue` (×8) | statue du golem de cuivre (oxydé jusqu'à se figer) | — | absent | statue « karakuri ningyō » figée par la patine |
+| `minecraft:*lightning_rod` (×8) | paratonnerre : attire la foudre (rayon 128), donne un signal | — | absent | « hirai-shin » sur un pinacle de pagode |
+| `minecraft:*copper_bars` `minecraft:*copper_chain` `minecraft:*copper_lantern` (×24) | barreaux, chaînes et lanternes de cuivre (lanterne : lumière 15) | — | absent | chaînes de pluie « kusari-doi », lanterne de bronze suspendue |
+
+### 4. Végétation, arbres et cultures
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:flower_pot` `minecraft:potted_*` (×40) | pot de fleurs et ses états garnis (une plante par état) | — | absent | pot de bonsaï « hachi » |
+| `minecraft:cherry_leaves` | 0,2 ; cisailles ; donne des pousses (5 %) et des bâtons ; se désagrège sans tronc à ≤ 6 | Feuilles de cerisier `LEAVES` blocks.rs:22 | différent : pousse 8 % et pomme 6 % (items.rs:685-692), ne se désagrège jamais (aucune règle trouvée dans `server/`) | — |
+| `minecraft:oak_leaves` | idem, plus 0,5 % de pomme | même bloc `LEAVES` (fusion chêne + cerisier) | différent : 6 % de pomme au lieu de 0,5 % ; pas de désagrégation | — |
+| `minecraft:spruce_leaves` | 0,2 ; pousse 5 %, bâtons 2 % | Feuillage de cèdre `CEDAR_LEAVES` blocks.rs:104 | différent : pousse 6 %, bâton 8 % (items.rs:668-676) ; pas de désagrégation | — |
+| `minecraft:red_poplar_leaves` | **26.3** : feuillage rouge du peuplier (automne) | Feuillage d'érable `MAPLE_LEAVES` blocks.rs:106 | différent : mêmes écarts de butin, pas de tronc propre | — |
+| `minecraft:*_leaves` (×10) | les 10 autres feuillages (bouleau, jungle, acacia, chêne noir, pâle, palétuvier, azalée, azalée fleurie, peuplier orange et jaune) | — | absent | ginkgo « ichō » (or), momiji orange, pin « matsu », kiri violet |
+| `minecraft:bamboo` `minecraft:bamboo_sapling` (×2) | 1,0 ; cassé d'un coup à l'épée ; pousse jusqu'à 12–16 ; combustible 2,5 s | Bambou `BAMBOO` blocks.rs:97 (pousse `server/src/farm.rs:152`) | différent : dureté 0,3 (items.rs:526) | — |
+| `minecraft:cherry_sapling` | pousse : 0 ; se plante sur terre ; 45 % par engrais | Jeune cerisier `SAPLING` blocks.rs:12 (engrais `server/src/farm.rs:148`) | identique | — |
+| `minecraft:*_sapling` `minecraft:mangrove_propagule` (×9) | 9 autres pousses | — | absent | une pousse par essence japonaise |
+| `minecraft:short_grass` | herbe haute ; 0 ; remplaçable ; 12,5 % de graines de blé | Herbes susuki `TALLGRASS` blocks.rs:43 | différent : donne aussi soja 5 %, daikon 4 %, graines de kabocha 3 % (items.rs:694-707) | — |
+| `minecraft:tall_grass` `minecraft:fern` `minecraft:large_fern` `minecraft:bush` `minecraft:short_dry_grass` `minecraft:tall_dry_grass` `minecraft:dead_bush` `minecraft:red_shrub` (×8) | herbes de 2 blocs, fougères, buisson, herbes sèches, buisson mort, arbuste rouge (**26.3**) | — | absent | fougères « warabi », herbes « obana » sèches, buisson de bambou nain « sasa » |
+| `minecraft:poppy` | fleur ; 0 ; teinture rouge ; compost 65 % | Lycoris rouge `FLOWER` blocks.rs:44 | identique (la teinture manque, voir couleurs) | — |
+| `minecraft:dandelion` `minecraft:golden_dandelion` `minecraft:blue_orchid` `minecraft:allium` `minecraft:azure_bluet` `minecraft:*_tulip` `minecraft:oxeye_daisy` `minecraft:cornflower` `minecraft:lily_of_the_valley` `minecraft:wither_rose` `minecraft:torchflower` `minecraft:sunflower` `minecraft:lilac` `minecraft:rose_bush` `minecraft:peony` `minecraft:pitcher_plant` `minecraft:pink_petals` `minecraft:wildflowers` `minecraft:open_eyeblossom` `minecraft:closed_eyeblossom` `minecraft:spore_blossom` (×24) | autres fleurs (une teinture chacune) ; rose du wither : inflige le wither ; fleur-œil : s'ouvre la nuit ; pissenlit doré (**26.3**) | — | absent | iris « ayame », hortensia « ajisai », chrysanthème « kiku », camélia « tsubaki », glycine basse, campanule « kikyō », pétales de sakura au sol, lys « yuri », higanbana blanc (wither), fleur de lune « gekka bijin » (s'ouvre la nuit) |
+| `minecraft:cactus` | 0,4 ; sur le sable ; blesse au contact (1 par coup) ; détruit les objets | Cactus `CACTUS` blocks.rs:45 | différent : ne blesse pas (aucune règle trouvée) | — |
+| `minecraft:cactus_flower` | fleur posée sur un cactus | — | absent | fleur de figuier de Barbarie |
+| `minecraft:sugar_cane` | canne : pousse près de l'eau jusqu'à 3 ; donne papier et sucre | — | absent | roseau « yoshi » (papier washi) et canne à sucre d'Okinawa |
+| `minecraft:vine` | lianes : s'étendent, se grimpent | — | absent | glycine sauvage grimpante « tsuta » |
+| `minecraft:glow_lichen` | 0,2 ; lumière 7 ; se pose sur toute face ; cisailles pour le récolter | Mousse lumineuse `GLOW_MOSS` blocks.rs:109 | différent : lumière 9 (blocks.rs:523), dureté 0,5, cube plein, se récolte à la main | — |
+| `minecraft:moss_block` `minecraft:moss_carpet` (×2) | mousse : 0,1 ; houe ; l'engrais la propage ; tapis de mousse | Mousse `MOSS` blocks.rs:107 | différent : 0,5 à la pelle (items.rs:528, 564), compost 30 % au lieu de 65 % ; ni propagation ni tapis | — |
+| `minecraft:pale_moss_block` `minecraft:pale_moss_carpet` `minecraft:pale_hanging_moss` (×3) | mousse pâle du jardin pâle | — | absent | mousse grise du bois des renards « kitsune » |
+| `minecraft:creaking_heart` | cœur d'arbre qui fait naître un « grinceur » la nuit | — | absent | cœur de « kodama », l'esprit des arbres |
+| `minecraft:resin_clump` `minecraft:resin_block` `minecraft:*resin_brick*` (×8) | résine (déposée quand on frappe le grinceur), bloc, briques | — | absent | laque brute « urushi » et briques de laque |
+| `minecraft:azalea` `minecraft:flowering_azalea` (×2) | buissons d'azalée (pousse d'arbre des grottes) | — | absent | azalée « tsutsuji » |
+| `minecraft:cave_vines` `minecraft:cave_vines_plant` (×2) | lianes des grottes ; baies lumineuses (lumière 14) | — | absent | lianes à lanternes « hōzuki » |
+| `minecraft:big_dripleaf` `minecraft:big_dripleaf_stem` `minecraft:small_dripleaf` (×3) | grande feuille qui bascule sous le poids | — | absent | feuille de lotus géant « ōonibasu » |
+| `minecraft:hanging_roots` `minecraft:leaf_litter` `minecraft:firefly_bush` (×3) | racines pendantes, litière de feuilles, buisson à lucioles (lumière 2) | — | absent | litière de momiji, buisson à lucioles « hotaru » |
+| `minecraft:brown_mushroom` `minecraft:red_mushroom` `minecraft:brown_mushroom_block` `minecraft:red_mushroom_block` `minecraft:mushroom_stem` (×5) | champignons (lumière 1 pour le brun), géants à l'engrais | — | absent | shiitake, matsutake, champignon géant « oni-take » |
+| `minecraft:shelf_mushroom` | **26.3** : champignon en console sur un tronc | — | absent | « saru-no-koshikake » (polypore) |
+| `minecraft:lily_pad` | 0 ; sur l'eau ; on marche dessus | Lotus `LOTUS` blocks.rs:119 | identique | — |
+| `minecraft:wheat` | culture (8 stades) et gerbe ; mûr : 1 gerbe + 1–4 graines | Riz `WHEAT` blocks.rs:33, gerbe `WHEAT_ITEM` items.rs:76 | différent : 4 stades (engrais +1–2, farm.rs:141), 1–3 graines (items.rs:725-731) | — |
+| `minecraft:wheat_seeds` | se sèment ; compost 30 % | Grains de riz `SEEDS` items.rs:75 | identique | — |
+| `minecraft:carrots` `minecraft:carrot` (×2) | culture et carotte (3 / 3,6) ; mûre : 1–4 | Daikon `CARROT` blocks.rs:34, `CARROT_ITEM` items.rs:78 | différent : 4 stades, 2–4 à la récolte (items.rs:732) | — |
+| `minecraft:potatoes` `minecraft:potato` (×2) | culture et pomme de terre (1 / 0,6) ; 1–4 ; 2 % de pomme de terre empoisonnée | Soja `SOY` blocks.rs:91, `SOY_BEANS` items.rs:105 (1 / 0,6) | différent : 4 stades, 2–4 grains (items.rs:709), pas de version empoisonnée | — |
+| `minecraft:poisonous_potato` | 2 / 1,2 ; 60 % de poison | — | absent | « soja noirci » |
+| `minecraft:baked_potato` | 5 / 6 | Edamame `EDAMAME` items.rs:106 (cuisson craft.rs:265) | identique | — |
+| `minecraft:beetroots` `minecraft:beetroot` `minecraft:beetroot_seeds` `minecraft:beetroot_soup` (×4) | betterave (1 / 1,2), graines, soupe (6 / 7,2) | — | absent | navet « kabu », soupe de navet |
+| `minecraft:pumpkin` | 1,0 ; hache ; se sculpte aux cisailles (4 graines) | Kabocha `KABOCHA` blocks.rs:96 | différent : dureté 1,5 (items.rs:531) ; pas de sculpture | — |
+| `minecraft:pumpkin_stem` `minecraft:attached_pumpkin_stem` (×2) | tige (8 stades) qui fait naître la citrouille à côté | Tige de kabocha `STEM` blocks.rs:95 | différent : 4 stades | — |
+| `minecraft:pumpkin_seeds` | 4 par citrouille aux cisailles | Graines de kabocha `KABOCHA_SEEDS` items.rs:122 | différent : 1 graine par tranche (craft.rs:92) | — |
+| `minecraft:melon` `minecraft:melon_stem` `minecraft:attached_melon_stem` (×3) | pastèque : 3–7 tranches à la casse ; tige à 8 stades | rôle tenu par le kabocha (fusion) | différent : le kabocha se découpe à l'établi en 4 tranches (craft.rs:91) | « Suika », pastèque à rayures |
+| `minecraft:melon_slice` | 2 / 1,2 | Tranche de kabocha `KABOCHA_SLICE` items.rs:120 | identique | — |
+| `minecraft:melon_seeds` | 1 tranche → 1 graine | graines de kabocha (même objet que plus haut) | différent : fusionnées avec celles de la citrouille | — |
+| `minecraft:carved_pumpkin` `minecraft:jack_o_lantern` (×2) | citrouille sculptée (se porte, cache des enderman), lanterne (lumière 15) | — | absent | masque « kabocha-men », lanterne de kabocha |
+| `minecraft:sweet_berry_bush` `minecraft:sweet_berries` (×2) | buisson (4 stades) qu'on cueille sans l'arracher ; épines ; baie 2 / 0,4 | Théier `TEA` blocks.rs:93, feuilles `TEA_LEAF` items.rs:117 | différent : pas d'épines, la feuille ne se mange pas (elle se sèche puis se boit, craft.rs:89) | — |
+| `minecraft:glow_berries` | 2 / 0,4 ; se plante au plafond | — | absent | baie de « hōzuki » lumineuse |
+| `minecraft:cocoa` `minecraft:cocoa_beans` (×2) | cabosse sur bois de jungle ; teinture brune, cookies | — | absent | fèves d'azuki sur leur plant grimpant |
+| `minecraft:torchflower_crop` `minecraft:torchflower_seeds` `minecraft:pitcher_crop` `minecraft:pitcher_pod` (×4) | cultures anciennes du renifleur | — | absent | graines anciennes « kodai-ren » (lotus millénaire) |
+| `minecraft:hay_block` | 9 blés ; 0,5 ; réduit de 80 % les dégâts de chute | — | absent | botte de paille de riz « wara-zuka » |
+
+### 5. Eau, lave et océan
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:water` | source et écoulement (portée 7), seau | Eau `WATER` blocks.rs:14 | identique (écoulement détaillé dans la note fluides) | — |
+| `minecraft:lava` | source et écoulement (4 en surface, 8 dans le Nether), lumière 15, met le feu | Lave `LAVA` blocks.rs:15 (coule 4 fois moins vite, `server/src/sim.rs:76`) | différent : ne met pas le feu ; on la traverse côté client (note 00, problème 2) | — |
+| `minecraft:bubble_column` | colonne de bulles (montante sur sable des âmes, descendante sur magma) | — | absent | colonne de bulles d'onsen |
+| `minecraft:kelp` `minecraft:kelp_plant` `minecraft:dried_kelp_block` (×3) | varech qui pousse ; bloc séché, combustible 200 s | — | absent | algue « konbu », ballot de konbu séché |
+| `minecraft:seagrass` `minecraft:tall_seagrass` `minecraft:sea_pickle` (×3) | herbes marines ; cornichons de mer (lumière 6 à 15 selon le nombre) | — | absent | « amamo », lucioles de mer « umi-hotaru » |
+| `minecraft:dead_*coral*` (×20) | coraux morts (blocs, coraux, éventails) | — | absent | corail blanchi |
+| `minecraft:*coral_block` `minecraft:*coral_fan` `minecraft:*coral_wall_fan` `minecraft:*_coral` (×20) | 5 coraux vivants en 4 formes ; meurent hors de l'eau | — | absent | coraux d'Okinawa « sango » |
+| `minecraft:prismarine*` `minecraft:dark_prismarine*` (×12) | pierres du monument et dérivés, éclats et cristaux de prismarine | — | absent | pierre de Ryūgū-jō, le palais du roi dragon des mers |
+| `minecraft:sea_lantern` | 0,3 ; lumière 15 | — | absent | lanterne de Ryūgū |
+| `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | — | absent | éponge de mer « kaimen » |
+| `minecraft:conduit` | conduit : respiration et vision sous l'eau, attaque les monstres | — | absent | « Joyau des marées » (kanju-manju) |
+| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | — | absent | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
+
+### 6. Maçonnerie
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:cobblestone` | 2/6 ; pioche ; cuit en pierre | Pierre de muraille `COBBLE` blocks.rs:10 | identique | — |
+| `minecraft:cobblestone_slab` | 2/6 | Demi-muraille `COBBLE_SLAB` blocks.rs:149 | identique | — |
+| `minecraft:cobblestone_stairs` | marches à coins | Marches de muraille `COBBLE_STAIRS` blocks.rs:157 | différent : pas de coins (blocks.rs:464-474) | — |
+| `minecraft:stone_slab` | demi-dalle de pierre : 2,0/6 | Dalle de pierre `STONE_SLAB` blocks.rs:148 | différent : dureté 1,5 (prise sur la pierre, items.rs:516) | — |
+| `minecraft:stone_stairs` | marches de pierre | Marches de sanctuaire `STONE_STAIRS` blocks.rs:156 | différent : pas de coins | — |
+| `minecraft:bricks` | 2/6 ; 4 briques cuites (argile) | Tuiles kawara `BRICK` blocks.rs:48 | différent : se fabrique avec pierre et charbon (craft.rs:153), pas de chaîne argile → brique | — |
+| `minecraft:brick_slab` | | Demi-tuiles kawara `KAWARA_SLAB` blocks.rs:151 | identique | — |
+| `minecraft:brick_stairs` | | Pente de toit kawara `KAWARA_STAIRS` blocks.rs:159 | différent : pas de coins | — |
+| `minecraft:*_wall` (×9) | murets de pierre, pierre moussue, briques, briques de pierre, grès, briques du Nether : poteaux reliés, hauts de 1,5 pour qui saute | — | absent | murets « ishigaki » de château |
+| `minecraft:mossy_cobblestone*` `minecraft:*stone_brick*` `minecraft:smooth_stone` `minecraft:smooth_stone_slab` (×13) | pierre moussue, briques de pierre (moussues, fendues, sculptées), pierre lisse et dérivés | — | absent | pierres de rempart « kirikomi-hagi », moussues |
+| `minecraft:*sandstone*` (×18) | grès, sculpté, taillé, lisse, rouge, et dérivés | — | absent | grès des dunes de Tottori |
+| `minecraft:quartz_*` `minecraft:*_quartz*` (×9) | quartz (bloc, pilier, briques, sculpté, lisse, dérivés) ; le minerai est déjà rangé | — | absent | marbre blanc « dairi-seki » |
+| `minecraft:nether_bricks` `minecraft:nether_brick_*` `minecraft:*_nether_brick*` (×9) | briques du Nether (rouges, fendues, sculptées) et barrière | — | absent | briques noires des forteresses de Yomi |
+| `minecraft:terracotta` | terre cuite : 1,25/4,2 | — | absent | terre cuite « suyaki » |
+| `minecraft:petrified_oak_slab` | ancienne dalle de chêne (technique) | — | absent (technique) | — |
+
+### 7. Couleurs
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:white_wool` | 0,8 ; 4 ficelles ; cisailles × 5 | Fourrure `WOOL` blocks.rs:36 (craft.rs:101) | différent : les cisailles l'abattent à × 15 au lieu de × 5 (items.rs:605) | — |
+| `minecraft:*_wool` (×15) | 15 autres laines (teinture) | — | absent | soies teintes « kinu » : indigo, garance… |
+| `minecraft:*_wool_stairs` `minecraft:*_wool_slab` (×32) | **26.3** : marches et demi-blocs de laine (16 × 2) | — | absent | coussins « zabuton » empilés |
+| `minecraft:white_carpet` | tapis : 0,1 ; 2 laines → 3 ; 1/16 de haut | Tatami `TATAMI` blocks.rs:110 | différent : 6 gerbes → 2 (craft.rs:170), dureté 0,3 | — |
+| `minecraft:*_carpet` (×15) | 15 autres tapis | — | absent | tatamis à bordure « heri » de couleur |
+| `minecraft:straw_bed` | **26.3** : lit de paille (0,2), sans couleur (règle de réapparition non vérifiée) | — | absent | natte « goza » de voyageur |
+| `minecraft:red_bed` | lit : 2 blocs ; dort la nuit, fixe la réapparition ; explose ailleurs (5) ; rebond 0,75, chute ÷ 2 | Futon `BED` blocks.rs:41 | différent : un seul bloc, pas de rebond ni d'amorti ; explosion 5 identique (`server/src/lib.rs:2267`) | — |
+| `minecraft:*_bed` (×15) | 15 autres couleurs | — | absent | futons de couleur |
+| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | — | absent | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
+| `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | — | absent | papier shoji teint « iro-washi » |
+| `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | — | absent | carreaux d'Arita émaillés |
+| `minecraft:*_terracotta` (×16) | 16 terres cuites teintes | — | absent | terres cuites « raku » de couleur |
+| `minecraft:*_concrete_powder` (×16) | poudre (tombe) qui durcit au contact de l'eau | — | absent | enduit « shikkui » en poudre |
+| `minecraft:*_concrete` `minecraft:*_concrete_stairs` `minecraft:*_concrete_slab` (×48) | béton 1,8/1,8 et (**26.3**) ses marches et demi-blocs | — | absent | enduit durci « namako-kabe » de couleur |
+| `minecraft:*_banner` (×32) | bannières et bannières murales (16 + 16), motifs | — | absent | bannières « nobori » et blasons « mon » |
+| `minecraft:candle` `minecraft:*_candle` (×17) | bougies (1 à 4, lumière 3/6/9/12), 17 couleurs | — | absent | bougies « warōsoku » peintes |
+| `minecraft:candle_cake` `minecraft:*_candle_cake` (×17) | gâteau surmonté d'une bougie | — | absent | « mochi » à la bougie |
+| `minecraft:shulker_box` `minecraft:*_shulker_box` (×17) | boîte qui garde son contenu une fois cassée (27 cases), 17 couleurs | — | absent | baluchon enchanté « furoshiki » qu'on emporte plein |
+| `minecraft:*_bundle` `minecraft:bundle` (×17) | sac à 64 places de poids (1 + 16 couleurs) | — | absent | bourse « kinchaku » |
+| `minecraft:*_cushion` (×16) | **26.3** : coussin posable (pile de 16), 16 couleurs | — | absent | coussin « zabuton » |
+| `minecraft:*_harness` (×16) | harnais du ghast heureux (16 couleurs) | — | absent | harnais de nuage pour un « kumo » apprivoisé |
+
+### 8. Yomi (équivalent du Nether)
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:nether_portal` | voile du portail : incassable (−1) ; lumière 11 ; 4 s ; rapport 8 | Voile de torii `ABYSS_PORTAL` blocks.rs:45 (voyage `server/src/lib.rs:2128` ; 4 s et rapport 8 : `docs/monde.md`) | différent : dureté 5 (items.rs:537), on peut le casser comme un bloc | — |
+| `minecraft:fire` | feu : se propage, brûle bois et laine, blesse, s'éteint sous la pluie ; lumière 15 | — | absent | flammes « kaji » |
+| `minecraft:soul_fire` | feu bleu sur sable et terre des âmes ; lumière 10 ; blesse plus | Onibi `ONIBI` blocks.rs:127 | différent : ne blesse pas, ne s'allume pas au briquet (pas de feu) | — |
+| `minecraft:glowstone` | 0,3 ; lumière 15 ; 2–4 poudres (Fortune, max 4) | Bloc de braise `EMBER` blocks.rs:38 | différent : toujours 2 cristaux (items.rs:682) | — |
+| `minecraft:shroomlight` | 1,0 ; lumière 15 ; sur les champignons géants | — | absent | lampion-champignon « hitodama-take » |
+| `minecraft:nether_wart` `minecraft:nether_wart_block` `minecraft:warped_wart_block` (×3) | verrue (culture de Yomi, base des potions) ; blocs de verrue | — | absent | « Herbe de Yomi » (yomogi des morts), base des remèdes |
+| `minecraft:crimson_fungus` `minecraft:warped_fungus` `minecraft:crimson_roots` `minecraft:warped_roots` `minecraft:nether_sprouts` `minecraft:weeping_vines*` `minecraft:twisting_vines*` (×9) | champignons qui font des arbres à l'engrais, racines, pousses, lianes pleureuses et tordues | — | absent | champignons géants « oni-take », lianes de cheveux de yūrei |
+| `minecraft:respawn_anchor` | ancre : réapparition à Yomi, 4 charges ; explose à la surface | — | absent | « Stèle des ancêtres » chargée d'obsidienne en larmes |
+| `minecraft:lodestone` | magnétite : aimante une boussole | — | absent | pierre d'aimant « jishaku-ishi » |
+| `minecraft:bone_block` | 2/2 ; pioche ; 9 poudres d'os | Bloc d'ossements `BONE_BLOCK` blocks.rs:89 | différent : récoltable sans pioche (absent d'items.rs:570-579) | — |
+
+### 9. Zénith (équivalent de l'End)
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` blocks.rs:47 | différent : se fabrique à l'établi (perles, cristaux, diamant, craft.rs:177-183), dureté 5, lumière 11 | — |
+| `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | — | absent | socle de « porte de lune » où l'on pose un œil de Ryūjin |
+| `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | différent : lumière 10 (blocks.rs:522) | — |
+| `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Perle du Ryūjin `WYRM_HEART` items.rs:96 (objet lâché, `server/src/mobs.rs:570`) | différent : objet et non bloc, ne se téléporte pas | — |
+| `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste `WISTERIA` blocks.rs:91 (pêche 10 %, items.rs:659) | différent : feuillage fixe, ne pousse pas | — |
+| `minecraft:end_rod` | baguette : lumière 14, orientable | — | absent | bâton de lumière « shakujō » céleste |
+
+### 10. Signal (redstone)
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:redstone_wire` | fil : force 0–15, −1 par bloc | Fil de reiseki `WIRE` blocks.rs:36 | identique | — |
+| `minecraft:redstone_torch` `minecraft:redstone_wall_torch` (×2) | inverseur ; lumière 7 ; au sol ou au mur | Lanterne hitodama `SIGTORCH` blocks.rs:38 | identique (sol et mur, items.rs:481) | — |
+| `minecraft:repeater` | relais 1–4 ticks, verrouillable ; aucune lumière | Relais ofuda `REPEATER` blocks.rs:55 | différent : émet 5 de lumière allumé (blocks.rs:526) | — |
+| `minecraft:comparator` | compare, soustrait, lit les conteneurs ; aucune lumière | Balance onmyō `COMPARATOR` blocks.rs:57 | différent : émet 5 de lumière (blocks.rs:527) | — |
+| `minecraft:lever` | 0,5 ; levier | Levier de bambou `LEVER` blocks.rs:37 | différent : dureté 0 (items.rs:524) | — |
+| `minecraft:stone_button` | 0,5 ; impulsion 20 ticks (1 s) | Sceau hanko `BUTTON` blocks.rs:59 | différent : dureté 0 (items.rs:524) | — |
+| `minecraft:stone_pressure_plate` | plaque de pierre : joueurs et créatures seulement | — | absent | dalle de pierre qui grince |
+| `minecraft:light_weighted_pressure_plate` `minecraft:heavy_weighted_pressure_plate` (×2) | plaques pondérées : signal selon le nombre d'entités | — | absent | plateaux de balance « tenbin » d'or et de fer |
+| `minecraft:piston` `minecraft:sticky_piston` `minecraft:piston_head` (×3) | poussoir (12 blocs), gluant ; tête 1,5 | Poussoirs karakuri `PISTON` `STICKY_PISTON` `PISTON_HEAD` blocks.rs:63-66 | identique (recette gluante : un onigiri en guise de boule de slime, craft.rs:142) | — |
+| `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | — | absent (technique) | — |
+| `minecraft:observer` | 3/3 ; pioche requise ; impulsion au changement | Daruma guetteur `OBSERVER` blocks.rs:68 | différent : récoltable à la main | — |
+| `minecraft:redstone_lamp` | 0,3 ; lumière 15 alimentée ; 4 poudres + 1 pierre lumineuse | Lanterne andon `LAMP` blocks.rs:39 | différent : recette 4 shoji + 1 poudre (craft.rs:132) | — |
+| `minecraft:tnt` | 0 ; amorce 80 ticks (4 s) ; devient une entité qui tombe ; puissance 4 ; en chaîne 10–30 ticks | Feux d'artifice `EXPLOSIVE` blocks.rs:40 (`server/src/sim.rs:25-48`) | différent : amorce 2,5 s au briquet, reste un bloc fixe, chaîne 0,2–0,7 s ; puissance 4 identique | — |
+| `minecraft:daylight_detector` | 0,2 ; signal selon le soleil, inversable | Cadran solaire `SUNDIAL` blocks.rs:72 | différent : recette avec 3 planches au lieu de 3 demi-blocs (craft.rs:146) ; le reste concorde | — |
+| `minecraft:dropper` | 3,5 ; pioche requise ; éjecte un objet | Distributeur karakuri `DROPPER` blocks.rs:74 | différent : se récolte sans pioche | — |
+| `minecraft:dispenser` | lance flèches, seaux, feux, œufs… selon l'objet | même bloc `DROPPER` (tire aussi des flèches) | différent : fusionné avec le distributeur, ne sait lancer que des flèches | « Lanceur karakuri » à part |
+| `minecraft:hopper` | 3/4,8 ; pioche requise ; 1 objet / 8 ticks | Trémie masu `HOPPER` blocks.rs:76 | différent : se récolte sans pioche | — |
+| `minecraft:crafter` | fabrique au signal | — | absent | atelier automate « karakuri-shokunin » |
+| `minecraft:note_block` | 0,8 ; 25 notes ; instrument selon le bloc dessous (16 instruments) | Tambour taiko `NOTE` blocks.rs:78 | différent : un seul son de tambour (`server/src/signal.rs:79-81`) ; recette en cuir (craft.rs:150) | — |
+| `minecraft:target` | 0,5 ; signal selon la précision | Cible de kyūdō `TARGET` blocks.rs:89 | différent : dureté 0,8 (items.rs:530) ; une gerbe au lieu d'une botte de paille (craft.rs:175) | — |
+| `minecraft:tripwire` `minecraft:tripwire_hook` (×2) | fil de détente et crochets | Corde et piquets de shimenawa `TRIPWIRE` `HOOK` blocks.rs:85-87 | identique | — |
+| `minecraft:sculk_sensor` `minecraft:calibrated_sculk_sensor` (×2) | capteur de vibrations (rayon 8), fréquence filtrée | — | absent | clochettes « fūrin » qui frémissent au bruit |
+| `minecraft:slime_block` `minecraft:honey_block` (×2) | rebond, colle aux pistons ; miel : ralentit, colle | — | absent | bloc de mochi rebondissant, bloc de mizuame collant |
+| `minecraft:bell` | cloche : révèle les pillards, appelle les villageois | — | absent | cloche de temple « bonshō » |
+
+### 11. Rails et chariots
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:rail` | 0,7 ; 6 fers + bâton → 16 ; virages | Rail `RAIL` blocks.rs:79 | différent : dureté 0,3 (items.rs:526) | — |
+| `minecraft:powered_rail` | 0,7 ; propulse | Rail de reiseki `POWERED_RAIL` blocks.rs:81 | différent : dureté 0,3 | — |
+| `minecraft:detector_rail` | 0,7 ; signal au passage | Rail guetteur `DETECTOR_RAIL` blocks.rs:83 | différent : dureté 0,3 | — |
+| `minecraft:activator_rail` | 0,7 ; éjecte, amorce la TNT du wagonnet | — | absent | rail à sceau « fūin » |
+| `minecraft:minecart` | wagonnet (5 fers), pile de 1 | Chariot daihachi `CART` items.rs:98 | identique (craft.rs:176) | — |
+| `minecraft:chest_minecart` `minecraft:furnace_minecart` `minecraft:tnt_minecart` `minecraft:hopper_minecart` (×4) | wagonnets à coffre, à moteur, explosif, à trémie | — | absent | daihachi à tansu, à fourneau, à feux d'artifice, à trémie masu |
+
+### 12. Lumière
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:torch` | torche : lumière 14, 0 ; charbon + bâton → 4 | Lanterne de papier `TORCH` blocks.rs:35 (craft.rs:57) | identique | — |
+| `minecraft:wall_torch` | torche au mur | — | absent : la lanterne ne se pose qu'au sol (items.rs:479-485) | lanterne murale « kabe-chōchin » |
+| `minecraft:soul_torch` `minecraft:soul_wall_torch` `minecraft:copper_torch` `minecraft:copper_wall_torch` (×4) | torche des âmes (10), torche de cuivre (14, flamme verte) | — | absent | lanterne d'onibi, lanterne de bronze |
+| `minecraft:lantern` `minecraft:soul_lantern` (×2) | lanterne (3,5 ; lumière 15 / 10), suspendue ou posée | — | absent | lanterne de pierre « tōrō » posée, « tsuri-dōrō » suspendue |
+| `minecraft:campfire` | 2/2 ; lumière 15 ; cuit 4 aliments en 30 s sans combustible ; blesse ; fumée-signal ; donne 2 charbons de bois | Foyer irori `IRORI` blocks.rs:103 | différent : lumière 13 (blocks.rs:521), ne blesse pas, se rend lui-même | — |
+| `minecraft:soul_campfire` | feu de camp des âmes (10) | — | absent | irori d'onibi |
+| `minecraft:ochre_froglight` `minecraft:verdant_froglight` `minecraft:pearlescent_froglight` (×3) | lumières de grenouille (15) | — | absent | « lanternes de luciole » de trois couleurs |
+| `minecraft:beacon` | balise : effets à 20–50 blocs sur pyramide de minerais | — | absent | « Phare de sanctuaire » au sommet d'une pyramide d'or |
+
+### 13. Utilitaires, stockage et postes de métier
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:crafting_table` | 2,5 ; grille 3 × 3 | Établi `CRAFT` blocks.rs:28 | identique | — |
+| `minecraft:furnace` | 3,5 ; pioche ; cuisson 10 s ; lumière 13 | Fourneau kamado `FURNACE` blocks.rs:29 | différent : cuisson en 8 s (craft.rs:295) | — |
+| `minecraft:smoker` | aliments deux fois plus vite | Gril shichirin `SMOKER` blocks.rs:101 | différent : 4 s au lieu de 5 s | — |
+| `minecraft:blast_furnace` | minerais deux fois plus vite | — | absent | fourneau « tatara » |
+| `minecraft:chest` | 2,5 ; 27 cases ; double si deux côte à côte | Coffre tansu `CHEST` blocks.rs:30 | différent : pas de coffre double trouvé (`server/src/lib.rs`) | — |
+| `minecraft:trapped_chest` | coffre qui donne un signal à l'ouverture | — | absent | tansu karakuri |
+| `minecraft:barrel` | tonneau 27 cases, s'ouvre même sous un bloc | — | absent | jarre « kame » ou tonneau de saké « taru » |
+| `minecraft:ender_chest` | 22,5/600 ; contenu propre à chaque joueur, partout | — | absent | « Coffre du kami » relié à chaque voyageur |
+| `minecraft:composter` | niveaux 0–7, engrais au 8e | Bac à compost `COMPOSTER` blocks.rs:99 | différent : chances fidèles (items.rs:406-421), mais recette de 7 planches au lieu de 7 demi-blocs (craft.rs:95) | — |
+| `minecraft:enchanting_table` | 5/1 200 ; pioche requise ; lumière 7 ; livre + 2 diamants + 4 obsidiennes | Autel d'enchantement `ENCHANT_TABLE` blocks.rs:138 | différent : pas de lumière, récoltable à la main, un cristal au lieu du livre (craft.rs:119) | — |
+| `minecraft:bookshelf` | 1,5 ; donne 3 livres ; 6 planches + 3 livres | Bibliothèque `BOOKSHELF` blocks.rs:140 | différent : 2,0 (items.rs:532), se rend elle-même, recette en cuir (craft.rs:120) | — |
+| `minecraft:chiseled_bookshelf` `minecraft:lectern` (×2) | étagère à 6 livres (signal) ; pupitre (livre, signal) | — | absent | étagère « fumi-dana », pupitre « kendai » |
+| `minecraft:anvil` | 5/1 200 ; tombe et blesse ; s'abîme (12 %) | Enclume `ANVIL` blocks.rs:142 | différent : ne tombe pas, ne s'abîme pas | — |
+| `minecraft:chipped_anvil` `minecraft:damaged_anvil` (×2) | enclume ébréchée, endommagée | — | absent | enclumes fendues |
+| `minecraft:smithing_table` `minecraft:grindstone` `minecraft:stonecutter` `minecraft:loom` `minecraft:cartography_table` `minecraft:fletching_table` (×6) | forge (amélioration, garnitures), meule (désenchante, répare), tailleur de pierre, métier à tisser, cartographie, archerie | — | absent | forge « kajiba », meule « toishi », tailleur « ishiku », métier « hata », table de l'arpenteur, table du yumi-shi |
+| `minecraft:brewing_stand` `minecraft:cauldron` `minecraft:water_cauldron` `minecraft:lava_cauldron` `minecraft:powder_snow_cauldron` (×5) | alambic ; chaudron (eau, lave, neige, potion), lave les teintures | — | absent | alambic de l'herboriste, chaudron « kama » |
+| `minecraft:jukebox` | joue les disques ; signal selon le disque | — | absent | gramophone de l'ère Meiji « chikuonki » |
+| `minecraft:spawner` | 5/5 ; 15–43 XP ; fait apparaître des monstres autour | Stèle maudite `SPAWNER` blocks.rs:121 | identique (items.rs:640) | — |
+| `minecraft:trial_spawner` `minecraft:vault` `minecraft:heavy_core` (×3) | générateur et coffre des salles d'épreuves ; cœur lourd (masse) | — | absent | « salle des épreuves du dōjō », coffre scellé, cœur de fer du tetsubō |
+| `minecraft:sculk` `minecraft:sculk_vein` `minecraft:sculk_catalyst` `minecraft:sculk_shrieker` (×4) | sculk qui se répand à la mort des créatures ; hurleur qui appelle le gardien | — | absent | « Encre des abysses » qui gagne les pierres ; gong qui réveille l'oni aveugle |
+| `minecraft:bee_nest` `minecraft:beehive` `minecraft:honeycomb_block` (×3) | nid et ruche (miel, rayons), bloc de rayons | — | absent | ruche de paille « su-bako », bloc de cire |
+| `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | — | absent | échafaudage de bambou « ashiba » |
+| `minecraft:ladder` | 0,4 ; hache ; 7 bâtons → 3 | Échelle de corde `ROPE_LADDER` blocks.rs:166 | différent : 2 bâtons + 4 cordes → 3 (craft.rs:169), soit 6 objets au lieu de 7 bâtons ; dureté et usage identiques | — |
+| `minecraft:glass` | 0,3 ; ne rend rien ; sable cuit | Paroi shoji `GLASS` blocks.rs:23 | identique | — |
+| `minecraft:glass_pane` | 0,3 ; 6 → 16 ; ne rend rien sans Toucher de soie | Cloison shoji `SHOJI` blocks.rs:108 | différent : se rend elle-même (items.rs:735) | — |
+| `minecraft:tinted_glass` | verre teinté : bloque la lumière | — | absent | shoji double « fusuma » opaque |
+| `minecraft:iron_bars` `minecraft:iron_chain` (×2) | barreaux, chaîne (5/6) | — | absent | grille de fer « tetsu-kōshi », chaîne de pluie |
+| `minecraft:cobweb` | 4,0 ; épée ou cisailles pour la ficelle ; ralentit × 0,25 | Toile de tsuchigumo `COBWEB` blocks.rs:117 | différent : 2,0 (items.rs:532), rend toujours une ficelle, ne ralentit pas | — |
+
+### 14. Décoration et divers
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | — | absent | masques de nō et têtes de yōkai |
+| `minecraft:decorated_pot` | jarre décorée de 4 tessons ; se brise | — | absent | jarre « haniwa » ornée |
+| `minecraft:cake` | 7 parts de 2 / 0,4 | — | absent | gâteau de mochi « kagami-mochi » |
+
+### 15. Blocs techniques et créatif
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:command_block` `minecraft:repeating_command_block` `minecraft:chain_command_block` (×3) | blocs de commande (créatif) | — | absent (technique, les modes Epicube ont leurs scripts) | — |
+| `minecraft:structure_block` `minecraft:structure_void` `minecraft:jigsaw` `minecraft:test_block` `minecraft:test_instance_block` (×5) | outils de structures et de tests (créatif) | — | absent (technique) | — |
+| `minecraft:barrier` `minecraft:light` (×2) | bloc invisible et lumière invisible (créatif) | — | absent (technique) | — |
+
+### 16. Bois et menuiserie
+
+Minecraft a 10 essences d'arbres (chêne, épicéa, bouleau, jungle, acacia, chêne noir, chêne pâle, palétuvier, cerisier,
+peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a une bûche (cèdre), une planche
+(hinoki) et le bois laqué vermillon.
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:oak_log` | 2/2 ; hache ; 4 planches ; orientable sur 3 axes | Tronc de cèdre `LOG` blocks.rs:21 | différent : toujours debout, pas d'axe (blocks.rs:601-607) | — |
+| `minecraft:stripped_*` (×25) | bûches et bois écorcés (hache), 26 | — | absent | bois pelé « shiraki » |
+| `minecraft:*_wood` `minecraft:*_hyphae` (×12) | bois à 6 faces d'écorce | — | absent | poutre à écorce |
+| `minecraft:*_log` `minecraft:crimson_stem` `minecraft:warped_stem` `minecraft:bamboo_block` (×12) | 9 autres bûches, 2 tiges de Yomi, bloc de bambou | — | absent | hinoki, pin « matsu », paulownia « kiri », camphrier « kusu », orme « keyaki », ginkgo « ichō », sakura ; tige de higanbana géant à Yomi |
+| `minecraft:mangrove_roots` `minecraft:muddy_mangrove_roots` (×2) | racines de palétuvier | — | absent | racines de cyprès chauve des marais |
+| `minecraft:oak_planks` | 2/3 ; combustible 15 s | Planches de hinoki `PLANKS` blocks.rs:11 | identique (craft.rs:289) | — |
+| `minecraft:*_planks` `minecraft:bamboo_mosaic` (×13) | 12 autres planches et la mosaïque de bambou | — (le bois laqué `VERMILION` blocks.rs:136 tient le rôle d'une seconde planche) | absent | une planche par essence ; tressage de bambou « ajiro » |
+| `minecraft:oak_slab` | 3 → 6 ; haut, bas, double | Demi-plancher `PLANK_SLAB` blocks.rs:147 | identique (craft.rs:162) | — |
+| `minecraft:oak_stairs` | 6 → 4 ; coins intérieurs et extérieurs | Marches de hinoki `PLANK_STAIRS` blocks.rs:154 | différent : pas de coins | — |
+| `minecraft:*_slab` `minecraft:*_stairs` (×26) | demi-blocs et marches des 12 autres bois | — | absent | (avec chaque essence) |
+| `minecraft:bamboo_fence` | barrière 2/3 ; 1,5 de haut | Palissade de bambou `PALISADE` blocks.rs:162 | différent : dureté 1,5 (items.rs:523) | — |
+| `minecraft:*_fence` (×12) | 12 autres barrières de bois | — | absent | barrières « takegaki » de styles variés |
+| `minecraft:*_fence_gate` (×13) | portillons (s'ouvrent, au signal aussi) | — | absent | portillon « kido » |
+| `minecraft:iron_door` `minecraft:iron_trapdoor` (×2) | porte et trappe de fer : seulement au signal | — | absent | porte de fer de château « tetsu-mon » |
+| `minecraft:oak_door` | 3/3 ; 2 blocs de haut, 3/16 d'épaisseur ; 6 planches → 3 | Porte fusuma `DOOR` blocks.rs:47 | différent : un cube plein d'un seul bloc qui devient traversable (blocks.rs:406) | — |
+| `minecraft:*_door` (×12) | 12 autres portes de bois | — | absent | portes coulissantes « shōji-do », « amado » |
+| `minecraft:*_trapdoor` (×13) | trappes de bois | — | absent | trappe de plancher « age-buta » |
+| `minecraft:oak_pressure_plate` | plaque de bois 0,5 : toute entité | Plancher rossignol `PLATE` blocks.rs:61 | identique | — |
+| `minecraft:*_pressure_plate` (×12) | 12 autres plaques de bois | — | absent | (avec chaque essence) |
+| `minecraft:*_button` (×13) | boutons de bois (impulsion 30 ticks, flèches) | — | absent | sceau de bois « ki-in » |
+| `minecraft:*_sign` (×52) | panneaux, muraux, suspendus (13 essences × 4) : texte, teinture, cire | — | absent | panneau « kanban », plaque votive « ema » suspendue |
+| `minecraft:*_shelf` (×13) | étagères (13 essences) : 3 objets exposés, échange avec la barre d'action | — | absent | étagère « tana » |
+
+---
+
+## Objets
+
+### 17. Matériaux
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:stick` | 2 planches → 4 ; 2 bambous → 1 ; combustible 5 s | Bâton `STICK` items.rs:69 (craft.rs:55, 100) | identique | — |
+| `minecraft:coal` | combustible 80 s | Charbon `COAL` items.rs:70 | identique (craft.rs:285) | — |
+| `minecraft:charcoal` | charbon de bois (bûche cuite), même rôle | même objet `COAL` (bûche cuite, craft.rs:262) | différent : fusionné avec le charbon | — |
+| `minecraft:iron_ingot` `minecraft:gold_ingot` `minecraft:diamond` (×3) | lingots et gemme | `IRON_INGOT` `GOLD_INGOT` `DIAMOND` items.rs:71-73 | identique | — |
+| `minecraft:raw_iron` `minecraft:raw_gold` `minecraft:raw_copper` (×3) | minerais bruts (Fortune), à cuire | — | absent | minerai brut « ara-gane » |
+| `minecraft:iron_nugget` `minecraft:gold_nugget` `minecraft:copper_nugget` (×3) | pépites (9 → 1 lingot) ; outils fondus au four | — | absent | pépites « tsubu » |
+| `minecraft:copper_ingot` | lingot de cuivre | — | absent | barre de cuivre « dō-ita » |
+| `minecraft:redstone` | poudre : fil, recettes | Poudre de reiseki `VOLT_DUST` items.rs:74 | identique (se pose en fil, items.rs:463) | — |
+| `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` items.rs:164 | différent : aucun minerai ne le donne, seulement le commerce | — |
+| `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | — | absent | pigment « gunjō » |
+| `minecraft:quartz` | comparateur, observateur, capteur de jour | — (rôle tenu par le cristal de braise `EMBER_CRYSTAL` dans ces recettes, craft.rs:137, 143, 146) | différent : fusionné | — |
+| `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` items.rs:89 | différent : sert aussi de quartz et de poudre de blaze (fusion) | — |
+| `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, `server/src/mobs.rs:92`) | différent : fusionné, n'est pas un combustible | — |
+| `minecraft:amethyst_shard` | longue-vue, verre teinté, cloche ; garnitures | — (le cristal de roche se ramasse en bloc) | absent | éclat de cristal « suishō » |
+| `minecraft:netherite_scrap` | fragment (ancien débris cuit) | Éclat de tamahagane `TAMA_SHARD` items.rs:158 | identique | — |
+| `minecraft:netherite_ingot` | 4 fragments + 4 lingots d'or | Lingot de tamahagane `TAMAHAGANE` items.rs:100 (craft.rs:114) | identique | — |
+| `minecraft:flint` | silex | Silex `FLINT` items.rs:95 | identique | — |
+| `minecraft:string` `minecraft:feather` `minecraft:leather` `minecraft:bone` (×4) | ficelle, plume, cuir, os | `STRING` `FEATHER` `LEATHER` `BONE` items.rs:81-85 | identique (butins `server/src/mobs.rs:84-90`) | — |
+| `minecraft:bone_meal` | engrais : cultures (+2 à 5 stades sur 8), pousses 45 %, herbe et fleurs | Engrais `FERTILIZER` items.rs:126 | identique pour cultures et pousses (`server/src/farm.rs:140-151`) ; sur l'herbe, non trouvé | — |
+| `minecraft:gunpowder` | poudre à canon : TNT, feux | Poudre de lanterne `SPORE` items.rs:87 | identique (craft.rs:133) | — |
+| `minecraft:ender_pearl` | se lance : téléporte (5 dégâts) ; œil de l'Ender | Perle d'esprit `PEARL` items.rs:88 | différent : ne se lance pas ; sert d'ingrédient à la porte de lune | — |
+| `minecraft:ender_eye` | se lance vers le sanctuaire, ouvre le portail | — | absent | « Œil de Ryūjin » |
+| `minecraft:slime_ball` | piston gluant, laisse, cream | — (l'onigiri tient le rôle pour le poussoir gluant) | absent | boule de mochi |
+| `minecraft:paper` `minecraft:book` `minecraft:writable_book` `minecraft:written_book` `minecraft:enchanted_book` `minecraft:knowledge_book` (×6) | papier (canne), livre, livre à écrire et signé, livre enchanté (porte un enchantement), livre de recettes | — | absent | papier washi, rouleau « makimono », rouleau de technique secrète (enchanté) |
+| `minecraft:sugar` `minecraft:clay_ball` `minecraft:brick` `minecraft:nether_brick` `minecraft:resin_brick` `minecraft:honeycomb` `minecraft:ink_sac` `minecraft:glow_ink_sac` (×7) | sucre, argile, briques, rayon (cire), encres | — | absent | sucre « wasanbon », argile, tuile crue, cire « rō », encre de seiche « sumi » |
+| `minecraft:ghast_tear` `minecraft:magma_cream` `minecraft:blaze_powder` `minecraft:fermented_spider_eye` `minecraft:spider_eye` `minecraft:phantom_membrane` `minecraft:rabbit_foot` `minecraft:glistering_melon_slice` (×8) | ingrédients de potions (œil d'araignée : 2 / 3,2, poison) | — | absent | larme de yūrei, onguent de braise, œil de tsuchigumo, voile de « kasa-obake », patte de lapin de lune |
+| `minecraft:rabbit_hide` `minecraft:turtle_scute` `minecraft:armadillo_scute` `minecraft:nautilus_shell` `minecraft:heart_of_the_sea` `minecraft:prismarine_shard` `minecraft:prismarine_crystals` `minecraft:shulker_shell` `minecraft:echo_shard` `minecraft:breeze_rod` `minecraft:nether_star` `minecraft:dragon_breath` `minecraft:popped_chorus_fruit` `minecraft:disc_fragment_5` (×12) | peaux, écailles, coquilles, cœur de la mer, éclats, étoile du Nether (balise), souffle de dragon… | — | absent | écaille de kappa, coquille de sazae, perle de Ryūgū, plume de tengu (bâton de brise), étoile d'Amaterasu |
+
+### 18. Outils
+
+Chiffres Minecraft (`ToolMaterial.java`) : durabilité bois 59, pierre 131, cuivre 190, fer 250, diamant 1 561, or 32,
+netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` et `items.rs:603`.
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:wooden_pickaxe` `minecraft:wooden_axe` `minecraft:wooden_shovel` `minecraft:wooden_hoe` (×4) | outils de bois : 59 usages, vitesse 2 ; dégâts 2 / 7 / 2,5 / 1 ; cadence 1,2 / 0,8 / 1,0 / 1,0 | outils de bois `tool_id(k, 0)` items.rs:229 ; recettes craft.rs:60-68 | différent : 60 usages (+1) ; reste identique | — |
+| `minecraft:stone_pickaxe` `minecraft:stone_axe` `minecraft:stone_shovel` `minecraft:stone_hoe` (×4) | 131 usages, vitesse 4 ; hache 9 / 0,8 ; houe cadence 2 | outils de pierre | différent : 132 usages (+1) | — |
+| `minecraft:iron_pickaxe` `minecraft:iron_axe` `minecraft:iron_shovel` `minecraft:iron_hoe` (×4) | 250, vitesse 6 ; hache 9 / 0,9 ; houe 3 | outils de fer | différent : 251 usages (+1) | — |
+| `minecraft:diamond_pickaxe` `minecraft:diamond_axe` `minecraft:diamond_shovel` `minecraft:diamond_hoe` (×4) | 1 561, vitesse 8 ; hache 9 / 1,0 ; houe 4 | outils de diamant | différent : 1 562 usages (+1) | — |
+| `minecraft:netherite_pickaxe` `minecraft:netherite_axe` `minecraft:netherite_shovel` `minecraft:netherite_hoe` (×4) | 2 031, vitesse 9 ; ne brûlent pas ; amélioration à la table de forge avec un gabarit | outils de tamahagane `TOOL4_BASE` items.rs:139 | différent : 2 032 usages, amélioration à l'établi sans gabarit (craft.rs:122-124) | — |
+| `minecraft:copper_pickaxe` `minecraft:copper_axe` `minecraft:copper_shovel` `minecraft:copper_hoe` (×4) | 190 usages, vitesse 5, dégâts +1 | — | absent | outils de bronze « seidō » |
+| `minecraft:golden_pickaxe` `minecraft:golden_axe` `minecraft:golden_shovel` `minecraft:golden_hoe` (×4) | 32 usages, vitesse 12, enchantabilité 22 | — | absent | outils dorés à la feuille « kinpaku » |
+| `minecraft:shears` | 238 ; × 15 feuilles et toiles, × 5 laine, × 2 lianes ; tond | Ciseaux `SHEARS` items.rs:127 | différent : × 15 sur tout (laine comprise, items.rs:605) | — |
+| `minecraft:flint_and_steel` | 64 ; allume le feu, la TNT, le portail | Briquet `LIGHTER` items.rs:93 (`server/src/lib.rs:2309`) | différent : n'allume ni feu ni bois (le feu n'existe pas) | — |
+| `minecraft:fishing_rod` | 64 ; pêche, accroche les créatures | Canne à pêche `FISHING_ROD` items.rs:128 | identique (butin de pêche dans une autre note) | — |
+| `minecraft:brush` | 64 ; brosse le sable suspect | — | absent | pinceau d'archéologue « hake » |
+| `minecraft:bucket` | seau vide, pile de 16 | Seau en bois `BUCKET` items.rs:90 | différent : pile de 1 (items.rs:340) | — |
+| `minecraft:water_bucket` `minecraft:lava_bucket` (×2) | seaux d'eau (s'évapore au Nether) et de lave (1 000 s de combustible) | `WATER_BUCKET` `LAVA_BUCKET` items.rs:91-92 | identique (`server/src/lib.rs:2319-2329`, craft.rs:286) | — |
+| `minecraft:milk_bucket` | retire tous les effets | — (le thé vert retire poison et nausée, `server/src/farm.rs:280`) | absent | lait de vache « gyūnyū » en seau |
+| `minecraft:powder_snow_bucket` `minecraft:*_bucket` (×8) | seau de neige poudreuse ; seaux à poisson, axolotl, têtard, cube de soufre (**26.3**) | — | absent | seau à poisson rouge « kingyo » |
+| `minecraft:compass` `minecraft:recovery_compass` `minecraft:clock` `minecraft:spyglass` (×4) | boussole, boussole de récupération (lieu de la mort), horloge, longue-vue | — | absent | boussole « hōi-ban », boussole des âmes, horloge « wadokei », lunette « tōmegane » |
+| `minecraft:map` `minecraft:filled_map` (×2) | carte vierge et carte remplie (zoom 0–4) | — | absent | carte « ezu » |
+| `minecraft:*_map` (×16) | 16 cartes d'explorateur (trésor, monument, manoir, villages…) | — | absent | cartes au trésor des pirates « wakō » |
+| `minecraft:lead` `minecraft:name_tag` `minecraft:saddle` `minecraft:carrot_on_a_stick` `minecraft:warped_fungus_on_a_stick` (×5) | laisse, étiquette, selle, cannes à carotte et à champignon | — | absent | longe « tazuna », plaque de nom « nafuda », selle « kura », daikon sur un bâton |
+| `minecraft:goat_horn` | 8 sons de corne | — | absent | conque « horagai » des yamabushi |
+| `minecraft:debug_stick` | bâton de débogage (créatif) | — | absent (technique) | — |
+
+Comportements d'outils (non comptés à part) : la hache d'Epicube n'écorce pas, ne gratte pas le cuivre et ne désarme
+pas le bouclier ; la pelle ne trace pas de chemin ; la houe n'est le bon outil d'aucun bloc (Minecraft : feuilles,
+mousse, sculk, paille), `items.rs:546-567`.
+
+### 19. Armes
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:wooden_sword` `minecraft:stone_sword` `minecraft:iron_sword` `minecraft:diamond_sword` `minecraft:netherite_sword` (×5) | 4 / 5 / 6 / 7 / 8 dégâts, 1,6 coup/s ; × 15 sur toiles, bambou instantané | Bokken et katanas items.rs:304, 606 | différent : dégâts et cadence identiques, durabilité +1 | — |
+| `minecraft:copper_sword` `minecraft:golden_sword` (×2) | cuivre 5 dégâts / 190 ; or 4 / 32 | — | absent | katana de bronze, katana doré de parade |
+| `minecraft:bow` | 384 ; puissance (t² + 2t) / 3 | Arc yumi `YUMI` items.rs:142 (items.rs:329-332) | identique | — |
+| `minecraft:arrow` | flèche ; silex + bâton + plume → 4 | Flèche `ARROW` items.rs:97 (craft.rs:110) | identique | — |
+| `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | — | absent | flèche sifflante « kaburaya », flèches trempées dans un remède |
+| `minecraft:crossbow` | 465 ; se charge, tir multiple, perforation | — | absent | arbalète « dōkyū » |
+| `minecraft:trident` | 9 dégâts, 1,1 coup/s, 250 ; se lance ; Loyauté, Impulsion ; non fabricable | Lance yari `YARI` items.rs:144 (items.rs:315, 267) | différent : 7 dégâts au lieu de 9 ; se fabrique (craft.rs:106) | — |
+| `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) | différent : 9 dégâts fixes, recul × 1,7, aucune frappe écrasante | — |
+| `minecraft:iron_spear` | lance (26.x) : attaque chargée selon la vitesse du porteur (désarçonne, repousse) | Naginata `NAGINATA` items.rs:146 (6 dégâts, 1,1 coup/s, allonge +1,5, 300) | différent : allonge et fauchage au lieu de la charge cinétique | — |
+| `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | — | absent | yari de chaque matière, « jūmonji-yari » en tamahagane |
+| `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) | — |
+| `minecraft:totem_of_undying` | évite la mort, régénère | — | absent | « Omamori d'immortalité » |
+| `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` items.rs:160 (`server/src/lib.rs:1300`) | différent : plane même rangée dans l'inventaire | — |
+| `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |
+| `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Œuf `EGG` items.rs:83 (se pose sur un bloc, 1/8, `server/src/farm.rs:125`) | différent : ne se lance pas, jamais 4 poussins ; pas de boule de neige ni d'œufs bleus/bruns | — |
+| `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | — | absent | ofuda de vent, ofuda de feu |
+| `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | — (les cristaux du Ryūjin sont des blocs, `server/src/signal.rs:85-91`) | différent : pas d'objet à poser, explosion 2 au lieu de 6 | — |
+
+### 20. Armures
+
+Points par pièce casque / plastron / jambières / bottes ; durabilité = multiplicateur × 11 / 16 / 15 / 13.
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:leather_helmet` `minecraft:leather_chestplate` `minecraft:leather_leggings` `minecraft:leather_boots` (×4) | 1 / 3 / 2 / 1 ; × 5 ; teignables | tenue de voyageur items.rs:198, 259 | différent : points et durées identiques, mais pas de teinture | — |
+| `minecraft:copper_helmet` `minecraft:copper_chestplate` `minecraft:copper_leggings` `minecraft:copper_boots` (×4) | 2 / 4 / 3 / 1 ; × 11 | armure de bambou (2 / 4 / 3 / 1) | différent : durabilité × 9 au lieu de × 11 | — |
+| `minecraft:chainmail_helmet` `minecraft:chainmail_chestplate` `minecraft:chainmail_leggings` `minecraft:chainmail_boots` (×4) | 2 / 5 / 4 / 1 ; × 15 ; non fabricable | — | absent | armure de mailles « kusari-katabira » |
+| `minecraft:iron_helmet` `minecraft:iron_chestplate` `minecraft:iron_leggings` `minecraft:iron_boots` (×4) | 2 / 6 / 5 / 2 ; × 15 | kabuto, dō, haidate, suneate de fer | identique | — |
+| `minecraft:golden_helmet` `minecraft:golden_chestplate` `minecraft:golden_leggings` `minecraft:golden_boots` (×4) | 2 / 5 / 3 / 1 ; × 7 | pièces d'or | identique | — |
+| `minecraft:diamond_helmet` `minecraft:diamond_chestplate` `minecraft:diamond_leggings` `minecraft:diamond_boots` (×4) | 3 / 8 / 6 / 3 ; × 33 ; robustesse 2 | pièces de diamant | identique | — |
+| `minecraft:netherite_helmet` `minecraft:netherite_chestplate` `minecraft:netherite_leggings` `minecraft:netherite_boots` (×4) | 3 / 8 / 6 / 3 ; × 37 ; robustesse 3 ; recul 10 % | pièces de tamahagane (items.rs:204-209) | différent : chiffres identiques, mais amélioration à l'établi sans gabarit (craft.rs:79-81) | — |
+| `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | — | absent | casque de carapace de kappa |
+| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | — | absent | caparaçon « bagai », armure de chien shiba, armure de tortue de mer |
+| `minecraft:armor_stand` | support d'armure | — | absent | mannequin « yoroi-kake » |
+
+Les garnitures d'armure (gabarits de forge) sont avec les objets de collection.
+
+### 21. Nourriture
+
+Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:349-379`.
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:apple` | 4 / 2,4 | Pomme `APPLE` items.rs:94 | identique | — |
+| `minecraft:golden_apple` `minecraft:enchanted_golden_apple` (×2) | 4 / 9,6 ; absorption, régénération (et résistances) | — | absent | pêche d'or de longévité, pêche des immortels |
+| `minecraft:bread` | 5 / 6 ; 3 blés | Onigiri `BREAD` items.rs:77 | différent : 3 riz **cuits** (craft.rs:83), donc une cuisson de plus | — |
+| `minecraft:beef` `minecraft:porkchop` (×2) | 3 / 1,8 | Viande crue `RAW_MEAT` items.rs:79 (vache et sanglier, `server/src/mobs.rs:84-85`) | identique (bœuf et porc fusionnés, mêmes chiffres) | — |
+| `minecraft:cooked_beef` `minecraft:cooked_porkchop` (×2) | 8 / 12,8 | Viande cuite `COOKED_MEAT` items.rs:80 | identique | — |
+| `minecraft:mutton` `minecraft:cooked_mutton` (×2) | 2 / 1,2 et 6 / 9,6 | le mouton donne la viande commune (`server/src/mobs.rs:86`) | différent : 3 / 1,8 et 8 / 12,8 | — |
+| `minecraft:chicken` | 2 / 1,2 ; 30 % de faim | Volaille crue `RAW_BIRD` items.rs:110 | identique (items.rs:396) | — |
+| `minecraft:cooked_chicken` | 6 / 7,2 | Yakitori `YAKITORI` items.rs:111 | identique | — |
+| `minecraft:rabbit` `minecraft:cooked_rabbit` (×2) | 3 / 1,8 et 5 / 6 | — | absent | lièvre de montagne « usagi » grillé |
+| `minecraft:rabbit_stew` | 10 / 12 ; bol | Marmite nabe `NABE` items.rs:109 | identique | — |
+| `minecraft:mushroom_stew` | 6 / 7,2 ; bol ; pile de 1 | Soupe miso `MISO_SOUP` items.rs:108 | identique | — |
+| `minecraft:suspicious_stew` | 6 / 7,2 + effet de la fleur | — | absent | soupe de l'herboriste |
+| `minecraft:cod` `minecraft:salmon` (×2) | 2 / 0,4 | Poisson cru `RAW_FISH` items.rs:112 | identique (fusion) | — |
+| `minecraft:cooked_salmon` | 6 / 9,6 | Poisson grillé `COOKED_FISH` items.rs:113 | identique | — |
+| `minecraft:cooked_cod` | 5 / 6 | même poisson grillé | différent : 6 / 9,6 (fusion avec le saumon) | — |
+| `minecraft:tropical_fish` | 1 / 0,2 | — | absent | poisson-clown d'Okinawa |
+| `minecraft:pufferfish` | 1 / 0,2 ; faim III, nausée, poison II 60 s | Fugu `FUGU` items.rs:114 | identique (durées des effets non vérifiées) | — |
+| `minecraft:rotten_flesh` | 4 / 0,8 ; 80 % de faim | Chair d'oni `ROTTEN` items.rs:86 | identique | — |
+| `minecraft:dried_kelp` | 1 / 0,6 ; mangé vite | Algue nori `NORI` items.rs:116 | différent : ne se mange pas (ingrédient) | — |
+| `minecraft:chorus_fruit` | 4 / 2,4 ; téléporte (jusqu'à 8 blocs) | Pêche céleste `PEACH` items.rs:162 (`server/src/farm.rs:295`) | identique (portée non vérifiée) | — |
+| `minecraft:honey_bottle` | 6 / 1,2 ; guérit le poison | Thé vert `GREEN_TEA` items.rs:119 | différent : 1 / 1,2, retire aussi la nausée et rend un peu de vie | — |
+| `minecraft:golden_carrot` `minecraft:pumpkin_pie` `minecraft:cookie` (×3) | 6 / 14,4 ; 8 / 4,8 ; 2 / 0,4 | — | absent | daikon doré, tarte au kabocha, « senbei » |
+| `minecraft:glass_bottle` `minecraft:potion` `minecraft:splash_potion` `minecraft:lingering_potion` `minecraft:experience_bottle` `minecraft:ominous_bottle` (×6) | fioles, potions buvables, jetables, persistantes ; fiole d'expérience ; fiole sinistre | — | absent | fioles de céramique « kusuri-bin », remèdes à jeter, encens persistant |
+| `minecraft:bowl` | 3 planches → 4 ; rendu après la soupe | Bol `BOWL` items.rs:125 | identique (craft.rs:86) | — |
+
+### 22. Transport
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:*_boat` `minecraft:*_raft` (×22) | 11 bateaux et 11 avec coffre (radeaux de bambou compris) ; flottent, 2 passagers | — | absent | barque « sampan », radeau « ikada », bateau à tansu |
+| `minecraft:command_block_minecart` | wagonnet à commande (créatif) | — | absent (technique) | — |
+
+### 23. Objets de collection et créatif
+
+| Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `minecraft:*_spawn_egg` (×88) | œufs d'apparition (créatif, et changent une stèle) | — | absent (créatif) | plaques votives « ema » d'invocation |
+| `minecraft:music_disc_*` (×22) | disques (signal du tourne-disque selon le disque) | — | absent | disques de shamisen, de biwa, de koto |
+| `minecraft:*_pottery_sherd` (×23) | tessons de poterie (archéologie) | — | absent | tessons de haniwa |
+| `minecraft:*_smithing_template` (×19) | gabarits : amélioration en netherite et 18 garnitures d'armure | — | absent | patrons de laque « maki-e » (ornements d'armure) ; « sceau de forge » pour le tamahagane |
+| `minecraft:*_banner_pattern` (×10) | motifs de bannière | — | absent | pochoirs « katagami » |
+| `minecraft:painting` `minecraft:item_frame` `minecraft:glow_item_frame` (×3) | tableaux, cadres (lumineux) | — | absent | rouleau suspendu « kakejiku », présentoir « tokonoma » |
+| `minecraft:trial_key` `minecraft:ominous_trial_key` (×2) | clés des salles d'épreuves | — | absent | clés de dōjō |
+
+---
+
+## Ce qu'Epicube a en plus (sans équivalent Minecraft, non comptés)
+
+| Élément Epicube | Rôle | Remarque |
+|---|---|---|
+| Dague tantō `TANTO` items.rs:148 | 3,5 dégâts, 2,6 coups/s, recul 0,6, 250 usages | aucune arme aussi rapide dans Minecraft |
+| Kunai `KUNAI` items.rs:152 | lame de jet, pile de 16, 4 dégâts (`server/src/combat.rs:48-50`) | proche d'un projectile type boule de neige, mais qui blesse |
+| Bois laqué vermillon `VERMILION` et ses demi-blocs et marches, blocks.rs:136, 152, 160 | planche teinte (8 planches + 1 fleur → 8) | tient lieu de seconde essence et de couleur |
+| Riz cuit, tofu, sushi, tamagoyaki, bento, kabocha rôti, thé séché (items.rs:104-124) | cuisine | 3 / 3,6 ; 4 / 4,8 ; 5 / 6 ; 4 / 4,8 ; 12 / 14,4 ; 5 / 6 |
+| Mousse pourpre, onibi, sable de fer, glycine céleste | mêmes rôles que des blocs du Nether et de l'End (rangés plus haut) | — |
+| Tamahagane pour 5e niveau d'outil | rôle de la netherite | rangé plus haut |
+| Réparation de deux outils dans la grille avec 5 % de bonus (craft.rs:220-232) | Minecraft aussi (bonus 5 %) | identique, hors inventaire |
+
+## Ordre de travail proposé
+
+Les lots sont rangés pour que chacun s'appuie sur les précédents.
+
+| Lot | Contenu | Pourquoi à ce rang | Effort |
+|---|---|---|---|
+| 0. Fondations | Identifiants de blocs sur 16 bits (le `u8` et la limite des mods à 160 bloquent tout ajout) ; table de propriétés par bloc en données (dureté, **résistance**, lumière, outil et niveau requis, « récolte sans outil », remplaçable, inflammable) au lieu des `match` d'`items.rs:512-579` ; noms internes stables ; explosions par rayons avec résistance et taux de 1/rayon | sans place et sans table, chaque bloc ajouté coûte trois `match` et finit en écart de chiffres | gros |
+| 1. Recalage des chiffres | Toutes les lignes « différent » chiffrées : durabilités −1, cuisson 10 s, duretés (terre labourée, levier, bouton, rails, cible, kabocha, bambou, basalte, toile, bibliothèque, concrétion, mousse…), lumières (relais, balance, bloc de reiseki, autel 7, foyer 15, portes 15), butins (feuilles, herbes, gravier, carotte, blé, braise, vitre, bibliothèque), cisailles × 5 sur la laine, sable des âmes × 0,4, outil requis sur les 8 blocs repérés | petit à faire, et rend « identique » une centaine d'éléments | petit |
+| 2. Feu | Bloc de feu, propagation et inflammabilité (via la table du lot 0), briquet qui l'allume, lave qui enflamme, feu des âmes qui blesse, cactus et feu de camp qui blessent | prérequis du Nether, des potions de résistance au feu, des flèches enflammées | moyen |
+| 3. Minerais et métaux | Minerais bruts et pépites (Fortune), cuivre (minerai, lingot, outils, armure, blocs vieillissants, paratonnerre), or (outils, épée), lapis, émeraude ou filon de koban, quartz, blocs de stockage, haut-fourneau « tatara » | progression du joueur et coût de l'enchantement ; le cuivre a besoin du lot 0 (120 blocs) | moyen |
+| 4. Couleurs | 16 teintures, puis laine, tapis, verre, vitres, béton, poudre, terre cuite, émaillée, lits, bougies, bannières, boîtes, bourses, coussins | ≈ 350 noms : impossible sans le lot 0 ; les teintures viennent des fleurs du lot 5 | moyen |
+| 5. Bois et végétation | 9 essences et leurs déclinaisons (planches, demi-blocs, marches, barrières, portillons, portes, trappes, boutons, plaques, panneaux, étagères), écorçage, bûches orientées, coins des marches, désagrégation des feuilles, fleurs, canne à sucre, lianes, champignons | construction de base ; donne le papier (livres) et les teintures | gros |
+| 6. Maçonnerie et roches | granite, diorite, andésite, tuf, grès, briques d'argile (argile, brique cuite), briques de pierre, murets, ardoise taillée, quartz, soufre et cinabre (26.3) | variété de construction ; dépend des recettes du lot 0 | moyen |
+| 7. Stockage et métiers | coffre double, tonneau, coffre piégé, coffre de l'Ender, boîtes ; table de forge (amélioration au tamahagane avec gabarit), meule, tailleur, métier, cartographie, archerie, pupitre, livres et livre enchanté | dépend des lots 3 à 5 ; ouvre les métiers des villageois | moyen |
+| 8. Potions | alambic, fioles, verrue de Yomi, ingrédients (blaze, larme, crème, œil fermenté, melon scintillant…), chaudron, seau de lait, potions jetables et persistantes, flèches à effet, soupe suspecte | gros système ; demande le feu (lot 2) et Yomi complété | gros |
+| 9. Progression du Zénith | perle qui se lance, œil de Ryūjin, cadres de porte de lune dans un sanctuaire, totem, pommes dorées, fusées | aligne la fin de partie sur la règle de Minecraft | moyen |
+| 10. Transport et navigation | bateaux et radeaux, wagonnets spéciaux, rail activateur, selle, laisse ; carte, boussole, horloge, longue-vue, cartes d'explorateur | dépend des essences (lot 5) et des métiers (lot 7) | moyen |
+| 11. Océan et grottes | varech, herbes, coraux, prismarine, éponge, conduit ; concrétions qui tombent, géodes qui poussent, grottes luxuriantes, sculk, jardin pâle | dépend de la génération ; beaucoup de blocs (lot 0) | gros |
+| 12. Décoration et collection | pots, cadres, tableaux, têtes, cloche, échafaudage, gâteau, tourne-disque et disques, archéologie (pinceau, sable suspect, tessons, jarres), garnitures d'armure, armures d'animaux | finitions, à faire en dernier | moyen |
+| 13. Technique et créatif | air de grotte, barrière, lumière invisible, blocs de structure, œufs d'apparition | utile aux modes et à l'édition ; aucun effet en survie | petit |

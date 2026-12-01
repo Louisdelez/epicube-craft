@@ -61,6 +61,7 @@ Pour produire un dossier prêt à distribuer : `sh scripts/empaqueter.sh` (macOS
 | [Modifier les ressources](docs/ressources.md) | textures, modèles Blockbench, sons |
 | [Compiler et distribuer](docs/compiler.md) | compilation par système, empaquetage, tests, mesure des performances |
 | [Architecture](docs/architecture.md) | organisation du code, protocole, rendu, formats de sauvegarde |
+| [Parité avec Minecraft](docs/parite-minecraft.md) | inventaire complet face à Minecraft 26.3, et l'ordre des chantiers |
 
 ![Les objets du jeu](docs/images/objets.png)
 

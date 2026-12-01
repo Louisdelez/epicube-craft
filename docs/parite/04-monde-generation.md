@@ -1,0 +1,417 @@
+# 04 — Parité : le monde et sa génération
+
+Comparaison entre **Minecraft Java 26.3** (code décompilé, `sources/client-26.3`) et **Epicube Craft**
+(`/Users/louis/Desktop/EpicubeCraft`, chemins ci-dessous relatifs à ce dossier). Domaine : dimensions,
+biomes, structures, grottes, minerais, nappes et lave, hauteur du monde, météo, jour/nuit et lune,
+bordure, graine et types de monde. Complète la note `notes/02-generation-du-monde.md` (mécanique interne
+du générateur), sans la répéter.
+
+Conventions :
+- **Y Epicube = Y Minecraft + 64** (le sol de roche-mère d'Epicube est à 0, celui de Minecraft à −64).
+  Quand un chiffre Epicube est donné « (MC x) », c'est sa valeur ramenée à l'échelle de Minecraft.
+- « Par chunk » : nombre moyen par colonne de 16 × 16 blocs.
+- Un équivalent japonais d'Epicube compte comme présent quand il tient le **même rôle de jeu**.
+  `identique` = même rôle **et** mêmes règles/chiffres ; `différent` = même rôle, règles ou chiffres
+  autres ; `absent` = rien ne tient ce rôle.
+- Ce qui n'a pas pu être vérifié est signalé « non vérifié ».
+
+---
+
+## Résumé chiffré
+
+**231 éléments Minecraft** comparés : **26 identiques** (11 %), **86 différents** (37 %),
+**119 absents** (52 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
+des quatre biomes des îles extérieures de l'End compte pour quatre).
+
+| Catégorie | Éléments | Identiques | Différents | Absents |
+|---|---|---|---|---|
+| 1. Hauteur, graine, types de monde, bordure | 20 | 8 | 5 | 7 |
+| 2. Générateur de terrain | 21 | 1 | 11 | 9 |
+| 3. Mécanique des biomes | 7 | 0 | 3 | 4 |
+| 4. Biomes de la surface | 52 | 0 | 18 | 34 |
+| 5. Grottes et biomes souterrains | 13 | 2 | 6 | 5 |
+| 6. Minerais | 21 | 2 | 9 | 10 |
+| 7a. Placement des structures | 8 | 2 | 3 | 3 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
+| 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
+| 8a. Nether ↔ Yomi | 27 | 8 | 13 | 6 |
+| 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
+| 9. Météo | 10 | 0 | 0 | 10 |
+| 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
+| **Total** | **231** | **26** | **86** | **119** |
+
+Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
+jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
+structures, minerais) et dans les **systèmes entiers** encore absents (météo, océans, lune, types de
+monde).
+
+### Les 15 manques les plus importants pour le jeu (classés)
+
+1. **Météo complète** (pluie, neige, orage, foudre, accumulation de neige, gel) — rien n'existe ; elle
+   touche le sommeil, l'apparition des monstres, les cultures, la pêche, le feu.
+2. **Océans** (9 biomes) et tout ce qui s'y rattache : monuments, épaves, ruines sous-marines,
+   trésors enfouis, icebergs, récifs. Epicube n'a que des cuvettes d'eau sans biome.
+3. **Terrain en densité 3D** (surplombs, falaises, arches, pics dentelés, splines continentalité /
+   érosion / crêtes) : la base de tous les paysages de montagne et de côte de Minecraft.
+4. **Fort et chemin vers l'End** : chez Minecraft on cherche un fort (128 en anneaux) et on remplit
+   12 cadres d'yeux ; chez Epicube la « porte de lune » se fabrique et s'utilise n'importe où.
+5. **Sombres profondeurs + cités anciennes** (biome, sculk, gardien, butin rare).
+6. **Chambres d'épreuves** (donjon souterrain à générateurs d'épreuves, clé et coffre-fort).
+7. **≈ 30 biomes de surface manquants** dont les familles entières savane, jungle, badlands,
+   bouleaux, forêt sombre, champignons, pics enneigés distincts.
+8. **Répartition des minerais** : cuivre, lapis, émeraude, quartz absents ; diamant ~6 fois plus rare
+   que chez Minecraft ; pas de veines géantes, pas de blobs de granite/diorite/andésite/tuf.
+9. **Bastions** du Nether (et 5ᵉ biome du Nether, la forêt distordue).
+10. **Variantes de villages** (désert, savane, neige, taïga) et **avant-postes de pillards**.
+11. **Placement des structures par « sets »** (espacement / séparation / sel / exclusion propres à chaque
+    type) : chez Epicube une seule grille de 10 chunks, une structure au plus par région, d'où des
+    villages ~4 fois plus serrés.
+12. **Types de monde** : plat (et ses 9 préréglages), grands biomes, amplifié, biome unique.
+13. **Phases de lune** (8, luminosité de nuit, influence sur certaines apparitions).
+14. **Aquifères locaux, sources et lacs de lave** : nappes à hauteurs variées séparées par des parois,
+    25 sources d'eau et 20 de lave par chunk, lacs de lave en surface et sous terre.
+15. **Petites structures de surface** : cabane de sorcière, igloo, puits du désert, fossiles, manoir,
+    camp abandonné, ruines de piste.
+
+---
+
+## 1. Hauteur du monde, graine, types de monde, bordure
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Hauteur `min_y = -64`, `height = 384` (`NoiseSettings.OVERWORLD_NOISE_SETTINGS`) | volume jouable | chunk de 384 de haut, Y 0..383 — `shared/src/chunk.rs:5` | `identique` | — |
+| Limites de construction (Y −64 à 319) | où l'on peut poser | `server/src/world.rs:333` (Y 1..383 = MC −63..319 ; Y 0 = roche-mère) | `identique` | — |
+| Niveau de la mer `sea_level = 63` | hauteur des mers, plages, apparitions aquatiques | `SEA = 120` — `shared/src/chunk.rs:11` | `différent` : 120 = **MC 56**, la mer est 7 blocs plus basse que chez Minecraft (à mettre à 127) | — |
+| Chunk 16 × 384 × 16 | unité de génération/chargement | `shared/src/chunk.rs:1-11` | `identique` | — |
+| Roche-mère : dégradé `vertical_gradient` sur 5 blocs (100 % → 0 %) | fond incassable | `shared/src/gen.rs:940` : plein en Y 0, puis 1/2, 1/3, 1/4 en Y 1..3 | `différent` : 4 couches au lieu de 6, probas 50/33/25 % au lieu de 80/60/40/20 % | — |
+| Transition ardoise (`deepslate`) : dégradé de Y 0 à Y 8 | sous-sol plus dur, minerais « profonds » | ardoise sous `SLATE_Y + hasard(0..7)` — `shared/src/gen.rs:57`, `:953` (Y 64..71 = MC 0..7) | `identique` | — |
+| Graine 64 bits, texte réduit par `String.hashCode` | partager un monde | `shared/src/seed.rs:6-20` | `identique` | — |
+| Graine utilisée en entier par la génération (64 bits) | nombre de mondes possibles | `shared/src/seed.rs:36` (`fold`) réduit à 32 bits | `différent` : 2³² mondes au lieu de 2⁶⁴ ; deux graines MC différentes peuvent donner le même monde | — |
+| Commande `/seed` | lire la graine | `/graine` — `server/src/chat.rs:255` | `identique` | — |
+| Génération déterministe, indépendante de l'ordre des chunks | même monde pour tous | `gen::generate` fonction pure — `shared/src/gen.rs:460` | `identique` | — |
+| Point d'apparition (`spawn_target` + rayon aléatoire `spawn_radius` 10) | lieu de départ | `find_spawn` — `server/src/lib.rs:3124` : 1ʳᵉ colonne sèche sur une ligne fixe, point unique | `différent` : pas de recherche climatique ni de dispersion des joueurs | — |
+| Préréglage `normal` | monde standard | seul monde proposé | `différent` : voir catégories 2 à 4 | — |
+| Préréglage `flat` + 9 préréglages plats (`classic_flat`, `tunnelers_dream`, `water_world`, `overworld`, `snowy_kingdom`, `bottomless_pit`, `desert`, `redstone_ready`, `the_void`) | construire, tester | — | `absent` | « Monde tatami » : couches réglables (roche-mère, terre, herbe) et préréglages « Rizière », « Plaine de neige », « Vide céleste » |
+| Préréglage `large_biomes` (biomes × 4) | grands espaces | — | `absent` | « Grand archipel » : échelle des bruits de climat ÷ 4 |
+| Préréglage `amplified` (offset × 2, jaggedness × 2) | relief extrême | — | `absent` | « Monde des kami » : montagnes démultipliées (dépend du terrain 3D, cat. 2) |
+| Préréglage `single_biome_surface` | un seul biome partout | — | `absent` | « Monde d'un seul pays » : choisir un biome |
+| Préréglage `debug_all_block_states` | outil de développement | — | `absent` | (faible priorité) grille de tous les blocs |
+| Préréglages de bruit `caves`, `floating_islands` (données seulement) | mondes spéciaux pour packs | — | `absent` | « Monde-grotte » et « Monde des nuages » pour les modes de jeu |
+| Bordure fixe à ±29 999 984 (`absoluteMaxSize`) | fin du monde | `WORLD_BORDER` — `shared/src/lib.rs:29`, blocage `server/src/lib.rs:1563` | `identique` | — |
+| Bordure réglable `/worldborder` (centre, taille, rétrécissement dans le temps, dégâts 0,2/bloc au-delà de 5 blocs de marge, alerte à 5 blocs / 15 s, mur visible) | jeu de survie en arène, UHC | — (les mods UHC la simulent par des dégâts, `server/src/mods.rs:550`) | `absent` | « Kekkai » : barrière sacrée de shimenawa lumineuse, réglable par commande |
+
+## 2. Générateur de terrain
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Densité 3D `final_density` (pierre si > 0) | surplombs, arches, falaises | carte de hauteurs 2D `column` — `shared/src/gen.rs:71-121` | `différent` : une hauteur par colonne, ni surplomb ni arche | — |
+| 6 bruits climatiques (`continentalness`, `erosion`, `ridges`, `temperature`, `vegetation`, `depth`) | forme + climat cohérents | 5 bruits 2D (continents, collines, massifs, température, humidité) — `shared/src/gen.rs:73-81` | `différent` : forme et climat indépendants, pas d'érosion ni de bizarrerie | — |
+| Splines `offset` / `factor` / `jaggedness` (`TerrainProvider`) | plages, plateaux, piémonts, pics | formule linéaire `124 + cont×22 + collines×7 + massif×(62+collines×26)` bornée 72..300 — `shared/src/gen.rs:78-79` | `différent` : relief max Y 300 (MC 236), pas de plateau ni de plage dessinée | — |
+| Pics dentelés (`jagged` × `jaggedness`) | sommets acérés | — | `absent` | « Crêtes de Yari » : aiguilles rocheuses des Alpes japonaises |
+| Rivières (biome `river` posé par la bizarrerie, lit sous la mer) | eau douce, navigation, poissons de rivière | lit creusé où un bruit passe par 0 — `shared/src/gen.rs:84-88` | `différent` : pas de biome rivière (le biome reste celui des rives), largeur fixe |  — |
+| Continents et océans (`continentalness` < −0,19 → océan, < −0,455 → profond) | séparer les terres | cuvettes sous la mer quand `cont` est bas ; fond le plus bas ≈ Y 95 (MC 31) | `différent` : pas de biome océan, pas de fosse profonde distincte | voir cat. 4 (océans) |
+| Bruit de Perlin à gradient, double échantillon ×1,018, normalisation (`NormalNoise`) | paysage sans grille visible | bruit de valeur lissé — `shared/src/util.rs:65-102` | `différent` : aspect plus « en grille », graines `seed + N` au lieu d'une graine par nom | — |
+| Interpolation 4 × 8 × 4 de la densité | vitesse de génération | — (bruit évalué à chaque bloc, `shared/src/gen.rs:164-184`) | `absent` | (technique) |
+| Règles de surface : couche de `bruit×2,75 + 3 + aléa×0,25` blocs (0 à 6) | épaisseur de terre/sable variable | dessus + 3 blocs de remplissage fixes — `shared/src/gen.rs:902-936`, `:951` | `différent` : épaisseur constante | — |
+| Aquifères locaux (cellules 16 × 12 × 16, niveau par cellule, barrières de pierre) | lacs souterrains à hauteurs variées | une nappe par colonne, Y 30..90 (MC −34..26) quand un bruit le permet — `shared/src/gen.rs:201-207`, `:968-974` | `différent` : pas de poches séparées par des parois, parois d'eau suspendues possibles | — |
+| Lave globale sous Y −54 (`createFluidPicker`) | danger du fond | lave dans les vides sous Y 12 (MC −52) — `shared/src/gen.rs:968` | `différent` : 2 blocs plus haut | — |
+| Lave d'aquifère (bruit `lava`, cellules 64 × 40 × 64, sous Y −10) | poches de lave éparses | — | `absent` | « Poches de magma » sous la cote MC −10 |
+| Veines géantes `OreVeinRule` (cuivre Y 0..50 + granite, fer Y −60..−8 + tuf, 70 % plein, richesse 10–30 %, 2 % de blocs bruts) | gros filons rentables | — | `absent` | « Filons de dragon » (ryūmyaku) : longs rubans de fer dans la roche sombre, de cuivre dans le granite |
+| Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | — | `absent` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
+| 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | ordre fixe codé à la main — `shared/src/gen.rs:1133-1279` | `absent` | (technique) |
+| Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 3 blocs — `shared/src/gen.rs:1209` | `identique` | — |
+| `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | comble de pierre taillée sous les pièces — `shared/src/structures.rs:342-346` | `différent` : colonnes de pierre au lieu d'un talus de terre | — |
+| Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `absent` | (technique) |
+| Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | — | `absent` | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
+| Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | bassins de lave/eau des seules terres volcaniques — `shared/src/gen.rs:980-984` | `différent` : limités à un biome, pas de lacs souterrains | — |
+| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | — (sable/gravier selon la profondeur seulement, `shared/src/gen.rs:910-916`) | `absent` | « Lits de rivière » : argile de Bizen sous l'eau ; « pierres moussues » des forêts de cèdres |
+
+## 3. Mécanique des biomes
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Choix du biome au plus proche voisin climatique (`Climate`, 7 paramètres, R-tree) | biomes voisins logiques, variantes rares | cascade de `if` sur température/humidité/altitude — `shared/src/gen.rs:95-119` | `différent` : 10 biomes, pas de variantes par la bizarrerie | — |
+| Biomes en 3D (un tous les 4 × 4 × 4 blocs, profondeur) | biomes souterrains réels | biome par colonne ; souterrain via un 2ᵉ bruit 2D `cavern` — `shared/src/gen.rs:219-228` | `différent` : grotte moussue ou concrétions sur toute la hauteur de la colonne | — |
+| Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | — (aucune teinte par biome côté client) | `absent` | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
+| Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | — (neige posée par biome ou par seuil Y 200 dans les Alpes, `shared/src/gen.rs:920-925`) | `absent` | — (vient avec la météo, cat. 9) |
+| Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | — | `absent` | — (cat. 9) |
+| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | aucune différence par biome à la surface (`server/src/mobs.rs:988-1040`) ; par contrée à Yomi (`server/src/mobs.rs:1067`) | `différent` : seul Yomi distingue ses contrées | ex. kamoshika des pentes, grues des marais, singes des onsen |
+| Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | non vérifié côté client (aucune lecture du biome hors écran F3, `client/src/hud.rs:515`) | `absent` | chants de cigales en été, brume des cèdres, lucioles des rizières |
+
+## 4. Biomes de la surface
+
+Densités d'arbres Minecraft lues dans `placed_feature/trees_*.json` (moyenne par chunk) ; Epicube :
+`256 / rareté` de `tree_at` (`shared/src/gen.rs:139-148`).
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `plains` | plaine ouverte, villages, chevaux | Plaine de susuki — `shared/src/gen.rs:19`, `:118` | `différent` : 0,73 arbre/chunk contre 0,05 (×15) ; pas de chevaux | — |
+| `sunflower_plains` | variante fleurie, tournesols | — | `absent` | « Plaine de himawari » : champs de tournesols de Hokuryū |
+| `snowy_plains` | plaine gelée, igloos, villages enneigés | Pays de neige — `shared/src/gen.rs:25`, `:109-110` | `différent` : bloc de neige plein (pas de couche), 2 arbres/chunk contre 0,1 | — |
+| `ice_spikes` | pics de glace tassée | — | `absent` | « Forêt de juhyō » : monstres de givre de Zaō, colonnes de glace |
+| `desert` | sable, cactus, pyramides, villages, puits | Dunes — `shared/src/gen.rs:23`, `:103-107` | `différent` : 3 blocs de sable sans grès dessous, 1,6 cactus/chunk, pas de buissons morts ni de lapins | — |
+| `swamp` | eaux basses, nénuphars, sorcières, slimes | Marais de lotus — `shared/src/gen.rs:34`, `:91-94`, lotus `:1153` | `différent` : 2,3 arbres/chunk (MC 2,1, proche), lotus 1 case sur 6 ; pas de lianes, de cabane, ni de couleur d'eau | — |
+| `mangrove_swamp` | mangrove, vase, racines | — | `absent` | « Mangrove d'Iriomote » : palétuviers hirugi, vase de lagune |
+| `forest` | forêt tempérée de base, loups | Forêt de cerisiers (`Biome::Forest`) — `shared/src/gen.rs:21`, `:113-114` | `différent` : 9,1 arbres/chunk contre 10,1 ; essence unique | — |
+| `flower_forest` | fleurs variées (teintures), abeilles | — | `absent` | « Jardin de Hitachi » : némophiles, azalées, pavots |
+| `birch_forest` | bouleaux | — | `absent` | « Forêt de shirakaba » (bouleaux blancs de Hokkaidō) |
+| `old_growth_birch_forest` | bouleaux géants | — | `absent` | « Vieille forêt de shirakaba » |
+| `dark_forest` | canopée fermée, champignons géants, manoirs | — | `absent` | « Aokigahara, mer d'arbres » : sous-bois obscur où rôdent les monstres de jour |
+| `pale_garden` | forêt pâle, créature « creaking » | — | `absent` | « Jardin des brumes » : érables pâles, mousse pendante, kodama qui grince |
+| `dappled_forest` (nouveau 26.x) | forêt d'automne orangée | Érablière rouge (momiji) — `shared/src/gen.rs:31`, `:115-116` | `différent` : 9,8 arbres/chunk contre 6 ; pas de teinte d'herbe orange ni de buissons rouges | — |
+| `cherry_grove` | cerisiers en altitude, pétales, abeilles | Forêt de cerisiers — `shared/src/gen.rs:21` | `différent` : en plaine (pas en pente d'altitude), pas de tapis de pétales | — |
+| `taiga` | conifères, loups, renards, baies | Forêt de cèdres (sugi) — `shared/src/gen.rs:29`, `:111-112` | `différent` : 12,8 arbres/chunk contre 10,1 ; pas de baies ni de renards | — |
+| `snowy_taiga` | conifères enneigés, igloos | Pays de neige (cèdres 1 colonne sur 130) — `shared/src/gen.rs:144` | `différent` : biome unique pour plaine et forêt enneigées | — |
+| `old_growth_pine_taiga` | grands pins 2 × 2, podzol, rochers moussus | — | `absent` | « Forêt de Yakusugi » : cèdres millénaires 2 × 2, sol d'aiguilles, rochers moussus |
+| `old_growth_spruce_taiga` | grands épicéas 2 × 2 | — | `absent` | « Futaie de Yakusugi » (variante plus dense) |
+| `savanna` | herbes sèches, acacias, chevaux, lamas | — | `absent` | « Prairies d'Aso » : herbes hautes, pins parasols, chevaux sauvages |
+| `savanna_plateau` | plateau de savane | — | `absent` | « Caldera d'Aso » |
+| `windswept_savanna` | savane fracassée | — | `absent` | « Hautes terres d'Aso battues des vents » |
+| `windswept_hills` | collines rocheuses, émeraudes, lamas | Alpes — `shared/src/gen.rs:27`, `:95-100` | `différent` : massifs uniquement (masque > 0,55 et Y > 158), pas d'émeraude | — |
+| `windswept_gravelly_hills` | collines de gravier | — | `absent` | « Éboulis de Kamikōchi » |
+| `windswept_forest` | collines boisées | — | `absent` | « Crêtes de pins tordus » (matsu battus par le vent) |
+| `jungle` | jungle dense (50 arbres/chunk), ocelots, perroquets, temples | — (la bambouseraie occupe la case climatique « chaud et humide ») | `absent` | « Forêt de Yanbaru » : banians gajumaru, chat d'Iriomote, perroquets → ibis |
+| `sparse_jungle` | lisière de jungle | — | `absent` | « Lisière de Yanbaru » |
+| `bamboo_jungle` | bambous, pandas, temples de jungle | Bambouseraie — `shared/src/gen.rs:32`, `:1169-1175` | `différent` : bambou 1 colonne sur 5 (≈ 51 touffes/chunk), 1 arbre/chunk ; pas de pandas | — |
+| `badlands` | terre cuite en strates, or abondant, mines en surface | — | `absent` | « Canyon de Shigaraki » : strates de terre cuite colorée, or affleurant |
+| `eroded_badlands` | cheminées de fée | — | `absent` | « Canyon de Shigaraki érodé » |
+| `wooded_badlands` | plateau boisé de badlands | — | `absent` | « Plateau de Shigaraki boisé » |
+| `meadow` | alpage fleuri, abeilles, villages | — | `absent` | « Alpage de Kirigamine » |
+| `grove` | bosquet de sapins enneigés | — | `absent` | « Bosquet de Hakkōda » |
+| `snowy_slopes` | pentes enneigées, chèvres, neige poudreuse | — | `absent` | « Pentes de Hakuba » : neige poudreuse, kamoshika (au lieu des chèvres) |
+| `frozen_peaks` | sommets gelés, glace tassée | Alpes (neige au-dessus de Y 200 = MC 136) — `shared/src/gen.rs:920-925` | `différent` : pas de glace tassée ; seuil de neige fixe | — |
+| `jagged_peaks` | pics acérés enneigés | Alpes | `différent` : pas de pics dentelés (cat. 2) | — |
+| `stony_peaks` | sommets de roche, calcite | Alpes (pierre nue sous Y 200) | `différent` : pas de calcite ni de strates | — |
+| `river` | eau douce, saumons, argile, canne à sucre | lit de rivière sans biome — `shared/src/gen.rs:84-88` | `différent` : pas de faune ni de flore de rivière | — |
+| `frozen_river` | rivière gelée | glace au niveau de la mer dans le Pays de neige — `shared/src/gen.rs:944` | `différent` : glace posée à la génération seulement | — |
+| `beach` | sable, tortues | rivage de sable quand le sol est à ≤ 1 bloc de la mer — `shared/src/gen.rs:901`, `:910-916` | `différent` : pas un biome ; pas de tortues | — |
+| `snowy_beach` | plage enneigée | rivage de sable même en zone froide | `différent` : pas de neige sur la plage | — |
+| `stony_shore` | côte rocheuse | — | `absent` | « Falaises de Tōjinbō » : orgues de basalte en bord de mer |
+| `ocean` | mer, épaves, ruines | — | `absent` | « Mer intérieure de Seto » |
+| `deep_ocean` | mer profonde, monuments | — | `absent` | « Fosse du Japon » |
+| `warm_ocean` | coraux, poissons tropicaux | — | `absent` | « Récifs d'Okinawa » |
+| `lukewarm_ocean` | mer tiède | — | `absent` | « Mer du Kuroshio » |
+| `deep_lukewarm_ocean` | mer tiède profonde | — | `absent` | « Fosse du Kuroshio » |
+| `cold_ocean` | mer froide, ruines froides | — | `absent` | « Mer du Japon » |
+| `deep_cold_ocean` | mer froide profonde | — | `absent` | « Fosse du Japon nord » |
+| `frozen_ocean` | banquise, icebergs, ours | — | `absent` | « Mer d'Okhotsk » : glaces dérivantes (ryūhyō) de Shiretoko |
+| `deep_frozen_ocean` | banquise profonde | — | `absent` | « Fosse d'Okhotsk » |
+| `mushroom_fields` | île sans monstres, vaches-champignons | — | `absent` | « Île des shiitake » : champignons géants, ushi-kinoko (vache-champignon), aucun yōkai |
+
+En plus chez Epicube (pas de modèle Minecraft) : **Terres volcaniques** (basalte, sources chaudes, lave,
+`shared/src/gen.rs:36`, `:979-985`).
+
+## 5. Grottes et biomes souterrains
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Grottes « fromage » (`cave_cheese`, grandes salles) | exploration, minage | grandes cavernes sous Y 108 (MC 44), seuil qui baisse avec la profondeur — `shared/src/gen.rs:179-182` | `différent` : pas de couches étagées ; MC creuse jusqu'à la surface | — |
+| Spaghetti 2D / 3D (tunnels où deux bruits valent ~0) | longues galeries | tunnels là où abs(n1) < 0,12 et abs(n2) < 0,12 — `shared/src/gen.rs:166-172` | `différent` : rareté non modulée (MC : 0,75/1/1,5/2), pas de rugosité des parois | — |
+| Nouilles (`noodle`, Y −60..320) | boyaux très fins | boyaux sous Y 116 (MC 52) — `shared/src/gen.rs:173-178` | `différent` : bornés à MC 52 au lieu de toute la hauteur | — |
+| Piliers (`pillars`) | colonnes dans les salles | — | `absent` | « Piliers de stalagmites » géants |
+| Entrées de grottes vers la surface (`cave_entrance`) | accès aux grottes | zones où un bruit 2D > 0,5 laissent percer — `shared/src/gen.rs:124-126`, `:959-966` | `identique` | — |
+| Carver `cave` (vers, proba 0,15/chunk, jusqu'à 14 départs, Y ≤ 180) | tunnels anciens | — | `absent` | (rôle couvert en partie par les spaghettis) « boyaux de taupe » |
+| Carver `canyon` / ravins (proba 0,01/chunk, épaisseur 0–6, ×3 en hauteur) | ravins à ciel ouvert | ravins par bande de bruit 2D, Y 40..h−7 (MC −24..) — `shared/src/gen.rs:187-198` | `différent` : tracé par bruit continu, pas d'événement rare par chunk | — |
+| Lichen lumineux (`glow_lichen`) | lumière naturelle des grottes | mousse lumineuse 1 plafond sur 70 — `shared/src/gen.rs:1021-1025` | `identique` | — |
+| `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues (bruit 2D > 0,3) — `shared/src/gen.rs:221-222`, `:1002-1012` | `différent` : mousse, herbes et mousse lumineuse seulement ; pas de baies, feuilles portantes, axolotls ; fréquence non vérifiée | — |
+| `dripstone_caves` (continentalité ≥ 0,8) | spéléothèmes, eau/lave goutte à goutte | grottes à concrétions (bruit 2D < −0,3) — `shared/src/gen.rs:223-224`, `:1013-1019` | `différent` : stalactites d'un bloc, pas de grandes colonnes, pas d'égouttage dans un chaudron | — |
+| `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | — | `absent` | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
+| `sulfur_caves` (nouveau 26.x : côtes/intérieur, érosion haute, vallées) | soufre, sources, pointes de soufre | — | `absent` | « Grottes d'iō » : soufre jaune, sources fumantes comme à Owakudani |
+| Sculk (`sculk_vein`, `sculk_patch_deep_dark` 256/chunk) | détection du bruit | — | `absent` | « Mousse des murmures » (vient avec Kurayami) |
+
+## 6. Minerais
+
+Chiffres Minecraft : `placed_feature/ore_*.json` (tirages par chunk, plage Y, loi) et `feature/ore_*.json`
+(taille, `discard_chance_on_air_exposure`). Epicube : appels de `vein` — `shared/src/gen.rs:1135-1144`
+(tirages, plage Y, « milieu » = loi triangulaire, « bas » = biaisée vers le bas, taille = pas de la marche
+aléatoire, timidité).
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Charbon `ore_coal_lower` (20, trapèze Y 0..192, taille 17, timide 0,5) + `ore_coal_upper` (30, uniforme Y 136..320, taille 17) | combustible, torches | 60 tirages, Y 64..256 (MC 0..192), milieu, taille 12 — `shared/src/gen.rs:1139` | `différent` : rien au-dessus de MC 192 (les sommets n'ont pas de charbon), pas de timidité | — |
+| Fer `ore_iron_middle` (10, trapèze Y −24..56, taille 9) + `ore_iron_small` (10, uniforme −64..72, taille 4) + `ore_iron_upper` (90, trapèze Y 80..384, taille 9) | outils, armures | 24 tirages Y 40..120 (MC −24..56) taille 6 + 14 tirages Y 144..300 (MC 80..236) taille 5 — `shared/src/gen.rs:1140-1141` | `différent` : petits filons profonds absents, montagnes 6 fois moins riches | — |
+| Cuivre `ore_copper` (16, trapèze Y −16..112, taille 10 ; 20 en grottes à concrétions) | cuivre, paratonnerre | — | `absent` | « Akagane » (cuivre rouge) : toitures vert-de-gris des temples |
+| Or `ore_gold` (4, trapèze Y −64..32, taille 9, timide 0,5) + `ore_gold_lower` (0–1, Y −64..−48) | or, objets dorés | 8 tirages, Y 2..96 (MC −62..32), milieu, taille 5 — `shared/src/gen.rs:1142` | `différent` : 2× plus de tirages, filons plus petits, pas de timidité | — |
+| Or des badlands `ore_gold_extra` (50, uniforme Y 32..256) | or abondant en surface | — | `absent` | (vient avec le Canyon de Shigaraki) |
+| Redstone `ore_redstone` (4, uniforme Y −64..15, taille 8) + `ore_redstone_lower` (8, trapèze −96..−32, taille 8) | circuits | reiseki : 14 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 5 — `shared/src/gen.rs:1143` | `différent` : 14 petits filons contre 12 de taille 8 | — |
+| Lapis `ore_lapis` (2, trapèze Y −32..32, taille 7) + `ore_lapis_buried` (4, uniforme −64..64, timide 1,0) | teinture bleue, enchantement | — | `absent` | « Ruri » (lapis-lazuli) : pigment bleu des peintures de temple |
+| Diamant `ore_diamond` (7, trapèze −144..16, taille 4, timide 0,5) + `_medium` (2, Y −64..−4, taille 8) + `_large` (1 chunk sur 9, taille 12, timide 0,7) + `_buried` (4, taille 8, timide 1,0) | matériau le plus fort | 2 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 4, timide 0,5 — `shared/src/gen.rs:1144` | `différent` : ≈ 2 filons contre ≈ 13 : environ 6 fois plus rare | — |
+| Émeraude `ore_emerald` (100 tirages, taille 3, trapèze −16..480, montagnes seulement) | monnaie des villageois | — (la monnaie koban s'obtient par le commerce) | `absent` | « Hisui » (jade d'Itoigawa) : minerai rare des Alpes, monnaie de prestige |
+| Gravier `ore_gravel` (14, toute la hauteur, taille 33) | gravier, silex | 12 tirages Y 8..150 (MC −56..86), taille 14 — `shared/src/gen.rs:1137` | `différent` : poches 2 fois plus petites, absentes en altitude | — |
+| Terre `ore_dirt` (7, Y 0..160, taille 33) | terre | 6 tirages Y 90..160 (MC 26..96), taille 14 — `shared/src/gen.rs:1138` | `différent` : plage et taille réduites | — |
+| Argile `ore_clay` (46 dans les grottes moussues, taille 33) | argile, briques | — | `absent` | « Argile de Bizen » (poterie) |
+| Pierre infestée `ore_infested` (14, Y −64..63, montagnes) | piège à poissons d'argent | — | `absent` | « Pierre à mukade » : un mille-pattes en surgit quand on la casse |
+| Minerais de la roche sombre (`deepslate_*_ore`) | variante profonde, plus dure | le minerai garde la roche sombre — `shared/src/gen.rs:257-258` | `identique` | — |
+| Timidité à l'air (`discard_chance_on_air_exposure`) | minerais rares cachés des grottes | `shy` (diamant 0,5) — `shared/src/gen.rs:237-256` | `identique` | — |
+| Quartz du Nether `ore_quartz_nether` (16, taille 14) + deltas (32) | quartz, comparateurs | — (les cristaux de braise viennent des coffres, `shared/src/gen.rs:331`) | `absent` | « Cristal de braise » en minerai dans la roche de Yomi |
+| Or du Nether `ore_gold_nether` (10, taille 10) + deltas (20) | pépites d'or | or de Yomi : 9 tirages Y 10..116, taille 6 — `shared/src/gen.rs:717` | `différent` : bloc d'or ordinaire (pas de pépites), un seul placement | — |
+| Débris antiques `ore_ancient_debris_large` (1, trapèze Y 8..24, taille 3, caché) + `_small` (1, Y 8..119, taille 2, caché) | matériau ultime | sable de fer (satetsu) : 2 tirages Y 8..25, taille 3, jamais à l'air — `shared/src/gen.rs:718` | `différent` : pas de second placement sur toute la hauteur | — |
+| Magma `ore_magma` (4, Y 27..36, taille 33) | sol brûlant, colonnes de bulles | — | `absent` | « Roche ardente » près de la mer de lave de Yomi |
+| Sable des âmes `ore_soul_sand` (12, Y 0..31, taille 12) | sol lent | seulement en surface de la Vallée des âmes — `shared/src/gen.rs:655-659` | `absent` (en filon) | poches de sable des âmes sous la lave |
+| Pierre noire `ore_blackstone` (2, Y 5..31, taille 33) + gravier du Nether (2, Y 5..41) | pierre de construction du Nether | — | `absent` | « Pierre noire de Nachi » (pierre à encre) |
+
+## 7. Structures
+
+### 7a. Placement
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `random_spread` par set (espacement / séparation / sel propres, ex. villages 34/8, pyramides 32/8, manoirs 80/20) | densité réglée par type, jamais deux trop proches | une grille unique de 160 blocs (10 chunks), site dans [40,121) — `shared/src/structures.rs:15`, `:63-66` | `différent` : une structure au plus par région pour tous les types ; villages ≈ 1 pour 294 chunks de plaine contre 1 pour 1 156 | — |
+| `exclusion_zone` (avant-postes à ≥ 10 chunks des villages) | éviter les conflits | — | `absent` | — |
+| `concentric_rings` (128 forts, 1ᵉʳ anneau à 32 chunks, biomes préférés) | forts à chercher | — | `absent` | (vient avec le Chika-jingū) |
+| Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | tirage selon le biome du centre — `shared/src/structures.rs:73-80` | `identique` | — |
+| Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | refus si pente > 5 (village, 20 blocs) ou > 4 (autres, 7 blocs) sur 8 points — `shared/src/structures.rs:82-88` | `différent` : règle propre à Epicube | — |
+| Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | plans fixes décrits par fonctions — `shared/src/structures.rs:139-322` | `différent` : chaque ouvrage a toujours la même forme | — |
+| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | — (seulement des stèles d'apparition) | `absent` | zones où n'apparaissent que les gardiens du lieu |
+| Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | `shared/src/structures.rs:3-8` | `identique` | — |
+
+### 7b. Ouvrages de la surface (Overworld)
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `village_plains` (plaines, prairie) | commerce, lits, nourriture | Village : puits, 8 parcelles autour, ≥ 3 maisons minka, champs, torii d'entrée, un villageois par futon — `shared/src/structures.rs:103-131`, `:361-400`, `server/src/village.rs:15-22` | `différent` : plan fixe, pas de cloche ni de golem, présent aussi en forêt et érablière | — |
+| `village_desert` | village du désert | — | `absent` | « Village des dunes de Tottori » : maisons de terre, puits couvert |
+| `village_savanna` | village de savane | — | `absent` | « Village d'éleveurs d'Aso » |
+| `village_snowy` | village enneigé | — | `absent` | « Village de gasshō-zukuri » (Shirakawa-gō, toits de chaume) |
+| `village_taiga` | village de taïga | — | `absent` | « Village de bûcherons de Kiso » |
+| `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun : 4 coffres, charge de 5 explosifs sous une dalle — `shared/src/structures.rs:239-273` | `différent` : 5 charges au lieu de 9 ; aussi en plaine ; pas de sable suspect (archéologie) | — |
+| `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu : corde, 2 distributeurs de flèches, 1 coffre — `shared/src/structures.rs:275-306` | `différent` : pas d'énigme à leviers ni de coffre caché | — |
+| `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | — | `absent` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
+| `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | — | `absent` | « Kamakura » : hutte de neige à cave secrète |
+| `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | — | `absent` | « Yashiki hanté d'Aokigahara » : manoir de samouraï aux salles piégées |
+| `pillager_outpost` (fréquence 0,2, hors des villages) | pillards, raids | — | `absent` | « Yagura des rōnin » : tour de guet de bandits, bannière déclenchant un raid |
+| `ruined_portal` (standard) | obsidienne, or, accès rapide au Nether | Torii en ruine : cadre d'obsidienne incomplet, coffre — `shared/src/structures.rs:308-322` | `différent` : un seul modèle, pas d'or ni d'obsidienne pleureuse, densité de la grille commune | — |
+| `ruined_portal_desert` / `_jungle` / `_swamp` / `_mountain` / `_ocean` | variantes selon le lieu | — | `absent` | torii en ruine ensablé, envahi de lianes, à demi noyé, perché, englouti |
+| `mineshaft` (fréquence 0,004/chunk) | rails, coffres, araignées de grotte | Galeries de mine : carrefour, 4 bras, embranchements, rails, coffres — `shared/src/gen.rs:282-310`, `:1053-1105` | `différent` : 1 région de 36 chunks sur 2,5 (≈ 1/90 chunks, 2,8× plus fréquent) mais bien plus petites ; coffres posés au sol, pas de chariots ni de stèle d'araignées | — |
+| `mineshaft_mesa` (badlands, bois sombre, affleure) | mine en surface | — | `absent` | « Galeries de Shigaraki » |
+| `stronghold` (128 forts en anneaux, portail de l'End à 12 cadres) | chemin vers l'End | — | `absent` | « Chika-jingū » : sanctuaire souterrain aux 12 socles de magatama, bibliothèque de rouleaux |
+| `ancient_city` (sombres profondeurs, Y −27) | butin rare, gardien | — | `absent` | « Cité engloutie de Kurayami » |
+| `trial_chambers` (34/12, Y ≤ −20, taille 20) | épreuves de combat, clés, coffres-forts | — | `absent` | « Dōjō des épreuves » : sceaux d'épreuve qui libèrent des vagues d'adversaires |
+| `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
+| `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | — (contenu MC lu seulement par les noms de pools : camp, tente, arbres) | `absent` | « Campement de rōnin abandonné » |
+| `monument` (mer profonde ; gardiens, éponges, or) | donjon marin | — | `absent` | « Ryūgū-jō » : palais englouti du roi dragon, gardé par des umibōzu |
+| `ocean_ruin_cold` / `ocean_ruin_warm` | ruines sous-marines | — | `absent` | « Torii engloutis » (pierre froide / corail) |
+| `shipwreck` / `shipwreck_beached` | épaves, cartes au trésor | — | `absent` | « Épave de kitamaebune » échouée ou coulée |
+| `buried_treasure` (fréquence 0,01, plages) | trésor des cartes | — | `absent` | « Coffre des wakō » enterré sur une plage |
+
+### 7c. Petits ouvrages posés par la décoration
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `shared/src/gen.rs:1107-1131` | `différent` : posée même loin de toute grotte, toujours 2 coffres | — |
+| `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte + cristal + vide, rayon 5–7, 1 région de 16 chunks sur 3,3 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `shared/src/gen.rs:312-320`, `:1031-1051` | `différent` : 2× plus rare, pas de calcite, pas de cristal qui pousse, pas de fissure | — |
+| `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | — | `absent` | « Os de dragon » (ryūkotsu) enfouis |
+| `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | — | `absent` | « Puits des dunes » (ido de pierre) |
+| `iceberg_packed` (1/16) / `iceberg_blue` (1/200), `blue_ice` | glace, navigation | — | `absent` | « Ryūhyō » (glaces dérivantes) |
+| `ice_spike` (3/chunk) | pics de glace | — | `absent` | (vient avec la Forêt de juhyō) |
+
+## 8. Dimensions
+
+### 8a. Le Nether ↔ Yomi
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Portail : cadre d'obsidienne, intérieur 2..21 × 3..21 (`PortalShape`) | accès | torii — `server/src/realms.rs:27-71` | `identique` | — |
+| Allumage (briquet, boule de feu, feu) | ouvrir le portail | briquet — `server/src/realms.rs:73-88` | `différent` : boule de feu et propagation du feu non vérifiées | — |
+| Temps de passage 80 ticks (4 s) en survie | éviter les passages involontaires | `VEIL_TIME = 4.0` — `server/src/realms.rs:14` | `identique` | — |
+| Échelle des coordonnées 1:8 (`coordinate_scale 8`) | voyage rapide | `YOMI_SCALE = 8` — `server/src/realms.rs:16`, `server/src/lib.rs:2161-2162` | `identique` | — |
+| Recherche du portail d'arrivée : rayon 128 côté surface, 16 côté Nether | relier deux portails | rayon 16 dans les deux sens — `server/src/realms.rs:132` | `différent` : à la surface on recrée un torii là où MC aurait trouvé l'ancien | — |
+| Portail créé s'il n'y en a pas (cadre 4 × 5, plateforme) | ne jamais rester bloqué | `server/src/realms.rs:158-178` | `identique` | — |
+| Portail qui s'éteint si le cadre est cassé | règle du cadre | `veil_holds` — `server/src/realms.rs:90-98`, `server/src/sim.rs:82-87` | `identique` | — |
+| Hauteur logique 128, plafond | monde fermé | `YOMI_TOP = 127` — `shared/src/gen.rs:59` | `identique` | — |
+| Roche-mère du sol et du plafond (dégradé sur 5 blocs) | bornes | une seule couche en Y 0 et 127 + roche renforcée près des bords — `shared/src/gen.rs:602-609` | `différent` : pas de dégradé | — |
+| Mer de lave (`sea_level 32`, lave jusqu'à Y 31) | danger, paysage | lave dans les vides jusqu'à Y 30 — `shared/src/gen.rs:612-613` | `différent` : 1 bloc plus bas | — |
+| L'eau s'évapore (`water_evaporates`) | règle propre | `server/src/lib.rs:2326-2327` | `identique` | — |
+| Les lits explosent (puissance 5, avec feu) | règle propre | futon : explosion de puissance 5 hors de la surface — `server/src/lib.rs:2263-2268` | `différent` : feu non vérifié (probablement absent) | — |
+| Ancre de réapparition (`respawn_anchor_works`) | réapparaître dans le Nether | — | `absent` | « Lanterne d'ancrage » (tōrō d'âmes) chargée de pierres d'âme |
+| Lave rapide (`fast_lava` : 10 ticks au lieu de 30, coule sur 7 blocs au lieu de 3) | danger accru | lave 4× plus lente que l'eau et 3 blocs partout — `server/src/sim.rs:76-78`, `:116` | `différent` : même vitesse et portée dans les deux mondes | — |
+| Temps fixe, pas de lumière du ciel, pas de cycle | ambiance | `is_day` faux hors surface — `server/src/sim.rs:20-22` | `identique` | — |
+| Boussole et horloge folles | règle propre | — (pas d'objet boussole/horloge) | `absent` | (vient avec les objets) |
+| Piglins zombifiés sortant des portails de la surface | menace près des portails | — | `absent` | « Gaki » (spectres affamés) qui franchissent les torii |
+| `nether_wastes` | contrée de base | Landes de braise — `shared/src/gen.rs:503` | `différent` : créatures et décor propres (pas de quartz) | — |
+| `crimson_forest` | champignons géants rouges, hoglins | Bois de higanbana : mousse pourpre, arbres rouges, fleurs — `shared/src/gen.rs:631-654` | `différent` : arbres de 4–6 blocs, pas de verrues ni de lianes | — |
+| `warped_forest` | forêt bleue, endermen | — | `absent` | « Bois d'aoi-onibi » : arbres bleutés et feux follets |
+| `soul_sand_valley` | sable des âmes, feu d'âme, fossiles, ghasts | Vallée des âmes : sable des âmes, onibi, ossements — `shared/src/gen.rs:655-670` | `différent` : pas de fossiles en forme, ossements en colonnes de 1–3 | — |
+| `basalt_deltas` | basalte, magma, cubes de magma | Coulées de basalte (roche remplacée par du basalte) — `shared/src/gen.rs:540-541`, `:600` | `différent` : pas de deltas de lave ni de colonnes ; aucune créature (`server/src/mobs.rs:1077`) | — |
+| `fortress` (set commun 27/4 avec les bastions, poids 2/5) | stèles, verrues, squelettes noirs | Forteresse : donjon 9 × 9, stèle, 2 coffres, 4 ponts de 44 blocs, 1 région de 64 chunks sur 2 — `shared/src/gen.rs:547-589`, `:676-695` | `différent` : ≈ 1/128 chunks contre ≈ 1/1 800 ; plan fixe | — |
+| `bastion_remnant` (poids 3/5) | or, butin, piglins brutes | — | `absent` | « Onigashima en ruine » : château des oni plein d'or |
+| `nether_fossil` (2/1, vallée des âmes) | décor d'os | ossements de la Vallée des âmes — `shared/src/gen.rs:662-669` | `différent` : colonnes au lieu de squelettes | — |
+| `ruined_portal_nether` | portail en ruine côté Nether | — | `absent` | torii en ruine dans Yomi |
+| Glowstone au plafond | lumière, poudre | blocs de braise aux plafonds (1 sur 30, dès Y 32) — `shared/src/gen.rs:622-625` | `différent` : blocs isolés au lieu d'amas | — |
+
+### 8b. L'End ↔ Takamagahara (Zénith)
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Accès : fort + 12 cadres + yeux de l'Ender (perle + poudre de blaze) | quête de fin de jeu | porte de lune fabriquée (perle, cristal de braise, diamant) et utilisée n'importe où — `shared/src/craft.rs:180-181`, `server/src/lib.rs:2129` | `différent` : pas de fort à chercher | voir `stronghold` (Chika-jingū) |
+| Arrivée sur une plateforme d'obsidienne 5 × 5 en (100, 49, 0) | début du combat | arrivée en (0, 12) sur l'île centrale — `server/src/lib.rs:2159` | `différent` | — |
+| Piliers d'obsidienne : 10, rayon 42, hauteur 76 + 3×i, rayon 2 + i/3, 2 en cage | cristaux qui soignent le boss | 8 piliers, rayon 42, sommets vers Y 80 à 92 (MC : 76 à 103), rayon ≈ 2,4 — `shared/src/gen.rs:725`, `:751-764`, `:836-843` | `différent` : 8 au lieu de 10, aucune cage, tous du même rayon (MC 2 à 5) | — |
+| Cristaux qui soignent le dragon (1 PV / 10 ticks = 2 PV/s) | rendre le combat tactique | 2 PV/s tant qu'un cristal brille — `server/src/mobs.rs:1104-1105` | `identique` | — |
+| Portail de sortie actif seulement après la victoire | pas d'échappatoire | porte de lune de retour au centre dès la génération — `shared/src/gen.rs:847-851` | `différent` : on peut repartir sans combattre | — |
+| Passerelles de l'End (jusqu'à 20, en cercle à 96 blocs, une par victoire) vers les îles extérieures (> 1 024 blocs) | exploration d'après-boss | une seule porte céleste, île de la pagode à 380 blocs — `server/src/mobs.rs:574`, `shared/src/gen.rs:723` | `différent` | — |
+| Îles extérieures (au-delà de 64 chunks, bruit < −0,9) | exploration lointaine | îlots au-delà de 150 blocs — `shared/src/gen.rs:741-745` | `différent` : bien plus proches | — |
+| Cités de l'End (20/11 triangulaire, highlands) et navires (élytres, tête de dragon) | butin final | une pagode à 3 étages, coffre avec la robe hagoromo — `shared/src/gen.rs:766-823` | `différent` : une seule, à position fixe | — |
+| Chorus (plante + fruit qui téléporte à ±8 blocs, 16 essais) | nourriture, téléportation | glycine céleste (décor) ; la pêche céleste téléporte à ±8, 16 essais, mais vient des coffres — `shared/src/gen.rs:864-881`, `server/src/realms.rs:211-227` | `différent` : la plante ne donne pas le fruit | — |
+| Hauteur de l'End (0..256) | volume | chunks de 384, îles vers Y 64 | `différent` (sans effet de jeu notable) | — |
+| `the_end` (île centrale) | arène | île du Ryūjin, rayon 72 — `shared/src/gen.rs:737-740` | `différent` : taille de l'île MC non mesurée | — |
+| `end_highlands` / `end_midlands` / `end_barrens` / `small_end_islands` | biomes des îles extérieures | îlots lointains, sans biome distinct — `shared/src/gen.rs:741-745` | `absent` (4 éléments) | « Hautes nuées », « Nuées moyennes », « Nuées stériles », « Archipel de nuages » |
+| `the_void` | biome vide | — | `absent` | « Vide céleste » (pour le monde plat du même nom) |
+
+## 9. Météo
+
+Tout est absent chez Epicube (`docs/monde.md:156` : « Pas de météo »).
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Pluie : délai 12 000–180 000 ticks, durée 12 000–24 000 (`RAIN_DELAY`, `RAIN_DURATION`) | ambiance, pêche, cultures | — | `absent` | « Tsuyu » : pluies de saison, gouttes sur les toits de tuiles |
+| Orage : délai 12 000–180 000, durée 3 600–15 600 (`THUNDER_*`) | danger, sommeil de jour | — | `absent` | « Raijin » : orage où tonnent les tambours du dieu |
+| Foudre : 1 chance sur 100 000 par chunk et par tick d'orage ; paratonnerre ; piège à chevaux squelettes | feu, transformations de créatures | — | `absent` | éclair de Raijin, « paratonnerre de cuivre » sur les pagodes |
+| Neige qui tombe là où la température < 0,15 (altitude comprise) | hiver, montagnes | — | `absent` | « Yuki » : neige poudreuse des Alpes japonaises |
+| Accumulation de couches de neige (règle `max_snow_accumulation_height`, 1 par défaut, jusqu'à 8) | paysage qui change | — | `absent` | couches de neige qui s'empilent sur les toits |
+| Gel de l'eau en glace (`shouldFreeze`, 1 essai sur 48 par chunk et par tick) | lacs gelés | — | `absent` | étangs gelés des jardins |
+| Biomes sans pluie (désert, savane, badlands, Nether, End) | climat lisible | — | `absent` | — |
+| Pluie qui éteint le feu et les créatures en flammes, remplit les chaudrons | interactions | — | `absent` | pluie qui remplit les tsukubai (bassins de pierre) |
+| Ciel assombri par l'orage (apparition de monstres et sommeil possibles de jour) | danger de jour | — | `absent` | — |
+| Commande `/weather` | contrôle | — | `absent` | `/meteo` |
+
+## 10. Jour, nuit et lune
+
+| Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
+|---|---|---|---|---|
+| Jour de 24 000 ticks (20 min) | rythme de jeu | `DAY_SECONDS = 600` — `shared/src/lib.rs:26`, `server/src/lib.rs:2864` | `identique` | — |
+| Partage jour/nuit (sommeil possible dès le tick 12 542 = 52,3 % du cycle) | moment des monstres | `is_day` : ≈ 52,1 % de jour — `server/src/sim.rs:20-22` | `identique` | — |
+| Sommeil : tous les joueurs (règle à 100 %), aucun monstre à 8 blocs, passe au matin | sauter la nuit | un seul joueur suffit, sans contrôle des monstres — `server/src/lib.rs:2263-2280` | `différent` | — |
+| Phases de lune : 8, une par jour (`MoonPhase`, `PHASE_LENGTH 24000`) | rythme sur 8 jours | — (une lune fixe, `client/src/atlas.rs:845`) | `absent` | « Tsukimi » : 8 phases, pleine lune de la fête des lunes |
+| Luminosité de la lune par phase (1, 0,75, 0,5, 0,25, 0, …) | nuits plus ou moins noires | — | `absent` | — |
+| Effets de la phase (slimes des marais plus nombreux à la pleine lune, difficulté locale) | variété des nuits | — | `absent` | yōkai plus nombreux les nuits de pleine lune |
+
+---
+
+## Ordre de travail proposé
+
+Les lots sont classés par dépendances : on fixe d'abord les fondations (hauteurs, graine, générateur),
+puis ce qui s'appuie dessus. Changer la génération change les mondes : prévoir dès le lot 0 un
+**numéro de version de génération** dans la sauvegarde pour garder les anciens chunks intacts.
+
+| Lot | Contenu | Dépend de | Effort |
+|---|---|---|---|
+| 0. Fondations | niveau de la mer à 127 (MC 63) ; graine 64 bits jusque dans la génération ; version de génération dans la sauvegarde ; roche-mère en dégradé sur 5 blocs | — | petit |
+| 1. Générateur 3D | bruits à gradient nommés ; 6 bruits climatiques (continentalité, érosion, crêtes, température, humidité, profondeur) ; splines offset/factor/jaggedness ; densité 3D interpolée 4 × 8 × 4 ; règles de surface à épaisseur variable ; aquifères locaux et barrières ; lave sous MC −54 | 0 | gros |
+| 2. Biomes | choix au plus proche voisin climatique, biomes en 3D par quarts, mélange des frontières ; températures (avec altitude), précipitations, teintes d'herbe/feuillage/eau ; puis les familles manquantes : océans (9), montagnes (6), forêts (8), chaudes (savane, jungle, badlands : 9), froides (4), côtes (2), champignons | 1 | gros |
+| 3. Grottes | piliers, nouilles sur toute la hauteur, carvers (vers, ravins à 1 %) ; biomes souterrains par climat (moussues, concrétions) ; Gouffre de Kurayami et Grottes d'iō | 1, 2 | moyen |
+| 4. Minerais et décoration | étapes de décoration et graine par élément ; distributions MC exactes (charbon, fer, or, reiseki, diamant) ; cuivre, ruri, hisui, argile, pierre à mukade ; blobs de roche ; veines géantes ; sources ; lacs de lave ; disques ; rochers moussus | 1, 2 | moyen |
+| 5. Météo, ciel, lune | pluie, orage, foudre, neige et gel par température, accumulation ; 8 phases de lune ; sommeil multijoueur avec contrôle des monstres | 2 (températures) | moyen |
+| 6. Placement des structures | sets à espacement/séparation/sel par type, exclusion, anneaux ; assemblage jigsaw ; terrain qui épouse (beardifier) ; zones de gardiens | 1 | moyen |
+| 7. Structures de surface | 4 variantes de villages + plan jigsaw, avant-postes et raids, cabane de la yamauba, kamakura, yashiki hanté, puits, os de dragon, campement, relais enseveli, variantes de torii en ruine | 2, 6 | gros |
+| 8. Structures souterraines et marines | Chika-jingū (forts + accès au Zénith), Dōjō des épreuves, Cité de Kurayami, Ryūgū-jō, torii engloutis, épaves, trésors des wakō, ryūhyō ; galeries et géodes aux chiffres MC | 2, 3, 6 | gros |
+| 9. Yomi complet | dégradé de roche-mère, lave à Y 31, lave rapide (10 ticks, 7 blocs), recherche des torii à 128, Bois d'aoi-onibi, Onigashima, cristal de braise en minerai, magma, pierre noire, ancre d'âmes, densité des forteresses MC | 6 | moyen |
+| 10. Zénith complet | 10 piliers dont 2 en cage, plateforme d'arrivée, portail de retour après victoire, 20 portes célestes, îles extérieures à 1 024 blocs avec leurs 4 biomes, pagodes multiples, glycine qui donne la pêche | 8 (Chika-jingū) | moyen |
+| 11. Types de monde et bordure | monde tatami (plat) et préréglages, grand archipel, monde des kami (amplifié), monde d'un seul pays ; kekkai (bordure réglable) | 1, 2 | moyen |
+
+---
+
+## Sources vérifiées
+
+- Minecraft : `data/minecraft/worldgen/{biome,structure,structure_set,placed_feature,feature,carver,noise_settings,world_preset,flat_level_generator_preset}`, `data/minecraft/dimension_type/*.json`, `data/minecraft/tags/worldgen/biome/has_structure/*.json`, `net/minecraft/server/level/ServerLevel.java` (météo, foudre, neige), `net/minecraft/world/level/MoonPhase.java`, `world/level/dimension/DimensionType.java`, `world/level/border/WorldBorder.java`, `world/level/portal/{PortalShape,PortalForcer}.java`, `world/level/block/BedBlock.java`, `world/level/biome/{Biome,OverworldBiomeBuilder}.java`, `world/level/levelgen/feature/EndSpikeFeature.java`, `world/level/levelgen/NoiseRouterData.java`, `world/level/dimension/end/EnderDragonFight.java`.
+- Epicube : `shared/src/{gen,structures,chunk,seed,lib,craft,util}.rs`, `server/src/{world,village,realms,sim,mobs,lib,chat,mods}.rs`, `client/src/{hud,atlas}.rs`, `docs/monde.md`.
+- Non vérifié : feu de l'explosion du futon ; allumage du torii autrement qu'au briquet ; fréquence réelle des grottes moussues ; taille de l'île centrale de l'End ; contenu exact du `abandoned_camp` (lu seulement par les noms de ses pools).
