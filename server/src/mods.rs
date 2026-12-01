@@ -549,9 +549,8 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 let dmg = num(a, 1)?;
                 let who = pid(a)?;
                 // Un coup que l'armure ne pare pas : la bordure d'un UHC, un piege.
-                if let Some(c) = s.clients.get_mut(&who).filter(|c| c.ready && !c.dead && !shared::rules::invulnerable(c.mode) && dmg.is_finite() && dmg > 0.0) {
-                    c.hp -= dmg.min(1000.0);
-                    c.stats_dirty = true;
+                if s.clients.get(&who).is_some_and(|c| c.ready && !c.dead) && dmg.is_finite() && dmg > 0.0 {
+                    s.hurt(who, dmg.min(1000.0), crate::blessure::Dmg::Generic, Vec3::ZERO, false, shared::proto::blow::PLAIN);
                 }
                 nothing()
             }),

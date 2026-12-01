@@ -231,9 +231,9 @@ pub enum ServerMsg {
     Window { kind: WindowKind },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },
-    /// `air` : secondes de souffle restantes sous l'eau (10 = plein).
-    /// `effects` : bit 0 = empoisonne, bit 1 = nausee (la faim descend plus vite).
-    Stats { hp: f64, hunger: f64, air: f64, effects: u8 },
+    /// `air` : bulles de souffle restantes sous l'eau (10 = plein, une bulle par seconde et demie).
+    /// `absorb` : coeurs dores en plus de la vie (effet d'absorption) ; `fire` : le joueur brule.
+    Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool },
     Teleport { pos: [f64; 3] },
     DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16 },
     DropRemove { id: u32 },
@@ -283,6 +283,9 @@ pub enum ServerMsg {
     Xp { level: u32, progress: f32 },
     /// Ce que propose l'autel d'enchantement ouvert, entoure de `shelves` bibliotheques.
     Offers { offers: Vec<crate::ench::Offer>, shelves: u8 },
+    /// Les effets portes par le joueur : (genre, niveau, ticks restants, -1 sans fin). Envoye a chaque
+    /// changement ; le client decompte de lui-meme entre deux.
+    Effects { list: Vec<(u8, u8, i32)> },
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {

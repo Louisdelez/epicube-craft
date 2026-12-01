@@ -372,6 +372,10 @@ pub mod t {
     pub const PALISADE: u16 = 1015;
     pub const LADDER: u16 = 1016;
     pub const TATAMI: u16 = 1017;
+    /// Coeurs teintes par les effets : poison (vert), malediction (noir), absorption (dore).
+    pub const HEART_POISON: u16 = 1018;
+    pub const HEART_WITHER: u16 = 1019;
+    pub const HEART_GOLD: u16 = 1020;
     /// Objets des autres mondes : ITEM_REALM + (id - 372).
     pub const ITEM_REALM: u16 = 436;
     /// Pieces d'armure : trois rangees de huit tuiles, a droite des modeles de creatures.

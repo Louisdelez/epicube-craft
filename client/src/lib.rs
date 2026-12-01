@@ -904,8 +904,12 @@ pub struct App {
     cont_prog: [f32; 2],
     hp: f32,
     hunger: f32,
-    /// Effets en cours : bit 0 poison, bit 1 nausee.
-    effects: u8,
+    /// Effets en cours : (genre, niveau, ticks restants, negatif sans fin), decomptes ici entre deux envois.
+    effects: Vec<(u8, u8, f32)>,
+    /// Coeurs dores de l'absorption.
+    absorb: f32,
+    /// Le joueur brule.
+    burning: bool,
     // Interaction.
     sel: usize,
     target: Option<(IVec3, IVec3)>,
@@ -1046,7 +1050,9 @@ impl App {
             cont_prog: [0.0; 2],
             hp: 20.0,
             hunger: 20.0,
-            effects: 0,
+            effects: Vec::new(),
+            absorb: 0.0,
+            burning: false,
             sel: 0,
             target: None,
             dig: None,
@@ -1264,9 +1270,9 @@ impl App {
                     self.cont = slots;
                     self.cont_prog = [progress[0] as f32, progress[1] as f32];
                 }
-                ServerMsg::Stats { hp, hunger, air, effects } => {
+                ServerMsg::Stats { hp, hunger, air, absorb, fire } => {
                     let (hp, hunger, air) = (hp as f32, hunger as f32, air as f32);
-                    self.effects = effects;
+                    (self.absorb, self.burning) = (absorb as f32, fire);
                     if hp < self.hp - 0.01 && self.joined {
                         self.hurt_t = 0.4;
                         audio::play("blessure", 0.9);
@@ -1277,6 +1283,9 @@ impl App {
                     self.hp = hp;
                     self.hunger = hunger;
                     self.air = air;
+                }
+                ServerMsg::Effects { list } => {
+                    self.effects = list.into_iter().map(|(k, a, t)| (k, a, t as f32)).collect();
                 }
                 ServerMsg::Teleport { pos } => {
                     self.pos = self.loc(pos);
@@ -1479,6 +1488,16 @@ impl App {
     /// Chunk du monde -> chunk local.
     fn loc_chunk(&self, cx: i32, cz: i32) -> (i32, i32) {
         (cx - self.origin[0] / 16, cz - self.origin[1] / 16)
+    }
+
+    /// Niveau (0 = I) de l'effet `kind` que porte le joueur.
+    fn fx(&self, kind: u8) -> Option<u8> {
+        self.effects.iter().find(|e| e.0 == kind).map(|e| e.1)
+    }
+
+    /// Les effets comme le serveur les compte (pour les facteurs de vitesse et de minage).
+    fn fx_all(&self) -> shared::effects::Effects {
+        shared::effects::Effects { list: self.effects.iter().map(|e| shared::effects::Effect::new(e.0, e.1, e.2 as i32)).collect() }
     }
 
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
@@ -1850,7 +1869,9 @@ impl App {
                     m if !shared::rules::builds(m) => None,
                     _ => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
-                        items::break_time_with(b, held, efficiency).map(|t| t as f32)
+                        // Hate, fatigue, et cinq fois plus lent en l'air ou la tete sous l'eau.
+                        let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater);
+                        items::break_time_with(b, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                 };
                 match time {
@@ -2027,7 +2048,8 @@ impl App {
             // mouvement soit le meme quelle que soit la cadence d'affichage : la vitesse tend vers une
             // vitesse limite, d'autant plus vite que le frottement est fort.
             let ticks = dt * 20.0;
-            let mut speed = if sprint { 5.612 } else { 4.317 };
+            // Vitesse et lenteur : +20 % et -15 % par niveau, comme dans Minecraft.
+            let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
             // Le sable des ames retient les pas.
             let under = self.world.block_at(self.pos - Vec3::Y * 0.1);
             if under == shared::blocks::SOUL_SAND {
@@ -2082,7 +2104,8 @@ impl App {
                     self.jump_cd = 0.0;
                 }
                 if jump && self.on_ground && self.jump_cd <= 0.0 {
-                    self.vel.y = 9.2474;
+                    // Saut du lievre : 0,1 bloc par tick d'elan en plus par niveau (le saut de base vaut 0,42).
+                    self.vel.y = 9.2474 * (0.42 + self.fx_all().jump_bonus() as f32) / 0.42;
                     self.jump_cd = 0.5;
                     self.net.send(ClientMsg::Jump);
                     if sprint {
@@ -2091,7 +2114,15 @@ impl App {
                         self.vel_end += Vec3::new(fwd.x, 0.0, fwd.z) * 4.0;
                     }
                 }
-                let (end_y, mid_y) = ease(self.vel.y, -78.4, 0.98f32.powf(ticks));
+                // Chute de plume : en descendant, la pesanteur tombe a 0,01 au lieu de 0,08 (on ne depasse
+                // pas 10 blocs par seconde). Levitation : on monte d'un bloc par seconde et par niveau.
+                let (end_y, mid_y) = if let Some(a) = self.fx(shared::effects::LEVITATION) {
+                    ease(self.vel.y, (a as f32 + 1.0) * 1.0, 0.8f32.powf(ticks))
+                } else if self.fx(shared::effects::SLOW_FALLING).is_some() && self.vel.y <= 0.0 {
+                    ease(self.vel.y, -9.8, 0.98f32.powf(ticks))
+                } else {
+                    ease(self.vel.y, -78.4, 0.98f32.powf(ticks))
+                };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Pose au sol, on appuie assez pour le toucher a chaque image. Sans cela, quand les images
                 // se suivent de pres, la gravite d'une seule ne suffit pas : le corps decolle une image sur
@@ -2257,6 +2288,11 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        // Les effets s'ecoulent ici entre deux nouvelles du serveur (les effets sans fin restent a -1).
+        for e in self.effects.iter_mut().filter(|e| e.2 > 0.0) {
+            e.2 = (e.2 - dt * 20.0).max(0.0);
+        }
+        self.effects.retain(|e| e.2 != 0.0);
         let (w, h) = gfx.size();
         let s = st.fit(w, h);
         let mut pause = false;
@@ -2486,7 +2522,7 @@ impl App {
         let mut sun_tint = mix3([0.62, 0.72, 1.0], [1.0, 0.98, 0.93], day);
         sun_tint = mix3(sun_tint, [1.0, 0.72, 0.5], dusk * 0.5);
         let mut daylight = 0.3 + 0.7 * day;
-        let mut ambient = 0.04;
+        let mut ambient: f32 = 0.04;
         match self.dim {
             // Abime : ni ciel ni jour, une lueur rouge permanente.
             1 => {
@@ -2505,12 +2541,28 @@ impl App {
             }
             _ => {}
         }
+        // Vision nocturne : tout s'eclaire, et la lumiere vacille dans les dix dernieres secondes.
+        if let Some(&(_, _, left)) = self.effects.iter().find(|e| e.0 == shared::effects::NIGHT_VISION) {
+            let k = if left < 0.0 || left > 200.0 { 1.0 } else { 0.7 + 0.3 * (left * std::f32::consts::PI * 0.2).sin() };
+            ambient = ambient.max(k);
+        }
         let range = st.view as f32 * 16.0;
+        // Cecite : on n'y voit qu'a cinq blocs, sous un ciel noir ; tenebres : la vue respire.
+        let blind = self.fx(shared::effects::BLINDNESS).is_some();
+        if blind {
+            (zenith, horizon) = ([0.0; 3], [0.0; 3]);
+        }
         let mut fog = [horizon[0], horizon[1], horizon[2], range * 0.55];
         let mut fog_end = range - 8.0;
         if self.dim == 1 {
             fog[3] = 12.0;
             fog_end = fog_end.min(90.0);
+        }
+        if blind {
+            (fog[3], fog_end) = (0.0, 5.0);
+        } else if self.fx(shared::effects::DARKNESS).is_some() {
+            fog_end = fog_end.min(16.0 + 10.0 * (self.clock * 1.6).sin().abs());
+            fog[3] = fog[3].min(fog_end * 0.3);
         }
         self.underwater = self.world.block_at(eye) == WATER;
         self.sound_frame(dt, eye, right);

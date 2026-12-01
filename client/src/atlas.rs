@@ -920,6 +920,9 @@ fn paint_icons(img: &mut Img) {
     }
     sprite(img, t::HEART, HEART_S, &[('x', [255, 70, 96]), ('X', [255, 170, 186])]);
     sprite(img, t::HEART_EMPTY, HEART_S, &[('x', [70, 50, 78]), ('X', [70, 50, 78])]);
+    sprite(img, t::HEART_POISON, HEART_S, &[('x', [120, 170, 60]), ('X', [190, 230, 120])]);
+    sprite(img, t::HEART_WITHER, HEART_S, &[('x', [40, 34, 38]), ('X', [96, 86, 92])]);
+    sprite(img, t::HEART_GOLD, HEART_S, &[('x', [236, 186, 40]), ('X', [255, 238, 140])]);
     sprite(img, t::FOOD, DRUM, &[('x', [214, 130, 66]), ('w', [250, 250, 246])]);
     sprite(img, t::FOOD_EMPTY, DRUM, &[('x', [70, 50, 78]), ('w', [70, 50, 78])]);
     sprite(img, t::BUBBLE, ROUND, &[('x', [90, 176, 255]), ('X', [220, 242, 255])]);

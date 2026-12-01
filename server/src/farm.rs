@@ -268,20 +268,7 @@ impl Server {
         }
         c.hunger = (c.hunger + points).min(20.0);
         c.saturation = (c.saturation + sat).min(c.hunger);
-        match items::risk(st.id) {
-            items::Risk::Queasy(p) if roll < p => c.queasy_t = 30.0,
-            items::Risk::Poison => {
-                c.poison_t = 60.0;
-                c.queasy_t = 15.0;
-            }
-            _ => {}
-        }
-        if tea {
-            // Le the vert chasse le poison et la nausee, et requinque un moment.
-            c.poison_t = 0.0;
-            c.queasy_t = 0.0;
-            c.tea_t = 10.0;
-        }
+        let (effects, chance) = items::food_effects(st.id);
         c.next_eat = now + Duration::from_millis(900);
         c.inv[c.sel] = if st.n > 1 {
             Some(Stack { n: st.n - 1, ..st })
@@ -294,6 +281,20 @@ impl Server {
         c.stats_dirty = true;
         if st.id == items::PEACH {
             self.blink(id);
+        }
+        if roll < chance {
+            for e in effects {
+                self.give_effect(id, e);
+            }
+        }
+        if tea {
+            // Le the vert chasse le poison, la faim et la nausee, puis requinque dix secondes
+            // (regeneration I : un point toutes les 2,5 s).
+            use shared::effects as fx;
+            for k in [fx::POISON, fx::HUNGER, fx::NAUSEA] {
+                self.clear_effects(id, Some(k));
+            }
+            self.give_effect(id, fx::Effect::new(fx::REGENERATION, 0, 200));
         }
     }
 }
@@ -582,7 +583,7 @@ mod tests {
             cl.hp = 20.0;
         }
         srv.eat(1);
-        assert!(srv.clients[&1].poison_t > 0.0);
+        assert_eq!(srv.clients[&1].effects.amp(shared::effects::POISON), Some(1), "poison II");
         for _ in 0..100 {
             srv.tick_survival();
         }
@@ -594,7 +595,7 @@ mod tests {
         }
         srv.eat(1);
         let cl = &srv.clients[&1];
-        assert_eq!(cl.poison_t, 0.0);
+        assert!(!cl.effects.has(shared::effects::POISON) && cl.effects.has(shared::effects::REGENERATION));
         assert_eq!(cl.inv[0].map(|s| s.id), Some(items::BOWL));
         drop(rx);
     }

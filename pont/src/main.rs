@@ -145,6 +145,8 @@ struct Player {
     /// Ou la partie vient de l'envoyer, et quand : les positions d'avant, encore en route depuis Roblox, ne
     /// doivent pas l'y ramener (un mode le croirait tombe dans le vide).
     sent_to: Option<([f64; 3], Instant)>,
+    /// Effets montres par Roblox (1 : poison, 2 : faim), tires de la liste que la partie envoie.
+    fx: u8,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -280,7 +282,7 @@ impl Session {
         });
         self.players.insert(
             token.to_string(),
-            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, livres: HashSet::new(), out: Vec::new(), seen: Instant::now(), gone: false, sent_to: None },
+            Player { link: None, pending: Some(rx), id: None, chunks: HashSet::new(), players: HashSet::new(), mobs: HashSet::new(), pos: [0.0; 3], dim: 0, livres: HashSet::new(), out: Vec::new(), seen: Instant::now(), gone: false, sent_to: None, fx: 0 },
         );
     }
 
@@ -473,8 +475,12 @@ impl Session {
                 p.sent_to = Some((pos, Instant::now()));
                 p.out.push(json!(["tp", round(pos[0]), round(pos[1]), round(pos[2])]));
             }
-            // Vie, faim, air (sous l'eau) et effets (1 : poison, 2 : nausee).
-            ServerMsg::Stats { hp, hunger, air, effects } => p.out.push(json!(["h", round(hp), round(hunger), round(air), effects])),
+            // Vie, faim, air (sous l'eau) et effets (1 : poison, 2 : faim). Roblox ne connait que ces deux-la.
+            ServerMsg::Stats { hp, hunger, air, .. } => p.out.push(json!(["h", round(hp), round(hunger), round(air), p.fx])),
+            ServerMsg::Effects { list } => {
+                use shared::effects as fx;
+                p.fx = list.iter().any(|e| e.0 == fx::POISON) as u8 | (list.iter().any(|e| e.0 == fx::HUNGER) as u8) << 1;
+            }
             ServerMsg::Inventory { inv, cursor, armor, craft, craft_out } => {
                 // Le sac (les neuf premieres cases sont la barre rapide), ce que tient le curseur, l'armure
                 // portee, la grille de fabrication et ce qu'elle donne. Pour chaque case : l'objet, son nombre,

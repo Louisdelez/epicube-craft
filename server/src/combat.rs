@@ -548,6 +548,94 @@ mod tests {
         assert_eq!(fall(&mut srv), 0.0);
     }
 
+    /// Le chemin unique des blessures et les effets, avec les chiffres de Minecraft.
+    #[test]
+    fn hurts_and_effects_follow_minecraft() {
+        use crate::blessure::Dmg;
+        use shared::effects::{self as fx, Effect};
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::STICK, 1));
+        let reset = |srv: &mut Server| {
+            let v = srv.clients.get_mut(&1).unwrap();
+            (v.hp, v.inv_t, v.last_dmg, v.fire, v.absorb) = (20.0, 0.0, 0.0, 0, 0.0);
+            // Faim 17, sans satiete : la vie ne remonte pas toute seule pendant l'essai.
+            (v.hunger, v.saturation) = (17.0, 0.0);
+            v.effects.clear();
+        };
+        // Resistance I : 20 % de moins ; V : rien ne passe.
+        reset(&mut srv);
+        srv.give_effect(1, Effect::new(fx::RESISTANCE, 0, 200));
+        srv.hurt(1, 10.0, Dmg::Attack, Vec3::ZERO, false, 0);
+        assert!((srv.clients[&1].hp - 12.0).abs() < 1e-9);
+        reset(&mut srv);
+        srv.give_effect(1, Effect::new(fx::RESISTANCE, 4, 200));
+        srv.hurt(1, 10.0, Dmg::Attack, Vec3::ZERO, false, 0);
+        assert_eq!(srv.clients[&1].hp, 20.0);
+        // Absorption I : quatre points dores partent avant la vie.
+        reset(&mut srv);
+        srv.give_effect(1, Effect::new(fx::ABSORPTION, 0, 2400));
+        srv.hurt(1, 6.0, Dmg::Magic, Vec3::ZERO, false, 0);
+        assert_eq!((srv.clients[&1].hp, srv.clients[&1].absorb), (18.0, 0.0));
+        // Dans la lave : 4 points par demi-seconde et le feu pour 15 s ; dans l'eau, il s'eteint.
+        reset(&mut srv);
+        let feet = [c[0], c[1], c[2]];
+        srv.world.set(feet, LAVA, 0);
+        for _ in 0..20 {
+            srv.tick_survival();
+        }
+        let v = &srv.clients[&1];
+        assert!(v.fire > 250 && v.hp <= 12.0 && v.hp >= 10.0, "feu {} vie {}", v.fire, v.hp);
+        srv.world.set(feet, AIR, 0);
+        reset(&mut srv);
+        srv.clients.get_mut(&1).unwrap().fire = 100;
+        for _ in 0..41 {
+            srv.tick_survival();
+        }
+        assert!(srv.clients[&1].hp < 20.0, "le feu brule");
+        srv.world.set(feet, WATER, 0);
+        srv.tick_survival();
+        assert_eq!(srv.clients[&1].fire, 0, "l'eau eteint");
+        srv.world.set(feet, AIR, 0);
+        // Resistance au feu : la lave ne blesse plus.
+        reset(&mut srv);
+        srv.give_effect(1, Effect::new(fx::FIRE_RESISTANCE, 0, 3600));
+        srv.hurt(1, 4.0, Dmg::Lava, Vec3::ZERO, false, 0);
+        assert_eq!(srv.clients[&1].hp, 20.0);
+        // Poison II pendant 60 s : la vie descend, jamais sous un point.
+        reset(&mut srv);
+        srv.give_effect(1, Effect::new(fx::POISON, 1, 1200));
+        for _ in 0..1200 {
+            srv.tick_survival();
+        }
+        assert_eq!(srv.clients[&1].hp, 1.0);
+        assert!(!srv.clients[&1].effects.has(fx::POISON), "l'effet s'arrete");
+        // Le vide tue meme en creatif.
+        reset(&mut srv);
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+        srv.hurt(1, 4.0, Dmg::Attack, Vec3::ZERO, false, 0);
+        assert_eq!(srv.clients[&1].hp, 20.0);
+        srv.hurt(1, 4.0, Dmg::Void, Vec3::ZERO, false, 0);
+        assert_eq!(srv.clients[&1].hp, 16.0);
+    }
+
+    /// Force II : +6 au coup ; faiblesse I : -4.
+    #[test]
+    fn strength_and_weakness_change_blows() {
+        use shared::effects::{self as fx, Effect};
+        let (mut srv, _c, _rx1, _rx2) = duel();
+        srv.hit_player(1, 2, false);
+        let plain = 20.0 - srv.clients[&2].hp;
+        again(&mut srv);
+        srv.give_effect(1, Effect::new(fx::STRENGTH, 1, 600));
+        srv.hit_player(1, 2, false);
+        assert!(((20.0 - srv.clients[&2].hp) - (plain + 6.0)).abs() < 1e-9);
+        again(&mut srv);
+        srv.clear_effects(1, None);
+        srv.give_effect(1, Effect::new(fx::WEAKNESS, 0, 600));
+        srv.hit_player(1, 2, false);
+        assert!(((20.0 - srv.clients[&2].hp) - (plain - 4.0).max(0.0)).abs() < 1e-9);
+    }
+
     #[test]
     fn experience_altar_and_anvil() {
         use shared::ench as e;

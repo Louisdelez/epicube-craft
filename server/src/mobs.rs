@@ -658,9 +658,9 @@ impl Server {
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
         for (id, dmg, knock, by_mob) in hits {
             if by_mob {
-                self.hurt_player(id, dmg, knock);
+                self.hurt_player_as(id, dmg, knock, crate::blessure::Dmg::Projectile);
             } else {
-                self.strike(id, dmg, knock, false, shared::proto::blow::PLAIN);
+                self.hurt(id, dmg, crate::blessure::Dmg::Projectile, knock, false, shared::proto::blow::PLAIN);
             }
         }
         for (c, at) in struck {
@@ -678,49 +678,21 @@ impl Server {
     /// creature, explosion. La difficulte en regle la force (comme dans Minecraft, ou elle ne touche pas les
     /// coups des joueurs).
     pub(crate) fn hurt_player(&mut self, id: u32, dmg: f64, knock: Vec3) {
+        self.hurt_player_as(id, dmg, knock, crate::blessure::Dmg::Attack);
+    }
+
+    /// Comme `hurt_player`, avec le genre du degat (fleche, explosion...).
+    pub(crate) fn hurt_player_as(&mut self, id: u32, dmg: f64, knock: Vec3, kind: crate::blessure::Dmg) {
         let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
         if dmg > 0.0 {
-            self.strike(id, dmg, knock, false, shared::proto::blow::PLAIN);
+            self.hurt(id, dmg, kind, knock, false, shared::proto::blow::PLAIN);
         }
     }
 
     /// Porte un coup a un joueur. `axe` : une hache abat le bouclier qui la pare ; `kind` : le genre
     /// du coup, montre aux autres joueurs (voir `shared::proto::blow`).
     pub(crate) fn strike(&mut self, id: u32, dmg: f64, knock: Vec3, axe: bool, kind: u8) -> Struck {
-        let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
-        if c.dead || shared::rules::invulnerable(c.mode) || dmg <= 0.0 {
-            return Struck::Missed;
-        }
-        if c.inv_t > 0.0 {
-            // Encore invulnerable : seul un coup plus fort que le precedent passe, pour la difference, sans recul.
-            if dmg <= c.last_dmg + 1e-9 {
-                return Struck::Missed;
-            }
-            let more = dmg - c.last_dmg;
-            c.last_dmg = dmg;
-            c.hp -= c.absorb(more, 1.0);
-            c.stats_dirty = true;
-            return Struck::Hurt;
-        }
-        if self.shield_blocks(id, dmg, knock, axe) {
-            return Struck::Blocked;
-        }
-        let roll = self.rng.d();
-        let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
-        c.inv_t = 0.5;
-        c.last_dmg = dmg;
-        // L'armure retire sa part du coup et amortit le recul.
-        let steady = items::defense(&c.armor).2;
-        c.hp -= c.absorb(dmg, roll);
-        c.stats_dirty = true;
-        let vel = knock * (1.0 - steady).max(0.0);
-        c.garde.elan(vel.length());
-        c.send(ServerMsg::Knock { vel: vel.to_array() });
-        let dim = c.dim;
-        for o in self.clients.values().filter(|o| o.ready && o.dim == dim) {
-            o.send(ServerMsg::PlayerHurt { id, kind });
-        }
-        Struck::Hurt
+        self.hurt(id, dmg, crate::blessure::Dmg::Attack, knock, axe, kind)
     }
 
     /// Detruit les blocs fragiles dans le rayon et blesse ce qui s'y trouve.
@@ -769,7 +741,7 @@ impl Server {
         for (id, p) in victims {
             let d = p.distance(at);
             if d < 2.0 * r {
-                self.hurt_player(id, damage(d), (p - at).normalize_or_zero() * 9.0 + Vec3::Y * 4.0);
+                self.hurt_player_as(id, damage(d), (p - at).normalize_or_zero() * 9.0 + Vec3::Y * 4.0, crate::blessure::Dmg::Explosion);
             }
         }
         for m in self.mobs.iter_mut() {
@@ -823,7 +795,9 @@ impl Server {
         let drop = c.fall_peak - c.pos[1];
         let falling = !c.on_ground && !c.fly && drop > 0.05;
         let ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
-        let mut dmg = (w.dmg + crate::sharp(ench)) * power * if falling && ready && !sprint { 1.5 } else { 1.0 };
+        let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
+        let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
+        let mut dmg = base * power * if falling && ready && !sprint { 1.5 } else { 1.0 } + crate::sharp(ench) * t;
         if held == Some(items::TETSUBO) && falling {
             // La massue ecrase : 3 points par bloc de chute au-dela d'un bloc et demi, et le coup amortit la chute.
             dmg += 3.0 * (drop - 1.5).clamp(0.0, 6.0);

@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod blessure;
 mod chat;
 mod combat;
 mod disque;
@@ -93,6 +94,32 @@ struct PlayerSave {
     dim: u8,
     /// Points d'experience.
     xp: u32,
+    /// Ce que Minecraft garde aussi : satiete, fatigue, souffle, effets, feu, coeurs dores.
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+}
+
+/// Format d'avant les effets (en-tete VX65).
+#[derive(Deserialize)]
+struct PlayerSaveV5 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+}
+
+impl PlayerSave {
+    /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
+    fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0 }
+    }
 }
 
 /// Format d'avant l'experience.
@@ -106,8 +133,10 @@ struct PlayerSaveV4 {
     dim: u8,
 }
 
-/// En-tete des sauvegardes en double precision. Les fichiers sans en-tete sont les anciens, en simple precision.
+/// En-tete des mondes (monde.bin) en double precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
+/// En-tete des joueurs : avec les effets depuis VX66. Les fichiers sans en-tete sont les anciens.
+const PLAYER_MAGIC: &[u8; 4] = b"VX66";
 
 /// Le souffle se compte en bulles (dix) ; il en part deux tiers par seconde sous l'eau : quinze secondes,
 /// comme les 300 ticks de Minecraft.
@@ -149,7 +178,7 @@ fn wide(p: [f32; 3]) -> [f64; 3] {
 }
 
 fn encode_player(p: &PlayerSave) -> Option<Vec<u8>> {
-    let mut data = SAVE_MAGIC.to_vec();
+    let mut data = PLAYER_MAGIC.to_vec();
     data.extend(bincode::serialize(p).ok()?);
     Some(data)
 }
@@ -176,22 +205,26 @@ fn lift_players(world: &World) {
 }
 
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
-    if let Some(body) = data.strip_prefix(SAVE_MAGIC) {
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(SAVE_MAGIC) {
+        let v: PlayerSaveV5 = bincode::deserialize(body).ok()?;
+        return Some(PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp));
     }
     if let Some(body) = data.strip_prefix(SAVE_MAGIC_V4) {
         let v: PlayerSaveV4 = bincode::deserialize(body).ok()?;
-        return Some(PlayerSave { pos: v.pos, hp: v.hp, hunger: v.hunger, inv: v.inv, home: v.home, dim: v.dim, xp: 0 });
+        return Some(PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, 0));
     }
     // Anciens formats, du plus recent au plus ancien.
     if let Ok(v) = bincode::deserialize::<PlayerSaveV3>(data) {
-        return Some(PlayerSave { pos: wide(v.pos), hp: v.hp as f64, hunger: v.hunger as f64, inv: v.inv, home: v.home.map(wide), dim: v.dim, xp: 0 });
+        return Some(PlayerSave::base(wide(v.pos), v.hp as f64, v.hunger as f64, v.inv, v.home.map(wide), v.dim, 0));
     }
     if let Ok(v) = bincode::deserialize::<PlayerSaveV2>(data) {
-        return Some(PlayerSave { pos: wide(v.pos), hp: v.hp as f64, hunger: v.hunger as f64, inv: v.inv, home: v.home.map(wide), dim: 0, xp: 0 });
+        return Some(PlayerSave::base(wide(v.pos), v.hp as f64, v.hunger as f64, v.inv, v.home.map(wide), 0, 0));
     }
     let v1: PlayerSaveV1 = bincode::deserialize(data).ok()?;
-    Some(PlayerSave { pos: wide(v1.pos), hp: v1.hp as f64, hunger: v1.hunger as f64, inv: v1.inv, home: None, dim: 0, xp: 0 })
+    Some(PlayerSave::base(wide(v1.pos), v1.hp as f64, v1.hunger as f64, v1.inv, None, 0, 0))
 }
 
 /// Joueur qui a presente un jeton valide et doit encore repondre au defi.
@@ -259,7 +292,6 @@ struct Client {
     fall_peak: f64,
     dead: bool,
     regen_t: f64,
-    hurt_t: f64,
     last_dig: Instant,
     /// Envois de voix recus pendant la seconde en cours, et debut de cette seconde.
     voice_n: u32,
@@ -279,11 +311,13 @@ struct Client {
     riding: Option<u32>,
     /// Reserve cachee qui se vide avant la faim.
     saturation: f64,
-    /// Effets en cours, en secondes restantes : nausee, poison, bienfait du the.
-    queasy_t: f64,
-    poison_t: f64,
-    tea_t: f64,
-    effect_acc: f64,
+    /// Effets de statut en cours (voir `shared::effects`).
+    effects: shared::effects::Effects,
+    effects_dirty: bool,
+    /// Ticks de feu restants : le joueur brule (un point toutes les 20 ticks), l'eau l'eteint.
+    fire: i32,
+    /// Coeurs dores de l'absorption, qui partent avant la vie.
+    absorb: f64,
     fishing: Option<farm::Fishing>,
     /// Bouclier leve, et depuis quand : il ne pare qu'un quart de seconde apres.
     blocking: bool,
@@ -302,28 +336,6 @@ struct Client {
 impl Client {
     /// Encaisse un coup de `dmg` a travers l'armure : les pieces s'usent (et cassent), le reste passe.
     /// Renvoie les degats subis. `roll` : un tirage de 0 a 1, pour la Solidite.
-    fn absorb(&mut self, dmg: f64, roll: f64) -> f64 {
-        use shared::ench as e;
-        let (points, toughness, _) = items::defense(&self.armor);
-        let wear = items::armor_wear(dmg);
-        let guard = self.worn(e::PROTECTION);
-        for (k, s) in self.armor.iter_mut().enumerate() {
-            if let Some(st) = s.as_mut().filter(|st| items::armor(st.id).is_some()) {
-                // Solidite : la piece ne s'use qu'une fois sur (niveau + 1), a peu pres.
-                let spared = ((roll * 7.0 + k as f64 * 0.37).fract()) >= 0.6 + 0.4 / (st.ench.level(e::UNBREAKING) as f64 + 1.0);
-                if !spared {
-                    st.dur = st.dur.saturating_sub(wear);
-                }
-                if st.dur == 0 {
-                    *s = None;
-                }
-                self.inv_dirty = true;
-            }
-        }
-        // Protection : 4 % par niveau porte, 80 % au plus.
-        items::mitigate(dmg, points, toughness) * (1.0 - 0.04 * guard.min(20) as f64)
-    }
-
     /// Somme des niveaux de l'enchantement `e` sur les pieces portees.
     fn worn(&self, e: u8) -> u32 {
         self.armor.iter().flatten().map(|st| st.ench.level(e) as u32).sum()
@@ -654,7 +666,6 @@ impl Client {
                         fall_peak: spawn[1],
                         dead: false,
                         regen_t: 0.0,
-                        hurt_t: 0.0,
                         last_dig: now,
                         voice_n: 0,
                         voice_t: now,
@@ -668,10 +679,10 @@ impl Client {
                         last_hit: now,
                         riding: None,
                         saturation: 5.0,
-                        queasy_t: 0.0,
-                        poison_t: 0.0,
-                        tea_t: 0.0,
-                        effect_acc: 0.0,
+                        effects: shared::effects::Effects::default(),
+                        effects_dirty: false,
+                        fire: 0,
+                        absorb: 0.0,
                         fishing: None,
                         blocking: false,
                         block_since: now.checked_sub(Duration::from_secs(1)).unwrap_or(now),
@@ -1028,7 +1039,11 @@ impl Server {
         let falling = !c.on_ground && !c.fly && drop > 0.05;
         let crit = falling && ready && !sprint;
         let ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
-        let mut dmg = (w.dmg + sharp(ench)) * power * if crit { 1.5 } else { 1.0 };
+        // Comme Minecraft : l'arme (plus la force, moins la faiblesse) suit la charge au carre et le critique ;
+        // l'enchantement suit la charge tout court.
+        let t = ((power - 0.2) / 0.8).max(0.0).sqrt();
+        let base = (w.dmg + c.effects.melee_bonus()).max(0.0);
+        let mut dmg = base * power * if crit { 1.5 } else { 1.0 } + sharp(ench) * t;
         if held == Some(items::TETSUBO) && falling {
             dmg += 3.0 * (drop - 1.5).clamp(0.0, 6.0);
             c.fall_peak = c.pos[1];
@@ -1065,7 +1080,7 @@ impl Server {
         let thorns = self.clients.get(&target).map_or(0, |v| v.worn(shared::ench::THORNS));
         if thorns > 0 && self.rng.chance(0.15 * thorns as f64) {
             let hurt = 1.0 + self.rng.range(0, 4) as f64;
-            self.strike(id, hurt, Vec3::ZERO, false, blow::PLAIN);
+            self.hurt(id, hurt, blessure::Dmg::Thorns, Vec3::ZERO, false, blow::PLAIN);
         }
         if !sweeping {
             return;
@@ -1459,6 +1474,12 @@ impl Server {
             c.hp = s.hp.clamp(1.0, 20.0);
             c.hunger = s.hunger.clamp(0.0, 20.0);
             c.xp = s.xp;
+            c.saturation = s.saturation.clamp(0.0, c.hunger);
+            c.exhaustion = s.exhaustion.clamp(0.0, 40.0);
+            c.air = s.air.clamp(0.0, 10.0);
+            c.effects = s.effects;
+            c.effects_dirty = !c.effects.list.is_empty();
+            (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
             for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).zip(s.inv) {
                 *dst = src;
@@ -1473,6 +1494,14 @@ impl Server {
         c.ready = true;
         c.moved = true;
         c.xp_dirty = true;
+        // Aide au developpement : EPICUBE_DEMO=effets donne quelques effets a l'arrivee, et met le feu.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "effets") {
+            use shared::effects::{self as fx, Effect};
+            for e in [Effect::new(fx::SPEED, 1, 3600), Effect::new(fx::NIGHT_VISION, 0, 2400), Effect::new(fx::POISON, 0, 600), Effect::new(fx::ABSORPTION, 1, 2400), Effect::new(fx::RESISTANCE, 2, -1)] {
+                c.effects.add(e);
+            }
+            (c.effects_dirty, c.absorb, c.fire) = (true, 8.0, 400);
+        }
         // Aide au developpement : EPICUBE_DEMO=armes remplit l'inventaire d'armes et d'outils.
         // EPICUBE_DEMO=armure : une armure de fer sur le dos, les autres tenues dans le sac.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "armure") {
@@ -1618,37 +1647,10 @@ impl Server {
         }
     }
 
-    /// Blesse un joueur qui vient de tomber. Comme dans Minecraft, l'armure ne retient rien d'une chute et
-    /// ne s'y use pas, mais ses enchantements comptent : Protection un point par niveau, Chute amortie trois,
-    /// chaque point retirant 4 % des degats, 80 % au plus. La chute suit aussi l'invulnerabilite qui suit un
-    /// coup : seul ce qui depasse le coup precedent passe. Ni la difficulte ni le mode creatif ne s'en melent
-    /// comme pour un coup : un joueur creatif ou spectateur ne se blesse pas.
+    /// Blesse un joueur qui vient de tomber : comme dans Minecraft, l'armure n'y fait rien mais la
+    /// Protection et la Chute amortie oui (voir `blessure`).
     fn fall_hurt(&mut self, id: u32, dmg: f64) {
-        use shared::ench as e;
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        if c.dead || shared::rules::invulnerable(c.mode) || dmg <= 0.0 {
-            return;
-        }
-        let points = (c.worn(e::PROTECTION) + 3 * c.worn(e::FEATHER_FALLING)).min(20);
-        let kept = 1.0 - 0.04 * points as f64;
-        if c.inv_t > 0.0 {
-            if dmg <= c.last_dmg + 1e-9 {
-                return;
-            }
-            c.hp -= (dmg - c.last_dmg) * kept;
-            c.last_dmg = dmg;
-        } else {
-            c.inv_t = 0.5;
-            c.last_dmg = dmg;
-            c.hp -= dmg * kept;
-            let dim = c.dim;
-            for o in self.clients.values().filter(|o| o.ready && o.dim == dim) {
-                o.send(ServerMsg::PlayerHurt { id, kind: shared::proto::blow::PLAIN });
-            }
-        }
-        if let Some(c) = self.clients.get_mut(&id) {
-            c.stats_dirty = true;
-        }
+        self.hurt(id, dmg, blessure::Dmg::Fall, Vec3::ZERO, false, shared::proto::blow::PLAIN);
     }
 
     /// Rend la dimension `dim` active en echangeant son contenu avec celui de la dimension courante.
@@ -1957,6 +1959,12 @@ impl Server {
         let held = c.held();
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let Some(time) = items::break_time_with(b, held, tool_ench.level(shared::ench::EFFICIENCY)) else { return };
+        let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
+        let under = self.world.get(eye).is_some_and(|(w, _)| w == WATER);
+        // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
+        // cote, la tolerance couvre l'ecart.
+        let factor = items::dig_factor(c.effects.dig_factor(), true, under);
+        let time = time / factor.max(1e-6);
         // Tolerance sur la duree : le client mesure le temps de son cote.
         let now = Instant::now();
         if now.duration_since(c.last_dig).as_secs_f64() < time.max(0.15) * 0.7 {
@@ -2684,7 +2692,8 @@ impl Server {
         let (dim, regen) = (self.dim, self.regen);
         let dim = dim;
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
-        let mut dead = Vec::new();
+        use shared::effects as fx;
+        let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
                 continue;
@@ -2709,35 +2718,6 @@ impl Server {
                     } else {
                         0.0
                     };
-                }
-                // Nausee : la fatigue monte toute seule. Poison : un point de vie toutes les 1,25 s,
-                // sans jamais tuer. The vert : un point de vie rendu toutes les 2,5 s.
-                let before = (c.queasy_t > 0.0, c.poison_t > 0.0);
-                c.effect_acc += DT;
-                let beat = c.effect_acc >= 1.25;
-                if beat {
-                    c.effect_acc = 0.0;
-                }
-                if c.queasy_t > 0.0 {
-                    c.queasy_t -= DT;
-                    c.exhaustion += 0.3 * DT;
-                }
-                if c.poison_t > 0.0 {
-                    c.poison_t -= DT;
-                    if beat && c.hp > 1.0 {
-                        c.hp -= 1.0;
-                        c.stats_dirty = true;
-                    }
-                }
-                if c.tea_t > 0.0 {
-                    c.tea_t -= DT;
-                    if beat && c.hp < 20.0 {
-                        c.hp = (c.hp + 0.5).min(20.0);
-                        c.stats_dirty = true;
-                    }
-                }
-                if before != (c.queasy_t > 0.0, c.poison_t > 0.0) {
-                    c.stats_dirty = true;
                 }
                 // La fatigue entame d'abord la saturation, puis la faim (en Paisible, la saturation seulement).
                 // Comme dans Minecraft, quatre points au plus par tick.
@@ -2779,8 +2759,7 @@ impl Server {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
                         if c.hp > shared::rules::starve_floor(difficulty) {
-                            c.hp -= 1.0;
-                            c.stats_dirty = true;
+                            hurts.push((*id, 1.0, blessure::Dmg::Starve));
                         }
                         c.regen_t = 0.0;
                     }
@@ -2810,12 +2789,12 @@ impl Server {
                 c.shield_off = (c.shield_off - DT).max(0.0);
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
-                if self.world.get(head).is_some_and(|(b, _)| b == WATER) {
+                // Sous l'eau sans souffle de kappa : le souffle s'use.
+                if self.world.get(head).is_some_and(|(b, _)| b == WATER) && !c.effects.breathes_water() {
                     c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
                     if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
-                        c.hp -= 2.0;
-                        c.stats_dirty = true;
+                        hurts.push((*id, 2.0, blessure::Dmg::Drown));
                     }
                 } else {
                     c.air = (c.air + AIR_PER_SECOND * DT * 4.0).min(10.0);
@@ -2823,21 +2802,75 @@ impl Server {
                 if before.ceil() != c.air.ceil() {
                     c.stats_dirty = true;
                 }
-                // Lave et vide.
-                c.hurt_t -= DT;
-                let feet = [p.x.floor() as i32, (p.y + 0.2).floor() as i32, p.z.floor() as i32];
-                let in_lava = self.world.get(feet).is_some_and(|(b, _)| b == LAVA);
-                if (in_lava || p.y < -20.0) && c.hurt_t <= 0.0 {
-                    c.hurt_t = 0.5;
-                    // L'armure protege de la lave, pas du vide.
-                    c.hp -= if in_lava { c.absorb(4.0, 0.0) } else { 4.0 };
+            }
+            // Ce qui suit vaut aussi en creatif : les effets s'ecoulent, le feu brule (sans blesser), et le
+            // vide tue tout le monde.
+            let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
+            let block = |dy: f64| self.world.get(at(dy)).map(|x| x.0);
+            let in_lava = block(0.2) == Some(LAVA);
+            let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER);
+            // Effets de statut : leur action, puis leur decompte (voir `shared::effects`).
+            let mut i = 0;
+            while i < c.effects.list.len() {
+                let e = &c.effects.list[i];
+                if e.acts_now() {
+                    let n = e.amp as f64 + 1.0;
+                    match e.kind {
+                        fx::REGENERATION if c.hp < 20.0 => {
+                            c.hp = (c.hp + 1.0).min(20.0);
+                            c.stats_dirty = true;
+                        }
+                        fx::POISON if c.hp > 1.0 => hurts.push((*id, 1.0, blessure::Dmg::Magic)),
+                        fx::WITHER => hurts.push((*id, 1.0, blessure::Dmg::Wither)),
+                        fx::HUNGER => c.exhaustion += 0.005 * n,
+                        fx::SATURATION => {
+                            c.hunger = (c.hunger + n).min(20.0);
+                            c.saturation = (c.saturation + 2.0 * n).min(c.hunger);
+                            c.stats_dirty = true;
+                        }
+                        _ => {}
+                    }
+                }
+                let (alive, shown) = c.effects.list[i].tick_down();
+                c.effects_dirty |= shown;
+                if alive {
+                    i += 1;
+                } else if c.effects.list.remove(i).kind == fx::ABSORPTION {
+                    c.absorb = 0.0;
                     c.stats_dirty = true;
                 }
             }
-            if c.hp <= 0.0 {
-                dead.push(*id);
+            // La lave : 4 points a chaque tick (l'invulnerabilite n'en laisse passer qu'une fois par
+            // demi-seconde), et le joueur prend feu pour 15 secondes.
+            if in_lava {
+                hurts.push((*id, 4.0, blessure::Dmg::Lava));
+                if c.fire < 300 {
+                    c.stats_dirty |= c.fire == 0;
+                    c.fire = 300;
+                }
+            }
+            // En feu : un point toutes les 20 ticks (hors de la lave) ; l'eau eteint.
+            if c.fire > 0 {
+                if wet {
+                    c.fire = 0;
+                    c.stats_dirty = true;
+                } else {
+                    if c.fire % 20 == 0 && !in_lava {
+                        hurts.push((*id, 1.0, blessure::Dmg::OnFire));
+                    }
+                    c.fire -= 1;
+                    c.stats_dirty |= c.fire == 0;
+                }
+            }
+            // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
+            if p.y < -64.0 {
+                hurts.push((*id, 4.0, blessure::Dmg::Void));
             }
         }
+        for (id, amount, kind) in hurts {
+            self.hurt(id, amount, kind, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+        }
+        let dead: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && c.hp <= 0.0).map(|(id, _)| *id).collect();
         for id in dead {
             self.kill(id);
         }
@@ -2895,7 +2928,9 @@ impl Server {
         c.hp = 20.0;
         c.hunger = 20.0;
         c.saturation = 5.0;
-        (c.queasy_t, c.poison_t, c.tea_t) = (0.0, 0.0, 0.0);
+        // La mort emporte les effets, le feu et l'absorption.
+        c.effects_dirty |= c.effects.clear();
+        (c.fire, c.absorb) = (0, 0.0);
         c.exhaustion = 0.0;
         c.pos = spawn;
         c.prev = spawn;
@@ -3106,8 +3141,11 @@ impl Server {
             }
             if c.stats_dirty {
                 c.stats_dirty = false;
-                let effects = (c.poison_t > 0.0) as u8 | ((c.queasy_t > 0.0) as u8) << 1;
-                c.send(ServerMsg::Stats { hp: c.hp.max(0.0), hunger: c.hunger, air: c.air, effects });
+                c.send(ServerMsg::Stats { hp: c.hp.max(0.0), hunger: c.hunger, air: c.air, absorb: c.absorb, fire: c.fire > 0 });
+            }
+            if c.effects_dirty {
+                c.effects_dirty = false;
+                c.send(ServerMsg::Effects { list: c.effects.shown() });
             }
             if c.dim != self.dim {
                 continue;
@@ -3138,9 +3176,23 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave { pos, hp: 20.0, hunger: 20.0, inv: c.inv.iter().chain(c.armor.iter()).copied().collect(), home: c.home, dim: (c.mode + 1) << 4, xp: 0 }
+            PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).copied().collect(), c.home, (c.mode + 1) << 4, 0)
         } else {
-            PlayerSave { pos: c.pos, hp: c.hp, hunger: c.hunger, inv: c.inv.iter().chain(c.armor.iter()).copied().collect(), home: c.home, dim: c.dim | (c.mode + 1) << 4, xp: c.xp }
+            PlayerSave {
+                pos: c.pos,
+                hp: c.hp,
+                hunger: c.hunger,
+                inv: c.inv.iter().chain(c.armor.iter()).copied().collect(),
+                home: c.home,
+                dim: c.dim | (c.mode + 1) << 4,
+                xp: c.xp,
+                saturation: c.saturation,
+                exhaustion: c.exhaustion,
+                air: c.air,
+                effects: c.effects.clone(),
+                fire: c.fire,
+                absorb: c.absorb,
+            }
         };
         match encode_player(&save) {
             Some(data) => {
@@ -3357,7 +3409,11 @@ mod tests {
         // Reecrit, il porte l'en-tete et garde toute la precision, meme tres loin de l'origine.
         let far = PlayerSave { pos: [29_999_900.125, 140.0, -29_999_900.875], ..p };
         let data = encode_player(&far).unwrap();
-        assert!(data.starts_with(SAVE_MAGIC));
+        assert!(data.starts_with(PLAYER_MAGIC));
+        // Le format d'avant les effets (VX65) se relit aussi.
+        let v5 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32)).unwrap();
+        let p5 = read_player(&[SAVE_MAGIC.to_vec(), v5].concat()).expect("format VX65");
+        assert_eq!((p5.xp, p5.air, p5.effects.list.len()), (7, 10.0, 0));
         assert_eq!(read_player(&data).unwrap().pos, [29_999_900.125, 140.0, -29_999_900.875]);
         // Un fichier illisible n'est pas pris pour un joueur.
         assert!(read_player(&[1, 2, 3]).is_none());

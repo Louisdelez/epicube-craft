@@ -289,7 +289,7 @@ mod tests {
         let shapes = crate::items3d::build(&mut img);
         crate::items3d::icons(&mut img, &shapes);
         let before = atlas::build();
-        for t in [shared::blocks::t::PALISADE, shared::blocks::t::LADDER, shared::blocks::t::TATAMI] {
+        for t in [shared::blocks::t::PALISADE, shared::blocks::t::LADDER, shared::blocks::t::TATAMI, shared::blocks::t::HEART_POISON, shared::blocks::t::HEART_WITHER, shared::blocks::t::HEART_GOLD] {
             let (tx, ty) = ((t % 32) as usize * atlas::TILE, (t / 32) as usize * atlas::TILE);
             let seen = (0..atlas::TILE).flat_map(|y| (0..atlas::TILE).map(move |x| (x, y))).filter(|(x, y)| img.0[((ty + y) * AT + tx + x) * 4 + 3] > 0).count();
             assert!(seen > 200, "tuile {t} vide");

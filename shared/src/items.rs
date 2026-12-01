@@ -383,21 +383,16 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
 pub fn food(id: Id) -> Option<f64> {
     meal(id).map(|m| m.0)
 }
-/// Ce qu'on risque en mangeant.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Risk {
-    None,
-    /// Nausee pendant 30 s, avec cette probabilite : la faim descend plus vite.
-    Queasy(f64),
-    /// Poison long et nausee, a coup sur.
-    Poison,
-}
-pub fn risk(id: Id) -> Risk {
+/// Effets qu'un aliment donne, avec leur chance (tous ensemble), comme ceux de Minecraft : la chair crue
+/// d'oiseau (le poulet) affame une fois sur trois, la chair d'oni (la chair putrefiee) quatre fois sur cinq,
+/// le fugu (le poisson-globe) empoisonne a coup sur.
+pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
+    use crate::effects::{self as fx, Effect};
     match id {
-        ROTTEN => Risk::Queasy(0.8),
-        RAW_BIRD => Risk::Queasy(0.3),
-        FUGU => Risk::Poison,
-        _ => Risk::None,
+        ROTTEN => (vec![Effect::new(fx::HUNGER, 0, 600)], 0.8),
+        RAW_BIRD => (vec![Effect::new(fx::HUNGER, 0, 600)], 0.3),
+        FUGU => (vec![Effect::new(fx::POISON, 1, 1200), Effect::new(fx::HUNGER, 2, 300), Effect::new(fx::NAUSEA, 0, 300)], 1.0),
+        _ => (Vec::new(), 0.0),
     }
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
@@ -565,6 +560,12 @@ pub fn can_harvest(b: B, held: Option<Id>) -> bool {
 
 pub fn break_time(b: B, held: Option<Id>) -> Option<f64> {
     break_time_with(b, held, 0)
+}
+
+/// Ce qui ralentit ou accelere le minage autour de l'outil, comme dans Minecraft : les effets (hate,
+/// fatigue, voir `effects::Effects::dig_factor`), et 5 fois plus lent en l'air ou la tete sous l'eau.
+pub fn dig_factor(effects: f64, on_ground: bool, eye_in_water: bool) -> f64 {
+    effects * if on_ground { 1.0 } else { 0.2 } * if eye_in_water { 0.2 } else { 1.0 }
 }
 
 /// Les feuillages, que la cisaille coupe net et que le sabre tranche un peu plus vite.

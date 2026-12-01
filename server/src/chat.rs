@@ -221,6 +221,35 @@ impl Server {
                 (c.xp, c.xp_dirty) = (shared::ench::points_for(level + levels), true);
                 Ok(format!("{} est au niveau {}", c.name, level + levels))
             }
+            "effet" => {
+                use shared::effects as fx;
+                let all = || fx::DEFS.iter().map(|d| d.key).collect::<Vec<_>>().join(", ");
+                if args[0] == "retirer" {
+                    // /effet retirer [effet] [joueur]
+                    let kind = args.get(1).and_then(|w| fx::by_key(w));
+                    let who = self.target(id, args.get(if kind.is_some() { 2 } else { 1 }))?;
+                    self.clear_effects(who, kind);
+                    let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
+                    return Ok(match kind {
+                        Some(k) => format!("{} retiré à {whom}", fx::DEFS[k as usize].name),
+                        None => format!("Effets retirés à {whom}"),
+                    });
+                }
+                let kind = fx::by_key(args[0]).ok_or_else(|| format!("Effet inconnu : {}. Choix : {}", args[0], all()))?;
+                // Comme /effect de Minecraft : 30 secondes et niveau I par defaut.
+                let secs = match args.get(1) {
+                    Some(w) => w.parse::<u32>().ok().filter(|n| (1..=1_000_000).contains(n)).ok_or_else(|| format!("Durée invalide : {w} (en secondes)"))?,
+                    None => 30,
+                };
+                let level = match args.get(2) {
+                    Some(w) => w.parse::<u16>().ok().filter(|n| (1..=256).contains(n)).ok_or_else(|| format!("Niveau invalide : {w} (de 1 à 256)"))?,
+                    None => 1,
+                };
+                let who = self.target(id, args.get(3))?;
+                self.give_effect(who, fx::Effect::new(kind, (level - 1) as u8, (secs * 20) as i32));
+                let whom = self.clients.get(&who).map(|c| c.name.clone()).unwrap_or_default();
+                Ok(format!("{} {} pour {whom}, {secs} s", fx::DEFS[kind as usize].name, fx::roman((level - 1) as u8)))
+            }
             "vider" => {
                 let who = self.target(id, args.first())?;
                 let c = self.clients.get_mut(&who).ok_or("Joueur introuvable")?;
@@ -453,6 +482,7 @@ mod tests {
                 "donner" => " diamant",
                 "enchanter" => " solidite 2",
                 "xp" => " 5",
+                "effet" => " vitesse 30 2",
                 "invoquer" => " cerf",
                 "dire" | "moi" => " bonjour",
                 "msg" => " Ren bonjour",

@@ -17,6 +17,8 @@ pub enum Arg {
     Item,
     Count,
     Mob,
+    /// Un effet de statut, ou « retirer ».
+    Effect,
     /// Trois nombres, ou un joueur.
     Place,
     Command,
@@ -44,6 +46,13 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "donner", alias: "give", args: &[(Arg::Item, true), (Arg::Count, false), (Arg::Player, false)], help: "Donne des objets", cheat: true },
     Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3", cheat: true },
     Spec { name: "xp", alias: "experience", args: &[(Arg::Count, true), (Arg::Player, false)], help: "Donne des niveaux d'expérience", cheat: true },
+    Spec {
+        name: "effet",
+        alias: "effect",
+        args: &[(Arg::Effect, true), (Arg::Count, false), (Arg::Count, false), (Arg::Player, false)],
+        help: "Donne un effet (secondes, niveau) : /effet vitesse 30 2 ; /effet retirer [effet] [joueur]",
+        cheat: true,
+    },
     Spec { name: "vider", alias: "clear", args: &[(Arg::Player, false)], help: "Vide l'inventaire", cheat: true },
     Spec { name: "tuer", alias: "kill", args: &[(Arg::Player, false)], help: "Tue un joueur (soi-même par défaut)", cheat: true },
     Spec { name: "invoquer", alias: "summon", args: &[(Arg::Mob, true)], help: "Fait apparaître une créature devant soi", cheat: true },
@@ -95,6 +104,7 @@ pub fn usage(spec: &Spec) -> String {
             Arg::Item => "objet",
             Arg::Count => "quantité",
             Arg::Mob => "créature",
+            Arg::Effect => "effet ou retirer",
             Arg::Place => "x y z ou joueur",
             Arg::Command => "commande",
             Arg::Text => "texte",
@@ -198,6 +208,7 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Player => players.to_vec(),
         Arg::Item => all_items().into_iter().map(item_word).collect(),
         Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).collect(),
+        Arg::Effect => std::iter::once("retirer".to_string()).chain(crate::effects::DEFS.iter().map(|d| d.key.to_string())).collect(),
         Arg::Place => players.to_vec(),
         Arg::Command => COMMANDS.iter().map(|c| c.name.to_string()).collect(),
         Arg::Count | Arg::Text => Vec::new(),

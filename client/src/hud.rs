@@ -543,14 +543,12 @@ impl App {
             String::new(),
             format!("Vie {:.0} / 20 - faim {:.0} / 20", self.hp, self.hunger),
         ];
-        if self.effects != 0 {
-            let mut e = Vec::new();
-            if self.effects & 1 != 0 {
-                e.push("poison");
-            }
-            if self.effects & 2 != 0 {
-                e.push("nausée");
-            }
+        if !self.effects.is_empty() {
+            let e: Vec<String> = self
+                .effects
+                .iter()
+                .filter_map(|(k, a, _)| shared::effects::def_of(*k).map(|d| format!("{} {}", d.name.to_lowercase(), shared::effects::roman(*a))))
+                .collect();
             right.push(format!("Effets : {}", e.join(", ")));
         }
         if let Some(st) = held {
@@ -614,12 +612,56 @@ impl App {
             let a = (self.hurt_t / 0.4).min(1.0) * 0.38;
             ui.rect(0.0, 0.0, w, h, [0.85, 0.05, 0.05, a]);
         }
+        // En feu : des flammes montent du bas de l'ecran.
+        if self.burning && !self.underlava {
+            let flick = 0.42 + 0.12 * (self.clock * 11.0).sin();
+            let (hot, clear) = ([1.0, 0.45, 0.05, flick], [1.0, 0.75, 0.1, 0.0]);
+            ui.gradient(0.0, h * 0.62, w, h * 0.38, [clear, clear, hot, hot]);
+        }
+        // Cecite et tenebres : le bord de l'ecran se ferme.
+        let dark = if self.fx(shared::effects::BLINDNESS).is_some() {
+            0.85
+        } else if self.fx(shared::effects::DARKNESS).is_some() {
+            0.45 + 0.25 * (self.clock * 1.6).sin().abs()
+        } else {
+            0.0
+        };
+        if dark > 0.0 {
+            let (e, c) = ([0.0, 0.0, 0.0, dark], [0.0, 0.0, 0.0, 0.0]);
+            let (bx, by) = (w * 0.35, h * 0.35);
+            ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
+            ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
+            ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
+            ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
+        }
+    }
+
+    /// Les effets en cours, en haut a droite : une pastille de leur couleur, leur nom, leur niveau et le
+    /// temps qui reste (il clignote dans les dix dernieres secondes, comme dans Minecraft).
+    fn draw_effects(&self, ui: &mut Ui, s: f32) {
+        let mut y = 34.0 * s;
+        for &(kind, amp, ticks) in &self.effects {
+            let Some(d) = shared::effects::def_of(kind) else { continue };
+            let secs = (ticks / 20.0).max(0.0) as u32;
+            let time = if ticks < 0.0 { "**:**".to_string() } else { format!("{}:{:02}", secs / 60, secs % 60) };
+            let text = format!("{} {}  {time}", d.name, shared::effects::roman(amp));
+            let tw = Ui::text_width(&text, s);
+            let x = ui.w - tw - 18.0 * s;
+            let fading = ticks >= 0.0 && secs < 10 && (self.clock * 4.0).fract() < 0.5;
+            let col = [((d.color >> 16) & 255) as f32 / 255.0, ((d.color >> 8) & 255) as f32 / 255.0, (d.color & 255) as f32 / 255.0, if fading { 0.4 } else { 1.0 }];
+            ui.rect(x - 14.0 * s, y - 2.0 * s, tw + 28.0 * s, 11.0 * s, [0.0, 0.0, 0.0, 0.45]);
+            ui.rect(x - 11.0 * s, y, 7.0 * s, 7.0 * s, col);
+            let good = d.category != shared::effects::Category::Bad;
+            ui.text(x, y, s, &text, if good { WHITE } else { [1.0, 0.75, 0.7, 1.0] });
+            y += 13.0 * s;
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
     pub fn draw_ui(&self, ui: &mut Ui, inp: &Input, grabbed: bool, backend: &str, meshes: usize, models: &[Model], s: f32) {
         let (w, h) = (ui.w, ui.h);
         self.draw_overlays(ui);
+        self.draw_effects(ui, s);
 
         // Pseudos des autres joueurs, precedes du logo de leur plateforme.
         for (x, y, name, platform) in &self.labels {
@@ -708,13 +750,23 @@ impl App {
         let mortal = !shared::rules::invulnerable(self.mode);
         // Armure au-dessus de la vie, seulement quand on en porte.
         let points = items::defense(&self.armor).0 as f32;
+        // Les coeurs dores de l'absorption, au-dessus de la vie (l'armure monte d'une rangee).
+        let gold = if self.absorb > 0.0 && mortal { 10.0 * s } else { 0.0 };
+        if gold > 0.0 {
+            for i in 0..((self.absorb / 2.0).ceil() as usize).min(10) {
+                let x = bx + i as f32 * 8.0 * s;
+                let fill = ((self.absorb - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+                ui.hud(x, iy - gold, s, t::HEART_EMPTY, 0, 9, WHITE);
+                ui.hud(x, iy - gold, s, t::HEART_GOLD, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
+            }
+        }
         if points > 0.0 && mortal {
             for i in 0..10 {
                 let x = bx + i as f32 * 8.0 * s;
-                ui.hud(x, iy - 10.0 * s, s, t::ARMOR_EMPTY, 0, 9, WHITE);
+                ui.hud(x, iy - 10.0 * s - gold, s, t::ARMOR_EMPTY, 0, 9, WHITE);
                 let fill = ((points - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
                 if fill > 0.0 {
-                    ui.hud(x, iy - 10.0 * s, s, t::ARMOR, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
+                    ui.hud(x, iy - 10.0 * s - gold, s, t::ARMOR, 0, if fill < 1.0 { 5 } else { 9 }, WHITE);
                 }
             }
         }
@@ -727,21 +779,23 @@ impl App {
             if fill > 0.0 {
                 // Empoisonne : les coeurs virent au vert.
                 // Mode extreme : des coeurs sombres, pour se rappeler qu'il n'y en aura pas d'autres.
-                let tint = if self.effects & 1 != 0 {
-                    [0.55, 0.85, 0.3, 1.0]
-                } else if self.rules.hardcore {
-                    [0.72, 0.42, 0.62, 1.0]
+                // Malediction tatari : des coeurs noirs ; poison : des coeurs verts.
+                let heart = if self.fx(shared::effects::WITHER).is_some() {
+                    t::HEART_WITHER
+                } else if self.fx(shared::effects::POISON).is_some() {
+                    t::HEART_POISON
                 } else {
-                    WHITE
+                    t::HEART
                 };
-                ui.hud(x, iy + shake, s, t::HEART, 0, if fill < 1.0 { 5 } else { 9 }, tint);
+                let tint = if self.rules.hardcore && heart == t::HEART { [0.72, 0.42, 0.62, 1.0] } else { WHITE };
+                ui.hud(x, iy + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
             }
             let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
             ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
             let fill = ((self.hunger - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
             if fill > 0.0 {
-                // Nausee : les onigiris verdissent.
-                let tint = if self.effects & 2 != 0 { [0.7, 0.85, 0.4, 1.0] } else { WHITE };
+                // Effet de faim : les onigiris verdissent.
+                let tint = if self.fx(shared::effects::HUNGER).is_some() { [0.7, 0.85, 0.4, 1.0] } else { WHITE };
                 if fill < 1.0 {
                     ui.hud(fx, iy, s, t::FOOD, 4, 5, tint);
                 } else {

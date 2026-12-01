@@ -2361,6 +2361,10 @@ const HEART: [&str; 9] = [
 ];
 const HEART_PAL: &Pal = &[('k', 0x1E1830), ('r', 0xE0352E), ('R', 0xFF6A5A), ('w', 0xFFE4DC), ('d', 0xA01E2A)];
 const HEART_EMPTY_PAL: &Pal = &[('k', 0x1E1830), ('r', 0x3A2E4A), ('R', 0x3A2E4A), ('w', 0x4A3C5C), ('d', 0x2E2440)];
+/// Empoisonne : le coeur verdit ; maudit : il noircit ; l'absorption ajoute des coeurs dores.
+const HEART_POISON_PAL: &Pal = &[('k', 0x1E1830), ('r', 0x8AA83A), ('R', 0xB4D266), ('w', 0xECFFD0), ('d', 0x5E7A22)];
+const HEART_WITHER_PAL: &Pal = &[('k', 0x0E0A10), ('r', 0x2E2830), ('R', 0x4A424C), ('w', 0x8A8290), ('d', 0x1C161E)];
+const HEART_GOLD_PAL: &Pal = &[('k', 0x1E1830), ('r', 0xE8B428), ('R', 0xFFD95A), ('w', 0xFFF6D0), ('d', 0xB07E14)];
 
 /// Onigiri : boulette de riz en triangle et sa bande d'algue.
 const ONIGIRI: [&str; 9] = [
@@ -3160,6 +3164,9 @@ pub fn paint(img: &mut Img) {
     hud_icon(img, t::ARMOR_EMPTY, &CUIRASS, CUIRASS_EMPTY_PAL);
     hud_icon(img, t::HEART, &HEART, HEART_PAL);
     hud_icon(img, t::HEART_EMPTY, &HEART, HEART_EMPTY_PAL);
+    hud_icon(img, t::HEART_POISON, &HEART, HEART_POISON_PAL);
+    hud_icon(img, t::HEART_WITHER, &HEART, HEART_WITHER_PAL);
+    hud_icon(img, t::HEART_GOLD, &HEART, HEART_GOLD_PAL);
     hud_icon(img, t::FOOD, &ONIGIRI, ONIGIRI_PAL);
     hud_icon(img, t::FOOD_EMPTY, &ONIGIRI, ONIGIRI_EMPTY_PAL);
     hud_icon(img, t::BUBBLE, &BUBBLE, BUBBLE_PAL);

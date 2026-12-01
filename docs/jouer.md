@@ -160,6 +160,31 @@ On change de mode avec `F4`, le bouton « Mode » du menu pause ou la commande `
 
 La difficulté règle la force des créatures, de leurs projectiles et des explosions ; les coups et les flèches des joueurs, la chute et la noyade n'en dépendent pas. Elle se change dans le menu pause ou avec `/difficulte`, sauf en mode extrême.
 
+## Effets
+
+Comme dans Minecraft, un joueur peut porter des effets : chacun a un niveau (I, II, III…) et une durée, affichés en haut à droite de l'écran. Un effet plus fort remplace le plus faible, qui reprend ensuite s'il durait plus longtemps.
+
+| Effet | Ce qu'il fait |
+|---|---|
+| Vitesse du vent / Lenteur | +20 % / −15 % de vitesse par niveau |
+| Hâte / Fatigue de mineur | mine 20 % plus vite par niveau / 3 fois plus lentement par niveau |
+| Force d'oni / Faiblesse | +3 / −4 points par coup et par niveau |
+| Saut du lièvre | saute plus haut, et tombe d'un bloc de plus sans se blesser par niveau |
+| Régénération | un point de vie toutes les 2,5 s (deux fois plus vite par niveau) |
+| Poison | un point toutes les 1,25 s (deux fois plus vite par niveau), sans jamais tuer ; les cœurs verdissent |
+| Malédiction tatari | comme le poison, mais peut tuer ; les cœurs noircissent |
+| Résistance | 20 % de dégâts en moins par niveau |
+| Résistance au feu | ni lave ni feu ne blessent |
+| Souffle de kappa | on respire sous l'eau |
+| Absorption | des cœurs dorés qui partent avant la vie |
+| Faim / Satiété | on a faim plus vite / on se rassasie |
+| Chute de plume / Lévitation | on tombe doucement / on s'élève |
+| Vision nocturne / Cécité / Ténèbres | on voit dans le noir / on n'y voit qu'à cinq blocs / la vue se ferme par vagues |
+
+Le fugu empoisonne (poison II, faim III, nausée), la chair crue d'oiseau et la chair d'oni peuvent donner faim ; le thé vert chasse poison, faim et nausée puis requinque (régénération I, 10 s). La mort efface les effets. Ils sont gardés quand on quitte la partie, comme la satiété et le souffle.
+
+**Le feu.** La lave met le feu pour quinze secondes ; en feu, on perd un point par seconde, et l'eau éteint.
+
 ## Chat et commandes
 
 `T` ouvre le chat, `/` l'ouvre sur une commande. `Entrée` envoie, `Échap` ferme.
@@ -179,6 +204,8 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/tp <x> <y> <z>` | téléporte ; `~` vaut « ici », `~5` « cinq blocs plus loin » | oui |
 | `/tp <joueur>` | téléporte auprès d'un joueur | oui |
 | `/donner <objet> [quantité] [joueur]` | donne des objets, par nom (`katana_en_fer`) ou numéro | oui |
+| `/effet <effet> [secondes] [niveau] [joueur]` | donne un effet (30 s et niveau I par défaut) : `/effet vitesse 60 2` | oui |
+| `/effet retirer [effet] [joueur]` | retire un effet, ou tous | oui |
 | `/vider [joueur]` | vide l'inventaire | oui |
 | `/tuer [joueur]` | tue un joueur (soi-même par défaut) | oui |
 | `/invoquer <créature>` | fait apparaître une créature devant soi | oui |

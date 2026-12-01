@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod chunk;
 pub mod commands;
 pub mod craft;
+pub mod effects;
 pub mod gen;
 pub mod ench;
 pub mod items;
