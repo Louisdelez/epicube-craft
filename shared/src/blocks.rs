@@ -472,6 +472,10 @@ pub mod t {
     pub const KOMBU: u16 = 452;
     pub const NORI_BLOCK_SIDE: u16 = 453;
     pub const NORI_BLOCK_TOP: u16 = 454;
+    /// Troisieme page de l'atlas : ses tuiles commencent a 2048. Les huit premieres rangees (2048 a 2303)
+    /// portent les nouveaux blocs (2048 a 2175) et les icones des nouveaux objets (ITEM_EXTRA, 2176 a 2303).
+    pub const PAGE3: u16 = 2048;
+    pub const ITEM_EXTRA: u16 = PAGE3 + 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;

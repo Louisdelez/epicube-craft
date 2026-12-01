@@ -139,7 +139,7 @@ pub fn export(dir: &Path, img: &Img, models: &[Model]) -> Result<usize, String> 
     let (tex_dir, model_dir) = (dir.join("textures"), dir.join("models"));
     fs::create_dir_all(&tex_dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(&model_dir).map_err(|e| e.to_string())?;
-    fs::write(tex_dir.join("atlas.png"), encode_png(&img.0, AT as u32, AT as u32)?).map_err(|e| e.to_string())?;
+    fs::write(tex_dir.join("atlas.png"), encode_png(&img.0, AT as u32, (crate::atlas::PAGES * AT) as u32)?).map_err(|e| e.to_string())?;
     let mut n = 1;
     for (i, m) in models.iter().enumerate() {
         let name = NAMES[i];
@@ -241,22 +241,22 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
     let atlas = dir.join("textures").join("atlas.png");
     if let Ok(data) = fs::read(&atlas) {
         match decode_png(&data) {
-            Ok((mut rgba, w, h)) if w == AT && h == AT => {
+            // Une page (fichier d'avant la troisieme page) ou les trois.
+            Ok((rgba, w, h)) if w == AT && (h == AT || h == crate::atlas::PAGES * AT) => {
                 // Une case vide dans le fichier garde la texture du code : un atlas exporte avant l'arrivee d'un
                 // bloc ne l'efface pas.
                 let t = crate::atlas::TILE;
-                for (ty, tx) in (0..AT / t).flat_map(|ty| (0..AT / t).map(move |tx| (ty, tx))) {
+                for (ty, tx) in (0..h / t).flat_map(|ty| (0..AT / t).map(move |tx| (ty, tx))) {
                     let row = |y: usize| ((ty * t + y) * AT + tx * t) * 4..((ty * t + y) * AT + tx * t + t) * 4;
-                    if (0..t).all(|y| rgba[row(y)].chunks_exact(4).all(|p| p[3] == 0)) {
+                    if !(0..t).all(|y| rgba[row(y)].chunks_exact(4).all(|p| p[3] == 0)) {
                         for y in 0..t {
-                            rgba[row(y)].copy_from_slice(&img.0[row(y)]);
+                            img.0[row(y)].copy_from_slice(&rgba[row(y)]);
                         }
                     }
                 }
-                img.0 = rgba;
                 log.push(format!("Textures : {}", atlas.display()));
             }
-            Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels au lieu de {AT} x {AT}", atlas.display())),
+            Ok((_, w, h)) => log.push(format!("{} ignore : {w} x {h} pixels au lieu de {AT} x {AT} ou {AT} x {}", atlas.display(), crate::atlas::PAGES * AT)),
             Err(e) => log.push(format!("{} illisible : {e}", atlas.display())),
         }
     }
@@ -326,9 +326,9 @@ mod tests {
     #[test]
     fn png_roundtrip() {
         let img = atlas::build();
-        let bytes = encode_png(&img.0, AT as u32, AT as u32).unwrap();
+        let bytes = encode_png(&img.0, AT as u32, (atlas::PAGES * AT) as u32).unwrap();
         let (back, w, h) = decode_png(&bytes).unwrap();
-        assert_eq!((w, h), (AT, AT));
+        assert_eq!((w, h), (AT, atlas::PAGES * AT));
         assert_eq!(back, img.0);
     }
 }

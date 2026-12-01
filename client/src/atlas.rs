@@ -6,8 +6,12 @@ use shared::items;
 use shared::util::hash;
 use std::sync::OnceLock;
 
-/// Cote de l'atlas en pixels.
+/// Cote d'une page de l'atlas en pixels.
 pub const AT: usize = 2048;
+/// Pages de l'atlas, l'une sous l'autre dans les coordonnees de texture (v de 0 a 3) : les textures du jeu,
+/// celles des mods (peintes a part, voir `mods::paint`), puis la suite des textures du jeu (tuiles 2048 a
+/// 3071, nouveaux objets et leurs modeles). L'image du jeu garde les trois pages ; celle du milieu y reste vide.
+pub const PAGES: usize = 3;
 /// Cote d'une tuile en pixels.
 pub const TILE: usize = 64;
 /// Zone de la police : cases de 64 px a partir de cette ligne.
@@ -1025,7 +1029,7 @@ fn paint_icons(img: &mut Img) {
 
 /// Construit les tuiles et la police. Les textures des modeles sont peintes ensuite par `models`.
 pub fn build() -> Img {
-    let mut img = Img(vec![0u8; AT * AT * 4]);
+    let mut img = Img(vec![0u8; AT * AT * PAGES * 4]);
     paint_blocks(&mut img);
     paint_cutouts(&mut img);
     paint_icons(&mut img);

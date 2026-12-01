@@ -222,6 +222,9 @@ pub const ALCHEMY_END: Id = 427;
 /// Armures : ARMOR_BASE + matiere * 4 + emplacement.
 pub const ARMOR_BASE: Id = 380;
 pub const ARMOR_END: Id = ARMOR_BASE + 24;
+/// Objets ajoutes apres l'agrandissement de l'atlas : leurs icones sont sur sa troisieme page (ITEM_EXTRA).
+pub const EXTRA_BASE: Id = 427;
+pub const EXTRA_END: Id = 427;
 /// Emplacements d'equipement.
 pub const HEAD: u8 = 0;
 pub const BODY: u8 = 1;
@@ -554,6 +557,8 @@ pub fn icon(id: Id) -> u16 {
     } else if (ARMOR_BASE..ARMOR_END).contains(&id) {
         let k = id - ARMOR_BASE;
         t::ITEM_ARMOR[(k / 8) as usize] + k % 8
+    } else if (EXTRA_BASE..EXTRA_END).contains(&id) {
+        t::ITEM_EXTRA + (id - EXTRA_BASE)
     } else if (YUMI..=SHIELD).contains(&id) {
         t::ITEM_TOOLS + 25 + (id - YUMI)
     } else {

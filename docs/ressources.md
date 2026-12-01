@@ -14,7 +14,7 @@ Au lancement, les fichiers présents dans `assets/` remplacent ce que le jeu aur
 
 | Fichier | Contenu | Outil |
 |---|---|---|
-| `assets/textures/atlas.png` | toutes les textures, dans une image de 2048 × 2048 | éditeur d'images |
+| `assets/textures/atlas.png` | toutes les textures du jeu, dans une image de 2048 × 6144 (trois pages ; celle du milieu, réservée aux mods, reste vide) ; un fichier de 2048 × 2048 d'avant la troisième page est encore lu | éditeur d'images |
 | `assets/models/<nom>.bbmodel` | créatures, joueur, chariot, villageois | [Blockbench](https://www.blockbench.net) |
 | `assets/items/<numéro>_<nom>.bbmodel` | un modèle 3D par objet | Blockbench |
 

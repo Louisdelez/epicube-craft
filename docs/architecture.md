@@ -93,11 +93,12 @@ Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits, puis 
 
 ## Atlas de textures
 
-Une seule image de 2048 × 2048 :
+Trois pages de 2048 × 2048, empilées dans les coordonnées de texture (v de 0 à 3) et rangées en carré de 4096 × 4096 sur la carte graphique :
 
-| Zone | Contenu |
-|---|---|
-| haut | tuiles des blocs et icônes, 64 × 64 |
-| milieu | cases des modèles de créatures, 256 × 256 |
-| ensuite | police de l'interface |
-| bas | cases des modèles d'objets, 96 × 96 |
+| Page | Place dans la texture | Contenu |
+|---|---|---|
+| 1 (v de 0 à 1) | en haut à gauche | tuiles des blocs et icônes (64 × 64), cases des modèles de créatures (256 × 256), police, cases des modèles d'objets (96 × 96) |
+| 2 (v de 1 à 2) | en bas à gauche | textures des mods et skins des joueurs, peintes à part |
+| 3 (v de 2 à 3) | en haut à droite | la suite du jeu : tuiles 2048 à 2175 pour les nouveaux blocs, icônes des nouveaux objets (2176 à 2303), puis leurs cases de modèles |
+
+Le shader passe des coordonnées empilées à la place réelle dans la texture.

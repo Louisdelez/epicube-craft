@@ -44,10 +44,12 @@ fn vs_main(
     return o;
 }
 
-// L'atlas est deux fois plus haut que large : la moitie du haut porte les textures du jeu, celle du
-// bas celles des mods. Les coordonnees restent celles d'un carre ; une tuile de mod a un v entre 1 et 2.
+// L'atlas est un carre de quatre pages : le jeu en haut a gauche, les mods dessous, la suite du jeu en haut
+// a droite. Les coordonnees sont celles de pages empilees : v de 0 a 1 pour le jeu, de 1 a 2 pour les mods,
+// de 2 a 3 pour la suite du jeu.
 fn at(uv: vec2<f32>) -> vec2<f32> {
-    return vec2<f32>(uv.x, uv.y * 0.5);
+    let far = uv.y >= 2.0;
+    return select(vec2<f32>(uv.x * 0.5, uv.y * 0.5), vec2<f32>((uv.x + 1.0) * 0.5, (uv.y - 2.0) * 0.5), far);
 }
 
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.

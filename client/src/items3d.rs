@@ -32,6 +32,9 @@ const PER_ROW: usize = AT / ICELL;
 /// tuiles 320 a 383 laissees libres pour elle (lignes 640 a 768 de l'atlas).
 const MAIN_CELLS: usize = PER_ROW * 5 + 11;
 const EXTRA_Y: usize = 656;
+/// La suite, sur la troisieme page de l'atlas, sous ses huit premieres rangees de tuiles (2048 a 2303).
+const PAGE3_Y: usize = 2 * AT + 8 * TILE;
+const PAGE3_CELLS: usize = PER_ROW * ((AT - 8 * TILE) / ICELL);
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -348,6 +351,7 @@ pub fn ids() -> Vec<u16> {
         .chain(items::WASHI..items::LORE_END)
         .chain(items::TOKKURI..items::ALCHEMY_END)
         .chain(items::ARMOR_BASE..items::ARMOR_END)
+        .chain(items::EXTRA_BASE..items::EXTRA_END)
         .collect()
 }
 
@@ -395,9 +399,11 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
     let k = ids().iter().position(|i| *i == id)?;
     if k < MAIN_CELLS {
         Some(((k % PER_ROW) * ICELL, ITEM_Y + (k / PER_ROW) * ICELL, ICELL))
+    } else if k < MAIN_CELLS + PER_ROW {
+        Some(((k - MAIN_CELLS) * ICELL, EXTRA_Y, ICELL))
     } else {
-        let j = k - MAIN_CELLS;
-        (j < PER_ROW).then_some((j * ICELL, EXTRA_Y, ICELL))
+        let j = k - MAIN_CELLS - PER_ROW;
+        (j < PAGE3_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE3_Y + (j / PER_ROW) * ICELL, ICELL))
     }
 }
 
@@ -752,7 +758,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= MAIN_CELLS + PER_ROW, "plus d'objets que de cases de texture libres");
+        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS, "plus d'objets que de cases de texture libres");
         let mut names = std::collections::HashSet::new();
         for id in ids() {
             let kit = itemdefs::design(id);

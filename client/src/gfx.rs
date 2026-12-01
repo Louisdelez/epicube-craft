@@ -219,12 +219,19 @@ fn halve(src: &[u8], w: usize) -> Vec<u8> {
     out
 }
 
-/// Ecrit une moitie de l'atlas (un carre de AT pixels) : celle du jeu en haut, celle des mods en bas.
-fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8], mods: bool) {
-    let mut level = atlas.to_vec();
+/// Ecrit une page de l'atlas (un carre de AT pixels) a sa place dans la texture : la page `page` des
+/// coordonnees de texture (0 le jeu, 1 les mods, 2 la suite du jeu) ; la texture range les pages en carre,
+/// la troisieme a droite de la premiere.
+fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], page: usize) {
+    let mut level = square[..AT * AT * 4].to_vec();
     let mut w = AT;
     for mip in 0..MIPS {
-        let origin = wgpu::Origin3d { x: 0, y: if mods { w as u32 } else { 0 }, z: 0 };
+        let (x, y) = match page {
+            1 => (0, w),
+            2 => (w, 0),
+            _ => (0, 0),
+        };
+        let origin = wgpu::Origin3d { x: x as u32, y: y as u32, z: 0 };
         queue.write_texture(
             wgpu::ImageCopyTexture { texture: tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
             &level,
@@ -402,8 +409,8 @@ impl Gfx {
         // Atlas de textures.
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
-            // Deux carres l'un sous l'autre : les textures du jeu, puis celles des mods.
-            size: wgpu::Extent3d { width: AT as u32, height: 2 * AT as u32, depth_or_array_layers: 1 },
+            // Quatre carres : le jeu en haut a gauche, les mods dessous, la suite du jeu en haut a droite.
+            size: wgpu::Extent3d { width: 2 * AT as u32, height: 2 * AT as u32, depth_or_array_layers: 1 },
             mip_level_count: MIPS,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -411,7 +418,8 @@ impl Gfx {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write_atlas(&queue, &tex, atlas, false);
+        write_atlas(&queue, &tex, &atlas[..AT * AT * 4], 0);
+        write_atlas(&queue, &tex, &atlas[2 * AT * AT * 4..], 2);
         let tex_view = tex.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             // Pixel art : chaque pixel reste net de pres ; de loin, le melange entre niveaux
@@ -644,12 +652,13 @@ impl Gfx {
     }
 
     pub fn set_atlas(&mut self, atlas: &[u8]) {
-        write_atlas(&self.queue, &self.atlas_tex, atlas, false);
+        write_atlas(&self.queue, &self.atlas_tex, &atlas[..AT * AT * 4], 0);
+        write_atlas(&self.queue, &self.atlas_tex, &atlas[2 * AT * AT * 4..], 2);
     }
 
     /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
     pub fn set_mod_atlas(&mut self, tiles: &[u8]) {
-        write_atlas(&self.queue, &self.atlas_tex, tiles, true);
+        write_atlas(&self.queue, &self.atlas_tex, tiles, 1);
     }
 
     /// Ecrit un skin (64 x 64 pixels) dans sa case de l'atlas, a tous les niveaux de detail.
