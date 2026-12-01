@@ -121,8 +121,8 @@ Vaincre une créature ou miner un minerai (charbon, reiseki, diamant, cristal) d
 | Toucher de soie | outils | le bloc tombe tel quel |
 | Solidité I-III | tout ce qui s'use | s'use moins souvent |
 | Raccommodage | tout ce qui s'use | l'expérience gagnée répare l'objet (jamais proposé par l'autel) |
-| Protection I-IV | armure | 4 % de dégâts en moins par niveau porté |
-| Chute amortie I-IV | sandales | chutes moins dures |
+| Protection I-IV | armure | 4 % de dégâts en moins par niveau porté, chutes comprises |
+| Chute amortie I-IV | sandales | 12 % de dégâts de chute en moins par niveau (avec la Protection, 80 % au plus) |
 | Épines I-III | cuirasse | peut blesser qui vous frappe |
 | Apnée I-III | casque | plus de souffle sous l'eau |
 | Puissance I-V | arc | flèches plus fortes |

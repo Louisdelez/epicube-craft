@@ -98,7 +98,7 @@ Quatre pièces : casque **kabuto**, cuirasse **dō**, cuissards **haidate**, jam
 | Diamant | 20 | robustesse 8 |
 | Tamahagane | 20 | robustesse 12, amortit 40 % du recul |
 
-Chaque point retire 4 % des dégâts ; un coup violent en perce une partie, d'autant moins que l'armure est robuste, et elle n'arrête jamais plus de 80 %. L'armure protège des coups, des flèches, des explosions et de la lave, pas de la chute, de la noyade ni de la faim. Chaque pièce s'use à chaque coup encaissé.
+Chaque point retire 4 % des dégâts ; un coup violent en perce une partie, d'autant moins que l'armure est robuste, et elle n'arrête jamais plus de 80 %. L'armure protège des coups, des flèches, des explosions et de la lave, pas de la chute, de la noyade ni de la faim. Ses enchantements, eux, amortissent aussi la chute (Protection et Chute amortie), et une chute qui suit de près un coup reçu ne fait que ce qui dépasse ce coup. Chaque pièce s'use à chaque coup encaissé.
 
 ## Construction
 

@@ -477,6 +477,48 @@ mod tests {
         assert!((25..=80).contains(&used), "usure : {used}");
     }
 
+    /// Une chute de neuf blocs : six points, que l'armure ne retient pas mais que ses enchantements
+    /// amortissent, et que l'invulnerabilite d'un coup recu juste avant retient.
+    #[test]
+    fn falls_ignore_armour_but_not_its_enchantments() {
+        use shared::ench as e;
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::STICK, 1));
+        let fall = |srv: &mut Server| -> f64 {
+            let v = srv.clients.get_mut(&1).unwrap();
+            (v.hp, v.inv_t) = (20.0, 0.0);
+            let (x, y, z) = (v.pos[0], c[1] as f64, v.pos[2]);
+            srv.on_pos(1, [x, y + 9.0, z], 0.0, 0.0, false);
+            srv.on_pos(1, [x, y, z], 0.0, 0.0, true);
+            20.0 - srv.clients[&1].hp
+        };
+        assert_eq!(fall(&mut srv), 6.0, "un point par bloc au-dela de trois");
+        // Une armure de fer complete n'y change rien, et ne s'use pas.
+        for slot in 0..4u8 {
+            srv.clients.get_mut(&1).unwrap().armor[slot as usize] = Some(Stack::new(items::armor_id(slot, 2), 1));
+        }
+        let worn: Vec<u16> = srv.clients[&1].armor.iter().flatten().map(|st| st.dur).collect();
+        assert_eq!(fall(&mut srv), 6.0, "l'armure ne retient rien d'une chute");
+        assert_eq!(srv.clients[&1].armor.iter().flatten().map(|st| st.dur).collect::<Vec<_>>(), worn);
+        // Chute amortie IV (12 points) et Protection II sur une piece (2 points) : 56 % de moins.
+        let a = &mut srv.clients.get_mut(&1).unwrap().armor;
+        a[0].as_mut().unwrap().ench = e::Ench::NONE.with(e::FEATHER_FALLING, 4);
+        a[1].as_mut().unwrap().ench = e::Ench::NONE.with(e::PROTECTION, 2);
+        assert!((fall(&mut srv) - 6.0 * 0.44).abs() < 1e-9);
+        // Juste apres un coup de 10 points, la chute (6) ne passe pas.
+        let v = srv.clients.get_mut(&1).unwrap();
+        v.armor = Default::default();
+        let (x, y, z) = (v.pos[0], c[1] as f64, v.pos[2]);
+        srv.on_pos(1, [x, y + 9.0, z], 0.0, 0.0, false);
+        srv.strike(1, 10.0, Vec3::ZERO, false, 0);
+        let after_blow = srv.clients[&1].hp;
+        srv.on_pos(1, [x, y, z], 0.0, 0.0, true);
+        assert_eq!(srv.clients[&1].hp, after_blow, "l'invulnerabilite retient la chute");
+        // En creatif, rien.
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+        assert_eq!(fall(&mut srv), 0.0);
+    }
+
     #[test]
     fn experience_altar_and_anvil() {
         use shared::ench as e;

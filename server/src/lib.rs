@@ -1562,20 +1562,55 @@ impl Server {
             }
             c.gliding = false;
         }
+        let mut landed = 0.0;
         if c.fly || in_water || on_ladder || c.riding.is_some() || c.gliding {
             c.fall_peak = pos[1];
         } else if on_ground {
-            let fall = c.fall_peak - pos[1];
-            if !c.on_ground && fall > 3.5 {
-                let soft = 1.0 - (0.12 * c.worn(shared::ench::FEATHER_FALLING) as f64).min(0.8);
-                c.hp -= ((fall - 3.0).floor() * soft).round();
-                c.stats_dirty = true;
+            if !c.on_ground {
+                // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers.
+                landed = (c.fall_peak - pos[1] - 3.0).floor().max(0.0);
             }
             c.fall_peak = pos[1];
         } else {
             c.fall_peak = c.fall_peak.max(pos[1]);
         }
         c.on_ground = on_ground;
+        if landed > 0.0 {
+            self.fall_hurt(id, landed);
+        }
+    }
+
+    /// Blesse un joueur qui vient de tomber. Comme dans Minecraft, l'armure ne retient rien d'une chute et
+    /// ne s'y use pas, mais ses enchantements comptent : Protection un point par niveau, Chute amortie trois,
+    /// chaque point retirant 4 % des degats, 80 % au plus. La chute suit aussi l'invulnerabilite qui suit un
+    /// coup : seul ce qui depasse le coup precedent passe. Ni la difficulte ni le mode creatif ne s'en melent
+    /// comme pour un coup : un joueur creatif ou spectateur ne se blesse pas.
+    fn fall_hurt(&mut self, id: u32, dmg: f64) {
+        use shared::ench as e;
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        if c.dead || shared::rules::invulnerable(c.mode) || dmg <= 0.0 {
+            return;
+        }
+        let points = (c.worn(e::PROTECTION) + 3 * c.worn(e::FEATHER_FALLING)).min(20);
+        let kept = 1.0 - 0.04 * points as f64;
+        if c.inv_t > 0.0 {
+            if dmg <= c.last_dmg + 1e-9 {
+                return;
+            }
+            c.hp -= (dmg - c.last_dmg) * kept;
+            c.last_dmg = dmg;
+        } else {
+            c.inv_t = 0.5;
+            c.last_dmg = dmg;
+            c.hp -= dmg * kept;
+            let dim = c.dim;
+            for o in self.clients.values().filter(|o| o.ready && o.dim == dim) {
+                o.send(ServerMsg::PlayerHurt { id, kind: shared::proto::blow::PLAIN });
+            }
+        }
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.stats_dirty = true;
+        }
     }
 
     /// Rend la dimension `dim` active en echangeant son contenu avec celui de la dimension courante.
