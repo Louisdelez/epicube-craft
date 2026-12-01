@@ -12,7 +12,7 @@ use shared::proto::KEY_OFFHAND;
 
 /// Les armes du clic droit tenu : arc, lance, kunai.
 pub(crate) fn ranged(id: u16) -> bool {
-    matches!(id, items::YUMI | items::YARI | items::KUNAI)
+    matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SPLASH_POTION | items::LINGERING_POTION)
 }
 
 /// Deux piles du meme objet, qui pourraient n'en faire qu'une.
@@ -65,17 +65,19 @@ impl Client {
         }
     }
 
-    /// Les fleches qu'on a : dans la main gauche ou dans l'inventaire.
-    pub(crate) fn arrows(&self) -> u32 {
-        self.offhand.filter(|s| s.id == items::ARROW).map_or(0, |s| s.n as u32) + items::count(&self.inv, items::ARROW)
+    /// La fleche que l'arc tirera (getProjectile) : celle de la main gauche d'abord, puis la premiere de
+    /// l'inventaire, simple ou enduite.
+    pub(crate) fn next_arrow(&self) -> Option<Stack> {
+        let arrow = |s: &Stack| matches!(s.id, items::ARROW | items::TIPPED_ARROW);
+        self.offhand.filter(arrow).or_else(|| self.inv.iter().flatten().copied().find(arrow)).map(|s| Stack { n: 1, ..s })
     }
 
-    /// Prend une fleche : celles de la main gauche d'abord (comme getProjectile), puis l'inventaire.
-    pub(crate) fn take_arrow(&mut self) {
-        match self.offhand {
-            Some(o) if o.id == items::ARROW => self.offhand = if o.n > 1 { Some(Stack { n: o.n - 1, ..o }) } else { None },
-            _ => {
-                items::remove(&mut self.inv, items::ARROW, 1);
+    /// Prend une fleche pareille a `which` : dans la main gauche d'abord, puis dans l'inventaire.
+    pub(crate) fn take_arrow(&mut self, which: &Stack) {
+        for slot in std::iter::once(&mut self.offhand).chain(self.inv.iter_mut()) {
+            if let Some(s) = slot.filter(|s| same(s, which)) {
+                *slot = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
+                return;
             }
         }
     }
@@ -155,6 +157,7 @@ impl Server {
             Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..self.world.chests.get(&p).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
+            Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
             _ => {}
         }
         v.extend((9..36).map(SlotRef::Inv));
@@ -171,8 +174,18 @@ impl Server {
         match slot {
             SlotRef::CraftOut => false,
             SlotRef::Armor(i) => items::wear_slot(st.id) == Some(i),
+            SlotRef::Cont(k) if matches!(c.window, Win::Brewing(_)) => Server::brewer_accepts(k, st),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)),
             _ => true,
+        }
+    }
+
+    /// Combien une case garde au plus : une fiole par case d'alambic.
+    fn slot_limit(&self, id: u32, slot: SlotRef, st: &Stack) -> u8 {
+        let brewing = self.clients.get(&id).is_some_and(|c| matches!(c.window, Win::Brewing(_)));
+        match slot {
+            SlotRef::Cont(k) if brewing && k < 3 => 1,
+            _ => items::max_stack(st.id),
         }
     }
 
@@ -328,6 +341,8 @@ impl Server {
             return;
         }
         let max = items::max_stack(cur.id);
+        let proto = cur;
+        let limit = |srv: &Server, slot: SlotRef| srv.slot_limit(id, slot, &proto);
         // Les cases retenues : sans doublon, qui acceptent l'objet et ont encore de la place.
         let mut picked: Vec<SlotRef> = Vec::new();
         for slot in slots {
@@ -336,7 +351,7 @@ impl Server {
             }
             match self.read_slot(id, slot) {
                 Some(None) => {}
-                Some(Some(s)) if same(&s, &cur) && s.n < max => {}
+                Some(Some(s)) if same(&s, &cur) && s.n < limit(self, slot) => {}
                 _ => continue,
             }
             picked.push(slot);
@@ -357,7 +372,8 @@ impl Server {
                 break;
             }
             let have = self.read_slot(id, slot).flatten().map_or(0, |s| s.n as usize);
-            let give = if mode == 2 { max as usize - have } else { each.min(max as usize - have).min(cur.n as usize) };
+            let room = limit(self, slot) as usize - have;
+            let give = if mode == 2 { room } else { each.min(room).min(cur.n as usize) };
             self.write_slot(id, slot, Some(Stack { n: (have + give) as u8, ..cur }));
             if mode != 2 {
                 cur.n -= give as u8;

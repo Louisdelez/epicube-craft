@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 27;
+pub const PROTOCOL_VERSION: u32 = 28;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -132,6 +132,8 @@ pub enum WindowKind {
     Anvil,
     /// Meule toishi : un ou deux objets dans les cases d'artisanat 0 et 1, le resultat en sortie.
     Grindstone,
+    /// Alambic yakuen : trois fioles (conteneur 0 a 2), l'ingredient (3), le cristal de braise (4).
+    Brewing,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -265,6 +267,10 @@ pub enum ServerMsg {
     /// Elle change de cap (elle suit un joueur) : sa place et sa vitesse.
     OrbMove { id: u32, pos: [f64; 3], vel: [f64; 3] },
     OrbRemove { id: u32 },
+    /// Une brume de remede (voir `shared::potion`) : ou, son rayon, sa couleur ; puis son rayon qui change.
+    CloudSpawn { id: u32, pos: [f64; 3], radius: f64, color: u32 },
+    CloudSize { id: u32, radius: f64 },
+    CloudRemove { id: u32 },
     Info { text: String },
     /// `skin` : numero de la creature de mod (0 : une creature du jeu, de genre `kind`).
     MobSpawn { id: u32, kind: u8, skin: u8, pos: [f64; 3], yaw: f64, baby: bool },

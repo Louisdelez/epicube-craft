@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -623,6 +623,104 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 6.6, 0.0], [6.8, 1.8, 1.6], m(0xD070A0));
             k.b([0.0, 6.6, 0.6], [1.4, 1.2, 0.6], GOLD);
             k.b([0.0, 1.2, 0.0], [7.4, 1.5, 1.5], trim);
+        }
+        TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | RYUJIN_BREATH => {
+            // Le tokkuri : panse ronde de ceramique, col etroit, bord bleu ; plein, son remede se voit au col.
+            let glaze = ma(0xEDE6D8, 0xC9BFAE, Pat::Bands);
+            let liquid = match id {
+                TOKKURI => m(0xEDE6D8),
+                RYUJIN_BREATH => m(0xC060D0),
+                _ => m(0xE0E0E8),
+            };
+            let wide = if id == SPLASH_POTION || id == LINGERING_POTION { 1.2 } else { 1.0 };
+            k.b([0.0, 4.6, 0.0], [8.0 * wide, 7.6, 4.0], glaze);
+            k.b([0.0, 9.6, 0.0], [4.6, 2.6, 3.0], glaze);
+            k.b([0.0, 12.6, 0.0], [2.6, 3.6, 2.2], liquid);
+            k.b([0.0, 14.8, 0.0], [3.4, 0.9, 2.6], m(0x3A5A8A));
+            k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], liquid);
+            if id == SPLASH_POTION {
+                // La fiole eclatante porte un cordon de spores rouges.
+                k.b([0.0, 8.6, 0.0], [6.4, 0.8, 3.6], m(0xC83A3A));
+            }
+            if id == LINGERING_POTION || id == RYUJIN_BREATH {
+                // Une brume s'echappe du col.
+                for (x, y) in [(-1.4, 15.8), (1.2, 15.4)] {
+                    k.b([x, y, 0.0], [1.4, 0.6, 1.4], m(0xD8D0F0));
+                }
+            }
+        }
+        TIPPED_ARROW => {
+            k.b([0.0, 7.4, 0.0], [0.7, 12.4, 0.7], ma(0xD8C48A, 0x8A7A44, Pat::Bands));
+            k.b([0.0, 14.2, 0.0], [1.6, 1.6, 0.5], m(0xB060C0));
+            k.b([0.0, 15.4, 0.0], [0.9, 1.0, 0.45], m(0xB060C0));
+            let f = ma(0xF4F4F0, 0x56607A, Pat::Bands);
+            k.b([0.0, 3.4, 0.0], [2.6, 3.6, 0.3], f);
+            k.b([0.0, 3.4, 0.0], [0.3, 3.6, 2.6], f);
+        }
+        GOLDEN_DAIKON => {
+            // Un daikon dore, ses fanes vertes.
+            k.b([0.0, 6.0, 0.0], [3.6, 9.0, 3.6], ma(0xF2C84A, 0xB88A1E, Pat::Bands));
+            k.b([0.0, 1.0, 0.0], [1.6, 1.6, 1.6], m(0xE2B84A));
+            k.b([-0.8, 12.6, 0.0], [1.0, 4.2, 1.0], m(0x5E9A3E));
+            k.b([0.9, 12.2, 0.0], [1.0, 3.4, 1.0], m(0x4A8A34));
+        }
+        TANUKI_FOOT => {
+            // Une patte brune aux coussinets sombres.
+            k.b([0.0, 7.0, 0.0], [3.4, 9.0, 3.0], ma(0x8A6A4A, 0x5E4632, Pat::Bands));
+            k.b([0.0, 2.0, 0.6], [4.4, 2.4, 3.0], m(0x6E543C));
+            for x in [-1.4, 0.0, 1.4] {
+                k.b([x, 0.8, 1.6], [1.0, 1.0, 0.8], m(0x2E2420));
+            }
+        }
+        EMBER_CREAM => {
+            // Une boule de mochi fourree de braise.
+            k.b([0.0, 7.0, 0.0], [7.0, 7.0, 4.0], ma(0xE87A2A, 0xB04A18, Pat::Bands));
+            k.b([0.0, 7.0, 2.1], [3.6, 3.6, 0.4], m(0xFFD24A));
+            k.b([1.6, 9.0, 2.0], [1.2, 1.2, 0.4], m(0xFFF0A0));
+        }
+        KUROMITSU => {
+            // Un pot de sucre noir, couvercle de bois.
+            k.b([0.0, 5.0, 0.0], [6.0, 7.0, 4.0], m(0x3A2418));
+            k.b([0.0, 9.4, 0.0], [6.6, 1.4, 4.4], m(0x86583F));
+            k.b([0.0, 5.0, 2.05], [3.0, 3.0, 0.2], m(0xC8A060));
+        }
+        KAPPA_SHELL => {
+            // La carapace verte du kappa, ecailles plus claires.
+            k.b([0.0, 7.0, 0.0], [10.0, 9.0, 2.6], ma(0x4A8A4A, 0x2E5E2E, Pat::Bands));
+            for (x, y) in [(-2.4, 9.4), (2.4, 9.4), (0.0, 6.4), (-2.4, 4.4), (2.4, 4.4)] {
+                k.b([x, y, 1.4], [2.4, 2.2, 0.3], m(0x7AB07A));
+            }
+        }
+        GOLDEN_KABOCHA => {
+            // Une tranche de kabocha doree.
+            k.b([0.0, 6.0, 0.0], [10.0, 6.0, 2.4], ma(0xF2C84A, 0xC8962A, Pat::Bands));
+            k.b([0.0, 3.4, 0.0], [10.4, 1.4, 2.6], m(0x4A7A3A));
+            k.b([0.0, 7.0, 1.3], [5.0, 2.0, 0.3], m(0xFFE38A));
+        }
+        SPIDER_EYE | FERMENTED_EYE => {
+            // L'oeil rouge de la tsuchigumo ; fermente, il brunit et se pique de taches.
+            let (white, iris) = if id == SPIDER_EYE { (0xC83A4A, 0x2E1A20) } else { (0x8A3A5A, 0x4A6A2A) };
+            k.b([0.0, 7.0, 0.0], [7.0, 7.0, 4.0], m(white));
+            k.b([0.0, 7.0, 2.1], [3.0, 3.0, 0.3], m(iris));
+            k.b([1.4, 9.0, 2.1], [1.0, 1.0, 0.3], m(0xF4F4F0));
+        }
+        YUREI_TEAR => {
+            // Une larme bleu pale qui luit.
+            k.b([0.0, 5.0, 0.0], [5.0, 6.0, 3.0], m(0xA8D8F0));
+            k.b([0.0, 9.6, 0.0], [3.0, 3.4, 2.0], m(0xC8E8F8));
+            k.b([0.0, 12.4, 0.0], [1.4, 2.2, 1.2], m(0xE8F6FF));
+        }
+        YUREI_VEIL => {
+            // Un voile blanc dechire, presque transparent.
+            k.b([0.0, 9.0, 0.0], [10.0, 6.0, 0.4], m(0xF0F0F8));
+            k.b([-2.6, 4.4, 0.0], [3.6, 3.6, 0.4], m(0xE0E2F0));
+            k.b([2.4, 4.0, 0.0], [3.4, 4.4, 0.4], m(0xE0E2F0));
+        }
+        MOCHI => {
+            // Deux mochi poses l'un sur l'autre (le kagami mochi), un agrume dessus.
+            k.b([0.0, 3.2, 0.0], [9.0, 4.4, 5.0], m(0xF6F2EA));
+            k.b([0.0, 7.4, 0.0], [6.6, 3.6, 4.0], m(0xFFFCF4));
+            k.b([0.0, 10.2, 0.0], [2.6, 2.2, 2.6], m(0xF0962A));
         }
         WASHI => {
             // Une feuille de papier aux fibres visibles, un coin replie.

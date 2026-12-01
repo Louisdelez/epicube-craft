@@ -202,6 +202,10 @@ pub const TATAMI: B = 110;
 pub const FIRE: B = 111;
 /// Meule toishi (la meule de Minecraft) : elle ote les enchantements et rend leur experience.
 pub const TOISHI: B = 112;
+/// Alambic yakuen (l'alambic de Minecraft) : trois fioles, un ingredient, le cristal de braise qui chauffe.
+pub const YAKUEN: B = 113;
+/// Reishi (la verrue du Nether) : champignon de Yomi qui pousse sur le sable des ames (meta : age 0 a 3).
+pub const REISHI: B = 114;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -390,6 +394,12 @@ pub mod t {
     /// L'enclume ebrechee puis endommagee.
     pub const ANVIL_CHIPPED: u16 = 297;
     pub const ANVIL_DAMAGED: u16 = 298;
+    /// Remedes : dix-sept objets a la suite (tokkuri, fioles, ingredients).
+    pub const ITEM_ALCHEMY: u16 = 480;
+    pub const YAKUEN: u16 = 497;
+    pub const YAKUEN_TOP: u16 = 498;
+    /// Le reishi a trois ages (petit, moyen, mur).
+    pub const REISHI0: u16 = 499;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -430,7 +440,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -572,7 +582,7 @@ pub fn washed_away(b: B) -> bool {
     matches!(
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
-            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE
+            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
     )
 }
 
@@ -791,6 +801,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             1 => t::ANVIL_CHIPPED,
             _ => t::ANVIL_DAMAGED,
         },
+        YAKUEN => match f {
+            2 => t::YAKUEN_TOP,
+            3 => t::COBBLE,
+            _ => t::YAKUEN,
+        },
+        REISHI => t::REISHI0 + [0, 1, 1, 2][m.min(3) as usize],
         TOISHI => match f {
             2 | 3 => t::TOISHI_TOP,
             _ => t::TOISHI,

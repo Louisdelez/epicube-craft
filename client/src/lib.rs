@@ -290,8 +290,16 @@ struct MobView {
 struct ProjView {
     pos: Vec3,
     vel: Vec3,
-    /// 0 = fleche, 1 = boule de feu.
+    /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai, 4 = lance qui revient, 5 = fiole.
     kind: u8,
+}
+
+/// Une brume de remede : ou, son rayon (il fond de 0,1 bloc par seconde), sa couleur.
+struct CloudView {
+    pos: Vec3,
+    radius: f32,
+    color: u32,
+    age: f32,
 }
 
 struct DropView {
@@ -892,6 +900,7 @@ pub struct App {
     scan_t: f32,
     near: [f32; 3],
     projs: HashMap<u32, ProjView>,
+    clouds: HashMap<u32, CloudView>,
     particles: Vec<Particle>,
     /// Lumiere calculee avec les maillages, pour eclairer les entites.
     light: HashMap<(i32, i32), Vec<u8>>,
@@ -1089,6 +1098,7 @@ impl App {
             scan_t: 0.0,
             near: [0.0; 3],
             projs: HashMap::new(),
+            clouds: HashMap::new(),
             particles: Vec::new(),
             light: HashMap::new(),
             air: 10.0,
@@ -1434,6 +1444,17 @@ impl App {
                 ServerMsg::OrbRemove { id } => {
                     self.orbs.remove(&id);
                 }
+                ServerMsg::CloudSpawn { id, pos, radius, color } => {
+                    self.clouds.insert(id, CloudView { pos: self.loc(pos), radius: radius as f32, color, age: 0.0 });
+                }
+                ServerMsg::CloudSize { id, radius } => {
+                    if let Some(c) = self.clouds.get_mut(&id) {
+                        c.radius = radius as f32;
+                    }
+                }
+                ServerMsg::CloudRemove { id } => {
+                    self.clouds.remove(&id);
+                }
                 ServerMsg::DropRemove { id } => {
                     // Disparu tout pres de nous : on vient de le ramasser.
                     if self.drops.remove(&id).is_some_and(|d| d.pos.distance(self.pos + Vec3::Y * 0.8) < 2.2) {
@@ -1537,6 +1558,7 @@ impl App {
                     self.mobs.clear();
                     self.drops.clear();
                     self.orbs.clear();
+                    self.clouds.clear();
                     self.falling.clear();
                     self.projs.clear();
                     self.particles.clear();
@@ -1965,7 +1987,7 @@ impl App {
             self.select((self.sel + step) % 9);
         }
         let held = self.inv.get(self.sel).copied().flatten().map(|s| s.id);
-        self.target = self.world.raycast(eye, dir, REACH, matches!(held, Some(items::BUCKET | items::FISHING_ROD)));
+        self.target = self.world.raycast(eye, dir, REACH, matches!(held, Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI)));
         self.dig_cd -= dt;
         self.use_cd -= dt;
         self.hit_cd -= dt;
@@ -1975,15 +1997,16 @@ impl App {
         // Le clic droit sert la main droite ; si elle n'a rien a faire, la main gauche (comme dans Minecraft :
         // un bouclier a gauche se leve quand on tient un sabre, un aliment a gauche se mange).
         let creative = self.mode == shared::rules::CREATIVE;
-        let edible = |id: u16| items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative);
-        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD) || edible(id);
+        // Un remede se boit toujours, le ventre plein ou non.
+        let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
+        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD | items::SPLASH_POTION | items::LINGERING_POTION) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let weapon = items::weapon(held);
-        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD));
+        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD | items::SPLASH_POTION | items::LINGERING_POTION));
         match use_id {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
@@ -1995,7 +2018,7 @@ impl App {
                     self.swing = SWING;
                 }
             }
-            Some(items::YARI | items::KUNAI) if inp.rmb_click && self.use_cd <= 0.0 => {
+            Some(items::YARI | items::KUNAI | items::SPLASH_POTION | items::LINGERING_POTION) if inp.rmb_click && self.use_cd <= 0.0 => {
                 self.use_cd = 0.35;
                 self.swing = SWING;
                 self.net.send(ClientMsg::Shoot { charge: 1.0 });
@@ -2743,6 +2766,11 @@ impl App {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
         }
+        // Les brumes fondent d'elles-memes (3 blocs en 30 secondes).
+        for c in self.clouds.values_mut() {
+            c.age += dt;
+            c.radius = (c.radius - 0.1 * dt).max(0.0);
+        }
         // Les orbes, au pas du serveur : elles filent vers le joueur le plus proche a 8 blocs.
         if !self.orbs.is_empty() {
             let mid = |p: Vec3| (p + Vec3::Y * 0.81).as_dvec3();
@@ -3074,6 +3102,12 @@ impl App {
             let basis = yaw_basis(p.vel.x.atan2(p.vel.z));
             if p.kind == 1 {
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.22), [255, 150, 40, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 5 {
+                // Une fiole lancee : un petit tokkuri qui tourne.
+                let l = self.light_at(p.pos);
+                let spin = yaw_basis(self.clock * 9.0);
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::new(0.11, 0.12, 0.11), [236, 228, 214, 255], Tex::Flat, l);
+                push_box(&mut ents, p.pos, spin, Vec3::Y * 0.16, Vec3::new(0.05, 0.06, 0.05), [58, 90, 138, 255], Tex::Flat, l);
             } else {
                 // Fleche, lance (longue hampe de bois) ou kunai (courte lame sombre).
                 let l = self.light_at(p.pos);
@@ -3088,6 +3122,18 @@ impl App {
         for p in &self.particles {
             let l = self.light_at(p.pos);
             push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(0.045), [255; 4], Tex::Tile(p.tile), l);
+        }
+        // Les brumes de remede : des volutes de leur couleur qui montent doucement dans leur cercle.
+        for c in self.clouds.values() {
+            let col = [((c.color >> 16) & 255) as u8, ((c.color >> 8) & 255) as u8, (c.color & 255) as u8, 255];
+            let n = (c.radius * c.radius * 6.0).clamp(6.0, 60.0) as usize;
+            for k in 0..n {
+                let a = k as f32 * 2.399 + c.age * 0.3;
+                let r = c.radius * ((k as f32 * 0.618).fract()).sqrt();
+                let rise = ((c.age * 0.6 + k as f32 * 0.37).fract()) * 0.8;
+                let p = c.pos + Vec3::new(a.cos() * r, 0.1 + rise, a.sin() * r);
+                push_box(&mut ents, p, yaw_basis(a), Vec3::ZERO, Vec3::splat(0.05 * (1.0 - rise)), col, Tex::Flat, [0, 200, 0, 0]);
+            }
         }
 
         let mut overlay = Vec::new();

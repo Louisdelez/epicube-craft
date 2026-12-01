@@ -183,6 +183,6 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 
 ## Limites connues
 
-- Pas de météo, pas d'enchantements, pas de potions.
+- Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Les créatures ne portent pas d'armure.
 - Le cuir ne se teint pas.

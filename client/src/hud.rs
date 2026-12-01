@@ -47,6 +47,7 @@ impl App {
         craft::recipes()
             .iter()
             .enumerate()
+            .filter(|(_, r)| r.out != items::TIPPED_ARROW)
             .filter(|(_, r)| match self.window {
                 WindowKind::Table => true,
                 WindowKind::Inventory => r.w <= 2 && r.h <= 2,
@@ -106,6 +107,14 @@ impl App {
             WindowKind::Anvil => {
                 slots.push((SlotRef::Craft(0), x0 + cell, yt + 0.2 * cell));
                 slots.push((SlotRef::Craft(1), x0 + 3.0 * cell, yt + 0.2 * cell));
+            }
+            WindowKind::Brewing => {
+                // L'alambic : le cristal de braise a gauche, l'ingredient en haut, trois fioles en arc dessous.
+                slots.push((SlotRef::Cont(4), x0 + 0.5 * cell, yt));
+                slots.push((SlotRef::Cont(3), x0 + 3.5 * cell, yt));
+                slots.push((SlotRef::Cont(0), x0 + 2.3 * cell, yt + 1.8 * cell));
+                slots.push((SlotRef::Cont(1), x0 + 3.5 * cell, yt + 2.1 * cell));
+                slots.push((SlotRef::Cont(2), x0 + 4.7 * cell, yt + 1.8 * cell));
             }
             WindowKind::Grindstone => {
                 // Deux cases l'une sur l'autre, la meule, puis le resultat.
@@ -373,6 +382,7 @@ impl App {
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",
             WindowKind::Grindstone => "Meule toishi",
+            WindowKind::Brewing => "Alambic yakuen",
             WindowKind::None => "",
         };
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
@@ -389,7 +399,32 @@ impl App {
                     ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [0.66, 0.36, 1.0, glow]);
                 }
                 if hover && self.cursor.is_none() {
-                    tip.push(items::name(st.id));
+                    match shared::potion::of(&st) {
+                        // Une fiole : son remede, et chaque effet avec sa duree (un quart pour la brume, un
+                        // huitieme pour une ya enduite).
+                        Some(p) => {
+                            tip.push(shared::potion::name(st.id, p));
+                            let div = match st.id {
+                                items::LINGERING_POTION => 4,
+                                items::TIPPED_ARROW => 8,
+                                _ => 1,
+                            };
+                            for e in shared::potion::divided(p, div) {
+                                let d = &shared::effects::DEFS[e.kind as usize];
+                                let lvl = if e.amp > 0 { format!(" {}", shared::ench::roman(e.amp + 1)) } else { String::new() };
+                                if d.instant {
+                                    tip.push(format!("  {}{lvl}", d.name));
+                                } else {
+                                    let secs = e.ticks / 20;
+                                    tip.push(format!("  {}{lvl} ({}:{:02})", d.name, secs / 60, secs % 60));
+                                }
+                            }
+                            if p == shared::potion::MUNDANE || p == shared::potion::THICK || p == shared::potion::AWKWARD || p == shared::potion::WATER {
+                                tip.push("  Sans effet".to_string());
+                            }
+                        }
+                        None => tip.push(items::name(st.id)),
+                    }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
                     let points = items::armor_points(st.id);
                     if points > 0.0 {
@@ -496,6 +531,23 @@ impl App {
                         let dear = shared::ench::anvil(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), true).is_some();
                         let text = if dear { "Trop cher !" } else { "Objet + matière, objet ou makimono" };
                         ui.text(x, y + 5.0 * s, s, text, if dear { [1.0, 0.5, 0.5, 1.0] } else { [0.7, 0.72, 0.8, 1.0] });
+                    }
+                }
+            }
+            WindowKind::Brewing => {
+                // La chaleur qui reste (sous le cristal), et l'infusion qui descend (a droite de l'ingredient).
+                let [fuel, brew] = self.cont_prog;
+                let (fx, fy) = (x0 + 0.5 * cell + 2.0 * s, yt + cell + 2.0 * s);
+                ui.rect(fx, fy, cell - 4.0 * s, 3.0 * s, PANEL_DARK);
+                ui.rect(fx, fy, (cell - 4.0 * s) * fuel.clamp(0.0, 1.0), 3.0 * s, [0.95, 0.55, 0.15, 1.0]);
+                let (bx, by) = (x0 + 4.7 * cell, yt + 2.0 * s);
+                ui.rect(bx, by, 4.0 * s, 1.4 * cell, PANEL_DARK);
+                ui.rect(bx, by, 4.0 * s, 1.4 * cell * brew.clamp(0.0, 1.0), [0.95, 0.95, 0.95, 1.0]);
+                // Des bulles montent tant que ca infuse.
+                if brew > 0.0 {
+                    for k in 0..3 {
+                        let t = (self.clock * 0.8 + k as f32 / 3.0).fract();
+                        ui.rect(x0 + 2.6 * cell + k as f32 * 3.0 * s, yt + 1.5 * cell - t * cell, 2.0 * s, 2.0 * s, [0.8, 0.9, 1.0, 1.0 - t]);
                     }
                 }
             }

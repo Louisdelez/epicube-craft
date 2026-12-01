@@ -185,6 +185,17 @@ impl Ui {
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         self.icon(x, y, size, st.id, [1.0; 4]);
         let s = size / 16.0;
+        // Une fiole montre la couleur de son remede, au col et sur la panse ; une ya enduite, a sa pointe.
+        if let Some(p) = shared::potion::of(st) {
+            let c = shared::potion::color(p);
+            let col = [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 0.75];
+            if st.id == items::TIPPED_ARROW {
+                self.rect(x + 9.0 * s, y + 2.0 * s, 4.0 * s, 4.0 * s, col);
+            } else {
+                self.rect(x + 6.0 * s, y + 9.0 * s, 4.0 * s, 4.0 * s, col);
+                self.rect(x + 7.0 * s, y + 4.0 * s, 2.0 * s, 3.0 * s, col);
+            }
+        }
         if st.n > 1 {
             let txt = st.n.to_string();
             self.text(x + size - Ui::text_width(&txt, s) + s, y + size - 8.0 * s, s, &txt, [1.0; 4]);

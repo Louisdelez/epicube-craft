@@ -508,6 +508,7 @@ impl Session {
                     W::Enchant => 6,
                     W::Anvil => 7,
                     W::Grindstone => 8,
+                    W::Brewing => 9,
                 };
                 p.out.push(json!(["f", n]));
             }

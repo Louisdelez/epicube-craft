@@ -13,6 +13,7 @@ mod meteo;
 mod mobs;
 mod mods;
 mod orbes;
+mod remedes;
 pub mod party;
 mod rails;
 mod realms;
@@ -67,6 +68,8 @@ enum Win {
     /// Enclume, et meule toishi, posees a cet endroit.
     Anvil([i32; 3]),
     Grindstone([i32; 3]),
+    /// Alambic yakuen pose a cet endroit (ses cinq cases sont celles d'un coffre).
+    Brewing([i32; 3]),
 }
 
 impl Win {
@@ -81,11 +84,12 @@ impl Win {
             Win::Enchant(_) => WindowKind::Enchant,
             Win::Anvil(_) => WindowKind::Anvil,
             Win::Grindstone(_) => WindowKind::Grindstone,
+            Win::Brewing(_) => WindowKind::Brewing,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
         match self {
-            Win::Furnace(p) | Win::Chest(p) => Some(p),
+            Win::Furnace(p) | Win::Chest(p) | Win::Brewing(p) => Some(p),
             _ => None,
         }
     }
@@ -1030,6 +1034,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
                 _ => None,
             }),
             Win::Chest(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)),
+            Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
             _ => None,
         },
         SlotRef::CraftOut => None,
@@ -1613,7 +1618,7 @@ impl Server {
             .iter()
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
             .collect();
-        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.orb_msgs()).collect();
+        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
@@ -2199,6 +2204,7 @@ impl Server {
         if let Some(ch) = self.world.chests.remove(&pos) {
             loot.extend(ch.into_iter().flatten());
         }
+        self.world.brewers.remove(&pos);
         if let Some(grid) = self.world.irori.remove(&pos) {
             loot.extend(grid.into_iter().map(|x| x.0));
         }
@@ -2345,6 +2351,12 @@ impl Server {
                     self.open_window(id, Win::Grindstone(pos));
                     return true;
                 }
+                blocks::YAKUEN => {
+                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
+                    self.world.brewers.entry(pos).or_insert((0, 0));
+                    self.open_window(id, Win::Brewing(pos));
+                    return true;
+                }
                 FURNACE => {
                     self.world.furnaces.entry(pos).or_default();
                     self.open_window(id, Win::Furnace(pos));
@@ -2384,7 +2396,7 @@ impl Server {
             }
         }
         // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
-        target.is_none() && self.eat(id)
+        target.is_none() && (self.eat(id) || self.drink(id))
     }
 
     /// Franchit un portail vers la dimension `to`.
@@ -2464,6 +2476,7 @@ impl Server {
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
+        msgs.extend(self.cloud_msgs());
         for c in self.clients.values_mut().filter(|c| c.dim == dim) {
             c.moved = true;
         }
@@ -2485,6 +2498,7 @@ impl Server {
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
+        msgs.extend(self.cloud_msgs());
         for c in self.clients.values_mut().filter(|c| c.dim == to) {
             c.moved = true;
         }
@@ -2547,6 +2561,7 @@ impl Server {
                 wear = true;
                 st.id
             }
+            items::TOKKURI => return self.fill_tokkuri(id, b),
             items::BUCKET => {
                 if !matches!(b, WATER | LAVA) || m != 0 {
                     return false;
@@ -2861,6 +2876,29 @@ impl Server {
                 return;
             }
         }
+        // L'alambic : chaque case n'accepte que ce qui lui revient, et une seule fiole par case.
+        if let (Win::Brewing(_), SlotRef::Cont(k), false) = (win, slot, shift) {
+            if let Some(cur) = c.cursor {
+                if !Server::brewer_accepts(k, &cur) {
+                    return;
+                }
+                if k < 3 {
+                    let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                    match *t {
+                        None => {
+                            *t = Some(Stack { n: 1, ..cur });
+                            c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
+                        }
+                        Some(here) if cur.n == 1 => {
+                            *t = Some(cur);
+                            c.cursor = Some(here);
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+            }
+        }
         let take_only = matches!((slot, win), (SlotRef::Cont(2), Win::Furnace(_)));
         if shift {
             // Deplacement rapide vers l'autre zone.
@@ -2869,6 +2907,29 @@ impl Server {
                 (SlotRef::Inv(_), Win::Chest(p)) => match self.world.chests.get_mut(&p) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
+                },
+                // Vers l'alambic : les fioles en bas (une par case), le cristal de braise a la chaleur, puis
+                // l'ingredient en haut.
+                (SlotRef::Inv(_), Win::Brewing(p)) => match self.world.chests.get_mut(&p) {
+                    Some(v) if v.len() >= 5 => {
+                        let mut st = st;
+                        if shared::potion::is_bottle(st.id) {
+                            for k in 0..3 {
+                                if v[k].is_none() && st.n > 0 {
+                                    v[k] = Some(Stack { n: 1, ..st });
+                                    st.n -= 1;
+                                }
+                            }
+                            (st.n > 0).then_some(st)
+                        } else if st.id == shared::potion::ing::FUEL && v[4].is_none_or(|f| f.id == st.id && f.n < 64) {
+                            add_to(&mut v[4..5], st)
+                        } else if shared::potion::is_ingredient(st.id) {
+                            add_to(&mut v[3..4], st)
+                        } else {
+                            Some(st)
+                        }
+                    }
+                    _ => Some(st),
                 },
                 (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
                     Some(f) if craft::smelt(st.id).is_some() => add_to(std::slice::from_mut(&mut f.input), st),
@@ -2900,7 +2961,8 @@ impl Server {
             Win::Inventory => r.w <= 2 && r.h <= 2,
             _ => false,
         };
-        if c.dead || !allowed || !craft::can_craft(r, &c.inv) {
+        // Les ya enduites se font dans la grille (elles prennent le remede de la fiole qu'on y pose).
+        if c.dead || !allowed || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW {
             return;
         }
         for (item, n) in craft::ingredients(r) {
@@ -3308,6 +3370,8 @@ impl Server {
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
         self.tick_furnaces();
+        self.tick_brewers();
+        self.tick_clouds();
         self.tick_irori();
         self.tick_drops();
         self.tick_orbs();
@@ -3494,6 +3558,14 @@ impl Server {
                 Win::Chest(p) if dirty.contains(&p) => {
                     if let Some(ch) = self.world.chests.get(&p) {
                         c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
+                    }
+                }
+                Win::Brewing(p) if dirty.contains(&p) => {
+                    if let Some(ch) = self.world.chests.get(&p) {
+                        // La chaleur qui reste, et l'avancement de l'infusion.
+                        let (fuel, time) = self.world.brewers.get(&p).copied().unwrap_or((0, 0));
+                        let brew = if time > 0 { 1.0 - time as f64 / shared::potion::BREW_TICKS as f64 } else { 0.0 };
+                        c.send(ServerMsg::Container { slots: ch.clone(), progress: [fuel as f64 / shared::potion::FUEL_USES as f64, brew] });
                     }
                 }
                 _ => {}

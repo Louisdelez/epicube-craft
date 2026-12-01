@@ -188,6 +188,36 @@ pub const WASHI: Id = 376;
 pub const BOOK: Id = 377;
 pub const MAKIMONO: Id = 378;
 pub const LORE_END: Id = 379;
+/// Remedes : le tokkuri (la fiole vide), les fioles (a boire, eclatante, a brume ; le remede est dans le champ
+/// d'usure, voir `potion`), les ya enduites, et les ingredients de l'alambic yakuen.
+pub const TOKKURI: Id = 410;
+pub const POTION: Id = 411;
+pub const SPLASH_POTION: Id = 412;
+pub const LINGERING_POTION: Id = 413;
+pub const TIPPED_ARROW: Id = 414;
+/// Daikon dore (la carotte doree) : vision nocturne.
+pub const GOLDEN_DAIKON: Id = 415;
+/// Patte de tanuki (la patte de lapin) : saut.
+pub const TANUKI_FOOT: Id = 416;
+/// Creme de braise (la creme de magma) : resistance au feu.
+pub const EMBER_CREAM: Id = 417;
+/// Kuromitsu, sucre noir (le sucre) : rapidite.
+pub const KUROMITSU: Id = 418;
+/// Carapace de kappa (la carapace de tortue) : remede du kappa.
+pub const KAPPA_SHELL: Id = 419;
+/// Kabocha doree (la pasteque scintillante) : soin.
+pub const GOLDEN_KABOCHA: Id = 420;
+/// Oeil de tsuchigumo (l'oeil d'araignee) : poison ; fermente, il inverse les remedes.
+pub const SPIDER_EYE: Id = 421;
+pub const FERMENTED_EYE: Id = 422;
+/// Larme et voile de yurei (la larme de ghast, la membrane de fantome) : regeneration, chute lente.
+pub const YUREI_TEAR: Id = 423;
+pub const YUREI_VEIL: Id = 424;
+/// Mochi (le bloc de slime, pour le suintement).
+pub const MOCHI: Id = 425;
+/// Souffle de Ryujin (le souffle du dragon) : la fiole laisse une brume.
+pub const RYUJIN_BREATH: Id = 426;
+pub const ALCHEMY_END: Id = 427;
 
 /// Armures : ARMOR_BASE + matiere * 4 + emplacement.
 pub const ARMOR_BASE: Id = 380;
@@ -366,7 +396,7 @@ pub fn max_stack(id: Id) -> u8 {
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | PEARL | BUCKET) {
         16
-    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO) || id == BED as Id {
+    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
     } else {
         64
@@ -508,6 +538,8 @@ pub fn icon(id: Id) -> u16 {
         t::ITEM_REALM + (id - TAMA_SHARD)
     } else if (WASHI..LORE_END).contains(&id) {
         t::ITEM_LORE[(id - WASHI) as usize]
+    } else if (TOKKURI..ALCHEMY_END).contains(&id) {
+        t::ITEM_ALCHEMY + (id - TOKKURI)
     } else if (ARMOR_BASE..ARMOR_END).contains(&id) {
         let k = id - ARMOR_BASE;
         t::ITEM_ARMOR[(k / 8) as usize] + k % 8
@@ -553,7 +585,7 @@ pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
         SAPLING | FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
-        ONIBI => below == SOUL_SAND,
+        ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
         BAMBOO => matches!(below, GRASS | DIRT | BAMBOO),
@@ -739,6 +771,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         COBWEB => one(STRING, 1),
+        // Le reishi mur rend 2 a 4 champignons (comme la verrue du Nether), sinon un seul.
+        REISHI => one(REISHI as Id, if m >= 3 { rng.range(2, 5) } else { 1 }),
         // Comme Minecraft : une bibliotheque rend trois livres (elle-meme au Toucher de soie).
         BOOKSHELF => one(BOOK, 3),
         // Les autres feuillages laissent parfois une pousse ou une branche.
@@ -875,6 +909,23 @@ pub fn name(id: Id) -> String {
         WASHI => "Papier washi",
         BOOK => "Livre",
         MAKIMONO => "Makimono enchante",
+        TOKKURI => "Tokkuri",
+        POTION => "Remede",
+        SPLASH_POTION => "Fiole eclatante",
+        LINGERING_POTION => "Fiole de brume",
+        TIPPED_ARROW => "Ya enduite",
+        GOLDEN_DAIKON => "Daikon dore",
+        TANUKI_FOOT => "Patte de tanuki",
+        EMBER_CREAM => "Creme de braise",
+        KUROMITSU => "Kuromitsu",
+        KAPPA_SHELL => "Carapace de kappa",
+        GOLDEN_KABOCHA => "Kabocha doree",
+        SPIDER_EYE => "Oeil de tsuchigumo",
+        FERMENTED_EYE => "Oeil de tsuchigumo fermente",
+        YUREI_TEAR => "Larme de yurei",
+        YUREI_VEIL => "Voile de yurei",
+        MOCHI => "Mochi",
+        RYUJIN_BREATH => "Souffle de Ryujin",
         YUMI => "Arc yumi",
         YARI => "Lance yari",
         NAGINATA => "Naginata",
@@ -992,6 +1043,8 @@ pub fn name(id: Id) -> String {
             BOOKSHELF => "Bibliotheque",
             ANVIL => "Enclume",
             TOISHI => "Meule toishi",
+            YAKUEN => "Alambic yakuen",
+            REISHI => "Reishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",
             COBBLE_SLAB => "Demi-muraille",
@@ -1158,11 +1211,11 @@ mod tests {
         assert!(can_harvest(OBSIDIAN, Some(best)));
         // Chaque objet a sa propre icone.
         let mut seen = std::collections::HashSet::new();
-        for id in (256..ITEM_END).chain(TOOL_BASE..TOOL_BASE + 20).chain(TOOL4_BASE..=SHIELD).chain(COOKED_RICE..MORE_END).chain(TAMA_SHARD..REALM_END).chain(WASHI..LORE_END).chain(ARMOR_BASE..ARMOR_END) {
+        for id in (256..ITEM_END).chain(TOOL_BASE..TOOL_BASE + 20).chain(TOOL4_BASE..=SHIELD).chain(COOKED_RICE..MORE_END).chain(TAMA_SHARD..REALM_END).chain(WASHI..LORE_END).chain(TOKKURI..ALCHEMY_END).chain(ARMOR_BASE..ARMOR_END) {
             assert!(seen.insert(icon(id)), "icone partagee par l'objet {id}");
             // Les icones d'objets ont leurs plages reservees, a l'ecart des textures de blocs.
             let tile = icon(id);
-            assert!((t::ITEM_TOOLS..128).contains(&tile) || (t::ITEM_MORE..t::CEDAR_LEAVES).contains(&tile) || (t::ITEM_REALM..t::ITEM_REALM + 12).contains(&tile) || t::ITEM_ARMOR.iter().any(|r| (*r..*r + 8).contains(&tile)) || t::ITEM_LORE.contains(&tile), "l'objet {id} deborde sur la tuile {tile}");
+            assert!((t::ITEM_TOOLS..128).contains(&tile) || (t::ITEM_MORE..t::CEDAR_LEAVES).contains(&tile) || (t::ITEM_REALM..t::ITEM_REALM + 12).contains(&tile) || t::ITEM_ARMOR.iter().any(|r| (*r..*r + 8).contains(&tile)) || t::ITEM_LORE.contains(&tile) || (t::ITEM_ALCHEMY..t::ITEM_ALCHEMY + 17).contains(&tile), "l'objet {id} deborde sur la tuile {tile}");
         }
         // La hache frappe plus fort que le katana, mais bien plus lentement.
         let (axe, katana) = (weapon(Some(tool_id(AXE, 2))), weapon(Some(tool_id(SWORD, 2))));

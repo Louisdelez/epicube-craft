@@ -12,6 +12,7 @@ pub mod mobs;
 pub mod mods;
 pub mod orb;
 pub mod path;
+pub mod potion;
 pub mod physics;
 pub mod props;
 pub mod proto;

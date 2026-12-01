@@ -47,6 +47,21 @@ struct WorldSave {
     /// La meteo et les jours ecoules (depuis l'en-tete VX67).
     weather: crate::meteo::Weather,
     day: u64,
+    /// Les alambics (chaleur, infusion) et l'experience amassee par les fours (depuis VX68).
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
+}
+
+/// Le monde d'avant les alambics (en-tete VX67).
+#[derive(Deserialize)]
+struct WorldSaveV7 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSave>,
+    weather: crate::meteo::Weather,
+    day: u64,
 }
 
 /// Le monde d'avant la meteo (en-tetes VX65 et VX64).
@@ -59,8 +74,10 @@ struct WorldSaveV5 {
     mobs: Vec<MobSave>,
 }
 
-/// En-tete des mondes : avec la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX67";
+/// En-tete des mondes : avec les alambics depuis VX68, la meteo depuis VX67 (VX65 : double precision, voir
+/// `SAVE_MAGIC` du serveur).
+const MAGIC: &[u8; 4] = b"VX68";
+const MAGIC_V7: &[u8; 4] = b"VX67";
 const MAGIC_V5: &[u8; 4] = crate::SAVE_MAGIC;
 
 /// Four, creature et monde des sauvegardes en simple precision.
@@ -107,6 +124,10 @@ const MAGIC_V4: &[u8; 4] = b"VX64";
 fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V7) {
+        let v: WorldSaveV7 = bincode::deserialize(body).ok()?;
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, ..Default::default() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V5).or_else(|| data.strip_prefix(MAGIC_V4)) {
         let v: WorldSaveV5 = bincode::deserialize(body).ok()?;
@@ -164,6 +185,9 @@ pub struct World {
     pub falling: Vec<crate::chute::Falling>,
     /// Orbes d'experience (voir `orbes`).
     pub orbs: Vec<crate::orbes::Orb>,
+    /// Brumes de remede (voir `remedes`), et alambics : (chaleur, infusion en cours).
+    pub clouds: Vec<crate::remedes::Cloud>,
+    pub brewers: HashMap<[i32; 3], crate::remedes::Brewer>,
     /// La meteo et les jours ecoules, gardes dans le monde de la surface.
     pub weather: crate::meteo::Weather,
     pub day: u64,
@@ -220,6 +244,8 @@ impl World {
             falling: Vec::new(),
             orbs: Vec::new(),
             furnace_xp: HashMap::new(),
+            clouds: Vec::new(),
+            brewers: HashMap::new(),
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),
@@ -257,6 +283,8 @@ impl World {
                 w.day = s.day;
                 w.furnaces = s.furnaces.into_iter().collect();
                 w.chests = s.chests.into_iter().collect();
+                w.brewers = s.brewers.into_iter().collect();
+                w.furnace_xp = s.furnace_xp.into_iter().collect();
                 // Monde d'avant les 384 blocs de haut : tout ce qui est a la surface remonte de 64 blocs,
                 // comme les chunks eux-memes au moment ou ils sont relus.
                 if dim == 0 && !d.join(FORMAT_MARK).exists() {
@@ -455,6 +483,8 @@ impl World {
             furnaces: self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect(),
             chests: self.chests.iter().map(|(k, v)| (*k, v.clone())).collect(),
             mobs,
+            brewers: self.brewers.iter().map(|(k, v)| (*k, *v)).collect(),
+            furnace_xp: self.furnace_xp.iter().map(|(k, v)| (*k, *v)).collect(),
         };
         match bincode::serialize(&save) {
             Ok(body) => {

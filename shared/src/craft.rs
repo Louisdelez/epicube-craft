@@ -123,6 +123,18 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["WW", "WL"], &[('W', WASHI), ('L', LEATHER)], BOOK, 1);
         add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', BOOK)], BOOKSHELF as Id, 1);
         add(&mut v, &["BBB", " I ", "III"], &[('B', IRON_BLOCK as Id), ('I', IRON_INGOT)], ANVIL as Id, 1);
+        // Remedes : le tokkuri (trois verres font trois fioles), l'alambic yakuen (un cristal de braise sur
+        // trois pierres), et les ingredients.
+        add(&mut v, &["G G", " G "], &[('G', GLASS as Id)], TOKKURI, 3);
+        add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
+        add(&mut v, &["G", "D"], &[('G', GOLD_INGOT), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
+        add(&mut v, &["G", "K"], &[('G', GOLD_INGOT), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
+        add(&mut v, &["B"], &[('B', BAMBOO as Id)], KUROMITSU, 1);
+        add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);
+        add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
+        add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', ROTTEN)], FERMENTED_EYE, 1);
+        // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.
+        add(&mut v, &["AAA", "ALA", "AAA"], &[('A', ARROW), ('L', LINGERING_POTION)], TIPPED_ARROW, 8);
         // La meule toishi : deux batons, une dalle de pierre, deux planches.
         add(&mut v, &["SLS", "P P"], &[('S', s), ('L', STONE_SLAB as Id), ('P', p)], TOISHI as Id, 1);
         for kind in [PICK, AXE, SHOVEL, SWORD, HOE] {
@@ -234,7 +246,14 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
             return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE });
         }
     }
-    match_grid(grid).map(|r| Stack::new(r.out, r.n))
+    match_grid(grid).map(|r| {
+        let mut st = Stack::new(r.out, r.n);
+        // Les ya enduites prennent le remede de la fiole de brume.
+        if r.out == TIPPED_ARROW {
+            st.dur = used.iter().find(|s| s.id == LINGERING_POTION).map_or(0, |s| s.dur);
+        }
+        st
+    })
 }
 
 /// Ingredients regroupes par objet.

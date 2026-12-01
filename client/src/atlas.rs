@@ -749,6 +749,28 @@ fn paint_blocks(img: &mut Img) {
             over(c, rgb(30, 30, 38), frame(u, v, 0.08))
         });
     }
+    // Alambic yakuen : un fourneau de pierre, un serpentin de cuivre et trois tokkuri pendus.
+    img.tile(t::YAKUEN, |u, v| {
+        let mut c = rgb(64, 58, 56);
+        // Le socle de pierre du fourneau.
+        c = over(c, rgb(96, 88, 84), cov(rbox(u, v, 0.5, 0.88, 0.46, 0.1, 0.02)));
+        c = shape(c, rbox(u, v, 0.5, 0.25, 0.05, 0.22, 0.02), rgb(196, 120, 60), 0.02);
+        for (x, y) in [(0.22, 0.55), (0.5, 0.62), (0.78, 0.55)] {
+            c = shape(c, rbox(u, v, x, y + 0.1, 0.09, 0.1, 0.05), rgb(236, 228, 214), 0.02);
+            c = shape(c, rbox(u, v, x, y - 0.03, 0.04, 0.05, 0.02), rgb(58, 90, 138), 0.015);
+            c = shape(c, blade(u, v, (0.5, 0.3), (x, y - 0.06), 0.012), rgb(196, 120, 60), 0.01);
+        }
+        c = over(c, rgb(255, 170, 60), cov((u - 0.5).hypot(v - 0.9) - 0.07));
+        over(c, rgb(30, 26, 26), frame(u, v, 0.05))
+    });
+    img.tile(t::YAKUEN_TOP, |u, v| {
+        let mut c = rgb(90, 84, 80);
+        c = shape(c, (u - 0.5).hypot(v - 0.5) - 0.18, rgb(196, 120, 60), 0.02);
+        for (x, y) in [(0.25, 0.3), (0.75, 0.3), (0.5, 0.78)] {
+            c = shape(c, (u - x).hypot(v - y) - 0.1, rgb(236, 228, 214), 0.02);
+        }
+        over(c, rgb(30, 26, 26), frame(u, v, 0.05))
+    });
     // Meule toishi : une roue de pierre a grain fin, cerclee de bois, sur un bati de hinoki.
     img.tile(t::TOISHI, |u, v| {
         let mut c = planks(u, v);
@@ -812,6 +834,31 @@ fn paint_cutouts(img: &mut Img) {
                 }
                 if s == 3 {
                     c = shape(c, rbox(u, v, x, 0.98, 0.055, 0.07, 0.04), rgb(255, 146, 50), 0.018);
+                }
+            }
+            c
+        });
+    }
+    // Reishi : des chapeaux laques brun-rouge en eventail, de plus en plus grands, sur un pied court.
+    for s in 0..3u16 {
+        let k = s as f32;
+        img.tile(t::REISHI0 + s, move |u, v| {
+            let mut c = CLEAR;
+            let caps: &[(f32, f32)] = match s {
+                0 => &[(0.5, 0.82)],
+                1 => &[(0.36, 0.74), (0.64, 0.8)],
+                _ => &[(0.3, 0.62), (0.68, 0.7), (0.5, 0.86)],
+            };
+            for &(cx, cy) in caps {
+                let r = 0.12 + k * 0.035;
+                c = shape(c, rbox(u, v, cx, cy + r * 0.6, 0.03, r * 0.7, 0.02), rgb(196, 160, 120), 0.018);
+                // Un chapeau en demi-lune, bord clair, coeur sombre et brillant.
+                let d = ((u - cx) / (r * 1.3)).hypot((v - cy) / (r * 0.7)) - 1.0;
+                if v < cy + r * 0.25 {
+                    c = shape(c, d * r, rgb(150, 46, 30), 0.018);
+                    // Le bord clair du chapeau.
+                    c = over(c, rgb(230, 170, 90), cov((d + 0.18).abs() * r - 0.008));
+                    c = over(c, rgb(255, 210, 190), cov((u - cx + r * 0.4).hypot(v - cy + r * 0.2) - r * 0.18) * 0.7);
                 }
             }
             c

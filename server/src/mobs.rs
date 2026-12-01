@@ -80,6 +80,8 @@ pub struct Proj {
     stack: Option<Stack>,
     /// Enchantements de l'arc ou de la lance qui l'a lance (Frappe, Flamme, Loyaute, Canalisation).
     ench: shared::ench::Ench,
+    /// Le remede d'une ya enduite.
+    tip: Option<u16>,
 }
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
@@ -140,13 +142,15 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let list = match kind {
         mk::COW => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
-        mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng)],
+        // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
+        mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::ZOMBIE => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
-        mk::SPIDER => vec![some(items::STRING, 0, 2, rng)],
+        mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
-        mk::SHADE => vec![some(items::PEARL, 0, 1, rng)],
+        mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng), some(items::YUREI_VEIL, 0, 1, rng)],
+        mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::BRAISIER => vec![some(items::EMBER_CRYSTAL, 0, 2, rng)],
         _ => vec![],
     };
@@ -704,7 +708,7 @@ impl Server {
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
                     // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -734,6 +738,9 @@ impl Server {
         let mut burn_players: Vec<u32> = Vec::new();
         let mut bolts: Vec<Vec3> = Vec::new();
         let mut homing: Vec<(Vec3, u32, Stack, u8)> = Vec::new();
+        // Fioles qui eclatent (ou, quoi, ce qu'elles ont touche de plein fouet) ; ya enduites qui touchent.
+        let mut shattered: Vec<(Vec3, Stack, Option<(bool, u32)>)> = Vec::new();
+        let mut tipped: Vec<(u16, Option<u32>, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
@@ -819,7 +826,17 @@ impl Server {
                         let dmg = impact(p, &mut crits);
                         // Frappe : 0,6 bloc par tick de recul de plus par niveau.
                         let punch = Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
+                        if p.kind == 5 {
+                            if let Some(st) = p.stack.take() {
+                                shattered.push((p.pos, st, Some((true, *id))));
+                            }
+                            done = true;
+                            break;
+                        }
                         hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind));
+                        if let Some(t) = p.tip {
+                            tipped.push((t, Some(*id), None));
+                        }
                         if p.ench.level(shared::ench::FLAME) > 0 {
                             burn_players.push(*id);
                         }
@@ -837,6 +854,16 @@ impl Server {
                         let (hw, h) = mk::size(m.kind);
                         let d = p.pos - m.pos;
                         if d.x.abs() < hw + 0.15 && d.z.abs() < hw + 0.15 && d.y > -0.15 && d.y < h + 0.15 {
+                            if p.kind == 5 {
+                                if let Some(st) = p.stack.take() {
+                                    shattered.push((p.pos, st, Some((false, m.id))));
+                                }
+                                done = true;
+                                break;
+                            }
+                            if let Some(t) = p.tip {
+                                tipped.push((t, None, Some(m.id)));
+                            }
                             m.hp -= impact(p, &mut crits);
                             m.hurt_cd = 0.35;
                             m.panic = 4.0;
@@ -860,6 +887,13 @@ impl Server {
             }
             if done {
                 gone.push(p.id);
+                // Une fiole eclate la ou elle s'arrete.
+                if p.kind == 5 {
+                    if let Some(st) = p.stack.take() {
+                        shattered.push((p.pos, st, None));
+                    }
+                    continue;
+                }
                 // Une fleche qui touche est perdue, un kunai une fois sur deux ; la lance se recupere toujours,
                 // et revient seule a son lanceur avec la Loyaute.
                 let keep = !in_flesh || p.kind == 2 || (p.kind == 3 && luck);
@@ -902,6 +936,13 @@ impl Server {
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
         }
+        for (at, st, direct) in shattered {
+            self.shatter(at, st, direct);
+        }
+        for (potion, player, mob) in tipped {
+            let st = shared::potion::stack(items::TIPPED_ARROW, potion);
+            self.tipped_hit(&st, player, mob);
+        }
         for id in burn_players {
             if let Some(c) = self.clients.get_mut(&id) {
                 c.set_fire(100);
@@ -923,7 +964,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -971,7 +1012,14 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None });
+    }
+
+    /// Le dernier projectile lance est une ya enduite de ce remede.
+    pub(crate) fn tip_last_proj(&mut self, potion: u16) {
+        if let Some(p) = self.projs.last_mut() {
+            p.tip = Some(potion);
+        }
     }
 
     /// Donne au dernier projectile lance les enchantements de l'arme.

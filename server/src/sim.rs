@@ -402,6 +402,13 @@ impl Server {
         if b == LAVA {
             return self.lava_ignites(p);
         }
+        // Le reishi grandit d'un age une fois sur dix, sans lumiere ni eau (comme la verrue du Nether).
+        if b == blocks::REISHI {
+            if m < 3 && self.rng.range(0, 10) == 0 {
+                self.world.set(p, b, m + 1);
+            }
+            return;
+        }
         if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | SAPLING | GRASS | FARMLAND) {
             return;
         }

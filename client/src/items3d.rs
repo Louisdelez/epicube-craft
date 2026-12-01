@@ -346,6 +346,7 @@ pub fn ids() -> Vec<u16> {
         .chain(items::TOOL4_BASE..=items::SHIELD)
         .chain(items::TAMA_SHARD..items::REALM_END)
         .chain(items::WASHI..items::LORE_END)
+        .chain(items::TOKKURI..items::ALCHEMY_END)
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         .collect()
 }

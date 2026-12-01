@@ -12,6 +12,11 @@ impl Server {
     /// Tire avec l'arc tenu, ou jette la lance ou le kunai tenu.
     pub(crate) fn shoot(&mut self, id: u32, charge: f64) {
         let now = Instant::now();
+        // Une fiole eclatante ou de brume se lance.
+        if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|h| matches!(h, items::SPLASH_POTION | items::LINGERING_POTION)) {
+            self.throw_potion(id);
+            return;
+        }
         // Mouille (dans l'eau ou sous la pluie) : la lance d'Impulsion emporte son porteur.
         let wet = self.clients.get(&id).is_some_and(|c| {
             let p = Vec3::from(c.pos);
@@ -30,13 +35,15 @@ impl Server {
         let (vel, kind, dmg, stack) = match st.id {
             items::YUMI => {
                 let power = items::draw_power(charge);
-                if power < 0.1 || (c.arrows() == 0 && !creative) {
+                let arrow = c.next_arrow();
+                if power < 0.1 || (arrow.is_none() && !creative) {
                     return;
                 }
-                // Infinite : la fleche n'est pas depensee (et ne se ramasse pas).
-                let endless = st.ench.level(shared::ench::INFINITY) > 0 || creative;
+                let arrow = arrow.unwrap_or(Stack::new(items::ARROW, 1));
+                // Infinite : la fleche simple n'est pas depensee (et ne se ramasse pas) ; une ya enduite, si.
+                let endless = creative || (st.ench.level(shared::ench::INFINITY) > 0 && arrow.id == items::ARROW);
                 if !endless {
-                    c.take_arrow();
+                    c.take_arrow(&arrow);
                 }
                 // Comme Minecraft : degats de base 2, plus 0,5 par niveau de Puissance et 0,5 ; la vitesse suit la
                 // tension (60 blocs par seconde a fond) ; tiree a fond, la fleche est critique.
@@ -45,13 +52,16 @@ impl Server {
                     l => 0.5 * l as f64 + 0.5,
                 };
                 let crit = power >= 1.0;
-                let endless_stack = (!endless).then(|| Stack::new(items::ARROW, 1));
+                let endless_stack = (!endless).then_some(arrow);
                 c.last_hit = now;
                 c.inv_dirty = true;
                 c.exhaustion += 0.05;
                 self.wear_held(id);
                 self.spawn_shot_crit(from, dir * ARROW_SPEED * power, 0, base, crit, Some(id), endless_stack);
                 self.enchant_last_proj(st.ench);
+                if arrow.id == items::TIPPED_ARROW {
+                    self.tip_last_proj(arrow.dur);
+                }
                 return;
             }
             items::YARI => {

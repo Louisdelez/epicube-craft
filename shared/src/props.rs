@@ -166,6 +166,8 @@ const ROWS: &[Row] = &[
     (TATAMI, "tatami", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
     (FIRE, "feu", 0.0, 0.0, 15, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
     (TOISHI, "meule_toishi", 2.0, 6.0, 0, T_PIOCHE, 0, true, (0, 0), false, P_BLOQUE),
+    (YAKUEN, "alambic_yakuen", 0.5, 0.5, 1, T_PIOCHE, 0, true, (0, 0), false, P_BLOQUE),
+    (REISHI, "reishi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -217,9 +219,9 @@ mod tests {
         // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
         // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le feu, pour l'instant) : chacun a sa
         // fiche, et les numeros libres qui suivent n'en ont pas.
-        let missing: Vec<B> = (1..=TOISHI).filter(|b| props(*b).is_none()).collect();
+        let missing: Vec<B> = (1..=REISHI).filter(|b| props(*b).is_none()).collect();
         assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
-        assert!((TOISHI + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        assert!((REISHI + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
         for b in base_ids() {
             let p = props(b).unwrap();
             assert!(keys.insert(p.key), "nom en double : {}", p.key);

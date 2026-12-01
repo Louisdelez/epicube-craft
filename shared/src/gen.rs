@@ -337,7 +337,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
     // (objet, minimum, maximum, chance)
-    let yomi: [(u16, i32, i32, f32); 10] = [
+    let yomi: [(u16, i32, i32, f32); 11] = [
+        (crate::blocks::REISHI as u16, 2, 6, 0.5),
         (items::GOLD_INGOT, 1, 4, 0.7),
         (items::EMBER_CRYSTAL, 2, 6, 0.6),
         (OBSIDIAN as u16, 2, 5, 0.4),
@@ -389,7 +390,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::TANTO, 1, 1, 0.1),
         (items::TAMA_SHARD, 1, 1, 0.08),
     ];
-    let temple: [(u16, i32, i32, f32); 8] = [
+    let temple: [(u16, i32, i32, f32); 9] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -398,6 +399,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::IRON_INGOT, 2, 5, 0.4),
         (items::YUMI, 1, 1, 0.15),
         (items::MAKIMONO, 1, 1, 0.2),
+        (items::KAPPA_SHELL, 1, 1, 0.12),
     ];
     let ruin: [(u16, i32, i32, f32); 6] = [
         (OBSIDIAN as u16, 1, 3, 0.8),
