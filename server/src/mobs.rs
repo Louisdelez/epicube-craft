@@ -28,11 +28,13 @@ pub struct Mob {
     flee_from: Vec3,
     /// Envie de se reproduire, puis repos.
     love: f64,
-    breed_cd: f64,
+    pub(crate) breed_cd: f64,
+    /// Secondes passees pres d'un partenaire, lui aussi pret.
+    mate: f64,
     /// Negatif tant que l'animal est un petit.
     pub age: f64,
     egg: f64,
-    /// Secondes avant que la fourrure tondue ait repousse.
+    /// Tondu (positif) : la fourrure repousse quand il broute.
     shorn: f64,
     /// Ou la creature est apparue : un villageois ne s'en eloigne pas.
     home: Vec3,
@@ -211,8 +213,10 @@ impl Server {
             flee_from: Vec3::ZERO,
             love: 0.0,
             breed_cd: 0.0,
+            mate: 0.0,
             age,
-            egg: 120.0 + self.rng.d() * 180.0,
+            // Comme la poule : un oeuf toutes les 6000 a 12 000 ticks.
+            egg: 300.0 + self.rng.d() * 300.0,
             shorn: 0.0,
             home: pos,
             fuse: 0.0,
@@ -302,6 +306,12 @@ impl Server {
             .filter(|c| c.ready && !c.dead && c.dim == self.dim)
             .filter_map(|c| c.riding.map(|id| (id, Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()))))
             .collect();
+        // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
+        let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
+        // Les animaux prets a se reproduire : (id, genre, position).
+        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.id, m.kind, m.pos)).collect();
+        // Les adultes, pour les petits qui suivent leurs parents.
+        let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         let difficulty = self.rules.difficulty;
@@ -525,19 +535,52 @@ impl Server {
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
                 want = away * speed * 2.2;
             } else {
-                // Un animal adulte suit le joueur qui tient sa nourriture preferee.
-                let lured = near.filter(|((_, _, held, _), d)| {
-                    !hostile && m.age >= 0.0 && *d < 8.0 && held.is_some() && *held == mk::lure(m.kind)
+                // Comme Minecraft, par ordre : rejoindre un partenaire pret (a 8 blocs), suivre le joueur qui tient
+                // sa nourriture (a 10 blocs, dans l'une ou l'autre main), suivre un parent (un petit, qui cherche dans
+                // une boite de 8 blocs de cote et 4 de haut, et le suit entre 3 et 16 blocs), flaner.
+                let partner = if !hostile && m.love > 0.0 && m.age >= 0.0 {
+                    lovers
+                        .iter()
+                        .filter(|(id, kind, pos)| *id != m.id && *kind == m.kind && pos.distance(m.pos) < mk::MATE_RANGE)
+                        .min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos)))
+                        .map(|l| l.2)
+                } else {
+                    None
+                };
+                let lured = near.filter(|((pid, _, held, _), d)| {
+                    let eats = |h: Option<u16>| h.is_some_and(|h| mk::food(m.kind, h));
+                    !hostile && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied()))
                 });
-                match lured {
-                    Some(((_, ppos, _, _), d)) => {
-                        let dir = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z).normalize_or_zero();
+                let parent = if !hostile && m.age < 0.0 {
+                    adults
+                        .iter()
+                        .filter(|(kind, pos)| *kind == m.kind && (pos.x - m.pos.x).abs() <= 8.0 && (pos.z - m.pos.z).abs() <= 8.0 && (pos.y - m.pos.y).abs() <= 4.0)
+                        .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
+                        .map(|a| a.1)
+                } else {
+                    None
+                };
+                match (partner, lured, parent) {
+                    (Some(to), _, _) => {
+                        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
-                        if d > 2.2 {
-                            want = dir * speed * 1.3;
+                        if to.distance(m.pos) > 1.5 {
+                            want = dir * speed;
                         }
                     }
-                    None => want = m.wander * speed * if hostile { 0.5 } else { 0.8 },
+                    (None, Some(((_, ppos, _, _), d)), _) => {
+                        let dir = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z).normalize_or_zero();
+                        face = Some(dir);
+                        if d > 2.5 {
+                            want = dir * speed * mk::tempt_speed(m.kind);
+                        }
+                    }
+                    (None, None, Some(to)) if (3.0..16.0).contains(&to.distance(m.pos)) => {
+                        let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
+                        face = Some(dir);
+                        want = dir * speed * 1.1;
+                    }
+                    _ => want = m.wander * speed * if hostile { 0.5 } else { 0.8 },
                 }
             }
 
@@ -623,13 +666,28 @@ impl Server {
                     m.wander = Vec3::new(m.home.x - m.pos.x, 0.0, m.home.z - m.pos.z).normalize_or_zero();
                     m.timer = m.timer.max(2.0);
                 }
-                if m.shorn > 0.0 {
-                    m.shorn -= DT;
-                    if m.shorn <= 0.0 {
-                        // La fourrure repousse quand l'animal a broute : l'herbe sous lui disparait.
-                        let under = cell(m.pos - Vec3::Y * 0.5);
-                        if self.world.get(under).is_some_and(|x| x.0 == GRASS) {
-                            self.world.set(under, DIRT, 0);
+                // Le tanuki broute (EatBlockGoal) : une chance sur 1000 par tick, sur 50 pour un petit. Il mange
+                // l'herbe haute a ses pieds, sinon l'herbe du sol (qui redevient terre, si la regle des degats des
+                // creatures le permet) ; sa fourrure repousse, un petit grandit d'une minute.
+                if m.kind == mk::SHEEP && self.rng.range(0, if m.age < 0.0 { 50 } else { 1000 }) == 0 {
+                    let feet = cell(m.pos + Vec3::Y * 0.1);
+                    let under = cell(m.pos - Vec3::Y * 0.5);
+                    let tall = self.world.get(feet).is_some_and(|x| x.0 == TALLGRASS);
+                    let lawn = self.world.get(under).is_some_and(|x| x.0 == GRASS);
+                    if tall || lawn {
+                        if self.game.on(shared::gamerules::MOB_GRIEFING) {
+                            if tall {
+                                self.world.set(feet, AIR, 0);
+                            } else {
+                                self.world.set(under, DIRT, 0);
+                            }
+                        }
+                        m.shorn = 0.0;
+                        if m.age < 0.0 {
+                            m.age = (m.age + 60.0).min(0.0);
+                            if m.age >= 0.0 {
+                                acts.push(Act::Send(Self::mob_msg(m)));
+                            }
                         }
                     }
                 }
@@ -642,7 +700,7 @@ impl Server {
                 if m.kind == mk::CHICKEN && m.age >= 0.0 {
                     m.egg -= DT;
                     if m.egg <= 0.0 {
-                        m.egg = 180.0 + self.rng.d() * 180.0;
+                        m.egg = 300.0 + self.rng.d() * 300.0;
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.3, Stack::new(items::EGG, 1)));
                     }
                 }
@@ -1331,13 +1389,13 @@ impl Server {
             if m.age < 0.0 || m.shorn > 0.0 {
                 return;
             }
-            m.shorn = 60.0 + self.rng.d() * 60.0;
+            m.shorn = 1.0;
             let (at, n) = (m.pos + Vec3::Y * 0.6, self.rng.range(1, 4) as u8);
             self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(WOOL as u16, n), 0.5);
             self.wear_held(id);
             return;
         }
-        if mk::lure(m.kind) != Some(st.id) {
+        if !mk::food(m.kind, st.id) {
             return;
         }
         // Nourrir un petit le fait grandir plus vite : un dixieme du temps restant en moins.
@@ -1350,33 +1408,47 @@ impl Server {
         if m.love > 0.0 || m.breed_cd > 0.0 {
             return;
         }
-        m.love = 30.0;
+        m.love = mk::LOVE_TIME;
         c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
         c.inv_dirty = true;
         c.send(ServerMsg::Info { text: "L'animal est pret a se reproduire".to_string() });
     }
 
-    /// Deux animaux du meme genre, nourris et proches, donnent un petit.
+    /// Une fois par seconde : deux animaux du meme genre, prets, restes 3 s a moins de 3 blocs l'un de l'autre,
+    /// donnent un petit ; les parents se reposent 5 minutes, le petit grandit en 20.
     pub(crate) fn breed_cycle(&mut self) {
         let mut born = Vec::new();
+        let mut close = vec![false; self.mobs.len()];
         for i in 0..self.mobs.len() {
-            if self.mobs[i].love <= 0.0 {
+            if self.mobs[i].love <= 0.0 || self.mobs[i].age < 0.0 {
                 continue;
             }
             for j in i + 1..self.mobs.len() {
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
-                if b.love > 0.0 && a.kind == b.kind && a.pos.distance(b.pos) < 3.5 {
-                    born.push((a.kind, (a.pos + b.pos) * 0.5));
-                    for k in [i, j] {
-                        self.mobs[k].love = 0.0;
-                        self.mobs[k].breed_cd = 120.0;
+                if b.love > 0.0 && b.age >= 0.0 && a.kind == b.kind && a.pos.distance(b.pos) < mk::MATE_CLOSE {
+                    close[i] = true;
+                    close[j] = true;
+                    self.mobs[i].mate += 1.0;
+                    self.mobs[j].mate += 1.0;
+                    if self.mobs[i].mate >= mk::MATE_TIME && self.mobs[j].mate >= mk::MATE_TIME {
+                        born.push((self.mobs[i].kind, (self.mobs[i].pos + self.mobs[j].pos) * 0.5));
+                        for k in [i, j] {
+                            self.mobs[k].love = 0.0;
+                            self.mobs[k].mate = 0.0;
+                            self.mobs[k].breed_cd = mk::BREED_REST;
+                        }
                     }
                     break;
                 }
             }
         }
+        for (m, near) in self.mobs.iter_mut().zip(close) {
+            if !near {
+                m.mate = 0.0;
+            }
+        }
         for (kind, pos) in born {
-            self.spawn_mob(kind, pos, -180.0, mk::max_hp(kind));
+            self.spawn_mob(kind, pos, -mk::BABY_TIME, mk::max_hp(kind));
             // Comme Minecraft : une naissance donne 1 a 7 points.
             let xp = self.rng.range(1, 8) as u32;
             self.spawn_xp(pos, xp);
@@ -1569,5 +1641,99 @@ impl Server {
                 self.spawn_mob(mk::SHADE, pos, 0.0, mk::max_hp(mk::SHADE));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod elevage_tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// Une prairie d'herbe a l'air libre, 21 x 21, en altitude.
+    fn meadow() -> (Server, Vec3) {
+        let mut srv = Server::new(7, None);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -10..=10 {
+            for dx in -10..=10 {
+                srv.world.set([8 + dx, 300, 8 + dz], GRASS, 0);
+                for dy in 1..=8 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        (srv, Vec3::new(8.5, 301.0, 8.5))
+    }
+
+    fn mob(srv: &Server, id: u32) -> &Mob {
+        srv.mobs.iter().find(|m| m.id == id).unwrap()
+    }
+
+    #[test]
+    fn lovers_meet_and_animals_follow_food_and_parents() {
+        let (mut srv, c) = meadow();
+        // Deux sangliers prets, a 6 blocs l'un de l'autre : ils se rejoignent et font un petit.
+        srv.spawn_mob(mk::PIG, c + Vec3::X * 3.0, 0.0, 10.0);
+        srv.spawn_mob(mk::PIG, c - Vec3::X * 3.0, 0.0, 10.0);
+        for m in srv.mobs.iter_mut() {
+            m.love = mk::LOVE_TIME;
+        }
+        for t in 0..20 * 20 {
+            srv.tick_mobs();
+            if t % 20 == 0 {
+                srv.breed_cycle();
+            }
+        }
+        assert_eq!(srv.mobs.len(), 3, "les deux se sont trouves");
+        // Le petit suit un parent.
+        let baby = srv.mobs.iter().find(|m| m.age < 0.0).unwrap().id;
+        srv.mobs.iter_mut().find(|m| m.id == baby).unwrap().pos = c + Vec3::new(0.0, 0.0, 7.0);
+        let start = srv.mobs.iter().filter(|m| m.age >= 0.0).map(|m| m.pos.distance(c + Vec3::Z * 7.0)).fold(f64::MAX, f64::min);
+        for _ in 0..60 {
+            srv.tick_mobs();
+        }
+        let after = srv.mobs.iter().filter(|m| m.age >= 0.0).map(|m| m.pos.distance(mob(&srv, baby).pos)).fold(f64::MAX, f64::min);
+        assert!(after < start, "le petit se rapproche ({start} -> {after})");
+
+        // Une grue suit le joueur qui tient des graines de kabocha dans l'autre main, a 9 blocs.
+        let (mut srv, c) = meadow();
+        srv.spawn_mob(mk::CHICKEN, c + Vec3::X * 9.0, 0.0, 4.0);
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, c.to_array());
+        cl.ready = true;
+        cl.offhand = Some(Stack::new(items::KABOCHA_SEEDS, 1));
+        srv.clients.insert(1, cl);
+        let id = srv.mobs[0].id;
+        for _ in 0..80 {
+            srv.tick_mobs();
+        }
+        assert!(mob(&srv, id).pos.distance(c) < 6.0, "attiree : {}", mob(&srv, id).pos.distance(c));
+    }
+
+    #[test]
+    fn tanuki_grazes_and_regrows_and_cranes_lay() {
+        let (mut srv, c) = meadow();
+        srv.spawn_mob(mk::SHEEP, c, 0.0, 8.0);
+        let id = srv.mobs[0].id;
+        srv.mobs[0].shorn = 1.0;
+        // Une chance sur 1000 par tick : en 20 000 ticks, il a broute.
+        for _ in 0..20_000 {
+            srv.mobs[0].pos = c;
+            srv.tick_mobs();
+            if mob(&srv, id).shorn == 0.0 {
+                break;
+            }
+        }
+        assert_eq!(mob(&srv, id).shorn, 0.0, "la fourrure repousse en broutant");
+        let eaten = (-1..=1).any(|dz| (-1..=1).any(|dx| srv.world.get([8 + dx, 300, 8 + dz]).is_some_and(|x| x.0 == DIRT)));
+        assert!(eaten, "l'herbe broutee redevient terre");
+        // La grue pond toutes les 5 a 10 minutes.
+        let (mut srv, c) = meadow();
+        srv.spawn_mob(mk::CHICKEN, c, 0.0, 4.0);
+        assert!((300.0..=600.0).contains(&srv.mobs[0].egg));
     }
 }

@@ -142,11 +142,14 @@ impl Server {
                 true
             }
             Some(items::EGG) => {
-                // Un oeuf lance sur huit donne un petit.
+                // Un oeuf sur huit donne un petit, et une fois sur 32 de ceux-la, quatre.
                 self.consume_held(id);
-                if self.rng.chance(0.125) {
+                if self.rng.range(0, 8) == 0 {
+                    let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
                     let at = Vec3::new(place[0] as f64 + 0.5, place[1] as f64 + 0.1, place[2] as f64 + 0.5);
-                    self.spawn_mob(shared::mobs::CHICKEN, at, -180.0, shared::mobs::max_hp(shared::mobs::CHICKEN));
+                    for _ in 0..n {
+                        self.spawn_mob(shared::mobs::CHICKEN, at, -shared::mobs::BABY_TIME, shared::mobs::max_hp(shared::mobs::CHICKEN));
+                    }
                 }
                 true
             }

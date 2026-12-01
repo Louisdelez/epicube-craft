@@ -4588,20 +4588,27 @@ mod sim_tests {
         assert!(srv.mobs.iter().all(|m| m.id != zid), "le zombie devrait etre mort");
         assert!(srv.clients[&id].inv[0].unwrap().dur < 1562, "l'epee s'use");
 
-        // Deux vaches nourries au ble font un veau.
+        // Deux cerfs nourris au riz font un faon, apres 3 s cote a cote.
         srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(items::WHEAT_ITEM, 2));
-        srv.spawn_mob(mk::COW, stand + Vec3::Z * 1.5, 0.0, 10.0);
-        srv.spawn_mob(mk::COW, stand - Vec3::Z * 1.5, 0.0, 10.0);
+        srv.spawn_mob(mk::COW, stand + Vec3::Z * 1.0, 0.0, 10.0);
+        srv.spawn_mob(mk::COW, stand - Vec3::Z * 1.0, 0.0, 10.0);
         let cows: Vec<u32> = srv.mobs.iter().map(|m| m.id).collect();
         for cow in &cows {
             srv.interact(id, *cow);
         }
-        assert!(srv.clients[&id].inv[0].is_none(), "le ble est consomme");
+        assert!(srv.clients[&id].inv[0].is_none(), "le riz est consomme");
+        srv.breed_cycle();
+        srv.breed_cycle();
+        assert_eq!(srv.mobs.len(), 2, "pas encore : il faut 3 s");
         srv.breed_cycle();
         assert_eq!(srv.mobs.len(), 3);
-        assert!(srv.mobs.iter().any(|m| m.age < 0.0), "un petit est ne");
+        let baby = srv.mobs.iter().find(|m| m.age < 0.0).expect("un petit est ne");
+        assert_eq!(baby.age, -mk::BABY_TIME, "20 minutes pour grandir");
+        assert!(srv.mobs.iter().filter(|m| m.age >= 0.0).all(|m| m.breed_cd == mk::BREED_REST), "5 minutes de repos");
         // Pas de second petit tout de suite.
-        srv.breed_cycle();
+        for _ in 0..5 {
+            srv.breed_cycle();
+        }
         assert_eq!(srv.mobs.len(), 3);
     }
 }

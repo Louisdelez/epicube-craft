@@ -86,6 +86,39 @@ pub fn lure(kind: u8) -> Option<Id> {
     }
 }
 
+/// Ce qu'un animal mange (et suit) : le riz pour le cerf et le tanuki (le ble), le daikon pour le sanglier
+/// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
+pub fn food(kind: u8, id: Id) -> bool {
+    match kind {
+        COW | SHEEP => id == items::WHEAT_ITEM,
+        PIG => id == items::CARROT_ITEM,
+        CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS),
+        _ => false,
+    }
+}
+
+/// Vitesse d'un animal qui suit la nourriture (TemptGoal) : 1,25 pour le cerf, 1,2 pour le sanglier, 1,1 pour
+/// le tanuki, 1 pour la grue.
+pub fn tempt_speed(kind: u8) -> f64 {
+    match kind {
+        COW => 1.25,
+        PIG => 1.2,
+        SHEEP => 1.1,
+        _ => 1.0,
+    }
+}
+
+/// Elevage, comme Animal de Minecraft : 30 s d'envie, 5 min de repos pour les parents, 20 min pour qu'un petit
+/// grandisse, des partenaires cherches a 8 blocs, qui doivent rester 3 s a moins de 3 blocs l'un de l'autre.
+pub const LOVE_TIME: f64 = 30.0;
+pub const BREED_REST: f64 = 300.0;
+pub const BABY_TIME: f64 = 1200.0;
+pub const MATE_RANGE: f64 = 8.0;
+pub const MATE_CLOSE: f64 = 3.0;
+pub const MATE_TIME: f64 = 3.0;
+/// La nourriture se voit a 10 blocs ; l'animal s'arrete a 2,5 blocs du joueur.
+pub const TEMPT_RANGE: f64 = 10.0;
+
 /// Portee de suivi (l'attribut `follow_range` de Minecraft) : a quelle distance un monstre repere un
 /// joueur, et jusqu'ou il le poursuit. 35 blocs pour l'oni (le zombie), 16 pour les autres.
 pub fn follow_range(kind: u8) -> f64 {
