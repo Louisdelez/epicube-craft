@@ -494,7 +494,19 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             let shape = (m & 7) as usize;
                             let rot = if shape >= 2 { [0, 3, 1, 2][(shape - 2).min(3)] } else { shape };
                             let tl = if b == RAIL || shape < 2 { tile(b, m, 2) } else { tile(b, m & 8, 2) };
-                            quad_r(&mut out.ov, &mut out.oi2, flat(wy + 0.04), tl, rot, [[255; 4]; 4], [own; 4]);
+                            let mut corners = flat(wy + 0.04);
+                            // En pente : le bord qui monte est un bloc plus haut.
+                            if let Some(r) = shared::signal::rail_rise(m) {
+                                for c in corners.iter_mut() {
+                                    c[1] += match r {
+                                        [1, _, _] => c[0] - wx,
+                                        [-1, _, _] => wx + 1.0 - c[0],
+                                        [_, _, 1] => c[2] - wz,
+                                        _ => wz + 1.0 - c[2],
+                                    };
+                                }
+                            }
+                            quad_r(&mut out.ov, &mut out.oi2, corners, tl, rot, [[255; 4]; 4], [own; 4]);
                         }
                     }
                     Shape::Flat => {

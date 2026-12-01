@@ -254,6 +254,8 @@ pub const DISPENSER: B = 135;
 /// Artisan karakuri (le crafter) : une grille de 3 x 3 cases qui fabrique au signal (meta : face avant,
 /// bit 3 : deja declenche). Une case condamnee porte le verrou (`items::LOCKED_SLOT`).
 pub const ARTISAN: B = 136;
+/// Rail d'eveil (le rail activateur) : alimente, il fait descendre le passager du chariot qui y passe.
+pub const ACTIVATOR_RAIL: B = 137;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -524,6 +526,8 @@ pub mod t {
     pub const ARTISAN_FRONT: u16 = PAGE3 + 10;
     pub const ARTISAN_SIDE: u16 = PAGE3 + 11;
     pub const ARTISAN_TOP: u16 = PAGE3 + 12;
+    pub const ACTIVATOR_RAIL: u16 = PAGE3 + 13;
+    pub const ACTIVATOR_RAIL_ON: u16 = PAGE3 + 14;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -565,7 +569,7 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
-        WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
+        WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
@@ -583,7 +587,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
     )
 }
 
@@ -730,7 +734,7 @@ pub fn washed_away(b: B) -> bool {
     matches!(
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
-            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
+            | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
     )
 }
@@ -1147,6 +1151,13 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::DETECTOR_RAIL_ON
             } else {
                 t::DETECTOR_RAIL
+            }
+        }
+        ACTIVATOR_RAIL => {
+            if m & 8 != 0 {
+                t::ACTIVATOR_RAIL_ON
+            } else {
+                t::ACTIVATOR_RAIL
             }
         }
         TRIPWIRE => t::ROPE,

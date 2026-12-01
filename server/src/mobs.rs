@@ -112,6 +112,8 @@ enum Act {
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
     Sting(u32, u32),
+    /// Le chariot fait descendre son passager.
+    Eject(u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -352,6 +354,11 @@ impl Server {
                     continue;
                 }
                 crate::rails::cart_step(&self.world, &mut m.pos, &mut m.vel, &mut m.yaw, riders.get(&m.id).copied());
+                // Un rail d'eveil alimente fait descendre le passager.
+                let under = [m.pos.x.floor() as i32, (m.pos.y + 0.1).floor() as i32, m.pos.z.floor() as i32];
+                if self.world.get(under).is_some_and(|(b, bm)| b == ACTIVATOR_RAIL && bm & 8 != 0) {
+                    acts.push(Act::Eject(m.id));
+                }
                 if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.05 {
                     m.sent = m.pos;
                     m.sent_yaw = m.yaw;
@@ -812,6 +819,12 @@ impl Server {
                     self.spawn_drop(pos, vel, st, 0.5);
                 }
                 Act::Send(msg) => self.broadcast(msg, None),
+                Act::Eject(cart) => {
+                    for c in self.clients.values_mut().filter(|c| c.riding == Some(cart)) {
+                        c.riding = None;
+                        c.send(ServerMsg::Ride { id: None });
+                    }
+                }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
                 Act::Sting(id, mob) => {
                     self.blame = Some(crate::sommeil::mob_label(mk::BEE));

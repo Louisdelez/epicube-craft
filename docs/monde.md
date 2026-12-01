@@ -198,7 +198,7 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Artisan karakuri | grille de 3 × 3 (cinq lingots de fer, un établi, deux poudres de reiseki, un distributeur) : au signal, fabrique la recette de sa grille et l'éjecte par l'avant ; un clic main vide condamne une case vide (ou la rouvre) ; une trémie y range dans la case libre ou la moins remplie ; la balance compte les cases pleines ou condamnées |
 | Trémie | cinq cases ; fait passer les objets entre conteneurs, avale d'un coup une pile tombée dessus, remplit composteur et alambic, tire l'engrais d'un composteur mûr |
 | Tambour taiko | joue une note ; l'instrument dépend du bloc qui le porte |
-| Rails, rails de reiseki, rails détecteurs, chariot daihachi | transport |
+| Rails, rails de reiseki, rails détecteurs, rails d'éveil, chariot daihachi | transport ; un rail droit monte vers un rail plus haut d'un bloc (la gravité freine le chariot qui monte, lance celui qui descend) ; le ki passe de rail en rail du même genre, pentes comprises, sur 8 cases ; un rail d'éveil alimenté fait descendre le passager |
 | Bloc de mochi, bloc de mizuame | entraînent leurs voisins quand un piston les pousse ; on rebondit sur le mochi, on colle au mizuame |
 
 Comme dans Minecraft :

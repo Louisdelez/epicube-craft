@@ -635,7 +635,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
-        TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
+        TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
             opaque(below) || below == GLASS
         }
         _ => true,
@@ -1063,6 +1063,7 @@ pub fn name(id: Id) -> String {
             DROPPER => "Distributeur karakuri",
             DISPENSER => "Lanceur karakuri",
             ARTISAN => "Artisan karakuri",
+            ACTIVATOR_RAIL => "Rail d'eveil",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",
             RAIL => "Rail",

@@ -25,18 +25,31 @@ fn cardinal(v: Vec3) -> Vec3 {
     }
 }
 
+/// Pente d'un rail : la gravite y tire le chariot de 0,0078125 bloc par tick a chaque tick, vers le bas.
+const SLOPE_PULL: f64 = 0.0078125 * 20.0 * 20.0;
+
+/// La case du rail que suit un chariot : celle de ses roues, ou celle d'en dessous s'il est sur le haut d'une
+/// pente.
+fn rail_cell(world: &World, pos: Vec3) -> Option<([i32; 3], B, u8)> {
+    let c = [pos.x.floor() as i32, (pos.y + 0.1).floor() as i32, pos.z.floor() as i32];
+    if let Some((b, m)) = world.get(c).filter(|(b, _)| sg::is_rail(*b)) {
+        return Some((c, b, m));
+    }
+    let below = [c[0], c[1] - 1, c[2]];
+    world.get(below).filter(|(b, m)| sg::is_rail(*b) && sg::rail_rise(*m).is_some()).map(|(b, m)| (below, b, m))
+}
+
 /// Avance un chariot d'un tick. `look` : regard du passager, s'il y en a un.
 pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, look: Option<Vec3>) {
-    let c = [pos.x.floor() as i32, (pos.y + 0.1).floor() as i32, pos.z.floor() as i32];
-    let Some((b, m)) = world.get(c) else { return };
-    if !sg::is_rail(b) {
+    let Some((c, b, m)) = rail_cell(world, *pos) else {
         *vel = Vec3::ZERO;
         return;
-    }
+    };
     let arms = sg::rail_dirs(m).map(v3);
+    let rise = sg::rail_rise(m).map(v3);
     let centre = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
     let mut speed = vel.length();
-    let mut dir = (speed > 0.01).then(|| cardinal(*vel));
+    let mut dir = (speed > 0.01).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
     if b == POWERED_RAIL {
@@ -54,12 +67,23 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             speed += 3.0 * DT;
         }
     }
+    // En pente : la gravite freine qui monte et lance qui descend ; un chariot arrete se met a rouler.
+    if let Some(r) = rise {
+        let d = *dir.get_or_insert(-r);
+        let along = d.dot(r);
+        speed -= along * SLOPE_PULL * DT;
+        if speed < 0.0 {
+            dir = Some(-d);
+            speed = -speed;
+        }
+        speed = speed.min(TOP_SPEED);
+    }
     speed *= 0.997;
-    let Some(mut d) = dir.filter(|_| speed >= 0.02) else {
+    let Some(mut d) = dir.filter(|_| speed >= 0.02 || rise.is_some()) else {
         *vel = Vec3::ZERO;
         return;
     };
-    let mut t = (*pos - centre).dot(d);
+    let mut t = Vec3::new(pos.x - centre.x, 0.0, pos.z - centre.z).dot(d);
     let mut step = speed * DT;
     if t < 0.0 && t + step >= 0.0 {
         // Passage au centre : le rail choisit la sortie.
@@ -84,21 +108,54 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
         }
     }
     t += step;
+    let mut cell_y = c[1];
     if t > 0.5 {
-        // Sortie de la case : il faut un rail en face, tourne de facon a nous accueillir.
-        let next = [c[0] + d.x as i32, c[1], c[2] + d.z as i32];
-        let ok = world.get(next).is_some_and(|(nb, nm)| {
-            let a = sg::rail_dirs(nm).map(v3);
-            sg::is_rail(nb) && (a.contains(&-d) || a.contains(&d))
-        });
-        if !ok {
+        // Sortie de la case : un rail en face pour nous accueillir, au meme niveau, plus haut au sommet d'une
+        // pente, ou plus bas au debut d'une descente.
+        let up = rise.is_some_and(|r| r == d);
+        let level = if up { c[1] + 1 } else { c[1] };
+        let accepts = |q: [i32; 3]| {
+            world.get(q).is_some_and(|(nb, nm)| {
+                let a = sg::rail_dirs(nm).map(v3);
+                sg::is_rail(nb) && (a.contains(&-d) || a.contains(&d))
+            })
+        };
+        let next = [c[0] + d.x as i32, level, c[2] + d.z as i32];
+        let down = [next[0], level - 1, next[2]];
+        let descends = world.get(down).is_some_and(|(nb, nm)| sg::is_rail(nb) && sg::rail_rise(nm).map(v3) == Some(-d));
+        if accepts(next) {
+            cell_y = level;
+        } else if !up && descends {
+            cell_y = level - 1;
+        } else {
             t = 0.45;
             speed = 0.0;
         }
+        if cell_y != c[1] {
+            // On passe dans la case suivante : la hauteur se recale sur elle.
+            let nc = Vec3::new(c[0] as f64 + 0.5 + d.x, cell_y as f64, c[2] as f64 + 0.5 + d.z);
+            let off = t - 1.0;
+            *pos = nc + d * off;
+            pos.y = height_on(world, [nc.x.floor() as i32, cell_y, nc.z.floor() as i32], *pos).unwrap_or(cell_y as f64);
+            *vel = d * speed;
+            *yaw = d.x.atan2(d.z);
+            return;
+        }
     }
     *pos = centre + d * t;
+    pos.y = height_on(world, c, *pos).unwrap_or(c[1] as f64);
     *vel = d * speed;
     *yaw = d.x.atan2(d.z);
+}
+
+/// Hauteur des roues sur le rail en `c` : celle de la case, ou plus haut sur une pente.
+fn height_on(world: &World, c: [i32; 3], pos: Vec3) -> Option<f64> {
+    let (_, m) = world.get(c)?;
+    let base = c[1] as f64;
+    Some(match sg::rail_rise(m).map(v3) {
+        Some(r) => base + (0.5 + Vec3::new(pos.x - c[0] as f64 - 0.5, 0.0, pos.z - c[2] as f64 - 0.5).dot(r)).clamp(0.0, 1.0),
+        None => base,
+    })
 }
 
 impl Server {
@@ -116,7 +173,9 @@ impl Server {
     pub(crate) fn fix_rails_around(&mut self, p: [i32; 3]) {
         self.fix_rail(p);
         for d in DIRS4 {
-            self.fix_rail(add(p, d));
+            for dy in -1..=1 {
+                self.fix_rail(add(p, [d[0], dy, d[2]]));
+            }
         }
     }
 
@@ -235,5 +294,74 @@ mod tests {
         }
         assert_eq!(vel, Vec3::ZERO);
         assert!(pos.x < c[0] as f64 - 2.0 && pos.x > c[0] as f64 - 5.0, "arrete sur les rails eteints : x = {}", pos.x);
+    }
+
+    #[test]
+    fn slopes_climb_and_roll_back() {
+        let (mut srv, c) = lab();
+        // Un palier haut d'un bloc a l'est : la marche de pierre, le rail du bas qui monte, le rail du haut.
+        for z in -1..=1 {
+            for x in 2..=5 {
+                srv.world.set([c[0] + x, c[1], c[2] + z], STONE, 0);
+            }
+        }
+        for x in -4..=1 {
+            lay(&mut srv, [c[0] + x, c[1], c[2]], RAIL);
+        }
+        for x in 2..=5 {
+            lay(&mut srv, [c[0] + x, c[1] + 1, c[2]], RAIL);
+        }
+        let m = |x: i32, y: i32| srv.world.get([c[0] + x, c[1] + y, c[2]]).unwrap().1;
+        assert_eq!(sg::rail_rise(m(1, 0)), Some([1, 0, 0]), "le dernier rail du bas monte vers l'est");
+        assert_eq!(sg::rail_rise(m(0, 0)), None);
+        assert_eq!(sg::rail_rise(m(2, 1)), None, "le rail du haut reste a plat");
+        // Lance assez vite, le chariot monte et continue en haut.
+        let mut pos = Vec3::new(c[0] as f64 - 2.5, c[1] as f64, c[2] as f64 + 0.5);
+        let (mut vel, mut yaw) = (Vec3::new(6.0, 0.0, 0.0), 0.0);
+        for _ in 0..30 {
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+        }
+        assert!(pos.y > c[1] as f64 + 0.9 && pos.x > c[0] as f64 + 2.0, "en haut : {pos:?}");
+        // Pose au sommet de la pente, il redescend tout seul et file vers l'ouest.
+        let mut pos = Vec3::new(c[0] as f64 + 1.9, c[1] as f64 + 0.9, c[2] as f64 + 0.5);
+        let (mut vel, mut yaw) = (Vec3::ZERO, 0.0);
+        for _ in 0..40 {
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+        }
+        assert!(pos.x < c[0] as f64 + 1.0 && (pos.y - c[1] as f64).abs() < 1e-6 && vel.x < -0.5, "il roule vers le bas : {pos:?} {vel:?}");
+        // Trop lent, il ne passe pas le haut et revient.
+        let mut pos = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
+        let (mut vel, mut yaw) = (Vec3::new(1.2, 0.0, 0.0), 0.0);
+        let mut top = 0.0f64;
+        for _ in 0..60 {
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            top = top.max(pos.y);
+        }
+        assert!(top < c[1] as f64 + 0.95 && vel.x < 0.0, "retombe : sommet {top}, {vel:?}");
+    }
+
+    #[test]
+    fn powered_wake_rail_drops_the_rider() {
+        let (mut srv, c) = lab();
+        for x in -3..=3 {
+            lay(&mut srv, [c[0] + x, c[1], c[2]], if x == 2 { ACTIVATOR_RAIL } else { RAIL });
+        }
+        srv.world.set([c[0] + 2, c[1], c[2] + 1], LEVER, 1);
+        for _ in 0..4 {
+            srv.tick_signal();
+        }
+        assert_eq!(srv.world.get([c[0] + 2, c[1], c[2]]).unwrap().1 & 8, 8, "le rail d'eveil est alimente");
+        srv.spawn_mob(shared::mobs::CART, Vec3::new(c[0] as f64 - 1.5, c[1] as f64, c[2] as f64 + 0.5), 0.0, 1.0);
+        let cart = srv.mobs[0].id;
+        srv.mobs[0].vel = Vec3::new(5.0, 0.0, 0.0);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 - 1.5, c[1] as f64 + 0.5, c[2] as f64 + 0.5]);
+        cl.ready = true;
+        cl.riding = Some(cart);
+        srv.clients.insert(1, cl);
+        for _ in 0..40 {
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.clients[&1].riding, None, "le passager est descendu");
     }
 }

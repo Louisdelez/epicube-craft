@@ -3497,6 +3497,11 @@ pub fn paint(img: &mut Img) {
     Canvas::icon(&RAIL_POWERED, RAIL_GOLD_ON).blit(img, t::POWERED_RAIL_ON, 255);
     Canvas::icon(&RAIL_DETECTOR, RAIL_PAL).blit(img, t::DETECTOR_RAIL, 255);
     Canvas::icon(&RAIL_DETECTOR, RAIL_SEEN).blit(img, t::DETECTOR_RAIL_ON, 255);
+    // Rail d'eveil : des rails de fer, un coeur rouge qui s'allume.
+    let wake_off: &Pal = &[('w', 0x6B4433), ('I', 0xB6BCC6), ('i', 0x6B727E), ('v', 0x6A1A1E), ('p', 0x86583F)];
+    let wake_on: &Pal = &[('w', 0x6B4433), ('I', 0xD8DEE8), ('i', 0x8A919C), ('v', 0xFF4A3A), ('p', 0x86583F)];
+    Canvas::icon(&RAIL_POWERED, wake_off).blit(img, t::ACTIVATOR_RAIL, 255);
+    Canvas::icon(&RAIL_POWERED, wake_on).blit(img, t::ACTIVATOR_RAIL_ON, 255);
     Canvas::icon(&ROPE, ROPE_PAL).blit(img, t::ROPE, 255);
     boards(CEDAR_PAL, 121).blit(img, t::HOOK, 255);
     Canvas::tiled(&HOLE, KARAKURI_PAL).blit(img, t::HOPPER_TOP, 255);

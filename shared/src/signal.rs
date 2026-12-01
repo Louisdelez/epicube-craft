@@ -431,7 +431,20 @@ pub fn fullness(slots: &[crate::items::Slot]) -> u8 {
 
 /// Les trois sortes de rails.
 pub fn is_rail(b: B) -> bool {
-    matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL)
+    matches!(b, RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL)
+}
+
+/// Bit d'un rail droit en pente (bit 4), et de son sens (bit 5 : il monte vers le cote negatif de son axe).
+pub const RAIL_UP: u8 = 16;
+pub const RAIL_UP_NEG: u8 = 32;
+
+/// Le sens dans lequel un rail en pente monte, s'il est en pente.
+pub fn rail_rise(m: u8) -> Option<P3> {
+    if m & RAIL_UP == 0 || m & 7 >= 2 {
+        return None;
+    }
+    let s = if m & RAIL_UP_NEG != 0 { -1 } else { 1 };
+    Some(if m & 7 == 0 { [s, 0, 0] } else { [0, 0, s] })
 }
 
 /// Les deux bouts d'un rail selon sa forme (bits 0 a 2) : droit en X, droit en Z, puis les quatre virages.
@@ -449,7 +462,22 @@ pub fn rail_dirs(m: u8) -> [P3; 2] {
 /// Forme que prend un rail d'apres ses voisins ; seul le rail simple sait tourner.
 pub fn rail_shape(get: Get, p: P3) -> u8 {
     let (b, m) = get(p);
-    let n: Vec<bool> = DIRS4.iter().map(|d| is_rail(get(add(p, *d)).0)).collect();
+    // Un rail se raccorde a ses voisins du meme niveau, et a ceux d'un niveau plus haut ou plus bas (les pentes).
+    let near = |d: &P3, dy: i32| is_rail(get([p[0] + d[0], p[1] + dy, p[2] + d[2]]).0);
+    let n: Vec<bool> = DIRS4.iter().map(|d| near(d, 0) || near(d, 1) || near(d, -1)).collect();
+    let flat = rail_shape_flat(b, m, &n);
+    // Un rail droit monte vers un rail plus haut d'un cran, comme RailState de Minecraft.
+    match flat {
+        0 if near(&[1, 0, 0], 1) => RAIL_UP,
+        0 if near(&[-1, 0, 0], 1) => RAIL_UP | RAIL_UP_NEG,
+        1 if near(&[0, 0, 1], 1) => 1 | RAIL_UP,
+        1 if near(&[0, 0, -1], 1) => 1 | RAIL_UP | RAIL_UP_NEG,
+        s => s,
+    }
+}
+
+/// La forme a plat d'un rail (droit ou virage) d'apres les cotes ou il a des voisins.
+fn rail_shape_flat(b: B, m: u8, n: &[bool]) -> u8 {
     let (xs, zs) = (n[0] || n[1], n[2] || n[3]);
     let cur = if m & 7 < 2 { m & 7 } else { 0 };
     if b == RAIL && xs && zs && !(n[0] && n[1]) && !(n[2] && n[3]) {

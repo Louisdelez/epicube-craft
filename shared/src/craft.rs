@@ -212,6 +212,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", "ISI", "I I"], &[('I', iron), ('S', s)], RAIL as Id, 16);
         add(&mut v, &["G G", "GSG", "GVG"], &[('G', gold), ('S', s), ('V', d)], POWERED_RAIL as Id, 6);
         add(&mut v, &["I I", "IDI", "IVI"], &[('I', iron), ('D', PLATE as Id), ('V', d)], DETECTOR_RAIL as Id, 6);
+        // Le rail d'eveil : six lingots de fer, deux batons, une lanterne hitodama.
+        add(&mut v, &["ISI", "ILI", "ISI"], &[('I', iron), ('S', s), ('L', SIGTORCH as Id)], ACTIVATOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
         add(&mut v, &["CH"], &[('C', CHEST as Id), ('H', HOOK as Id)], TRAPPED_CHEST as Id, 1);
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);

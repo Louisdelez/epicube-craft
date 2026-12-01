@@ -564,7 +564,7 @@ impl Server {
         let mut primes: Vec<[i32; 3]> = Vec::new();
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
-        let (mut fed, mut rails): (Vec<[i32; 3]>, Vec<([i32; 3], u8)>) = (Vec::new(), Vec::new());
+        let (mut fed, mut rails): (Vec<[i32; 3]>, Vec<([i32; 3], B, u8)>) = (Vec::new(), Vec::new());
         {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
             for (p, b, m) in &nodes {
@@ -679,11 +679,11 @@ impl Server {
                             sets.push((p, b, m ^ 1));
                         }
                     }
-                    POWERED_RAIL => {
+                    POWERED_RAIL | ACTIVATOR_RAIL => {
                         if sg::powered(&get, p) > 0 {
                             fed.push(p);
                         }
-                        rails.push((p, m));
+                        rails.push((p, b, m));
                     }
                     TARGET if m & 15 != 0 && free => plan.push(Pending { due: rt + 10, pos: p, kind: K_TARGET_OFF, val: 0 }),
                     // Etats restes actifs dans une sauvegarde : on leur redonne une echeance.
@@ -696,9 +696,10 @@ impl Server {
                 }
             }
         }
-        // Rails de reiseki : le ki passe de rail en rail, jusqu'a 8 cases de la source.
+        // Rails de reiseki et d'eveil : le ki passe de rail en rail du meme genre (pentes comprises), jusqu'a 8
+        // cases de la source.
         if !rails.is_empty() {
-            let all: HashSet<[i32; 3]> = rails.iter().map(|r| r.0).collect();
+            let kind: HashMap<[i32; 3], B> = rails.iter().map(|r| (r.0, r.1)).collect();
             let mut reach: HashMap<[i32; 3], u8> = fed.iter().map(|p| (*p, 8)).collect();
             let mut head = 0;
             while head < fed.len() {
@@ -706,17 +707,19 @@ impl Server {
                 head += 1;
                 let left = reach[&p];
                 for d in DIRS4 {
-                    let q = add(p, d);
-                    if left > 0 && all.contains(&q) && reach.get(&q).copied().unwrap_or(0) < left - 1 {
-                        reach.insert(q, left - 1);
-                        fed.push(q);
+                    for dy in -1..=1 {
+                        let q = [p[0] + d[0], p[1] + dy, p[2] + d[2]];
+                        if left > 0 && kind.get(&q) == kind.get(&p) && reach.get(&q).copied().unwrap_or(0) < left - 1 {
+                            reach.insert(q, left - 1);
+                            fed.push(q);
+                        }
                     }
                 }
             }
-            for (p, m) in rails {
+            for (p, b, m) in rails {
                 let on = reach.contains_key(&p);
                 if on != (m & 8 != 0) {
-                    sets.push((p, POWERED_RAIL, m ^ 8));
+                    sets.push((p, b, m ^ 8));
                 }
             }
         }
