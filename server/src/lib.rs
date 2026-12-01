@@ -387,8 +387,6 @@ struct Server {
     cont_dirty: HashSet<[i32; 3]>,
     mobs: Vec<mobs::Mob>,
     projs: Vec<mobs::Proj>,
-    /// Compteur des cycles de mise a jour des blocs.
-    cycle: u64,
     /// Heure du jour, commune a toutes les dimensions.
     time: f64,
     /// Dimension active : `world`, `drops`, `mobs`, `projs` et `cont_dirty` sont les siens.
@@ -490,7 +488,6 @@ impl Server {
             cont_dirty: HashSet::new(),
             mobs: Vec::new(),
             projs: Vec::new(),
-            cycle: 0,
             mods,
             mod_kicks: Vec::new(),
             mod_deaths: Vec::new(),
@@ -2923,7 +2920,7 @@ impl Server {
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
             self.enter(dim);
-            if used || !self.world.chunks.is_empty() || !self.world.updates.is_empty() {
+            if used || !self.world.chunks.is_empty() || !self.world.updates.is_empty() || !self.world.ticks.is_empty() {
                 self.tick_realm();
                 self.flush();
             }
@@ -2958,9 +2955,7 @@ impl Server {
         self.tick_mobs();
         self.tick_projs();
         self.random_ticks();
-        if self.tick % 5 == 0 {
-            self.tick_updates();
-        }
+        self.tick_updates();
         if self.tick % 2 == 0 {
             self.tick_signal();
         }
@@ -3418,9 +3413,70 @@ mod sim_tests {
         (1, rx)
     }
 
+    /// `n` cycles de l'ancien rythme (un quart de seconde chacun).
     fn cycles(srv: &mut Server, n: usize) {
-        for _ in 0..n {
+        srv.run_updates(5 * n as u64);
+    }
+
+    /// Les reactions du monde au tick pres, comme dans Minecraft : l'eau avance d'un bloc toutes les 5 ticks,
+    /// la lave toutes les 30 (10 dans l'Abime, ou elle va a 7 blocs au lieu de 3), le sable tombe d'un bloc
+    /// toutes les 2 ; une lanterne posee sur un bloc tombe dans le tick ou on retire son support.
+    #[test]
+    fn world_reacts_on_minecraft_ticks() {
+        // Un bloc pose pendant un tick : le monde y reagit dans ce meme tick, comme quand un joueur le pose.
+        let put = |srv: &mut Server, p: [i32; 3], b: blocks::B| {
+            srv.world.set(p, b, 0);
             srv.tick_updates();
+        };
+        let (mut srv, c) = lab();
+        let at = |dx: i32, dy: i32| [c[0] + dx, c[1] + dy, c[2]];
+        // De l'eau posee sur la dalle : rien avant 5 ticks, un bloc a 5, deux a 10.
+        put(&mut srv, at(0, 1), WATER);
+        srv.run_updates(4);
+        assert_eq!(srv.world.get(at(1, 1)).map(|x| x.0), Some(AIR));
+        srv.run_updates(1);
+        assert_eq!(srv.world.get(at(1, 1)).map(|x| x.0), Some(WATER));
+        assert_eq!(srv.world.get(at(2, 1)).map(|x| x.0), Some(AIR));
+        srv.run_updates(5);
+        assert_eq!(srv.world.get(at(2, 1)).map(|x| x.0), Some(WATER));
+
+        // Le sable tombe d'un bloc toutes les 2 ticks.
+        let (mut srv, c) = lab();
+        let top = [c[0] - 2, c[1] + 6, c[2] - 2];
+        put(&mut srv, top, SAND);
+        srv.run_updates(2);
+        assert_eq!(srv.world.get([top[0], top[1] - 1, top[2]]).map(|x| x.0), Some(SAND));
+        srv.run_updates(2);
+        assert_eq!(srv.world.get([top[0], top[1] - 2, top[2]]).map(|x| x.0), Some(SAND));
+
+        // Une lanterne sur un bloc : le bloc retire, elle tombe dans le meme tick.
+        let (mut srv, c) = lab();
+        let stand = [c[0] + 2, c[1] + 1, c[2] + 2];
+        srv.world.set(stand, STONE, 0);
+        srv.world.set([stand[0], stand[1] + 1, stand[2]], blocks::TORCH, 0);
+        srv.run_updates(1);
+        put(&mut srv, stand, AIR);
+        assert_eq!(srv.world.get([stand[0], stand[1] + 1, stand[2]]).map(|x| x.0), Some(AIR));
+
+        // La lave : 30 ticks par bloc ici, 10 dans l'Abime, ou elle va plus loin.
+        for (dim, step, reach) in [(0u8, 30u64, 3), (1, 10, 7)] {
+            let (mut srv, c) = lab();
+            srv.dim = dim;
+            // Une dalle assez longue pour que la lave n'en tombe pas.
+            for dx in -1..=10 {
+                for dz in -1..=1 {
+                    srv.world.set([c[0] + dx, c[1], c[2] + dz], STONE, 0);
+                }
+            }
+            srv.world.updates.clear();
+            put(&mut srv, [c[0], c[1] + 1, c[2]], LAVA);
+            srv.run_updates(step - 1);
+            assert_eq!(srv.world.get([c[0] + 1, c[1] + 1, c[2]]).map(|x| x.0), Some(AIR), "dimension {dim}");
+            srv.run_updates(1);
+            assert_eq!(srv.world.get([c[0] + 1, c[1] + 1, c[2]]).map(|x| x.0), Some(LAVA), "dimension {dim}");
+            srv.run_updates(step * 10);
+            let far = (1..=8).take_while(|k| srv.world.get([c[0] + k, c[1] + 1, c[2]]).is_some_and(|x| x.0 == LAVA)).count();
+            assert_eq!(far, reach, "portee de la lave, dimension {dim}");
         }
     }
 

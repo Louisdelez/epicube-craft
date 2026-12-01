@@ -326,9 +326,7 @@ mod tests {
 
         // Cadre brise : le voile se dissipe de proche en proche.
         srv.world.set([o[0] - 1, o[1], o[2]], AIR, 0);
-        for _ in 0..8 {
-            srv.tick_updates();
-        }
+        srv.run_updates(40);
         for i in 0..2 {
             for j in 0..3 {
                 assert_eq!(srv.world.get([o[0] + i, o[1] + j, o[2]]).map(|x| x.0), Some(AIR));

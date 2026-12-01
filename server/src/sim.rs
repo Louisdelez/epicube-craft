@@ -4,8 +4,12 @@ use shared::blocks::*;
 
 const DIRS4: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 const DIRS6: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
-/// Mises a jour de blocs traitees par cycle, au maximum.
-const MAX_UPDATES: usize = 4000;
+/// Blocs changes dont les voisins sont prevenus en un tick, au plus (le reste attend le tick suivant).
+const MAX_UPDATES: usize = 65536;
+/// Ticks planifies traites en un tick, au plus (comme Minecraft).
+const MAX_TICKS: usize = 65536;
+/// L'ordre dans lequel un bloc previent ses voisins, celui de Minecraft : ouest, est, bas, haut, nord, sud.
+const ORDER: [[i32; 3]; 6] = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
 
 fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
     [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
@@ -49,37 +53,57 @@ impl Server {
         }
     }
 
-    /// Traite les blocs dont un voisin a change (4 fois par seconde).
+    /// Fait reagir le monde, a chaque tick, comme Minecraft :
+    /// 1. chaque bloc qui vient de changer previent ses six voisins, toujours dans le meme ordre (ouest, est,
+    ///    bas, haut, nord, sud) ; ce qu'ils changent a leur tour previent les leurs, dans le meme tick ;
+    /// 2. puis les ticks planifies arrives a echeance passent, dans l'ordre (echeance, priorite, arrivee) :
+    ///    l'eau toutes les 5 ticks, la lave toutes les 30 (10 dans l'Abime), le sable apres 2.
     pub(crate) fn tick_updates(&mut self) {
-        self.cycle += 1;
-        let mut list: Vec<[i32; 3]> = std::mem::take(&mut self.world.updates).into_iter().collect();
-        if list.len() > MAX_UPDATES {
-            self.world.updates.extend(list.split_off(MAX_UPDATES));
-        }
-        for p in list {
-            self.update_block(p);
+        self.world.now = self.tick;
+        let mut budget = MAX_UPDATES;
+        self.drain_updates(&mut budget);
+        let mut done = 0;
+        while done < MAX_TICKS {
+            let Some((&key, _)) = self.world.ticks.first_key_value() else { break };
+            if key.0 > self.tick {
+                break;
+            }
+            let Some((p, b)) = self.world.ticks.remove(&key) else { break };
+            self.world.ticked.remove(&(p, b));
+            done += 1;
+            // Le bloc a pu changer depuis : le tick ne vaut que pour celui qui l'a demande.
+            if let Some((now, m)) = self.world.get(p).filter(|(now, _)| *now == b) {
+                self.scheduled_tick(p, now, m);
+                // Ce que le tick a change previent ses voisins tout de suite.
+                self.drain_updates(&mut budget);
+            }
         }
     }
 
-    fn update_block(&mut self, p: [i32; 3]) {
+    /// Previent les voisins des blocs qui viennent de changer, en cascade, dans la limite de `budget`.
+    fn drain_updates(&mut self, budget: &mut usize) {
+        while let Some(p) = self.world.updates.pop_front() {
+            if *budget == 0 {
+                self.world.updates.push_front(p);
+                break;
+            }
+            *budget -= 1;
+            // Le bloc lui-meme (pose ou change), puis ses voisins.
+            self.react(p);
+            for d in ORDER {
+                self.react(add(p, d));
+            }
+        }
+    }
+
+    /// Un bloc dont un voisin (ou lui-meme) vient de changer : ce qui tient par un support tombe tout de
+    /// suite ; les fluides et le sable planifient leur prochain tick.
+    fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
-        let below = add(p, [0, -1, 0]);
-        let under = self.world.get(below).map(|x| x.0);
         match b {
-            SAND | GRAVEL => {
-                if under.is_some_and(|u| flowable(u) || u == WATER || u == LAVA) {
-                    self.world.set(p, AIR, 0);
-                    self.world.set(below, b, 0);
-                }
-            }
-            WATER | LAVA => {
-                // La lave coule quatre fois moins vite.
-                if b == LAVA && self.cycle % 4 != 0 {
-                    self.world.updates.insert(p);
-                } else {
-                    self.fluid(p, b, m);
-                }
-            }
+            SAND | GRAVEL => self.world.schedule(p, b, 2, 0),
+            WATER => self.world.schedule(p, b, 5, 0),
+            LAVA => self.world.schedule(p, b, if self.dim == 1 { 10 } else { 30 }, 0),
             // Voile de torii : il lui faut son cadre.
             ABYSS_PORTAL if m & 2 != 0 => {
                 if !self.veil_holds(p, m) {
@@ -111,9 +135,34 @@ impl Server {
         }
     }
 
+    /// Le tick planifie d'un bloc.
+    fn scheduled_tick(&mut self, p: [i32; 3], b: B, m: u8) {
+        match b {
+            SAND | GRAVEL => {
+                let below = add(p, [0, -1, 0]);
+                if self.world.get(below).is_some_and(|(u, _)| flowable(u) || u == WATER || u == LAVA) {
+                    self.world.set(p, AIR, 0);
+                    self.world.set(below, b, 0);
+                }
+            }
+            WATER | LAVA => self.fluid(p, b, m),
+            _ => {}
+        }
+    }
+
+    /// Pour les essais : fait passer `ticks` ticks de reactions du monde.
+    #[cfg(test)]
+    pub(crate) fn run_updates(&mut self, ticks: u64) {
+        for _ in 0..ticks {
+            self.tick += 1;
+            self.tick_updates();
+        }
+    }
+
     /// Metadonnee d'un fluide : 0 = source, 1..=7 = distance a la source, 8 = chute.
     fn fluid(&mut self, p: [i32; 3], b: B, m: u8) {
-        let max = if b == WATER { 7 } else { 3 };
+        // L'eau va a 7 blocs ; la lave a 3, et a 7 dans l'Abime (comme dans le Nether).
+        let max = if b == WATER || self.dim == 1 { 7 } else { 3 };
         let get = |w: &World, q: [i32; 3]| w.get(q).unwrap_or((BEDROCK, 0));
 
         // Eau contre lave : obsidienne sur une source, pierre taillee sinon.
@@ -199,8 +248,8 @@ impl Server {
             if !self.world.chunks.contains_key(&key) {
                 continue;
             }
-            // Trois fois plus haut qu'avant, donc trois fois plus de tirages pour le meme rythme de pousse.
-            for _ in 0..48 {
+            // Comme Minecraft : trois blocs tires au hasard par cube de 16 x 16 x 16 et par tick (24 cubes).
+            for _ in 0..(3 * H as i32 / 16) {
                 let p = [
                     key.0 * 16 + self.rng.range(0, 16),
                     self.rng.range(1, H as i32 - 1),

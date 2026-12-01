@@ -130,8 +130,16 @@ pub struct World {
     pub irori: HashMap<[i32; 3], Vec<(shared::items::Stack, f64)>>,
     /// Changements de blocs a diffuser aux clients.
     pub changes: Vec<([i32; 3], blocks::B, u8)>,
-    /// Blocs a reexaminer (fluides, sable, plantes) parce qu'un voisin a change.
-    pub updates: HashSet<[i32; 3]>,
+    /// Blocs qui viennent de changer, dans l'ordre : leurs voisins vont reagir (voir `sim`).
+    pub updates: std::collections::VecDeque<[i32; 3]>,
+    /// Ticks planifies, comme dans Minecraft : (echeance, priorite, ordre d'arrivee) -> (position, bloc).
+    pub ticks: std::collections::BTreeMap<(u64, i8, u64), ([i32; 3], blocks::B)>,
+    /// Ce qui est deja planifie : un bloc n'a jamais deux ticks en attente.
+    pub ticked: HashSet<([i32; 3], blocks::B)>,
+    /// Ordre d'arrivee du prochain tick planifie.
+    pub tick_seq: u64,
+    /// Tick en cours (pour planifier).
+    pub now: u64,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage.
     pub saved_mobs: Vec<MobSave>,
     /// 0 surface, 1 Abime, 2 Zenith.
@@ -177,7 +185,11 @@ impl World {
             chests: HashMap::new(),
             irori: HashMap::new(),
             changes: Vec::new(),
-            updates: HashSet::new(),
+            updates: std::collections::VecDeque::new(),
+            ticks: std::collections::BTreeMap::new(),
+            ticked: HashSet::new(),
+            tick_seq: 0,
+            now: 0,
             saved_mobs: Vec::new(),
             dim,
             signal: HashSet::new(),
@@ -358,11 +370,17 @@ impl World {
         if self.observed.len() < 8192 {
             self.observed.push(p);
         }
-        self.updates.insert(p);
-        for d in [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] {
-            self.updates.insert([p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
-        }
+        self.updates.push_back(p);
         true
+    }
+
+    /// Planifie un tick du bloc `b` en `p` dans `delay` ticks (priorite 0 normale, negative plus tot dans le
+    /// meme tick), sauf s'il en a deja un en attente.
+    pub fn schedule(&mut self, p: [i32; 3], b: blocks::B, delay: u64, priority: i8) {
+        if self.ticked.insert((p, b)) {
+            self.tick_seq += 1;
+            self.ticks.insert((self.now + delay.max(1), priority, self.tick_seq), (p, b));
+        }
     }
 
     fn write_chunk(&self, key: (i32, i32), c: &SChunk) {
