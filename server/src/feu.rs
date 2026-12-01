@@ -50,6 +50,11 @@ impl Server {
         }
         let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
         let endless = below == blocks::ABYSS_ROCK;
+        // La pluie l'eteint : 20 % de chance, plus 3 % par age.
+        if !endless && self.rain_near(p) && self.rng.d() < 0.2 + age as f64 * 0.03 {
+            self.world.set(p, AIR, 0);
+            return;
+        }
         // Il vieillit : + 0 ou 1.
         let age = (age + (self.rng.range(0, 3) / 2) as u8).min(15);
         self.world.schedule(p, FIRE, 30 + self.rng.range(0, 10) as u64, 0);

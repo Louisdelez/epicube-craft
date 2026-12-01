@@ -25,6 +25,7 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 | Manger, boire | clic droit maintenu 1,6 s (on avance au ralenti) |
 | Choisir une case de la barre rapide | molette ou `1` à `9` |
 | Inventaire | `E` |
+| Échanger les deux mains | `F` |
 | Jeter l'objet tenu | `A` (`Ctrl` + `A` : toute la pile) |
 | Chat | `T` |
 | Commande | `/` |
@@ -57,6 +58,7 @@ Une manette branchée est reconnue toute seule, sur ordinateur, sur Android (té
 | Y | inventaire | inventaire |
 | Gâchette droite / gauche | frapper / utiliser | clic / clic droit |
 | LB / RB | case précédente / suivante | faire défiler |
+| Croix vers le bas | échanger les deux mains | pousser le curseur |
 | Start, Select | pause, chat | retour |
 
 Quand un champ attend du texte, un clavier monte à l'écran : on y tape avec le curseur et A.
@@ -135,6 +137,10 @@ Fortune et Toucher de soie ne vont pas ensemble, ni Infinité et Raccommodage. U
 
 - Clic gauche : prendre ou poser une pile. Clic droit : en prendre la moitié, ou poser un seul objet.
 - `Maj` + clic : envoyer la pile dans l'autre zone (sac, barre rapide, coffre, four).
+- Glisser la pile du curseur sur plusieurs cases, bouton gauche tenu : elle se partage à parts égales ; bouton droit tenu : un objet par case. En créatif, la molette enfoncée remplit chaque case d'une pile pleine.
+- Double-clic : le curseur rassemble ce qui lui ressemble (les piles entamées d'abord, jusqu'à une pile pleine).
+- Sur une case, `1` à `9` l'échangent avec la case de la barre rapide, `F` avec la main gauche, `A` en jette un objet (`Ctrl` + `A` : toute la pile). En créatif, la molette enfoncée prend une pile pleine de l'objet.
+- **La main gauche** : sa case est en bas, à droite du personnage. `F` échange les deux mains, en jeu comme sur une case. Le clic droit sert la main droite ; si elle n'a rien à faire, la main gauche prend le relais : une lanterne à gauche se pose quand on tient une pioche, un bouclier à gauche pare quand on tient un sabre, un aliment à gauche se mange, un arc à gauche tire. L'arc prend d'abord les flèches de la main gauche. Ce qu'on ramasse complète d'abord la pile tenue, puis celle de la main gauche. `Maj` + clic sur un bouclier l'y place. Ce que tient la main gauche se voit à gauche de la barre rapide, dans sa main et pour les autres joueurs ; à la mort, il tombe avec le reste.
 - À gauche, quatre cases d'**équipement** (tête, torse, jambes, pieds) et votre personnage, qui porte ce que vous équipez. `Maj` + clic sur une pièce d'armure l'enfile ; en jeu, le clic droit avec une pièce en main fait de même.
 - À droite, les **recettes** que vous pouvez fabriquer (en vert) ou non. L'inventaire propose celles qui tiennent dans une grille de 2 × 2 ; l'établi, toutes.
 
@@ -202,6 +208,7 @@ Pendant la saisie d'une commande, le jeu propose la suite : noms de commandes, p
 | `/mode <mode> [joueur]` | `survie`, `creatif`, `aventure`, `spectateur` | oui |
 | `/difficulte <difficulté>` | `paisible`, `facile`, `normale`, `difficile` | oui |
 | `/heure <moment ou heure>` | `aube`, `jour`, `midi`, `crepuscule`, `nuit`, `minuit`, ou une heure de 0 à 24 | oui |
+| `/meteo <clair, pluie ou orage> [secondes]` | change la météo pour un temps donné (sinon, la durée d'une averse, d'un orage ou d'une éclaircie) | oui |
 | `/tp <x> <y> <z>` | téléporte ; `~` vaut « ici », `~5` « cinq blocs plus loin » | oui |
 | `/tp <joueur>` | téléporte auprès d'un joueur | oui |
 | `/donner <objet> [quantité] [joueur]` | donne des objets, par nom (`katana_en_fer`) ou numéro | oui |

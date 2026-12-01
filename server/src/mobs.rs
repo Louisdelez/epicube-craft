@@ -528,8 +528,8 @@ impl Server {
                 }
             }
 
-            // Zombies et squelettes brulent au soleil.
-            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON) {
+            // Zombies et squelettes brulent au soleil, sauf sous la pluie.
+            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && self.precip_at(c) != crate::meteo::Precip::Rain {
                 m.burn_t += DT;
                 if m.burn_t >= 1.0 {
                     m.burn_t = 0.0;

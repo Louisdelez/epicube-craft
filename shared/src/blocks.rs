@@ -379,6 +379,10 @@ pub mod t {
     pub const HEART_WITHER: u16 = 1019;
     pub const HEART_GOLD: u16 = 1020;
     pub const FIRE: u16 = 1021;
+    /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
+    pub const MOON_GIBBOUS: u16 = 1022;
+    pub const MOON_QUARTER: u16 = 1023;
+    pub const MOON_CRESCENT: u16 = 167;
     /// Objets des autres mondes : ITEM_REALM + (id - 372).
     pub const ITEM_REALM: u16 = 436;
     /// Pieces d'armure : trois rangees de huit tuiles, a droite des modeles de creatures.

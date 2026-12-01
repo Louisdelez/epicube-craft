@@ -139,6 +139,14 @@ Comme dans Minecraft, une explosion lance 1 352 rayons : chacun perd de sa force
 
 Comme dans Minecraft, le sable, le gravier et l'enclume tombent quand rien ne les porte : après 2 ticks, ils partent en chute libre (la pesanteur, freinée par l'air) et se reposent où ils atterrissent ; sur une lanterne, un rail ou une fleur, ils tombent en objet. L'enclume blesse ce qu'elle écrase : 2 points par bloc de chute au-delà du premier, 40 au plus.
 
+## Météo et lune
+
+Comme dans Minecraft, la pluie dure de 10 à 20 minutes et revient après 10 minutes à 2 heures et demie ; l'orage suit son propre cycle (3 à 13 minutes, puis 10 minutes à 2 heures et demie) et n'éclate que sous la pluie. La pluie ne tombe qu'à ciel ouvert : un toit protège. Il ne pleut pas dans les dunes ni dans les terres volcaniques ; au pays de neige et en haut des Alpes, il neige. Yomi et Takamagahara n'ont pas de météo. Le ciel s'assombrit (le jour perd 5/16 sous la pluie, autant sous l'orage), le soleil, la lune et les étoiles se voilent, et l'on entend l'averse, moins fort sous un toit.
+
+La pluie éteint les feux à découvert et les créatures qui brûlent au soleil. Pendant l'orage, la foudre de Raijin tombe au hasard (une fois sur 100 000 ticks par chunk) : 5 points de dégâts et 8 secondes de feu à ce qui est tout près, et un feu au point d'impact (cinq en difficulté normale ou difficile). Dans les contrées froides, l'eau gèle par ses bords, qu'il pleuve ou non. Dormir la nuit fait passer l'averse.
+
+La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croissant, nouvelle (presque invisible), puis croissant, premier quartier et gibbeuse de nouveau.
+
 ## Ferme et cuisine
 
 - **Cultures** : riz, daikon, soja, thé, kabocha, bambou. Elles poussent sur une terre labourée, plus vite près de l'eau. L'engrais (os broyé) les fait grandir.

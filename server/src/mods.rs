@@ -784,7 +784,8 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 if hour.is_finite() {
                     s.time = ((hour - 6.0) / 24.0).rem_euclid(1.0);
                     s.world.time = s.time;
-                    s.broadcast_all(ServerMsg::Time { time: s.time }, None);
+                    let day = s.day;
+                    s.broadcast_all(ServerMsg::Time { time: s.time, day }, None);
                 }
                 nothing()
             }),

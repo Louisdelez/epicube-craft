@@ -43,4 +43,5 @@ Pour remplacer ou ajouter un son, deposez un fichier ogg, wav, mp3 ou flac en ga
 une variante de plus (`pas_herbe_6.ogg`) ou un morceau de plus (`jour_7.ogg`) sont pris en compte au lancement.
 
 Les extraits `ambiance/jour.wav` et `ambiance/vent.wav` ont ete coupes dans les prises d'origine, passes en mono
-et fermes en boucle par un fondu enchaine. Le tambour taiko des blocs a musique est fabrique par le programme.
+et fermes en boucle par un fondu enchaine. Le tambour taiko des blocs a musique est fabrique par le programme, de meme que la pluie
+(`ambiance/pluie.wav`) et le tonnerre (`sfx/tonnerre_*.wav`), faits de bruit filtre.

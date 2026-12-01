@@ -67,6 +67,17 @@ fn smoothstep(k: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
+/// Ce qui tombe du ciel quand il pleut, selon le biome et la hauteur : 0 rien (dunes, terres
+/// volcaniques), 1 la pluie, 2 la neige (pays de neige, haut des Alpes).
+pub fn precipitation(biome: Biome, y: i32) -> u8 {
+    match biome {
+        Biome::Desert | Biome::Volcano => 0,
+        Biome::Snow => 2,
+        Biome::Mountain if y >= 196 => 2,
+        _ => 1,
+    }
+}
+
 /// Hauteur du sol et biome d'une colonne de la surface.
 pub fn column(seed: u32, x: i32, z: i32) -> (i32, Biome) {
     let (fx, fz) = (x as f64, z as f64);

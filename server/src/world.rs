@@ -44,10 +44,24 @@ struct WorldSave {
     furnaces: Vec<([i32; 3], Furnace)>,
     chests: Vec<([i32; 3], Vec<Slot>)>,
     mobs: Vec<MobSave>,
+    /// La meteo et les jours ecoules (depuis l'en-tete VX67).
+    weather: crate::meteo::Weather,
+    day: u64,
 }
 
-/// En-tete des sauvegardes en double precision (voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = crate::SAVE_MAGIC;
+/// Le monde d'avant la meteo (en-tetes VX65 et VX64).
+#[derive(Deserialize)]
+struct WorldSaveV5 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSave>,
+}
+
+/// En-tete des mondes : avec la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
+const MAGIC: &[u8; 4] = b"VX67";
+const MAGIC_V5: &[u8; 4] = crate::SAVE_MAGIC;
 
 /// Four, creature et monde des sauvegardes en simple precision.
 #[derive(Deserialize)]
@@ -91,8 +105,12 @@ struct WorldSaveV1 {
 const MAGIC_V4: &[u8; 4] = b"VX64";
 
 fn read_save(data: &[u8]) -> Option<WorldSave> {
-    if let Some(body) = data.strip_prefix(MAGIC).or_else(|| data.strip_prefix(MAGIC_V4)) {
+    if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V5).or_else(|| data.strip_prefix(MAGIC_V4)) {
+        let v: WorldSaveV5 = bincode::deserialize(body).ok()?;
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, ..Default::default() });
     }
     let old = |f: Vec<([i32; 3], Furnace32)>| {
         f.into_iter()
@@ -101,10 +119,10 @@ fn read_save(data: &[u8]) -> Option<WorldSave> {
     };
     if let Ok(v) = bincode::deserialize::<WorldSaveV2>(data) {
         let mobs = v.mobs.into_iter().map(|m| MobSave { kind: m.kind, pos: [m.pos[0] as f64, m.pos[1] as f64, m.pos[2] as f64], hp: m.hp as f64, age: m.age as f64 }).collect();
-        return Some(WorldSave { seed: v.seed, time: v.time as f64, furnaces: old(v.furnaces), chests: v.chests, mobs });
+        return Some(WorldSave { seed: v.seed, time: v.time as f64, furnaces: old(v.furnaces), chests: v.chests, mobs, ..Default::default() });
     }
     let v1: WorldSaveV1 = bincode::deserialize(data).ok()?;
-    Some(WorldSave { seed: v1.seed, time: v1.time as f64, furnaces: old(v1.furnaces), chests: v1.chests, mobs: Vec::new() })
+    Some(WorldSave { seed: v1.seed, time: v1.time as f64, furnaces: old(v1.furnaces), chests: v1.chests, ..Default::default() })
 }
 
 /// Changement de circuit programme pour un battement a venir.
@@ -142,6 +160,9 @@ pub struct World {
     pub now: u64,
     /// Blocs en chute libre (voir `chute`).
     pub falling: Vec<crate::chute::Falling>,
+    /// La meteo et les jours ecoules, gardes dans le monde de la surface.
+    pub weather: crate::meteo::Weather,
+    pub day: u64,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage.
     pub saved_mobs: Vec<MobSave>,
     /// 0 surface, 1 Abime, 2 Zenith.
@@ -193,6 +214,8 @@ impl World {
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
+            weather: Default::default(),
+            day: 0,
             saved_mobs: Vec::new(),
             dim,
             signal: HashSet::new(),
@@ -224,6 +247,8 @@ impl World {
                 w.saved_mobs = s.mobs;
                 w.seed = s.seed;
                 w.time = s.time;
+                w.weather = s.weather;
+                w.day = s.day;
                 w.furnaces = s.furnaces.into_iter().collect();
                 w.chests = s.chests.into_iter().collect();
                 // Monde d'avant les 384 blocs de haut : tout ce qui est a la surface remonte de 64 blocs,
@@ -417,6 +442,8 @@ impl World {
             }
         }
         let save = WorldSave {
+            weather: self.weather,
+            day: self.day,
             seed: self.seed,
             time: self.time,
             furnaces: self.furnaces.iter().map(|(k, v)| (*k, v.clone())).collect(),
@@ -492,9 +519,10 @@ mod tests {
     /// Un monde ecrit avant la version 0.14 porte l'en-tete VX64 : il se lit toujours.
     #[test]
     fn mondes_d_avant_la_014() {
-        let save = WorldSave { seed: 4242, time: 0.4, furnaces: Vec::new(), chests: vec![([1, 2, 3], vec![None; 27])], mobs: Vec::new() };
+        let chests: Vec<([i32; 3], Vec<Slot>)> = vec![([1, 2, 3], vec![None; 27])];
+        let old = (4242u32, 0.4f64, Vec::<([i32; 3], Furnace)>::new(), chests, Vec::<MobSave>::new());
         let mut data = MAGIC_V4.to_vec();
-        data.extend(bincode::serialize(&save).unwrap());
+        data.extend(bincode::serialize(&old).unwrap());
         let s = read_save(&data).expect("monde VX64");
         assert_eq!((s.seed, s.chests.len()), (4242, 1));
     }

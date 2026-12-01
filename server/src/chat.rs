@@ -145,7 +145,8 @@ impl Server {
                 // L'heure du monde est une fraction de journee qui commence a six heures.
                 self.time = ((hour - 6.0) / 24.0).rem_euclid(1.0);
                 self.world.time = self.time;
-                self.broadcast_all(ServerMsg::Time { time: self.time }, None);
+                let day = self.day;
+                self.broadcast_all(ServerMsg::Time { time: self.time, day }, None);
                 Ok(format!("Il est {:02}h{:02}", hour.floor() as u32 % 24, ((hour.fract() * 60.0).round() as u32).min(59)))
             }
             "tp" => {
@@ -220,6 +221,19 @@ impl Server {
                 let (level, _) = shared::ench::level_of(c.xp);
                 (c.xp, c.xp_dirty) = (shared::ench::points_for(level + levels), true);
                 Ok(format!("{} est au niveau {}", c.name, level + levels))
+            }
+            "meteo" => {
+                let kind = cmd::index_of(&cmd::WEATHERS, args[0]).ok_or_else(|| format!("Meteo inconnue : {}. Choix : {}", args[0], cmd::WEATHERS.join(", ")))?;
+                // Comme /weather de Minecraft : une duree en secondes, sinon celle du cycle (pluie 10 a 20 minutes,
+                // orage 3 a 13, ciel clair 10 minutes a 2 heures et demie).
+                let ticks = match args.get(1) {
+                    Some(w) => w.parse::<i64>().ok().filter(|n| (1..=1_000_000).contains(n)).ok_or_else(|| format!("Duree invalide : {w} (en secondes)"))? * 20,
+                    None if kind == 2 => self.rng.range(3600, 15601) as i64,
+                    None if kind == 1 => self.rng.range(12000, 24001) as i64,
+                    None => self.rng.range(12000, 180001) as i64,
+                };
+                self.set_weather(kind as u8, ticks);
+                Ok(format!("Meteo : {}", cmd::WEATHERS[kind as usize]))
             }
             "effet" => {
                 use shared::effects as fx;
@@ -483,6 +497,7 @@ mod tests {
                 "enchanter" => " solidite 2",
                 "xp" => " 5",
                 "effet" => " vitesse 30 2",
+                "meteo" => " pluie",
                 "invoquer" => " cerf",
                 "dire" | "moi" => " bonjour",
                 "msg" => " Ren bonjour",

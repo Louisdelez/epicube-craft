@@ -19,7 +19,7 @@ pub const SFX: &[&str] = &[
 
 /// Boucles d'ambiance.
 #[cfg(test)]
-pub const AMBIENCES: &[&str] = &["jour", "nuit", "grotte", "vent", "yomi", "sous_eau", "feu", "eau", "lave"];
+pub const AMBIENCES: &[&str] = &["jour", "nuit", "grotte", "vent", "yomi", "sous_eau", "feu", "eau", "lave", "pluie"];
 
 use shared::proto::sound as kind;
 

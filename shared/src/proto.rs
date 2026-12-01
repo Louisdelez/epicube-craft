@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 24;
+pub const PROTOCOL_VERSION: u32 = 25;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -110,7 +110,12 @@ pub enum SlotRef {
     Armor(u8),
     /// Conteneur ouvert. Four : 0 entree, 1 combustible, 2 sortie. Coffre : 0..27.
     Cont(u8),
+    /// La main secondaire (la gauche), comme celle de Minecraft.
+    Offhand,
 }
+
+/// Touche `SlotKey` qui vise la main secondaire (les touches 0 a 8 visent la barre rapide).
+pub const KEY_OFFHAND: u8 = 40;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
@@ -146,6 +151,20 @@ pub enum ClientMsg {
     OpenInventory,
     CloseWindow,
     Click { slot: SlotRef, right: bool, shift: bool },
+    /// Echange l'objet tenu et celui de la main secondaire (touche F).
+    SwapHands,
+    /// Dans une fenetre, une touche sur une case : 0 a 8 l'echange avec la barre rapide, `KEY_OFFHAND` avec
+    /// la main secondaire.
+    SlotKey { slot: SlotRef, key: u8 },
+    /// Double-clic : le curseur rassemble ce qui lui ressemble dans la fenetre.
+    Collect { slot: SlotRef },
+    /// Jette depuis une case de la fenetre (touche Q) : un objet, ou toute la pile.
+    ThrowSlot { slot: SlotRef, all: bool },
+    /// Glisser la pile du curseur sur des cases : 0 partage egal (clic gauche), 1 un par case (clic droit),
+    /// 2 une pile pleine par case (molette, en creatif).
+    Spread { slots: Vec<SlotRef>, mode: u8 },
+    /// Clic molette en creatif : une pile pleine de l'objet de la case, sur le curseur.
+    CloneSlot { slot: SlotRef },
     /// Fabrique directement une recette a partir de l'inventaire.
     Craft { recipe: u16 },
     DropItem { all: bool },
@@ -214,10 +233,11 @@ pub enum ServerMsg {
     PlayerJoin { id: u32, name: String, account: [u8; 16], platform: u8 },
     PlayerPos { id: u32, pos: [f64; 3], yaw: f64, pitch: f64 },
     PlayerLeave { id: u32 },
-    Time { time: f64 },
+    /// L'heure (fraction du jour) et le nombre de jours ecoules (la phase de la lune en depend).
+    Time { time: f64, day: u64 },
     BlockChange { pos: [i32; 3], b: crate::blocks::B, m: u8 },
     /// `armor` : les quatre pieces portees (tete, torse, jambes, pieds).
-    Inventory { inv: Vec<Slot>, armor: Vec<Slot>, cursor: Slot, craft: Vec<Slot>, craft_out: Slot },
+    Inventory { inv: Vec<Slot>, armor: Vec<Slot>, cursor: Slot, craft: Vec<Slot>, craft_out: Slot, offhand: Slot },
     /// Voix d'un joueur proche.
     Voice { id: u32, data: Vec<u8> },
     /// Ligne a afficher dans le chat ; `kind` est l'une des constantes du module `chat`.
@@ -227,7 +247,8 @@ pub enum ServerMsg {
     /// Mode de jeu du joueur et regles du monde ; envoye a l'arrivee et a chaque changement.
     Rules { mode: u8, rules: crate::rules::Rules },
     /// Tenue d'un joueur, pour que les autres le voient en armure, et l'objet qu'il tient (0 = rien).
-    Gear { id: u32, armor: [u16; 4], held: u16 },
+    /// `off` : ce que tient la main secondaire.
+    Gear { id: u32, armor: [u16; 4], held: u16, off: u16 },
     Window { kind: WindowKind },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },
@@ -289,6 +310,10 @@ pub enum ServerMsg {
     /// Un bloc part en chute libre (le client le fait tomber de lui-meme), puis s'arrete.
     FallingSpawn { id: u32, pos: [f64; 3], b: crate::blocks::B, m: u8 },
     FallingRemove { id: u32 },
+    /// La meteo : pluie (ou neige selon le biome), orage.
+    Weather { rain: bool, thunder: bool },
+    /// La foudre tombe la.
+    Lightning { pos: [f64; 3] },
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {

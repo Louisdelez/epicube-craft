@@ -99,6 +99,9 @@ pub struct Input {
     rmb: bool,
     pub lmb_click: bool,
     rmb_click: bool,
+    /// Bouton du milieu (la molette qu'on enfonce).
+    mmb: bool,
+    mmb_click: bool,
     scroll: f32,
     /// Manche tactile ou de manette : (droite, avant), de -1 a 1. None : on se deplace au clavier.
     stick: Option<(f32, f32)>,
@@ -121,6 +124,9 @@ impl Input {
     }
     pub fn shift(&self) -> bool {
         self.down(KeyCode::ShiftLeft) || self.down(KeyCode::ShiftRight)
+    }
+    pub fn ctrl(&self) -> bool {
+        self.down(KeyCode::ControlLeft) || self.down(KeyCode::ControlRight) || self.down(KeyCode::SuperLeft)
     }
 }
 
@@ -159,6 +165,13 @@ impl World {
     }
     fn block_at(&self, p: Vec3) -> B {
         self.block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).0
+    }
+
+    /// Le plus haut bloc d'une colonne (ce qui arrete la pluie), -1 s'il n'y en a pas ou pas encore.
+    fn column_top(&self, x: i32, z: i32) -> i32 {
+        let Some(c) = self.chunks.get(&(x >> 4, z >> 4)) else { return -1 };
+        let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
+        (0..H).rev().find(|&y| c.b[idx(lx, y, lz)] != AIR).map_or(-1, |y| y as i32)
     }
 
     /// Premier bloc touche par le rayon : (bloc, case juste avant).
@@ -240,6 +253,8 @@ struct Remote {
     pitch_goal: f32,
     /// Objet tenu (0 = rien), et gestes en cours : coup de bras, bouclier leve, arc tendu, accroupi.
     held: u16,
+    /// Ce que tient sa main gauche.
+    off: u16,
     swing: f32,
     guard: bool,
     aim: bool,
@@ -442,6 +457,13 @@ impl Stance {
         let q = self.limb(1, shoulder);
         self.upper(shoulder + q * Vec3::new(0.0, -0.68, 0.03), q, false)
     }
+
+    /// La main gauche, de meme.
+    fn hand_left(&self) -> (Vec3, Quat) {
+        let shoulder = Vec3::new(0.36, 1.44, 0.0);
+        let q = self.limb(-1, shoulder);
+        self.upper(shoulder + q * Vec3::new(0.0, -0.68, 0.03), q, false)
+    }
 }
 
 /// Un joueur tel qu'on le voit de l'exterieur : ou il est, comment il se tient, ce qu'il fait.
@@ -460,6 +482,7 @@ struct Person {
     guard: bool,
     aim: bool,
     held: u16,
+    off: u16,
     gear: [u16; 4],
     hurt: bool,
     breath: f32,
@@ -558,6 +581,24 @@ fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &
             // L'arc : dresse dans l'axe du tir quand on vise.
             let grip = if p.aim { facing * Quat::from_rotation_x(-p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0) } else { q * Quat::from_rotation_y(pi / 2.0) };
             (grip, 0.75, hand + if p.aim { facing * Vec3::new(0.0, 0.0, 0.1) } else { Vec3::ZERO })
+        } else if tool {
+            let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0);
+            (grip, 0.6, hand + grip * Vec3::Y * 0.6 * 0.42)
+        } else {
+            (q, 0.26, hand + q * Vec3::new(0.0, -0.06, 0.1))
+        };
+        let basis = yaw_basis(p.body_yaw);
+        let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+        push_item(out, parts, feet + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size, light);
+    }
+    // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
+    if let Some(parts) = shapes.get(&p.off).filter(|_| p.off != 0) {
+        let (hand, q) = st.hand_left();
+        let tool = !blocks::is_block_item(p.off) && matches!(itemdefs::pose(p.off), items3d::Pose::Tool);
+        let (grip, size, center) = if p.off == items::SHIELD {
+            let up = p.guard && p.held != items::SHIELD;
+            let grip = if up { facing } else { q * Quat::from_rotation_y(-pi / 2.0) };
+            (grip, 0.7, hand + if up { facing * Vec3::new(-0.12, 0.05, 0.14) } else { Vec3::new(0.08, 0.1, 0.0) })
         } else if tool {
             let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0);
             (grip, 0.6, hand + grip * Vec3::Y * 0.6 * 0.42)
@@ -711,6 +752,19 @@ fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32,
     }
 }
 
+/// Comme `push_sky_quad`, l'image retournee de gauche a droite si `mirror`.
+fn push_sky_quad_m(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32, color: [u8; 4], tile: u16, mirror: bool) {
+    let start = out.len();
+    push_sky_quad(out, cam, dir, dist, size, color, tile);
+    if mirror {
+        let (u, _) = atlas::tile_uv(tile);
+        let e = 1.0 / 32.0;
+        for v in &mut out[start..] {
+            v.uv[0] = u + e - (v.uv[0] - u);
+        }
+    }
+}
+
 /// Voute du ciel : horizon clair, zenith plus fonce.
 fn push_sky_dome(out: &mut Vec<Vtx>, cam: Vec3, zenith: [f32; 3], horizon: [f32; 3]) {
     let (u, v) = atlas::tile_uv(t::WHITE);
@@ -859,6 +913,8 @@ pub struct App {
     /// Secondes de tension de l'arc.
     draw_t: f32,
     blocking: bool,
+    /// Le geste du clic droit vient de la main gauche (bouclier leve a gauche, arc tenu a gauche...).
+    use_off: bool,
     /// Robe de plumes deployee : on plane.
     gliding: bool,
     jump_prev: bool,
@@ -889,6 +945,12 @@ pub struct App {
     inv: Vec<Slot>,
     /// Equipement porte : tete, torse, jambes, pieds.
     armor: Vec<Slot>,
+    /// La main gauche.
+    offhand: Slot,
+    /// Pile du curseur qu'on glisse sur des cases : (0 gauche, 1 droit, 2 molette ; cases survolees).
+    drag: Option<(u8, Vec<shared::proto::SlotRef>)>,
+    /// Dernier clic dans une fenetre (case, instant), pour reconnaitre le double-clic.
+    last_click: Option<(shared::proto::SlotRef, f32)>,
     cursor: Slot,
     craft: Vec<Slot>,
     craft_out: Slot,
@@ -910,6 +972,18 @@ pub struct App {
     effects: Vec<(u8, u8, f32)>,
     /// Coeurs dores de l'absorption.
     absorb: f32,
+    /// Jours ecoules (phase de la lune) ; meteo voulue et niveaux de pluie et d'orage (0 a 1, en fondu de
+    /// 5 secondes comme dans Minecraft) ; eclair qui vient de tomber.
+    day: u64,
+    rain_on: bool,
+    thunder_on: bool,
+    rain: f32,
+    thunder: f32,
+    flash: f32,
+    /// Haut de chaque colonne autour du joueur (la pluie s'arrete aux toits), et ce qui y tombe (0 rien,
+    /// 1 pluie, 2 neige), recalcules de temps en temps.
+    sky_cols: HashMap<(i32, i32), (f32, u8)>,
+    sky_cols_t: f32,
     /// Le joueur brule.
     burning: bool,
     // Interaction.
@@ -1015,6 +1089,7 @@ impl App {
             lag_yaw: 0.0,
             lag_pitch: 0.0,
             guard_k: 0.0,
+            use_off: false,
             swing_told: false,
             aiming: false,
             skin_models: (0..skin::SLOTS).map(skin::model).collect(),
@@ -1041,6 +1116,9 @@ impl App {
             clock: 0.0,
             inv: vec![None; 36],
             armor: vec![None; 4],
+            offhand: None,
+            drag: None,
+            last_click: None,
             cursor: None,
             craft: vec![None; 9],
             craft_out: None,
@@ -1057,6 +1135,14 @@ impl App {
             hunger: 20.0,
             effects: Vec::new(),
             absorb: 0.0,
+            day: 0,
+            rain_on: false,
+            thunder_on: false,
+            rain: 0.0,
+            thunder: 0.0,
+            flash: 0.0,
+            sky_cols: HashMap::new(),
+            sky_cols_t: 0.0,
             burning: false,
             sel: 0,
             target: None,
@@ -1163,7 +1249,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, swing: 0.0, guard: false, aim: false, sneak: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1198,7 +1284,20 @@ impl App {
                         r.shown = Vec3::ZERO;
                     }
                 }
-                ServerMsg::Time { time } => self.time = time as f32,
+                ServerMsg::Time { time, day } => {
+                    self.time = time as f32;
+                    self.day = day;
+                }
+                ServerMsg::Weather { rain, thunder } => {
+                    (self.rain_on, self.thunder_on) = (rain, thunder);
+                }
+                ServerMsg::Lightning { pos } => {
+                    // Un eclair : le ciel blanchit, le tonnerre gronde (plus fort de pres).
+                    self.flash = 0.35;
+                    let at = self.loc(pos);
+                    let near = (1.0 - at.distance(self.pos) / 160.0).clamp(0.25, 1.0);
+                    audio::play("tonnerre", near);
+                }
                 ServerMsg::Rules { mode, rules } => {
                     if self.joined && (mode != self.mode || rules.difficulty != self.rules.difficulty) {
                         let text = if mode != self.mode {
@@ -1229,10 +1328,11 @@ impl App {
                         self.chat.roster.push(name);
                     }
                 }
-                ServerMsg::Gear { id, armor, held } => {
+                ServerMsg::Gear { id, armor, held, off } => {
                     if let Some(r) = self.others.get_mut(&id) {
                         r.gear = armor;
                         r.held = held;
+                        r.off = off;
                     }
                 }
                 ServerMsg::PlayerAct { id, act } => {
@@ -1250,7 +1350,8 @@ impl App {
                         }
                     }
                 }
-                ServerMsg::Inventory { inv, mut armor, cursor, craft, craft_out } => {
+                ServerMsg::Inventory { inv, mut armor, cursor, craft, craft_out, offhand } => {
+                    self.offhand = offhand;
                     armor.resize(4, None);
                     // Une piece de plus sur le dos : bruit d'etoffe ou de metal.
                     if self.joined && armor.iter().zip(&self.armor).any(|(new, old)| new.is_some() && new.map(|s| s.id) != old.map(|s| s.id)) {
@@ -1556,6 +1657,67 @@ impl App {
     }
 
     /// Eclairage a appliquer a une entite situee en `p`.
+    /// Ce qui tombe sur la colonne (x, z) : (hauteur ou ca s'arrete, 0 rien / 1 pluie / 2 neige).
+    fn sky_col(&mut self, x: i32, z: i32) -> (f32, u8) {
+        if let Some(&c) = self.sky_cols.get(&(x, z)) {
+            return c;
+        }
+        let top = self.world.column_top(x, z);
+        // Le climat se lit en coordonnees du monde (le client dessine autour de son origine).
+        let [ax, _, az] = self.abs_cell([x, 0, z]);
+        let kind = if top < 0 { 0 } else { shared::gen::precipitation(shared::gen::column(self.world_seed, ax, az).1, top + 1) };
+        let c = ((top + 1) as f32, kind);
+        self.sky_cols.insert((x, z), c);
+        c
+    }
+
+    /// La pluie et la neige autour du joueur, comme dans Minecraft : dans un rayon de dix blocs, sur chaque
+    /// colonne a ciel ouvert, des gouttes qui filent (ou des flocons qui flottent) jusqu'au premier toit.
+    fn push_weather(&mut self, out: &mut Vec<Vtx>, eye: Vec3) {
+        let r = 10;
+        let (cx, cz) = (eye.x.floor() as i32, eye.z.floor() as i32);
+        let a = (self.rain * 200.0) as u8;
+        let hash = |x: i32, z: i32, k: i32| {
+            let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (z as u32).wrapping_mul(0x85EB_CA77) ^ (k as u32).wrapping_mul(0xC2B2_AE3D);
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2C1B_3C6D);
+            h ^= h >> 12;
+            (h & 0xFFFF) as f32 / 65536.0
+        };
+        let span = 24.0;
+        let hi = eye.y + 12.0;
+        for dx in -r..=r {
+            for dz in -r..=r {
+                if dx * dx + dz * dz > r * r {
+                    continue;
+                }
+                let (x, z) = (cx + dx, cz + dz);
+                let (floor, kind) = self.sky_col(x, z);
+                if kind == 0 || floor >= hi {
+                    continue;
+                }
+                for k in 0..2 {
+                    let seed = hash(x, z, k);
+                    let speed = if kind == 1 { 14.0 + seed * 6.0 } else { 1.6 + seed };
+                    let y = hi - (seed * span + self.clock * speed).rem_euclid(span);
+                    if y < floor {
+                        continue;
+                    }
+                    let (ox, oz) = ((seed * 7.31).fract(), (seed * 13.17).fract());
+                    let mut pos = Vec3::new(x as f32 + ox, y, z as f32 + oz);
+                    let l = self.light_at(pos);
+                    if kind == 1 {
+                        push_box(out, pos, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.012, 0.38, 0.012), [150, 180, 235, a], Tex::Flat, l);
+                    } else {
+                        pos.x += (self.clock * 1.3 + seed * 6.0).sin() * 0.35;
+                        pos.z += (self.clock * 1.1 + seed * 9.0).cos() * 0.35;
+                        push_box(out, pos, yaw_basis(seed * 6.0), Vec3::ZERO, Vec3::splat(0.05), [250, 250, 255, a], Tex::Flat, l);
+                    }
+                }
+            }
+        }
+    }
+
     fn light_at(&self, p: Vec3) -> [u8; 4] {
         let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
         if y < 0 || y >= H as i32 {
@@ -1640,6 +1802,9 @@ impl App {
         audio::ambience("feu", if under { 0.0 } else { self.near[0] });
         audio::ambience("eau", if under { 0.0 } else { self.near[1] });
         audio::ambience("lave", self.near[2]);
+        // La pluie s'entend dehors, et moins sous un toit.
+        let rain = if self.dim == 0 && !under { self.rain * (0.35 + sky * 0.65) } else { 0.0 };
+        audio::ambience("pluie", rain * 0.8);
         audio::music(if dead {
             audio::Mood::Death
         } else if self.boss.is_some() {
@@ -1742,6 +1907,8 @@ impl App {
                     }
                 }
                 k if *k == keys.key(Act::Drop) && grabbed => self.net.send(ClientMsg::DropItem { all: inp.down(KeyCode::ControlLeft) }),
+                // F : les deux mains echangent ce qu'elles tiennent.
+                k if *k == keys.key(Act::SwapHands) && grabbed && self.mode != shared::rules::SPECTATOR => self.net.send(ClientMsg::SwapHands),
                 KeyCode::Enter | KeyCode::NumpadEnter if self.dead() => self.net.send(ClientMsg::Respawn),
                 k if grabbed => {
                     if let Some(i) = keys.slot_of(*k) {
@@ -1773,10 +1940,19 @@ impl App {
         self.since_hit += dt;
         self.shield_off = (self.shield_off - dt).max(0.0);
         self.dig_frac = None;
+        // Le clic droit sert la main droite ; si elle n'a rien a faire, la main gauche (comme dans Minecraft :
+        // un bouclier a gauche se leve quand on tient un sabre, un aliment a gauche se mange).
+        let creative = self.mode == shared::rules::CREATIVE;
+        let edible = |id: u16| items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative);
+        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD) || edible(id);
+        let main_acts = held.is_some_and(|id| special(id) || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
+        let off = self.offhand.map(|st| st.id);
+        self.use_off = !main_acts && off.is_some_and(special);
+        let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let weapon = items::weapon(held);
-        let ranged = matches!(held, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD));
-        match held {
+        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD));
+        match use_id {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
                 if inp.rmb {
@@ -1792,14 +1968,14 @@ impl App {
                 self.swing = SWING;
                 self.net.send(ClientMsg::Shoot { charge: 1.0 });
             }
-            _ => self.draw_t = if held == Some(items::YUMI) { self.draw_t } else { 0.0 },
+            _ => self.draw_t = if use_id == Some(items::YUMI) { self.draw_t } else { 0.0 },
         }
         let aiming = self.draw_t > 0.0;
         if aiming != self.aiming {
             self.aiming = aiming;
             self.net.send(ClientMsg::Aim(aiming));
         }
-        let block = held == Some(items::SHIELD) && inp.rmb && self.shield_off <= 0.0;
+        let block = use_id == Some(items::SHIELD) && inp.rmb && self.shield_off <= 0.0;
         if block != self.blocking {
             self.blocking = block;
             self.net.send(ClientMsg::Block(block));
@@ -1920,7 +2096,7 @@ impl App {
         }
         // Manger, comme dans Minecraft : clic droit tenu 1,6 s avec un aliment en main (le ventre pas plein,
         // sauf the et peche celeste) ; on avance au ralenti pendant ce temps, et l'aliment compte a la fin.
-        let food = held.filter(|id| items::meal(*id).is_some() && (self.hunger < 20.0 || items::always_edible(*id) || self.mode == shared::rules::CREATIVE));
+        let food = use_id.filter(|id| edible(*id));
         if food.is_some() && inp.rmb && !ranged && self.mode != shared::rules::SPECTATOR {
             let before = self.eat_t;
             self.eat_t += dt;
@@ -2339,6 +2515,16 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        // La pluie et l'orage viennent et s'en vont en cinq secondes (0,01 par tick, comme Minecraft).
+        let step = dt * 0.2;
+        self.rain = (self.rain + if self.rain_on { step } else { -step }).clamp(0.0, 1.0);
+        self.thunder = (self.thunder + if self.thunder_on { step } else { -step }).clamp(0.0, 1.0);
+        self.flash = (self.flash - dt).max(0.0);
+        self.sky_cols_t -= dt;
+        if self.sky_cols_t <= 0.0 {
+            self.sky_cols_t = 1.0;
+            self.sky_cols.clear();
+        }
         // Les effets s'ecoulent ici entre deux nouvelles du serveur (les effets sans fin restent a -1).
         for e in self.effects.iter_mut().filter(|e| e.2 > 0.0) {
             e.2 = (e.2 - dt * 20.0).max(0.0);
@@ -2410,8 +2596,15 @@ impl App {
                 if self.swing > before && !self.swing_told {
                     self.net.send(ClientMsg::Swing { miss: false });
                 }
-            } else if self.window != WindowKind::None && (inp.lmb_click || inp.rmb_click) {
-                self.ui_click(inp, w, h, s, inp.rmb_click && !inp.lmb_click);
+            } else if self.window != WindowKind::None {
+                if inp.lmb_click || inp.rmb_click || inp.mmb_click {
+                    let button = if inp.lmb_click { 0 } else if inp.rmb_click { 1 } else { 2 };
+                    self.ui_click(inp, w, h, s, button);
+                }
+                self.ui_drag(inp, w, h, s);
+                if !self.chat.open {
+                    self.ui_keys(inp, w, h, s);
+                }
             }
             // Inventaire creatif : la molette fait defiler les objets.
             if !grabbed && self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE && inp.scroll != 0.0 {
@@ -2600,6 +2793,29 @@ impl App {
             }
             _ => {}
         }
+        // Pluie et orage, comme dans Minecraft : le ciel se ternit (jusqu'aux trois quarts vers le gris) et le
+        // jour baisse de 5/16 pour la pluie, autant pour l'orage. Un eclair blanchit le ciel un instant.
+        if self.dim == 0 && (self.rain > 0.0 || self.flash > 0.0) {
+            let dull = |c: [f32; 3], rain: f32, thunder: f32| -> [f32; 3] {
+                let grey = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * 0.6;
+                let k = 1.0 - rain * 0.75;
+                let mut out = c.map(|x| x * k + grey * (1.0 - k));
+                let grey2 = (out[0] * 0.3 + out[1] * 0.59 + out[2] * 0.11) * 0.2;
+                let k2 = 1.0 - thunder * 0.75;
+                out = out.map(|x| x * k2 + grey2 * (1.0 - k2));
+                out
+            };
+            let thunder = self.thunder * self.rain;
+            zenith = dull(zenith, self.rain, thunder);
+            horizon = dull(horizon, self.rain, thunder);
+            daylight *= (1.0 - self.rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0);
+            if self.flash > 0.0 {
+                let f = (self.flash / 0.35).min(1.0);
+                zenith = zenith.map(|x| x + (0.9 - x) * f);
+                horizon = horizon.map(|x| x + (0.95 - x) * f);
+                ambient = ambient.max(0.6 * f);
+            }
+        }
         // Vision nocturne : tout s'eclaire, et la lumiere vacille dans les dix dernieres secondes.
         if let Some(&(_, _, left)) = self.effects.iter().find(|e| e.0 == shared::effects::NIGHT_VISION) {
             let k = if left < 0.0 || left > 200.0 { 1.0 } else { 0.7 + 0.3 * (left * std::f32::consts::PI * 0.2).sin() };
@@ -2650,7 +2866,7 @@ impl App {
         push_sky_dome(&mut sky_v, eye, zenith, horizon);
         if !self.underwater && !self.underlava && self.dim != 1 {
             // Etoiles : elles tournent avec le ciel et s'effacent le jour.
-            let night = if self.dim == 2 { 1.0 } else { 1.0 - day };
+            let night = if self.dim == 2 { 1.0 } else { (1.0 - day) * (1.0 - self.rain) };
             if night > 0.05 {
                 let (ca, sa) = (ang.cos(), ang.sin());
                 for (i, d) in self.stars.iter().enumerate() {
@@ -2664,8 +2880,14 @@ impl App {
             }
             if self.dim == 0 {
                 let sun = Vec3::new(ang.cos(), ang.sin(), 0.25).normalize();
-                push_sky_quad(&mut sky_v, eye, sun, 90.0, 11.0, [255; 4], t::SUN);
-                push_sky_quad(&mut sky_v, eye, -sun, 90.0, 7.0, [255; 4], t::MOON);
+                push_sky_quad(&mut sky_v, eye, sun, 90.0, 11.0, [255, 255, 255, (255.0 * (1.0 - self.rain)) as u8], t::SUN);
+                // La lune et ses huit phases (pleine, gibbeuse, quartier, croissant, nouvelle, puis a rebours,
+                // retournees). La pluie la voile.
+                let phase = (self.day % 8) as usize;
+                let tile = [t::MOON, t::MOON_GIBBOUS, t::MOON_QUARTER, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_CRESCENT, t::MOON_QUARTER, t::MOON_GIBBOUS][phase];
+                let veil = (255.0 * (1.0 - self.rain)) as u8;
+                let a = if phase == 4 { veil / 8 } else { veil };
+                push_sky_quad_m(&mut sky_v, eye, -sun, 90.0, 7.0, [255, 255, 255, a], tile, (1..=3).contains(&phase));
             }
         }
 
@@ -2681,7 +2903,7 @@ impl App {
                 None if r.swing > 0.0 => ((1.0 - r.swing / SWING).sqrt() * std::f32::consts::PI).sin(),
                 None => 0.0,
             };
-            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, held: r.held, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock };
+            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
@@ -2702,6 +2924,7 @@ impl App {
                 guard: self.blocking,
                 aim: self.draw_t > 0.0,
                 held,
+                off: self.offhand.map_or(0, |st| st.id),
                 gear,
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
@@ -2803,6 +3026,9 @@ impl App {
         if st.clouds && self.dim == 0 && !self.underwater {
             self.push_clouds(&mut overlay, eye, right, up, fog_end);
         }
+        if self.rain > 0.0 && self.dim == 0 && !self.underwater && !self.underlava {
+            self.push_weather(&mut overlay, eye);
+        }
         if let Some((p, _)) = self.target {
             push_outline(&mut ents, p);
             if let Some(frac) = self.dig_frac {
@@ -2833,10 +3059,12 @@ impl App {
             let boby = (self.bob * 2.0).sin().abs() * 0.012 * sway;
             let draw = if self.draw_t > 0.0 { items::draw_power(self.draw_t as f64) as f32 } else { 0.0 };
             let shake = if draw > 0.9 { (self.clock * 45.0).sin() * 0.004 } else { 0.0 };
+            // Le geste (garde, corde tendue) est celui de la main qui sert le clic droit.
+            let (guard_r, draw_r, guard_l, draw_l) = if self.use_off { (0.0, 0.0, self.guard_k, draw) } else { (self.guard_k, draw, 0.0, 0.0) };
             let (turn_x, turn_y) = ((self.yaw - self.lag_yaw).clamp(-0.6, 0.6) * 0.07, (self.pitch - self.lag_pitch).clamp(-0.6, 0.6) * 0.07);
             let offset = Vec3::new(
-                0.36 + bobx - 0.26 * g - 0.16 * self.guard_k - 0.1 * draw + turn_x,
-                -0.3 - boby + 0.13 * (p.sqrt() * 2.0 * pi).sin() - 0.36 * (1.0 - self.equip) + 0.08 * self.guard_k + 0.03 * draw + shake - turn_y,
+                0.36 + bobx - 0.26 * g - 0.16 * guard_r - 0.1 * draw_r + turn_x,
+                -0.3 - boby + 0.13 * (p.sqrt() * 2.0 * pi).sin() - 0.36 * (1.0 - self.equip) + 0.08 * guard_r + 0.03 * draw_r + shake - turn_y,
                 -0.52 - 0.13 * (p * pi).sin() + 0.08 * draw,
             );
             let origin = eye + cam(offset);
@@ -2861,6 +3089,7 @@ impl App {
                     }
                     None => push_box(&mut ents, origin, [spin(r2), spin(up), spin(f2)], Vec3::ZERO, Vec3::splat(0.1), [255; 4], Tex::Tile(items::icon(id)), l),
                 },
+                None if self.offhand.is_some() => {}
                 None => {
                     // Main vide : on voit son bras, tel que son skin le dessine (les deux couches).
                     let base = glam::Mat3::from_rotation_y(0.4) * glam::Mat3::from_rotation_x(0.6);
@@ -2874,6 +3103,31 @@ impl App {
                             push_box(&mut ents, at, arm, Vec3::ZERO, Vec3::new(0.055 + grow, 0.2 + grow, 0.055 + grow), [255; 4], Tex::Faces(&part.uv), l);
                         }
                     }
+                }
+            }
+            // La main gauche, en bas a gauche de l'ecran, tournee vers l'interieur elle aussi.
+            if let Some(st) = self.offhand {
+                let offset = Vec3::new(
+                    -0.36 - bobx + 0.16 * guard_l + 0.1 * draw_l + turn_x,
+                    -0.3 - boby - 0.36 * (1.0 - self.equip) + 0.08 * guard_l + 0.03 * draw_l - turn_y,
+                    -0.52 + 0.08 * draw_l,
+                );
+                let origin = eye + cam(offset);
+                let l = self.light_at(eye);
+                let (r2, f2) = ((right - dir * 0.45).normalize(), (dir + right * 0.45).normalize());
+                match shapes.get(&st.id) {
+                    Some(parts) => {
+                        let pose = itemdefs::pose(st.id);
+                        let (hand, size, lift) = match pose {
+                            _ if blocks::is_block_item(st.id) => (glam::Mat3::IDENTITY, 0.3, 0.0),
+                            items3d::Pose::Tool => (pose.hand(), 0.38, 0.11),
+                            _ => (pose.hand(), 0.3, 0.03),
+                        };
+                        let b = [r2, up, f2];
+                        let turn = |v: Vec3| b[0] * v.x + b[1] * v.y + b[2] * v.z;
+                        push_item(&mut ents, parts, origin + up * lift, [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)], size, l)
+                    }
+                    None => push_box(&mut ents, origin, [r2, up, f2], Vec3::ZERO, Vec3::splat(0.1), [255; 4], Tex::Tile(items::icon(st.id)), l),
                 }
             }
         }
@@ -4165,6 +4419,10 @@ pub fn run() {
                                 input.rmb = down;
                                 input.rmb_click |= down;
                             }
+                            MouseButton::Middle => {
+                                input.mmb = down;
+                                input.mmb_click |= down;
+                            }
                             _ => {}
                         }
                     }
@@ -4340,6 +4598,7 @@ pub fn run() {
                         input.scroll = 0.0;
                         input.lmb_click = false;
                         input.rmb_click = false;
+                        input.mmb_click = false;
                         // Limite d'images : on dort jusqu'a l'echeance, sans la depasser.
                         #[cfg(not(target_arch = "wasm32"))]
                         if shell.settings.fps_max > 0 && bench.is_none() {

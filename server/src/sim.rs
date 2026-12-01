@@ -341,6 +341,8 @@ impl Server {
                 }
             }
         }
+        let loaded: Vec<(i32, i32)> = keys.iter().copied().filter(|k| self.world.chunks.contains_key(k)).collect();
+        self.tick_sky(&loaded);
         for key in keys {
             if !self.world.chunks.contains_key(&key) {
                 continue;

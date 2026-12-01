@@ -38,6 +38,8 @@ pub(crate) enum Dmg {
     Thorns,
     /// Bloc qui tombe (l'enclume).
     FallingBlock,
+    /// La foudre.
+    Lightning,
     /// Degat sans genre (scripts des modes).
     Generic,
 }

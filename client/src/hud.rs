@@ -79,6 +79,8 @@ impl App {
                 for i in 0..4u8 {
                     slots.push((SlotRef::Armor(i), x0, yt + i as f32 * cell));
                 }
+                // La main gauche : a droite du personnage, en bas, comme dans Minecraft.
+                slots.push((SlotRef::Offhand, x0 + 4.0 * cell, yt + 3.0 * cell));
             }
             WindowKind::Table => {
                 for i in 0..9u8 {
@@ -151,6 +153,7 @@ impl App {
             SlotRef::Craft(i) => self.craft.get(i as usize).copied().flatten(),
             SlotRef::CraftOut => self.craft_out,
             SlotRef::Cont(i) => self.cont.get(i as usize).copied().flatten(),
+            SlotRef::Offhand => self.offhand,
         }
     }
 
@@ -182,12 +185,43 @@ impl App {
         shared::ench::forged(self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten()).map(|out| shared::ench::anvil_cost(out.ench))
     }
 
-    /// Clic dans une fenetre ouverte : case d'inventaire ou recette.
-    pub fn ui_click(&mut self, inp: &Input, w: f32, h: f32, s: f32, right: bool) {
+    /// La case sous la souris, dans la fenetre ouverte.
+    fn hovered_slot(&self, inp: &Input, w: f32, h: f32, s: f32) -> Option<SlotRef> {
         let l = self.layout(w, h, s);
-        if let Some((slot, _, _)) = l.slots.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
+        l.slots.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)).map(|(r, _, _)| *r)
+    }
+
+    /// Clic dans une fenetre ouverte : case d'inventaire ou recette. `button` : 0 gauche, 1 droit, 2 molette.
+    pub fn ui_click(&mut self, inp: &Input, w: f32, h: f32, s: f32, button: u8) {
+        let l = self.layout(w, h, s);
+        let right = button == 1;
+        if let Some(slot) = self.hovered_slot(inp, w, h, s) {
+            let creative = self.mode == shared::rules::CREATIVE;
+            // Clic molette : en creatif, une pile pleine sur le curseur vide, ou la pile qu'on glisse.
+            if button == 2 {
+                if creative && self.cursor.is_none() {
+                    self.net.send(ClientMsg::CloneSlot { slot });
+                } else if creative {
+                    self.drag = Some((2, vec![slot]));
+                }
+                return;
+            }
+            // Double-clic du bouton gauche, le curseur plein : il rassemble ce qui lui ressemble.
+            let double = button == 0 && !inp.shift() && self.cursor.is_some() && self.last_click.is_some_and(|(r, t)| r == slot && self.clock - t < 0.25);
+            self.last_click = if double { None } else { Some((slot, self.clock)) };
+            if double {
+                self.drag = None;
+                crate::audio::play("case", 0.5);
+                self.net.send(ClientMsg::Collect { slot });
+                return;
+            }
+            // Le curseur plein : on attend de voir si la pile glisse sur d'autres cases.
+            if self.cursor.is_some() && !inp.shift() && slot != SlotRef::CraftOut {
+                self.drag = Some((button, vec![slot]));
+                return;
+            }
             crate::audio::play("case", 0.5);
-            self.net.send(ClientMsg::Click { slot: *slot, right, shift: inp.shift() });
+            self.net.send(ClientMsg::Click { slot, right, shift: inp.shift() });
         } else if let Some((id, _, _)) = l.palette.iter().find(|(_, x, y)| inside(inp.mouse, *x, *y, l.cell)) {
             // Curseur vide : on prend une pile de l'objet. Curseur plein : on le jette.
             crate::audio::play("case", 0.5);
@@ -212,6 +246,52 @@ impl App {
             if inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= y && inp.mouse.1 < y + bh && self.forge_cost().is_some_and(|c| self.pays(c)) {
                 self.net.send(ClientMsg::Forge);
             }
+        }
+    }
+
+    /// La pile qu'on glisse : elle passe sur des cases tant que le bouton reste enfonce ; au lacher, une seule
+    /// case vaut un clic, plusieurs se partagent la pile.
+    pub fn ui_drag(&mut self, inp: &Input, w: f32, h: f32, s: f32) {
+        let Some((mode, _)) = self.drag else { return };
+        let held = match mode {
+            0 => inp.lmb,
+            1 => inp.rmb,
+            _ => inp.mmb,
+        };
+        if held {
+            if let Some(slot) = self.hovered_slot(inp, w, h, s).filter(|r| *r != SlotRef::CraftOut) {
+                if let Some((_, v)) = self.drag.as_mut().filter(|(_, v)| !v.contains(&slot)) {
+                    v.push(slot);
+                }
+            }
+            return;
+        }
+        let Some((mode, slots)) = self.drag.take() else { return };
+        crate::audio::play("case", 0.5);
+        match (slots.len(), mode) {
+            (1, 2) => {}
+            (1, _) => self.net.send(ClientMsg::Click { slot: slots[0], right: mode == 1, shift: false }),
+            _ => self.net.send(ClientMsg::Spread { slots, mode }),
+        }
+    }
+
+    /// Les touches dans une fenetre, sur la case survolee : 1 a 9 l'echangent avec la barre rapide, la
+    /// touche des mains avec la main gauche, la touche pour jeter la jette (Ctrl : toute la pile).
+    pub fn ui_keys(&mut self, inp: &Input, w: f32, h: f32, s: f32) {
+        use crate::controls::Act;
+        let Some(slot) = self.hovered_slot(inp, w, h, s) else { return };
+        for k in &inp.pressed {
+            let msg = if let Some(i) = self.keys.slot_of(*k) {
+                ClientMsg::SlotKey { slot, key: i as u8 }
+            } else if *k == self.keys.key(Act::SwapHands) {
+                ClientMsg::SlotKey { slot, key: shared::proto::KEY_OFFHAND }
+            } else if *k == self.keys.key(Act::Drop) && self.cursor.is_none() {
+                ClientMsg::ThrowSlot { slot, all: inp.ctrl() }
+            } else {
+                continue;
+            };
+            crate::audio::play("case", 0.5);
+            self.net.send(msg);
         }
     }
 
@@ -309,6 +389,13 @@ impl App {
             } else if let SlotRef::Armor(i) = r {
                 // Case d'equipement vide : la silhouette de la piece attendue.
                 ui.icon(x + s, y + s, cell - 2.0 * s, items::armor_id(*i, 2), [0.0, 0.0, 0.0, 0.28]);
+            } else if *r == SlotRef::Offhand {
+                // La main gauche vide : la silhouette d'un bouclier.
+                ui.icon(x + s, y + s, cell - 2.0 * s, items::SHIELD, [0.0, 0.0, 0.0, 0.28]);
+            }
+            // La pile qu'on glisse : les cases qu'elle va remplir s'eclairent.
+            if self.drag.as_ref().is_some_and(|(_, v)| v.len() > 1 && v.contains(r)) {
+                ui.rect(x + s, y + s, cell - 2.0 * s, cell - 2.0 * s, [1.0, 1.0, 1.0, 0.25]);
             }
         }
 
@@ -714,6 +801,17 @@ impl App {
             slot(ui, x + s, by + s, cell - 2.0 * s, s, false);
             if let Some(st) = self.inv.get(i).copied().flatten() {
                 ui.item(x + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
+            }
+        }
+        // La main gauche, quand elle tient quelque chose : une case a gauche de la barre.
+        if let Some(st) = self.offhand {
+            let ox = bx - cell - 8.0 * s;
+            ui.bevel(ox - 2.0 * s, by - 2.0 * s, cell + 4.0 * s, cell + 4.0 * s, s, bar, PANEL_LIGHT, PANEL_DARK);
+            slot(ui, ox + s, by + s, cell - 2.0 * s, s, false);
+            ui.item(ox + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
+            if !st.ench.is_empty() {
+                let glow = 0.16 + 0.08 * (self.clock * 3.0 + 11.0).sin();
+                ui.rect(ox + 2.0 * s, by + 2.0 * s, 16.0 * s, 16.0 * s, [0.66, 0.36, 1.0, glow]);
             }
         }
         for i in 0..9 {

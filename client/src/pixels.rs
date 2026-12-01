@@ -3283,4 +3283,40 @@ pub fn paint(img: &mut Img) {
     }
     Canvas::item(&TETSUBO, &club).blit(img, items::icon(items::TETSUBO), 255);
     Canvas::item(&INGOT, &item_pal(0x3A4A6A, 0x8FA3D8, 0x1E2A44, 0)).blit(img, items::icon(items::TAMAHAGANE), 255);
+    moon_phases(img);
+}
+
+
+/// Les phases de la lune, tirees de la pleine lune : gibbeuse, quartier, croissant, eclaires a droite (la
+/// lune qui croit ; le ciel les retourne pour celle qui decroit). Ce qui n'est pas eclaire reste a peine
+/// visible.
+fn moon_phases(img: &mut Img) {
+    use crate::atlas::{AT, TILE};
+    let at = |t: u16| ((t as usize % 32) * TILE, (t as usize / 32) * TILE);
+    let (sx, sy) = at(t::MOON);
+    let src: Vec<[u8; 4]> = (0..TILE * TILE)
+        .map(|i| {
+            let (x, y) = (sx + i % TILE, sy + i / TILE);
+            let o = (y * AT + x) * 4;
+            [img.0[o], img.0[o + 1], img.0[o + 2], img.0[o + 3]]
+        })
+        .collect();
+    // Le disque : la boite des pixels visibles de la pleine lune.
+    let seen: Vec<(usize, usize)> = (0..TILE * TILE).filter(|i| src[*i][3] > 0).map(|i| (i % TILE, i / TILE)).collect();
+    let (x0, x1) = (seen.iter().map(|p| p.0).min().unwrap_or(0) as f32, seen.iter().map(|p| p.0).max().unwrap_or(TILE - 1) as f32);
+    let (y0, y1) = (seen.iter().map(|p| p.1).min().unwrap_or(0) as f32, seen.iter().map(|p| p.1).max().unwrap_or(TILE - 1) as f32);
+    let (cx, cy, rx, ry) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, ((x1 - x0) / 2.0).max(1.0), ((y1 - y0) / 2.0).max(1.0));
+    for (tile, edge) in [(t::MOON_GIBBOUS, -0.5f32), (t::MOON_QUARTER, 0.0), (t::MOON_CRESCENT, 0.55)] {
+        let (dx, dy) = at(tile);
+        for i in 0..TILE * TILE {
+            let (x, y) = (i % TILE, i / TILE);
+            let mut c = src[i];
+            let (u, v) = ((x as f32 + 0.5 - cx) / rx, (y as f32 + 0.5 - cy) / ry);
+            let lit = u > edge * (1.0 - v * v).max(0.0).sqrt();
+            if !lit {
+                c = [c[0] / 8, c[1] / 8, c[2] / 7, c[3] / 3];
+            }
+            img.set_px(dx + x, dy + y, c);
+        }
+    }
 }

@@ -308,6 +308,8 @@ impl Pad {
                     B::B | B::R3 => self.sneak = !self.sneak,
                     B::Y => inp.pressed.push(keys.key(Act::Inventory)),
                     B::X | B::Up => inp.pressed.push(keys.key(Act::Camera)),
+                    // La croix vers le bas : les deux mains echangent ce qu'elles tiennent.
+                    B::Down => inp.pressed.push(keys.key(Act::SwapHands)),
                     B::Select => inp.pressed.push(keys.key(Act::Chat)),
                     B::Start => inp.pressed.push(KeyCode::Escape),
                     B::R1 | B::Right => inp.scroll -= 1.0,

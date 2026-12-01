@@ -24,13 +24,13 @@ impl Server {
         let (vel, kind, dmg, stack) = match st.id {
             items::YUMI => {
                 let power = items::draw_power(charge);
-                if power < 0.1 || (items::count(&c.inv, items::ARROW) == 0 && !creative) {
+                if power < 0.1 || (c.arrows() == 0 && !creative) {
                     return;
                 }
                 // Infinite : la fleche n'est pas depensee (et ne se ramasse pas).
                 let endless = st.ench.level(shared::ench::INFINITY) > 0 || creative;
                 if !endless {
-                    items::remove(&mut c.inv, items::ARROW, 1);
+                    c.take_arrow();
                 }
                 // Comme Minecraft : degats de base 2, plus 0,5 par niveau de Puissance et 0,5 ; la vitesse suit la
                 // tension (60 blocs par seconde a fond) ; tiree a fond, la fleche est critique.
@@ -77,7 +77,7 @@ impl Server {
     /// apres avoir ete leve, et une hache (`axe`) l'abat : il reste baisse cinq secondes.
     pub(crate) fn shield_blocks(&mut self, id: u32, dmg: f64, knock: Vec3, axe: bool) -> bool {
         let Some(c) = self.clients.get_mut(&id) else { return false };
-        if !c.blocking || c.held() != Some(items::SHIELD) || c.block_since.elapsed().as_secs_f64() < 0.25 {
+        if !c.blocking || !c.has_shield() || c.block_since.elapsed().as_secs_f64() < 0.25 {
             return false;
         }
         let push = Vec3::new(knock.x, 0.0, knock.z);
@@ -89,10 +89,14 @@ impl Server {
         }
         // Il ne s'use que pour un coup d'au moins 3 points : de 1 + les degats, arrondi en dessous.
         let wear = if dmg < 3.0 { 0 } else { (1.0 + dmg).floor() as u16 };
-        if let Some(st) = c.inv[c.sel].as_mut().filter(|_| wear > 0) {
-            st.dur = st.dur.saturating_sub(wear);
-            if st.dur == 0 {
-                c.inv[c.sel] = None;
+        if let Some(slot) = c.shield_slot().filter(|_| wear > 0) {
+            if let Some(st) = slot.as_mut() {
+                st.dur = st.dur.saturating_sub(wear);
+                if st.dur == 0 {
+                    *slot = None;
+                }
+            }
+            if slot.is_none() {
                 c.blocking = false;
             }
             c.inv_dirty = true;

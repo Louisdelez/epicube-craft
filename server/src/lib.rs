@@ -8,6 +8,8 @@ mod disque;
 mod farm;
 mod feu;
 mod garde;
+mod mains;
+mod meteo;
 mod mobs;
 mod mods;
 pub mod party;
@@ -266,6 +268,9 @@ struct Client {
     inv: [Slot; 36],
     /// Equipement porte : tete, torse, jambes, pieds.
     armor: [Slot; 4],
+    /// La main secondaire (la gauche), et ce que les autres en ont vu.
+    offhand: Slot,
+    off_sent: u16,
     /// Derniere tenue annoncee aux autres joueurs.
     gear_sent: [u16; 4],
     /// Points d'experience, et la graine des offres de l'autel (elle change a chaque enchantement pose).
@@ -407,6 +412,11 @@ struct Server {
     projs: Vec<mobs::Proj>,
     /// Heure du jour, commune a toutes les dimensions.
     time: f64,
+    /// Jours ecoules (la phase de la lune), et la meteo (voir `meteo`).
+    day: u64,
+    weather: meteo::Weather,
+    /// La meteo change toute seule (regle de jeu).
+    weather_cycle: bool,
     /// Dimension active : `world`, `drops`, `mobs`, `projs` et `cont_dirty` sont les siens.
     dim: u8,
     /// Les autres dimensions, en attente de leur tour.
@@ -490,6 +500,9 @@ impl Server {
         let mut srv = Server {
             rng: Rng::new(world.seed as u64 ^ 0xABCD),
             time: world.time,
+            day: world.day,
+            weather: world.weather,
+            weather_cycle: true,
             dim: 0,
             parked,
             rules,
@@ -604,6 +617,24 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
             srv.demo_construction();
         }
+        // Aide au developpement : EPICUBE_DEMO=orage lance un orage qui dure ; EPICUBE_DEMO=neige, une averse
+        // au pays de neige (le joueur y apparait).
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "orage" || v == "neige") {
+            let snow = std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "neige");
+            srv.set_weather(if snow { 1 } else { 2 }, 1_000_000);
+            if snow {
+                let seed = srv.world.seed;
+                let found = (0..200).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| {
+                    let (h, b) = gen::column(seed, x, z);
+                    gen::precipitation(b, h + 1) == 2
+                });
+                if let Some((x, z)) = found {
+                    srv.world.ensure((x >> 4, z >> 4));
+                    let y = srv.arrival_y(x, z);
+                    srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
+                }
+            }
+        }
         // Aide au developpement : EPICUBE_DEMO=feu met le feu a une cabane de planches devant le joueur.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "feu") {
             let s0 = [srv.spawn[0].floor() as i32, srv.spawn[1].floor() as i32, srv.spawn[2].floor() as i32];
@@ -678,6 +709,8 @@ impl Client {
                         sent: HashSet::new(),
                         inv: [None; 36],
                         armor: [None; 4],
+                        offhand: None,
+                        off_sent: 0,
                         gear_sent: [0; 4],
                         xp: 0,
                         xp_dirty: false,
@@ -956,6 +989,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
             _ => None,
         },
         SlotRef::CraftOut => None,
+        SlotRef::Offhand => Some(&mut c.offhand),
     }
 }
 
@@ -1288,6 +1322,12 @@ impl Server {
             ClientMsg::OpenInventory => self.open_window(id, Win::Inventory),
             ClientMsg::CloseWindow => self.close_window(id),
             ClientMsg::Click { slot, right, shift } => self.click(id, slot, right, shift),
+            ClientMsg::SwapHands => self.swap_hands(id),
+            ClientMsg::SlotKey { slot, key } => self.slot_key(id, slot, key),
+            ClientMsg::Collect { .. } => self.collect(id),
+            ClientMsg::ThrowSlot { slot, all } => self.throw_slot(id, slot, all),
+            ClientMsg::Spread { slots, mode } => self.spread(id, slots, mode),
+            ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
             ClientMsg::Craft { recipe } => self.craft_recipe(id, recipe as usize),
             ClientMsg::DropItem { all } => self.drop_selected(id, all),
             ClientMsg::Attack { id: mob, sprint } => {
@@ -1306,7 +1346,13 @@ impl Server {
             }
             ClientMsg::Aim(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
-                    let on = on && c.held() == Some(items::YUMI);
+                    // L'arc se tend dans la main droite, ou dans la gauche si la droite n'a pas d'arme de jet.
+                    let bow = match c.ranged_hand() {
+                        Some(false) => c.held(),
+                        Some(true) => c.offhand.map(|s| s.id),
+                        None => None,
+                    };
+                    let on = on && bow == Some(items::YUMI);
                     if on != c.aiming {
                         c.aiming = on;
                         self.act(id, if on { act::AIM } else { act::RELEASE });
@@ -1355,7 +1401,10 @@ impl Server {
                     self.act(id, act::RELEASE);
                 }
                 self.act(id, act::SWING);
-                self.shoot(id, charge)
+                match self.clients.get(&id).and_then(|c| c.ranged_hand()) {
+                    Some(true) => self.with_offhand(id, |srv| srv.shoot(id, charge)),
+                    _ => self.shoot(id, charge),
+                }
             }
             ClientMsg::Trade { index } => self.trade(id, index),
             ClientMsg::Rebase => self.resync(id),
@@ -1367,7 +1416,7 @@ impl Server {
             }
             ClientMsg::Block(up) => {
                 if let Some(c) = self.clients.get_mut(&id) {
-                    let up = up && c.held() == Some(items::SHIELD) && c.shield_off <= 0.0;
+                    let up = up && c.has_shield() && c.shield_off <= 0.0;
                     if up && !c.blocking {
                         c.block_since = Instant::now();
                     }
@@ -1485,7 +1534,7 @@ impl Server {
             .iter()
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
-                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0) }];
+                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id) }];
                 // Leur skin, s'ils en ont envoye un.
                 msgs.extend(c.skin.clone().map(|data| ServerMsg::PlayerSkin { id: *oid, data }));
                 msgs
@@ -1515,7 +1564,8 @@ impl Server {
             c.effects_dirty = !c.effects.list.is_empty();
             (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
-            for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).zip(s.inv) {
+            // L'inventaire, l'armure, puis la main gauche (absente des sauvegardes d'avant).
+            for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).zip(s.inv) {
                 *dst = src;
             }
         }
@@ -1577,6 +1627,8 @@ impl Server {
         }
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
+        c.send(ServerMsg::Time { time, day: self.day });
+        c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
         for m in others.into_iter().chain(drops) {
             c.send(m);
         }
@@ -1904,7 +1956,7 @@ impl Server {
                 }
                 let center = Vec3::from(c.pos) + Vec3::Y * 0.9;
                 if center.distance(d.pos) < 1.5 {
-                    match add_to(&mut c.inv, d.stack) {
+                    match c.add_item(d.stack) {
                         None => {
                             c.inv_dirty = true;
                             removed.push(d.id);
@@ -2106,9 +2158,21 @@ impl Server {
         true
     }
 
+    /// Clic droit, comme dans Minecraft : la main principale d'abord ; si elle ne fait rien, la main
+    /// secondaire essaie a son tour (une lanterne a gauche se pose quand on tient une pioche).
     fn use_item(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) {
-        if self.clients.get(&id).is_none_or(|c| c.dead || c.window != Win::None) {
+        if self.use_hand(id, target) {
             return;
+        }
+        if self.clients.get(&id).is_some_and(|c| c.offhand.is_some() && !c.dead && c.window == Win::None) {
+            self.with_offhand(id, |srv| srv.use_hand(id, target));
+        }
+    }
+
+    /// Le clic droit avec l'objet de la case tenue. Renvoie faux si rien ne s'est passe.
+    fn use_hand(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) -> bool {
+        if self.clients.get(&id).is_none_or(|c| c.dead || c.window != Win::None) {
+            return true;
         }
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
@@ -2121,91 +2185,116 @@ impl Server {
             if let Some((pos, _)) = target {
                 if let Some((b, _)) = self.world.get(pos).filter(|_| self.in_reach(id, pos)) {
                     if !self.mod_event("interact", Some(id), &[N(pos[0] as f64), N(pos[1] as f64), N(pos[2] as f64), S(mods::block_word(b))]) {
-                        return;
+                        return true;
                     }
                 }
             }
             if let Some(held) = self.clients.get(&id).and_then(|c| c.held()) {
                 if !self.mod_event("use", Some(id), &[S(mods::item_word(held))]) {
-                    return;
+                    return true;
                 }
             }
             if self.clients.get(&id).is_none_or(|c| c.dead || c.window != Win::None) {
-                return;
+                return true;
             }
         }
         if !busy && self.don_held(id) {
-            return;
+            return true;
         }
         if let Some((pos, place)) = target {
             if !self.in_reach(id, pos) {
-                return;
+                return true;
             }
-            let Some((b, bm)) = self.world.get(pos) else { return };
+            let Some((b, bm)) = self.world.get(pos) else { return true };
             if self.farm_use(id, pos, place, b, bm) {
-                return;
+                return true;
             }
             match b {
-                blocks::BUTTON => return self.press_button(pos, bm),
+                blocks::BUTTON => {
+                    self.press_button(pos, bm);
+                    return true;
+                }
                 // Relais : le retard passe de 1 a 4 battements, puis revient a 1.
                 blocks::REPEATER => {
                     self.world.set(pos, b, (bm & !12) | ((((bm >> 2) + 1) & 3) << 2));
-                    return;
+                    return true;
                 }
                 // Balance : comparaison ou soustraction.
                 blocks::COMPARATOR => {
                     self.world.set(pos, b, bm ^ 4);
-                    return;
+                    return true;
                 }
                 // Cadran : jour ou nuit.
                 blocks::SUNDIAL => {
                     self.world.set(pos, b, bm ^ 16);
                     self.tick_sundials();
-                    return;
+                    return true;
                 }
                 // Tambour : chaque clic monte la note d'un demi-ton (25 notes), et la joue.
                 blocks::NOTE => {
                     let nm = (bm & 32) | ((bm & 31) + 1) % 25;
                     self.world.set(pos, b, nm);
                     self.drum(pos, nm);
-                    return;
+                    return true;
                 }
-                _ if shared::signal::is_rail(b) && self.place_cart(id, pos) => return,
+                _ if shared::signal::is_rail(b) && self.place_cart(id, pos) => return true,
                 blocks::DROPPER | blocks::HOPPER => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
-                    return self.open_window(id, Win::Chest(pos));
+                    self.open_window(id, Win::Chest(pos));
+                    return true;
                 }
-                CRAFT => return self.open_window(id, Win::Table),
-                blocks::ENCHANT_TABLE => return self.open_window(id, Win::Enchant(pos)),
-                blocks::ANVIL => return self.open_window(id, Win::Anvil),
+                CRAFT => {
+                    self.open_window(id, Win::Table);
+                    return true;
+                }
+                blocks::ENCHANT_TABLE => {
+                    self.open_window(id, Win::Enchant(pos));
+                    return true;
+                }
+                blocks::ANVIL => {
+                    self.open_window(id, Win::Anvil);
+                    return true;
+                }
                 FURNACE => {
                     self.world.furnaces.entry(pos).or_default();
-                    return self.open_window(id, Win::Furnace(pos));
+                    self.open_window(id, Win::Furnace(pos));
+                    return true;
                 }
                 CHEST => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
-                    return self.open_window(id, Win::Chest(pos));
+                    self.open_window(id, Win::Chest(pos));
+                    return true;
                 }
-                blocks::BED => return self.sleep(id, pos),
-                blocks::ABYSS_PORTAL => return self.travel(id, if self.dim == 1 { 0 } else { 1 }),
-                blocks::ZENITH_PORTAL => return self.travel(id, if self.dim == 2 { 0 } else { 2 }),
-                blocks::GATEWAY => return self.use_gateway(id),
+                blocks::BED => {
+                    self.sleep(id, pos);
+                    return true;
+                }
+                blocks::ABYSS_PORTAL => {
+                    self.travel(id, if self.dim == 1 { 0 } else { 1 });
+                    return true;
+                }
+                blocks::ZENITH_PORTAL => {
+                    self.travel(id, if self.dim == 2 { 0 } else { 2 });
+                    return true;
+                }
+                blocks::GATEWAY => {
+                    self.use_gateway(id);
+                    return true;
+                }
                 blocks::LEVER | blocks::DOOR => {
                     self.sound(pos, if b == blocks::LEVER { shared::proto::sound::LEVER } else { shared::proto::sound::CHEST_OPEN }, 0);
                     let m = self.world.get(pos).map(|x| x.1).unwrap_or(0);
                     self.world.set(pos, b, m ^ 1);
-                    return;
+                    return true;
                 }
                 _ => {}
             }
             if self.use_tool(id, pos, place) || self.place(id, pos, place) {
-                return;
+                return true;
             }
         }
         // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
-        if target.is_none() {
-            self.eat(id);
-        }
+        target.is_none() && self.eat(id)
     }
 
     /// Franchit un portail vers la dimension `to`.
@@ -2337,8 +2426,13 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.home = Some([bed[0] as f64 + 0.5, bed[1] as f64 + 0.6, bed[2] as f64 + 0.5]);
         if night {
+            // Comme dans Minecraft : le jour se leve, et la pluie s'arrete.
             self.time = 0.02;
-            self.broadcast_all(ServerMsg::Time { time: 0.02 }, None);
+            self.day += 1;
+            let day = self.day;
+            self.broadcast_all(ServerMsg::Time { time: 0.02, day }, None);
+            (self.weather.rain, self.weather.thunder, self.weather.rain_t, self.weather.thunder_t) = (false, false, 0, 0);
+            self.send_weather();
             self.info(id, "Bonne nuit ! Point de reapparition defini");
         } else {
             self.info(id, "Point de reapparition defini (on ne dort que la nuit)");
@@ -2620,14 +2714,35 @@ impl Server {
             }
             return;
         }
+        if slot == SlotRef::Offhand {
+            // La main gauche ne se voit que dans l'inventaire ; Maj-clic la vide dans le sac.
+            if win != Win::Inventory {
+                return;
+            }
+            if shift {
+                if let Some(st) = c.offhand.take() {
+                    c.offhand = add_to(&mut c.inv, st);
+                }
+            } else {
+                let mut cur = c.cursor.take();
+                slot_click(&mut c.offhand, &mut cur, right, false);
+                c.cursor = cur;
+            }
+            return;
+        }
         if let (true, Win::Inventory, SlotRef::Inv(i)) = (shift, win, slot) {
-            // Maj-clic sur une piece d'armure : elle s'enfile si sa place est libre.
+            // Maj-clic sur une piece d'armure : elle s'enfile si sa place est libre ; sur un bouclier, il
+            // passe dans la main gauche si elle est libre (comme l'emplacement d'equipement de Minecraft).
             let i = i as usize;
             if let Some(w) = c.inv.get(i).copied().flatten().and_then(|st| items::wear_slot(st.id)) {
                 if c.armor[w as usize].is_none() {
                     c.armor[w as usize] = c.inv[i].take();
                     return;
                 }
+            }
+            if c.inv.get(i).copied().flatten().is_some_and(|st| st.id == items::SHIELD) && c.offhand.is_none() {
+                c.offhand = c.inv[i].take();
+                return;
             }
         }
         let take_only = matches!((slot, win), (SlotRef::Cont(2), Win::Furnace(_)));
@@ -2745,6 +2860,14 @@ impl Server {
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         use shared::effects as fx;
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
+        // Ceux que la pluie mouille : leur feu s'eteint.
+        let rainy: HashSet<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && c.dim == dim && c.fire > 0)
+            .filter(|(_, c)| self.precip_at([c.pos[0].floor() as i32, (c.pos[1] + 1.0).floor() as i32, c.pos[2].floor() as i32]) == meteo::Precip::Rain)
+            .map(|(id, _)| *id)
+            .collect();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
                 continue;
@@ -2859,7 +2982,7 @@ impl Server {
             let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
             let block = |dy: f64| self.world.get(at(dy)).map(|x| x.0);
             let in_lava = block(0.2) == Some(LAVA);
-            let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER);
+            let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER) || rainy.contains(id);
             // Effets de statut : leur action, puis leur decompte (voir `shared::effects`).
             let mut i = 0;
             while i < c.effects.list.len() {
@@ -2949,7 +3072,7 @@ impl Server {
         c.inv_dirty = true;
         (c.xp, c.xp_dirty) = (0, true);
         let pos = Vec3::from(c.pos) + Vec3::Y * 0.8;
-        let stuff: Vec<Stack> = c.inv.iter_mut().chain(c.armor.iter_mut()).filter_map(|s| s.take()).collect();
+        let stuff: Vec<Stack> = c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).filter_map(|s| s.take()).collect();
         println!("{} est mort", c.name);
         let name = c.name.clone();
         for st in stuff {
@@ -3012,7 +3135,12 @@ impl Server {
 
     fn tick(&mut self) {
         self.tick += 1;
+        let before = self.time;
         self.time = (self.time + 1.0 / (DAY_SECONDS * TPS as f64)).fract();
+        if self.time < before {
+            self.day += 1;
+        }
+        self.tick_weather();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
             self.enter(dim);
@@ -3035,7 +3163,7 @@ impl Server {
             self.mod_event("tick", None, &[]);
         }
         if self.tick % TPS as u64 == 0 {
-            self.broadcast_all(ServerMsg::Time { time: self.time }, None);
+            self.broadcast_all(ServerMsg::Time { time: self.time, day: self.day }, None);
         }
         if self.tick % (30 * TPS as u64) == 0 {
             self.save_all();
@@ -3165,10 +3293,10 @@ impl Server {
         // Tenues qui ont change : tout le monde doit voir la nouvelle.
         let mut gear = Vec::new();
         for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
-            let (worn, held) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0));
-            if worn != c.gear_sent || held != c.held_sent {
-                (c.gear_sent, c.held_sent) = (worn, held);
-                gear.push(ServerMsg::Gear { id: *id, armor: worn, held });
+            let (worn, held, off) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0), c.offhand.map_or(0, |st| st.id));
+            if worn != c.gear_sent || held != c.held_sent || off != c.off_sent {
+                (c.gear_sent, c.held_sent, c.off_sent) = (worn, held, off);
+                gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off });
             }
         }
         for msg in gear {
@@ -3194,6 +3322,7 @@ impl Server {
                     cursor: c.cursor,
                     craft: c.craft.to_vec(),
                     craft_out: if matches!(c.window, Win::Enchant(_) | Win::Anvil) { None } else { craft::result(&c.craft) },
+                    offhand: c.offhand,
                 });
             }
             if c.xp_dirty {
@@ -3238,13 +3367,13 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).copied().collect(), c.home, (c.mode + 1) << 4, 0)
+            PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0)
         } else {
             PlayerSave {
                 pos: c.pos,
                 hp: c.hp,
                 hunger: c.hunger,
-                inv: c.inv.iter().chain(c.armor.iter()).copied().collect(),
+                inv: c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(),
                 home: c.home,
                 dim: c.dim | (c.mode + 1) << 4,
                 xp: c.xp,
@@ -3277,6 +3406,7 @@ impl Server {
             self.enter(dim);
             if dim == 0 {
                 self.world.time = self.time;
+                (self.world.weather, self.world.day) = (self.weather, self.day);
             }
             let mobs = self.mob_saves();
             self.world.save(mobs);

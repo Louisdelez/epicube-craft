@@ -255,19 +255,19 @@ impl Server {
         }
     }
 
-    /// Mange ou boit ce qui est tenu.
-    pub(crate) fn eat(&mut self, id: u32) {
+    /// Mange ou boit ce qui est tenu. Renvoie faux si ce n'est pas un aliment.
+    pub(crate) fn eat(&mut self, id: u32) -> bool {
         let now = Instant::now();
         let roll = self.rng.d();
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        let Some(st) = c.inv[c.sel] else { return };
-        let Some((points, sat)) = items::meal(st.id) else { return };
+        let Some(c) = self.clients.get_mut(&id) else { return false };
+        let Some(st) = c.inv[c.sel] else { return false };
+        let Some((points, sat)) = items::meal(st.id) else { return false };
         // Le the et la peche celeste se prennent meme le ventre plein (comme le fruit de chorus).
         let tea = st.id == items::GREEN_TEA;
         // En creatif, on mange quand on veut, et rien ne s'use (comme dans Minecraft).
         let creative = c.mode == shared::rules::CREATIVE;
         if (c.hunger >= 20.0 && !items::always_edible(st.id) && !creative) || now < c.next_eat {
-            return;
+            return true;
         }
         c.hunger = (c.hunger + points).min(20.0);
         c.saturation = (c.saturation + sat).min(c.hunger);
@@ -302,6 +302,7 @@ impl Server {
             }
             self.give_effect(id, fx::Effect::new(fx::REGENERATION, 0, 200));
         }
+        true
     }
 }
 

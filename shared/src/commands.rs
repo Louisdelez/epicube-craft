@@ -19,6 +19,8 @@ pub enum Arg {
     Mob,
     /// Un effet de statut, ou « retirer ».
     Effect,
+    /// Clair, pluie ou orage.
+    Weather,
     /// Trois nombres, ou un joueur.
     Place,
     Command,
@@ -47,6 +49,13 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "enchanter", alias: "enchant", args: &[(Arg::Text, true)], help: "Enchante l'objet tenu : /enchanter tranchant 3", cheat: true },
     Spec { name: "xp", alias: "experience", args: &[(Arg::Count, true), (Arg::Player, false)], help: "Donne des niveaux d'expérience", cheat: true },
     Spec {
+        name: "meteo",
+        alias: "weather",
+        args: &[(Arg::Weather, true), (Arg::Count, false)],
+        help: "Change la meteo pour un temps en secondes (sinon la duree d'une averse, d'un orage ou d'une eclaircie)",
+        cheat: true,
+    },
+    Spec {
         name: "effet",
         alias: "effect",
         args: &[(Arg::Effect, true), (Arg::Count, false), (Arg::Count, false), (Arg::Player, false)],
@@ -64,6 +73,8 @@ pub const COMMANDS: &[Spec] = &[
     Spec { name: "msg", alias: "tell", args: &[(Arg::Player, true), (Arg::Text, true)], help: "Message privé à un joueur", cheat: false },
 ];
 
+/// Les meteos de `/meteo`.
+pub const WEATHERS: [&str; 3] = ["clair", "pluie", "orage"];
 pub const MODES: [&str; 4] = ["survie", "creatif", "aventure", "spectateur"];
 pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile"];
 /// Moments de la journee et l'heure correspondante.
@@ -105,6 +116,7 @@ pub fn usage(spec: &Spec) -> String {
             Arg::Count => "quantité",
             Arg::Mob => "créature",
             Arg::Effect => "effet ou retirer",
+            Arg::Weather => "clair, pluie ou orage",
             Arg::Place => "x y z ou joueur",
             Arg::Command => "commande",
             Arg::Text => "texte",
@@ -208,6 +220,7 @@ fn options(arg: Arg, players: &[String]) -> Vec<String> {
         Arg::Player => players.to_vec(),
         Arg::Item => all_items().into_iter().map(item_word).collect(),
         Arg::Mob => MOBS.iter().map(|m| m.0.to_string()).collect(),
+        Arg::Weather => own(&WEATHERS),
         Arg::Effect => std::iter::once("retirer".to_string()).chain(crate::effects::DEFS.iter().map(|d| d.key.to_string())).collect(),
         Arg::Place => players.to_vec(),
         Arg::Command => COMMANDS.iter().map(|c| c.name.to_string()).collect(),

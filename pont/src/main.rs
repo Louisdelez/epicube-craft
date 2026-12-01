@@ -451,7 +451,7 @@ impl Session {
             ServerMsg::MobRemove { id } => {
                 p.mobs.remove(&id);
             }
-            ServerMsg::Time { time } => self.time = Some(time),
+            ServerMsg::Time { time, .. } => self.time = Some(time),
             ServerMsg::Teleport { pos } => {
                 p.pos = pos;
                 p.sent_to = Some((pos, Instant::now()));
@@ -481,7 +481,7 @@ impl Session {
                 use shared::effects as fx;
                 p.fx = list.iter().any(|e| e.0 == fx::POISON) as u8 | (list.iter().any(|e| e.0 == fx::HUNGER) as u8) << 1;
             }
-            ServerMsg::Inventory { inv, cursor, armor, craft, craft_out } => {
+            ServerMsg::Inventory { inv, cursor, armor, craft, craft_out, .. } => {
                 // Le sac (les neuf premieres cases sont la barre rapide), ce que tient le curseur, l'armure
                 // portee, la grille de fabrication et ce qu'elle donne. Pour chaque case : l'objet, son nombre,
                 // et s'il y a lieu son usure et ses enchantements, en nombres. Les noms sont dans l'experience.
@@ -577,7 +577,7 @@ impl Session {
                 }
             }
             // La tenue d'un joueur (armure, objet en main), pour qu'on le voie equipe : des numeros d'objets.
-            ServerMsg::Gear { id, armor, held } => {
+            ServerMsg::Gear { id, armor, held, .. } => {
                 let line = json!(["g", id, armor[0], armor[1], armor[2], armor[3], held]);
                 if self.gear.get(&id) != Some(&line) {
                     self.gear.insert(id, line.clone());

@@ -1,0 +1,353 @@
+//! La meteo et la lune, comme dans Minecraft 26.3 (ServerLevel.advanceWeatherCycle, tickPrecipitation,
+//! foudre) :
+//! - la pluie dure de 12 000 a 24 000 ticks (10 a 20 minutes), puis revient apres 12 000 a 180 000 ticks ;
+//!   l'orage suit son propre cycle (3 600 a 15 600 ticks, puis 12 000 a 180 000), et ne se voit que sous la
+//!   pluie ;
+//! - il pleut a la surface seulement, ou rien ne couvre le ciel, sauf dans les dunes et les terres
+//!   volcaniques ; il neige au pays de neige et en haut des Alpes ; Yomi et Takamagahara n'ont pas de meteo ;
+//! - l'eau des contrees froides gele par les bords, qu'il pleuve ou non (une colonne tiree au hasard par
+//!   chunk, une fois sur 16 ticks) ;
+//! - pendant l'orage, la foudre tombe une fois sur 100 000 ticks par chunk : 5 points de degats et 8
+//!   secondes de feu a ce qui est pres, et un feu au sol ;
+//! - la lune a huit phases, une par jour.
+use super::*;
+use serde::{Deserialize, Serialize};
+use shared::gen::Biome;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Weather {
+    pub rain: bool,
+    pub thunder: bool,
+    /// Ticks avant que la pluie (ou l'orage) ne change ; 0 : a tirer.
+    pub rain_t: i64,
+    pub thunder_t: i64,
+    /// Ticks de ciel degage force (commande `/meteo clair`, sommeil).
+    pub clear_t: i64,
+}
+
+/// Ce qui tombe du ciel en un point.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Precip {
+    None,
+    Rain,
+    Snow,
+}
+
+impl Server {
+    /// Le cycle de la meteo, a chaque tick.
+    pub(crate) fn tick_weather(&mut self) {
+        if !self.rules_weather_cycle() {
+            return;
+        }
+        let before = (self.weather.rain, self.weather.thunder);
+        let w = &mut self.weather;
+        if w.clear_t > 0 {
+            w.clear_t -= 1;
+            w.thunder_t = if w.thunder { 0 } else { 1 };
+            w.rain_t = if w.rain { 0 } else { 1 };
+            w.thunder = false;
+            w.rain = false;
+        } else {
+            if w.thunder_t > 0 {
+                w.thunder_t -= 1;
+                if w.thunder_t == 0 {
+                    w.thunder = !w.thunder;
+                }
+            } else {
+                w.thunder_t = if w.thunder { self.rng.range(3600, 15601) } else { self.rng.range(12000, 180001) } as i64;
+            }
+            if w.rain_t > 0 {
+                w.rain_t -= 1;
+                if w.rain_t == 0 {
+                    w.rain = !w.rain;
+                }
+            } else {
+                w.rain_t = if w.rain { self.rng.range(12000, 24001) } else { self.rng.range(12000, 180001) } as i64;
+            }
+        }
+        if before != (self.weather.rain, self.weather.thunder) {
+            self.send_weather();
+        }
+    }
+
+    /// La regle de jeu `cycle_meteo` (vraie par defaut).
+    fn rules_weather_cycle(&self) -> bool {
+        self.weather_cycle
+    }
+
+    pub(crate) fn send_weather(&mut self) {
+        let msg = ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain };
+        self.broadcast_all(msg, None);
+    }
+
+    /// Fixe la meteo pour `ticks` ticks (commande `/meteo`, sommeil) : 0 = clair, 1 = pluie, 2 = orage.
+    pub(crate) fn set_weather(&mut self, kind: u8, ticks: i64) {
+        let w = &mut self.weather;
+        match kind {
+            0 => {
+                (w.clear_t, w.rain_t, w.thunder_t, w.rain, w.thunder) = (ticks, 0, 0, false, false);
+            }
+            1 => {
+                (w.clear_t, w.rain_t, w.thunder_t, w.rain, w.thunder) = (0, ticks, ticks, true, false);
+            }
+            _ => {
+                (w.clear_t, w.rain_t, w.thunder_t, w.rain, w.thunder) = (0, ticks, ticks, true, true);
+            }
+        }
+        self.send_weather();
+    }
+
+    /// Le climat d'un point de la surface : froid (neige) ou sec (rien ne tombe).
+    pub(crate) fn sky_kind(&self, x: i32, y: i32, z: i32) -> Precip {
+        if self.dim != 0 {
+            return Precip::None;
+        }
+        precip_of(shared::gen::column(self.world.seed, x, z).1, y)
+    }
+
+    /// Ce qui tombe sur le point `p` en ce moment : rien hors de la pluie, sous un toit ou dans un climat sec.
+    pub(crate) fn precip_at(&self, p: [i32; 3]) -> Precip {
+        if !self.weather.rain || self.dim != 0 {
+            return Precip::None;
+        }
+        let open = self.top_solid_any(p[0], p[2]).is_none_or(|top| top < p[1]);
+        if !open {
+            return Precip::None;
+        }
+        self.sky_kind(p[0], p[1], p[2])
+    }
+
+    /// Pleut-il sur `p` (ou un de ses voisins, comme `isNearRain`) ?
+    pub(crate) fn rain_near(&self, p: [i32; 3]) -> bool {
+        [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.precip_at([p[0] + d[0], p[1], p[2] + d[1]]) == Precip::Rain)
+    }
+
+    /// Le bloc le plus haut qui arrete la pluie (tout bloc sauf l'air).
+    fn top_solid_any(&self, x: i32, z: i32) -> Option<i32> {
+        (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR))
+    }
+
+    /// Gel et foudre, sur les chunks proches des joueurs (avec les ticks au hasard).
+    pub(crate) fn tick_sky(&mut self, keys: &[(i32, i32)]) {
+        if self.dim != 0 {
+            return;
+        }
+        for &key in keys {
+            // La foudre, pendant l'orage : une fois sur 100 000 ticks par chunk.
+            if self.weather.rain && self.weather.thunder && self.rng.range(0, 100_000) == 0 {
+                let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
+                if let Some(top) = self.top_solid_any(x, z) {
+                    let p = [x, top + 1, z];
+                    if self.precip_at(p) == Precip::Rain {
+                        self.lightning(p);
+                    }
+                }
+            }
+            // Le gel, une fois sur 16 ticks par chunk, par les bords de l'eau.
+            if self.rng.range(0, 16) != 0 {
+                continue;
+            }
+            let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
+            let Some(top) = self.top_solid_any(x, z) else { continue };
+            let p = [x, top, z];
+            if self.world.get(p) != Some((WATER, 0)) || self.sky_kind(x, top, z) != Precip::Snow {
+                continue;
+            }
+            let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|d| self.world.get([x + d[0], top, z + d[1]]).is_some_and(|(b, _)| b != WATER));
+            if edge {
+                self.world.set(p, blocks::ICE, 0);
+            }
+        }
+    }
+
+    /// La foudre tombe en `p` : 5 points et 8 secondes de feu a ce qui est a 3 blocs, un feu au sol (et
+    /// quatre autres autour en difficulte normale ou difficile).
+    pub(crate) fn lightning(&mut self, p: [i32; 3]) {
+        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
+        let near = |q: Vec3| (q.x - at.x).abs() <= 3.0 && (q.z - at.z).abs() <= 3.0 && q.y >= at.y - 3.0 && q.y <= at.y + 9.0;
+        let struck: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && near(Vec3::from(c.pos))).map(|(id, _)| *id).collect();
+        for id in struck {
+            if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
+                c.stats_dirty |= c.fire == 0;
+                c.fire = c.fire.max(160);
+            }
+            self.hurt(id, 5.0, blessure::Dmg::Lightning, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+        }
+        for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
+            m.hp -= 5.0;
+        }
+        self.ignite(p);
+        if self.rules.difficulty >= shared::rules::NORMAL {
+            for _ in 0..4 {
+                let q = [p[0] + self.rng.range(-1, 2), p[1] + self.rng.range(-1, 2), p[2] + self.rng.range(-1, 2)];
+                self.ignite(q);
+            }
+        }
+    }
+}
+
+/// Ce qui tombe du ciel dans ce biome, a cette hauteur.
+pub fn precip_of(biome: Biome, y: i32) -> Precip {
+    match shared::gen::precipitation(biome, y) {
+        0 => Precip::None,
+        2 => Precip::Snow,
+        _ => Precip::Rain,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shared::blocks::STONE;
+    use std::sync::mpsc;
+
+    /// Une colonne de la surface ou il tombe `want` (1 pluie, 2 neige) a la hauteur `y`.
+    fn find(seed: u32, want: u8, y: i32) -> (i32, i32) {
+        for r in 0..400 {
+            for (x, z) in [(r * 16, 0), (0, r * 16), (-r * 16, 0), (0, -r * 16), (r * 16, r * 16), (-r * 16, r * 16)] {
+                if shared::gen::precipitation(shared::gen::column(seed, x, z).1, y) == want {
+                    return (x, z);
+                }
+            }
+        }
+        panic!("pas de colonne ({want})");
+    }
+
+    #[test]
+    fn rain_and_thunder_follow_their_cycles() {
+        let mut srv = Server::new(7, None);
+        srv.weather = Weather::default();
+        srv.tick_weather();
+        assert!(!srv.weather.rain, "au premier tick, on tire seulement les delais");
+        assert!((12_000..=180_000).contains(&srv.weather.rain_t), "{}", srv.weather.rain_t);
+        assert!((12_000..=180_000).contains(&srv.weather.thunder_t));
+        srv.weather.rain_t = 1;
+        srv.tick_weather();
+        assert!(srv.weather.rain, "la pluie arrive au bout du delai");
+        srv.tick_weather();
+        assert!((12_000..=24_000).contains(&srv.weather.rain_t), "elle dure de 10 a 20 minutes : {}", srv.weather.rain_t);
+        srv.weather.thunder = true;
+        srv.weather.thunder_t = 0;
+        srv.tick_weather();
+        assert!((3_600..=15_600).contains(&srv.weather.thunder_t), "l'orage dure de 3 a 13 minutes");
+
+        // `/meteo clair` : le ciel reste degage le temps demande, puis le cycle reprend.
+        srv.set_weather(0, 200);
+        for _ in 0..150 {
+            srv.tick_weather();
+        }
+        assert!(!srv.weather.rain && !srv.weather.thunder && srv.weather.clear_t == 50);
+        // Sans le cycle (la regle de jeu), la meteo ne bouge plus.
+        srv.set_weather(2, 30);
+        srv.weather_cycle = false;
+        for _ in 0..100 {
+            srv.tick_weather();
+        }
+        assert!(srv.weather.rain && srv.weather.thunder);
+        srv.weather_cycle = true;
+        for _ in 0..40 {
+            srv.tick_weather();
+        }
+        assert!(!srv.weather.rain, "l'averse commandee s'arrete a son terme");
+    }
+
+    #[test]
+    fn rain_falls_on_open_ground_only() {
+        let mut srv = Server::new(7, None);
+        let (x, z) = find(srv.world.seed, 1, 150);
+        srv.world.ensure((x >> 4, z >> 4));
+        let top = srv.top_solid_any(x, z).unwrap();
+        let p = [x, top + 1, z];
+        assert_eq!(precip_of(shared::gen::column(srv.world.seed, x, z).1, p[1]), Precip::Rain);
+        assert_eq!(srv.precip_at(p), Precip::None, "pas de pluie par beau temps");
+        srv.set_weather(1, 1000);
+        assert_eq!(srv.precip_at(p), Precip::Rain);
+        assert!(srv.rain_near(p));
+        srv.world.set([x, top + 6, z], blocks::PLANKS, 0);
+        assert_eq!(srv.precip_at(p), Precip::None, "sous un toit, on est au sec");
+        // Ni a Yomi ni a Takamagahara.
+        srv.dim = 1;
+        assert_eq!(srv.sky_kind(x, top, z), Precip::None);
+    }
+
+    #[test]
+    fn cold_water_freezes_from_its_edges() {
+        let mut srv = Server::new(7, None);
+        let (x, z) = find(srv.world.seed, 2, 340);
+        let (x, z) = (x & !15, z & !15);
+        srv.world.ensure((x >> 4, z >> 4));
+        // Un bassin de 4 x 4 tout en haut du monde, sur un socle de pierre.
+        let y = 340;
+        for dx in 0..6 {
+            for dz in 0..6 {
+                srv.world.set([x + dx, y - 1, z + dz], STONE, 0);
+                let rim = dx == 0 || dz == 0 || dx == 5 || dz == 5;
+                srv.world.set([x + dx, y, z + dz], if rim { STONE } else { WATER }, 0);
+            }
+        }
+        srv.world.updates.clear();
+        assert_eq!(srv.sky_kind(x + 2, y, z + 2), Precip::Snow);
+        let key = (x >> 4, z >> 4);
+        // Le centre du bassin ne gele pas avant ses bords.
+        let mut first_center = None;
+        let mut first_edge = None;
+        for k in 0..60_000 {
+            srv.tick_sky(&[key]);
+            let iced = |dx: i32, dz: i32| srv.world.get([x + dx, y, z + dz]).map(|c| c.0) == Some(blocks::ICE);
+            if first_edge.is_none() && (1..5).any(|d| iced(1, d) || iced(4, d) || iced(d, 1) || iced(d, 4)) {
+                first_edge = Some(k);
+            }
+            if first_center.is_none() && (iced(2, 2) || iced(2, 3) || iced(3, 2) || iced(3, 3)) {
+                first_center = Some(k);
+            }
+        }
+        assert!(first_edge.unwrap() < first_center.unwrap_or(usize::MAX), "par les bords d'abord");
+        let ice = (1..5).flat_map(|dx| (1..5).map(move |dz| (dx, dz))).filter(|(dx, dz)| srv.world.get([x + dx, y, z + dz]).map(|c| c.0) == Some(blocks::ICE)).count();
+        assert!(ice >= 8, "l'eau gele par les bords : {ice} cases");
+    }
+
+    #[test]
+    fn lightning_strikes_burns_and_hurts() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let c = [8, 300, 8];
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.set([c[0] + dx, c[1], c[2] + dz], STONE, 0);
+            }
+        }
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 1.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let far = Client::new(mpsc::channel().0, [c[0] as f64 + 30.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        srv.clients.insert(2, Client { ready: true, ..far });
+        srv.lightning([c[0], c[1] + 1, c[2]]);
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Lightning { .. })));
+        let near = &srv.clients[&1];
+        assert!((near.hp - 15.0).abs() < 1e-9, "5 points de degats : {}", near.hp);
+        assert!(near.fire >= 160, "et 8 secondes de feu");
+        assert_eq!(srv.clients[&2].hp, 20.0, "a 30 blocs, rien");
+        assert_eq!(srv.world.get([c[0], c[1] + 1, c[2]]).map(|x| x.0), Some(blocks::FIRE), "un feu au point d'impact");
+    }
+
+    #[test]
+    fn sleeping_through_the_night_counts_a_day_and_clears_the_sky() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [8.5, 301.0, 8.5]);
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        let day = srv.day;
+        srv.set_weather(2, 5000);
+        srv.time = 0.75;
+        srv.sleep(1, [8, 300, 8]);
+        assert_eq!(srv.day, day + 1, "on se reveille le lendemain (la lune change de phase)");
+        assert!(!srv.weather.rain && !srv.weather.thunder, "et l'orage est passe");
+        let msgs: Vec<ServerMsg> = rx.try_iter().collect();
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Time { day: d, .. } if *d == day + 1)));
+        assert!(msgs.iter().any(|m| matches!(m, ServerMsg::Weather { rain: false, thunder: false })));
+    }
+}
