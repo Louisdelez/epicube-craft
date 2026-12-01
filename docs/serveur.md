@@ -168,6 +168,17 @@ Le serveur peut n'admettre que les joueurs connectés à leur **compte** : c'est
 
 Le serveur tourne à 20 ticks par seconde. L'écran `F3` du client affiche sa cadence réelle, la durée moyenne d'un tick et le ping.
 
+### Contrôle des déplacements
+
+Le serveur rejoue chaque déplacement annoncé par un joueur, avec la même physique que le jeu :
+
+- passer à travers un bloc ramène le joueur là où il était ;
+- aller trop vite aussi : à pied, pas plus de 12 blocs par seconde, 32 en vol créatif, 50 en vol plané. Une réserve absorbe les messages arrivés en paquet, et un recul reçu d'un coup est permis ;
+- « je touche le sol » n'est cru que s'il y a vraiment un bloc sous les pieds : pas de chute sans dégâts ;
+- rester plus de deux secondes en l'air sans redescendre (hors vol, eau, lave et échelle) ramène au dernier endroit où l'on touchait le sol.
+
+Chaque refus est noté dans le journal du serveur (« Déplacement refusé pour … »). Les spectateurs, les joueurs montés sur une monture ou un wagonnet, et ceux venus de Roblox n'y sont pas soumis.
+
 ## Options du client
 
 ```bash

@@ -4,6 +4,7 @@ mod chat;
 mod combat;
 mod disque;
 mod farm;
+mod garde;
 mod mobs;
 mod mods;
 pub mod party;
@@ -210,6 +211,8 @@ struct Client {
     waiting: Option<(shared::account::Id, bool, String, u8)>,
     /// Dernier joueur a l'avoir frappe, et quand : c'est a lui que revient sa mort.
     hit_by: Option<(u32, Instant)>,
+    /// Surveillance des deplacements (voir `garde`).
+    garde: garde::Garde,
     /// Messages de mods recus pendant la seconde en cours, et debut de cette seconde.
     mod_n: u32,
     mod_t: Instant,
@@ -613,6 +616,7 @@ impl Client {
                         pending: None,
             waiting: None,
             hit_by: None,
+            garde: garde::Garde::default(),
             mod_n: 0,
             mod_t: Instant::now(),
                         pos: spawn,
@@ -1041,8 +1045,10 @@ impl Server {
             Struck::Missed => return,
             Struck::Blocked => {
                 // Un coup pare renvoie un peu celui qui l'a porte.
-                if let Some(c) = self.clients.get(&id) {
-                    c.send(ServerMsg::Knock { vel: (-away * 3.5 + Vec3::Y * 2.0).to_array() });
+                if let Some(c) = self.clients.get_mut(&id) {
+                    let vel = -away * 3.5 + Vec3::Y * 2.0;
+                    c.garde.elan(vel.length());
+                    c.send(ServerMsg::Knock { vel: vel.to_array() });
                 }
                 return;
             }
@@ -1521,6 +1527,22 @@ impl Server {
         if !pos.iter().all(|v| v.is_finite()) {
             return;
         }
+        // La garde rejoue le deplacement : a travers un mur, trop vite ou en l'air trop longtemps, le joueur
+        // est renvoye ; un sol annonce sans bloc dessous n'est pas cru.
+        let on_ground = match self.garde(id, pos, on_ground) {
+            garde::Verdict::Accepte { sol } => sol,
+            garde::Verdict::Refuse(back) => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    if c.pos != back {
+                        c.pos = back;
+                        c.fall_peak = back[1];
+                        c.moved = true;
+                    }
+                    c.send(ServerMsg::Teleport { pos: back });
+                }
+                return;
+            }
+        };
         let feet = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
         // L'eau et la lave freinent la chute : on n'y prend pas de degats en tombant dedans.
         let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));

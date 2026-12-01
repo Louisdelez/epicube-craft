@@ -705,7 +705,9 @@ impl Server {
         let steady = items::defense(&c.armor).2;
         c.hp -= c.absorb(dmg, roll);
         c.stats_dirty = true;
-        c.send(ServerMsg::Knock { vel: (knock * (1.0 - steady).max(0.0)).to_array() });
+        let vel = knock * (1.0 - steady).max(0.0);
+        c.garde.elan(vel.length());
+        c.send(ServerMsg::Knock { vel: vel.to_array() });
         let dim = c.dim;
         for o in self.clients.values().filter(|o| o.ready && o.dim == dim) {
             o.send(ServerMsg::PlayerHurt { id, kind });
