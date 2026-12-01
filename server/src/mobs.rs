@@ -335,6 +335,14 @@ impl Server {
         let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
+        // Invisibles : de bien moins loin, 0,7 x la part d'armure portee (un dixieme au moins), comme
+        // LivingEntity.getVisibilityPercent.
+        let veiled: HashMap<u32, f64> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.effects.has(shared::effects::INVISIBILITY))
+            .map(|(id, c)| (*id, 0.7 * (c.armor.iter().flatten().count() as f64 / 4.0).max(0.1)))
+            .collect();
         let difficulty = self.rules.difficulty;
         let mut paths = PATHS_PER_TICK;
         let mut mobs = std::mem::take(&mut self.mobs);
@@ -493,7 +501,7 @@ impl Server {
                 if m.target.is_none() && !shy && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
-                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 })
+                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
                         .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
                         .map(|p| p.0);

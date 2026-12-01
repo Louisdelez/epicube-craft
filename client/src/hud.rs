@@ -961,9 +961,15 @@ impl App {
         let mortal = !shared::rules::invulnerable(self.mode);
         // Armure au-dessus de la vie, seulement quand on en porte.
         let points = items::defense(&self.armor).0 as f32;
+        // La vie renforcee ajoute des coeurs, par rangees de dix empilees (plus serrees quand il y en a beaucoup).
+        let boost = self.fx(shared::effects::HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f32 + 1.0));
+        let hearts = ((20.0 + boost) / 2.0).ceil() as usize;
+        let rows = hearts.div_ceil(10);
+        let spacing = (10.0 - (rows as f32 - 2.0).max(0.0)).max(3.0) * s;
+        let lift = (rows - 1) as f32 * spacing;
         // Les coeurs dores de l'absorption, au-dessus de la vie (l'armure monte d'une rangee).
-        let gold = if self.absorb > 0.0 && mortal { 10.0 * s } else { 0.0 };
-        if gold > 0.0 {
+        let gold = if self.absorb > 0.0 && mortal { 10.0 * s + lift } else { lift };
+        if self.absorb > 0.0 && mortal {
             for i in 0..((self.absorb / 2.0).ceil() as usize).min(10) {
                 let x = bx + i as f32 * 8.0 * s;
                 let fill = ((self.absorb - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
@@ -981,12 +987,14 @@ impl App {
                 }
             }
         }
-        for i in (0..10).filter(|_| mortal) {
+        for k in (0..hearts).filter(|_| mortal) {
+            let (i, row) = (k % 10, k / 10);
+            let y = iy - row as f32 * spacing;
             // Les coeurs tremblent quand la vie est basse.
-            let shake = if self.hp <= 6.0 { ((self.clock * 14.0 + i as f32 * 1.7).sin() * s).round() } else { 0.0 };
+            let shake = if self.hp <= 6.0 { ((self.clock * 14.0 + k as f32 * 1.7).sin() * s).round() } else { 0.0 };
             let x = bx + i as f32 * 8.0 * s;
-            ui.hud(x, iy + shake, s, t::HEART_EMPTY, 0, 9, WHITE);
-            let fill = ((self.hp - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+            ui.hud(x, y + shake, s, t::HEART_EMPTY, 0, 9, WHITE);
+            let fill = ((self.hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
             if fill > 0.0 {
                 // Empoisonne : les coeurs virent au vert.
                 // Mode extreme : des coeurs sombres, pour se rappeler qu'il n'y en aura pas d'autres.
@@ -999,8 +1007,10 @@ impl App {
                     t::HEART
                 };
                 let tint = if self.rules.hardcore && heart == t::HEART { [0.72, 0.42, 0.62, 1.0] } else { WHITE };
-                ui.hud(x, iy + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
+                ui.hud(x, y + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
             }
+        }
+        for i in (0..10).filter(|_| mortal) {
             let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
             ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
             let fill = ((self.hunger - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);

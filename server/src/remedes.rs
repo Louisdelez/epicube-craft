@@ -153,7 +153,7 @@ impl Server {
         match e.kind {
             fx::INSTANT_HEALTH => {
                 if let Some(c) = self.clients.get_mut(&id) {
-                    c.hp = (c.hp + (4.0 * 2f64.powf(e.amp as f64) * scale).floor()).min(20.0);
+                    c.hp = (c.hp + (4.0 * 2f64.powf(e.amp as f64) * scale).floor()).min(c.effects.max_hp());
                     c.stats_dirty = true;
                 }
             }

@@ -207,7 +207,7 @@ impl Server {
         let amp = e.amp as f64;
         match e.kind {
             fx::INSTANT_HEALTH => {
-                c.hp = (c.hp + 4.0 * 2f64.powf(amp)).min(20.0);
+                c.hp = (c.hp + 4.0 * 2f64.powf(amp)).min(c.effects.max_hp());
                 c.stats_dirty = true;
             }
             fx::INSTANT_DAMAGE => {
@@ -280,5 +280,47 @@ impl Client {
             }
         }
         items::mitigate(dmg, points, toughness)
+    }
+}
+
+#[cfg(test)]
+mod effets_tests {
+    use super::*;
+    use shared::effects as fx;
+    use std::sync::mpsc;
+
+    fn join(srv: &mut Server, id: u32, at: [f64; 3]) -> mpsc::Receiver<ServerMsg> {
+        let (tx, rx) = mpsc::channel();
+        let mut c = Client::new(tx, at);
+        c.ready = true;
+        srv.clients.insert(id, c);
+        rx
+    }
+
+    #[test]
+    fn health_boost_veil_and_glow() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let _a = join(&mut srv, 1, [8.5, 300.0, 8.5]);
+        let b = join(&mut srv, 2, [10.5, 300.0, 8.5]);
+        // Vie renforcee II : 28 points au plus ; les soins depassent 20.
+        srv.give_effect(1, fx::Effect::new(fx::HEALTH_BOOST, 1, 200));
+        srv.give_effect(1, fx::Effect::new(fx::INSTANT_HEALTH, 2, 1));
+        assert_eq!(srv.clients[&1].effects.max_hp(), 28.0);
+        assert!(srv.clients[&1].hp > 20.0, "{}", srv.clients[&1].hp);
+        // L'effet retire, la vie redescend a 20.
+        srv.clear_effects(1, Some(fx::HEALTH_BOOST));
+        srv.flush();
+        assert_eq!(srv.clients[&1].hp, 20.0);
+        // Invisible, puis lumineux : l'autre joueur le sait.
+        srv.give_effect(1, fx::Effect::new(fx::INVISIBILITY, 0, 200));
+        srv.give_effect(1, fx::Effect::new(fx::GLOWING, 0, 200));
+        srv.flush();
+        let acts: Vec<u8> = b.try_iter().filter_map(|m| if let ServerMsg::PlayerAct { id: 1, act } = m { Some(act) } else { None }).collect();
+        assert!(acts.contains(&shared::proto::act::VEIL) && acts.contains(&shared::proto::act::GLOW), "{acts:?}");
+        srv.clear_effects(1, Some(fx::INVISIBILITY));
+        srv.flush();
+        let acts: Vec<u8> = b.try_iter().filter_map(|m| if let ServerMsg::PlayerAct { id: 1, act } = m { Some(act) } else { None }).collect();
+        assert_eq!(acts, vec![shared::proto::act::UNVEIL]);
     }
 }

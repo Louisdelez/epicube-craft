@@ -245,7 +245,7 @@ Comme dans Minecraft, un joueur peut porter des effets : chacun a un niveau (I, 
 | Chute de plume / Lévitation | on tombe doucement / on s'élève |
 | Vision nocturne / Cécité / Ténèbres | on voit dans le noir / on n'y voit qu'à cinq blocs / la vue se ferme par vagues |
 
-Le fugu empoisonne (poison II, faim III, nausée), la chair crue d'oiseau et la chair d'oni peuvent donner faim ; le thé vert chasse poison, faim et nausée puis requinque (régénération I, 10 s). La mort efface les effets. Ils sont gardés quand on quitte la partie, comme la satiété et le souffle.
+Le fugu empoisonne (poison II, faim III, nausée), la chair crue d'oiseau et la chair d'oni peuvent donner faim ; le thé vert chasse poison, faim et nausée puis requinque (régénération I, 10 s). La **vie renforcée** ajoute quatre points de vie par niveau (des rangées de cœurs en plus), qui disparaissent avec elle. Un joueur **invisible** ne laisse voir que son armure et ce qu'il tient ; les monstres ne le repèrent que de tout près (0,7 fois la part d'armure portée, un dixième au moins). Un joueur **lumineux** se voit à travers les murs. La **nausée** tord l'image en tournant, de plus en plus fort pendant 7,5 s. La mort efface les effets. Ils sont gardés quand on quitte la partie, comme la satiété et le souffle.
 
 **Le feu.** La lave met le feu pour quinze secondes ; en feu, on perd un point par seconde, et l'eau éteint.
 

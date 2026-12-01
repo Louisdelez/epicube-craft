@@ -351,6 +351,8 @@ struct Client {
     /// Effets de statut en cours (voir `shared::effects`).
     effects: shared::effects::Effects,
     effects_dirty: bool,
+    /// Ce que les autres voient de ses effets : bit 0 invisible, bit 1 lueur.
+    look: u8,
     /// Ticks de feu restants : le joueur brule (un point toutes les 20 ticks), l'eau l'eteint.
     fire: i32,
     /// Coeurs dores de l'absorption, qui partent avant la vie.
@@ -799,6 +801,7 @@ impl Client {
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
                         effects_dirty: false,
+                        look: 0,
                         fire: 0,
                         absorb: 0.0,
                         fishing: None,
@@ -1647,6 +1650,13 @@ impl Server {
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
                 let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id) }];
+                // Invisible ou lumineux : le nouveau venu le sait tout de suite.
+                if c.look & 1 != 0 {
+                    msgs.push(ServerMsg::PlayerAct { id: *oid, act: act::VEIL });
+                }
+                if c.look & 2 != 0 {
+                    msgs.push(ServerMsg::PlayerAct { id: *oid, act: act::GLOW });
+                }
                 // Leur skin, s'ils en ont envoye un.
                 msgs.extend(c.skin.clone().map(|data| ServerMsg::PlayerSkin { id: *oid, data }));
                 msgs
@@ -3284,12 +3294,13 @@ impl Server {
                 //   - faim 18 ou plus : un point toutes les 4 s, pour 6 de fatigue ;
                 //   - le ventre vide : un point perdu toutes les 4 s, sans descendre sous le plancher de la
                 //     difficulte.
-                let hurt = c.hp < 20.0;
+                let top = c.effects.max_hp();
+                let hurt = c.hp < top;
                 if regen && c.saturation > 0.0 && hurt && c.hunger >= 20.0 {
                     c.regen_t += DT;
                     if c.regen_t >= 0.5 - 1e-9 {
                         let spent = c.saturation.min(6.0);
-                        c.hp = (c.hp + spent / 6.0).min(20.0);
+                        c.hp = (c.hp + spent / 6.0).min(top);
                         c.exhaustion += spent;
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
@@ -3297,7 +3308,7 @@ impl Server {
                 } else if regen && c.hunger >= 18.0 && hurt {
                     c.regen_t += DT;
                     if c.regen_t >= 4.0 - 1e-9 {
-                        c.hp = (c.hp + 1.0).min(20.0);
+                        c.hp = (c.hp + 1.0).min(top);
                         c.exhaustion += 6.0;
                         c.regen_t = 0.0;
                         c.stats_dirty = true;
@@ -3317,8 +3328,8 @@ impl Server {
                 // de faim.
                 if difficulty == shared::rules::PEACEFUL && regen {
                     if second {
-                        if c.hp < 20.0 {
-                            c.hp = (c.hp + 1.0).min(20.0);
+                        if c.hp < top {
+                            c.hp = (c.hp + 1.0).min(top);
                             c.stats_dirty = true;
                         }
                         if c.saturation < 20.0 {
@@ -3363,8 +3374,8 @@ impl Server {
                 if e.acts_now() {
                     let n = e.amp as f64 + 1.0;
                     match e.kind {
-                        fx::REGENERATION if c.hp < 20.0 => {
-                            c.hp = (c.hp + 1.0).min(20.0);
+                        fx::REGENERATION if c.hp < c.effects.max_hp() => {
+                            c.hp = (c.hp + 1.0).min(c.effects.max_hp());
                             c.stats_dirty = true;
                         }
                         fx::POISON if c.hp > 1.0 => hurts.push((*id, 1.0, blessure::Dmg::Magic)),
@@ -3742,7 +3753,8 @@ impl Server {
                 c.send(ServerMsg::Offers { offers, shelves });
             }
         }
-        for c in self.clients.values_mut() {
+        let mut looks: Vec<(u32, u8, u8)> = Vec::new();
+        for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
                 c.inv_dirty = false;
                 c.send(ServerMsg::Inventory {
@@ -3770,6 +3782,16 @@ impl Server {
             if c.effects_dirty {
                 c.effects_dirty = false;
                 c.send(ServerMsg::Effects { list: c.effects.shown() });
+                // La vie renforcee finie, la vie redescend au plafond.
+                if c.hp > c.effects.max_hp() {
+                    c.hp = c.effects.max_hp();
+                    c.stats_dirty = true;
+                }
+                let look = (c.effects.has(shared::effects::INVISIBILITY) as u8) | ((c.effects.has(shared::effects::GLOWING) as u8) << 1);
+                if look != c.look {
+                    looks.push((*id, look ^ c.look, look));
+                    c.look = look;
+                }
             }
             if c.dim != self.dim {
                 continue;
@@ -3798,6 +3820,15 @@ impl Server {
                     }
                 }
                 _ => {}
+            }
+        }
+        // Invisible, visible, lumineux ou non : les autres le voient.
+        for (id, changed, look) in looks {
+            if changed & 1 != 0 {
+                self.act(id, if look & 1 != 0 { act::VEIL } else { act::UNVEIL });
+            }
+            if changed & 2 != 0 {
+                self.act(id, if look & 2 != 0 { act::GLOW } else { act::UNGLOW });
             }
         }
     }

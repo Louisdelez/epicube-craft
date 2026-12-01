@@ -307,6 +307,11 @@ impl Effects {
     }
 
     /// Le souffle ne s'use pas sous l'eau.
+    /// Vie maximale : 20, plus 4 par niveau de vie renforcee.
+    pub fn max_hp(&self) -> f64 {
+        20.0 + self.amp(HEALTH_BOOST).map_or(0.0, |a| 4.0 * (a as f64 + 1.0))
+    }
+
     pub fn breathes_water(&self) -> bool {
         self.has(WATER_BREATHING) || self.has(CONDUIT_POWER) || self.has(BREATH)
     }

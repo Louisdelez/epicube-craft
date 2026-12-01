@@ -81,6 +81,16 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
     return vec4<f32>(shade(i, t), 1.0);
 }
 
+// Lueur : une silhouette blanche translucide, decoupee comme la texture.
+@fragment
+fn fs_glow(i: VO) -> @location(0) vec4<f32> {
+    let t = textureSample(atlas, samp, at(i.uv));
+    if (t.a < 0.3) {
+        discard;
+    }
+    return vec4<f32>(1.0, 1.0, 0.92, 0.45);
+}
+
 @fragment
 fn fs_trans(i: VO) -> @location(0) vec4<f32> {
     let t = textureSample(atlas, samp, at(i.uv));

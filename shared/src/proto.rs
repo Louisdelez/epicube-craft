@@ -91,6 +91,13 @@ pub mod act {
     /// Se couche dans un futon, puis se releve.
     pub const SLEEP: u8 = 7;
     pub const WAKE: u8 = 8;
+    /// Invisible (le remede kakure-mino), puis visible de nouveau : on ne voit plus que son armure et ce qu'il
+    /// tient.
+    pub const VEIL: u8 = 9;
+    pub const UNVEIL: u8 = 10;
+    /// Lueur : on le voit a travers les murs.
+    pub const GLOW: u8 = 11;
+    pub const UNGLOW: u8 = 12;
 }
 
 /// Genres de coup recus par un joueur.

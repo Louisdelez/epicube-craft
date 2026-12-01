@@ -261,6 +261,9 @@ struct Remote {
     sneak: bool,
     /// Couche dans un futon.
     sleeping: bool,
+    /// Invisible (on ne voit que son armure et ce qu'il tient), et lumineux (vu a travers les murs).
+    veiled: bool,
+    glow: bool,
     /// Postures lissees : accroupi (0 a 1), en l'air (0 a 1).
     sneak_k: f32,
     air_k: f32,
@@ -509,6 +512,8 @@ struct Person {
     gear: [u16; 4],
     hurt: bool,
     breath: f32,
+    /// Invisible : seuls son armure et ce qu'il tient se dessinent.
+    veiled: bool,
 }
 
 /// Le mouvement d'une entite dont le serveur donne la position vingt fois par seconde, a intervalles
@@ -603,7 +608,9 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
     let arm_l = p.aim.then(|| facing * Quat::from_rotation_y(-0.45) * Quat::from_rotation_x(level));
     let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l };
     let feet = p.feet - Vec3::Y * 0.12 * p.sneak;
-    push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
+    if !p.veiled {
+        push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
+    }
     push_gear(out, feet, p.body_yaw, &st, p.gear, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
     if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
@@ -833,6 +840,8 @@ pub struct FrameOut {
     sky: Vec<Vtx>,
     ents: Vec<Vtx>,
     overlay: Vec<Vtx>,
+    /// Silhouettes lumineuses (effet de lueur), vues a travers les murs.
+    glow: Vec<Vtx>,
     ui: Ui,
     /// Tangente du demi-champ de vision, pour la passe de contours.
     tan_half: f32,
@@ -980,6 +989,8 @@ pub struct App {
     send_acc: f32,
     /// Secondes ecoulees depuis le debut de la partie (animations).
     clock: f32,
+    /// Intensite de la nausee a l'ecran (0 a 1) : elle monte en 7,5 s sous l'effet et retombe en 1 s.
+    spin: f32,
     // Etat recu du serveur.
     inv: Vec<Slot>,
     /// Equipement porte : tete, torse, jambes, pieds.
@@ -1161,6 +1172,7 @@ impl App {
             chunk_borders: false,
             send_acc: 0.0,
             clock: 0.0,
+            spin: 0.0,
             inv: vec![None; 36],
             armor: vec![None; 4],
             offhand: None,
@@ -1300,7 +1312,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1399,6 +1411,10 @@ impl App {
                             a::STAND => r.sneak = false,
                             a::SLEEP => r.sleeping = true,
                             a::WAKE => r.sleeping = false,
+                            a::VEIL => r.veiled = true,
+                            a::UNVEIL => r.veiled = false,
+                            a::GLOW => r.glow = true,
+                            a::UNGLOW => r.glow = false,
                             _ => {}
                         }
                     }
@@ -2674,6 +2690,7 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        self.spin = if self.fx(shared::effects::NAUSEA).is_some() { (self.spin + dt / 7.5).min(1.0) } else { (self.spin - dt).max(0.0) };
         // La pluie et l'orage viennent et s'en vont en cinq secondes (0,01 par tick, comme Minecraft).
         let step = dt * 0.2;
         self.rain = (self.rain + if self.rain_on { step } else { -step }).clamp(0.0, 1.0);
@@ -2932,7 +2949,16 @@ impl App {
         let wide = if sprinting { 1.15 } else if self.fly { 1.1 } else { 1.0 };
         self.fov += (st.fov * wide - self.fov) * (dt * 8.0).min(1.0);
         let dir = look;
-        let proj = Mat4::perspective_rh(self.fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
+        let mut proj = Mat4::perspective_rh(self.fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
+        // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
+        if self.spin > 0.0 {
+            let f1 = self.spin * self.spin;
+            let f2 = (5.0 / (f1 * f1 + 5.0) - f1 * 0.04).powi(2);
+            let axis = Vec3::new(0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2);
+            let speed = if self.fx(shared::effects::NAUSEA).is_some() { 7.0 } else { 20.0 };
+            let a = (self.clock * 20.0 * speed).to_radians();
+            proj = proj * Mat4::from_axis_angle(axis, a) * Mat4::from_scale(Vec3::new(1.0 / f2, 1.0, 1.0)) * Mat4::from_axis_angle(axis, -a);
+        }
         // Vue exterieure : la camera recule derriere le joueur (ou passe devant lui), sans traverser les murs.
         let head = eye;
         let (eye, dir, right, up) = if self.cam == 0 {
@@ -3082,6 +3108,7 @@ impl App {
         }
 
         let mut ents = Vec::new();
+        let mut glow = Vec::new();
         for r in self.others.values() {
             // Position inconnue : le joueur est dans une autre dimension. Trop pres : on serait dans sa tete.
             if r.target == Vec3::ZERO || r.shown.distance(self.pos) < 0.7 {
@@ -3093,8 +3120,11 @@ impl App {
                 None if r.swing > 0.0 => ((1.0 - r.swing / SWING).sqrt() * std::f32::consts::PI).sin(),
                 None => 0.0,
             };
-            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock };
+            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
+            if r.glow {
+                push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
+            }
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
         if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
@@ -3119,6 +3149,7 @@ impl App {
                 gear,
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
+                veiled: false,
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
         }
@@ -3407,7 +3438,7 @@ impl App {
                 }
             }
         }
-        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
+        FrameOut { u, clear: horizon, eye, dir, sky: sky_v, ents, overlay, glow, ui, tan_half: (self.fov.to_radians() / 2.0).tan(), pause }
     }
 }
 
@@ -3979,7 +4010,7 @@ impl Shell {
             Some(o) => {
                 let ink = self.settings.ink && std::env::var("EPICUBE_INK").map_or(true, |v| v != "0");
                 let post = Post { tan_half: o.tan_half, ink: if ink { 0.88 } else { 0.0 } };
-                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &ui.v)
+                gfx.render(&o.u, post, o.clear, o.eye, o.dir, &o.sky, &o.ents, &o.overlay, &o.glow, &ui.v)
             }
             None => {
                 let u = Uniforms {
@@ -3989,7 +4020,7 @@ impl Shell {
                     params: [1.0, 2.0, 0.0, 1.0],
                     sun: [1.0; 4],
                 };
-                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &ui.v);
+                gfx.render(&u, Post { tan_half: 1.0, ink: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
             }
         }
         prof::mark("boucle");
