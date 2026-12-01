@@ -188,6 +188,7 @@ const ROWS: &[Row] = &[
     (BEE_NEST, "nid_de_mitsubachi", 0.3, 0.3, 0, T_HACHE, 0, false, (30, 20), false, P_DETRUIT),
     (BEEHIVE, "su_bako", 0.6, 0.6, 0, T_HACHE, 0, false, (5, 20), false, P_DETRUIT),
     (WAX_BLOCK, "bloc_de_cire", 0.6, 0.6, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (DISPENSER, "lanceur_karakuri", 3.5, 3.5, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -239,9 +240,9 @@ mod tests {
         // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
         // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le feu, pour l'instant) : chacun a sa
         // fiche, et les numeros libres qui suivent n'en ont pas.
-        let missing: Vec<B> = (1..=WAX_BLOCK).filter(|b| props(*b).is_none()).collect();
+        let missing: Vec<B> = (1..=DISPENSER).filter(|b| props(*b).is_none()).collect();
         assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
-        assert!((WAX_BLOCK + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        assert!((DISPENSER + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
         for b in base_ids() {
             let p = props(b).unwrap();
             assert!(keys.insert(p.key), "nom en double : {}", p.key);

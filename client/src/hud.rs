@@ -99,6 +99,18 @@ impl App {
                     slots.push((SlotRef::Cont(i), x0 + (i % 9) as f32 * cell, yt + (i / 9) as f32 * cell));
                 }
             }
+            // Distributeur et lanceur : un carre de trois sur trois au milieu.
+            WindowKind::Dispenser => {
+                for i in 0..9u8 {
+                    slots.push((SlotRef::Cont(i), x0 + (3.0 + (i % 3) as f32) * cell, yt + (i / 3) as f32 * cell));
+                }
+            }
+            // Tremie : cinq cases en rang.
+            WindowKind::Hopper => {
+                for i in 0..5u8 {
+                    slots.push((SlotRef::Cont(i), x0 + (2.0 + i as f32) * cell, yt + cell));
+                }
+            }
             WindowKind::Enchant => {
                 // L'objet a enchanter, et sous lui les cristaux qui paient.
                 slots.push((SlotRef::Craft(0), x0 + 0.5 * cell, yt + 0.3 * cell));
@@ -378,6 +390,8 @@ impl App {
             WindowKind::Table => "Établi",
             WindowKind::Furnace => "Four",
             WindowKind::Chest => "Coffre",
+            WindowKind::Dispenser => "Karakuri",
+            WindowKind::Hopper => "Trémie",
             WindowKind::Trade => &self.trade_title,
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",

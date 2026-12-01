@@ -402,9 +402,10 @@ impl World {
                         let table = c.m[i];
                         self.chests.entry(p).or_insert_with(|| gen::chest_loot(dim, seed, p, table));
                     }
-                    blocks::DROPPER => {
+                    // Les lanceurs des pieges des temples sont charges de fleches.
+                    blocks::DISPENSER => {
                         self.chests.entry(p).or_insert_with(|| {
-                            let mut slots = vec![None; 27];
+                            let mut slots = vec![None; 9];
                             slots[4] = Some(shared::items::Stack::new(shared::items::ARROW, 16));
                             slots
                         });

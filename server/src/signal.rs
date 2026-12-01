@@ -172,7 +172,7 @@ impl Server {
 
     /// Les tremies poussent un objet vers le conteneur vise, puis en tirent un de celui du dessus
     /// (ou ramassent ce qui est tombe sur elles). Alimentees, elles se bloquent.
-    fn tick_hoppers(&mut self) {
+    pub(crate) fn tick_hoppers(&mut self) {
         let list: Vec<([i32; 3], u8)> = self
             .world
             .signal
@@ -183,8 +183,9 @@ impl Server {
             })
             .collect();
         for (p, m) in list {
+            self.fit_container(p, HOPPER);
             let d = sg::facing6(m);
-            let first = self.world.chests.entry(p).or_insert_with(|| vec![None; 27]).iter().flatten().next().copied();
+            let first = self.world.chests[&p].iter().flatten().next().copied();
             if let Some(st) = first {
                 if self.insert_into(add(p, d), Stack { n: 1, ..st }, d) {
                     if let Some(src) = self.world.chests.get_mut(&p) {
@@ -195,14 +196,22 @@ impl Server {
             }
             let above = add(p, [0, 1, 0]);
             let room = |slots: &[Slot], id: u16| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
-            let peek = match self.world.get(above).map(|x| x.0) {
-                Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => self.world.chests.get(&above).and_then(|s| s.iter().flatten().next().copied()),
+            let top = self.world.get(above);
+            let peek = match top.map(|x| x.0) {
+                Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
+                    self.fit_container(above, b);
+                    self.world.chests.get(&above).and_then(|s| s.iter().flatten().next().copied())
+                }
                 Some(FURNACE | SMOKER) => self.world.furnaces.get(&above).and_then(|f| f.output),
+                // Un composteur plein donne son engrais a la tremie dessous.
+                Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Stack::new(items::FERTILIZER, 1)),
                 _ => None,
             };
             if let Some(st) = peek {
                 if room(&self.world.chests[&p], st.id) {
-                    if let Some(f) = self.world.furnaces.get_mut(&above) {
+                    if top.is_some_and(|(b, _)| b == COMPOSTER) {
+                        self.world.set(above, COMPOSTER, 0);
+                    } else if let Some(f) = self.world.furnaces.get_mut(&above) {
                         f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                     } else if let Some(src) = self.world.chests.get_mut(&above) {
                         items::remove(src, st.id, 1);
@@ -214,17 +223,17 @@ impl Server {
                     self.cont_dirty.insert(p);
                 }
             } else if let Some(i) = self.drops.iter().position(|dr| dr.delay <= 0.0 && cell_of(dr.pos) == above) {
+                // Une pile tombee sur la tremie y entre d'un coup, autant qu'il y a de place.
                 let st = self.drops[i].stack;
-                if room(&self.world.chests[&p], st.id) {
-                    if let Some(dst) = self.world.chests.get_mut(&p) {
-                        add_to(dst, Stack { n: 1, ..st });
-                    }
+                let left = self.world.chests.get_mut(&p).and_then(|dst| add_to(dst, st));
+                if left.map_or(0, |l| l.n) < st.n {
                     self.cont_dirty.insert(p);
-                    if st.n > 1 {
-                        self.drops[i].stack.n -= 1;
-                    } else {
-                        let gone = self.drops.remove(i);
-                        self.broadcast(ServerMsg::DropRemove { id: gone.id }, None);
+                    match left {
+                        Some(l) => self.drops[i].stack = l,
+                        None => {
+                            let gone = self.drops.remove(i);
+                            self.broadcast(ServerMsg::DropRemove { id: gone.id }, None);
+                        }
                     }
                 }
             }
@@ -234,8 +243,52 @@ impl Server {
     /// Range un objet dans le conteneur en `to`, s'il y en a un et qu'il a de la place.
     /// `d` : sens d'arrivee ; par le haut, un fourneau recoit a cuire, par le cote, du combustible.
     fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
-        let done = match self.world.get(to).map(|x| x.0) {
-            Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => add_to(self.world.chests.entry(to).or_insert_with(|| vec![None; 27]), st).is_none(),
+        let target = self.world.get(to);
+        let done = match target.map(|x| x.0) {
+            Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
+                self.fit_container(to, b);
+                add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
+            }
+            // Le composteur prend ce qui se composte, tant qu'il n'est pas mur.
+            Some(COMPOSTER) => {
+                let level = target.map_or(0, |x| x.1);
+                let chance = items::compost_chance(st.id);
+                if chance <= 0.0 || level >= 7 {
+                    false
+                } else {
+                    if level == 0 || self.rng.d() < chance {
+                        self.world.set(to, COMPOSTER, if level + 1 >= 7 { 8 } else { level + 1 });
+                    }
+                    true
+                }
+            }
+            // L'alambic : par le haut, l'ingredient ; par le cote, le cristal de braise ou une fiole.
+            Some(YAKUEN) => {
+                self.fit_container(to, YAKUEN);
+                let slots = self.world.chests.get_mut(&to).expect("alambic");
+                let into = |slots: &mut Vec<Slot>, k: usize| -> bool {
+                    match &mut slots[k] {
+                        None => {
+                            slots[k] = Some(st);
+                            true
+                        }
+                        Some(x) if x.id == st.id && x.dur == st.dur && x.n < items::max_stack(st.id) => {
+                            x.n += 1;
+                            true
+                        }
+                        _ => false,
+                    }
+                };
+                if d[1] < 0 {
+                    into(slots, 3)
+                } else if st.id == items::EMBER_CRYSTAL {
+                    into(slots, 4)
+                } else if matches!(st.id, items::POTION | items::SPLASH_POTION | items::LINGERING_POTION) {
+                    (0..3).any(|k| slots[k].is_none() && into(slots, k))
+                } else {
+                    false
+                }
+            }
             Some(FURNACE | SMOKER) => {
                 let f = self.world.furnaces.entry(to).or_default();
                 let slot = if d[1] < 0 { &mut f.input } else { &mut f.fuel };
@@ -397,7 +450,7 @@ impl Server {
         let back = add(p, neg(f));
         let read = |q: [i32; 3]| -> Option<u8> {
             Some(match get(q).0 {
-                CHEST | TRAPPED_CHEST | DROPPER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
@@ -571,7 +624,7 @@ impl Server {
                             plan.push(Pending { due: rt + 1, pos: p, kind: K_PISTON, val: want as u8 });
                         }
                     }
-                    DROPPER => {
+                    DROPPER | DISPENSER => {
                         // Declenche sur le front montant seulement (quasi-connexion comprise).
                         let on = sg::powered(&get, p) > 0 || self.powered_above(p);
                         if on && m & 8 == 0 {
@@ -716,6 +769,7 @@ impl Server {
             }
             (K_PISTON, PISTON | STICKY_PISTON) => self.move_piston(e.pos, b, m, e.val == 1),
             (K_EJECT, DROPPER) => self.eject(e.pos, m),
+            (K_EJECT, DISPENSER) => self.dispense(e.pos, m),
             (K_TARGET_OFF, TARGET) => {
                 self.world.set(e.pos, b, 0);
             }
@@ -815,43 +869,6 @@ impl Server {
         for mob in self.mobs.iter_mut() {
             if inside(mob.pos, 0.3, 0.9) {
                 mob.pos += dv * if d[1] > 0 { 1.02 } else { 1.0 };
-            }
-        }
-    }
-
-    /// Le distributeur karakuri sort un objet pris au hasard.
-    fn eject(&mut self, pos: [i32; 3], m: u8) {
-        let d = sg::facing6(m);
-        let Some(slots) = self.world.chests.get_mut(&pos) else { return };
-        let filled: Vec<usize> = (0..slots.len()).filter(|i| slots[*i].is_some()).collect();
-        if filled.is_empty() {
-            return;
-        }
-        let i = filled[self.rng.range(0, filled.len() as i32) as usize];
-        let Some(st) = slots[i] else { return };
-        slots[i] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
-        let one = Stack { n: 1, ..st };
-        self.cont_dirty.insert(pos);
-        self.sound(pos, shared::proto::sound::DROPPER, 0);
-        self.world.signal_dirty = true;
-        let to = add(pos, d);
-        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
-        let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
-        match self.world.get(to).map(|x| x.0) {
-            // Face a un conteneur, l'objet y entre directement.
-            Some(CHEST | TRAPPED_CHEST | DROPPER | HOPPER) => {
-                let dst = self.world.chests.entry(to).or_insert_with(|| vec![None; 27]);
-                if let Some(left) = add_to(dst, one) {
-                    if let Some(src) = self.world.chests.get_mut(&pos) {
-                        add_to(src, left);
-                    }
-                }
-                self.cont_dirty.insert(to);
-            }
-            _ if one.id == items::ARROW => self.spawn_proj(mouth, dv * 20.0 + Vec3::Y * 1.5, 0),
-            _ => {
-                let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
-                self.spawn_drop(mouth - Vec3::Y * 0.2, vel, one, 0.3);
             }
         }
     }

@@ -248,6 +248,19 @@ pub const NORI_BLOCK: B = 131;
 pub const BEE_NEST: B = 132;
 pub const BEEHIVE: B = 133;
 pub const WAX_BLOCK: B = 134;
+/// Lanceur karakuri (le distributeur de Minecraft) : il se sert de l'objet tire au hasard (fleche tiree, seau
+/// verse, engrais, cisailles...) ; le distributeur karakuri (le dropper), lui, ne fait que le lacher.
+pub const DISPENSER: B = 135;
+
+/// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
+/// l'alambic.
+pub fn container_slots(b: B) -> usize {
+    match b {
+        DROPPER | DISPENSER => 9,
+        HOPPER | YAKUEN => 5,
+        _ => 27,
+    }
+}
 
 /// Miel d'une ruche ou d'un nid (0 a 5).
 #[inline]
@@ -504,6 +517,7 @@ pub mod t {
     pub const HIVE_SIDE: u16 = PAGE3 + 6;
     pub const HIVE_TOP: u16 = PAGE3 + 7;
     pub const WAX_BLOCK: u16 = PAGE3 + 8;
+    pub const DISPENSER_FRONT: u16 = PAGE3 + 9;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -563,7 +577,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER
     )
 }
 
@@ -1182,9 +1196,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::SUNDIAL_SIDE
             }
         }
-        DROPPER => {
+        DROPPER | DISPENSER => {
             if f == (m & 7) as usize {
-                t::DROPPER_FRONT
+                if b == DISPENSER { t::DISPENSER_FRONT } else { t::DROPPER_FRONT }
             } else {
                 t::DROPPER_SIDE
             }

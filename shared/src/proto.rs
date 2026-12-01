@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 30;
+pub const PROTOCOL_VERSION: u32 = 31;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -141,6 +141,10 @@ pub enum WindowKind {
     Grindstone,
     /// Alambic yakuen : trois fioles (conteneur 0 a 2), l'ingredient (3), le cristal de braise (4).
     Brewing,
+    /// Distributeur ou lanceur karakuri : neuf cases en carre.
+    Dispenser,
+    /// Tremie : cinq cases en rang.
+    Hopper,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

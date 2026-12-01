@@ -1658,6 +1658,25 @@ const MOUTH: Map = [
     "................",
     "................",
 ];
+/// Bouche du lanceur karakuri : une ouverture ronde, un arc tendu en travers.
+const LAUNCH: Map = [
+    "................",
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    "....kddddddk....",
+    "...kddgddgddk...",
+    "...kdddggdddk...",
+    "...kdgggggddk...",
+    "...kdddggdddk...",
+    "...kddgddgddk...",
+    "....kddddddk....",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+];
 const KARAKURI_PAL: &Pal = &[
     ('i', 0x3E3A44),
     ('I', 0x8A919C),
@@ -3444,6 +3463,7 @@ pub fn paint(img: &mut Img) {
     let chest_side = boards(CEDAR_PAL, 117).over(&Canvas::cutout(&BANDS, KARAKURI_PAL));
     chest_side.blit(img, t::DROPPER_SIDE, 255);
     chest_side.clone().over(&Canvas::cutout(&MOUTH, KARAKURI_PAL)).blit(img, t::DROPPER_FRONT, 255);
+    chest_side.clone().over(&Canvas::cutout(&LAUNCH, KARAKURI_PAL)).blit(img, t::DISPENSER_FRONT, 255);
     rock(STONE_PAL, 118).blit(img, t::SLAB_SIDE, 255);
 
     // ---- Rails, tremie, tambour, cible, corde.

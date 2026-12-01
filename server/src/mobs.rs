@@ -68,10 +68,22 @@ pub struct Mob {
     leap: bool,
 }
 
+impl Mob {
+    /// Tond un tanuki adulte qui ne l'est pas deja. Vrai si c'est fait.
+    pub(crate) fn shear_wool(&mut self) -> bool {
+        if self.kind == mk::SHEEP && self.age >= 0.0 && self.shorn <= 0.0 {
+            self.shorn = 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 pub struct Proj {
     id: u32,
     pos: Vec3,
-    vel: Vec3,
+    pub(crate) vel: Vec3,
     age: f64,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai.
     kind: u8,
@@ -1105,11 +1117,6 @@ impl Server {
     }
 
     /// Detruit les blocs fragiles dans le rayon et blesse ce qui s'y trouve.
-    /// Lance un projectile sans tireur (0 = fleche, 1 = boule de feu).
-    pub(crate) fn spawn_proj(&mut self, pos: Vec3, vel: Vec3, kind: u8) {
-        self.spawn_shot(pos, vel, kind, if kind == 1 { 5.0 } else { 3.0 }, None, None);
-    }
-
     /// Lance un projectile. `owner` : le joueur qui tire ; `stack` : ce qui restera au sol.
     pub(crate) fn spawn_shot(&mut self, pos: Vec3, vel: Vec3, kind: u8, dmg: f64, owner: Option<u32>, stack: Option<Stack>) {
         self.spawn_shot_crit(pos, vel, kind, dmg, false, owner, stack);

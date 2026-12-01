@@ -288,8 +288,8 @@ fn temple(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
         return match (dx, dy, dz) {
             (0, 1 | 2, -8) => some(AIR),
             // Distributeurs dans les murs, au-dessus des blocs que chargent les piquets.
-            (-3, 2, -2) => Some((DROPPER, 0)),
-            (3, 2, -2) => Some((DROPPER, 1)),
+            (-3, 2, -2) => Some((DISPENSER, 0)),
+            (3, 2, -2) => Some((DISPENSER, 1)),
             // Le bloc qui porte un piquet doit conduire : pierre nue, pas de mousse.
             (_, 1, -2) => some(COBBLE),
             _ => some(stone),
@@ -559,8 +559,8 @@ mod tests {
             assert_eq!(at(dx, 1, -2).0, TRIPWIRE);
         }
         assert_eq!(at(-3, 1, -2).0, COBBLE);
-        assert_eq!(at(-3, 2, -2), (DROPPER, 0));
-        assert_eq!(at(3, 2, -2), (DROPPER, 1));
+        assert_eq!(at(-3, 2, -2), (DISPENSER, 0));
+        assert_eq!(at(3, 2, -2), (DISPENSER, 1));
         assert_eq!(at(0, 1, 7), (CHEST, LOOT_TEMPLE));
         assert_eq!(at(0, 1, -8).0, AIR, "la porte");
 

@@ -193,8 +193,9 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Cible | signal selon la précision de la flèche |
 | Lanterne andon, feux d'artifice | sorties : lumière, explosion |
 | Piston, piston collant | poussent et tirent des blocs |
-| Distributeur | éjecte un objet, ou tire une flèche |
-| Entonnoir | transfère des objets entre conteneurs |
+| Distributeur karakuri | lâche un objet pris au hasard (neuf cases), ou le range dans le conteneur devant lui |
+| Lanceur karakuri | se sert de l'objet : tire flèches et kunai, lance les fioles, verse et puise les seaux, engraisse, tond, récolte les ruches, allume, pose et amorce les explosifs, habille le joueur devant lui, pose les chariots ; sinon le lâche |
+| Trémie | cinq cases ; fait passer les objets entre conteneurs, avale d'un coup une pile tombée dessus, remplit composteur et alambic, tire l'engrais d'un composteur mûr |
 | Tambour taiko | joue une note ; l'instrument dépend du bloc qui le porte |
 | Rails, rails de reiseki, rails détecteurs, chariot daihachi | transport |
 | Bloc de mochi, bloc de mizuame | entraînent leurs voisins quand un piston les pousse ; on rebondit sur le mochi, on colle au mizuame |

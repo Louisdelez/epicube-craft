@@ -12,6 +12,7 @@ mod farm;
 mod feu;
 mod garde;
 mod mains;
+mod lanceur;
 mod lumiere;
 mod meteo;
 mod mobs;
@@ -2340,7 +2341,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | DISPENSER | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2440,8 +2441,8 @@ impl Server {
                     return true;
                 }
                 _ if shared::signal::is_rail(b) && self.place_cart(id, pos) => return true,
-                blocks::DROPPER | blocks::HOPPER => {
-                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
+                blocks::DROPPER | blocks::DISPENSER | blocks::HOPPER => {
+                    self.fit_container(pos, b);
                     self.open_window(id, Win::Chest(pos));
                     return true;
                 }
@@ -2852,7 +2853,17 @@ impl Server {
         }
         c.window = win;
         c.inv_dirty = true;
-        c.send(ServerMsg::Window { kind: win.kind() });
+        // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases).
+        let kind = match win {
+            Win::Chest(p) => match self.world.get(p).map(|x| x.0) {
+                Some(blocks::DROPPER | blocks::DISPENSER) => WindowKind::Dispenser,
+                Some(blocks::HOPPER) => WindowKind::Hopper,
+                _ => WindowKind::Chest,
+            },
+            _ => win.kind(),
+        };
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        c.send(ServerMsg::Window { kind });
         if let Some(p) = win.pos() {
             self.cont_dirty.insert(p);
             self.trapped_viewers(p);

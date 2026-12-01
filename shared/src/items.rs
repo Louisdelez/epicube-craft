@@ -1058,6 +1058,7 @@ pub fn name(id: Id) -> String {
             VOLT_BLOCK => "Bloc de reiseki",
             SUNDIAL => "Cadran solaire",
             DROPPER => "Distributeur karakuri",
+            DISPENSER => "Lanceur karakuri",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",
             RAIL => "Rail",

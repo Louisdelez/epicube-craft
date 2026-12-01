@@ -1,0 +1,433 @@
+//! Le lanceur karakuri (le distributeur de Minecraft, DispenseItemBehavior) : au front montant du signal,
+//! il prend un objet dans une case tiree au hasard parmi les pleines et s'en sert vers sa face avant :
+//! - fleches (enduites comprises) et kunai : tires (1,1 bloc par tick, un peu vers le haut, 6 degres de jeu) ;
+//! - fioles eclatantes et de brume : lancees ;
+//! - seau d'eau ou de lave : verse dans la case devant (le seau vide reste) ; seau vide : puise une source ;
+//! - engrais : comme la poudre d'os sur le bloc devant (rien n'est perdu si rien ne pousse) ;
+//! - cisailles : tondent un tanuki devant, ou recoltent une ruche pleine (sans facher les abeilles) ;
+//! - tokkuri : puise l'eau devant (une fiole d'eau), ou le miel d'une ruche pleine ;
+//! - briquet : allume le bloc devant, ou amorce un explosif ; explosif : pose et amorce ;
+//! - armures : enfilees par le joueur qui se tient devant ;
+//! - chariot : pose sur le rail devant ;
+//! - oeufs : une fois sur huit, un petit ;
+//! - le reste : lache devant, comme le distributeur.
+//!
+//! Le distributeur karakuri (le dropper) lache l'objet, ou le range dans le conteneur qui est devant lui.
+//! La tremie a cinq cases ; elle avale d'un coup toute une pile tombee sur elle, remplit un composteur ou
+//! un alambic, et vide un composteur plein (l'engrais).
+use super::*;
+use shared::blocks::*;
+use shared::items::{self, add_to, Stack};
+use shared::signal::{self as sg, add};
+
+impl Server {
+    /// Ramene un conteneur au nombre de cases de son bloc (les distributeurs et tremies d'avant en avaient 27) :
+    /// ce qui ne tient plus se range dans les cases restantes, ou tombe.
+    pub(crate) fn fit_container(&mut self, p: [i32; 3], b: B) {
+        let n = container_slots(b);
+        let Some(v) = self.world.chests.get_mut(&p) else {
+            self.world.chests.insert(p, vec![None; n]);
+            return;
+        };
+        if v.len() == n {
+            return;
+        }
+        if v.len() < n {
+            v.resize(n, None);
+            return;
+        }
+        let extra: Vec<Stack> = v.drain(n..).flatten().collect();
+        let mut spill = Vec::new();
+        for st in extra {
+            if let Some(left) = add_to(v, st) {
+                spill.push(left);
+            }
+        }
+        for st in spill {
+            self.drop_at_block([p[0], p[1] + 1, p[2]], st);
+        }
+    }
+
+    /// Une case pleine tiree au hasard, chacune avec la meme chance (Dispenser.getRandomSlot).
+    pub(crate) fn random_slot(&mut self, p: [i32; 3]) -> Option<usize> {
+        let slots = self.world.chests.get(&p)?;
+        let mut pick = None;
+        let mut seen = 1;
+        for (i, s) in slots.iter().enumerate() {
+            if s.is_some() {
+                if self.rng.range(0, seen) == 0 {
+                    pick = Some(i);
+                }
+                seen += 1;
+            }
+        }
+        pick
+    }
+
+    /// Le lanceur se sert d'un objet.
+    pub(crate) fn dispense(&mut self, pos: [i32; 3], m: u8) {
+        self.fit_container(pos, DISPENSER);
+        let Some(i) = self.random_slot(pos) else {
+            // Rien a lancer : un declic.
+            self.sound(pos, shared::proto::sound::BUTTON, 0);
+            return;
+        };
+        let st = self.world.chests[&pos][i].expect("case pleine");
+        let d = sg::facing6(m);
+        let front = add(pos, d);
+        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
+        let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.7;
+        // Ce que devient la case : (objet consomme ?, objet qui le remplace dans la case).
+        let (used, back): (bool, Option<Stack>) = match st.id {
+            items::ARROW | items::TIPPED_ARROW | items::KUNAI => {
+                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.2;
+                let vel = (dv + Vec3::Y * 0.1 + jitter).normalize_or_zero() * 22.0;
+                if st.id == items::KUNAI {
+                    self.spawn_shot(mouth, vel, 3, 4.0, None, Some(Stack { n: 1, ..st }));
+                } else {
+                    self.spawn_shot(mouth, vel, 0, 2.0, None, Some(Stack { n: 1, ..st }));
+                    if st.id == items::TIPPED_ARROW {
+                        if let Some(potion) = shared::potion::of(&st) {
+                            self.tip_last_proj(potion);
+                        }
+                    }
+                }
+                (true, None)
+            }
+            items::SPLASH_POTION | items::LINGERING_POTION => {
+                let vel = (dv + Vec3::Y * 0.1).normalize_or_zero() * 10.0;
+                self.spawn_shot(mouth, vel, 5, 0.0, None, Some(Stack { n: 1, ..st }));
+                (true, None)
+            }
+            items::WATER_BUCKET | items::LAVA_BUCKET => {
+                let ok = self.world.get(front).is_some_and(|(b, fm)| items::replaceable(b) && !is_kelp(b, fm));
+                if ok {
+                    if !(st.id == items::WATER_BUCKET && self.dim == 1) {
+                        self.world.set(front, if st.id == items::WATER_BUCKET { WATER } else { LAVA }, 0);
+                    }
+                    (true, Some(Stack::new(items::BUCKET, 1)))
+                } else {
+                    self.drop_front(mouth, dv, st);
+                    (true, None)
+                }
+            }
+            items::BUCKET => match self.world.get(front) {
+                Some((b @ (WATER | LAVA), 0)) => {
+                    self.world.set(front, AIR, 0);
+                    (true, Some(Stack::new(if b == WATER { items::WATER_BUCKET } else { items::LAVA_BUCKET }, 1)))
+                }
+                _ => {
+                    self.drop_front(mouth, dv, st);
+                    (true, None)
+                }
+            },
+            items::FERTILIZER => {
+                let grew = match self.world.get(front) {
+                    Some((b, fm)) => self.fertilize(front, b, fm),
+                    None => false,
+                };
+                (grew, None)
+            }
+            items::SHEARS => {
+                let sheared = self.shear_in_front(front);
+                if sheared {
+                    let mut worn = st;
+                    worn.dur = worn.dur.saturating_sub(1);
+                    (true, (worn.dur > 0).then_some(worn))
+                } else {
+                    (false, None)
+                }
+            }
+            items::TOKKURI => match self.world.get(front) {
+                Some((WATER, _)) => (true, Some(shared::potion::stack(items::POTION, shared::potion::WATER))),
+                Some((b @ (BEE_NEST | BEEHIVE), hm)) if honey(hm) >= 5 => {
+                    self.world.set(front, b, hive_meta(hm, 0));
+                    (true, Some(Stack::new(items::HACHIMITSU, 1)))
+                }
+                _ => {
+                    self.drop_front(mouth, dv, st);
+                    (true, None)
+                }
+            },
+            items::LIGHTER => {
+                let lit = if self.world.get(front) == Some((EXPLOSIVE, 0)) {
+                    self.prime(front, 4.0);
+                    true
+                } else {
+                    self.ignite(front)
+                };
+                let mut worn = st;
+                worn.dur = worn.dur.saturating_sub(1);
+                if lit {
+                    (true, (worn.dur > 0).then_some(worn))
+                } else {
+                    (false, None)
+                }
+            }
+            x if x == EXPLOSIVE as u16 => {
+                if self.world.get(front).is_some_and(|(b, _)| items::replaceable(b)) {
+                    self.world.set(front, EXPLOSIVE, 0);
+                    self.prime(front, 4.0);
+                } else {
+                    self.drop_front(mouth, dv, st);
+                }
+                (true, None)
+            }
+            items::CART if self.world.get(front).is_some_and(|(b, _)| sg::is_rail(b)) => {
+                self.spawn_mob(shared::mobs::CART, Vec3::new(front[0] as f64 + 0.5, front[1] as f64, front[2] as f64 + 0.5), 0.0, 1.0);
+                (true, None)
+            }
+            items::EGG => {
+                if self.rng.range(0, 8) == 0 {
+                    let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
+                    let at = Vec3::new(front[0] as f64 + 0.5, front[1] as f64 + 0.1, front[2] as f64 + 0.5);
+                    for _ in 0..n {
+                        self.spawn_mob(shared::mobs::CHICKEN, at, -shared::mobs::BABY_TIME, shared::mobs::max_hp(shared::mobs::CHICKEN));
+                    }
+                }
+                (true, None)
+            }
+            _ if items::wear_slot(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
+            _ => {
+                self.drop_front(mouth, dv, st);
+                (true, None)
+            }
+        };
+        if !used {
+            self.sound(pos, shared::proto::sound::BUTTON, 0);
+            return;
+        }
+        self.sound(pos, shared::proto::sound::DROPPER, 0);
+        let slots = self.world.chests.get_mut(&pos).expect("conteneur");
+        let left = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+        match (left, back) {
+            (None, back) => slots[i] = back,
+            (Some(rest), None) => slots[i] = Some(rest),
+            (Some(rest), Some(back)) => {
+                // Le seau rempli (ou la fiole) cherche une autre case ; sinon il tombe.
+                slots[i] = Some(rest);
+                if let Some(out) = add_to(slots, back) {
+                    self.drop_front(mouth, dv, out);
+                }
+            }
+        }
+        self.cont_dirty.insert(pos);
+        self.world.signal_dirty = true;
+    }
+
+    /// Lache un objet par la bouche, avec un peu d'elan.
+    fn drop_front(&mut self, mouth: Vec3, dv: Vec3, st: Stack) {
+        let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
+        self.spawn_drop(mouth - Vec3::Y * 0.2, vel, Stack { n: 1, ..st }, 0.3);
+    }
+
+    /// Cisailles du lanceur : un tanuki devant, ou une ruche pleine. Vrai si elles ont servi.
+    fn shear_in_front(&mut self, front: [i32; 3]) -> bool {
+        if let Some((b @ (BEE_NEST | BEEHIVE), hm)) = self.world.get(front) {
+            if honey(hm) >= 5 {
+                self.world.set(front, b, hive_meta(hm, 0));
+                let at = Vec3::new(front[0] as f64 + 0.5, front[1] as f64 + 0.5, front[2] as f64 + 0.5);
+                self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(items::MITSURO, 3), 0.4);
+                return true;
+            }
+        }
+        let box_min = Vec3::new(front[0] as f64, front[1] as f64, front[2] as f64);
+        let roll = self.rng.range(1, 4) as u8;
+        let mut cut = None;
+        for m in self.mobs.iter_mut() {
+            let inside = m.pos.x >= box_min.x - 0.3 && m.pos.x <= box_min.x + 1.3 && m.pos.z >= box_min.z - 0.3 && m.pos.z <= box_min.z + 1.3 && (m.pos.y - box_min.y).abs() < 1.5;
+            if inside && m.shear_wool() {
+                cut = Some(m.pos);
+                break;
+            }
+        }
+        if let Some(at) = cut {
+            self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(WOOL as u16, roll), 0.5);
+            return true;
+        }
+        false
+    }
+
+    /// Une piece d'armure enfilee par le joueur qui se tient devant le lanceur, si sa place est libre.
+    fn dress_in_front(&mut self, front: [i32; 3], st: Stack) -> bool {
+        let Some(slot) = items::wear_slot(st.id) else { return false };
+        let dim = self.dim;
+        for c in self.clients.values_mut() {
+            let p = c.pos;
+            let here = [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32];
+            let up = [here[0], here[1] + 1, here[2]];
+            if c.ready && !c.dead && c.dim == dim && (here == front || up == front) && c.armor[slot as usize].is_none() {
+                c.armor[slot as usize] = Some(Stack { n: 1, ..st });
+                c.inv_dirty = true;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Le distributeur karakuri lache un objet pris au hasard, ou le range dans le conteneur devant lui.
+    pub(crate) fn eject(&mut self, pos: [i32; 3], m: u8) {
+        self.fit_container(pos, DROPPER);
+        let Some(i) = self.random_slot(pos) else {
+            self.sound(pos, shared::proto::sound::BUTTON, 0);
+            return;
+        };
+        let d = sg::facing6(m);
+        let to = add(pos, d);
+        let st = self.world.chests[&pos][i].expect("case pleine");
+        let one = Stack { n: 1, ..st };
+        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
+        let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
+        let into = self.world.get(to).map(|x| x.0);
+        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) = into {
+            // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
+            self.fit_container(to, b);
+            let dst = self.world.chests.get_mut(&to).expect("conteneur");
+            if add_to(dst, one).is_some() {
+                return;
+            }
+            self.cont_dirty.insert(to);
+        } else {
+            self.drop_front(mouth, dv, one);
+        }
+        if let Some(slots) = self.world.chests.get_mut(&pos) {
+            slots[i] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+        }
+        self.cont_dirty.insert(pos);
+        self.sound(pos, shared::proto::sound::DROPPER, 0);
+        self.world.signal_dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une dalle de pierre en altitude ; le lanceur ou distributeur au centre, tourne vers +X (face 0).
+    fn lab(b: B) -> (Server, [i32; 3]) {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..=8 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        let p = [8, 301, 8];
+        srv.world.set(p, b, 0);
+        srv.world.chests.insert(p, vec![None; 9]);
+        srv.world.updates.clear();
+        (srv, p)
+    }
+
+    fn fill(srv: &mut Server, p: [i32; 3], st: Stack) {
+        srv.world.chests.get_mut(&p).unwrap()[4] = Some(st);
+    }
+
+    #[test]
+    fn dispenser_uses_items() {
+        // Une fleche : tiree vers l'avant.
+        let (mut srv, p) = lab(DISPENSER);
+        fill(&mut srv, p, Stack::new(items::ARROW, 3));
+        srv.dispense(p, 0);
+        assert_eq!(srv.projs.len(), 1);
+        assert!(srv.projs[0].vel.x > 15.0, "tiree vers +X : {:?}", srv.projs[0].vel);
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.n), Some(2));
+
+        // Un seau d'eau : verse devant, le seau vide reste ; puis le seau vide reprend l'eau.
+        let (mut srv, p) = lab(DISPENSER);
+        fill(&mut srv, p, Stack::new(items::WATER_BUCKET, 1));
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.get([9, 301, 8]), Some((WATER, 0)));
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.id), Some(items::BUCKET));
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.get([9, 301, 8]).map(|x| x.0), Some(AIR));
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.id), Some(items::WATER_BUCKET));
+
+        // L'engrais fait pousser la culture devant ; sans rien a faire pousser, il reste.
+        let (mut srv, p) = lab(DISPENSER);
+        fill(&mut srv, p, Stack::new(items::FERTILIZER, 2));
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.n), Some(2), "rien devant : rien n'est perdu");
+        srv.world.set([9, 300, 8], FARMLAND, 7);
+        srv.world.set([9, 301, 8], WHEAT, 0);
+        srv.dispense(p, 0);
+        assert!(crop_stage(srv.world.get([9, 301, 8]).unwrap().1) >= 2);
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.n), Some(1));
+
+        // Les cisailles tondent le tanuki devant, et s'usent.
+        let (mut srv, p) = lab(DISPENSER);
+        fill(&mut srv, p, Stack { dur: items::max_dur(items::SHEARS), ..Stack::new(items::SHEARS, 1) });
+        srv.spawn_mob(shared::mobs::SHEEP, Vec3::new(9.5, 301.0, 8.5), 0.0, 8.0);
+        srv.dispense(p, 0);
+        assert!(srv.drops.iter().any(|d| d.stack.id == WOOL as u16));
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(items::max_dur(items::SHEARS) - 1));
+
+        // Le reste tombe devant.
+        let (mut srv, p) = lab(DISPENSER);
+        fill(&mut srv, p, Stack::new(DIRT as u16, 1));
+        srv.dispense(p, 0);
+        assert!(srv.drops.iter().any(|d| d.stack.id == DIRT as u16));
+        assert_eq!(srv.world.chests[&p][4], None);
+    }
+
+    #[test]
+    fn dropper_only_drops_and_old_containers_fit() {
+        // Le distributeur ne tire plus : la fleche tombe.
+        let (mut srv, p) = lab(DROPPER);
+        fill(&mut srv, p, Stack::new(items::ARROW, 1));
+        srv.eject(p, 0);
+        assert!(srv.projs.is_empty());
+        assert!(srv.drops.iter().any(|d| d.stack.id == items::ARROW));
+        // Un distributeur d'avant (27 cases) revient a 9 : ce qui depasse se range, sinon tombe.
+        let (mut srv, p) = lab(DROPPER);
+        let mut old = vec![None; 27];
+        for k in 0..12 {
+            old[k] = Some(Stack::new(if k < 9 { STONE as u16 } else { DIRT as u16 }, 64));
+        }
+        old[20] = Some(Stack::new(STONE as u16, 10));
+        srv.world.chests.insert(p, old);
+        srv.fit_container(p, DROPPER);
+        assert_eq!(srv.world.chests[&p].len(), 9);
+        let fallen: u32 = srv.drops.iter().map(|d| d.stack.n as u32).sum();
+        assert_eq!(fallen, 3 * 64 + 10, "les trois piles de terre et la pierre en trop tombent");
+        // Le tirage au hasard est equitable entre les cases pleines.
+        let (mut srv, p) = lab(DISPENSER);
+        srv.world.chests.insert(p, vec![Some(Stack::new(DIRT as u16, 1)), None, Some(Stack::new(DIRT as u16, 1)), None, None, None, None, None, Some(Stack::new(DIRT as u16, 1))]);
+        let mut seen = [0; 9];
+        for _ in 0..3000 {
+            seen[srv.random_slot(p).unwrap()] += 1;
+        }
+        assert!([0, 2, 8].iter().all(|i| (850..1150).contains(&seen[*i])), "{seen:?}");
+    }
+
+    #[test]
+    fn hopper_takes_whole_stacks_and_feeds_composters() {
+        let (mut srv, _) = lab(STONE);
+        let hopper = [8, 302, 8];
+        // Une tremie tournee vers le bas (face 3), sur un composteur.
+        srv.world.set([8, 301, 8], COMPOSTER, 0);
+        srv.world.set(hopper, HOPPER, 3);
+        srv.world.chests.insert(hopper, vec![None; 27]);
+        srv.spawn_drop(Vec3::new(8.5, 303.1, 8.5), Vec3::ZERO, Stack::new(items::SEEDS, 20), 0.0);
+        srv.drops[0].delay = 0.0;
+        srv.tick_hoppers();
+        assert_eq!(srv.world.chests[&hopper].len(), 5, "cinq cases");
+        assert!(srv.drops.is_empty(), "la pile entiere est avalee");
+        // Elle remplit le composteur, une graine par passage.
+        for _ in 0..60 {
+            srv.tick_hoppers();
+        }
+        assert_eq!(srv.world.get([8, 301, 8]), Some((COMPOSTER, 8)), "le composteur est mur");
+        // Une tremie sous un composteur mur en tire l'engrais.
+        let (mut srv, _) = lab(STONE);
+        srv.world.set([8, 302, 8], COMPOSTER, 8);
+        srv.world.set([8, 301, 8], HOPPER, 0);
+        srv.world.chests.insert([8, 301, 8], vec![None; 5]);
+        srv.tick_hoppers();
+        assert_eq!(srv.world.get([8, 302, 8]), Some((COMPOSTER, 0)));
+        assert!(srv.world.chests[&[8, 301, 8]].iter().flatten().any(|s| s.id == items::FERTILIZER));
+    }
+}
