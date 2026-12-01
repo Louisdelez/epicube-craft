@@ -206,8 +206,8 @@ mod tests {
         let (mut srv, c) = lab();
         let katana = items::tool_id(items::SWORD, 2);
         let _rx = player(&mut srv, c, Stack::new(katana, 1));
-        let a = target(&mut srv, c, 0.0, 2.0, mk::ZOMBIE);
-        let b = target(&mut srv, c, 1.0, 2.5, mk::ZOMBIE);
+        let a = target(&mut srv, c, 0.0, 2.0, mk::SKELETON);
+        let b = target(&mut srv, c, 1.0, 2.5, mk::SKELETON);
 
         // A pleine charge : 6 points, et le voisin est fauche (1 point).
         rest(&mut srv, 5.0);
@@ -250,7 +250,7 @@ mod tests {
         let (mut srv, c) = lab();
         let _rx = player(&mut srv, c, Stack::new(items::tool_id(items::SWORD, 2), 1));
         // A 6,5 blocs : hors de portee du katana, a portee de la naginata.
-        let far = target(&mut srv, c, 0.0, 6.5, mk::ZOMBIE);
+        let far = target(&mut srv, c, 0.0, 6.5, mk::SKELETON);
         rest(&mut srv, 5.0);
         srv.attack(1, far);
         assert_eq!(hp(&srv, far), 100.0);
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(hp(&srv, far), 94.0);
 
         // Massue tetsubo : frappee en tombant de haut, elle ecrase.
-        let near = target(&mut srv, c, 0.0, 2.0, mk::ZOMBIE);
+        let near = target(&mut srv, c, 0.0, 2.0, mk::SKELETON);
         {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.inv[0] = Some(Stack::new(items::TETSUBO, 1));
@@ -278,7 +278,7 @@ mod tests {
     fn bow_spear_and_kunai() {
         let (mut srv, c) = lab();
         let _rx = player(&mut srv, c, Stack::new(items::YUMI, 1));
-        let foe = target(&mut srv, c, 0.0, 5.0, mk::ZOMBIE);
+        let foe = target(&mut srv, c, 0.0, 5.0, mk::SKELETON);
         // Sans fleche, rien ne part.
         rest(&mut srv, 5.0);
         srv.shoot(1, 1.0);
@@ -901,7 +901,7 @@ mod tests {
         katana.ench = e::Ench::NONE.with(e::SMITE, 4).with(e::FIRE_ASPECT, 2);
         let _rx = player(&mut srv, c, katana);
         srv.time = 0.75;
-        let oni = target(&mut srv, c, 0.0, 2.0, mk::ZOMBIE);
+        let oni = target(&mut srv, c, 0.0, 2.0, mk::SKELETON);
         rest(&mut srv, 2.0);
         srv.attack(1, oni);
         let plain = items::weapon(Some(katana.id)).dmg;

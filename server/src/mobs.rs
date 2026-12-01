@@ -252,7 +252,8 @@ impl Server {
             sent_yaw: 0.0,
             dead: false,
             phase: 0,
-            phase_t: 6.0,
+            // Le wanyudo s'embrase des qu'il voit sa cible ; le Ryujin tourne d'abord six secondes.
+            phase_t: if kind == mk::BRAISIER { 0.0 } else { 6.0 },
             angle: 0.0,
             target: None,
             unseen: 0,
@@ -283,6 +284,36 @@ impl Server {
     }
 
     /// Bloc plein le plus haut de la colonne.
+    /// Le yurei s'eclipse (EnderMan.teleport) : un point tire a 32 blocs alentour et 32 de haut, puis le sol en
+    /// dessous ; seize essais.
+    pub(crate) fn shade_blink(&mut self, m: &mut Mob) {
+        let (hw, h) = mk::size(m.kind);
+        for _ in 0..16 {
+            let x = m.pos.x + (self.rng.d() - 0.5) * 64.0;
+            let mut y = (m.pos.y + self.rng.range(0, 64) as f64 - 32.0).floor();
+            let z = m.pos.z + (self.rng.d() - 0.5) * 64.0;
+            let col = |y: f64| [x.floor() as i32, y as i32 - 1, z.floor() as i32];
+            let mut steps = 0;
+            while steps < 64 && self.world.get(col(y)).is_some_and(|(b, bm)| !blocks::solid(b, bm) && b != WATER && b != LAVA) {
+                y -= 1.0;
+                steps += 1;
+            }
+            let below = self.world.get(col(y));
+            if !below.is_some_and(|(b, bm)| blocks::solid(b, bm)) {
+                continue;
+            }
+            let dest = Vec3::new(x.floor() + 0.5, y, z.floor() + 0.5);
+            let dry = (0..3).all(|dy| self.world.get([dest.x.floor() as i32, y as i32 + dy, dest.z.floor() as i32]).is_some_and(|(b, _)| b != WATER && b != LAVA));
+            if dry && !overlaps(&self.world, dest, hw, h) {
+                m.pos = dest;
+                m.vel = Vec3::ZERO;
+                m.path.clear();
+                m.tp_cd = 1.0;
+                return;
+            }
+        }
+    }
+
     pub(crate) fn top_solid(&self, x: i32, z: i32) -> Option<i32> {
         (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| b == LEAVES || blocks::solid(b, m)))
     }
@@ -301,6 +332,13 @@ impl Server {
             .iter()
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
             .map(|(id, c)| (*id, Vec3::from(c.pos), c.held(), shared::rules::invulnerable(c.mode)))
+            .collect();
+        // Ou regardent les joueurs (le yurei se fache qu'on le fixe) : leur oeil et leur regard.
+        let gazes: HashMap<u32, (Vec3, Vec3)> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
+            .map(|(id, c)| (*id, (c.eye(), Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()))))
             .collect();
         // Regard des passagers, par chariot.
         let riders: HashMap<u32, Vec3> = self
@@ -444,15 +482,36 @@ impl Server {
                     m.wander = Vec3::new(a.sin(), self.rng.d() - 0.5, a.cos());
                 }
                 let mut want = m.wander;
-                if let Some(((_, ppos, _, _), d)) = near.filter(|(p, d)| !p.3 && *d < 24.0) {
+                if let Some(((pid, ppos, _, _), d)) = near.filter(|(p, d)| !p.3 && *d < mk::follow_range(mk::BRAISIER)) {
                     let to = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z).normalize_or_zero();
                     let goal = *ppos - to * 8.0 + Vec3::Y * 3.5;
                     want = (goal - m.pos).clamp_length_max(1.0) * 3.5;
                     m.yaw = to.x.atan2(to.z);
-                    if m.atk_cd <= 0.0 && d < 20.0 {
-                        m.atk_cd = 3.0;
-                        let from = m.pos + Vec3::Y * 0.9;
-                        acts.push(Act::Shoot(from, (*ppos + Vec3::Y - from).normalize_or_zero() * 14.0, 1));
+                    if d < 2.0 {
+                        // Au contact : 6 points.
+                        if m.atk_cd <= 0.0 {
+                            m.atk_cd = 1.0;
+                            acts.push(Act::Hurt(*pid, mk::melee(mk::BRAISIER), to * 7.0 + Vec3::Y * 4.5, m.id));
+                        }
+                    } else {
+                        // Comme BlazeAttackGoal : 3 s a s'embraser, trois boules de feu a 0,3 s d'ecart, 5 s de repos ;
+                        // le jeu du tir grandit avec la distance (racine quatrieme x 0,5).
+                        m.phase_t -= DT;
+                        if m.phase_t <= 0.0 {
+                            m.phase += 1;
+                            if m.phase == 1 {
+                                m.phase_t = 3.0;
+                            } else if m.phase <= 4 {
+                                m.phase_t = 0.3;
+                                let from = m.pos + Vec3::Y * 0.9;
+                                let spread = d.sqrt().sqrt() * 0.5 * 0.1;
+                                let noise = Vec3::new(self.rng.d() - self.rng.d(), 0.0, self.rng.d() - self.rng.d()) * spread;
+                                acts.push(Act::Shoot(from, ((*ppos + Vec3::Y - from).normalize_or_zero() + noise).normalize_or_zero() * 14.0, 1));
+                            } else {
+                                m.phase_t = 5.0;
+                                m.phase = 0;
+                            }
+                        }
                     }
                 }
                 m.vel += (want - m.vel) * (4.0 * DT).min(1.0);
@@ -502,8 +561,30 @@ impl Server {
                         m.path.clear();
                     }
                 }
-                let shy = m.kind == mk::SPIDER && day && self.top_solid(c[0], c[2]).is_none_or(|top| top < c[1]);
-                if m.target.is_none() && !shy && self.rng.range(0, 10) == 0 {
+                // La tsuchigumo ne chasse pas a la lumiere (12 ou plus a l'instant), et y lache parfois sa proie.
+                let shy = m.kind == mk::SPIDER && (m.target.is_none() || self.rng.range(0, 100) == 0) && self.bright_now(c, 12);
+                if shy {
+                    m.target = None;
+                }
+                // Le yurei, comme l'enderman, ne s'en prend qu'a qui le fixe (le regard sur sa tete, a 64 blocs,
+                // sans obstacle).
+                if m.kind == mk::SHADE && m.target.is_none() && self.rng.range(0, 5) == 0 {
+                    let head = m.pos + Vec3::Y * (h - 0.35);
+                    m.target = gazes
+                        .iter()
+                        .filter(|(id, _)| players.iter().any(|p| p.0 == **id && !p.3))
+                        .filter(|(_, (eye, look))| {
+                            let to = head - *eye;
+                            let d = to.length();
+                            d < 64.0 && look.dot(to / d) > 1.0 - 0.025 / d && shared::path::sees(&self.world, *eye, head)
+                        })
+                        .map(|(id, _)| *id)
+                        .next();
+                    if m.target.is_some() {
+                        (m.unseen, m.path_cd) = (0, 0);
+                    }
+                }
+                if m.target.is_none() && !shy && m.kind != mk::SHADE && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -522,24 +603,47 @@ impl Server {
                 face = Some(dir);
                 match m.kind {
                     mk::SKELETON => {
-                        // Garde ses distances et tire, quand il voit sa cible.
+                        // Comme RangedBowAttackGoal : a 15 blocs, il tourne autour de sa cible (il change de sens trois
+                        // fois sur dix par seconde), recule sous 11,25 blocs ; il bande l'arc une seconde, tire, puis
+                        // attend une seconde en difficile, deux sinon.
                         let seen = m.unseen == 0;
-                        want = if flat > 10.0 || !seen {
-                            steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths)
-                        } else if flat < 6.0 {
-                            -dir * speed
+                        const RANGE: f64 = 15.0;
+                        if flat > RANGE || !seen {
+                            want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         } else {
-                            Vec3::ZERO
-                        };
-                        if seen && dist < 16.0 && m.atk_cd <= 0.0 {
-                            m.atk_cd = 2.2;
-                            let from = m.pos + Vec3::Y * 1.5;
-                            let aim = *ppos + Vec3::Y * (1.0 + dist * 0.035) - from;
-                            acts.push(Act::Shoot(from, aim.normalize_or_zero() * 32.0, 0));
+                            m.phase_t -= DT;
+                            if m.phase_t <= 0.0 {
+                                m.phase_t = 1.0;
+                                if self.rng.d() < 0.3 {
+                                    m.phase ^= 1;
+                                }
+                            }
+                            let side = Vec3::new(dir.z, 0.0, -dir.x) * if m.phase == 0 { 1.0 } else { -1.0 };
+                            let back = if flat < RANGE * 0.75 { -dir } else { Vec3::ZERO };
+                            want = (back + side * 0.5).normalize_or_zero() * speed * 0.5;
+                        }
+                        if seen && dist < RANGE {
+                            m.fuse += DT;
+                            if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
+                                m.fuse = 0.0;
+                                m.atk_cd = if difficulty >= shared::rules::HARD { 1.0 } else { 2.0 };
+                                // Vise le tiers de la hauteur, releve de 0,2 par bloc, avec un jeu de 14 - 4 x difficulte.
+                                let from = m.pos + Vec3::Y * 1.5;
+                                let mut aim = *ppos + Vec3::Y * 0.6 - from;
+                                aim.y += flat * 0.2;
+                                let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
+                                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
+                                acts.push(Act::Shoot(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, 0));
+                            }
+                        } else {
+                            m.fuse = 0.0;
                         }
                     }
                     mk::BOMBYX => {
-                        if dist < 2.8 {
+                        // Comme SwellGoal : la meche s'allume a 3 blocs, brule tant que la cible reste en vue a moins de
+                        // 7 blocs (1,5 s en tout), et retombe sinon ; elle ne bouge plus pendant qu'elle brule.
+                        let lit = m.fuse > 0.0 || dist < 3.0;
+                        if lit && dist < 7.0 && m.unseen == 0 {
                             m.fuse += DT;
                             if m.fuse >= 1.5 {
                                 m.dead = true;
@@ -547,12 +651,18 @@ impl Server {
                             }
                         } else {
                             m.fuse = (m.fuse - DT).max(0.0);
+                        }
+                        if m.fuse <= 0.0 {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                     }
                     _ => {
                         if flat > 0.8 {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
+                        }
+                        // La tsuchigumo bondit sur sa proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
+                        if m.kind == mk::SPIDER && m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                            m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
                         if reach && m.atk_cd <= 0.0 {
@@ -561,7 +671,7 @@ impl Server {
                             acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5, m.id));
                         }
                         // L'ombre comble la distance en se teleportant.
-                        if m.kind == mk::SHADE && dist > 9.0 && m.tp_cd <= 0.0 {
+                        if m.kind == mk::SHADE && dist > 16.0 && m.tp_cd <= 0.0 {
                             m.tp_cd = 5.0;
                             let a = self.rng.d() * std::f64::consts::TAU;
                             let dest = *ppos + Vec3::new(a.sin() * 3.0, 0.0, a.cos() * 3.0);
@@ -625,15 +735,26 @@ impl Server {
                 }
             }
 
-            // Zombies et squelettes brulent au soleil, sauf sous la pluie.
-            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && self.precip_at(c) != crate::meteo::Precip::Rain {
-                m.burn_t += DT;
-                if m.burn_t >= 1.0 {
-                    m.burn_t = 0.0;
-                    if self.top_solid(c[0], c[2]).is_none_or(|top| top < c[1]) {
-                        m.hp -= 2.0;
-                        acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
-                    }
+            // Oni et samourais squelettes brulent au soleil (isSunBurnTick) : de jour, a ciel ouvert, hors de l'eau et de
+            // la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s.
+            let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
+            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
+                if self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
+                    m.fire = m.fire.max(160);
+                }
+            }
+            // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
+            // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
+            if m.kind == mk::SHADE {
+                let wet = self.world.get(head).is_some_and(|(b, _)| b == WATER) || self.world.get(c).is_some_and(|(b, _)| b == WATER) || self.precip_at(head) == crate::meteo::Precip::Rain;
+                if wet && m.hurt_cd <= 0.0 {
+                    m.hp -= 1.0;
+                    m.hurt_cd = 0.5;
+                    acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+                    self.shade_blink(m);
+                } else if day && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && m.tp_cd <= 0.0 {
+                    m.target = None;
+                    self.shade_blink(m);
                 }
             }
 
@@ -680,9 +801,16 @@ impl Server {
                 }
             }
             let before = m.pos;
+            // La grue retombe doucement en battant des ailes (sa chute ralentit de 40 % par tick).
+            if m.kind == mk::CHICKEN && !m.on_ground && m.vel.y < 0.0 {
+                m.vel.y *= 0.6;
+            }
             let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             m.on_ground = r.on_ground;
-            if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
+            if m.kind == mk::SPIDER && r.hit_wall && want.length_squared() > 0.01 {
+                // La tsuchigumo grimpe aux murs (0,2 bloc par tick).
+                m.vel.y = 4.0;
+            } else if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
                 m.vel.y = 8.2;
             }
             // Coincee : elle veut avancer mais ne bouge pas.
@@ -878,6 +1006,8 @@ impl Server {
         // Fioles qui eclatent (ou, quoi, ce qu'elles ont touche de plein fouet) ; ya enduites qui touchent.
         let mut shattered: Vec<(Vec3, Stack, Option<(bool, u32)>)> = Vec::new();
         let mut tipped: Vec<(u16, Option<u32>, Option<u32>)> = Vec::new();
+        // Yurei qui esquivent un tir : (yurei, tireur).
+        let mut blinks: Vec<(u32, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
@@ -998,10 +1128,15 @@ impl Server {
                                 done = true;
                                 break;
                             }
+                            // Le yurei esquive les tirs en se teleportant ; le tir poursuit sa course.
+                            if m.kind == mk::SHADE {
+                                blinks.push((m.id, p.owner));
+                                continue;
+                            }
                             if let Some(t) = p.tip {
                                 tipped.push((t, None, Some(m.id)));
                             }
-                            m.hp -= impact(p, &mut crits);
+                            m.hp -= items::mitigate(impact(p, &mut crits), mk::armor(m.kind), 0.0);
                             m.hurt_cd = 0.35;
                             m.panic = 4.0;
                             m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
@@ -1081,6 +1216,16 @@ impl Server {
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
+        }
+        for (id, owner) in blinks {
+            if let Some(i) = self.mobs.iter().position(|m| m.id == id) {
+                let mut m = self.mobs.swap_remove(i);
+                self.shade_blink(&mut m);
+                if owner.is_some() {
+                    m.target = owner;
+                }
+                self.mobs.push(m);
+            }
         }
         for (at, st, direct) in shattered {
             self.shatter(at, st, direct);
@@ -1368,7 +1513,8 @@ impl Server {
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;
-        m.hp -= dmg;
+        // L'armure de la creature (l'oni en a 2), comme celle des joueurs.
+        m.hp -= items::mitigate(dmg, mk::armor(m.kind), 0.0);
         m.hurt_cd = 0.35;
         let from = Vec3::from(c.pos);
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
@@ -1376,9 +1522,12 @@ impl Server {
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         m.panic = 4.0;
         m.flee_from = from;
-        // Une abeille frappee se venge.
+        // Une abeille frappee se venge ; le yurei aussi.
         if m.kind == mk::BEE {
             Self::provoke_bee(m, id, (m.id as f64 * 0.618).fract());
+        }
+        if m.kind == mk::SHADE {
+            m.target = Some(id);
         }
         // Aura de feu : 4 secondes de feu par niveau. Fleau des arthropodes : lenteur IV de 1 a 1 + 0,5 x niveau secondes.
         let fire = ench.level(shared::ench::FIRE_ASPECT) as i32;
@@ -1742,5 +1891,177 @@ mod elevage_tests {
         let (mut srv, c) = meadow();
         srv.spawn_mob(mk::CHICKEN, c, 0.0, 4.0);
         assert!((300.0..=600.0).contains(&srv.mobs[0].egg));
+    }
+}
+
+#[cfg(test)]
+mod especes_tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// Une dalle de pierre a l'air libre, en altitude, a midi par beau temps.
+    fn field() -> (Server, Vec3) {
+        let mut srv = Server::new(7, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..=12 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.time = 0.25;
+        srv.weather = crate::meteo::Weather::default();
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.spawning = false;
+        srv.world.updates.clear();
+        (srv, Vec3::new(8.5, 301.0, 8.5))
+    }
+
+    fn join(srv: &mut Server, at: Vec3, yaw: f64, pitch: f64) -> mpsc::Receiver<ServerMsg> {
+        let (tx, rx) = mpsc::channel();
+        let mut c = Client::new(tx, at.to_array());
+        c.ready = true;
+        c.yaw = yaw;
+        c.pitch = pitch;
+        srv.clients.insert(1, c);
+        rx
+    }
+
+    #[test]
+    fn sheets_follow_minecraft() {
+        let s = mk::sheet(mk::SHADE);
+        assert_eq!((s.hp, s.melee, s.follow, s.size.1), (40.0, 7.0, 64.0, 2.9), "le yurei comme l'enderman");
+        assert_eq!(mk::armor(mk::ZOMBIE), 2.0);
+        assert_eq!((mk::max_hp(mk::BRAISIER), mk::melee(mk::BRAISIER)), (20.0, 6.0));
+        assert_eq!(mk::size(mk::SPIDER), (0.7, 0.9));
+    }
+
+    #[test]
+    fn undead_catch_fire_in_the_sun() {
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(10.0, 0.0, 10.0), 0.0, 0.0);
+        srv.spawn_mob(mk::ZOMBIE, c, 0.0, 20.0);
+        let mut lit = false;
+        for _ in 0..200 {
+            srv.tick_mobs();
+            lit |= srv.mobs[0].fire > 0;
+        }
+        assert!(lit, "l'oni prend feu au soleil");
+        // Sous un toit, jamais.
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(10.0, 0.0, 10.0), 0.0, 0.0);
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                srv.world.set([8 + dx, 305, 8 + dz], STONE, 0);
+            }
+        }
+        srv.spawn_mob(mk::ZOMBIE, c, 0.0, 20.0);
+        for _ in 0..200 {
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs[0].fire, 0);
+    }
+
+    #[test]
+    fn skeleton_rhythm_and_haunted_lantern_fuse() {
+        // En normal : une seconde a bander, deux de repos, soit une fleche toutes les trois secondes.
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(10.0, 0.0, 0.0), 0.0, 0.0);
+        for dz in -12..=12 {
+            for dx in -12..=12 {
+                srv.world.set([8 + dx, 305, 8 + dz], STONE, 0);
+            }
+        }
+        srv.spawn_mob(mk::SKELETON, c, 0.0, 20.0);
+        let mut shots = 0;
+        for _ in 0..(10 * 20) {
+            srv.tick_mobs();
+            shots += srv.projs.len();
+            srv.projs.clear();
+        }
+        assert!((3..=4).contains(&shots), "{shots} fleches en 10 s");
+        // La lanterne hantee : allumee a 3 blocs, elle brule encore quand on recule a 5, et saute.
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(2.5, 0.0, 0.0), 0.0, 0.0);
+        srv.spawn_mob(mk::BOMBYX, c, 0.0, 20.0);
+        srv.mobs[0].target = Some(1);
+        srv.tick_mobs();
+        srv.clients.get_mut(&1).unwrap().pos = (c + Vec3::new(5.0, 0.0, 0.0)).to_array();
+        for _ in 0..40 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs.is_empty(), "elle a saute");
+    }
+
+    #[test]
+    fn shade_is_neutral_until_stared_at_and_dodges_arrows() {
+        let (mut srv, c) = field();
+        // Le joueur a 6 blocs a l'est, regardant ailleurs (vers +Z).
+        let me = c + Vec3::new(6.0, 0.0, 0.0);
+        let _rx = join(&mut srv, me, 0.0, 0.0);
+        srv.time = 0.75;
+        srv.spawn_mob(mk::SHADE, c, 0.0, 40.0);
+        for _ in 0..100 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs[0].target.is_none(), "on ne le regarde pas : il nous ignore");
+        // On le fixe (il s'est arrete de flaner) : il se fache.
+        srv.mobs[0].wander = Vec3::ZERO;
+        srv.mobs[0].timer = 1000.0;
+        srv.mobs[0].vel = Vec3::ZERO;
+        let head = srv.mobs[0].pos + Vec3::Y * (2.9 - 0.35);
+        let eye = me + Vec3::Y * 1.62;
+        let to = (head - eye).normalize();
+        let c2 = srv.clients.get_mut(&1).unwrap();
+        c2.yaw = to.x.atan2(to.z);
+        c2.pitch = to.y.asin();
+        for _ in 0..40 {
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs[0].target, Some(1), "fixe, il se fache");
+        // Une fleche : il s'eclipse sans etre blesse.
+        let at = srv.mobs[0].pos;
+        srv.spawn_shot(at + Vec3::new(-2.0, 1.0, 0.0), Vec3::new(30.0, 0.0, 0.0), 0, 2.0, Some(1), None);
+        for _ in 0..5 {
+            srv.tick_projs();
+        }
+        assert_eq!(srv.mobs[0].hp, 40.0);
+        assert!(srv.mobs[0].pos.distance(at) > 1.0, "il s'est teleporte");
+    }
+
+    #[test]
+    fn spider_shuns_light_and_braisier_fires_bursts() {
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(6.0, 0.0, 0.0), 0.0, 0.0);
+        srv.spawn_mob(mk::SPIDER, c, 0.0, 16.0);
+        for _ in 0..60 {
+            srv.tick_mobs();
+        }
+        assert!(srv.mobs[0].target.is_none(), "au grand jour, la tsuchigumo laisse passer");
+        srv.time = 0.75;
+        for _ in 0..60 {
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs[0].target, Some(1), "la nuit, elle chasse");
+        // Le wanyudo : 3 s de braise, puis trois boules de feu rapprochees.
+        let (mut srv, c) = field();
+        let _rx = join(&mut srv, c + Vec3::new(10.0, 0.0, 0.0), 0.0, 0.0);
+        srv.spawn_mob(mk::BRAISIER, c + Vec3::Y * 3.0, 0.0, 20.0);
+        let mut times = Vec::new();
+        for t in 0..(6 * 20) {
+            srv.tick_mobs();
+            for _ in 0..srv.projs.len() {
+                times.push(t);
+            }
+            srv.projs.clear();
+        }
+        assert_eq!(times.len(), 3, "{times:?}");
+        assert!(times[0] >= 55 && times[2] - times[0] <= 14, "{times:?}");
     }
 }

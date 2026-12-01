@@ -32,53 +32,70 @@ pub fn hostile(kind: u8) -> bool {
     (ZOMBIE..=WYRM).contains(&kind)
 }
 
-/// (demi-largeur, hauteur) de la boite de collision d'un adulte.
-pub fn size(kind: u8) -> (f64, f64) {
+/// La fiche d'une espece : ses chiffres, ceux de son modele dans Minecraft (createAttributes, EntityType).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheet {
+    /// Points de vie.
+    pub hp: f64,
+    /// Vitesse de marche, en blocs par seconde.
+    pub speed: f64,
+    /// Degats au contact (difficulte normale).
+    pub melee: f64,
+    /// Points d'armure.
+    pub armor: f64,
+    /// Portee de suivi (follow_range) : a quelle distance elle repere un joueur.
+    pub follow: f64,
+    /// Demi-largeur et hauteur de la boite de collision d'un adulte.
+    pub size: (f64, f64),
+}
+
+const fn sh(hp: f64, speed: f64, melee: f64, armor: f64, follow: f64, size: (f64, f64)) -> Sheet {
+    Sheet { hp, speed, melee, armor, follow, size }
+}
+
+/// Les fiches : le cerf (la vache), le sanglier (le cochon), le tanuki (le mouton), la grue (la poule), l'oni (le
+/// zombie : 20 PV, 3 de degats, 2 d'armure, 35 blocs de suivi), le samourai squelette (le squelette), la
+/// tsuchigumo (l'araignee : 16 PV, 2 de degats, 1,4 x 0,9), la lanterne hantee (le creeper), le yurei
+/// (l'enderman : 40 PV, 7 de degats, 64 blocs, 2,9 de haut), le wanyudo (le blaze : 20 PV, 6 au contact,
+/// 48 blocs), le Ryujin (le dragon : 200 PV), le villageois, la mitsubachi (l'abeille : 10 PV, 2 de piqure).
+/// Les animaux gardent la taille de leur dessin.
+pub fn sheet(kind: u8) -> Sheet {
     match kind {
-        COW => (0.4, 1.5),
-        PIG => (0.42, 0.95),
-        SHEEP => (0.32, 0.95),
-        CHICKEN => (0.22, 1.3),
-        ZOMBIE => (0.35, 2.0),
-        SPIDER => (0.6, 0.8),
-        BOMBYX => (0.35, 1.3),
-        SHADE => (0.3, 2.5),
-        BRAISIER => (0.55, 1.4),
-        WYRM => (1.5, 2.0),
-        CART => (0.5, 0.75),
-        BEE => (0.35, 0.6),
-        _ => (0.3, 1.8),
+        COW => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
+        PIG => sh(10.0, 1.3, 0.0, 0.0, 16.0, (0.42, 0.95)),
+        SHEEP => sh(8.0, 1.2, 0.0, 0.0, 16.0, (0.32, 0.95)),
+        CHICKEN => sh(4.0, 1.0, 0.0, 0.0, 16.0, (0.22, 1.3)),
+        ZOMBIE => sh(20.0, 2.4, 3.0, 2.0, 35.0, (0.3, 1.95)),
+        SKELETON => sh(20.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
+        SPIDER => sh(16.0, 3.2, 2.0, 0.0, 16.0, (0.7, 0.9)),
+        BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
+        SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
+        BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),
+        WYRM => sh(WYRM_HP, 4.0, 10.0, 0.0, 128.0, (1.5, 2.0)),
+        CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
+        VILLAGER => sh(20.0, 1.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
+        BEE => sh(10.0, 2.4, 2.0, 0.0, 16.0, (0.35, 0.6)),
+        _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
     }
 }
 
+/// (demi-largeur, hauteur) de la boite de collision d'un adulte.
+pub fn size(kind: u8) -> (f64, f64) {
+    sheet(kind).size
+}
+
 pub fn max_hp(kind: u8) -> f64 {
-    match kind {
-        COW => 10.0,
-        PIG => 10.0,
-        SHEEP => 8.0,
-        CHICKEN => 4.0,
-        BEE => 10.0,
-        SPIDER => 16.0,
-        SHADE => 30.0,
-        BRAISIER => 14.0,
-        WYRM => WYRM_HP,
-        _ => 20.0,
-    }
+    sheet(kind).hp
 }
 
 /// Vitesse de marche en blocs par seconde.
 pub fn speed(kind: u8) -> f64 {
-    match kind {
-        CHICKEN | VILLAGER => 1.0,
-        COW | SHEEP => 1.2,
-        PIG => 1.3,
-        ZOMBIE => 2.4,
-        SKELETON => 2.0,
-        SPIDER => 3.2,
-        BOMBYX => 2.2,
-        BEE => 2.4,
-        _ => 4.0,
-    }
+    sheet(kind).speed
+}
+
+/// Points d'armure.
+pub fn armor(kind: u8) -> f64 {
+    sheet(kind).armor
 }
 
 /// Aliment qui attire l'animal et le met en mode reproduction.
@@ -127,21 +144,12 @@ pub const MATE_TIME: f64 = 3.0;
 pub const TEMPT_RANGE: f64 = 10.0;
 
 /// Portee de suivi (l'attribut `follow_range` de Minecraft) : a quelle distance un monstre repere un
-/// joueur, et jusqu'ou il le poursuit. 35 blocs pour l'oni (le zombie), 16 pour les autres.
+/// joueur, et jusqu'ou il le poursuit.
 pub fn follow_range(kind: u8) -> f64 {
-    match kind {
-        ZOMBIE => 35.0,
-        BRAISIER => 48.0,
-        _ => 16.0,
-    }
+    sheet(kind).follow
 }
 
 /// Degats infliges au joueur au contact.
 pub fn melee(kind: u8) -> f64 {
-    match kind {
-        ZOMBIE => 3.0,
-        SPIDER => 2.0,
-        SHADE => 5.0,
-        _ => 0.0,
-    }
+    sheet(kind).melee
 }

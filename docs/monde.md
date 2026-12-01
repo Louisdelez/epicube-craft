@@ -61,12 +61,12 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 |---|---|
 | Cerf sika, sanglier, tanuki, grue | animaux ; ils se nourrissent, se reproduisent et donnent viande, cuir, plumes, œufs |
 | Mitsubachi | abeille ; vit dans les nids des cerisiers et les su-bako, butine, fait le miel ; pique qui la frappe |
-| Oni | démon, au corps à corps |
-| Samouraï squelette | tire des flèches |
-| Tsuchigumo | araignée géante |
-| Lanterne hantée | explose près du joueur |
-| Yūrei | spectre qui se téléporte |
-| Wanyūdō | esprit de feu volant de Yomi, lance des boules de feu |
+| Oni | démon au corps à corps (20 PV, 3 points, 2 d'armure) ; brûle au soleil |
+| Samouraï squelette | tire une flèche toutes les trois secondes (deux en difficile) en tournant autour de sa cible à 15 blocs ; brûle au soleil |
+| Tsuchigumo | araignée géante (16 PV) qui grimpe aux murs et bondit ; ne chasse pas à la lumière |
+| Lanterne hantée | sa mèche s'allume à 3 blocs et brûle 1,5 s tant qu'on reste à moins de 7 : elle saute |
+| Yūrei | spectre de 40 PV, 7 points : il ne s'en prend qu'à qui le fixe ou le frappe, esquive les tirs en se téléportant, craint l'eau et la pluie |
+| Wanyūdō | esprit de feu volant de Yomi : il s'embrase 3 s puis lance trois boules de feu, et frappe de 6 au contact |
 | Ryūjin | dragon de Takamagahara |
 | Villageois | commerçant |
 
