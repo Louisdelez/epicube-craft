@@ -125,7 +125,7 @@ Les tuiles kawara elles-mêmes se font avec de la pierre et du charbon. On march
 - **Composteur** : transforme les restes de plantes en engrais.
 - **Cuisson** : fourneau kamado, fumoir, foyer irori (quatre aliments à la fois, cuits en trente secondes, sans combustible).
 
-La faim se remplit en mangeant ; chaque plat a sa valeur et sa satiété. Quelques plats : onigiri, sushi, tofu, soupe miso, marmite nabe, yakitori, poisson grillé, tamagoyaki, kabocha rôti, thé vert (il rend un peu de vie), bento (le plus nourrissant). La chair d'oni et le fugu peuvent empoisonner ou donner la nausée.
+La faim se remplit en mangeant ; chaque plat a sa valeur et sa satiété. Comme dans Minecraft, marcher ne fatigue pas ; courir, sauter, nager, frapper et miner, si. Bien nourri (faim pleine), la vie remonte vite en puisant dans la satiété ; à 18 points de faim ou plus, elle remonte lentement ; le ventre vide, elle descend. On ne court plus à 6 points de faim ou moins. Sous l'eau, le souffle dure quinze secondes. Quelques plats : onigiri, sushi, tofu, soupe miso, marmite nabe, yakitori, poisson grillé, tamagoyaki, kabocha rôti, thé vert (il rend un peu de vie), bento (le plus nourrissant). La chair d'oni et le fugu peuvent empoisonner ou donner la nausée.
 
 Toutes les recettes sont visibles en jeu, dans le panneau de droite de l'inventaire et de l'établi.
 

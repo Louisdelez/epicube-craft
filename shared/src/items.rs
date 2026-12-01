@@ -259,7 +259,8 @@ pub fn max_dur(id: Id) -> u16 {
         return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37][tier as usize];
     }
     match tool(id) {
-        Some((_, tier)) => [60, 132, 251, 1562, 2032][tier as usize],
+        // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031 coups.
+        Some((_, tier)) => [59, 131, 250, 1561, 2031][tier as usize],
         None => match id {
             LIGHTER | FISHING_ROD => 64,
             SHEARS => 238,
@@ -335,9 +336,10 @@ pub fn max_stack(id: Id) -> u8 {
     if let Some(n) = crate::mods::with_item(id, |d| if d.durability > 0 { 1 } else { d.stack.clamp(1, 64) }) {
         return n;
     }
-    if id == KUNAI {
+    // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET) {
         16
-    } else if max_dur(id) > 0 || matches!(id, BUCKET | WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA) || id == BED as Id {
+    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA) || id == BED as Id {
         1
     } else {
         64

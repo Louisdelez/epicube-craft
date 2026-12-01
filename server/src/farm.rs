@@ -387,6 +387,62 @@ mod tests {
         srv.world.get(p).map(|x| x.1).unwrap_or(0)
     }
 
+    /// Les regles de Minecraft 26.3 : marcher ne coute rien, courir 0,1 par bloc, sauter 0,05 (0,2 en
+    /// courant) ; le soin rapide rend min(saturation, 6) / 6 point toutes les 0,5 s ; le souffle dure 15 s.
+    #[test]
+    fn hunger_heal_and_breath_follow_minecraft() {
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, None);
+        let step = |srv: &mut Server, dx: f64| {
+            let v = srv.clients.get_mut(&1).unwrap();
+            v.pos[0] += dx;
+            v.on_ground = true;
+            srv.tick_survival();
+        };
+        let set = |srv: &mut Server, f: &dyn Fn(&mut Client)| f(srv.clients.get_mut(&1).unwrap());
+        set(&mut srv, &|v| (v.exhaustion, v.hp) = (0.0, 20.0));
+        for _ in 0..10 {
+            step(&mut srv, 0.2);
+        }
+        assert_eq!(srv.clients[&1].exhaustion, 0.0, "marcher ne coute rien");
+        srv.on_msg(1, ClientMsg::Sprint(true));
+        for _ in 0..10 {
+            step(&mut srv, 0.25);
+        }
+        assert!((srv.clients[&1].exhaustion - 0.25).abs() < 1e-9, "courir : 0,1 par bloc");
+        srv.on_msg(1, ClientMsg::Jump);
+        assert!((srv.clients[&1].exhaustion - 0.45).abs() < 1e-9, "saut en courant : 0,2");
+        srv.on_msg(1, ClientMsg::Sprint(false));
+        srv.on_msg(1, ClientMsg::Jump);
+        assert!((srv.clients[&1].exhaustion - 0.5).abs() < 1e-9, "saut : 0,05");
+        // Ventre presque vide : on ne court pas.
+        set(&mut srv, &|v| v.hunger = 6.0);
+        srv.on_msg(1, ClientMsg::Sprint(true));
+        assert!(!srv.clients[&1].sprinting);
+
+        // Soin rapide : 3 de saturation, 10 ticks -> un demi-point, pour 3 de fatigue.
+        set(&mut srv, &|v| (v.hp, v.hunger, v.saturation, v.exhaustion, v.regen_t) = (10.0, 20.0, 3.0, 0.0, 0.0));
+        for _ in 0..10 {
+            srv.tick_survival();
+        }
+        let v = &srv.clients[&1];
+        assert!((v.hp - 10.5).abs() < 1e-9 && (v.exhaustion - 3.0).abs() < 1e-9, "{} {}", v.hp, v.exhaustion);
+
+        // Souffle : la tete sous l'eau, il reste des bulles a 14 s, plus aucune a 15 s.
+        let p = srv.clients[&1].pos;
+        let head = [p[0].floor() as i32, (p[1] + 1.62).floor() as i32, p[2].floor() as i32];
+        srv.world.set(head, shared::blocks::WATER, 0);
+        set(&mut srv, &|v| (v.air, v.hp) = (10.0, 20.0));
+        for _ in 0..(14 * 20) {
+            srv.tick_survival();
+        }
+        assert!(srv.clients[&1].air > 0.0 && srv.clients[&1].hp == 20.0);
+        for _ in 0..(20 + 25) {
+            srv.tick_survival();
+        }
+        assert!(srv.clients[&1].hp < 20.0, "la noyade commence apres 15 s");
+    }
+
     #[test]
     fn growth_depends_on_water_and_rows() {
         let (mut srv, c) = lab();
@@ -505,11 +561,13 @@ mod tests {
         assert_eq!((cl.hunger, cl.saturation), (14.0, 12.8));
         assert_eq!(cl.inv[0].map(|s| s.n), Some(1));
 
-        // La saturation part avant la faim.
+        // La saturation part avant la faim, un point par tick au plus (comme dans Minecraft).
         {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.exhaustion = 8.5;
         }
+        srv.tick_survival();
+        assert!((srv.clients[&1].saturation - 11.8).abs() < 0.01);
         srv.tick_survival();
         let cl = &srv.clients[&1];
         assert_eq!(cl.hunger, 14.0);

@@ -160,6 +160,10 @@ pub enum ClientMsg {
     Aim(bool),
     /// S'accroupit ou se releve.
     Sneak(bool),
+    /// Se met a courir ou s'arrete : courir affame, marcher non.
+    Sprint(bool),
+    /// Vient de sauter (la faim en tient compte).
+    Jump,
     /// Le skin du joueur : une image PNG de 64 x 64, que les autres joueurs recoivent.
     Skin { data: Vec<u8> },
     /// Accepte l'offre numero `index` de l'autel d'enchantement.

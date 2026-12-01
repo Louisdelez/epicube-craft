@@ -68,3 +68,4 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 |---|---|---|
 | 2026-12-01 | (avant l'inventaire) | sauvegardes sûres, lave épaisse, chutes à la Minecraft, contrôle des déplacements par le serveur |
 | 2026-12-01 | A1a | blocs sur 16 bits ; anciens chunks relus tels quels ; les mondes d'avant la 0.14 (en-tête VX64) se relisent de nouveau |
+| 2026-12-01 | B (1) | fatigue (marcher 0, courir 0,1/bloc, saut 0,05 et 0,2, nage), soin rapide fractionnaire, Paisible, souffle de 15 s, pas de course à 6 de faim ; bouclier à 90° et usure 1 + dégâts dès 3 ; four en 10 s ; outils 59/131/250/1561/2031 ; piles de 16 (œuf, perle, seau) ; la difficulté ne règle plus les coups entre joueurs |

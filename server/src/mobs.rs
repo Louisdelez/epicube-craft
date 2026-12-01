@@ -617,7 +617,7 @@ impl Server {
                     let f = Vec3::from(cl.pos);
                     let d = p.pos - f;
                     if d.x.abs() < 0.4 && d.z.abs() < 0.4 && d.y > -0.1 && d.y < 1.9 {
-                        hits.push((*id, p.dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0));
+                        hits.push((*id, p.dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none()));
                         done = true;
                         in_flesh = true;
                         break;
@@ -655,8 +655,13 @@ impl Server {
         for id in gone {
             self.broadcast(ServerMsg::ProjRemove { id }, None);
         }
-        for (id, dmg, knock) in hits {
-            self.hurt_player(id, dmg, knock);
+        // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
+        for (id, dmg, knock, by_mob) in hits {
+            if by_mob {
+                self.hurt_player(id, dmg, knock);
+            } else {
+                self.strike(id, dmg, knock, false, shared::proto::blow::PLAIN);
+            }
         }
         for (c, at) in struck {
             self.hit_target(c, at);
@@ -669,17 +674,20 @@ impl Server {
         }
     }
 
-    /// Blesse un joueur (avec une courte invulnerabilite) et le repousse.
+    /// Blesse un joueur (avec une courte invulnerabilite) et le repousse : coup de creature, projectile de
+    /// creature, explosion. La difficulte en regle la force (comme dans Minecraft, ou elle ne touche pas les
+    /// coups des joueurs).
     pub(crate) fn hurt_player(&mut self, id: u32, dmg: f64, knock: Vec3) {
-        self.strike(id, dmg, knock, false, shared::proto::blow::PLAIN);
+        let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
+        if dmg > 0.0 {
+            self.strike(id, dmg, knock, false, shared::proto::blow::PLAIN);
+        }
     }
 
     /// Porte un coup a un joueur. `axe` : une hache abat le bouclier qui la pare ; `kind` : le genre
     /// du coup, montre aux autres joueurs (voir `shared::proto::blow`).
     pub(crate) fn strike(&mut self, id: u32, dmg: f64, knock: Vec3, axe: bool, kind: u8) -> Struck {
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
-        // La difficulte regle la force des creatures, des projectiles et des explosions.
-        let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
         if c.dead || shared::rules::invulnerable(c.mode) || dmg <= 0.0 {
             return Struck::Missed;
         }

@@ -70,12 +70,15 @@ impl Server {
         }
         let push = Vec3::new(knock.x, 0.0, knock.z);
         let look = Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos());
-        // Le recul pousse dans le dos de qui fait face a l'attaquant.
-        if push.length_squared() < 0.01 || look.dot(push.normalize()) > -0.2 {
+        // Le recul pousse dans le dos de qui fait face a l'attaquant : comme dans Minecraft, le bouclier pare
+        // tout ce qui arrive a moins de 90 degres du regard.
+        if push.length_squared() < 0.01 || look.dot(push.normalize()) > 0.0 {
             return false;
         }
-        if let Some(st) = c.inv[c.sel].as_mut() {
-            st.dur = st.dur.saturating_sub(dmg.ceil().max(1.0) as u16);
+        // Il ne s'use que pour un coup d'au moins 3 points : de 1 + les degats, arrondi en dessous.
+        let wear = if dmg < 3.0 { 0 } else { (1.0 + dmg).floor() as u16 };
+        if let Some(st) = c.inv[c.sel].as_mut().filter(|_| wear > 0) {
+            st.dur = st.dur.saturating_sub(wear);
             if st.dur == 0 {
                 c.inv[c.sel] = None;
                 c.blocking = false;
@@ -287,7 +290,14 @@ mod tests {
         // Coup venu de face (le joueur regarde +Z, le recul le pousse vers -Z).
         srv.hurt_player(1, 5.0, Vec3::new(0.0, 3.0, -6.0));
         assert_eq!(srv.clients[&1].hp, 20.0);
-        assert_eq!(srv.clients[&1].inv[0].map(|s| s.dur), Some(items::max_dur(items::SHIELD) - 5));
+        // Il s'use de 1 + les degats (5) : 6.
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.dur), Some(items::max_dur(items::SHIELD) - 6));
+        // Un petit coup (moins de 3) ne l'use pas ; un coup venu presque de cote (80 degres) est pare.
+        srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
+        let side = Vec3::new(-(80f64.to_radians().sin()), 0.5, -(80f64.to_radians().cos())) * 6.0;
+        srv.hurt_player(1, 2.0, side);
+        assert_eq!(srv.clients[&1].hp, 20.0);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.dur), Some(items::max_dur(items::SHIELD) - 6));
         // Coup dans le dos : le bouclier n'y peut rien.
         srv.clients.get_mut(&1).unwrap().inv_t = 0.0;
         srv.hurt_player(1, 5.0, Vec3::new(0.0, 3.0, 6.0));
@@ -332,6 +342,25 @@ mod tests {
 
     fn knock(rx: &Receiver<ServerMsg>) -> Option<Vec3> {
         rx.try_iter().filter_map(|m| if let ServerMsg::Knock { vel } = m { Some(Vec3::from(vel)) } else { None }).last()
+    }
+
+    /// Comme dans Minecraft, la difficulte ne regle que les coups des creatures : entre joueurs, un katana
+    /// de fer frappe pareil en Facile, en Normal ou en Difficile (et blesse meme en Paisible).
+    #[test]
+    fn difficulty_does_not_touch_pvp() {
+        let mut lost = Vec::new();
+        for difficulty in [shared::rules::PEACEFUL, shared::rules::EASY, shared::rules::NORMAL, shared::rules::HARD] {
+            let (mut srv, _c, _rx1, _rx2) = duel();
+            srv.rules.difficulty = difficulty;
+            srv.hit_player(1, 2, false);
+            lost.push(20.0 - srv.clients[&2].hp);
+        }
+        assert!(lost[0] > 0.0 && lost.iter().all(|l| *l == lost[0]), "{lost:?}");
+        // Une creature, elle, frappe plus fort en Difficile.
+        let (mut srv, _c, _rx1, _rx2) = duel();
+        srv.rules.difficulty = shared::rules::HARD;
+        srv.hurt_player(2, 4.0, Vec3::ZERO);
+        assert_eq!(srv.clients[&2].hp, 14.0);
     }
 
     #[test]

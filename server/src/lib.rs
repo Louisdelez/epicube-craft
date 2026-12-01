@@ -108,6 +108,10 @@ struct PlayerSaveV4 {
 
 /// En-tete des sauvegardes en double precision. Les fichiers sans en-tete sont les anciens, en simple precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
+
+/// Le souffle se compte en bulles (dix) ; il en part deux tiers par seconde sous l'eau : quinze secondes,
+/// comme les 300 ticks de Minecraft.
+const AIR_PER_SECOND: f64 = 10.0 / 15.0;
 const SAVE_MAGIC_V4: &[u8; 4] = b"VX64";
 
 /// Format d'avant la double precision.
@@ -239,6 +243,8 @@ struct Client {
     /// Postures montrees aux autres : arc tendu, accroupi.
     aiming: bool,
     sneaking: bool,
+    /// En train de courir (annonce par le client, refuse le ventre presque vide).
+    sprinting: bool,
     cursor: Slot,
     craft: [Slot; 9],
     window: Win,
@@ -637,6 +643,7 @@ impl Client {
                         skin: None,
                         aiming: false,
                         sneaking: false,
+                        sprinting: false,
                         cursor: None,
                         craft: [None; 9],
                         window: Win::None,
@@ -1275,6 +1282,18 @@ impl Server {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.sneaking != on) {
                     c.sneaking = on;
                     self.act(id, if on { act::SNEAK } else { act::STAND });
+                }
+            }
+            // Comme dans Minecraft, on ne court pas le ventre presque vide (6 points de faim ou moins).
+            ClientMsg::Sprint(on) => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.sprinting = on && c.hunger > 6.0;
+                }
+            }
+            // Un saut coute 0,05 de fatigue, 0,2 en courant.
+            ClientMsg::Jump => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
+                    c.exhaustion += if c.sprinting { 0.2 } else { 0.05 };
                 }
             }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
@@ -2667,7 +2686,7 @@ impl Server {
     fn tick_survival(&mut self) {
         let (dim, regen) = (self.dim, self.regen);
         let dim = dim;
-        let (difficulty, second) = (self.rules.difficulty, self.tick % TPS as u64 == 0);
+        let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         let mut dead = Vec::new();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {
@@ -2676,10 +2695,23 @@ impl Server {
             let (p, q) = (Vec3::from(c.pos), Vec3::from(c.prev));
             c.prev = c.pos;
             if !shared::rules::invulnerable(c.mode) {
-                // Fatigue : marcher coute peu, courir beaucoup plus.
-                let d = Vec3::new(p.x - q.x, 0.0, p.z - q.z).length();
-                if d < 2.0 {
-                    c.exhaustion += d * if d / DT > 5.0 { 0.1 } else { 0.01 };
+                // Fatigue, comme dans Minecraft : marcher et s'accroupir ne coutent rien ; courir au sol coute
+                // 0,1 par bloc ; nager (ou marcher sous l'eau) 0,01 par bloc parcouru, en tous sens ; avancer
+                // les pieds dans l'eau, 0,01 par bloc a plat. Les sauts sont comptes a part (`ClientMsg::Jump`).
+                let flat = Vec3::new(p.x - q.x, 0.0, p.z - q.z).length();
+                let whole = (p - q).length();
+                let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
+                let wet = |dy: f64| self.world.get(at(dy)).is_some_and(|(b, _)| b == WATER);
+                if whole < 2.0 && c.riding.is_none() {
+                    c.exhaustion += if wet(1.62) {
+                        0.01 * whole
+                    } else if wet(0.1) {
+                        0.01 * flat
+                    } else if c.on_ground && c.sprinting {
+                        0.1 * flat
+                    } else {
+                        0.0
+                    };
                 }
                 // Nausee : la fatigue monte toute seule. Poison : un point de vie toutes les 1,25 s,
                 // sans jamais tuer. The vert : un point de vie rendu toutes les 2,5 s.
@@ -2710,60 +2742,86 @@ impl Server {
                 if before != (c.queasy_t > 0.0, c.poison_t > 0.0) {
                     c.stats_dirty = true;
                 }
-                // La fatigue entame d'abord la saturation, puis la faim.
-                while c.exhaustion >= 4.0 {
+                // La fatigue entame d'abord la saturation, puis la faim (en Paisible, la saturation seulement).
+                // Comme dans Minecraft, quatre points au plus par tick.
+                if c.exhaustion > 4.0 {
                     c.exhaustion -= 4.0;
                     if c.saturation > 0.0 {
                         c.saturation = (c.saturation - 1.0).max(0.0);
-                    } else {
+                    } else if difficulty != shared::rules::PEACEFUL {
                         c.hunger = (c.hunger - 1.0).max(0.0);
                         c.stats_dirty = true;
                     }
                 }
-                // Une partie peut couper la vie qui remonte toute seule (UHC) : le compteur n'avance plus.
-                c.regen_t += if regen { DT } else { 0.0 };
-                if c.hunger >= 20.0 && c.saturation > 0.0 && c.hp < 20.0 {
-                    // Bien nourri : la vie remonte vite, en puisant dans la saturation.
-                    if c.regen_t >= 0.5 {
+                // La vie qui remonte, comme dans Minecraft. Une partie peut la couper (UHC) : la faim, elle,
+                // continue de blesser.
+                //   - bien nourri (faim 20, saturation) : toutes les 0,5 s, min(saturation, 6) / 6 point, pour
+                //     autant de fatigue ;
+                //   - faim 18 ou plus : un point toutes les 4 s, pour 6 de fatigue ;
+                //   - le ventre vide : un point perdu toutes les 4 s, sans descendre sous le plancher de la
+                //     difficulte.
+                let hurt = c.hp < 20.0;
+                if regen && c.saturation > 0.0 && hurt && c.hunger >= 20.0 {
+                    c.regen_t += DT;
+                    if c.regen_t >= 0.5 - 1e-9 {
+                        let spent = c.saturation.min(6.0);
+                        c.hp = (c.hp + spent / 6.0).min(20.0);
+                        c.exhaustion += spent;
                         c.regen_t = 0.0;
-                        c.hp = (c.hp + 1.0).min(20.0);
-                        c.exhaustion += 6.0;
                         c.stats_dirty = true;
                     }
-                } else if c.regen_t >= 4.0 {
+                } else if regen && c.hunger >= 18.0 && hurt {
+                    c.regen_t += DT;
+                    if c.regen_t >= 4.0 - 1e-9 {
+                        c.hp = (c.hp + 1.0).min(20.0);
+                        c.exhaustion += 6.0;
+                        c.regen_t = 0.0;
+                        c.stats_dirty = true;
+                    }
+                } else if c.hunger <= 0.0 {
+                    c.regen_t += DT;
+                    if c.regen_t >= 4.0 - 1e-9 {
+                        if c.hp > shared::rules::starve_floor(difficulty) {
+                            c.hp -= 1.0;
+                            c.stats_dirty = true;
+                        }
+                        c.regen_t = 0.0;
+                    }
+                } else {
                     c.regen_t = 0.0;
-                    if c.hunger >= 18.0 && c.hp < 20.0 {
-                        c.hp = (c.hp + 1.0).min(20.0);
-                        c.exhaustion += 6.0;
-                        c.stats_dirty = true;
-                    } else if c.hunger <= 0.0 && c.hp > shared::rules::starve_floor(difficulty) {
-                        c.hp -= 1.0;
-                        c.stats_dirty = true;
-                    }
                 }
-                // Paisible : la faim ne descend pas, et la vie remonte d'un demi-coeur par seconde.
-                if difficulty == shared::rules::PEACEFUL {
-                    c.exhaustion = 0.0;
-                    if second && (c.hp < 20.0 || c.hunger < 20.0) {
-                        c.hp = (c.hp + 1.0).min(20.0);
+                // Paisible : chaque seconde un point de vie et un de saturation, chaque demi-seconde un point
+                // de faim.
+                if difficulty == shared::rules::PEACEFUL && regen {
+                    if second {
+                        if c.hp < 20.0 {
+                            c.hp = (c.hp + 1.0).min(20.0);
+                            c.stats_dirty = true;
+                        }
+                        if c.saturation < 20.0 {
+                            c.saturation += 1.0;
+                        }
+                    }
+                    if half && c.hunger < 20.0 {
                         c.hunger = (c.hunger + 1.0).min(20.0);
                         c.stats_dirty = true;
                     }
                 }
-                // Souffle : dix secondes sous l'eau, puis la noyade.
+                // Souffle : quinze secondes sous l'eau (dix bulles d'une seconde et demie), puis deux points de
+                // degats par seconde. Hors de l'eau, il revient quatre fois plus vite qu'il ne part.
                 c.inv_t -= DT;
                 c.shield_off = (c.shield_off - DT).max(0.0);
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
                 if self.world.get(head).is_some_and(|(b, _)| b == WATER) {
-                    c.air -= DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
-                    if c.air <= -1.0 {
+                    c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
+                    if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
                         c.hp -= 2.0;
                         c.stats_dirty = true;
                     }
                 } else {
-                    c.air = (c.air + DT * 4.0).min(10.0);
+                    c.air = (c.air + AIR_PER_SECOND * DT * 4.0).min(10.0);
                 }
                 if before.ceil() != c.air.ceil() {
                     c.stats_dirty = true;

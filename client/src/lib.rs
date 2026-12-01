@@ -2084,6 +2084,7 @@ impl App {
                 if jump && self.on_ground && self.jump_cd <= 0.0 {
                     self.vel.y = 9.2474;
                     self.jump_cd = 0.5;
+                    self.net.send(ClientMsg::Jump);
                     if sprint {
                         self.vel.x += fwd.x * 4.0;
                         self.vel.z += fwd.z * 4.0;
@@ -2337,6 +2338,10 @@ impl App {
             self.target = None;
         }
         let sprinting = self.update_player(dt, inp, grabbed && active, st);
+        // Le serveur en tient compte pour la faim : courir affame, marcher non.
+        if sprinting != self.sprinting {
+            self.net.send(ClientMsg::Sprint(sprinting));
+        }
         self.sprinting = sprinting;
         prof::mark("maillage");
         self.remesh(gfx);

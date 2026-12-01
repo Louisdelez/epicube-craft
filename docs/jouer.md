@@ -153,12 +153,12 @@ On change de mode avec `F4`, le bouton « Mode » du menu pause ou la commande `
 
 | Difficulté | Créatures | Faim |
 |---|---|---|
-| **Paisible** | aucune créature hostile | ne descend pas ; la vie remonte seule |
+| **Paisible** | aucune créature hostile | ne descend pas ; chaque seconde un point de vie revient, chaque demi-seconde un point de faim |
 | **Facile** | coups réduits (moitié plus un) | cesse de blesser à cinq cœurs |
 | **Normale** | coups normaux | cesse de blesser à un demi-cœur |
 | **Difficile** | coups une fois et demie plus forts | peut tuer |
 
-La difficulté règle la force des créatures, des projectiles et des explosions ; la chute et la noyade n'en dépendent pas. Elle se change dans le menu pause ou avec `/difficulte`, sauf en mode extrême.
+La difficulté règle la force des créatures, de leurs projectiles et des explosions ; les coups et les flèches des joueurs, la chute et la noyade n'en dépendent pas. Elle se change dans le menu pause ou avec `/difficulte`, sauf en mode extrême.
 
 ## Chat et commandes
 

@@ -292,7 +292,8 @@ pub fn fuel(id: Id) -> f64 {
     }
 }
 
-pub const COOK_TIME: f64 = 8.0;
+/// Dix secondes par objet, comme le four de Minecraft (200 ticks).
+pub const COOK_TIME: f64 = 10.0;
 
 #[cfg(test)]
 mod tests {
@@ -316,9 +317,9 @@ mod tests {
         let mut g: Vec<Slot> = vec![None; 9];
         g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE });
         g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE });
-        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 251 / 20, ench: crate::ench::Ench::NONE }));
+        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE }));
         g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE });
-        assert_eq!(result(&g).map(|s| s.dur), Some(251));
+        assert_eq!(result(&g).map(|s| s.dur), Some(250));
         // Tamahagane sur une pioche de diamant.
         let g = grid([0, TAMAHAGANE, 0, 0, tool_id(PICK, 3), 0, 0, 0, 0]);
         assert_eq!(result(&g).map(|s| s.id), Some(tool_id(PICK, 4)));
