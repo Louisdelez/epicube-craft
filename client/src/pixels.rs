@@ -1658,6 +1658,25 @@ const MOUTH: Map = [
     "................",
     "................",
 ];
+/// Dessus de l'artisan karakuri : la grille de 3 x 3 cases, cerclee de laiton.
+const ARTISAN_GRID: Map = [
+    "gggggggggggggggg",
+    "gkkkkkkkkkkkkkkg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gkkkkkkkkkkkkkkg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gkkkkkkkkkkkkkkg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gk....k....k..kg",
+    "gkkkkkkkkkkkkkkg",
+    "gggggggggggggggg",
+];
 /// Bouche du lanceur karakuri : une ouverture ronde, un arc tendu en travers.
 const LAUNCH: Map = [
     "................",
@@ -3464,6 +3483,11 @@ pub fn paint(img: &mut Img) {
     chest_side.blit(img, t::DROPPER_SIDE, 255);
     chest_side.clone().over(&Canvas::cutout(&MOUTH, KARAKURI_PAL)).blit(img, t::DROPPER_FRONT, 255);
     chest_side.clone().over(&Canvas::cutout(&LAUNCH, KARAKURI_PAL)).blit(img, t::DISPENSER_FRONT, 255);
+    // Artisan karakuri : engrenages sur les flancs, la bouche a l'avant, la grille dessus.
+    let artisan = boards(HINOKI_PAL, 119).over(&Canvas::cutout(&BANDS, KARAKURI_PAL));
+    artisan.clone().over(&Canvas::cutout(&GEAR, KARAKURI_PAL)).blit(img, t::ARTISAN_SIDE, 255);
+    artisan.clone().over(&Canvas::cutout(&MOUTH, KARAKURI_PAL)).blit(img, t::ARTISAN_FRONT, 255);
+    boards(HINOKI_PAL, 120).over(&Canvas::cutout(&ARTISAN_GRID, KARAKURI_PAL)).blit(img, t::ARTISAN_TOP, 255);
     rock(STONE_PAL, 118).blit(img, t::SLAB_SIDE, 255);
 
     // ---- Rails, tremie, tambour, cible, corde.

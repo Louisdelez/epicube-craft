@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -688,6 +688,13 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 14.8, 0.0], [3.4, 0.9, 2.6], m(0x3A5A8A));
             k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
             k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
+        }
+        LOCKED_SLOT => {
+            // Une croix rouge sur un cadre sombre : la case est condamnee.
+            let red = m(0xC8382A);
+            k.b([0.0, 8.0, 0.0], [13.0, 13.0, 0.6], m(0x3A3040));
+            k.seg([-5.0, 3.0], [5.0, 13.0], 2.2, 1.4, red);
+            k.seg([5.0, 3.0], [-5.0, 13.0], 2.2, 1.4, red);
         }
         MITSURO => {
             // Un rayon de cire : des alveoles dorees serrees.

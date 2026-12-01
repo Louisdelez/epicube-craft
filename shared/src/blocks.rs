@@ -251,12 +251,15 @@ pub const WAX_BLOCK: B = 134;
 /// Lanceur karakuri (le distributeur de Minecraft) : il se sert de l'objet tire au hasard (fleche tiree, seau
 /// verse, engrais, cisailles...) ; le distributeur karakuri (le dropper), lui, ne fait que le lacher.
 pub const DISPENSER: B = 135;
+/// Artisan karakuri (le crafter) : une grille de 3 x 3 cases qui fabrique au signal (meta : face avant,
+/// bit 3 : deja declenche). Une case condamnee porte le verrou (`items::LOCKED_SLOT`).
+pub const ARTISAN: B = 136;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
 pub fn container_slots(b: B) -> usize {
     match b {
-        DROPPER | DISPENSER => 9,
+        DROPPER | DISPENSER | ARTISAN => 9,
         HOPPER | YAKUEN => 5,
         _ => 27,
     }
@@ -518,6 +521,9 @@ pub mod t {
     pub const HIVE_TOP: u16 = PAGE3 + 7;
     pub const WAX_BLOCK: u16 = PAGE3 + 8;
     pub const DISPENSER_FRONT: u16 = PAGE3 + 9;
+    pub const ARTISAN_FRONT: u16 = PAGE3 + 10;
+    pub const ARTISAN_SIDE: u16 = PAGE3 + 11;
+    pub const ARTISAN_TOP: u16 = PAGE3 + 12;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -577,7 +583,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN
     )
 }
 
@@ -1194,6 +1200,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 }
             } else {
                 t::SUNDIAL_SIDE
+            }
+        }
+        ARTISAN => {
+            if f == (m & 7) as usize {
+                t::ARTISAN_FRONT
+            } else if f == 2 {
+                t::ARTISAN_TOP
+            } else {
+                t::ARTISAN_SIDE
             }
         }
         DROPPER | DISPENSER => {

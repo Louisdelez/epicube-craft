@@ -105,6 +105,13 @@ impl App {
                     slots.push((SlotRef::Cont(i), x0 + (3.0 + (i % 3) as f32) * cell, yt + (i / 3) as f32 * cell));
                 }
             }
+            // Artisan karakuri : la grille de l'etabli, et ce qu'elle donnerait.
+            WindowKind::Crafter => {
+                for i in 0..9u8 {
+                    slots.push((SlotRef::Cont(i), x0 + (1.5 + (i % 3) as f32) * cell, yt + (i / 3) as f32 * cell));
+                }
+                slots.push((SlotRef::CraftOut, x0 + 6.5 * cell, yt + cell));
+            }
             // Tremie : cinq cases en rang.
             WindowKind::Hopper => {
                 for i in 0..5u8 {
@@ -178,6 +185,11 @@ impl App {
             SlotRef::Inv(i) => self.inv.get(i as usize).copied().flatten(),
             SlotRef::Armor(i) => self.armor.get(i as usize).copied().flatten(),
             SlotRef::Craft(i) => self.craft.get(i as usize).copied().flatten(),
+            // L'artisan montre ce que sa grille donnerait (ses verrous comptent pour du vide).
+            SlotRef::CraftOut if self.window == WindowKind::Crafter => {
+                let grid: Vec<Slot> = (0..9).map(|i| self.cont.get(i).copied().flatten().filter(|s| s.id != items::LOCKED_SLOT)).collect();
+                craft::result(&grid)
+            }
             SlotRef::CraftOut => self.craft_out,
             SlotRef::Cont(i) => self.cont.get(i as usize).copied().flatten(),
             SlotRef::Offhand => self.offhand,
@@ -392,6 +404,7 @@ impl App {
             WindowKind::Chest => "Coffre",
             WindowKind::Dispenser => "Karakuri",
             WindowKind::Hopper => "Trémie",
+            WindowKind::Crafter => "Artisan karakuri",
             WindowKind::Trade => &self.trade_title,
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",

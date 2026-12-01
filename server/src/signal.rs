@@ -249,6 +249,10 @@ impl Server {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
             }
+            Some(ARTISAN) => {
+                self.fit_container(to, ARTISAN);
+                crate::lanceur::artisan_insert(self.world.chests.get_mut(&to).expect("artisan"), st)
+            }
             // Le composteur prend ce qui se composte, tant qu'il n'est pas mur.
             Some(COMPOSTER) => {
                 let level = target.map_or(0, |x| x.1);
@@ -451,6 +455,8 @@ impl Server {
         let read = |q: [i32; 3]| -> Option<u8> {
             Some(match get(q).0 {
                 CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                // Artisan : le nombre de cases pleines ou condamnees.
+                ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
@@ -624,7 +630,7 @@ impl Server {
                             plan.push(Pending { due: rt + 1, pos: p, kind: K_PISTON, val: want as u8 });
                         }
                     }
-                    DROPPER | DISPENSER => {
+                    DROPPER | DISPENSER | ARTISAN => {
                         // Declenche sur le front montant seulement (quasi-connexion comprise).
                         let on = sg::powered(&get, p) > 0 || self.powered_above(p);
                         if on && m & 8 == 0 {
@@ -770,6 +776,7 @@ impl Server {
             (K_PISTON, PISTON | STICKY_PISTON) => self.move_piston(e.pos, b, m, e.val == 1),
             (K_EJECT, DROPPER) => self.eject(e.pos, m),
             (K_EJECT, DISPENSER) => self.dispense(e.pos, m),
+            (K_EJECT, ARTISAN) => self.artisan_craft(e.pos, m),
             (K_TARGET_OFF, TARGET) => {
                 self.world.set(e.pos, b, 0);
             }

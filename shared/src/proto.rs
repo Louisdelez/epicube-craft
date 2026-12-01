@@ -145,6 +145,8 @@ pub enum WindowKind {
     Dispenser,
     /// Tremie : cinq cases en rang.
     Hopper,
+    /// Artisan karakuri : la grille de 3 x 3 (cases condamnees comprises) et le resultat qu'elle donnerait.
+    Crafter,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

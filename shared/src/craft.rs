@@ -184,6 +184,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["CCC", "C C", "CVC"], &[('C', c), ('V', d)], DROPPER as Id, 1);
         // Le lanceur : le distributeur, un yumi au milieu.
         add(&mut v, &["CCC", "CYC", "CVC"], &[('C', c), ('Y', YUMI), ('V', d)], DISPENSER as Id, 1);
+        // L'artisan : cinq lingots de fer, un etabli, deux poudres de reiseki, un distributeur.
+        add(&mut v, &["III", "ITI", "VDV"], &[('I', IRON_INGOT), ('T', CRAFT as Id), ('V', d), ('D', DROPPER as Id)], ARTISAN as Id, 1);
         let (iron, gold) = (IRON_INGOT, GOLD_INGOT);
         add(&mut v, &["I I", "IKI", " I "], &[('I', iron), ('K', CHEST as Id)], HOPPER as Id, 1);
         add(&mut v, &["LLL", "PVP", "PPP"], &[('L', LEATHER), ('P', p), ('V', d)], NOTE as Id, 1);

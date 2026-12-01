@@ -17,7 +17,7 @@
 //! un alambic, et vide un composteur plein (l'engrais).
 use super::*;
 use shared::blocks::*;
-use shared::items::{self, add_to, Stack};
+use shared::items::{self, add_to, Slot, Stack};
 use shared::signal::{self as sg, add};
 
 impl Server {
@@ -279,11 +279,12 @@ impl Server {
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
         let into = self.world.get(to).map(|x| x.0);
-        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) = into {
+        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER | ARTISAN)) = into {
             // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
             self.fit_container(to, b);
             let dst = self.world.chests.get_mut(&to).expect("conteneur");
-            if add_to(dst, one).is_some() {
+            let placed = if b == ARTISAN { artisan_insert(dst, one) } else { add_to(dst, one).is_none() };
+            if !placed {
                 return;
             }
             self.cont_dirty.insert(to);
@@ -296,6 +297,72 @@ impl Server {
         self.cont_dirty.insert(pos);
         self.sound(pos, shared::proto::sound::DROPPER, 0);
         self.world.signal_dirty = true;
+    }
+}
+
+/// L'artisan karakuri accepte-t-il cet objet dans la case `k` (CrafterBlockEntity.canPlaceItem) ? Pas dans une
+/// case condamnee ni pleine ; une case vide, toujours ; une case du meme objet, s'il n'y a pas plus loin une case
+/// libre ou moins remplie du meme objet.
+pub(crate) fn artisan_accepts(slots: &[Slot], k: usize, st: &Stack) -> bool {
+    match slots[k] {
+        Some(x) if x.id == items::LOCKED_SLOT => false,
+        None => true,
+        Some(x) if x.id != st.id || x.dur != st.dur || x.n >= items::max_stack(x.id) => false,
+        Some(x) => !slots[k + 1..].iter().any(|o| match o {
+            None => true,
+            Some(o) => o.id != items::LOCKED_SLOT && o.id == x.id && o.n < x.n,
+        }),
+    }
+}
+
+/// Range un objet dans l'artisan comme le ferait une tremie. Vrai si c'est fait.
+pub(crate) fn artisan_insert(slots: &mut [Slot], st: Stack) -> bool {
+    for k in 0..slots.len() {
+        if artisan_accepts(slots, k, &st) {
+            match &mut slots[k] {
+                None => slots[k] = Some(Stack { n: 1, ..st }),
+                Some(x) => x.n += 1,
+            }
+            return true;
+        }
+    }
+    false
+}
+
+impl Server {
+    /// L'artisan karakuri fabrique : la recette de sa grille (cases condamnees comptees vides), un de chaque
+    /// ingredient consomme, le resultat ejecte par l'avant (dans un conteneur, sinon au sol).
+    pub(crate) fn artisan_craft(&mut self, pos: [i32; 3], m: u8) {
+        self.fit_container(pos, ARTISAN);
+        let grid: Vec<Slot> = self.world.chests[&pos].iter().map(|s| s.filter(|x| x.id != items::LOCKED_SLOT)).collect();
+        let Some(out) = shared::craft::result(&grid) else {
+            self.sound(pos, shared::proto::sound::BUTTON, 0);
+            return;
+        };
+        if let Some(slots) = self.world.chests.get_mut(&pos) {
+            for s in slots.iter_mut() {
+                if let Some(x) = s.filter(|x| x.id != items::LOCKED_SLOT) {
+                    *s = (x.n > 1).then_some(Stack { n: x.n - 1, ..x });
+                }
+            }
+        }
+        let d = sg::facing6(m);
+        let to = add(pos, d);
+        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
+        let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
+        let mut left = Some(out);
+        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) = self.world.get(to).map(|x| x.0) {
+            self.fit_container(to, b);
+            left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
+            self.cont_dirty.insert(to);
+        }
+        if let Some(rest) = left {
+            let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
+            self.spawn_drop(mouth - Vec3::Y * 0.2, vel, rest, 0.3);
+        }
+        self.cont_dirty.insert(pos);
+        self.world.signal_dirty = true;
+        self.sound(pos, shared::proto::sound::DROPPER, 1);
     }
 }
 
@@ -429,5 +496,53 @@ mod tests {
         srv.tick_hoppers();
         assert_eq!(srv.world.get([8, 302, 8]), Some((COMPOSTER, 0)));
         assert!(srv.world.chests[&[8, 301, 8]].iter().flatten().any(|s| s.id == items::FERTILIZER));
+    }
+}
+
+#[cfg(test)]
+mod artisan_tests {
+    use super::*;
+
+    #[test]
+    fn artisan_crafts_on_signal_with_locked_slots() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..=4 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        let p = [8, 301, 8];
+        // Tourne vers +X, un coffre devant.
+        srv.world.set(p, ARTISAN, 0);
+        srv.world.set([9, 301, 8], CHEST, 0);
+        let planks = Stack::new(PLANKS as u16, 4);
+        let lock = Stack::new(items::LOCKED_SLOT, 1);
+        // Quatre planches en carre en haut a gauche ; le reste condamne.
+        srv.world.chests.insert(p, vec![Some(planks), Some(planks), Some(lock), Some(planks), Some(planks), Some(lock), Some(lock), Some(lock), Some(lock)]);
+        srv.artisan_craft(p, 0);
+        let chest = &srv.world.chests[&[9, 301, 8]];
+        assert_eq!(chest.iter().flatten().find(|s| s.id == CRAFT as u16).map(|s| s.n), Some(1), "un etabli dans le coffre");
+        assert!(srv.world.chests[&p].iter().flatten().filter(|s| s.id == PLANKS as u16).all(|s| s.n == 3));
+        // Une tremie y range comme dans Minecraft : jamais dans un verrou, d'abord la case libre ou la moins
+        // remplie du meme objet.
+        let slots = srv.world.chests.get_mut(&p).unwrap();
+        slots[0] = Some(Stack::new(PLANKS as u16, 5));
+        assert!(artisan_insert(slots, Stack::new(PLANKS as u16, 1)));
+        assert_eq!(slots[1].map(|s| s.n), Some(4), "la case de 3 passe avant celle de 5");
+        let mut full: Vec<Slot> = vec![Some(lock); 9];
+        assert!(!artisan_insert(&mut full, Stack::new(PLANKS as u16, 1)), "tout est condamne");
+        // La balance compte les cases pleines ou condamnees.
+        let get = |srv: &Server| srv.world.chests[&p].iter().flatten().count();
+        assert_eq!(get(&srv), 9);
+        // Sans recette, rien ne sort.
+        let (mut srv2, before) = (srv, 0);
+        let _ = before;
+        srv2.world.chests.insert(p, vec![Some(Stack::new(DIRT as u16, 1)), None, None, None, None, None, None, None, None]);
+        srv2.artisan_craft(p, 0);
+        assert_eq!(srv2.world.chests[&p][0].map(|s| s.n), Some(1));
     }
 }

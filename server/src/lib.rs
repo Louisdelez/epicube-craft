@@ -2265,7 +2265,8 @@ impl Server {
             loot.extend([f.input, f.fuel, f.output].into_iter().flatten());
         }
         if let Some(ch) = self.world.chests.remove(&pos) {
-            loot.extend(ch.into_iter().flatten());
+            // Les verrous de l'artisan ne sont pas des objets.
+            loot.extend(ch.into_iter().flatten().filter(|st| st.id != items::LOCKED_SLOT));
         }
         self.world.brewers.remove(&pos);
         // Une ruche cassee libere ses abeilles, furieuses contre qui l'a cassee.
@@ -2341,7 +2342,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | DISPENSER | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2441,7 +2442,7 @@ impl Server {
                     return true;
                 }
                 _ if shared::signal::is_rail(b) && self.place_cart(id, pos) => return true,
-                blocks::DROPPER | blocks::DISPENSER | blocks::HOPPER => {
+                blocks::DROPPER | blocks::DISPENSER | blocks::HOPPER | blocks::ARTISAN => {
                     self.fit_container(pos, b);
                     self.open_window(id, Win::Chest(pos));
                     return true;
@@ -2779,7 +2780,7 @@ impl Server {
                 }
             }
             blocks::REPEATER | blocks::COMPARATOR => shared::signal::index4(look),
-            blocks::PISTON | blocks::STICKY_PISTON | blocks::DROPPER => shared::signal::index6(back),
+            blocks::PISTON | blocks::STICKY_PISTON | blocks::DROPPER | blocks::DISPENSER | blocks::ARTISAN => shared::signal::index6(back),
             blocks::OBSERVER => shared::signal::index6(look),
             // L'entree d'une ruche regarde le joueur.
             blocks::BEE_NEST | blocks::BEEHIVE => shared::signal::index4(back),
@@ -2858,6 +2859,7 @@ impl Server {
             Win::Chest(p) => match self.world.get(p).map(|x| x.0) {
                 Some(blocks::DROPPER | blocks::DISPENSER) => WindowKind::Dispenser,
                 Some(blocks::HOPPER) => WindowKind::Hopper,
+                Some(blocks::ARTISAN) => WindowKind::Crafter,
                 _ => WindowKind::Chest,
             },
             _ => win.kind(),
@@ -3011,6 +3013,32 @@ impl Server {
             if c.inv.get(i).copied().flatten().is_some_and(|st| st.id == items::SHIELD) && c.offhand.is_none() {
                 c.offhand = c.inv[i].take();
                 return;
+            }
+        }
+        // L'artisan karakuri : un clic, la main vide, sur une case vide la condamne, sur un verrou la rouvre ; rien
+        // ne se pose sur un verrou, rien ne l'emporte.
+        if let (Win::Chest(p), SlotRef::Cont(k)) = (win, slot) {
+            if self.world.get(p).is_some_and(|(b, _)| b == blocks::ARTISAN) {
+                let locked = |w: &World| w.chests.get(&p).and_then(|v| v.get(k as usize).copied().flatten()).is_some_and(|st| st.id == items::LOCKED_SLOT);
+                let empty = self.world.chests.get(&p).and_then(|v| v.get(k as usize)).is_some_and(|s| s.is_none());
+                if locked(&self.world) {
+                    if c.cursor.is_none() && !shift {
+                        if let Some(v) = self.world.chests.get_mut(&p) {
+                            v[k as usize] = None;
+                        }
+                        self.cont_dirty.insert(p);
+                        self.world.signal_dirty = true;
+                    }
+                    return;
+                }
+                if empty && c.cursor.is_none() && !shift {
+                    if let Some(v) = self.world.chests.get_mut(&p) {
+                        v[k as usize] = Some(Stack::new(items::LOCKED_SLOT, 1));
+                    }
+                    self.cont_dirty.insert(p);
+                    self.world.signal_dirty = true;
+                    return;
+                }
             }
         }
         // L'alambic : chaque case n'accepte que ce qui lui revient, et une seule fiole par case.

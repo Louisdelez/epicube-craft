@@ -227,7 +227,9 @@ pub const EXTRA_BASE: Id = 427;
 /// Hachimitsu (la fiole de miel) : un tokkuri de miel. Mitsuro (le rayon de miel) : la cire.
 pub const HACHIMITSU: Id = 427;
 pub const MITSURO: Id = 428;
-pub const EXTRA_END: Id = 429;
+/// Le verrou d'une case condamnee de l'artisan karakuri (on ne le tient jamais en main).
+pub const LOCKED_SLOT: Id = 429;
+pub const EXTRA_END: Id = 430;
 /// Emplacements d'equipement.
 pub const HEAD: u8 = 0;
 pub const BODY: u8 = 1;
@@ -965,6 +967,7 @@ pub fn name(id: Id) -> String {
         KUROMITSU => "Kuromitsu",
         HACHIMITSU => "Hachimitsu",
         MITSURO => "Mitsuro (rayon de cire)",
+        LOCKED_SLOT => "Case condamnee",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1059,6 +1062,7 @@ pub fn name(id: Id) -> String {
             SUNDIAL => "Cadran solaire",
             DROPPER => "Distributeur karakuri",
             DISPENSER => "Lanceur karakuri",
+            ARTISAN => "Artisan karakuri",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",
             RAIL => "Rail",

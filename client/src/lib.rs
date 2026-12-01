@@ -1932,7 +1932,8 @@ impl App {
         let mut all: Vec<u16> = blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(items3d::ids()).chain(mods.items.iter().map(|d| d.id)).collect();
         // Une plante de mod est a la fois un bloc posable et un objet plat : elle ne figure qu'une fois.
         let mut seen = HashSet::new();
-        all.retain(|id| seen.insert(*id));
+        // Le verrou de l'artisan karakuri n'est pas un objet a prendre.
+        all.retain(|id| *id != items::LOCKED_SLOT && seen.insert(*id));
         all
     }
 
