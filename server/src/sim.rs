@@ -3,7 +3,6 @@ use super::*;
 use shared::blocks::*;
 
 const DIRS4: [[i32; 3]; 4] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
-const DIRS6: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
 /// Blocs changes dont les voisins sont prevenus en un tick, au plus (le reste attend le tick suivant).
 const MAX_UPDATES: usize = 65536;
 /// Ticks planifies traites en un tick, au plus (comme Minecraft).
@@ -15,7 +14,7 @@ fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
     [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
 }
 
-/// Blocs qu'un fluide ou du sable peut remplacer.
+/// Blocs ou le sable peut tomber (en plus des fluides).
 fn flowable(b: B) -> bool {
     matches!(b, AIR | TALLGRASS | FLOWER)
 }
@@ -103,7 +102,15 @@ impl Server {
         match b {
             SAND | GRAVEL => self.world.schedule(p, b, 2, 0),
             WATER => self.world.schedule(p, b, 5, 0),
-            LAVA => self.world.schedule(p, b, if self.dim == 1 { 10 } else { 30 }, 0),
+            LAVA => {
+                // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote).
+                let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get(add(p, *d)).is_some_and(|x| x.0 == WATER));
+                if wet {
+                    self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
+                } else {
+                    self.world.schedule(p, b, if self.dim == 1 { 10 } else { 30 }, 0);
+                }
+            }
             // Voile de torii : il lui faut son cadre.
             ABYSS_PORTAL if m & 2 != 0 => {
                 if !self.veil_holds(p, m) {
@@ -159,78 +166,162 @@ impl Server {
         }
     }
 
-    /// Metadonnee d'un fluide : 0 = source, 1..=7 = distance a la source, 8 = chute.
+    /// Metadonnee d'un fluide : 0 = source, 1..=7 = distance a la source, 8 = chute. Un tick de fluide, comme
+    /// FlowingFluid de Minecraft :
+    /// 1. la lave touchee par l'eau (dessus ou sur un cote) fige : obsidienne pour une source, pierre taillee
+    ///    sinon ;
+    /// 2. un fluide qui coule recalcule son niveau d'apres ses voisins (deux sources d'eau voisines au-dessus
+    ///    d'un sol plein en font une nouvelle ; un fluide au-dessus le fait tomber) ;
+    /// 3. il coule d'abord vers le bas (la lave qui tombe dans l'eau en fait de la pierre lisse) ; sinon, une
+    ///    source, ou un fluide qui n'est pas au-dessus d'un trou, coule sur les cotes : seulement vers le trou
+    ///    le plus proche (cherche a 4 blocs, 2 pour la lave hors de l'Abime), ou partout sur un sol plat.
     fn fluid(&mut self, p: [i32; 3], b: B, m: u8) {
-        // L'eau va a 7 blocs ; la lave a 3, et a 7 dans l'Abime (comme dans le Nether).
-        let max = if b == WATER || self.dim == 1 { 7 } else { 3 };
+        let abyss = self.dim == 1;
+        let max = if b == WATER || abyss { 7 } else { 3 };
         let get = |w: &World, q: [i32; 3]| w.get(q).unwrap_or((BEDROCK, 0));
 
-        // Eau contre lave : obsidienne sur une source, pierre taillee sinon.
         if b == LAVA {
-            if DIRS6.iter().any(|d| get(&self.world, add(p, *d)).0 == WATER) {
+            let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| get(&self.world, add(p, *d)).0 == WATER);
+            if wet {
                 self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
                 return;
             }
-        } else {
-            for d in DIRS6 {
-                let q = add(p, d);
-                let (nb, nm) = get(&self.world, q);
-                if nb == LAVA {
-                    self.world.set(q, if nm == 0 { OBSIDIAN } else { COBBLE }, 0);
-                }
-            }
         }
 
-        let below = add(p, [0, -1, 0]);
-        let (under, under_m) = get(&self.world, below);
-        let mut lvl = m;
+        let mut d = m;
         if m != 0 {
-            // Un bloc qui coule doit toujours etre alimente, sinon il disparait.
-            let sides: Vec<u8> = DIRS4
-                .iter()
-                .map(|d| get(&self.world, add(p, *d)))
-                .filter(|(nb, _)| *nb == b)
-                .map(|(_, nm)| if nm >= 8 { 0 } else { nm })
-                .collect();
-            let floor_ok = under == b && under_m == 0 || blocks::solid(under, 0);
-            if b == WATER && floor_ok && sides.iter().filter(|&&s| s == 0).count() >= 2 {
-                // Deux sources voisines en creent une nouvelle.
-                lvl = 0;
+            let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
+            let sources = sides.iter().filter(|&&s| s == 0).count();
+            let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
+            let new = if b == WATER && sources >= 2 && (blocks::solid(under, under_m) || (under == WATER && under_m == 0)) {
+                0
             } else if get(&self.world, add(p, [0, 1, 0])).0 == b {
-                lvl = 8;
+                8
             } else {
                 match sides.iter().min() {
-                    Some(&best) if best < max => lvl = best + 1,
+                    Some(&best) if best < max => best + 1,
                     _ => {
                         self.world.set(p, AIR, 0);
                         return;
                     }
                 }
-            }
-            if lvl != m {
-                self.world.set(p, b, lvl);
+            };
+            if new != m {
+                // La lave qui monte se fait attendre : trois fois sur quatre, quatre fois plus longtemps.
+                if b == LAVA && new < m && m < 8 && new != 8 && self.rng.range(0, 4) != 0 {
+                    let delay = if abyss { 10 } else { 30 };
+                    self.world.schedule(p, LAVA, delay * 4, 0);
+                }
+                self.world.set(p, b, new);
+                d = new;
             }
         }
 
-        // Vers le bas d'abord ; sur le cote seulement quand le sol est plein.
-        if flowable(under) {
-            self.world.set(below, b, 8);
+        let below = add(p, [0, -1, 0]);
+        let (under, under_m) = get(&self.world, below);
+        if holds_fluid(under) && !(under == b && under_m == 0) {
+            if b == LAVA && under == WATER {
+                self.world.set(below, STONE, 0);
+                return;
+            }
+            if !(under == b && under_m == 8) && !(b == WATER && under == LAVA) {
+                self.flow_into(below, b, 8);
+            }
+            let sources = DIRS4.iter().filter(|q| get(&self.world, add(p, **q)) == (b, 0)).count();
+            if sources >= 3 {
+                self.spread_sides(p, b, d, max);
+            }
             return;
         }
-        if under == b {
-            return;
+        if d == 0 || !self.fluid_hole(below, b) {
+            self.spread_sides(p, b, d, max);
         }
-        let next = if lvl >= 8 { 1 } else { lvl + 1 };
+    }
+
+    /// Un trou pour le fluide `b` : une case ou il peut couler, ou deja de ce fluide.
+    fn fluid_hole(&self, q: [i32; 3], b: B) -> bool {
+        self.world.get(q).is_some_and(|(nb, _)| nb == b || holds_fluid(nb))
+    }
+
+    /// Une case ou le fluide `b` peut passer : ou il peut couler, sauf une source du meme.
+    fn fluid_passes(&self, q: [i32; 3], b: B) -> bool {
+        self.world.get(q).is_some_and(|(nb, nm)| holds_fluid(nb) && !(nb == b && nm == 0))
+    }
+
+    /// Distance au trou le plus proche en partant de `q` (1000 s'il n'y en a pas a portee).
+    fn slope(&self, q: [i32; 3], pass: u32, from: [i32; 3], b: B, limit: u32) -> u32 {
+        let mut lowest = 1000;
+        for d in DIRS4 {
+            if d == from {
+                continue;
+            }
+            let t = add(q, d);
+            if !self.fluid_passes(t, b) {
+                continue;
+            }
+            if self.fluid_hole(add(t, [0, -1, 0]), b) {
+                return pass;
+            }
+            if pass < limit {
+                lowest = lowest.min(self.slope(t, pass + 1, [-d[0], 0, -d[2]], b, limit));
+            }
+        }
+        lowest
+    }
+
+    /// Coule sur les cotes, vers le trou le plus proche (toutes les directions a egalite sur un sol plat).
+    fn spread_sides(&mut self, p: [i32; 3], b: B, d: u8, max: u8) {
+        let next = if d >= 8 { 1 } else { d + 1 };
         if next > max {
             return;
         }
-        for d in DIRS4 {
-            let q = add(p, d);
-            let (nb, nm) = get(&self.world, q);
-            if flowable(nb) || (nb == b && nm != 0 && nm < 8 && nm > next) {
-                self.world.set(q, b, next);
+        let limit = if b == WATER || self.dim == 1 { 4 } else { 2 };
+        let mut best = u32::MAX;
+        let mut dirs = Vec::new();
+        for q in DIRS4 {
+            let t = add(p, q);
+            if !self.fluid_passes(t, b) {
+                continue;
+            }
+            let dist = if self.fluid_hole(add(t, [0, -1, 0]), b) { 0 } else { self.slope(t, 1, [-q[0], 0, -q[2]], b, limit) };
+            if dist < best {
+                best = dist;
+                dirs.clear();
+            }
+            if dist == best {
+                dirs.push(t);
             }
         }
+        for t in dirs {
+            let Some((tb, tm)) = self.world.get(t) else { continue };
+            // Une case du meme fluide se regle d'elle-meme ; la lave ne coule pas dans l'eau sur le cote ; l'eau
+            // ne remplace qu'une lave assez haute (elle la fige alors).
+            if tb == b || (b == LAVA && tb == WATER) {
+                continue;
+            }
+            if b == WATER && tb == LAVA {
+                let height = if tm == 0 || tm >= 8 { 8 } else if self.dim == 1 { 8 - tm } else { 8 - 2 * tm };
+                if height < 4 {
+                    continue;
+                }
+            }
+            self.flow_into(t, b, next);
+        }
+    }
+
+    /// Le fluide `b` prend la case `q` : l'eau emporte ce qui s'y trouve en laissant tomber ses objets, la lave
+    /// le brule.
+    fn flow_into(&mut self, q: [i32; 3], b: B, m: u8) {
+        if let Some((old, _)) = self.world.get(q) {
+            if old != AIR && old != WATER && old != LAVA && blocks::washed_away(old) {
+                if b == WATER {
+                    self.break_block(q, true);
+                } else {
+                    self.world.set(q, AIR, 0);
+                }
+            }
+        }
+        self.world.set(q, b, m);
     }
 
     /// Quelques blocs tires au hasard dans chaque chunk proche d'un joueur.

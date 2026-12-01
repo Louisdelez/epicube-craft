@@ -2111,14 +2111,25 @@ impl App {
                 let rate = keep.ln();
                 (to + (v - to) * keep, if rate.abs() < 1e-6 { v } else { to + (v - to) * (keep - 1.0) / rate })
             };
-            let (end_x, mid_x) = ease(self.vel.x, wish.x * limit, keep);
-            let (end_z, mid_z) = ease(self.vel.z, wish.z * limit, keep);
+            // Le courant, comme dans Minecraft : 0,014 bloc par tick a chaque tick dans l'eau (0,0023 dans la
+            // lave, 0,007 dans l'Abime). Avec le frottement du fluide, il decale la vitesse visee de a / (1 - f).
+            let drift = if in_fluid {
+                let cells = [0.1f32, 1.2].map(|dy| shared::physics::fluid_flow(&self.world, self.pos.x.floor() as i32, (self.pos.y + dy).floor() as i32, self.pos.z.floor() as i32));
+                let n = cells.iter().filter(|f| f.length_squared() > 0.0).count().max(1) as f64;
+                let flow = (cells[0] + cells[1]) / n;
+                let push = if in_lava { if self.dim == 1 { 0.007 } else { 0.0023333 } } else { 0.014 };
+                (flow * push / (1.0 - friction as f64) * 20.0).as_vec3()
+            } else {
+                Vec3::ZERO
+            };
+            let (end_x, mid_x) = ease(self.vel.x, wish.x * limit + drift.x, keep);
+            let (end_z, mid_z) = ease(self.vel.z, wish.z * limit + drift.z, keep);
             (self.vel.x, self.vel.z) = (mid_x, mid_z);
             self.vel_end = Vec3::new(end_x, 0.0, end_z);
             if in_fluid {
                 // On coule doucement ; « sauter » fait remonter. La lave, plus epaisse, va deux fois moins vite.
-                let drift = if in_lava { 0.8 } else { 1.6 } * if jump { 1.0 } else { -1.0 };
-                let (end_y, mid_y) = ease(self.vel.y, drift, keep);
+                let rise = if in_lava { 0.8 } else { 1.6 } * if jump { 1.0 } else { -1.0 };
+                let (end_y, mid_y) = ease(self.vel.y, rise + drift.y, keep);
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Contre une berge, un coup de rein permet de se hisser sur le bloc.
                 if jump && self.hit_wall {

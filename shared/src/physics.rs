@@ -43,6 +43,54 @@ fn hits(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> Vec<[f64; 6]> {
     out
 }
 
+/// Le sens du courant dans la case (x, y, z), comme FlowingFluid.getFlow de Minecraft : la pente de la surface
+/// vers les voisins plus bas, et vers le bas pour un fluide qui tombe le long d'un mur. Vecteur unitaire, ou nul
+/// en eau calme.
+pub fn fluid_flow(w: &impl BlockSource, x: i32, y: i32, z: i32) -> DVec3 {
+    let Some((b, m)) = w.cell(x, y, z) else { return DVec3::ZERO };
+    if !matches!(b, blocks::WATER | blocks::LAVA) {
+        return DVec3::ZERO;
+    }
+    // Hauteur d'un fluide : sa quantite (8 pour une source ou une chute) sur 9.
+    let height = |b: B, m: u8| -> f64 {
+        let amount = if m == 0 || m >= 8 {
+            8
+        } else if b == blocks::WATER {
+            8 - m as i32
+        } else {
+            (8 - 2 * m as i32).max(1)
+        };
+        amount as f64 / 9.0
+    };
+    let own = height(b, m);
+    let mut flow = DVec3::ZERO;
+    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        let (nx, nz) = (x + dx, z + dz);
+        let Some((nb, nm)) = w.cell(nx, y, nz) else { continue };
+        let diff = if nb == b {
+            own - height(nb, nm)
+        } else if nb == blocks::AIR || !blocks::solid(nb, nm) {
+            // Un voisin vide au-dessus du meme fluide : la surface descend vers lui.
+            match w.cell(nx, y - 1, nz) {
+                Some((below, bm)) if below == b => own - (height(below, bm) - 0.888_888_9),
+                _ => 0.0,
+            }
+        } else {
+            0.0
+        };
+        flow += DVec3::new(dx as f64, 0.0, dz as f64) * diff;
+    }
+    if m >= 8 {
+        let wall = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| {
+            [y, y + 1].iter().any(|yy| w.cell(x + dx, *yy, z + dz).is_some_and(|(nb, nm)| blocks::solid(nb, nm)))
+        });
+        if wall {
+            flow = flow.normalize_or_zero() + DVec3::new(0.0, -6.0, 0.0);
+        }
+    }
+    flow.normalize_or_zero()
+}
+
 /// En simple precision, pour le client.
 pub fn overlaps(w: &impl BlockSource, pos: Vec3, hw: f32, h: f32) -> bool {
     d::overlaps(w, pos.as_dvec3(), hw as f64, h as f64)
@@ -165,6 +213,29 @@ pub mod d {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le courant va de la source vers l'eau plus basse ; une chute le long d'un mur tire vers le bas.
+    #[test]
+    fn current_flows_down_the_slope() {
+        struct Stream;
+        impl BlockSource for Stream {
+            fn cell(&self, x: i32, y: i32, _z: i32) -> Option<(B, u8)> {
+                Some(match (x, y) {
+                    (_, y) if y < 0 => (blocks::STONE, 0),
+                    (0, 0) => (blocks::WATER, 0),
+                    (1, 0) => (blocks::WATER, 1),
+                    (2, 0) => (blocks::WATER, 2),
+                    (5, 0) => (blocks::WATER, 8),
+                    (6, 0) => (blocks::STONE, 0),
+                    _ => (blocks::AIR, 0),
+                })
+            }
+        }
+        let f = fluid_flow(&Stream, 1, 0, 0);
+        assert!(f.x > 0.9 && f.y.abs() < 1e-9, "{f:?}");
+        assert!(fluid_flow(&Stream, 5, 0, 0).y < -0.9);
+        assert_eq!(fluid_flow(&Stream, 9, 0, 0), DVec3::ZERO);
+    }
 
     /// Bassin : sol plein sous y = 0, berge pleine pour x >= 1 jusqu'a y = 1.
     struct Pool;

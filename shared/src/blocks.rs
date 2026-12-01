@@ -548,6 +548,21 @@ pub fn opacity(b: B) -> u8 {
 }
 
 /// Lumiere emise par le bloc (0..=15).
+/// Ce que l'eau et la lave emportent en coulant (l'etiquette `washed_away_by_fluids` de Minecraft) : herbes,
+/// fleurs, pousses, cultures, lanternes, fils, leviers, relais, rails, cordes, toile, tatami...
+pub fn washed_away(b: B) -> bool {
+    matches!(
+        b,
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI
+    )
+}
+
+/// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
+pub fn holds_fluid(b: B) -> bool {
+    matches!(b, AIR | WATER | LAVA) || washed_away(b)
+}
+
 /// Stade d'une culture (riz, daikon, soja, tige de kabocha), de 0 a 7 comme dans Minecraft. La metadonnee
 /// porte le stade avec le bit 8 ; sans lui, c'est l'ancien format a 4 stades (0 a 3), lu comme 0, 2, 4, 7 :
 /// une culture mure le reste.

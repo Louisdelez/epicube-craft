@@ -1857,6 +1857,9 @@ impl Server {
         let mut drops = std::mem::take(&mut self.drops);
         for d in drops.iter_mut() {
             d.age += DT;
+            // Le courant emporte les objets (0,014 bloc par tick a chaque tick, comme Minecraft).
+            let flow = shared::physics::fluid_flow(&self.world, d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32);
+            d.vel += flow * 5.6 * DT;
             step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
             if d.age > 300.0 || d.pos.y < -10.0 {
                 removed.push(d.id);
@@ -3534,13 +3537,8 @@ mod sim_tests {
         for (dim, step, reach) in [(0u8, 30u64, 3), (1, 10, 7)] {
             let (mut srv, c) = lab();
             srv.dim = dim;
-            // Une dalle assez longue pour que la lave n'en tombe pas.
-            for dx in -1..=10 {
-                for dz in -1..=1 {
-                    srv.world.set([c[0] + dx, c[1], c[2] + dz], STONE, 0);
-                }
-            }
-            srv.world.updates.clear();
+            // Un sol large : aucun trou a portee, la lave s'etale de tous les cotes.
+            wide_floor(&mut srv, c, 12);
             put(&mut srv, [c[0], c[1] + 1, c[2]], LAVA);
             srv.run_updates(step - 1);
             assert_eq!(srv.world.get([c[0] + 1, c[1] + 1, c[2]]).map(|x| x.0), Some(AIR), "dimension {dim}");
@@ -3761,9 +3759,65 @@ mod sim_tests {
         }
     }
 
+    /// Un sol plein et large autour de `c` : aucun trou a portee, un fluide s'y etale de tous les cotes.
+    fn wide_floor(srv: &mut Server, c: [i32; 3], r: i32) {
+        for cx in -1..=2 {
+            for cz in -1..=2 {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        for dz in -r..=r {
+            for dx in -r..=r {
+                srv.world.set([c[0] + dx, c[1], c[2] + dz], STONE, 0);
+                for dy in 1..4 {
+                    srv.world.set([c[0] + dx, c[1] + dy, c[2] + dz], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+    }
+
+    /// Comme dans Minecraft : l'eau ne part que vers le trou le plus proche ; elle emporte une lanterne (qui
+    /// tombe en objet) ; la lave qui tombe dans l'eau donne de la pierre lisse ; l'eau qui touche une source
+    /// de lave la fige en obsidienne.
+    #[test]
+    fn water_seeks_the_slope_and_lava_meets_water() {
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
+        let y = c[1] + 1;
+        // Un trou a trois blocs a l'est.
+        srv.world.set([c[0] + 3, c[1], c[2]], AIR, 0);
+        srv.world.set([c[0] + 3, c[1] - 1, c[2]], STONE, 0);
+        // Une lanterne sur le chemin.
+        srv.world.set([c[0] + 1, y, c[2]], blocks::TORCH, 0);
+        srv.world.updates.clear();
+        srv.world.set([c[0], y, c[2]], WATER, 0);
+        cycles(&mut srv, 30);
+        assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(WATER), "l'eau va vers le trou");
+        assert_ne!(srv.world.get([c[0] - 1, y, c[2]]).map(|x| x.0), Some(WATER), "pas a l'oppose");
+        assert!(srv.drops.iter().any(|d| d.stack.id == blocks::TORCH as u16), "la lanterne est emportee en objet");
+
+        // La lave qui tombe dans l'eau : de la pierre lisse.
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 5);
+        let y = c[1] + 1;
+        srv.world.set([c[0], y, c[2]], WATER, 0);
+        srv.world.set([c[0], y + 2, c[2]], LAVA, 0);
+        cycles(&mut srv, 40);
+        assert!(srv.world.get([c[0], y, c[2]]).is_some_and(|x| x.0 == STONE), "pierre lisse : {:?}", srv.world.get([c[0], y, c[2]]));
+        // Une source de lave touchee par l'eau sur le cote : de l'obsidienne.
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 5);
+        srv.world.set([c[0] + 1, y, c[2]], LAVA, 0);
+        srv.world.set([c[0], y, c[2]], WATER, 0);
+        cycles(&mut srv, 4);
+        assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(OBSIDIAN));
+    }
+
     #[test]
     fn two_sources_make_a_third() {
         let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
         let y = c[1] + 1;
         srv.world.set([c[0] - 1, y, c[2]], WATER, 0);
         srv.world.set([c[0] + 1, y, c[2]], WATER, 0);

@@ -119,6 +119,12 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 
 Les tuiles kawara elles-mêmes se font avec de la pierre et du charbon. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
 
+## L'eau et la lave
+
+Comme dans Minecraft, l'eau avance d'un bloc toutes les 5 ticks et va jusqu'à 7 blocs de sa source ; la lave, toutes les 30 ticks et jusqu'à 3 blocs (toutes les 10 ticks et jusqu'à 7 blocs dans Yomi). Un fluide tombe d'abord ; sur le sol, il ne part que vers le trou le plus proche (cherché à 4 blocs, 2 pour la lave hors de Yomi), et s'étale de tous les côtés sur un sol plat. Deux sources d'eau voisines au-dessus d'un sol plein en font une troisième ; la lave, non.
+
+L'eau emporte herbes, fleurs, pousses, cultures, lanternes, fils, leviers, relais, rails, cordes, toiles et tatamis, et les laisse tomber en objets ; la lave les brûle. La lave que l'eau touche (dessus ou sur un côté) fige : obsidienne pour une source, pierre taillée sinon ; la lave qui tombe dans l'eau donne de la pierre lisse. Le courant pousse les joueurs et les objets dans le sens de la pente, et vers le bas dans une cascade.
+
 ## Ferme et cuisine
 
 - **Cultures** : riz, daikon, soja, thé, kabocha, bambou. Elles poussent sur une terre labourée, plus vite près de l'eau. L'engrais (os broyé) les fait grandir.
