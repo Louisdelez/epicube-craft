@@ -2380,6 +2380,13 @@ impl App {
             // et 10,5 % de plus par niveau.
             let boots = self.armor.get(3).copied().flatten().map_or(shared::ench::Ench::NONE, |st| st.ench);
             let under = self.world.block_at(self.pos - Vec3::Y * 0.1);
+            // Le mizuame retient comme le sable des ames ; le mochi, plus encore (sauf accroupi, comme le slime).
+            if under == shared::blocks::MIZUAME_BLOCK {
+                speed *= 0.58;
+            }
+            if under == shared::blocks::MOCHI_BLOCK && !self.sneaking && self.on_ground {
+                speed *= 0.4;
+            }
             if under == shared::blocks::SOUL_SAND {
                 match boots.level(shared::ench::SOUL_SPEED) {
                     0 => speed *= 0.58,
@@ -2409,7 +2416,15 @@ impl App {
                 let strider = (boots.level(shared::ench::DEPTH_STRIDER).min(3) as f32 / 3.0) * if self.on_ground { 1.0 } else { 0.5 };
                 (0.8f32 + (0.546 - 0.8) * strider, speed * (0.51 + (1.0 - 0.51) * strider))
             } else if self.on_ground {
-                (if under == shared::blocks::ICE { 0.8918 } else { 0.546 }, speed)
+                (
+                    match under {
+                        shared::blocks::ICE => 0.8918,
+                        // Le mochi glisse un peu (0,8 x 0,91).
+                        shared::blocks::MOCHI_BLOCK => 0.728,
+                        _ => 0.546,
+                    },
+                    speed,
+                )
             } else {
                 (0.91, speed * 1.03)
             };
@@ -2456,6 +2471,10 @@ impl App {
                 if jump && self.on_ground && self.jump_cd <= 0.0 {
                     // Saut du lievre : 0,1 bloc par tick d'elan en plus par niveau (le saut de base vaut 0,42).
                     self.vel.y = 9.2474 * (0.42 + self.fx_all().jump_bonus() as f32) / 0.42;
+                    // Le mizuame colle aux pieds : on saute moitie moins haut.
+                    if self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::MIZUAME_BLOCK {
+                        self.vel.y *= 0.5;
+                    }
                     self.jump_cd = 0.5;
                     self.net.send(ClientMsg::Jump);
                     if sprint {
@@ -2506,9 +2525,24 @@ impl App {
             }
             let walking = !self.fly && !self.gliding;
             let before = self.pos;
+            let falling = self.vel.y;
             let r = move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, if walking { shared::physics::STEP as f32 } else { 0.0 }, dt);
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
+            // Sur le mochi, on rebondit d'autant qu'on tombait (sauf accroupi), comme sur le slime de Minecraft.
+            if r.on_ground && falling < -2.0 && !self.sneaking && self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::MOCHI_BLOCK {
+                self.vel.y = -falling;
+                self.vel_end.y = -falling;
+                self.on_ground = false;
+            }
+            // Contre un bloc de mizuame, on glisse lentement (un vingtieme de bloc par tick au plus).
+            if r.hit_wall && !r.on_ground && self.vel.y < -1.0 {
+                let side = [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].iter().any(|d| self.world.block_at(self.pos + *d * (HALF_W + 0.05) + Vec3::Y * 0.5) == shared::blocks::MIZUAME_BLOCK);
+                if side {
+                    self.vel.y = -1.0;
+                    self.vel_end.y = -1.0;
+                }
+            }
             // Aide au developpement : EPICUBE_MESURE=1 ecrit la hauteur et la longueur de chaque saut.
             if std::env::var_os("EPICUBE_MESURE").is_some() {
                 if !self.on_ground {

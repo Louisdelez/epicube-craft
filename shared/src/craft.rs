@@ -131,6 +131,10 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["G", "K"], &[('G', GOLD_INGOT), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
         add(&mut v, &["B"], &[('B', BAMBOO as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);
+        // Neuf mochi font un bloc de mochi (et inversement) ; quatre kuromitsu, un bloc de mizuame.
+        add(&mut v, &["MMM", "MMM", "MMM"], &[('M', MOCHI)], MOCHI_BLOCK as Id, 1);
+        add(&mut v, &["M"], &[('M', MOCHI_BLOCK as Id)], MOCHI, 9);
+        add(&mut v, &["KK", "KK"], &[('K', KUROMITSU)], MIZUAME_BLOCK as Id, 1);
         add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
         add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', ROTTEN)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.

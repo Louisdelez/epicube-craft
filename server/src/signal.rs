@@ -10,7 +10,7 @@
 use super::*;
 use crate::world::Pending;
 use shared::blocks::*;
-use shared::signal::{self as sg, add, neg, Push, DIRS4, DIRS6};
+use shared::signal::{self as sg, add, neg, DIRS4, DIRS6};
 
 const K_TORCH: u8 = 0;
 const K_REPEATER: u8 = 1;
@@ -29,8 +29,6 @@ const HOPPER_BEATS: u64 = 4;
 pub(crate) const BUTTON_BEATS: u64 = 10;
 /// Une dalle se relache ce nombre de battements apres le dernier passage.
 const PLATE_BEATS: u64 = 10;
-/// Blocs qu'un poussoir peut deplacer d'un coup.
-const PUSH_LIMIT: usize = 12;
 /// Une lanterne forcee de s'eteindre 8 fois en 30 battements grille, puis se repose.
 const BURN_COUNT: usize = 8;
 const BURN_WINDOW: u64 = 30;
@@ -55,6 +53,10 @@ impl Server {
                 }
                 e.due > rt
             });
+            // L'ordre de Minecraft entre changements du meme instant : un relais qui vise un relais ou une
+            // balance d'abord (-3), puis un relais qui s'eteint (-2), puis les autres relais (-1) et les
+            // balances qui visent un relais (-1), le reste ensuite.
+            due.sort_by_key(|e| (e.due, self.priority(e)));
             for e in due {
                 self.apply(e, rt);
             }
@@ -72,6 +74,21 @@ impl Server {
         if self.world.signal_dirty {
             self.world.signal_dirty = false;
             self.evaluate(rt);
+        }
+    }
+
+    /// Priorite d'un changement programme (TickPriority de Minecraft).
+    fn priority(&self, e: &Pending) -> i8 {
+        let Some((b, m)) = self.world.get(e.pos) else { return 0 };
+        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+        let ahead = get(add(e.pos, sg::facing4(m))).0;
+        let at_diode = matches!(ahead, REPEATER | COMPARATOR);
+        match (e.kind, b) {
+            (K_REPEATER, REPEATER) if at_diode => -3,
+            (K_REPEATER, REPEATER) if m & 16 != 0 => -2,
+            (K_REPEATER, REPEATER) => -1,
+            (K_COMPARATOR, COMPARATOR) if at_diode => -1,
+            _ => 0,
         }
     }
 
@@ -95,10 +112,11 @@ impl Server {
             return;
         }
         let o = at - Vec3::new(cell[0] as f64 + 0.5, cell[1] as f64 + 0.5, cell[2] as f64 + 0.5);
-        // Sur la face touchee, l'ecart au centre est la plus grande des deux autres coordonnees.
+        // Comme TargetBlock : sur la face touchee, e = la plus grande des deux autres coordonnees (depuis le
+        // centre), et la force vaut 15 x (0,5 - e) / 0,5 arrondi au-dessus, 1 au moins.
         let mut a = [o.x.abs(), o.y.abs(), o.z.abs()];
         a.sort_by(|x, y| x.total_cmp(y));
-        let strength = (15.0 - a[1] * 28.0).round().clamp(1.0, 15.0) as u8;
+        let strength = ((15.0 * ((0.5 - a[1]) / 0.5).clamp(0.0, 1.0)).ceil() as u8).max(1);
         self.world.set(cell, TARGET, strength);
         self.world.pending.retain(|e| e.pos != cell);
         let due = self.world.rt + 10;
@@ -269,12 +287,26 @@ impl Server {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let f = sg::facing4(m);
         let back = add(p, neg(f));
-        let rear = match get(back).0 {
-            CHEST | DROPPER | HOPPER => self.world.chests.get(&back).map(|s| sg::fullness(s)).unwrap_or(0),
-            FURNACE | SMOKER => self.world.furnaces.get(&back).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
-            // Bac a compost : son niveau, de 0 a 8.
-            COMPOSTER => get(back).1.min(8),
-            _ => sg::input(&get, p, neg(f)),
+        let read = |q: [i32; 3]| -> Option<u8> {
+            Some(match get(q).0 {
+                CHEST | DROPPER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
+                // Bac a compost : son niveau, de 0 a 8.
+                COMPOSTER => get(q).1.min(8),
+                _ => return None,
+            })
+        };
+        let rear = match read(back) {
+            Some(v) => v,
+            None => {
+                // Comme Minecraft : a travers un bloc plein, la balance lit le conteneur qui est derriere.
+                let direct = sg::input(&get, p, neg(f));
+                let beyond = add(back, neg(f));
+                match read(beyond).filter(|_| direct < 15 && sg::conductor(get(back).0)) {
+                    Some(v) => v.max(direct),
+                    None => direct,
+                }
+            }
         };
         let mut side = 0u8;
         for e in DIRS4 {
@@ -283,25 +315,33 @@ impl Server {
             }
             let q = add(p, e);
             let (b, qm) = get(q);
+            // Comme Minecraft : de cote, tout ce qui emet (fil, relais, balance, levier, lanterne, sceau...).
             let s = match b {
                 WIRE => qm & 15,
-                REPEATER | COMPARATOR | VOLT_BLOCK => sg::emit_to(&get, q, neg(e)),
-                _ => 0,
+                _ => sg::emit_to(&get, q, neg(e)),
             };
             side = side.max(s);
         }
         (rear, side)
     }
 
-    /// Un poussoir recoit-il du ki ? Sa face avant ne compte pas.
+    /// Un poussoir recoit-il du ki ? Sa face avant ne compte pas ; et, comme dans Minecraft (la
+    /// « quasi-connexion »), le ki qui arrive a la case du dessus compte aussi.
     fn piston_powered(&self, p: [i32; 3], m: u8) -> bool {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let f = sg::facing6(m);
-        DIRS6.iter().any(|e| *e != f && sg::input(&get, p, *e) > 0)
+        DIRS6.iter().any(|e| *e != f && sg::input(&get, p, *e) > 0) || self.powered_above(p)
+    }
+
+    /// Le ki qui arrive a la case au-dessus de `p` (par ses cotes et son dessus).
+    fn powered_above(&self, p: [i32; 3]) -> bool {
+        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+        let above = add(p, [0, 1, 0]);
+        DIRS6.iter().any(|e| *e != [0, -1, 0] && sg::input(&get, above, *e) > 0)
     }
 
     /// Recalcule les fils, puis fait lire leurs entrees a tous les composants.
-    fn evaluate(&mut self, rt: u64) {
+    pub(crate) fn evaluate(&mut self, rt: u64) {
         let nodes: Vec<([i32; 3], B, u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect();
 
         // 1. Fils : la force des sources, puis un de moins a chaque fil traverse.
@@ -336,7 +376,7 @@ impl Server {
             }
             for (p, b, m) in &nodes {
                 if *b == WIRE {
-                    let want = power.get(p).copied().unwrap_or(0);
+                    let want = power.get(p).copied().unwrap_or(0) | (*m & sg::WIRE_DOT);
                     if *m != want {
                         sets.push((*p, WIRE, want));
                     }
@@ -420,8 +460,8 @@ impl Server {
                         }
                     }
                     DROPPER => {
-                        // Declenche sur le front montant seulement.
-                        let on = sg::powered(&get, p) > 0;
+                        // Declenche sur le front montant seulement (quasi-connexion comprise).
+                        let on = sg::powered(&get, p) > 0 || self.powered_above(p);
                         if on && m & 8 == 0 {
                             sets.push((p, b, m | 8));
                             if free {
@@ -585,56 +625,53 @@ impl Server {
             }
             self.world.set(pos, b, m & !8);
             if b == STICKY_PISTON {
-                // La glu de riz ramene le bloc qui touchait la tete.
-                let c = add(head, d);
-                if let Some((cb, cm)) = self.world.get(c) {
-                    if sg::push_kind(cb, cm) == Push::Move {
-                        self.world.set(head, cb, cm);
-                        self.world.set(c, AIR, 0);
-                    }
+                // La glu de riz ramene le bloc qui touchait la tete, et tout ce que les blocs collants entrainent.
+                let moved = {
+                    let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                    sg::resolve(&get, pos, add(head, d), neg(d), false)
+                };
+                if let Some(mv) = moved {
+                    self.move_blocks(&mv, neg(d));
                 }
             }
             return;
         }
-        // File des blocs a pousser, du plus proche au plus loin.
-        let mut line: Vec<([i32; 3], B, u8)> = Vec::new();
-        let mut q = head;
-        loop {
-            if q[1] < 1 || q[1] >= H as i32 {
-                return;
-            }
-            let Some((qb, qm)) = self.world.get(q) else { return };
-            match sg::push_kind(qb, qm) {
-                Push::Empty => break,
-                Push::Break => {
-                    self.break_block(q, true);
-                    break;
-                }
-                Push::Fixed => return,
-                Push::Move => {
-                    if line.len() == PUSH_LIMIT {
-                        return;
-                    }
-                    line.push((q, qb, qm));
-                    q = add(q, d);
-                }
-            }
+        // Les blocs a pousser (PistonStructureResolver) : douze au plus, blocs collants compris.
+        let moved = {
+            let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+            sg::resolve(&get, pos, head, d, true)
+        };
+        let Some(mv) = moved else { return };
+        let mut cells = self.move_blocks(&mv, d);
+        cells.push(head);
+        self.world.set(head, PISTON_HEAD, (m & 7) | if b == STICKY_PISTON { 8 } else { 0 });
+        self.world.set(pos, b, m | 8);
+        self.sound(pos, shared::proto::sound::PISTON, 0);
+        self.shove(&cells, d);
+    }
+
+    /// Deplace d'une case dans le sens `d` les blocs resolus (ceux qui se detachent tombent d'abord en objets).
+    /// Renvoie les cases d'arrivee.
+    fn move_blocks(&mut self, mv: &sg::Moved, d: [i32; 3]) -> Vec<[i32; 3]> {
+        for p in &mv.destroy {
+            self.break_block(*p, true);
         }
-        let mut cells = vec![head];
-        for (c, cb, cm) in line.iter().rev() {
-            let to = add(*c, d);
-            self.world.set(to, *cb, *cm);
+        let blocks: Vec<([i32; 3], B, u8)> = mv.push.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect();
+        for (p, _, _) in &blocks {
+            self.world.set(*p, AIR, 0);
+        }
+        let mut cells = Vec::with_capacity(blocks.len());
+        for (p, b, m) in blocks {
+            let to = add(p, d);
+            self.world.set(to, b, m);
             cells.push(to);
-            if *cb == OBSERVER {
+            if b == OBSERVER {
                 // Un daruma deplace sursaute.
                 let due = self.world.rt + 1;
                 self.schedule(due, to, K_OBS_ON, 0);
             }
         }
-        self.world.set(head, PISTON_HEAD, (m & 7) | if b == STICKY_PISTON { 8 } else { 0 });
-        self.world.set(pos, b, m | 8);
-        self.sound(pos, shared::proto::sound::PISTON, 0);
-        self.shove(&cells, d);
+        cells
     }
 
     /// Ecarte les joueurs et les creatures des cases ou un bloc vient d'arriver.
@@ -1282,5 +1319,97 @@ mod tests {
             assert_eq!(got, round, "un objet par front montant");
         }
         assert_eq!(items::count(&srv.world.chests[&dropper], DIRT as u16), 1);
+    }
+
+    #[test]
+    fn quasi_connectivity_sticky_blocks_and_comparators() {
+        // Quasi-connexion : un levier a cote de la case au-dessus du poussoir le fait sortir.
+        let (mut srv, c) = lab();
+        let piston = at(c, 0, 0);
+        srv.world.set(piston, PISTON, 0);
+        srv.world.set([c[0], c[1] + 1, c[2] + 1], LEVER, 1);
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, piston) & 8, 8, "alimente par la case du dessus");
+
+        // Un bloc de mochi entraine ses voisins de cote ; le mizuame ne colle pas au mochi.
+        let (mut srv, c) = lab();
+        let piston = at(c, 0, 0);
+        srv.world.set(piston, PISTON, 0);
+        srv.world.set(at(c, 1, 0), MOCHI_BLOCK, 0);
+        srv.world.set(at(c, 1, 1), STONE, 0);
+        srv.world.set([c[0] + 1, c[1] + 1, c[2]], PLANKS, 0);
+        srv.world.set(at(c, 1, -1), MIZUAME_BLOCK, 0);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 3);
+        assert_eq!(srv.world.get(at(c, 2, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
+        assert_eq!(srv.world.get(at(c, 2, 1)).map(|x| x.0), Some(STONE), "le voisin colle suit");
+        assert_eq!(srv.world.get([c[0] + 2, c[1] + 1, c[2]]).map(|x| x.0), Some(PLANKS));
+        assert_eq!(srv.world.get(at(c, 1, -1)).map(|x| x.0), Some(MIZUAME_BLOCK), "le mizuame reste");
+        // Un poussoir collant ramene toute la structure.
+        let (mut srv, c) = lab();
+        let piston = at(c, 0, 0);
+        srv.world.set(piston, STICKY_PISTON, 0);
+        srv.world.set(at(c, 1, 0), MOCHI_BLOCK, 0);
+        srv.world.set(at(c, 1, 1), STONE, 0);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 3);
+        srv.world.set(at(c, -1, 0), LEVER, 0);
+        beats(&mut srv, 3);
+        assert_eq!(srv.world.get(at(c, 1, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
+        assert_eq!(srv.world.get(at(c, 1, 1)).map(|x| x.0), Some(STONE), "ramenee avec le mochi");
+        assert_eq!(srv.world.get(at(c, 2, 1)).map(|x| x.0), Some(AIR));
+
+        // Balance : un levier de cote retranche (mode soustraction) ; a travers une pierre, elle lit le coffre.
+        let (mut srv, c) = lab();
+        let cmp = at(c, 0, 0);
+        srv.world.set(cmp, COMPARATOR, 0 | 4);
+        srv.world.set(at(c, -1, 0), STONE, 0);
+        srv.world.set(at(c, -2, 0), CHEST, 0);
+        let mut slots = vec![None; 27];
+        for s in slots.iter_mut() {
+            *s = Some(Stack::new(DIRT as u16, 64));
+        }
+        srv.world.chests.insert(at(c, -2, 0), slots);
+        srv.world.signal_dirty = true;
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, cmp) >> 4, 15, "le coffre plein derriere la pierre");
+        srv.world.set(at(c, 0, 1), LEVER, 1);
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, cmp) >> 4, 0, "15 - 15 : le levier de cote retranche");
+    }
+
+    #[test]
+    fn dot_wires_and_instant_wires_and_targets() {
+        // Un fil seul en point n'alimente plus la lampe a cote.
+        let (mut srv, c) = lab();
+        let wire = at(c, 0, 0);
+        srv.world.set(wire, WIRE, 0);
+        srv.world.set(at(c, 1, 0), LAMP, 0);
+        srv.world.set([c[0], c[1] - 1, c[2]], VOLT_BLOCK, 0);
+        beats(&mut srv, 4);
+        assert_eq!(meta(&srv, at(c, 1, 0)) & 1, 1, "en croix, il pointe vers la lampe");
+        srv.world.set(wire, WIRE, meta(&srv, wire) | shared::signal::WIRE_DOT);
+        beats(&mut srv, 6);
+        assert_eq!(meta(&srv, at(c, 1, 0)) & 1, 0, "en point, il n'alimente que dessous");
+        assert_eq!(meta(&srv, wire) & 15, 15, "il garde sa force");
+        // Un levier allume les fils tout de suite, sans attendre le battement suivant.
+        let (mut srv, c) = lab();
+        let (lever, w1, w2) = (at(c, 0, 0), at(c, 1, 0), at(c, 2, 0));
+        srv.world.set(w1, WIRE, 0);
+        srv.world.set(w2, WIRE, 0);
+        srv.world.set(lever, LEVER, 1);
+        srv.tick += 1;
+        srv.tick_realm();
+        assert_eq!(meta(&srv, w2) & 15, 14);
+        // La cible : 15 au centre, 1 au bord.
+        let (mut srv, c) = lab();
+        let t = at(c, 0, 0);
+        srv.world.set(t, TARGET, 0);
+        srv.hit_target(t, Vec3::new(t[0] as f64 + 0.5, t[1] as f64 + 0.5, t[2] as f64 + 1.0));
+        assert_eq!(meta(&srv, t), 15);
+        srv.hit_target(t, Vec3::new(t[0] as f64 + 0.98, t[1] as f64 + 0.5, t[2] as f64 + 1.0));
+        assert_eq!(meta(&srv, t), 1);
+        srv.hit_target(t, Vec3::new(t[0] as f64 + 0.75, t[1] as f64 + 0.5, t[2] as f64 + 1.0));
+        assert_eq!(meta(&srv, t), 8, "15 x 0,5 arrondi au-dessus");
     }
 }

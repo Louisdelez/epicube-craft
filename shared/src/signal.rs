@@ -74,6 +74,20 @@ pub fn conductor(b: B) -> bool {
     opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | EXPLOSIVE | ICE | HOPPER | TARGET)
 }
 
+/// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre
+/// (un clic le fait passer de la croix au point, comme dans Minecraft).
+pub const WIRE_DOT: u8 = 16;
+
+/// Ou pointent les bras d'un fil : un fil isole en point n'en a aucun.
+pub fn arms(get: Get, p: P3) -> [bool; 4] {
+    let l = links(get, p);
+    if get(p).1 & WIRE_DOT != 0 && l == [0; 4] {
+        [false; 4]
+    } else {
+        pointed(l)
+    }
+}
+
 /// Liens d'un fil vers ses quatre cotes : 0 aucun, 1 a plat, 2 en montant sur le bloc voisin.
 pub fn links(get: Get, p: P3) -> [u8; 4] {
     let mut out = [0u8; 4];
@@ -172,7 +186,7 @@ pub fn wire_to(get: Get, q: P3, d: P3) -> u8 {
     if d == DOWN {
         return m;
     }
-    let on = pointed(links(get, q));
+    let on = arms(get, q);
     match DIRS4.iter().position(|x| *x == d) {
         Some(k) if on[k] => m,
         _ => 0,
@@ -253,6 +267,151 @@ pub fn push_kind(b: B, m: u8) -> Push {
         DOOR | BED | CACTUS => Push::Break,
         _ if shape(b) != Shape::Cube => Push::Break,
         _ => Push::Move,
+    }
+}
+
+/// Les blocs collants (le slime et le miel de Minecraft) entrainent leurs voisins ; le mochi et le mizuame
+/// ne collent pas l'un a l'autre.
+pub fn sticky(b: B) -> bool {
+    matches!(b, MOCHI_BLOCK | MIZUAME_BLOCK)
+}
+
+fn stick(a: B, b: B) -> bool {
+    !((a == MOCHI_BLOCK && b == MIZUAME_BLOCK) || (a == MIZUAME_BLOCK && b == MOCHI_BLOCK)) && (sticky(a) || sticky(b))
+}
+
+/// Blocs qu'un poussoir peut deplacer d'un coup.
+pub const PUSH_LIMIT: usize = 12;
+
+/// Ce qu'un poussoir deplace : les blocs qui bougent (d'une case dans le sens de la poussee), ceux qui se
+/// detachent en objets.
+#[derive(Debug, Default, PartialEq)]
+pub struct Moved {
+    pub push: Vec<P3>,
+    pub destroy: Vec<P3>,
+}
+
+/// Les blocs que deplace le poussoir en `piston`, en partant de `start`, dans le sens `d` (le
+/// PistonStructureResolver de Minecraft) : une file de blocs, plus tout ce que les blocs collants
+/// entrainent sur les cotes ; douze au plus. None : c'est bloque (en sortant) ou trop lourd.
+pub fn resolve(get: Get, piston: P3, start: P3, d: P3, extending: bool) -> Option<Moved> {
+    let (b, m) = get(start);
+    match push_kind(b, m) {
+        Push::Empty => return Some(Moved::default()),
+        Push::Break => return Some(if extending { Moved { push: Vec::new(), destroy: vec![start] } } else { Moved::default() }),
+        Push::Fixed => return if extending { None } else { Some(Moved::default()) },
+        Push::Move => {}
+    }
+    let mut r = Resolver { get, piston, d, push: Vec::new(), destroy: Vec::new() };
+    if !r.line(start) {
+        return None;
+    }
+    let mut i = 0;
+    while i < r.push.len() {
+        let p = r.push[i];
+        if sticky(get(p).0) && !r.branch(p) {
+            return None;
+        }
+        i += 1;
+    }
+    Some(Moved { push: r.push, destroy: r.destroy })
+}
+
+struct Resolver<'a> {
+    get: Get<'a>,
+    piston: P3,
+    d: P3,
+    push: Vec<P3>,
+    destroy: Vec<P3>,
+}
+
+fn add_n(p: P3, d: P3, n: i32) -> P3 {
+    [p[0] + d[0] * n, p[1] + d[1] * n, p[2] + d[2] * n]
+}
+
+impl Resolver<'_> {
+    fn kind(&self, p: P3) -> Push {
+        if p == self.piston || p[1] < 1 || p[1] >= crate::chunk::H as i32 {
+            return Push::Fixed;
+        }
+        let (b, m) = (self.get)(p);
+        push_kind(b, m)
+    }
+
+    /// Ajoute la file qui passe par `from` : ce qui colle derriere, puis tout ce qui est devant.
+    fn line(&mut self, from: P3) -> bool {
+        if self.kind(from) != Push::Move || self.push.contains(&from) {
+            return true;
+        }
+        let back = neg(self.d);
+        let mut i: i32 = 1;
+        if i as usize + self.push.len() > PUSH_LIMIT {
+            return false;
+        }
+        let mut prev = (self.get)(from).0;
+        while sticky(prev) {
+            let q = add_n(from, back, i);
+            let qb = (self.get)(q).0;
+            if self.kind(q) != Push::Move || !stick(prev, qb) {
+                break;
+            }
+            i += 1;
+            if i as usize + self.push.len() > PUSH_LIMIT {
+                return false;
+            }
+            prev = qb;
+        }
+        let mut added = 0;
+        for k in (0..i).rev() {
+            self.push.push(add_n(from, back, k));
+            added += 1;
+        }
+        let mut l = 1;
+        loop {
+            let q = add_n(from, self.d, l);
+            if let Some(idx) = self.push.iter().position(|x| *x == q) {
+                // On rejoint une file deja prise : ses blocs collants entrainent aussi leurs voisins.
+                for n in 0..=(idx + added).min(self.push.len() - 1) {
+                    let p = self.push[n];
+                    if sticky((self.get)(p).0) && !self.branch(p) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            match self.kind(q) {
+                Push::Empty => return true,
+                Push::Fixed => return false,
+                Push::Break => {
+                    self.destroy.push(q);
+                    return true;
+                }
+                Push::Move => {
+                    if self.push.len() >= PUSH_LIMIT {
+                        return false;
+                    }
+                    self.push.push(q);
+                    added += 1;
+                    l += 1;
+                }
+            }
+        }
+    }
+
+    /// Un bloc collant entraine ses voisins de cote (pas ceux de l'axe de la poussee).
+    fn branch(&mut self, from: P3) -> bool {
+        let fb = (self.get)(from).0;
+        for e in DIRS6 {
+            if e[0] * self.d[0] != 0 || e[1] * self.d[1] != 0 || e[2] * self.d[2] != 0 {
+                continue;
+            }
+            let q = add(from, e);
+            let qb = (self.get)(q).0;
+            if stick(qb, fb) && !self.line(q) {
+                return false;
+            }
+        }
+        true
     }
 }
 

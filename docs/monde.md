@@ -180,6 +180,19 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Entonnoir | transfère des objets entre conteneurs |
 | Tambour taiko | joue une note |
 | Rails, rails de reiseki, rails détecteurs, chariot daihachi | transport |
+| Bloc de mochi, bloc de mizuame | entraînent leurs voisins quand un piston les pousse ; on rebondit sur le mochi, on colle au mizuame |
+
+Comme dans Minecraft :
+
+- les fils se mettent à jour aussitôt qu'un levier bascule ou qu'un bloc est posé, sans attendre ;
+- un fil seul se ramasse en **point** d'un clic (main vide ou outil) : il n'alimente plus que le bloc qu'il recouvre ; un autre clic le remet en croix ;
+- quand plusieurs changements tombent au même instant, les relais qui visent un relais ou une balance passent d'abord, puis les relais qui s'éteignent, puis les autres ;
+- un piston (et un distributeur) est aussi alimenté par ce qui alimenterait la case au-dessus de lui (la « quasi-connexion ») ;
+- un piston déplace douze blocs au plus ; un bloc de **mochi** ou de **mizuame** entraîne ses voisins sur les côtés (le mizuame ne colle pas au mochi), et un piston collant ramène toute la structure ;
+- une balance compare avec tout ce qui émet sur ses côtés (fil, relais, levier, lanterne, sceau…), et lit à travers un bloc plein le conteneur qui est derrière (coffre, four, alambic, bac à compost…) ;
+- une flèche plantée dans une cible donne 15 × (0,5 − e) / 0,5, arrondi au-dessus, où e est l'écart au centre sur la face touchée.
+
+On tombe sur le mochi sans se blesser (sauf accroupi) ; sur le mizuame, la chute ne fait qu'un cinquième des dégâts, on saute moitié moins haut et l'on glisse lentement le long de ses côtés.
 
 ## Limites connues
 

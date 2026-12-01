@@ -10,8 +10,6 @@ use shared::signal::add;
 
 /// Bit de metadonnee du voile (le bit 0 donne son axe : 0 = X, 1 = Z).
 const VEIL: u8 = 2;
-/// Secondes a passer dans le voile avant d'etre emporte.
-const VEIL_TIME: f64 = 4.0;
 /// Rapport des distances entre la surface et Yomi.
 pub(crate) const YOMI_SCALE: i32 = 8;
 

@@ -771,6 +771,22 @@ fn paint_blocks(img: &mut Img) {
         }
         over(c, rgb(30, 26, 26), frame(u, v, 0.05))
     });
+    // Bloc de mochi : une pate blanche et douce, legerement rosee, poudree de fecule.
+    img.tile(t::MOCHI_BLOCK, |u, v| {
+        let r = (u - 0.5).hypot(v - 0.5);
+        let mut c = mix(rgb(252, 246, 240), rgb(240, 214, 220), (r * 1.6).min(1.0));
+        let dust = ((u * 53.0).sin() * (v * 47.0).cos()).abs();
+        c = over(c, rgb(255, 255, 255), (dust - 0.9).max(0.0) * 6.0);
+        c = over(c, rgb(255, 255, 255), cov((u - 0.32).hypot(v - 0.3) - 0.08) * 0.8);
+        over(c, rgb(214, 190, 196), frame(u, v, 0.05))
+    });
+    // Bloc de mizuame : un sirop d'ambre epais, aux reflets dores.
+    img.tile(t::MIZUAME_BLOCK, |u, v| {
+        let mut c = mix(rgb(240, 170, 60), rgb(200, 120, 30), v);
+        c = over(c, rgb(255, 220, 130), cov(blade(u, v, (0.2, 0.2), (0.45, 0.45), 0.03)) * 0.8);
+        c = over(c, rgb(255, 236, 170), cov((u - 0.7).hypot(v - 0.25) - 0.06));
+        over(c, rgb(150, 86, 20), frame(u, v, 0.06))
+    });
     // Meule toishi : une roue de pierre a grain fin, cerclee de bois, sur un bati de hinoki.
     img.tile(t::TOISHI, |u, v| {
         let mut c = planks(u, v);

@@ -1044,6 +1044,8 @@ pub fn name(id: Id) -> String {
             ANVIL => "Enclume",
             TOISHI => "Meule toishi",
             YAKUEN => "Alambic yakuen",
+            MOCHI_BLOCK => "Bloc de mochi",
+            MIZUAME_BLOCK => "Bloc de mizuame",
             REISHI => "Reishi",
             PLANK_SLAB => "Demi-plancher de hinoki",
             STONE_SLAB => "Dalle de pierre",

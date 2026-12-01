@@ -453,7 +453,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             (bl[j], me[j])
                         };
                         let links = shared::signal::links(&get, [px as i32, y as i32, pz as i32]);
-                        let arms = shared::signal::pointed(links);
+                        let arms = shared::signal::arms(&get, [px as i32, y as i32, pz as i32]);
                         let pw = (m & 15) as f32 / 15.0;
                         let col = [(70.0 + 185.0 * pw) as u8, (40.0 + 120.0 * pw) as u8, (110.0 + 145.0 * pw) as u8, 255];
                         let lit = [own[0], own[1].max((pw * 150.0) as u8), 0, 0];

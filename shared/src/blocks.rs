@@ -206,6 +206,11 @@ pub const TOISHI: B = 112;
 pub const YAKUEN: B = 113;
 /// Reishi (la verrue du Nether) : champignon de Yomi qui pousse sur le sable des ames (meta : age 0 a 3).
 pub const REISHI: B = 114;
+/// Bloc de mochi (le bloc de slime) : on y rebondit, il entraine ses voisins quand un poussoir le pousse.
+pub const MOCHI_BLOCK: B = 115;
+/// Bloc de mizuame (le bloc de miel) : on y colle et on y glisse lentement ; il entraine aussi ses voisins,
+/// mais ne colle pas au mochi.
+pub const MIZUAME_BLOCK: B = 116;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -400,6 +405,8 @@ pub mod t {
     pub const YAKUEN_TOP: u16 = 498;
     /// Le reishi a trois ages (petit, moyen, mur).
     pub const REISHI0: u16 = 499;
+    pub const MOCHI_BLOCK: u16 = 502;
+    pub const MIZUAME_BLOCK: u16 = 503;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -559,7 +566,7 @@ pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
-    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL)
+    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK)
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -807,6 +814,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::YAKUEN,
         },
         REISHI => t::REISHI0 + [0, 1, 1, 2][m.min(3) as usize],
+        MOCHI_BLOCK => t::MOCHI_BLOCK,
+        MIZUAME_BLOCK => t::MIZUAME_BLOCK,
         TOISHI => match f {
             2 | 3 => t::TOISHI_TOP,
             _ => t::TOISHI,

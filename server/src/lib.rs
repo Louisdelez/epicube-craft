@@ -1798,6 +1798,7 @@ impl Server {
                 self.world.set(under, blocks::DIRT, 0);
             }
         }
+        let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
             return;
@@ -1832,8 +1833,13 @@ impl Server {
         } else if on_ground {
             if !c.on_ground {
                 // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
-                // niveau de saut du lievre).
-                landed = (c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus()).floor().max(0.0);
+                // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame, 80 %.
+                let raw = c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus();
+                landed = match under_block {
+                    blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
+                    blocks::MIZUAME_BLOCK => (raw * 0.2).ceil().max(0.0),
+                    _ => raw.floor().max(0.0),
+                };
             }
             c.fall_peak = pos[1];
         } else {
@@ -2341,6 +2347,17 @@ impl Server {
                 blocks::BUTTON => {
                     self.press_button(pos, bm);
                     return true;
+                }
+                // Un fil isole passe de la croix au point (et inversement) d'un clic de la main vide ou d'un outil.
+                blocks::WIRE if self.clients.get(&id).is_some_and(|c| c.held().and_then(items::place_block).is_none()) => {
+                    let lone = {
+                        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                        shared::signal::links(&get, pos) == [0; 4]
+                    };
+                    if lone {
+                        self.world.set(pos, b, bm ^ shared::signal::WIRE_DOT);
+                        return true;
+                    }
                 }
                 // Relais : le retard passe de 1 a 4 battements, puis revient a 1.
                 blocks::REPEATER => {
@@ -3428,6 +3445,12 @@ impl Server {
         self.random_ticks();
         self.tick_updates();
         self.tick_falling();
+        if self.tick % 2 != 0 && self.world.signal_dirty {
+            // Entre deux battements, ce qui a change (un levier, un bloc pose) se propage aussitot dans les fils.
+            self.world.signal_dirty = false;
+            let rt = self.world.rt;
+            self.evaluate(rt);
+        }
         if self.tick % 2 == 0 {
             self.tick_signal();
         }
