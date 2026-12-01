@@ -75,7 +75,21 @@ Les bruitages sont décodés au démarrage et placés dans l'espace (distance et
 
 ## Formats de sauvegarde
 
-Voir [Multijoueur et serveur](serveur.md#sauvegardes). Les fichiers portent un en-tête de version ; les sauvegardes des versions précédentes (mondes de 128 blocs de haut, positions en simple précision) sont relues et converties.
+Voir [Multijoueur et serveur](serveur.md#sauvegardes). Les fichiers portent un en-tête de version ; les sauvegardes des versions précédentes (mondes de 128 blocs de haut, positions en simple précision, blocs sur un octet, mondes d'avant la version 0.14) sont relues et converties.
+
+### Numéros des blocs et des objets
+
+Un bloc est désigné par un numéro sur 16 bits. Un bloc qui se pose a le même numéro comme objet.
+
+| Numéros | Contenu |
+|---|---|
+| 0 à 159 | les blocs du jeu d'origine |
+| 160 à 255 | les blocs des mods (numérotés par monde dans `mods_blocs.txt`) |
+| 256 à 999 | les objets du jeu qui ne sont pas des blocs |
+| 1000 à 1999 | les objets des mods |
+| 2048 à 16383 | les blocs ajoutés au jeu ensuite |
+
+Un chunk s'enregistre et voyage compressé par plages : blocs sur 16 bits, puis métadonnées sur 8 bits. Les chunks écrits avant, avec un octet par bloc, se relisent tels quels. Le pont Roblox dessine encore chaque bloc sur un octet : les blocs au-delà de 255 n'y apparaîtront qu'une fois son format élargi.
 
 ## Atlas de textures
 

@@ -1,7 +1,38 @@
 //! Registre des blocs : identifiants, formes, proprietes et textures.
 #![allow(dead_code)]
 
-pub type B = u8;
+/// Numero d'un bloc. Sur 16 bits : les blocs 0 a 255 gardent leur numero d'origine (et leur numero
+/// d'objet, le meme) ; les blocs ajoutes ensuite prennent leur numero dans `HIGH`, ou numero de bloc et
+/// numero d'objet sont encore egaux. Les objets qui ne sont pas des blocs vivent entre les deux (256 a 1999).
+pub type B = u16;
+
+/// Plage des blocs ajoutes apres les 256 premiers (numero de bloc = numero d'objet).
+pub const HIGH: std::ops::Range<u16> = 2048..16384;
+
+/// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
+pub const HIGH_END: B = HIGH.start;
+
+/// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None.
+#[inline]
+pub fn from_item(id: u16) -> Option<B> {
+    (id < 256 || (HIGH.start..HIGH_END).contains(&id)).then_some(id)
+}
+
+/// Les numeros des blocs du jeu, hors air et hors blocs de mods.
+pub fn base_ids() -> impl Iterator<Item = B> {
+    (1..crate::mods::FIRST_BLOCK).chain(HIGH.start..HIGH_END)
+}
+
+/// Tous les numeros de blocs possibles : ceux du jeu, puis ceux reserves aux mods.
+pub fn all_ids() -> impl Iterator<Item = B> {
+    base_ids().chain(crate::mods::FIRST_BLOCK..=crate::mods::LAST_BLOCK)
+}
+
+/// Vrai si l'objet `id` est un bloc.
+#[inline]
+pub fn is_block_item(id: u16) -> bool {
+    from_item(id).is_some()
+}
 
 pub const AIR: B = 0;
 pub const STONE: B = 1;
@@ -385,7 +416,7 @@ pub fn shape(b: B) -> Shape {
         SHOJI => Shape::Pane,
         ROPE_LADDER => Shape::Ladder,
         TATAMI => Shape::Mat,
-        _ if b >= crate::mods::FIRST_BLOCK && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
+        _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
 }
@@ -492,7 +523,7 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
 pub fn opaque(b: B) -> bool {
-    if b >= crate::mods::FIRST_BLOCK && crate::mods::with(b, |d| d.clear) == Some(true) {
+    if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
     shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL)
@@ -528,7 +559,7 @@ pub fn emit(b: B, m: u8) -> u8 {
         VOLT_BLOCK => 4,
         // Explosif amorce.
         EXPLOSIVE if m & 1 == 1 => 12,
-        _ if b >= crate::mods::FIRST_BLOCK => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
+        _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
         _ => 0,
     }
 }
@@ -537,13 +568,13 @@ pub fn emit(b: B, m: u8) -> u8 {
 /// meme lumiere. Deux blocs voisins de meme apparence peuvent etre dessines d'un seul tenant (pont Roblox).
 pub fn look_meta(b: B, m: u8) -> u8 {
     static TABLE: std::sync::OnceLock<Vec<[u8; 256]>> = std::sync::OnceLock::new();
-    if b >= crate::mods::FIRST_BLOCK {
+    if crate::mods::is_mod_block(b) {
         return 0;
     }
     let table = TABLE.get_or_init(|| {
-        (0..crate::mods::FIRST_BLOCK as u16)
+        (0..crate::mods::FIRST_BLOCK)
+            .chain(HIGH.start..HIGH_END)
             .map(|b| {
-                let b = b as B;
                 let mut first: std::collections::HashMap<([u16; 6], u8), u8> = std::collections::HashMap::new();
                 let mut out = [0u8; 256];
                 for m in 0..=255u8 {
@@ -554,7 +585,9 @@ pub fn look_meta(b: B, m: u8) -> u8 {
             })
             .collect()
     });
-    table[b as usize][m as usize]
+    // Les blocs du jeu sont ranges a la suite : les premiers, puis ceux de `HIGH`.
+    let row = if b < crate::mods::FIRST_BLOCK { b as usize } else { crate::mods::FIRST_BLOCK as usize + (b - HIGH.start) as usize };
+    table.get(row).map_or(m, |r| r[m as usize])
 }
 
 /// Tuile de l'atlas pour une face. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
@@ -894,7 +927,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         // Bloc de mod : dessus, cotes, dessous.
-        _ if b >= crate::mods::FIRST_BLOCK => crate::mods::with(b, |d| d.tiles[match f {
+        _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.tiles[match f {
             2 => 0,
             3 => 2,
             _ => 1,

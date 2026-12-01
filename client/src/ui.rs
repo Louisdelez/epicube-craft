@@ -108,7 +108,7 @@ impl Ui {
     }
 
     /// Bloc vu en perspective : dessus, face gauche et face droite.
-    fn cube(&mut self, x: f32, y: f32, size: f32, b: u8) {
+    fn cube(&mut self, x: f32, y: f32, size: f32, b: blocks::B) {
         let e = 1.0 / 32.0;
         let pt = |px: f32, py: f32| [x + px * size, y + py * size];
         let face = |ui: &mut Ui, p: [[f32; 2]; 4], side: usize, shade: f32| {
@@ -131,7 +131,7 @@ impl Ui {
 
     /// Demi-bloc, marche, palissade ou natte vus comme le cube : leurs boites, des plus basses et plus
     /// lointaines aux plus proches.
-    fn shaped(&mut self, x: f32, y: f32, size: f32, b: u8) {
+    fn shaped(&mut self, x: f32, y: f32, size: f32, b: blocks::B) {
         let e = 1.0 / 32.0;
         // Meme vue que `cube` : le coin (0, 1, 0) en haut, +X a droite, +Z a gauche.
         let pt = |p: [f32; 3]| [x + (0.5 + 0.46 * (p[0] - p[2])) * size, y + (0.04 + 0.23 * (p[0] + p[2]) + 0.48 * (1.0 - p[1])) * size];
@@ -170,12 +170,12 @@ impl Ui {
 
     /// Icone d'un objet, sans quantite.
     pub fn icon(&mut self, x: f32, y: f32, size: f32, id: u16, tint: [f32; 4]) {
-        let sh = if id < 256 { blocks::shape(id as u8) } else { Shape::None };
+        let sh = if blocks::is_block_item(id) { blocks::shape(id) } else { Shape::None };
         if sh == Shape::Cube && tint[0] > 0.9 {
-            self.cube(x, y, size, id as u8);
+            self.cube(x, y, size, id);
         } else if matches!(sh, Shape::Slab | Shape::Stairs | Shape::Fence) && tint[0] > 0.9 {
             // En relief ; une natte, vue de biais, ne serait qu'un trait : elle se montre a plat, comme l'echelle.
-            self.shaped(x, y, size, id as u8);
+            self.shaped(x, y, size, id);
         } else {
             self.tile(x, y, size, items::icon(id), 1.0, tint);
         }

@@ -410,7 +410,7 @@ pub fn compost_chance(id: Id) -> f64 {
         WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | APPLE => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
-        1..=255 => match id as B {
+        _ if crate::blocks::is_block_item(id) => match id as B {
             SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS => 0.3,
             CACTUS | BAMBOO => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS => 0.65,
@@ -424,7 +424,7 @@ pub fn icon(id: Id) -> u16 {
     if let Some(t) = crate::mods::with_item(id, |d| d.tile) {
         return t;
     }
-    if id < 256 {
+    if crate::blocks::is_block_item(id) {
         // Les plaques minces se reconnaissent a leur dessus.
         let face = if shape(id as B) == Shape::Thin { 2 } else { 4 };
         // Lanterne allumee, theier bien fourni.
@@ -465,8 +465,8 @@ pub fn place_block(id: Id) -> Option<B> {
         SOY_BEANS => Some(SOY),
         KABOCHA_SEEDS => Some(STEM),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
-        160..=255 if crate::mods::with(id as B, |_| ()).is_none() => None,
-        1..=255 if !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM) => Some(id as B),
+        _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM) => Some(id as B),
         _ => None,
     }
 }
@@ -544,7 +544,7 @@ pub fn hardness(b: B) -> f64 {
 
 /// Genre d'outil qui accelere le minage du bloc.
 pub fn best_tool(b: B) -> Option<u8> {
-    if b >= crate::mods::FIRST_BLOCK {
+    if crate::mods::is_mod_block(b) {
         return match crate::mods::with(b, |d| d.tool)? {
             crate::mods::tool::PICK => Some(PICK),
             crate::mods::tool::AXE => Some(AXE),
@@ -621,7 +621,7 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     let mut out = drops(b, m, rng);
     let fortune = ench.level(e::FORTUNE) as i32;
     if fortune > 0 {
-        for st in out.iter_mut().filter(|st| st.id >= 256 && max_stack(st.id) > 1) {
+        for st in out.iter_mut().filter(|st| !crate::blocks::is_block_item(st.id) && max_stack(st.id) > 1) {
             // Un tirage sur (niveau + 2) : les deux premiers ne donnent rien de plus.
             let times = (rng.range(0, fortune + 2) - 1).max(0) + 1;
             st.n = (st.n as i32 * times).min(64) as u8;
@@ -740,7 +740,7 @@ pub fn name(id: Id) -> String {
     if let Some(n) = crate::mods::with_item(id, |d| d.name.clone()) {
         return n;
     }
-    if id < 256 {
+    if crate::blocks::is_block_item(id) {
         if let Some(n) = crate::mods::with(id as B, |d| d.name.clone()) {
             return n;
         }
@@ -831,7 +831,7 @@ pub fn name(id: Id) -> String {
         FERTILIZER => "Engrais",
         SHEARS => "Ciseaux",
         FISHING_ROD => "Canne a peche",
-        _ if id < 256 => match id as B {
+        _ if crate::blocks::is_block_item(id) => match id as B {
             STONE => "Pierre",
             GRASS => "Herbe",
             DIRT => "Terre",

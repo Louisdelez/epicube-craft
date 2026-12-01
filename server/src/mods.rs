@@ -4,6 +4,7 @@
 //! Un script n'agit sur la partie que par les fonctions donnees ici. Pendant qu'il tourne, le serveur
 //! lui est prete par un pointeur : rien d'autre ne touche au serveur tant que l'appel n'est pas revenu.
 use super::*;
+use shared::blocks::B;
 use shared::commands as cmd;
 use shared::mods::{self as sm, BlockDef, Pack, TileDef};
 use shared::script::{kind, op, Api, Script, Val};
@@ -139,14 +140,14 @@ pub(crate) struct Host {
 }
 
 /// Mot qui designe un bloc dans un script : celui de `/donner`, ou « mod:bloc ».
-pub(crate) fn block_word(b: u8) -> String {
+pub(crate) fn block_word(b: B) -> String {
     if b == AIR {
         return "air".into();
     }
-    sm::with(b, |d| d.key.clone()).unwrap_or_else(|| cmd::item_word(b as u16))
+    sm::with(b, |d| d.key.clone()).unwrap_or_else(|| cmd::item_word(b))
 }
 
-fn block_from(word: &str) -> Option<u8> {
+fn block_from(word: &str) -> Option<B> {
     if word == "air" {
         return Some(AIR);
     }
@@ -154,7 +155,7 @@ fn block_from(word: &str) -> Option<u8> {
         return Some(b);
     }
     let word = cmd::plain(word);
-    (1..sm::FIRST_BLOCK).find(|b| cmd::item_word(*b as u16) == word)
+    shared::blocks::base_ids().find(|b| cmd::item_word(*b) == word)
 }
 
 /// Objet designe par un mot : un bloc de mod, ou ce que `/donner` comprend.
@@ -164,8 +165,8 @@ fn item_from(word: &str) -> Option<u16> {
 
 /// Mot qui designe un objet dans un script.
 pub(crate) fn item_word(id: u16) -> String {
-    if id < 256 {
-        return block_word(id as u8);
+    if let Some(b) = shared::blocks::from_item(id) {
+        return block_word(b);
     }
     sm::with_item(id, |d| d.key.clone()).unwrap_or_else(|| cmd::item_word(id))
 }
@@ -1277,7 +1278,7 @@ impl Host {
                 if let Some(word) = &nb.drop {
                     drops.push((content.blocks.len(), word.clone(), mod_id.clone()));
                 }
-                content.blocks.push(BlockDef { id: id as u8, key, name: nb.name.clone(), tiles: t, hardness: nb.hardness, light: nb.light, tool: nb.tool, clear: nb.clear, drop: 0, shape: nb.shape });
+                content.blocks.push(BlockDef { id, key, name: nb.name.clone(), tiles: t, hardness: nb.hardness, light: nb.light, tool: nb.tool, clear: nb.clear, drop: 0, shape: nb.shape });
             }
             for ni in &r.items {
                 let key = format!("{mod_id}:{}", ni.id);
@@ -1293,7 +1294,7 @@ impl Host {
             let full = if word.contains(':') { word.to_string() } else { format!("{mod_id}:{word}") };
             content.items.iter().find(|d| d.key == full).map(|d| d.id).or_else(|| content.blocks.iter().find(|d| d.key == full).map(|d| d.id as u16)).or_else(|| {
                 let plain = cmd::plain(word);
-                cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| (1..sm::FIRST_BLOCK as u16).find(|b| cmd::item_word(*b) == plain))
+                cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| shared::blocks::base_ids().find(|b| cmd::item_word(*b) == plain))
             })
         };
         for (i, word, mod_id) in drops {
@@ -1355,7 +1356,7 @@ impl Host {
                 content.mobs.push(def);
             }
             for no in &r.ores {
-                let block = |word: &str| if word == "air" || word == "roche" { Some(0) } else { find(&content, mod_id, word).filter(|id| *id < 256).map(|id| id as u8) };
+                let block = |word: &str| if word == "air" || word == "roche" { Some(0) } else { find(&content, mod_id, word).and_then(shared::blocks::from_item) };
                 match (block(&no.block), block(&no.replace)) {
                     (Some(b), Some(rep)) if b != 0 => content.ores.push(sm::OreDef { block: b, replace: rep, ..no.def.clone() }),
                     _ => eprintln!("[mod {mod_id}] filon ignoré : bloc inconnu dans « {} » ou « {} »", no.block, no.replace),

@@ -1015,8 +1015,8 @@ mod palette_pont {
                 out += &format!("\t[{b}] = {{ {} }},\n", f.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "));
             }
         }
-        let mut ids: Vec<u16> = (1..shared::mods::FIRST_BLOCK as u16).filter(|b| blocks::shape(*b as u8) != blocks::Shape::None).collect();
-        ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
+        let mut ids: Vec<u16> = blocks::base_ids().filter(|b| blocks::shape(*b) != blocks::Shape::None).collect();
+        ids.extend(crate::items3d::ids().into_iter().filter(|id| !blocks::is_block_item(*id)));
         ids.sort();
         ids.dedup();
         // Les autres etats des blocs (four allume, facade tournee, porte ouverte, eau qui coule...) : pour chaque
@@ -1111,7 +1111,7 @@ mod palette_pont {
         // numero CUBE + bloc.
         const CUBE: u16 = 4096;
         for id in ids {
-            let t = if id < 256 && blocks::shape(id as u8) == blocks::Shape::Cube { CUBE + id } else { items::icon(id) };
+            let t = if blocks::is_block_item(id) && blocks::shape(id) == blocks::Shape::Cube { CUBE + id } else { items::icon(id) };
             tiles.insert(t);
             out += &format!("\t[{id}] = {t},\n");
         }
@@ -1147,7 +1147,7 @@ mod palette_pont {
                 }
                 return px;
             }
-            let b = (t - CUBE) as u8;
+            let b = (t - CUBE) as blocks::B;
             let pt = |a: f32, c: f32| (a * n as f32, c * n as f32);
             // Point dans un parallelogramme (p0, p1, p3) : ses coordonnees (a, b) de 0 a 1, s'il y est.
             let inside = |p: (f32, f32), p0: (f32, f32), p1: (f32, f32), p3: (f32, f32)| -> Option<(f32, f32)> {
@@ -1399,7 +1399,7 @@ mod palette_pont {
         // Comment on tient chaque objet : 1 un outil (par le manche, pointe en avant), 0 le reste.
         out += "}\n\n-- 1 : un outil, tenu par le manche ; 0 : le reste.\nModeles.poses = {\n";
         for id in &ids {
-            let tool = *id >= 256 && matches!(crate::itemdefs::pose(*id), crate::items3d::Pose::Tool);
+            let tool = !blocks::is_block_item(*id) && matches!(crate::itemdefs::pose(*id), crate::items3d::Pose::Tool);
             out += &format!("\t[{id}] = {},\n", tool as u8);
         }
         out += &format!("}}\nModeles.bouclier = {}\nModeles.arc = {}\n", items::SHIELD, items::YUMI);
@@ -1501,13 +1501,13 @@ mod palette_pont {
             [(s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8]
         };
         let quote = |s: &str| s.replace('\\', "").replace('"', "'");
-        let mut ids: Vec<u16> = (1..shared::mods::FIRST_BLOCK as u16).filter(|b| blocks::shape(*b as u8) != blocks::Shape::None).collect();
-        ids.extend(crate::items3d::ids().into_iter().filter(|id| *id >= 256));
+        let mut ids: Vec<u16> = blocks::base_ids().filter(|b| blocks::shape(*b) != blocks::Shape::None).collect();
+        ids.extend(crate::items3d::ids().into_iter().filter(|id| !blocks::is_block_item(*id)));
         ids.sort();
         ids.dedup();
         let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_objets`). Ne pas modifier a la main.\n-- Les objets du jeu : leur nom, leur couleur et la taille de leur pile ; puis les recettes, dans l'ordre du jeu.\nlocal Objets = {}\n\nObjets.objets = {\n");
         for id in &ids {
-            let c = if *id < 256 { mean(blocks::tile(*id as u8, 0, 2)) } else { mean(items::icon(*id)) };
+            let c = if blocks::is_block_item(*id) { mean(blocks::tile(*id, 0, 2)) } else { mean(items::icon(*id)) };
             // usure : l'usure d'un objet neuf (0 : il ne s'use pas) ; armure, robustesse : ce qu'il protege.
             out += &format!(
                 "\t[{id}] = {{ nom = \"{}\", couleur = Color3.fromRGB({}, {}, {}), pile = {}, usure = {}, armure = {}, robustesse = {} }},\n",
@@ -1523,7 +1523,7 @@ mod palette_pont {
         }
         // La palette du mode creatif (App::palette), sans les objets des mods.
         out += "}\n\n-- La palette du mode creatif, dans l'ordre du jeu.\nObjets.palette = { ";
-        let palette: Vec<String> = (1..256u16).filter(|id| items::place_block(*id) == Some(*id as u8)).chain(crate::items3d::ids()).map(|id| id.to_string()).collect();
+        let palette: Vec<String> = blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(crate::items3d::ids()).map(|id| id.to_string()).collect();
         let mut seen = std::collections::HashSet::new();
         let palette: Vec<String> = palette.into_iter().filter(|id| seen.insert(id.clone())).collect();
         out += &palette.join(", ");
@@ -1538,7 +1538,6 @@ mod palette_pont {
         // cadence de frappe (items::weapon). L'experience en tire la meme duree que le jeu.
         out += "}\n\n-- Le minage : { durete, outil qui convient (-1 : aucun), pioche demandee (-1 : aucune) }.\nObjets.minage = {\n";
         for b in 1..shared::mods::FIRST_BLOCK {
-            let b = b as u8;
             let h = items::hardness(b);
             if blocks::shape(b) == blocks::Shape::None && b != blocks::AIR {
                 continue;

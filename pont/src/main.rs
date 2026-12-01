@@ -1059,7 +1059,7 @@ mod tests {
         let own = HashSet::new();
         s.enter("a");
         s.enter("b");
-        let chunk = |b: u8| {
+        let chunk = |b: shared::blocks::B| {
             let mut c = Chunk::new();
             c.b[shared::chunk::idx(3, 5, 3)] = b;
             c.encode()

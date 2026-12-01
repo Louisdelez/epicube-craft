@@ -45,7 +45,7 @@ use menu::Action;
 use models::Model;
 use net::Net;
 use settings::Settings;
-use shared::blocks::{self, shape, t, Shape, AIR, LAVA, WATER};
+use shared::blocks::{self, shape, t, Shape, AIR, B, LAVA, WATER};
 use shared::chunk::{idx, Chunk, H};
 use shared::items::{self, Slot};
 use shared::mobs as mk;
@@ -145,7 +145,7 @@ struct World {
 }
 
 impl World {
-    fn block(&self, x: i32, y: i32, z: i32) -> (u8, u8) {
+    fn block(&self, x: i32, y: i32, z: i32) -> (B, u8) {
         if y < 0 || y >= H as i32 {
             return (AIR, 0);
         }
@@ -157,7 +157,7 @@ impl World {
             None => (AIR, 0),
         }
     }
-    fn block_at(&self, p: Vec3) -> u8 {
+    fn block_at(&self, p: Vec3) -> B {
         self.block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).0
     }
 
@@ -203,7 +203,7 @@ impl World {
 }
 
 impl BlockSource for World {
-    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(u8, u8)> {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
         if y < 0 || y >= H as i32 {
             return Some((AIR, 0));
         }
@@ -548,7 +548,7 @@ fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
     if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
-        let tool = p.held >= 256 && matches!(itemdefs::pose(p.held), items3d::Pose::Tool);
+        let tool = !blocks::is_block_item(p.held) && matches!(itemdefs::pose(p.held), items3d::Pose::Tool);
         // Le modele d'un outil est dresse, manche en bas : on le couche vers l'avant, tenu par le manche.
         let (grip, size, center) = if p.held == items::SHIELD {
             // Le bouclier : dresse devant soi quand on pare, pendu au bras sinon.
@@ -1481,7 +1481,7 @@ impl App {
         (cx - self.origin[0] / 16, cz - self.origin[1] / 16)
     }
 
-    fn block_change(&mut self, pos: [i32; 3], b: u8, m: u8) {
+    fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
         let key = (pos[0] >> 4, pos[2] >> 4);
         let Some(c) = self.world.chunks.get_mut(&key) else { return };
         if !(0..H as i32).contains(&pos[1]) {
@@ -1638,7 +1638,7 @@ impl App {
     /// Objets de l'inventaire creatif : tous les blocs que l'on peut poser, puis tous les objets.
     pub fn palette() -> Vec<u16> {
         let mods = shared::mods::content();
-        let mut all: Vec<u16> = (1..256u16).filter(|id| items::place_block(*id) == Some(*id as u8)).chain(items3d::ids()).chain(mods.items.iter().map(|d| d.id)).collect();
+        let mut all: Vec<u16> = blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(items3d::ids()).chain(mods.items.iter().map(|d| d.id)).collect();
         // Une plante de mod est a la fois un bloc posable et un objet plat : elle ne figure qu'une fois.
         let mut seen = HashSet::new();
         all.retain(|id| seen.insert(*id));
@@ -2729,7 +2729,7 @@ impl App {
                         // Un vrai modele se tient comme il se doit : l'outil dresse, l'objet pose dans la paume.
                         let pose = itemdefs::pose(id);
                         let (hand, size, lift) = match pose {
-                            _ if id < 256 => (glam::Mat3::IDENTITY, 0.3, 0.0),
+                            _ if blocks::is_block_item(id) => (glam::Mat3::IDENTITY, 0.3, 0.0),
                             // Un outil est long : on le remonte pour que la poignee reste a l'ecran.
                             items3d::Pose::Tool => (pose.hand(), 0.38, 0.11),
                             _ => (pose.hand(), 0.3, 0.03),

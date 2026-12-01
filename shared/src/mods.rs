@@ -30,7 +30,15 @@ const MAX_FILES: usize = 512;
 /// Taille d'un morceau de mod envoye sur la connexion du jeu.
 pub const PART: usize = 128 << 10;
 /// Premier numero de bloc reserve aux mods ; les suivants vont jusqu'a 255.
-pub const FIRST_BLOCK: u8 = 160;
+pub const FIRST_BLOCK: crate::blocks::B = 160;
+/// Les blocs de mods : de FIRST_BLOCK a 255.
+pub const LAST_BLOCK: crate::blocks::B = 255;
+
+/// Vrai si `b` est un bloc de mod.
+#[inline]
+pub fn is_mod_block(b: crate::blocks::B) -> bool {
+    (FIRST_BLOCK..=LAST_BLOCK).contains(&b)
+}
 /// Tuiles reservees aux textures des mods : elles occupent un second carre, sous l'atlas du jeu.
 pub const FIRST_TILE: u16 = 1024;
 pub const TILES: u16 = 704;
@@ -277,7 +285,7 @@ pub mod tool {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct BlockDef {
     /// Numero du bloc dans le monde, de FIRST_BLOCK a 255.
-    pub id: u8,
+    pub id: crate::blocks::B,
     /// Nom complet : « mod:bloc ».
     pub key: String,
     /// Nom affiche.
@@ -358,9 +366,9 @@ pub struct SmeltDef {
 /// Un filon que la generation du monde seme : des amas de `block` a la place de `replace`.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct OreDef {
-    pub block: u8,
+    pub block: crate::blocks::B,
     /// Bloc remplace ; 0 : la roche du lieu (pierre, ardoise, roche de Yomi ou de Takamagahara).
-    pub replace: u8,
+    pub replace: crate::blocks::B,
     /// Monde concerne : 0 le monde ordinaire, 1 Yomi, 2 Takamagahara.
     pub dim: u8,
     /// Amas par chunk, et blocs par amas.
@@ -432,8 +440,8 @@ pub fn content() -> std::sync::Arc<Content> {
 }
 
 /// Lit le bloc de mod de numero `id`, s'il existe.
-pub fn with<R>(id: u8, f: impl FnOnce(&BlockDef) -> R) -> Option<R> {
-    if id < FIRST_BLOCK {
+pub fn with<R>(id: crate::blocks::B, f: impl FnOnce(&BlockDef) -> R) -> Option<R> {
+    if !is_mod_block(id) {
         return None;
     }
     let all = CONTENT.read().ok()?;
@@ -459,7 +467,7 @@ pub fn with_mob<R>(skin: u8, f: impl FnOnce(&MobDef) -> R) -> Option<R> {
 }
 
 /// Numero du bloc de mod de ce nom complet.
-pub fn block_by_key(key: &str) -> Option<u8> {
+pub fn block_by_key(key: &str) -> Option<crate::blocks::B> {
     CONTENT.read().ok()?.as_ref()?.blocks.iter().find(|d| d.key == key).map(|d| d.id)
 }
 

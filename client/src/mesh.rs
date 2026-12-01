@@ -23,7 +23,7 @@ pub const SHADE: [u8; 6] = [204, 204, 255, 128, 166, 166];
 /// Retrait des UV pour eviter de deborder sur la tuile voisine.
 const INSET: f32 = 0.0004;
 
-fn flood(light: &mut [u8], bl: &[u8], q: &mut Vec<u32>) {
+fn flood(light: &mut [u8], bl: &[B], q: &mut Vec<u32>) {
     let mut head = 0;
     while head < q.len() {
         let i = q[head] as usize;
@@ -66,7 +66,7 @@ fn flood(light: &mut [u8], bl: &[u8], q: &mut Vec<u32>) {
 
 /// Lumiere lissee d'un coin de face : moyenne des 4 cellules autour, les blocs pleins comptant pour 0.
 #[allow(clippy::too_many_arguments)]
-fn corner(bl: &[u8], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8) {
+fn corner(bl: &[B], sky: &[u8], blk: &[u8], x: i32, y: i32, z: i32, n: [i32; 3], c: [f32; 3]) -> (u8, u8) {
     let mut t = [0usize; 2];
     let mut k = 0;
     for a in 0..3 {
@@ -168,7 +168,7 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
 
 /// Construit le maillage du chunk (cx, cz). Renvoie None tant qu'un voisin manque.
 pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Option<MeshData> {
-    let mut bl = vec![0u8; LAYER * H];
+    let mut bl: Vec<B> = vec![0; LAYER * H];
     let mut me = vec![0u8; LAYER * H];
     for dz in 0..3usize {
         for dx in 0..3usize {

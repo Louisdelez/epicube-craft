@@ -54,7 +54,7 @@ impl Bot {
         panic!("jamais recu : {what}");
     }
 
-    fn block(&self, p: [i32; 3]) -> u8 {
+    fn block(&self, p: [i32; 3]) -> shared::blocks::B {
         let c = self.chunks.get(&(p[0] >> 4, p[2] >> 4)).expect("chunk recu");
         c.b[idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize)]
     }

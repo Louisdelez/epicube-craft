@@ -33,7 +33,8 @@ Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait
 
 | Lot | Contenu | État |
 |---|---|---|
-| A1 | Numéros de blocs sur 16 bits (aujourd'hui 256 au plus, dont 49 libres) ; une fiche de propriétés par bloc (dureté, résistance aux explosions, lumière, outil requis, inflammabilité) ; noms stables | à faire |
+| A1a | Numéros de blocs sur 16 bits : 14 000 places pour de nouveaux blocs (2048 à 16383), sans renuméroter les anciens | fait (2026-12-01) |
+| A1b | Une fiche de propriétés par bloc (dureté, résistance aux explosions, lumière, outil requis, inflammabilité) ; noms stables | à faire |
 | A2 | Une file unique de ticks planifiés, des mises à jour de voisins dans un ordre fixe, des ticks aléatoires par section | à faire |
 | A3 | Effets de statut (genre, niveau, durée) ; un seul chemin pour toutes les blessures, avec un genre de dégât ; l'état « en feu » | à faire |
 | A4 | Une fiche par espèce de créature ; recherche de chemin, vue, mémoire de la cible, comportements par priorité | à faire |
@@ -66,3 +67,4 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | Date | Lot | Ce qui a changé |
 |---|---|---|
 | 2026-12-01 | (avant l'inventaire) | sauvegardes sûres, lave épaisse, chutes à la Minecraft, contrôle des déplacements par le serveur |
+| 2026-12-01 | A1a | blocs sur 16 bits ; anciens chunks relus tels quels ; les mondes d'avant la 0.14 (en-tête VX64) se relisent de nouveau |

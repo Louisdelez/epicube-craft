@@ -1197,7 +1197,7 @@ impl Server {
             ClientMsg::Pick { id: item } => {
                 // Inventaire creatif : tout objet, a volonte.
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode == shared::rules::CREATIVE && c.window == Win::Inventory) {
-                    c.cursor = (item != 0 && c.cursor.is_none() && (items::place_block(item).is_some() || item >= 256)).then(|| Stack::new(item, items::max_stack(item)));
+                    c.cursor = (item != 0 && c.cursor.is_none() && (items::place_block(item).is_some() || !blocks::is_block_item(item))).then(|| Stack::new(item, items::max_stack(item)));
                     c.inv_dirty = true;
                 }
             }
@@ -1975,7 +1975,7 @@ impl Server {
 
     /// Demande aux mods s'ils laissent le joueur casser ou poser ce bloc. Sur un refus, le joueur
     /// revoit le bloc tel qu'il est reste.
-    fn mod_allows(&mut self, event: &str, id: u32, pos: [i32; 3], b: u8) -> bool {
+    fn mod_allows(&mut self, event: &str, id: u32, pos: [i32; 3], b: blocks::B) -> bool {
         use mods::Arg::{N, S};
         if self.mod_event(event, Some(id), &[N(pos[0] as f64), N(pos[1] as f64), N(pos[2] as f64), S(mods::block_word(b))]) {
             return true;
@@ -3858,7 +3858,7 @@ mod dim_tests {
     #[test]
     fn dimensions_generate_differently() {
         let abyss = shared::gen::generate(1, 7, 0, 0);
-        let count = |c: &shared::chunk::Chunk, b: u8| c.b.iter().filter(|x| **x == b).count();
+        let count = |c: &shared::chunk::Chunk, b: blocks::B| c.b.iter().filter(|x| **x == b).count();
         assert!(count(&abyss, ABYSS_ROCK) > 5000 && count(&abyss, AIR) > 2000);
         assert_eq!(abyss.get(3, 127, 3), BEDROCK);
         let zenith = shared::gen::generate(2, 7, 0, 0);

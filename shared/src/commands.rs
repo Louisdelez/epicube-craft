@@ -135,8 +135,8 @@ pub fn item_word(id: Id) -> String {
 
 /// Tous les objets que l'on peut tenir : blocs posables, puis objets, outils, armes et armures.
 pub fn all_items() -> Vec<Id> {
-    (1..256u16)
-        .filter(|id| items::place_block(*id) == Some(*id as u8))
+    crate::blocks::all_ids()
+        .filter(|id| items::place_block(*id) == Some(*id))
         .chain(256..items::ITEM_END)
         .chain(items::TOOL_BASE..items::TOOL_BASE + 20)
         .chain(items::COOKED_RICE..items::MORE_END)

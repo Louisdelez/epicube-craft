@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -211,7 +211,7 @@ pub enum ServerMsg {
     PlayerPos { id: u32, pos: [f64; 3], yaw: f64, pitch: f64 },
     PlayerLeave { id: u32 },
     Time { time: f64 },
-    BlockChange { pos: [i32; 3], b: u8, m: u8 },
+    BlockChange { pos: [i32; 3], b: crate::blocks::B, m: u8 },
     /// `armor` : les quatre pieces portees (tete, torse, jambes, pieds).
     Inventory { inv: Vec<Slot>, armor: Vec<Slot>, cursor: Slot, craft: Vec<Slot>, craft_out: Slot },
     /// Voix d'un joueur proche.

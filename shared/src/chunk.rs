@@ -17,7 +17,7 @@ pub fn idx(x: usize, y: usize, z: usize) -> usize {
 
 #[derive(Clone)]
 pub struct Chunk {
-    pub b: Vec<u8>,
+    pub b: Vec<B>,
     pub m: Vec<u8>,
 }
 
@@ -47,10 +47,12 @@ impl Chunk {
         (0..H).rev().find(|&y| self.get(x, y, z) != 0)
     }
 
-    /// Compression par plages (valeur u8, longueur u16) des blocs puis des metadonnees.
+    /// En-tete, puis compression par plages des blocs (valeur u16, longueur u16) et des metadonnees
+    /// (valeur u8, longueur u16).
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(4096);
-        rle(&self.b, &mut out);
+        out.extend_from_slice(MAGIC16);
+        rle16(&self.b, &mut out);
         rle(&self.m, &mut out);
         out
     }
@@ -66,7 +68,9 @@ impl Chunk {
         }
         let mut c = Chunk::new();
         let at = shift * 256;
-        c.b[at..at + n].copy_from_slice(&b);
+        for (d, s) in c.b[at..at + n].iter_mut().zip(&b) {
+            *d = *s as B;
+        }
         c.m[at..at + n].copy_from_slice(&m);
         if shift > 0 {
             // L'ancien plancher de roche-mere devient de la pierre : le nouveau est tout en bas.
@@ -83,17 +87,63 @@ impl Chunk {
         Some(c)
     }
 
+    /// Lit un chunk : le format actuel (blocs sur 16 bits), ou celui d'avant, ou les blocs tenaient sur
+    /// un octet.
     pub fn decode(data: &[u8]) -> Option<Chunk> {
         let mut c = Chunk::new();
-        let mut pos = 0;
-        pos = unrle(data, pos, &mut c.b)?;
-        pos = unrle(data, pos, &mut c.m)?;
-        if pos == data.len() {
-            Some(c)
-        } else {
-            None
+        let mut pos;
+        if let Some(body) = data.strip_prefix(MAGIC16) {
+            pos = unrle16(body, 0, &mut c.b)?;
+            pos = unrle(body, pos, &mut c.m)?;
+            return (pos == body.len()).then_some(c);
         }
+        let mut b = vec![0u8; VOL];
+        pos = unrle(data, 0, &mut b)?;
+        pos = unrle(data, pos, &mut c.m)?;
+        if pos != data.len() {
+            return None;
+        }
+        for (d, s) in c.b.iter_mut().zip(&b) {
+            *d = *s as B;
+        }
+        Some(c)
     }
+}
+
+/// En-tete du format a blocs sur 16 bits. L'ancien format commence par la roche-mere (le bas du chunk) :
+/// jamais par l'octet 0xFF.
+const MAGIC16: &[u8; 4] = b"\xFFB16";
+
+fn rle16(src: &[B], out: &mut Vec<u8>) {
+    let mut i = 0;
+    while i < src.len() {
+        let v = src[i];
+        let mut n = 1usize;
+        while i + n < src.len() && src[i + n] == v && n < 65535 {
+            n += 1;
+        }
+        out.extend_from_slice(&v.to_le_bytes());
+        out.extend_from_slice(&(n as u16).to_le_bytes());
+        i += n;
+    }
+}
+
+fn unrle16(data: &[u8], mut pos: usize, dst: &mut [B]) -> Option<usize> {
+    let mut filled = 0;
+    while filled < dst.len() {
+        if pos + 4 > data.len() {
+            return None;
+        }
+        let v = u16::from_le_bytes([data[pos], data[pos + 1]]);
+        let n = u16::from_le_bytes([data[pos + 2], data[pos + 3]]) as usize;
+        pos += 4;
+        if n == 0 || filled + n > dst.len() {
+            return None;
+        }
+        dst[filled..filled + n].fill(v);
+        filled += n;
+    }
+    Some(pos)
 }
 
 fn rle(src: &[u8], out: &mut Vec<u8>) {
@@ -145,9 +195,9 @@ mod tests {
         // Un chunk de l'ancien format : de la terre au niveau 60, un coffre pose dessus.
         let n = 16 * 16 * LEGACY_H;
         let (mut b, m) = (vec![0u8; n], vec![0u8; n]);
-        b[..256].fill(crate::blocks::BEDROCK);
-        b[60 * 256 + 5 * 16 + 3] = crate::blocks::DIRT;
-        b[61 * 256 + 5 * 16 + 3] = crate::blocks::CHEST;
+        b[..256].fill(crate::blocks::BEDROCK as u8);
+        b[60 * 256 + 5 * 16 + 3] = crate::blocks::DIRT as u8;
+        b[61 * 256 + 5 * 16 + 3] = crate::blocks::CHEST as u8;
         let mut data = Vec::new();
         rle(&b, &mut data);
         rle(&m, &mut data);
@@ -160,6 +210,26 @@ mod tests {
         // Les autres mondes ne sont pas remontes.
         let same = Chunk::decode_legacy(&data, 0).unwrap();
         assert_eq!(same.get(3, 60, 5), crate::blocks::DIRT);
+    }
+
+    /// Les blocs au-dela de 255 passent ; un chunk ecrit avant, a un octet par bloc, se relit tel quel.
+    #[test]
+    fn sixteen_bit_blocks_and_one_byte_chunks() {
+        let mut c = crate::gen::generate(0, 42, 3, -2);
+        c.set(4, 200, 9, 3000);
+        c.set(5, 200, 9, 65535);
+        let d = Chunk::decode(&c.encode()).expect("format actuel");
+        assert_eq!((d.get(4, 200, 9), d.get(5, 200, 9)), (3000, 65535));
+        assert_eq!(c.b, d.b);
+        // Le format d'avant : la meme chose, un octet par bloc.
+        let c = crate::gen::generate(0, 42, 3, -2);
+        let narrow: Vec<u8> = c.b.iter().map(|&b| b as u8).collect();
+        let mut old = Vec::new();
+        rle(&narrow, &mut old);
+        rle(&c.m, &mut old);
+        let d = Chunk::decode(&old).expect("format a un octet");
+        assert_eq!(c.b, d.b);
+        assert_eq!(c.m, d.m);
     }
 
     #[test]

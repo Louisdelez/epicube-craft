@@ -347,16 +347,16 @@ pub fn ids() -> Vec<u16> {
 
 /// Blocs qui ne sont pas des cubes : leur modele est leur dessin, en epaisseur.
 pub fn flat_ids() -> Vec<u16> {
-    (1..256u16).filter(|id| !matches!(shape(*id as u8), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
+    shared::blocks::all_ids().filter(|id| !matches!(shape(*id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
 }
 
 /// Demi-blocs, marches, palissades et nattes : tenus ou poses au sol, ils gardent leur forme.
 fn solid_shape(id: u16) -> bool {
-    id < 256 && matches!(shape(id as u8), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat)
+    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat)
 }
 
 /// Modele d'un bloc de construction : ses boites, chaque face habillee de la partie de tuile qu'elle couvre.
-pub fn block_model(b: u8) -> Model {
+pub fn block_model(b: shared::blocks::B) -> Model {
     let near = |dx: i32, dz: i32| if dz == 0 && dx != 0 { b } else { shared::blocks::AIR };
     let e = 0.0004;
     let mut model = Model::default();
@@ -676,8 +676,8 @@ pub fn build(img: &mut Img) -> Shapes {
     for id in flat_ids() {
         shapes.insert(id, extrude(img, id));
     }
-    for id in (1..256u16).filter(|id| solid_shape(*id) && items::place_block(*id).is_some()) {
-        shapes.insert(id, block_model(id as u8));
+    for id in shared::blocks::all_ids().filter(|id| solid_shape(*id) && items::place_block(*id).is_some()) {
+        shapes.insert(id, block_model(id));
     }
     for id in ids() {
         if let Some(model) = bake(img, id, &itemdefs::design(id)) {

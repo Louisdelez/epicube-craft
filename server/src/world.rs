@@ -86,8 +86,12 @@ struct WorldSaveV1 {
     chests: Vec<([i32; 3], Vec<Slot>)>,
 }
 
+/// En-tete des mondes ecrits avant la version 0.14 : le format du monde n'a pas change avec elle, seul
+/// celui des joueurs ; l'en-tete du monde a suivi, et l'ancien doit donc encore se lire.
+const MAGIC_V4: &[u8; 4] = b"VX64";
+
 fn read_save(data: &[u8]) -> Option<WorldSave> {
-    if let Some(body) = data.strip_prefix(MAGIC) {
+    if let Some(body) = data.strip_prefix(MAGIC).or_else(|| data.strip_prefix(MAGIC_V4)) {
         return bincode::deserialize::<WorldSave>(body).ok();
     }
     let old = |f: Vec<([i32; 3], Furnace32)>| {
@@ -125,7 +129,7 @@ pub struct World {
     /// Foyers irori : aliments en train de cuire et secondes ecoulees (non sauvegarde).
     pub irori: HashMap<[i32; 3], Vec<(shared::items::Stack, f64)>>,
     /// Changements de blocs a diffuser aux clients.
-    pub changes: Vec<([i32; 3], u8, u8)>,
+    pub changes: Vec<([i32; 3], blocks::B, u8)>,
     /// Blocs a reexaminer (fluides, sable, plantes) parce qu'un voisin a change.
     pub updates: HashSet<[i32; 3]>,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage.
@@ -320,7 +324,7 @@ impl World {
     }
 
     /// (bloc, metadonnee), ou None si la zone n'est pas chargee.
-    pub fn get(&self, p: [i32; 3]) -> Option<(u8, u8)> {
+    pub fn get(&self, p: [i32; 3]) -> Option<(blocks::B, u8)> {
         if p[1] < 0 || p[1] >= H as i32 {
             return None;
         }
@@ -329,7 +333,7 @@ impl World {
         Some((c.c.b[i], c.c.m[i]))
     }
 
-    pub fn set(&mut self, p: [i32; 3], b: u8, m: u8) -> bool {
+    pub fn set(&mut self, p: [i32; 3], b: blocks::B, m: u8) -> bool {
         if p[1] < 1 || p[1] >= H as i32 {
             return false;
         }
@@ -423,7 +427,7 @@ impl World {
 }
 
 impl BlockSource for World {
-    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(u8, u8)> {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(blocks::B, u8)> {
         if y < 0 || y >= H as i32 {
             return Some((blocks::AIR, 0));
         }
@@ -462,5 +466,15 @@ mod tests {
         assert_eq!(fs::read(d.join("c_0_0.bin.illisible")).unwrap(), b"abime", "le chunk abime doit etre garde");
         assert_eq!(fs::read(d.join("monde.bin.illisible")).unwrap(), b"abime");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Un monde ecrit avant la version 0.14 porte l'en-tete VX64 : il se lit toujours.
+    #[test]
+    fn mondes_d_avant_la_014() {
+        let save = WorldSave { seed: 4242, time: 0.4, furnaces: Vec::new(), chests: vec![([1, 2, 3], vec![None; 27])], mobs: Vec::new() };
+        let mut data = MAGIC_V4.to_vec();
+        data.extend(bincode::serialize(&save).unwrap());
+        let s = read_save(&data).expect("monde VX64");
+        assert_eq!((s.seed, s.chests.len()), (4242, 1));
     }
 }
