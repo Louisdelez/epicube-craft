@@ -131,6 +131,10 @@ Comme dans Minecraft, le feu tient sur un bloc plein ou contre un bloc qui brûl
 
 On l'allume au briquet (sur la face visée) ; la lave allume ce qui brûle autour d'elle ; la boule de feu du wanyūdō aussi. Qui marche dans le feu perd un point (deux dans l'onibi) et brûle huit secondes. L'eau l'éteint.
 
+## Les explosions
+
+Comme dans Minecraft, une explosion lance 1 352 rayons : chacun perd de sa force en traversant les blocs, selon leur résistance (la terre et le bois cèdent vite, la pierre moins, l'obsidienne jamais), et fait sauter ceux qu'il traverse encore fort. Sous l'eau, rien ne saute. Un bloc qui saute ne laisse son objet qu'une fois sur « puissance » (une fois sur quatre pour l'explosif) ; un explosif touché s'amorce aussitôt. Les dégâts et le recul dépendent de la distance et de la part du corps à découvert : derrière un mur épais, on est à l'abri. Puissances : explosif 4, lanterne hantée 3, futon hors de la surface 5 (avec le feu).
+
 ## Blocs qui tombent
 
 Comme dans Minecraft, le sable, le gravier et l'enclume tombent quand rien ne les porte : après 2 ticks, ils partent en chute libre (la pesanteur, freinée par l'air) et se reposent où ils atterrissent ; sur une lanterne, un rail ou une fleur, ils tombent en objet. L'enclume blesse ce qu'elle écrase : 2 points par bloc de chute au-delà du premier, 40 au plus.

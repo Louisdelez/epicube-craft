@@ -877,45 +877,130 @@ impl Server {
     }
 
     pub(crate) fn explode(&mut self, at: Vec3, r: f64) {
+        self.explode_with(at, r, false);
+    }
+
+    /// Une explosion de puissance `r`, comme celle de Minecraft (ServerExplosion) :
+    /// - 1 352 rayons partent du centre ; chacun a une force de r x (0,7 a 1,3) et perd, a chaque pas de
+    ///   0,3 bloc, (resistance du bloc + 0,3) x 0,3, plus 0,225 ; un bloc traverse avec encore de la force
+    ///   saute. Dans l'eau (resistance 100), rien ne saute ;
+    /// - ce qui est a moins de 2r est blesse selon sa distance et la part de son corps a decouvert :
+    ///   i = (1 - distance / 2r) x decouvert, degats ((i^2 + i) / 2) x 7 x 2r + 1, recul i ;
+    /// - un bloc saute en laissant son objet une fois sur r ; l'explosif touche s'amorce (mèche de 0,5 a
+    ///   1,5 s) ; avec `fire`, un bloc d'air sur trois au-dessus d'un sol prend feu.
+    pub(crate) fn explode_with(&mut self, at: Vec3, r: f64, fire: bool) {
         let c = cell(at);
         self.sound(c, shared::proto::sound::EXPLOSION, 0);
-        let ri = r.ceil() as i32;
-        for dy in -ri..=ri {
-            for dz in -ri..=ri {
-                for dx in -ri..=ri {
-                    let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    let d = Vec3::new(dx as f64, dy as f64, dz as f64).length();
-                    if d > r - self.rng.d() * 0.8 {
+        let resistance = |b: B| -> f64 {
+            if shared::mods::is_mod_block(b) {
+                return items::hardness(b).max(0.0);
+            }
+            shared::props::props(b).map_or(0.0, |p| p.resistance as f64)
+        };
+        let mut blown: Vec<[i32; 3]> = Vec::new();
+        let mut seen: HashSet<[i32; 3]> = HashSet::new();
+        for i in 0..16 {
+            for j in 0..16 {
+                for k in 0..16 {
+                    if !(i == 0 || i == 15 || j == 0 || j == 15 || k == 0 || k == 15) {
                         continue;
                     }
-                    if let Some((b, _)) = self.world.get(p) {
-                        let h = items::hardness(b);
-                        if b == EXPLOSIVE {
-                            // Reaction en chaine.
-                            let delay = 0.2 + self.rng.d() * 0.5;
-                            self.prime(p, delay);
-                        } else if b != AIR && (0.0..20.0).contains(&h) {
-                            let keep = self.rng.chance(0.3);
-                            self.break_block(p, keep);
+                    let dir = Vec3::new(i as f64 / 15.0 * 2.0 - 1.0, j as f64 / 15.0 * 2.0 - 1.0, k as f64 / 15.0 * 2.0 - 1.0).normalize();
+                    let mut power = r * (0.7 + self.rng.d() * 0.6);
+                    let mut p = at;
+                    while power > 0.0 {
+                        let q = cell(p);
+                        let Some((b, _)) = self.world.get(q) else { break };
+                        if b != AIR {
+                            power -= (resistance(b) + 0.3) * 0.3;
+                            if power > 0.0 && seen.insert(q) {
+                                blown.push(q);
+                            }
                         }
+                        p += dir * 0.3;
+                        power -= 0.225_000_01;
                     }
                 }
             }
         }
-        let damage = |d: f64| (1.0 - d / (2.0 * r)).max(0.0) * 5.0 * r;
-        let victims: Vec<(u32, Vec3)> =
-            self.clients.iter().filter(|(_, c)| c.ready && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos) + Vec3::Y * 0.9)).collect();
-        for (id, p) in victims {
-            let d = p.distance(at);
-            if d < 2.0 * r {
-                self.hurt_player_as(id, damage(d), (p - at).normalize_or_zero() * 9.0 + Vec3::Y * 4.0, crate::blessure::Dmg::Explosion);
+        // Les blessures, avant que les blocs ne sautent (ils abritent encore).
+        let diameter = 2.0 * r;
+        let exposure = |world: &World, centre: Vec3, pos: Vec3, hw: f64, h: f64| -> f64 {
+            let (sx, sy) = (1.0 / (hw * 2.0 * 2.0 + 1.0), 1.0 / (h * 2.0 + 1.0));
+            let (ox, oz) = ((1.0 - (1.0 / sx).floor() * sx) / 2.0, (1.0 - (1.0 / sx).floor() * sx) / 2.0);
+            let (mut hits, mut total) = (0, 0);
+            let mut x = 0.0;
+            while x <= 1.0 {
+                let mut y = 0.0;
+                while y <= 1.0 {
+                    let mut z = 0.0;
+                    while z <= 1.0 {
+                        let pt = Vec3::new(pos.x - hw + x * hw * 2.0 + ox, pos.y + y * h, pos.z - hw + z * hw * 2.0 + oz);
+                        if shared::path::sees(world, pt, centre) {
+                            hits += 1;
+                        }
+                        total += 1;
+                        z += sx;
+                    }
+                    y += sy;
+                }
+                x += sx;
             }
+            if total == 0 { 0.0 } else { hits as f64 / total as f64 }
+        };
+        let victims: Vec<(u32, Vec3)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
+        for (id, p) in victims {
+            let dist = p.distance(at) / diameter;
+            if dist > 1.0 {
+                continue;
+            }
+            let impact = (1.0 - dist) * exposure(&self.world, at, p, 0.3, 1.8);
+            let dmg = (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
+            let dir = (p + Vec3::Y * 1.62 - at).normalize_or_zero();
+            self.hurt_player_as(id, dmg, dir * impact * 20.0, crate::blessure::Dmg::Explosion);
         }
-        for m in self.mobs.iter_mut() {
-            let d = m.pos.distance(at);
-            if d < 2.0 * r {
-                m.hp -= damage(d);
-                m.vel += (m.pos - at).normalize_or_zero() * 8.0 + Vec3::Y * 4.0;
+        let mut hurt_mobs = Vec::new();
+        for i in 0..self.mobs.len() {
+            let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
+            let dist = pos.distance(at) / diameter;
+            if dist > 1.0 {
+                continue;
+            }
+            let (hw, h) = mk::size(kind);
+            let impact = (1.0 - dist) * exposure(&self.world, at, pos, hw, h);
+            let m = &mut self.mobs[i];
+            m.hp -= (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
+            m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
+            hurt_mobs.push(m.id);
+        }
+        for id in hurt_mobs {
+            self.broadcast(ServerMsg::MobHurt { id }, None);
+        }
+        // Les blocs sautent, dans le desordre.
+        for k in (1..blown.len()).rev() {
+            blown.swap(k, self.rng.range(0, k as i32 + 1) as usize);
+        }
+        for p in &blown {
+            let Some((b, _)) = self.world.get(*p) else { continue };
+            if b == AIR {
+                continue;
+            }
+            if b == EXPLOSIVE {
+                let fuse = 0.5 + self.rng.d();
+                self.prime(*p, fuse);
+                continue;
+            }
+            let keep = self.rng.chance(1.0 / r.max(1.0));
+            self.break_block(*p, keep);
+        }
+        if fire {
+            for p in &blown {
+                let below = [p[0], p[1] - 1, p[2]];
+                let air = self.world.get(*p).is_some_and(|x| x.0 == AIR);
+                let floor = self.world.get(below).is_some_and(|(b, m)| blocks::solid(b, m));
+                if air && floor && self.rng.range(0, 3) == 0 {
+                    self.world.set(*p, FIRE, 0);
+                }
             }
         }
     }

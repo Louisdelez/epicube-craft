@@ -2329,7 +2329,8 @@ impl Server {
         // Hors de la surface, nul repos : le futon explose.
         if self.dim != 0 {
             self.world.set(bed, AIR, 0);
-            self.explode(Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64 + 0.5, bed[2] as f64 + 0.5), 5.0);
+            // Comme le lit de Minecraft ailleurs qu'en surface : puissance 5, avec le feu.
+            self.explode_with(Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64 + 0.5, bed[2] as f64 + 0.5), 5.0, true);
             return;
         }
         let night = !self.is_day();
@@ -3921,6 +3922,49 @@ mod sim_tests {
         srv.world.set([c[0], c[1] + 1, c[2]], blocks::FIRE, 0);
         srv.tick_survival();
         assert!(srv.clients[&1].hp < 20.0 && srv.clients[&1].fire >= 150);
+    }
+
+    /// Les explosions de Minecraft : la pierre saute autour du centre, pas l'obsidienne ; sous l'eau, rien ne
+    /// saute ; derriere un mur d'obsidienne, on est a l'abri ; a decouvert, on est durement touche.
+    #[test]
+    fn explosions_follow_resistance_and_cover() {
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
+        let centre = Vec3::new(c[0] as f64 + 0.5, (c[1] + 1) as f64 + 0.5, c[2] as f64 + 0.5);
+        srv.world.set([c[0] + 2, c[1] + 1, c[2]], blocks::OBSIDIAN, 0);
+        srv.explode(centre, 4.0);
+        assert_eq!(srv.world.get([c[0], c[1], c[2]]).map(|x| x.0), Some(AIR), "la pierre sous l'explosif saute");
+        assert_eq!(srv.world.get([c[0] + 2, c[1] + 1, c[2]]).map(|x| x.0), Some(blocks::OBSIDIAN), "l'obsidienne tient");
+
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
+        for dx in -2..=2 {
+            for dz in -2..=2 {
+                for dy in 1..=3 {
+                    srv.world.set([c[0] + dx, c[1] + dy, c[2] + dz], WATER, 0);
+                }
+            }
+        }
+        srv.explode(Vec3::new(c[0] as f64 + 0.5, (c[1] + 2) as f64 + 0.5, c[2] as f64 + 0.5), 4.0);
+        assert_eq!(srv.world.get([c[0], c[1], c[2]]).map(|x| x.0), Some(STONE), "sous l'eau, rien ne saute");
+
+        // A l'abri derriere un mur d'obsidienne, ou a decouvert.
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 4.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);
+        for dz in -3..=3 {
+            for dy in 1..=4 {
+                srv.world.set([c[0] + 2, c[1] + dy, c[2] + dz], blocks::OBSIDIAN, 0);
+            }
+        }
+        srv.explode(Vec3::new(c[0] as f64 + 0.5, (c[1] + 1) as f64 + 0.5, c[2] as f64 + 0.5), 4.0);
+        let sheltered = 20.0 - srv.clients[&1].hp;
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 9);
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 4.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);
+        srv.explode(Vec3::new(c[0] as f64 + 0.5, (c[1] + 1) as f64 + 0.5, c[2] as f64 + 0.5), 4.0);
+        let open = 20.0 - srv.clients[&1].hp;
+        assert!(sheltered <= 1.0 + 1e-9 && open > 10.0, "abri {sheltered}, decouvert {open}");
     }
 
     #[test]
