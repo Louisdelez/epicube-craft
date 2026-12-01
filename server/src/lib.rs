@@ -2,6 +2,7 @@
 pub mod accounts;
 mod blessure;
 mod chat;
+mod chute;
 mod combat;
 mod disque;
 mod farm;
@@ -3010,6 +3011,7 @@ impl Server {
         self.tick_projs();
         self.random_ticks();
         self.tick_updates();
+        self.tick_falling();
         if self.tick % 2 == 0 {
             self.tick_signal();
         }
@@ -3515,14 +3517,18 @@ mod sim_tests {
         srv.run_updates(5);
         assert_eq!(srv.world.get(at(2, 1)).map(|x| x.0), Some(WATER));
 
-        // Le sable tombe d'un bloc toutes les 2 ticks.
+        // Le sable attend 2 ticks, puis tombe en chute libre et se repose sur la dalle.
         let (mut srv, c) = lab();
         let top = [c[0] - 2, c[1] + 6, c[2] - 2];
         put(&mut srv, top, SAND);
-        srv.run_updates(2);
-        assert_eq!(srv.world.get([top[0], top[1] - 1, top[2]]).map(|x| x.0), Some(SAND));
-        srv.run_updates(2);
-        assert_eq!(srv.world.get([top[0], top[1] - 2, top[2]]).map(|x| x.0), Some(SAND));
+        srv.run_updates(1);
+        assert_eq!(srv.world.get(top).map(|x| x.0), Some(SAND));
+        srv.run_updates(1);
+        assert_eq!(srv.world.get(top).map(|x| x.0), Some(AIR));
+        assert_eq!(srv.world.falling.len(), 1);
+        srv.run_updates(40);
+        assert!(srv.world.falling.is_empty());
+        assert_eq!(srv.world.get([top[0], c[1] + 1, top[2]]).map(|x| x.0), Some(SAND));
 
         // Une lanterne sur un bloc : le bloc retire, elle tombe dans le meme tick.
         let (mut srv, c) = lab();
@@ -3812,6 +3818,27 @@ mod sim_tests {
         srv.world.set([c[0], y, c[2]], WATER, 0);
         cycles(&mut srv, 4);
         assert_eq!(srv.world.get([c[0] + 1, y, c[2]]).map(|x| x.0), Some(OBSIDIAN));
+    }
+
+    /// Du sable qui tombe sur une lanterne tombe en objet (la lanterne reste) ; une enclume lachee de 5 blocs
+    /// sur un joueur lui retire 2 x 4 points.
+    #[test]
+    fn falling_blocks_break_on_torches_and_anvils_crush() {
+        let (mut srv, c) = lab();
+        let y = c[1] + 1;
+        srv.world.set([c[0], y, c[2]], blocks::TORCH, 0);
+        srv.world.updates.clear();
+        srv.world.set([c[0], y + 4, c[2]], SAND, 0);
+        srv.run_updates(60);
+        assert_eq!(srv.world.get([c[0], y, c[2]]).map(|x| x.0), Some(blocks::TORCH));
+        assert!(srv.drops.iter().any(|d| d.stack.id == SAND as u16), "le sable tombe en objet");
+
+        let (mut srv, c) = lab();
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 0.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);
+        srv.clients.get_mut(&1).unwrap().hunger = 17.0;
+        srv.world.set([c[0], c[1] + 6, c[2]], blocks::ANVIL, 0);
+        srv.run_updates(60);
+        assert_eq!(srv.clients[&1].hp, 12.0, "enclume : 2 x 4 points");
     }
 
     #[test]

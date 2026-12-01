@@ -1,0 +1,96 @@
+//! Les blocs qui tombent, comme ceux de Minecraft 26.3 (FallingBlock, FallingBlockEntity) : sable, gravier,
+//! enclume. Sans appui, le bloc attend 2 ticks, puis devient un bloc en chute libre : la pesanteur lui donne
+//! 0,04 bloc par tick a chaque tick, l'air le freine de 2 %. Pose au sol, il reprend sa place de bloc si la
+//! case le permet ; sinon (une lanterne, un rail...) il tombe en objet. L'enclume blesse ce qu'elle ecrase :
+//! 2 points par bloc de chute au-dela du premier, 40 au plus.
+use super::*;
+use shared::blocks::B;
+use shared::physics::d::move_body;
+
+pub struct Falling {
+    pub id: u32,
+    pub pos: Vec3,
+    pub vel: Vec3,
+    pub b: B,
+    pub m: u8,
+    /// Ticks de chute.
+    pub time: u32,
+    /// Hauteur d'ou il est parti.
+    pub top: f64,
+}
+
+/// Les blocs qui tombent.
+pub fn falls(b: B) -> bool {
+    matches!(b, blocks::SAND | blocks::GRAVEL | blocks::ANVIL)
+}
+
+/// Une case ou un bloc peut tomber (`FallingBlock.isFree`) : l'air, un fluide, ce qui se remplace.
+pub fn free(b: B) -> bool {
+    matches!(b, blocks::AIR | blocks::WATER | blocks::LAVA) || items::replaceable(b)
+}
+
+impl Server {
+    /// Le bloc `b` en `p` part en chute libre.
+    pub(crate) fn start_fall(&mut self, p: [i32; 3], b: B, m: u8) {
+        self.world.set(p, blocks::AIR, 0);
+        let id = self.next_drop;
+        self.next_drop += 1;
+        let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        self.broadcast(ServerMsg::FallingSpawn { id, pos: pos.to_array(), b, m }, None);
+        self.world.falling.push(Falling { id, pos, vel: Vec3::ZERO, b, m, time: 0, top: pos.y });
+    }
+
+    pub(crate) fn tick_falling(&mut self) {
+        if self.world.falling.is_empty() {
+            return;
+        }
+        let mut list = std::mem::take(&mut self.world.falling);
+        let mut gone = Vec::new();
+        for f in list.iter_mut() {
+            f.time += 1;
+            f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
+            f.vel *= 0.98f64.powf(DT * 20.0);
+            let r = move_body(&self.world, &mut f.pos, &mut f.vel, 0.49, 0.98, 0.0, DT);
+            if !r.on_ground {
+                if f.time > 600 || f.pos.y < -64.0 {
+                    gone.push((f.id, f.pos, f.b, f.m, false, 0.0));
+                }
+                continue;
+            }
+            let cell = [f.pos.x.floor() as i32, (f.pos.y + 0.01).floor() as i32, f.pos.z.floor() as i32];
+            let here = self.world.get(cell).map_or(blocks::STONE, |x| x.0);
+            let below = self.world.get([cell[0], cell[1] - 1, cell[2]]).map_or(blocks::STONE, |x| x.0);
+            let lands = free(here) && !free(below);
+            gone.push((f.id, f.pos, f.b, f.m, lands, f.top - f.pos.y));
+        }
+        let ids: HashSet<u32> = gone.iter().map(|g| g.0).collect();
+        list.retain(|f| !ids.contains(&f.id));
+        list.append(&mut self.world.falling);
+        self.world.falling = list;
+        for (id, pos, b, m, lands, fall) in gone {
+            self.broadcast(ServerMsg::FallingRemove { id }, None);
+            let cell = [pos.x.floor() as i32, (pos.y + 0.01).floor() as i32, pos.z.floor() as i32];
+            if lands {
+                self.world.set(cell, b, m);
+            } else {
+                self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);
+            }
+            // L'enclume ecrase : 2 points par bloc de chute au-dela du premier, 40 au plus.
+            let blocks_fallen = (fall - 1.0).ceil();
+            if b == blocks::ANVIL && blocks_fallen > 0.0 {
+                let dmg = (blocks_fallen * 2.0).floor().min(40.0);
+                let hit = |p: Vec3, hw: f64, h: f64| (p.x - pos.x).abs() < 0.49 + hw && (p.z - pos.z).abs() < 0.49 + hw && p.y < pos.y + 0.98 && p.y + h > pos.y;
+                let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && hit(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
+                for p in players {
+                    self.hurt(p, dmg, blessure::Dmg::FallingBlock, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+                }
+                for mob in self.mobs.iter_mut() {
+                    let (hw, h) = shared::mobs::size(mob.kind);
+                    if hit(mob.pos, hw, h) {
+                        mob.hp -= dmg;
+                    }
+                }
+            }
+        }
+    }
+}

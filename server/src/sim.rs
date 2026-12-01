@@ -14,10 +14,6 @@ fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
     [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
 }
 
-/// Blocs ou le sable peut tomber (en plus des fluides).
-fn flowable(b: B) -> bool {
-    matches!(b, AIR | TALLGRASS | FLOWER)
-}
 
 impl Server {
     pub(crate) fn is_day(&self) -> bool {
@@ -100,7 +96,7 @@ impl Server {
     fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
         match b {
-            SAND | GRAVEL => self.world.schedule(p, b, 2, 0),
+            SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
             WATER => self.world.schedule(p, b, 5, 0),
             LAVA => {
                 // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote).
@@ -145,11 +141,10 @@ impl Server {
     /// Le tick planifie d'un bloc.
     fn scheduled_tick(&mut self, p: [i32; 3], b: B, m: u8) {
         match b {
-            SAND | GRAVEL => {
-                let below = add(p, [0, -1, 0]);
-                if self.world.get(below).is_some_and(|(u, _)| flowable(u) || u == WATER || u == LAVA) {
-                    self.world.set(p, AIR, 0);
-                    self.world.set(below, b, 0);
+            // Sans appui, le bloc part en chute libre (voir `chute`).
+            _ if crate::chute::falls(b) => {
+                if self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, _)| crate::chute::free(u)) {
+                    self.start_fall(p, b, m);
                 }
             }
             WATER | LAVA => self.fluid(p, b, m),
@@ -163,6 +158,7 @@ impl Server {
         for _ in 0..ticks {
             self.tick += 1;
             self.tick_updates();
+            self.tick_falling();
         }
     }
 

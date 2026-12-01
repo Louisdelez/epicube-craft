@@ -806,6 +806,8 @@ pub struct App {
     time: f32,
     others: HashMap<u32, Remote>,
     drops: HashMap<u32, DropView>,
+    /// Blocs en chute libre : position, vitesse, bloc et metadonnee.
+    falling: HashMap<u32, (Vec3, Vec3, B, u8)>,
     mobs: HashMap<u32, MobView>,
     /// Chariot dans lequel on est assis.
     riding: Option<u32>,
@@ -988,6 +990,7 @@ impl App {
             time: 0.0,
             others: HashMap::new(),
             drops: HashMap::new(),
+            falling: HashMap::new(),
             mobs: HashMap::new(),
             riding: None,
             seed_label: None,
@@ -1298,6 +1301,12 @@ impl App {
                 ServerMsg::DropSpawn { id, pos, vel, item } => {
                     self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, age: 0.0 });
                 }
+                ServerMsg::FallingSpawn { id, pos, b, m } => {
+                    self.falling.insert(id, (self.loc(pos), Vec3::ZERO, b, m));
+                }
+                ServerMsg::FallingRemove { id } => {
+                    self.falling.remove(&id);
+                }
                 ServerMsg::DropRemove { id } => {
                     // Disparu tout pres de nous : on vient de le ramasser.
                     if self.drops.remove(&id).is_some_and(|d| d.pos.distance(self.pos + Vec3::Y * 0.8) < 2.2) {
@@ -1395,6 +1404,7 @@ impl App {
                     self.light.clear();
                     self.mobs.clear();
                     self.drops.clear();
+                    self.falling.clear();
                     self.projs.clear();
                     self.particles.clear();
                     self.boss = None;
@@ -2496,6 +2506,12 @@ impl App {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
         }
+        // Les blocs en chute, comme sur le serveur : 0,04 bloc par tick a chaque tick, l'air freine de 2 %.
+        for (pos, vel, _, _) in self.falling.values_mut() {
+            vel.y -= 0.04 * 20.0 * 20.0 * dt;
+            *vel *= 0.98f32.powf(dt * 20.0);
+            move_body(&self.world, pos, vel, 0.49, 0.98, 0.0, dt);
+        }
         for m in self.mobs.values_mut() {
             let before = m.shown;
             m.shown = m.glide.step(dt, m.shown);
@@ -2691,6 +2707,10 @@ impl App {
                 breath: self.clock,
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
+        }
+        for &(pos, _, b, m) in self.falling.values() {
+            let l = self.light_at(pos + Vec3::Y * 0.5);
+            push_box(&mut ents, pos, yaw_basis(0.0), Vec3::Y * 0.5, Vec3::splat(0.5), [255; 4], Tex::Tile(blocks::tile(b, m, 2)), l);
         }
         // Objets au sol : petits cubes qui tournent et flottent.
         for d in self.drops.values() {

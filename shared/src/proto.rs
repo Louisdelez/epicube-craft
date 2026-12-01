@@ -286,6 +286,9 @@ pub enum ServerMsg {
     /// Les effets portes par le joueur : (genre, niveau, ticks restants, -1 sans fin). Envoye a chaque
     /// changement ; le client decompte de lui-meme entre deux.
     Effects { list: Vec<(u8, u8, i32)> },
+    /// Un bloc part en chute libre (le client le fait tomber de lui-meme), puis s'arrete.
+    FallingSpawn { id: u32, pos: [f64; 3], b: crate::blocks::B, m: u8 },
+    FallingRemove { id: u32 },
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {

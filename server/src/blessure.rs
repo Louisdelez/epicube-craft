@@ -37,6 +37,8 @@ pub(crate) enum Dmg {
     Wither,
     Void,
     Thorns,
+    /// Bloc qui tombe (l'enclume).
+    FallingBlock,
     /// Degat sans genre (scripts des modes).
     Generic,
 }

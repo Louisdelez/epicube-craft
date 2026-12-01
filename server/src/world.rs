@@ -140,6 +140,8 @@ pub struct World {
     pub tick_seq: u64,
     /// Tick en cours (pour planifier).
     pub now: u64,
+    /// Blocs en chute libre (voir `chute`).
+    pub falling: Vec<crate::chute::Falling>,
     /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage.
     pub saved_mobs: Vec<MobSave>,
     /// 0 surface, 1 Abime, 2 Zenith.
@@ -190,6 +192,7 @@ impl World {
             ticked: HashSet::new(),
             tick_seq: 0,
             now: 0,
+            falling: Vec::new(),
             saved_mobs: Vec::new(),
             dim,
             signal: HashSet::new(),

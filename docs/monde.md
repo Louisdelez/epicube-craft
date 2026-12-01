@@ -125,6 +125,10 @@ Comme dans Minecraft, l'eau avance d'un bloc toutes les 5 ticks et va jusqu'à 7
 
 L'eau emporte herbes, fleurs, pousses, cultures, lanternes, fils, leviers, relais, rails, cordes, toiles et tatamis, et les laisse tomber en objets ; la lave les brûle. La lave que l'eau touche (dessus ou sur un côté) fige : obsidienne pour une source, pierre taillée sinon ; la lave qui tombe dans l'eau donne de la pierre lisse. Le courant pousse les joueurs et les objets dans le sens de la pente, et vers le bas dans une cascade.
 
+## Blocs qui tombent
+
+Comme dans Minecraft, le sable, le gravier et l'enclume tombent quand rien ne les porte : après 2 ticks, ils partent en chute libre (la pesanteur, freinée par l'air) et se reposent où ils atterrissent ; sur une lanterne, un rail ou une fleur, ils tombent en objet. L'enclume blesse ce qu'elle écrase : 2 points par bloc de chute au-delà du premier, 40 au plus.
+
 ## Ferme et cuisine
 
 - **Cultures** : riz, daikon, soja, thé, kabocha, bambou. Elles poussent sur une terre labourée, plus vite près de l'eau. L'engrais (os broyé) les fait grandir.
