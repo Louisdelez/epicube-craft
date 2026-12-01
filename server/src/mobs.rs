@@ -554,6 +554,11 @@ impl Server {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
+            // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
+            let feet = self.world.get(c).map_or(AIR, |x| x.0);
+            if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {
+                m.hp -= 2.0 * DT;
+            }
             let before = m.pos;
             let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
             m.on_ground = r.on_ground;
@@ -712,6 +717,7 @@ impl Server {
         // Objets a laisser au sol : (position, pile).
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
+        let mut fires: Vec<[i32; 3]> = Vec::new();
         // Tirages du bonus critique des fleches (une fleche n'en tire qu'un).
         let mut crits = (0..8).map(|_| self.rng.d()).collect::<Vec<f64>>().into_iter();
         // Degats a l'impact : une fleche blesse de sa vitesse (blocs par tick) x ses degats de base, arrondi
@@ -745,6 +751,10 @@ impl Server {
                 if self.world.get(c).is_none_or(|(b, m)| blocks::solid(b, m)) {
                     if p.kind == 0 {
                         struck.push((c, p.pos));
+                    }
+                    // La boule de feu allume un feu contre le bloc qu'elle touche.
+                    if p.kind == 1 {
+                        fires.push(cell(before));
                     }
                     // Plante dans le bloc : l'objet retombe juste devant.
                     p.pos = before;
@@ -814,6 +824,9 @@ impl Server {
         }
         for (c, at) in struck {
             self.hit_target(c, at);
+        }
+        for f in fires {
+            self.ignite(f);
         }
         for id in hurt {
             self.broadcast(ServerMsg::MobHurt { id }, None);

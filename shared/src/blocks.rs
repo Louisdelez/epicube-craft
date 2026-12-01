@@ -198,6 +198,8 @@ pub const SHOJI: B = 108;
 pub const ROPE_LADDER: B = 109;
 /// Tatami : natte de paille posee au sol (meta : bit 0 = tournee d'un quart).
 pub const TATAMI: B = 110;
+/// Feu (le feu de Minecraft) : il brule, se propage et s'eteint (voir `feu` du serveur).
+pub const FIRE: B = 111;
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
 pub mod t {
@@ -376,6 +378,7 @@ pub mod t {
     pub const HEART_POISON: u16 = 1018;
     pub const HEART_WITHER: u16 = 1019;
     pub const HEART_GOLD: u16 = 1020;
+    pub const FIRE: u16 = 1021;
     /// Objets des autres mondes : ITEM_REALM + (id - 372).
     pub const ITEM_REALM: u16 = 436;
     /// Pieces d'armure : trois rangees de huit tuiles, a droite des modeles de creatures.
@@ -412,7 +415,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -554,7 +557,7 @@ pub fn washed_away(b: B) -> bool {
     matches!(
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
-            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI
+            | RAIL | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE
     )
 }
 
@@ -753,6 +756,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         SOUL_SAND => t::SOUL_SAND,
         ONIBI => t::ONIBI,
+        FIRE => t::FIRE,
         BONE_BLOCK => t::BONE_BLOCK,
         SATETSU => t::SATETSU,
         WISTERIA => t::WISTERIA,

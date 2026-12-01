@@ -98,6 +98,15 @@ impl Server {
         match b {
             SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
             WATER => self.world.schedule(p, b, 5, 0),
+            // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
+            FIRE => {
+                if self.fire_holds(p) {
+                    let delay = 30 + self.rng.range(0, 10) as u64;
+                    self.world.schedule(p, b, delay, 0);
+                } else {
+                    self.world.set(p, AIR, 0);
+                }
+            }
             LAVA => {
                 // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote).
                 let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get(add(p, *d)).is_some_and(|x| x.0 == WATER));
@@ -148,6 +157,7 @@ impl Server {
                 }
             }
             WATER | LAVA => self.fluid(p, b, m),
+            FIRE => self.fire_tick(p, m),
             _ => {}
         }
     }
@@ -386,6 +396,9 @@ impl Server {
 
     pub(crate) fn random_tick(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
+        if b == LAVA {
+            return self.lava_ignites(p);
+        }
         if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | SAPLING | GRASS | FARMLAND) {
             return;
         }

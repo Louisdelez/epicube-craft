@@ -484,7 +484,7 @@ pub fn place_block(id: Id) -> Option<B> {
         KABOCHA_SEEDS => Some(STEM),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -682,7 +682,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         Some(id) => return one(id, 1),
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE => vec![],
         ABYSS_PORTAL if m & 2 != 0 => vec![],
         CRIMSON_MOSS => one(ABYSS_ROCK as Id, 1),
         // La glycine celeste donne parfois une peche.
@@ -932,6 +932,7 @@ pub fn name(id: Id) -> String {
             CRIMSON_MOSS => "Mousse pourpre",
             SOUL_SAND => "Sable des ames",
             ONIBI => "Onibi",
+            FIRE => "Feu",
             BONE_BLOCK => "Bloc d'ossements",
             SATETSU => "Sable de fer satetsu",
             WISTERIA => "Glycine celeste",

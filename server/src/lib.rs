@@ -6,6 +6,7 @@ mod chute;
 mod combat;
 mod disque;
 mod farm;
+mod feu;
 mod garde;
 mod mobs;
 mod mods;
@@ -602,6 +603,34 @@ impl Server {
         }
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
             srv.demo_construction();
+        }
+        // Aide au developpement : EPICUBE_DEMO=feu met le feu a une cabane de planches devant le joueur.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "feu") {
+            let s0 = [srv.spawn[0].floor() as i32, srv.spawn[1].floor() as i32, srv.spawn[2].floor() as i32];
+            // Un terrain degage de 13 x 13 devant le joueur, puis la cabane, a 6 blocs.
+            for dx in -6..=6i32 {
+                for dz in -2..=12i32 {
+                    for dy in -1..9 {
+                        let p = [s0[0] + dx, s0[1] + dy, s0[2] + dz];
+                        srv.world.ensure((p[0] >> 4, p[2] >> 4));
+                        srv.world.set(p, if dy == -1 { blocks::STONE } else { AIR }, 0);
+                    }
+                }
+            }
+            let o = [s0[0], s0[1], s0[2] + 8];
+            for dx in -2..=2i32 {
+                for dz in -2..=2i32 {
+                    for dy in 0..4 {
+                        if dx.abs() == 2 || dz.abs() == 2 || dy == 3 {
+                            srv.world.set([o[0] + dx, o[1] + dy, o[2] + dz], blocks::PLANKS, 0);
+                        }
+                    }
+                }
+            }
+            // Le feu au pied du mur de facade.
+            for dx in -1..=1 {
+                srv.world.set([o[0] + dx, o[1], o[2] - 3], blocks::FIRE, 0);
+            }
         }
         // Aide au developpement : EPICUBE_DEMO=lave fait apparaitre le joueur dans un bassin de lave de deux
         // blocs de fond, bord de pierre a un bloc au-dessus de la lave.
@@ -2345,8 +2374,9 @@ impl Server {
             items::LIGHTER => {
                 if b == blocks::EXPLOSIVE && m == 0 {
                     self.prime(pos, 2.5);
-                } else if !(b == blocks::OBSIDIAN && self.light_torii(place)) {
-                    // Le briquet allume aussi un torii d'obsidienne, par l'interieur du cadre.
+                } else if !(b == blocks::OBSIDIAN && self.light_torii(place)) && !self.ignite(place) {
+                    // Le briquet allume aussi un torii d'obsidienne, par l'interieur du cadre, et sinon un feu
+                    // sur la face visee.
                     return false;
                 }
                 wear = true;
@@ -2880,6 +2910,16 @@ impl Server {
                     }
                     c.fire -= 1;
                     c.stats_dirty |= c.fire == 0;
+                }
+            }
+            // Dans le feu : 1 point (2 dans l'onibi), et l'on brule au moins 8 secondes.
+            let flames = [block(0.2), block(1.2)];
+            if flames.contains(&Some(blocks::FIRE)) || flames.contains(&Some(blocks::ONIBI)) {
+                let soul = flames.contains(&Some(blocks::ONIBI));
+                hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
+                if c.fire < 160 && !shared::rules::invulnerable(c.mode) {
+                    c.stats_dirty |= c.fire == 0;
+                    c.fire = 160;
                 }
             }
             // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
@@ -3839,6 +3879,48 @@ mod sim_tests {
         srv.world.set([c[0], c[1] + 6, c[2]], blocks::ANVIL, 0);
         srv.run_updates(60);
         assert_eq!(srv.clients[&1].hp, 12.0, "enclume : 2 x 4 points");
+    }
+
+    /// Le feu de Minecraft : sur la pierre il s'eteint, sur la roche de Yomi il brule sans fin, il devore des
+    /// planches, et qui marche dedans brule.
+    #[test]
+    fn fire_burns_spreads_and_dies() {
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 6);
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 5.5, (c[1] + 1) as f64, c[2] as f64 + 5.5]);
+        srv.world.set([c[0], c[1] + 1, c[2]], blocks::FIRE, 0);
+        srv.world.set([c[0] - 3, c[1], c[2]], blocks::ABYSS_ROCK, 0);
+        srv.world.set([c[0] - 3, c[1] + 1, c[2]], blocks::FIRE, 0);
+        srv.run_updates(1200);
+        assert_eq!(srv.world.get([c[0], c[1] + 1, c[2]]).map(|x| x.0), Some(AIR), "sur la pierre, le feu s'eteint");
+        assert_eq!(srv.world.get([c[0] - 3, c[1] + 1, c[2]]).map(|x| x.0), Some(blocks::FIRE), "sur la roche de Yomi, il dure");
+
+        // Une cabane de planches : le feu la devore.
+        let (mut srv, c) = lab();
+        wide_floor(&mut srv, c, 6);
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 5.5, (c[1] + 1) as f64, c[2] as f64 + 5.5]);
+        let mut planks = Vec::new();
+        for dx in 0..3 {
+            for dz in 0..3 {
+                for dy in 1..3 {
+                    let q = [c[0] + dx, c[1] + dy, c[2] + dz];
+                    srv.world.set(q, blocks::PLANKS, 0);
+                    planks.push(q);
+                }
+            }
+        }
+        srv.world.set([c[0] - 1, c[1] + 1, c[2]], blocks::FIRE, 0);
+        srv.run_updates(6000);
+        let left = planks.iter().filter(|q| srv.world.get(**q).is_some_and(|x| x.0 == blocks::PLANKS)).count();
+        assert!(left < planks.len() / 2, "le feu devore les planches : {left} restantes");
+
+        // Dans le feu : on se blesse et l'on brule.
+        let (mut srv, c) = lab();
+        let (_, _rx) = player(&mut srv, [c[0] as f64 + 0.5, (c[1] + 1) as f64, c[2] as f64 + 0.5]);
+        srv.clients.get_mut(&1).unwrap().hunger = 17.0;
+        srv.world.set([c[0], c[1] + 1, c[2]], blocks::FIRE, 0);
+        srv.tick_survival();
+        assert!(srv.clients[&1].hp < 20.0 && srv.clients[&1].fire >= 150);
     }
 
     #[test]

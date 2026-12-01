@@ -55,7 +55,7 @@ Sans elles, chaque ajout coûterait trois fois plus cher ou devrait être refait
 |---|---|---|
 | C1 | Eau et lave fidèles : recherche de la pente (4 blocs, 2 pour la lave), sources, lave qui fige en pierre lisse ou basalte, eau qui casse torches et cultures, courant qui pousse | fait (sans le basalte, qui attend la glace bleue, ni l'eau dans les demi-blocs) |
 | C2 | Blocs qui tombent en entités (sable, gravier, concrétions, enclume qui blesse), qui se cassent sur une torche | fait (sans les concrétions, ni l'enclume qui s'abîme) |
-| C3 | Feu : bloc de feu, âge, propagation selon l'inflammabilité, briquet, lave qui allume, onibi (feu des âmes), corps en feu visible | à faire |
+| C3 | Feu : bloc de feu, âge, propagation selon l'inflammabilité, briquet, lave qui allume, onibi (feu des âmes), corps en feu visible | fait (le corps en feu vu par les autres viendra avec les particules, F4) |
 | C4 | Explosions par rayons avec la résistance de chaque bloc, exposition, dégâts et recul exacts, explosif en entité, réactions en chaîne, rien sous l'eau | à faire |
 | C5 | Météo et lune : pluie, orage, foudre (Raijin), neige, gel des lacs, 8 phases de lune | à faire |
 | C6 | Main secondaire (touche `F`) et inventaire complet (double-clic, molette, touches 1 à 9 dans les fenêtres) | à faire |
@@ -137,3 +137,4 @@ Chaque lot terminé est noté ici, avec la date, et les tableaux de détail sont
 | 2026-12-01 | B3 | cultures à 8 stades (riz, daikon, soja, tige de kabocha) ; les champs existants gardent leur avancée ; engrais : 2 à 5 stades, comme la poudre d'os ; tables Roblox régénérées |
 | 2026-12-01 | C1 | fluides comme FlowingFluid : vers le bas d'abord (et sur les côtés si 3 sources entourent), sinon vers le trou le plus proche (4 blocs, 2 pour la lave hors de Yomi) ou partout sur sol plat ; la lave qui monte attend 4 fois plus 3 fois sur 4 ; l'eau emporte la liste `washed_away_by_fluids` en laissant les objets, la lave la brûle ; lave figée dès que l'eau la touche (obsidienne, pierre taillée), lave tombant dans l'eau → pierre lisse ; courant qui pousse joueurs et objets |
 | 2026-12-01 | C2 | blocs qui tombent comme FallingBlockEntity : 2 ticks d'attente, chute libre (0,04 par tick², frein 0,98), pose ou objet à l'atterrissage, enclume qui écrase (2 par bloc au-delà du premier, 40 au plus) ; dessinés par le client |
+| 2026-12-01 | C3 | feu comme FireBlock : bloc 111, âge 0 à 15, passage toutes les 30 à 39 ticks, consomption (250/300) et embrasement (jusqu'à 4 blocs au-dessus) selon les chances de la fiche et la difficulté, extinction faute de combustible, feu éternel sur la roche de Yomi, 128 blocs autour d'un joueur ; briquet, lave et boule de feu allument ; 1 point dans le feu (2 dans l'onibi) et 8 s en feu ; démo EPICUBE_DEMO=feu |

@@ -2213,6 +2213,26 @@ const FLAME: Map = [
     "................",
 ];
 const ONIBI_PAL: &Pal = &[('b', 0x2E6AD8), ('c', 0x6FC8FF), ('w', 0xE4F6FF)];
+/// Le feu : des langues de flamme qui emplissent la case.
+const FIRE: Map = [
+    "................",
+    "..b........b....",
+    "..b...b....bb...",
+    ".bb...bb...bcb..",
+    ".bcb..bcb.bbcb..",
+    ".bcb.bbcb.bccb..",
+    "bbccbbccbbbccbb.",
+    "bcccbcccbbccccb.",
+    "bccwccccbcccwcbb",
+    "bccwwcccccccwwcb",
+    "bcwwwccwccccwwcb",
+    "bcwwwwcwwcccwwwb",
+    "bcwwwwwwwcwwwwwb",
+    "bcwwwwwwwwwwwwcb",
+    "bbcwwwwwwwwwwcbb",
+    ".bbccccccccccbb.",
+];
+const FIRE_PAL: &Pal = &[('b', 0xD8461A), ('c', 0xF59A2A), ('w', 0xFFE27A)];
 
 /// Robe de plumes celeste.
 const ROBE: Map = [
@@ -3121,6 +3141,7 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&GRASS, CRIMSON_PAL).sprinkle(&["c", "b", "a"], CRIMSON_PAL, 30, 161).sprinkle(&["d"], CRIMSON_PAL, 14, 162).blit(img, t::CRIMSON_MOSS, 255);
     Canvas::tiled(&SAND, SOUL_PAL).sprinkle(&["a"], SOUL_PAL, 40, 163).sprinkle(&["aa", "a."], SOUL_PAL, 10, 164).sprinkle(&["c"], SOUL_PAL, 24, 165).blit(img, t::SOUL_SAND, 255);
     Canvas::cutout(&FLAME, ONIBI_PAL).blit(img, t::ONIBI, 255);
+    Canvas::cutout(&FIRE, FIRE_PAL).blit(img, t::FIRE, 255);
     Canvas::tiled(&STEEL, BONE_PAL).lock(BONE_PAL, "as").sprinkle(&["d"], BONE_PAL, 20, 166).blit(img, t::BONE_BLOCK, 255);
     let yomi_rock = rock(ABYSS_PAL, 167);
     yomi_rock.clone().over(&Canvas::cutout(&ORE, IRON_SAND_PAL)).blit(img, t::SATETSU, 255);

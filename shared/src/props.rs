@@ -164,6 +164,7 @@ const ROWS: &[Row] = &[
     (SHOJI, "cloison_shoji", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (ROPE_LADDER, "echelle_corde", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (TATAMI, "tatami", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (FIRE, "feu", 0.0, 0.0, 15, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -213,11 +214,11 @@ mod tests {
     fn every_block_has_one_sheet() {
         let mut keys = std::collections::HashSet::new();
         // Tout bloc qui porte un nom a sa fiche ; les numeros libres n'en ont pas.
-        // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le tatami, pour l'instant) : chacun a sa
+        // Les blocs du jeu sont numerotes sans trou de 1 au dernier (le feu, pour l'instant) : chacun a sa
         // fiche, et les numeros libres qui suivent n'en ont pas.
-        let missing: Vec<B> = (1..=TATAMI).filter(|b| props(*b).is_none()).collect();
+        let missing: Vec<B> = (1..=FIRE).filter(|b| props(*b).is_none()).collect();
         assert!(missing.is_empty(), "blocs sans fiche : {missing:?}");
-        assert!((TATAMI + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
+        assert!((FIRE + 1..crate::mods::FIRST_BLOCK).all(|b| props(b).is_none()));
         for b in base_ids() {
             let p = props(b).unwrap();
             assert!(keys.insert(p.key), "nom en double : {}", p.key);

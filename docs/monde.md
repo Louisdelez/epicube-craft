@@ -125,6 +125,12 @@ Comme dans Minecraft, l'eau avance d'un bloc toutes les 5 ticks et va jusqu'à 7
 
 L'eau emporte herbes, fleurs, pousses, cultures, lanternes, fils, leviers, relais, rails, cordes, toiles et tatamis, et les laisse tomber en objets ; la lave les brûle. La lave que l'eau touche (dessus ou sur un côté) fige : obsidienne pour une source, pierre taillée sinon ; la lave qui tombe dans l'eau donne de la pierre lisse. Le courant pousse les joueurs et les objets dans le sens de la pente, et vers le bas dans une cascade.
 
+## Le feu
+
+Comme dans Minecraft, le feu tient sur un bloc plein ou contre un bloc qui brûle (bois, feuillages, laine, tatami, herbes…). Toutes les 30 à 39 ticks il vieillit, ronge ses voisins (qui partent en fumée ou prennent feu à leur tour ; l'explosif s'amorce) et embrase l'air près des blocs inflammables, jusqu'à quatre blocs au-dessus de lui, plus vite en difficulté élevée. Faute de combustible il s'éteint ; sur la roche de Yomi il brûle sans fin. Il ne se propage qu'à 128 blocs au plus d'un joueur.
+
+On l'allume au briquet (sur la face visée) ; la lave allume ce qui brûle autour d'elle ; la boule de feu du wanyūdō aussi. Qui marche dans le feu perd un point (deux dans l'onibi) et brûle huit secondes. L'eau l'éteint.
+
 ## Blocs qui tombent
 
 Comme dans Minecraft, le sable, le gravier et l'enclume tombent quand rien ne les porte : après 2 ticks, ils partent en chute libre (la pesanteur, freinée par l'air) et se reposent où ils atterrissent ; sur une lanterne, un rail ou une fleur, ils tombent en objet. L'enclume blesse ce qu'elle écrase : 2 points par bloc de chute au-delà du premier, 40 au plus.

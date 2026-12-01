@@ -1,0 +1,157 @@
+//! Le feu, comme celui de Minecraft 26.3 (FireBlock) :
+//! - un feu tient sur un bloc plein, ou contre un bloc inflammable ; il a un age (0 a 15) et repasse
+//!   toutes les 30 a 39 ticks ;
+//! - a chaque passage il vieillit, consume ses voisins (chance de bruler de la fiche du bloc : le bloc part
+//!   en fumee, ou prend feu a son tour, et l'explosif s'amorce), et embrase l'air pres des blocs
+//!   inflammables, jusqu'a 4 blocs au-dessus de lui (chance d'embrasement de la fiche, selon la difficulte) ;
+//! - il s'eteint faute de combustible ; il brule sans fin sur la roche de Yomi ;
+//! - il ne se propage qu'a 128 blocs au plus d'un joueur (la regle `fire_spread_radius_around_player`) ;
+//! - la lave allume ce qui brule autour d'elle ; le briquet et la boule de feu allument un feu ;
+//! - qui marche dans le feu perd 1 point (2 dans l'onibi, le feu des ames) et brule 8 secondes.
+use super::*;
+use shared::blocks::{B, AIR, FIRE};
+
+const FACES: [[i32; 3]; 6] = [[1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+
+fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
+    [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+}
+
+/// (chance de prendre feu, chance de bruler) d'un bloc, d'apres sa fiche.
+fn flame(b: B) -> (u8, u8) {
+    shared::props::props(b).map_or((0, 0), |p| p.flame)
+}
+
+impl Server {
+    fn burnable_near(&self, p: [i32; 3]) -> bool {
+        FACES.iter().any(|d| self.world.get(add(p, *d)).is_some_and(|(b, _)| flame(b).0 > 0))
+    }
+
+    /// Un feu tient-il en `p` : sur un bloc plein, ou contre un bloc inflammable.
+    pub(crate) fn fire_holds(&self, p: [i32; 3]) -> bool {
+        let below = self.world.get(add(p, [0, -1, 0]));
+        below.is_some_and(|(b, m)| blocks::solid(b, m)) || self.burnable_near(p)
+    }
+
+    /// Allume un feu en `p` s'il y a de l'air et qu'il peut y tenir (briquet, lave, boule de feu).
+    pub(crate) fn ignite(&mut self, p: [i32; 3]) -> bool {
+        if self.world.get(p).is_some_and(|(b, _)| b == AIR) && self.fire_holds(p) {
+            self.world.set(p, FIRE, 0);
+            return true;
+        }
+        false
+    }
+
+    /// Le passage d'un feu (son tick planifie).
+    pub(crate) fn fire_tick(&mut self, p: [i32; 3], age: u8) {
+        if !self.fire_holds(p) {
+            self.world.set(p, AIR, 0);
+            return;
+        }
+        let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
+        let endless = below == blocks::ABYSS_ROCK;
+        // Il vieillit : + 0 ou 1.
+        let age = (age + (self.rng.range(0, 3) / 2) as u8).min(15);
+        self.world.schedule(p, FIRE, 30 + self.rng.range(0, 10) as u64, 0);
+        if age != self.world.get(p).map_or(0, |x| x.1) {
+            self.world.set(p, FIRE, age);
+        }
+        if !endless {
+            if !self.burnable_near(p) {
+                let sturdy = self.world.get(add(p, [0, -1, 0])).is_some_and(|(b, m)| blocks::solid(b, m));
+                if !sturdy || age > 3 {
+                    self.world.set(p, AIR, 0);
+                }
+                return;
+            }
+            if age == 15 && self.rng.range(0, 4) == 0 && flame(below).1 == 0 {
+                self.world.set(p, AIR, 0);
+                return;
+            }
+        }
+        // Loin de tout joueur, le feu brule sans se propager.
+        let near = self.clients.values().any(|c| c.ready && c.dim == self.dim && Vec3::from(c.pos).distance(Vec3::new(p[0] as f64, p[1] as f64, p[2] as f64)) <= 128.0);
+        if !near {
+            return;
+        }
+        // Il consume ses voisins : 300 sur les cotes, 250 dessus et dessous.
+        for d in FACES {
+            let chance = if d[1] != 0 { 250 } else { 300 };
+            self.burn_out(add(p, d), chance, age);
+        }
+        // Il embrase l'air autour de lui, jusqu'a 4 blocs au-dessus.
+        let difficulty = self.rules.difficulty as i32;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                for dy in -1..=4 {
+                    if dx == 0 && dy == 0 && dz == 0 {
+                        continue;
+                    }
+                    let q = add(p, [dx, dy, dz]);
+                    let chance = 100 + if dy > 1 { (dy - 1) * 100 } else { 0 };
+                    if !self.world.get(q).is_some_and(|(b, _)| b == AIR) {
+                        continue;
+                    }
+                    let odds = FACES.iter().filter_map(|f| self.world.get(add(q, *f))).map(|(b, _)| flame(b).0 as i32).max().unwrap_or(0);
+                    if odds <= 0 {
+                        continue;
+                    }
+                    let adjusted = (odds + 40 + difficulty * 7) / (age as i32 + 30);
+                    if adjusted > 0 && self.rng.range(0, chance) <= adjusted {
+                        let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
+                        self.world.set(q, FIRE, new_age);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Le feu ronge le bloc `q` : il part en fumee, ou prend feu ; l'explosif s'amorce.
+    fn burn_out(&mut self, q: [i32; 3], chance: i32, age: u8) {
+        let Some((b, _)) = self.world.get(q) else { return };
+        let odds = flame(b).1 as i32;
+        if odds == 0 || self.rng.range(0, chance) >= odds {
+            return;
+        }
+        if b == blocks::EXPLOSIVE {
+            let fuse = 0.5 + self.rng.d();
+            self.prime(q, fuse);
+            return;
+        }
+        if self.rng.range(0, age as i32 + 10) < 5 {
+            let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
+            self.world.set(q, FIRE, new_age);
+        } else {
+            self.world.set(q, AIR, 0);
+        }
+    }
+
+    /// La lave allume ce qui brule autour d'elle (son tick au hasard), comme LavaFluid.randomTick.
+    pub(crate) fn lava_ignites(&mut self, p: [i32; 3]) {
+        let tries = self.rng.range(0, 3);
+        if tries > 0 {
+            let mut q = p;
+            for _ in 0..tries {
+                q = add(q, [self.rng.range(-1, 2), 1, self.rng.range(-1, 2)]);
+                match self.world.get(q) {
+                    Some((AIR, _)) => {
+                        if self.burnable_near(q) {
+                            self.world.set(q, FIRE, 0);
+                            return;
+                        }
+                    }
+                    Some((b, m)) if blocks::solid(b, m) => return,
+                    _ => {}
+                }
+            }
+        } else {
+            for _ in 0..3 {
+                let q = add(p, [self.rng.range(-1, 2), 0, self.rng.range(-1, 2)]);
+                let up = add(q, [0, 1, 0]);
+                if self.world.get(up).is_some_and(|(b, _)| b == AIR) && self.world.get(q).is_some_and(|(b, _)| flame(b).0 > 0) {
+                    self.world.set(up, FIRE, 0);
+                }
+            }
+        }
+    }
+}

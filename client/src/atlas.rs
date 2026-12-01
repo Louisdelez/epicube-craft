@@ -1102,6 +1102,7 @@ mod palette_pont {
             ("irori", bk::IRORI),
             ("braise", bk::EMBER),
             ("onibi", bk::ONIBI),
+            ("feu", bk::FIRE),
             ("four", bk::FURNACE),
             ("fumoir", bk::SMOKER),
         ];
