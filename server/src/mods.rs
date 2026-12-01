@@ -1230,7 +1230,7 @@ impl Host {
         let mods: Vec<Loaded> = packs.into_iter().map(|p| Loaded::new(p, save_dir)).collect();
         // Les numeros deja donnes dans ce monde sont repris : un bloc pose, un objet range gardent leur sens.
         let mut palette: Vec<(String, u16)> = save_dir
-            .and_then(|d| std::fs::read_to_string(d.join(PALETTE)).ok())
+            .and_then(|d| disque::lire(&d.join(PALETTE), |b| String::from_utf8(b.to_vec()).ok()).ok())
             .map(|text| text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), v.trim().parse().ok()?))).collect())
             .unwrap_or_default();
         let known = palette.len();
@@ -1365,7 +1365,7 @@ impl Host {
         if let Some(dir) = save_dir.filter(|_| palette.len() != known) {
             let text: String = palette.iter().map(|(k, id)| format!("{k}={id}\n")).collect();
             let _ = std::fs::create_dir_all(dir);
-            if let Err(e) = std::fs::write(dir.join(PALETTE), text) {
+            if let Err(e) = disque::ecrire_en_gardant(&dir.join(PALETTE), text.as_bytes()) {
                 eprintln!("Numéros des blocs et objets de mods non enregistrés : {e}");
             }
         }
@@ -1454,7 +1454,7 @@ impl Host {
             let _ = std::fs::create_dir_all(&folder);
             match serde_json::to_string(&r.store) {
                 Ok(text) => {
-                    if let Err(e) = std::fs::write(folder.join(format!("{}.json", m.pack.manifest.id)), text) {
+                    if let Err(e) = disque::ecrire(&folder.join(format!("{}.json", m.pack.manifest.id)), text.as_bytes()) {
                         eprintln!("[mod {}] mémoire non enregistrée : {e}", m.pack.manifest.id);
                     }
                 }

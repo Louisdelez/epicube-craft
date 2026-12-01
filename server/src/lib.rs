@@ -2,6 +2,7 @@
 pub mod accounts;
 mod chat;
 mod combat;
+mod disque;
 mod farm;
 mod mobs;
 mod mods;
@@ -153,7 +154,8 @@ fn lift_players(world: &World) {
     let Some(dir) = world.dir.as_ref().map(|d| d.join("joueurs")) else { return };
     let Ok(files) = std::fs::read_dir(dir) else { return };
     let up = shared::chunk::LEGACY_SHIFT as f64;
-    for f in files.flatten() {
+    // Seulement les sauvegardes elles-memes, pas leurs copies (.prec, .illisible, .tmp).
+    for f in files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "bin")) {
         let Some(mut p) = std::fs::read(f.path()).ok().and_then(|d| read_player(&d)) else { continue };
         if p.dim & 15 == 0 {
             p.pos[1] += up;
@@ -163,7 +165,7 @@ fn lift_players(world: &World) {
             h[1] += up;
         }
         if let Some(data) = encode_player(&p) {
-            let _ = std::fs::write(f.path(), data);
+            let _ = disque::ecrire_en_gardant(&f.path(), &data);
         }
     }
 }
@@ -1379,11 +1381,9 @@ impl Server {
                 let _ = std::fs::rename(old, file);
             }
         }
-        let save: Option<PlayerSave> = self
-            .world
-            .player_file(&account)
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|d| read_player(&d));
+        // Une sauvegarde illisible est mise de cote (sa version precedente la remplace si elle se lit) : le
+        // joueur ne repart a zero qu'en dernier recours, et son ancien fichier reste sur le disque.
+        let save: Option<PlayerSave> = self.world.player_file(&account).and_then(|p| disque::lire(&p, read_player).ok());
         // L'octet de dimension du fichier porte aussi le mode de jeu (quartet haut : mode + 1, 0 = jamais fixe).
         let saved_mode = save.as_ref().map(|s| s.dim >> 4).filter(|m| *m > 0).map(|m| (m - 1).min(shared::rules::SPECTATOR));
         let dim = save.as_ref().map(|s| s.dim & 15).filter(|d| *d < 3).unwrap_or(0);
@@ -1837,7 +1837,7 @@ impl Server {
             }
         }
         if let Some(dir) = &self.save_dir {
-            let _ = std::fs::write(dir.join("regles.txt"), self.rules.to_text());
+            let _ = disque::ecrire(&dir.join("regles.txt"), self.rules.to_text().as_bytes());
         }
         let rules = self.rules;
         for c in self.clients.values().filter(|c| c.ready) {
@@ -3016,7 +3016,7 @@ impl Server {
         };
         match encode_player(&save) {
             Some(data) => {
-                if let Err(e) = std::fs::write(&path, data) {
+                if let Err(e) = disque::ecrire_en_gardant(&path, &data) {
                     eprintln!("Echec de la sauvegarde de {} : {e}", c.name);
                 }
             }

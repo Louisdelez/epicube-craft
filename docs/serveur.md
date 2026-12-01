@@ -201,6 +201,8 @@ Chaque monde a son dossier dans `saves/` :
 
 Le monde est enregistré toutes les trente secondes, et à l'arrêt. Pour sauvegarder un monde, copiez son dossier.
 
+Un fichier n'est jamais réécrit sur place : la nouvelle version est écrite à côté (`.tmp`), puis prend la place de l'ancienne d'un seul coup. Une coupure de courant ou un arrêt brutal laisse donc l'ancienne version ou la nouvelle, jamais un fichier à moitié écrit. Les fichiers du monde, des joueurs et des numéros de blocs de mods gardent aussi leur version précédente (`.prec`). Un fichier illisible n'est ni effacé ni écrasé : il est renommé en `.illisible`, et sa version précédente le remplace si elle existe ; le serveur l'écrit dans son journal.
+
 ## Règles d'un monde
 
 Le fichier `regles.txt` se modifie à la main, serveur arrêté :

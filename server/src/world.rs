@@ -1,4 +1,5 @@
 //! Monde cote serveur : chunks, conteneurs et sauvegarde sur disque.
+use crate::disque;
 use serde::{Deserialize, Serialize};
 use shared::blocks;
 use shared::chunk::{idx, Chunk, H};
@@ -192,7 +193,14 @@ impl World {
             if let Err(e) = fs::create_dir_all(d.join("joueurs")) {
                 eprintln!("Sauvegarde desactivee ({}) : {e}", d.display());
                 w.dir = None;
-            } else if let Some(s) = fs::read(d.join(Self::meta_name(dim))).ok().and_then(|b| read_save(&b)) {
+            } else if let Some(s) = match disque::lire(&d.join(Self::meta_name(dim)), read_save) {
+                disque::Lu::Bon(s) => Some(s),
+                disque::Lu::Absent => None,
+                disque::Lu::Perdu => {
+                    eprintln!("Le fichier du monde est illisible et n'a pas de version precedente : les coffres, fours et creatures repartent de zero.");
+                    None
+                }
+            } {
                 w.boss_dead = d.join("wyrm_vaincu").exists();
                 w.saved_mobs = s.mobs;
                 w.seed = s.seed;
@@ -212,7 +220,7 @@ impl World {
                 }
             }
             if dim == 0 && w.dir.is_some() {
-                let _ = fs::write(d.join(FORMAT_MARK), b"384");
+                let _ = disque::ecrire(&d.join(FORMAT_MARK), b"384");
             }
         }
         w
@@ -234,7 +242,7 @@ impl World {
     pub fn set_boss_dead(&mut self) {
         self.boss_dead = true;
         if let Some(d) = &self.dir {
-            let _ = fs::write(d.join("wyrm_vaincu"), b"1");
+            let _ = disque::ecrire(&d.join("wyrm_vaincu"), b"1");
         }
     }
 
@@ -260,11 +268,10 @@ impl World {
 
     pub fn ensure(&mut self, key: (i32, i32)) -> &SChunk {
         if !self.chunks.contains_key(&key) {
-            let saved = self.chunk_path(key).and_then(|p| fs::read(p).ok()).and_then(|d| {
-                // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
-                let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
-                Chunk::decode(&d).or_else(|| Chunk::decode_legacy(&d, shift))
-            });
+            // Sauvegarde d'avant le monde de 384 blocs : la surface est remontee de 64, pas les autres mondes.
+            let shift = if self.dim == 0 { shared::chunk::LEGACY_SHIFT } else { 0 };
+            // Un chunk illisible est mis de cote (jamais ecrase) avant d'etre regenere.
+            let saved = self.chunk_path(key).and_then(|p| disque::lire(&p, |d| Chunk::decode(d).or_else(|| Chunk::decode_legacy(d, shift))).ok());
             let fresh = saved.is_none();
             // Le chunk a pu etre genere d'avance, en parallele, par `pregenerate`.
             let ahead = self.pregen.remove(&key);
@@ -356,7 +363,7 @@ impl World {
 
     fn write_chunk(&self, key: (i32, i32), c: &SChunk) {
         if let Some(p) = self.chunk_path(key) {
-            if let Err(e) = fs::write(&p, c.c.encode()) {
+            if let Err(e) = disque::ecrire(&p, &c.c.encode()) {
                 eprintln!("Echec de l'ecriture de {} : {e}", p.display());
             }
         }
@@ -395,7 +402,7 @@ impl World {
             Ok(body) => {
                 let mut data = MAGIC.to_vec();
                 data.extend(body);
-                if let Err(e) = fs::write(dir.join(Self::meta_name(self.dim)), data) {
+                if let Err(e) = disque::ecrire_en_gardant(&dir.join(Self::meta_name(self.dim)), &data) {
                     eprintln!("Echec de la sauvegarde du monde : {e}");
                 }
             }
@@ -421,5 +428,39 @@ impl BlockSource for World {
             return Some((blocks::AIR, 0));
         }
         self.get([x, y, z])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un monde sauve, abime sur le disque puis rouvert : rien n'est ecrase sans laisser de trace, et le
+    /// fichier du monde repart de sa version precedente.
+    #[test]
+    fn sauvegarde_abimee_jamais_ecrasee() {
+        let d = std::env::temp_dir().join(format!("epicube-monde-abime-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let mut w = World::open(1234, Some(d.clone()), 0);
+        w.ensure((0, 0));
+        let p = [3, 200, 5];
+        assert!(w.set(p, blocks::STONE, 0));
+        w.save(Vec::new());
+        // Deuxieme sauvegarde : la premiere version du fichier du monde est gardee de cote.
+        w.time = 0.3;
+        w.save(Vec::new());
+        assert!(d.join("monde.bin.prec").exists());
+        assert!(fs::read_dir(&d).unwrap().flatten().all(|f| !f.file_name().to_string_lossy().ends_with(".tmp")));
+
+        // Le disque abime le chunk et le fichier du monde.
+        let chunk = d.join("c_0_0.bin");
+        fs::write(&chunk, b"abime").unwrap();
+        fs::write(d.join("monde.bin"), b"abime").unwrap();
+        let mut w = World::open(999, Some(d.clone()), 0);
+        assert_eq!(w.seed, 1234, "la graine doit venir de la version precedente du monde");
+        w.ensure((0, 0));
+        assert_eq!(fs::read(d.join("c_0_0.bin.illisible")).unwrap(), b"abime", "le chunk abime doit etre garde");
+        assert_eq!(fs::read(d.join("monde.bin.illisible")).unwrap(), b"abime");
+        let _ = fs::remove_dir_all(&d);
     }
 }
