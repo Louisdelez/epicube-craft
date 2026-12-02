@@ -1008,6 +1008,8 @@ impl Server {
         let mut tipped: Vec<(u16, Option<u32>, Option<u32>)> = Vec::new();
         // Yurei qui esquivent un tir : (yurei, tireur).
         let mut blinks: Vec<(u32, Option<u32>)> = Vec::new();
+        // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
+        let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
@@ -1058,7 +1060,7 @@ impl Server {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 let wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 p.vel *= if wet { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
-                p.vel.y -= 20.0 * DT;
+                p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur.
             let mut done = p.age > 6.0;
@@ -1078,6 +1080,9 @@ impl Server {
                     if p.kind == 1 {
                         fires.push(cell(before));
                     }
+                    if (6..=9).contains(&p.kind) {
+                        landed.push((p.kind, before, p.owner));
+                    }
                     // Plante dans le bloc : l'objet retombe juste devant.
                     p.pos = before;
                     done = true;
@@ -1096,6 +1101,15 @@ impl Server {
                         if p.kind == 5 {
                             if let Some(st) = p.stack.take() {
                                 shattered.push((p.pos, st, Some((true, *id))));
+                            }
+                            done = true;
+                            break;
+                        }
+                        // Un lancer touche sans blesser (il repousse un peu) et retombe la.
+                        if (6..=9).contains(&p.kind) {
+                            landed.push((p.kind, p.pos, p.owner));
+                            if p.kind != 9 {
+                                hits.push((*id, 0.0, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0, p.owner.is_none(), p.kind, p.owner));
                             }
                             done = true;
                             break;
@@ -1124,6 +1138,19 @@ impl Server {
                             if p.kind == 5 {
                                 if let Some(st) = p.stack.take() {
                                     shattered.push((p.pos, st, Some((false, m.id))));
+                                }
+                                done = true;
+                                break;
+                            }
+                            // Un lancer touche sans blesser (sauf la boule de neige, 3 points au wanyudo, esprit de feu).
+                            if (6..=9).contains(&p.kind) {
+                                landed.push((p.kind, p.pos, p.owner));
+                                if p.kind == 6 && m.kind == mk::BRAISIER {
+                                    m.hp -= 3.0;
+                                    hurt.push(m.id);
+                                }
+                                if p.kind != 9 {
+                                    m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0;
                                 }
                                 done = true;
                                 break;
@@ -1162,6 +1189,9 @@ impl Server {
             }
             if done {
                 gone.push(p.id);
+                if (6..=9).contains(&p.kind) {
+                    continue;
+                }
                 // Une fiole eclate la ou elle s'arrete.
                 if p.kind == 5 {
                     if let Some(st) = p.stack.take() {
@@ -1216,6 +1246,35 @@ impl Server {
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
+        }
+        for (kind, at, owner) in landed {
+            match kind {
+                // L'oeuf : un petit une fois sur huit, quatre une fois sur 32 de ces fois-la.
+                7 if self.rng.range(0, 8) == 0 => {
+                    let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
+                    for _ in 0..n {
+                        self.spawn_mob(mk::CHICKEN, at, -mk::BABY_TIME, mk::max_hp(mk::CHICKEN));
+                    }
+                }
+                // La perle : son lanceur y est transporte, et le choc lui coute 5 points.
+                8 => {
+                    if let Some(o) = owner {
+                        let dim = self.dim;
+                        if let Some(c) = self.clients.get_mut(&o).filter(|c| c.ready && !c.dead && c.dim == dim) {
+                            c.pos = at.to_array();
+                            c.fall_peak = at.y;
+                            c.send(ServerMsg::Teleport { pos: c.pos });
+                            self.hurt(o, 5.0, crate::blessure::Dmg::Fall, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+                        }
+                    }
+                }
+                // La fiole d'experience : 3 a 11 points en orbes.
+                9 => {
+                    let n = 3 + self.rng.range(0, 5) as u32 + self.rng.range(0, 5) as u32;
+                    self.spawn_xp(at, n);
+                }
+                _ => {}
+            }
         }
         for (id, owner) in blinks {
             if let Some(i) = self.mobs.iter().position(|m| m.id == id) {

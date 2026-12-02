@@ -9,13 +9,53 @@ use super::*;
 const ARROW_SPEED: f64 = 60.0;
 
 impl Server {
+    /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile) : 1,5 bloc
+    /// par tick dans le regard (la fiole d'experience, 0,7 bloc par tick, vingt degres plus haut). La perle
+    /// demande une seconde de repos entre deux lancers.
+    pub(crate) fn throw_held(&mut self, id: u32, item: u16) {
+        let now = Instant::now();
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        if c.dead {
+            return;
+        }
+        if item == items::PEARL {
+            if now < c.next_pearl {
+                return;
+            }
+            c.next_pearl = now + Duration::from_secs(1);
+        }
+        let Some(st) = c.inv[c.sel].filter(|st| st.id == item) else { return };
+        if c.mode != shared::rules::CREATIVE {
+            c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+        }
+        c.inv_dirty = true;
+        let (kind, speed, lift) = match item {
+            items::SNOWBALL => (6, 30.0, 0.0),
+            items::EGG => (7, 30.0, 0.0),
+            items::PEARL => (8, 30.0, 0.0),
+            _ => (9, 14.0, 20f64.to_radians()),
+        };
+        let pitch = c.pitch + lift;
+        let dir = Vec3::new(c.yaw.sin() * pitch.cos(), pitch.sin(), c.yaw.cos() * pitch.cos());
+        let from = c.eye() + dir * 0.3 - Vec3::Y * 0.1;
+        let jitter = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * 0.0172275;
+        self.spawn_shot(from, (dir + jitter).normalize_or_zero() * speed, kind, 0.0, Some(id), Some(Stack { n: 1, ..st }));
+    }
+
     /// Tire avec l'arc tenu, ou jette la lance ou le kunai tenu.
     pub(crate) fn shoot(&mut self, id: u32, charge: f64) {
         let now = Instant::now();
-        // Une fiole eclatante ou de brume se lance.
-        if self.clients.get(&id).and_then(|c| c.held()).is_some_and(|h| matches!(h, items::SPLASH_POTION | items::LINGERING_POTION)) {
-            self.throw_potion(id);
-            return;
+        // Une fiole eclatante ou de brume se lance ; boules de neige, oeufs, perles et fioles d'experience aussi.
+        match self.clients.get(&id).and_then(|c| c.held()) {
+            Some(items::SPLASH_POTION | items::LINGERING_POTION) => {
+                self.throw_potion(id);
+                return;
+            }
+            Some(h) if items::throwable(h) => {
+                self.throw_held(id, h);
+                return;
+            }
+            _ => {}
         }
         // Mouille (dans l'eau ou sous la pluie) : la lance d'Impulsion emporte son porteur.
         let wet = self.clients.get(&id).is_some_and(|c| {
@@ -1081,5 +1121,88 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().last_dig = Instant::now() - Duration::from_secs(60);
         srv.dig(1, block);
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.dur), Some(items::max_dur(pick) - 1));
+    }
+}
+
+#[cfg(test)]
+mod lancers_tests {
+    use super::*;
+    use shared::blocks::STONE;
+    use shared::mobs as mk;
+    use std::sync::mpsc;
+
+    /// Une dalle de pierre en altitude ; le joueur au centre, regardant vers +Z, un peu vers le bas.
+    fn lab(item: u16, n: u8) -> (Server, mpsc::Receiver<ServerMsg>) {
+        let mut srv = Server::new(7, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -20..=20 {
+            for dx in -20..=20 {
+                srv.world.set([8 + dx, 300, 8 + dz], STONE, 0);
+                for dy in 1..=10 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.spawning = false;
+        let (tx, rx) = mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 301.0, 8.5]);
+        c.ready = true;
+        c.pitch = -0.3;
+        c.inv[0] = Some(Stack::new(item, n));
+        srv.clients.insert(1, c);
+        (srv, rx)
+    }
+
+    fn fly(srv: &mut Server, ticks: usize) {
+        for _ in 0..ticks {
+            srv.tick_projs();
+        }
+    }
+
+    #[test]
+    fn snowballs_eggs_and_xp_bottles() {
+        let (mut srv, _rx) = lab(items::SNOWBALL, 16);
+        srv.shoot(1, 0.0);
+        assert_eq!(srv.projs.len(), 1);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(15));
+        assert!((srv.projs[0].vel.length() - 30.0).abs() < 1.0, "1,5 bloc par tick");
+        fly(&mut srv, 60);
+        assert!(srv.projs.is_empty() && srv.drops.is_empty(), "la boule de neige s'ecrase sans rien laisser");
+        // Une boule de neige blesse le wanyudo de 3 points.
+        srv.spawn_mob(mk::BRAISIER, Vec3::new(8.5, 301.0, 12.5), 0.0, 20.0);
+        srv.clients.get_mut(&1).unwrap().pitch = 0.0;
+        srv.shoot(1, 0.0);
+        fly(&mut srv, 20);
+        assert_eq!(srv.mobs[0].hp, 17.0);
+        // La fiole d'experience : 3 a 11 points.
+        let (mut srv, _rx) = lab(items::XP_BOTTLE, 1);
+        srv.shoot(1, 0.0);
+        fly(&mut srv, 60);
+        let xp: u32 = srv.world.orbs.iter().map(|o| o.value).sum();
+        assert!((3..=11).contains(&xp), "{xp} points");
+        // Des oeufs : de temps en temps, un petit.
+        let (mut srv, _rx) = lab(items::EGG, 16);
+        for _ in 0..16 {
+            srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::EGG, 16));
+            srv.shoot(1, 0.0);
+            fly(&mut srv, 60);
+        }
+        assert!(srv.mobs.iter().all(|m| m.kind == mk::CHICKEN && m.age < 0.0));
+    }
+
+    #[test]
+    fn pearls_carry_their_thrower() {
+        let (mut srv, _rx) = lab(items::PEARL, 2);
+        srv.shoot(1, 0.0);
+        srv.shoot(1, 0.0);
+        assert_eq!(srv.projs.len(), 1, "une seconde entre deux perles");
+        fly(&mut srv, 60);
+        let p = Vec3::from(srv.clients[&1].pos);
+        assert!(p.z > 11.0, "transporte au point de chute : {p:?}");
+        assert_eq!(srv.clients[&1].hp, 15.0, "5 points de choc");
     }
 }

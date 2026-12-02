@@ -141,6 +141,9 @@ fn builtin() -> &'static [Recipe] {
         // La su-bako : six planches et trois mitsuro ; quatre mitsuro, un bloc de cire.
         add(&mut v, &["PPP", "MMM", "PPP"], &[('P', p), ('M', MITSURO)], BEEHIVE as Id, 1);
         add(&mut v, &["MM", "MM"], &[('M', MITSURO)], WAX_BLOCK as Id, 1);
+        // La neige : quatre boules font un bloc, trois blocs six couches.
+        add(&mut v, &["SS", "SS"], &[('S', SNOWBALL)], SNOW_BLOCK as Id, 1);
+        add(&mut v, &["BBB"], &[('B', SNOW_BLOCK as Id)], SNOW_LAYER as Id, 6);
         add(&mut v, &["E", "M"], &[('E', EMBER_CRYSTAL), ('M', MOCHI)], EMBER_CREAM, 1);
         add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', SHIITAKE as Id)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.

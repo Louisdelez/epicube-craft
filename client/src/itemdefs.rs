@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -688,6 +688,21 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 14.8, 0.0], [3.4, 0.9, 2.6], m(0x3A5A8A));
             k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
             k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
+        }
+        SNOWBALL => {
+            // Une boule de neige tassee, quelques eclats de glace.
+            let snow = ma(0xF4F8FF, 0xC8D4E8, Pat::Dots);
+            k.b([0.0, 6.0, 0.0], [8.0, 8.0, 8.0], snow);
+            k.b([0.0, 6.0, 0.0], [9.0, 6.0, 6.0], snow);
+            k.b([0.0, 6.0, 0.0], [6.0, 9.0, 6.0], snow);
+        }
+        XP_BOTTLE => {
+            // Une fiole ou tourbillonne le ki vert, bouchee de liege.
+            let glass = ma(0x9AE87A, 0x58B848, Pat::Bands);
+            k.b([0.0, 5.0, 0.0], [7.0, 7.0, 4.0], glass);
+            k.b([0.0, 9.6, 0.0], [3.6, 2.6, 2.6], glass);
+            k.b([0.0, 11.6, 0.0], [2.6, 1.6, 2.0], m(0x86583F));
+            k.b([1.4, 6.0, 2.05], [1.6, 1.6, 0.2], m(0xE8FFD0));
         }
         LOCKED_SLOT => {
             // Une croix rouge sur un cadre sombre : la case est condamnee.

@@ -928,6 +928,9 @@ pub struct App {
     near: [f32; 3],
     projs: HashMap<u32, ProjView>,
     clouds: HashMap<u32, CloudView>,
+    /// Les flotteurs des pecheurs : (position, touche), par joueur ; et notre propre numero.
+    hooks: HashMap<u32, (Vec3, bool)>,
+    me: u32,
     particles: Vec<Particle>,
     /// Lumiere calculee avec les maillages, pour eclairer les entites.
     light: HashMap<(i32, i32), Vec<u8>>,
@@ -1134,6 +1137,8 @@ impl App {
             near: [0.0; 3],
             projs: HashMap::new(),
             clouds: HashMap::new(),
+            hooks: HashMap::new(),
+            me: 0,
             particles: Vec::new(),
             light: HashMap::new(),
             air: 10.0,
@@ -1263,7 +1268,21 @@ impl App {
                 decoded += 1;
             }
             match msg {
-                ServerMsg::Welcome { spawn, time, dim, seed, .. } => {
+                ServerMsg::Hook { id, pos, bite } => match pos {
+                    Some(p) => {
+                        let at = self.loc(p);
+                        // Le flotteur plonge : ca mord.
+                        if bite && !self.hooks.get(&id).is_some_and(|h| h.1) {
+                            audio::play_at("plouf", at, 0.7);
+                        }
+                        self.hooks.insert(id, (at, bite));
+                    }
+                    None => {
+                        self.hooks.remove(&id);
+                    }
+                },
+                ServerMsg::Welcome { id: me, spawn, time, dim, seed, .. } => {
+                    self.me = me;
                     if self.seed_label.is_none() {
                         self.seed_label = Some(seed.to_string());
                     }
@@ -1560,6 +1579,8 @@ impl App {
                         }
                     } else if kind == 0 {
                         audio::play_at("tir", at, 0.8);
+                    } else if (5..=9).contains(&kind) {
+                        audio::play_tuned("tir", Some(at), 0.4, 1.4, audio::RANGE);
                     } else {
                         audio::play_tuned("wanyudo", Some(at), 0.8, 1.3, 32.0);
                     }
@@ -1567,7 +1588,12 @@ impl App {
                 }
                 ServerMsg::ProjRemove { id } => {
                     if let Some(p) = self.projs.remove(&id) {
-                        audio::play_at(if p.kind == 0 { "fleche" } else { "casse_terre" }, p.pos, 0.8);
+                        let sound = match p.kind {
+                            0 => "fleche",
+                            5 | 9 => "casse_verre",
+                            _ => "casse_terre",
+                        };
+                        audio::play_at(sound, p.pos, 0.8);
                     }
                 }
                 ServerMsg::PlayerHurt { id, kind } => {
@@ -2058,14 +2084,14 @@ impl App {
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
         let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
-        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD | items::SPLASH_POTION | items::LINGERING_POTION) || edible(id);
+        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let weapon = items::weapon(held);
-        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD | items::SPLASH_POTION | items::LINGERING_POTION));
+        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD)) || use_id.is_some_and(items::throwable);
         match use_id {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
@@ -2077,7 +2103,7 @@ impl App {
                     self.swing = SWING;
                 }
             }
-            Some(items::YARI | items::KUNAI | items::SPLASH_POTION | items::LINGERING_POTION) if inp.rmb_click && self.use_cd <= 0.0 => {
+            Some(id) if (matches!(id, items::YARI | items::KUNAI) || items::throwable(id)) && inp.rmb_click && self.use_cd <= 0.0 => {
                 self.use_cd = 0.35;
                 self.swing = SWING;
                 self.net.send(ClientMsg::Shoot { charge: 1.0 });
@@ -2925,9 +2951,9 @@ impl App {
         }
         for p in self.projs.values_mut() {
             if p.kind != 1 && p.kind != 4 {
-                // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur tire de 0,05.
+                // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
                 p.vel *= 0.99f32.powf(dt * 20.0);
-                p.vel.y -= 20.0 * dt;
+                p.vel.y -= items::proj_gravity(p.kind) as f32 * dt;
             }
             p.pos += p.vel * dt;
         }
@@ -3233,6 +3259,17 @@ impl App {
             let basis = yaw_basis(p.vel.x.atan2(p.vel.z));
             if p.kind == 1 {
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.22), [255, 150, 40, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if (6..=9).contains(&p.kind) {
+                // Boule de neige, oeuf, perle d'esprit, fiole d'experience : de petits objets qui tournent.
+                let l = self.light_at(p.pos);
+                let spin = yaw_basis(self.clock * 9.0);
+                let (half, col) = match p.kind {
+                    6 => (Vec3::splat(0.1), [246, 250, 255, 255]),
+                    7 => (Vec3::new(0.08, 0.1, 0.08), [240, 226, 196, 255]),
+                    8 => (Vec3::splat(0.1), [40, 120, 110, 255]),
+                    _ => (Vec3::new(0.09, 0.12, 0.09), [120, 220, 110, 255]),
+                };
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, half, col, Tex::Flat, l);
             } else if p.kind == 5 {
                 // Une fiole lancee : un petit tokkuri qui tourne.
                 let l = self.light_at(p.pos);
@@ -3248,6 +3285,36 @@ impl App {
                     _ => (Vec3::new(0.03, 0.03, 0.3), [200, 190, 170, 255]),
                 };
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, half, col, Tex::Flat, l);
+            }
+        }
+        // Les flotteurs : un bouchon rouge et blanc (qui plonge quand ca mord), la ligne jusqu'a la main du pecheur.
+        for (who, (at, bite)) in &self.hooks {
+            let hand = if *who == self.me {
+                let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+                self.pos + Vec3::Y * (self.eye_h() - 0.35) + right * 0.35 + look * 0.4
+            } else if let Some(r) = self.others.get(who) {
+                r.shown + Vec3::Y * 1.3
+            } else {
+                continue;
+            };
+            let bob = *at - Vec3::Y * if *bite { 0.2 } else { 0.0 };
+            let l = self.light_at(bob);
+            push_box(&mut ents, bob, yaw_basis(0.0), Vec3::Y * 0.05, Vec3::new(0.07, 0.05, 0.07), [230, 50, 50, 255], Tex::Flat, l);
+            push_box(&mut ents, bob, yaw_basis(0.0), Vec3::Y * 0.13, Vec3::new(0.06, 0.03, 0.06), [245, 245, 245, 255], Tex::Flat, l);
+            // La ligne, en dix segments qui pendent un peu.
+            let steps = 10;
+            for k in 0..steps {
+                let t0 = k as f32 / steps as f32;
+                let t1 = (k + 1) as f32 / steps as f32;
+                let p = |t: f32| hand.lerp(bob + Vec3::Y * 0.15, t) - Vec3::Y * (t * (1.0 - t) * 0.6);
+                let (a, b) = (p(t0), p(t1));
+                let mid = (a + b) * 0.5;
+                let d = b - a;
+                let len = d.length().max(1e-4);
+                let fwd = d / len;
+                let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+                let upv = side.cross(fwd);
+                push_box(&mut ents, mid, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.008, 0.008, len * 0.5), [30, 30, 30, 255], Tex::Flat, l);
             }
         }
         for p in &self.particles {

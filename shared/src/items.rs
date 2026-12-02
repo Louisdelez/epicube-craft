@@ -229,7 +229,28 @@ pub const HACHIMITSU: Id = 427;
 pub const MITSURO: Id = 428;
 /// Le verrou d'une case condamnee de l'artisan karakuri (on ne le tient jamais en main).
 pub const LOCKED_SLOT: Id = 429;
-pub const EXTRA_END: Id = 430;
+/// Boule de neige (yukidama) et fiole d'experience (une fiole de ki qui s'ouvre en orbes).
+pub const SNOWBALL: Id = 430;
+pub const XP_BOTTLE: Id = 431;
+pub const EXTRA_END: Id = 432;
+
+/// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
+/// fioles d'experience.
+pub fn throwable(id: Id) -> bool {
+    matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | PEARL | XP_BOTTLE)
+}
+
+/// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
+/// lances, kunai et fioles, 0,03 pour les boules de neige, oeufs et perles, 0,07 pour la fiole d'experience ;
+/// aucune pour la boule de feu (genre 1) et la lance qui revient (4).
+pub fn proj_gravity(kind: u8) -> f64 {
+    match kind {
+        1 | 4 => 0.0,
+        6..=8 => 12.0,
+        9 => 28.0,
+        _ => 20.0,
+    }
+}
 /// Emplacements d'equipement.
 pub const HEAD: u8 = 0;
 pub const BODY: u8 = 1;
@@ -402,7 +423,7 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) {
         16
     } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
@@ -745,7 +766,7 @@ pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
+    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -826,7 +847,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         DIAMOND_ORE => one(DIAMOND, 1),
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
         // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
-        SNOW_LAYER => one(SNOW_LAYER as Id, (m & 7) as i32 + 1),
+        SNOW_LAYER => one(SNOWBALL, (m & 7) as i32 + 1),
+        // Le bloc de neige rend ses quatre boules.
+        SNOW_BLOCK => one(SNOWBALL, 4),
         // Le nid ne se ramasse qu'au Toucher de soie.
         BEE_NEST => vec![],
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
@@ -968,6 +991,8 @@ pub fn name(id: Id) -> String {
         HACHIMITSU => "Hachimitsu",
         MITSURO => "Mitsuro (rayon de cire)",
         LOCKED_SLOT => "Case condamnee",
+        SNOWBALL => "Boule de neige",
+        XP_BOTTLE => "Fiole d'experience",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1063,6 +1088,7 @@ pub fn name(id: Id) -> String {
             DROPPER => "Distributeur karakuri",
             DISPENSER => "Lanceur karakuri",
             ARTISAN => "Artisan karakuri",
+            SNOW_BLOCK => "Bloc de neige",
             ACTIVATOR_RAIL => "Rail d'eveil",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",

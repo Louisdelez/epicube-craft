@@ -256,6 +256,8 @@ pub const DISPENSER: B = 135;
 pub const ARTISAN: B = 136;
 /// Rail d'eveil (le rail activateur) : alimente, il fait descendre le passager du chariot qui y passe.
 pub const ACTIVATOR_RAIL: B = 137;
+/// Bloc de neige : quatre boules de neige tassees.
+pub const SNOW_BLOCK: B = 138;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -941,6 +943,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         WAX_BLOCK => t::WAX_BLOCK,
+        SNOW_BLOCK => t::SNOW,
         NORI_BLOCK => {
             if f == 2 || f == 3 {
                 t::NORI_BLOCK_TOP

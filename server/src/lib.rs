@@ -16,6 +16,7 @@ mod lanceur;
 mod lumiere;
 mod meteo;
 mod naissance;
+mod peche;
 mod mobs;
 mod mods;
 mod orbes;
@@ -351,6 +352,8 @@ struct Client {
     saturation: f64,
     /// Effets de statut en cours (voir `shared::effects`).
     effects: shared::effects::Effects,
+    /// La perle d'esprit se relance une seconde apres.
+    next_pearl: Instant,
     effects_dirty: bool,
     /// Ce que les autres voient de ses effets : bit 0 invisible, bit 1 lueur.
     look: u8,
@@ -358,7 +361,7 @@ struct Client {
     fire: i32,
     /// Coeurs dores de l'absorption, qui partent avant la vie.
     absorb: f64,
-    fishing: Option<farm::Fishing>,
+    fishing: Option<peche::Hook>,
     /// Bouclier leve, et depuis quand : il ne pare qu'un quart de seconde apres.
     blocking: bool,
     block_since: Instant,
@@ -801,6 +804,7 @@ impl Client {
                         riding: None,
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
+                        next_pearl: Instant::now(),
                         effects_dirty: false,
                         look: 0,
                         fire: 0,
@@ -2377,6 +2381,11 @@ impl Server {
         if !busy && self.don_held(id) {
             return true;
         }
+        // La canne lance ou ramene son flotteur, ou que l'on vise.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FISHING_ROD)) {
+            self.rod_use(id);
+            return true;
+        }
         if let Some((pos, place)) = target {
             if !self.in_reach(id, pos) {
                 return true;
@@ -3580,7 +3589,7 @@ impl Server {
                 self.flush();
             }
         }
-        self.tick_fishing();
+        self.tick_hooks();
         self.tick_gliders();
         self.tick_veils();
         if self.mods.is_some() {

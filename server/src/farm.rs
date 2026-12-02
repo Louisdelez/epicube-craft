@@ -3,17 +3,8 @@ use super::*;
 use shared::blocks::*;
 use shared::signal::add;
 
-/// Ligne a l'eau : ou elle est, quand ca mordra, et si le joueur a ete prevenu.
-pub(crate) struct Fishing {
-    pos: [i32; 3],
-    bite: Instant,
-    told: bool,
-}
-
 /// Secondes pour cuire un aliment sur le foyer irori.
 const IRORI_TIME: f64 = 30.0;
-/// Apres la touche, on a deux secondes pour ferrer.
-const BITE_WINDOW: f64 = 2.0;
 
 /// Ce qu'on remonte au bout de la ligne : surtout du poisson, parfois un rebut, rarement un tresor.
 /// Un tirage de 0 a 1 tire d'une graine (l'usure des tresors peches).
@@ -85,7 +76,7 @@ impl Server {
     }
 
     /// Clic droit lie a la ferme ou a la cuisine. Renvoie vrai s'il a ete traite.
-    pub(crate) fn farm_use(&mut self, id: u32, pos: [i32; 3], place: [i32; 3], b: B, m: u8) -> bool {
+    pub(crate) fn farm_use(&mut self, id: u32, pos: [i32; 3], _place: [i32; 3], b: B, m: u8) -> bool {
         let held = self.held_id(id);
         match b {
             // Cueillette : le theier garde ses branches et refera des pousses.
@@ -136,22 +127,6 @@ impl Server {
                     return true;
                 }
                 false
-            }
-            Some(items::FISHING_ROD) => {
-                self.fish(id, pos, b);
-                true
-            }
-            Some(items::EGG) => {
-                // Un oeuf sur huit donne un petit, et une fois sur 32 de ceux-la, quatre.
-                self.consume_held(id);
-                if self.rng.range(0, 8) == 0 {
-                    let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };
-                    let at = Vec3::new(place[0] as f64 + 0.5, place[1] as f64 + 0.1, place[2] as f64 + 0.5);
-                    for _ in 0..n {
-                        self.spawn_mob(shared::mobs::CHICKEN, at, -shared::mobs::BABY_TIME, shared::mobs::max_hp(shared::mobs::CHICKEN));
-                    }
-                }
-                true
             }
             _ => false,
         }
@@ -221,57 +196,6 @@ impl Server {
     }
 
     /// Canne a peche : un clic sur l'eau lance la ligne, un autre la remonte.
-    fn fish(&mut self, id: u32, pos: [i32; 3], b: B) {
-        let now = Instant::now();
-        // L'Appat raccourcit l'attente de 5 secondes par niveau ; la Chance de la mer ameliore la prise.
-        let rod = self.clients.get(&id).and_then(|c| c.inv[c.sel]).map_or(shared::ench::Ench::NONE, |st| st.ench);
-        let lure = rod.level(shared::ench::LURE) as f64;
-        let wait = Duration::from_secs_f64((5.0 + self.rng.d() * 25.0 - 5.0 * lure).max(1.0));
-        let catch = fishing_loot(&mut self.rng, rod.level(shared::ench::LUCK_OF_THE_SEA));
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        match c.fishing.take() {
-            None if b == WATER => {
-                c.fishing = Some(Fishing { pos, bite: now + wait, told: false });
-                c.send(ServerMsg::Info { text: "Ligne lancee... attendez la touche".to_string() });
-            }
-            None => {}
-            Some(f) => {
-                if f.told && now.duration_since(f.bite).as_secs_f64() <= BITE_WINDOW {
-                    c.send(ServerMsg::Info { text: format!("Prise : {}", items::name(catch.id)) });
-                    let at = Vec3::from(c.pos) + Vec3::Y * 0.5;
-                    self.give(id, catch);
-                    self.wear_held(id);
-                    // Comme Minecraft : une prise rapporte 1 a 6 points.
-                    let xp = self.rng.range(1, 7) as u32;
-                    self.spawn_xp(at, xp);
-                } else {
-                    c.send(ServerMsg::Info { text: "Ligne remontee : rien au bout".to_string() });
-                }
-            }
-        }
-    }
-
-    /// Previent les pecheurs quand ca mord ; une touche manquee, et l'attente recommence.
-    pub(crate) fn tick_fishing(&mut self) {
-        let now = Instant::now();
-        let again = Duration::from_secs_f64(5.0 + self.rng.d() * 25.0);
-        for c in self.clients.values_mut() {
-            let rod = c.held() == Some(items::FISHING_ROD) || c.offhand.is_some_and(|s| s.id == items::FISHING_ROD);
-            let (dead, at) = (c.dead, Vec3::from(c.pos));
-            let Some(f) = c.fishing.as_mut() else { continue };
-            let far = at.distance(Vec3::new(f.pos[0] as f64, f.pos[1] as f64, f.pos[2] as f64)) > 16.0;
-            if dead || far || !rod {
-                c.fishing = None;
-            } else if !f.told && now >= f.bite {
-                f.told = true;
-                let _ = c.tx.send(ServerMsg::Info { text: "Ca mord ! Remontez la ligne".to_string() });
-            } else if f.told && now.duration_since(f.bite).as_secs_f64() > BITE_WINDOW {
-                f.told = false;
-                f.bite = now + again;
-            }
-        }
-    }
-
     /// Foyers irori : ce qui est pose dessus cuit en trente secondes, sans combustible.
     pub(crate) fn tick_irori(&mut self) {
         if self.world.irori.is_empty() {

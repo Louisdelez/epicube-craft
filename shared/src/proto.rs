@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 31;
+pub const PROTOCOL_VERSION: u32 = 32;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -355,6 +355,8 @@ pub enum ServerMsg {
     Weather { rain: bool, thunder: bool },
     /// La foudre tombe la.
     Lightning { pos: [f64; 3] },
+    /// Le flotteur d'un pecheur : ou il est (None : la ligne est remontee), et s'il plonge (une touche).
+    Hook { id: u32, pos: Option<[f64; 3]>, bite: bool },
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {
