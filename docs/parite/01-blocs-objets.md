@@ -195,7 +195,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:*copper_block` `minecraft:*exposed_copper` `minecraft:*weathered_copper` `minecraft:*oxidized_copper` `minecraft:*cut_copper*` `minecraft:*chiseled_copper` (×40) | cuivre plein, taillé, sculpté, demi-blocs et marches ; 4 états de vert-de-gris + 4 cirés ; 3/6 ; s'oxyde au hasard, se gratte à la hache | Bloc d'akagane, akagane taillé, ciselé (mon en losange), demi-bloc et marches, neuf, terni, patiné, rokushō, cirés ou non (D4c, `copper.rs`) | identique (patine, cire, hache, foudre, recettes ; les découpes au tailleur de pierre viendront avec lui) | — |
-| `minecraft:*copper_door` `minecraft:*copper_trapdoor` (×16) | porte et trappe de cuivre, s'ouvrent à la main **et** au signal | — | absent | porte de grille « kōshi » en cuivre |
+| `minecraft:*copper_door` `minecraft:*copper_trapdoor` (×16) | porte et trappe de cuivre, s'ouvrent à la main **et** au signal | Porte d'akagane (fenêtre à croisillons kumiko) et trappe d'akagane, 4 patines, cirées ou non (D4e, `portes.rs`) | identique (3/6, recettes de six et quatre lingots, patine, cire, hache) | — |
 | `minecraft:*copper_grate` (×8) | grille ajourée, laisse passer la lumière et l'eau | Grille d'akagane, 4 patines, cirée ou non (D4c) | différent : laisse passer la lumière et le regard, mais ne se remplit pas d'eau (pas encore de blocs gorgés d'eau) | — |
 | `minecraft:*copper_bulb` (×8) | ampoule : bascule à chaque impulsion ; lumière 15/12/8/4 selon l'oxydation | Ampoule d'akagane à croisillons kumiko (D4c) : bascule au front montant, lumière 15/12/8/4, balance 15, ne conduit pas | identique | — |
 | `minecraft:*copper_chest` (×8) | coffre de cuivre, rangé par le golem de cuivre | — | absent | coffre « dōbitsu » |
@@ -468,10 +468,11 @@ peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicub
 | `minecraft:bamboo_fence` | barrière 2/3 ; 1,5 de haut | Palissade de bambou `PALISADE` blocks.rs:162 | différent : dureté 1,5 (items.rs:523) | — |
 | `minecraft:*_fence` (×12) | 12 autres barrières de bois | — | absent | barrières « takegaki » de styles variés |
 | `minecraft:*_fence_gate` (×13) | portillons (s'ouvrent, au signal aussi) | — | absent | portillon « kido » |
-| `minecraft:iron_door` `minecraft:iron_trapdoor` (×2) | porte et trappe de fer : seulement au signal | — | absent | porte de fer de château « tetsu-mon » |
-| `minecraft:oak_door` | 3/3 ; 2 blocs de haut, 3/16 d'épaisseur ; 6 planches → 3 | Porte fusuma `DOOR` blocks.rs:47 | différent : un cube plein d'un seul bloc qui devient traversable (blocks.rs:406) | — |
+| `minecraft:iron_door` `minecraft:iron_trapdoor` (×2) | porte et trappe de fer : seulement au signal | Porte de kura `IRON_DOOR` (plaques rivetées, judas) et trappe de kura `IRON_TRAPDOOR` (D4e) | identique (5/5 ; la porte se ramasse à la main, la trappe veut une pioche) | — |
+| `minecraft:oak_door` | 3/3 ; 2 blocs de haut, 3/16 d'épaisseur ; 6 planches → 3 | Porte fusuma `DOOR` (paysage à l'encre, hikite), `server/src/portes.rs` (D4e) | identique (deux moitiés, charnière de getHinge, panneau qui tourne, ki par l'une ou l'autre moitié, appui plein, butin de la moitié basse) | — |
 | `minecraft:*_door` (×12) | 12 autres portes de bois | — | absent | portes coulissantes « shōji-do », « amado » |
-| `minecraft:*_trapdoor` (×13) | trappes de bois | — | absent | trappe de plancher « age-buta » |
+| `minecraft:oak_trapdoor` | 3/3 ; 6 planches → 2 ; haut ou bas, s'ouvre à la main et au signal | Age-buta `TRAPDOOR` (D4e) | identique | — |
+| `minecraft:*_trapdoor` (×12) | 12 autres trappes de bois | — | absent | (avec chaque essence) |
 | `minecraft:oak_pressure_plate` | plaque de bois 0,5 : toute entité | Plancher rossignol `PLATE` blocks.rs:61 | identique | — |
 | `minecraft:*_pressure_plate` (×12) | 12 autres plaques de bois | — | absent | (avec chaque essence) |
 | `minecraft:*_button` (×13) | boutons de bois (impulsion 30 ticks, flèches) | — | absent | sceau de bois « ki-in » |

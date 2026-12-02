@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = COPPER_TORCH + 1;
+pub const HIGH_END: B = IRON_TRAPDOOR + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -303,6 +303,26 @@ pub const IRON_CHAIN: B = IRON_BARS + 1;
 pub const LANTERN: B = IRON_BARS + 2;
 /// Bonbori d'akagane : la lanterne de papier a la flamme verte.
 pub const COPPER_TORCH: B = IRON_BARS + 3;
+/// Age-buta : la trappe de bois (meta : voir `DOOR_OPEN`).
+pub const TRAPDOOR: B = IRON_BARS + 4;
+/// Trappe de kura, en fer : elle ne s'ouvre qu'au ki.
+pub const IRON_TRAPDOOR: B = IRON_BARS + 5;
+/// Porte d'akagane : elle s'ouvre a la main et au ki, et verdit.
+pub const COPPER_DOOR: B = HIGH.start + 88;
+/// Trappe d'akagane.
+pub const COPPER_TRAPDOOR: B = HIGH.start + 96;
+
+/// Meta des portes et des trappes : ouverte.
+pub const DOOR_OPEN: u8 = 1;
+/// Alimentee : le ki la tient dans l'etat qu'il lui a donne (la main peut encore la basculer).
+pub const DOOR_POWERED: u8 = 2;
+/// Le sens (indice dans `signal::DIRS4`), dans les bits 2 et 3 : celui du regard de qui l'a posee (porte), ou
+/// le cote d'ou elle s'ouvre (trappe).
+pub const DOOR_FACING: u8 = 2;
+/// Porte : la charniere a droite ; trappe : posee en haut de sa case.
+pub const DOOR_HINGE: u8 = 16;
+/// Porte : la moitie haute.
+pub const DOOR_UPPER: u8 = 32;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -599,6 +619,15 @@ pub mod t {
     pub const IRON_CHAIN_SIDE: u16 = PAGE3 + 79;
     pub const LANTERN: u16 = PAGE3 + 80;
     pub const COPPER_TORCH: u16 = PAGE3 + 81;
+    /// Hauts des portes fusuma et de kura (leurs bas sont DOOR et IRON_DOOR).
+    pub const DOOR_TOP: u16 = PAGE3 + 82;
+    pub const IRON_DOOR_TOP: u16 = PAGE3 + 83;
+    /// Portes et trappe d'akagane : trois tuiles par patine (bas, haut, trappe).
+    pub const COPPER_DOOR0: u16 = PAGE3 + 84;
+    pub const TRAPDOOR: u16 = PAGE3 + 96;
+    pub const IRON_TRAPDOOR: u16 = PAGE3 + 97;
+    /// Icones des portes entieres : fusuma, kura, puis akagane par patine.
+    pub const DOOR_ICONS: u16 = PAGE3 + 98;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -635,6 +664,10 @@ pub enum Shape {
     Mat,
     /// Petit modele en volume, qui arrete les corps : chaine, tsuri-doro, hiraishin (voir `copper::model_boxes`).
     Model,
+    /// Porte : deux cases de haut, un panneau de trois seiziemes qui pivote sur sa charniere.
+    Door,
+    /// Trappe : un panneau de trois seiziemes, couche en bas ou en haut de sa case, dresse quand elle s'ouvre.
+    Trapdoor,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -650,6 +683,10 @@ pub fn shape(b: B) -> Shape {
         CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
         PALISADE => Shape::Fence,
         SHOJI | IRON_BARS => Shape::Pane,
+        DOOR | IRON_DOOR => Shape::Door,
+        TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
+        _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
+        _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
         IRON_CHAIN | LANTERN => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD)) => Shape::Model,
@@ -668,6 +705,7 @@ pub fn is_signal(b: B) -> bool {
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
     ) || crate::copper::is_bulb(b)
         || crate::copper::is_rod(b)
+        || matches!(shape(b), Shape::Door | Shape::Trapdoor)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -675,10 +713,10 @@ pub fn is_signal(b: B) -> bool {
 pub fn solid(b: B, m: u8) -> bool {
     match shape(b) {
         // Le voile d'un torii allume (bit 1) se traverse.
-        Shape::Cube => !(matches!(b, DOOR | IRON_DOOR) && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
+        Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor => true,
         _ => false,
     }
 }
@@ -775,6 +813,10 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Pane => arms(0.0625, 1.0),
         Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::Model => crate::copper::model_boxes(model_kind(b), m, collide),
+        Shape::Door => vec![panel(door_side(m))],
+        Shape::Trapdoor if m & DOOR_OPEN != 0 => vec![panel(facing_of(m))],
+        Shape::Trapdoor if m & DOOR_HINGE != 0 => vec![[0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]],
+        Shape::Trapdoor => vec![[0.0, 0.0, 0.0, 1.0, 0.1875, 1.0]],
         Shape::Ladder if !collide => {
             let a = crate::signal::attach_of(m);
             vec![match a {
@@ -789,6 +831,64 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Cube if collide && solid(b, m) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         _ => vec![],
     }
+}
+
+/// Le sens d'une porte ou d'une trappe (bits 2 et 3 de sa meta).
+pub fn facing_of(m: u8) -> [i32; 3] {
+    crate::signal::DIRS4[((m >> DOOR_FACING) & 3) as usize]
+}
+
+/// Un quart de tour dans le sens des aiguilles d'une montre, vu d'en haut : -z, +x, +z, -x.
+pub fn clockwise(d: [i32; 3]) -> [i32; 3] {
+    [-d[2], 0, d[0]]
+}
+
+/// Un quart de tour dans l'autre sens.
+pub fn counter_clockwise(d: [i32; 3]) -> [i32; 3] {
+    [d[2], 0, -d[0]]
+}
+
+/// Le cote vers lequel regarde le panneau d'une porte : son sens quand elle est fermee ; ouverte, il a tourne
+/// d'un quart vers sa charniere (DoorBlock.getShape).
+pub fn door_side(m: u8) -> [i32; 3] {
+    let f = facing_of(m);
+    match (m & DOOR_OPEN != 0, m & DOOR_HINGE != 0) {
+        (false, _) => f,
+        (true, true) => counter_clockwise(f),
+        (true, false) => clockwise(f),
+    }
+}
+
+/// Le panneau de trois seiziemes plaque contre le cote oppose a `d`.
+fn panel(d: [i32; 3]) -> Box6 {
+    const T: f32 = 0.1875;
+    match d {
+        [1, _, _] => [0.0, 0.0, 0.0, T, 1.0, 1.0],
+        [-1, _, _] => [1.0 - T, 0.0, 0.0, 1.0, 1.0, 1.0],
+        [_, _, 1] => [0.0, 0.0, 0.0, 1.0, 1.0, T],
+        _ => [0.0, 0.0, 1.0 - T, 1.0, 1.0, 1.0],
+    }
+}
+
+/// Une porte ou une trappe qui s'ouvre a la main (pas celles de fer).
+pub fn opens_by_hand(b: B) -> bool {
+    matches!(shape(b), Shape::Door | Shape::Trapdoor) && !matches!(b, IRON_DOOR | IRON_TRAPDOOR)
+}
+
+/// Une porte fermee : on ne passe pas (les chemins la contournent).
+pub fn closed_door(b: B, m: u8) -> bool {
+    shape(b) == Shape::Door && m & DOOR_OPEN == 0
+}
+
+/// Le bloc remplit-il toute sa case pour les corps (isCollisionShapeFullBlock) ?
+pub fn full_block(b: B, m: u8) -> bool {
+    solid(b, m) && boxes(b, m, true, |_, _| AIR) == [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+}
+
+/// Le dessus du bloc est-il plein, de quoi porter une porte ou un feu (isFaceSturdy vers le haut) ? Un bloc plein,
+/// un demi-bloc du haut, une marche renversee, une trappe fermee en haut ; pas une palissade ni une chaine.
+pub fn sturdy_up(b: B, m: u8) -> bool {
+    solid(b, m) && b != CACTUS && boxes(b, m, true, |_, _| AIR).iter().any(|x| x[0] == 0.0 && x[2] == 0.0 && x[3] == 1.0 && x[4] == 1.0 && x[5] == 1.0)
 }
 
 /// La sorte de modele d'un bloc de forme `Model` (une forme de `copper`) : la chaine, le tsuri-doro ou le
@@ -1130,6 +1230,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         LIGHT_PLATE => t::LIGHT_PLATE,
         HEAVY_PLATE => t::IRON_BLOCK,
         TRAPPED_CHEST => t::TRAPPED_CHEST,
+        IRON_DOOR if m & DOOR_UPPER != 0 => t::IRON_DOOR_TOP,
         IRON_DOOR => t::IRON_DOOR,
         VOLT_ORE_LIT => {
             if m & 1 == 1 {
@@ -1150,6 +1251,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         LANTERN if f == 2 || f == 3 => t::IRON_BLOCK,
         LANTERN => t::LANTERN,
         COPPER_TORCH => t::COPPER_TORCH,
+        TRAPDOOR => t::TRAPDOOR,
+        IRON_TRAPDOOR => t::IRON_TRAPDOOR,
         PALISADE => t::PALISADE,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
@@ -1238,6 +1341,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         GOLD_BLOCK => t::GOLD_BLOCK,
         DIAMOND_BLOCK => t::DIAMOND_BLOCK,
         COAL_BLOCK => t::COAL_BLOCK,
+        DOOR if m & DOOR_UPPER != 0 => t::DOOR_TOP,
         DOOR => t::DOOR,
         REPEATER => {
             if f == 2 {

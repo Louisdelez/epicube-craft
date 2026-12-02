@@ -147,7 +147,8 @@ fn house(dx: i32, dy: i32, dz: i32, variant: u8, corner: B, loot: u8) -> Cell {
             if ax == 3 && az == 3 {
                 some(corner)
             } else if dx == 0 && dz == -3 && dy <= 2 {
-                some(DOOR)
+                // La fusuma du mur nord, tournee vers le sud (vers qui entre), sa moitie haute au-dessus.
+                Some((DOOR, 2 << DOOR_FACING | if dy == 2 { DOOR_UPPER } else { 0 }))
             } else if dy == 2 && ((ax == 3 && dz == 0) || (dz == 3 && dx == 0)) {
                 some(GLASS)
             } else {
@@ -500,8 +501,8 @@ mod tests {
                 Lot::House(_) => {
                     assert_eq!(at(2, 1, 2).0, BED);
                     assert_eq!(at(-2, 1, 2), (CHEST, LOOT_HOUSE));
-                    assert_eq!(at(0, 1, -3).0, DOOR);
-                    assert_eq!(at(0, 2, -3).0, DOOR);
+                    assert_eq!(at(0, 1, -3), (DOOR, 2 << DOOR_FACING));
+                    assert_eq!(at(0, 2, -3), (DOOR, 2 << DOOR_FACING | DOOR_UPPER));
                     assert_eq!(at(-3, 1, -3).0, LOG);
                     assert_eq!(at(3, 3, 3).0, LOG);
                     assert_eq!(at(4, 4, -4).0, BRICK);

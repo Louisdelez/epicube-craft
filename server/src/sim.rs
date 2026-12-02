@@ -160,6 +160,21 @@ impl Server {
                     self.break_block(p, true);
                 }
             }
+            // Une porte : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
+            // sans un dessus plein pour la porter (DoorBlock.updateShape).
+            _ if blocks::shape(b) == blocks::Shape::Door => {
+                if m & blocks::DOOR_UPPER != 0 {
+                    if self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, um)| u != b || um & blocks::DOOR_UPPER != 0) {
+                        self.world.set(p, AIR, 0);
+                    }
+                } else {
+                    let top = self.world.get(add(p, [0, 1, 0])).is_none_or(|(u, um)| u == b && um & blocks::DOOR_UPPER != 0);
+                    let base = self.world.get(add(p, [0, -1, 0])).is_none_or(|(u, um)| blocks::sturdy_up(u, um));
+                    if !top || !base {
+                        self.break_block(p, true);
+                    }
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m))).map(|x| x.0);

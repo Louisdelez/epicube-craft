@@ -268,7 +268,7 @@ mod tests {
         let _a = player(&mut srv, 1, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
         // Le jour : le point de reapparition change, mais on ne dort pas.
         srv.time = 0.25;
-        srv.on_msg(1, ClientMsg::Use { target: Some((bed, [bed[0], bed[1] + 1, bed[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((bed, [bed[0], bed[1] + 1, bed[2]])), hit: [128; 3] });
         assert_eq!(srv.clients[&1].home, Some(bed_spot(bed)));
         assert!(srv.clients[&1].sleeping.is_none());
         // La nuit, avec un oni tout pres : pas de sommeil.

@@ -91,6 +91,11 @@ fn stand(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> Option<f64>
     if b == blocks::LAVA || cell_of(w, x, y - 1, z) == blocks::LAVA {
         return None;
     }
+    // Une porte fermee barre le passage, meme si son panneau laisse de la place dans la case.
+    let closed = |y: i32| w.cell(x, y, z).is_some_and(|(b, m)| blocks::closed_door(b, m));
+    if closed(y) || closed(y + 1) {
+        return None;
+    }
     // Dans l'eau, on nage : pas besoin d'appui.
     if b == blocks::WATER {
         let p = DVec3::new(c.x, y as f64, c.z);

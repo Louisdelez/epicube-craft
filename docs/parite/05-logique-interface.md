@@ -138,8 +138,8 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Lampe : allumée tout de suite, éteinte 4 ticks après | affichage | lanterne andon, 2 bat. `signal.rs:400-406` | `identique` | — |
-| Porte en bois (main + signal) | passage commandé | porte fusuma `signal.rs:408-414`, `lib.rs:2131` | `identique` | — |
-| Porte en fer (signal seulement) | porte sécurisée | — | `absent` | « Porte de kura » (entrepôt ignifuge) qui ne s'ouvre qu'au ki |
+| Porte et trappe de bois (main + signal) | passage commandé | fusuma et age-buta, et celles d'akagane (D4e, `server/src/portes.rs`) : les deux moitiés d'une porte au ki de l'une ou l'autre | `identique` | — |
+| Porte et trappe en fer (signal seulement) | porte sécurisée | porte et trappe de kura (D4e) | `identique` | — |
 | Trappe | passage au sol, piège | — | `absent` | « Trappe de tatami » / trappe de grenier |
 | Portillon | clôture commandée | — | `absent` | « Kido » : portillon de bambou |
 | TNT allumée par signal (80 ticks) | explosif commandé | feux d'artifice, 4 s `signal.rs:415,521` | `identique` | — |

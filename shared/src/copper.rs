@@ -1,5 +1,5 @@
 //! L'akagane ouvrage, qui verdit avec le temps comme le cuivre de Minecraft (WeatheringCopper, ChangeOverTimeBlock,
-//! HoneycombItem, CopperBulbBlock, LightningRodBlock, l'eclair qui le nettoie) : onze formes, chacune en quatre
+//! HoneycombItem, CopperBulbBlock, LightningRodBlock, l'eclair qui le nettoie) : treize formes, chacune en quatre
 //! etats de patine (neuf, terni, patine, rokusho, le vert-de-gris des toits de temples), cirees ou non.
 //!
 //! - A chaque tick au hasard, un bloc non cire tente sa chance une fois sur 17,6 (0,05688889). Il regarde les
@@ -11,6 +11,7 @@
 //!   patine, et 15 a la balance qui la lit.
 //! - Le koshi (barreaux), le kusari (chaine), le tsuri-doro (lanterne) et le hiraishin (paratonnerre) verdissent
 //!   eux aussi ; le hiraishin attire la foudre a 128 blocs et donne 15 de ki un instant quand elle le frappe.
+//! - La porte et la trappe d'akagane s'ouvrent a la main comme au ki.
 use crate::blocks::*;
 
 /// Les formes, dans l'ordre des numeros.
@@ -25,7 +26,9 @@ pub const BARS: u8 = 7;
 pub const CHAIN: u8 = 8;
 pub const LANTERN: u8 = 9;
 pub const ROD: u8 = 10;
-pub const FORMS: u8 = 11;
+pub const DOOR: u8 = 11;
+pub const TRAPDOOR: u8 = 12;
+pub const FORMS: u8 = 13;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -148,7 +151,11 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     let Some(c) = of(b) else { return 0 };
     let base = t::COPPER0 + c.age as u16 * 8;
     let more = t::COPPER1 + c.age as u16 * 5;
+    let doors = t::COPPER_DOOR0 + c.age as u16 * 3;
     match c.form {
+        DOOR if m & DOOR_UPPER != 0 => doors + 1,
+        DOOR => doors,
+        TRAPDOOR => doors + 2,
         BLOCK | ROD => base,
         CUT | SLAB | STAIRS => base + 1,
         CHISELED => base + 2,
@@ -161,10 +168,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     }
 }
 
-/// L'icone d'une variante : celle du hiraishin le montre debout, avec sa pointe.
+/// L'icone d'une variante : celle du hiraishin le montre debout, avec sa pointe ; celle de la porte, entiere.
 pub fn icon(b: B) -> Option<u16> {
     let c = of(b)?;
-    (c.form == ROD).then_some(t::COPPER1 + c.age as u16 * 5 + 4)
+    match c.form {
+        ROD => Some(t::COPPER1 + c.age as u16 * 5 + 4),
+        DOOR => Some(t::DOOR_ICONS + 2 + c.age as u16),
+        _ => None,
+    }
 }
 
 /// La tuile d'une face de chaine (ou de ce qui s'etire le long d'un axe) : les maillons debout `v` si l'axe
@@ -261,6 +272,8 @@ pub fn name(b: B) -> Option<String> {
         "Kusari d'akagane",
         "Tsuri-doro d'akagane",
         "Hiraishin",
+        "Porte d'akagane",
+        "Trappe d'akagane",
     ][c.form as usize];
     let age = ["", " terni", " patine", " rokusho"][c.age as usize];
     Some(format!("{form}{age}{}", if c.waxed { " cire" } else { "" }))
@@ -282,8 +295,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 88);
-        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 88));
+        assert_eq!(seen.len(), 104);
+        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 104));
+        assert_eq!((id(DOOR, 0, false), id(TRAPDOOR, 0, false)), (COPPER_DOOR, COPPER_TRAPDOOR));
         assert!(END <= RESERVED_END);
         assert_eq!((id(BARS, 0, false), id(CHAIN, 0, false), id(LANTERN, 0, false), id(ROD, 0, false)), (COPPER_BARS, COPPER_CHAIN, COPPER_LANTERN, LIGHTNING_ROD));
         assert_eq!(name(LIGHTNING_ROD + 6).as_deref(), Some("Hiraishin patine cire"));

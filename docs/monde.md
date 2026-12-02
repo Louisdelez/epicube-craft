@@ -164,7 +164,7 @@ Neuf lingots d'akagane font un **bloc d'akagane**. Il se travaille en sept forme
 
 **La patine.** À l'air, l'akagane non ciré passe par quatre états : **neuf** (orange), **terni**, **patiné**, puis **rokushō**, le vert-de-gris des toits de temples. À chaque tick au hasard, un bloc tente sa chance une fois sur 17,6 : il regarde l'akagane non ciré à 4 pas au plus ; si l'un d'eux est plus jeune que lui, il attend ; sinon sa chance vaut ((plus vieux + 1) / (plus vieux + même âge + 1))², et seulement les trois quarts pour un bloc neuf. Un bloc seul verdit donc en quelques jours de jeu, un grand toit d'un même âge bien plus lentement, de proche en proche.
 
-- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 88 blocs en tout, avec le koshi, le kusari, le tsuri-doro et le hiraishin (plus bas).
+- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 104 blocs en tout, avec le koshi, le kusari, le tsuri-doro, le hiraishin, la porte et la trappe (plus bas).
 - La **hache**, clic droit, retire d'abord la cire, puis **gratte** une patine à chaque coup (elle s'use d'un cran). Avec un bouclier dans l'autre main, il faut être accroupi.
 - La **foudre** remet à neuf le bloc d'akagane qu'elle frappe, puis fait reculer d'une patine l'akagane non ciré le long de 3 à 5 chemins de 1 à 8 pas autour de lui.
 - La **grille** laisse passer la lumière et le regard, pas les corps.
@@ -187,6 +187,23 @@ Le tsuri-doro veut un appui en son milieu : un bloc plein, une vitre ou un shoji
 Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comme le reste, se cirent et se grattent ; seule leur version neuve se fabrique. Le bonbori, lui, ne change pas.
 
 **La foudre et le hiraishin.** Quand la foudre tombe pendant l'orage, elle cherche d'abord le hiraishin le plus proche à 128 blocs, s'il est le plus haut bloc de sa colonne : elle frappe sa pointe. Sinon, elle tombe sur une créature ou un joueur à 3 blocs de sa colonne, à ciel ouvert ; sinon, au sol. Frappé, le hiraishin redevient neuf (s'il n'est pas ciré), nettoie l'akagane autour de lui, et donne **15 de ki** pendant 8 ticks : fortement au bloc qui le porte, faiblement à ses voisins. Un fil de reiseki s'y relie. Aucun feu ne prend sur sa pointe, et aucun hone-uma piégé n'y naît.
+
+## Portes et trappes
+
+| Bloc | Recette | Ce qu'il fait |
+|---|---|---|
+| **Fusuma** (porte de bois) | six planches en deux colonnes → 3 | deux blocs de haut ; s'ouvre à la main et au ki ; 3 de dureté, hache |
+| **Porte de kura** (porte de fer) | six lingots de fer en deux colonnes → 3 | ne s'ouvre qu'au ki ; 5 de dureté, pioche (mais se ramasse même à la main) |
+| **Porte d'akagane** | six lingots d'akagane en deux colonnes → 3 | s'ouvre à la main et au ki ; verdit, se cire, se gratte ; 3 de dureté, se ramasse à la main |
+| **Age-buta** (trappe de bois) | six planches en deux rangées → 2 | s'ouvre à la main et au ki ; 3 de dureté, hache |
+| **Trappe de kura** (fer) | quatre lingots de fer en carré | ne s'ouvre qu'au ki ; 5 de dureté, pioche de bois |
+| **Trappe d'akagane** | quatre lingots d'akagane en carré | s'ouvre à la main et au ki ; 3 de dureté, pioche de pierre |
+
+**La porte** se pose sur un bloc au dessus plein (pas une palissade, une vitre ou une autre porte), s'il y a deux cases libres. Elle regarde où regarde le joueur, son panneau de trois seizièmes plaqué contre le côté le plus proche de lui. Sa **charnière** se met du côté où il y a le plus de blocs pleins (en bas et en haut) ; à égalité, contre une porte voisine, pour faire une porte double ; sinon du côté de la moitié visée de la case. Ouverte, elle tourne d'un quart vers sa charnière. Les deux moitiés s'ouvrent ensemble ; le ki la trouve par l'une ou l'autre, l'ouvre en arrivant et la referme en partant (la main peut la rouvrir entre-temps). Cassée par le haut ou par le bas, elle rend la porte une fois (rien en créatif) ; sans son appui, elle tombe en objet. Fermée, elle arrête les créatures qui cherchent leur chemin. Le poussoir la casse.
+
+**La trappe** se pose sans appui. Contre le côté d'un bloc, elle s'y adosse, en haut ou en bas de la case selon que l'on vise au-dessus ou au-dessous du milieu ; sur un sol, elle se met en bas, sous un plafond en haut, tournée vers le joueur. Fermée, c'est une dalle de trois seizièmes ; ouverte, elle se dresse contre son appui.
+
+**Le point visé.** Le jeu envoie au serveur l'endroit exact du bloc que l'on vise : un demi-bloc ou une marche posés contre le haut d'un côté se mettent en haut, renversés ; un demi-bloc posé contre un bloc, dans la case d'un demi-bloc pareil, le complète.
 
 ## Outils et armes
 
@@ -244,8 +261,8 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 
 | Bloc | Recette | Particularités |
 |---|---|---|
-| Demi-blocs (hinoki, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée ; un second demi-bloc sur le premier fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
-| Marches (mêmes matières) | 6 blocs en escalier → 4 | tournées vers le joueur, renversées sous un plafond ; on les gravit sans sauter |
+| Demi-blocs (hinoki, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée et, contre un côté, selon la moitié visée ; un second demi-bloc dans la même case fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
+| Marches (mêmes matières) | 6 blocs en escalier → 4 | tournées vers le joueur, renversées sous un plafond ou contre le haut d'un côté ; on les gravit sans sauter |
 | Palissade de bambou | bambou et bâtons → 3 | se raccorde à ses voisines et aux murs ; trop haute pour être sautée |
 | Cloison shoji | 6 parois shoji → 16 | mince, laisse passer la lumière, se raccorde comme la palissade |
 | Échelle de corde | ficelle et bâtons → 3 | s'accroche à un mur ; on y grimpe en avançant ou en sautant, accroupi on s'y arrête ; elle évite les chutes |
@@ -318,7 +335,7 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Levier de bambou, hanko (bouton de pierre), sceau de kiri (bouton de bois), plaque, dalle de sanctuaire, corde tendue et crochet | sources commandées par le joueur |
 | Plateaux de balance léger (or) et lourd (fer) | signal selon le nombre de choses posées dessus |
 | Tansu à clochette (coffre piégé) | signal selon le nombre de joueurs qui l'ont ouvert |
-| Porte de kura (porte en fer) | ne s'ouvre qu'au signal |
+| Portes et trappes | s'ouvrent au signal ; celles de fer (kura) ne s'ouvrent qu'ainsi |
 | Lanterne hitodama | source permanente, éteinte quand son support est alimenté (inverseur) |
 | Bloc de reiseki | source permanente |
 | Relais | répète et retarde le signal, peut se verrouiller |
@@ -379,8 +396,9 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 
 ## Limites connues
 
+- Les villageois n'ouvrent pas encore les portes de bois (comme l'oni ne les enfonce pas encore) : une porte fermée les arrête. La porte ne se retourne pas en miroir selon sa charnière, et le vent d'une charge de vent (qui n'existe pas encore) ne l'ouvre pas.
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
-- Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk, et il n'y a pas de paratonnerre. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
+- Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
 - Seuls l'uma et les chevaux morts-vivants portent une armure (le bajo) ; l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō) ; son collier ne se teint pas encore (avec les teintures).
 - Une monture cabrée se soulève d'un coup, sans se dresser sur ses postérieurs, l'uma qui broute ne baisse pas la tête, et le rakuda s'assied en s'abaissant d'un bloc, sans plier les pattes ; dans Roblox, l'oni et les samouraïs ne tiennent ni hoko ni kabuto. La kamoshika ne porte pas encore de tapis (avec les teintures) et n'accompagne pas de marchand ambulant (qui vendra aussi la tsuna) ; la tsuna ne se trouve pas encore dans les coffres (les manoirs, les cités antiques et les ruines où Minecraft la cache n'existent pas ici). On ne frappe pas un nœud : on reprend ses créatures, on le coupe aux ciseaux ou l'on casse la palissade. Dans Roblox, la corde et le nœud ne se voient pas encore. Dans Roblox, on monte en selle, mais on ne mène pas encore les montures (ni les barques), et la robe, les marques et le harnachement ne se voient pas.
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.

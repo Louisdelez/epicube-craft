@@ -127,10 +127,10 @@ fn miner_ranger_poser_sauvegarder() {
     // Poser le bloc dans le trou : refuse tant que le joueur est dedans.
     let below = [under[0], under[1] - 1, under[2]];
     bot.send(ClientMsg::Select(0));
-    bot.send(ClientMsg::Use { target: Some((below, under)) });
+    bot.send(ClientMsg::Use { target: Some((below, under)), hit: [128; 3] });
     bot.moved(spawn);
     std::thread::sleep(Duration::from_millis(150));
-    bot.send(ClientMsg::Use { target: Some((below, under)) });
+    bot.send(ClientMsg::Use { target: Some((below, under)), hit: [128; 3] });
     let placed = bot.wait("bloc pose", |m| match m {
         ServerMsg::BlockChange { pos, b, .. } if *pos == under && *b != 0 => Some(*b),
         _ => None,

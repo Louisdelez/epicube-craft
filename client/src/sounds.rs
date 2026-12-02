@@ -32,11 +32,11 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
-        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
+        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON => ("bois", "bois"),
         GLASS | ICE | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
-        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
+        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | IRON_TRAPDOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
         | IRON_BARS | IRON_CHAIN | LANTERN => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         // L'akagane ouvrage sonne le metal.
@@ -131,6 +131,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // L'ampoule d'akagane qui s'allume (plus aigu) ou s'eteint.
         kind::BULB => audio::play_tuned("clic", Some(at), 0.7, if pitch == 1 { 1.3 } else { 0.8 }, audio::RANGE),
+        // Portes et trappes : le bois grince comme un coffre, le fer et l'akagane sonnent ; la trappe plus aigue.
+        kind::DOOR => {
+            let open = pitch & 1 == 1;
+            let tune = if pitch & 8 != 0 { 1.15 } else { 0.9 };
+            match (pitch >> 1) & 3 {
+                0 => audio::play_tuned(if open { "coffre_ouvre" } else { "coffre_ferme" }, Some(at), 0.8, tune, audio::RANGE),
+                m => audio::play_tuned("coup_metal", Some(at), 0.7, tune * if m == 1 { 0.6 } else { 0.8 } * if open { 1.0 } else { 0.9 }, audio::RANGE),
+            }
+        }
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),

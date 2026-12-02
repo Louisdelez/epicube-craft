@@ -69,6 +69,20 @@ local function accroche(m: number): { number }
 end
 -- Tour du dessus des relais (mesh::TURN).
 local TOUR = { 0, 2, 1, 3 }
+-- Les quatre sens d'une porte ou d'une trappe (signal::DIRS4), en (x, z).
+local DIRS4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+-- Le panneau de trois seiziemes plaque contre le cote oppose au sens `d` (blocks::panel).
+local function panneau(d: { number }): ({ number }, { number })
+	local e = 0.1875
+	if d[1] == 1 then
+		return { 0, 0, 0 }, { e, 1, 1 }
+	elseif d[1] == -1 then
+		return { 1 - e, 0, 0 }, { 1, 1, 1 }
+	elseif d[2] == 1 then
+		return { 0, 0, 0 }, { 1, 1, e }
+	end
+	return { 0, 0, 1 - e }, { 1, 1, 1 }
+end
 
 -- Une texture par face, repetee a chaque bloc. Chaque joueur y met l'image de la tuile (voir Apparence) :
 -- le serveur ne fait que dire laquelle. `decalage` : ou commence la tuile sur chaque face, pour qu'une boite
@@ -252,20 +266,26 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 	elseif bloc == B.lit or bloc == B.cadran then
 		local h = if bloc == B.lit then 0.5625 else 0.375
 		pave(groupe, coin, { 0, 0, 0 }, { 1, h, 1 }, tuiles, bloc, nil, true)
-	elseif bloc == B.porte then
-		-- Une porte ouverte se voit a travers et se traverse.
+	elseif info.forme == 13 or info.forme == 14 then
+		-- Portes (deux blocs de haut) et trappes : un panneau de trois seiziemes (blocks::boxes). Bits 2-3 le
+		-- sens, bit 0 ouverte, bit 4 la charniere a droite (porte) ou la trappe en haut.
+		local f = DIRS4[bit32.band(bit32.rshift(m, 2), 3) + 1]
 		local ouverte = bit32.band(m, 1) == 1
-		pave(
-			groupe,
-			coin,
-			{ 0, 0, 0 },
-			{ 1, 1, 1 },
-			tuiles,
-			bloc,
-			nil,
-			not ouverte,
-			if ouverte then 1 - 90 / 255 else 0
-		)
+		local haut = bit32.band(m, 16) ~= 0
+		local mn, mx
+		if info.forme == 13 or ouverte then
+			local d = f
+			if info.forme == 13 and ouverte then
+				-- La porte ouverte tourne d'un quart vers sa charniere.
+				d = if haut then { d[2], -d[1] } else { -d[2], d[1] }
+			end
+			mn, mx = panneau(d)
+		elseif haut then
+			mn, mx = { 0, 0.8125, 0 }, { 1, 1, 1 }
+		else
+			mn, mx = { 0, 0, 0 }, { 1, 0.1875, 1 }
+		end
+		pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
 	elseif bloc == B.relais or bloc == B.balance then
 		local t = table.create(6, S.dalle)
 		t[3] = tuiles[3]

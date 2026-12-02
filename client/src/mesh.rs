@@ -371,7 +371,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                         }
                     }
-                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat | Shape::Model => {
+                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat | Shape::Model | Shape::Door | Shape::Trapdoor => {
                         // Demi-blocs et marches font de l'ombre a ce qui est dessous : leur case est sombre,
                         // ils prennent la lumiere la plus forte de leurs voisins.
                         let lit = if matches!(sh, Shape::Slab | Shape::Stairs) {
@@ -420,9 +420,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         } else {
                             1.0
                         };
-                        let open_door = matches!(b, DOOR | IRON_DOOR) && m & 1 == 1;
-                        let trans = b == WATER || open_door;
-                        let alpha = if open_door { 90 } else { 255 };
+                        let trans = b == WATER;
                         for (f, (n, corners)) in FACES.iter().enumerate() {
                             let ny = y as i32 + n[1];
                             if ny < 0 {
@@ -459,7 +457,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                             let sd = SHADE[f];
                             let (v, ix) = if trans { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
-                            quad(v, ix, pos, tile(b, m, f), [[sd, sd, sd, alpha]; 4], light);
+                            quad(v, ix, pos, tile(b, m, f), [[sd, sd, sd, 255]; 4], light);
                         }
                     }
                     Shape::Cross => {

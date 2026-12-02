@@ -715,7 +715,7 @@ mod tests {
         hold(&mut srv, items::TSUNA, 1);
         srv.interact(1, s);
         hold(&mut srv, items::STICK, 1);
-        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])), hit: [128; 3] });
         assert_eq!(mob(&srv, s).leash.to, Some(Tether::Knot(fence)));
         put(&mut srv, [-20.5, 300.0, 0.5]);
         run(&mut srv, 200);
@@ -723,10 +723,10 @@ mod tests {
         assert_eq!(mob(&srv, s).leash.to, Some(Tether::Knot(fence)));
         // On le reprend.
         put(&mut srv, [0.5, 300.0, 0.5]);
-        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])), hit: [128; 3] });
         assert_eq!(mob(&srv, s).leash.to, Some(Tether::Player(1)));
         // Renoue, puis la palissade disparait : la laisse tombe.
-        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])), hit: [128; 3] });
         srv.world.set(fence, AIR, 0);
         run(&mut srv, 1);
         assert_eq!(mob(&srv, s).leash.to, None);
@@ -786,7 +786,7 @@ mod tests {
         let c = spawn(&mut srv, mk::PIG, Vec3::new(0.5, 300.0, -2.5));
         hold(&mut srv, items::TSUNA, 3);
         srv.interact(1, a);
-        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((fence, [2, 301, 0])), hit: [128; 3] });
         srv.interact(1, b);
         srv.clients.get_mut(&1).unwrap().sneaking = true;
         srv.interact(1, c);

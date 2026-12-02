@@ -654,7 +654,7 @@ impl Session {
             let Some(a) = a.as_array() else { continue };
             let msg = match a.first().and_then(Value::as_str) {
                 Some("creuse") => cell(a, 1).map(|pos| ClientMsg::Dig { pos }),
-                Some("pose") => cell(a, 1).zip(cell(a, 4)).map(|t| ClientMsg::Use { target: Some(t) }),
+                Some("pose") => cell(a, 1).zip(cell(a, 4)).map(|t| ClientMsg::Use { target: Some(t), hit: [128; 3] }),
                 Some("case") => a.get(1).and_then(Value::as_u64).filter(|n| *n < 9).map(|n| ClientMsg::Select(n as u8)),
                 Some("frappe") => a.get(1).and_then(Value::as_u64).map(|id| ClientMsg::Attack { id: id as u32, sprint: a.get(2).and_then(Value::as_bool).unwrap_or(false) }),
                 // Les allures du joueur, que la partie doit connaitre : accroupi, en vol (creatif), en vol plane.
@@ -703,7 +703,7 @@ impl Session {
                 }
                 // Un coup dans le vide ; le clic droit sans bloc vise (manger, boire, enfiler une armure).
                 Some("rate") => Some(ClientMsg::Swing { miss: true }),
-                Some("utilise") => Some(ClientMsg::Use { target: None }),
+                Some("utilise") => Some(ClientMsg::Use { target: None, hit: [128; 3] }),
                 // L'arc (la tension, de 0 a 1) et les armes de jet ; viser ; lever le bouclier.
                 Some("tire") => a.get(1).and_then(num).map(|c| ClientMsg::Shoot { charge: c.clamp(0.0, 1.0) }),
                 Some("vise") => a.get(1).and_then(Value::as_bool).map(ClientMsg::Aim),

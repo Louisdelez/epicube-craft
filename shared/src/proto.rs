@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 39;
+pub const PROTOCOL_VERSION: u32 = 40;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -89,6 +89,9 @@ pub mod sound {
     pub const COPPER: u8 = 16;
     /// L'ampoule d'akagane : `pitch` 1 elle s'allume, 0 elle s'eteint.
     pub const BULB: u8 = 17;
+    /// Une porte ou une trappe : `pitch` bit 0 ouverte (sinon fermee), bits 1-2 la matiere (0 bois, 1 fer,
+    /// 2 akagane), bit 3 une trappe.
+    pub const DOOR: u8 = 18;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -199,8 +202,9 @@ pub enum ClientMsg {
     SetView(u8),
     /// Le joueur a fini de casser ce bloc.
     Dig { pos: [i32; 3] },
-    /// Clic droit : (bloc vise, case voisine ou poser), ou None dans le vide.
-    Use { target: Option<([i32; 3], [i32; 3])> },
+    /// Clic droit : (bloc vise, case voisine ou poser), ou None dans le vide ; `hit`, le point vise dans le
+    /// bloc (0 a 255 sur chaque axe), pour les demi-blocs, marches, trappes et charnieres de portes.
+    Use { target: Option<([i32; 3], [i32; 3])>, hit: [u8; 3] },
     Select(u8),
     OpenInventory,
     CloseWindow,

@@ -14,6 +14,7 @@ mod farm;
 mod feu;
 mod garde;
 mod mains;
+mod portes;
 mod lanceur;
 mod lumiere;
 mod meteo;
@@ -303,6 +304,8 @@ struct Client {
     prev: [f64; 3],
     yaw: f64,
     pitch: f64,
+    /// Le point vise dans le bloc au dernier clic droit (0 a 1 sur chaque axe).
+    hit: [f64; 3],
     view: i32,
     ready: bool,
     moved: bool,
@@ -785,6 +788,7 @@ impl Client {
                         prev: spawn,
                         yaw: 0.0,
                         pitch: 0.0,
+                        hit: [0.5; 3],
                         view: 8,
                         ready: false,
                         moved: false,
@@ -1446,7 +1450,12 @@ impl Server {
                 }
             }
             ClientMsg::Dig { pos } => self.dig(id, pos),
-            ClientMsg::Use { target } => self.use_item(id, target),
+            ClientMsg::Use { target, hit } => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.hit = hit.map(|v| v as f64 / 255.0);
+                }
+                self.use_item(id, target)
+            }
             ClientMsg::Select(s) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     let sel = (s as usize).min(8);
@@ -2372,6 +2381,19 @@ impl Server {
                     self.break_block(body, harvest);
                 }
             }
+            // Les deux moities d'une porte partent ensemble : la basse seule donne la porte, qu'on ait casse le haut
+            // ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
+            _ if blocks::shape(b) == blocks::Shape::Door => {
+                let upper = m & blocks::DOOR_UPPER != 0;
+                let other = [pos[0], pos[1] + if upper { -1 } else { 1 }, pos[2]];
+                if self.world.get(other).is_some_and(|(ob, om)| ob == b && (om & blocks::DOOR_UPPER != 0) != upper) {
+                    if upper {
+                        self.break_block(other, harvest);
+                    } else {
+                        self.world.set(other, AIR, 0);
+                    }
+                }
+            }
             _ => {}
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
@@ -2419,7 +2441,8 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DOOR | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+                || opens_by_hand(b)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2495,8 +2518,6 @@ impl Server {
                     self.press_button(pos, bm);
                     return true;
                 }
-                // La porte de kura ne s'ouvre pas a la main.
-                blocks::IRON_DOOR => return true,
                 // Un neko assis sur un coffre l'empeche de s'ouvrir.
                 blocks::TRAPPED_CHEST if self.cat_on_chest(pos) => return true,
                 blocks::TRAPPED_CHEST => {
@@ -2593,10 +2614,14 @@ impl Server {
                     self.use_gateway(id);
                     return true;
                 }
-                blocks::LEVER | blocks::DOOR => {
-                    self.sound(pos, if b == blocks::LEVER { shared::proto::sound::LEVER } else { shared::proto::sound::CHEST_OPEN }, 0);
-                    let m = self.world.get(pos).map(|x| x.1).unwrap_or(0);
-                    self.world.set(pos, b, m ^ 1);
+                blocks::LEVER => {
+                    self.sound(pos, shared::proto::sound::LEVER, 0);
+                    self.world.set(pos, b, bm ^ 1);
+                    return true;
+                }
+                // Portes et trappes de bois ou d'akagane s'ouvrent a la main ; celles de fer attendent le ki.
+                _ if blocks::opens_by_hand(b) => {
+                    self.toggle_door(pos, b, bm);
                     return true;
                 }
                 _ => {}
@@ -2833,10 +2858,19 @@ impl Server {
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
         let Some(nb) = items::place_block(st.id) else { return false };
         let Some((target, tm)) = self.world.get(pos) else { return false };
-        // Un demi-bloc pose sur son pareil, par la face libre, le complete en bloc plein.
+        // Un demi-bloc pose sur son pareil, par la face libre, le complete en bloc plein ; de meme dans la case
+        // voisine, si elle tient deja un demi-bloc pareil (SlabBlock.canBeReplaced).
         let face = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
-        if blocks::shape(nb) == blocks::Shape::Slab && target == nb && ((tm & 3 == 0 && face == [0, 1, 0]) || (tm & 3 == 1 && face == [0, -1, 0])) {
-            if !self.mod_allows("place", id, pos, nb) || !self.world.set(pos, nb, 2) {
+        let half = |b: blocks::B, m: u8| b == nb && blocks::shape(b) == blocks::Shape::Slab && m & 3 < 2;
+        let merge = if half(target, tm) && ((tm & 3 == 0 && face == [0, 1, 0]) || (tm & 3 == 1 && face == [0, -1, 0])) {
+            Some(pos)
+        } else if !items::replaceable(target) && !half(target, tm) && self.world.get(place).is_some_and(|(b, m)| half(b, m)) {
+            Some(place)
+        } else {
+            None
+        };
+        if let Some(at) = merge {
+            if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, 2) {
                 return false;
             }
             if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
@@ -2856,6 +2890,15 @@ impl Server {
         let look = self.clients.get(&id).map(|c| [c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()]).unwrap_or([0.0, 0.0, 1.0]);
         let back = [-look[0], -look[1], -look[2]];
         let attach = shared::signal::attach_index(shared::signal::neg(normal));
+        // Le point vise, dans la case ou le bloc se pose (de 0 a 1 ; hors de la case sur la face cliquee).
+        let hit = self.clients.get(&id).map_or([0.5; 3], |c| c.hit);
+        let click: [f64; 3] = std::array::from_fn(|a| (pos[a] - cell[a]) as f64 + hit[a]);
+        // Contre un cote, au-dessus du milieu de la face : en haut, comme sous un plafond.
+        let upper = normal == [0, -1, 0] || (normal[1] == 0 && click[1] > 0.5);
+        let powered = |p: [i32; 3]| {
+            let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+            shared::signal::powered(&get, p) > 0
+        };
         let meta = match nb {
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
@@ -2867,9 +2910,35 @@ impl Server {
             // L'echelle de corde ne pend qu'a un mur.
             blocks::ROPE_LADDER if attach == 0 || attach == 5 => return false,
             blocks::ROPE_LADDER => attach << 1,
-            // Sous un plafond, le demi-bloc et la marche se posent en haut, renverses.
-            b if blocks::shape(b) == blocks::Shape::Slab => (normal == [0, -1, 0]) as u8,
-            b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if normal == [0, -1, 0] { 4 } else { 0 },
+            // Sous un plafond, ou contre le haut d'un cote, le demi-bloc et la marche se posent en haut, renverses.
+            b if blocks::shape(b) == blocks::Shape::Slab => upper as u8,
+            b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if upper { 4 } else { 0 },
+            // La porte : deux cases libres et un dessus plein dessous ; elle regarde ou regarde le joueur, sa
+            // charniere se met du cote du mur ; ouverte d'emblee si le ki la touche (DoorBlock).
+            b if blocks::shape(b) == blocks::Shape::Door => {
+                let above = [cell[0], cell[1] + 1, cell[2]];
+                if !self.world.get(above).is_some_and(|(a, _)| items::replaceable(a)) {
+                    return false;
+                }
+                if !self.world.get([cell[0], cell[1] - 1, cell[2]]).is_some_and(|(u, um)| blocks::sturdy_up(u, um)) {
+                    return false;
+                }
+                let f = shared::signal::index4(look);
+                let right = self.door_hinge(cell, shared::signal::DIRS4[f as usize], click);
+                let on = powered(cell) || powered(above);
+                f << blocks::DOOR_FACING | if right { blocks::DOOR_HINGE } else { 0 } | if on { blocks::DOOR_OPEN | blocks::DOOR_POWERED } else { 0 }
+            }
+            // La trappe : contre un cote, elle s'y adosse, en haut ou en bas selon le point vise ; sur un dessus ou
+            // un dessous, elle se tourne vers le joueur, en bas sur un sol, en haut sous un plafond (TrapDoorBlock).
+            b if blocks::shape(b) == blocks::Shape::Trapdoor => {
+                let (f, top) = if cell != pos && normal[1] == 0 {
+                    (shared::signal::index4([normal[0] as f64, 0.0, normal[2] as f64]), click[1] > 0.5)
+                } else {
+                    (shared::signal::index4(back), normal != [0, 1, 0])
+                };
+                let on = powered(cell);
+                f << blocks::DOOR_FACING | if top { blocks::DOOR_HINGE } else { 0 } | if on { blocks::DOOR_OPEN | blocks::DOOR_POWERED } else { 0 }
+            }
             blocks::TATAMI => (shared::signal::index4(look) >= 2) as u8,
             // La tremie se deverse vers le bloc vise, jamais vers le haut.
             blocks::HOPPER => {
@@ -2929,19 +2998,27 @@ impl Server {
         if matches!(nb, blocks::CACTUS | blocks::SATOKIBI | blocks::SHIITAKE | blocks::BENITENGU) && self.plant_holds(cell, nb) == Some(false) {
             return false;
         }
-        if blocks::solid(nb, 0) {
-            // Pas de bloc plein dans un joueur.
+        if blocks::solid(nb, meta) {
+            // Pas de bloc dans un joueur : sa forme exacte (une trappe, une porte, un demi-bloc), sinon le cube.
+            let near = |dx: i32, dz: i32| self.world.get([cell[0] + dx, cell[1], cell[2] + dz]).map_or(AIR, |x| x.0);
+            let mut shape = blocks::boxes(nb, meta, true, near);
+            if shape.is_empty() {
+                shape.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+            }
+            let o = cell.map(|v| v as f64);
             let blocked = self.clients.values().any(|c| {
                 let p = c.pos;
                 c.ready
                     && !c.dead
                     && c.dim == self.dim
-                    && p[0] + 0.3 > cell[0] as f64
-                    && p[0] - 0.3 < cell[0] as f64 + 1.0
-                    && p[1] + 1.8 > cell[1] as f64
-                    && p[1] < cell[1] as f64 + 1.0
-                    && p[2] + 0.3 > cell[2] as f64
-                    && p[2] - 0.3 < cell[2] as f64 + 1.0
+                    && shape.iter().any(|x| {
+                        p[0] + 0.3 > o[0] + x[0] as f64
+                            && p[0] - 0.3 < o[0] + x[3] as f64
+                            && p[1] + 1.8 > o[1] + x[1] as f64
+                            && p[1] < o[1] + x[4] as f64
+                            && p[2] + 0.3 > o[2] + x[2] as f64
+                            && p[2] - 0.3 < o[2] + x[5] as f64
+                    })
             });
             if blocked {
                 return false;
@@ -2952,6 +3029,10 @@ impl Server {
         }
         if !self.world.set(cell, nb, meta) {
             return false;
+        }
+        // La moitie haute de la porte (DoorBlock.setPlacedBy).
+        if blocks::shape(nb) == blocks::Shape::Door {
+            self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
         }
         if shared::signal::is_rail(nb) {
             self.fix_rails_around(cell);

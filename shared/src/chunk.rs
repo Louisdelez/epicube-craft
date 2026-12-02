@@ -47,6 +47,46 @@ impl Chunk {
         (0..H).rev().find(|&y| self.get(x, y, z) != 0)
     }
 
+    /// Remet au format a deux moities les portes d'une ancienne sauvegarde, faites de blocs sans moitie haute :
+    /// deux blocs de porte l'un sur l'autre deviennent le bas et le haut d'une meme porte, tournee le long de son
+    /// mur ; une porte seule prend sa moitie haute si la case du dessus est vide. Vrai si quelque chose a change.
+    pub fn mend_doors(&mut self) -> bool {
+        use crate::blocks::{opaque, AIR, DOOR, DOOR_FACING, DOOR_UPPER, IRON_DOOR};
+        let mut changed = false;
+        for y in 0..H - 1 {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let i = idx(x, y, z);
+                    let (b, m) = (self.b[i], self.m[i]);
+                    // Seules la fusuma et la porte de kura existaient avant les deux moities.
+                    if !matches!(b, DOOR | IRON_DOOR) || m & DOOR_UPPER != 0 {
+                        continue;
+                    }
+                    let up = idx(x, y + 1, z);
+                    let (ab, am) = (self.b[up], self.m[up]);
+                    if ab == b && am & DOOR_UPPER != 0 {
+                        continue;
+                    }
+                    if ab != b && ab != AIR {
+                        continue;
+                    }
+                    // Des blocs pleins au nord et au sud : le mur va du nord au sud, la porte regarde vers l'est.
+                    let wall = |dx: i32, dz: i32| {
+                        let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                        (0..16).contains(&nx) && (0..16).contains(&nz) && opaque(self.b[idx(nx as usize, y, nz as usize)])
+                    };
+                    let facing = if wall(0, 1) && wall(0, -1) && !(wall(1, 0) && wall(-1, 0)) { 0 } else { 2 };
+                    let low = (m & 3) | facing << DOOR_FACING;
+                    self.m[i] = low;
+                    self.b[up] = b;
+                    self.m[up] = low | DOOR_UPPER;
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// En-tete, puis compression par plages des blocs (valeur u16, longueur u16) et des metadonnees
     /// (valeur u8, longueur u16).
     pub fn encode(&self) -> Vec<u8> {

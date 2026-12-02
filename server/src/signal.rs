@@ -625,6 +625,7 @@ impl Server {
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
         let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
+        let mut doors: Vec<([i32; 3], B, bool)> = Vec::new();
         let (mut fed, mut rails): (Vec<[i32; 3]>, Vec<([i32; 3], B, u8)>) = (Vec::new(), Vec::new());
         {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
@@ -677,11 +678,21 @@ impl Server {
                             plan.push(Pending { due: rt + 2, pos: p, kind: K_LAMP_OFF, val: 0 });
                         }
                     }
-                    DOOR | IRON_DOOR => {
-                        // Bit 1 : memoire du dernier etat du signal, pour laisser la main au joueur entre-temps.
-                        let on = sg::powered(&get, p) > 0;
-                        if on != (m & 2 != 0) {
-                            sets.push((p, b, if on { 3 } else { 0 }));
+                    // Portes et trappes (bit 1 : memoire du dernier etat du ki, pour laisser la main au joueur
+                    // entre-temps) : le ki qui arrive les ouvre, celui qui part les ferme. Une porte le recoit par
+                    // l'une ou l'autre de ses moities (DoorBlock.neighborChanged).
+                    _ if matches!(blocks::shape(b), blocks::Shape::Door | blocks::Shape::Trapdoor) => {
+                        let mut on = sg::powered(&get, p) > 0;
+                        if blocks::shape(b) == blocks::Shape::Door {
+                            let other = add(p, if m & DOOR_UPPER != 0 { [0, -1, 0] } else { [0, 1, 0] });
+                            on |= get(other).0 == b && sg::powered(&get, other) > 0;
+                        }
+                        if on != (m & DOOR_POWERED != 0) {
+                            let open = if on { DOOR_OPEN | DOOR_POWERED } else { 0 };
+                            sets.push((p, b, (m & !(DOOR_OPEN | DOOR_POWERED)) | open));
+                            if on != (m & DOOR_OPEN != 0) && m & DOOR_UPPER == 0 {
+                                doors.push((p, b, on));
+                            }
                         }
                     }
                     EXPLOSIVE if m == 0 && sg::powered(&get, p) > 0 => primes.push(p),
@@ -805,6 +816,9 @@ impl Server {
         }
         for (p, lit) in bulbs {
             self.sound(p, shared::proto::sound::BULB, lit);
+        }
+        for (p, b, open) in doors {
+            self.door_sound(p, b, open);
         }
         for p in held {
             self.world.plates.entry(p).or_insert(rt);

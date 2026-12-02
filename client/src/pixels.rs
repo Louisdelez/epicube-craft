@@ -1118,23 +1118,24 @@ const KUSARI_H: Map = [
     "................",
     "................",
 ];
-/// Tsuri-doro vu de face : l'anse, le petit toit, le foyer et ses jours (le corps occupe les colonnes 5 a 10
-/// des lignes 8 a 15, le toit les colonnes 6 a 9 des lignes 6 a 8 : ce que decoupent ses boites).
+/// Tsuri-doro vu de face : l'anse, le toit evase, le foyer et ses jours. Les boites du modele en decoupent le corps
+/// (colonnes 5 a 10 des lignes 8 a 15) et le chapeau (colonnes 6 a 9 des lignes 6 a 8) ; l'avant-toit deborde
+/// pour l'icone.
 const TSURIDORO: Map = [
-    "................",
     "................",
     "................",
     ".......aa.......",
     "......a..a......",
     "......a..a......",
-    "......abba......",
-    ".....acbbda.....",
-    ".....abbbba.....",
+    ".......aa.......",
+    "......acda......",
+    "....acbbbbda....",
+    "...aaaaaaaaaa...",
     ".....abllba.....",
     ".....alffla.....",
     ".....alffla.....",
+    ".....alffla.....",
     ".....abllba.....",
-    ".....abbbba.....",
     ".....acbbda.....",
     ".....aaaaaa.....",
 ];
@@ -1184,26 +1185,215 @@ fn metalwork_tiles(img: &mut Img) {
     Canvas::tiled(&BONBORI, &[('k', 0xB86A3C), ('y', 0xDFF5E6), ('f', 0x3FD98C), ('t', 0x5A3A28)]).blit(img, t::COPPER_TORCH, 255);
 }
 
-/// Porte fusuma : paysage peint a l'encre, soleil rouge.
-const FUSUMA: Map = [
+/// Porte fusuma, moitie haute : le ciel de papier, le soleil rouge, un nuage, et les sommets a l'encre qui
+/// descendent sur la moitie basse.
+const FUSUMA_TOP: Map = [
     "wwwwwwwwwwwwwwww",
     "wppppppppppppppw",
-    "wppppppppprrpppw",
-    "wpppppppprrrrppw",
-    "wppppppppprrpppw",
+    "wppppppppppppppw",
+    "wpppppppppprrppw",
+    "wppppppppprrrrpw",
+    "wppppppppprrrrpw",
+    "wpppppppppprrppw",
+    "wpqqqqqppppppppw",
+    "wpppppppqqqqqppw",
+    "wppppppppppppppw",
     "wppppppppppppppw",
     "wpppkppppppppppw",
-    "wppkkkpppppkpppw",
-    "whkkkkkpppkkkppw",
-    "whkkkkkkpkkkkkpw",
-    "wkkkkkkkkkkkkkkw",
+    "wppkkkpppppppkpw",
+    "wpkkkkkpppppkkkw",
+    "wkkkkkkkpppkkkkw",
+    "wkkkkkkkkpkkkkkw",
+];
+/// Porte fusuma, moitie basse : le pied des montagnes, la brume, le hikite (la prise du doigt), des roseaux et
+/// la plinthe.
+const FUSUMA: Map = [
+    "whkkkkkkkkkkkkhw",
     "wqqqqqqqqqqqqqqw",
     "wppppppppppppppw",
     "wppppppppppppppw",
     "wppppppppppppppw",
+    "wppppppppppppppw",
+    "wpppppppppphhppw",
+    "wppppppppphqqhpw",
+    "wpppppppppphhppw",
+    "wppppppppppppppw",
+    "wpkppkpppppppkpw",
+    "wpkpkkppkpppkkpw",
+    "wqkqkkqqkqqqkkqw",
+    "wqqqqqqqqqqqqqqw",
     "wwwwwwwwwwwwwwww",
+    "whhhhhhhhhhhhhhw",
 ];
 const FUSUMA_PAL: &Pal = &[('w', 0x3E2A20), ('p', 0xF2E9D8), ('q', 0xDDD2BE), ('k', 0x6B727E), ('r', 0xC8382A), ('h', 0x2A2420)];
+/// Porte de kura (le fer des entrepots), moitie haute : plaques rivetees, un judas a barreau.
+const KURA_TOP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "acbbbaaaaaabbbda",
+    "acbbba.aa.abbbda",
+    "acbbba.aa.abbbda",
+    "acbbbaaaaaabbbda",
+    "acbbbbbbbbbbbbda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+];
+/// Porte de kura, moitie basse : une bande, la plaque de la serrure, les rivets du bas.
+const KURA: Map = [
+    "acbbbbbbbbbbbbda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbaaabda",
+    "acbbbbbbbbacabda",
+    "acbbbbbbbbasabda",
+    "acbbbbbbbbaaabda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "acsbbbbbbbbbbsda",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Porte d'akagane, moitie haute : une fenetre a croisillons (kumiko) a jour, puis la tole.
+const AKAGANE_DOOR_TOP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccda",
+    "acaaaaaaaaaaaada",
+    "aca....dd....ada",
+    "aca....dd....ada",
+    "acaddddddddddada",
+    "aca....dd....ada",
+    "aca....dd....ada",
+    "acaaaaaaaaaaaada",
+    "acbbbbbbbbbbbbda",
+    "acbsbbbbbbbbsbda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+];
+/// Porte d'akagane, moitie basse : un panneau en relief, la poignee, les rivets du bas.
+const AKAGANE_DOOR: Map = [
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+    "acbccccccccccbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbsdbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbbdbda",
+    "acbcbbbbbbbbdbda",
+    "acbddddddddddbda",
+    "acbbbbbbbbbbbbda",
+    "acsbbbbbbbbbbsda",
+    "acbbbbbbbbbbbbda",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Trappe d'akagane : quatre jours dans la tole, un rivet au milieu.
+const AKAGANE_TRAP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccda",
+    "acbbbbbbbbbbbbda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acbbbbbssbbbbbda",
+    "acbbbbbssbbbbbda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acb....bb....bda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Trappe de kura : une tole percee de petits jours.
+const KURA_TRAP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccda",
+    "acbbbbbbbbbbbbda",
+    "acb..bb..bb..bda",
+    "acb..bb..bb..bda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+    "acb..bb..bb..bda",
+    "acb..bb..bb..bda",
+    "acbbbbbbbbbbbbda",
+    "acbbbbbbbbbbbbda",
+    "acb..bb..bb..bda",
+    "acb..bb..bb..bda",
+    "acbbbbbbbbbbbbda",
+    "adddddddddddddda",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Age-buta (la trappe de plancher) : trois planches, deux traverses, le trou ou passe le doigt.
+const AGEBUTA: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acbbdacbbdacbbda",
+    "acbbdacbbdacbbda",
+    "acccccccccccccca",
+    "adddddddddddddda",
+    "acbbdacbbdacbbda",
+    "acbbdacbbdacbbda",
+    "acbbdac..dacbbda",
+    "acbbdac..dacbbda",
+    "acbbdacbbdacbbda",
+    "acbbdacbbdacbbda",
+    "acccccccccccccca",
+    "adddddddddddddda",
+    "acbbdacbbdacbbda",
+    "acbbdacbbdacbbda",
+    "aaaaaaaaaaaaaaaa",
+];
+const AGEBUTA_PAL: &Pal = &[('a', 0x5A3A22), ('b', 0xA8763E), ('c', 0xC89458), ('d', 0x8A5E30)];
+
+/// L'icone d'une porte : ses deux moities reduites de moitie, l'une sur l'autre, au milieu de la case (on garde
+/// les bords : colonnes et lignes 0, 2, 4, 6, 9, 11, 13 et 15).
+fn door_icon(top: &Map, low: &Map) -> Vec<String> {
+    let pick = |k: usize| (k * 15 + 3) / 7;
+    (0..16)
+        .map(|y| {
+            let src = if y < 8 { top[pick(y)] } else { low[pick(y - 8)] };
+            let row: Vec<char> = src.chars().collect();
+            (0..16).map(|x| if (4..12).contains(&x) { row[pick(x - 4)] } else { '.' }).collect()
+        })
+        .collect()
+}
+
+/// Portes (haut, bas, icone) et trappes : fusuma et age-buta de bois, kura de fer, akagane de chaque patine.
+fn door_tiles(img: &mut Img) {
+    Canvas::tiled(&FUSUMA_TOP, FUSUMA_PAL).blit(img, t::DOOR_TOP, 255);
+    Canvas::tiled(&FUSUMA, FUSUMA_PAL).blit(img, t::DOOR, 255);
+    Canvas::item(&door_icon(&FUSUMA_TOP, &FUSUMA), FUSUMA_PAL).blit(img, t::DOOR_ICONS, 255);
+    Canvas::tiled(&KURA_TOP, STEEL_PAL).blit(img, t::IRON_DOOR_TOP, 255);
+    Canvas::tiled(&KURA, STEEL_PAL).blit(img, t::IRON_DOOR, 255);
+    Canvas::item(&door_icon(&KURA_TOP, &KURA), STEEL_PAL).blit(img, t::DOOR_ICONS + 1, 255);
+    Canvas::tiled(&AGEBUTA, AGEBUTA_PAL).blit(img, t::TRAPDOOR, 255);
+    Canvas::tiled(&KURA_TRAP, STEEL_PAL).blit(img, t::IRON_TRAPDOOR, 255);
+    for age in 0..4usize {
+        let [a, b, c, d, s, _] = COPPER_AGES[age];
+        let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s)];
+        let base = t::COPPER_DOOR0 + age as u16 * 3;
+        Canvas::tiled(&AKAGANE_DOOR, &pal).blit(img, base, 255);
+        Canvas::tiled(&AKAGANE_DOOR_TOP, &pal).blit(img, base + 1, 255);
+        Canvas::tiled(&AKAGANE_TRAP, &pal).blit(img, base + 2, 255);
+        Canvas::item(&door_icon(&AKAGANE_DOOR_TOP, &AKAGANE_DOOR), &pal).blit(img, t::DOOR_ICONS + 2 + age as u16, 255);
+    }
+}
 
 const CACTUS: Map = [
     "abbcbbbaabbcbbba",
@@ -3749,7 +3939,6 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&TORII, TORII_PAL).blit(img, t::ABYSS_PORTAL, 255);
     Canvas::tiled(&MOON_GATE, MOON_PAL).blit(img, t::ZENITH_PORTAL, 255);
     Canvas::tiled(&STEEL, STEEL_PAL).lock(STEEL_PAL, "as").sprinkle(&["c"], STEEL_PAL, 10, 101).blit(img, t::IRON_BLOCK, 255);
-    Canvas::tiled(&FUSUMA, FUSUMA_PAL).blit(img, t::DOOR, 255);
     Canvas::tiled(&CACTUS, CACTUS_PAL).blit(img, t::CACTUS, 255);
     seigaiha().blit(img, t::SEIGAIHA, 255);
     puff().blit(img, t::PUFF, 255);
@@ -3889,8 +4078,6 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&STEEL, gold).lock(gold, "as").sprinkle(&["c"], gold, 10, 166).blit(img, t::LIGHT_PLATE, 255);
     let trapped: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
     Canvas::tiled(&TANSU, trapped).lock(trapped, "ais").fibers(color(trapped, 'c'), 16, 3, 7, false, 167).blit(img, t::TRAPPED_CHEST, 255);
-    let iron_door: &Pal = &[('w', 0x5A606B), ('p', 0xC8CED8), ('q', 0xA8AEB8), ('k', 0x3A3F48), ('r', 0x8E96A4), ('h', 0x2A2C33)];
-    Canvas::tiled(&FUSUMA, iron_door).blit(img, t::IRON_DOOR, 255);
     Canvas::cutout(&KAMA_SIDE, KAMA_PAL).blit(img, t::KAMA_SIDE, 255);
     Canvas::tiled(&NORI_SIDE, NORI_PAL).blit(img, t::NORI_BLOCK_SIDE, 255);
     // Nid et su-bako : leur entree, et le miel qui coule quand ils sont pleins.
@@ -3929,6 +4116,7 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
     copper_tiles(img);
     metalwork_tiles(img);
+    door_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

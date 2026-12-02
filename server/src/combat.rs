@@ -888,7 +888,7 @@ mod tests {
         srv.close_window(1);
         let stone = [c[0] - 2, c[1], c[2]];
         srv.world.set(stone, TOISHI, 0);
-        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])), hit: [128; 3] });
         assert_eq!(srv.clients[&1].window, Win::Grindstone(stone));
         {
             let cl = srv.clients.get_mut(&1).unwrap();

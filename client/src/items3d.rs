@@ -363,7 +363,7 @@ pub fn flat_ids() -> Vec<u16> {
 
 /// Demi-blocs, marches, palissades et nattes : tenus ou poses au sol, ils gardent leur forme.
 fn solid_shape(id: u16) -> bool {
-    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat)
+    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat | Shape::Trapdoor)
 }
 
 /// Modele d'un bloc de construction : ses boites, chaque face habillee de la partie de tuile qu'elle couvre.

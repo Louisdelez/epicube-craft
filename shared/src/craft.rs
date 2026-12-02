@@ -231,6 +231,12 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', TORCH as Id)], LANTERN as Id, 1);
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', COPPER_NUGGET), ('T', COPPER_TORCH as Id)], COPPER_LANTERN as Id, 1);
         add(&mut v, &["I", "I", "I"], &[('I', COPPER_INGOT)], LIGHTNING_ROD as Id, 1);
+        // Trappes et porte d'akagane : six planches en deux rangees, deux age-buta ; quatre lingots de fer ou
+        // d'akagane en carre, une trappe ; six lingots d'akagane, trois portes.
+        add(&mut v, &["PPP", "PPP"], &[('P', p)], TRAPDOOR as Id, 2);
+        add(&mut v, &["II", "II"], &[('I', IRON_INGOT)], IRON_TRAPDOOR as Id, 1);
+        add(&mut v, &["II", "II"], &[('I', COPPER_INGOT)], COPPER_TRAPDOOR as Id, 1);
+        add(&mut v, &["II", "II", "II"], &[('I', COPPER_INGOT)], COPPER_DOOR as Id, 3);
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
         add(&mut v, &[" G ", "GVG", " G "], &[('G', GLASS as Id), ('V', VOLT_DUST)], LAMP as Id, 1);
@@ -628,6 +634,11 @@ mod tests {
         assert_eq!(match_grid(&grid([n, n, n, n, COPPER_TORCH as Id, n, n, n, n])).map(|r| r.out), Some(COPPER_LANTERN as Id));
         assert_eq!(match_grid(&grid([0, ci, 0, 0, ci, 0, 0, ci, 0])).map(|r| r.out), Some(LIGHTNING_ROD as Id));
         assert_eq!(match_grid(&grid([0, 0, n, 0, 0, COAL, 0, 0, STICK])).map(|r| (r.out, r.n)), Some((COPPER_TORCH as Id, 4)));
+        let pl = PLANKS as Id;
+        assert_eq!(match_grid(&grid([pl, pl, pl, pl, pl, pl, 0, 0, 0])).map(|r| (r.out, r.n)), Some((TRAPDOOR as Id, 2)));
+        assert_eq!(match_grid(&grid([ii, ii, 0, ii, ii, 0, 0, 0, 0])).map(|r| r.out), Some(IRON_TRAPDOOR as Id));
+        assert_eq!(match_grid(&grid([0, ci, ci, 0, ci, ci, 0, 0, 0])).map(|r| r.out), Some(COPPER_TRAPDOOR as Id));
+        assert_eq!(match_grid(&grid([ci, ci, 0, ci, ci, 0, ci, ci, 0])).map(|r| (r.out, r.n)), Some((COPPER_DOOR as Id, 3)));
         // Seul le bloc neuf (cire ou non) rend ses lingots ; le rayon de miel cire toutes les variantes.
         assert!(match_grid(&grid([0, 0, 0, 0, cid(cu::BLOCK, 1, false) as Id, 0, 0, 0, 0])).is_none());
         for form in 0..cu::FORMS {

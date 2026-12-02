@@ -530,7 +530,11 @@ impl World {
             }
             // Le chunk a pu etre genere d'avance, en parallele, par `pregenerate`.
             let ahead = self.pregen.remove(&key);
-            let c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.seed, key.0, key.1));
+            let mut c = saved.or(ahead).unwrap_or_else(|| gen::generate(self.dim, self.seed, key.0, key.1));
+            // Les portes d'une ancienne sauvegarde prennent leurs deux moities.
+            if !fresh {
+                c.mend_doors();
+            }
             // On recense les blocs de circuit, et sur un chunk neuf on garnit ce que la generation a pose :
             // coffres (leur metadonnee dit quel butin), distributeurs des pieges, maisons a peupler.
             let (seed, dim) = (self.seed, self.dim);

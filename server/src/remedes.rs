@@ -370,7 +370,7 @@ mod tests {
         let water = [c[0] + 2, c[1] - 1, c[2]];
         srv.world.set(water, WATER, 0);
         me(&mut srv).inv[0] = Some(Stack::new(items::TOKKURI, 3));
-        srv.on_msg(1, ClientMsg::Use { target: Some((water, [water[0], water[1] + 1, water[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((water, [water[0], water[1] + 1, water[2]])), hit: [128; 3] });
         assert_eq!(me(&mut srv).inv[0].map(|s| s.n), Some(2));
         let filled = me(&mut srv).inv.iter().flatten().find(|s| s.id == items::POTION).copied().expect("une fiole d'eau");
         assert_eq!(pot::of(&filled), Some(pot::WATER));
@@ -378,7 +378,7 @@ mod tests {
         // L'alambic : trois fioles d'eau, du reishi, un cristal de braise.
         let still = [c[0] - 2, c[1], c[2]];
         srv.world.set(still, blocks::YAKUEN, 0);
-        srv.on_msg(1, ClientMsg::Use { target: Some((still, [still[0], still[1] + 1, still[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((still, [still[0], still[1] + 1, still[2]])), hit: [128; 3] });
         assert_eq!(me(&mut srv).window, Win::Brewing(still));
         {
             let slots = srv.world.chests.get_mut(&still).unwrap();
@@ -411,7 +411,7 @@ mod tests {
         srv.close_window(1);
         me(&mut srv).inv[0] = Some(swift);
         me(&mut srv).next_eat = Instant::now() - Duration::from_secs(5);
-        srv.on_msg(1, ClientMsg::Use { target: None });
+        srv.on_msg(1, ClientMsg::Use { target: None, hit: [128; 3] });
         assert_eq!(me(&mut srv).effects.get(fx::SPEED).map(|e| e.ticks), Some(3600));
         assert_eq!(me(&mut srv).inv[0].map(|s| s.id), Some(items::TOKKURI));
     }
@@ -485,11 +485,11 @@ mod tests {
         srv.world.set(soil, SOUL_SAND, 0);
         let _rx = player(&mut srv, 1, Vec3::new(c[0] as f64 + 2.5, c[1] as f64, c[2] as f64 + 0.5));
         me(&mut srv).inv[0] = Some(Stack::new(pot::ing::REISHI, 4));
-        srv.on_msg(1, ClientMsg::Use { target: Some((soil, c)) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((soil, c)), hit: [128; 3] });
         assert_eq!(srv.world.get(c).map(|x| x.0), Some(blocks::REISHI));
         // Pas sur la pierre.
         let stone = [c[0] + 1, c[1] - 1, c[2]];
-        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((stone, [stone[0], stone[1] + 1, stone[2]])), hit: [128; 3] });
         assert_eq!(srv.world.get([stone[0], stone[1] + 1, stone[2]]).map(|x| x.0), Some(AIR));
         for _ in 0..400 {
             srv.random_tick(c);

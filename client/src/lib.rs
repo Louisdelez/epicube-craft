@@ -216,6 +216,21 @@ impl World {
     }
 }
 
+/// Le point ou le rayon parti de `o` dans la direction `d` entre dans le bloc `p`, en fractions du bloc (0 a
+/// 255 sur chaque axe).
+fn entry_point(o: Vec3, d: Vec3, p: IVec3) -> [u8; 3] {
+    let lo = p.as_vec3();
+    let mut t_in = 0.0f32;
+    for a in 0..3 {
+        if d[a].abs() > 1e-6 {
+            let (t1, t2) = ((lo[a] - o[a]) / d[a], (lo[a] + 1.0 - o[a]) / d[a]);
+            t_in = t_in.max(t1.min(t2));
+        }
+    }
+    let q = o + d * t_in - lo;
+    [0, 1, 2].map(|a| (q[a].clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
 impl BlockSource for World {
     fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
         if y < 0 || y >= H as i32 {
@@ -1135,6 +1150,8 @@ pub struct App {
     // Interaction.
     sel: usize,
     target: Option<(IVec3, IVec3)>,
+    /// Le point vise dans le bloc vise (0 a 255 sur chaque axe).
+    hit: [u8; 3],
     dig: Option<(IVec3, f32)>,
     dig_frac: Option<f32>,
     dig_cd: f32,
@@ -1309,6 +1326,7 @@ impl App {
             burning: false,
             sel: 0,
             target: None,
+            hit: [128; 3],
             dig: None,
             dig_frac: None,
             dig_cd: 0.0,
@@ -2225,6 +2243,7 @@ impl App {
             _ => 0,
         };
         self.target = self.world.raycast(eye, dir, REACH, fluids);
+        self.hit = self.target.map_or([128; 3], |(p, _)| entry_point(eye, dir, p));
         self.dig_cd -= dt;
         self.use_cd -= dt;
         self.hit_cd -= dt;
@@ -2420,7 +2439,7 @@ impl App {
             }
             if self.eat_t >= food.map_or(items::EAT_TIME, items::eat_time) as f32 {
                 self.eat_t = 0.0;
-                self.net.send(ClientMsg::Use { target: None });
+                self.net.send(ClientMsg::Use { target: None, hit: [128; 3] });
             }
         } else {
             self.eat_t = 0.0;
@@ -2435,11 +2454,7 @@ impl App {
             self.swing = SWING;
             // Le serveur parle en coordonnees du monde.
             let target = self.target.map(|(p, prev)| (self.abs_cell(p.to_array()), self.abs_cell(prev.to_array())));
-            if let Some(t) = target {
-                self.net.send(ClientMsg::Use { target: Some(t) });
-            } else {
-                self.net.send(ClientMsg::Use { target: None });
-            }
+            self.net.send(ClientMsg::Use { target, hit: self.hit });
         }
     }
 

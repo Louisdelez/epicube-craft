@@ -759,6 +759,11 @@ pub fn icon(id: Id) -> u16 {
     if let Some(t) = crate::copper::icon(id as B) {
         return t;
     }
+    match id as B {
+        DOOR => return t::DOOR_ICONS,
+        IRON_DOOR => return t::DOOR_ICONS + 1,
+        _ => {}
+    }
     if crate::blocks::is_block_item(id) {
         // Les plaques minces se reconnaissent a leur dessus.
         let face = if shape(id as B) == Shape::Thin { 2 } else { 4 };
@@ -1142,6 +1147,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
+        // La porte se ramasse par sa moitie basse.
+        _ if shape(b) == Shape::Door && m & DOOR_UPPER != 0 => vec![],
         // Un demi-bloc double rend ses deux moities.
         _ if shape(b) == Shape::Slab && m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
@@ -1330,6 +1337,8 @@ pub fn name(id: Id) -> String {
             IRON_BARS => "Koshi de fer",
             IRON_CHAIN => "Kusari de fer",
             LANTERN => "Tsuri-doro",
+            TRAPDOOR => "Age-buta",
+            IRON_TRAPDOOR => "Trappe de kura",
             LEVER => "Levier de bambou",
             SIGTORCH => "Lanterne hitodama",
             LAMP => "Lanterne andon",

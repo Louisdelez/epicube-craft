@@ -438,7 +438,7 @@ mod tests {
         me(&mut srv).offhand = Some(Stack::new(TORCH as u16, 5));
         // Clic droit sur le sol avec une pioche : la lanterne de la main gauche se pose.
         let ground = [c[0] + 2, c[1] - 1, c[2]];
-        srv.on_msg(1, ClientMsg::Use { target: Some((ground, [ground[0], ground[1] + 1, ground[2]])) });
+        srv.on_msg(1, ClientMsg::Use { target: Some((ground, [ground[0], ground[1] + 1, ground[2]])), hit: [128; 3] });
         assert_eq!(srv.world.get([ground[0], ground[1] + 1, ground[2]]).map(|x| x.0), Some(TORCH));
         assert_eq!(me(&mut srv).offhand.map(|s| s.n), Some(4), "la lanterne vient de la main gauche");
         assert_eq!(me(&mut srv).inv[0].map(|s| s.id), Some(pick), "la pioche reste dans la main droite");
