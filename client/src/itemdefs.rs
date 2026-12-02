@@ -1153,6 +1153,22 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, 5.6, 0.45], [1.0, 1.0, 0.5], GOLD);
             }
         }
+        TSUNA => {
+            // Une corde de chanvre lovee en deux tours, liee de deux brins sombres, et le bout qui pend, noue en
+            // boucle d'attache.
+            let hemp = mp(0xB48A50, Pat::Grain);
+            let dark = mp(0x7E5A30, Pat::Grain);
+            for (r, cx, cy, mat) in [(5.4, 0.0, 9.0, hemp), (4.1, 0.4, 9.3, dark)] {
+                for i in 0..12 {
+                    let (a0, a1) = (i as f32 * std::f32::consts::TAU / 12.0, (i + 1) as f32 * std::f32::consts::TAU / 12.0);
+                    k.seg([cx + r * a0.cos(), cy + r * a0.sin()], [cx + r * a1.cos(), cy + r * a1.sin()], 1.4, 1.4, mat);
+                }
+            }
+            k.b([-5.4, 9.0, 0.0], [2.0, 2.6, 2.0], dark);
+            k.b([5.4, 9.0, 0.0], [2.0, 2.6, 2.0], dark);
+            k.seg([3.8, 5.2], [5.2, 1.8], 1.2, 1.2, hemp);
+            k.b([5.4, 1.4, 0.0], [2.4, 1.4, 1.8], dark);
+        }
         DAIKON_STICK => {
             // La canne de bambou, et au bout de la ligne un daikon qui balance.
             k.b([0.0, 4.4, 0.0], [1.0, 8.4, 1.0], BAMBOO);

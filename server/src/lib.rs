@@ -2464,6 +2464,10 @@ impl Server {
             if b == blocks::VOLT_ORE {
                 self.light_ore(pos);
             }
+            // La palissade : y nouer ses creatures, reprendre celles qui y sont nouees.
+            if blocks::shape(b) == blocks::Shape::Fence && self.fence_leash(id, pos) {
+                return true;
+            }
             if self.farm_use(id, pos, place, b, bm) {
                 return true;
             }
@@ -3738,6 +3742,7 @@ impl Server {
         self.tick_drops();
         self.tick_orbs();
         self.tick_survival();
+        self.tick_leashes();
         self.tick_mobs();
         self.tick_charges();
         self.tick_seats();

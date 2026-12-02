@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 38;
+pub const PROTOCOL_VERSION: u32 = 39;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -83,6 +83,8 @@ pub mod sound {
     pub const SPLASH: u8 = 13;
     /// Une meche qui s'allume (explosif, daihachi a poudre).
     pub const FUSE: u8 = 14;
+    /// La tsuna : `pitch` 0 nouee, 1 detachee, 2 cassee, 3 coupee aux ciseaux.
+    pub const LEASH: u8 = 15;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 15).
     pub const NOTE: u8 = 32;
 }
@@ -402,6 +404,17 @@ pub enum ServerMsg {
     /// Ce que tient une creature dans sa main et porte sur la tete (0 : rien) : le hoko de l'oni cavalier, le
     /// kabuto de fer des cavaliers du piege.
     MobGear { id: u32, hand: u16, head: u16 },
+    /// La laisse d'une creature ou d'une barque : a qui elle est attachee (None : plus de laisse).
+    Leash { id: u32, to: Option<Tether> },
+}
+
+/// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud
+/// pose sur une palissade (LeashFenceKnotEntity).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tether {
+    Player(u32),
+    Mob(u32),
+    Knot([i32; 3]),
 }
 
 /// La preparation d'un saut a cheval (LocalPlayer.jumpRidingScale) apres `ticks` ticks de touche tenue : un dixieme

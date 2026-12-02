@@ -1012,6 +1012,8 @@ pub struct App {
     clouds: HashMap<u32, CloudView>,
     /// Les flotteurs des pecheurs : (position, touche), par joueur ; et notre propre numero.
     hooks: HashMap<u32, (Vec3, bool)>,
+    /// Les laisses : qui tient chaque creature ou barque en laisse.
+    leashes: HashMap<u32, shared::proto::Tether>,
     me: u32,
     particles: Vec<Particle>,
     /// Lumiere calculee avec les maillages, pour eclairer les entites.
@@ -1228,6 +1230,7 @@ impl App {
             projs: HashMap::new(),
             clouds: HashMap::new(),
             hooks: HashMap::new(),
+            leashes: HashMap::new(),
             me: 0,
             particles: Vec::new(),
             light: HashMap::new(),
@@ -1669,7 +1672,16 @@ impl App {
                         sounds::speak(m.kind, m.baby, m.shown, 1);
                     }
                 }
+                ServerMsg::Leash { id, to } => match to {
+                    Some(t) => {
+                        self.leashes.insert(id, t);
+                    }
+                    None => {
+                        self.leashes.remove(&id);
+                    }
+                },
                 ServerMsg::MobRemove { id } => {
+                    self.leashes.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
                         sounds::speak(m.kind, m.baby, m.shown, 2);
@@ -3633,6 +3645,50 @@ impl App {
                 let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
                 let upv = side.cross(fwd);
                 push_box(&mut ents, mid, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.008, 0.008, len * 0.5), [30, 30, 30, 255], Tex::Flat, l);
+            }
+        }
+        // Les laisses (EntityRenderer.renderLeash) : une corde de chanvre en 24 segments, du cou de la creature a la
+        // main (au noeud, a la creature) qui la tient, en courbe ; les noeuds sur les palissades.
+        let rope = [[150u8, 112, 66, 255], [112, 82, 46, 255]];
+        for (id, to) in &self.leashes {
+            let Some(m) = self.mobs.get(id) else { continue };
+            let (hw, h) = mk::size(m.kind);
+            let scale = if m.baby { 0.5 } else { 1.0 };
+            let front = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+            let start = m.shown + Vec3::Y * (h as f32 * 0.85 * scale) + front * (hw as f32 * 2.0 * 0.4 * scale);
+            let end = match *to {
+                shared::proto::Tether::Player(p) if p == self.me => {
+                    let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
+                    self.pos + Vec3::Y * (self.eye_h() - 0.5) + right * 0.35 + look * 0.3
+                }
+                shared::proto::Tether::Player(p) => match self.others.get(&p) {
+                    Some(r) => r.shown + Vec3::Y * 0.9 + Vec3::new(-r.yaw.cos(), 0.0, r.yaw.sin()) * 0.35,
+                    None => continue,
+                },
+                shared::proto::Tether::Mob(o) => match self.mobs.get(&o) {
+                    Some(o) => o.shown + Vec3::Y * (mk::size(o.kind).1 as f32 * 0.85 * 0.7 * if o.baby { 0.5 } else { 1.0 }),
+                    None => continue,
+                },
+                shared::proto::Tether::Knot(k) => {
+                    let at = self.loc([k[0] as f64 + 0.5, k[1] as f64, k[2] as f64 + 0.5]);
+                    let l = self.light_at(at + Vec3::Y * 0.6);
+                    push_box(&mut ents, at + Vec3::Y * 0.625, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.19, 0.25, 0.19), rope[0], Tex::Flat, l);
+                    push_box(&mut ents, at + Vec3::Y * 0.7, yaw_basis(0.0), Vec3::ZERO, Vec3::new(0.2, 0.06, 0.2), rope[1], Tex::Flat, l);
+                    at + Vec3::Y * (0.375 + 0.2)
+                }
+            };
+            let d = end - start;
+            let l = self.light_at(start.lerp(end, 0.5));
+            let point = |s: f32| start + Vec3::new(d.x * s, if d.y > 0.0 { d.y * s * s } else { d.y - d.y * (1.0 - s) * (1.0 - s) }, d.z * s);
+            let steps = 24;
+            for k in 0..steps {
+                let (a, b) = (point(k as f32 / steps as f32), point((k + 1) as f32 / steps as f32));
+                let seg = b - a;
+                let len = seg.length().max(1e-4);
+                let fwd = seg / len;
+                let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+                let upv = side.cross(fwd);
+                push_box(&mut ents, (a + b) * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.025, 0.025, len * 0.5 + 0.01), rope[k % 2], Tex::Flat, l);
             }
         }
         for p in &self.particles {

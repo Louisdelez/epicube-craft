@@ -8,6 +8,7 @@ use shared::physics::d::{move_body, overlaps};
 pub(crate) mod abeilles;
 pub(crate) mod compagnons;
 pub(crate) mod hoko;
+pub(crate) mod laisse;
 pub(crate) mod montures;
 
 pub struct Mob {
@@ -91,6 +92,8 @@ pub struct Mob {
     pub(crate) spear: Option<hoko::SpearUse>,
     pub(crate) stabbed: Vec<(hoko::Cible, u64)>,
     shown_charge: bool,
+    /// Sa laisse et sa place dans une caravane (voir `laisse`).
+    pub(crate) leash: laisse::Leash,
 }
 
 impl Mob {
@@ -247,7 +250,8 @@ impl Server {
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
                 let gear = (m.shown_gear != (0, 0)).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1 });
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear)
+                let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash)
             })
             .collect()
     }
@@ -341,6 +345,7 @@ impl Server {
             spear: None,
             stabbed: Vec::new(),
             shown_charge: false,
+            leash: Default::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -357,7 +362,10 @@ impl Server {
         }
         let id = self.next_drop;
         self.spawn_mob(s.kind, Vec3::from(s.pos), s.age, s.hp);
+        self.world.restored.push(id);
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
+        // La laisse se renoue au premier tick (voir `laisse::relink`).
+        m.leash.saved = s.leash.clone();
         if s.yaw.is_finite() && mk::vehicle(s.kind) {
             m.yaw = s.yaw;
             m.ride.fuel = s.fuel.max(0);
@@ -418,12 +426,16 @@ impl Server {
 
     /// Les animaux et les vehicules survivent aux redemarrages ; les monstres non.
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
+        // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
+        // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
+        let kept = |m: &&Mob| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m);
+        // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
+        let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
             .iter()
-            // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
-            // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
-            .filter(|m| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m))
+            .filter(kept)
             .map(|m| MobSave {
+                leash: self.leash_save(m, &rank),
                 kind: m.kind,
                 pos: m.pos.to_array(),
                 hp: m.hp,
@@ -654,7 +666,8 @@ impl Server {
                 m.dead = true;
                 continue;
             }
-            if (monster && !m.pet.kept) || stray || passing {
+            // Une creature en laisse reste (requiresCustomPersistence).
+            if m.leash.to.is_none() && ((monster && !m.pet.kept) || stray || passing) {
                 if let Some((_, d)) = near {
                     if d > 128.0 {
                         m.dead = true;
@@ -1017,7 +1030,12 @@ impl Server {
                             want = dir * speed * mk::tempt_speed(m.kind);
                         }
                     }
-                    (None, None, Some(to)) if (3.0..16.0).contains(&to.distance(m.pos)) => {
+                    // En laisse lache, elle marche vers ce qui la tient (la laisse passe avant la promenade et le parent).
+                    (None, None, _) if m.leash.toward.is_some() => {
+                        let (to, pace) = m.leash.toward.unwrap_or((m.pos, 1.0));
+                        (want, face) = laisse::follow(&self.world, m, to, pace, speed, difficulty, &mut self.rng, &mut paths);
+                    }
+                    (None, None, Some(to)) if m.leash.head.is_none() && (3.0..16.0).contains(&to.distance(m.pos)) => {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
                         want = dir * speed * 1.1;
@@ -1046,6 +1064,11 @@ impl Server {
                     Some((yaw, keys))
                 }
             };
+            // La caravane des kamoshika passe avant la fuite, le tir, l'amour et la promenade (LlamaFollowCaravanGoal,
+            // priorite 2), pas avant son cavalier.
+            if let Some((to, pace)) = m.leash.trail.filter(|_| reins.is_none() && m.seat.is_none() && !matches!(lead, montures::Lead::Crazy(_))) {
+                (want, face) = laisse::follow(&self.world, m, to, pace, speed, difficulty, &mut self.rng, &mut paths);
+            }
             // Le cavalier d'une monture la mene : elle prend sa vitesse voulue, en part de la sienne.
             if let Some(&(v, _, _)) = mounts.get(&m.id).filter(|_| m.seat.is_some()) {
                 let pace = if speed > 0.0 { want / speed } else { Vec3::ZERO };
@@ -1321,6 +1344,10 @@ impl Server {
 
         for m in mobs.iter().filter(|m| m.dead) {
             acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
+            // Sa laisse tombe a terre (celle d'une barque brisee toujours, celle d'une creature selon la regle).
+            if m.leash.to.is_some() && (mk::vehicle(m.kind) || self.game.on(shared::gamerules::ENTITY_DROPS)) {
+                acts.push(Act::Drop(m.pos + Vec3::Y * 0.1, Stack::new(items::TSUNA, 1)));
+            }
             // Un vehicule ou une monture qui disparait depose ses passagers et laisse tomber ce qu'il porte (la
             // monture, sa selle, son bajo, sa malle et ce qu'elle contient).
             if mk::rideable(m.kind) {
@@ -2150,6 +2177,10 @@ impl Server {
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
     pub(crate) fn interact(&mut self, id: u32, mob_id: u32) {
+        // La tsuna passe avant tout le reste (Mob.interact appelle Entity.interact d'abord).
+        if self.leash_interact(id, mob_id) {
+            return;
+        }
         // Un vehicule : on y monte, ou l'on en descend.
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
             return self.vehicle_use(id, mob_id);

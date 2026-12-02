@@ -125,6 +125,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" II", " S ", "S  "], &[('I', iron), ('S', s)], NAGINATA, 1);
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
         add(&mut v, &[" BT", "B T", " BT"], &[('B', BAMBOO as Id), ('T', STRING)], YUMI, 1);
+        // La tsuna (la laisse) : cinq fils, deux carres et un en bas a droite, donnent deux tsuna.
+        add(&mut v, &["TT ", "TT ", "  T"], &[('T', STRING)], TSUNA, 2);
         add(&mut v, &["F", "S", "E"], &[('F', FLINT), ('S', s), ('E', FEATHER)], ARROW, 4);
         add(&mut v, &["I", "T"], &[('I', iron), ('T', STRING)], KUNAI, 4);
         add(&mut v, &["PIP", "PPP", " P "], &[('P', p), ('I', iron)], SHIELD, 1);

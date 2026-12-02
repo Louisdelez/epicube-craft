@@ -199,7 +199,7 @@ pub(crate) fn walk_speed(m: &Mob) -> f64 {
 /// Une monture de passage, qui s'en va comme un monstre (removeWhenFarAway) : le kusare-uma sauvage qu'on n'a pas
 /// touche, le hone-uma du piege.
 pub(crate) fn fleeting(m: &Mob) -> bool {
-    (m.kind == mk::KUSARE_UMA && !tamed(m) && !m.pet.kept) || m.steed.trap.is_some()
+    m.leash.to.is_none() && ((m.kind == mk::KUSARE_UMA && !tamed(m) && !m.pet.kept) || m.steed.trap.is_some())
 }
 
 /// Le compte que porte une monture apprivoisee sans maitre (les hone-uma du piege, setTamed sans proprietaire).
@@ -570,7 +570,8 @@ impl Server {
         if s.eat > 0 || s.rear > 0 || settled(m) {
             return Lead::Still;
         }
-        if m.kind == mk::KAMOSHIKA {
+        // En caravane, elle ne crache pas (le but de la caravane passe avant celui du tir).
+        if m.kind == mk::KAMOSHIKA && !m.leash.trailing {
             if let Some(lead) = self.llama_aim(m, scene, speed, acts) {
                 return lead;
             }

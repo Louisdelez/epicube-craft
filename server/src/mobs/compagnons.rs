@@ -391,6 +391,11 @@ impl Server {
     /// FollowOwnerGoal : des 10 blocs, il marche vers son maitre jusqu'a `stop` ; toutes les 10 ticks, au-dela
     /// de 12 blocs, il le rejoint d'un bond.
     fn follow_owner(&mut self, m: &mut Mob, o: &Owner, stop: f64, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        // En laisse, il ne suit ni ne rejoint son maitre (TamableAnimal.unableToMoveToOwner).
+        if m.leash.to.is_some() {
+            m.pet.following = false;
+            return None;
+        }
         let d2 = m.pos.distance_squared(o.pos);
         if !m.pet.following && d2 >= 100.0 {
             m.pet.following = true;

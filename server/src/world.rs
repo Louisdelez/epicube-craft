@@ -53,6 +53,67 @@ pub struct MobSave {
     pub temper: i32,
     pub stats: [f64; 3],
     pub name: Option<String>,
+    /// Depuis VX71 : sa laisse, s'il en porte une.
+    pub leash: Option<LeashSave>,
+}
+
+/// Ce qui tenait la laisse d'une creature enregistree (Leashable.LeashData : l'UUID de qui la tient, ou la position
+/// de son noeud) : le noeud d'une palissade, une creature du meme monde (son rang parmi les creatures enregistrees),
+/// ou le compte du joueur.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum LeashSave {
+    Knot([i32; 3]),
+    Mob(u32),
+    Player(String),
+}
+
+/// Une creature des mondes VX70 (avant la laisse).
+#[derive(Deserialize)]
+struct MobSaveV70 {
+    kind: u8,
+    pos: [f64; 3],
+    hp: f64,
+    age: f64,
+    yaw: f64,
+    cargo: Vec<Slot>,
+    fuel: i32,
+    push: [f64; 2],
+    fuse: Option<i32>,
+    off: bool,
+    owner: Option<String>,
+    sitting: bool,
+    gear: Vec<Slot>,
+    variant: u8,
+    collar: u8,
+    temper: i32,
+    stats: [f64; 3],
+    name: Option<String>,
+}
+
+impl From<MobSaveV70> for MobSave {
+    fn from(m: MobSaveV70) -> MobSave {
+        MobSave {
+            kind: m.kind,
+            pos: m.pos,
+            hp: m.hp,
+            age: m.age,
+            yaw: m.yaw,
+            cargo: m.cargo,
+            fuel: m.fuel,
+            push: m.push,
+            fuse: m.fuse,
+            off: m.off,
+            owner: m.owner,
+            sitting: m.sitting,
+            gear: m.gear,
+            variant: m.variant,
+            collar: m.collar,
+            temper: m.temper,
+            stats: m.stats,
+            name: m.name,
+            leash: None,
+        }
+    }
 }
 
 /// Une creature des mondes d'avant VX70.
@@ -88,6 +149,21 @@ struct WorldSave {
     brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
     furnace_xp: Vec<([i32; 3], f64)>,
     /// Les abeilles dans leurs ruches (depuis VX69).
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+}
+
+/// Le monde d'avant la laisse (en-tete VX70).
+#[derive(Deserialize)]
+struct WorldSaveV10 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSaveV70>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
     hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
 }
 
@@ -142,9 +218,10 @@ struct WorldSaveV5 {
     mobs: Vec<MobSaveV1>,
 }
 
-/// En-tete des mondes : avec les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
+/// En-tete des mondes : avec la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
 /// la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX70";
+const MAGIC: &[u8; 4] = b"VX71";
+const MAGIC_V10: &[u8; 4] = b"VX70";
 const MAGIC_V9: &[u8; 4] = b"VX69";
 const MAGIC_V8: &[u8; 4] = b"VX68";
 const MAGIC_V7: &[u8; 4] = b"VX67";
@@ -194,6 +271,11 @@ const MAGIC_V4: &[u8; 4] = b"VX64";
 fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V10) {
+        let v: WorldSaveV10 = bincode::deserialize(body).ok()?;
+        let mobs = v.mobs.into_iter().map(MobSave::from).collect();
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V9) {
         let v: WorldSaveV9 = bincode::deserialize(body).ok()?;
@@ -274,8 +356,10 @@ pub struct World {
     /// La meteo et les jours ecoules, gardes dans le monde de la surface.
     pub weather: crate::meteo::Weather,
     pub day: u64,
-    /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage.
+    /// Animaux lus dans la sauvegarde, a faire reapparaitre au demarrage ; les numeros qu'ils ont pris, dans l'ordre
+    /// (pour renouer les laisses d'une creature a l'autre).
     pub saved_mobs: Vec<MobSave>,
+    pub restored: Vec<u32>,
     /// 0 surface, 1 Abime, 2 Zenith.
     pub dim: u8,
     /// Blocs de circuit charges, et drapeau "a recalculer".
@@ -336,6 +420,7 @@ impl World {
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),
+            restored: Vec::new(),
             dim,
             signal: HashSet::new(),
             signal_dirty: false,
@@ -662,5 +747,30 @@ mod tests {
         data.extend(bincode::serialize(&old).unwrap());
         let s = read_save(&data).expect("monde VX64");
         assert_eq!((s.seed, s.chests.len()), (4242, 1));
+    }
+
+    /// Un monde VX70 (avant la laisse) se lit toujours : ses creatures n'ont pas de laisse.
+    #[test]
+    fn mondes_d_avant_la_laisse() {
+        let head = (13u8, [1.5f64, 70.0, 2.5], 20.0f64, 0.0f64, 0.5f64, Vec::<Slot>::new(), 3i32, [0.0f64; 2], None::<i32>, false, Some("ab".to_string()), false, Vec::<Slot>::new(), 2u8, 0u8, 7i32);
+        let mob = (head, ([20.0f64, 0.2, 0.7], None::<String>));
+        let old = (
+            99u32,
+            0.25f64,
+            Vec::<([i32; 3], Furnace)>::new(),
+            Vec::<([i32; 3], Vec<Slot>)>::new(),
+            vec![mob],
+            crate::meteo::Weather::default(),
+            4u64,
+            Vec::<([i32; 3], crate::remedes::Brewer)>::new(),
+            Vec::<([i32; 3], f64)>::new(),
+            Vec::<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>::new(),
+        );
+        let mut data = MAGIC_V10.to_vec();
+        data.extend(bincode::serialize(&old).unwrap());
+        let s = read_save(&data).expect("monde VX70");
+        assert_eq!((s.seed, s.day, s.mobs.len()), (99, 4, 1));
+        let m = &s.mobs[0];
+        assert_eq!((m.kind, m.fuel, m.owner.as_deref(), m.variant, m.temper, m.stats, m.leash.clone()), (13, 3, Some("ab"), 2, 7, [20.0, 0.2, 0.7], None));
     }
 }

@@ -262,7 +262,10 @@ pub const HOKO_STONE: Id = 446;
 pub const HOKO_IRON: Id = 447;
 pub const HOKO_DIAMOND: Id = 448;
 pub const HOKO_TAMAHAGANE: Id = 449;
-pub const EXTRA_END: Id = 450;
+/// La tsuna (la laisse de Minecraft) : une corde de chanvre tressee. Elle attache une creature au joueur, a une
+/// autre creature, a une barque ou a une palissade (voir `laisse` cote serveur).
+pub const TSUNA: Id = 450;
+pub const EXTRA_END: Id = 451;
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -1125,6 +1128,7 @@ pub fn name(id: Id) -> String {
         HOKO_IRON => "Hoko de fer",
         HOKO_DIAMOND => "Hoko de diamant",
         HOKO_TAMAHAGANE => "Hoko de tamahagane",
+        TSUNA => "Tsuna",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
