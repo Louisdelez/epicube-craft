@@ -945,7 +945,7 @@ impl Server {
             used = true;
         }
         let mut grown = None;
-        if m.age < 0.0 && grow > 0.0 {
+        if m.age < 0.0 && grow > 0.0 && !m.age_lock {
             m.age = (m.age + grow).min(0.0);
             if m.age >= 0.0 {
                 grown = Some(Self::mob_msg(m));

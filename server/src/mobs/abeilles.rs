@@ -69,9 +69,10 @@ impl Server {
         let rain = self.weather.rain;
         m.bee.out -= DT;
         m.bee.search -= DT;
+        m.lock_cd = (m.lock_cd - DT).max(0.0);
         m.love -= DT;
         m.breed_cd -= DT;
-        if m.age < 0.0 {
+        if m.age < 0.0 && !m.age_lock {
             m.age += DT;
             if m.age >= 0.0 {
                 acts.push(Act::Send(Self::mob_msg(m)));
@@ -141,7 +142,7 @@ impl Server {
         } else if !m.bee.nectar && m.bee.flower.is_some() {
             // Butiner : au-dessus de la fleur, 400 ticks.
             let f = m.bee.flower.unwrap();
-            if !self.world.get(f).is_some_and(|(b, _)| matches!(b, FLOWER | CACTUS_FLOWER)) {
+            if !self.world.get(f).is_some_and(|(b, _)| shared::flowers::bee_food(b)) {
                 m.bee.flower = None;
                 m.bee.pollen = 0.0;
             } else {
@@ -216,7 +217,7 @@ impl Server {
             for dz in -5..=5 {
                 for dx in -5..=5 {
                     let q = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    if self.world.get(q).is_some_and(|(b, _)| matches!(b, FLOWER | CACTUS_FLOWER)) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
+                    if self.world.get(q).is_some_and(|(b, _)| shared::flowers::bee_food(b)) && Vec3::new(q[0] as f64 + 0.5, q[1] as f64, q[2] as f64 + 0.5).distance(pos) <= 5.0 {
                         found.push(q);
                     }
                 }

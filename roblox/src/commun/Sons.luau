@@ -409,6 +409,18 @@ Sons.matieres = {
 	[2197] = { "sable", "tissu" },
 	[2198] = { "sable", "tissu" },
 	[2199] = { "sable", "tissu" },
+	[2440] = { "herbe", "terre" },
+	[2441] = { "herbe", "terre" },
+	[2442] = { "herbe", "terre" },
+	[2443] = { "herbe", "terre" },
+	[2444] = { "herbe", "terre" },
+	[2445] = { "herbe", "terre" },
+	[2446] = { "herbe", "terre" },
+	[2447] = { "herbe", "terre" },
+	[2448] = { "herbe", "terre" },
+	[2449] = { "herbe", "terre" },
+	[2450] = { "herbe", "terre" },
+	[2451] = { "herbe", "terre" },
 }
 
 -- Blocs muets quand ils apparaissent ou disparaissent.

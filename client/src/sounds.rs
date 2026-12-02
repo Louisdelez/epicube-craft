@@ -40,6 +40,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         | IRON_BARS | IRON_CHAIN | LANTERN => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         _ if shared::dyes::wool_color(b).is_some() => ("sable", "tissu"),
+        _ if shared::flowers::index(b).is_some() => ("herbe", "terre"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
         _ => ("pierre", "pierre"),

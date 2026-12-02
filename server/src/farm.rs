@@ -171,7 +171,8 @@ impl Server {
                 return grown;
             }
             // Comme GrassBlock.performBonemeal : 128 marches au hasard depuis la case du dessus, d'autant plus
-            // longues qu'on avance, sur l'herbe ; une fleur une fois sur 8, sinon des herbes.
+            // longues qu'on avance, sur l'herbe ; une fleur une fois sur 8 (celle que les touffes du biome
+            // choisiraient la ; aucune dans les dunes ni les volcans), sinon des herbes.
             GRASS => {
                 let start = add(pos, [0, 1, 0]);
                 'walk: for i in 0..128 {
@@ -186,7 +187,13 @@ impl Server {
                         }
                     }
                     if self.world.get(q).is_some_and(|x| x.0 == AIR) {
-                        let plant = if self.rng.range(0, 8) == 0 { FLOWER } else { TALLGRASS };
+                        let plant = if self.rng.range(0, 8) == 0 {
+                            let kind = if self.dim == 0 { shared::flowers::patch(shared::gen::column(self.world.seed, q[0], q[2]).1) } else { Some(shared::flowers::Patch::Default) };
+                            let Some(kind) = kind else { continue };
+                            shared::flowers::pick(kind, self.world.seed, q[0], q[2], self.rng.next(), self.rng.next())
+                        } else {
+                            TALLGRASS
+                        };
                         self.world.set(q, plant, 0);
                     }
                 }
@@ -533,6 +540,50 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    /// L'engrais sur l'herbe fait pousser les fleurs du biome : celles de la plaine dans la plaine, la kakitsubata au
+    /// marais, aucune dans les dunes.
+    #[test]
+    fn fertilizer_grows_the_flowers_of_the_biome() {
+        use shared::flowers::*;
+        use shared::gen::Biome;
+        let mut srv = Server::new(7, None);
+        let seed = srv.world.seed;
+        let plains = [TANPOPO, FLOWER, NAZUNA, NOJIGIKU, KIKYO, TSUBAKI, ONIYURI, SHIRAYURI, NADESHIKO];
+        for (biome, allowed) in [(Biome::Plains, &plains[..]), (Biome::Swamp, &[KAKITSUBATA][..]), (Biome::Desert, &[][..])] {
+            let (x, z) = (-300..300)
+                .flat_map(|i| (-300..300).map(move |j| (i * 16 + 8, j * 16 + 8)))
+                .find(|(x, z)| (-7..=7).all(|d| shared::gen::column(seed, x + d, z + d).1 == biome && shared::gen::column(seed, x + d, z - d).1 == biome))
+                .expect("un biome");
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    srv.world.ensure((x.div_euclid(16) + dx, z.div_euclid(16) + dz));
+                }
+            }
+            let mut grown = std::collections::HashSet::new();
+            for _ in 0..30 {
+                for dz in -6..=6 {
+                    for dx in -6..=6 {
+                        srv.world.set([x + dx, 300, z + dz], GRASS, 0);
+                        for dy in 1..=4 {
+                            srv.world.set([x + dx, 300 + dy, z + dz], AIR, 0);
+                        }
+                    }
+                }
+                srv.fertilize([x, 300, z], GRASS, 0);
+                for dz in -6..=6 {
+                    for dx in -6..=6 {
+                        let b = srv.world.get([x + dx, 301, z + dz]).map_or(AIR, |g| g.0);
+                        if small(b) {
+                            grown.insert(b);
+                        }
+                    }
+                }
+            }
+            assert!(grown.iter().all(|b| allowed.contains(b)), "{biome:?} : {grown:?}");
+            assert_eq!(grown.is_empty(), allowed.is_empty(), "{biome:?} : {grown:?}");
+        }
     }
 
     #[test]

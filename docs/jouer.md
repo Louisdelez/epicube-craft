@@ -58,6 +58,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Teintures.** Un clic droit avec une teinture sur un tanuki qui a sa fourrure lui donne sa couleur ; sur votre ōkami ou votre neko, elle teint son collier. À l'établi, une teinture et une fourrure d'une autre couleur donnent une fourrure teinte, et deux teintures se mélangent (rouge et blanche : rose).
 
+**Tanpopo dorée.** Un clic droit avec une tanpopo dorée sur un petit animal le garde petit ; une seconde le laisse grandir.
+
 **Karakuri.** Posez une kabocha sculptée (ou une kabocha-chochin) sur un bloc d'akagane : un karakuri s'éveille, et le bloc devient un tansu d'akagane. Un clic droit la main vide lui reprend ce qu'il porte ; le rayon de miel le cire, la hache retire sa cire ou gratte sa patine. Un clic droit sur une statue de karakuri change sa pose ; à la hache, une statue neuve et non cirée se ranime.
 
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.

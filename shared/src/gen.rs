@@ -1192,6 +1192,45 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     // 10, en trapeze de 48 a 176 (de -16 a 112 dans Minecraft).
     vein(&mut c, &mut rng, COPPER_ORE, 16, 48, 176, false, 10, 0.0);
 
+    // Fleurs, par touffes, comme les `placed_feature` de Minecraft : chaque chunk tire ses touffes, chacune garde
+    // celles du biome de son centre ; on rejoue aussi celles des huit chunks voisins, pour les fleurs qui debordent
+    // sur celui-ci. Elles poussent dans l'air, sur l'herbe ou la terre, avant les herbes et les arbres.
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 11, ncz, seed.wrapping_add(2345)) as u64);
+            let (bx, bz) = (ncx * 16, ncz * 16);
+            for kind in [crate::flowers::Patch::Default, crate::flowers::Patch::Warm, crate::flowers::Patch::Plains, crate::flowers::Patch::Swamp, crate::flowers::Patch::FlowerForest] {
+                let (count, rarity) = crate::flowers::tries(kind, seed, bx, bz);
+                for _ in 0..count {
+                    let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
+                    if roll % rarity != 0 {
+                        continue;
+                    }
+                    let (px, pz) = (bx + ox, bz + oz);
+                    let (ph, biome) = column(seed, px, pz);
+                    if crate::flowers::patch(biome) != Some(kind) {
+                        continue;
+                    }
+                    let (tries, wide, high) = crate::flowers::spread(kind);
+                    for _ in 0..tries {
+                        let (a, b, d, e, f, g) = (rng.next(), rng.next(), rng.next(), rng.next(), rng.next(), rng.next());
+                        let (fx, fy, fz) = (px + crate::flowers::trapezoid(wide, a, b), ph + 1 + crate::flowers::trapezoid(high, d, e), pz + crate::flowers::trapezoid(wide, f, g));
+                        let pick = (rng.next(), rng.next());
+                        let (lx, lz) = (fx - x0, fz - z0);
+                        if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32).contains(&fy) {
+                            continue;
+                        }
+                        let (ux, uy, uz) = (lx as usize, fy as usize, lz as usize);
+                        let flower = crate::flowers::pick(kind, seed, fx, fz, pick.0, pick.1);
+                        if c.get(ux, uy, uz) == AIR && items::support_ok(flower, c.get(ux, uy - 1, uz)) {
+                            c.set(ux, uy, uz, flower);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Plantes, selon le biome.
     for lz in 0..16usize {
         for lx in 0..16usize {
@@ -1253,11 +1292,8 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                     _ => {
                         let grass = if biome == Biome::Plains { 5 } else { 8 };
-                        let flowers = if biome == Biome::Maple { 19 } else { 31 };
                         if r % grass == 0 {
                             c.set(lx, hu + 1, lz, TALLGRASS);
-                        } else if r % flowers == 0 {
-                            c.set(lx, hu + 1, lz, FLOWER);
                         } else if r % 233 == 0 && biome != Biome::Cedar {
                             // Theier sauvage.
                             c.set(lx, hu + 1, lz, TEA);
@@ -1287,7 +1323,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&py) {
                     let (ux, uy, uz) = (lx as usize, py as usize, lz as usize);
                     let cur = c.get(ux, uy, uz);
-                    if matches!(cur, AIR | TALLGRASS | FLOWER | BAMBOO) || (b == LOG && matches!(cur, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES)) {
+                    if matches!(cur, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(cur) || (b == LOG && matches!(cur, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES)) {
                         c.set(ux, uy, uz, b);
                     }
                 }
@@ -1689,5 +1725,55 @@ mod tests {
             }
         }
         assert!(found > 0, "du kombu au fond des mers");
+    }
+
+    /// Les fleurs naissent par touffes, celles de leur biome : la plaine (tanpopo surtout), l'erabliere (la foret de
+    /// fleurs, toutes melees), le marais (kakitsubata) ; une touffe qui deborde d'un chunk se retrouve dans son voisin.
+    #[test]
+    fn flowers_grow_in_patches_of_their_biome() {
+        use crate::flowers::{self, KAKITSUBATA, TANPOPO};
+        let flowers_in = |biome: Biome, chunks: usize| -> std::collections::HashMap<B, usize> {
+            let mut seen = std::collections::HashMap::new();
+            let spots = (-120..120).flat_map(|i| (-120..120).map(move |j| (i, j))).filter(|(cx, cz)| column(SEED, cx * 16 + 8, cz * 16 + 8).1 == biome).take(chunks);
+            for (cx, cz) in spots {
+                let c = surface(SEED, cx, cz);
+                for (lx, y, lz) in (0..16).flat_map(|x| (1..H).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
+                    let b = c.get(lx, y, lz);
+                    if flowers::small(b) {
+                        assert!(items::support_ok(b, c.get(lx, y - 1, lz)), "une fleur sur {}", c.get(lx, y - 1, lz));
+                        *seen.entry(b).or_insert(0) += 1;
+                    }
+                }
+            }
+            seen
+        };
+        let plains = flowers_in(Biome::Plains, 120);
+        assert!(plains.get(&TANPOPO).copied().unwrap_or(0) > 20, "{plains:?}");
+        assert!(!plains.contains_key(&KAKITSUBATA));
+        let maple = flowers_in(Biome::Maple, 40);
+        assert!(maple.len() >= 5, "la foret de fleurs les mele : {maple:?}");
+        let swamp = flowers_in(Biome::Swamp, 150);
+        // Au bord du marais, des touffes voisines debordent : la kakitsubata reste la fleur du marais.
+        let irises = swamp.get(&KAKITSUBATA).copied().unwrap_or(0);
+        assert!(irises > 10 && irises * 2 > swamp.values().sum::<usize>(), "{swamp:?}");
+        // Dans les dunes, seulement ce qui deborde des herbes voisines.
+        let desert: usize = flowers_in(Biome::Desert, 120).values().sum();
+        assert!(desert * 4 < plains.values().sum::<usize>(), "{desert} fleurs dans les dunes");
+        // Les touffes enjambent les bords des chunks : les colonnes du bord ont leurs fleurs comme les autres.
+        let (mut rim, mut inner) = (0, 0);
+        for (cx, cz) in (-120..120).flat_map(|i| (-120..120).map(move |j| (i, j))).filter(|(cx, cz)| column(SEED, cx * 16 + 8, cz * 16 + 8).1 == Biome::Maple).take(40) {
+            let c = surface(SEED, cx, cz);
+            for (lx, y, lz) in (0..16).flat_map(|x| (1..H).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
+                if flowers::small(c.get(lx, y, lz)) {
+                    if lx == 0 || lx == 15 || lz == 0 || lz == 15 {
+                        rim += 1;
+                    } else {
+                        inner += 1;
+                    }
+                }
+            }
+        }
+        // 60 colonnes de bord pour 196 dedans.
+        assert!(rim * 196 * 2 > inner * 60, "{rim} au bord, {inner} dedans");
     }
 }

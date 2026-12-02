@@ -41,10 +41,16 @@ fn add_variant(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8, group: u
 /// Les teintures : leurs sources, leurs melanges (comme Minecraft), et la fourrure qu'elles teignent.
 fn dye_recipes(v: &mut Vec<Recipe>) {
     use crate::dyes::{self, dye, wool};
-    // Les sources : la poudre d'os, le lycoris (le coquelicot), la fleur de saboten.
+    // Les sources : la poudre d'os, et chaque fleur (le lycoris, le coquelicot, en rouge ; la fleur de saboten en
+    // rose ; les fleurs des champs).
     add_any(v, &[FERTILIZER], dye(dyes::WHITE), 1);
-    add_any(v, &[FLOWER as Id], dye(dyes::RED), 1);
-    add_any(v, &[CACTUS_FLOWER as Id], dye(dyes::PINK), 1);
+    for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(std::iter::once(CACTUS_FLOWER)) {
+        if let Some(c) = crate::flowers::dye(b) {
+            add_any(v, &[b as Id], dye(c), 1);
+        }
+    }
+    // La tanpopo doree : huit pepites d'or autour d'une tanpopo.
+    add(v, &["NNN", "NTN", "NNN"], &[('N', GOLD_NUGGET), ('T', crate::flowers::TANPOPO as Id)], crate::flowers::KIN_TANPOPO as Id, 1);
     // Les melanges.
     let d = dye;
     add_any(v, &[d(dyes::RED), d(dyes::YELLOW)], d(dyes::ORANGE), 2);
@@ -709,6 +715,11 @@ mod tests {
         assert_eq!(out([dye(dyes::WHITE), 0, 0, 0, 0, 0, 0, 0, dye(dyes::RED)]), Some((dye(dyes::PINK), 2)));
         assert_eq!(out([dye(dyes::BLACK), dye(dyes::WHITE), dye(dyes::WHITE), 0, 0, 0, 0, 0, 0]), Some((dye(dyes::LIGHT_GRAY), 3)));
         assert_eq!(out([dye(dyes::BLUE), dye(dyes::RED), dye(dyes::RED), dye(dyes::WHITE), 0, 0, 0, 0, 0]), Some((dye(dyes::MAGENTA), 4)));
+        assert_eq!(out([0, 0, 0, 0, crate::flowers::KIKYO as Id, 0, 0, 0, 0]), Some((dye(dyes::BLUE), 1)));
+        assert_eq!(out([0, 0, 0, 0, crate::flowers::SUZURAN as Id, 0, 0, 0, 0]), Some((dye(dyes::WHITE), 1)));
+        assert_eq!(out([crate::flowers::TANPOPO as Id, 0, 0, 0, 0, 0, 0, 0, 0]), Some((dye(dyes::YELLOW), 1)));
+        let n = GOLD_NUGGET;
+        assert_eq!(out([n, n, n, n, crate::flowers::TANPOPO as Id, n, n, n, n]), Some((crate::flowers::KIN_TANPOPO as Id, 1)));
         assert_eq!(smelt(CACTUS as Id), Some(dye(dyes::GREEN)));
         assert_eq!(smelt_xp(CACTUS as Id), 1.0);
         // Toute fourrure d'une autre couleur prend la teinture ; la meme non.

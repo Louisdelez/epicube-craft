@@ -1394,6 +1394,270 @@ fn tone(c: u32, k: f32) -> u32 {
 }
 
 /// La fourrure teinte, sur la quatrieme page : le pelage du tanuki, une teinte par couleur (la blanche comprise).
+// ---- Les petites fleurs (`shared::flowers`), dans l'ordre de leur plage.
+/// Tanpopo : une houppe jaune, les feuilles dentelees au pied.
+const F_TANPOPO: Map = [
+    "................",
+    "................",
+    "................",
+    ".....yyyyy......",
+    "....yyYyyyy.....",
+    "...yyYYoYYyy....",
+    "...yyYoooYyy....",
+    "...yyYYoYYyy....",
+    "....yyyYyyy.....",
+    ".....yyyyy......",
+    ".......g........",
+    ".......g........",
+    "..l....g...l....",
+    "..ll...g..ll....",
+    "...ll..g.ll.....",
+    "....lllglll.....",
+];
+const F_TANPOPO_PAL: &Pal = &[('y', 0xF2C230), ('Y', 0xF8DA5A), ('o', 0xD89A18), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Tanpopo doree : la meme, d'or, qui scintille.
+const F_KIN_TANPOPO: Map = [
+    "................",
+    "..w.........w...",
+    "................",
+    ".....yyyyy......",
+    "....yyYyyyy..w..",
+    "...yyYYoYYyy....",
+    "...yyYoooYyy....",
+    "...yyYYoYYyy....",
+    "....yyyYyyy.....",
+    ".w...yyyyy......",
+    ".......g........",
+    ".......g........",
+    "..l....g...l....",
+    "..ll...g..ll....",
+    "...ll..g.ll.....",
+    "....lllglll.....",
+];
+const F_KIN_TANPOPO_PAL: &Pal = &[('y', 0xE0A818), ('Y', 0xFFE680), ('o', 0xB07A08), ('w', 0xFFF6C0), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Kakitsubata : l'iris des marais, ses feuilles en lames.
+const F_KAKITSUBATA: Map = [
+    "................",
+    "......b.........",
+    ".....bBb........",
+    "..b..bBb..b.....",
+    "..bb.bwb.bb.....",
+    "...bbBwBbb......",
+    "....bBBBb.......",
+    ".....bBb........",
+    "...l..g..l......",
+    "...l..g..l......",
+    "...ll.g.ll......",
+    "....l.g.l.......",
+    "....l.g.l.......",
+    "....llgll.......",
+    ".....lgl........",
+    ".....lgl........",
+];
+const F_KAKITSUBATA_PAL: &Pal = &[('b', 0x5A8FD8), ('B', 0x8AB8F0), ('w', 0xF4F0D0), ('g', 0x4E8A3A), ('l', 0x3F7F3A)];
+/// Azami : le chardon, sa houppe magenta sur une coupe verte.
+const F_AZAMI: Map = [
+    "................",
+    "................",
+    "....m.m.m.......",
+    "...m.mmm.m......",
+    "....mMMMm.......",
+    "...mmMMMmm......",
+    "....mMMMm.......",
+    "....ggggg.......",
+    ".....ggg........",
+    "......g.........",
+    "..l...g...l.....",
+    "..ll..g..ll.....",
+    "...ll.g.ll......",
+    "....l.g.l.......",
+    "......g.........",
+    "......g.........",
+];
+const F_AZAMI_PAL: &Pal = &[('m', 0xB83AA8), ('M', 0xD46CC8), ('g', 0x4E8A3A), ('l', 0x6E9A58)];
+/// Nazuna : de minuscules fleurs blanches, des fruits en coeur le long de la tige.
+const F_NAZUNA: Map = [
+    "................",
+    "......w.w.......",
+    ".....wwwww......",
+    "......wgw.......",
+    ".......g........",
+    ".....p.g........",
+    "......pg.p......",
+    ".......gp.......",
+    "....p..g........",
+    ".....p.g.p......",
+    ".......gp.......",
+    ".......g........",
+    "..l....g....l...",
+    "..ll...g...ll...",
+    "...llllglll.....",
+    "....lllglll.....",
+];
+const F_NAZUNA_PAL: &Pal = &[('w', 0xF2F2EC), ('p', 0x8DBA5A), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Tsubaki : le camelia rouge, ses feuilles sombres et luisantes.
+const F_TSUBAKI: Map = [
+    "................",
+    "................",
+    ".....rrrr.......",
+    "....rRRRRr......",
+    "...rRRyyRRr.....",
+    "...rRyyyyRr.....",
+    "...rRRyyRRr.....",
+    "....rRRRRr......",
+    ".....rrrr.......",
+    "...dd.g.dd......",
+    "..dddDgDddd.....",
+    "...ddDgDdd......",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+];
+const F_TSUBAKI_PAL: &Pal = &[('r', 0xB01E28), ('R', 0xD8343C), ('y', 0xF0D040), ('d', 0x1F5A2E), ('D', 0x2E7A3E), ('g', 0x4E8A3A)];
+/// Oniyuri : le lis tigre, orange tachete, aux petales retrousses.
+const F_ONIYURI: Map = [
+    "................",
+    "..o.......o.....",
+    "..oo.....oo.....",
+    "...oo.k.oo......",
+    "...oOOOOOo......",
+    "..ooOkOOkOoo....",
+    ".o..oOOOOo..o...",
+    ".....oOOo.......",
+    "......kk........",
+    ".......g........",
+    "....l..g..l.....",
+    ".....l.g.l......",
+    "......lgl.......",
+    ".......g........",
+    "......lgl.......",
+    ".......g........",
+];
+const F_ONIYURI_PAL: &Pal = &[('o', 0xE8681A), ('O', 0xF5913A), ('k', 0x5A2A1A), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Shirayuri : le lis blanc en trompette.
+const F_SHIRAYURI: Map = [
+    "................",
+    "....w.....w.....",
+    "....ww...ww.....",
+    ".....wwWwww.....",
+    "......wWWw......",
+    ".....wwyWww.....",
+    "....w.wWWw.w....",
+    "......wWWw......",
+    ".......ww.......",
+    ".......g........",
+    "...l...g...l....",
+    "....l..g..l.....",
+    ".....l.g.l......",
+    "......lgl.......",
+    ".......g........",
+    ".......g........",
+];
+const F_SHIRAYURI_PAL: &Pal = &[('w', 0xF4F4EE), ('W', 0xD4D4C6), ('y', 0xE8C040), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Nadeshiko : l'oeillet rose aux petales frangés.
+const F_NADESHIKO: Map = [
+    "................",
+    "................",
+    "....p.p.p.p.....",
+    "...pPpPpPpPp....",
+    "....pPPPPPp.....",
+    "...pPPdddPPp....",
+    "....pPPdPPp.....",
+    "...pPpPPPpPp....",
+    "....p.p.p.p.....",
+    ".......g........",
+    "..l....g....l...",
+    "...l...g...l....",
+    "....l..g..l.....",
+    ".....l.g.l......",
+    "......lgl.......",
+    ".......g........",
+];
+const F_NADESHIKO_PAL: &Pal = &[('p', 0xE88AB0), ('P', 0xF6B8D0), ('d', 0xB0406A), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Nojigiku : le chrysantheme sauvage, rayons blancs et coeur jaune.
+const F_NOJIGIKU: Map = [
+    "................",
+    ".......w........",
+    "...w...w...w....",
+    "....w..w..w.....",
+    ".....wyyyw......",
+    "..wwwyyyyywww...",
+    ".....wyyyw......",
+    "....w..w..w.....",
+    "...w...w...w....",
+    ".......w........",
+    ".......g........",
+    "...l...g...l....",
+    "....l..g..l.....",
+    ".....l.g.l......",
+    "......lgl.......",
+    ".......g........",
+];
+const F_NOJIGIKU_PAL: &Pal = &[('w', 0xF0F0E8), ('y', 0xF2C230), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Kikyo : la campanule, etoile bleue a cinq branches.
+const F_KIKYO: Map = [
+    "................",
+    "................",
+    ".......b........",
+    "......bBb.......",
+    "..bb..bBb..bb...",
+    "...bBBbwbBBb....",
+    "....bBwwwBb.....",
+    "....bBBwBBb.....",
+    "...bBb.b.bBb....",
+    "...bb..g..bb....",
+    ".......g........",
+    "...l...g...l....",
+    "....l..g..l.....",
+    ".....l.g.l......",
+    "......lgl.......",
+    ".......g........",
+];
+const F_KIKYO_PAL: &Pal = &[('b', 0x3C4CC0), ('B', 0x6878E0), ('w', 0xD8E0FF), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Suzuran : le muguet, ses clochettes blanches sous l'arc de la tige, deux larges feuilles.
+const F_SUZURAN: Map = [
+    "................",
+    "......gggg......",
+    ".....g....g.....",
+    "....g......w....",
+    "...w.......ww...",
+    "..ww........w...",
+    "..w.....w.......",
+    ".......ww.......",
+    "...l...g...l....",
+    "..ll...g...ll...",
+    "..ll...g...ll...",
+    "..ll...g...ll...",
+    "...ll..g..ll....",
+    "...ll..g..ll....",
+    "....ll.g.ll.....",
+    ".....llgll......",
+];
+const F_SUZURAN_PAL: &Pal = &[('w', 0xF8F8F0), ('g', 0x5E9E3E), ('l', 0x3C8A3E)];
+
+const FLOWER_SPRITES: [(&Map, &Pal); 12] = [
+    (&F_TANPOPO, F_TANPOPO_PAL),
+    (&F_KIN_TANPOPO, F_KIN_TANPOPO_PAL),
+    (&F_KAKITSUBATA, F_KAKITSUBATA_PAL),
+    (&F_AZAMI, F_AZAMI_PAL),
+    (&F_NAZUNA, F_NAZUNA_PAL),
+    (&F_TSUBAKI, F_TSUBAKI_PAL),
+    (&F_ONIYURI, F_ONIYURI_PAL),
+    (&F_SHIRAYURI, F_SHIRAYURI_PAL),
+    (&F_NADESHIKO, F_NADESHIKO_PAL),
+    (&F_NOJIGIKU, F_NOJIGIKU_PAL),
+    (&F_KIKYO, F_KIKYO_PAL),
+    (&F_SUZURAN, F_SUZURAN_PAL),
+];
+
+/// Les petites fleurs : une tuile chacune, a partir de `t::FLOWERS`.
+fn flower_tiles(img: &mut Img) {
+    for (i, &(map, pal)) in FLOWER_SPRITES.iter().enumerate() {
+        Canvas::cutout(map, pal).blit(img, t::FLOWERS + i as u16, 255);
+    }
+}
+
 fn dyed_tiles(img: &mut Img) {
     for c in 0..16u16 {
         let base = shared::dyes::WOOL_RGB[c as usize];
@@ -4182,6 +4446,7 @@ pub fn paint(img: &mut Img) {
     door_tiles(img);
     chest_and_kabocha_tiles(img);
     dyed_tiles(img);
+    flower_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

@@ -42,6 +42,10 @@ pub struct Mob {
     quiet: u32,
     /// Negatif tant que l'animal est un petit.
     pub age: f64,
+    /// Un petit que la tanpopo doree garde petit (AgeableMob.AGE_LOCKED), et les secondes avant qu'elle puisse
+    /// resservir. Enregistre dans l'age : un petit garde petit a un age sous celui d'un nouveau-ne.
+    pub(crate) age_lock: bool,
+    lock_cd: f64,
     egg: f64,
     /// Tondu (positif) : la fourrure repousse quand il broute.
     shorn: f64,
@@ -327,6 +331,8 @@ impl Server {
             mate: 0.0,
             quiet: 0,
             age,
+            age_lock: false,
+            lock_cd: 0.0,
             // Comme la poule : un oeuf toutes les 6000 a 12 000 ticks.
             egg: 300.0 + self.rng.d() * 300.0,
             shorn: 0.0,
@@ -384,6 +390,11 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
+        // Un petit garde petit par la tanpopo doree.
+        if s.age < -mk::BABY_TIME - 0.5 && mk::age_lockable(s.kind) {
+            m.age_lock = true;
+            m.age = -mk::BABY_TIME;
+        }
         // La couleur d'un tanuki.
         if s.kind == mk::SHEEP {
             m.pet.variant = s.variant & 15;
@@ -468,7 +479,7 @@ impl Server {
                 kind: m.kind,
                 pos: m.pos.to_array(),
                 hp: m.hp,
-                age: m.age,
+                age: if m.age_lock { -mk::BABY_TIME - 1.0 } else { m.age },
                 yaw: m.yaw,
                 cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
                 fuel: if m.kind == mk::KAMOSHIKA { m.steed.strength as i32 } else { m.ride.fuel },
@@ -1287,7 +1298,7 @@ impl Server {
                             }
                         }
                         m.shorn = 0.0;
-                        if m.age < 0.0 {
+                        if m.age < 0.0 && !m.age_lock {
                             m.age = (m.age + 60.0).min(0.0);
                             if m.age >= 0.0 {
                                 acts.push(Act::Send(Self::mob_msg(m)));
@@ -1295,7 +1306,8 @@ impl Server {
                         }
                     }
                 }
-                if m.age < 0.0 {
+                m.lock_cd = (m.lock_cd - DT).max(0.0);
+                if m.age < 0.0 && !m.age_lock {
                     m.age += DT;
                     if m.age >= 0.0 {
                         acts.push(Act::Send(Self::mob_msg(m)));
@@ -2245,6 +2257,9 @@ impl Server {
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
             return self.vehicle_use(id, mob_id);
         }
+        if self.golden_dandelion(id, mob_id) {
+            return;
+        }
         // Un equide, un sanglier : l'apprivoiser, le nourrir, le harnacher, le monter (voir `montures`).
         if self.steed_interact(id, mob_id) {
             return;
@@ -2290,8 +2305,11 @@ impl Server {
         if !mk::food(m.kind, st.id) {
             return;
         }
-        // Nourrir un petit le fait grandir plus vite : un dixieme du temps restant en moins.
+        // Nourrir un petit le fait grandir plus vite : un dixieme du temps restant en moins ; pas s'il est garde petit.
         if m.age < 0.0 {
+            if m.age_lock {
+                return;
+            }
             m.age *= 0.9;
             c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
             c.inv_dirty = true;
@@ -2304,6 +2322,28 @@ impl Server {
         c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
         c.inv_dirty = true;
         c.send(ServerMsg::Info { text: "L'animal est pret a se reproduire".to_string() });
+    }
+
+    /// La tanpopo doree sur un petit (AgeableMob.canUseGoldenDandelion) : il cesse de grandir, ou reprend ; dans les
+    /// deux cas son age revient a celui d'un nouveau-ne. Elle est prise (sauf en creatif) ; deux secondes avant de
+    /// pouvoir resservir sur lui.
+    fn golden_dandelion(&mut self, id: u32, mob_id: u32) -> bool {
+        let Some(c) = self.clients.get_mut(&id) else { return false };
+        let Some(st) = c.inv[c.sel].filter(|s| s.id == shared::flowers::KIN_TANPOPO as u16) else { return false };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return false };
+        if c.dead || c.eye().distance(m.pos) > 6.0 || m.age >= 0.0 || m.lock_cd > 0.0 || !mk::age_lockable(m.kind) {
+            return false;
+        }
+        m.age_lock = !m.age_lock;
+        m.age = -mk::BABY_TIME;
+        m.lock_cd = 2.0;
+        if c.mode != shared::rules::CREATIVE {
+            c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+            c.inv_dirty = true;
+        }
+        let text = if m.age_lock { "Le petit ne grandit plus" } else { "Le petit grandit de nouveau" };
+        c.send(ServerMsg::Info { text: text.to_string() });
+        true
     }
 
     /// Une fois par seconde : deux animaux du meme genre, prets, restes 3 s a moins de 3 blocs l'un de l'autre,
@@ -2574,6 +2614,50 @@ mod elevage_tests {
             srv.tick_mobs();
         }
         assert!(mob(&srv, id).pos.distance(c) < 6.0, "attiree : {}", mob(&srv, id).pos.distance(c));
+    }
+
+    /// La tanpopo doree garde un petit petit (il ne grandit plus, la nourriture n'y fait rien), le relache la seconde
+    /// fois (deux secondes plus tard au moins) ; jamais un adulte. Garde petit, il le reste a la sauvegarde.
+    #[test]
+    fn a_golden_tanpopo_keeps_a_baby_small() {
+        let (mut srv, c) = meadow();
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, c.to_array());
+        cl.ready = true;
+        cl.inv[0] = Some(Stack::new(shared::flowers::KIN_TANPOPO, 3));
+        cl.inv[1] = Some(Stack::new(items::WHEAT_ITEM, 5));
+        srv.clients.insert(1, cl);
+        srv.spawn_mob(mk::COW, c + Vec3::X * 2.0, -600.0, 10.0);
+        let baby = srv.mobs.last().unwrap().id;
+        srv.spawn_mob(mk::COW, c + Vec3::Z * 2.0, 0.0, 10.0);
+        let adult = srv.mobs.last().unwrap().id;
+        let held = |srv: &Server, slot: usize| srv.clients[&1].inv[slot].map_or(0, |s| s.n);
+        srv.interact(1, adult);
+        assert_eq!(held(&srv, 0), 3, "rien sur un adulte");
+        srv.interact(1, baby);
+        assert!(mob(&srv, baby).age_lock);
+        assert_eq!((mob(&srv, baby).age, held(&srv, 0)), (-mk::BABY_TIME, 2), "il redevient un nouveau-ne");
+        for _ in 0..100 {
+            srv.tick_mobs();
+        }
+        assert_eq!(mob(&srv, baby).age, -mk::BABY_TIME, "il ne grandit plus");
+        srv.clients.get_mut(&1).unwrap().sel = 1;
+        srv.interact(1, baby);
+        assert_eq!((mob(&srv, baby).age, held(&srv, 1)), (-mk::BABY_TIME, 5), "le ble n'y fait rien");
+        // Enregistre, il revient garde petit.
+        let save = srv.mob_saves().into_iter().find(|s| s.kind == mk::COW && s.age < 0.0).unwrap();
+        let (mut other, _) = meadow();
+        other.restore_mob(save);
+        assert!(other.mobs[0].age_lock && other.mobs[0].age == -mk::BABY_TIME);
+        // La seconde fois, il grandit de nouveau ; aussitot apres, la fleur ne sert pas.
+        srv.clients.get_mut(&1).unwrap().sel = 0;
+        srv.interact(1, baby);
+        assert!(!mob(&srv, baby).age_lock);
+        assert_eq!(held(&srv, 0), 1);
+        srv.interact(1, baby);
+        assert!(!mob(&srv, baby).age_lock && held(&srv, 0) == 1, "deux secondes entre deux usages");
+        srv.tick_mobs();
+        assert!(mob(&srv, baby).age > -mk::BABY_TIME, "il grandit");
     }
 
     #[test]

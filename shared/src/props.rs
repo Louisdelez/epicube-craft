@@ -346,6 +346,19 @@ const ROWS: &[Row] = &[
     (crate::dyes::START + 13, "fourrure_verte", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
     (crate::dyes::START + 14, "fourrure_rouge", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
     (crate::dyes::START + 15, "fourrure_noire", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    // Les petites fleurs (FlowerBlock : se cassent d'un coup, brulent comme le coquelicot).
+    (crate::flowers::START + 0, "tanpopo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 1, "tanpopo_doree", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 2, "kakitsubata", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 3, "azami", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 4, "nazuna", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 5, "tsubaki", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 6, "oniyuri", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 7, "shirayuri", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 8, "nadeshiko", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 9, "nojigiku", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 10, "kikyo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 11, "suzuran", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -414,7 +427,8 @@ mod tests {
         let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
         assert_eq!(made, 15);
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, crate::dyes::END);
+        assert_eq!(HIGH_END, crate::flowers::END);
+        assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::index(b).is_some()));
         assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
         assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));
         assert_eq!(props(COPPER_LANTERN + 3).map(|p| p.light), Some(15));

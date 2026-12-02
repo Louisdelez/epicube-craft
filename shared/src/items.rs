@@ -729,6 +729,7 @@ pub fn compost_chance(id: Id) -> f64 {
             SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
+            b if crate::flowers::index(b).is_some() => 0.65,
             WARA => 0.85,
             _ => 0.0,
         },
@@ -843,6 +844,7 @@ pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
         SAPLING | FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        _ if crate::flowers::index(b).is_some() => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
@@ -1361,6 +1363,7 @@ pub fn name(id: Id) -> String {
             BRICK => "Tuiles kawara",
             TALLGRASS => "Herbes susuki",
             FLOWER => "Lycoris rouge",
+            _ if crate::flowers::index(id as B).is_some() => crate::flowers::NAMES[crate::flowers::index(id as B).unwrap_or(0)],
             CACTUS => "Cactus",
             IRON_BLOCK => "Bloc de fer",
             DOOR => "Porte fusuma",

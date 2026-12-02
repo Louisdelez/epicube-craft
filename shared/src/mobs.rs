@@ -144,6 +144,12 @@ pub fn sheet(kind: u8) -> Sheet {
     }
 }
 
+/// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
+/// morts-vivants et les villageois).
+pub fn age_lockable(kind: u8) -> bool {
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA)
+}
+
 /// Un compagnon : il s'apprivoise, suit son maitre et s'assied sur ordre (TamableAnimal).
 pub fn tamable(kind: u8) -> bool {
     matches!(kind, OKAMI | NEKO)
@@ -528,7 +534,7 @@ pub fn food(kind: u8, id: Id) -> bool {
         PIG => id == items::CARROT_ITEM,
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS),
         // L'abeille, les fleurs.
-        BEE => id == crate::blocks::FLOWER as Id || id == crate::blocks::CACTUS_FLOWER as Id,
+        BEE => crate::flowers::bee_food(id),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::FUGU),
         NEKO => id == items::RAW_FISH,

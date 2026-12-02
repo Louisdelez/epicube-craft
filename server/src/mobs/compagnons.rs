@@ -677,11 +677,11 @@ impl Server {
             }
             _ => {
                 let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return true };
-                if food && m.age < 0.0 {
+                if food && m.age < 0.0 && !m.age_lock {
                     // Comme les autres animaux : la nourriture fait grandir un petit, donne l'envie a un adulte.
                     m.age *= 0.9;
                     true
-                } else if food && m.love <= 0.0 && m.breed_cd <= 0.0 {
+                } else if food && m.age >= 0.0 && m.love <= 0.0 && m.breed_cd <= 0.0 {
                     m.love = mk::LOVE_TIME;
                     said = Some("L'animal est pret a se reproduire");
                     true

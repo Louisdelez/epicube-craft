@@ -558,7 +558,8 @@ mod tests {
             }
         }
         assert!(srv.fertilize(field, GRASS, 0));
-        let plants = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).filter(|(dx, dz)| matches!(get(&srv, [field[0] + dx, field[1] + 1, field[2] + dz]).0, TALLGRASS | FLOWER)).count();
+        let plant = |b: B| b == TALLGRASS || shared::flowers::small(b);
+        let plants = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).filter(|(dx, dz)| plant(get(&srv, [field[0] + dx, field[1] + 1, field[2] + dz]).0)).count();
         assert!(plants >= 5, "{plants} plantes");
     }
 
