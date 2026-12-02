@@ -393,6 +393,11 @@ struct Client {
     /// Robe de plumes deployee.
     gliding: bool,
     glide_acc: f64,
+    /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
+    known: Vec3,
+    pos_at: Instant,
+    /// La charge du hoko tenu, en cours (voir `hoko`).
+    charge: Option<mobs::hoko::Charge>,
 }
 
 impl Client {
@@ -841,6 +846,9 @@ impl Client {
                         veil_t: 0.0,
                         gliding: false,
                         glide_acc: 0.0,
+                        known: Vec3::ZERO,
+                        pos_at: now,
+                        charge: None,
                     }
     }
 }
@@ -1362,6 +1370,8 @@ impl Server {
                 | ClientMsg::DropItem { .. }
                 | ClientMsg::Shoot { .. }
                 | ClientMsg::Block(_)
+                | ClientMsg::Stab
+                | ClientMsg::Charge(_)
                 | ClientMsg::Trade { .. }
                 | ClientMsg::OpenInventory
                 | ClientMsg::Pick { .. }
@@ -1573,6 +1583,11 @@ impl Server {
                     c.gliding = on && c.inv.iter().chain(c.armor.iter()).flatten().any(|st| st.id == items::HAGOROMO);
                 }
             }
+            ClientMsg::Stab => {
+                self.act(id, act::SWING);
+                self.stab(id);
+            }
+            ClientMsg::Charge(on) => self.hold_charge(id, on),
             ClientMsg::Block(up) => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     let up = up && c.has_shield() && c.shield_off <= 0.0;
@@ -1876,6 +1891,11 @@ impl Server {
             c.send(ServerMsg::Teleport { pos: c.pos });
             return;
         }
+        // Sa vitesse : le chemin depuis la position precedente, sur le temps ecoule (un message par tick, au plus).
+        let now = Instant::now();
+        let dt = now.duration_since(c.pos_at).as_secs_f64().clamp(DT, 0.25);
+        c.known = (Vec3::from(pos) - Vec3::from(c.pos)) / dt;
+        c.pos_at = now;
         c.pos = pos;
         c.yaw = yaw;
         c.pitch = pitch;
@@ -3719,6 +3739,7 @@ impl Server {
         self.tick_orbs();
         self.tick_survival();
         self.tick_mobs();
+        self.tick_charges();
         self.tick_seats();
         self.steed_hud();
         self.tick_wagons();

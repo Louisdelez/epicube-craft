@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 36;
+pub const PROTOCOL_VERSION: u32 = 37;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -110,6 +110,9 @@ pub mod act {
     /// Lueur : on le voit a travers les murs.
     pub const GLOW: u8 = 11;
     pub const UNGLOW: u8 = 12;
+    /// Abaisse son hoko pour charger, puis le releve.
+    pub const CHARGE: u8 = 13;
+    pub const UNCHARGE: u8 = 14;
 }
 
 /// Genres de coup recus par un joueur.
@@ -255,6 +258,10 @@ pub enum ClientMsg {
     Shoot { charge: f64 },
     /// Leve ou baisse le bouclier.
     Block(bool),
+    /// Estoc du hoko tenu (clic gauche) : le serveur cherche lui-meme ce qui est dans la ligne.
+    Stab,
+    /// Commence ou cesse de charger avec le hoko tenu (clic droit maintenu).
+    Charge(bool),
     /// Deploie ou replie la robe de plumes hagoromo.
     Glide(bool),
     /// Accepte l'offre numero `index` du villageois avec qui l'on commerce.

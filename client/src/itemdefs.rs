@@ -52,6 +52,7 @@ pub fn pose(id: Id) -> Pose {
     match id {
         YUMI => Pose::Roll(-28.0),
         YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS => Pose::Tool,
+        _ if hoko(id).is_some() => Pose::Tool,
         FISHING_ROD | DAIKON_STICK => Pose::Roll(-24.0),
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE => Pose::Flat,
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
@@ -445,6 +446,18 @@ fn fune(k: &mut Kit) {
     k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], HINOKI, [0.0, 0.0, -12.0]);
 }
 
+/// Le hoko : une longue hampe, une ligature a la douille, et un fer large a deux tranchants en feuille.
+fn hoko_model(k: &mut Kit, tier: u8) {
+    k.b([0.0, 5.6, 0.0], [1.1, 10.4, 1.1], if tier == 0 { HINOKI } else { WOOD });
+    k.b([0.0, 0.4, 0.0], [1.5, 0.8, 1.5], DARKWOOD);
+    k.b([0.0, 10.4, 0.0], [1.6, 0.9, 1.6], binding(tier));
+    k.b([0.0, 11.3, 0.0], [1.3, 0.8, 1.3], spine(tier));
+    k.b([0.0, 12.8, 0.0], [2.4, 2.2, 0.6], head(tier));
+    k.b([0.0, 13.0, 0.0], [0.5, 3.4, 0.9], spine(tier));
+    k.b([0.0, 14.6, 0.0], [1.6, 1.2, 0.5], head(tier));
+    k.b([0.0, 15.6, 0.0], [0.7, 0.8, 0.4], head(tier));
+}
+
 pub fn design(id: Id) -> Kit {
     let mut kit = Kit::default();
     let k = &mut kit;
@@ -454,6 +467,10 @@ pub fn design(id: Id) -> Kit {
     }
     if let Some((kind, tier)) = tool(id) {
         tool_model(k, kind, tier);
+        return kit;
+    }
+    if let Some(tier) = hoko(id) {
+        hoko_model(k, tier);
         return kit;
     }
     match id {

@@ -296,10 +296,15 @@ Objets.objets = {
 	[442] = { nom = "Bajo de diamant", couleur = Color3.fromRGB(103, 153, 149), pile = 1, usure = 0, armure = 0, robustesse = 0 },
 	[443] = { nom = "Bajo de tamahagane", couleur = Color3.fromRGB(83, 81, 114), pile = 1, usure = 0, armure = 0, robustesse = 0 },
 	[444] = { nom = "Daikon au bout d'un baton", couleur = Color3.fromRGB(112, 110, 92), pile = 1, usure = 25, armure = 0, robustesse = 0 },
+	[445] = { nom = "Hoko de bois", couleur = Color3.fromRGB(114, 93, 72), pile = 1, usure = 59, armure = 0, robustesse = 0 },
+	[446] = { nom = "Hoko de pierre", couleur = Color3.fromRGB(88, 73, 69), pile = 1, usure = 131, armure = 0, robustesse = 0 },
+	[447] = { nom = "Hoko de fer", couleur = Color3.fromRGB(106, 86, 83), pile = 1, usure = 250, armure = 0, robustesse = 0 },
+	[448] = { nom = "Hoko de diamant", couleur = Color3.fromRGB(88, 94, 84), pile = 1, usure = 1561, armure = 0, robustesse = 0 },
+	[449] = { nom = "Hoko de tamahagane", couleur = Color3.fromRGB(81, 67, 78), pile = 1, usure = 2031, armure = 0, robustesse = 0 },
 }
 
 -- La palette du mode creatif, dans l'ordre du jeu.
-Objets.palette = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 }
+Objets.palette = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449 }
 
 -- Le nom de chaque enchantement, par niveau.
 Objets.enchantements = {
@@ -569,6 +574,11 @@ Objets.cadence = {
 	[367] = 1.1,
 	[368] = 2.6,
 	[369] = 0.6,
+	[445] = 1.5384615384615383,
+	[446] = 1.3333333333333333,
+	[447] = 1.0526315789473684,
+	[448] = 0.9523809523809523,
+	[449] = 0.8695652173913044,
 }
 
 -- Le mot de chaque objet, tel que les modes le nomment.
@@ -854,10 +864,15 @@ Objets.cles = {
 	["bajo_de_diamant"] = 442,
 	["bajo_de_tamahagane"] = 443,
 	["daikon_au_bout_d_un_baton"] = 444,
+	["hoko_de_bois"] = 445,
+	["hoko_de_pierre"] = 446,
+	["hoko_de_fer"] = 447,
+	["hoko_de_diamant"] = 448,
+	["hoko_de_tamahagane"] = 449,
 }
 
 -- Les armes qui sifflent quand on les brandit.
-Objets.lames = { [301] = true, [302] = true, [303] = true, [304] = true, [305] = true, [306] = true, [307] = true, [309] = true, [310] = true, [311] = true, [312] = true, [313] = true, [314] = true, [315] = true, [360] = true, [361] = true, [362] = true, [363] = true, [366] = true, [367] = true, [368] = true, [369] = true }
+Objets.lames = { [301] = true, [302] = true, [303] = true, [304] = true, [305] = true, [306] = true, [307] = true, [309] = true, [310] = true, [311] = true, [312] = true, [313] = true, [314] = true, [315] = true, [360] = true, [361] = true, [362] = true, [363] = true, [366] = true, [367] = true, [368] = true, [369] = true, [447] = true, [448] = true, [449] = true }
 
 -- Ce que coupent net les ciseaux, et ce que tranche une lame.
 Objets.ciseaux = { id = 343, blocs = { [16] = true, [75] = true, [76] = true, [91] = true, [36] = true, [43] = true, [83] = true } }
@@ -876,21 +891,25 @@ Objets.recettes = {
 	{ sortie = 308, nombre = 1, grand = true, faut = { { 5, 1 }, { 256, 2 } } },
 	{ sortie = 312, nombre = 1, grand = true, faut = { { 5, 2 }, { 256, 1 } } },
 	{ sortie = 316, nombre = 1, grand = true, faut = { { 5, 2 }, { 256, 2 } } },
+	{ sortie = 445, nombre = 1, grand = true, faut = { { 5, 1 }, { 256, 2 } } },
 	{ sortie = 301, nombre = 1, grand = true, faut = { { 4, 3 }, { 256, 2 } } },
 	{ sortie = 305, nombre = 1, grand = true, faut = { { 4, 3 }, { 256, 2 } } },
 	{ sortie = 309, nombre = 1, grand = true, faut = { { 4, 1 }, { 256, 2 } } },
 	{ sortie = 313, nombre = 1, grand = true, faut = { { 4, 2 }, { 256, 1 } } },
 	{ sortie = 317, nombre = 1, grand = true, faut = { { 4, 2 }, { 256, 2 } } },
+	{ sortie = 446, nombre = 1, grand = true, faut = { { 4, 1 }, { 256, 2 } } },
 	{ sortie = 302, nombre = 1, grand = true, faut = { { 258, 3 }, { 256, 2 } } },
 	{ sortie = 306, nombre = 1, grand = true, faut = { { 258, 3 }, { 256, 2 } } },
 	{ sortie = 310, nombre = 1, grand = true, faut = { { 258, 1 }, { 256, 2 } } },
 	{ sortie = 314, nombre = 1, grand = true, faut = { { 258, 2 }, { 256, 1 } } },
 	{ sortie = 318, nombre = 1, grand = true, faut = { { 258, 2 }, { 256, 2 } } },
+	{ sortie = 447, nombre = 1, grand = true, faut = { { 258, 1 }, { 256, 2 } } },
 	{ sortie = 303, nombre = 1, grand = true, faut = { { 260, 3 }, { 256, 2 } } },
 	{ sortie = 307, nombre = 1, grand = true, faut = { { 260, 3 }, { 256, 2 } } },
 	{ sortie = 311, nombre = 1, grand = true, faut = { { 260, 1 }, { 256, 2 } } },
 	{ sortie = 315, nombre = 1, grand = true, faut = { { 260, 2 }, { 256, 1 } } },
 	{ sortie = 319, nombre = 1, grand = true, faut = { { 260, 2 }, { 256, 2 } } },
+	{ sortie = 448, nombre = 1, grand = true, faut = { { 260, 1 }, { 256, 2 } } },
 	{ sortie = 380, nombre = 1, grand = true, faut = { { 268, 5 } } },
 	{ sortie = 381, nombre = 1, grand = true, faut = { { 268, 8 } } },
 	{ sortie = 382, nombre = 1, grand = true, faut = { { 268, 7 } } },
@@ -939,7 +958,7 @@ Objets.recettes = {
 	{ sortie = 36, nombre = 1, grand = false, faut = { { 271, 4 } } },
 	{ sortie = 35, nombre = 1, grand = true, faut = { { 36, 3 }, { 5, 3 } } },
 	{ sortie = 368, nombre = 1, grand = false, faut = { { 258, 1 }, { 256, 1 } } },
-	{ sortie = 366, nombre = 1, grand = true, faut = { { 258, 1 }, { 256, 2 } } },
+	{ sortie = 366, nombre = 1, grand = true, faut = { { 258, 5 }, { 256, 1 } } },
 	{ sortie = 367, nombre = 1, grand = true, faut = { { 258, 2 }, { 256, 2 } } },
 	{ sortie = 369, nombre = 1, grand = true, faut = { { 258, 4 }, { 256, 1 } } },
 	{ sortie = 365, nombre = 1, grand = true, faut = { { 71, 3 }, { 271, 3 } } },
@@ -978,6 +997,7 @@ Objets.recettes = {
 	{ sortie = 362, nombre = 1, grand = false, faut = { { 286, 1 }, { 311, 1 } } },
 	{ sortie = 363, nombre = 1, grand = false, faut = { { 286, 1 }, { 315, 1 } } },
 	{ sortie = 364, nombre = 1, grand = false, faut = { { 286, 1 }, { 319, 1 } } },
+	{ sortie = 449, nombre = 1, grand = false, faut = { { 286, 1 }, { 448, 1 } } },
 	{ sortie = 47, nombre = 3, grand = true, faut = { { 5, 6 } } },
 	{ sortie = 277, nombre = 1, grand = true, faut = { { 258, 3 } } },
 	{ sortie = 280, nombre = 1, grand = false, faut = { { 258, 1 }, { 282, 1 } } },

@@ -78,6 +78,7 @@ Le pouce gauche déplace, le reste de l'écran tourne le regard, des boutons fon
 - **Arc yumi** : maintenir le clic droit pour tendre la corde, relâcher pour tirer. Une jauge sous le viseur indique la tension.
 - **Lance yari, kunai** : clic droit pour lancer.
 - **Bouclier tate** : maintenir le clic droit pour parer ce qui vient de face.
+- **Hoko** : le clic gauche porte l'estoc (l'arme en garde), qui transperce tout ce qui est dans la ligne entre 2 et 4,5 blocs ; le clic droit tenu abaisse le hoko pour charger : en courant ou au galop, ce qu'on embroche est repoussé, blessé, voire désarçonné. Le hoko ne mine pas.
 - Une arme frappe à pleine force quand la jauge sous le viseur est pleine ; frapper trop vite ne fait qu'une fraction des dégâts.
 
 ### Combat
@@ -144,14 +145,14 @@ L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes q
 | Agilité aquatique I-III | sandales | on nage un tiers plus près de la vitesse de marche par niveau |
 | Semelle givrante I-II (trésor) | sandales | l'eau gèle sous les pas dans un rayon de 3 ou 4 blocs, puis la glace fond |
 | Agilité des âmes I-III (trésor) | sandales | sur le sable des âmes, on file au lieu d'être retenu (les sandales s'usent) |
-| Tranchant I-V | lames, haches | 1 point de plus, puis 0,5 par niveau |
-| Châtiment I-V | lames, haches, tetsubo | 2,5 points par niveau contre les morts-vivants (oni, samouraï squelette, yūrei) |
-| Fléau des arthropodes I-V | lames, haches, tetsubo | 2,5 points par niveau contre la tsuchigumo et la lanterne hantée, et les ralentit |
-| Recul I-II | lames | repousse plus loin |
-| Aura de feu I-II | lames, tetsubo | la cible brûle 4 secondes par niveau |
-| Butin I-III | lames | les créatures laissent plus de butin |
+| Tranchant I-V | lames, hoko, haches | 1 point de plus, puis 0,5 par niveau |
+| Châtiment I-V | lames, hoko, haches, tetsubo | 2,5 points par niveau contre les morts-vivants (oni, samouraï squelette, yūrei) |
+| Fléau des arthropodes I-V | lames, hoko, haches, tetsubo | 2,5 points par niveau contre la tsuchigumo et la lanterne hantée, et les ralentit |
+| Recul I-II | lames, hoko | repousse plus loin |
+| Aura de feu I-II | lames, hoko, tetsubo | la cible brûle 4 secondes par niveau |
+| Butin I-III | lames, hoko | les créatures laissent plus de butin |
 | Fauchage I-III | katana, naginata | le fauchage frappe plus fort les voisins |
-| Élan I-III | naginata | un coup en garde projette en avant (et creuse la faim) |
+| Élan I-III | hoko, naginata | chaque estoc (un coup en garde de la naginata) lance en avant de 9,16 blocs par seconde par niveau, à pied, hors de l'eau, avec plus de 6 de faim ; creuse la faim et use l'arme |
 | Efficacité I-V | outils (cisailles par l'enclume) | mine plus vite |
 | Fortune I-III | outils | les minerais donnent plus |
 | Toucher de soie | outils | le bloc tombe tel quel |

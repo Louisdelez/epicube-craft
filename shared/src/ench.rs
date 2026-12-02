@@ -95,7 +95,7 @@ pub enum Kind {
     FishingRod,
     /// Le tetsubo (la masse de Minecraft).
     Mace,
-    /// La naginata (la lance de Minecraft).
+    /// Les hoko (les lances de Minecraft) et la naginata.
     Spear,
     /// Tout ce qui s'use.
     Durable,
@@ -279,9 +279,9 @@ fn armor_slot(id: Id) -> Option<u8> {
     items::armor(id).map(|a| a.0)
 }
 
-/// Les lames : katana, tanto, naginata.
+/// Les lames et les hoko (les armes de melee de Minecraft) : katana, tanto, naginata, hoko.
 fn sword(id: Id) -> bool {
-    matches!(items::tool(id), Some((items::SWORD, _))) || matches!(id, items::TANTO | items::NAGINATA)
+    matches!(items::tool(id), Some((items::SWORD, _))) || matches!(id, items::TANTO | items::NAGINATA) || items::hoko(id).is_some()
 }
 
 fn axe(id: Id) -> bool {
@@ -318,7 +318,7 @@ pub fn fits(e: u8, id: Id) -> bool {
         Kind::Trident => id == items::YARI,
         Kind::FishingRod => id == items::FISHING_ROD,
         Kind::Mace => id == items::TETSUBO,
-        Kind::Spear => id == items::NAGINATA,
+        Kind::Spear => id == items::NAGINATA || items::hoko(id).is_some(),
         Kind::Durable => durable,
         Kind::Vanishable => durable || items::wear_slot(id).is_some(),
         Kind::Wearable => items::wear_slot(id).is_some(),
@@ -348,7 +348,7 @@ pub fn enchantability(id: Id) -> u32 {
     if let Some((_, tier)) = items::armor(id) {
         return [15, 12, 9, 25, 10, 15].get(tier as usize).copied().unwrap_or(0);
     }
-    if let Some((_, tier)) = items::tool(id) {
+    if let Some((_, tier)) = items::tool(id).or_else(|| items::hoko(id).map(|t| (0, t))) {
         return [15, 5, 14, 10, 15].get(tier as usize).copied().unwrap_or(0);
     }
     match id {

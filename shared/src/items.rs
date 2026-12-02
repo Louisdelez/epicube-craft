@@ -253,7 +253,71 @@ pub const BAJO_TAMAHAGANE: Id = 443;
 /// Le daikon au bout d'un baton (la carotte sur un baton) : on mene le sanglier selle, et un coup de baton
 /// l'emballe.
 pub const DAIKON_STICK: Id = 444;
-pub const EXTRA_END: Id = 445;
+/// Les hoko (les lances de Minecraft) : bois, pierre, fer, diamant, tamahagane (HOKO_BASE + niveau). Un coup
+/// les plante en ligne droite dans tout ce qui se trouve entre 2 et 4,5 blocs ; tenues au clic droit, elles
+/// chargent (voir `hoko_stats`).
+pub const HOKO_BASE: Id = 445;
+pub const HOKO_WOOD: Id = 445;
+pub const HOKO_STONE: Id = 446;
+pub const HOKO_IRON: Id = 447;
+pub const HOKO_DIAMOND: Id = 448;
+pub const HOKO_TAMAHAGANE: Id = 449;
+pub const EXTRA_END: Id = 450;
+
+/// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane).
+pub fn hoko(id: Id) -> Option<u8> {
+    (HOKO_BASE..HOKO_BASE + 5).contains(&id).then(|| (id - HOKO_BASE) as u8)
+}
+
+/// Une fenetre de la charge d'un hoko (KineticWeapon.Condition) : jusqu'a `ticks` apres le delai, pourvu que la
+/// vitesse (du porteur, ou relative a la cible pour les degats) atteigne `speed` blocs par seconde.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Window {
+    pub ticks: u32,
+    pub speed: f64,
+}
+
+/// Ce qui fait un hoko (Item.Properties.spear).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hoko {
+    /// Duree d'un coup en secondes (la cadence vaut son inverse).
+    pub swing: f64,
+    /// Degats par bloc par seconde de vitesse relative pendant la charge.
+    pub mult: f64,
+    /// Ticks avant que la charge ne porte.
+    pub delay: u32,
+    /// Desarconner, repousser, blesser.
+    pub dismount: Window,
+    pub knock: Window,
+    pub damage: Window,
+}
+
+/// Les hoko de Minecraft (bois, pierre, fer, diamant, netherite), les durees ramenees en ticks entiers.
+pub fn hoko_stats(tier: u8) -> Hoko {
+    let w = |secs: f64, speed: f64| Window { ticks: (secs * 20.0) as u32, speed };
+    let h = |swing, mult, delay: f64, dis: (f64, f64), kb: (f64, f64), dmg: (f64, f64)| Hoko {
+        swing,
+        mult,
+        delay: (delay * 20.0) as u32,
+        dismount: w(dis.0, dis.1),
+        knock: w(kb.0, kb.1),
+        damage: w(dmg.0, dmg.1),
+    };
+    match tier {
+        0 => h(0.65, 0.7, 0.75, (5.0, 14.0), (10.0, 5.1), (15.0, 4.6)),
+        1 => h(0.75, 0.82, 0.7, (4.5, 13.0), (9.0, 5.1), (13.75, 4.6)),
+        2 => h(0.95, 0.95, 0.6, (2.5, 11.0), (6.75, 5.1), (11.25, 4.6)),
+        3 => h(1.05, 1.075, 0.5, (3.0, 10.0), (6.5, 5.1), (10.0, 4.6)),
+        _ => h(1.15, 1.2, 0.4, (2.5, 9.0), (5.5, 5.1), (8.75, 4.6)),
+    }
+}
+
+/// L'allonge d'un coup de hoko (AttackRange) : de 2 a 4,5 blocs, 6,5 en creatif ; la boite des cibles
+/// s'elargit de 0,125.
+pub const HOKO_REACH: (f64, f64, f64) = (2.0, 4.5, 6.5);
+pub const HOKO_MARGIN: f64 = 0.125;
+/// Une cible ne prend qu'un coup de charge toutes les 10 ticks.
+pub const HOKO_CONTACT: u32 = 10;
 
 /// La matiere d'un bajo (1 cuir, 2 fer, 3 or, 4 diamant, 5 tamahagane), comme le numero d'armure montre sur
 /// l'uma.
@@ -384,7 +448,7 @@ pub fn max_dur(id: Id) -> u16 {
         // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir.
         return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37][tier as usize];
     }
-    match tool(id) {
+    match tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031 coups.
         Some((_, tier)) => [59, 131, 250, 1561, 2031][tier as usize],
         None => match id {
@@ -438,6 +502,11 @@ pub fn weapon(held: Option<Id>) -> Weapon {
             }
         }
         None => match id {
+            // Le hoko : 1 + le bonus de sa matiere, a la cadence de son coup (voir `hoko_stats`).
+            _ if hoko(id).is_some() => {
+                let t = hoko(id).unwrap_or(0);
+                w(1.0 + [0.0, 1.0, 2.0, 3.0, 4.0][t as usize], 1.0 / hoko_stats(t).swing, 0.0, 1.0, 1)
+            }
             TANTO => w(3.5, 2.6, 0.0, 0.6, 1),
             NAGINATA => w(6.0, 1.1, 1.5, 1.0, 1),
             // Comme la masse de Minecraft : 6, et son coup plongeant (`smash_bonus`).
@@ -598,7 +667,7 @@ pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
         return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
     }
-    if let Some((_, tier)) = tool(id) {
+    if let Some((_, tier)) = tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         return [PLANKS as Id, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
     }
     match id {
@@ -1051,6 +1120,11 @@ pub fn name(id: Id) -> String {
         BAJO_DIAMOND => "Bajo de diamant",
         BAJO_TAMAHAGANE => "Bajo de tamahagane",
         DAIKON_STICK => "Daikon au bout d'un baton",
+        HOKO_WOOD => "Hoko de bois",
+        HOKO_STONE => "Hoko de pierre",
+        HOKO_IRON => "Hoko de fer",
+        HOKO_DIAMOND => "Hoko de diamant",
+        HOKO_TAMAHAGANE => "Hoko de tamahagane",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",

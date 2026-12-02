@@ -138,7 +138,13 @@ Les outils existent en cinq matières, de plus en plus solides et rapides : **bo
 | Houe kuwa | laboure la terre |
 | Katana (bokken en bois) | arme équilibrée |
 
-Armes : arc **yumi** et flèches, lance **yari**, **naginata** (longue portée), dague **tantō** (rapide), massue **tetsubō** (lente et dévastatrice), **kunai** à lancer, bouclier **tate**.
+Armes : arc **yumi** et flèches, lance **yari**, **naginata** (longue portée), dague **tantō** (rapide), massue **tetsubō** (lente et dévastatrice), **kunai** à lancer, bouclier **tate**, et les **hoko**.
+
+**Les hoko** (les lances de Minecraft) existent en bois, pierre, fer, diamant et tamahagane (forgé sur celui de diamant) : la matière en haut à droite de la grille, deux bâtons en diagonale. Ils frappent de 1 + la matière (1 à 5), à la cadence d'un coup toutes les 0,65 (bois), 0,75, 0,95, 1,05 ou 1,15 seconde (tamahagane), et durent 59, 131, 250, 1 561 ou 2 031 coups. Un hoko ne mine pas.
+- **L'estoc** (clic gauche) ne part que l'arme revenue en garde : il frappe en ligne droite tout ce qui se trouve entre 2 et 4,5 blocs de l'œil (6,5 en créatif, un peu plus loin en avançant), sans s'arrêter à la première cible, et repousse ; un mur à moins de 2 blocs l'arrête. Chaque cible use le hoko d'un cran.
+- **La charge** (clic droit tenu, sans ralentir) : après un court délai (0,75 s pour le bois, 0,4 pour le tamahagane), tout ce qui passe dans la ligne est, selon la vitesse du porteur le long de son regard, **désarçonné** (au-delà de 14 blocs par seconde pour le bois, 9 pour le tamahagane, pendant 5 à 2,5 s), **repoussé** (au-delà de 5,1, pendant 10 à 5,5 s) et **blessé** quand la vitesse relative dépasse 4,6 (pendant 15 à 8,75 s) : 1 + la vitesse relative × 0,7 (bois) à 1,2 (tamahagane), arrondi en dessous, plus l'enchantement. Une même cible n'est touchée qu'une fois par demi-seconde. On charge à pied en courant, mieux encore au galop.
+- Ils prennent Tranchant, Châtiment, Fléau, Recul, Aura de feu, Butin, Solidité, Raccommodage et **Élan** : après chaque estoc, à pied, hors de l'eau et le ventre assez plein (plus de 6), on est lancé en avant de 9,16 blocs par seconde par niveau ; cela creuse la faim (4 de fatigue par niveau) et use le hoko d'un cran.
+- On trouve le hoko de fer chez les forgerons des villages et celui de diamant dans les coffres de Takamagahara ; le hoko de bois brûle 10 secondes.
 
 Deux outils usés du même type se réparent l'un l'autre dans la grille de fabrication. Autres outils : ciseaux, canne à pêche, briquet, seau en bois.
 
@@ -301,6 +307,7 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 ## Limites connues
 
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
+- Les hoko d'akagane et d'or viendront avec ces métaux (et les outils d'or) ; les monstres ne portent pas encore de hoko (le cavalier oni du kusare-uma viendra avec les chevaux morts-vivants). Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
 - Seul l'uma porte une armure (son bajo) ; l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō) ; son collier ne se teint pas encore (avec les teintures).
 - Une monture cabrée se soulève d'un coup, sans se dresser sur ses postérieurs, l'uma qui broute ne baisse pas la tête, et le rakuda s'assied en s'abaissant d'un bloc, sans plier les pattes. La kamoshika ne porte pas encore de tapis (avec les teintures) ni ne suit en caravane (avec la laisse), et n'accompagne pas de marchand ambulant. Dans Roblox, on monte en selle, mais on ne mène pas encore les montures (ni les barques), et la robe, les marques et le harnachement ne se voient pas.
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.

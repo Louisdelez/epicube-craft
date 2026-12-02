@@ -73,6 +73,7 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["X", "S", "S"], &m, tool_id(SHOVEL, tier), 1);
             add(&mut v, &["X", "X", "S"], &m, tool_id(SWORD, tier), 1);
             add(&mut v, &["XX", " S", " S"], &m, tool_id(HOE, tier), 1);
+            add(&mut v, &["  X", " S ", "S  "], &m, HOKO_BASE + tier as Id, 1);
         }
         // Armures : casque, cuirasse, cuissards et jambieres, dans la matiere choisie.
         for (tier, mat) in [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND].into_iter().enumerate() {
@@ -118,7 +119,9 @@ fn builtin() -> &'static [Recipe] {
         // Armes.
         let iron = IRON_INGOT;
         add(&mut v, &["I", "S"], &[('I', iron), ('S', s)], TANTO, 1);
-        add(&mut v, &["  I", " S ", "S  "], &[('I', iron), ('S', s)], YARI, 1);
+        // Le yari (le trident) ne vient dans Minecraft que des noyes : en attendant les leurs, il se forge ici a
+        // trois pointes, la forme du hoko de fer lui revenant.
+        add(&mut v, &["I I", "III", " S "], &[('I', iron), ('S', s)], YARI, 1);
         add(&mut v, &[" II", " S ", "S  "], &[('I', iron), ('S', s)], NAGINATA, 1);
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
         add(&mut v, &[" BT", "B T", " BT"], &[('B', BAMBOO as Id), ('T', STRING)], YUMI, 1);
@@ -168,6 +171,7 @@ fn builtin() -> &'static [Recipe] {
         for kind in [PICK, AXE, SHOVEL, SWORD, HOE] {
             add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', tool_id(kind, 3))], tool_id(kind, 4), 1);
         }
+        add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', HOKO_DIAMOND)], HOKO_TAMAHAGANE, 1);
         add(&mut v, &["PP", "PP", "PP"], &[('P', p)], DOOR as Id, 3);
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
@@ -389,6 +393,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == BAMBOO as Id => 2.5,
         x if x == PLANKS as Id || x == LOG as Id || x == CRAFT as Id || x == CHEST as Id => 15.0,
         x if x == SAPLING as Id => 5.0,
+        // Le hoko de bois, comme les grands objets de bois : 200 ticks.
+        HOKO_WOOD => 10.0,
         // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
         x if x == NORI_BLOCK as Id => 200.05,
         // La barque brule une minute (1200 ticks), avec ou sans malle.

@@ -114,13 +114,9 @@ impl Server {
             c.garde.elan(v);
             c.send(ServerMsg::Knock { vel: vel.to_array() });
         }
-        let lunge = ench.level(shared::ench::LUNGE) as f64;
-        if ready && held == Some(items::NAGINATA) && lunge > 0.0 && c.on_ground && !c.fly {
-            let look = Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos());
-            let vel = look * (8.0 * lunge) + Vec3::Y * 2.0;
-            c.exhaustion += lunge;
-            c.garde.elan(vel.length());
-            c.send(ServerMsg::Knock { vel: vel.to_array() });
+        // La naginata porte l'Elan comme un hoko : un coup en garde lance en avant (voir `mobs::hoko`).
+        if ready && held == Some(items::NAGINATA) {
+            self.lunge(id, held, ench);
         }
     }
 

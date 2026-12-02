@@ -259,6 +259,8 @@ struct Remote {
     swing: f32,
     guard: bool,
     aim: bool,
+    /// Hoko abaisse pour charger.
+    charge: bool,
     sneak: bool,
     /// Couche dans un futon.
     sleeping: bool,
@@ -555,6 +557,7 @@ struct Person {
     hit: f32,
     guard: bool,
     aim: bool,
+    charge: bool,
     /// Couche (dans un futon).
     lying: bool,
     /// Assis dans un vehicule.
@@ -648,7 +651,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
     // Viser et parer se font dans l'axe du regard.
     let facing = Quat::from_rotation_y(head_yaw);
     let level = -(1.5 + p.pitch.clamp(-1.2, 1.2));
-    let arm_r = if p.aim {
+    let arm_r = if p.aim || p.charge {
         Some(facing * Quat::from_rotation_x(level))
     } else if p.guard {
         Some(facing * Quat::from_rotation_y(-0.5) * Quat::from_rotation_x(-1.15))
@@ -677,6 +680,14 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
             // L'arc : dresse dans l'axe du tir quand on vise.
             let grip = if p.aim { facing * Quat::from_rotation_x(-p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0) } else { q * Quat::from_rotation_y(pi / 2.0) };
             (grip, 0.75, hand + if p.aim { facing * Vec3::new(0.0, 0.0, 0.1) } else { Vec3::ZERO })
+        } else if items::hoko(p.held).is_some() {
+            // Le hoko est long ; en charge, il pointe dans l'axe du regard, tenu au tiers arriere.
+            let grip = if p.charge {
+                facing * Quat::from_rotation_x(pi / 2.0 - p.pitch.clamp(-1.2, 1.2)) * Quat::from_rotation_y(pi / 2.0)
+            } else {
+                q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0)
+            };
+            (grip, 0.95, hand + grip * Vec3::Y * 0.95 * if p.charge { 0.2 } else { 0.3 })
         } else if tool {
             let grip = q * Quat::from_rotation_x(1.25) * Quat::from_rotation_y(pi / 2.0);
             (grip, 0.6, hand + grip * Vec3::Y * 0.6 * 0.42)
@@ -1027,6 +1038,8 @@ pub struct App {
     /// Secondes de tension de l'arc.
     draw_t: f32,
     blocking: bool,
+    /// Le hoko tenu charge (clic droit maintenu).
+    charging: bool,
     /// Le geste du clic droit vient de la main gauche (bouclier leve a gauche, arc tenu a gauche...).
     use_off: bool,
     /// Robe de plumes deployee : on plane.
@@ -1229,6 +1242,7 @@ impl App {
             shield_off: 0.0,
             draw_t: 0.0,
             blocking: false,
+            charging: false,
             gliding: false,
             jump_prev: false,
             dim: 0,
@@ -1400,7 +1414,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1495,6 +1509,8 @@ impl App {
                             a::GUARD_DOWN => r.guard = false,
                             a::AIM => r.aim = true,
                             a::RELEASE => r.aim = false,
+                            a::CHARGE => r.charge = true,
+                            a::UNCHARGE => r.charge = false,
                             a::SNEAK => r.sneak = true,
                             a::STAND => r.sneak = false,
                             a::SLEEP => r.sleeping = true,
@@ -2194,7 +2210,7 @@ impl App {
         // Un remede se boit toujours, le ventre plein ou non.
         let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
         let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD) || items::throwable(id) || edible(id);
-        let main_acts = held.is_some_and(|id| special(id) || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
+        let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
@@ -2228,6 +2244,26 @@ impl App {
         if block != self.blocking {
             self.blocking = block;
             self.net.send(ClientMsg::Block(block));
+        }
+        // Le hoko : il ne mine pas ; le clic gauche porte l'estoc (l'arme revenue en garde), le clic droit tenu
+        // charge, sans ralentir.
+        let lance = held.and_then(items::hoko).is_some();
+        let charging = lance && inp.rmb && self.mode != shared::rules::SPECTATOR;
+        if charging != self.charging {
+            self.charging = charging;
+            self.net.send(ClientMsg::Charge(charging));
+            if charging {
+                audio::play("lame", 0.35);
+            }
+        }
+        if lance {
+            self.dig = None;
+            if inp.lmb_click && !self.blocking && !self.charging && self.since_hit >= 1.0 / weapon.speed as f32 && self.mode != shared::rules::SPECTATOR {
+                self.since_hit = 0.0;
+                self.swing = SWING;
+                self.swing_told = true;
+                self.net.send(ClientMsg::Stab);
+            }
         }
         if inp.lmb_click {
             self.swing = SWING;
@@ -2267,7 +2303,7 @@ impl App {
             self.target = None;
             self.dig = None;
             let ready = self.since_hit >= 1.0 / weapon.speed as f32;
-            if !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
+            if !lance && !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
                 self.since_hit = 0.0;
                 self.swing = SWING;
                 self.swing_told = true;
@@ -2280,7 +2316,7 @@ impl App {
             self.dig = None;
             // Clic : on frappe tout de suite, meme faiblement. Clic maintenu : on attend que l'arme soit revenue en garde.
             let ready = self.since_hit >= 1.0 / weapon.speed as f32;
-            if !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
+            if !lance && !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
                 self.since_hit = 0.0;
                 self.swing = SWING;
                 self.swing_told = true;
@@ -2292,13 +2328,13 @@ impl App {
             return;
         }
         // Un coup dans le vide : l'arme doit quand meme revenir en garde.
-        if inp.lmb_click && !self.blocking && self.target.is_none() {
+        if inp.lmb_click && !lance && !self.blocking && self.target.is_none() {
             self.since_hit = 0.0;
             self.swing_told = true;
             self.net.send(ClientMsg::Swing { miss: true });
         }
 
-        match (inp.lmb, self.target) {
+        match (inp.lmb && !lance, self.target) {
             (true, Some((p, _))) => {
                 let (b, m) = self.world.block(p.x, p.y, p.z);
                 let b = if blocks::is_kelp(b, m) { blocks::KOMBU } else { b };
@@ -2362,7 +2398,8 @@ impl App {
         } else {
             self.eat_t = 0.0;
         }
-        if (inp.rmb_click || inp.rmb) && self.use_cd <= 0.0 && !ranged {
+        // Avec un hoko, le clic droit ne sert un bloc qu'au premier appui (ouvrir, actionner) : tenu, il charge.
+        if (inp.rmb_click || inp.rmb) && self.use_cd <= 0.0 && !ranged && !(lance && (!inp.rmb_click || self.target.is_none())) {
             self.use_cd = 0.25;
             // Un aliment en main sans bloc a utiliser : le geste de manger s'en charge.
             if food.is_some() && self.target.is_none() {
@@ -3319,7 +3356,7 @@ impl App {
                 let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
@@ -3342,6 +3379,7 @@ impl App {
                 hit,
                 guard: self.blocking,
                 aim: self.draw_t > 0.0,
+                charge: self.charging,
                 lying: self.sleep_at.is_some(),
                 sit: self.riding.is_some(),
                 held,
@@ -3648,6 +3686,9 @@ impl App {
                         let pose = itemdefs::pose(id);
                         let (hand, size, lift) = match pose {
                             _ if blocks::is_block_item(id) => (glam::Mat3::IDENTITY, 0.3, 0.0),
+                            // Le hoko en charge pointe droit devant, tenu bas.
+                            _ if self.charging && items::hoko(id).is_some() => (glam::Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2), 0.5, -0.06),
+                            _ if items::hoko(id).is_some() => (pose.hand(), 0.46, 0.14),
                             // Un outil est long : on le remonte pour que la poignee reste a l'ecran.
                             items3d::Pose::Tool => (pose.hand(), 0.38, 0.11),
                             _ => (pose.hand(), 0.3, 0.03),

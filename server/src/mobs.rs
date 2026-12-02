@@ -7,6 +7,7 @@ use shared::physics::d::{move_body, overlaps};
 
 pub(crate) mod abeilles;
 pub(crate) mod compagnons;
+pub(crate) mod hoko;
 pub(crate) mod montures;
 
 pub struct Mob {

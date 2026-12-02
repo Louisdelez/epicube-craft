@@ -355,15 +355,17 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BAJO_IRON, 1, 1, 0.08),
         (items::BAJO_DIAMOND, 1, 1, 0.05),
     ];
-    let sky: [(u16, i32, i32, f32); 6] = [
+    let sky: [(u16, i32, i32, f32); 7] = [
         (items::PEARL, 2, 5, 0.8),
         (items::DIAMOND, 2, 6, 0.7),
         (items::PEACH, 2, 5, 0.7),
         (items::GOLD_INGOT, 3, 7, 0.6),
         (items::TAMAHAGANE, 1, 2, 0.4),
         (CRYSTAL as u16, 2, 4, 0.4),
+        // Comme le tresor de la cite de l'End : le hoko de diamant.
+        (items::HOKO_DIAMOND, 1, 1, 0.1),
     ];
-    let house: [(u16, i32, i32, f32); 12] = [
+    let house: [(u16, i32, i32, f32); 13] = [
         (items::BREAD, 1, 4, 0.7),
         (items::SEEDS, 2, 6, 0.5),
         (items::WHEAT_ITEM, 2, 6, 0.5),
@@ -375,8 +377,9 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::DRIED_TEA, 1, 3, 0.3),
         (items::BOWL, 1, 3, 0.3),
         (items::IRON_INGOT, 1, 2, 0.15),
-        // La selle du tanneur.
+        // La selle du tanneur, le hoko de fer du forgeron.
         (items::SADDLE, 1, 1, 0.08),
+        (items::HOKO_IRON, 1, 1, 0.05),
     ];
     let shrine: [(u16, i32, i32, f32); 7] = [
         (items::KOBAN, 2, 6, 0.9),
