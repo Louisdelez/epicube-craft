@@ -1,0 +1,762 @@
+//! La barque (fune) et les places des vehicules, comme AbstractBoat, AbstractMinecart et Entity de Minecraft 26.3.
+//!
+//! La barque flotte :
+//! - a la surface, l'eau la porte : la poussee vaut ce qui est immerge sur sa hauteur, fois 0,0615, et tout se
+//!   freine d'un quart ; elle s'y pose 0,37 bloc sous la ligne de flottaison. L'eau et l'air la freinent de
+//!   10 % par tick, la terre de 40 % (la glace de 2 % : on y file a 40 blocs par seconde, le mochi de 20 %) ;
+//! - sous l'eau, elle remonte lentement (0,01) en se freinant de 55 % ; sous une eau qui coule, a peine ;
+//!   60 ticks sous l'eau, et elle rejette ses passagers ; le courant la pousse de 0,014 bloc par tick ;
+//! - tombee dans l'eau, elle se pose aussitot a la surface ; une chute sur la terre ne fait pas de mal a ses
+//!   passagers, sauf si elle etait deja posee au sol quand elle a touche (c'est rare).
+//!
+//! Le conducteur est son premier passager, s'il est un joueur : avancer ajoute 0,04 bloc par tick dans son axe
+//! (8 blocs par seconde au plus sur l'eau, 2 sur la terre), reculer en retire 0,005 ; gauche et droite ajoutent
+//! un degre par tick a sa rotation, qui se freine comme l'elan, et tourner sur place avance de 0,005.
+//!
+//! Places : une dans le chariot, deux dans la barque (le conducteur devant, a 0,2 bloc du centre, l'autre
+//! derriere, a 0,6). Une creature qui touche une barque sans conducteur y monte, si elle est moins large qu'elle
+//! (pas la tsuchigumo) ; un chariot lance a plus de 2 blocs par seconde ramasse de meme celle qu'il heurte.
+//!
+//! Un coup ajoute dix fois ses degats a l'usure du vehicule, qui baisse d'un point par tick : au-dela de 40, il
+//! se brise et redevient un objet. En creatif, il disparait d'un coup, sans rien laisser.
+use super::*;
+use shared::blocks::*;
+use shared::mobs as mk;
+use shared::physics::d::{move_body, overlaps};
+
+/// Ou en est la barque (AbstractBoat.Status).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(crate) enum Status {
+    #[default]
+    InAir,
+    InWater,
+    UnderWater,
+    UnderFlowing,
+    OnLand,
+}
+
+/// Un passager.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Seat {
+    Player(u32),
+    Mob(u32),
+}
+
+/// Ce que porte un vehicule.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Ride {
+    /// Passagers, dans l'ordre ou ils sont montes : le premier conduit.
+    pub seats: Vec<Seat>,
+    /// Rotation en cours, en degres par tick (deltaRotation).
+    pub spin: f64,
+    pub status: Status,
+    /// Usure : dix fois les degats recus, moins un point par tick.
+    pub damage: f64,
+    /// Ticks passes sous l'eau.
+    under: u32,
+    /// Hauteur de chute, et dernier deplacement vertical (en blocs par tick).
+    fall: f64,
+    last_dy: f64,
+}
+
+/// Demi-largeur et hauteur de la barque.
+const HW: f64 = 0.6875;
+const H: f64 = 0.5625;
+
+/// Hauteur de l'eau dans une case (FluidState.getHeight), et si c'est une source : 1 sous une autre eau, sinon
+/// sa quantite (8 pour une source ou une chute) sur 9.
+fn water_at(world: &World, c: [i32; 3]) -> Option<(f64, bool)> {
+    let (b, m) = world.get(c)?;
+    if b != WATER {
+        return None;
+    }
+    let full = world.get([c[0], c[1] + 1, c[2]]).is_some_and(|(a, _)| a == WATER);
+    let amount = if m == 0 || m >= 8 { 8 } else { 8 - m as i32 };
+    Some((if full { 1.0 } else { amount as f64 / 9.0 }, blocks::fluid_source(b, m)))
+}
+
+/// Les colonnes que couvre la barque.
+fn columns(pos: Vec3) -> impl Iterator<Item = (i32, i32)> {
+    let (x0, x1) = ((pos.x - HW).floor() as i32, (pos.x + HW).ceil() as i32);
+    let (z0, z1) = ((pos.z - HW).floor() as i32, (pos.z + HW).ceil() as i32);
+    (x0..x1).flat_map(move |x| (z0..z1).map(move |z| (x, z)))
+}
+
+/// Glissance d'un bloc (Block.getFriction) : 0,98 pour la glace, 0,8 pour le mochi (le bloc de slime), 0,6 sinon.
+pub(crate) fn friction(b: B) -> f64 {
+    match b {
+        ICE => 0.98,
+        MOCHI_BLOCK => 0.8,
+        _ => 0.6,
+    }
+}
+
+/// Frottement du sol juste sous la barque (getGroundFriction) : la moyenne de ce qu'elle touche, 0 si rien.
+fn ground_friction(world: &World, pos: Vec3) -> f64 {
+    let y = (pos.y - 0.001).floor() as i32;
+    let (mut sum, mut n) = (0.0, 0);
+    for (x, z) in columns(pos) {
+        let Some((b, m)) = world.get([x, y, z]) else { continue };
+        if !blocks::solid(b, m) {
+            continue;
+        }
+        let top = blocks::boxes(b, m, true, |_, _| AIR).iter().map(|bx| bx[4] as f64).fold(0.0, f64::max);
+        if y as f64 + top >= pos.y - 0.002 {
+            sum += friction(b);
+            n += 1;
+        }
+    }
+    if n == 0 {
+        0.0
+    } else {
+        sum / n as f64
+    }
+}
+
+/// Ou en est la barque (getStatus) : sous l'eau, dans l'eau (avec la hauteur de la surface), posee (avec le
+/// frottement du sol), ou en l'air.
+fn status(world: &World, pos: Vec3) -> (Status, f64, f64) {
+    let top = pos.y + H + 0.001;
+    let mut under = false;
+    for (x, z) in columns(pos) {
+        for y in (pos.y + H).floor() as i32..top.ceil() as i32 {
+            if let Some((fh, src)) = water_at(world, [x, y, z]) {
+                if top < y as f64 + fh {
+                    if !src {
+                        return (Status::UnderFlowing, 0.0, 0.0);
+                    }
+                    under = true;
+                }
+            }
+        }
+    }
+    if under {
+        return (Status::UnderWater, 0.0, 0.0);
+    }
+    let (mut level, mut wet) = (f64::MIN, false);
+    for (x, z) in columns(pos) {
+        for y in pos.y.floor() as i32..(pos.y + 0.001).ceil() as i32 {
+            if let Some((fh, _)) = water_at(world, [x, y, z]) {
+                let f = y as f64 + fh;
+                level = level.max(f);
+                wet |= pos.y < f;
+            }
+        }
+    }
+    if wet {
+        return (Status::InWater, level, 0.0);
+    }
+    let fr = ground_friction(world, pos);
+    if fr > 0.0 {
+        (Status::OnLand, 0.0, fr)
+    } else {
+        (Status::InAir, 0.0, 0.0)
+    }
+}
+
+/// La surface de l'eau au-dessus du haut de la barque (getWaterLevelAbove), en cherchant aussi loin qu'elle vient
+/// de tomber.
+fn water_above(world: &World, pos: Vec3, last_dy: f64) -> f64 {
+    let (y0, y1) = ((pos.y + H).floor() as i32, (pos.y + H - last_dy).ceil() as i32);
+    'up: for y in y0..y1 {
+        let mut f: f64 = 0.0;
+        for (x, z) in columns(pos) {
+            if let Some((fh, _)) = water_at(world, [x, y, z]) {
+                f = f.max(fh);
+            }
+            if f >= 1.0 {
+                continue 'up;
+            }
+        }
+        return y as f64 + f;
+    }
+    (y1 + 1) as f64
+}
+
+/// Le courant sous la barque : la moyenne des sens de l'eau qu'elle touche, ramenee a 0,014 bloc par tick.
+fn current(world: &World, pos: Vec3) -> Vec3 {
+    let mut sum = Vec3::ZERO;
+    for (x, z) in columns(pos) {
+        for y in pos.y.floor() as i32..(pos.y + H).ceil() as i32 {
+            if water_at(world, [x, y, z]).is_some_and(|(fh, _)| y as f64 + fh > pos.y) {
+                sum += shared::physics::fluid_flow(world, x, y, z);
+            }
+        }
+    }
+    sum.normalize_or_zero() * 0.014
+}
+
+/// Un tick de barque (floatBoat, controlBoat, puis le deplacement). `keys` : les touches du conducteur, s'il y en
+/// a un. Renvoie la chute que les passagers encaissent (en points) et s'il faut les rejeter.
+pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, r: &mut Ride, keys: Option<u8>) -> (f64, bool) {
+    let old = r.status;
+    let (st, level, fr) = status(world, *pos);
+    r.status = st;
+    r.under = if matches!(st, Status::UnderWater | Status::UnderFlowing) { r.under + 1 } else { 0 };
+    let eject = r.under >= 60;
+    // En blocs par tick, comme les chiffres de Minecraft.
+    let mut d = *vel * DT;
+    if st != Status::InAir && st != Status::OnLand {
+        d += current(world, *pos);
+    }
+    if old == Status::InAir && st != Status::InAir && st != Status::OnLand {
+        // Tombee dans l'eau : elle se pose a la surface.
+        pos.y = water_above(world, *pos, r.last_dy) - H + 0.101;
+        d.y = 0.0;
+        r.last_dy = 0.0;
+        r.status = Status::InWater;
+    } else {
+        let (mut gravity, mut buoy) = (-0.04, 0.0);
+        let keep = match st {
+            Status::InWater => {
+                buoy = (level - pos.y) / H;
+                0.9
+            }
+            Status::UnderFlowing => {
+                gravity = -7.0e-4;
+                0.9
+            }
+            Status::UnderWater => {
+                buoy = 0.01;
+                0.45
+            }
+            Status::InAir => 0.9,
+            Status::OnLand => fr,
+        };
+        d = Vec3::new(d.x * keep, d.y + gravity, d.z * keep);
+        r.spin *= keep;
+        if buoy > 0.0 {
+            d.y = (d.y + buoy * (0.04 / 0.65)) * 0.75;
+        }
+    }
+    if let Some(k) = keys {
+        use shared::proto::steer::*;
+        let (up, down, left, right) = (k & FORWARD != 0, k & BACK != 0, k & LEFT != 0, k & RIGHT != 0);
+        let mut f = 0.0;
+        if left {
+            r.spin -= 1.0;
+        }
+        if right {
+            r.spin += 1.0;
+        }
+        if right != left && !up && !down {
+            f += 0.005;
+        }
+        // Notre lacet tourne dans l'autre sens que celui de Minecraft.
+        *yaw -= r.spin.to_radians();
+        if up {
+            f += 0.04;
+        }
+        if down {
+            f -= 0.005;
+        }
+        d += Vec3::new(yaw.sin(), 0.0, yaw.cos()) * f;
+    }
+    *vel = d / DT;
+    let y0 = pos.y;
+    let res = move_body(world, pos, vel, HW, H, 0.0, DT);
+    let dy = pos.y - y0;
+    r.last_dy = vel.y * DT;
+    // La chute (checkFallDamage) : comptee hors de l'eau, encaissee par les passagers si la barque etait deja
+    // posee en touchant le sol.
+    let mut hurt = 0.0;
+    if res.on_ground {
+        if r.fall > 3.0 && r.status == Status::OnLand {
+            hurt = (r.fall - 3.0).ceil();
+        }
+        r.fall = 0.0;
+    } else if dy < 0.0 && water_at(world, [pos.x.floor() as i32, pos.y.floor() as i32 - 1, pos.z.floor() as i32]).is_none() {
+        r.fall -= dy;
+    }
+    (hurt, eject)
+}
+
+/// Reste-t-il une place (canAddPassenger) ? Pas dans une barque noyee.
+fn room(m: &crate::mobs::Mob) -> bool {
+    m.ride.seats.len() < mk::seats(m.kind) && !matches!(m.ride.status, Status::UnderWater | Status::UnderFlowing)
+}
+
+/// L'objet que redevient un vehicule brise.
+fn vehicle_item(kind: u8) -> u16 {
+    match kind {
+        mk::BOAT => items::FUNE,
+        _ => items::CART,
+    }
+}
+
+impl Server {
+    /// Clic droit sur un vehicule : y monter s'il reste une place (on en descend par le meme geste ou avec Maj).
+    pub(crate) fn ride_toggle(&mut self, id: u32, vehicle: u32) {
+        let Some(c) = self.clients.get(&id) else { return };
+        if c.riding == Some(vehicle) {
+            return self.set_ride(id, None);
+        }
+        let Some(m) = self.mobs.iter().find(|m| m.id == vehicle && m.hp > 0.0) else { return };
+        if c.dead || c.sneaking || c.eye().distance(m.pos) > 6.0 || !room(m) {
+            return;
+        }
+        self.set_ride(id, Some(vehicle));
+    }
+
+    /// Assied le joueur dans `vehicle`, ou l'en fait descendre (None), et le dit a tout le monde.
+    pub(crate) fn set_ride(&mut self, id: u32, vehicle: Option<u32>) {
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        let old = c.riding;
+        if old == vehicle {
+            return;
+        }
+        c.riding = vehicle;
+        c.steer = 0;
+        c.send(ServerMsg::Ride { id: vehicle });
+        if let Some(o) = old {
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == o) {
+                m.ride.seats.retain(|s| *s != Seat::Player(id));
+            }
+            self.announce_seats(o);
+        }
+        match vehicle {
+            Some(v) => {
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) {
+                    m.ride.seats.push(Seat::Player(id));
+                }
+                self.announce_seats(v);
+            }
+            None => self.broadcast(ServerMsg::Seat { id, vehicle: None, seat: 0, of: 0 }, None),
+        }
+    }
+
+    /// Redit a tous la place de chaque joueur assis dans ce vehicule.
+    fn announce_seats(&mut self, v: u32) {
+        let Some(m) = self.mobs.iter().find(|m| m.id == v) else { return };
+        let of = m.ride.seats.len() as u8;
+        let msgs: Vec<ServerMsg> = m
+            .ride
+            .seats
+            .iter()
+            .enumerate()
+            .filter_map(|(k, s)| match s {
+                Seat::Player(p) => Some(ServerMsg::Seat { id: *p, vehicle: Some(v), seat: k as u8, of }),
+                Seat::Mob(_) => None,
+            })
+            .collect();
+        for msg in msgs {
+            self.broadcast(msg, None);
+        }
+    }
+
+    /// Ce que le nouveau venu doit savoir des joueurs deja assis.
+    pub(crate) fn seat_msgs(&self) -> Vec<ServerMsg> {
+        self.mobs
+            .iter()
+            .flat_map(|m| {
+                let of = m.ride.seats.len() as u8;
+                m.ride.seats.iter().enumerate().filter_map(move |(k, s)| match s {
+                    Seat::Player(p) => Some(ServerMsg::Seat { id: *p, vehicle: Some(m.id), seat: k as u8, of }),
+                    Seat::Mob(_) => None,
+                })
+            })
+            .collect()
+    }
+
+    /// Tous les passagers descendent (rail d'eveil, barque qui coule, vehicule brise).
+    pub(crate) fn unseat_all(&mut self, v: u32) {
+        let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.riding == Some(v)).map(|(id, _)| *id).collect();
+        for p in players {
+            self.set_ride(p, None);
+        }
+        for m in self.mobs.iter_mut() {
+            if m.seat == Some(v) {
+                m.seat = None;
+            }
+            if m.id == v {
+                m.ride.seats.clear();
+            }
+        }
+    }
+
+    /// Un coup sur un vehicule : dix fois ses degats s'ajoutent a son usure ; au-dela de 40, ou d'un coup en creatif,
+    /// il se brise (et redevient un objet, sauf en creatif).
+    pub(crate) fn hurt_vehicle(&mut self, v: u32, amount: f64, creative: bool) {
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::vehicle(m.kind) && m.hp > 0.0) else { return };
+        m.ride.damage += amount * 10.0;
+        let broken = creative || m.ride.damage > 40.0;
+        let (kind, at) = (m.kind, m.pos + Vec3::Y * 0.3);
+        if broken {
+            m.hp = 0.0;
+        }
+        self.broadcast(ServerMsg::MobHurt { id: v }, None);
+        if broken {
+            self.unseat_all(v);
+            if !creative && self.game.on(shared::gamerules::ENTITY_DROPS) {
+                self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(vehicle_item(kind), 1), 0.5);
+            }
+        }
+    }
+
+    /// Fait naitre une barque, tournee vers `yaw`. Renvoie son numero.
+    pub(crate) fn spawn_boat(&mut self, pos: Vec3, yaw: f64) -> Option<u32> {
+        let id = self.next_drop;
+        self.spawn_mob(mk::BOAT, pos, 0.0, 1.0);
+        let m = self.mobs.iter_mut().find(|m| m.id == id)?;
+        m.yaw = yaw;
+        self.broadcast(ServerMsg::MobPos { id, pos: pos.to_array(), yaw }, None);
+        Some(id)
+    }
+
+    /// Clic droit avec une fune (BoatItem) : elle se pose la ou l'on vise, sur l'eau ou sur un bloc, tournee comme
+    /// le joueur, s'il y a la place. Vrai si elle est posee.
+    pub(crate) fn place_boat(&mut self, id: u32) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        let (eye, yaw) = (c.eye(), c.yaw);
+        let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
+        let Some(at) = aim_water_or_block(&self.world, eye, dir, 5.0) else { return false };
+        // On ne la pose pas sur soi ni sur un autre vehicule ou une creature qu'on a dans l'oeil.
+        if overlaps(&self.world, at, HW - 0.1, H - 0.1) {
+            return false;
+        }
+        let creative = c.mode == shared::rules::CREATIVE;
+        self.spawn_boat(at, yaw);
+        if let Some(c) = self.clients.get_mut(&id) {
+            if !creative {
+                c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+            }
+            c.inv_dirty = true;
+        }
+        true
+    }
+
+    /// Chaque tick, apres les creatures : qui est encore assis, qui monte, et les creatures assises suivent leur
+    /// vehicule.
+    pub(crate) fn tick_seats(&mut self) {
+        // Les passagers partis (morts, deconnectes, descendus, teleportes) perdent leur place.
+        let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::vehicle(self.mobs[i].kind)).collect();
+        let mut changed = Vec::new();
+        for &i in &vehicles {
+            let v = self.mobs[i].id;
+            let seats = std::mem::take(&mut self.mobs[i].ride.seats);
+            let before = seats.len();
+            let kept: Vec<Seat> = seats
+                .into_iter()
+                .filter(|s| match *s {
+                    Seat::Player(p) => self.clients.get(&p).is_some_and(|c| c.riding == Some(v) && !c.dead && c.dim == self.dim),
+                    Seat::Mob(x) => self.mobs.iter().any(|o| o.id == x && o.seat == Some(v) && o.hp > 0.0),
+                })
+                .collect();
+            if kept.len() != before {
+                changed.push(v);
+            }
+            self.mobs[i].ride.seats = kept;
+        }
+        // Un joueur mort, ou dont le vehicule a disparu, descend.
+        let stray: Vec<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.riding.is_some_and(|v| c.dead || !self.mobs.iter().any(|m| m.id == v && m.hp > 0.0)))
+            .map(|(id, _)| *id)
+            .collect();
+        for p in stray {
+            self.set_ride(p, None);
+        }
+        let seated: HashSet<u32> = vehicles.iter().flat_map(|&i| self.mobs[i].ride.seats.iter().filter_map(|s| if let Seat::Mob(x) = s { Some(*x) } else { None }).collect::<Vec<_>>()).collect();
+        for m in self.mobs.iter_mut() {
+            if m.seat.is_some() && !seated.contains(&m.id) {
+                m.seat = None;
+            }
+        }
+        for v in changed {
+            self.announce_seats(v);
+        }
+        // Les creatures qui montent : dans une barque sans conducteur, dans un chariot lance qui les heurte.
+        let mut boarded_in = Vec::new();
+        for &i in &vehicles {
+            let (v, kind, pos, vel) = (self.mobs[i].id, self.mobs[i].kind, self.mobs[i].pos, self.mobs[i].vel);
+            let seats = &self.mobs[i].ride.seats;
+            let room = if room(&self.mobs[i]) { mk::seats(kind) - seats.len() } else { 0 };
+            let driven = matches!(seats.first(), Some(Seat::Player(_)));
+            let can = match kind {
+                mk::BOAT => !driven,
+                _ => Vec3::new(vel.x, 0.0, vel.z).length() * DT > 0.1,
+            };
+            if room == 0 || !can || self.mobs[i].hp <= 0.0 {
+                continue;
+            }
+            let (vhw, vh) = mk::size(kind);
+            let takers: Vec<usize> = (0..self.mobs.len())
+                .filter(|&j| {
+                    let o = &self.mobs[j];
+                    if o.id == v || mk::vehicle(o.kind) || o.seat.is_some() || o.hp <= 0.0 || o.kind == mk::WYRM {
+                        return false;
+                    }
+                    let (ohw, oh) = mk::size(o.kind);
+                    if kind == mk::BOAT && ohw >= vhw {
+                        return false;
+                    }
+                    (o.pos.x - pos.x).abs() < ohw + vhw + 0.2 && (o.pos.z - pos.z).abs() < ohw + vhw + 0.2 && o.pos.y < pos.y + vh - 0.01 && o.pos.y + oh > pos.y + 0.01
+                })
+                .take(room)
+                .collect();
+            let boarded = !takers.is_empty();
+            for j in takers {
+                let x = self.mobs[j].id;
+                self.mobs[j].seat = Some(v);
+                self.mobs[i].ride.seats.push(Seat::Mob(x));
+            }
+            if boarded {
+                boarded_in.push(v);
+            }
+        }
+        // Les joueurs deja assis changent de place quand une creature monte.
+        for v in boarded_in {
+            self.announce_seats(v);
+        }
+        // Les creatures assises suivent leur vehicule.
+        for &i in &vehicles {
+            let (kind, pos, yaw) = (self.mobs[i].kind, self.mobs[i].pos, self.mobs[i].yaw);
+            let seats = self.mobs[i].ride.seats.clone();
+            let n = seats.len();
+            for (k, s) in seats.iter().enumerate() {
+                if let Seat::Mob(x) = s {
+                    if let Some(o) = self.mobs.iter_mut().find(|o| o.id == *x) {
+                        o.pos = pos + Vec3::from(mk::seat_offset(kind, yaw, k, n, false, !mk::hostile(o.kind)));
+                        o.vel = Vec3::ZERO;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Le premier point vise, a moins de `max` blocs, sur de l'eau (de toute hauteur) ou sur un bloc solide (sa boite
+/// de collision), comme ClipContext.Fluid.ANY.
+fn aim_water_or_block(world: &World, eye: Vec3, dir: Vec3, max: f64) -> Option<Vec3> {
+    let steps = (max / 0.02) as i32;
+    for k in 0..=steps {
+        let p = eye + dir * (k as f64 * 0.02);
+        let c = [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32];
+        if water_at(world, c).is_some_and(|(fh, _)| p.y <= c[1] as f64 + fh) {
+            return Some(p);
+        }
+        let Some((b, m)) = world.get(c) else { return None };
+        if blocks::solid(b, m) {
+            let inside = blocks::boxes(b, m, true, |_, _| AIR).iter().any(|bx| {
+                let q = [p.x - c[0] as f64, p.y - c[1] as f64, p.z - c[2] as f64];
+                (0..3).all(|a| q[a] >= bx[a] as f64 && q[a] <= bx[a + 3] as f64)
+            });
+            if inside {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    /// Un bassin d'eau calme de 3 blocs de fond (surface a y = 301), bordes de pierre ; le sol de `floor` sur
+    /// une bande a z = 30.
+    fn pond(floor: B) -> Server {
+        let mut srv = Server::new(7, None);
+        for dz in -3..=4 {
+            for dx in -3..=4 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for z in -40..=60 {
+            for x in -40..=60 {
+                srv.world.set([x, 297, z], STONE, 0);
+                for y in 298..=300 {
+                    srv.world.set([x, y, z], if z < 20 { WATER } else { floor }, 0);
+                }
+                for y in 301..=310 {
+                    srv.world.set([x, y, z], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        srv
+    }
+
+    fn rider(srv: &mut Server, id: u32, at: Vec3) -> mpsc::Receiver<ServerMsg> {
+        let (tx, rx) = mpsc::channel();
+        let mut c = Client::new(tx, at.to_array());
+        c.ready = true;
+        srv.clients.insert(id, c);
+        rx
+    }
+
+    fn boat(srv: &Server, id: u32) -> &crate::mobs::Mob {
+        srv.mobs.iter().find(|m| m.id == id).expect("barque")
+    }
+
+    fn run(srv: &mut Server, ticks: usize) {
+        for _ in 0..ticks {
+            srv.tick_mobs();
+            srv.tick_seats();
+        }
+    }
+
+    #[test]
+    fn boat_settles_on_still_water() {
+        let mut srv = pond(STONE);
+        let b = srv.spawn_boat(Vec3::new(0.5, 303.0, 0.5), 0.0).unwrap();
+        run(&mut srv, 120);
+        let m = boat(&srv, b);
+        assert_eq!(m.ride.status, Status::InWater);
+        // La surface est a 301 - 1/9 ; la barque s'y pose 0,366 plus bas (0,65 x sa hauteur).
+        let surface = 300.0 + 8.0 / 9.0;
+        assert!((m.pos.y - (surface - 0.65 * H)).abs() < 0.03, "posee a {}", m.pos.y);
+        assert!(m.vel.length() < 0.05, "immobile : {:?}", m.vel);
+    }
+
+    #[test]
+    fn driver_paddles_turns_and_boat_slides_on_ice() {
+        let mut srv = pond(STONE);
+        let b = srv.spawn_boat(Vec3::new(0.5, 300.6, -30.0), 0.0).unwrap();
+        let _rx = rider(&mut srv, 1, Vec3::new(0.5, 301.0, -30.0));
+        srv.ride_toggle(1, b);
+        assert_eq!(srv.clients[&1].riding, Some(b));
+        assert_eq!(boat(&srv, b).ride.seats, vec![Seat::Player(1)]);
+        // Tout droit : 0,04 par tick, freine de 10 % : 0,4 bloc par tick, 8 blocs par seconde.
+        srv.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD;
+        run(&mut srv, 30);
+        let v = boat(&srv, b).vel;
+        assert!(v.z > 7.0 && v.z < 8.05 && v.x.abs() < 0.1, "8 blocs par seconde vers l'avant : {v:?}");
+        // A gauche : le lacet grandit (notre sens), de moins d'un degre par tick... qui s'accumule.
+        let yaw = boat(&srv, b).yaw;
+        srv.clients.get_mut(&1).unwrap().steer = shared::proto::steer::LEFT;
+        run(&mut srv, 10);
+        let turned = boat(&srv, b).yaw - yaw;
+        assert!(turned > 0.3 && turned < 1.0, "tourne a gauche : {turned}");
+        // Sur la glace, la meme barque file a plus de 20 blocs par seconde en 50 ticks ; sur la pierre, a 2.
+        let mut ice = pond(ICE);
+        let b = ice.spawn_boat(Vec3::new(0.5, 301.0, 22.5), std::f64::consts::FRAC_PI_2).unwrap();
+        let _rx = rider(&mut ice, 1, Vec3::new(0.5, 301.0, 22.5));
+        ice.ride_toggle(1, b);
+        ice.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD;
+        run(&mut ice, 50);
+        assert_eq!(boat(&ice, b).ride.status, Status::OnLand);
+        assert!(boat(&ice, b).vel.x > 20.0, "sur la glace : {:?}", boat(&ice, b).vel);
+        let mut land = pond(STONE);
+        let b = land.spawn_boat(Vec3::new(0.5, 301.0, 22.5), std::f64::consts::FRAC_PI_2).unwrap();
+        let _rx = rider(&mut land, 1, Vec3::new(0.5, 301.0, 22.5));
+        land.ride_toggle(1, b);
+        land.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD;
+        run(&mut land, 50);
+        let v = boat(&land, b).vel.x;
+        assert!(v > 1.8 && v < 2.05, "sur la pierre : {v}");
+    }
+
+    #[test]
+    fn seats_mobs_and_sinking() {
+        let mut srv = pond(STONE);
+        let b = srv.spawn_boat(Vec3::new(0.5, 300.6, 0.5), 0.0).unwrap();
+        run(&mut srv, 20);
+        // Un tanuki qui la touche y monte ; la tsuchigumo, trop large, non.
+        srv.spawn_mob(mk::SHEEP, Vec3::new(1.6, 300.6, 0.5), 0.0, 8.0);
+        srv.spawn_mob(mk::SPIDER, Vec3::new(-0.8, 300.6, 0.5), 0.0, 16.0);
+        let (sheep, spider) = (srv.mobs[srv.mobs.len() - 2].id, srv.mobs[srv.mobs.len() - 1].id);
+        srv.tick_seats();
+        assert_eq!(boat(&srv, b).ride.seats, vec![Seat::Mob(sheep)]);
+        assert!(srv.mobs.iter().find(|m| m.id == spider).unwrap().seat.is_none());
+        // Il suit la barque ; un joueur prend la seconde place, derriere, et ne conduit pas.
+        let _rx = rider(&mut srv, 1, Vec3::new(0.5, 301.0, 0.5));
+        srv.ride_toggle(1, b);
+        assert_eq!(boat(&srv, b).ride.seats, vec![Seat::Mob(sheep), Seat::Player(1)]);
+        srv.clients.get_mut(&1).unwrap().steer = shared::proto::steer::FORWARD;
+        run(&mut srv, 20);
+        assert!(boat(&srv, b).vel.length() < 0.5, "le tanuki devant : personne ne conduit");
+        let s = srv.mobs.iter().find(|m| m.id == sheep).unwrap();
+        assert!(s.pos.distance(boat(&srv, b).pos) < 0.6);
+        // Pleine : un deuxieme joueur ne monte pas.
+        let _rx2 = rider(&mut srv, 2, Vec3::new(0.5, 301.0, 0.5));
+        srv.ride_toggle(2, b);
+        assert_eq!(srv.clients[&2].riding, None);
+        // Le meme geste fait descendre.
+        srv.ride_toggle(1, b);
+        assert_eq!(srv.clients[&1].riding, None);
+        assert_eq!(boat(&srv, b).ride.seats, vec![Seat::Mob(sheep)]);
+        // Noyee sous l'eau : 60 ticks, et elle rejette ses passagers.
+        for x in -2..=2 {
+            for z in -2..=2 {
+                srv.world.set([x, 301, z], WATER, 0);
+                srv.world.set([x, 302, z], WATER, 0);
+            }
+        }
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == b) {
+            m.pos.y = 298.0;
+        }
+        run(&mut srv, 70);
+        assert!(srv.mobs.iter().find(|m| m.id == sheep).unwrap().seat.is_none(), "rejete");
+        assert!(boat(&srv, b).ride.seats.is_empty());
+    }
+
+    #[test]
+    fn blows_wear_the_boat_until_it_breaks() {
+        let mut srv = pond(STONE);
+        let b = srv.spawn_boat(Vec3::new(0.5, 300.6, 0.5), 0.0).unwrap();
+        // Quatre coups de poing d'un coup : 40, pas plus de 40.
+        for _ in 0..4 {
+            srv.hurt_vehicle(b, 1.0, false);
+        }
+        assert!(boat(&srv, b).hp > 0.0);
+        // Elle se remet d'un point par tick ; il faut depasser 40 pour la briser.
+        run(&mut srv, 5);
+        assert!((boat(&srv, b).ride.damage - 35.0).abs() < 1e-9);
+        srv.hurt_vehicle(b, 0.5, false);
+        assert!(boat(&srv, b).hp > 0.0);
+        srv.hurt_vehicle(b, 0.1, false);
+        assert!(boat(&srv, b).hp <= 0.0, "brisee");
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+        // En creatif, d'un coup, sans rien laisser.
+        let b = srv.spawn_boat(Vec3::new(4.5, 300.6, 0.5), 0.0).unwrap();
+        srv.hurt_vehicle(b, 0.2, true);
+        assert!(boat(&srv, b).hp <= 0.0);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+    }
+
+    #[test]
+    fn boat_item_lands_on_water_where_one_looks() {
+        let mut srv = pond(STONE);
+        let _rx = rider(&mut srv, 1, Vec3::new(0.5, 302.0, 22.5));
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.yaw = std::f64::consts::PI;
+            c.pitch = -0.6;
+            c.inv[0] = Some(Stack::new(items::FUNE, 1));
+        }
+        assert!(srv.place_boat(1));
+        let m = srv.mobs.iter().find(|m| m.kind == mk::BOAT).expect("posee");
+        assert!(m.pos.z < 20.0 && (m.pos.y - (300.0 + 8.0 / 9.0)).abs() < 0.05, "sur l'eau : {:?}", m.pos);
+        assert!((m.yaw - std::f64::consts::PI).abs() < 1e-9, "tournee comme le joueur");
+        assert!(srv.clients[&1].inv[0].is_none());
+        // Regarder le ciel : rien.
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::FUNE, 1));
+        srv.clients.get_mut(&1).unwrap().pitch = 1.2;
+        assert!(!srv.place_boat(1));
+    }
+
+    #[test]
+    fn dispenser_launches_a_boat_onto_water() {
+        let mut srv = pond(STONE);
+        // Un lanceur sur la rive, tourne vers l'eau (-Z) : la case devant est vide, l'eau est dessous.
+        let p = [0, 301, 20];
+        srv.world.set(p, DISPENSER, 5);
+        srv.world.chests.insert(p, vec![None; 9]);
+        srv.world.chests.get_mut(&p).unwrap()[4] = Some(Stack::new(items::FUNE, 1));
+        srv.dispense(p, 5);
+        let m = srv.mobs.iter().find(|m| m.kind == mk::BOAT).expect("une barque");
+        assert!((m.pos.z - 19.25).abs() < 1e-9 && (m.pos.y - 301.5).abs() < 1e-9, "{:?}", m.pos);
+        let b = m.id;
+        run(&mut srv, 60);
+        assert_eq!(boat(&srv, b).ride.status, Status::InWater);
+        // Sans eau devant ni dessous, elle tombe comme un objet.
+        srv.world.chests.get_mut(&p).unwrap()[4] = Some(Stack::new(items::FUNE, 1));
+        srv.world.set([0, 301, 19], STONE, 0);
+        srv.dispense(p, 5);
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::BOAT).count(), 1);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
+    }
+}

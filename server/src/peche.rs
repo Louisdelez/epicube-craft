@@ -119,7 +119,7 @@ impl Server {
                     let hit = self.mobs.iter().find(|m| {
                         let (hw, mh) = mk::size(m.kind);
                         let d = next - m.pos;
-                        m.kind != mk::CART && d.x.abs() < hw + 0.13 && d.z.abs() < hw + 0.13 && d.y > -0.13 && d.y < mh + 0.13
+                        !mk::vehicle(m.kind) && d.x.abs() < hw + 0.13 && d.z.abs() < hw + 0.13 && d.y > -0.13 && d.y < mh + 0.13
                     });
                     if let Some(m) = hit {
                         h.state = HookState::Caught(m.id);

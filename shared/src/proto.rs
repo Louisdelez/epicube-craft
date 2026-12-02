@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 32;
+pub const PROTOCOL_VERSION: u32 = 33;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -47,6 +47,14 @@ pub mod chat {
     pub const ERROR: u8 = 2;
     /// Message prive.
     pub const WHISPER: u8 = 3;
+}
+
+/// Touches d'un passager qui conduit (`ClientMsg::Steer`) : avancer, reculer, tourner a gauche, a droite.
+pub mod steer {
+    pub const FORWARD: u8 = 1;
+    pub const BACK: u8 = 2;
+    pub const LEFT: u8 = 4;
+    pub const RIGHT: u8 = 8;
 }
 
 /// Sons que le serveur fait jouer (`ServerMsg::Sound`, champ `kind`).
@@ -217,6 +225,8 @@ pub enum ClientMsg {
     Forge,
     /// Clic droit sur une creature (la nourrir).
     Interact { id: u32 },
+    /// Les touches de deplacement d'un passager, qui conduit son vehicule : voir `steer`.
+    Steer { keys: u8 },
     Respawn,
     /// Voix captee par le micro : des tranches compressees (voir `shared::voice`).
     Voice { data: Vec<u8> },
@@ -319,6 +329,9 @@ pub enum ServerMsg {
     Boss { hp: Option<f64> },
     /// Le joueur monte dans ce chariot, ou en descend (None).
     Ride { id: Option<u32> },
+    /// Le joueur `id` est assis dans le vehicule `vehicle` (ou en descend), a la place `seat` (0 : devant), sur
+    /// `of` passagers.
+    Seat { id: u32, vehicle: Option<u32>, seat: u8, of: u8 },
     /// Reponse a un Ping, avec la cadence reelle du serveur (ticks par seconde) et le temps moyen d'un tick (ms).
     Pong { t: u64, tps: f64, mspt: f64 },
     /// Offres du villageois dont la fenetre vient de s'ouvrir : (prix, marchandise).

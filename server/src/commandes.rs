@@ -102,7 +102,9 @@ impl Server {
         if cmd::plain(word) == "air" {
             return Ok(AIR);
         }
-        cmd::item_from(word).and_then(items::place_block).ok_or_else(|| format!("Bloc inconnu : {word}"))
+        // Un objet qui se pose, ou un bloc par son nom (l'eau et la lave, qui ne sont pas des objets, comme dans
+        // Minecraft).
+        cmd::item_from(word).and_then(items::place_block).or_else(|| shared::props::by_key(&cmd::plain(word))).ok_or_else(|| format!("Bloc inconnu : {word}"))
     }
 
     /// /regle [nom] [valeur]

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 15] = [
+pub const NAMES: [&str; 16] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -29,6 +29,7 @@ pub const NAMES: [&str; 15] = [
     "chariot_daihachi",
     "villageois",
     "mitsubachi",
+    "fune",
 ];
 
 #[derive(Clone)]
@@ -418,6 +419,33 @@ fn cart(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.36, 1.04], [0.24, 0.03, 0.03], wood);
 }
 
+fn boat(v: &mut Vec<Raw>) {
+    // Fune : barque de cedre a fond plat, proue effilee et relevee, plancher au-dessus de la ligne de flottaison
+    // (l'eau ne se voit pas dedans), plat-bord sombre filete de vermillon, deux rames le long des flancs.
+    let (wood, dark, pale, red) = ([176, 122, 80], [96, 64, 44], [214, 176, 124], [190, 52, 44]);
+    // La coque : le fond, les flancs, le tableau arriere.
+    b(v, [0.0, 0.06, -0.05], [0.56, 0.05, 0.8], dark);
+    pair(v, [0.6, 0.31, -0.05], [0.05, 0.25, 0.82], wood);
+    b(v, [0.0, 0.31, -0.89], [0.65, 0.25, 0.05], wood);
+    // La proue : deux bordages qui se rejoignent, un fond qui s'amincit, l'etrave dressee.
+    pair_r(v, [0.33, 0.33, 0.985], [0.05, 0.27, 0.35], wood, [0.0, -52.0, 0.0]);
+    b(v, [0.0, 0.06, 0.92], [0.4, 0.05, 0.16], dark);
+    b(v, [0.0, 0.08, 1.1], [0.18, 0.05, 0.08], dark);
+    r(v, [0.0, 0.5, 1.2], [0.07, 0.36, 0.07], dark, [-18.0, 0.0, 0.0]);
+    // Le plancher, juste au-dessus de l'eau, jusque dans la proue.
+    b(v, [0.0, 0.395, -0.05], [0.55, 0.015, 0.8], pale);
+    b(v, [0.0, 0.395, 0.88], [0.34, 0.015, 0.14], pale);
+    // Le plat-bord, son filet vermillon, un barrot a l'avant.
+    pair(v, [0.6, 0.575, -0.05], [0.075, 0.025, 0.84], dark);
+    b(v, [0.0, 0.575, -0.89], [0.68, 0.025, 0.07], dark);
+    pair(v, [0.655, 0.49, -0.05], [0.006, 0.025, 0.8], red);
+    b(v, [0.0, 0.54, 0.62], [0.56, 0.025, 0.05], dark);
+    // Les rames, posees le long des flancs, pale vers l'arriere.
+    pair(v, [0.73, 0.62, -0.2], [0.025, 0.025, 0.62], pale);
+    pair(v, [0.74, 0.6, -0.86], [0.018, 0.08, 0.15], pale);
+    pair(v, [0.69, 0.6, -0.05], [0.04, 0.04, 0.04], dark);
+}
+
 fn villager(v: &mut Vec<Raw>) {
     // Villageois : kimono indigo, ceinture obi, sandales, large chapeau de paille (kasa).
     let (skin, indigo, obi, straw, hair) = ([255, 214, 180], [52, 70, 120], [200, 80, 60], [222, 196, 130], [40, 36, 48]);
@@ -455,6 +483,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         WYRM => ryujin(&mut v),
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),
+        BOAT => boat(&mut v),
         _ => player(&mut v),
     }
     v

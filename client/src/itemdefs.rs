@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -688,6 +688,20 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 14.8, 0.0], [3.4, 0.9, 2.6], m(0x3A5A8A));
             k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
             k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
+        }
+        FUNE => {
+            // La barque vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave,
+            // filet vermillon sous le plat-bord, une rame posee en travers.
+            k.b([-0.6, 5.2, 0.0], [11.6, 3.6, 6.4], HINOKI);
+            k.b([-0.6, 3.0, 0.0], [10.4, 1.2, 5.2], DARKWOOD);
+            k.r([6.0, 6.2, 0.0], [3.6, 3.4, 4.4], HINOKI, [0.0, 0.0, 14.0]);
+            k.r([8.0, 8.2, 0.0], [1.0, 4.4, 1.2], DARKWOOD, [0.0, 0.0, -16.0]);
+            k.b([-6.6, 5.6, 0.0], [1.0, 4.2, 6.4], WOOD);
+            k.b([-0.6, 7.2, 0.0], [12.0, 0.7, 6.6], DARKWOOD);
+            k.b([-0.6, 6.3, 3.3], [11.6, 0.6, 0.2], RED);
+            k.b([-0.6, 6.3, -3.3], [11.6, 0.6, 0.2], RED);
+            k.r([-1.0, 8.6, 0.0], [12.0, 0.7, 0.7], HINOKI, [0.0, 0.0, -12.0]);
+            k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], HINOKI, [0.0, 0.0, -12.0]);
         }
         SNOWBALL => {
             // Une boule de neige tassee, quelques eclats de glace.

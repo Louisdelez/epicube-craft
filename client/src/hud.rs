@@ -381,7 +381,7 @@ impl App {
             }
             add(p.pivot + q * (p.c - p.pivot), q, p.h, Some(&p.uv), [1.0; 3]);
         }
-        crate::gear_boxes(walk, gear, &mut |center, q, half, col| {
+        crate::gear_boxes(walk, false, gear, &mut |center, q, half, col| {
             add(center, q, half, None, [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0]);
         });
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));

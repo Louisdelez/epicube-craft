@@ -177,6 +177,27 @@ impl Server {
                 self.spawn_mob(shared::mobs::CART, Vec3::new(front[0] as f64 + 0.5, front[1] as f64, front[2] as f64 + 0.5), 0.0, 1.0);
                 (true, None)
             }
+            // La fune (BoatDispenseItemBehavior) : sur l'eau devant, ou au-dessus de l'eau d'en dessous ; sinon
+            // elle tombe comme un objet.
+            items::FUNE => {
+                let water = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
+                let lift = if water(front) {
+                    Some(1.0)
+                } else if self.world.get(front).is_some_and(|(b, _)| b == AIR) && water(add(front, [0, -1, 0])) {
+                    Some(0.0)
+                } else {
+                    None
+                };
+                match lift {
+                    Some(lift) => {
+                        // A 1,25 bloc du centre (1,125 vers le haut ou le bas), un bloc plus haut au-dessus de l'eau.
+                        let at = Vec3::new(pos[0] as f64 + 0.5 + dv.x * 1.25, pos[1] as f64 + 0.5 + dv.y * 1.125 + lift, pos[2] as f64 + 0.5 + dv.z * 1.25);
+                        self.spawn_boat(at, if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 });
+                    }
+                    None => self.drop_front(mouth, dv, st),
+                }
+                (true, None)
+            }
             items::EGG => {
                 if self.rng.range(0, 8) == 0 {
                     let n = if self.rng.range(0, 32) == 0 { 4 } else { 1 };

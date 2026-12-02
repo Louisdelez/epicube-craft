@@ -175,7 +175,8 @@ impl World {
     }
 
     /// Premier bloc touche par le rayon : (bloc, case juste avant).
-    fn raycast(&self, o: Vec3, d: Vec3, max: f32, fluids: bool) -> Option<(IVec3, IVec3)> {
+    /// `fluids` : 0 traverse les fluides, 1 vise les sources, 2 vise toute eau ou lave.
+    fn raycast(&self, o: Vec3, d: Vec3, max: f32, fluids: u8) -> Option<(IVec3, IVec3)> {
         let mut p = o.floor().as_ivec3();
         let step = IVec3::new(d.x.signum() as i32, d.y.signum() as i32, d.z.signum() as i32);
         let delta = |v: f32| if v != 0.0 { 1.0 / v.abs() } else { f32::INFINITY };
@@ -194,7 +195,7 @@ impl World {
         loop {
             let (b, m) = self.block(p.x, p.y, p.z);
             // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
-            if b != AIR && (shape(b) != Shape::Fluid || (fluids && m == 0) || blocks::is_kelp(b, m)) {
+            if b != AIR && (shape(b) != Shape::Fluid || (fluids == 1 && m == 0) || fluids == 2 || blocks::is_kelp(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
@@ -261,6 +262,8 @@ struct Remote {
     sneak: bool,
     /// Couche dans un futon.
     sleeping: bool,
+    /// Assis dans un vehicule : (vehicule, place, passagers).
+    seat: Option<(u32, u8, u8)>,
     /// Invisible (on ne voit que son armure et ce qu'il tient), et lumineux (vu a travers les murs).
     veiled: bool,
     glow: bool,
@@ -449,6 +452,8 @@ struct Stance {
     /// Bras qui ne balancent pas : ils portent un geste (frapper, parer, viser).
     arm_r: Option<Quat>,
     arm_l: Option<Quat>,
+    /// Assis dans un vehicule : jambes tendues devant soi, un peu ecartees, bras avances.
+    sit: bool,
 }
 
 impl Stance {
@@ -472,6 +477,9 @@ impl Stance {
         let over = if arm { if pivot.x < 0.0 { self.arm_r } else { self.arm_l } } else { None };
         // Un bras au repos pend un peu ecarte du corps, et respire.
         let sway = if arm { pivot.x.signum() * (0.05 + 0.03 * (self.breath * 1.8).sin()) } else { 0.0 };
+        if self.sit {
+            return over.unwrap_or(if arm { Quat::from_rotation_z(sway) * Quat::from_rotation_x(-0.63) } else { sit_leg(pivot.x) });
+        }
         over.unwrap_or(Quat::from_rotation_z(sway) * Quat::from_rotation_x(self.swing * leg as f32))
     }
 
@@ -488,6 +496,11 @@ impl Stance {
         let q = self.limb(-1, shoulder);
         self.upper(shoulder + q * Vec3::new(0.0, -0.68, 0.03), q, false)
     }
+}
+
+/// Une jambe d'un joueur assis (comme le modele de Minecraft) : tendue en avant a 81 degres, ecartee de 18.
+fn sit_leg(side: f32) -> Quat {
+    Quat::from_rotation_y(0.314 * side.signum()) * Quat::from_rotation_x(-1.414)
 }
 
 /// Un joueur tel qu'on le voit de l'exterieur : ou il est, comment il se tient, ce qu'il fait.
@@ -507,6 +520,8 @@ struct Person {
     aim: bool,
     /// Couche (dans un futon).
     lying: bool,
+    /// Assis dans un vehicule.
+    sit: bool,
     held: u16,
     off: u16,
     gear: [u16; 4],
@@ -606,7 +621,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         None
     };
     let arm_l = p.aim.then(|| facing * Quat::from_rotation_y(-0.45) * Quat::from_rotation_x(level));
-    let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l };
+    let st = Stance { swing: stride + (0.5 - stride) * p.air, bend: p.sneak, pitch: p.pitch, head_yaw, breath: p.breath, arm_r, arm_l, sit: p.sit };
     let feet = p.feet - Vec3::Y * 0.12 * p.sneak;
     if !p.veiled {
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
@@ -676,7 +691,7 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     // `gear_boxes` balance les jambes de 0,6 x sin(walk) : on lui donne le pas qui rend notre angle.
     let walk = (st.swing / 0.6).clamp(-1.0, 1.0).asin();
-    gear_boxes(walk, gear, &mut |center, q, h, col| {
+    gear_boxes(walk, st.sit, gear, &mut |center, q, h, col| {
         let (center, q) = st.upper(center, q, center.y > 1.5);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center), axes, Vec3::ZERO, h, [col[0], col[1], col[2], 255], Tex::Flat, light);
@@ -684,7 +699,7 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
 }
 
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
-pub(crate) fn gear_boxes(walk: f32, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
     const LOOK: [[[u8; 3]; 3]; 6] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
@@ -697,7 +712,7 @@ pub(crate) fn gear_boxes(walk: f32, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Q
     // Boite fixe (leg = 0) ou attachee a une jambe qui se balance autour de la hanche.
     let mut bx = |c: [f32; 3], h: [f32; 3], col: [u8; 3], leg: i8| {
         let (c, h) = (Vec3::from(c), Vec3::from(h));
-        let q = Quat::from_rotation_x(walk.sin() * 0.6 * leg as f32);
+        let q = if sit && leg != 0 { sit_leg(c.x) } else { Quat::from_rotation_x(walk.sin() * 0.6 * leg as f32) };
         let pivot = Vec3::new(c.x, 0.76, 0.0);
         let center = if leg == 0 { c } else { pivot + q * (c - pivot) };
         emit(center, q, h, col);
@@ -910,8 +925,13 @@ pub struct App {
     /// Blocs en chute libre : position, vitesse, bloc et metadonnee.
     falling: HashMap<u32, (Vec3, Vec3, B, u8)>,
     mobs: HashMap<u32, MobView>,
-    /// Chariot dans lequel on est assis.
+    /// Vehicule (chariot, barque) dans lequel on est assis, notre place et le nombre de passagers.
     riding: Option<u32>,
+    seat: (u8, u8),
+    /// Cap de la barque a l'image precedente : on tourne avec elle.
+    ride_yaw: Option<f32>,
+    /// Touches de conduite deja envoyees.
+    steer_sent: u8,
     /// Graine du monde, telle qu'elle a ete choisie (partie solo) ou recue du serveur.
     pub seed_label: Option<String>,
     /// Origine d'affichage, en blocs (X, Z), multiple de 1024. Le monde fait 60 millions de blocs de large,
@@ -1127,6 +1147,9 @@ impl App {
             falling: HashMap::new(),
             mobs: HashMap::new(),
             riding: None,
+            seat: (0, 1),
+            ride_yaw: None,
+            steer_sent: 0,
             seed_label: None,
             origin: [0, 0],
             rebasing: false,
@@ -1331,7 +1354,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1656,7 +1679,25 @@ impl App {
                     }
                 }
                 ServerMsg::Boss { hp } => self.boss = hp.map(|h| h as f32),
-                ServerMsg::Ride { id } => self.riding = id,
+                ServerMsg::Ride { id } => {
+                    // Descendu d'une barque : on se retrouve debout dessus.
+                    if id.is_none() {
+                        if let Some(m) = self.riding.and_then(|v| self.mobs.get(&v)).filter(|m| m.kind == shared::mobs::BOAT) {
+                            self.pos = m.shown + Vec3::Y * 0.6;
+                            self.vel = Vec3::ZERO;
+                        }
+                    }
+                    self.riding = id;
+                    self.ride_yaw = None;
+                    self.steer_sent = 0;
+                }
+                ServerMsg::Seat { id, vehicle, seat, of } => {
+                    if id == self.me {
+                        self.seat = (seat, of);
+                    } else if let Some(r) = self.others.get_mut(&id) {
+                        r.seat = vehicle.map(|v| (v, seat, of));
+                    }
+                }
                 ServerMsg::Pong { t, tps, mspt } => {
                     // Aller-retour mesure sur notre propre horloge ; lisse pour ne pas sautiller.
                     // On prend l'instant ou la reponse est arrivee sur le reseau, pas celui ou on la lit.
@@ -2072,7 +2113,13 @@ impl App {
             self.select((self.sel + step) % 9);
         }
         let held = self.inv.get(self.sel).copied().flatten().map(|s| s.id);
-        self.target = self.world.raycast(eye, dir, REACH, matches!(held, Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI)));
+        let fluids = match held {
+            Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI) => 1,
+            // La fune se pose sur toute eau.
+            Some(items::FUNE) => 2,
+            _ => 0,
+        };
+        self.target = self.world.raycast(eye, dir, REACH, fluids);
         self.dig_cd -= dt;
         self.use_cd -= dt;
         self.hit_cd -= dt;
@@ -2307,17 +2354,45 @@ impl App {
             }
             return false;
         }
-        // En chariot : on suit le chariot, on regarde ou l'on veut, Espace pour descendre.
+        // Assis dans un vehicule : on suit sa place, on regarde ou l'on veut, Maj pour descendre ; dans la barque,
+        // on tourne avec elle (sans se retourner a plus de 105 degres de son axe) et les touches la conduisent.
         if let Some(id) = self.riding {
             match self.mobs.get(&id) {
                 Some(m) => {
-                    self.pos = m.shown + Vec3::Y * 0.3;
+                    let (kind, at, heading) = (m.kind, m.shown, m.yaw);
+                    if kind == shared::mobs::BOAT {
+                        if let Some(last) = self.ride_yaw {
+                            self.yaw += wrap(heading - last);
+                        }
+                        self.ride_yaw = Some(heading);
+                        self.yaw = heading + wrap(self.yaw - heading).clamp(-1.8326, 1.8326);
+                    }
+                    let off = shared::mobs::seat_offset(kind, heading as f64, self.seat.0 as usize, self.seat.1 as usize, true, false);
+                    self.pos = at + Vec3::new(off[0] as f32, off[1] as f32, off[2] as f32);
                     self.vel = Vec3::ZERO;
                     self.on_ground = true;
                     self.use_cd -= dt;
-                    if grabbed && inp.down(self.keys.key(controls::Act::Jump)) && self.use_cd <= 0.0 {
+                    if grabbed && inp.pressed.contains(&self.keys.key(controls::Act::Down)) && self.use_cd <= 0.0 {
                         self.use_cd = 0.5;
                         self.net.send(ClientMsg::Interact { id });
+                    }
+                    let mut keys = 0u8;
+                    if grabbed {
+                        use shared::proto::steer::*;
+                        let k = &self.keys;
+                        let (mut fwd, mut side) = (inp.axis(k.key(controls::Act::Forward), k.key(controls::Act::Back)), inp.axis(k.key(controls::Act::Right), k.key(controls::Act::Left)));
+                        if let Some((sx, sy)) = inp.stick {
+                            (fwd, side) = (sy, sx);
+                        }
+                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT)] {
+                            if on {
+                                keys |= bit;
+                            }
+                        }
+                    }
+                    if keys != self.steer_sent {
+                        self.steer_sent = keys;
+                        self.net.send(ClientMsg::Steer { keys });
                     }
                     self.send_acc += dt;
                     if self.send_acc >= 1.0 / TPS as f32 {
@@ -3146,7 +3221,12 @@ impl App {
                 None if r.swing > 0.0 => ((1.0 - r.swing / SWING).sqrt() * std::f32::consts::PI).sin(),
                 None => 0.0,
             };
-            let who = Person { feet: r.shown, yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: r.air_k, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            // Assis dans un vehicule : a sa place, que l'on calcule ici pour qu'il ne traine pas derriere.
+            let seated = r.seat.and_then(|(v, k, n)| self.mobs.get(&v).map(|m| {
+                let off = shared::mobs::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false);
+                m.shown + Vec3::new(off[0] as f32, off[1] as f32, off[2] as f32)
+            }));
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
@@ -3170,6 +3250,7 @@ impl App {
                 guard: self.blocking,
                 aim: self.draw_t > 0.0,
                 lying: self.sleep_at.is_some(),
+                sit: self.riding.is_some(),
                 held,
                 off: self.offhand.map_or(0, |st| st.id),
                 gear,

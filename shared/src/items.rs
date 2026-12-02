@@ -232,7 +232,9 @@ pub const LOCKED_SLOT: Id = 429;
 /// Boule de neige (yukidama) et fiole d'experience (une fiole de ki qui s'ouvre en orbes).
 pub const SNOWBALL: Id = 430;
 pub const XP_BOTTLE: Id = 431;
-pub const EXTRA_END: Id = 432;
+/// Fune : la barque de bois, qu'on pose sur l'eau.
+pub const FUNE: Id = 432;
+pub const EXTRA_END: Id = 433;
 
 /// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
 /// fioles d'experience.
@@ -425,7 +427,7 @@ pub fn max_stack(id: Id) -> u8 {
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) {
         16
-    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
+    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
     } else {
         64
@@ -993,6 +995,7 @@ pub fn name(id: Id) -> String {
         LOCKED_SLOT => "Case condamnee",
         SNOWBALL => "Boule de neige",
         XP_BOTTLE => "Fiole d'experience",
+        FUNE => "Fune",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",

@@ -110,7 +110,7 @@ impl Server {
         let mobs: Vec<(u32, f64)> = self
             .mobs
             .iter()
-            .filter(|m| m.hp > 0.0 && m.kind != shared::mobs::CART && near(m.pos))
+            .filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && near(m.pos))
             .map(|m| (m.id, (m.pos + Vec3::Y * 0.5).distance(at)))
             .filter(|(id, d)| *d < 4.0 || direct == Some((false, *id)))
             .collect();
@@ -191,7 +191,7 @@ impl Server {
         }
         let dim = self.dim;
         let players: Vec<(u32, Vec3)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
-        let mobs: Vec<(u32, Vec3)> = self.mobs.iter().filter(|m| m.hp > 0.0 && m.kind != shared::mobs::CART).map(|m| (m.id, m.pos)).collect();
+        let mobs: Vec<(u32, Vec3)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind)).map(|m| (m.id, m.pos)).collect();
         let mut clouds = std::mem::take(&mut self.world.clouds);
         let mut hits: Vec<(bool, u32, Potion)> = Vec::new();
         let mut msgs = Vec::new();

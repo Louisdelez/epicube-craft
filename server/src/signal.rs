@@ -379,7 +379,7 @@ impl Server {
             .filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR)
             .map(|c| (cell_of(Vec3::from(c.pos)), false, true))
             .collect();
-        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), m.kind == shared::mobs::CART, m.kind != shared::mobs::CART)));
+        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), m.kind == shared::mobs::CART, !shared::mobs::vehicle(m.kind))));
         cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false, false)));
         cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false)));
         let mut weighed: HashMap<[i32; 3], u32> = HashMap::new();

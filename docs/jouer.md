@@ -42,6 +42,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **S'accroupir** (`Maj` gauche maintenu) : on avance à petits pas sans jamais tomber d'un bord, et le regard s'abaisse. Les autres joueurs voient la posture, comme ils voient l'objet tenu, les coups de bras, le bouclier levé, l'arc tendu, la course et les sauts.
 
+**Barque et chariot.** Clic droit pour monter, `Maj` pour descendre. Dans la barque, les touches de déplacement la conduisent (avancer, reculer, tourner) et la caméra tourne avec elle ; dans le chariot, elles le poussent du pied.
+
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 
 ### Manette

@@ -1383,7 +1383,9 @@ mod palette_pont {
                 sheet[to..to + CELL * 4].copy_from_slice(&img.0[from..from + CELL * 4]);
             }
         }
-        let (skx, sky) = place(NAMES.len());
+        // Le skin par defaut prend la case du modele du joueur : Roblox habille le joueur de son skin, jamais du
+        // modele colore (la planche, de 1024 x 1024, n'a que seize cases).
+        let (skx, sky) = place(crate::models::PLAYER);
         let skin = crate::skin::default_skin();
         for y in 0..crate::skin::SIZE {
             let from = y * crate::skin::SIZE * 4;
@@ -1516,7 +1518,7 @@ mod palette_pont {
             let mut gear = [0u16; 4];
             gear[slot] = id;
             let mut boxes = Vec::new();
-            crate::gear_boxes(0.0, gear, &mut |c, _q, h, col| {
+            crate::gear_boxes(0.0, false, gear, &mut |c, _q, h, col| {
                 let leg = if slot >= 2 { if c.x > 0.0 { 1 } else { -1 } } else { 0 };
                 boxes.push(format!("{{ c = {}, h = {}, k = {{ {}, {}, {} }}, l = {leg} }}", v3(c), v3(h), col[0], col[1], col[2]));
             });

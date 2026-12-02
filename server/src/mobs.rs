@@ -68,6 +68,10 @@ pub struct Mob {
     stuck: f64,
     /// Le prochain pas monte : il faut sauter.
     leap: bool,
+    /// Ce que porte un vehicule : ses passagers ; pour la barque, son elan, son etat dans l'eau ; son usure.
+    pub(crate) ride: crate::bateau::Ride,
+    /// Le vehicule ou la creature est assise.
+    pub(crate) seat: Option<u32>,
 }
 
 impl Mob {
@@ -114,8 +118,10 @@ enum Act {
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
     Sting(u32, u32),
-    /// Le chariot fait descendre son passager.
+    /// Le vehicule fait descendre ses passagers.
     Eject(u32),
+    /// Les passagers de la barque encaissent une chute : (barque, degats).
+    RiderFall(u32, f64),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -262,6 +268,8 @@ impl Server {
             path_cd: 0,
             stuck: 0.0,
             leap: false,
+            ride: Default::default(),
+            seat: None,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -309,6 +317,8 @@ impl Server {
                 m.vel = Vec3::ZERO;
                 m.path.clear();
                 m.tp_cd = 1.0;
+                // Qui se teleporte quitte son vehicule.
+                m.seat = None;
                 return;
             }
         }
@@ -340,12 +350,19 @@ impl Server {
             .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
             .map(|(id, c)| (*id, (c.eye(), Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()))))
             .collect();
-        // Regard des passagers, par chariot.
-        let riders: HashMap<u32, Vec3> = self
-            .clients
-            .values()
-            .filter(|c| c.ready && !c.dead && c.dim == self.dim)
-            .filter_map(|c| c.riding.map(|id| (id, Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()))))
+        // Le conducteur de chaque vehicule (son premier passager, s'il est un joueur) : son regard et ses touches.
+        let drivers: HashMap<u32, (Vec3, u8)> = self
+            .mobs
+            .iter()
+            .filter(|m| mk::vehicle(m.kind))
+            .filter_map(|m| match m.ride.seats.first() {
+                Some(crate::bateau::Seat::Player(p)) => self
+                    .clients
+                    .get(p)
+                    .filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id))
+                    .map(|c| (m.id, (Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()), c.steer))),
+                _ => None,
+            })
             .collect();
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
         let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
@@ -381,13 +398,42 @@ impl Server {
                     m.dead = true;
                     continue;
                 }
-                crate::rails::cart_step(&self.world, &mut m.pos, &mut m.vel, &mut m.yaw, riders.get(&m.id).copied());
+                m.ride.damage = (m.ride.damage - 1.0).max(0.0);
+                // Le conducteur le pousse du pied dans le sens de ses touches : en avant, c'est la ou il regarde.
+                let push = drivers.get(&m.id).map(|&(look, k)| {
+                    use shared::proto::steer::*;
+                    let axis = |a: u8, b: u8| (k & a != 0) as i32 as f64 - (k & b != 0) as i32 as f64;
+                    look * axis(FORWARD, BACK) + Vec3::new(look.z, 0.0, -look.x) * axis(LEFT, RIGHT)
+                });
+                crate::rails::cart_step(&self.world, &mut m.pos, &mut m.vel, &mut m.yaw, push.filter(|p| p.length_squared() > 0.01));
                 // Un rail d'eveil alimente fait descendre le passager.
                 let under = [m.pos.x.floor() as i32, (m.pos.y + 0.1).floor() as i32, m.pos.z.floor() as i32];
                 if self.world.get(under).is_some_and(|(b, bm)| b == ACTIVATOR_RAIL && bm & 8 != 0) {
                     acts.push(Act::Eject(m.id));
                 }
                 if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.05 {
+                    m.sent = m.pos;
+                    m.sent_yaw = m.yaw;
+                    acts.push(Act::Send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw }));
+                }
+                continue;
+            }
+            if m.kind == mk::BOAT {
+                // La barque flotte, glisse, se conduit (voir `bateau`).
+                if m.hp <= 0.0 || m.pos.y < -10.0 {
+                    m.dead = true;
+                    continue;
+                }
+                m.ride.damage = (m.ride.damage - 1.0).max(0.0);
+                let keys = drivers.get(&m.id).map(|d| d.1);
+                let (fall, eject) = crate::bateau::boat_step(&self.world, &mut m.pos, &mut m.vel, &mut m.yaw, &mut m.ride, keys);
+                if eject {
+                    acts.push(Act::Eject(m.id));
+                }
+                if fall > 0.0 {
+                    acts.push(Act::RiderFall(m.id, fall));
+                }
+                if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.02 {
                     m.sent = m.pos;
                     m.sent_yaw = m.yaw;
                     acts.push(Act::Send(ServerMsg::MobPos { id: m.id, pos: m.pos.to_array(), yaw: m.yaw }));
@@ -805,7 +851,13 @@ impl Server {
             if m.kind == mk::CHICKEN && !m.on_ground && m.vel.y < 0.0 {
                 m.vel.y *= 0.6;
             }
-            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT);
+            let r = if m.seat.is_some() {
+                // Assise dans un vehicule : elle le suit (voir `bateau::tick_seats`).
+                m.vel = Vec3::ZERO;
+                shared::physics::d::MoveResult { on_ground: true, hit_wall: false }
+            } else {
+                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT)
+            };
             m.on_ground = r.on_ground;
             if m.kind == mk::SPIDER && r.hit_wall && want.length_squared() > 0.01 {
                 // La tsuchigumo grimpe aux murs (0,2 bloc par tick).
@@ -921,10 +973,9 @@ impl Server {
 
         for m in mobs.iter().filter(|m| m.dead) {
             acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
-            // Un chariot qui disparait depose son passager.
-            for c in self.clients.values_mut().filter(|c| c.riding == Some(m.id)) {
-                c.riding = None;
-                c.send(ServerMsg::Ride { id: None });
+            // Un vehicule qui disparait depose ses passagers.
+            if mk::vehicle(m.kind) {
+                acts.push(Act::Eject(m.id));
             }
         }
         mobs.retain(|m| !m.dead);
@@ -960,10 +1011,15 @@ impl Server {
                     self.spawn_drop(pos, vel, st, 0.5);
                 }
                 Act::Send(msg) => self.broadcast(msg, None),
-                Act::Eject(cart) => {
-                    for c in self.clients.values_mut().filter(|c| c.riding == Some(cart)) {
-                        c.riding = None;
-                        c.send(ServerMsg::Ride { id: None });
+                Act::Eject(v) => self.unseat_all(v),
+                // La barque qui touche le sol apres une chute : ses passagers l'encaissent.
+                Act::RiderFall(v, dmg) => {
+                    let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.riding == Some(v)).map(|(id, _)| *id).collect();
+                    for p in players {
+                        self.hurt_player_as(p, dmg, Vec3::ZERO, crate::blessure::Dmg::Fall);
+                    }
+                    for o in self.mobs.iter_mut().filter(|o| o.seat == Some(v)) {
+                        o.hp -= dmg;
                     }
                 }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
@@ -1131,7 +1187,7 @@ impl Server {
                 }
                 // Les tirs d'un joueur blessent les creatures.
                 if !done && p.owner.is_some() {
-                    for m in self.mobs.iter_mut().filter(|m| m.kind != mk::CART && m.hp > 0.0) {
+                    for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0) {
                         let (hw, h) = mk::size(m.kind);
                         let d = p.pos - m.pos;
                         if d.x.abs() < hw + 0.15 && d.z.abs() < hw + 0.15 && d.y > -0.15 && d.y < h + 0.15 {
@@ -1460,6 +1516,7 @@ impl Server {
             self.hurt_player_as(id, dmg, dir * impact * 20.0 * (1.0 - 0.15 * steady).max(0.0), crate::blessure::Dmg::Explosion);
         }
         let mut hurt_mobs = Vec::new();
+        let mut hurt_vehicles = Vec::new();
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
             let dist = pos.distance(at) / diameter;
@@ -1468,6 +1525,10 @@ impl Server {
             }
             let (hw, h) = mk::size(kind);
             let impact = (1.0 - dist) * exposure(&self.world, at, pos, hw, h);
+            if mk::vehicle(kind) {
+                hurt_vehicles.push((self.mobs[i].id, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0));
+                continue;
+            }
             let m = &mut self.mobs[i];
             m.hp -= (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
             m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
@@ -1475,6 +1536,9 @@ impl Server {
         }
         for id in hurt_mobs {
             self.broadcast(ServerMsg::MobHurt { id }, None);
+        }
+        for (id, dmg) in hurt_vehicles {
+            self.hurt_vehicle(id, dmg, false);
         }
         // Les blocs sautent, dans le desordre.
         for k in (1..blown.len()).rev() {
@@ -1531,18 +1595,18 @@ impl Server {
         if c.dead || c.blocking || elapsed < 0.1 {
             return;
         }
-        // Un coup suffit a demonter un chariot : il redevient un objet.
-        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.kind == mk::CART && m.hp > 0.0) {
+        // Un vehicule s'use sous les coups (dix fois leurs degats) et se brise au-dela de 40 : il redevient un objet.
+        if let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && mk::vehicle(m.kind) && m.hp > 0.0) {
             if c.eye().distance(m.pos) > 6.5 {
                 return;
             }
+            let w = items::weapon(c.held());
+            let power = items::charge(elapsed, w.speed);
+            let falling = !c.on_ground && !c.fly && c.fall_peak - c.pos[1] > 0.05;
+            let amount = (w.dmg + c.effects.melee_bonus()).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
+            let creative = c.mode == shared::rules::CREATIVE;
             c.last_hit = now;
-            m.hp = 0.0;
-            let at = m.pos + Vec3::Y * 0.3;
-            if self.game.on(shared::gamerules::ENTITY_DROPS) {
-                self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(items::CART, 1), 0.5);
-            }
-            return;
+            return self.hurt_vehicle(mob_id, amount, creative);
         }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = mk::size(m.kind);
@@ -1606,7 +1670,7 @@ impl Server {
             // Fauchage : le katana effleure les voisins de la cible, la naginata les frappe a mi-force sur un large arc.
             let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg)) };
             for o in self.mobs.iter_mut() {
-                if o.id != mob_id && o.kind != mk::CART && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
+                if o.id != mob_id && !mk::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
                     o.hp -= side;
                     o.hurt_cd = 0.35;
                     o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
@@ -1633,6 +1697,10 @@ impl Server {
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
     pub(crate) fn interact(&mut self, id: u32, mob_id: u32) {
+        // Un vehicule : on y monte, ou l'on en descend.
+        if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
+            return self.ride_toggle(id, mob_id);
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         if m.kind == mk::VILLAGER {
@@ -1641,15 +1709,6 @@ impl Server {
             }
             let profession = m.age.max(0.0) as u8;
             return self.open_trade(id, mob_id, profession);
-        }
-        if m.kind == mk::CART {
-            // Monter dans le chariot, ou en descendre.
-            if c.dead || (c.riding != Some(mob_id) && c.eye().distance(m.pos) > 6.0) {
-                return;
-            }
-            c.riding = if c.riding == Some(mob_id) { None } else { Some(mob_id) };
-            c.send(ServerMsg::Ride { id: c.riding });
-            return;
         }
         let Some(st) = c.inv[c.sel] else { return };
         if c.dead || c.eye().distance(m.pos) > 6.0 {

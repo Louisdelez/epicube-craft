@@ -222,9 +222,22 @@ Comme dans Minecraft :
 
 On tombe sur le mochi sans se blesser (sauf accroupi) ; sur le mizuame, la chute ne fait qu'un cinquième des dégâts, on saute moitié moins haut et l'on glisse lentement le long de ses côtés.
 
+## Barques et chariots
+
+La **fune** (cinq planches en creux) est une barque de cèdre à deux places. On la pose d'un clic droit là où l'on vise, sur l'eau comme sur un bloc, tournée comme soi ; un clic droit pour y monter, `Maj` pour descendre. Le premier passager conduit, s'il est un joueur : « avancer » pousse de 0,04 bloc par tick (8 blocs par seconde au plus sur l'eau), « reculer » freine, gauche et droite la font tourner d'un degré par tick de plus. La caméra tourne avec la barque, sans pouvoir se retourner à plus de 105 degrés de son axe. Comme la barque de Minecraft :
+
+- elle flotte, posée 0,37 bloc sous la surface ; l'eau et l'air la freinent de 10 % par tick, la terre de 40 % (2 blocs par seconde au plus), la glace de 2 % (on y file à 40 blocs par seconde), le mochi de 20 % ; le courant la pousse ; tombée dans l'eau, elle se pose aussitôt à la surface ;
+- sous l'eau, elle coule doucement ; au bout de 3 secondes, elle rejette ses passagers, et personne n'y monte tant qu'elle est noyée ;
+- le conducteur s'assied devant (0,2 bloc du centre), l'autre derrière (0,6) ; une créature qui touche une barque sans conducteur y monte si elle est moins large qu'elle (pas la tsuchigumo, pas le Ryūjin) : une créature devant, et le joueur derrière ne conduit pas ;
+- les coups l'usent (dix fois leurs dégâts, un point de moins par tick) : au-delà de 40, elle se brise et redevient une fune ; en créatif, elle disparaît d'un coup ; une explosion l'use de même ;
+- le lanceur karakuri la met à l'eau devant lui, ou au-dessus de l'eau de la case d'en dessous ; sinon il la lâche.
+
+Le **chariot daihachi** a une place ; son passager le pousse du pied dans le sens de ses touches (en avant, là où il regarde). Il s'use et se brise comme la barque, et ramasse la créature qu'il heurte lancé à plus de 2 blocs par seconde. Les autres joueurs voient les passagers assis, jambes tendues.
+
 ## Limites connues
 
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Les créatures ne portent pas d'armure.
+- On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout ; la barque coffre vient avec les chariots dérivés.
 - Le cuir ne se teint pas.
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

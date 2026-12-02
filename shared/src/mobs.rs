@@ -26,6 +26,8 @@ pub const CART: u8 = 12;
 pub const VILLAGER: u8 = 13;
 /// Mitsubachi, l'abeille.
 pub const BEE: u8 = 14;
+/// Fune, la barque de bois : elle flotte, se conduit et porte deux passagers.
+pub const BOAT: u8 = 15;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
@@ -75,7 +77,41 @@ pub fn sheet(kind: u8) -> Sheet {
         CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         VILLAGER => sh(20.0, 1.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         BEE => sh(10.0, 2.4, 2.0, 0.0, 16.0, (0.35, 0.6)),
+        // La barque : 1,375 bloc de large, 0,5625 de haut.
+        BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
+    }
+}
+
+/// Un vehicule : il ne vit pas, il se monte et se casse comme un objet.
+pub fn vehicle(kind: u8) -> bool {
+    matches!(kind, CART | BOAT)
+}
+
+/// Places d'un vehicule : une dans le chariot, deux dans la barque.
+pub fn seats(kind: u8) -> usize {
+    match kind {
+        BOAT => 2,
+        CART => 1,
+        _ => 0,
+    }
+}
+
+/// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses
+/// pieds) : dans la barque, devant (0,2 bloc) et derriere (-0,6) quand ils sont deux, un animal 0,2 plus en avant,
+/// a 0,1875 du fond (un joueur, assis, 0,35 sous le vehicule : ses jambes reposent sur le plancher, au-dessus de
+/// l'eau) ; dans le chariot, sur son plancher.
+pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal: bool) -> [f64; 3] {
+    match kind {
+        BOAT => {
+            let mut f = if n > 1 { if k == 0 { 0.2 } else { -0.6 } } else { 0.0 };
+            if n > 1 && animal {
+                f += 0.2;
+            }
+            let lift = if player { -0.35 } else { 0.1875 };
+            [yaw.sin() * f, lift, yaw.cos() * f]
+        }
+        _ => [0.0, 0.3, 0.0],
     }
 }
 

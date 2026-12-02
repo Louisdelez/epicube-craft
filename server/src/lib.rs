@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod bateau;
 mod blessure;
 mod chat;
 mod chaudron;
@@ -346,8 +347,10 @@ struct Client {
     inv_t: f64,
     home: Option<[f64; 3]>,
     last_hit: Instant,
-    /// Chariot dans lequel le joueur est assis.
+    /// Vehicule (chariot, barque) dans lequel le joueur est assis.
     riding: Option<u32>,
+    /// Ses touches de deplacement pendant qu'il y est assis (voir `shared::proto::steer`).
+    steer: u8,
     /// Reserve cachee qui se vide avant la faim.
     saturation: f64,
     /// Effets de statut en cours (voir `shared::effects`).
@@ -802,6 +805,7 @@ impl Client {
                         home: None,
                         last_hit: now,
                         riding: None,
+                        steer: 0,
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
                         next_pearl: Instant::now(),
@@ -1280,7 +1284,7 @@ impl Server {
         }
         let mut swept = Vec::new();
         for o in self.mobs.iter_mut() {
-            if o.kind != shared::mobs::CART && o.hurt_cd <= 0.0 && o.pos.distance(victim.0) < radius && o.pos.distance(from) < 6.0 {
+            if !shared::mobs::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(victim.0) < radius && o.pos.distance(from) < 6.0 {
                 o.hp -= side;
                 o.hurt_cd = 0.35;
                 o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
@@ -1490,6 +1494,12 @@ impl Server {
             }
             ClientMsg::Enchant { index } => self.enchant(id, index as usize),
             ClientMsg::Forge => self.forge(id),
+            // Les touches d'un passager : elles conduisent son vehicule (voir `bateau`).
+            ClientMsg::Steer { keys } => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| c.riding.is_some()) {
+                    c.steer = keys & 15;
+                }
+            }
             ClientMsg::Sneak(on) => {
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| c.sneaking != on) {
                     c.sneaking = on;
@@ -1672,7 +1682,7 @@ impl Server {
             .iter()
             .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
             .collect();
-        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
+        let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.dim = dim;
@@ -2382,6 +2392,11 @@ impl Server {
             return true;
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
+        // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FUNE)) {
+            self.place_boat(id);
+            return true;
+        }
         if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FISHING_ROD)) {
             self.rod_use(id);
             return true;
@@ -3620,6 +3635,7 @@ impl Server {
         self.tick_orbs();
         self.tick_survival();
         self.tick_mobs();
+        self.tick_seats();
         self.tick_hives();
         self.natural_spawn();
         self.tick_projs();

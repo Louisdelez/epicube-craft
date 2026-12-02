@@ -221,6 +221,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["CH"], &[('C', CHEST as Id), ('H', HOOK as Id)], TRAPPED_CHEST as Id, 1);
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
+        // La fune : cinq planches en creux, comme la barque de Minecraft.
+        add(&mut v, &["P P", "PPP"], &[('P', PLANKS as Id)], FUNE, 1);
         add(
             &mut v,
             &["PEP", "EDE", "PEP"],
@@ -358,6 +360,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == SAPLING as Id => 5.0,
         // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
         x if x == NORI_BLOCK as Id => 200.05,
+        // La barque brule une minute (1200 ticks).
+        FUNE => 60.0,
         _ => 0.0,
     }
 }
