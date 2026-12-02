@@ -33,9 +33,13 @@ const PER_ROW: usize = AT / ICELL;
 const MAIN_CELLS: usize = PER_ROW * 5 + 11;
 const EXTRA_Y: usize = 656;
 /// La suite, sur la troisieme page de l'atlas, sous ses huit premieres rangees de tuiles (2048 a 2303) et la
-/// rangee des modeles de creatures (voir `models::cell_origin`).
+/// rangee des modeles de creatures (voir `models::cell_origin`) : deux rangees, avant les modeles suivants.
 const PAGE3_Y: usize = 2 * AT + 8 * TILE + crate::models::CELL;
-const PAGE3_CELLS: usize = PER_ROW * ((3 * AT - PAGE3_Y) / ICELL);
+const PAGE3_CELLS: usize = PER_ROW * 2;
+/// Puis le bas de la quatrieme page, sous ses seize rangees de tuiles (3072 a 3583) : dix rangees, jusqu'a la
+/// derniere rangee de tuiles (les voyelles longues de la police).
+const PAGE4_Y: usize = 3 * AT + 16 * TILE;
+const PAGE4_CELLS: usize = PER_ROW * 10;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -404,7 +408,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
         Some(((k - MAIN_CELLS) * ICELL, EXTRA_Y, ICELL))
     } else {
         let j = k - MAIN_CELLS - PER_ROW;
-        (j < PAGE3_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE3_Y + (j / PER_ROW) * ICELL, ICELL))
+        if j < PAGE3_CELLS {
+            Some(((j % PER_ROW) * ICELL, PAGE3_Y + (j / PER_ROW) * ICELL, ICELL))
+        } else {
+            let j = j - PAGE3_CELLS;
+            (j < PAGE4_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE4_Y + (j / PER_ROW) * ICELL, ICELL))
+        }
     }
 }
 
@@ -761,7 +770,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS, "plus d'objets que de cases de texture libres");
         let mut names = std::collections::HashSet::new();
         for id in ids() {
             let kit = itemdefs::design(id);

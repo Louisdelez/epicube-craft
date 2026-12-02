@@ -128,7 +128,7 @@ impl App {
                 }
             }
             WindowKind::Enchant => {
-                // L'objet a enchanter, et sous lui les cristaux qui paient.
+                // L'objet a enchanter, et sous lui le gunjo qui paie.
                 slots.push((SlotRef::Craft(0), x0 + 0.5 * cell, yt + 0.3 * cell));
                 slots.push((SlotRef::Craft(1), x0 + 0.5 * cell, yt + 1.6 * cell));
             }
@@ -243,10 +243,10 @@ impl App {
         self.mode == shared::rules::CREATIVE || self.xp_level >= levels
     }
 
-    /// Peut-on accepter l'offre `i` de l'autel : le niveau affiche, et un cristal par rang.
+    /// Peut-on accepter l'offre `i` de l'autel : le niveau affiche, et un gunjo par rang.
     fn can_enchant(&self, i: usize) -> bool {
-        let crystals = self.craft.get(1).copied().flatten().filter(|st| st.id == shared::blocks::CRYSTAL as u16).map_or(0, |st| st.n as usize);
-        self.offers.get(i).is_some_and(|o| self.pays(o.cost as u32) && (self.mode == shared::rules::CREATIVE || crystals > i))
+        let gunjo = self.craft.get(1).copied().flatten().filter(|st| st.id == items::GUNJO).map_or(0, |st| st.n as usize);
+        self.offers.get(i).is_some_and(|o| self.pays(o.cost as u32) && (self.mode == shared::rules::CREATIVE || gunjo > i))
     }
 
     /// Ce que donnerait l'enclume (l'objet et son prix en niveaux), comme le serveur le calcule.
@@ -552,7 +552,7 @@ impl App {
                     ui.bevel(x, oy, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
                     let ink = if ok { WHITE } else { [0.55, 0.56, 0.62, 1.0] };
                     ui.text(x + 4.0 * s, oy + 4.0 * s, s, &format!("{} ...", shared::ench::label(o.shown.0, o.shown.1)), ink);
-                    // Le niveau demande, puis ce que l'offre coute : son rang en niveaux et en cristaux.
+                    // Le niveau demande, puis ce que l'offre coute : son rang en niveaux et en gunjo.
                     let cost = format!("niv. {}  -{}", o.cost, i + 1);
                     ui.text(x + bw - Ui::text_width(&cost, s) - 4.0 * s, oy + 4.0 * s, s, &cost, if ok { [0.6, 1.0, 0.5, 1.0] } else { [1.0, 0.5, 0.5, 1.0] });
                 }

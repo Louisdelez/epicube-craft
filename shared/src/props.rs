@@ -365,6 +365,9 @@ const ROWS: &[Row] = &[
     (crate::flowers::HIMAWARI + 2, "tsutsuji", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::HIMAWARI + 3, "shakuyaku", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::HANABIRA, "hanabira", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    // Le gunjo (le lapis-lazuli) : 3 de durete et de resistance, une pioche de pierre au moins.
+    (GUNJO_ORE, "minerai_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (GUNJO_BLOCK, "bloc_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -433,7 +436,7 @@ mod tests {
         let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
         assert_eq!(made, 15);
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, crate::flowers::END);
+        assert_eq!(HIGH_END, GUNJO_BLOCK + 1);
         assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::any(b)));
         assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
         assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));

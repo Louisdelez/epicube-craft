@@ -248,9 +248,27 @@ fn set_m(c: &mut Chunk, x: usize, y: usize, z: usize, b: B, m: u8) {
 /// sinon il culmine au milieu. `shy` : chance de renoncer a un bloc qui toucherait une grotte.
 #[allow(clippy::too_many_arguments)]
 fn vein(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, deep: bool, size: i32, shy: f32) {
+    veins(c, rng, ore, count, lo, hi, if deep { Lay::Deep } else { Lay::Peak }, size, shy);
+}
+
+/// Repartition d'un minerai dans sa tranche : il culmine au milieu (le trapeze de Minecraft), il se concentre
+/// vers le bas, ou il est partout aussi frequent (uniforme).
+#[derive(Clone, Copy, PartialEq)]
+enum Lay {
+    Peak,
+    Deep,
+    Flat,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn veins(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, lay: Lay, size: i32, shy: f32) {
     for _ in 0..count {
         let (r1, r2) = (rng.f(), rng.f());
-        let k = if deep { (r1 - r2).abs() } else { (r1 + r2) * 0.5 };
+        let k = match lay {
+            Lay::Deep => (r1 - r2).abs(),
+            Lay::Peak => (r1 + r2) * 0.5,
+            Lay::Flat => r1,
+        };
         let (mut x, mut y, mut z) = (rng.range(0, 16), lo + (k * (hi - lo) as f32) as i32, rng.range(0, 16));
         for _ in 0..size {
             if (0..16).contains(&x) && (1..H as i32 - 1).contains(&y) && (0..16).contains(&z) {
@@ -462,7 +480,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         }
         return slots;
     }
-    let table: [(u16, i32, i32, f32); 18] = [
+    let table: [(u16, i32, i32, f32); 19] = [
         (RAIL as u16, 4, 9, 0.6),
         (items::COAL, 2, 7, 0.6),
         (TORCH as u16, 2, 7, 0.5),
@@ -481,6 +499,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::DIAMOND, 1, 2, 0.08),
         (items::TANTO, 1, 1, 0.05),
         (items::TAMAHAGANE, 1, 1, 0.02),
+        // Comme la mine abandonnee : 4 a 9 gunjo, tires en dernier pour que le reste du butin ne change pas.
+        (items::GUNJO, 4, 9, 0.2),
     ];
     for (id, lo, hi, chance) in table {
         if rng.chance(chance) {
@@ -1191,6 +1211,10 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     // L'akagane (le cuivre), tire en dernier pour que les autres filons restent ou ils etaient : 16 filons de
     // 10, en trapeze de 48 a 176 (de -16 a 112 dans Minecraft).
     vein(&mut c, &mut rng, COPPER_ORE, 16, 48, 176, false, 10, 0.0);
+    // Le gunjo (le lapis-lazuli), tire apres tous les autres : 2 filons de 7 en trapeze de 32 a 96 (de -32 a 32
+    // dans Minecraft), et 4 filons de 7 partout de 0 a 128 (de -64 a 64), qui ne touchent jamais l'air.
+    vein(&mut c, &mut rng, GUNJO_ORE, 2, 32, 96, false, 7, 0.0);
+    veins(&mut c, &mut rng, GUNJO_ORE, 4, 0, 128, Lay::Flat, 7, 1.0);
 
     // Fleurs, par touffes, comme les `placed_feature` de Minecraft : chaque chunk tire ses touffes, chacune garde
     // celles du biome de son centre ; on rejoue aussi celles des huit chunks voisins, pour les fleurs qui debordent
@@ -1475,13 +1499,14 @@ mod tests {
 
     #[test]
     fn ores_keep_to_their_depths() {
-        let (mut coal, mut diamond, mut deep_ore, mut copper) = (0, 0, 0, 0);
+        let (mut coal, mut diamond, mut deep_ore, mut copper, mut gunjo) = (0, 0, 0, 0, 0);
         for cz in 0..6 {
             for cx in 0..6 {
                 let c = surface(SEED, cx, cz);
                 coal += count(&c, COAL_ORE);
                 diamond += count(&c, DIAMOND_ORE);
                 copper += count(&c, COPPER_ORE);
+                gunjo += count(&c, GUNJO_ORE);
                 for y in 0..H {
                     for z in 0..16 {
                         for x in 0..16 {
@@ -1490,9 +1515,11 @@ mod tests {
                             assert!(b != VOLT_ORE || y < 90, "reiseki a y = {y}");
                             // L'akagane : des filons partis de 48 a 176, qui s'en ecartent de 10 au plus.
                             assert!(b != COPPER_ORE || (38..186).contains(&y), "akagane a y = {y}");
+                            // Le gunjo : des filons partis de 0 a 128, qui s'en ecartent de 7 au plus.
+                            assert!(b != GUNJO_ORE || y < 136, "gunjo a y = {y}");
                             assert!(b != SLATE || y < (SLATE_Y + 8) as usize, "ardoise a y = {y}");
                             assert!(b != STONE || y >= SLATE_Y as usize, "pierre claire a y = {y}");
-                            if matches!(b, DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COAL_ORE | COPPER_ORE) && c.m[idx(x, y, z)] == 1 {
+                            if matches!(b, DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COAL_ORE | COPPER_ORE | GUNJO_ORE) && c.m[idx(x, y, z)] == 1 {
                                 deep_ore += 1;
                                 assert!(y < (SLATE_Y + 8) as usize);
                             }
@@ -1504,6 +1531,8 @@ mod tests {
         assert!(coal > diamond * 8, "charbon {coal}, diamant {diamond}");
         assert!(diamond > 10 && deep_ore > 10, "diamant {diamond}, minerais dans l'ardoise {deep_ore}");
         assert!(copper > coal / 10, "akagane {copper}, charbon {coal}");
+        // Six filons de 7 par chunk : plus que le diamant (deux de 4), moins que l'akagane (seize de 10).
+        assert!(gunjo > diamond * 2 && gunjo * 2 < copper, "gunjo {gunjo}, diamant {diamond}, akagane {copper}");
     }
 
     #[test]

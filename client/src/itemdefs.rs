@@ -537,6 +537,8 @@ pub fn design(id: Id) -> Kit {
         IRON_NUGGET => nuggets(k, STEEL),
         GOLD_NUGGET => nuggets(k, GOLD),
         COPPER_NUGGET => nuggets(k, mp(0xE07A4E, Pat::Metal)),
+        // Le gunjo : des morceaux d'outremer, mouchetes d'or comme le lapis-lazuli.
+        GUNJO => nuggets(k, ma(0x2A4DB5, 0xE8C860, Pat::Dots)),
         TAMAHAGANE => ingot(k, ma(0x4C62A0, 0x8FA3D8, Pat::Bands), m(0xE8B93A)),
         DIAMOND => {
             // Pierre taillee : culasse en pointe, rondiste, couronne et table.

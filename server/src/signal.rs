@@ -33,7 +33,7 @@ const HOPPER_BEATS: u64 = 4;
 pub(crate) fn instrument(below: B) -> u8 {
     match below {
         STONE | COBBLE | BRICK | OBSIDIAN | SLATE | ABYSS_ROCK | BEDROCK | COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | FURNACE | DROPPER | HOPPER | OBSERVER | PISTON | STICKY_PISTON => 1,
-        COPPER_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK => 1,
+        COPPER_ORE | GUNJO_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK => 1,
         // Le bloc d'or sonne la cloche.
         GOLD_BLOCK => 6,
         // L'akagane (bloc, taille, cisele, demi-bloc, marches ; cire ou non) sonne le rappa, la trompette, d'autant

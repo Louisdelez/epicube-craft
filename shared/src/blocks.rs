@@ -10,7 +10,13 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::flowers::END;
+pub const HIGH_END: B = GUNJO_BLOCK + 1;
+
+/// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
+/// 4 a 9 gunjo.
+pub const GUNJO_ORE: B = crate::flowers::END;
+/// Bloc de gunjo : neuf gunjo.
+pub const GUNJO_BLOCK: B = GUNJO_ORE + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -641,7 +647,8 @@ pub mod t {
     /// Visage de la kabocha sculptee, eteint et allume (kabocha-chochin).
     pub const KABOCHA_FACE: u16 = PAGE3 + 108;
     pub const KABOCHA_LIT: u16 = PAGE3 + 109;
-    /// Quatrieme page de l'atlas (tuiles 3072 a 4095) : les blocs teints.
+    /// Quatrieme page de l'atlas (tuiles 3072 a 4095) : les blocs teints. Ses seize premieres rangees (3072 a 3583)
+    /// portent des tuiles ; le bas est aux modeles d'objets et a la police (voir `items3d` et `atlas` du client).
     pub const PAGE4: u16 = 3072;
     /// La fourrure, une tuile par couleur (la blanche comprise).
     pub const DYED_WOOL: u16 = PAGE4;
@@ -651,6 +658,10 @@ pub mod t {
     pub const TALL_FLOWERS: u16 = PAGE4 + 28;
     /// Les petales de sakura, un a quatre.
     pub const PETALS: u16 = PAGE4 + 36;
+    /// Minerai de gunjo, dans la pierre et dans l'ardoise, puis le bloc de gunjo.
+    pub const GUNJO_ORE: u16 = PAGE4 + 40;
+    pub const SLATE_GUNJO_ORE: u16 = PAGE4 + 41;
+    pub const GUNJO_BLOCK: u16 = PAGE4 + 42;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -1372,6 +1383,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         _ if crate::flowers::index(b).is_some() => t::FLOWERS + crate::flowers::index(b).unwrap_or(0) as u16,
         _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as u16 + (m & crate::flowers::UPPER != 0) as u16,
         crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
+        GUNJO_ORE => t::GUNJO_ORE + (m & 1) as u16,
+        GUNJO_BLOCK => t::GUNJO_BLOCK,
         CACTUS => t::CACTUS,
         IRON_BLOCK => t::IRON_BLOCK,
         COPPER_ORE => {

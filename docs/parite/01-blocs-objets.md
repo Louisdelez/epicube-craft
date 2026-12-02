@@ -88,7 +88,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | 4 | **Bateaux** (11 bateaux et radeaux, 11 avec coffre) | seul moyen de traverser l'océan ; pêche, exploration | Barque « sampan », radeau de bambou « ikada », « tarai-bune » (cuve flottante) |
 | 5 | **Cuivre** (minerai, lingot, 7 outils et armes, 4 armures, 120 blocs qui vert-de-grisent, paratonnerre, ampoule, golem) | tout un palier d'outils et de construction des versions récentes | Cuivre « dō » qui prend la patine vert-de-gris « rokushō » des toits de temples |
 | 6 | **Minerais bruts et pépites** (fer, or, cuivre bruts, pépites, blocs bruts) | règle la Fortune, la fonte en haut-fourneau, les butins | « Minerai brut » en pépites « tsubu » ; lingots coulés en barres « ita-gane » |
-| 7 | **Lapis-lazuli** (minerai, objet, bloc) | coût de chaque enchantement ; sans lui, l'autel n'a pas la règle de Minecraft | « Pierre d'ultramarine (gunjō) » des peintres |
+| 7 | **Lapis-lazuli** (minerai, objet, bloc) — fait (D5d) : le gunjō | coût de chaque enchantement ; sans lui, l'autel n'a pas la règle de Minecraft | « Pierre d'ultramarine (gunjō) » des peintres |
 | 8 | **Teintures et les 16 couleurs** (≈ 350 noms : laine, tapis, verre, béton, terre cuite, lits, bannières, bougies…) | construction et décoration ; plus gros bloc d'absents | Teintures végétales « some » (indigo aizome, garance akane, carthame beni…) |
 | 9 | **Carte, boussole, horloge, longue-vue** (+ 16 cartes d'explorateur) | orientation et commerce des cartographes | Carte « ezu », boussole « hōi-ban », horloge « wadokei » à heures temporaires |
 | 10 | **Stockage** : tonneau, coffre piégé, coffre de l'Ender, boîtes de shulker, coffre double | le cœur de l'organisation d'une partie | Jarre « kame », coffre piégé « karakuri », « Coffre du kami » partagé, « furoshiki » enchanté |
@@ -148,7 +148,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:infested_*` (×7) | blocs piégés : un poisson d'argent en sort | — | absent | pierre hantée par les « mushi » |
 | `minecraft:pointed_dripstone` | 1,5/3 ; stalactite qui tombe et blesse, stalagmite qui double les dégâts de chute ; goutte vers un chaudron | Concrétion `STALACTITE` blocks.rs:111 | différent : dureté 0,3 (items.rs:526), ne tombe pas, ne blesse pas, ne goutte pas | — |
 | `minecraft:dripstone_block` | 1,5/1 ; fait pousser les concrétions sous l'eau | — | absent | roche de grotte calcaire « shōnyū-seki » |
-| `minecraft:amethyst_cluster` | 1,5 ; lumière 5 ; 4 éclats à la pioche (Fortune) ; pousse sur l'améthyste bourgeonnante | Cristal de roche `CRYSTAL` blocks.rs:115 | différent : lumière 10 (blocks.rs:522), se rend lui-même avec 1–3 XP (items.rs:639), ne pousse pas | — |
+| `minecraft:amethyst_cluster` | 1,5 ; lumière 5 ; 4 éclats à la pioche (Fortune) ; pousse sur l'améthyste bourgeonnante | Cristal de roche `CRYSTAL` blocks.rs:115 | différent : se rend lui-même (ni éclats ni expérience depuis D5d), ne pousse pas | — |
 | `minecraft:amethyst_block` `minecraft:budding_amethyst` `minecraft:small_amethyst_bud` `minecraft:medium_amethyst_bud` `minecraft:large_amethyst_bud` (×5) | bloc d'améthyste (1,5, carillonne) ; bloc bourgeonnant (inamovible, ne se récolte pas) ; 3 tailles de bourgeons (lumière 1 / 2 / 4) | — | absent | roche-mère de cristal « suishō » qui bourgeonne, pousses de cristal |
 | `minecraft:basalt` | 1,25/4,2 ; pioche ; orientable | Basalte `BASALT` blocks.rs:116 | différent : dureté 1,5 (items.rs:531), sans axe | — |
 | `minecraft:polished_basalt` `minecraft:smooth_basalt` (×2) | basalte poli et lisse | — | absent | basalte poli de Genbudō |
@@ -179,13 +179,13 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:diamond_ore` | pioche fer ; 1 diamant ; 3–7 XP | `DIAMOND_ORE` blocks.rs:24 | identique | — |
 | `minecraft:redstone_ore` | pioche fer ; 4–5 poudres ; 1–5 XP ; s'allume (9) quand on le touche | Minerai de reiseki `VOLT_ORE` blocks.rs:25 | différent : 3–5 poudres (items.rs:681), ne s'allume pas | — |
 | `minecraft:copper_ore` `minecraft:deepslate_copper_ore` (×2) | pioche pierre ; 2–5 cuivre brut | Minerai d'akagane `COPPER_ORE` (méta 1 : dans l'ardoise, 4,5) | identique (D4a) | minerai d'akagane |
-| `minecraft:lapis_ore` `minecraft:deepslate_lapis_ore` (×2) | pioche pierre ; 4–9 lapis ; 2–5 XP | — | absent | « Pierre d'ultramarine (gunjō) » |
+| `minecraft:lapis_ore` `minecraft:deepslate_lapis_ore` (×2) | pioche pierre ; 4–9 lapis ; 2–5 XP | Minerai de gunjō `GUNJO_ORE` (méta 1 : dans l'ardoise, 4,5) | identique (D5d) | « Pierre d'ultramarine (gunjō) » |
 | `minecraft:emerald_ore` `minecraft:deepslate_emerald_ore` (×2) | montagnes ; 1 émeraude ; 3–7 XP | — | absent | filon d'or à koban (mines de Sado) |
 | `minecraft:nether_quartz_ore` | 1 quartz ; 2–5 XP | — | absent | filon de cristal de braise dans la roche de Yomi |
 | `minecraft:ancient_debris` | 30/1 200 ; pioche diamant ; cuit en fragment | Sable de fer `SATETSU` blocks.rs:130 | identique (items.rs:539, 576 ; cuisson craft.rs:261 ; survit aux explosions) | — |
 | `minecraft:iron_block` | 5/6 ; pioche pierre ; 9 lingots | Bloc de fer `IRON_BLOCK` blocks.rs:52 | identique (craft.rs:128-129) | — |
 | `minecraft:redstone_block` | 5/6 ; pioche ; source de 15, sans lumière | Bloc de reiseki `VOLT_BLOCK` blocks.rs:70 | différent : émet 4 de lumière (blocks.rs:528), se récolte à la main | — |
-| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | Blocs d'or et de diamant `GOLD_BLOCK`, `DIAMOND_BLOCK` (D4a) | différent : or et diamant identiques (sans balise, qui n'existe pas) ; émeraude et lapis absents | blocs de koban, d'ultramarine |
+| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | Blocs d'or et de diamant `GOLD_BLOCK`, `DIAMOND_BLOCK` (D4a) | différent : or, diamant et gunjō (`GUNJO_BLOCK`, D5d) identiques (sans balise, qui n'existe pas) ; émeraude absente | blocs de koban, d'ultramarine |
 | `minecraft:coal_block` | 9 charbons ; combustible 800 s | Bloc de charbon `COAL_BLOCK` (D4a) | identique | — |
 | `minecraft:netherite_block` | 50/1 200 ; 9 lingots ; base de balise | — | absent | bloc de tamahagane |
 | `minecraft:raw_iron_block` `minecraft:raw_gold_block` `minecraft:raw_copper_block` (×3) | 9 minerais bruts | Blocs de fer, d'or et d'akagane bruts (D4a) | identique (les veines géantes qui les sèment attendent E) | — |
@@ -308,7 +308,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:straw_bed` | **26.3** : lit de paille (0,2), sans couleur (règle de réapparition non vérifiée) | — | absent | natte « goza » de voyageur |
 | `minecraft:red_bed` | lit : 2 blocs ; dort la nuit, fixe la réapparition ; explose ailleurs (5) ; rebond 0,75, chute ÷ 2 | Futon `BED` blocks.rs:41 | différent : un seul bloc, pas de rebond ni d'amorti ; explosion 5 identique (`server/src/lib.rs:2267`) | — |
 | `minecraft:*_bed` (×15) | 15 autres couleurs | — | absent | futons de couleur |
-| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | différent : les 16 teintures, leurs neuf mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; sources : os → blanche, lycoris → rouge, fleur de saboten → rose, saboten au four → verte ; il manque les sources de la jaune, de la bleue, de la brune et de la noire (fleurs et gunjō D5b, fève D6, encre D9) et la teinture du cuir et des panneaux | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
+| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | différent : les 16 teintures, leurs neuf mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; sources : os → blanche, lycoris → rouge, fleur de saboten → rose, saboten au four → verte ; les fleurs (D5b, D5c) et le gunjō (D5d) donnent les autres ; il manque les sources de la brune et de la noire (fève D6, encre D9) et la teinture du cuir et des panneaux | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
 | `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | — | absent | papier shoji teint « iro-washi » |
 | `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | — | absent | carreaux d'Arita émaillés |
 | `minecraft:*_terracotta` (×16) | 16 terres cuites teintes | — | absent | terres cuites « raku » de couleur |
@@ -414,7 +414,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:barrel` | tonneau 27 cases, s'ouvre même sous un bloc | — | absent | jarre « kame » ou tonneau de saké « taru » |
 | `minecraft:ender_chest` | 22,5/600 ; contenu propre à chaque joueur, partout | — | absent | « Coffre du kami » relié à chaque voyageur |
 | `minecraft:composter` | niveaux 0–7, engrais au 8e | Bac à compost `COMPOSTER` blocks.rs:99 | différent : chances fidèles (items.rs:406-421), mais recette de 7 planches au lieu de 7 demi-blocs (craft.rs:95) | — |
-| `minecraft:enchanting_table` | 5/1 200 ; pioche requise ; lumière 7 ; livre + 2 diamants + 4 obsidiennes | Autel d'enchantement `ENCHANT_TABLE` blocks.rs:138 | différent : pas de lumière, récoltable à la main, un cristal au lieu du livre (craft.rs:119) | — |
+| `minecraft:enchanting_table` | 5/1 200 ; pioche requise ; lumière 7 ; livre + 2 diamants + 4 obsidiennes | Autel d'enchantement `ENCHANT_TABLE` blocks.rs:138 | identique : 5 / 1 200, pioche, lumière 7, recette au livre et paiement en gunjō (D5d) | — |
 | `minecraft:bookshelf` | 1,5 ; donne 3 livres ; 6 planches + 3 livres | Bibliothèque `BOOKSHELF` blocks.rs:140 | différent : 2,0 (items.rs:532), se rend elle-même, recette en cuir (craft.rs:120) | — |
 | `minecraft:chiseled_bookshelf` `minecraft:lectern` (×2) | étagère à 6 livres (signal) ; pupitre (livre, signal) | — | absent | étagère « fumi-dana », pupitre « kendai » |
 | `minecraft:anvil` | 5/1 200 ; tombe et blesse ; s'abîme (12 %) | Enclume `ANVIL` blocks.rs:142 | différent : ne tombe pas, ne s'abîme pas | — |
@@ -499,7 +499,7 @@ peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicub
 | `minecraft:copper_ingot` | lingot de cuivre | Lingot d'akagane (D4a) | identique | — |
 | `minecraft:redstone` | poudre : fil, recettes | Poudre de reiseki `VOLT_DUST` items.rs:74 | identique (se pose en fil, items.rs:463) | — |
 | `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` items.rs:164 | différent : aucun minerai ne le donne, seulement le commerce | — |
-| `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | — | absent | pigment « gunjō » |
+| `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | Gunjō `items::GUNJO` (D5d) | différent : paie l'autel, teinture bleue, bloc, four, coffres des mines comme Minecraft ; pas encore vendu par le prêtre ni dans les autres coffres ; ni étoile de feu d'artifice ni bannière | pigment « gunjō » |
 | `minecraft:quartz` | comparateur, observateur, capteur de jour | — (rôle tenu par le cristal de braise `EMBER_CRYSTAL` dans ces recettes, craft.rs:137, 143, 146) | différent : fusionné | — |
 | `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` items.rs:89 | différent : sert aussi de quartz et de poudre de blaze (fusion) | — |
 | `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, `server/src/mobs.rs:92`) | différent : fusionné, n'est pas un combustible | — |

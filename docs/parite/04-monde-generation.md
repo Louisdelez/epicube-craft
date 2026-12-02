@@ -59,7 +59,7 @@ monde).
 6. **Chambres d'épreuves** (donjon souterrain à générateurs d'épreuves, clé et coffre-fort).
 7. **≈ 30 biomes de surface manquants** dont les familles entières savane, jungle, badlands,
    bouleaux, forêt sombre, champignons, pics enneigés distincts.
-8. **Répartition des minerais** : cuivre, lapis, émeraude, quartz absents ; diamant ~6 fois plus rare
+8. **Répartition des minerais** : émeraude, quartz absents (cuivre : D4a, lapis : D5d) ; diamant ~6 fois plus rare
    que chez Minecraft ; pas de veines géantes, pas de blobs de granite/diorite/andésite/tuf.
 9. **Bastions** du Nether (et 5ᵉ biome du Nether, la forêt distordue).
 10. **Variantes de villages** (désert, savane, neige, taïga) et **avant-postes de pillards**.
@@ -234,7 +234,7 @@ aléatoire, timidité).
 | Or `ore_gold` (4, trapèze Y −64..32, taille 9, timide 0,5) + `ore_gold_lower` (0–1, Y −64..−48) | or, objets dorés | 8 tirages, Y 2..96 (MC −62..32), milieu, taille 5 — `shared/src/gen.rs:1142` | `différent` : 2× plus de tirages, filons plus petits, pas de timidité | — |
 | Or des badlands `ore_gold_extra` (50, uniforme Y 32..256) | or abondant en surface | — | `absent` | (vient avec le Canyon de Shigaraki) |
 | Redstone `ore_redstone` (4, uniforme Y −64..15, taille 8) + `ore_redstone_lower` (8, trapèze −96..−32, taille 8) | circuits | reiseki : 14 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 5 — `shared/src/gen.rs:1143` | `différent` : 14 petits filons contre 12 de taille 8 | — |
-| Lapis `ore_lapis` (2, trapèze Y −32..32, taille 7) + `ore_lapis_buried` (4, uniforme −64..64, timide 1,0) | teinture bleue, enchantement | — | `absent` | « Ruri » (lapis-lazuli) : pigment bleu des peintures de temple |
+| Lapis `ore_lapis` (2, trapèze Y −32..32, taille 7) + `ore_lapis_buried` (4, uniforme −64..64, timide 1,0) | teinture bleue, enchantement | Gunjō : 2 filons de 7 en trapèze de 32 à 96, 4 de 7 uniformes de 0 à 128 qui ne touchent pas l'air (`shared/src/gen.rs`, D5d) | `identique` (aux filons en marche au hasard près, comme les autres minerais) | « Gunjō » : pigment bleu des peintures de temple |
 | Diamant `ore_diamond` (7, trapèze −144..16, taille 4, timide 0,5) + `_medium` (2, Y −64..−4, taille 8) + `_large` (1 chunk sur 9, taille 12, timide 0,7) + `_buried` (4, taille 8, timide 1,0) | matériau le plus fort | 2 tirages, Y 2..80 (MC −62..16), biaisé vers le bas, taille 4, timide 0,5 — `shared/src/gen.rs:1144` | `différent` : ≈ 2 filons contre ≈ 13 : environ 6 fois plus rare | — |
 | Émeraude `ore_emerald` (100 tirages, taille 3, trapèze −16..480, montagnes seulement) | monnaie des villageois | — (la monnaie koban s'obtient par le commerce) | `absent` | « Hisui » (jade d'Itoigawa) : minerai rare des Alpes, monnaie de prestige |
 | Gravier `ore_gravel` (14, toute la hauteur, taille 33) | gravier, silex | 12 tirages Y 8..150 (MC −56..86), taille 14 — `shared/src/gen.rs:1137` | `différent` : poches 2 fois plus petites, absentes en altitude | — |

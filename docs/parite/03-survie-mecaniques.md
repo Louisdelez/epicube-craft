@@ -162,7 +162,7 @@ Epicube : `shared/src/ench.rs:163-184`, `server/src/lib.rs:1659-1686`.
 | Orbes d'expérience (entités, attirées à 8 blocs, fusionnent, ramassées une par tick) | aller chercher son XP | remise directe au joueur (`give_xp`, `server/src/lib.rs:1659`) | `différent` | orbes « hitodama » vertes qui volent vers le joueur |
 | Monstre : 5 points (+1 à 3 par pièce d'équipement) ; animal : 1 à 3 | récompense du combat | 5 / 1-3 (`server/src/mobs.rs:506-509`) ; les monstres d'Epicube n'ont pas d'équipement | `identique` | — |
 | Boss : dragon 12 000 points la 1re fois, 500 ensuite ; wither 50 | récompense du boss | le ryūjin donne 5 points comme un monstre (`server/src/mobs.rs:508`) | `différent` | ryūjin : 12 000 puis 500 |
-| Minerais : charbon 0-2, diamant/émeraude 3-7, lapis 2-5, redstone 1-5, quartz 2-5, or du Nether 0-1 ; générateur 15-43 | récompense du minage | charbon 0-2, reiseki 1-5, diamant 3-7, générateur 15-43, mais cristal de roche (lapis) 1-3 (`shared/src/items.rs:634-643`) | `différent` | cristal : 2-5 |
+| Minerais : charbon 0-2, diamant/émeraude 3-7, lapis 2-5, redstone 1-5, quartz 2-5, or du Nether 0-1 ; générateur 15-43 | récompense du minage | charbon 0-2, reiseki 1-5, diamant 3-7, gunjō (lapis) 2-5, or de Yomi 0-1, générateur 15-43 (`shared/src/items.rs`, `block_xp`) | `identique` (D5d ; ni émeraude ni quartz) | — |
 | Toucher de soie : pas d'XP de minerai | choix soie / XP | `server/src/lib.rs:1970` | `identique` | — |
 | Élevage : 1 à 7 points | récompense de l'éleveur | rien (l'élevage existe) | `absent` | même règle |
 | Pêche : 1 à 6 points | récompense du pêcheur | rien (`server/src/farm.rs:184`) | `absent` | même règle |
@@ -287,10 +287,10 @@ Sources Minecraft : `data/minecraft/enchantment/*.json` (43 fichiers), `tags/enc
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Table d'enchantement (livre, 2 diamants, 4 obsidiennes) | poste d'enchantement | autel (cristal au lieu du livre, `shared/src/craft.rs:119`) | `identique` | — |
+| Table d'enchantement (livre, 2 diamants, 4 obsidiennes) | poste d'enchantement | autel, avec le livre depuis D5d (`shared/src/craft.rs`) | `identique` | — |
 | Bibliothèques : 15 au plus, anneau à 2 blocs, 2 hauteurs, **air entre la table et l'étagère** | puissance de la table | `shelves` (`server/src/lib.rs:1688-1702`) sans test de l'espace libre | `différent` | — |
 | Prix des 3 offres : base = 1-8 + ⌊b/2⌋ + 0..b ; max(base/3, 1), base×2/3+1, max(base, 2b) | coût affiché | `offers` (`shared/src/ench.rs:208-209`) | `identique` | — |
-| Paiement : 1/2/3 lapis et 1/2/3 niveaux, niveau requis = prix affiché | payer | cristaux de roche (`server/src/lib.rs:1715-1740`) | `identique` | — |
+| Paiement : 1/2/3 lapis et 1/2/3 niveaux, niveau requis = prix affiché | payer | gunjō (D5d), dans une case qui ne prend que lui ; un seul objet à enchanter (`server/src/lib.rs`, `enchant` et `click`) | `identique` | — |
 | Un enchantement montré par offre | indice | `shown` (`shared/src/ench.rs:240`) | `identique` | — |
 | Choix : enchantabilité de la matière (bois 15, pierre 5, fer 14, or 22, diamant 10, netherite 15, cuir 15…), ±15 %, fenêtres coût min/max par niveau, bonus (niv + 1)/50 puis ÷2 | qualité des tirages | même tirage en chaîne (chance (coût+1)/50 puis ÷2) mais niveau proportionnel au prix, sans enchantabilité (`shared/src/ench.rs:218-246`) | `différent` | reprendre enchantabilité et fenêtres |
 | Graine d'enchantement changée après chaque enchantement | pas de relance gratuite | `xp_seed` (`server/src/lib.rs:1733`) | `identique` | — |

@@ -2015,7 +2015,7 @@ impl Server {
         (offers, shelves)
     }
 
-    /// Accepte une offre de l'autel : elle coute ses cristaux et ses niveaux (1, 2 ou 3 selon son rang),
+    /// Accepte une offre de l'autel : elle coute ses gunjo et ses niveaux (1, 2 ou 3 selon son rang),
     /// et demande d'avoir atteint le niveau qu'elle affiche.
     fn enchant(&mut self, id: u32, index: usize) {
         let Some(Win::Enchant(at)) = self.clients.get(&id).map(|c| c.window) else { return };
@@ -2025,8 +2025,8 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id) else { return };
         let price = index as u32 + 1;
         let free = c.mode == shared::rules::CREATIVE;
-        let crystals = c.craft[1].filter(|st| st.id == blocks::CRYSTAL as u16).map_or(0, |st| st.n as u32);
-        if !free && (shared::ench::level_of(c.xp).0 < offer.cost as u32 || crystals < price) {
+        let gunjo = c.craft[1].filter(|st| st.id == items::GUNJO).map_or(0, |st| st.n as u32);
+        if !free && (shared::ench::level_of(c.xp).0 < offer.cost as u32 || gunjo < price) {
             return;
         }
         if let Some(st) = c.craft[0].as_mut() {
@@ -3351,6 +3351,29 @@ impl Server {
                 }
             }
         }
+        // L'autel d'enchantement (EnchantmentMenu) : un seul objet dans la case du haut, du gunjo seulement dessous.
+        if let (Win::Enchant(_), SlotRef::Craft(k), false) = (win, slot, shift) {
+            if let Some(cur) = c.cursor {
+                if k == 1 && cur.id != items::GUNJO {
+                    return;
+                }
+                if k == 0 {
+                    let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                    match *t {
+                        None => {
+                            *t = Some(Stack { n: 1, ..cur });
+                            c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
+                        }
+                        Some(here) if cur.n == 1 => {
+                            *t = Some(cur);
+                            c.cursor = Some(here);
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+            }
+        }
         // Le harnachement : la selle en 0, le bajo en 1 (l'uma seul), le reste dans la malle.
         let mount = if let Win::Mount(v) = win { self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) } else { None };
         if let (Some(kind), SlotRef::Cont(k), false) = (mount, slot, shift) {
@@ -3408,6 +3431,17 @@ impl Server {
                     }
                     _ => Some(st),
                 },
+                // Vers l'autel : le gunjo dans sa case ; un seul objet a enchanter, si sa case est libre.
+                (SlotRef::Inv(_), Win::Enchant(_)) => {
+                    if st.id == items::GUNJO {
+                        add_to(&mut c.craft[1..2], st)
+                    } else if c.craft[0].is_none() {
+                        c.craft[0] = Some(Stack { n: 1, ..st });
+                        (st.n > 1).then_some(Stack { n: st.n - 1, ..st })
+                    } else {
+                        Some(st)
+                    }
+                }
                 (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
                     Some(f) if craft::smelt(st.id).is_some() => add_to(std::slice::from_mut(&mut f.input), st),
                     Some(f) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),

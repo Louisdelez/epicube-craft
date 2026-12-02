@@ -18,6 +18,8 @@ pub const TILE: usize = 64;
 /// Zone de la police : cases de 64 px a partir de cette ligne.
 const FONT_Y: usize = 1024;
 const GLYPH_CELL: usize = 64;
+/// Les voyelles longues du japonais (`font::LONG`) : la derniere rangee de tuiles de la quatrieme page.
+const LONG_Y: usize = 4 * AT - GLYPH_CELL;
 /// Taille a laquelle la police est tracee dans l'atlas.
 pub const FONT_PX: f32 = crate::font::HEIGHT as f32;
 
@@ -47,10 +49,17 @@ pub struct Glyph {
 
 static GLYPHS: OnceLock<Vec<Glyph>> = OnceLock::new();
 
-/// Caractere a dessiner ; ce qui sort du Latin-1 devient un point d'interrogation.
+/// Caractere a dessiner ; ce qui sort du Latin-1 devient un point d'interrogation, sauf les voyelles longues du
+/// japonais (`font::LONG`), rangees a la suite.
 pub fn glyph(ch: char) -> Glyph {
     let code = ch as u32;
-    let i = if (32..256).contains(&code) { code - 32 } else { '?' as u32 - 32 };
+    let i = if (32..256).contains(&code) {
+        code - 32
+    } else if let Some(k) = crate::font::LONG.iter().position(|c| *c == ch) {
+        224 + k as u32
+    } else {
+        '?' as u32 - 32
+    };
     GLYPHS.get().and_then(|g| g.get(i as usize)).copied().unwrap_or_default()
 }
 
@@ -459,11 +468,10 @@ fn bake_font(img: &mut Img) {
     // voisin tombe toujours au coeur d'un point, jamais sur une frontiere.
     const DOT: usize = 4;
     let fallback = font::shape('?');
-    let mut glyphs = Vec::with_capacity(224);
-    for code in 32u32..256 {
-        let ch = char::from_u32(code).unwrap_or('?');
-        let k = (code - 32) as usize;
-        let (cx, cy) = ((k % 32) * GLYPH_CELL + 1, FONT_Y + (k / 32) * GLYPH_CELL + 1);
+    let mut glyphs = Vec::with_capacity(224 + font::LONG.len());
+    for (k, ch) in (32u32..256).map(|code| char::from_u32(code).unwrap_or('?')).chain(font::LONG).enumerate() {
+        // Les sept rangees du Latin-1, puis les voyelles longues dans la derniere rangee de la quatrieme page.
+        let (cx, cy) = if k < 224 { ((k % 32) * GLYPH_CELL + 1, FONT_Y + (k / 32) * GLYPH_CELL + 1) } else { ((k - 224) * GLYPH_CELL + 1, LONG_Y + 1) };
         for y in 0..GLYPH_CELL - 2 {
             for x in 0..GLYPH_CELL - 2 {
                 img.set_px(cx + x, cy + y, [255, 255, 255, 0]);
@@ -1560,8 +1568,8 @@ mod palette_pont {
         // rangee (0 = haut des capitales), son avance, et ses rangees (# : un point).
         let mut police = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- La police a points du jeu (client/src/font.rs) : { largeur, hauteur, premiere rangee, avance, rangees }.\n-- Une ligne fait 16 points ; le texte du jeu en dessine 8 par unite d'interface.\nlocal Police = {}\n\nPolice.hauteur = ");
         police += &format!("{}\n\nPolice.lettres = {{\n", crate::font::HEIGHT);
-        for code in 32u32..256 {
-            let Some(ch) = char::from_u32(code) else { continue };
+        for ch in (32u32..256).filter_map(char::from_u32).chain(crate::font::LONG) {
+            let code = ch as u32;
             let Some(shape) = crate::font::shape(ch) else { continue };
             let w = crate::font::width(&shape);
             let rows: Vec<String> = shape.rows.iter().map(|r| format!("{r:.<w$}").chars().take(w).collect()).collect();

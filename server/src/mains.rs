@@ -172,16 +172,20 @@ impl Server {
             SlotRef::CraftOut => false,
             SlotRef::Armor(i) => items::wear_slot(st.id) == Some(i),
             SlotRef::Cont(k) if matches!(c.window, Win::Brewing(_)) => Server::brewer_accepts(k, st),
+            // L'autel : sa seconde case ne prend que du gunjo.
+            SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)),
             _ => true,
         }
     }
 
-    /// Combien une case garde au plus : une fiole par case d'alambic.
+    /// Combien une case garde au plus : une fiole par case d'alambic, un seul objet a enchanter sur l'autel.
     fn slot_limit(&self, id: u32, slot: SlotRef, st: &Stack) -> u8 {
         let brewing = self.clients.get(&id).is_some_and(|c| matches!(c.window, Win::Brewing(_)));
+        let altar = self.clients.get(&id).is_some_and(|c| matches!(c.window, Win::Enchant(_)));
         match slot {
             SlotRef::Cont(k) if brewing && k < 3 => 1,
+            SlotRef::Craft(0) if altar => 1,
             _ => items::max_stack(st.id),
         }
     }
@@ -261,7 +265,7 @@ impl Server {
             return;
         }
         // La case ne prend que ce qu'elle accepte ; la sortie du four ne fait que donner.
-        if b.is_some_and(|st| !self.may_place(id, slot, &st)) {
+        if b.is_some_and(|st| !self.may_place(id, slot, &st) || st.n > self.slot_limit(id, slot, &st)) {
             return;
         }
         self.write_slot(id, slot, b);

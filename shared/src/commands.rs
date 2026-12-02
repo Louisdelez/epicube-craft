@@ -183,11 +183,12 @@ pub fn plain(s: &str) -> String {
     s.chars()
         .flat_map(|c| c.to_lowercase())
         .map(|c| match c {
-            'à' | 'â' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'î' | 'ï' => 'i',
-            'ô' | 'ö' => 'o',
-            'ù' | 'û' | 'ü' => 'u',
+            'à' | 'â' | 'ä' | 'ā' => 'a',
+            'é' | 'è' | 'ê' | 'ë' | 'ē' => 'e',
+            'î' | 'ï' | 'ī' => 'i',
+            // Les voyelles longues du japonais (kikyō, gunjō, ryūjin) s'ecrivent sans leur trait.
+            'ô' | 'ö' | 'ō' => 'o',
+            'ù' | 'û' | 'ü' | 'ū' => 'u',
             'ç' => 'c',
             c => c,
         })
@@ -376,6 +377,9 @@ mod tests {
         assert_eq!(item_word(items::DIAMOND), "diamant");
         assert_eq!(item_from("diamant"), Some(items::DIAMOND));
         assert_eq!(item_from("lingot_d_or"), Some(items::GOLD_INGOT));
+        // Les voyelles longues du japonais se tapent sans leur trait.
+        assert_eq!((item_word(items::GUNJO), item_word(crate::flowers::KIKYO as Id)), ("gunjo".to_string(), "kikyo".to_string()));
+        assert_eq!((item_from("gunjo"), item_from("Gunjō"), item_from("bloc_de_gunjo")), (Some(items::GUNJO), Some(items::GUNJO), Some(crate::blocks::GUNJO_BLOCK as Id)));
         assert_eq!(item_from(&items::DIAMOND.to_string()), Some(items::DIAMOND));
         assert_eq!(item_from("licorne"), None);
         for id in all_items() {

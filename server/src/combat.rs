@@ -808,16 +808,21 @@ mod tests {
         {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.craft[0] = cl.inv[0].take();
-            cl.craft[1] = Some(Stack::new(CRYSTAL as u16, 3));
+            cl.craft[1] = Some(Stack::new(items::GUNJO, 3));
             cl.inv_dirty = true;
         }
         srv.flush();
         let offers = rx.try_iter().filter_map(|m| if let ServerMsg::Offers { offers, shelves: 15 } = m { Some(offers) } else { None }).last().expect("offres de l'autel");
         assert_eq!((offers.len(), offers[2].cost), (3, 30));
+        // Le cristal de roche ne paie plus : il faut du gunjo, comme le lapis-lazuli de Minecraft.
+        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(CRYSTAL as u16, 3));
+        srv.on_msg(1, ClientMsg::Enchant { index: 2 });
+        assert_eq!(srv.clients[&1].craft[0].unwrap().ench, e::Ench::NONE, "le cristal de roche ne paie pas");
+        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(items::GUNJO, 3));
         srv.on_msg(1, ClientMsg::Enchant { index: 2 });
         let got = srv.clients[&1].craft[0].unwrap();
         assert_eq!(got.ench, offers[2].ench);
-        assert!(srv.clients[&1].craft[1].is_none(), "trois cristaux payes");
+        assert!(srv.clients[&1].craft[1].is_none(), "trois gunjo payes");
         assert_eq!(e::level_of(srv.clients[&1].xp).0, 27, "trois niveaux payes");
         // Deja enchante : l'autel ne propose plus rien.
         srv.on_msg(1, ClientMsg::Enchant { index: 0 });
@@ -861,8 +866,27 @@ mod tests {
         {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.craft[0] = cl.inv[0].take();
-            cl.craft[1] = Some(Stack::new(CRYSTAL as u16, 3));
+            cl.craft[1] = Some(Stack::new(items::GUNJO, 3));
         }
+        // Les cases de l'autel (EnchantmentMenu) : un seul objet en haut, du gunjo seulement dessous.
+        let click = |srv: &mut Server, slot: SlotRef, shift: bool| srv.on_msg(1, ClientMsg::Click { slot, right: false, shift });
+        (srv.clients.get_mut(&1).unwrap().craft[0], srv.clients.get_mut(&1).unwrap().craft[1]) = (None, None);
+        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(items::BOOK, 5));
+        click(&mut srv, SlotRef::Craft(0), false);
+        assert_eq!((srv.clients[&1].craft[0].map(|st| st.n), srv.clients[&1].cursor.map(|st| st.n)), (Some(1), Some(4)), "un seul livre sur l'autel");
+        click(&mut srv, SlotRef::Craft(1), false);
+        assert!(srv.clients[&1].craft[1].is_none(), "un livre ne paie pas");
+        srv.clients.get_mut(&1).unwrap().cursor = Some(Stack::new(CRYSTAL as u16, 3));
+        click(&mut srv, SlotRef::Craft(1), false);
+        assert!(srv.clients[&1].craft[1].is_none(), "le cristal de roche non plus");
+        srv.clients.get_mut(&1).unwrap().cursor = None;
+        // Maj-clic depuis le sac : le gunjo va dans sa case, un autre objet reste ou il est (la case du haut est prise).
+        srv.clients.get_mut(&1).unwrap().inv[10] = Some(Stack::new(items::GUNJO, 3));
+        srv.clients.get_mut(&1).unwrap().inv[11] = Some(Stack::new(items::BOOK, 2));
+        click(&mut srv, SlotRef::Inv(10), true);
+        click(&mut srv, SlotRef::Inv(11), true);
+        let cl = &srv.clients[&1];
+        assert_eq!((cl.craft[1], cl.inv[10], cl.inv[11].map(|st| st.n)), (Some(Stack::new(items::GUNJO, 3)), None, Some(2)));
         srv.on_msg(1, ClientMsg::Enchant { index: 0 });
         let scroll = srv.clients[&1].craft[0].unwrap();
         assert_eq!(scroll.id, items::MAKIMONO);

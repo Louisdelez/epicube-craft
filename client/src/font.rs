@@ -131,6 +131,8 @@ fn mark(kind: char) -> [&'static str; 2] {
         '\'' => ["...#.", "..#.."],
         '`' => [".#...", "..#.."],
         '^' => ["..#..", ".#.#."],
+        // Le trait des voyelles longues du japonais (kikyō, gunjō, ryūjin).
+        '-' => [".###.", "....."],
         _ => [".#.#.", "....."],
     }
 }
@@ -163,6 +165,16 @@ fn accented(ch: char) -> Option<(char, char)> {
         'Ù' => ('U', '`'),
         'Û' => ('U', '^'),
         'Ç' => ('C', ','),
+        'ā' => ('a', '-'),
+        'ē' => ('e', '-'),
+        'ī' => ('i', '-'),
+        'ō' => ('o', '-'),
+        'ū' => ('u', '-'),
+        'Ā' => ('A', '-'),
+        'Ē' => ('E', '-'),
+        'Ī' => ('I', '-'),
+        'Ō' => ('O', '-'),
+        'Ū' => ('U', '-'),
         _ => return None,
     })
 }
@@ -185,6 +197,7 @@ pub fn shape(ch: char) -> Option<Shape> {
         // Le i perd son point : le signe, sur trois points de large, prend sa place.
         let (a, b) = match kind {
             '^' => (".#.", "#.#"),
+            '-' => ("###", "..."),
             _ => ("#.#", "..."),
         };
         let mut out = vec![a.to_string(), b.to_string()];
@@ -198,11 +211,18 @@ pub fn shape(ch: char) -> Option<Shape> {
         return Some(Shape { rows, top: 0 });
     }
     // Capitale : le signe depasse au-dessus de la ligne. Sur le I, etroit, il se resserre.
-    let (a, b) = if letter == 'I' { (".#.", "#.#") } else { (a, b) };
+    let (a, b) = match (letter, kind) {
+        ('I', '-') => ("###", "..."),
+        ('I', _) => (".#.", "#.#"),
+        _ => (a, b),
+    };
     let mut out = vec![a.to_string(), b.to_string()];
     out.extend(rows);
     Some(Shape { rows: out, top: -2 })
 }
+
+/// Les voyelles longues du japonais, hors du Latin-1 : elles ont leur dessin (un trait au-dessus de la lettre).
+pub const LONG: [char; 10] = ['ā', 'ē', 'ī', 'ō', 'ū', 'Ā', 'Ē', 'Ī', 'Ō', 'Ū'];
 
 /// Largeur d'un dessin, en points.
 pub fn width(shape: &Shape) -> usize {
@@ -253,6 +273,15 @@ mod tests {
         // Cedille dans la rangee des jambages ; i sans son point.
         assert_eq!(shape('ç').unwrap().rows[7], "..#..");
         assert_eq!(width(&shape('î').unwrap()), 3);
+        // Les voyelles longues du japonais : un trait au-dessus de la lettre, qui ne bouge pas.
+        for (long, plain) in LONG.iter().zip(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
+            let (l, p) = (shape(*long).unwrap(), shape(plain).unwrap());
+            // Le i, etroit, est redessine sur trois points de large ; les autres lettres gardent leur dessin.
+            if plain != 'i' {
+                assert_eq!(&l.rows[2..], if plain.is_lowercase() { &p.rows[2..] } else { &p.rows[..] }, "{long}");
+            }
+            assert!(l.rows[0].chars().all(|c| c == '#' || c == '.') && l.rows[0].contains("###") && !l.rows[1].contains('#'), "{long}");
+        }
         assert!(shape('🙂').is_none());
     }
 }

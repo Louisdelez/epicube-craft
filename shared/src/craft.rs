@@ -44,6 +44,8 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     // Les sources : la poudre d'os, et chaque fleur (le lycoris, le coquelicot, en rouge ; la fleur de saboten en
     // rose ; les fleurs des champs).
     add_any(v, &[FERTILIZER], dye(dyes::WHITE), 1);
+    // Le gunjo (le lapis-lazuli) : la teinture bleue.
+    add_any(v, &[GUNJO], dye(dyes::BLUE), 1);
     let tall = crate::flowers::HIMAWARI..crate::flowers::HIMAWARI + crate::flowers::TALL_COUNT as B;
     for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(tall).chain([CACTUS_FLOWER, crate::flowers::HANABIRA]) {
         if let Some(c) = crate::flowers::dye(b) {
@@ -182,7 +184,7 @@ fn builtin() -> &'static [Recipe] {
         // Bois laque : des planches teintes a la fleur de higanbana.
         add(&mut v, &["PPP", "PFP", "PPP"], &[('P', p), ('F', FLOWER as Id)], VERMILION as Id, 8);
         // Enchantements : l'autel, ses bibliotheques, et l'enclume.
-        add(&mut v, &[" C ", "DOD", "OOO"], &[('C', CRYSTAL as Id), ('D', DIAMOND), ('O', OBSIDIAN as Id)], ENCHANT_TABLE as Id, 1);
+        add(&mut v, &[" L ", "DOD", "OOO"], &[('L', BOOK), ('D', DIAMOND), ('O', OBSIDIAN as Id)], ENCHANT_TABLE as Id, 1);
         // Comme Minecraft : trois roseaux (ici du bambou) font trois feuilles de papier washi, trois feuilles
         // et un cuir un livre, trois livres et six planches une bibliotheque.
         add(&mut v, &["BBB"], &[('B', SATOKIBI as Id)], WASHI, 3);
@@ -238,6 +240,7 @@ fn builtin() -> &'static [Recipe] {
             (GOLD_NUGGET, GOLD_INGOT),
             (COPPER_NUGGET, COPPER_INGOT),
             (COPPER_INGOT, COPPER_BLOCK as Id),
+            (GUNJO, GUNJO_BLOCK as Id),
         ] {
             add(&mut v, &["XXX", "XXX", "XXX"], &[('X', small)], big, 1);
             add(&mut v, &["X"], &[('X', big)], small, 9);
@@ -469,6 +472,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == COAL_ORE as Id => COAL,
         x if x == DIAMOND_ORE as Id => DIAMOND,
         x if x == VOLT_ORE as Id => VOLT_DUST,
+        x if x == GUNJO_ORE as Id => GUNJO,
         x if x == SAND as Id => GLASS as Id,
         x if x == COBBLE as Id => STONE as Id,
         x if x == SLATE as Id => STONE as Id,
@@ -509,6 +513,7 @@ pub fn smelt_xp(input: Id) -> f64 {
         RAW_IRON | RAW_COPPER => 0.7,
         x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id || x == CACTUS as Id => 1.0,
         RAW_GOLD => 1.0,
+        x if x == GUNJO_ORE as Id => 0.2,
         x if x == LOG as Id => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
@@ -607,6 +612,7 @@ mod tests {
             (DIAMOND_ORE as Id, DIAMOND, 1.0),
             (COAL_ORE as Id, COAL, 0.1),
             (VOLT_ORE as Id, VOLT_DUST, 0.7),
+            (GUNJO_ORE as Id, GUNJO, 0.2),
             (tool_id(PICK, 2), IRON_NUGGET, 0.1),
             (HOKO_IRON, IRON_NUGGET, 0.1),
             (armor_id(BODY, 2), IRON_NUGGET, 0.1),
@@ -619,7 +625,7 @@ mod tests {
         }
         assert_eq!(smelt(tool_id(PICK, 3)), None, "le diamant ne fond pas");
         assert_eq!(smelt(armor_id(HEAD, 0)), None, "le cuir non plus");
-        for (small, big) in [(GOLD_INGOT, GOLD_BLOCK as Id), (DIAMOND, DIAMOND_BLOCK as Id), (COAL, COAL_BLOCK as Id), (RAW_COPPER, RAW_COPPER_BLOCK as Id), (COPPER_NUGGET, COPPER_INGOT), (IRON_NUGGET, IRON_INGOT), (GOLD_NUGGET, GOLD_INGOT)] {
+        for (small, big) in [(GOLD_INGOT, GOLD_BLOCK as Id), (DIAMOND, DIAMOND_BLOCK as Id), (COAL, COAL_BLOCK as Id), (RAW_COPPER, RAW_COPPER_BLOCK as Id), (COPPER_NUGGET, COPPER_INGOT), (IRON_NUGGET, IRON_INGOT), (GOLD_NUGGET, GOLD_INGOT), (GUNJO, GUNJO_BLOCK as Id)] {
             assert_eq!(match_grid(&grid([small; 9])).map(|r| (r.out, r.n)), Some((big, 1)));
             assert_eq!(match_grid(&grid([0, 0, 0, 0, big, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((small, 9)));
         }
@@ -717,6 +723,10 @@ mod tests {
         assert_eq!(out([dye(dyes::BLACK), dye(dyes::WHITE), dye(dyes::WHITE), 0, 0, 0, 0, 0, 0]), Some((dye(dyes::LIGHT_GRAY), 3)));
         assert_eq!(out([dye(dyes::BLUE), dye(dyes::RED), dye(dyes::RED), dye(dyes::WHITE), 0, 0, 0, 0, 0]), Some((dye(dyes::MAGENTA), 4)));
         assert_eq!(out([0, 0, 0, 0, crate::flowers::KIKYO as Id, 0, 0, 0, 0]), Some((dye(dyes::BLUE), 1)));
+        assert_eq!(out([0, 0, 0, 0, GUNJO, 0, 0, 0, 0]), Some((dye(dyes::BLUE), 1)));
+        // L'autel d'enchantement, comme la table de Minecraft : un livre, deux diamants, quatre obsidiennes.
+        let o = OBSIDIAN as Id;
+        assert_eq!(out([0, BOOK, 0, DIAMOND, o, DIAMOND, o, o, o]), Some((ENCHANT_TABLE as Id, 1)));
         assert_eq!(out([0, 0, 0, 0, crate::flowers::SUZURAN as Id, 0, 0, 0, 0]), Some((dye(dyes::WHITE), 1)));
         assert_eq!(out([crate::flowers::TANPOPO as Id, 0, 0, 0, 0, 0, 0, 0, 0]), Some((dye(dyes::YELLOW), 1)));
         assert_eq!(out([0, 0, 0, 0, crate::flowers::HIMAWARI as Id, 0, 0, 0, 0]), Some((dye(dyes::YELLOW), 2)));

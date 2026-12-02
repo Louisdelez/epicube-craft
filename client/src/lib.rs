@@ -2988,7 +2988,7 @@ impl App {
                     self.craft = vec![None; 9];
                     if w == "autel" {
                         self.window = WindowKind::Enchant;
-                        (self.craft[0], self.craft[1]) = (Some(katana), Some(items::Stack::new(shared::blocks::CRYSTAL as u16, 2)));
+                        (self.craft[0], self.craft[1]) = (Some(katana), Some(items::Stack::new(items::GUNJO, 2)));
                         self.offers = e::offers(katana.id, 15, 7);
                     } else {
                         self.window = WindowKind::Anvil;

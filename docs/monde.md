@@ -152,12 +152,13 @@ L'**uma** (le cheval de Minecraft), la **roba** (l'âne) et le **raba** (le mule
 | Or de Yomi | partout dans Yomi | toute pioche | 2 à 6 pépites d'or (0 ou 1 point) |
 | Diamant | sous 80 | pioche de fer | 1 diamant (3 à 7 points) |
 | Reiseki | sous 80 | pioche de fer | 4 ou 5 poudres (1 à 5 points) |
+| Gunjō (lapis-lazuli) | filons de 7 : deux de 32 à 96 (surtout vers 64), quatre de 0 à 128 qui ne touchent jamais une grotte | pioche de pierre | 4 à 9 gunjō (2 à 5 points) |
 
 La **Fortune** multiplie ce que rendent ces minerais (jusqu'à 2,2 fois en moyenne au niveau III) ; le **Toucher de soie** rend le minerai lui-même. Sous 64, dans l'ardoise, un minerai est plus dur à miner (4,5 au lieu de 3).
 
-Le **four** fond les minerais bruts en lingots (fer et akagane : 0,7 point d'expérience, or : 1) et les minerais rendus par le Toucher de soie (charbon, diamant, reiseki, fer, or, akagane). Il tire une **pépite** des outils, hoko, armures et bajo de fer ou d'or. Neuf pépites font un lingot, un lingot rend neuf pépites.
+Le **four** fond les minerais bruts en lingots (fer et akagane : 0,7 point d'expérience, or : 1) et les minerais rendus par le Toucher de soie (charbon, diamant, reiseki, fer, or, akagane, gunjō : 0,2 point pour ce dernier). Il tire une **pépite** des outils, hoko, armures et bajo de fer ou d'or. Neuf pépites font un lingot, un lingot rend neuf pépites.
 
-Neuf lingots, diamants, charbons ou minerais bruts se tassent en un **bloc de stockage**, qui se défait en neuf : blocs de fer, d'or, de diamant, de charbon, de fer brut, d'or brut et d'akagane brut. Le bloc de charbon brûle 800 secondes au four. Les blocs de fer brut et d'akagane brut veulent une pioche de pierre, ceux d'or brut, d'or et de diamant une pioche de fer. Sous un tambour, le bloc d'or sonne la cloche ; les minerais bruts et le charbon, le taiko.
+Neuf lingots, diamants, charbons, gunjō ou minerais bruts se tassent en un **bloc de stockage**, qui se défait en neuf : blocs de fer, d'or, de diamant, de charbon, de gunjō, de fer brut, d'or brut et d'akagane brut. Le bloc de charbon brûle 800 secondes au four. Les blocs de fer brut, d'akagane brut et de gunjō (3 de dureté) veulent une pioche de pierre, ceux d'or brut, d'or et de diamant une pioche de fer. Sous un tambour, le bloc d'or sonne la cloche ; les minerais bruts et le charbon, le taiko.
 
 ## L'akagane ouvrage
 
@@ -236,7 +237,7 @@ Seize **teintures**, aux couleurs et dans l'ordre de Minecraft, portent le nom d
 | rouge | le lycoris rouge, la tsubaki, la tsutsuji (2) |
 | rose | la fleur de saboten, la nadeshiko, la shakuyaku (2), les pétales de sakura ; rouge et blanche (2) |
 | jaune | la tanpopo, la tanpopo dorée, l'himawari (2) |
-| bleue | la kikyō |
+| bleue | la kikyō, le gunjō |
 | bleu clair | la kakitsubata ; bleue et blanche (2) |
 | magenta | l'azami, le hagi (2) ; violette et rose (2) ; bleue, rouge et rose (3) ; bleue, deux rouges et blanche (4) |
 | gris clair | la nazuna, la shirayuri, la nojigiku ; grise et blanche (2) ; noire et deux blanches (3) |
@@ -476,5 +477,5 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.
 - On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout.
 - Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
-- Le cuir ne se teint pas. Les teintures brune et noire n'ont pas encore de source (la fève en D6, l'encre de l'ika en D9 ; le gunjō, autre bleu, vient en D5d) ; seule la fourrure se teint pour l'instant (tapis, verre, terre cuite, béton, futons, bougies et bannières suivent), et l'autel d'enchantement ne prend pas encore de gunjō. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur et les fleurs n'ont pas encore leurs images. Les fleurs ne donnent pas encore d'effet (pas de soupe suspecte) et ne se mettent pas en pot ; l'himawari ne se tourne pas vers l'est, et les fleurs ne sont pas décalées au hasard dans leur bloc ; la rose du wither, la fleur-torche, la fleur-œil, la plante-amphore, les fleurs sauvages et la fleur à spores attendent le wither, le renifleur, le jardin pâle et les grottes luxuriantes. La tanpopo dorée agit sans son ni particules.
+- Le cuir ne se teint pas. Les teintures brune et noire n'ont pas encore de source (la fève en D6, l'encre de l'ika en D9) ; seule la fourrure se teint pour l'instant (tapis, verre, terre cuite, béton, futons, bougies et bannières suivent). Le gunjō ne se trouve pas encore chez les villageois (le prêtre de Minecraft en vend) ni dans les coffres autres que ceux des mines ; le cristal de roche des géodes, qui tenait sa place à l'autel, ne paie plus et ne donne plus d'expérience. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur et les fleurs n'ont pas encore leurs images. Les fleurs ne donnent pas encore d'effet (pas de soupe suspecte) et ne se mettent pas en pot ; l'himawari ne se tourne pas vers l'est, et les fleurs ne sont pas décalées au hasard dans leur bloc ; la rose du wither, la fleur-torche, la fleur-œil, la plante-amphore, les fleurs sauvages et la fleur à spores attendent le wither, le renifleur, le jardin pâle et les grottes luxuriantes. La tanpopo dorée agit sans son ni particules.
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

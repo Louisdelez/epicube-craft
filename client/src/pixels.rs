@@ -926,6 +926,9 @@ const RAW_COPPER_PAL: &Pal = &[('a', 0x6E3E2A), ('b', 0xA8603E), ('c', 0xD8825A)
 const COAL_BLOCK_PAL: &Pal = &[('a', 0x16171C), ('b', 0x24262E), ('c', 0x363944), ('d', 0x4C505B)];
 const GOLD_BLOCK_PAL: &Pal = &[('a', 0xA87A1E), ('b', 0xF2C640), ('c', 0xFFE38A), ('d', 0xD09A28), ('s', 0xB8861E)];
 const DIAMOND_BLOCK_PAL: &Pal = &[('a', 0x2B8E8A), ('b', 0x6FE0D8), ('c', 0xC0F8F2), ('d', 0x48BCB6), ('s', 0x3AA09A)];
+/// Le gunjo (le lapis-lazuli) : l'outremer des peintres, un bleu profond aux eclats plus clairs.
+const GUNJO_PAL: &Pal = &[('o', 0x2F55C0), ('h', 0x86A8F4), ('k', 0x182C74)];
+const GUNJO_BLOCK_PAL: &Pal = &[('a', 0x152768), ('b', 0x2A4DB5), ('c', 0x6C92EA), ('d', 0x1F3A90), ('s', 0x1B327E)];
 /// L'akagane (le cuivre) : orange vif, quelques taches de vert-de-gris.
 const COPPER_PAL: &Pal = &[('o', 0xE07A4E), ('h', 0x6FC8A8), ('k', 0x7A3A22)];
 
@@ -4707,6 +4710,10 @@ pub fn paint(img: &mut Img) {
     }
     Canvas::tiled(&STEEL, GOLD_BLOCK_PAL).lock(GOLD_BLOCK_PAL, "as").sprinkle(&["c"], GOLD_BLOCK_PAL, 10, 175).blit(img, t::GOLD_BLOCK, 255);
     Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
+    // Le gunjo : le minerai dans la pierre et dans l'ardoise, et son bloc aux veines plus sombres.
+    stone.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::GUNJO_ORE, 255);
+    slate.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::SLATE_GUNJO_ORE, 255);
+    Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     copper_tiles(img);
     metalwork_tiles(img);
     door_tiles(img);

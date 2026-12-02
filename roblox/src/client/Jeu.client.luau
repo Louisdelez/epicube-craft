@@ -814,12 +814,8 @@ end
 
 local RCOLS = 7
 local TITRES = { "Inventaire", "Établi", "Four", "Coffre", "Marchand", "Autel d'enchantement", "Enclume" }
-local CRISTAL = 0
-for id, info in Objets.objets do
-	if info.nom == "Cristal" and id < 256 then
-		CRISTAL = id
-	end
-end
+-- Ce qui paie l'autel d'enchantement : le gunjo (le lapis-lazuli de Minecraft).
+local GUNJO = Objets.cles["gunjo"] or 0
 
 -- Les lignes d'une info-bulle pour une pile : son nom, ses enchantements, ce qu'elle protege.
 local function bulleDe(c: { any }): { string }
@@ -1038,7 +1034,7 @@ local function dessinerFenetre()
 		end
 	elseif fenetre == 6 then
 		caseDe("grille", 0, x0 + 0.5 * cellule, yt + 0.3 * cellule, grille[1])
-		caseDe("grille", 1, x0 + 0.5 * cellule, yt + 1.6 * cellule, grille[2], CRISTAL)
+		caseDe("grille", 1, x0 + 0.5 * cellule, yt + 1.6 * cellule, grille[2], GUNJO)
 		local ox, oy0, bw, bh = px + 8 * s + 2 * cellule, py + 18 * s, pw - 16 * s - 2 * cellule, cellule - 2 * s
 		if #offres == 0 then
 			local objet = grille[1]
@@ -1049,10 +1045,10 @@ local function dessinerFenetre()
 				else "Posez un objet"
 			Ecran.texte(calqueFenetre, ox + 4 * s, oy0 + 6 * s, s, note, { 0.7, 0.72, 0.8, 1 })
 		end
-		local cristaux = if typeof(grille[2]) == "table" and grille[2][1] == CRISTAL then grille[2][2] else 0
+		local gunjo = if typeof(grille[2]) == "table" and grille[2][1] == GUNJO then grille[2][2] else 0
 		for i, o in offres do
 			local oy = oy0 + (i - 1) * (bh + 2 * s)
-			local ok = payer(o[1]) and (mode == 1 or cristaux >= i)
+			local ok = payer(o[1]) and (mode == 1 or gunjo >= i)
 			local function peindre(survol: boolean): Frame
 				local f = Instance.new("Frame")
 				f.BackgroundTransparency = 1
