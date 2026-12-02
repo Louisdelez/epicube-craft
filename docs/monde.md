@@ -164,7 +164,7 @@ Neuf lingots d'akagane font un **bloc d'akagane**. Il se travaille en sept forme
 
 **La patine.** À l'air, l'akagane non ciré passe par quatre états : **neuf** (orange), **terni**, **patiné**, puis **rokushō**, le vert-de-gris des toits de temples. À chaque tick au hasard, un bloc tente sa chance une fois sur 17,6 : il regarde l'akagane non ciré à 4 pas au plus ; si l'un d'eux est plus jeune que lui, il attend ; sinon sa chance vaut ((plus vieux + 1) / (plus vieux + même âge + 1))², et seulement les trois quarts pour un bloc neuf. Un bloc seul verdit donc en quelques jours de jeu, un grand toit d'un même âge bien plus lentement, de proche en proche.
 
-- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 104 blocs en tout, avec le koshi, le kusari, le tsuri-doro, le hiraishin, la porte et la trappe (plus bas).
+- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 112 blocs en tout, avec le koshi, le kusari, le tsuri-doro, le hiraishin, la porte, la trappe et le tansu (plus bas). Une porte change toujours ses deux moitiés ensemble : elle verdit par sa moitié basse, et le rayon ou la hache prennent l'une ou l'autre.
 - La **hache**, clic droit, retire d'abord la cire, puis **gratte** une patine à chaque coup (elle s'use d'un cran). Avec un bouclier dans l'autre main, il faut être accroupi.
 - La **foudre** remet à neuf le bloc d'akagane qu'elle frappe, puis fait reculer d'une patine l'akagane non ciré le long de 3 à 5 chemins de 1 à 8 pas autour de lui.
 - La **grille** laisse passer la lumière et le regard, pas les corps.
@@ -204,6 +204,18 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 **La trappe** se pose sans appui. Contre le côté d'un bloc, elle s'y adosse, en haut ou en bas de la case selon que l'on vise au-dessus ou au-dessous du milieu ; sur un sol, elle se met en bas, sous un plafond en haut, tournée vers le joueur. Fermée, c'est une dalle de trois seizièmes ; ouverte, elle se dresse contre son appui.
 
 **Le point visé.** Le jeu envoie au serveur l'endroit exact du bloc que l'on vise : un demi-bloc ou une marche posés contre le haut d'un côté se mettent en haut, renversés ; un demi-bloc posé contre un bloc, dans la case d'un demi-bloc pareil, le complète.
+
+## Le tansu d'akagane et la kabocha sculptée
+
+| Bloc | Recette | Ce qu'il fait |
+|---|---|---|
+| **Tansu d'akagane** (coffre de cuivre) | huit lingots d'akagane autour d'un tansu | 27 cases, comme le tansu ; verdit, se cire et se gratte sans perdre son contenu ; 3 de dureté, 6 de résistance, pioche de pierre |
+| **Kabocha sculptée** | les cisailles, clic droit sur une kabocha | quatre graines tombent devant la face sculptée ; se pose le visage vers le joueur ; 1 de dureté, hache |
+| **Kabocha-chochin** (la lanterne-citrouille) | une kabocha sculptée sur une torche | le visage s'allume : 15 de lumière |
+
+Le tansu d'akagane s'ouvre comme un tansu, d'un couvercle qui sonne plus métallique avec la patine. La trémie le remplit et le vide, le lanceur et le distributeur y versent, la balance lit son remplissage, et cassé, il rend tout ce qu'il contient. Comme tout tansu, il ne s'ouvre pas sous un bloc plein, ni quand un neko est assis dessus. Comme dans Minecraft, **accroupi avec un objet en main**, le clic droit sert l'objet et pas le bloc : c'est ainsi que l'on cire ou gratte une porte, une trappe ou un tansu d'akagane au lieu de les ouvrir.
+
+La kabocha sculptée attend son golem : le golem d'akagane, qui viendra trier les tansu.
 
 ## Outils et armes
 
@@ -396,6 +408,7 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 
 ## Limites connues
 
+- Le tansu d'akagane, comme le tansu, ne se double pas encore ; la kabocha sculptée ne se porte pas encore sur la tête (elle cachera du yūrei, en D10).
 - Les villageois n'ouvrent pas encore les portes de bois (comme l'oni ne les enfonce pas encore) : une porte fermée les arrête. La porte ne se retourne pas en miroir selon sa charnière, et le vent d'une charge de vent (qui n'existe pas encore) ne l'ouvre pas.
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.

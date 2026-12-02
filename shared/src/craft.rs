@@ -237,6 +237,10 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["II", "II"], &[('I', IRON_INGOT)], IRON_TRAPDOOR as Id, 1);
         add(&mut v, &["II", "II"], &[('I', COPPER_INGOT)], COPPER_TRAPDOOR as Id, 1);
         add(&mut v, &["II", "II", "II"], &[('I', COPPER_INGOT)], COPPER_DOOR as Id, 3);
+        // Le tansu d'akagane : un tansu entoure de huit lingots d'akagane ; la kabocha-chochin : une kabocha
+        // sculptee sur une lanterne de papier.
+        add(&mut v, &["III", "ICI", "III"], &[('I', COPPER_INGOT), ('C', CHEST as Id)], COPPER_CHEST as Id, 1);
+        add(&mut v, &["K", "T"], &[('K', CARVED_KABOCHA as Id), ('T', TORCH as Id)], KABOCHA_LANTERN as Id, 1);
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
         add(&mut v, &[" G ", "GVG", " G "], &[('G', GLASS as Id), ('V', VOLT_DUST)], LAMP as Id, 1);
@@ -639,6 +643,10 @@ mod tests {
         assert_eq!(match_grid(&grid([ii, ii, 0, ii, ii, 0, 0, 0, 0])).map(|r| r.out), Some(IRON_TRAPDOOR as Id));
         assert_eq!(match_grid(&grid([0, ci, ci, 0, ci, ci, 0, 0, 0])).map(|r| r.out), Some(COPPER_TRAPDOOR as Id));
         assert_eq!(match_grid(&grid([ci, ci, 0, ci, ci, 0, ci, ci, 0])).map(|r| (r.out, r.n)), Some((COPPER_DOOR as Id, 3)));
+        let ch = CHEST as Id;
+        assert_eq!(match_grid(&grid([ci, ci, ci, ci, ch, ci, ci, ci, ci])).map(|r| r.out), Some(COPPER_CHEST as Id));
+        let (kb, to) = (CARVED_KABOCHA as Id, TORCH as Id);
+        assert_eq!(match_grid(&grid([0, kb, 0, 0, to, 0, 0, 0, 0])).map(|r| r.out), Some(KABOCHA_LANTERN as Id));
         // Seul le bloc neuf (cire ou non) rend ses lingots ; le rayon de miel cire toutes les variantes.
         assert!(match_grid(&grid([0, 0, 0, 0, cid(cu::BLOCK, 1, false) as Id, 0, 0, 0, 0])).is_none());
         for form in 0..cu::FORMS {

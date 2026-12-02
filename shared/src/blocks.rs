@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = IRON_TRAPDOOR + 1;
+pub const HIGH_END: B = KABOCHA_LANTERN + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -311,6 +311,12 @@ pub const IRON_TRAPDOOR: B = IRON_BARS + 5;
 pub const COPPER_DOOR: B = HIGH.start + 88;
 /// Trappe d'akagane.
 pub const COPPER_TRAPDOOR: B = HIGH.start + 96;
+/// Tansu d'akagane : le coffre qui verdit (CopperChestBlock).
+pub const COPPER_CHEST: B = HIGH.start + 104;
+/// Kabocha sculptee aux cisailles, un visage tourne vers un cote (meta : son sens, de 0 a 3 dans `DIRS4`).
+pub const CARVED_KABOCHA: B = IRON_BARS + 6;
+/// Kabocha-chochin : la kabocha sculptee qui abrite une lanterne (15 de lumiere).
+pub const KABOCHA_LANTERN: B = IRON_BARS + 7;
 
 /// Meta des portes et des trappes : ouverte.
 pub const DOOR_OPEN: u8 = 1;
@@ -628,6 +634,11 @@ pub mod t {
     pub const IRON_TRAPDOOR: u16 = PAGE3 + 97;
     /// Icones des portes entieres : fusuma, kura, puis akagane par patine.
     pub const DOOR_ICONS: u16 = PAGE3 + 98;
+    /// Tansu d'akagane, une tuile par patine.
+    pub const COPPER_CHEST0: u16 = PAGE3 + 104;
+    /// Visage de la kabocha sculptee, eteint et allume (kabocha-chochin).
+    pub const KABOCHA_FACE: u16 = PAGE3 + 108;
+    pub const KABOCHA_LIT: u16 = PAGE3 + 109;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -873,6 +884,11 @@ fn panel(d: [i32; 3]) -> Box6 {
 /// Une porte ou une trappe qui s'ouvre a la main (pas celles de fer).
 pub fn opens_by_hand(b: B) -> bool {
     matches!(shape(b), Shape::Door | Shape::Trapdoor) && !matches!(b, IRON_DOOR | IRON_TRAPDOOR)
+}
+
+/// Un coffre de 27 cases : le tansu, le tansu a clochette, celui d'akagane.
+pub fn is_chest(b: B) -> bool {
+    matches!(b, CHEST | TRAPPED_CHEST) || crate::copper::form(b) == Some(crate::copper::CHEST)
 }
 
 /// Une porte fermee : on ne passe pas (les chemins la contournent).
@@ -1123,6 +1139,18 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::KABOCHA_SIDE
             }
         }
+        // Le visage sur la face de son sens (DIRS4 : +x, -x, +z, -z ; faces 0, 1, 4, 5).
+        CARVED_KABOCHA | KABOCHA_LANTERN => match f {
+            2 | 3 => t::KABOCHA_TOP,
+            _ if f == [0, 1, 4, 5][(m & 3) as usize] => {
+                if b == KABOCHA_LANTERN {
+                    t::KABOCHA_LIT
+                } else {
+                    t::KABOCHA_FACE
+                }
+            }
+            _ => t::KABOCHA_SIDE,
+        },
         BAMBOO => t::BAMBOO,
         SATOKIBI => t::SATOKIBI,
         SHIITAKE => t::SHIITAKE,

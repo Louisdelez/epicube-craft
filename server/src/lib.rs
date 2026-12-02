@@ -15,6 +15,7 @@ mod feu;
 mod garde;
 mod mains;
 mod portes;
+mod golem;
 mod lanceur;
 mod lumiere;
 mod meteo;
@@ -2441,8 +2442,9 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CHEST | CRAFT | FURNACE | SMOKER | LEVER | BUTTON | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || opens_by_hand(b)
+                || is_chest(b)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2513,13 +2515,23 @@ impl Server {
                 }
                 return true;
             }
+            // Les cisailles sculptent la kabocha : un visage tourne vers la face visee (vers le joueur si l'on vise le
+            // dessus ou le dessous) et quatre graines qui tombent devant (PumpkinBlock).
+            if b == blocks::KABOCHA && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::SHEARS)) {
+                self.carve_kabocha(id, pos, place);
+                return true;
+            }
+            // Accroupi, un objet en main, on ne se sert pas du bloc : l'objet agit (cirer une porte ou un tansu
+            // d'akagane, poser un bloc contre un coffre), comme le « second usage » de Minecraft.
+            let secondary = self.clients.get(&id).is_some_and(|c| c.sneaking && (c.inv[c.sel].is_some() || c.offhand.is_some()));
             match b {
+                _ if secondary => {}
                 blocks::BUTTON | blocks::WOOD_BUTTON => {
                     self.press_button(pos, bm);
                     return true;
                 }
-                // Un neko assis sur un coffre l'empeche de s'ouvrir.
-                blocks::TRAPPED_CHEST if self.cat_on_chest(pos) => return true,
+                // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
+                _ if blocks::is_chest(b) && self.chest_blocked(pos) => return true,
                 blocks::TRAPPED_CHEST => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
                     self.open_window(id, Win::Chest(pos));
@@ -2592,8 +2604,13 @@ impl Server {
                     self.open_window(id, Win::Furnace(pos));
                     return true;
                 }
-                CHEST if self.cat_on_chest(pos) => return true,
                 CHEST => {
+                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
+                    self.open_window(id, Win::Chest(pos));
+                    return true;
+                }
+                // Le tansu d'akagane s'ouvre comme un tansu.
+                _ if blocks::is_chest(b) => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
                     self.open_window(id, Win::Chest(pos));
                     return true;
@@ -2961,6 +2978,8 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // La kabocha sculptee regarde le joueur.
+            blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN => shared::signal::index4(back),
             // Le tsuri-doro pend si l'on regarde en haut et qu'il le peut, sinon il se pose ; et l'inverse.
             b if blocks::is_lantern(b) => {
                 let holds = |hang: bool| {
@@ -3083,8 +3102,20 @@ impl Server {
             self.trapped_viewers(p);
         }
         if let Some(p) = self.chest_sound_at(win) {
-            self.sound(p, shared::proto::sound::CHEST_OPEN, 0);
+            let tone = self.chest_tone(p);
+            self.sound(p, shared::proto::sound::CHEST_OPEN, tone);
         }
+    }
+
+    /// Le coffre ne s'ouvre pas sous un bloc qui conduit le ki (un bloc plein), ni sous un neko assis
+    /// (ChestBlock.isChestBlockedAt).
+    fn chest_blocked(&self, p: [i32; 3]) -> bool {
+        self.world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| shared::signal::conductor(b)) || self.cat_on_chest(p)
+    }
+
+    /// Le son d'un coffre : 0 pour le bois, 1 a 4 pour le tansu d'akagane selon sa patine (CopperChestBlock).
+    fn chest_tone(&self, p: [i32; 3]) -> u8 {
+        self.world.get(p).and_then(|(b, _)| shared::copper::of(b).filter(|c| c.form == shared::copper::CHEST)).map_or(0, |c| 1 + c.age)
     }
 
     /// Ou s'entend le coffre de cette fenetre qui s'ouvre ou se ferme : un coffre pose, ou le vehicule qui le porte.
@@ -3116,7 +3147,8 @@ impl Server {
             self.give(id, st);
         }
         if let Some(p) = heard {
-            self.sound(p, shared::proto::sound::CHEST_CLOSE, 0);
+            let tone = self.chest_tone(p);
+            self.sound(p, shared::proto::sound::CHEST_CLOSE, tone);
         }
     }
 

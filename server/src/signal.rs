@@ -240,7 +240,7 @@ impl Server {
     pub(crate) fn hopper_source(&mut self, src: [i32; 3]) -> Option<Option<Stack>> {
         let top = self.world.get(src);
         match top.map(|x| x.0) {
-            Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
@@ -262,7 +262,7 @@ impl Server {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
             }
-            Some(CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
                 if let Some(from) = self.world.chests.get_mut(&src) {
                     items::remove(from, st.id, 1);
                 }
@@ -284,7 +284,7 @@ impl Server {
     fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
         let target = self.world.get(to);
         let done = match target.map(|x| x.0) {
-            Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
             }
@@ -494,7 +494,7 @@ impl Server {
         let back = add(p, neg(f));
         let read = |q: [i32; 3]| -> Option<u8> {
             Some(match get(q).0 {
-                CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER | YAKUEN => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                b if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),

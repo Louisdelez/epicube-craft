@@ -370,12 +370,22 @@ Sons.matieres = {
 	[2149] = { "pierre", "metal" },
 	[2150] = { "pierre", "metal" },
 	[2151] = { "pierre", "metal" },
+	[2152] = { "pierre", "metal" },
+	[2153] = { "pierre", "metal" },
+	[2154] = { "pierre", "metal" },
+	[2155] = { "pierre", "metal" },
+	[2156] = { "pierre", "metal" },
+	[2157] = { "pierre", "metal" },
+	[2158] = { "pierre", "metal" },
+	[2159] = { "pierre", "metal" },
 	[2176] = { "pierre", "metal" },
 	[2177] = { "pierre", "metal" },
 	[2178] = { "pierre", "metal" },
 	[2179] = { "bois", "bois" },
 	[2180] = { "bois", "bois" },
 	[2181] = { "pierre", "metal" },
+	[2182] = { "herbe", "terre" },
+	[2183] = { "herbe", "terre" },
 }
 
 -- Blocs muets quand ils apparaissent ou disparaissent.

@@ -28,7 +28,9 @@ pub const LANTERN: u8 = 9;
 pub const ROD: u8 = 10;
 pub const DOOR: u8 = 11;
 pub const TRAPDOOR: u8 = 12;
-pub const FORMS: u8 = 13;
+/// Le tansu d'akagane : un coffre de 27 cases, celui ou le golem d'akagane prend ce qu'il transporte.
+pub const CHEST: u8 = 13;
+pub const FORMS: u8 = 14;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -156,6 +158,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         DOOR if m & DOOR_UPPER != 0 => doors + 1,
         DOOR => doors,
         TRAPDOOR => doors + 2,
+        CHEST => t::COPPER_CHEST0 + c.age as u16,
         BLOCK | ROD => base,
         CUT | SLAB | STAIRS => base + 1,
         CHISELED => base + 2,
@@ -274,6 +277,7 @@ pub fn name(b: B) -> Option<String> {
         "Hiraishin",
         "Porte d'akagane",
         "Trappe d'akagane",
+        "Tansu d'akagane",
     ][c.form as usize];
     let age = ["", " terni", " patine", " rokusho"][c.age as usize];
     Some(format!("{form}{age}{}", if c.waxed { " cire" } else { "" }))
@@ -295,8 +299,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 104);
-        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 104));
+        assert_eq!(seen.len(), 112);
+        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 112));
+        assert_eq!(id(CHEST, 0, false), COPPER_CHEST);
         assert_eq!((id(DOOR, 0, false), id(TRAPDOOR, 0, false)), (COPPER_DOOR, COPPER_TRAPDOOR));
         assert!(END <= RESERVED_END);
         assert_eq!((id(BARS, 0, false), id(CHAIN, 0, false), id(LANTERN, 0, false), id(ROD, 0, false)), (COPPER_BARS, COPPER_CHAIN, COPPER_LANTERN, LIGHTNING_ROD));

@@ -1361,6 +1361,48 @@ const AGEBUTA: Map = [
 ];
 const AGEBUTA_PAL: &Pal = &[('a', 0x5A3A22), ('b', 0xA8763E), ('c', 0xC89458), ('d', 0x8A5E30)];
 
+/// Le visage sculpte dans la kabocha : deux yeux et un grand sourire ; `o` la chair, `k` le creux (eteint ou
+/// eclaire par la lanterne).
+const KABOCHA_FACE: Map = [
+    "dddddddddddddddd",
+    "dggGggdggGggdggG",
+    "dggGggdggGggdggG",
+    "dgokkogdgokkogdG",
+    "dgkkkkgdgkkkkgdG",
+    "dgokkogdgokkogdG",
+    "dggGggdggGggdggG",
+    "dggGggdggGggdggG",
+    "dgokggdggGggkogG",
+    "dggokkkkkkkkogdG",
+    "dggGokkkkkkogdgG",
+    "dggGggookkoogdgG",
+    "dggGggdggGggdggG",
+    "dggGggdggGggdggG",
+    "dggGggdggGggdggG",
+    "dddddddddddddddd",
+];
+
+/// Le tansu d'akagane de chaque patine, et le visage de la kabocha sculptee, eteint et allume.
+fn chest_and_kabocha_tiles(img: &mut Img) {
+    // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
+    for age in 0..4usize {
+        let [a, b, c, d, _, g] = COPPER_AGES[age];
+        let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('i', d), ('s', c), ('g', g)];
+        let specks = [0, 6, 14, 10][age];
+        let cv = Canvas::tiled(&TANSU, &pal);
+        let cv = if specks > 0 { cv.lock(&pal, "ais").sprinkle(&["g"], &pal, specks, 410 + age as u32) } else { cv };
+        cv.blit(img, t::COPPER_CHEST0 + age as u16, 255);
+    }
+    let face = |hollow: u32, rim: u32| -> Vec<(char, u32)> {
+        let mut p = KABOCHA_PAL.to_vec();
+        p.push(('k', hollow));
+        p.push(('o', rim));
+        p
+    };
+    Canvas::tiled(&KABOCHA_FACE, &face(0x3A2412, 0xE8902A)).blit(img, t::KABOCHA_FACE, 255);
+    Canvas::tiled(&KABOCHA_FACE, &face(0xFFE27A, 0xFFB040)).blit(img, t::KABOCHA_LIT, 255);
+}
+
 /// L'icone d'une porte : ses deux moities reduites de moitie, l'une sur l'autre, au milieu de la case (on garde
 /// les bords : colonnes et lignes 0, 2, 4, 6, 9, 11, 13 et 15).
 fn door_icon(top: &Map, low: &Map) -> Vec<String> {
@@ -4117,6 +4159,7 @@ pub fn paint(img: &mut Img) {
     copper_tiles(img);
     metalwork_tiles(img);
     door_tiles(img);
+    chest_and_kabocha_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

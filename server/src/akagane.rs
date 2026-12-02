@@ -2,7 +2,7 @@
 //! rayon de miel, la hache qui retire la cire ou gratte la patine, la foudre qui nettoie le metal, et le
 //! hiraishin qui l'attire.
 use super::*;
-use shared::blocks::B;
+use shared::blocks::{self, B};
 use shared::copper;
 use shared::signal::add;
 
@@ -14,11 +14,15 @@ impl Server {
         if self.rng.f() >= copper::TICK_CHANCE {
             return;
         }
+        // Une porte ne vieillit que par sa moitie basse, qui entraine la haute (WeatheringCopperDoorBlock).
+        if blocks::shape(b) == blocks::Shape::Door && m & blocks::DOOR_UPPER != 0 {
+            return;
+        }
         let Some(own) = copper::weathering(b) else { return };
         let ages: Vec<u8> = copper::scan_offsets().filter_map(|d| self.world.get(add(p, d)).and_then(|(nb, _)| copper::weathering(nb))).collect();
         if let Some(c) = copper::chance(own, ages) {
             if self.rng.f() < c {
-                self.world.set(p, next, m);
+                self.set_copper(p, next, m);
             }
         }
     }
@@ -52,7 +56,7 @@ impl Server {
         } else {
             return false;
         };
-        if !self.world.set(pos, new, m) {
+        if !self.set_copper(pos, new, m) {
             return false;
         }
         self.sound(pos, shared::proto::sound::COPPER, what);
@@ -107,6 +111,21 @@ impl Server {
         best.map(|(_, p)| p)
     }
 
+    /// Change un bloc d'akagane ; une porte change ses deux moities ensemble, comme l'autre moitie recopie
+    /// celle qui a change dans Minecraft (DoorBlock.updateShape).
+    fn set_copper(&mut self, p: [i32; 3], new: B, m: u8) -> bool {
+        if !self.world.set(p, new, m) {
+            return false;
+        }
+        if blocks::shape(new) == blocks::Shape::Door {
+            let q = add(p, [0, if m & blocks::DOOR_UPPER != 0 { -1 } else { 1 }, 0]);
+            if let Some((_, qm)) = self.world.get(q).filter(|(qb, qm)| copper::form(*qb) == Some(copper::DOOR) && (qm ^ m) & blocks::DOOR_UPPER != 0) {
+                self.world.set(q, new, qm);
+            }
+        }
+        true
+    }
+
     /// La foudre frappe un hiraishin : il donne 15 de ki pendant 8 ticks (LightningRodBlock.onLightningStrike).
     pub(crate) fn strike_rod(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p).filter(|(b, _)| copper::is_rod(*b)) else { return };
@@ -125,7 +144,7 @@ impl Server {
             return;
         }
         if let Some(f) = copper::first(b) {
-            self.world.set(struck, f, m);
+            self.set_copper(struck, f, m);
         }
         let walks = self.rng.range(3, 6);
         for _ in 0..walks {
@@ -137,7 +156,7 @@ impl Server {
                     let q = [at[0] + self.rng.range(-1, 2), at[1] + self.rng.range(-1, 2), at[2] + self.rng.range(-1, 2)];
                     if let Some((qb, qm)) = self.world.get(q).filter(|(qb, _)| copper::weathering(*qb).is_some()) {
                         if let Some(prev) = copper::previous(qb) {
-                            self.world.set(q, prev, qm);
+                            self.set_copper(q, prev, qm);
                         }
                         found = Some(q);
                         break;
@@ -218,6 +237,46 @@ mod tests {
             srv.random_tick(old);
         }
         assert_eq!(srv.world.get(old).unwrap().0, COPPER_BLOCK + 3);
+    }
+
+    /// Une porte d'akagane verdit par sa moitie basse et cire ses deux moities d'un coup ; accroupi, le rayon
+    /// de miel cire au lieu d'ouvrir.
+    #[test]
+    fn copper_doors_change_as_one() {
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 2.5]);
+        let low = [c[0], c[1] + 1, c[2]];
+        let up = [low[0], low[1] + 1, low[2]];
+        let door = copper::id(copper::DOOR, 0, false);
+        srv.world.set(low, door, 2 << DOOR_FACING);
+        srv.world.set(up, door, 2 << DOOR_FACING | DOOR_UPPER);
+        for _ in 0..4000 {
+            srv.random_tick(up);
+        }
+        assert_eq!(srv.world.get(up).unwrap().0, door, "la moitie haute ne vieillit pas seule");
+        for _ in 0..4000 {
+            srv.random_tick(low);
+            srv.tick_updates();
+            assert_eq!(srv.world.get(low).unwrap().0, srv.world.get(up).unwrap().0);
+        }
+        let old = srv.world.get(low).unwrap().0;
+        assert_eq!(old, door + 3);
+        // Accroupi avec le rayon : la porte est ciree, pas ouverte ; debout, elle s'ouvre.
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.inv[0] = Some(Stack::new(items::MITSURO, 2));
+            cl.sneaking = true;
+        }
+        srv.use_item(id, Some((up, [up[0], up[1], up[2] + 1])));
+        srv.tick_updates();
+        let waxed = copper::waxed(old).unwrap();
+        assert_eq!(srv.world.get(low), Some((waxed, 2 << DOOR_FACING)));
+        assert_eq!(srv.world.get(up), Some((waxed, 2 << DOOR_FACING | DOOR_UPPER)));
+        srv.clients.get_mut(&id).unwrap().sneaking = false;
+        srv.use_item(id, Some((up, [up[0], up[1], up[2] + 1])));
+        srv.tick_updates();
+        assert_eq!(srv.world.get(low).unwrap().1 & DOOR_OPEN, DOOR_OPEN);
+        assert_eq!(srv.clients[&id].inv[0].unwrap().n, 1);
     }
 
     /// Le rayon de miel cire et se consomme ; la hache retire la cire, puis gratte la patine, et s'use ; rien

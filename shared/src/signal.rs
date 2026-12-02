@@ -72,7 +72,7 @@ pub fn index6(v: [f64; 3]) -> u8 {
 /// Bloc qui peut etre charge et transmettre sa charge.
 pub fn conductor(b: B) -> bool {
     // L'ampoule d'akagane ne conduit pas le ki (comme dans Minecraft).
-    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | TRAPPED_CHEST | EXPLOSIVE | ICE | HOPPER | TARGET) && !crate::copper::is_bulb(b)
+    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | EXPLOSIVE | ICE | HOPPER | TARGET) && !crate::copper::is_bulb(b) && !crate::blocks::is_chest(b)
 }
 
 /// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre
@@ -269,6 +269,7 @@ pub fn push_kind(b: B, m: u8) -> Push {
     match b {
         AIR | WATER | LAVA => Push::Empty,
         BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD => Push::Fixed,
+        _ if crate::blocks::is_chest(b) => Push::Fixed,
         PISTON | STICKY_PISTON if m & 8 != 0 => Push::Fixed,
         // Feux d'artifice deja amorces.
         EXPLOSIVE if m != 0 => Push::Fixed,

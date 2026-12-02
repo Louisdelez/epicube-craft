@@ -1338,6 +1338,8 @@ pub fn name(id: Id) -> String {
             IRON_CHAIN => "Kusari de fer",
             LANTERN => "Tsuri-doro",
             TRAPDOOR => "Age-buta",
+            CARVED_KABOCHA => "Kabocha sculptee",
+            KABOCHA_LANTERN => "Kabocha-chochin",
             IRON_TRAPDOOR => "Trappe de kura",
             LEVER => "Levier de bambou",
             SIGTORCH => "Lanterne hitodama",

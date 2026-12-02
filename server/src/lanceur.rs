@@ -318,7 +318,7 @@ impl Server {
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
         let into = self.world.get(to).map(|x| x.0);
-        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER | ARTISAN)) = into {
+        if let Some(b) = into.filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER | ARTISAN)) {
             // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
             self.fit_container(to, b);
             let dst = self.world.chests.get_mut(&to).expect("conteneur");
@@ -390,7 +390,7 @@ impl Server {
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
         let mut left = Some(out);
-        if let Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) = self.world.get(to).map(|x| x.0) {
+        if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER)) {
             self.fit_container(to, b);
             left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
             self.cont_dirty.insert(to);

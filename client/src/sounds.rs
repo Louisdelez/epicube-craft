@@ -28,7 +28,7 @@ use shared::proto::sound as kind;
 pub fn material(b: B) -> (&'static str, &'static str) {
     match b {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
-        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA => ("herbe", "terre"),
+        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA => ("herbe", "terre"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
@@ -147,8 +147,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::DROPPER => audio::play_at("distributeur", at, 0.8),
         kind::PARRY => audio::play_at("parade", at, 1.0),
         kind::SHIELD_DOWN => audio::play_tuned("parade", Some(at), 1.0, 0.6, audio::RANGE),
-        kind::CHEST_OPEN => audio::play_at("coffre_ouvre", at, 0.8),
-        kind::CHEST_CLOSE => audio::play_at("coffre_ferme", at, 0.8),
+        // Le tansu d'akagane (pitch 1 a 4 selon sa patine) grince plus grave et tinte du metal.
+        kind::CHEST_OPEN | kind::CHEST_CLOSE => {
+            let name = if kind == kind::CHEST_OPEN { "coffre_ouvre" } else { "coffre_ferme" };
+            if pitch == 0 {
+                audio::play_at(name, at, 0.8);
+            } else {
+                audio::play_tuned(name, Some(at), 0.8, 0.9 - 0.06 * pitch as f32, audio::RANGE);
+                audio::play_tuned("coup_metal", Some(at), 0.35, 1.5 - 0.1 * pitch as f32, audio::RANGE);
+            }
+        }
         kind::ENCHANT => audio::play_tuned("pieces", Some(at), 1.0, 0.7, audio::RANGE),
         kind::ANVIL => audio::play_tuned("parade", Some(at), 1.0, 0.8, audio::RANGE),
         kind::XP => audio::play_tuned("pieces", Some(at), 0.35, 1.6, audio::RANGE),

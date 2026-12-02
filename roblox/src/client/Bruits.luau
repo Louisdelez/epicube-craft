@@ -133,10 +133,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		Bruits.jouer("distributeur", ou, 0.8)
 	elseif genre == 6 then
 		Bruits.jouer("parade", ou, 1)
-	elseif genre == 7 then
-		Bruits.jouer("coffre_ouvre", ou, 0.8)
-	elseif genre == 8 then
-		Bruits.jouer("coffre_ferme", ou, 0.8)
+	elseif genre == 7 or genre == 8 then
+		-- Le tansu d'akagane (hauteur 1 a 4 selon sa patine) grince plus grave et tinte du metal.
+		local nom = if genre == 7 then "coffre_ouvre" else "coffre_ferme"
+		if hauteur == 0 then
+			Bruits.jouer(nom, ou, 0.8)
+		else
+			Bruits.jouer(nom, ou, 0.8, 0.9 - 0.06 * hauteur)
+			Bruits.jouer("coup_metal", ou, 0.35, 1.5 - 0.1 * hauteur)
+		end
 	elseif genre == 9 then
 		Bruits.jouer("parade", ou, 1, 0.6)
 	elseif genre == 10 then
