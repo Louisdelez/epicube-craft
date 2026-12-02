@@ -6,6 +6,7 @@ use shared::mobs as mk;
 use shared::physics::d::{move_body, overlaps};
 
 pub(crate) mod abeilles;
+pub(crate) mod compagnons;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -72,6 +73,10 @@ pub struct Mob {
     pub(crate) ride: crate::bateau::Ride,
     /// Le vehicule ou la creature est assise.
     pub(crate) seat: Option<u32>,
+    /// Ce qui fait d'un okami ou d'un neko un compagnon (voir `compagnons`).
+    pub(crate) pet: compagnons::Pet,
+    /// Le samourai squelette fuit un okami, la lanterne hantee un neko.
+    afraid: bool,
 }
 
 impl Mob {
@@ -126,6 +131,8 @@ enum Act {
     Spill(u32, Vec3),
     /// Le daihachi a poudre saute : (ou, puissance).
     Blast(Vec3, f64),
+    /// Morsure d'okami sur une creature : (victime, degats, direction, okami).
+    Bite(u32, f64, Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -147,7 +154,7 @@ fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng
         let d = m.pos.distance(goal);
         m.path_cd = 4 + rng.range(0, 7) + if d > 32.0 { 10 } else if d > 16.0 { 5 } else { 0 };
         // La chute acceptee : 3 blocs, plus ce que la creature peut sacrifier de vie face a sa cible.
-        let max = mk::max_hp(m.kind);
+        let max = m.max_hp();
         let spare = (m.hp - max * 0.33 - (3.0 - difficulty as f64) * 4.0).max(0.0) as i32;
         let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1 };
         m.path = shared::path::find(world, &q, m.pos, goal).unwrap_or_default();
@@ -202,7 +209,7 @@ impl Server {
         self.mobs
             .iter()
             .flat_map(|m| {
-                let state = crate::wagons::shown_state(m).filter(|s| *s > 0).map(|state| ServerMsg::MobState { id: m.id, state });
+                let state = crate::wagons::shown_state(m).or_else(|| compagnons::shown_state(m)).filter(|s| *s > 0).map(|state| ServerMsg::MobState { id: m.id, state });
                 std::iter::once(Self::mob_msg(m)).chain(state)
             })
             .collect()
@@ -235,6 +242,7 @@ impl Server {
         }
         let id = self.next_drop;
         self.next_drop += 1;
+        let variant = self.pet_variant(kind, pos);
         let m = Mob {
             id,
             kind,
@@ -282,6 +290,8 @@ impl Server {
             leap: false,
             ride: Default::default(),
             seat: None,
+            pet: compagnons::Pet { variant, ..Default::default() },
+            afraid: false,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -305,6 +315,14 @@ impl Server {
             m.ride.push = Vec3::new(s.push[0], 0.0, s.push[1]);
             m.ride.fuse = s.fuse;
             m.ride.off = s.off;
+        }
+        if mk::tamable(s.kind) {
+            m.pet.owner = s.owner.filter(|k| !k.is_empty());
+            m.pet.sitting = s.sitting && m.pet.owner.is_some();
+            m.pet.collar = s.collar.min(15);
+            m.pet.variant = s.variant.min(15);
+            m.pet.kept = true;
+            m.hp = s.hp.min(m.max_hp());
         }
         let n = mk::cargo_slots(s.kind);
         if n > 0 {
@@ -331,6 +349,10 @@ impl Server {
                 push: [m.ride.push.x, m.ride.push.z],
                 fuse: m.ride.fuse,
                 off: m.ride.off,
+                owner: m.pet.owner.clone(),
+                sitting: m.pet.sitting,
+                collar: m.pet.collar,
+                variant: m.pet.variant,
                 ..Default::default()
             })
             .collect()
@@ -412,7 +434,8 @@ impl Server {
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
         let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
-        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.id, m.kind, m.pos)).collect();
+        // Un compagnon ne s'accouple qu'apprivoise et debout.
+        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && !mk::hostile(m.kind) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
         // Les adultes, pour les petits qui suivent leurs parents.
         let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
@@ -427,6 +450,8 @@ impl Server {
             .collect();
         let difficulty = self.rules.difficulty;
         let mut paths = PATHS_PER_TICK;
+        // Ce que les compagnons consultent : maitres, joueurs, autres creatures.
+        let scene = self.pet_scene();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -508,8 +533,10 @@ impl Server {
             }
             // Mob.checkDespawn : en paisible les monstres s'en vont ; a plus de 128 blocs de tout joueur, tout de
             // suite ; au-dela de 32, apres 600 ticks sans joueur proche, une chance sur 800 par tick.
-            if crate::naissance::despawns(m.kind) {
-                if difficulty == shared::rules::PEACEFUL {
+            // Un neko errant s'en va passe 2400 ticks (Cat.removeWhenFarAway), s'il n'a ni maitre ni poisson recu.
+            let stray = m.kind == mk::NEKO && m.pet.owner.is_none() && !m.pet.kept && m.pet.lived > 2400;
+            if crate::naissance::despawns(m.kind) || stray {
+                if difficulty == shared::rules::PEACEFUL && !stray {
                     m.dead = true;
                     continue;
                 }
@@ -696,9 +723,27 @@ impl Server {
                     (m.unseen, m.path_cd) = (0, 0);
                 }
             }
-            let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
             m.leap = false;
-            if let Some(((pid, ppos, _, _), dist)) = target {
+            // Les compagnons : assis, au pied de leur maitre, a la chasse (voir `compagnons`).
+            let pet = if mk::tamable(m.kind) && m.seat.is_none() { self.pet_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
+            // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
+            // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
+            let feared = match m.kind {
+                mk::SKELETON => Some(mk::OKAMI),
+                mk::BOMBYX => Some(mk::NEKO),
+                _ => None,
+            };
+            let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 })).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
+            m.afraid = fear.is_some();
+            let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
+            if let Some(from) = fear {
+                let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
+                want = away * speed * if from.distance(m.pos) < 7.0 { 1.2 } else { 1.0 };
+                face = Some(away);
+                if m.kind == mk::SKELETON {
+                    m.fuse = 0.0;
+                }
+            } else if let Some(((pid, ppos, _, _), dist)) = target {
                 let to = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z);
                 let flat = to.length();
                 let dir = to.normalize_or_zero();
@@ -762,8 +807,8 @@ impl Server {
                         if flat > 0.8 {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
-                        // La tsuchigumo bondit sur sa proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
-                        if m.kind == mk::SPIDER && m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                        // La tsuchigumo et l'okami bondissent sur leur proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
+                        if matches!(m.kind, mk::SPIDER | mk::OKAMI) && m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
                             m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
@@ -787,11 +832,14 @@ impl Server {
                 m.panic -= DT;
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
                 want = away * speed * 2.2;
+            } else if let Some((w, f)) = pet {
+                want = w;
+                face = f;
             } else {
                 // Comme Minecraft, par ordre : rejoindre un partenaire pret (a 8 blocs), suivre le joueur qui tient
                 // sa nourriture (a 10 blocs, dans l'une ou l'autre main), suivre un parent (un petit, qui cherche dans
                 // une boite de 8 blocs de cote et 4 de haut, et le suit entre 3 et 16 blocs), flaner.
-                let partner = if !hostile && m.love > 0.0 && m.age >= 0.0 {
+                let partner = if !hostile && m.love > 0.0 && m.age >= 0.0 && m.can_mate() {
                     lovers
                         .iter()
                         .filter(|(id, kind, pos)| *id != m.id && *kind == m.kind && pos.distance(m.pos) < mk::MATE_RANGE)
@@ -802,9 +850,10 @@ impl Server {
                 };
                 let lured = near.filter(|((pid, _, held, _), d)| {
                     let eats = |h: Option<u16>| h.is_some_and(|h| mk::food(m.kind, h));
-                    !hostile && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied()))
+                    // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
+                    !hostile && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
-                let parent = if !hostile && m.age < 0.0 {
+                let parent = if !hostile && m.age < 0.0 && !mk::tamable(m.kind) {
                     adults
                         .iter()
                         .filter(|(kind, pos)| *kind == m.kind && (pos.x - m.pos.x).abs() <= 8.0 && (pos.z - m.pos.z).abs() <= 8.0 && (pos.y - m.pos.y).abs() <= 4.0)
@@ -983,8 +1032,14 @@ impl Server {
                 }
             }
 
+            if let Some(state) = compagnons::state_change(m) {
+                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
+            }
             if m.hp <= 0.0 {
                 m.dead = true;
+                if m.tame() {
+                    self.pet_died(m);
+                }
                 wyrm_dead |= m.kind == mk::WYRM;
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
@@ -1050,7 +1105,10 @@ impl Server {
                         m.hp -= back;
                         self.broadcast(ServerMsg::MobHurt { id: mob }, None);
                     }
+                    // Ses okami le defendent.
+                    self.pets_rally(id, compagnons::Foe::Mob(mob));
                 }
+                Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Explode(at) => {
                     self.blast = 2;
                     self.explode(at, 3.0);
@@ -1133,6 +1191,8 @@ impl Server {
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
         let mut hurt: Vec<u32> = Vec::new();
+        // Creatures touchees par le tir d'un joueur : (creature, tireur).
+        let mut pet_hits: Vec<(u32, u32)> = Vec::new();
         // Objets a laisser au sol : (position, pile).
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
@@ -1284,8 +1344,14 @@ impl Server {
                             }
                             m.hp -= items::mitigate(impact(p, &mut crits), mk::armor(m.kind), 0.0);
                             m.hurt_cd = 0.35;
-                            m.panic = 4.0;
-                            m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
+                            // L'okami ne fuit pas : il se fache (voir `compagnons`).
+                            if m.kind != mk::OKAMI {
+                                m.panic = 4.0;
+                                m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
+                            }
+                            if let Some(o) = p.owner {
+                                pet_hits.push((m.id, o));
+                            }
                             if let (mk::BEE, Some(owner)) = (m.kind, p.owner) {
                                 Self::provoke_bee(m, owner, (m.id as f64 * 0.618).fract());
                             }
@@ -1352,6 +1418,11 @@ impl Server {
                 self.hurt_player_as(id, dmg, knock, crate::blessure::Dmg::Projectile);
             } else {
                 self.hurt(id, dmg, crate::blessure::Dmg::Projectile, knock, false, shared::proto::blow::PLAIN);
+                // Les okami de chacun s'en melent.
+                if let Some(o) = owner {
+                    self.pets_rally(id, compagnons::Foe::Player(o));
+                    self.pets_rally(o, compagnons::Foe::Player(id));
+                }
             }
         }
         for (c, at) in struck {
@@ -1362,6 +1433,11 @@ impl Server {
         }
         for id in hurt {
             self.broadcast(ServerMsg::MobHurt { id }, None);
+        }
+        // Un okami touche se fache ; ceux du tireur s'en prennent a sa cible.
+        for (mob, shooter) in pet_hits {
+            self.pet_struck(mob, compagnons::Foe::Player(shooter));
+            self.pets_rally(shooter, compagnons::Foe::Mob(mob));
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
@@ -1713,8 +1789,11 @@ impl Server {
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
         m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * 5.0) * w.knock;
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
-        m.panic = 4.0;
-        m.flee_from = from;
+        // L'okami ne fuit pas : il se fache (voir `compagnons`).
+        if m.kind != mk::OKAMI {
+            m.panic = 4.0;
+            m.flee_from = from;
+        }
         // Une abeille frappee se venge ; le yurei aussi.
         if m.kind == mk::BEE {
             Self::provoke_bee(m, id, (m.id as f64 * 0.618).fract());
@@ -1763,6 +1842,9 @@ impl Server {
             }
         }
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
+        // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe.
+        self.pet_struck(mob_id, compagnons::Foe::Player(id));
+        self.pets_rally(id, compagnons::Foe::Mob(mob_id));
     }
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
@@ -1770,6 +1852,10 @@ impl Server {
         // Un vehicule : on y monte, ou l'on en descend.
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
             return self.vehicle_use(id, mob_id);
+        }
+        // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).
+        if self.pet_interact(id, mob_id) {
+            return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
@@ -1820,18 +1906,18 @@ impl Server {
         let mut born = Vec::new();
         let mut close = vec![false; self.mobs.len()];
         for i in 0..self.mobs.len() {
-            if self.mobs[i].love <= 0.0 || self.mobs[i].age < 0.0 {
+            if self.mobs[i].love <= 0.0 || self.mobs[i].age < 0.0 || !self.mobs[i].can_mate() {
                 continue;
             }
             for j in i + 1..self.mobs.len() {
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
-                if b.love > 0.0 && b.age >= 0.0 && a.kind == b.kind && a.pos.distance(b.pos) < mk::MATE_CLOSE {
+                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && a.kind == b.kind && a.pos.distance(b.pos) < mk::MATE_CLOSE {
                     close[i] = true;
                     close[j] = true;
                     self.mobs[i].mate += 1.0;
                     self.mobs[j].mate += 1.0;
                     if self.mobs[i].mate >= mk::MATE_TIME && self.mobs[j].mate >= mk::MATE_TIME {
-                        born.push((self.mobs[i].kind, (self.mobs[i].pos + self.mobs[j].pos) * 0.5));
+                        born.push((self.mobs[i].kind, (self.mobs[i].pos + self.mobs[j].pos) * 0.5, i, j));
                         for k in [i, j] {
                             self.mobs[k].love = 0.0;
                             self.mobs[k].mate = 0.0;
@@ -1847,8 +1933,19 @@ impl Server {
                 m.mate = 0.0;
             }
         }
-        for (kind, pos) in born {
+        for (kind, pos, i, j) in born {
+            // Le petit de deux compagnons a le maitre du premier, le collier et la robe de l'un ou l'autre.
+            let (c, v) = (self.rng.chance(0.5), self.rng.chance(0.5));
+            let pet = mk::tamable(kind).then(|| {
+                let (a, b) = (&self.mobs[i].pet, &self.mobs[j].pet);
+                compagnons::Pet { owner: a.owner.clone(), collar: if c { a.collar } else { b.collar }, variant: if v { a.variant } else { b.variant }, kept: true, ..Default::default() }
+            });
+            let id = self.next_drop;
             self.spawn_mob(kind, pos, -mk::BABY_TIME, mk::max_hp(kind));
+            if let (Some(pet), Some(m)) = (pet, self.mobs.iter_mut().find(|m| m.id == id)) {
+                m.pet = pet;
+                m.hp = m.max_hp();
+            }
             // Comme Minecraft : une naissance donne 1 a 7 points.
             let xp = self.rng.range(1, 8) as u32;
             self.spawn_xp(pos, xp);

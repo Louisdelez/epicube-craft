@@ -28,7 +28,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 1. **Socle d'IA** : recherche de chemin A*, ligne de vue, mémoire de cible, buts à priorités
    (toutes les créatures en dépendent ; voir note 05).
 2. **Bateaux** (`*_boat`, `*_chest_boat`, radeaux : 22 entités) : aucun transport sur l'eau.
-3. **Compagnons apprivoisables** : loup et chat (1 chance sur 3, suit et se téléporte à 12 blocs).
+3. **Compagnons apprivoisables** : loup et chat (1 chance sur 3, suit et se téléporte à 12 blocs) — faits en D3c (ōkami, neko).
 4. **Montures** : cheval, âne, mulet + selle (et le cochon monté).
 5. **Perle lancée et œil guide** (`ender_pearl`, `eye_of_ender`) : la perle d'esprit existe comme
    objet mais ne se lance pas ; l'accès au Zénith se fabrique directement.
@@ -66,8 +66,8 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:wolf` | 8 PV (40 apprivoisé), 4 dégâts ; os : 1 chance sur 3 ; suit, se téléporte à 12 blocs, s'assoit, défend son maître ; collier teint ; armure ; 9 variantes par biome | — (aucun apprivoisement) | absent | **Ōkami / Shiba-inu** : messager des kami, apprivoisé à l'os |
-| `minecraft:cat` | 10 PV ; poisson cru 1/3 ; fait fuir creepers et phantoms ; cadeau au réveil ; 11 robes ; naît dans les villages et les huttes | — | absent | **Neko** (et **bakeneko** noir de la hutte de sorcière) ; la lanterne hantée le fuit |
+| `minecraft:wolf` | 8 PV (40 apprivoisé), 4 dégâts ; os : 1 chance sur 3 ; suit, se téléporte à 12 blocs, s'assoit, défend son maître ; collier teint ; armure ; 9 variantes par biome | Ōkami `OKAMI` (`shared/src/mobs.rs`, `server/src/mobs/compagnons.rs`, D3c) | fait, sauf l'armure, la teinture du collier et 3 robes au lieu de 9 (gris, roux shiba, blanc des neiges, une par biome d'Epicube) | **Ōkami / Shiba-inu** : messager des kami, apprivoisé à l'os |
+| `minecraft:cat` | 10 PV ; poisson cru 1/3 ; fait fuir creepers et phantoms ; cadeau au réveil ; 11 robes ; naît dans les villages et les huttes | Neko `NEKO` (D3c) | fait (11 robes, cadeau, coffres, futons, villages), sauf la hutte de sorcière, la chasse au lapin et la fuite des phantoms (absents d'Epicube) | **Neko** (et **bakeneko** noir de la hutte de sorcière) ; la lanterne hantée le fuit |
 | `minecraft:ocelot` | 10 PV, jungle, confiance au poisson, effraie les creepers | — | absent | **Yamaneko** (chat sauvage d'Iriomote) |
 | `minecraft:parrot` | 6 PV, vole, graines, se pose sur l'épaule, imite les monstres proches, danse ; le cookie le tue | — | absent | **Mejiro** (oiseau blanc-œil) perché sur l'épaule |
 | `minecraft:fox` | 10 PV, dort le jour, porte un objet en gueule, chasse poules/lapins, se fie au joueur après élevage (baies sucrées) | — | absent | **Kitsune** roux (et blanc dans la neige) ; baies → inari-zushi pour l'attirer |

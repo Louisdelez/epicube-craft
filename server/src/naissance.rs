@@ -5,11 +5,13 @@
 //! - a chaque tick pour les monstres, tous les 400 ticks pour les animaux : dans chaque chunk, un point au hasard
 //!   (une hauteur entre le fond et le dessus de la colonne), trois groupes au plus, chacun d'un genre tire selon
 //!   son poids (tsuchigumo, oni, samourai squelette, lanterne hantee 100 ; yurei 10 ; tanuki 12, sanglier et
-//!   grue 10, cerf 8), en marchant au hasard de 0 a 5 blocs par pas ; jamais a moins de 24 blocs d'un joueur,
+//!   grue 10, cerf 8 ; l'okami 5 dans les forets de cerisiers et d'erables, 8 dans les cedres et les neiges, par
+//!   meutes de quatre), en marchant au hasard de 0 a 5 blocs par pas ; jamais a moins de 24 blocs d'un joueur,
 //!   quatre au plus par chunk ;
 //! - un monstre nait dans le noir : le ciel ne doit pas depasser un tirage de 0 a 31, aucune lumiere de bloc,
 //!   et la lumiere de l'instant ne pas depasser un tirage de 0 a 7 ; sur un bloc plein (pas la roche-mere) ;
-//! - un animal nait sur l'herbe, a plus de 8 de lumiere ;
+//! - un animal nait sur l'herbe (l'okami aussi sur la neige), a plus de 8 de lumiere ;
+//! - dans les villages, des neko errants (voir `compagnons`) ;
 //! - un chunk neuf a une chance sur dix de naitre avec un troupeau ;
 //! - un monstre a plus de 128 blocs de tout joueur disparait ; au-dela de 32, une fois reste 600 ticks sans
 //!   joueur proche, une chance sur 800 par tick ; les animaux restent. En paisible, les monstres s'en vont.
@@ -18,6 +20,7 @@ use shared::blocks::*;
 use shared::mobs as mk;
 
 /// Un genre dans la liste d'un biome : poids, taille de groupe.
+#[derive(Clone, Copy)]
 struct Entry {
     kind: u8,
     weight: u32,
@@ -40,6 +43,32 @@ const CREATURES: &[Entry] = &[
     Entry { kind: mk::COW, weight: 8, min: 4, max: 4 },
 ];
 
+/// Les animaux d'un biome : ceux de partout, et l'okami dans les forets (5, par quatre), les cedres et les neiges
+/// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee.
+fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
+    use shared::gen::Biome;
+    let mut list = CREATURES.to_vec();
+    let wolves = match biome {
+        Biome::Cedar | Biome::Snow => 8,
+        Biome::Forest | Biome::Maple => 5,
+        _ => 0,
+    };
+    if wolves > 0 {
+        list.push(Entry { kind: mk::OKAMI, weight: wolves, min: 4, max: 4 });
+    }
+    list
+}
+
+/// Les animaux du biome au centre de ce chunk.
+fn creatures_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+    creatures(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
+}
+
+/// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige.
+fn animal_ground(kind: u8, b: B) -> bool {
+    b == GRASS || (kind == mk::OKAMI && b == SNOW)
+}
+
 /// Plafonds pour 289 chunks (17 x 17), et chunks par joueur.
 const MONSTER_CAP: usize = 70;
 const CREATURE_CAP: usize = 10;
@@ -60,7 +89,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO)
 }
 
 impl Server {
@@ -75,6 +104,7 @@ impl Server {
                 self.herd_for_chunk(key);
             }
         }
+        self.cat_spawner();
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return;
@@ -110,7 +140,8 @@ impl Server {
                 monsters += self.spawn_in_chunk(key, MONSTERS, &players, &mut budget);
             }
             if friendly && creatures < creature_cap {
-                creatures += self.spawn_in_chunk(key, CREATURES, &players, &mut budget);
+                let list = creatures_of(self.world.seed, key);
+                creatures += self.spawn_in_chunk(key, &list, &players, &mut budget);
             }
         }
     }
@@ -180,7 +211,7 @@ impl Server {
                         *budget -= 1;
                         self.dark_enough([px, y, pz])
                     }
-                } else if fb != GRASS {
+                } else if !animal_ground(kind, fb) {
                     false
                 } else if *budget == 0 {
                     false
@@ -216,14 +247,15 @@ impl Server {
 
     /// Un troupeau a la naissance d'un chunk : un genre tire au sort, quatre betes sur l'herbe a ciel ouvert.
     fn herd_for_chunk(&mut self, key: (i32, i32)) {
-        let e = self.pick(CREATURES);
-        let kind = CREATURES[e].kind;
+        let list = creatures_of(self.world.seed, key);
+        let e = self.pick(&list);
+        let kind = list[e].kind;
         let (x0, z0) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
-        for _ in 0..CREATURES[e].max {
+        for _ in 0..list[e].max {
             let x = (x0 + self.rng.range(0, 5) - self.rng.range(0, 5)).clamp(key.0 * 16, key.0 * 16 + 15);
             let z = (z0 + self.rng.range(0, 5) - self.rng.range(0, 5)).clamp(key.1 * 16, key.1 * 16 + 15);
             let Some(top) = self.top_solid(x, z) else { continue };
-            if self.world.get([x, top, z]).is_none_or(|(b, _)| b != GRASS) {
+            if self.world.get([x, top, z]).is_none_or(|(b, _)| !animal_ground(kind, b)) {
                 continue;
             }
             let pos = Vec3::new(x as f64 + 0.5, top as f64 + 1.0, z as f64 + 0.5);

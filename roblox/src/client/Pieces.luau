@@ -46,7 +46,7 @@ function Pieces.construire(def: { any }, k: number, parent: Instance, planche: s
 		partie.Color = Color3.new(0.07, 0.05, 0.13)
 		for f = 1, 6 do
 			local r = d.f[f]
-			local image = Apparence.faceDe(planche or "modeles", r[1], r[2], r[3], r[4], r[5], r[6])
+			local image = Apparence.faceDe(d.q or planche or "modeles", r[1], r[2], r[3], r[4], r[5], r[6])
 			if image then
 				local decal = Instance.new("Decal")
 				decal.Face = FACES[f]

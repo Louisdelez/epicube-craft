@@ -69,10 +69,33 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 | Wanyūdō | esprit de feu volant de Yomi : il s'embrase 3 s puis lance trois boules de feu, et frappe de 6 au contact |
 | Ryūjin | dragon de Takamagahara |
 | Villageois | commerçant |
+| Ōkami | loup des forêts, des cèdres et des neiges, en meutes de quatre ; chasse le tanuki et le samouraï squelette ; s'apprivoise à l'os (voir Compagnons) |
+| Neko | chat des villages ; fuit les joueurs ; s'apprivoise au poisson cru ; la lanterne hantée le fuit |
 
-**Naissances**, comme dans Minecraft : dans les chunks à portée des joueurs (17 × 17 autour de chacun), avec des plafonds proportionnés à leur nombre (70 monstres et 10 animaux pour 289 chunks). À chaque tick pour les monstres, tous les 400 ticks pour les animaux, chaque chunk tente trois groupes à un point tiré au hasard, jamais à moins de 24 blocs d'un joueur, quatre naissances au plus. Un monstre naît dans le noir (aucune lumière de bloc ; le ciel sous un tirage de 0 à 31, puis la lumière de l'instant sous un tirage de 0 à 7) sur un bloc plein ; un animal sur l'herbe, à plus de 8 de lumière. Tsuchigumo, oni, samouraï squelette et lanterne hantée sont aussi fréquents les uns que les autres, le yūrei dix fois plus rare ; tanuki, sanglier, grue et cerf viennent par quatre. Un chunk neuf a une chance sur dix de naître avec un troupeau. Un monstre à plus de 128 blocs de tout joueur disparaît aussitôt ; au-delà de 32, après 30 secondes sans joueur proche, il finit par s'en aller ; les animaux restent.
+**Naissances**, comme dans Minecraft : dans les chunks à portée des joueurs (17 × 17 autour de chacun), avec des plafonds proportionnés à leur nombre (70 monstres et 10 animaux pour 289 chunks). À chaque tick pour les monstres, tous les 400 ticks pour les animaux, chaque chunk tente trois groupes à un point tiré au hasard, jamais à moins de 24 blocs d'un joueur, quatre naissances au plus. Un monstre naît dans le noir (aucune lumière de bloc ; le ciel sous un tirage de 0 à 31, puis la lumière de l'instant sous un tirage de 0 à 7) sur un bloc plein ; un animal sur l'herbe, à plus de 8 de lumière. Tsuchigumo, oni, samouraï squelette et lanterne hantée sont aussi fréquents les uns que les autres, le yūrei dix fois plus rare ; tanuki (poids 12), sanglier et grue (10), cerf (8) viennent par quatre, et l'ōkami aussi, sur l'herbe ou la neige : poids 5 dans les forêts de cerisiers et d'érables, 8 dans les cèdres et les neiges. Un chunk neuf a une chance sur dix de naître avec un troupeau. Un monstre à plus de 128 blocs de tout joueur disparaît aussitôt ; au-delà de 32, après 30 secondes sans joueur proche, il finit par s'en aller ; les animaux restent.
 
 En difficulté paisible, aucune créature hostile n'apparaît, et celles qui sont là s'en vont (le Ryūjin excepté).
+
+## Compagnons
+
+L'**ōkami** (le loup de Minecraft) et le **neko** (le chat) s'apprivoisent. Apprivoisés, ils portent un collier rouge, ont un maître (son compte, gardé à la sauvegarde) et ne s'en vont jamais.
+
+| | Ōkami | Neko |
+|---|---|---|
+| Vie | 8 PV, 40 une fois apprivoisé (il guérit alors entièrement) | 10 PV |
+| Taille, vitesse | 0,6 × 0,85, vitesse 0,3 | 0,6 × 0,7, vitesse 0,3 |
+| Robe | celle de son biome : gris des cèdres (et d'ailleurs), roux des cerisiers et des érables, blanc des neiges | l'une de dix, ou de onze sous la pleine lune (le neko tout noir) |
+| Apprivoiser | un os, une chance sur trois, jamais en colère | du poisson cru, une chance sur trois |
+| Soigner | toute viande ou tout poisson, de n'importe qui : deux fois sa valeur nourrissante | du poisson cru, de son maître : sa valeur nourrissante |
+| Suivre | dès 10 blocs, jusqu'à 2 | dès 10 blocs, jusqu'à 5 |
+
+**Sauvage**, l'ōkami chasse le tanuki : une chance sur dix par tick de choisir le plus proche à 16 blocs, sans avoir à le voir ; tout ōkami chasse aussi le samouraï squelette. Il bondit sur sa cible à 2 à 4 blocs (une fois sur cinq) et mord de 4 toutes les secondes. Frappé, il se met en colère de 20 à 39 secondes et ameute les ōkami qui n'ont pas déjà de cible à 16 blocs (10 de haut) : les sauvages comme lui, ou ceux de son maître ; il ne fuit pas. Le neko sauvage fuit tout joueur qu'il voit à 16 blocs (plus vite à moins de 7), sauf celui qui tient du poisson cru à 10 blocs : il approche alors à pas comptés, mais le moindre geste à moins de 6 blocs (un dixième de bloc, 5 degrés de regard) l'effarouche cinq secondes. Un neko sauvage s'en va au bout de deux minutes, comme un monstre, s'il n'a reçu ni maître ni poisson. Dans les villages (quatre villageois au moins à 48 blocs), un neko errant naît toutes les minutes près d'un joueur, à 8 à 32 blocs de lui, tant que moins de cinq y rôdent.
+
+**Apprivoisé**, le compagnon s'assied aussitôt. Il suit son maître et, toutes les demi-secondes, s'il est à plus de 12 blocs, le rejoint d'un bond (sur une case libre à 2 ou 3 blocs de lui, sur un sol qui n'est pas du feuillage). Un clic droit de son maître le fait s'asseoir ou se relever ; assis, il ne bouge plus ; un coup relève l'ōkami. L'ōkami défend son maître : il attaque qui le blesse et ce qu'il frappe (au corps à corps ou à l'arc), sauf la lanterne hantée, les ōkami du même maître, les compagnons apprivoisés des autres (leurs ōkami exceptés) et les joueurs quand le combat entre joueurs est coupé. L'expérience et le butin de ce qu'il tue vont à son maître ; sa mort est annoncée à son maître. Le neko apprivoisé va se coucher sur les futons à 8 blocs (il regarde toutes les deux secondes) et, plus rarement, s'asseoir sur un coffre (qui ne s'ouvre plus tant qu'il y est), un four allumé ou un futon, pour une à trois minutes. Quand son maître dort à 10 blocs, il le rejoint sur son futon (un seul neko par futon), le regarde, puis se couche contre lui ; au réveil, si le maître a dormi la nuit et qu'il fait matin, il lui laisse sept fois sur dix un cadeau devant lui : une peau, une patte de tanuki, une volaille crue, une plume, de la chair d'oni ou de la ficelle, plus rarement un voile de yūrei.
+
+**Élevage.** Deux compagnons apprivoisés, debout et nourris (l'ōkami de viande ou de poisson, le neko de poisson cru) donnent un petit apprivoisé du maître du premier, avec le collier et la robe de l'un ou l'autre parent. Un ōkami sauvage nourri a l'envie, mais ne s'accouple pas. Les petits ne suivent pas leurs parents.
+
+**Ceux qui les craignent.** Le samouraï squelette fuit l'ōkami qu'il voit à 6 blocs et cesse de tirer ; la lanterne hantée fuit le neko, sauf si sa mèche brûle déjà. Ils s'éloignent jusqu'à 12 blocs.
 
 ## Outils et armes
 
@@ -248,7 +271,8 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 ## Limites connues
 
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
-- Les créatures ne portent pas d'armure.
+- Les créatures ne portent pas d'armure, l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō) ; son collier ne se teint pas encore (avec les teintures).
+- Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.
 - On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout.
 - Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
 - Le cuir ne se teint pas.

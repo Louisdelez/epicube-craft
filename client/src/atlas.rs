@@ -1368,31 +1368,39 @@ mod palette_pont {
 
         // Les modeles : les creatures, chacune avec sa case de 256 x 256 pixels, et le joueur avec le skin
         // par defaut (les skins dessines par les joueurs ne vont pas dans Roblox : aucune image d'un joueur
-        // n'y entre sans passer par la moderation de Roblox). Une planche de 1024 x 1024, et la table
+        // n'y entre sans passer par la moderation de Roblox). Une planche de 2048 x 1024, et la table
         // roblox/src/commun/Modeles.luau : pour chaque piece, sa boite, son inclinaison, son attache, son
-        // balancement, et le rectangle de chacune de ses faces dans la planche.
+        // balancement, et le rectangle de chacune de ses faces dans la planche (2048 x 1024).
         use crate::models::{cell_origin, CELL, NAMES};
         const W: usize = 1024;
-        let mut sheet = vec![0u8; W * W * 4];
-        let place = |i: usize| ((i % 4) * CELL, (i / 4) * CELL);
+        // Roblox ne lit pas d'image de plus de 1024 x 1024 : seize modeles par planche, la premiere
+        // (planche-modeles.png) pour les modeles 0 a 15, la suivante (planche-modeles2.png) pour 16 a 31.
+        const PER: usize = 16;
+        let sheets_n = NAMES.len().div_ceil(PER);
+        assert!(sheets_n <= 2, "plus de 32 modeles : il faut une troisieme planche");
+        let mut sheets = vec![vec![0u8; W * W * 4]; sheets_n];
+        let place = |i: usize| ((i % 4) * CELL, ((i % PER) / 4) * CELL);
         for i in 0..NAMES.len() {
             let ((ox, oy), (dx, dy)) = (cell_origin(i), place(i));
             for y in 0..CELL {
                 let from = ((oy + y) * super::AT + ox) * 4;
                 let to = ((dy + y) * W + dx) * 4;
-                sheet[to..to + CELL * 4].copy_from_slice(&img.0[from..from + CELL * 4]);
+                sheets[i / PER][to..to + CELL * 4].copy_from_slice(&img.0[from..from + CELL * 4]);
             }
         }
         // Le skin par defaut prend la case du modele du joueur : Roblox habille le joueur de son skin, jamais du
-        // modele colore (la planche, de 1024 x 1024, n'a que seize cases).
+        // modele colore.
         let (skx, sky) = place(crate::models::PLAYER);
         let skin = crate::skin::default_skin();
         for y in 0..crate::skin::SIZE {
             let from = y * crate::skin::SIZE * 4;
             let to = ((sky + y) * W + skx) * 4;
-            sheet[to..to + crate::skin::SIZE * 4].copy_from_slice(&skin[from..from + crate::skin::SIZE * 4]);
+            sheets[0][to..to + crate::skin::SIZE * 4].copy_from_slice(&skin[from..from + crate::skin::SIZE * 4]);
         }
-        std::fs::write("../dist/roblox/planche-modeles.png", crate::assets::encode_png(&sheet, W as u32, W as u32).unwrap()).unwrap();
+        for (k, sheet) in sheets.iter().enumerate() {
+            let name = if k == 0 { "planche-modeles.png".to_string() } else { format!("planche-modeles{}.png", k + 1) };
+            std::fs::write(format!("../dist/roblox/{name}"), crate::assets::encode_png(sheet, W as u32, W as u32).unwrap()).unwrap();
+        }
         let v3 = |v: glam::Vec3| format!("{{ {}, {}, {} }}", r4(v.x), r4(v.y), r4(v.z));
         fn r4(x: f32) -> f32 {
             (x * 10000.0).round() / 10000.0
@@ -1409,22 +1417,24 @@ mod palette_pont {
             let (x0, x1, y0, y1) = (a.0.min(b.0).round() as usize, a.0.max(b.0).round() as usize, a.1.min(b.1).round() as usize, a.1.max(b.1).round() as usize);
             (y0..y1.max(y0 + 1)).all(|y| (x0..x1.max(x0 + 1)).all(|x| sheet.get((y * W + x) * 4 + 3).is_some_and(|al| *al == 255)))
         };
-        let model = |m: &crate::models::Model, to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
+        // Un modele de la seconde planche le dit a chaque piece (q = "modeles2").
+        let model = |m: &crate::models::Model, sheet: usize, to_cell: &dyn Fn(f32, f32) -> (f32, f32)| -> String {
             let mut s = String::from("{\n");
+            let q = if sheet == 0 { String::new() } else { format!(" q = \"modeles{}\",", sheet + 1) };
             for part in &m.parts {
                 let faces: Vec<String> = part.uv.iter().map(|uv| face(*uv, to_cell)).collect();
                 // o : la piece est pleine (toutes ses faces couvertes) ; sinon elle reste transparente.
-                let full = part.uv.iter().all(|uv| covered(&sheet, *uv, to_cell));
-                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
+                let full = part.uv.iter().all(|uv| covered(&sheets[sheet], *uv, to_cell));
+                s += &format!("\t\t{{{q} c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
             }
             s + "\t}"
         };
-        let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- Les modeles du jeu, en blocs : x a droite, y en haut, z en avant, origine aux pieds. Pour chaque piece :\n-- c son centre, h ses demi-tailles, r son inclinaison (degres, appliquee z puis y puis x autour de p),\n-- p son attache, l son balancement en marchant (0, 1 ou -1), et f ses faces (+X, -X, +Y, -Y, +Z, -Z) :\n-- { x, y, largeur, hauteur, retournee en largeur, retournee en hauteur } dans planche-modeles.png.\nlocal Modeles = {}\n\nModeles.creatures = {\n");
+        let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- Les modeles du jeu, en blocs : x a droite, y en haut, z en avant, origine aux pieds. Pour chaque piece :\n-- c son centre, h ses demi-tailles, r son inclinaison (degres, appliquee z puis y puis x autour de p),\n-- p son attache, l son balancement en marchant (0, 1 ou -1), et f ses faces (+X, -X, +Y, -Y, +Z, -Z) :\n-- { x, y, largeur, hauteur, retournee en largeur, retournee en hauteur } dans planche-modeles.png (ou, si q le\n-- dit, dans planche-modeles2.png).\nlocal Modeles = {}\n\nModeles.creatures = {\n");
         for (i, m) in models.iter().enumerate() {
             let (ox, oy) = cell_origin(i);
             let (dx, dy) = place(i);
             let to_cell = move |u: f32, v: f32| (u * super::AT as f32 - ox as f32 + dx as f32, v * super::AT as f32 - oy as f32 + dy as f32);
-            out += &format!("\t[{i}] = {},\n", model(m, &to_cell));
+            out += &format!("\t[{i}] = {},\n", model(m, i / PER, &to_cell));
         }
         // Le joueur : le modele du jeu, sur le skin par defaut range dans la planche.
         let (sx, sy) = crate::skin::origin(crate::skin::DEFAULT);
@@ -1448,7 +1458,7 @@ mod palette_pont {
                 out += &format!("\t[{kind}] = {{ bloc = {b}, boites = {{ {} }} }},\n", boxes.join(", "));
             }
         }
-        out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, &to_skin));
+        out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, 0, &to_skin));
 
         // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans une
         // planche a part (planche-objets.png), chaque rectangle de l'atlas une seule fois.

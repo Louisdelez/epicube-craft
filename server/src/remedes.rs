@@ -172,7 +172,7 @@ impl Server {
         let heal = (4.0 * 2f64.powf(e.amp as f64) * scale).floor();
         let harm = (6.0 * 2f64.powf(e.amp as f64) * scale).floor();
         match (e.kind, undead) {
-            (fx::INSTANT_HEALTH, false) | (fx::INSTANT_DAMAGE, true) => m.hp = (m.hp + if e.kind == fx::INSTANT_HEALTH { heal } else { harm }).min(shared::mobs::max_hp(m.kind)),
+            (fx::INSTANT_HEALTH, false) | (fx::INSTANT_DAMAGE, true) => m.hp = (m.hp + if e.kind == fx::INSTANT_HEALTH { heal } else { harm }).min(m.max_hp()),
             (fx::INSTANT_DAMAGE, false) | (fx::INSTANT_HEALTH, true) => {
                 m.hp -= if e.kind == fx::INSTANT_DAMAGE { harm } else { heal };
                 m.hurt_cd = 0.35;

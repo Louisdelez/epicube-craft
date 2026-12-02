@@ -44,6 +44,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Barque et chariot.** Clic droit pour monter, `Maj` pour descendre. Dans la barque, les touches de déplacement la conduisent (avancer, reculer, tourner) et la caméra tourne avec elle ; dans le chariot, elles le poussent du pied. Un clic droit sur un daihachi à malle ou un daihachi-entonnoir l'ouvre ; sur la fune à malle, il fait monter, et `Maj` + clic droit ouvre sa malle. Un clic droit sur le kikansha avec du charbon en main le charge et le lance dans le sens opposé à soi.
 
+**Compagnons.** Un clic droit avec un os sur un ōkami sauvage, ou avec du poisson cru sur un neko sauvage, tente de l'apprivoiser (une fois sur trois). Ensuite, un clic droit de son maître le fait s'asseoir ou se relever ; avec sa nourriture en main, il se soigne s'il est blessé, sinon il est prêt à se reproduire. Pour approcher un neko sauvage, il faut tenir le poisson sans bouger ni tourner la tête quand il arrive à 6 blocs, ou avancer accroupi.
+
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 
 ### Manette

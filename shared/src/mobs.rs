@@ -28,6 +28,12 @@ pub const VILLAGER: u8 = 13;
 pub const BEE: u8 = 14;
 /// Fune, la barque de bois : elle flotte, se conduit et porte deux passagers.
 pub const BOAT: u8 = 15;
+/// L'okami (le loup de Minecraft) : sauvage, il chasse les tanuki et les samourais squelettes et se fache en
+/// meute ; un os l'apprivoise une fois sur trois. Il suit alors son maitre, s'assied sur ordre, le defend.
+pub const OKAMI: u8 = 16;
+/// Le neko (le chat) : farouche, il s'approche du poisson cru et s'apprivoise une fois sur trois ; il suit son
+/// maitre, dort sur son futon et lui laisse parfois un cadeau au matin ; la lanterne hantee le fuit.
+pub const NEKO: u8 = 17;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -87,10 +93,49 @@ pub fn sheet(kind: u8) -> Sheet {
         CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         VILLAGER => sh(20.0, 1.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         BEE => sh(10.0, 2.4, 2.0, 0.0, 16.0, (0.35, 0.6)),
+        // Le loup : 8 PV (40 apprivoise), vitesse 0,3, 4 de morsure, 0,6 x 0,85.
+        OKAMI => sh(8.0, 3.2, 4.0, 0.0, 16.0, (0.3, 0.85)),
+        // Le chat : 10 PV, vitesse 0,3, 3 de griffes, 0,6 x 0,7.
+        NEKO => sh(10.0, 3.2, 3.0, 0.0, 16.0, (0.3, 0.7)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
+    }
+}
+
+/// Un compagnon : il s'apprivoise, suit son maitre et s'assied sur ordre (TamableAnimal).
+pub fn tamable(kind: u8) -> bool {
+    matches!(kind, OKAMI | NEKO)
+}
+
+/// Les PV d'un okami apprivoise.
+pub const OKAMI_TAME_HP: f64 = 40.0;
+
+/// Les robes : celle de l'okami depend de son biome (gris des cedres, roux des cerisiers et des erables,
+/// blanc des neiges) ; le neko en a onze.
+pub const OKAMI_VARIANTS: u8 = 3;
+pub const NEKO_VARIANTS: u8 = 11;
+
+/// L'etat visible d'un compagnon (`MobState`) : assis, apprivoise, en colere, couche ; puis la couleur du collier
+/// (4 bits, a partir de 16) et la robe (4 bits, a partir de 256).
+pub mod pet {
+    pub const SITTING: i16 = 1;
+    pub const TAME: i16 = 2;
+    pub const ANGRY: i16 = 4;
+    pub const LYING: i16 = 8;
+
+    pub fn pack(sitting: bool, tame: bool, angry: bool, lying: bool, collar: u8, variant: u8) -> i16 {
+        let flag = |on: bool, bit: i16| if on { bit } else { 0 };
+        flag(sitting, SITTING) | flag(tame, TAME) | flag(angry, ANGRY) | flag(lying, LYING) | ((collar as i16 & 15) << 4) | ((variant as i16 & 15) << 8)
+    }
+
+    pub fn collar(state: i16) -> u8 {
+        ((state >> 4) & 15) as u8
+    }
+
+    pub fn variant(state: i16) -> u8 {
+        ((state >> 8) & 15) as u8
     }
 }
 
@@ -228,6 +273,9 @@ pub fn food(kind: u8, id: Id) -> bool {
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS),
         // L'abeille, les fleurs.
         BEE => id == crate::blocks::FLOWER as Id || id == crate::blocks::CACTUS_FLOWER as Id,
+        // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
+        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::FUGU),
+        NEKO => id == items::RAW_FISH,
         _ => false,
     }
 }
@@ -239,6 +287,8 @@ pub fn tempt_speed(kind: u8) -> f64 {
         COW => 1.25,
         PIG => 1.2,
         SHEEP => 1.1,
+        // Le neko sauvage approche a pas comptes.
+        NEKO => 0.6,
         _ => 1.0,
     }
 }

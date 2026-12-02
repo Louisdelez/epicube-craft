@@ -58,8 +58,13 @@ local function planche(n: any): Planche?
 	if deja ~= nil then
 		return if deja then deja else nil
 	end
-	local id = (if n == "modeles" then Images.modeles elseif n == "objets" then Images.objets else Images.planches[n])
-		or 0
+	local id = (
+		if n == "modeles"
+			then Images.modeles
+			elseif n == "modeles2" then Images.modeles2
+			elseif n == "objets" then Images.objets
+			else Images.planches[n]
+	) or 0
 	local source = if id ~= 0
 		then Content.fromAssetId(id)
 		elseif RunService:IsStudio() then Content.fromUri(

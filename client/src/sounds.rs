@@ -69,6 +69,9 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::WYRM => ("ryujin", 0.7),
         mk::VILLAGER => ("villageois", 1.0),
         mk::BEE => ("abeille", 1.0),
+        // Pas de voix a eux encore : celle du tanuki, plus grave pour l'okami, aigue pour le neko.
+        mk::OKAMI => ("tanuki", 0.75),
+        mk::NEKO => ("tanuki", 1.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

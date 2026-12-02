@@ -39,6 +39,8 @@ pub fn mob_label(kind: u8) -> String {
         mk::WYRM => "le Ryūjin",
         mk::VILLAGER => "un villageois",
         mk::BEE => "une mitsubachi",
+        mk::OKAMI => "un ōkami",
+        mk::NEKO => "un neko",
         _ => "une créature",
     }
     .to_string()
@@ -119,11 +121,11 @@ impl Server {
     /// Se relever (ou etre reveille).
     pub(crate) fn wake(&mut self, id: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
-        if c.sleeping.take().is_none() {
-            return;
-        }
+        let Some((_, slept)) = c.sleeping.take() else { return };
         c.send(ServerMsg::Sleep { bed: None });
         self.act(id, act::WAKE);
+        // Ses neko se levent du futon, et lui laissent parfois un cadeau (voir `compagnons`).
+        self.cat_gifts(id, slept);
     }
 
     /// Chaque tick : les dormeurs comptent leurs ticks ; quand assez dorment depuis cinq secondes, la nuit

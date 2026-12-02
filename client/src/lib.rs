@@ -293,7 +293,8 @@ struct MobView {
     voice: f32,
     /// Positions passees de la tete : le corps du Wyrm les suit.
     trail: Vec<Vec3>,
-    /// Etat d'un chariot : kikansha allume (1) ou non ; ticks de meche du chariot a poudre (-1 : eteinte).
+    /// Etat d'un chariot : kikansha allume (1) ou non ; ticks de meche du chariot a poudre (-1 : eteinte). Celui
+    /// d'un compagnon : assis, apprivoise, en colere, couche, son collier et sa robe (voir `shared::mobs::pet`).
     state: f32,
 }
 
@@ -3392,8 +3393,31 @@ impl App {
             // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
             // chariots et les barques derives prennent celui du chariot ou de la barque).
             let own = self.mods.as_ref().and_then(|mods| mods.models.get(&m.skin));
+            // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
+            // colere s'assombrit.
+            let pet = mk::tamable(m.kind).then(|| m.state.max(0.0) as i16);
+            let (mut origin, mut walk) = (m.shown, m.walk);
+            if let Some(s) = pet {
+                let tint = models::pet_tint(m.kind, mk::pet::variant(s));
+                let dim = if s & mk::pet::ANGRY != 0 { 205 } else { 255 };
+                for i in 0..3 {
+                    col[i] = (col[i] as u32 * tint[i] as u32 * dim / (255 * 255)) as u8;
+                }
+                if s & (mk::pet::SITTING | mk::pet::LYING) != 0 {
+                    walk = 0.0;
+                    origin -= Vec3::Y * k * if s & mk::pet::LYING != 0 { 0.24 } else { 0.12 };
+                }
+            }
             if let Some(model) = own.or_else(|| models.get(mk::model(m.kind) as usize)) {
-                push_model(&mut ents, model, m.shown, m.yaw, k, m.walk, col, l);
+                push_model(&mut ents, model, origin, m.yaw, k, walk, col, l);
+            }
+            // Le collier d'un compagnon apprivoise, a la couleur de sa teinture.
+            if let Some(s) = pet.filter(|s| s & mk::pet::TAME != 0) {
+                let (c, h) = models::collar_box(m.kind);
+                let basis = yaw_basis(m.yaw);
+                let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                let dye = models::DYES[mk::pet::collar(s) as usize];
+                push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [dye[0], dye[1], dye[2], 255], Tex::Flat, l);
             }
             if let Some(b) = mk::cargo_block(m.kind) {
                 push_cargo(&mut ents, m, b, col, l);

@@ -21,6 +21,8 @@ Images.ciel = {
 
 -- Les modeles des creatures et du joueur (dist/roblox/planche-modeles.png).
 Images.modeles = 131710318083720
+-- Les modeles 16 a 31 (dist/roblox/planche-modeles2.png).
+Images.modeles2 = 0
 
 -- Les objets en volume, tels qu'on les tient (dist/roblox/planche-objets.png).
 Images.objets = 77023018634610

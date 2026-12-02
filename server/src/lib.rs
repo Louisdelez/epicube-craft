@@ -1271,6 +1271,9 @@ impl Server {
         if let Some(v) = self.clients.get_mut(&target) {
             v.hit_by = Some((id, now));
         }
+        // Les okami de chacun s'en melent (voir `compagnons`).
+        self.pets_rally(target, mobs::compagnons::Foe::Player(id));
+        self.pets_rally(id, mobs::compagnons::Foe::Player(target));
         // Epines : l'armure de la cible peut blesser qui la frappe.
         let back = self.thorns_reply(target);
         if back > 0.0 {
@@ -2452,6 +2455,8 @@ impl Server {
                 }
                 // La porte de kura ne s'ouvre pas a la main.
                 blocks::IRON_DOOR => return true,
+                // Un neko assis sur un coffre l'empeche de s'ouvrir.
+                blocks::TRAPPED_CHEST if self.cat_on_chest(pos) => return true,
                 blocks::TRAPPED_CHEST => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
                     self.open_window(id, Win::Chest(pos));
@@ -2524,6 +2529,7 @@ impl Server {
                     self.open_window(id, Win::Furnace(pos));
                     return true;
                 }
+                CHEST if self.cat_on_chest(pos) => return true,
                 CHEST => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
                     self.open_window(id, Win::Chest(pos));
