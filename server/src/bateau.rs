@@ -452,7 +452,7 @@ impl Server {
     /// vehicule.
     pub(crate) fn tick_seats(&mut self) {
         // Les passagers partis (morts, deconnectes, descendus, teleportes) perdent leur place.
-        let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::vehicle(self.mobs[i].kind)).collect();
+        let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::rideable(self.mobs[i].kind)).collect();
         let mut changed = Vec::new();
         for &i in &vehicles {
             let v = self.mobs[i].id;
@@ -493,6 +493,10 @@ impl Server {
         let mut boarded_in = Vec::new();
         for &i in &vehicles {
             let (v, kind, pos, vel) = (self.mobs[i].id, self.mobs[i].kind, self.mobs[i].pos, self.mobs[i].vel);
+            // Une monture ne prend que son cavalier.
+            if !mk::vehicle(kind) {
+                continue;
+            }
             let seats = &self.mobs[i].ride.seats;
             let room = if room(&self.mobs[i]) { mk::seats(kind) - seats.len() } else { 0 };
             let driven = matches!(seats.first(), Some(Seat::Player(_)));
@@ -507,7 +511,7 @@ impl Server {
             let takers: Vec<usize> = (0..self.mobs.len())
                 .filter(|&j| {
                     let o = &self.mobs[j];
-                    if o.id == v || mk::vehicle(o.kind) || o.seat.is_some() || o.hp <= 0.0 || o.kind == mk::WYRM {
+                    if o.id == v || mk::vehicle(o.kind) || o.seat.is_some() || !o.ride.seats.is_empty() || o.hp <= 0.0 || o.kind == mk::WYRM {
                         return false;
                     }
                     let (ohw, oh) = mk::size(o.kind);

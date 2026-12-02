@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 18] = [
+pub const NAMES: [&str; 21] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -32,6 +32,9 @@ pub const NAMES: [&str; 18] = [
     "fune",
     "okami",
     "neko",
+    "uma",
+    "roba",
+    "raba",
 ];
 
 /// Le bloc que porte un chariot ou une barque derives, en boites (centre, demi-tailles) dans le repere du
@@ -500,6 +503,138 @@ fn neko(v: &mut Vec<Raw>) {
     legs(v, [0.065, 0.13, -0.2], [0.035, 0.13, 0.035], fur, -1);
 }
 
+/// Un equide a l'echelle `k` : corps long sur quatre jambes fines a sabots, encolure dressee, tete au long
+/// chanfrein, criniere et queue. Le pelage est clair quand la robe le teint au dessin (l'uma).
+#[allow(clippy::too_many_arguments)]
+fn equid(v: &mut Vec<Raw>, k: f32, coat: Col, mane: Col, muzzle: Col, hoof: Col, iris: Col, ear: f32) {
+    let s = |p: [f32; 3]| [p[0] * k, p[1] * k, p[2] * k];
+    let bx = |v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], col: Col| b(v, s(c), s(h), col);
+    bx(v, [0.0, 1.0, -0.05], [0.31, 0.3, 0.68], coat);
+    bx(v, [0.0, 0.72, -0.05], [0.26, 0.04, 0.56], muzzle);
+    for (z, phase) in [(0.48, 1), (-0.52, -1)] {
+        legs(v, s([0.2, 0.37, z]), s([0.09, 0.33, 0.09]), coat, phase);
+        feet(v, s([0.2, 0.05, z]), s([0.1, 0.05, 0.1]), hoof, phase, 0.7 * k);
+    }
+    r(v, s([0.0, 1.47, 0.7]), s([0.13, 0.31, 0.17]), coat, [-29.0, 0.0, 0.0]);
+    r(v, s([0.0, 1.6, 0.53]), s([0.05, 0.34, 0.05]), mane, [-29.0, 0.0, 0.0]);
+    bx(v, [0.0, 1.74, 0.88], [0.13, 0.14, 0.16], coat);
+    bx(v, [0.0, 1.66, 1.1], [0.105, 0.1, 0.1], muzzle);
+    pair(v, s([0.05, 1.69, 1.202]), s([0.022, 0.02, 0.004]), BLACK);
+    bx(v, [0.0, 1.6, 1.202], [0.05, 0.008, 0.004], BLACK);
+    bx(v, [0.0, 1.9, 0.94], [0.06, 0.03, 0.08], mane);
+    eyes(v, 0.075 * k, 1.8 * k, 1.042 * k, 0.034 * k, iris);
+    pair_r(v, s([0.08, 1.88 + ear, 0.8]), s([0.03, ear + 0.03, 0.025]), coat, [0.0, 0.0, -8.0]);
+    pair_r(v, s([0.08, 1.88 + ear, 0.826]), s([0.016, ear, 0.004]), muzzle, [0.0, 0.0, -8.0]);
+    r(v, s([0.0, 1.03, -0.84]), s([0.06, 0.27, 0.06]), mane, [-20.0, 0.0, 0.0]);
+}
+
+/// L'uma : un cheval au pelage clair que sa robe teint, criniere sombre, yeux noisette.
+fn uma(v: &mut Vec<Raw>) {
+    equid(v, 1.0, [240, 236, 230], [118, 104, 96], [250, 246, 242], [72, 62, 60], [110, 70, 44], 0.05);
+}
+
+/// La roba : un ane gris-brun aux longues oreilles, museau et ventre clairs, plus petit.
+fn roba(v: &mut Vec<Raw>) {
+    equid(v, 0.87, [146, 134, 124], [74, 64, 60], [222, 214, 204], [60, 52, 50], [70, 50, 40], 0.17);
+}
+
+/// Le raba : un mulet brun sombre, aux oreilles d'ane, a peine plus grand que la roba.
+fn raba(v: &mut Vec<Raw>) {
+    equid(v, 0.93, [112, 78, 56], [52, 38, 32], [196, 166, 140], [52, 44, 42], [70, 46, 32], 0.13);
+}
+
+/// La robe de l'uma, qui multiplie son pelage : shiroge (blanc), tsukige (creme), kurige (alezan), kage (bai), aoge
+/// (noir), ashige (gris), kurokage (bai brun).
+pub const ROBES: [[u8; 3]; 7] = [[255, 255, 255], [238, 210, 160], [200, 124, 72], [150, 98, 62], [74, 68, 76], [158, 158, 166], [98, 66, 50]];
+
+/// Les marques de l'uma (sa liste, ses balzanes, ses taches), en boites (centre, demi-tailles, blanc ou noir) dans
+/// le repere du modele : aucune, liste et balzanes blanches, grandes taches blanches, mouchetures blanches,
+/// mouchetures noires.
+pub fn markings(marks: u8) -> Vec<([f32; 3], [f32; 3], bool)> {
+    let mut v = Vec::new();
+    match marks {
+        1 => {
+            v.push(([0.0, 1.78, 1.044], [0.03, 0.1, 0.004], true));
+            v.push(([0.0, 1.66, 1.202], [0.03, 0.06, 0.004], true));
+            for (x, z) in [(0.2, 0.48), (-0.2, 0.48), (0.2, -0.52), (-0.2, -0.52)] {
+                v.push(([x, 0.17, z], [0.095, 0.08, 0.095], true));
+            }
+        }
+        2 => {
+            for (z, y, hz) in [(-0.3, 1.0, 0.24), (0.3, 1.08, 0.16)] {
+                v.push(([0.0, y, z], [0.315, 0.2, hz], true));
+            }
+            v.push(([0.0, 1.302, -0.1], [0.2, 0.004, 0.36], true));
+        }
+        3 | 4 => {
+            let white = marks == 3;
+            for k in 0..14u32 {
+                let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let z = -0.62 + (hash(k as i32, 0, 0, 77) % 100) as f32 / 100.0 * 1.2;
+                let y = 0.8 + (hash(k as i32, 1, 0, 77) % 100) as f32 / 100.0 * 0.42;
+                v.push(([0.312 * side, y, z], [0.004, 0.03, 0.03], white));
+            }
+            for k in 0..6u32 {
+                let x = -0.22 + (hash(k as i32, 2, 0, 77) % 100) as f32 / 100.0 * 0.44;
+                let z = -0.6 + (hash(k as i32, 3, 0, 77) % 100) as f32 / 100.0 * 1.1;
+                v.push(([x, 1.302, z], [0.03, 0.004, 0.03], white));
+            }
+        }
+        _ => {}
+    }
+    v
+}
+
+/// Le harnachement d'une monture, en boites (centre, demi-tailles, couleur) dans le repere du modele : la selle
+/// (sur le sanglier, sur l'equide), le bajo (couvre-chanfrein, flancs et poitrail, a la couleur de sa matiere), la
+/// malle de la roba et du raba (deux coffres sur les flancs).
+pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let mut v = Vec::new();
+    let k = match kind {
+        ROBA => 0.87,
+        RABA => 0.93,
+        _ => 1.0,
+    };
+    let s = |p: [f32; 3]| [p[0] * k, p[1] * k, p[2] * k];
+    let (leather, red, metal) = ([120, 72, 42], [196, 52, 48], [214, 182, 96]);
+    if saddle && kind == PIG {
+        v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
+        v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
+        v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
+    } else if saddle {
+        v.push((s([0.0, 1.31, 0.02]), s([0.33, 0.03, 0.26]), leather));
+        v.push((s([0.0, 1.35, 0.02]), s([0.24, 0.02, 0.2]), red));
+        v.push((s([0.0, 1.38, 0.22]), s([0.12, 0.04, 0.03]), leather));
+        v.push((s([0.0, 1.38, -0.18]), s([0.14, 0.04, 0.03]), leather));
+        for x in [0.335, -0.335] {
+            v.push((s([x, 0.92, 0.02]), s([0.01, 0.12, 0.05]), leather));
+            v.push((s([x * 1.05, 0.74, 0.02]), s([0.03, 0.05, 0.04]), metal));
+        }
+        v.push((s([0.0, 1.72, 1.17]), s([0.11, 0.012, 0.012]), leather));
+    }
+    if armor > 0 && kind == UMA {
+        let col = match armor {
+            1 => [150, 92, 52],
+            2 => [206, 210, 214],
+            3 => [246, 204, 72],
+            4 => [96, 220, 214],
+            _ => [92, 74, 104],
+        };
+        v.push(([0.0, 1.0, 0.4], [0.325, 0.27, 0.3], col));
+        v.push(([0.0, 1.0, -0.5], [0.325, 0.27, 0.24], col));
+        v.push(([0.0, 1.47, 0.7], [0.14, 0.2, 0.18], col));
+        v.push(([0.0, 1.8, 0.95], [0.14, 0.09, 0.1], col));
+        v.push(([0.0, 1.3, 0.75], [0.06, 0.04, 0.2], red));
+    }
+    if chest && matches!(kind, ROBA | RABA) {
+        for x in [0.4, -0.4] {
+            v.push((s([x, 1.0, -0.35]), s([0.09, 0.18, 0.2]), [150, 104, 52]));
+            v.push((s([x * 1.25, 1.02, -0.35]), s([0.004, 0.04, 0.04]), [70, 70, 80]));
+        }
+    }
+    v
+}
+
 /// La robe d'un compagnon : la teinte qui multiplie son pelage. L'okami : gris des cedres, roux shiba des
 /// cerisiers et des erables, blanc des neiges ; le neko : tora (tigre brun), hachiware (noir et blanc), chatora
 /// (roux), shamu (siamois), hai (bleu), mike (trois couleurs), perse, ragdoll, shiro (blanc), gris, kuro (noir).
@@ -592,6 +727,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
         BOAT => boat(&mut v),
         OKAMI => okami(&mut v),
         NEKO => neko(&mut v),
+        UMA => uma(&mut v),
+        ROBA => roba(&mut v),
+        RABA => raba(&mut v),
         _ => player(&mut v),
     }
     v
@@ -607,6 +745,9 @@ pub fn cell_origin(index: usize) -> (usize, usize) {
     match index {
         8 => page3(0),
         13 => page3(1),
+        // La rangee sous les six premieres est prise par des icones : le raba et les suivants vont deux rangees
+        // plus bas.
+        i if i >= 20 => page3(i - 4),
         i if i >= 14 => page3(i - 12),
         i => ((i % 8) * CELL, MODEL_Y + (i / 8) * CELL),
     }
@@ -761,3 +902,4 @@ mod tests {
         assert!(clash.is_empty(), "des modeles recouvrent des dessins : {}", clash.join(" ; "));
     }
 }
+

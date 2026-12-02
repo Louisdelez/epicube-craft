@@ -2,7 +2,7 @@
 //! Les identifiants decrivent un comportement ; leur apparence est japonaise :
 //! COW = cerf sika, PIG = sanglier, SHEEP = tanuki, CHICKEN = grue, ZOMBIE = oni,
 //! SKELETON = samourai squelette, SPIDER = tsuchigumo, BOMBYX = lanterne hantee,
-//! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin.
+//! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin ; les montures : UMA = cheval, ROBA = ane, RABA = mulet.
 use crate::items::{self, Id};
 
 pub const COW: u8 = 0;
@@ -34,6 +34,14 @@ pub const OKAMI: u8 = 16;
 /// Le neko (le chat) : farouche, il s'approche du poisson cru et s'apprivoise une fois sur trois ; il suit son
 /// maitre, dort sur son futon et lui laisse parfois un cadeau au matin ; la lanterne hantee le fuit.
 pub const NEKO: u8 = 17;
+/// L'uma (le cheval de Minecraft) : sauvage, il se laisse monter mais desarconne son cavalier tant qu'il ne lui
+/// fait pas confiance ; apprivoise, il prend une selle et un bajo (armure), et saute d'autant plus haut que le
+/// saut a ete prepare. Ses qualites (vie, vitesse, saut) lui sont propres et passent a ses petits.
+pub const UMA: u8 = 18;
+/// La roba (l'ane) : comme l'uma, plus lente, sans armure, mais elle porte une malle de quinze cases.
+pub const ROBA: u8 = 19;
+/// Le raba (le mulet), ne d'un uma et d'une roba : il porte une malle et ne se reproduit pas.
+pub const RABA: u8 = 20;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -97,6 +105,11 @@ pub fn sheet(kind: u8) -> Sheet {
         OKAMI => sh(8.0, 3.2, 4.0, 0.0, 16.0, (0.3, 0.85)),
         // Le chat : 10 PV, vitesse 0,3, 3 de griffes, 0,6 x 0,7.
         NEKO => sh(10.0, 3.2, 3.0, 0.0, 16.0, (0.3, 0.7)),
+        // Le cheval : 1,4 x 1,6, sa vie et sa vitesse tirees a la naissance (voir `steed_stats`) ; l'ane, 1,5 de
+        // haut ; le mulet, 1,6. La vitesse de marche est celle d'un attribut moyen (0,225 ; 0,175).
+        UMA => sh(22.0, 2.2, 0.0, 0.0, 16.0, (0.7, 1.6)),
+        ROBA => sh(22.0, 1.35, 0.0, 0.0, 16.0, (0.7, 1.5)),
+        RABA => sh(22.0, 1.35, 0.0, 0.0, 16.0, (0.7, 1.6)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -139,6 +152,90 @@ pub mod pet {
     }
 }
 
+/// Un equide : uma, roba, raba (AbstractHorse).
+pub fn equine(kind: u8) -> bool {
+    matches!(kind, UMA | ROBA | RABA)
+}
+
+/// Un equide qui peut porter une malle (AbstractChestedHorse).
+pub fn chested(kind: u8) -> bool {
+    matches!(kind, ROBA | RABA)
+}
+
+/// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
+pub fn rideable(kind: u8) -> bool {
+    vehicle(kind) || equine(kind) || kind == PIG
+}
+
+/// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
+/// Le cheval tire sa vie de 15 + [0, 8) + [0, 9) (15 a 30), sa vitesse de (0,45 + 3 tirages de 0,3) x 0,25 (0,1125
+/// a 0,3375) et son saut de 0,4 + 3 tirages de 0,2 (0,4 a 1) ; l'ane et le mulet tirent leur vie de meme, mais vont
+/// a 0,175 et sautent a 0,5. `d` tire un nombre de [0, 1).
+pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
+    let hp = 15.0 + (d() * 8.0).floor().min(7.0) + (d() * 9.0).floor().min(8.0);
+    if kind == UMA {
+        let speed = (0.45 + d() * 0.3 + d() * 0.3 + d() * 0.3) * 0.25;
+        let jump = 0.4 + d() * 0.2 + d() * 0.2 + d() * 0.2;
+        [hp, speed, jump]
+    } else {
+        [hp, 0.175, 0.5]
+    }
+}
+
+/// Deux equides peuvent s'accoupler : uma et uma, roba et roba, uma et roba (le raba est sterile).
+pub fn mates(a: u8, b: u8) -> bool {
+    match (a, b) {
+        (UMA, UMA) | (ROBA, ROBA) | (UMA, ROBA) | (ROBA, UMA) => true,
+        _ => a == b && !equine(a),
+    }
+}
+
+/// L'espece du petit : un raba quand un uma et une roba s'accouplent, sinon celle des parents.
+pub fn offspring(a: u8, b: u8) -> u8 {
+    if a != b && equine(a) && equine(b) {
+        RABA
+    } else {
+        a
+    }
+}
+
+/// Bornes des qualites du cheval (pour celles des petits) : vie, vitesse, saut.
+pub const STEED_MIN: [f64; 3] = [15.0, 0.1125, 0.4];
+pub const STEED_MAX: [f64; 3] = [30.0, 0.3375, 1.0];
+
+/// Les robes de l'uma : shiroge (blanc), tsukige (creme), kurige (alezan), kage (bai), aoge (noir), ashige (gris),
+/// kurokage (bai brun) ; et ses marques : aucune, liste blanche, grandes taches blanches, mouchetures blanches,
+/// mouchetures noires.
+pub const ROBES: u8 = 7;
+pub const MARKINGS: u8 = 5;
+
+/// L'etat visible d'une monture (`MobState`) : apprivoisee, sellee, avec sa malle, cabree, qui broute ; son bajo
+/// (3 bits a partir de 32 : aucun, cuir, fer, or, diamant, tamahagane), sa robe (3 bits a partir de 256) et ses
+/// marques (3 bits a partir de 2048).
+pub mod steed {
+    pub const TAME: i16 = 1;
+    pub const SADDLE: i16 = 2;
+    pub const CHEST: i16 = 4;
+    pub const REAR: i16 = 8;
+    pub const EAT: i16 = 16;
+
+    pub fn pack(flags: i16, armor: u8, robe: u8, marks: u8) -> i16 {
+        (flags & 31) | ((armor as i16 & 7) << 5) | ((robe as i16 & 7) << 8) | ((marks as i16 & 7) << 11)
+    }
+
+    pub fn armor(state: i16) -> u8 {
+        ((state >> 5) & 7) as u8
+    }
+
+    pub fn robe(state: i16) -> u8 {
+        ((state >> 8) & 7) as u8
+    }
+
+    pub fn marks(state: i16) -> u8 {
+        ((state >> 11) & 7) as u8
+    }
+}
+
 /// Un chariot : il roule sur les rails.
 pub fn is_cart(kind: u8) -> bool {
     matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART)
@@ -159,7 +256,7 @@ pub fn vehicle(kind: u8) -> bool {
 pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
-        CART | CHEST_BOAT => 1,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | PIG => 1,
         _ => 0,
     }
 }
@@ -231,6 +328,12 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             let lift = if player { -0.35 } else { 0.1875 };
             [yaw.sin() * f, lift, yaw.cos() * f]
         }
+        // Le cavalier a cheval : la selle a 1,44375 (1,1125 sur l'ane, 1,2125 sur le mulet, 0,86875 sur le
+        // sanglier, un peu plus haut chez nous), moins les 0,6 dont le joueur s'enfonce en selle.
+        UMA => [0.0, 0.84375, 0.0],
+        ROBA => [0.0, 0.5125, 0.0],
+        RABA => [0.0, 0.6125, 0.0],
+        PIG => [0.0, 0.32, 0.0],
         _ => [0.0, 0.3, 0.0],
     }
 }
@@ -276,7 +379,19 @@ pub fn food(kind: u8, id: Id) -> bool {
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::FUGU),
         NEKO => id == items::RAW_FISH,
+        // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la pomme, le daikon et le daikon dore.
+        UMA | ROBA | RABA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON),
         _ => false,
+    }
+}
+
+/// Ce qui attire un equide (HORSE_TEMPT_ITEMS, a 1,25) : le daikon dore. Le sanglier suit aussi le radis au
+/// bout d'un baton (a 1,2).
+pub fn tempts(kind: u8, id: Id) -> bool {
+    match kind {
+        UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,
+        PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
+        _ => food(kind, id),
     }
 }
 
@@ -287,8 +402,9 @@ pub fn tempt_speed(kind: u8) -> f64 {
         COW => 1.25,
         PIG => 1.2,
         SHEEP => 1.1,
-        // Le neko sauvage approche a pas comptes.
+        // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,
+        UMA | ROBA | RABA => 1.25,
         _ => 1.0,
     }
 }

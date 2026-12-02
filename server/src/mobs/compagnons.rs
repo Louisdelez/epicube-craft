@@ -146,6 +146,8 @@ impl Mob {
     pub(crate) fn max_hp(&self) -> f64 {
         if self.kind == mk::OKAMI && self.pet.owner.is_some() {
             mk::OKAMI_TAME_HP
+        } else if mk::equine(self.kind) && self.steed.stats[0] > 0.0 {
+            self.steed.stats[0]
         } else {
             mk::max_hp(self.kind)
         }
@@ -157,7 +159,12 @@ impl Mob {
     }
 
     /// Il peut s'accoupler : un animal, ou un compagnon apprivoise qui n'est pas assis.
+    /// Un equide ne s'accouple qu'apprivoise, en pleine sante et sans cavalier (AbstractHorse.canParent) ; le
+    /// raba jamais.
     pub(crate) fn can_mate(&self) -> bool {
+        if mk::equine(self.kind) {
+            return self.kind != mk::RABA && self.pet.owner.is_some() && self.ride.seats.is_empty() && self.hp >= self.max_hp();
+        }
         !mk::tamable(self.kind) || (self.pet.owner.is_some() && !self.pet.sitting)
     }
 }

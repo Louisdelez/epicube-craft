@@ -337,7 +337,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
     // (objet, minimum, maximum, chance)
-    let yomi: [(u16, i32, i32, f32); 11] = [
+    let yomi: [(u16, i32, i32, f32); 15] = [
         (crate::blocks::REISHI as u16, 2, 6, 0.5),
         (items::GOLD_INGOT, 1, 4, 0.7),
         (items::EMBER_CRYSTAL, 2, 6, 0.6),
@@ -349,6 +349,11 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::LIGHTER, 1, 1, 0.2),
         (items::TAMA_SHARD, 1, 2, 0.2),
         (items::TETSUBO, 1, 1, 0.06),
+        // Comme la forteresse du Nether : selle et armures de cheval.
+        (items::SADDLE, 1, 1, 0.15),
+        (items::BAJO_GOLD, 1, 1, 0.12),
+        (items::BAJO_IRON, 1, 1, 0.08),
+        (items::BAJO_DIAMOND, 1, 1, 0.05),
     ];
     let sky: [(u16, i32, i32, f32); 6] = [
         (items::PEARL, 2, 5, 0.8),
@@ -358,7 +363,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::TAMAHAGANE, 1, 2, 0.4),
         (CRYSTAL as u16, 2, 4, 0.4),
     ];
-    let house: [(u16, i32, i32, f32); 11] = [
+    let house: [(u16, i32, i32, f32); 12] = [
         (items::BREAD, 1, 4, 0.7),
         (items::SEEDS, 2, 6, 0.5),
         (items::WHEAT_ITEM, 2, 6, 0.5),
@@ -370,6 +375,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::DRIED_TEA, 1, 3, 0.3),
         (items::BOWL, 1, 3, 0.3),
         (items::IRON_INGOT, 1, 2, 0.15),
+        // La selle du tanneur.
+        (items::SADDLE, 1, 1, 0.08),
     ];
     let shrine: [(u16, i32, i32, f32); 7] = [
         (items::KOBAN, 2, 6, 0.9),
@@ -380,7 +387,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::PEARL, 1, 1, 0.2),
         (items::MAKIMONO, 1, 1, 0.15),
     ];
-    let tomb: [(u16, i32, i32, f32); 8] = [
+    let tomb: [(u16, i32, i32, f32); 12] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
         (items::KOBAN, 3, 8, 0.7),
         (items::BONE, 2, 6, 0.6),
@@ -389,8 +396,13 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::ROTTEN, 2, 6, 0.3),
         (items::TANTO, 1, 1, 0.1),
         (items::TAMA_SHARD, 1, 1, 0.08),
+        // Comme le donjon et la pyramide : selle et armures de cheval.
+        (items::SADDLE, 1, 1, 0.25),
+        (items::BAJO_IRON, 1, 1, 0.15),
+        (items::BAJO_GOLD, 1, 1, 0.1),
+        (items::BAJO_DIAMOND, 1, 1, 0.05),
     ];
-    let temple: [(u16, i32, i32, f32); 9] = [
+    let temple: [(u16, i32, i32, f32); 13] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -400,6 +412,10 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::YUMI, 1, 1, 0.15),
         (items::MAKIMONO, 1, 1, 0.2),
         (items::KAPPA_SHELL, 1, 1, 0.12),
+        (items::SADDLE, 1, 1, 0.12),
+        (items::BAJO_IRON, 1, 1, 0.08),
+        (items::BAJO_GOLD, 1, 1, 0.06),
+        (items::BAJO_DIAMOND, 1, 1, 0.04),
     ];
     let ruin: [(u16, i32, i32, f32); 6] = [
         (OBSIDIAN as u16, 1, 3, 0.8),

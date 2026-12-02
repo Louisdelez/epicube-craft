@@ -44,10 +44,15 @@ const CREATURES: &[Entry] = &[
 ];
 
 /// Les animaux d'un biome : ceux de partout, et l'okami dans les forets (5, par quatre), les cedres et les neiges
-/// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee.
+/// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee ; dans les plaines, l'uma (5, par
+/// 2 a 6) et la roba (1, par 1 a 3), comme le cheval et l'ane.
 fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
     use shared::gen::Biome;
     let mut list = CREATURES.to_vec();
+    if matches!(biome, Biome::Plains) {
+        list.push(Entry { kind: mk::UMA, weight: 5, min: 2, max: 6 });
+        list.push(Entry { kind: mk::ROBA, weight: 1, min: 1, max: 3 });
+    }
     let wolves = match biome {
         Biome::Cedar | Biome::Snow => 8,
         Biome::Forest | Biome::Maple => 5,
@@ -89,7 +94,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA)
 }
 
 impl Server {
@@ -173,6 +178,8 @@ impl Server {
         for _ in 0..3 {
             let (mut px, mut pz) = (x, z);
             let mut entry: Option<usize> = None;
+            // Une harde d'uma partage sa robe.
+            let mut robe = None;
             let mut size = (self.rng.d() * 4.0).ceil().max(1.0) as u32;
             let mut tries = 0;
             while tries < size {
@@ -222,7 +229,9 @@ impl Server {
                 if !ok {
                     continue;
                 }
+                let id = self.next_drop;
                 self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                self.herd_robe(id, &mut robe);
                 born += 1;
                 if born >= CLUSTER {
                     return born;
@@ -251,7 +260,10 @@ impl Server {
         let e = self.pick(&list);
         let kind = list[e].kind;
         let (x0, z0) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
-        for _ in 0..list[e].max {
+        let mut robe = None;
+        let (lo, hi) = (list[e].min, list[e].max);
+        let n = if lo == hi { hi } else { lo + self.rng.range(0, (hi - lo + 1) as i32) as u32 };
+        for _ in 0..n {
             let x = (x0 + self.rng.range(0, 5) - self.rng.range(0, 5)).clamp(key.0 * 16, key.0 * 16 + 15);
             let z = (z0 + self.rng.range(0, 5) - self.rng.range(0, 5)).clamp(key.1 * 16, key.1 * 16 + 15);
             let Some(top) = self.top_solid(x, z) else { continue };
@@ -260,7 +272,9 @@ impl Server {
             }
             let pos = Vec3::new(x as f64 + 0.5, top as f64 + 1.0, z as f64 + 0.5);
             if self.fits(kind, pos) {
+                let id = self.next_drop;
                 self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                self.herd_robe(id, &mut robe);
             }
         }
     }

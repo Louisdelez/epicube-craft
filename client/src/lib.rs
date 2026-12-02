@@ -969,6 +969,12 @@ pub struct App {
     ride_yaw: Option<f32>,
     /// Touches de conduite deja envoyees.
     steer_sent: u8,
+    /// Monture qui saute (equide apprivoise et selle) : la barre de saut remplace l'experience ; le saut se prepare
+    /// tant que la touche est tenue (secondes).
+    pub(crate) steed_jumper: bool,
+    pub(crate) ride_charge: Option<f32>,
+    /// La vie de la monture vivante que l'on mene (vie, maximum) : ses coeurs remplacent la faim.
+    pub(crate) steed_hp: Option<[f32; 2]>,
     /// Graine du monde, telle qu'elle a ete choisie (partie solo) ou recue du serveur.
     pub seed_label: Option<String>,
     /// Origine d'affichage, en blocs (X, Z), multiple de 1024. Le monde fait 60 millions de blocs de large,
@@ -1187,6 +1193,9 @@ impl App {
             seat: (0, 1),
             ride_yaw: None,
             steer_sent: 0,
+            steed_jumper: false,
+            ride_charge: None,
+            steed_hp: None,
             seed_label: None,
             origin: [0, 0],
             rebasing: false,
@@ -1722,6 +1731,7 @@ impl App {
                     }
                 }
                 ServerMsg::Boss { hp } => self.boss = hp.map(|h| h as f32),
+                ServerMsg::Steed { hp } => self.steed_hp = hp,
                 ServerMsg::Ride { id } => {
                     // Descendu d'une barque : on se retrouve debout dessus.
                     if id.is_none() {
@@ -1733,6 +1743,8 @@ impl App {
                     self.riding = id;
                     self.ride_yaw = None;
                     self.steer_sent = 0;
+                    self.ride_charge = None;
+                    self.steed_jumper = false;
                 }
                 ServerMsg::Seat { id, vehicle, seat, of } => {
                     if id == self.me {
@@ -2403,7 +2415,7 @@ impl App {
         if let Some(id) = self.riding {
             match self.mobs.get(&id) {
                 Some(m) => {
-                    let (kind, at, heading) = (m.kind, m.shown, m.yaw);
+                    let (kind, at, heading, state) = (m.kind, m.shown, m.yaw, m.state.max(0.0) as i16);
                     if mk::is_boat(kind) {
                         if let Some(last) = self.ride_yaw {
                             self.yaw += wrap(heading - last);
@@ -2437,6 +2449,18 @@ impl App {
                     if keys != self.steer_sent {
                         self.steer_sent = keys;
                         self.net.send(ClientMsg::Steer { keys });
+                    }
+                    // Sur un equide apprivoise et selle, le saut se prepare en tenant la touche et part quand on la
+                    // lache (pleine force a une demi-seconde, puis un peu moins).
+                    let tack = mk::steed::TAME | mk::steed::SADDLE;
+                    self.steed_jumper = mk::equine(kind) && state & tack == tack;
+                    if self.steed_jumper && grabbed && inp.down(self.keys.key(controls::Act::Jump)) {
+                        self.ride_charge = Some(self.ride_charge.unwrap_or(0.0) + dt);
+                    } else if let Some(t) = self.ride_charge.take() {
+                        let power = (shared::proto::ride_jump((t * TPS as f32).ceil() as u32) * 100.0).floor().clamp(0.0, 100.0) as u8;
+                        if self.steed_jumper {
+                            self.net.send(ClientMsg::RideJump { power });
+                        }
                     }
                     self.send_acc += dt;
                     if self.send_acc >= 1.0 / TPS as f32 {
@@ -3408,8 +3432,39 @@ impl App {
                     origin -= Vec3::Y * k * if s & mk::pet::LYING != 0 { 0.24 } else { 0.12 };
                 }
             }
+            // Une monture : la robe de l'uma teint son pelage ; cabree, elle se dresse ; elle ne marche pas en
+            // broutant.
+            let steed = (mk::equine(m.kind) || m.kind == mk::PIG).then(|| m.state.max(0.0) as i16);
+            if let Some(s) = steed {
+                if m.kind == mk::UMA {
+                    let tint = models::ROBES[mk::steed::robe(s) as usize % models::ROBES.len()];
+                    for i in 0..3 {
+                        col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
+                    }
+                }
+                if s & (mk::steed::REAR | mk::steed::EAT) != 0 {
+                    walk = 0.0;
+                }
+                if s & mk::steed::REAR != 0 {
+                    origin += Vec3::Y * 0.12 * k;
+                }
+            }
             if let Some(model) = own.or_else(|| models.get(mk::model(m.kind) as usize)) {
                 push_model(&mut ents, model, origin, m.yaw, k, walk, col, l);
+            }
+            // Ses marques, sa selle, son bajo, sa malle.
+            if let Some(s) = steed {
+                let basis = yaw_basis(m.yaw);
+                let at = |c: [f32; 3]| origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                if m.kind == mk::UMA {
+                    for (c, h, white) in models::markings(mk::steed::marks(s)) {
+                        let shade = if white { [248, 246, 240, 255] } else { [44, 38, 42, 255] };
+                        push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, shade, Tex::Flat, l);
+                    }
+                }
+                for (c, h, rgb) in models::gear_boxes(m.kind, s & mk::steed::SADDLE != 0, mk::steed::armor(s), s & mk::steed::CHEST != 0) {
+                    push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
+                }
             }
             // Le collier d'un compagnon apprivoise, a la couleur de sa teinture.
             if let Some(s) = pet.filter(|s| s & mk::pet::TAME != 0) {

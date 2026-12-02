@@ -52,7 +52,8 @@ pub fn pose(id: Id) -> Pose {
     match id {
         YUMI => Pose::Roll(-28.0),
         YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS => Pose::Tool,
-        FISHING_ROD => Pose::Roll(-24.0),
+        FISHING_ROD | DAIKON_STICK => Pose::Roll(-24.0),
+        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE => Pose::Flat,
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
@@ -1104,6 +1105,48 @@ pub fn design(id: Id) -> Kit {
             k.seg([1.1, 2.6], [1.0, 8.4], 0.9, 0.8, iron);
             k.segz([-1.0, 8.0], [-0.1, 15.0], -0.25, 1.5, 0.4, STEEL);
             k.segz([1.0, 8.0], [0.1, 15.0], 0.25, 1.5, 0.4, STEEL);
+        }
+        SADDLE => {
+            // Kura : la selle laquee, son coussin rouge, ses deux arcons, ses etrivieres et ses abumi dores.
+            k.b([0.0, 6.0, 0.0], [12.0, 2.6, 8.0], LACQUER);
+            k.b([0.0, 7.6, 0.0], [8.0, 1.0, 6.4], RED);
+            k.b([-5.6, 8.8, 0.0], [1.8, 4.2, 7.0], LACQUER);
+            k.b([5.6, 8.0, 0.0], [1.8, 2.8, 7.0], LACQUER);
+            k.b([-5.6, 10.6, 0.0], [2.0, 0.6, 7.2], GOLD);
+            for z in [4.3, -4.3] {
+                k.b([0.0, 2.8, z], [1.0, 5.2, 0.5], mp(0x5E3A22, Pat::Speck));
+                k.b([0.0, 0.6, z], [3.4, 1.2, 1.8], GOLD);
+            }
+        }
+        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE => {
+            // Bajo : la barde d'un uma, couvre-chanfrein, encolure et caparacon, lacee de cordons rouges.
+            let plate = match id {
+                BAJO_LEATHER => mp(0xA8643A, Pat::Speck),
+                BAJO_IRON => STEEL,
+                BAJO_GOLD => GOLD,
+                BAJO_DIAMOND => mp(0x6FE3E0, Pat::Metal),
+                _ => mp(0x4C62A0, Pat::Metal),
+            };
+            k.b([-1.6, 5.6, 0.0], [10.4, 7.2, 0.8], plate);
+            k.seg([3.0, 7.6], [5.6, 12.6], 3.6, 0.8, plate);
+            k.r([6.4, 13.4, 0.0], [3.4, 4.6, 0.8], plate, [0.0, 0.0, -30.0]);
+            k.b([-1.6, 5.6, 0.3], [10.6, 0.8, 0.6], RED);
+            k.b([-1.6, 2.0, 0.3], [10.6, 0.8, 0.6], RED);
+            for x in [-5.6, -1.6, 2.4] {
+                k.b([x, 5.6, 0.45], [1.0, 1.0, 0.5], GOLD);
+            }
+        }
+        DAIKON_STICK => {
+            // La canne de bambou, et au bout de la ligne un daikon qui balance.
+            k.b([0.0, 4.4, 0.0], [1.0, 8.4, 1.0], BAMBOO);
+            k.b([0.0, 12.0, 0.0], [0.7, 7.4, 0.7], BAMBOO);
+            k.b([0.0, 1.9, 0.0], [1.4, 3.4, 1.4], ma(0x3A2A22, 0xECE2C6, Pat::Wrap));
+            k.b([0.0, 0.3, 0.0], [1.5, 0.6, 1.5], GOLD);
+            k.seg([0.2, 15.5], [4.6, 10.4], 0.5, 0.5, m(0xECE2C6));
+            let w = ma(0xF4F0E4, 0xD8D2C4, Pat::Bands);
+            k.r([4.9, 8.2, 0.0], [2.6, 3.4, 2.6], w, [0.0, 0.0, -18.0]);
+            k.r([5.5, 5.8, 0.0], [1.6, 2.2, 1.6], w, [0.0, 0.0, -18.0]);
+            k.r([4.4, 10.2, 0.0], [2.2, 1.0, 2.2], m(0x7CB45A), [0.0, 0.0, -18.0]);
         }
         FISHING_ROD => {
             k.b([0.0, 4.4, 0.0], [1.0, 8.4, 1.0], BAMBOO);

@@ -288,10 +288,17 @@ Objets.objets = {
 	[435] = { nom = "Daihachi a poudre", couleur = Color3.fromRGB(111, 69, 55), pile = 1, usure = 0, armure = 0, robustesse = 0 },
 	[436] = { nom = "Kikansha (locomotive a charbon)", couleur = Color3.fromRGB(95, 76, 67), pile = 1, usure = 0, armure = 0, robustesse = 0 },
 	[437] = { nom = "Fune a malle", couleur = Color3.fromRGB(116, 81, 62), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[438] = { nom = "Selle", couleur = Color3.fromRGB(120, 54, 43), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[439] = { nom = "Bajo de cuir", couleur = Color3.fromRGB(131, 78, 53), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[440] = { nom = "Bajo de fer", couleur = Color3.fromRGB(157, 146, 149), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[441] = { nom = "Bajo d'or", couleur = Color3.fromRGB(169, 128, 55), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[442] = { nom = "Bajo de diamant", couleur = Color3.fromRGB(103, 153, 149), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[443] = { nom = "Bajo de tamahagane", couleur = Color3.fromRGB(83, 81, 114), pile = 1, usure = 0, armure = 0, robustesse = 0 },
+	[444] = { nom = "Daikon au bout d'un baton", couleur = Color3.fromRGB(112, 110, 92), pile = 1, usure = 25, armure = 0, robustesse = 0 },
 }
 
 -- La palette du mode creatif, dans l'ordre du jeu.
-Objets.palette = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437 }
+Objets.palette = { 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 29, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 68, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 427, 428, 429, 430, 431, 432, 433, 434, 435, 436, 437, 438, 439, 440, 441, 442, 443, 444 }
 
 -- Le nom de chaque enchantement, par niveau.
 Objets.enchantements = {
@@ -828,6 +835,23 @@ Objets.cles = {
 	["cuirasse_do_de_tamahagane"] = 401,
 	["cuissards_haidate_de_tamahagane"] = 402,
 	["jambieres_suneate_de_tamahagane"] = 403,
+	["hachimitsu"] = 427,
+	["mitsuro_rayon_de_cire"] = 428,
+	["boule_de_neige"] = 430,
+	["fiole_d_experience"] = 431,
+	["fune"] = 432,
+	["daihachi_a_malle"] = 433,
+	["daihachi_entonnoir"] = 434,
+	["daihachi_a_poudre"] = 435,
+	["kikansha_locomotive_a_charbon"] = 436,
+	["fune_a_malle"] = 437,
+	["selle"] = 438,
+	["bajo_de_cuir"] = 439,
+	["bajo_de_fer"] = 440,
+	["bajo_d_or"] = 441,
+	["bajo_de_diamant"] = 442,
+	["bajo_de_tamahagane"] = 443,
+	["daikon_au_bout_d_un_baton"] = 444,
 }
 
 -- Les armes qui sifflent quand on les brandit.
@@ -889,6 +913,10 @@ Objets.recettes = {
 	{ sortie = 401, nombre = 1, grand = false, faut = { { 286, 1 }, { 397, 1 } } },
 	{ sortie = 402, nombre = 1, grand = false, faut = { { 286, 1 }, { 398, 1 } } },
 	{ sortie = 403, nombre = 1, grand = false, faut = { { 286, 1 }, { 399, 1 } } },
+	{ sortie = 438, nombre = 1, grand = true, faut = { { 268, 3 }, { 258, 1 } } },
+	{ sortie = 439, nombre = 1, grand = true, faut = { { 268, 7 } } },
+	{ sortie = 443, nombre = 1, grand = false, faut = { { 286, 1 }, { 442, 1 } } },
+	{ sortie = 444, nombre = 1, grand = false, faut = { { 344, 1 }, { 265, 1 } } },
 	{ sortie = 264, nombre = 1, grand = true, faut = { { 320, 3 } } },
 	{ sortie = 331, nombre = 2, grand = false, faut = { { 328, 1 }, { 320, 1 } } },
 	{ sortie = 323, nombre = 1, grand = true, faut = { { 321, 3 } } },

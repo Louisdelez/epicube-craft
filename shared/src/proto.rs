@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 34;
+pub const PROTOCOL_VERSION: u32 = 35;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -164,6 +164,10 @@ pub enum WindowKind {
     Hopper,
     /// Artisan karakuri : la grille de 3 x 3 (cases condamnees comprises) et le resultat qu'elle donnerait.
     Crafter,
+    /// Harnachement d'un uma : la selle (conteneur 0) et le bajo (1).
+    Mount,
+    /// Harnachement d'une roba ou d'un raba : la selle (0) et, s'il porte sa malle, quinze cases (2 a 16).
+    Pack,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -257,6 +261,8 @@ pub enum ClientMsg {
     ModsReady,
     /// Message du script client d'un mod a son script serveur.
     ModMsg { mod_id: String, name: String, data: String },
+    /// Le cavalier lache la touche de saut apres l'avoir tenue : sa preparation, de 0 a 100 (voir `ride_jump`).
+    RideJump { power: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -373,8 +379,21 @@ pub enum ServerMsg {
     /// Le flotteur d'un pecheur : ou il est (None : la ligne est remontee), et s'il plonge (une touche).
     Hook { id: u32, pos: Option<[f64; 3]>, bite: bool },
     /// L'etat visible d'un vehicule : le kikansha qui a du charbon (1) ou non (0) ; le daihachi a poudre amorce,
-    /// les ticks qui restent a sa meche (-1 : eteinte). Le client decompte de lui-meme entre deux.
+    /// les ticks qui restent a sa meche (-1 : eteinte). Le client decompte de lui-meme entre deux. Celui d'un
+    /// compagnon (`mobs::pet`) ou d'une monture (`mobs::steed`, le sanglier selle compris).
     MobState { id: u32, state: i16 },
+    /// La vie de la monture du joueur (vie, maximum), quand elle change ; None quand il en descend.
+    Steed { hp: Option<[f32; 2]> },
+}
+
+/// La preparation d'un saut a cheval (LocalPlayer.jumpRidingScale) apres `ticks` ticks de touche tenue : un dixieme
+/// par tick jusqu'au plein a 10 ticks, puis elle retombe vers 0,8 (0,8 + 0,2 / (ticks - 9)).
+pub fn ride_jump(ticks: u32) -> f32 {
+    if ticks < 10 {
+        ticks as f32 * 0.1
+    } else {
+        0.8 + 2.0 / (ticks as f32 - 9.0) * 0.1
+    }
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {

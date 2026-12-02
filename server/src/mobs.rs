@@ -7,6 +7,7 @@ use shared::physics::d::{move_body, overlaps};
 
 pub(crate) mod abeilles;
 pub(crate) mod compagnons;
+pub(crate) mod montures;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -77,6 +78,8 @@ pub struct Mob {
     pub(crate) pet: compagnons::Pet,
     /// Le samourai squelette fuit un okami, la lanterne hantee un neko.
     afraid: bool,
+    /// Ce qui fait d'un equide ou d'un sanglier une monture (voir `montures`).
+    pub(crate) steed: montures::Steed,
 }
 
 impl Mob {
@@ -133,6 +136,8 @@ enum Act {
     Blast(Vec3, f64),
     /// Morsure d'okami sur une creature : (victime, degats, direction, okami).
     Bite(u32, f64, Vec3, u32),
+    /// La monture menee retombe : (monture, hauteur de chute).
+    MountFall(u32, f64),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -183,6 +188,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let list = match kind {
         mk::COW => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
+        mk::UMA | mk::ROBA | mk::RABA => vec![some(items::LEATHER, 0, 2, rng)],
         // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
         mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
@@ -209,7 +215,11 @@ impl Server {
         self.mobs
             .iter()
             .flat_map(|m| {
-                let state = crate::wagons::shown_state(m).or_else(|| compagnons::shown_state(m)).filter(|s| *s > 0).map(|state| ServerMsg::MobState { id: m.id, state });
+                let state = crate::wagons::shown_state(m)
+                    .or_else(|| compagnons::shown_state(m))
+                    .or_else(|| montures::shown_state(m, &self.world))
+                    .filter(|s| *s > 0)
+                    .map(|state| ServerMsg::MobState { id: m.id, state });
                 std::iter::once(Self::mob_msg(m)).chain(state)
             })
             .collect()
@@ -242,7 +252,12 @@ impl Server {
         }
         let id = self.next_drop;
         self.next_drop += 1;
-        let variant = self.pet_variant(kind, pos);
+        let mut variant = self.pet_variant(kind, pos);
+        let (steed, robe) = self.steed_birth(kind);
+        let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
+        if mk::equine(kind) {
+            variant = robe;
+        }
         let m = Mob {
             id,
             kind,
@@ -292,6 +307,7 @@ impl Server {
             seat: None,
             pet: compagnons::Pet { variant, ..Default::default() },
             afraid: false,
+            steed,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -317,12 +333,36 @@ impl Server {
             m.ride.off = s.off;
         }
         if mk::tamable(s.kind) {
-            m.pet.owner = s.owner.filter(|k| !k.is_empty());
+            m.pet.owner = s.owner.clone().filter(|k| !k.is_empty());
             m.pet.sitting = s.sitting && m.pet.owner.is_some();
             m.pet.collar = s.collar.min(15);
             m.pet.variant = s.variant.min(15);
             m.pet.kept = true;
             m.hp = s.hp.min(m.max_hp());
+        }
+        // Une monture : son maitre, sa robe, sa confiance, ses qualites ; son harnachement et sa malle.
+        if mk::equine(s.kind) || s.kind == mk::PIG {
+            if mk::equine(s.kind) {
+                m.pet.owner = s.owner.filter(|k| !k.is_empty());
+                m.pet.variant = s.variant;
+                m.steed.temper = s.temper.clamp(0, montures::MAX_TEMPER);
+                if s.stats.iter().all(|v| v.is_finite()) && s.stats[0] > 0.0 {
+                    m.steed.stats = s.stats;
+                }
+                m.steed.chest = mk::chested(s.kind) && s.cargo.len() >= montures::PACK_SLOTS;
+                m.hp = s.hp.min(m.max_hp());
+            }
+            let chest = m.steed.chest;
+            let mut gear = s.gear;
+            gear.resize(2, None);
+            if chest {
+                gear.extend(s.cargo.into_iter().take(montures::PACK_SLOTS));
+            }
+            gear.resize(montures::gear_slots(s.kind, chest), None);
+            if gear.iter().any(|g| g.is_some()) {
+                self.world.cargo.insert(id, gear);
+            }
+            return;
         }
         let n = mk::cargo_slots(s.kind);
         if n > 0 {
@@ -353,7 +393,19 @@ impl Server {
                 sitting: m.pet.sitting,
                 collar: m.pet.collar,
                 variant: m.pet.variant,
+                temper: m.steed.temper,
+                stats: m.steed.stats,
                 ..Default::default()
+            })
+            .map(|mut s| {
+                // Le harnachement d'une monture : la selle et le bajo a part, la malle dans `cargo`.
+                if mk::equine(s.kind) || s.kind == mk::PIG {
+                    let mut all = std::mem::take(&mut s.cargo);
+                    let rest = if all.len() > 2 { all.split_off(2) } else { Vec::new() };
+                    s.gear = all;
+                    s.cargo = rest;
+                }
+                s
             })
             .collect()
     }
@@ -431,6 +483,8 @@ impl Server {
                 _ => None,
             })
             .collect();
+        // Les cavaliers des montures vivantes.
+        let riders = self.steed_riders();
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
         let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
@@ -726,6 +780,8 @@ impl Server {
             m.leap = false;
             // Les compagnons : assis, au pied de leur maitre, a la chasse (voir `compagnons`).
             let pet = if mk::tamable(m.kind) && m.seat.is_none() { self.pet_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
+            // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
+            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
@@ -842,14 +898,14 @@ impl Server {
                 let partner = if !hostile && m.love > 0.0 && m.age >= 0.0 && m.can_mate() {
                     lovers
                         .iter()
-                        .filter(|(id, kind, pos)| *id != m.id && *kind == m.kind && pos.distance(m.pos) < mk::MATE_RANGE)
+                        .filter(|(id, kind, pos)| *id != m.id && mk::mates(*kind, m.kind) && pos.distance(m.pos) < mk::MATE_RANGE)
                         .min_by(|a, b| a.2.distance(m.pos).total_cmp(&b.2.distance(m.pos)))
                         .map(|l| l.2)
                 } else {
                     None
                 };
                 let lured = near.filter(|((pid, _, held, _), d)| {
-                    let eats = |h: Option<u16>| h.is_some_and(|h| mk::food(m.kind, h));
+                    let eats = |h: Option<u16>| h.is_some_and(|h| mk::tempts(m.kind, h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
                     !hostile && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
@@ -886,6 +942,23 @@ impl Server {
                 }
             }
 
+            // La monture l'emporte sur tout le reste.
+            let reins = match lead {
+                montures::Lead::Free => None,
+                montures::Lead::Still => {
+                    (want, face) = (Vec3::ZERO, None);
+                    None
+                }
+                montures::Lead::Crazy(w) => {
+                    (want, face) = (w, None);
+                    None
+                }
+                montures::Lead::Reins { yaw, keys } => {
+                    (want, face) = (Vec3::ZERO, None);
+                    Some((yaw, keys))
+                }
+            };
+
             // Oni et samourais squelettes brulent au soleil (isSunBurnTick) : de jour, a ciel ouvert, hors de l'eau et de
             // la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s.
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
@@ -912,12 +985,14 @@ impl Server {
             // Physique.
             let body = self.world.get([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
             let k = (8.0 * DT).min(1.0);
-            m.vel.x += (want.x - m.vel.x) * k;
-            m.vel.z += (want.z - m.vel.z) * k;
-            if body == WATER {
-                m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
-            } else {
-                m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+            if reins.is_none() {
+                m.vel.x += (want.x - m.vel.x) * k;
+                m.vel.z += (want.z - m.vel.z) * k;
+                if body == WATER {
+                    m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
+                } else {
+                    m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+                }
             }
             if body == LAVA {
                 m.burn_t += DT * 4.0;
@@ -960,8 +1035,17 @@ impl Server {
                 // Assise dans un vehicule : elle le suit (voir `bateau::tick_seats`).
                 m.vel = Vec3::ZERO;
                 shared::physics::d::MoveResult { on_ground: true, hit_wall: false }
+            } else if let Some((yaw, keys)) = reins {
+                // Menee : son cavalier la dirige (voir `montures::ridden_step`).
+                let (on_ground, hit_wall, landed) = montures::ridden_step(&self.world, m, yaw, keys, body == WATER);
+                if let Some(fall) = landed {
+                    acts.push(Act::MountFall(m.id, fall));
+                }
+                shared::physics::d::MoveResult { on_ground, hit_wall }
             } else {
-                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, shared::physics::STEP, DT)
+                // L'equide gravit un bloc entier sans sauter.
+                let step = if mk::equine(m.kind) { 1.0 } else { shared::physics::STEP };
+                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
             };
             m.on_ground = r.on_ground;
             if m.kind == mk::SPIDER && r.hit_wall && want.length_squared() > 0.01 {
@@ -1032,7 +1116,7 @@ impl Server {
                 }
             }
 
-            if let Some(state) = compagnons::state_change(m) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             if m.hp <= 0.0 {
@@ -1084,10 +1168,14 @@ impl Server {
 
         for m in mobs.iter().filter(|m| m.dead) {
             acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
-            // Un vehicule qui disparait depose ses passagers et laisse tomber ce qu'il porte.
-            if mk::vehicle(m.kind) {
+            // Un vehicule ou une monture qui disparait depose ses passagers et laisse tomber ce qu'il porte (la
+            // monture, sa selle, son bajo, sa malle et ce qu'elle contient).
+            if mk::rideable(m.kind) {
                 acts.push(Act::Eject(m.id));
                 acts.push(Act::Spill(m.id, m.pos));
+            }
+            if m.steed.chest && m.hp <= 0.0 && self.game.on(shared::gamerules::MOB_DROPS) {
+                acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(CHEST as u16, 1)));
             }
         }
         mobs.retain(|m| !m.dead);
@@ -1141,6 +1229,27 @@ impl Server {
                     }
                     for o in self.mobs.iter_mut().filter(|o| o.seat == Some(v)) {
                         o.hp -= dmg;
+                    }
+                }
+                // La monture menee retombe (AbstractHorse.causeFallDamage) : elle encaisse sa chute, puis son cavalier
+                // la sienne (au-dela de 3 blocs) ; l'equide n'en transmet rien tant qu'il n'a pas de mal.
+                Act::MountFall(v, fall) => {
+                    let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) else { continue };
+                    let dmg = montures::fall_damage(m.kind, fall);
+                    if dmg <= 0.0 && mk::equine(m.kind) {
+                        continue;
+                    }
+                    if dmg > 0.0 {
+                        m.hp -= dmg;
+                        self.broadcast(ServerMsg::MobHurt { id: v }, None);
+                    }
+                    let rider = (fall - 3.0).floor();
+                    let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.riding == Some(v)).map(|(id, _)| *id).collect();
+                    for p in players {
+                        let bonus = self.clients.get(&p).map_or(0.0, |c| c.effects.safe_fall_bonus());
+                        if rider - bonus > 0.0 {
+                            self.fall_hurt(p, (fall - 3.0 - bonus).floor());
+                        }
                     }
                 }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
@@ -1342,7 +1451,8 @@ impl Server {
                             if let Some(t) = p.tip {
                                 tipped.push((t, None, Some(m.id)));
                             }
-                            m.hp -= items::mitigate(impact(p, &mut crits), mk::armor(m.kind), 0.0);
+                            let (armor, tough) = montures::defense(&self.world, m);
+                            m.hp -= items::mitigate(impact(p, &mut crits), armor, tough);
                             m.hurt_cd = 0.35;
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
                             if m.kind != mk::OKAMI {
@@ -1754,6 +1864,10 @@ impl Server {
             c.last_hit = now;
             return self.hurt_vehicle(mob_id, amount, creative, false);
         }
+        // On ne frappe pas la monture que l'on mene.
+        if c.riding == Some(mob_id) {
+            return;
+        }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = mk::size(m.kind);
         let held = c.held();
@@ -1782,8 +1896,14 @@ impl Server {
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;
-        // L'armure de la creature (l'oni en a 2), comme celle des joueurs.
-        m.hp -= items::mitigate(dmg, mk::armor(m.kind), 0.0);
+        // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
+        let (armor, tough) = montures::defense(&self.world, m);
+        m.hp -= items::mitigate(dmg, armor, tough);
+        // Un equide frappe se cabre une fois sur trois.
+        if mk::equine(m.kind) && self.rng.range(0, 3) == 0 {
+            m.steed.rear = 20;
+            m.steed.eat = 0;
+        }
         m.hurt_cd = 0.35;
         let from = Vec3::from(c.pos);
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
@@ -1853,6 +1973,10 @@ impl Server {
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
             return self.vehicle_use(id, mob_id);
         }
+        // Un equide, un sanglier : l'apprivoiser, le nourrir, le harnacher, le monter (voir `montures`).
+        if self.steed_interact(id, mob_id) {
+            return;
+        }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).
         if self.pet_interact(id, mob_id) {
             return;
@@ -1911,13 +2035,13 @@ impl Server {
             }
             for j in i + 1..self.mobs.len() {
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
-                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && a.kind == b.kind && a.pos.distance(b.pos) < mk::MATE_CLOSE {
+                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && mk::mates(a.kind, b.kind) && a.pos.distance(b.pos) < mk::MATE_CLOSE {
                     close[i] = true;
                     close[j] = true;
                     self.mobs[i].mate += 1.0;
                     self.mobs[j].mate += 1.0;
                     if self.mobs[i].mate >= mk::MATE_TIME && self.mobs[j].mate >= mk::MATE_TIME {
-                        born.push((self.mobs[i].kind, (self.mobs[i].pos + self.mobs[j].pos) * 0.5, i, j));
+                        born.push((mk::offspring(self.mobs[i].kind, self.mobs[j].kind), (self.mobs[i].pos + self.mobs[j].pos) * 0.5, i, j));
                         for k in [i, j] {
                             self.mobs[k].love = 0.0;
                             self.mobs[k].mate = 0.0;
@@ -1940,10 +2064,17 @@ impl Server {
                 let (a, b) = (&self.mobs[i].pet, &self.mobs[j].pet);
                 compagnons::Pet { owner: a.owner.clone(), collar: if c { a.collar } else { b.collar }, variant: if v { a.variant } else { b.variant }, kept: true, ..Default::default() }
             });
+            // Le poulain prend les qualites de ses parents ; il nait sauvage.
+            let foal = mk::equine(kind).then(|| self.foal(i, j));
             let id = self.next_drop;
             self.spawn_mob(kind, pos, -mk::BABY_TIME, mk::max_hp(kind));
             if let (Some(pet), Some(m)) = (pet, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet = pet;
+                m.hp = m.max_hp();
+            }
+            if let (Some((_, steed, variant)), Some(m)) = (foal, self.mobs.iter_mut().find(|m| m.id == id)) {
+                m.steed = steed;
+                m.pet.variant = variant;
                 m.hp = m.max_hp();
             }
             // Comme Minecraft : une naissance donne 1 a 7 points.

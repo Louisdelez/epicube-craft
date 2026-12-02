@@ -82,6 +82,8 @@ enum Win {
     Brewing([i32; 3]),
     /// Le coffre (ou la tremie) d'un vehicule : daihachi a malle, daihachi-entonnoir, fune a malle.
     Cart(u32),
+    /// Le harnachement d'une monture : selle, bajo, malle (voir `mobs::montures`).
+    Mount(u32),
 }
 
 impl Win {
@@ -98,6 +100,7 @@ impl Win {
             Win::Grindstone(_) => WindowKind::Grindstone,
             Win::Brewing(_) => WindowKind::Brewing,
             Win::Cart(_) => WindowKind::Chest,
+            Win::Mount(_) => WindowKind::Mount,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -109,7 +112,7 @@ impl Win {
     /// Le conteneur a renvoyer quand il change : un bloc, ou le coffre d'un vehicule.
     fn dirty_key(self) -> Option<[i32; 3]> {
         match self {
-            Win::Cart(v) => Some(wagons::cargo_key(v)),
+            Win::Cart(v) | Win::Mount(v) => Some(wagons::cargo_key(v)),
             _ => self.pos(),
         }
     }
@@ -362,6 +365,8 @@ struct Client {
     riding: Option<u32>,
     /// Ses touches de deplacement pendant qu'il y est assis (voir `shared::proto::steer`).
     steer: u8,
+    /// La vie de la monture vivante qu'il mene, telle qu'il l'a vue (voir `ServerMsg::Steed`).
+    steed_hp: Option<[f32; 2]>,
     /// Reserve cachee qui se vide avant la faim.
     saturation: f64,
     /// Effets de statut en cours (voir `shared::effects`).
@@ -820,6 +825,7 @@ impl Client {
                         last_hit: now,
                         riding: None,
                         steer: 0,
+                        steed_hp: None,
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
                         next_pearl: Instant::now(),
@@ -1098,7 +1104,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
             }),
             Win::Chest(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)),
             Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
-            Win::Cart(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
+            Win::Cart(v) | Win::Mount(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
             _ => None,
         },
         SlotRef::CraftOut => None,
@@ -1448,7 +1454,11 @@ impl Server {
                     }
                 }
             }
-            ClientMsg::OpenInventory => self.open_window(id, Win::Inventory),
+            // En selle sur sa monture apprivoisee, la touche d'inventaire ouvre son harnachement.
+            ClientMsg::OpenInventory => match self.ridden_steed(id) {
+                Some(v) => self.open_steed(id, v),
+                None => self.open_window(id, Win::Inventory),
+            },
             ClientMsg::CloseWindow => self.close_window(id),
             ClientMsg::Click { .. } | ClientMsg::SlotKey { .. } | ClientMsg::Collect { .. } | ClientMsg::ThrowSlot { .. } | ClientMsg::Spread { .. } => {
                 // Prendre ce qui sort d'un four rend l'experience des cuissons.
@@ -1537,6 +1547,7 @@ impl Server {
                 }
             }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
+            ClientMsg::RideJump { power } => self.ride_jump(id, power),
             ClientMsg::Respawn => {
                 let was_dead = self.clients.get(&id).is_some_and(|c| c.dead);
                 self.respawn(id);
@@ -2419,6 +2430,10 @@ impl Server {
             self.rod_use(id);
             return true;
         }
+        // Le daikon au bout d'un baton emballe le sanglier selle que l'on mene.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::DAIKON_STICK)) && self.stick_boost(id) {
+            return true;
+        }
         if let Some((pos, place)) = target {
             if !self.in_reach(id, pos) {
                 return true;
@@ -2919,6 +2934,8 @@ impl Server {
                 _ => WindowKind::Chest,
             },
             Win::Cart(v) if self.mobs.iter().any(|m| m.id == v && m.kind == shared::mobs::HOPPER_CART) => WindowKind::Hopper,
+            // La roba et le raba : la selle et la malle, sans bajo.
+            Win::Mount(v) if self.mobs.iter().any(|m| m.id == v && shared::mobs::chested(m.kind)) => WindowKind::Pack,
             _ => win.kind(),
         };
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -3134,6 +3151,13 @@ impl Server {
                 }
             }
         }
+        // Le harnachement : la selle en 0, le bajo en 1 (l'uma seul), le reste dans la malle.
+        let mount = if let Win::Mount(v) = win { self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) } else { None };
+        if let (Some(kind), SlotRef::Cont(k), false) = (mount, slot, shift) {
+            if c.cursor.is_some_and(|cur| !mobs::montures::gear_accepts(kind, k as usize, cur.id)) {
+                return;
+            }
+        }
         let take_only = matches!((slot, win), (SlotRef::Cont(2), Win::Furnace(_)));
         if shift {
             // Deplacement rapide vers l'autre zone.
@@ -3146,6 +3170,20 @@ impl Server {
                 (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
+                },
+                (SlotRef::Inv(_), Win::Mount(v)) => match (self.world.cargo.get_mut(&v), mount) {
+                    (Some(g), Some(kind)) => {
+                        use mobs::montures::{gear_accepts, ARMOR_SLOT, SADDLE_SLOT};
+                        match [SADDLE_SLOT, ARMOR_SLOT].into_iter().find(|&k| g.get(k).is_some_and(|s| s.is_none()) && gear_accepts(kind, k, st.id)) {
+                            Some(k) => {
+                                g[k] = Some(st);
+                                None
+                            }
+                            None if g.len() > 2 => add_to(&mut g[2..], st),
+                            None => Some(st),
+                        }
+                    }
+                    _ => Some(st),
                 },
                 // Vers l'alambic : les fioles en bas (une par case), le cristal de braise a la chaleur, puis
                 // l'ingredient en haut.
@@ -3675,6 +3713,7 @@ impl Server {
         self.tick_survival();
         self.tick_mobs();
         self.tick_seats();
+        self.steed_hud();
         self.tick_wagons();
         self.tick_hives();
         self.natural_spawn();
@@ -3717,7 +3756,7 @@ impl Server {
             self.clients
                 .iter()
                 .filter(|(_, c)| {
-                    let Win::Cart(v) = c.window else { return false };
+                    let (Win::Cart(v) | Win::Mount(v)) = c.window else { return false };
                     c.dim == self.dim && self.mobs.iter().find(|m| m.id == v && m.hp > 0.0).is_none_or(|m| c.eye().distance(m.pos) > REACH + 2.0)
                 })
                 .map(|(id, _)| *id),
@@ -3888,7 +3927,7 @@ impl Server {
                         c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
                     }
                 }
-                Win::Cart(v) if dirty.contains(&wagons::cargo_key(v)) => {
+                Win::Cart(v) | Win::Mount(v) if dirty.contains(&wagons::cargo_key(v)) => {
                     if let Some(ch) = self.world.cargo.get(&v) {
                         c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
                     }

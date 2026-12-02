@@ -504,7 +504,8 @@ impl Session {
                     W::Table => 2,
                     W::Furnace => 3,
                     // Distributeurs et tremie : la fenetre du coffre, avec moins de cases.
-                    W::Chest | W::Dispenser | W::Hopper | W::Crafter => 4,
+                    // Le harnachement d'une monture aussi : la selle, le bajo, la malle en sont les premieres cases.
+                    W::Chest | W::Dispenser | W::Hopper | W::Crafter | W::Mount | W::Pack => 4,
                     W::Trade => 5,
                     W::Enchant => 6,
                     W::Anvil => 7,

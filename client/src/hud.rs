@@ -141,6 +141,19 @@ impl App {
                 slots.push((SlotRef::Craft(1), x0 + 2.0 * cell, yt + 1.6 * cell));
                 slots.push((SlotRef::CraftOut, x0 + 6.0 * cell, yt + cell));
             }
+            // Le harnachement de l'uma : la selle, et le bajo dessous ; celui de la roba et du raba : la selle, et la
+            // malle (cinq colonnes, trois rangees) quand elle est fixee.
+            WindowKind::Mount | WindowKind::Pack => {
+                slots.push((SlotRef::Cont(0), x0, yt));
+                if self.window == WindowKind::Mount {
+                    slots.push((SlotRef::Cont(1), x0, yt + cell));
+                }
+                if self.window == WindowKind::Pack && self.cont.len() > 2 {
+                    for i in 0..(self.cont.len() - 2).min(15) as u8 {
+                        slots.push((SlotRef::Cont(2 + i), x0 + (4.0 + (i % 5) as f32) * cell, yt + (i / 5) as f32 * cell));
+                    }
+                }
+            }
             WindowKind::Trade | WindowKind::None => {}
         }
         // Echanges : deux colonnes de trois offres, a la place de la grille.
@@ -410,6 +423,7 @@ impl App {
             WindowKind::Anvil => "Enclume",
             WindowKind::Grindstone => "Meule toishi",
             WindowKind::Brewing => "Alambic yakuen",
+            WindowKind::Mount | WindowKind::Pack => "Harnachement",
             WindowKind::None => "",
         };
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
@@ -933,8 +947,14 @@ impl App {
                 ui.rect(bx + i as f32 * cell + 2.0 * s, by + 2.0 * s, 16.0 * s, 16.0 * s, [0.66, 0.36, 1.0, glow]);
             }
         }
-        // Experience : une barre fine au-dessus de la barre rapide, et le niveau en son milieu.
-        if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) {
+        // En selle sur une monture qui saute, la barre de saut remplace l'experience : elle se remplit tant que la
+        // touche est tenue.
+        if self.steed_jumper {
+            let (xw, xy) = (9.0 * cell, by - 5.0 * s);
+            let charge = self.ride_charge.map_or(0.0, |t| shared::proto::ride_jump((t * shared::TPS as f32).ceil() as u32));
+            ui.rect(bx, xy, xw, 2.0 * s, [0.08, 0.05, 0.04, 0.8]);
+            ui.rect(bx, xy, (xw * charge.clamp(0.0, 1.0)).floor(), 2.0 * s, [1.0, 0.62, 0.2, 1.0]);
+        } else if !shared::rules::invulnerable(self.mode) && (self.xp_level > 0 || self.xp_progress > 0.0) {
             let (xw, xy) = (9.0 * cell, by - 5.0 * s);
             ui.rect(bx, xy, xw, 2.0 * s, [0.05, 0.08, 0.05, 0.8]);
             ui.rect(bx, xy, (xw * self.xp_progress.clamp(0.0, 1.0)).floor(), 2.0 * s, [0.5, 1.0, 0.3, 1.0]);
@@ -1010,7 +1030,19 @@ impl App {
                 ui.hud(x, y + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
             }
         }
-        for i in (0..10).filter(|_| mortal) {
+        // En selle sur une monture vivante, ses coeurs remplacent la faim, par rangees de dix vers le haut.
+        if let Some([hp, max]) = self.steed_hp {
+            for k in 0..((max / 2.0).ceil() as usize).min(30) {
+                let fx = bx + 9.0 * cell - 8.0 * s - (k % 10) as f32 * 8.0 * s;
+                let fy = iy - (k / 10) as f32 * 10.0 * s;
+                ui.hud(fx, fy, s, t::HEART_EMPTY, 0, 9, WHITE);
+                let fill = ((hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
+                if fill > 0.0 {
+                    ui.hud(fx, fy, s, t::HEART, 0, if fill < 1.0 { 5 } else { 9 }, [1.0, 0.78, 0.6, 1.0]);
+                }
+            }
+        }
+        for i in (0..10).filter(|_| mortal && self.steed_hp.is_none()) {
             let fx = bx + 9.0 * cell - 8.0 * s - i as f32 * 8.0 * s;
             ui.hud(fx, iy, s, t::FOOD_EMPTY, 0, 9, WHITE);
             let fill = ((self.hunger - i as f32 * 2.0) / 2.0).clamp(0.0, 1.0);

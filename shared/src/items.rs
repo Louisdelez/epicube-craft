@@ -240,7 +240,39 @@ pub const HOPPER_CART: Id = 434;
 pub const TNT_CART: Id = 435;
 pub const FURNACE_CART: Id = 436;
 pub const CHEST_FUNE: Id = 437;
-pub const EXTRA_END: Id = 438;
+/// La selle (kura) : sur un uma, une roba ou un raba apprivoises, elle permet de les mener ; sur un sanglier, de
+/// le monter.
+pub const SADDLE: Id = 438;
+/// Les bajo, armures d'uma (les armures de cheval) : cuir, fer, or, diamant, tamahagane (BAJO_BASE + matiere - 1).
+pub const BAJO_BASE: Id = 439;
+pub const BAJO_LEATHER: Id = 439;
+pub const BAJO_IRON: Id = 440;
+pub const BAJO_GOLD: Id = 441;
+pub const BAJO_DIAMOND: Id = 442;
+pub const BAJO_TAMAHAGANE: Id = 443;
+/// Le daikon au bout d'un baton (la carotte sur un baton) : on mene le sanglier selle, et un coup de baton
+/// l'emballe.
+pub const DAIKON_STICK: Id = 444;
+pub const EXTRA_END: Id = 445;
+
+/// La matiere d'un bajo (1 cuir, 2 fer, 3 or, 4 diamant, 5 tamahagane), comme le numero d'armure montre sur
+/// l'uma.
+pub fn bajo(id: Id) -> Option<u8> {
+    (BAJO_BASE..BAJO_BASE + 5).contains(&id).then(|| (id - BAJO_BASE) as u8 + 1)
+}
+
+/// (armure, robustesse, tenue contre le recul) d'un bajo, comme l'emplacement BODY des matieres de Minecraft :
+/// cuir 3, fer 5, or 7, diamant 11 (robustesse 2), netherite 19 (robustesse 3, recul 0,1) pour le tamahagane.
+pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
+    match tier {
+        1 => (3.0, 0.0, 0.0),
+        2 => (5.0, 0.0, 0.0),
+        3 => (7.0, 0.0, 0.0),
+        4 => (11.0, 2.0, 0.0),
+        5 => (19.0, 3.0, 0.1),
+        _ => (0.0, 0.0, 0.0),
+    }
+}
 
 /// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
 /// fioles d'experience.
@@ -355,6 +387,8 @@ pub fn max_dur(id: Id) -> u16 {
         Some((_, tier)) => [59, 131, 250, 1561, 2031][tier as usize],
         None => match id {
             LIGHTER | FISHING_ROD => 64,
+            // Sept crans par coup de baton au sanglier.
+            DAIKON_STICK => 25,
             SHEARS => 238,
             YUMI => 384,
             YARI | TANTO => 250,
@@ -433,7 +467,7 @@ pub fn max_stack(id: Id) -> u8 {
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) {
         16
-    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
     } else {
         64
@@ -1007,6 +1041,13 @@ pub fn name(id: Id) -> String {
         TNT_CART => "Daihachi a poudre",
         FURNACE_CART => "Kikansha (locomotive a charbon)",
         CHEST_FUNE => "Fune a malle",
+        SADDLE => "Selle",
+        BAJO_LEATHER => "Bajo de cuir",
+        BAJO_IRON => "Bajo de fer",
+        BAJO_GOLD => "Bajo d'or",
+        BAJO_DIAMOND => "Bajo de diamant",
+        BAJO_TAMAHAGANE => "Bajo de tamahagane",
+        DAIKON_STICK => "Daikon au bout d'un baton",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",

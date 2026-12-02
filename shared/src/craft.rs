@@ -87,6 +87,13 @@ fn builtin() -> &'static [Recipe] {
         for slot in 0..4 {
             add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', armor_id(slot, 4))], armor_id(slot, 5), 1);
         }
+        // Les montures : la selle (trois cuirs sur un lingot de fer), le bajo de cuir (sept cuirs), le bajo de
+        // tamahagane forge sur celui de diamant ; le daikon au bout d'un baton (la canne et le daikon en
+        // diagonale). Les bajo de fer, d'or et de diamant ne se trouvent que dans les coffres.
+        add(&mut v, &[" X ", "XIX"], &[('X', LEATHER), ('I', IRON_INGOT)], SADDLE, 1);
+        add(&mut v, &["X X", "XXX", "X X"], &[('X', LEATHER)], BAJO_LEATHER, 1);
+        add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', BAJO_DIAMOND)], BAJO_TAMAHAGANE, 1);
+        add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', CARROT_ITEM)], DAIKON_STICK, 1);
         // Cuisine : le riz se cuit d'abord, puis se faconne.
         add(&mut v, &["RRR"], &[('R', COOKED_RICE)], BREAD, 1);
         add(&mut v, &["F", "R"], &[('F', RAW_FISH), ('R', COOKED_RICE)], SUSHI, 2);
