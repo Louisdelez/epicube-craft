@@ -173,22 +173,22 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 |---|---|---|---|---|
 | `minecraft:coal_ore` | 3,0/3 ; pioche bois ; 1 charbon ; 0–2 XP ; Fortune | Minerai de charbon `COAL_ORE` blocks.rs:20 | identique (items.rs:679, 636) | — |
 | `minecraft:deepslate_coal_ore` `minecraft:deepslate_iron_ore` `minecraft:deepslate_gold_ore` `minecraft:deepslate_diamond_ore` `minecraft:deepslate_redstone_ore` (×5) | minerais dans l'ardoise : dureté 4,5 | les mêmes minerais, méta 1 (blocks.rs:578-623) | différent : dureté 3,0 au lieu de 4,5 (items.rs:535) | — |
-| `minecraft:iron_ore` | 3,0 ; pioche pierre ; 1 fer brut (Fortune) | Minerai de fer `IRON_ORE` blocks.rs:19 | différent : se donne lui-même, la Fortune n'y fait rien (items.rs:624) | — |
-| `minecraft:gold_ore` | 3,0 ; pioche fer ; 1 or brut | Minerai d'or `GOLD_ORE` blocks.rs:18 | différent : même écart que le fer | — |
-| `minecraft:nether_gold_ore` | 3,0 ; toute pioche ; 2–6 pépites ; 0–1 XP | `GOLD_ORE` méta 2, « or de Yomi » (blocks.rs:579) | différent : pioche de fer exigée et donne le minerai entier | — |
+| `minecraft:iron_ore` | 3,0 ; pioche pierre ; 1 fer brut (Fortune) | Minerai de fer `IRON_ORE` | identique (D4a) : 1 fer brut, Fortune ; 4,5 dans l'ardoise | — |
+| `minecraft:gold_ore` | 3,0 ; pioche fer ; 1 or brut | Minerai d'or `GOLD_ORE` | identique (D4a) | — |
+| `minecraft:nether_gold_ore` | 3,0 ; toute pioche ; 2–6 pépites ; 0–1 XP | `GOLD_ORE` méta 2, « or de Yomi » | identique (D4a) | — |
 | `minecraft:diamond_ore` | pioche fer ; 1 diamant ; 3–7 XP | `DIAMOND_ORE` blocks.rs:24 | identique | — |
 | `minecraft:redstone_ore` | pioche fer ; 4–5 poudres ; 1–5 XP ; s'allume (9) quand on le touche | Minerai de reiseki `VOLT_ORE` blocks.rs:25 | différent : 3–5 poudres (items.rs:681), ne s'allume pas | — |
-| `minecraft:copper_ore` `minecraft:deepslate_copper_ore` (×2) | pioche pierre ; 2–5 cuivre brut | — | absent | minerai de cuivre d'Ashio |
+| `minecraft:copper_ore` `minecraft:deepslate_copper_ore` (×2) | pioche pierre ; 2–5 cuivre brut | Minerai d'akagane `COPPER_ORE` (méta 1 : dans l'ardoise, 4,5) | identique (D4a) | minerai d'akagane |
 | `minecraft:lapis_ore` `minecraft:deepslate_lapis_ore` (×2) | pioche pierre ; 4–9 lapis ; 2–5 XP | — | absent | « Pierre d'ultramarine (gunjō) » |
 | `minecraft:emerald_ore` `minecraft:deepslate_emerald_ore` (×2) | montagnes ; 1 émeraude ; 3–7 XP | — | absent | filon d'or à koban (mines de Sado) |
 | `minecraft:nether_quartz_ore` | 1 quartz ; 2–5 XP | — | absent | filon de cristal de braise dans la roche de Yomi |
 | `minecraft:ancient_debris` | 30/1 200 ; pioche diamant ; cuit en fragment | Sable de fer `SATETSU` blocks.rs:130 | identique (items.rs:539, 576 ; cuisson craft.rs:261 ; survit aux explosions) | — |
 | `minecraft:iron_block` | 5/6 ; pioche pierre ; 9 lingots | Bloc de fer `IRON_BLOCK` blocks.rs:52 | identique (craft.rs:128-129) | — |
 | `minecraft:redstone_block` | 5/6 ; pioche ; source de 15, sans lumière | Bloc de reiseki `VOLT_BLOCK` blocks.rs:70 | différent : émet 4 de lumière (blocks.rs:528), se récolte à la main | — |
-| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | — | absent | blocs « kinpaku » (or), de diamant, de koban, d'ultramarine |
-| `minecraft:coal_block` | 9 charbons ; combustible 800 s | — | absent | ballot de charbon de bois « sumi-dawara » |
+| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | Blocs d'or et de diamant `GOLD_BLOCK`, `DIAMOND_BLOCK` (D4a) | différent : or et diamant identiques (sans balise, qui n'existe pas) ; émeraude et lapis absents | blocs de koban, d'ultramarine |
+| `minecraft:coal_block` | 9 charbons ; combustible 800 s | Bloc de charbon `COAL_BLOCK` (D4a) | identique | — |
 | `minecraft:netherite_block` | 50/1 200 ; 9 lingots ; base de balise | — | absent | bloc de tamahagane |
-| `minecraft:raw_iron_block` `minecraft:raw_gold_block` `minecraft:raw_copper_block` (×3) | 9 minerais bruts | — | absent | « ballots de minerai » |
+| `minecraft:raw_iron_block` `minecraft:raw_gold_block` `minecraft:raw_copper_block` (×3) | 9 minerais bruts | Blocs de fer, d'or et d'akagane bruts (D4a) | identique (les veines géantes qui les sèment attendent E) | — |
 
 ### 3. Cuivre
 
@@ -490,9 +490,9 @@ peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicub
 | `minecraft:coal` | combustible 80 s | Charbon `COAL` items.rs:70 | identique (craft.rs:285) | — |
 | `minecraft:charcoal` | charbon de bois (bûche cuite), même rôle | même objet `COAL` (bûche cuite, craft.rs:262) | différent : fusionné avec le charbon | — |
 | `minecraft:iron_ingot` `minecraft:gold_ingot` `minecraft:diamond` (×3) | lingots et gemme | `IRON_INGOT` `GOLD_INGOT` `DIAMOND` items.rs:71-73 | identique | — |
-| `minecraft:raw_iron` `minecraft:raw_gold` `minecraft:raw_copper` (×3) | minerais bruts (Fortune), à cuire | — | absent | minerai brut « ara-gane » |
-| `minecraft:iron_nugget` `minecraft:gold_nugget` `minecraft:copper_nugget` (×3) | pépites (9 → 1 lingot) ; outils fondus au four | — | absent | pépites « tsubu » |
-| `minecraft:copper_ingot` | lingot de cuivre | — | absent | barre de cuivre « dō-ita » |
+| `minecraft:raw_iron` `minecraft:raw_gold` `minecraft:raw_copper` (×3) | minerais bruts (Fortune), à cuire | Fer, or et akagane bruts (D4a) | identique (sans le haut-fourneau, qui n'existe pas encore) | — |
+| `minecraft:iron_nugget` `minecraft:gold_nugget` `minecraft:copper_nugget` (×3) | pépites (9 → 1 lingot) ; outils fondus au four | Pépites de fer, d'or et d'akagane (D4a) | identique (les outils d'akagane et d'or viennent en D4b) | — |
+| `minecraft:copper_ingot` | lingot de cuivre | Lingot d'akagane (D4a) | identique | — |
 | `minecraft:redstone` | poudre : fil, recettes | Poudre de reiseki `VOLT_DUST` items.rs:74 | identique (se pose en fil, items.rs:463) | — |
 | `minecraft:emerald` | monnaie des villageois | Koban `KOBAN` items.rs:164 | différent : aucun minerai ne le donne, seulement le commerce | — |
 | `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | — | absent | pigment « gunjō » |

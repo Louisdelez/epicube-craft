@@ -1183,6 +1183,9 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     vein(&mut c, &mut rng, GOLD_ORE, 8, 2, 96, false, 5, 0.0);
     vein(&mut c, &mut rng, VOLT_ORE, 14, 2, 80, true, 5, 0.0);
     vein(&mut c, &mut rng, DIAMOND_ORE, 2, 2, 80, true, 4, 0.5);
+    // L'akagane (le cuivre), tire en dernier pour que les autres filons restent ou ils etaient : 16 filons de
+    // 10, en trapeze de 48 a 176 (de -16 a 112 dans Minecraft).
+    vein(&mut c, &mut rng, COPPER_ORE, 16, 48, 176, false, 10, 0.0);
 
     // Plantes, selon le biome.
     for lz in 0..16usize {
@@ -1426,21 +1429,24 @@ mod tests {
 
     #[test]
     fn ores_keep_to_their_depths() {
-        let (mut coal, mut diamond, mut deep_ore) = (0, 0, 0);
+        let (mut coal, mut diamond, mut deep_ore, mut copper) = (0, 0, 0, 0);
         for cz in 0..6 {
             for cx in 0..6 {
                 let c = surface(SEED, cx, cz);
                 coal += count(&c, COAL_ORE);
                 diamond += count(&c, DIAMOND_ORE);
+                copper += count(&c, COPPER_ORE);
                 for y in 0..H {
                     for z in 0..16 {
                         for x in 0..16 {
                             let b = c.get(x, y, z);
                             assert!(b != DIAMOND_ORE || y < 90, "diamant a y = {y}");
                             assert!(b != VOLT_ORE || y < 90, "reiseki a y = {y}");
+                            // L'akagane : des filons partis de 48 a 176, qui s'en ecartent de 10 au plus.
+                            assert!(b != COPPER_ORE || (38..186).contains(&y), "akagane a y = {y}");
                             assert!(b != SLATE || y < (SLATE_Y + 8) as usize, "ardoise a y = {y}");
                             assert!(b != STONE || y >= SLATE_Y as usize, "pierre claire a y = {y}");
-                            if matches!(b, DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COAL_ORE) && c.m[idx(x, y, z)] == 1 {
+                            if matches!(b, DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COAL_ORE | COPPER_ORE) && c.m[idx(x, y, z)] == 1 {
                                 deep_ore += 1;
                                 assert!(y < (SLATE_Y + 8) as usize);
                             }
@@ -1451,6 +1457,7 @@ mod tests {
         }
         assert!(coal > diamond * 8, "charbon {coal}, diamant {diamond}");
         assert!(diamond > 10 && deep_ore > 10, "diamant {diamond}, minerais dans l'ardoise {deep_ore}");
+        assert!(copper > coal / 10, "akagane {copper}, charbon {coal}");
     }
 
     #[test]

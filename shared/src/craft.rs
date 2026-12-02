@@ -147,8 +147,9 @@ fn builtin() -> &'static [Recipe] {
         // trois pierres), et les ingredients.
         add(&mut v, &["G G", " G "], &[('G', GLASS as Id)], TOKKURI, 3);
         add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
-        add(&mut v, &["G", "D"], &[('G', GOLD_INGOT), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
-        add(&mut v, &["G", "K"], &[('G', GOLD_INGOT), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
+        // Huit pepites d'or autour d'un daikon ou d'une tranche de kabocha (la carotte et la pasteque dorees).
+        add(&mut v, &["GGG", "GDG", "GGG"], &[('G', GOLD_NUGGET), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
+        add(&mut v, &["GGG", "GKG", "GGG"], &[('G', GOLD_NUGGET), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
         add(&mut v, &["B"], &[('B', SATOKIBI as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);
         // Neuf mochi font un bloc de mochi (et inversement) ; quatre kuromitsu, un bloc de mizuame.
@@ -179,6 +180,21 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
         add(&mut v, &["B"], &[('B', IRON_BLOCK as Id)], IRON_INGOT, 9);
+        // Les autres blocs de stockage, et les pepites : neuf pour un, un pour neuf.
+        for (small, big) in [
+            (GOLD_INGOT, GOLD_BLOCK as Id),
+            (DIAMOND, DIAMOND_BLOCK as Id),
+            (COAL, COAL_BLOCK as Id),
+            (RAW_IRON, RAW_IRON_BLOCK as Id),
+            (RAW_GOLD, RAW_GOLD_BLOCK as Id),
+            (RAW_COPPER, RAW_COPPER_BLOCK as Id),
+            (IRON_NUGGET, IRON_INGOT),
+            (GOLD_NUGGET, GOLD_INGOT),
+            (COPPER_NUGGET, COPPER_INGOT),
+        ] {
+            add(&mut v, &["XXX", "XXX", "XXX"], &[('X', small)], big, 1);
+            add(&mut v, &["X"], &[('X', big)], small, 9);
+        }
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
         add(&mut v, &[" G ", "GVG", " G "], &[('G', GLASS as Id), ('V', VOLT_DUST)], LAMP as Id, 1);
@@ -345,9 +361,21 @@ pub fn smelt(id: Id) -> Option<Id> {
     if let Some(out) = crate::mods::content().smelts.iter().find(|d| d.input == id).map(|d| d.out) {
         return Some(out);
     }
+    // Les outils, armes et armures de fer, d'or et d'akagane fondent en une pepite.
+    if let Some(n) = nugget_of(id) {
+        return Some(n);
+    }
     Some(match id {
         x if x == IRON_ORE as Id => IRON_INGOT,
         x if x == GOLD_ORE as Id => GOLD_INGOT,
+        x if x == COPPER_ORE as Id => COPPER_INGOT,
+        RAW_IRON => IRON_INGOT,
+        RAW_GOLD => GOLD_INGOT,
+        RAW_COPPER => COPPER_INGOT,
+        // Les minerais rendus tels quels par le Toucher de soie : charbon, diamant, reiseki.
+        x if x == COAL_ORE as Id => COAL,
+        x if x == DIAMOND_ORE as Id => DIAMOND,
+        x if x == VOLT_ORE as Id => VOLT_DUST,
         x if x == SAND as Id => GLASS as Id,
         x if x == COBBLE as Id => STONE as Id,
         x if x == SLATE as Id => STONE as Id,
@@ -366,12 +394,25 @@ pub fn smelt(id: Id) -> Option<Id> {
     })
 }
 
-/// L'experience d'une cuisson, comme les recettes de four de Minecraft : lingot de fer 0,7, d'or 1,
-/// cuisine 0,35, verre et pierre 0,1, charbon de bois 0,15.
+/// La pepite que rend au four un objet de metal (recettes `*_nugget_from_smelting` de Minecraft) : outils, hoko,
+/// armures et bajo de fer ou d'or.
+pub fn nugget_of(id: Id) -> Option<Id> {
+    let tool = tool(id).map(|t| t.1).or_else(|| hoko(id));
+    match (tool, armor(id).map(|a| a.1), id) {
+        (Some(2), _, _) | (_, Some(2), _) | (_, _, BAJO_IRON) => Some(IRON_NUGGET),
+        (_, Some(3), _) | (_, _, BAJO_GOLD) => Some(GOLD_NUGGET),
+        _ => None,
+    }
+}
+
+/// L'experience d'une cuisson, comme les recettes de four de Minecraft : lingot de fer ou d'akagane 0,7, d'or
+/// et diamant 1, reiseki 0,7, cuisine 0,35, verre, pierre, charbon et pepites 0,1, charbon de bois 0,15.
 pub fn smelt_xp(input: Id) -> f64 {
     match input {
-        x if x == IRON_ORE as Id || x == SATETSU as Id => 0.7,
-        x if x == GOLD_ORE as Id => 1.0,
+        x if x == IRON_ORE as Id || x == SATETSU as Id || x == COPPER_ORE as Id || x == VOLT_ORE as Id => 0.7,
+        RAW_IRON | RAW_COPPER => 0.7,
+        x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id => 1.0,
+        RAW_GOLD => 1.0,
         x if x == LOG as Id => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
@@ -399,6 +440,8 @@ pub fn fuel(id: Id) -> f64 {
         HOKO_WOOD => 10.0,
         // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
         x if x == NORI_BLOCK as Id => 200.05,
+        // Le bloc de charbon, comme celui de Minecraft : 16 000 ticks.
+        x if x == COAL_BLOCK as Id => 800.0,
         // La barque brule une minute (1200 ticks), avec ou sans malle.
         FUNE | CHEST_FUNE => 60.0,
         _ => 0.0,
@@ -454,5 +497,40 @@ mod tests {
         // Trois planches en ligne : six demi-planchers.
         let g = grid([PLANKS as Id, PLANKS as Id, PLANKS as Id, 0, 0, 0, 0, 0, 0]);
         assert_eq!(match_grid(&g).map(|r| (r.out, r.n)), Some((PLANK_SLAB as Id, 6)));
+    }
+
+    #[test]
+    /// D4a : le four fond les minerais bruts (et ce que rend le Toucher de soie) et tire une pepite des objets de
+    /// fer et d'or ; neuf pour un, un pour neuf ; le daikon et la kabocha dores prennent huit pepites.
+    fn ores_nuggets_and_storage() {
+        for (input, out, xp) in [
+            (RAW_IRON, IRON_INGOT, 0.7),
+            (RAW_GOLD, GOLD_INGOT, 1.0),
+            (RAW_COPPER, COPPER_INGOT, 0.7),
+            (COPPER_ORE as Id, COPPER_INGOT, 0.7),
+            (DIAMOND_ORE as Id, DIAMOND, 1.0),
+            (COAL_ORE as Id, COAL, 0.1),
+            (VOLT_ORE as Id, VOLT_DUST, 0.7),
+            (tool_id(PICK, 2), IRON_NUGGET, 0.1),
+            (HOKO_IRON, IRON_NUGGET, 0.1),
+            (armor_id(BODY, 2), IRON_NUGGET, 0.1),
+            (armor_id(HEAD, 3), GOLD_NUGGET, 0.1),
+            (BAJO_GOLD, GOLD_NUGGET, 0.1),
+            (BAJO_IRON, IRON_NUGGET, 0.1),
+        ] {
+            assert_eq!(smelt(input), Some(out), "four : {input}");
+            assert!((smelt_xp(input) - xp).abs() < 1e-9, "experience de {input}");
+        }
+        assert_eq!(smelt(tool_id(PICK, 3)), None, "le diamant ne fond pas");
+        assert_eq!(smelt(armor_id(HEAD, 0)), None, "le cuir non plus");
+        for (small, big) in [(GOLD_INGOT, GOLD_BLOCK as Id), (DIAMOND, DIAMOND_BLOCK as Id), (COAL, COAL_BLOCK as Id), (RAW_COPPER, RAW_COPPER_BLOCK as Id), (COPPER_NUGGET, COPPER_INGOT), (IRON_NUGGET, IRON_INGOT), (GOLD_NUGGET, GOLD_INGOT)] {
+            assert_eq!(match_grid(&grid([small; 9])).map(|r| (r.out, r.n)), Some((big, 1)));
+            assert_eq!(match_grid(&grid([0, 0, 0, 0, big, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((small, 9)));
+        }
+        let g = GOLD_NUGGET;
+        assert_eq!(match_grid(&grid([g, g, g, g, CARROT_ITEM, g, g, g, g])).map(|r| r.out), Some(GOLDEN_DAIKON));
+        assert_eq!(match_grid(&grid([g, g, g, g, KABOCHA_SLICE, g, g, g, g])).map(|r| r.out), Some(GOLDEN_KABOCHA));
+        assert!(match_grid(&grid([0, GOLD_INGOT, 0, 0, CARROT_ITEM, 0, 0, 0, 0])).is_none(), "plus de lingot sur le daikon");
+        assert!((fuel(COAL_BLOCK as Id) - 800.0).abs() < 1e-9, "16 000 ticks");
     }
 }

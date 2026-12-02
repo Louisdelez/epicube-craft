@@ -261,6 +261,16 @@ pub const SNOW_BLOCK: B = 138;
 /// Botte de wara (la botte de foin) : neuf bottes de riz liees ; elle nourrit les equides et amortit les chutes
 /// (un cinquieme des degats).
 pub const WARA: B = 139;
+/// Minerai d'akagane (le minerai de cuivre ; meta 1 : pris dans l'ardoise). Il rend 2 a 5 akagane brut.
+pub const COPPER_ORE: B = 140;
+/// Blocs de minerai brut : neuf morceaux de fer, d'or ou d'akagane bruts.
+pub const RAW_IRON_BLOCK: B = 141;
+pub const RAW_GOLD_BLOCK: B = 142;
+pub const RAW_COPPER_BLOCK: B = 143;
+/// Blocs de stockage : neuf lingots d'or, neuf diamants, neuf charbons (ce dernier brule 800 secondes).
+pub const GOLD_BLOCK: B = 144;
+pub const DIAMOND_BLOCK: B = 145;
+pub const COAL_BLOCK: B = 146;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -536,6 +546,16 @@ pub mod t {
     /// Botte de wara : flancs (les liens) et bouts.
     pub const WARA_SIDE: u16 = PAGE3 + 15;
     pub const WARA_TOP: u16 = PAGE3 + 16;
+    /// Minerai d'akagane, dans la pierre et dans l'ardoise.
+    pub const COPPER_ORE: u16 = PAGE3 + 17;
+    pub const SLATE_COPPER_ORE: u16 = PAGE3 + 18;
+    /// Blocs de minerai brut (fer, or, akagane), puis blocs d'or, de diamant et de charbon.
+    pub const RAW_IRON_BLOCK: u16 = PAGE3 + 19;
+    pub const RAW_GOLD_BLOCK: u16 = PAGE3 + 20;
+    pub const RAW_COPPER_BLOCK: u16 = PAGE3 + 21;
+    pub const GOLD_BLOCK: u16 = PAGE3 + 22;
+    pub const DIAMOND_BLOCK: u16 = PAGE3 + 23;
+    pub const COAL_BLOCK: u16 = PAGE3 + 24;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -1118,6 +1138,19 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         FLOWER => t::FLOWER,
         CACTUS => t::CACTUS,
         IRON_BLOCK => t::IRON_BLOCK,
+        COPPER_ORE => {
+            if m & 1 == 1 {
+                t::SLATE_COPPER_ORE
+            } else {
+                t::COPPER_ORE
+            }
+        }
+        RAW_IRON_BLOCK => t::RAW_IRON_BLOCK,
+        RAW_GOLD_BLOCK => t::RAW_GOLD_BLOCK,
+        RAW_COPPER_BLOCK => t::RAW_COPPER_BLOCK,
+        GOLD_BLOCK => t::GOLD_BLOCK,
+        DIAMOND_BLOCK => t::DIAMOND_BLOCK,
+        COAL_BLOCK => t::COAL_BLOCK,
         DOOR => t::DOOR,
         REPEATER => {
             if f == 2 {

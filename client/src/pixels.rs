@@ -901,6 +901,33 @@ const STEEL: Map = [
     "aaaaaaaaaaaaaaaa",
 ];
 const STEEL_PAL: &Pal = &[('a', 0x5A606B), ('b', 0xB8BEC8), ('c', 0xDCE0E6), ('d', 0x8E96A4), ('s', 0x6B727E)];
+/// Minerais bruts et charbon en bloc : des mottes serrees, le metal qui affleure.
+const RAW: Map = [
+    "bbcbbabbbcbbbabb",
+    "bccbaabbccbbaabb",
+    "babbbdbbbbaabbcb",
+    "aabbddbbcbbbbccb",
+    "bbbbbbbccbbdbbbb",
+    "bcbaabbbbbddbabb",
+    "ccbbabbdbbbbbaab",
+    "bbbbbbddbbcbbbbb",
+    "babbcbbbbccbbdbb",
+    "aabccbbabbbbddbb",
+    "bbbbbbaabbabbbbc",
+    "bdbbbbbbbaabbbcc",
+    "ddbbcbbdbbbbbbbb",
+    "bbbccbddbbcbaabb",
+    "babbbbbbbccbbabb",
+    "bbabbcbbbbbbbbbd",
+];
+const RAW_IRON_PAL: &Pal = &[('a', 0x7A6252), ('b', 0xA88A74), ('c', 0xC8AA92), ('d', 0xE8C8A8)];
+const RAW_GOLD_PAL: &Pal = &[('a', 0x8A6A1E), ('b', 0xC89A2E), ('c', 0xE8BE4A), ('d', 0xFFE38A)];
+const RAW_COPPER_PAL: &Pal = &[('a', 0x6E3E2A), ('b', 0xA8603E), ('c', 0xD8825A), ('d', 0x5FB898)];
+const COAL_BLOCK_PAL: &Pal = &[('a', 0x16171C), ('b', 0x24262E), ('c', 0x363944), ('d', 0x4C505B)];
+const GOLD_BLOCK_PAL: &Pal = &[('a', 0xA87A1E), ('b', 0xF2C640), ('c', 0xFFE38A), ('d', 0xD09A28), ('s', 0xB8861E)];
+const DIAMOND_BLOCK_PAL: &Pal = &[('a', 0x2B8E8A), ('b', 0x6FE0D8), ('c', 0xC0F8F2), ('d', 0x48BCB6), ('s', 0x3AA09A)];
+/// L'akagane (le cuivre) : orange vif, quelques taches de vert-de-gris.
+const COPPER_PAL: &Pal = &[('o', 0xE07A4E), ('h', 0x6FC8A8), ('k', 0x7A3A22)];
 
 /// Porte fusuma : paysage peint a l'encre, soleil rouge.
 const FUSUMA: Map = [
@@ -3637,6 +3664,14 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&NORI_TOP, NORI_PAL).blit(img, t::NORI_BLOCK_TOP, 255);
     Canvas::tiled(&WARA_SIDE, WARA_PAL).blit(img, t::WARA_SIDE, 255);
     Canvas::tiled(&WARA_TOP, WARA_PAL).blit(img, t::WARA_TOP, 255);
+    // Akagane (cuivre), minerais bruts et blocs de stockage.
+    stone.clone().over(&Canvas::cutout(&ORE, COPPER_PAL)).blit(img, t::COPPER_ORE, 255);
+    slate.clone().over(&Canvas::cutout(&ORE, COPPER_PAL)).blit(img, t::SLATE_COPPER_ORE, 255);
+    for (tile, pal, seed) in [(t::RAW_IRON_BLOCK, RAW_IRON_PAL, 171), (t::RAW_GOLD_BLOCK, RAW_GOLD_PAL, 172), (t::RAW_COPPER_BLOCK, RAW_COPPER_PAL, 173), (t::COAL_BLOCK, COAL_BLOCK_PAL, 174)] {
+        Canvas::tiled(&RAW, pal).sprinkle(&["c"], pal, 12, seed).sprinkle(&["a"], pal, 8, seed + 10).blit(img, tile, 255);
+    }
+    Canvas::tiled(&STEEL, GOLD_BLOCK_PAL).lock(GOLD_BLOCK_PAL, "as").sprinkle(&["c"], GOLD_BLOCK_PAL, 10, 175).blit(img, t::GOLD_BLOCK, 255);
+    Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

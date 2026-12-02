@@ -203,6 +203,24 @@ fn ingot(k: &mut Kit, mat: Mat, seal: Mat) {
     k.b([0.0, 3.65, 0.0], [2.6, 0.2, 1.6], seal);
 }
 
+/// Un minerai brut : un morceau de roche bosselee ou le metal affleure en plaques.
+fn raw_ore(k: &mut Kit, rock: Mat, metal: Mat) {
+    k.r([0.0, 3.0, 0.0], [8.0, 5.6, 6.4], rock, [0.0, 15.0, 6.0]);
+    k.r([-2.6, 5.0, 0.8], [4.6, 4.2, 4.4], rock, [8.0, -20.0, -10.0]);
+    k.r([2.8, 4.4, -0.6], [4.0, 3.8, 4.0], rock, [0.0, 35.0, 14.0]);
+    k.r([0.6, 6.4, 1.0], [3.4, 1.4, 3.0], metal, [0.0, 20.0, 4.0]);
+    k.r([-2.6, 2.6, 2.9], [2.6, 2.2, 1.0], metal, [0.0, -10.0, 0.0]);
+    k.r([3.4, 2.0, 2.0], [2.0, 1.8, 1.2], metal, [0.0, 30.0, 0.0]);
+    k.r([-3.4, 6.6, -0.6], [1.6, 1.2, 1.6], metal, [0.0, 10.0, 18.0]);
+}
+
+/// Des pepites : trois grains de metal fondu, l'un sur les deux autres.
+fn nuggets(k: &mut Kit, mat: Mat) {
+    k.r([-1.8, 1.4, 0.6], [3.6, 2.8, 3.2], mat, [0.0, 25.0, 10.0]);
+    k.r([2.0, 1.1, -0.8], [3.0, 2.2, 2.8], mat, [10.0, -30.0, 0.0]);
+    k.r([0.2, 3.4, 0.0], [2.6, 2.2, 2.4], mat, [0.0, 45.0, 20.0]);
+}
+
 /// Cristaux dresses sur leur gangue.
 fn crystals(k: &mut Kit, mat: Mat, rock: Mat) {
     k.b([0.0, 0.7, 0.0], [7.0, 1.4, 5.6], rock);
@@ -489,6 +507,13 @@ pub fn design(id: Id) -> Kit {
         }
         IRON_INGOT => ingot(k, mp(0xCDD3DC, Pat::Metal), mp(0x8E96A6, Pat::Plain)),
         GOLD_INGOT => ingot(k, GOLD, m(0xB07C1E)),
+        COPPER_INGOT => ingot(k, mp(0xE07A4E, Pat::Metal), m(0x9A4A2A)),
+        RAW_IRON => raw_ore(k, ma(0x9C8270, 0x7A6252, Pat::Speck), mp(0xE2BFA0, Pat::Metal)),
+        RAW_GOLD => raw_ore(k, ma(0xB8902E, 0x8A6A1E, Pat::Speck), mp(0xFFD95A, Pat::Metal)),
+        RAW_COPPER => raw_ore(k, ma(0x9A5A3E, 0x6E3E2A, Pat::Speck), ma(0xE88A5A, 0x5FB898, Pat::Dots)),
+        IRON_NUGGET => nuggets(k, STEEL),
+        GOLD_NUGGET => nuggets(k, GOLD),
+        COPPER_NUGGET => nuggets(k, mp(0xE07A4E, Pat::Metal)),
         TAMAHAGANE => ingot(k, ma(0x4C62A0, 0x8FA3D8, Pat::Bands), m(0xE8B93A)),
         DIAMOND => {
             // Pierre taillee : culasse en pointe, rondiste, couronne et table.

@@ -140,6 +140,24 @@ L'**uma** (le cheval de Minecraft), la **roba** (l'âne) et le **raba** (le mule
 
 **Le sanglier.** Une selle se pose d'un clic sur un adulte ; sellé, il se monte d'une main vide ; accroupi, les cisailles reprennent la selle. Son cavalier le mène en tenant le **daikon au bout d'un bâton** (une canne et un daikon) : il va droit là où regarde son cavalier, à 0,25 × 0,225 bloc par tick (2,5 blocs par seconde), et gravit un bloc d'un saut. Un clic droit du bâton l'emballe de 140 à 980 ticks : sa vitesse enfle jusqu'à 2,15 fois à mi-course, puis retombe ; le bâton s'use de 7 (25 en tout), puis redevient une canne. Le sanglier qui tombe encaisse sa chute au-delà de 3 blocs, son cavalier aussi.
 
+## Minerais et métaux
+
+| Minerai | Où | Outil exigé | Rend |
+|---|---|---|---|
+| Charbon | de 64 à 256 | toute pioche | 1 charbon (0 à 2 points d'expérience) |
+| Fer | de 40 à 120, et de 144 à 300 | pioche de pierre | 1 fer brut |
+| Akagane (cuivre) | filons de 10, de 48 à 176 | pioche de pierre | 2 à 5 akagane brut |
+| Or | sous 96 | pioche de fer | 1 or brut |
+| Or de Yomi | partout dans Yomi | toute pioche | 2 à 6 pépites d'or (0 ou 1 point) |
+| Diamant | sous 80 | pioche de fer | 1 diamant (3 à 7 points) |
+| Reiseki | sous 80 | pioche de fer | 4 ou 5 poudres (1 à 5 points) |
+
+La **Fortune** multiplie ce que rendent ces minerais (jusqu'à 2,2 fois en moyenne au niveau III) ; le **Toucher de soie** rend le minerai lui-même. Sous 64, dans l'ardoise, un minerai est plus dur à miner (4,5 au lieu de 3).
+
+Le **four** fond les minerais bruts en lingots (fer et akagane : 0,7 point d'expérience, or : 1) et les minerais rendus par le Toucher de soie (charbon, diamant, reiseki, fer, or, akagane). Il tire une **pépite** des outils, hoko, armures et bajo de fer ou d'or. Neuf pépites font un lingot, un lingot rend neuf pépites.
+
+Neuf lingots, diamants, charbons ou minerais bruts se tassent en un **bloc de stockage**, qui se défait en neuf : blocs de fer, d'or, de diamant, de charbon, de fer brut, d'or brut et d'akagane brut. Le bloc de charbon brûle 800 secondes au four. Les blocs de fer brut et d'akagane brut veulent une pioche de pierre, ceux d'or brut, d'or et de diamant une pioche de fer. Sous un tambour, le bloc d'or sonne la cloche ; les minerais bruts et le charbon, le taiko.
+
 ## Outils et armes
 
 Les outils existent en cinq matières, de plus en plus solides et rapides : **bois, pierre, fer, diamant, tamahagane**. Le tamahagane se forge sur un outil de diamant.

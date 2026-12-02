@@ -36,7 +36,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON => ("bois", "bois"),
         GLASS | ICE | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
-        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA => ("pierre", "metal"),
+        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         _ => ("pierre", "pierre"),
     }

@@ -2362,8 +2362,8 @@ impl App {
 
         match (inp.lmb && !lance, self.target) {
             (true, Some((p, _))) => {
-                let (b, m) = self.world.block(p.x, p.y, p.z);
-                let b = if blocks::is_kelp(b, m) { blocks::KOMBU } else { b };
+                let (b, meta) = self.world.block(p.x, p.y, p.z);
+                let b = if blocks::is_kelp(b, meta) { blocks::KOMBU } else { b };
                 // Creatif : tout casse d'un coup. Aventure : rien ne se casse.
                 let time = match self.mode {
                     shared::rules::CREATIVE => Some(0.0),
@@ -2374,7 +2374,7 @@ impl App {
                         // Affinite aquatique : la tete sous l'eau ne ralentit plus.
                         let aqua = self.armor.first().copied().flatten().is_some_and(|st| st.ench.level(shared::ench::AQUA_AFFINITY) > 0);
                         let factor = items::dig_factor(self.fx_all().dig_factor(), self.on_ground, self.underwater && !aqua);
-                        items::break_time_with(b, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
+                        items::break_time_at(b, meta, held, efficiency).map(|t| (t / factor.max(1e-6)) as f32)
                     }
                 };
                 match time {

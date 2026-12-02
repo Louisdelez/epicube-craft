@@ -2266,7 +2266,7 @@ impl Server {
         }
         let held = c.held();
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
-        let Some(time) = items::break_time_with(b, held, tool_ench.level(shared::ench::EFFICIENCY)) else { return };
+        let Some(time) = items::break_time_at(b, m, held, tool_ench.level(shared::ench::EFFICIENCY)) else { return };
         let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
         let under = self.world.get(eye).is_some_and(|(w, _)| w == WATER);
         // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
@@ -2294,7 +2294,7 @@ impl Server {
             let roll = self.rng.d();
             c.wear(wear, roll);
         }
-        let harvest = items::can_harvest(b, held);
+        let harvest = items::can_harvest_at(b, m, held);
         self.dig_ench = tool_ench;
         self.digger = Some(id);
         self.break_block(pos, harvest);
@@ -2302,7 +2302,7 @@ impl Server {
         self.digger = None;
         // Un minerai qui lache sa gemme donne un peu d'experience ; rendu tel quel par le Toucher de soie, non.
         if harvest && tool_ench.level(shared::ench::SILK_TOUCH) == 0 {
-            let xp = items::block_xp(b, &mut self.rng);
+            let xp = items::block_xp(b, m, &mut self.rng);
             self.spawn_xp(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5), xp);
         }
     }

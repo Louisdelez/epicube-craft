@@ -265,7 +265,17 @@ pub const HOKO_TAMAHAGANE: Id = 449;
 /// La tsuna (la laisse de Minecraft) : une corde de chanvre tressee. Elle attache une creature au joueur, a une
 /// autre creature, a une barque ou a une palissade (voir `laisse` cote serveur).
 pub const TSUNA: Id = 450;
-pub const EXTRA_END: Id = 451;
+/// Les minerais bruts : ce que rendent les minerais de fer, d'or et d'akagane (le cuivre), a fondre au four.
+pub const RAW_IRON: Id = 451;
+pub const RAW_GOLD: Id = 452;
+pub const RAW_COPPER: Id = 453;
+/// Le lingot d'akagane.
+pub const COPPER_INGOT: Id = 454;
+/// Les pepites de fer, d'or et d'akagane : neuf font un lingot ; le four en tire des outils et armures uses.
+pub const IRON_NUGGET: Id = 455;
+pub const GOLD_NUGGET: Id = 456;
+pub const COPPER_NUGGET: Id = 457;
+pub const EXTRA_END: Id = 458;
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -793,6 +803,21 @@ pub fn hardness(b: B) -> f64 {
     crate::props::props(b).map_or(-1.0, |p| p.hardness as f64)
 }
 
+/// Durete du bloc dans cet etat : les minerais pris dans l'ardoise (meta 1) resistent comme ceux de
+/// l'ardoise des abimes de Minecraft, 4,5.
+pub fn hardness_at(b: B, m: u8) -> f64 {
+    if deep_ore(b, m) {
+        4.5
+    } else {
+        hardness(b)
+    }
+}
+
+/// Un minerai pris dans l'ardoise.
+fn deep_ore(b: B, m: u8) -> bool {
+    matches!(b, COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | COPPER_ORE) && m & 1 == 1
+}
+
 /// Genre d'outil qui accelere le minage du bloc.
 pub fn best_tool(b: B) -> Option<u8> {
     use crate::props as pr;
@@ -825,12 +850,18 @@ pub fn min_pick(b: B) -> Option<u8> {
 /// exigent le bon outil, et d'un niveau suffisant : la pierre une pioche, la neige tassee une pelle, la
 /// toile un sabre ou une cisaille...
 pub fn can_harvest(b: B, held: Option<Id>) -> bool {
+    can_harvest_at(b, 0, held)
+}
+
+/// `can_harvest` pour le bloc dans l'etat `m` : l'or de l'Abime (meta 2), comme le minerai d'or du Nether,
+/// se contente d'une pioche de bois.
+pub fn can_harvest_at(b: B, m: u8, held: Option<Id>) -> bool {
     use crate::props as pr;
     let Some(p) = pr::props(b).filter(|p| p.needs_tool) else { return true };
     if b == COBWEB && held == Some(SHEARS) {
         return true;
     }
-    let need = p.tier.saturating_sub(1);
+    let need = if b == GOLD_ORE && m & 2 != 0 { 0 } else { p.tier.saturating_sub(1) };
     match (held.and_then(tool), best_tool(b)) {
         (Some((kind, tier)), Some(best)) => kind == best && tier >= need,
         _ => false,
@@ -856,7 +887,12 @@ fn foliage(b: B) -> bool {
 /// duree vaut 1,5 x la durete divisee par la vitesse de l'outil (5 x sans l'outil exige), et
 /// l'Efficacite ajoute (niveau^2 + 1) a la vitesse du bon outil.
 pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
-    let h = hardness(b);
+    break_time_at(b, 0, held, efficiency)
+}
+
+/// `break_time_with` pour le bloc dans l'etat `m` (minerais de l'ardoise, or de l'Abime).
+pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f64> {
+    let h = hardness_at(b, m);
     if h < 0.0 {
         return None;
     }
@@ -876,14 +912,14 @@ pub fn break_time_with(b: B, held: Option<Id>, efficiency: u8) -> Option<f64> {
     };
     let right = speed > 1.0 && matches!((kind, best_tool(b)), (Some(k), Some(best)) if k == best);
     let speed = speed + if right && efficiency > 0 { (efficiency as f64).powi(2) + 1.0 } else { 0.0 };
-    Some(if can_harvest(b, held) { h * 1.5 / speed } else { h * 5.0 / speed })
+    Some(if can_harvest_at(b, m, held) { h * 1.5 / speed } else { h * 5.0 / speed })
 }
 
 /// Objets laisses par un bloc casse avec un outil enchante : le Toucher de soie rend le bloc tel quel,
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
+    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -900,10 +936,13 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     out
 }
 
-/// Experience que donne un bloc mine (les minerais qui lachent leur gemme).
-pub fn block_xp(b: B, rng: &mut Rng) -> u32 {
+/// Experience que donne un bloc mine (les minerais qui lachent leur gemme ; ceux qui rendent un minerai brut
+/// la gardent pour le four).
+pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
     match b {
         COAL_ORE => rng.range(0, 3) as u32,
+        // L'or de l'Abime, comme le minerai d'or du Nether : 0 ou 1.
+        GOLD_ORE if m & 2 != 0 => rng.range(0, 2) as u32,
         VOLT_ORE | VOLT_ORE_LIT => rng.range(1, 6) as u32,
         DIAMOND_ORE => rng.range(3, 8) as u32,
         // Le cristal de roche, comme le lapis-lazuli : 2 a 5.
@@ -962,6 +1001,12 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
+        // Les minerais de metal rendent leur minerai brut ; l'akagane 2 a 5 morceaux, l'or de l'Abime 2 a 6
+        // pepites (la Fortune les multiplie tous).
+        IRON_ORE => one(RAW_IRON, 1),
+        GOLD_ORE if m & 2 != 0 => one(GOLD_NUGGET, rng.range(2, 7)),
+        GOLD_ORE => one(RAW_GOLD, 1),
+        COPPER_ORE => one(RAW_COPPER, rng.range(2, 6)),
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
         // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
         SNOW_LAYER => one(SNOWBALL, (m & 7) as i32 + 1),
@@ -1129,6 +1174,13 @@ pub fn name(id: Id) -> String {
         HOKO_DIAMOND => "Hoko de diamant",
         HOKO_TAMAHAGANE => "Hoko de tamahagane",
         TSUNA => "Tsuna",
+        RAW_IRON => "Fer brut",
+        RAW_GOLD => "Or brut",
+        RAW_COPPER => "Akagane brut",
+        COPPER_INGOT => "Lingot d'akagane",
+        IRON_NUGGET => "Pepite de fer",
+        GOLD_NUGGET => "Pepite d'or",
+        COPPER_NUGGET => "Pepite d'akagane",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1226,6 +1278,13 @@ pub fn name(id: Id) -> String {
             ARTISAN => "Artisan karakuri",
             SNOW_BLOCK => "Bloc de neige",
             WARA => "Botte de wara",
+            COPPER_ORE => "Minerai d'akagane",
+            RAW_IRON_BLOCK => "Bloc de fer brut",
+            RAW_GOLD_BLOCK => "Bloc d'or brut",
+            RAW_COPPER_BLOCK => "Bloc d'akagane brut",
+            GOLD_BLOCK => "Bloc d'or",
+            DIAMOND_BLOCK => "Bloc de diamant",
+            COAL_BLOCK => "Bloc de charbon",
             ACTIVATOR_RAIL => "Rail d'eveil",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",
@@ -1463,5 +1522,51 @@ mod tests {
         assert!((draw_power(1.0) - 1.0).abs() < 1e-6 && draw_power(0.2) < 0.2);
         assert_eq!(max_stack(KUNAI), 16);
         assert_eq!(max_stack(YUMI), 1);
+    }
+
+    #[test]
+    /// D4a : les minerais de metal rendent leur minerai brut, l'akagane 2 a 5 morceaux, l'or de l'Abime des
+    /// pepites a la pioche de bois ; la Fortune multiplie, le Toucher de soie rend le minerai.
+    fn raw_ores_and_nuggets() {
+        let mut rng = Rng::new(7);
+        assert_eq!(drops(IRON_ORE, 0, &mut rng), vec![Stack::new(RAW_IRON, 1)]);
+        assert_eq!(drops(GOLD_ORE, 1, &mut rng), vec![Stack::new(RAW_GOLD, 1)]);
+        let (mut lo, mut hi) = (99, 0);
+        for _ in 0..400 {
+            let n = drops(COPPER_ORE, 0, &mut rng)[0].n;
+            assert_eq!(drops(COPPER_ORE, 1, &mut rng)[0].id, RAW_COPPER);
+            (lo, hi) = (lo.min(n), hi.max(n));
+        }
+        assert_eq!((lo, hi), (2, 5), "akagane : 2 a 5 morceaux");
+        let nug: Vec<u8> = (0..400).map(|_| drops(GOLD_ORE, 2, &mut rng)[0]).inspect(|st| assert_eq!(st.id, GOLD_NUGGET)).map(|st| st.n).collect();
+        assert_eq!((nug.iter().min(), nug.iter().max()), (Some(&2), Some(&6)), "or de l'Abime : 2 a 6 pepites");
+        // Fortune III : en moyenne 2,2 fois plus ((1 + 1 + 2 + 3 + 4) / 5).
+        let rich: u32 = (0..2000).map(|_| drops_with(IRON_ORE, 0, &mut rng, Ench::NONE.with(crate::ench::FORTUNE, 3))[0].n as u32).sum();
+        assert!((4000..4800).contains(&rich), "Fortune III sur le fer : {rich} pour 2000");
+        assert_eq!(drops_with(COPPER_ORE, 0, &mut rng, Ench::NONE.with(crate::ench::SILK_TOUCH, 1)), vec![Stack::new(COPPER_ORE as Id, 1)]);
+        // Experience : rien pour les minerais bruts (elle vient du four), 0 ou 1 pour l'or de l'Abime.
+        assert!((0..50).all(|_| block_xp(IRON_ORE, 0, &mut rng) == 0 && block_xp(COPPER_ORE, 0, &mut rng) == 0 && block_xp(GOLD_ORE, 0, &mut rng) == 0));
+        let xp: Vec<u32> = (0..200).map(|_| block_xp(GOLD_ORE, 2, &mut rng)).collect();
+        assert!(xp.contains(&0) && xp.contains(&1) && xp.iter().all(|x| *x <= 1));
+        // Outils exiges : pierre pour l'akagane et le fer brut, fer pour l'or brut et les blocs d'or et de diamant,
+        // n'importe quelle pioche pour l'or de l'Abime et le charbon.
+        let (wood, stone, iron) = (Some(tool_id(PICK, 0)), Some(tool_id(PICK, 1)), Some(tool_id(PICK, 2)));
+        assert!(!can_harvest(COPPER_ORE, wood) && can_harvest(COPPER_ORE, stone));
+        assert!(!can_harvest(RAW_IRON_BLOCK, wood) && can_harvest(RAW_IRON_BLOCK, stone) && can_harvest(RAW_COPPER_BLOCK, stone));
+        for b in [RAW_GOLD_BLOCK, GOLD_BLOCK, DIAMOND_BLOCK] {
+            assert!(!can_harvest(b, stone) && can_harvest(b, iron), "bloc {b}");
+        }
+        assert!(!can_harvest_at(GOLD_ORE, 0, stone) && can_harvest_at(GOLD_ORE, 2, wood) && !can_harvest_at(GOLD_ORE, 2, None));
+        assert!(can_harvest(COAL_BLOCK, wood) && !can_harvest(COAL_BLOCK, None));
+        // Duretes : 4,5 dans l'ardoise, 3 pour le bloc d'or, 5 pour les autres.
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(hardness_at(COPPER_ORE, 1), 4.5) && near(hardness_at(COPPER_ORE, 0), 3.0) && near(hardness_at(IRON_ORE, 1), 4.5) && near(hardness_at(GOLD_ORE, 2), 3.0));
+        assert!(near(hardness(GOLD_BLOCK), 3.0) && near(hardness(DIAMOND_BLOCK), 5.0) && near(hardness(RAW_GOLD_BLOCK), 5.0) && near(hardness(COAL_BLOCK), 5.0));
+        // Pioche de pierre sur l'akagane de l'ardoise : 4,5 x 1,5 / 4.
+        assert!(near(break_time_at(COPPER_ORE, 1, stone, 0).unwrap(), 4.5 * 1.5 / 4.0));
+        for id in [RAW_IRON, RAW_GOLD, RAW_COPPER, COPPER_INGOT, IRON_NUGGET, GOLD_NUGGET, COPPER_NUGGET] {
+            assert_eq!(max_stack(id), 64);
+            assert!(!name(id).is_empty());
+        }
     }
 }
