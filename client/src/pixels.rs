@@ -1383,6 +1383,27 @@ const KABOCHA_FACE: Map = [
 ];
 
 /// Le tansu d'akagane de chaque patine, et le visage de la kabocha sculptee, eteint et allume.
+/// Une couleur assombrie (k < 1) ou eclaircie vers le blanc (k > 1).
+fn tone(c: u32, k: f32) -> u32 {
+    let ch = |shift: u32| {
+        let v = ((c >> shift) & 0xFF) as f32;
+        let v = if k < 1.0 { v * k } else { v + (255.0 - v) * (k - 1.0) };
+        (v.round().clamp(0.0, 255.0) as u32) << shift
+    };
+    ch(16) | ch(8) | ch(0)
+}
+
+/// La fourrure teinte, sur la quatrieme page : le pelage du tanuki, une teinte par couleur (la blanche comprise).
+fn dyed_tiles(img: &mut Img) {
+    for c in 0..16u16 {
+        let base = shared::dyes::WOOL_RGB[c as usize];
+        // Le noir garde des reflets visibles.
+        let light = if c == shared::dyes::BLACK as u16 { 1.12 } else { 1.22 };
+        let pal: Vec<(char, u32)> = vec![('a', tone(base, 0.8)), ('b', base), ('c', tone(base, light))];
+        Canvas::tiled(&FUR, &pal).sprinkle(&["c", "b"], &pal, 26, 99).sprinkle(&["a"], &pal, 20, 100).blit(img, t::DYED_WOOL + c, 255);
+    }
+}
+
 fn chest_and_kabocha_tiles(img: &mut Img) {
     // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
     for age in 0..4usize {
@@ -4160,6 +4181,7 @@ pub fn paint(img: &mut Img) {
     metalwork_tiles(img);
     door_tiles(img);
     chest_and_kabocha_tiles(img);
+    dyed_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

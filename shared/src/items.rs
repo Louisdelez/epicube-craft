@@ -285,7 +285,9 @@ pub const HOKO_COPPER: Id = 472;
 pub const HOKO_GOLD: Id = 473;
 /// Le bajo d'akagane (matiere 6 des bajo).
 pub const BAJO_COPPER: Id = 474;
-pub const EXTRA_END: Id = 475;
+/// Les seize teintures (voir `dyes`) : DYE_BASE + couleur.
+pub const DYE_BASE: Id = 475;
+pub const EXTRA_END: Id = DYE_BASE + 16;
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -982,7 +984,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
     let speed = match (held.and_then(tool), best_tool(b)) {
         // Regles propres a la cisaille et au sabre, avant la regle generale.
         _ if held == Some(SHEARS) && (foliage(b) || b == COBWEB) => 15.0,
-        _ if held == Some(SHEARS) && b == WOOL => 5.0,
+        _ if held == Some(SHEARS) && crate::dyes::wool_color(b).is_some() => 5.0,
         (Some((SWORD, _)), _) if b == COBWEB => 15.0,
         (Some((k, tier)), Some(best)) if k == best => tool_speed(tier),
         (Some((SWORD, _)), _) if foliage(b) || b == KABOCHA => 1.5,
@@ -1251,6 +1253,7 @@ pub fn name(id: Id) -> String {
         BAJO_IRON => "Bajo de fer",
         BAJO_GOLD => "Bajo d'or",
         BAJO_COPPER => "Bajo d'akagane",
+        _ if crate::dyes::dye_color(id).is_some() => crate::dyes::DYE_NAMES[crate::dyes::dye_color(id).unwrap_or(0) as usize],
         HOKO_COPPER => "Hoko d'akagane",
         HOKO_GOLD => "Hoko d'or",
         BAJO_DIAMOND => "Bajo de diamant",
@@ -1348,7 +1351,8 @@ pub fn name(id: Id) -> String {
             LAMP => "Lanterne andon",
             EXPLOSIVE => "Feux d'artifice",
             BED => "Futon",
-            WOOL => "Fourrure",
+            WOOL => "Fourrure blanche",
+            _ if crate::dyes::wool_color(id as B).is_some() => crate::dyes::WOOL_NAMES[crate::dyes::wool_color(id as B).unwrap_or(0) as usize],
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

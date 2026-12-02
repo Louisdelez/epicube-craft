@@ -45,8 +45,8 @@ fn vs_main(
 }
 
 // L'atlas est un carre de quatre pages : le jeu en haut a gauche, les mods dessous, la suite du jeu en haut
-// a droite. Les coordonnees sont celles de pages empilees : v de 0 a 1 pour le jeu, de 1 a 2 pour les mods,
-// de 2 a 3 pour la suite du jeu.
+// a droite, les blocs teints en bas a droite. Les coordonnees sont celles de pages empilees : v de 0 a 1 pour
+// le jeu, de 1 a 2 pour les mods, de 2 a 3 pour la suite du jeu, de 3 a 4 pour les blocs teints.
 fn at(uv: vec2<f32>) -> vec2<f32> {
     let far = uv.y >= 2.0;
     return select(vec2<f32>(uv.x * 0.5, uv.y * 0.5), vec2<f32>((uv.x + 1.0) * 0.5, (uv.y - 2.0) * 0.5), far);

@@ -330,6 +330,22 @@ const ROWS: &[Row] = &[
     (KABOCHA_LANTERN, "kabocha_chochin", 1.0, 1.0, 15, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (TRAPDOOR, "age_buta", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
     (IRON_TRAPDOOR, "trappe_kura", 5.0, 5.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    // Les fourrures teintes (la blanche est WOOL).
+    (crate::dyes::START + 1, "fourrure_orange", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 2, "fourrure_magenta", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 3, "fourrure_bleu_clair", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 4, "fourrure_jaune", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 5, "fourrure_vert_clair", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 6, "fourrure_rose", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 7, "fourrure_grise", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 8, "fourrure_gris_clair", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 9, "fourrure_cyan", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 10, "fourrure_violette", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 11, "fourrure_bleue", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 12, "fourrure_brune", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 13, "fourrure_verte", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 14, "fourrure_rouge", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    (crate::dyes::START + 15, "fourrure_noire", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -393,7 +409,12 @@ mod tests {
         assert!(props(AIR).is_none() && props(crate::mods::FIRST_BLOCK).is_none());
         // Les blocs de `HIGH` se suivent eux aussi sans trou.
         // L'akagane ouvrage, puis les blocs suivants ; entre les deux, des numeros gardes pour l'akagane.
-        assert!((HIGH.start..crate::copper::END).chain(crate::copper::RESERVED_END..HIGH_END).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
+        assert!((HIGH.start..crate::copper::END).chain(crate::copper::RESERVED_END..crate::dyes::START).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
+        // Les blocs teints : chaque forme qui existe en seize couleurs, la place de la fourrure blanche vide.
+        let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
+        assert_eq!(made, 15);
+        assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
+        assert_eq!(HIGH_END, crate::dyes::END);
         assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
         assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));
         assert_eq!(props(COPPER_LANTERN + 3).map(|p| p.light), Some(15));

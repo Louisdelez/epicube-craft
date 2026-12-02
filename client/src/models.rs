@@ -838,6 +838,19 @@ pub const DYES: [[u8; 3]; 16] = [
     [29, 29, 33],
 ];
 
+/// La fourrure du tanuki (comme la toison du mouton de Minecraft, un manteau par-dessus le corps) : centre,
+/// demi-tailles et nuance de chaque boite. Elle tombe a la tonte.
+pub fn fleece_boxes() -> [([f32; 3], [f32; 3], f32); 6] {
+    [
+        ([0.0, 0.46, -0.01], [0.29, 0.26, 0.35], 1.0),
+        ([0.0, 0.73, -0.12], [0.2, 0.03, 0.2], 1.08),
+        ([0.13, 0.7, 0.14], [0.1, 0.03, 0.12], 0.94),
+        ([-0.12, 0.7, -0.24], [0.1, 0.03, 0.1], 0.94),
+        ([0.0, 0.99, 0.22], [0.2, 0.04, 0.12], 1.04),
+        ([0.0, 0.3, -0.36], [0.24, 0.12, 0.02], 0.9),
+    ]
+}
+
 /// Le collier d'un compagnon apprivoise : centre et demi-tailles, dans le repere du modele.
 pub fn collar_box(kind: u8) -> ([f32; 3], [f32; 3]) {
     match kind {

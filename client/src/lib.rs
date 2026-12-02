@@ -3595,6 +3595,16 @@ impl App {
                 let dye = models::DYES[mk::pet::collar(s) as usize];
                 push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [dye[0], dye[1], dye[2], 255], Tex::Flat, l);
             }
+            // La fourrure du tanuki, a sa couleur, tant qu'il n'est pas tondu (bit 4 de son etat).
+            if m.kind == mk::SHEEP && (m.state.max(0.0) as i16) & 16 == 0 {
+                let basis = yaw_basis(m.yaw);
+                let wool = shared::dyes::WOOL_RGB[(m.state.max(0.0) as usize) & 15];
+                for (c, h, shade) in models::fleece_boxes() {
+                    let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                    let ch = |shift: u32| ((((wool >> shift) & 0xFF) as f32 * shade).min(255.0)) as u8;
+                    push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [ch(16), ch(8), ch(0), 255], Tex::Flat, l);
+                }
+            }
             if let Some(b) = mk::cargo_block(m.kind) {
                 push_cargo(&mut ents, m, b, col, l);
             }

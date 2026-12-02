@@ -275,13 +275,13 @@ impl Server {
         let mut cut = None;
         for m in self.mobs.iter_mut() {
             let inside = m.pos.x >= box_min.x - 0.3 && m.pos.x <= box_min.x + 1.3 && m.pos.z >= box_min.z - 0.3 && m.pos.z <= box_min.z + 1.3 && (m.pos.y - box_min.y).abs() < 1.5;
-            if inside && m.shear_wool() {
-                cut = Some(m.pos);
+            if let Some(wool) = m.shear_wool().filter(|_| inside) {
+                cut = Some((m.pos, wool));
                 break;
             }
         }
-        if let Some(at) = cut {
-            self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(WOOL as u16, roll), 0.5);
+        if let Some((at, wool)) = cut {
+            self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.5, Stack::new(wool as u16, roll), 0.5);
             return true;
         }
         false

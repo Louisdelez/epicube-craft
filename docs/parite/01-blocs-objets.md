@@ -218,7 +218,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:*_sapling` `minecraft:mangrove_propagule` (×9) | 9 autres pousses | — | absent | une pousse par essence japonaise |
 | `minecraft:short_grass` | herbe haute ; 0 ; remplaçable ; 12,5 % de graines de blé | Herbes susuki `TALLGRASS` blocks.rs:43 | différent : donne aussi soja 5 %, daikon 4 %, graines de kabocha 3 % (items.rs:694-707) | — |
 | `minecraft:tall_grass` `minecraft:fern` `minecraft:large_fern` `minecraft:bush` `minecraft:short_dry_grass` `minecraft:tall_dry_grass` `minecraft:dead_bush` `minecraft:red_shrub` (×8) | herbes de 2 blocs, fougères, buisson, herbes sèches, buisson mort, arbuste rouge (**26.3**) | — | absent | fougères « warabi », herbes « obana » sèches, buisson de bambou nain « sasa » |
-| `minecraft:poppy` | fleur ; 0 ; teinture rouge ; compost 65 % | Lycoris rouge `FLOWER` blocks.rs:44 | identique (la teinture manque, voir couleurs) | — |
+| `minecraft:poppy` | fleur ; 0 ; teinture rouge ; compost 65 % | Lycoris rouge `FLOWER` blocks.rs:44 | identique (teinture rouge depuis D5a) | — |
 | `minecraft:dandelion` `minecraft:golden_dandelion` `minecraft:blue_orchid` `minecraft:allium` `minecraft:azure_bluet` `minecraft:*_tulip` `minecraft:oxeye_daisy` `minecraft:cornflower` `minecraft:lily_of_the_valley` `minecraft:wither_rose` `minecraft:torchflower` `minecraft:sunflower` `minecraft:lilac` `minecraft:rose_bush` `minecraft:peony` `minecraft:pitcher_plant` `minecraft:pink_petals` `minecraft:wildflowers` `minecraft:open_eyeblossom` `minecraft:closed_eyeblossom` `minecraft:spore_blossom` (×24) | autres fleurs (une teinture chacune) ; rose du wither : inflige le wither ; fleur-œil : s'ouvre la nuit ; pissenlit doré (**26.3**) | — | absent | iris « ayame », hortensia « ajisai », chrysanthème « kiku », camélia « tsubaki », glycine basse, campanule « kikyō », pétales de sakura au sol, lys « yuri », higanbana blanc (wither), fleur de lune « gekka bijin » (s'ouvre la nuit) |
 | `minecraft:cactus` | 0,4 ; sur le sable ; blesse au contact (1 par coup) ; détruit les objets | Cactus `CACTUS` blocks.rs:45 | différent : ne blesse pas (aucune règle trouvée) | — |
 | `minecraft:cactus_flower` | fleur posée sur un cactus | — | absent | fleur de figuier de Barbarie |
@@ -297,15 +297,15 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:white_wool` | 0,8 ; 4 ficelles ; cisailles × 5 | Fourrure `WOOL` blocks.rs:36 (craft.rs:101) | différent : les cisailles l'abattent à × 15 au lieu de × 5 (items.rs:605) | — |
-| `minecraft:*_wool` (×15) | 15 autres laines (teinture) | — | absent | soies teintes « kinu » : indigo, garance… |
+| `minecraft:white_wool` | 0,8 ; 4 ficelles ; cisailles × 5 | Fourrure blanche `WOOL` blocks.rs:36 (craft.rs:101) | identique : 0,8, 4 ficelles, cisailles × 5 (items.rs) | — |
+| `minecraft:*_wool` (×15) | 15 autres laines (teinture) | Fourrures de couleur `dyes::wool` (D5a, `shared/src/dyes.rs`) | identique : 0,8, cisailles × 5, teinture + fourrure d'une autre couleur (dye_*_wool), inflammables, son et note de la laine | soies teintes « kinu » : indigo, garance… |
 | `minecraft:*_wool_stairs` `minecraft:*_wool_slab` (×32) | **26.3** : marches et demi-blocs de laine (16 × 2) | — | absent | coussins « zabuton » empilés |
 | `minecraft:white_carpet` | tapis : 0,1 ; 2 laines → 3 ; 1/16 de haut | Tatami `TATAMI` blocks.rs:110 | différent : 6 gerbes → 2 (craft.rs:170), dureté 0,3 | — |
 | `minecraft:*_carpet` (×15) | 15 autres tapis | — | absent | tatamis à bordure « heri » de couleur |
 | `minecraft:straw_bed` | **26.3** : lit de paille (0,2), sans couleur (règle de réapparition non vérifiée) | — | absent | natte « goza » de voyageur |
 | `minecraft:red_bed` | lit : 2 blocs ; dort la nuit, fixe la réapparition ; explose ailleurs (5) ; rebond 0,75, chute ÷ 2 | Futon `BED` blocks.rs:41 | différent : un seul bloc, pas de rebond ni d'amorti ; explosion 5 identique (`server/src/lib.rs:2267`) | — |
 | `minecraft:*_bed` (×15) | 15 autres couleurs | — | absent | futons de couleur |
-| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | — | absent | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
+| `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | différent : les 16 teintures, leurs neuf mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; sources : os → blanche, lycoris → rouge, fleur de saboten → rose, saboten au four → verte ; il manque les sources de la jaune, de la bleue, de la brune et de la noire (fleurs et gunjō D5b, fève D6, encre D9) et la teinture du cuir et des panneaux | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
 | `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | — | absent | papier shoji teint « iro-washi » |
 | `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | — | absent | carreaux d'Arita émaillés |
 | `minecraft:*_terracotta` (×16) | 16 terres cuites teintes | — | absent | terres cuites « raku » de couleur |

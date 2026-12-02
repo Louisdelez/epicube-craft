@@ -242,7 +242,12 @@ pub fn item_from(word: &str) -> Option<Id> {
     if let Ok(n) = word.parse::<Id>() {
         return all.contains(&n).then_some(n);
     }
-    all.into_iter().find(|id| item_word(*id) == word)
+    all.into_iter().find(|id| item_word(*id) == word).or_else(|| old_word(&word))
+}
+
+/// Les anciens mots, que les modes et les scripts deja ecrits gardent : la fourrure etait toute blanche.
+pub fn old_word(word: &str) -> Option<Id> {
+    (plain(word) == "fourrure").then_some(crate::blocks::WOOL as Id)
 }
 
 pub fn index_of(list: &[&str], word: &str) -> Option<u8> {

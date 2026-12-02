@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KABOCHA_LANTERN + 1;
+pub const HIGH_END: B = crate::dyes::END;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -641,6 +641,10 @@ pub mod t {
     /// Visage de la kabocha sculptee, eteint et allume (kabocha-chochin).
     pub const KABOCHA_FACE: u16 = PAGE3 + 108;
     pub const KABOCHA_LIT: u16 = PAGE3 + 109;
+    /// Quatrieme page de l'atlas (tuiles 3072 a 4095) : les blocs teints.
+    pub const PAGE4: u16 = 3072;
+    /// La fourrure, une tuile par couleur (la blanche comprise).
+    pub const DYED_WOOL: u16 = PAGE4;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -1341,7 +1345,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         EXPLOSIVE => t::EXPLOSIVE,
         BED => t::BED,
-        WOOL => t::WOOL,
+        WOOL => t::DYED_WOOL,
+        _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as u16,
         ABYSS_ROCK => t::ABYSS_ROCK,
         EMBER => t::EMBER,
         ABYSS_PORTAL => {

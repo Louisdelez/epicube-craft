@@ -5,6 +5,7 @@ pub mod chunk;
 pub mod commands;
 pub mod copper;
 pub mod craft;
+pub mod dyes;
 pub mod effects;
 pub mod gamerules;
 pub mod gen;

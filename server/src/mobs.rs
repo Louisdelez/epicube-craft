@@ -100,14 +100,24 @@ pub struct Mob {
 }
 
 impl Mob {
-    /// Tond un tanuki adulte qui ne l'est pas deja. Vrai si c'est fait.
-    pub(crate) fn shear_wool(&mut self) -> bool {
+    /// Tond un tanuki adulte qui ne l'est pas deja : la fourrure de sa couleur, s'il en avait.
+    pub(crate) fn shear_wool(&mut self) -> Option<B> {
         if self.kind == mk::SHEEP && self.age >= 0.0 && self.shorn <= 0.0 {
             self.shorn = 1.0;
-            true
+            Some(self.fleece())
         } else {
-            false
+            None
         }
+    }
+
+    /// La fourrure d'un tanuki, a sa couleur (gardee dans `pet.variant`).
+    pub(crate) fn fleece(&self) -> B {
+        shared::dyes::wool(self.pet.variant & 15)
+    }
+
+    /// Ce que les joueurs voient d'un tanuki : sa couleur, et s'il est tondu (bit 4).
+    fn fleece_state(&self) -> Option<i16> {
+        (self.kind == mk::SHEEP).then(|| (self.pet.variant & 15) as i16 | if self.shorn > 0.0 { 16 } else { 0 })
     }
 }
 
@@ -221,7 +231,8 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
         mk::KUSARE_UMA => vec![some(items::ROTTEN, 2, 3, rng)],
         // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
-        mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
+        // Sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
+        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::ZOMBIE => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
@@ -251,6 +262,7 @@ impl Server {
                     .or_else(|| compagnons::shown_state(m))
                     .or_else(|| montures::shown_state(m, &self.world))
                     .or_else(|| karakuri::shown_state(m))
+                    .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
@@ -372,6 +384,10 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
+        // La couleur d'un tanuki.
+        if s.kind == mk::SHEEP {
+            m.pet.variant = s.variant & 15;
+        }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;
             k.age = s.variant.min(3);
@@ -1294,7 +1310,9 @@ impl Server {
                 }
             }
 
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)) {
+            // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
+            let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1360,10 +1378,15 @@ impl Server {
                     }
                 }
                 // Butin : jusqu'a un objet de plus par niveau, pour chaque sorte de butin.
-                let stacks: Vec<Stack> = stacks.into_iter().map(|st: Stack| Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st }).collect();
+                // La fourrure du tanuki n'en profite pas : elle est d'une piece, a sa couleur.
+                let fleece = m.kind == mk::SHEEP;
+                let stacks: Vec<Stack> = stacks
+                    .into_iter()
+                    .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st } })
+                    .collect();
                 for st in stacks.into_iter().filter(|_| drops) {
                     // Un animal tondu n'a plus de fourrure a donner.
-                    if !(m.shorn > 0.0 && st.id == WOOL as u16) {
+                    if !(m.shorn > 0.0 && shared::dyes::wool_color(st.id as B).is_some()) {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                     }
                 }
@@ -2249,13 +2272,19 @@ impl Server {
         }
         // Ciseaux : on tond le tanuki sans lui faire de mal.
         if st.id == items::SHEARS && m.kind == mk::SHEEP {
-            if m.age < 0.0 || m.shorn > 0.0 {
-                return;
-            }
-            m.shorn = 1.0;
+            let Some(wool) = m.shear_wool() else { return };
             let (at, n) = (m.pos + Vec3::Y * 0.6, self.rng.range(1, 4) as u8);
-            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(WOOL as u16, n), 0.5);
+            self.spawn_drop(at, Vec3::Y * 2.5, Stack::new(wool as u16, n), 0.5);
             self.wear_held(id);
+            return;
+        }
+        // Une teinture sur un tanuki qui a sa fourrure, d'une autre couleur : il la prend (DyeItem).
+        if let Some(color) = shared::dyes::dye_color(st.id).filter(|c| m.kind == mk::SHEEP && m.shorn <= 0.0 && m.hp > 0.0 && *c != m.pet.variant & 15) {
+            m.pet.variant = color;
+            if c.mode != shared::rules::CREATIVE {
+                c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                c.inv_dirty = true;
+            }
             return;
         }
         if !mk::food(m.kind, st.id) {
@@ -2317,6 +2346,11 @@ impl Server {
                 let (a, b) = (&self.mobs[i].pet, &self.mobs[j].pet);
                 compagnons::Pet { owner: a.owner.clone(), collar: if c { a.collar } else { b.collar }, variant: if v { a.variant } else { b.variant }, kept: true, ..Default::default() }
             });
+            // Le petit tanuki prend le melange des couleurs de ses parents s'il y en a un, sinon celle de l'un d'eux.
+            let fleece = (kind == mk::SHEEP).then(|| {
+                let (a, b) = (self.mobs[i].pet.variant & 15, self.mobs[j].pet.variant & 15);
+                shared::dyes::mix(a, b).unwrap_or(if self.rng.chance(0.5) { a } else { b })
+            });
             // Le poulain prend les qualites de ses parents ; il nait sauvage.
             let foal = mk::equine(kind).then(|| self.foal(i, j));
             let id = self.next_drop;
@@ -2324,6 +2358,9 @@ impl Server {
             if let (Some(pet), Some(m)) = (pet, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet = pet;
                 m.hp = m.max_hp();
+            }
+            if let (Some(color), Some(m)) = (fleece, self.mobs.iter_mut().find(|m| m.id == id)) {
+                m.pet.variant = color;
             }
             if let (Some((_, steed, variant)), Some(m)) = (foal, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.steed = steed;

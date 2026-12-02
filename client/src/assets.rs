@@ -241,8 +241,8 @@ pub fn load(dir: &Path, img: &mut Img, models: &mut [Model]) -> Vec<String> {
     let atlas = dir.join("textures").join("atlas.png");
     if let Ok(data) = fs::read(&atlas) {
         match decode_png(&data) {
-            // Une page (fichier d'avant la troisieme page) ou les trois.
-            Ok((rgba, w, h)) if w == AT && (h == AT || h == crate::atlas::PAGES * AT) => {
+            // Une page (fichier d'avant la troisieme page), trois (d'avant les blocs teints) ou les quatre.
+            Ok((rgba, w, h)) if w == AT && (h == AT || h == 3 * AT || h == crate::atlas::PAGES * AT) => {
                 // Une case vide dans le fichier garde la texture du code : un atlas exporte avant l'arrivee d'un
                 // bloc ne l'efface pas.
                 let t = crate::atlas::TILE;

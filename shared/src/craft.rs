@@ -13,6 +13,9 @@ pub struct Recipe {
     /// Sans forme (crafting_shapeless) : les ingredients se posent n'importe ou dans la grille ; `cells` en
     /// donne la liste, sur une rangee.
     pub shapeless: bool,
+    /// Les variantes d'une meme recette (teindre une fourrure de n'importe quelle couleur) partagent un groupe
+    /// (0 : aucun) ; la liste des recettes n'en montre qu'une.
+    pub group: u16,
 }
 
 fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
@@ -22,12 +25,48 @@ fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
         .flat_map(|r| r.chars())
         .map(|ch| map.iter().find(|(c, _)| *c == ch).map(|(_, id)| *id).unwrap_or(0))
         .collect();
-    v.push(Recipe { w, h: rows.len(), cells, out, n, shapeless: false });
+    v.push(Recipe { w, h: rows.len(), cells, out, n, shapeless: false, group: 0 });
 }
 
 /// Une recette sans forme : ces ingredients, ou qu'ils soient dans la grille.
 fn add_any(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8) {
-    v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true });
+    v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true, group: 0 });
+}
+
+/// Une variante sans forme d'une recette de groupe.
+fn add_variant(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8, group: u16) {
+    v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true, group });
+}
+
+/// Les teintures : leurs sources, leurs melanges (comme Minecraft), et la fourrure qu'elles teignent.
+fn dye_recipes(v: &mut Vec<Recipe>) {
+    use crate::dyes::{self, dye, wool};
+    // Les sources : la poudre d'os, le lycoris (le coquelicot), la fleur de saboten.
+    add_any(v, &[FERTILIZER], dye(dyes::WHITE), 1);
+    add_any(v, &[FLOWER as Id], dye(dyes::RED), 1);
+    add_any(v, &[CACTUS_FLOWER as Id], dye(dyes::PINK), 1);
+    // Les melanges.
+    let d = dye;
+    add_any(v, &[d(dyes::RED), d(dyes::YELLOW)], d(dyes::ORANGE), 2);
+    add_any(v, &[d(dyes::PURPLE), d(dyes::PINK)], d(dyes::MAGENTA), 2);
+    add_any(v, &[d(dyes::BLUE), d(dyes::RED), d(dyes::PINK)], d(dyes::MAGENTA), 3);
+    add_any(v, &[d(dyes::BLUE), d(dyes::RED), d(dyes::RED), d(dyes::WHITE)], d(dyes::MAGENTA), 4);
+    add_any(v, &[d(dyes::BLUE), d(dyes::WHITE)], d(dyes::LIGHT_BLUE), 2);
+    add_any(v, &[d(dyes::GREEN), d(dyes::WHITE)], d(dyes::LIME), 2);
+    add_any(v, &[d(dyes::RED), d(dyes::WHITE)], d(dyes::PINK), 2);
+    add_any(v, &[d(dyes::BLACK), d(dyes::WHITE)], d(dyes::GRAY), 2);
+    add_any(v, &[d(dyes::GRAY), d(dyes::WHITE)], d(dyes::LIGHT_GRAY), 2);
+    add_any(v, &[d(dyes::BLACK), d(dyes::WHITE), d(dyes::WHITE)], d(dyes::LIGHT_GRAY), 3);
+    add_any(v, &[d(dyes::BLUE), d(dyes::GREEN)], d(dyes::CYAN), 2);
+    add_any(v, &[d(dyes::BLUE), d(dyes::RED)], d(dyes::PURPLE), 2);
+    // Une teinture et une fourrure d'une autre couleur : une fourrure de sa couleur (dye_*_wool). La liste des
+    // recettes montre d'abord celle qui part de la fourrure blanche (de la grise claire pour la blanche).
+    for c in 0..dyes::COUNT {
+        let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
+        for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
+            add_variant(v, &[dye(c), wool(w) as Id], wool(c) as Id, 1, 1 + c as u16);
+        }
+    }
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -41,11 +80,11 @@ pub fn recipes() -> &'static [Recipe] {
 
 /// Ajoute les recettes des mods a la suite de celles du jeu.
 pub fn set_mod_recipes(defs: &[crate::mods::RecipeDef]) {
-    let mut all: Vec<Recipe> = builtin().iter().map(|r| Recipe { w: r.w, h: r.h, cells: r.cells.clone(), out: r.out, n: r.n, shapeless: r.shapeless }).collect();
+    let mut all: Vec<Recipe> = builtin().iter().map(|r| Recipe { w: r.w, h: r.h, cells: r.cells.clone(), out: r.out, n: r.n, shapeless: r.shapeless, group: r.group }).collect();
     for d in defs {
         let (w, h) = (d.w as usize, d.h as usize);
         if (1..=3).contains(&w) && (1..=3).contains(&h) && d.cells.len() == w * h && d.out != 0 && d.n > 0 {
-            all.push(Recipe { w, h, cells: d.cells.clone(), out: d.out, n: d.n, shapeless: false });
+            all.push(Recipe { w, h, cells: d.cells.clone(), out: d.out, n: d.n, shapeless: false, group: 0 });
         }
     }
     if let Ok(mut slot) = ALL.write() {
@@ -115,6 +154,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["B", "B"], &[('B', BAMBOO as Id)], STICK, 1);
         add(&mut v, &["SS", "SS"], &[('S', STRING)], WOOL as Id, 1);
         add(&mut v, &["WWW", "PPP"], &[('W', WOOL as Id), ('P', p)], BED as Id, 1);
+        dye_recipes(&mut v);
         // Armes.
         let iron = IRON_INGOT;
         add(&mut v, &["I", "S"], &[('I', iron), ('S', s)], TANTO, 1);
@@ -434,6 +474,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         RAW_FISH => COOKED_FISH,
         TEA_LEAF => DRIED_TEA,
         x if x == KOMBU as Id => NORI,
+        // Le saboten cuit donne la teinture verte.
+        x if x == CACTUS as Id => crate::dyes::dye(crate::dyes::GREEN),
         KABOCHA_SLICE => ROAST_KABOCHA,
         EGG => TAMAGOYAKI,
         _ => return None,
@@ -458,7 +500,7 @@ pub fn smelt_xp(input: Id) -> f64 {
     match input {
         x if x == IRON_ORE as Id || x == SATETSU as Id || x == COPPER_ORE as Id || x == VOLT_ORE as Id => 0.7,
         RAW_IRON | RAW_COPPER => 0.7,
-        x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id => 1.0,
+        x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id || x == CACTUS as Id => 1.0,
         RAW_GOLD => 1.0,
         x if x == LOG as Id => 0.15,
         TEA_LEAF => 0.1,
@@ -655,5 +697,30 @@ mod tests {
                 assert_eq!(match_grid(&grid([MITSURO, 0, 0, 0, 0, 0, 0, 0, raw])).map(|r| r.out), Some(cid(form, age, true) as Id));
             }
         }
+    }
+
+    /// Les teintures : leurs sources, leurs melanges, et la fourrure teinte depuis n'importe quelle autre couleur.
+    #[test]
+    fn dyes_mix_and_colour_wool() {
+        use crate::dyes::{self, dye, wool};
+        let out = |cells: [Id; 9]| match_grid(&grid(cells)).map(|r| (r.out, r.n));
+        assert_eq!(out([0, 0, 0, 0, FLOWER as Id, 0, 0, 0, 0]), Some((dye(dyes::RED), 1)));
+        assert_eq!(out([FERTILIZER, 0, 0, 0, 0, 0, 0, 0, 0]), Some((dye(dyes::WHITE), 1)));
+        assert_eq!(out([dye(dyes::WHITE), 0, 0, 0, 0, 0, 0, 0, dye(dyes::RED)]), Some((dye(dyes::PINK), 2)));
+        assert_eq!(out([dye(dyes::BLACK), dye(dyes::WHITE), dye(dyes::WHITE), 0, 0, 0, 0, 0, 0]), Some((dye(dyes::LIGHT_GRAY), 3)));
+        assert_eq!(out([dye(dyes::BLUE), dye(dyes::RED), dye(dyes::RED), dye(dyes::WHITE), 0, 0, 0, 0, 0]), Some((dye(dyes::MAGENTA), 4)));
+        assert_eq!(smelt(CACTUS as Id), Some(dye(dyes::GREEN)));
+        assert_eq!(smelt_xp(CACTUS as Id), 1.0);
+        // Toute fourrure d'une autre couleur prend la teinture ; la meme non.
+        for c in 0..dyes::COUNT {
+            for w in 0..dyes::COUNT {
+                let got = out([0, dye(c), 0, 0, wool(w) as Id, 0, 0, 0, 0]);
+                assert_eq!(got, (c != w).then_some((wool(c) as Id, 1)), "teinture {c} sur fourrure {w}");
+            }
+        }
+        // Une recette par couleur dans le livre : les variantes partagent leur groupe.
+        let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
+        assert_eq!(groups.len(), 16);
+        assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u16).all(|r| r.out == wool(dyes::RED) as Id));
     }
 }

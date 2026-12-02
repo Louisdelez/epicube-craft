@@ -155,7 +155,7 @@ fn block_from(word: &str) -> Option<B> {
         return Some(b);
     }
     let word = cmd::plain(word);
-    shared::blocks::base_ids().find(|b| cmd::item_word(*b) == word)
+    shared::blocks::base_ids().find(|b| cmd::item_word(*b) == word).or_else(|| cmd::old_word(&word).map(|id| id as B))
 }
 
 /// Objet designe par un mot : un bloc de mod, ou ce que `/donner` comprend.

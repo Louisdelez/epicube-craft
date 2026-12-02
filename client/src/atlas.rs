@@ -8,10 +8,11 @@ use std::sync::OnceLock;
 
 /// Cote d'une page de l'atlas en pixels.
 pub const AT: usize = 2048;
-/// Pages de l'atlas, l'une sous l'autre dans les coordonnees de texture (v de 0 a 3) : les textures du jeu,
-/// celles des mods (peintes a part, voir `mods::paint`), puis la suite des textures du jeu (tuiles 2048 a
-/// 3071, nouveaux objets et leurs modeles). L'image du jeu garde les trois pages ; celle du milieu y reste vide.
-pub const PAGES: usize = 3;
+/// Pages de l'atlas, l'une sous l'autre dans les coordonnees de texture (v de 0 a 4) : les textures du jeu,
+/// celles des mods (peintes a part, voir `mods::paint`), la suite des textures du jeu (tuiles 2048 a 3071,
+/// nouveaux objets et leurs modeles), puis les blocs teints (tuiles 3072 a 4095). L'image du jeu garde les
+/// quatre pages ; la deuxieme y reste vide.
+pub const PAGES: usize = 4;
 /// Cote d'une tuile en pixels.
 pub const TILE: usize = 64;
 /// Zone de la police : cases de 64 px a partir de cette ligne.
@@ -1708,7 +1709,7 @@ mod palette_pont {
         out += &format!(
             " }}\n\n-- Ce que coupent net les ciseaux, et ce que tranche une lame.\nObjets.ciseaux = {{ id = {}, blocs = {{ {} }} }}\nObjets.lame = {{ {} }}\n",
             items::SHEARS,
-            [blocks::LEAVES, blocks::CEDAR_LEAVES, blocks::MAPLE_LEAVES, blocks::WISTERIA, blocks::WOOL, blocks::TALLGRASS, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", "),
+            [blocks::LEAVES, blocks::CEDAR_LEAVES, blocks::MAPLE_LEAVES, blocks::WISTERIA, blocks::TALLGRASS, blocks::COBWEB].into_iter().chain((0..16).map(shared::dyes::wool)).map(|b| format!("[{b}] = true")).collect::<Vec<_>>().join(", "),
             [blocks::BAMBOO, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", ")
         );
         out += "\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";

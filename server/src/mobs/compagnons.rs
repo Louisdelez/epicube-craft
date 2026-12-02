@@ -273,6 +273,16 @@ impl Server {
                 Biome::Snow => 2,
                 _ => 0,
             },
+            // Le tanuki : sa couleur, selon le climat (voir `shared::dyes::tanuki_color`).
+            mk::SHEEP => {
+                let climate = match (self.dim, shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1) {
+                    (0, Biome::Desert | Biome::Volcano | Biome::Bamboo) => shared::dyes::Climate::Warm,
+                    (0, Biome::Snow | Biome::Mountain | Biome::Cedar) => shared::dyes::Climate::Cold,
+                    _ => shared::dyes::Climate::Temperate,
+                };
+                let (roll, pink) = (self.rng.next(), self.rng.next());
+                shared::dyes::tanuki_color(climate, roll, pink)
+            }
             mk::NEKO => {
                 let full_moon = self.day % 8 == 0;
                 self.rng.range(0, if full_moon { mk::NEKO_VARIANTS } else { mk::NEKO_VARIANTS - 1 } as i32) as u8
@@ -621,7 +631,8 @@ impl Server {
         let food = item.is_some_and(|h| mk::food(m.kind, h));
         let nutrition = item.and_then(items::food).unwrap_or(1.0);
         let mine = m.pet.owner.as_deref() == Some(key.as_str());
-        let (kind, tame, hp, max, anger) = (m.kind, m.tame(), m.hp, m.max_hp(), m.pet.anger);
+        let (kind, tame, hp, max, anger, collar) = (m.kind, m.tame(), m.hp, m.max_hp(), m.pet.anger, m.pet.collar);
+        let dye = item.and_then(shared::dyes::dye_color);
         let lucky = self.rng.range(0, 3) == 0;
         let mut said: Option<&str> = None;
         let eat = match (kind, tame) {
@@ -644,6 +655,17 @@ impl Server {
                 }
                 true
             }
+            // Son maitre lui teint son collier d'une autre couleur (Wolf.mobInteract, Cat.mobInteract) ; l'okami
+            // blesse prefere d'abord sa nourriture.
+            (mk::OKAMI, true) | (mk::NEKO, true) if mine && dye.is_some_and(|d| d != collar) && !(kind == mk::OKAMI && food && hp < max) => {
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) {
+                    m.pet.collar = dye.unwrap_or(collar);
+                    m.pet.kept = true;
+                }
+                true
+            }
+            // La meme couleur : rien ne se passe (il ne s'assied pas).
+            (mk::OKAMI, true) | (mk::NEKO, true) if mine && dye.is_some() && !(kind == mk::OKAMI && food && hp < max) => return true,
             // Blesse, il se soigne : l'okami de deux fois la valeur nourrissante (de n'importe qui), le neko d'une
             // fois (de son maitre).
             (mk::OKAMI, true) | (mk::NEKO, true) if food && hp < max && (kind == mk::OKAMI || mine) => {
@@ -1299,5 +1321,102 @@ mod tests {
             }
         }
         assert!(born, "un neko errant nait au village");
+    }
+
+    /// La couleur du tanuki : la teinture la change (pas tondu, pas la meme couleur ; gardee en creatif), la tonte
+    /// et la mort donnent la fourrure de sa couleur, le petit prend le melange de ses parents.
+    #[test]
+    fn tanuki_take_dyes_and_give_wool_of_their_colour() {
+        use shared::dyes;
+        let (mut srv, rx) = meadow();
+        let t = spawn(&mut srv, mk::SHEEP, Vec3::new(10.5, 300.0, 8.5));
+        assert!(mob(&srv, t).pet.variant < 16, "une couleur de naissance");
+        srv.mobs.iter_mut().find(|m| m.id == t).unwrap().pet.variant = dyes::WHITE;
+        // La teinture rouge : il devient rouge, la teinture est prise.
+        hold(&mut srv, dyes::dye(dyes::RED), 2);
+        srv.interact(1, t);
+        assert_eq!(mob(&srv, t).pet.variant, dyes::RED);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        // La meme couleur : rien.
+        srv.interact(1, t);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "deja rouge, la teinture reste");
+        // Les joueurs voient sa couleur.
+        srv.tick_mobs();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == t && state == dyes::RED as i16)));
+        // En creatif, la teinture n'est pas prise.
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+        hold(&mut srv, dyes::dye(dyes::BLUE), 1);
+        srv.interact(1, t);
+        assert_eq!(mob(&srv, t).pet.variant, dyes::BLUE);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
+        // Tondu : de la fourrure bleue, et plus de teinture.
+        hold(&mut srv, items::SHEARS, 1);
+        srv.interact(1, t);
+        let wool: Vec<_> = srv.drops.iter().map(|d| d.stack).collect();
+        assert!(!wool.is_empty() && wool.iter().all(|s| s.id == dyes::wool(dyes::BLUE) as u16 && (1..=3).contains(&s.n)), "{wool:?}");
+        srv.tick_mobs();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == t && state == dyes::BLUE as i16 | 16)));
+        hold(&mut srv, dyes::dye(dyes::YELLOW), 1);
+        srv.interact(1, t);
+        assert_eq!(mob(&srv, t).pet.variant, dyes::BLUE, "tondu, il ne prend pas la teinture");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        // Un autre, vert, meurt : une fourrure verte, une seule.
+        srv.drops.clear();
+        let g = spawn(&mut srv, mk::SHEEP, Vec3::new(14.5, 300.0, 8.5));
+        srv.mobs.iter_mut().find(|m| m.id == g).unwrap().pet.variant = dyes::GREEN;
+        srv.mobs.iter_mut().find(|m| m.id == g).unwrap().hp = 0.0;
+        srv.tick_mobs();
+        let fur: Vec<_> = srv.drops.iter().filter(|d| dyes::wool_color(d.stack.id as B).is_some()).map(|d| d.stack).collect();
+        assert_eq!(fur, vec![Stack::new(dyes::wool(dyes::GREEN), 1)]);
+        // Le tondu meurt : pas de fourrure.
+        srv.drops.clear();
+        srv.mobs.iter_mut().find(|m| m.id == t).unwrap().hp = 0.0;
+        srv.tick_mobs();
+        assert!(srv.drops.iter().all(|d| dyes::wool_color(d.stack.id as B).is_none()));
+        // Un rouge et un blanc : un petit rose.
+        let a = spawn(&mut srv, mk::SHEEP, Vec3::new(20.5, 300.0, 8.5));
+        let b = spawn(&mut srv, mk::SHEEP, Vec3::new(21.5, 300.0, 8.5));
+        for (id, c) in [(a, dyes::RED), (b, dyes::WHITE)] {
+            let m = srv.mobs.iter_mut().find(|m| m.id == id).unwrap();
+            m.pet.variant = c;
+            m.love = mk::LOVE_TIME;
+        }
+        let before: Vec<u32> = srv.mobs.iter().map(|m| m.id).collect();
+        for _ in 0..10 {
+            srv.breed_cycle();
+        }
+        let baby = srv.mobs.iter().find(|m| !before.contains(&m.id) && m.kind == mk::SHEEP).expect("un petit");
+        assert_eq!(baby.pet.variant, dyes::PINK);
+    }
+
+    /// Son maitre teint le collier de l'okami et du neko ; la meme couleur ne fait rien, un autre ne peut pas.
+    #[test]
+    fn masters_dye_collars() {
+        use shared::dyes;
+        let (mut srv, _rx) = meadow();
+        let w = spawn(&mut srv, mk::OKAMI, Vec3::new(10.5, 300.0, 8.5));
+        srv.tame_pet_mob(w, owner_key(&[7; 16]));
+        assert_eq!(mob(&srv, w).pet.collar, RED_COLLAR);
+        hold(&mut srv, dyes::dye(dyes::BLUE), 2);
+        srv.interact(1, w);
+        assert_eq!(mob(&srv, w).pet.collar, dyes::BLUE);
+        assert!(mob(&srv, w).pet.sitting, "il ne se releve pas");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        srv.interact(1, w);
+        assert_eq!((mob(&srv, w).pet.collar, mob(&srv, w).pet.sitting), (dyes::BLUE, true), "la meme couleur ne fait rien");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        assert_eq!(mk::pet::collar(shown_state(mob(&srv, w)).unwrap()), dyes::BLUE);
+        // Le neko d'un autre : pas touche.
+        let n = spawn(&mut srv, mk::NEKO, Vec3::new(8.5, 300.0, 10.5));
+        srv.tame_pet_mob(n, owner_key(&[9; 16]));
+        hold(&mut srv, dyes::dye(dyes::LIME), 1);
+        srv.interact(1, n);
+        assert_eq!(mob(&srv, n).pet.collar, RED_COLLAR);
+        // Le sien : oui.
+        srv.tame_pet_mob(n, owner_key(&[7; 16]));
+        srv.interact(1, n);
+        assert_eq!(mob(&srv, n).pet.collar, dyes::LIME);
+        assert!(srv.clients[&1].inv[0].is_none());
     }
 }

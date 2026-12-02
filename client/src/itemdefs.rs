@@ -1240,6 +1240,16 @@ pub fn design(id: Id) -> Kit {
             k.r([4.5, 6.6, 0.0], [1.2, 0.7, 1.2], WHITE, [0.0, 0.0, -24.0]);
             k.r([4.1, 5.6, 0.0], [0.5, 1.2, 0.5], STEEL, [0.0, 0.0, -24.0]);
         }
+        _ if shared::dyes::dye_color(id).is_some() => {
+            // Une teinture : un petit tas de pigment dans une coupelle de terre (e-zara), comme chez le teinturier.
+            let c = shared::dyes::RGB[shared::dyes::dye_color(id).unwrap_or(0) as usize];
+            let dark = ((c >> 16 & 0xFF) * 3 / 4) << 16 | ((c >> 8 & 0xFF) * 3 / 4) << 8 | (c & 0xFF) * 3 / 4;
+            let pigment = ma(c, dark, Pat::Dots);
+            k.b([0.0, 1.2, 0.0], [6.4, 1.2, 6.4], m(0xB8946A));
+            k.b([0.0, 2.6, 0.0], [7.0, 0.5, 7.0], m(0xD8BC92));
+            k.r([0.0, 4.2, 0.0], [4.6, 1.8, 4.6], pigment, [0.0, 45.0, 0.0]);
+            k.r([0.4, 6.4, -0.2], [2.6, 1.2, 2.6], pigment, [0.0, 20.0, 0.0]);
+        }
         _ => {
             // Objet sans modele propre : un petit ballot de papier ficele.
             k.b([0.0, 3.0, 0.0], [7.0, 6.0, 7.0], PAPER);

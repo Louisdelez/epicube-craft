@@ -86,7 +86,7 @@ En difficulté paisible, aucune créature hostile n'apparaît, et celles qui son
 
 ## Compagnons
 
-L'**ōkami** (le loup de Minecraft) et le **neko** (le chat) s'apprivoisent. Apprivoisés, ils portent un collier rouge, ont un maître (son compte, gardé à la sauvegarde) et ne s'en vont jamais.
+L'**ōkami** (le loup de Minecraft) et le **neko** (le chat) s'apprivoisent. Apprivoisés, ils portent un collier rouge (que leur maître peut teindre, voir Les couleurs), ont un maître (son compte, gardé à la sauvegarde) et ne s'en vont jamais.
 
 | | Ōkami | Neko |
 |---|---|---|
@@ -226,6 +226,33 @@ Le **karakuri** est le golem d'akagane : une poupée mécanique à grosse tête,
 
 **La statue de karakuri.** Rokushō et pas ciré, le karakuri se fige un jour en **statue**, sur place, tournée comme lui, dans une pose au hasard (une chance sur 172 par tick) ; ce qu'il tenait tombe, sa laisse aussi. La statue (3 de dureté, 6 de résistance, se ramasse même à la main, avec sa pose) a quatre poses : debout, assise, qui court, en étoile ; **un clic droit la fait changer de pose** (la balance lit sa pose, de 1 à 4). Elle verdit, se cire et se gratte comme l'akagane ; **neuve et non cirée, la hache la ranime** en karakuri. Le poussoir la fait tomber en objet ; elle se pose face au joueur.
 
+## Les couleurs
+
+Seize **teintures**, aux couleurs et dans l'ordre de Minecraft, portent le nom de leur pigment japonais : gofun (blanc), kaki (orange), botan (magenta), sora (bleu clair), kuchinashi (jaune), moegi (vert clair), momo (rose), nezumi (gris), gin-nezu (gris clair), asagi (cyan), murasaki (violet), ai (bleu), cha (brun), tokiwa (vert), akane (rouge), sumi (noir). Chacune est un petit plat de terre où repose un tas de pigment.
+
+| Teinture | D'où elle vient |
+|---|---|
+| blanche | la poudre d'os (l'engrais), à l'établi |
+| rouge | le lycoris rouge, à l'établi |
+| rose | la fleur de saboten, à l'établi ; rouge et blanche (2) |
+| verte | le saboten cuit au four (1 point d'expérience) |
+| orange | rouge et jaune (2) |
+| magenta | violette et rose (2) ; bleue, rouge et rose (3) ; bleue, deux rouges et blanche (4) |
+| bleu clair | bleue et blanche (2) |
+| vert clair | verte et blanche (2) |
+| grise | noire et blanche (2) |
+| gris clair | grise et blanche (2) ; noire et deux blanches (3) |
+| cyan | bleue et verte (2) |
+| violette | bleue et rouge (2) |
+
+La jaune, la bleue, la brune et la noire viendront avec les fleurs, le gunjō, la fève et l'encre.
+
+**La fourrure** existe en seize couleurs. Une teinture et une fourrure d'une autre couleur, à l'établi, donnent une fourrure de la couleur de la teinture (le livre de recettes n'en montre qu'une par couleur). Toutes ont 0,8 de dureté, tombent cinq fois plus vite aux cisailles, brûlent, sonnent comme du tissu et donnent au taiko la même note que la blanche.
+
+**Le tanuki** naît d'une couleur, selon son pays. Dans les contrées tempérées : 82 sur 100 blancs (un sur 500 de ceux-là rose), 5 noirs, 5 gris, 5 gris clair et 3 bruns. Dans les déserts, les volcans et les bambouseraies, le brun prend la place du blanc et le blanc celle du brun (3 noirs). Dans les neiges, les monts et les cèdres, le noir prend celle du blanc (3 bruns). Une **teinture** d'une autre couleur, d'un clic droit sur un tanuki qui a sa fourrure, la lui donne ; elle est prise, sauf en créatif. Tondu, il donne 1 à 3 fourrures de sa couleur ; abattu, une seule (le Butin n'y ajoute rien), aucune s'il est tondu. Le lanceur karakuri qui tond fait de même. Le petit de deux tanuki prend le mélange de leurs couleurs quand il en existe un (rouge et blanc : rose), sinon la couleur de l'un d'eux. La couleur est gardée à la sauvegarde.
+
+**Le collier** de l'ōkami et du neko se teint : leur maître, d'un clic droit avec une teinture d'une autre couleur, la lui donne (elle est prise). La même couleur ne fait rien, pas même les asseoir ; l'ōkami blessé préfère d'abord manger ce qu'on lui tend.
+
 ## Outils et armes
 
 Les outils existent en sept matières : **bois, pierre, fer, diamant, tamahagane**, de plus en plus solides et rapides, et deux à part : l'**akagane** (le cuivre), entre la pierre et le fer (190 coups, vitesse 5, mine ce que mine la pierre), et l'**or**, le plus rapide de tous (vitesse 12) mais fragile (32 coups) et qui ne mine que ce que mine le bois. Le tamahagane se forge sur un outil de diamant ; les autres se font à l'établi avec leur matière et des bâtons.
@@ -335,7 +362,7 @@ La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croiss
 - **Mitsubachi** (les abeilles) : elles nichent dans les cerisiers (un sur vingt, en forêt et en plaine) ou dans une su-bako (six planches, trois mitsuro). Une ruche en loge trois ; elles en sortent le jour, sans pluie, butinent une fleur 20 s, puis rentrent ; une abeille qui rapporte du nectar reste deux minutes dedans et dépose un miel en sortant (cinq au plus). Chargées de nectar, elles font pousser les cultures qu'elles survolent. Une ruche pleine se récolte : aux cisailles, trois mitsuro (rayons de cire) ; au tokkuri, un hachimitsu (le miel : 6 points de faim, guérit le poison). Sans un irori jusqu'à 5 blocs dessous pour les enfumer, les abeilles sortent furieuses, comme quand on casse la ruche. Une abeille en colère pique (2 points, et le poison 10 s en normal, 18 s en difficile) puis meurt dans la minute. Quatre hachimitsu font un bloc de mizuame, un hachimitsu trois kuromitsu ; quatre mitsuro, un bloc de cire. Une fleur dans la main les attire ; deux abeilles nourries de fleurs font une petite.
 - **Kombu** (le varech) : il pousse au fond des mers, dans les sources d'eau, par le sommet (14 % des ticks au hasard) jusqu'à l'âge 25 ; couper une tige fait tomber celles du dessus, l'eau reste. Il se pose sur un bloc plein ou un autre kombu, dans l'eau. Cuit, il donne le nori (un point de faim, mangé en 0,8 s) ; neuf nori font un bloc de nori, un combustible (200 s).
 - **Champignons** : ils tiennent sur un bloc plein, à l'ombre (moins de 13 de lumière), et s'étendent lentement, cinq au plus dans un voisinage de 9 × 3 × 9. Le shiitake entre dans l'œil de tsuchigumo fermenté. On en trouve dans les grottes.
-- **Élevage** : comme dans Minecraft. Le cerf et le tanuki mangent du riz, le sanglier du daikon, la grue toutes les graines (riz, kabocha, soja). Un animal suit le joueur qui tient sa nourriture dans l'une ou l'autre main, à 10 blocs. Nourri, un adulte est prêt pendant 30 s : il cherche un partenaire prêt à 8 blocs, et après 3 s à moins de 3 blocs l'un de l'autre naît un petit (1 à 7 points d'expérience). Les parents se reposent 5 minutes ; le petit grandit en 20 minutes (chaque repas lui en retire un dixième) et suit ses parents. Le tanuki tondu broute pour que sa fourrure repousse (l'herbe redevient terre). La grue pond un œuf toutes les 5 à 10 minutes ; un œuf sur huit donne un petit, et parfois quatre.
+- **Élevage** : comme dans Minecraft. Le cerf et le tanuki mangent du riz, le sanglier du daikon, la grue toutes les graines (riz, kabocha, soja). Un animal suit le joueur qui tient sa nourriture dans l'une ou l'autre main, à 10 blocs. Nourri, un adulte est prêt pendant 30 s : il cherche un partenaire prêt à 8 blocs, et après 3 s à moins de 3 blocs l'un de l'autre naît un petit (1 à 7 points d'expérience). Les parents se reposent 5 minutes ; le petit grandit en 20 minutes (chaque repas lui en retire un dixième) et suit ses parents. Le tanuki tondu broute pour que sa fourrure repousse (l'herbe redevient terre) ; sa couleur et celle de ses petits sont décrites dans Les couleurs. La grue pond un œuf toutes les 5 à 10 minutes ; un œuf sur huit donne un petit, et parfois quatre.
 - **Pêche** : la canne lance un flotteur qui flotte sur l'eau ; le poisson tarde 5 à 30 s (5 de moins par niveau d'Appât, plus vite sous la pluie, plus lentement à couvert), s'approche, puis mord 1 à 2 s : le flotteur plonge, il faut ferrer. La prise vole vers le pêcheur : surtout des poissons, parfois un fugu (qui empoisonne), un rebut ou un trésor. Le flotteur accroche aussi les créatures, qu'on tire à soi.
 - **Lancers** : boules de neige (la neige en couches et le bloc de neige en donnent ; elles brûlent le wanyūdō de 3 points), œufs (un petit une fois sur huit), perles d'esprit (on est transporté où elles tombent, 5 points de choc, une seconde entre deux), fioles d'expérience (3 à 11 points, vendues par le prêtre).
 - **Botte de wara** : neuf riz ; elle nourrit les montures et amortit les chutes (un cinquième des dégâts).
@@ -422,10 +449,10 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 - Les villageois n'ouvrent pas encore les portes de bois (comme l'oni ne les enfonce pas encore) : une porte fermée les arrête. La porte ne se retourne pas en miroir selon sa charnière, et le vent d'une charge de vent (qui n'existe pas encore) ne l'ouvre pas.
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
-- Seuls l'uma et les chevaux morts-vivants portent une armure (le bajo) ; l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō) ; son collier ne se teint pas encore (avec les teintures).
+- Seuls l'uma et les chevaux morts-vivants portent une armure (le bajo) ; l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō).
 - Une monture cabrée se soulève d'un coup, sans se dresser sur ses postérieurs, l'uma qui broute ne baisse pas la tête, et le rakuda s'assied en s'abaissant d'un bloc, sans plier les pattes ; dans Roblox, l'oni et les samouraïs ne tiennent ni hoko ni kabuto. La kamoshika ne porte pas encore de tapis (avec les teintures) et n'accompagne pas de marchand ambulant (qui vendra aussi la tsuna) ; la tsuna ne se trouve pas encore dans les coffres (les manoirs, les cités antiques et les ruines où Minecraft la cache n'existent pas ici). On ne frappe pas un nœud : on reprend ses créatures, on le coupe aux ciseaux ou l'on casse la palissade. Dans Roblox, la corde et le nœud ne se voient pas encore. Dans Roblox, on monte en selle, mais on ne mène pas encore les montures (ni les barques), et la robe, les marques et le harnachement ne se voient pas.
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.
 - On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout.
 - Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
-- Le cuir ne se teint pas.
+- Le cuir ne se teint pas. Les teintures jaune, bleue, brune et noire n'ont pas encore de source (les fleurs et le gunjō viennent en D5b, la fève en D6, l'encre de l'ika en D9) ; seule la fourrure se teint pour l'instant (tapis, verre, terre cuite, béton, futons, bougies et bannières suivent), et l'autel d'enchantement ne prend pas encore de gunjō. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur n'ont pas encore leurs images.
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

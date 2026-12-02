@@ -44,7 +44,7 @@ fn slot(ui: &mut Ui, x: f32, y: f32, size: f32, s: f32, hot: bool) {
 impl App {
     /// Recettes proposees dans la fenetre ouverte.
     fn recipe_list(&self) -> Vec<(usize, &'static Recipe)> {
-        craft::recipes()
+        let all: Vec<(usize, &'static Recipe)> = craft::recipes()
             .iter()
             .enumerate()
             .filter(|(_, r)| r.out != items::TIPPED_ARROW)
@@ -53,7 +53,16 @@ impl App {
                 WindowKind::Inventory => r.w <= 2 && r.h <= 2,
                 _ => false,
             })
-            .collect()
+            .collect();
+        // Une seule variante par groupe : la premiere que l'inventaire permet, sinon la premiere.
+        let mut shown = std::collections::HashMap::new();
+        for (i, r) in &all {
+            if r.group != 0 {
+                let ok = craft::can_craft(r, &self.inv);
+                shown.entry(r.group).and_modify(|e: &mut (usize, bool)| if ok && !e.1 { *e = (*i, true) }).or_insert((*i, ok));
+            }
+        }
+        all.into_iter().filter(|(i, r)| r.group == 0 || shown.get(&r.group).is_some_and(|e| e.0 == *i)).collect()
     }
 
     pub fn layout(&self, w: f32, h: f32, s: f32) -> Layout {
