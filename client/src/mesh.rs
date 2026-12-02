@@ -131,6 +131,20 @@ fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, rot
     i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
+/// Un plan qui ne montre qu'une partie de sa tuile : `part` = (gauche, haut, largeur, hauteur), en fraction de tuile.
+/// Sert aux petites pieces en croix (la meche et la flamme d'une bougie), dessinees a la meme echelle que les blocs.
+fn quad_part(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, part: [f32; 4], light: [u8; 4]) {
+    let (u0, v0) = tile_uv(tile);
+    let base = v.len() as u32;
+    for k in 0..4 {
+        v.push(Vtx { pos: pos[k], uv: [u0 + (part[0] + UVS[k][0] * part[2]) / 32.0, v0 + (part[1] + UVS[k][1] * part[3]) / 32.0], color: [255; 4], light });
+    }
+    i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+}
+
+/// La marge autour du petit dessin d'une meche ou d'une flamme, dans le coin de sa tuile (un pixel de texture).
+pub const CORNER: f32 = 1.0 / 32.0;
+
 /// Boite alignee sur les axes, de `mn` a `mx` dans le bloc pose en `o`. Chaque face lit la partie
 /// de sa tuile qu'elle recouvre ; `rot` tourne la texture du dessus.
 #[allow(clippy::too_many_arguments)]
@@ -394,6 +408,29 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }
+                    Shape::Bed | Shape::Candle => {
+                        // Futons, nattes et bougies : chaque piece a sa boite et ses tuiles, le dessus tourne dans le
+                        // sens du futon ; une meche ou une flamme, deux plans en croix.
+                        let rot = if sh == Shape::Bed { top_turns(m & 3) } else { 0 };
+                        for (bx, tiles, cross) in parts(b, m) {
+                            if !cross {
+                                cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, own);
+                                continue;
+                            }
+                            // La flamme brille d'elle-meme.
+                            let lit = if tiles[0] == t::CANDLE_FLAME { [own[0], 255, 0, 0] } else { own };
+                            let part = [CORNER, CORNER, bx[3] - bx[0], bx[4] - bx[1]];
+                            for (p0, p1) in [((bx[0], bx[2]), (bx[3], bx[5])), ((bx[0], bx[5]), (bx[3], bx[2]))] {
+                                let pos = [
+                                    [wx + p0.0, wy + bx[1], wz + p0.1],
+                                    [wx + p1.0, wy + bx[1], wz + p1.1],
+                                    [wx + p1.0, wy + bx[4], wz + p1.1],
+                                    [wx + p0.0, wy + bx[4], wz + p0.1],
+                                ];
+                                quad_part(&mut out.ov, &mut out.oi2, pos, tiles[0], part, lit);
+                            }
+                        }
+                    }
                     Shape::Cube | Shape::Fluid => {
                         let fluid = sh == Shape::Fluid;
                         // Le kombu se balance dans son eau.
@@ -413,8 +450,6 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             } else {
                                 0.875 * (8 - m) as f32 / 8.0
                             }
-                        } else if b == BED {
-                            0.5625
                         } else if b == SUNDIAL {
                             0.375
                         } else {

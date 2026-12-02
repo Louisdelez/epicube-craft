@@ -1179,6 +1179,12 @@ mod palette_pont {
             ("poussoirTige", blocks::t::PISTON_ARM),
             ("voile", blocks::t::VEIL),
             ("verrou", blocks::t::BEDROCK),
+            // Le futon et la natte goza : matelas, oreillers et leurs bouts.
+            ("matelas", blocks::t::FUTON_MATTRESS),
+            ("oreiller", blocks::t::FUTON_PILLOW),
+            ("oreillerBout", blocks::t::FUTON_PILLOW_END),
+            ("oreillerPaille", blocks::t::GOZA_PILLOW),
+            ("oreillerPailleBout", blocks::t::GOZA_PILLOW_END),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
@@ -1190,7 +1196,7 @@ mod palette_pont {
         let speciaux_ids = [
             ("eau", bk::WATER),
             ("lave", bk::LAVA),
-            ("lit", bk::BED),
+            ("natteGoza", bk::GOZA),
             ("cadran", bk::SUNDIAL),
             ("porte", bk::DOOR),
             ("teteDePoussoir", bk::PISTON_HEAD),

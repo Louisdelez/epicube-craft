@@ -19,7 +19,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**231 éléments Minecraft** comparés : **26 identiques** (11 %), **86 différents** (37 %),
+**231 éléments Minecraft** comparés : **27 identiques** (12 %), **85 différents** (37 %),
 **119 absents** (52 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
 des quatre biomes des îles extérieures de l'End compte pour quatre).
 
@@ -34,11 +34,11 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 7a. Placement des structures | 8 | 2 | 3 | 3 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
-| 8a. Nether ↔ Yomi | 27 | 8 | 13 | 6 |
+| 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **26** | **86** | **119** |
+| **Total** | **231** | **27** | **85** | **119** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -322,7 +322,7 @@ aléatoire, timidité).
 | Roche-mère du sol et du plafond (dégradé sur 5 blocs) | bornes | une seule couche en Y 0 et 127 + roche renforcée près des bords — `shared/src/gen.rs:602-609` | `différent` : pas de dégradé | — |
 | Mer de lave (`sea_level 32`, lave jusqu'à Y 31) | danger, paysage | lave dans les vides jusqu'à Y 30 — `shared/src/gen.rs:612-613` | `différent` : 1 bloc plus bas | — |
 | L'eau s'évapore (`water_evaporates`) | règle propre | `server/src/lib.rs:2326-2327` | `identique` | — |
-| Les lits explosent (puissance 5, avec feu) | règle propre | futon : explosion de puissance 5 hors de la surface — `server/src/lib.rs:2263-2268` | `différent` : feu non vérifié (probablement absent) | — |
+| Les lits explosent (puissance 5, avec feu) | règle propre | futon : explosion de puissance 5, avec le feu, hors de la surface — `sleep` de `server/src/lib.rs` ; la natte goza s'y défait sans exploser | `identique` | — |
 | Ancre de réapparition (`respawn_anchor_works`) | réapparaître dans le Nether | — | `absent` | « Lanterne d'ancrage » (tōrō d'âmes) chargée de pierres d'âme |
 | Lave rapide (`fast_lava` : 10 ticks au lieu de 30, coule sur 7 blocs au lieu de 3) | danger accru | lave 4× plus lente que l'eau et 3 blocs partout — `server/src/sim.rs:76-78`, `:116` | `différent` : même vitesse et portée dans les deux mondes | — |
 | Temps fixe, pas de lumière du ciel, pas de cycle | ambiance | `is_day` faux hors surface — `server/src/sim.rs:20-22` | `identique` | — |
@@ -414,4 +414,4 @@ puis ce qui s'appuie dessus. Changer la génération change les mondes : prévoi
 
 - Minecraft : `data/minecraft/worldgen/{biome,structure,structure_set,placed_feature,feature,carver,noise_settings,world_preset,flat_level_generator_preset}`, `data/minecraft/dimension_type/*.json`, `data/minecraft/tags/worldgen/biome/has_structure/*.json`, `net/minecraft/server/level/ServerLevel.java` (météo, foudre, neige), `net/minecraft/world/level/MoonPhase.java`, `world/level/dimension/DimensionType.java`, `world/level/border/WorldBorder.java`, `world/level/portal/{PortalShape,PortalForcer}.java`, `world/level/block/BedBlock.java`, `world/level/biome/{Biome,OverworldBiomeBuilder}.java`, `world/level/levelgen/feature/EndSpikeFeature.java`, `world/level/levelgen/NoiseRouterData.java`, `world/level/dimension/end/EnderDragonFight.java`.
 - Epicube : `shared/src/{gen,structures,chunk,seed,lib,craft,util}.rs`, `server/src/{world,village,realms,sim,mobs,lib,chat,mods}.rs`, `client/src/{hud,atlas}.rs`, `docs/monde.md`.
-- Non vérifié : feu de l'explosion du futon ; allumage du torii autrement qu'au briquet ; fréquence réelle des grottes moussues ; taille de l'île centrale de l'End ; contenu exact du `abandoned_camp` (lu seulement par les noms de ses pools).
+- Non vérifié : allumage du torii autrement qu'au briquet ; fréquence réelle des grottes moussues ; taille de l'île centrale de l'End ; contenu exact du `abandoned_camp` (lu seulement par les noms de ses pools).

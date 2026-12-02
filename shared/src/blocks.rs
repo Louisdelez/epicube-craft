@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = SUYAKI + 1;
+pub const HIGH_END: B = GOZA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -21,6 +21,12 @@ pub const GUNJO_BLOCK: B = GUNJO_ORE + 1;
 pub const NENDO: B = GUNJO_BLOCK + 1;
 /// Terre cuite suyaki (la terre cuite) : l'argile cuite sans email, que l'on teint ensuite (le raku de `dyes`).
 pub const SUYAKI: B = NENDO + 1;
+/// Bougie rosoku (la bougie), de cire nue : une a quatre par case, allumees ou non (voir `CANDLE_LIT`). Les seize
+/// bougies teintes sont dans `dyes`.
+pub const ROSOKU: B = SUYAKI + 1;
+/// Natte goza (le lit de paille de la 26.3) : deux cases de long comme un futon. On y passe la nuit sans y fixer
+/// son point de reapparition, et elle se defait au reveil.
+pub const GOZA: B = ROSOKU + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -341,6 +347,47 @@ pub const DOOR_FACING: u8 = 2;
 pub const DOOR_HINGE: u8 = 16;
 /// Porte : la moitie haute.
 pub const DOOR_UPPER: u8 = 32;
+
+/// Futon et natte goza : deux cases, le pied et le chevet. Le sens (indice dans `signal::DIRS4`), du pied vers le
+/// chevet, est dans les bits 0 et 1. Ce bit : la moitie du chevet.
+pub const BED_HEAD: u8 = 4;
+/// Le futon en deux moities. Sans ce bit, c'est un futon d'avant, d'une seule case : il sert encore tel quel.
+pub const BED_PAIR: u8 = 8;
+/// Quelqu'un y dort.
+pub const BED_OCCUPIED: u8 = 16;
+
+/// Bougies : leur nombre moins un dans les bits 0 et 1. Ce bit : allumees.
+pub const CANDLE_LIT: u8 = 4;
+
+/// Un futon de n'importe quelle couleur, ou une natte goza : ce sur quoi l'on dort.
+pub fn is_bed(b: B) -> bool {
+    b == GOZA || crate::dyes::futon_color(b).is_some()
+}
+
+/// D'une moitie de futon vers l'autre : vers le chevet depuis le pied, vers le pied depuis le chevet.
+pub fn bed_other(m: u8) -> [i32; 3] {
+    let d = crate::signal::DIRS4[(m & 3) as usize];
+    if m & BED_HEAD != 0 {
+        crate::signal::neg(d)
+    } else {
+        d
+    }
+}
+
+/// La meta d'une moitie de futon : son sens (du pied vers le chevet), et laquelle.
+pub fn bed_meta(dir: u8, head: bool) -> u8 {
+    (dir & 3) | BED_PAIR | if head { BED_HEAD } else { 0 }
+}
+
+/// Une bougie rosoku, nue ou teinte.
+pub fn is_candle(b: B) -> bool {
+    b == ROSOKU || crate::dyes::candle_color(b).is_some()
+}
+
+/// Combien de bougies dans la case (1 a 4).
+pub fn candle_count(m: u8) -> u8 {
+    (m & 3) + 1
+}
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -676,6 +723,27 @@ pub mod t {
     pub const ARITA: u16 = PAGE4 + 80;
     pub const SHIKKUI_POWDER: u16 = PAGE4 + 96;
     pub const SHIKKUI: u16 = PAGE4 + 112;
+    /// Le futon : la couette kakebuton de chaque couleur, puis le matelas shikibuton et l'oreiller makura.
+    pub const FUTON_QUILT: u16 = PAGE4 + 128;
+    pub const FUTON_MATTRESS: u16 = PAGE4 + 144;
+    pub const FUTON_PILLOW: u16 = PAGE4 + 145;
+    /// La natte goza : sa paille tressee, et son oreiller de paille roulee.
+    pub const GOZA: u16 = PAGE4 + 146;
+    pub const GOZA_PILLOW: u16 = PAGE4 + 147;
+    /// La meche d'une bougie, eteinte puis allumee (sa flamme).
+    pub const CANDLE_WICK: u16 = PAGE4 + 148;
+    pub const CANDLE_FLAME: u16 = PAGE4 + 149;
+    /// Les icones de la natte goza (roulee) et de la bougie de cire nue, puis la cire nue.
+    pub const GOZA_ICON: u16 = PAGE4 + 150;
+    pub const ROSOKU_ICON: u16 = PAGE4 + 151;
+    pub const ROSOKU: u16 = PAGE4 + 152;
+    /// Les bouts de l'oreiller makura et de l'oreiller de paille de la natte.
+    pub const FUTON_PILLOW_END: u16 = PAGE4 + 153;
+    pub const GOZA_PILLOW_END: u16 = PAGE4 + 154;
+    /// Les icones des futons (plies), la cire des bougies teintes et leurs icones : une tuile par couleur.
+    pub const FUTON_ICONS: u16 = PAGE4 + 160;
+    pub const CANDLES: u16 = PAGE4 + 176;
+    pub const CANDLE_ICONS: u16 = PAGE4 + 192;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -716,6 +784,10 @@ pub enum Shape {
     Door,
     /// Trappe : un panneau de trois seiziemes, couche en bas ou en haut de sa case, dresse quand elle s'ouvre.
     Trapdoor,
+    /// Futon ou natte goza : une moitie d'un couchage de deux cases, bas (neuf seiziemes, quatre pour la natte).
+    Bed,
+    /// Bougies : une a quatre petites colonnes de cire.
+    Candle,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -746,6 +818,8 @@ pub fn shape(b: B) -> Shape {
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
         TATAMI | SNOW_LAYER => Shape::Mat,
+        _ if is_bed(b) => Shape::Bed,
+        _ if is_candle(b) => Shape::Candle,
         _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
@@ -770,7 +844,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle => true,
         _ => false,
     }
 }
@@ -870,6 +944,9 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Pane => arms(0.0625, 1.0),
         Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::Model => crate::copper::model_boxes(model_kind(b), m, collide),
+        // Le contour vise est le volume qui arrete : le detail du dessin est dans `parts`.
+        Shape::Bed => bed_boxes(b, m),
+        Shape::Candle => vec![candle_box(m)],
         Shape::Door => vec![panel(door_side(m))],
         Shape::Trapdoor if m & DOOR_OPEN != 0 => vec![panel(facing_of(m))],
         Shape::Trapdoor if m & DOOR_HINGE != 0 => vec![[0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]],
@@ -888,6 +965,108 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Cube if collide && solid(b, m) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         _ => vec![],
     }
+}
+
+/// Une piece du dessin d'un bloc fait de plusieurs boites qui n'ont pas toutes la meme texture : la boite, ses six
+/// tuiles (dans l'ordre des faces), et vrai pour deux plans en croix (une meche, une flamme) plutot qu'un pave.
+pub type Piece = (Box6, [u16; 6], bool);
+
+/// La boite d'une piece dessinee le chevet vers +z, en seiziemes, tournee vers le sens `dir` du bloc.
+fn turned(px: [f32; 6], dir: u8) -> Box6 {
+    crate::copper::facing(px.map(|v| v / 16.0), dir)
+}
+
+/// Ce qui arrete les corps sur un futon ou une natte goza. Le futon monte a neuf seiziemes (le lit de Minecraft) ;
+/// la natte a quatre, et a cinq sous son oreiller, au bout du chevet (StrawBedBlock).
+fn bed_boxes(b: B, m: u8) -> Vec<Box6> {
+    if b != GOZA {
+        return vec![[0.0, 0.0, 0.0, 1.0, 0.5625, 1.0]];
+    }
+    let mut v = vec![[0.0, 0.0, 0.0, 1.0, 0.25, 1.0]];
+    if m & BED_HEAD != 0 {
+        v.push(turned([0.0, 0.0, 8.0, 16.0, 5.0, 16.0], m & 3));
+    }
+    v
+}
+
+/// Les bougies d'une case, en seiziemes : le coin (x, z) de chacune et sa hauteur (les modeles de Minecraft). Chaque
+/// bougie fait deux seiziemes de cote.
+pub fn candle_spots(m: u8) -> &'static [(f32, f32, f32)] {
+    match candle_count(m) {
+        1 => &[(7.0, 7.0, 6.0)],
+        2 => &[(5.0, 7.0, 5.0), (9.0, 6.0, 6.0)],
+        3 => &[(7.0, 9.0, 3.0), (5.0, 7.0, 5.0), (8.0, 6.0, 6.0)],
+        _ => &[(6.0, 8.0, 3.0), (9.0, 8.0, 5.0), (5.0, 5.0, 5.0), (8.0, 5.0, 6.0)],
+    }
+}
+
+/// Ce qui arrete les corps devant des bougies : une seule boite autour d'elles, haute de six seiziemes
+/// (CandleBlock.SHAPES).
+fn candle_box(m: u8) -> Box6 {
+    let px = match candle_count(m) {
+        1 => [7.0, 0.0, 7.0, 9.0, 6.0, 9.0],
+        2 => [5.0, 0.0, 6.0, 11.0, 6.0, 9.0],
+        3 => [5.0, 0.0, 6.0, 10.0, 6.0, 11.0],
+        _ => [5.0, 0.0, 5.0, 11.0, 6.0, 10.0],
+    };
+    px.map(|v: f32| v / 16.0)
+}
+
+/// Les pieces du dessin d'un futon, d'une natte goza ou de bougies.
+/// - Le futon : le matelas shikibuton, blanc, de cinq seiziemes ; par-dessus, la couette kakebuton de la couleur,
+///   qui couvre le pied et le debut du chevet, son col blanc rabattu, et l'oreiller makura. Un futon d'avant,
+///   d'une seule case, tient tout cela en raccourci.
+/// - La natte goza : la paille tressee, de quatre seiziemes, et au chevet son oreiller de paille roulee.
+/// - Les bougies : une colonne de cire par bougie, et sa meche (ou sa flamme, allumee), en croix.
+pub fn parts(b: B, m: u8) -> Vec<Piece> {
+    let dir = m & 3;
+    if is_candle(b) {
+        let wax = [tile(b, m, 0); 6];
+        let wick = [if m & CANDLE_LIT != 0 { t::CANDLE_FLAME } else { t::CANDLE_WICK }; 6];
+        let mut v = Vec::new();
+        for &(x, z, h) in candle_spots(m) {
+            v.push(([x, 0.0, z, x + 2.0, h, z + 2.0].map(|k| k / 16.0), wax, false));
+            // La meche, un seizieme de cote ; la flamme, large de trois et haute de quatre, deborde un peu la cire.
+            let (side, top) = if m & CANDLE_LIT != 0 { (1.5, 4.0) } else { (0.5, 1.0) };
+            let (cx, cz) = (x + 1.0, z + 1.0);
+            v.push(([cx - side, h, cz - side, cx + side, h + top, cz + side].map(|k| k / 16.0), wick, true));
+        }
+        return v;
+    }
+    // Un oreiller est couche en travers : ses deux bouts regardent les cotes du futon (x du dessin), donc x ou z du
+    // monde selon le sens ; le reste montre sa longueur.
+    let pillow_tiles = |long: u16, end: u16| -> [u16; 6] {
+        if dir < 2 {
+            [long, long, long, long, end, end]
+        } else {
+            [end, end, long, long, long, long]
+        }
+    };
+    if b == GOZA {
+        let mut v = vec![(turned([0.0, 0.0, 0.0, 16.0, 4.0, 16.0], dir), [t::GOZA; 6], false)];
+        if m & BED_HEAD != 0 {
+            v.push((turned([1.0, 4.0, 10.0, 15.0, 6.0, 15.0], dir), pillow_tiles(t::GOZA_PILLOW, t::GOZA_PILLOW_END), false));
+        }
+        return v;
+    }
+    let quilt = [tile(b, m, 0); 6];
+    let (white, pillow) = ([t::FUTON_MATTRESS; 6], pillow_tiles(t::FUTON_PILLOW, t::FUTON_PILLOW_END));
+    let mut v = vec![(turned([0.0, 0.0, 0.0, 16.0, 5.0, 16.0], dir), white, false)];
+    let top: &[([f32; 6], [u16; 6])] = if m & BED_PAIR == 0 {
+        // Le futon d'une seule case : la couette sur la moitie du pied, le col, l'oreiller.
+        &[([0.0, 5.0, 0.0, 16.0, 9.0, 8.0], quilt), ([0.0, 5.0, 8.0, 16.0, 9.0, 10.0], white), ([3.0, 5.0, 11.0, 13.0, 8.0, 15.0], pillow)]
+    } else if m & BED_HEAD != 0 {
+        &[([0.0, 5.0, 0.0, 16.0, 9.0, 5.0], quilt), ([0.0, 5.0, 5.0, 16.0, 9.0, 7.0], white), ([3.0, 5.0, 9.0, 13.0, 8.0, 14.0], pillow)]
+    } else {
+        &[([0.0, 5.0, 0.0, 16.0, 9.0, 16.0], quilt)]
+    };
+    v.extend(top.iter().map(|(px, tiles)| (turned(*px, dir), *tiles, false)));
+    v
+}
+
+/// Les quarts de tour du dessus d'une piece dessinee le chevet vers +z, pour le sens `dir` du bloc (voir `turned`).
+pub fn top_turns(dir: u8) -> usize {
+    [3, 1, 0, 2][(dir & 3) as usize]
 }
 
 /// Le sens d'une porte ou d'une trappe (bits 2 et 3 de sa meta).
@@ -979,7 +1158,7 @@ pub fn opaque(b: B) -> bool {
         return false;
     }
     shape(b) == Shape::Cube
-        && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+        && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
         && !crate::copper::is_grate(b)
         && crate::dyes::glass_color(b).is_none()
 }
@@ -1041,6 +1220,8 @@ pub fn emit(b: B, m: u8) -> u8 {
         FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
         // L'ampoule d'akagane n'eclaire qu'allumee : 15, 12, 8 ou 4 selon sa patine (sa fiche).
         _ if crate::copper::is_bulb(b) && m & 1 == 0 => 0,
+        // Les bougies : trois de lumiere chacune, allumees (CandleBlock.LIGHT_EMISSION).
+        _ if is_candle(b) => if m & CANDLE_LIT != 0 { 3 * candle_count(m) } else { 0 },
         // Un kama de lave eclaire comme la lave.
         KAMA => if (m >> 2) & 3 == 1 && m & 3 > 0 { 15 } else { 0 },
         _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
@@ -1386,7 +1567,11 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         EXPLOSIVE => t::EXPLOSIVE,
-        BED => t::BED,
+        // Le futon : sa couette (les pieces de son dessin sont dans `parts`) ; la natte goza ; la cire des bougies.
+        _ if crate::dyes::futon_color(b).is_some() => t::FUTON_QUILT + crate::dyes::futon_color(b).unwrap_or(0) as u16,
+        GOZA => t::GOZA,
+        ROSOKU => t::ROSOKU,
+        _ if crate::dyes::candle_color(b).is_some() => t::CANDLES + crate::dyes::candle_color(b).unwrap_or(0) as u16,
         WOOL => t::DYED_WOOL,
         _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as u16,
         // Le mosen a le dessin de la fourrure de sa couleur ; la paroi et la cloison teintes, le meme papier.

@@ -19,16 +19,16 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **111 identiques (22 %)**, **111 différents (22 %)**,
-**279 absents (56 %)**.
+**501 éléments** passés en revue dans 23 tableaux : **118 identiques (24 %)**, **105 différents (21 %)**,
+**278 absents (55 %)**.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
 | 1. Vie, faim, saturation, régénération | 21 | 11 | 8 | 2 |
 | 2. Blessures de l'environnement | 9 | 1 | 4 | 4 |
-| 3. Mort et réapparition | 11 | 5 | 4 | 2 |
+| 3. Mort et réapparition | 11 | 7 | 2 | 2 |
 | 4. Expérience | 15 | 6 | 4 | 5 |
-| 5. Lit et sommeil | 9 | 3 | 4 | 2 |
+| 5. Lit et sommeil | 9 | 8 | 0 | 1 |
 | 6. Combat (reste après la note 04) | 28 | 10 | 10 | 8 |
 | 7.1 Enchantements (les 43) | 43 | 14 | 1 | 28 |
 | 7.2 Table, livres, enclume, meule | 18 | 8 | 4 | 6 |
@@ -47,7 +47,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
 | 22. Raids et présages | 9 | 0 | 0 | 9 |
-| **Total** | **501** | **111** | **111** | **279** |
+| **Total** | **501** | **118** | **105** | **278** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -141,8 +141,8 @@ Sources Minecraft : `data/minecraft/damage_type/*.json` (51 types), `Entity.java
 | L'expérience : min(7 × niveau, 100) points lâchés en orbes, le reste perdu | récupérer une partie | tout est mis à 0, rien n'est lâché (`server/src/lib.rs:2801`) | `différent` | lâcher des « hitodama » d'expérience |
 | Objets au sol : disparaissent après 5 min | course pour récupérer | 300 s (`server/src/lib.rs:1838`) | `identique` | — |
 | Réapparition : 20 PV, faim 20, saturation 5, effets effacés | repartir neuf | `respawn` (`server/src/lib.rs:2838-2845`) | `identique` | — |
-| Lit = point de réapparition ; lit détruit ou bouché → point du monde (avec message) | base sûre | `home` (`server/src/lib.rs:2837`) mais il **reste** valable si le futon est cassé | `différent` | vérifier le futon à la réapparition |
-| Rayon de réapparition autour du point du monde (règle, 10 blocs) | éparpiller les nouveaux | point exact (`server/src/lib.rs:3124`) | `différent` | — (règle `rayon_apparition`) |
+| Lit = point de réapparition ; lit détruit ou bouché → point du monde (avec message) | base sûre | `respawn_point` (`server/src/sommeil.rs`) : on se relève à côté du futon s'il a encore ses deux moitiés et de la place autour ; sinon le point est perdu, avec son message (C10, D5g) | `identique` | — |
+| Rayon de réapparition autour du point du monde (règle, 10 blocs) | éparpiller les nouveaux | `spawn_spot` (`server/src/sommeil.rs`), règle `rayon_apparition` (C10) | `identique` | — |
 | Ancre de réapparition (Nether, chargée à la pierre lumineuse, explose ailleurs) | réapparaître hors surface | rien : mourir dans l'Abîme ramène à la surface (`server/src/lib.rs:2851-2857`) | `absent` | « Tōrō de rappel » : lanterne de pierre de l'Abîme chargée de cristal de braise |
 | Mort dans une autre dimension : retour au point de réapparition | — | `server/src/lib.rs:2851-2857` | `identique` | — |
 | Écran de mort : « Réapparaître » / « Écran titre » et score (XP totale) | — | `Entrée` pour réapparaître (`docs/jouer.md:35`) ; score : à vérifier | `différent` | afficher le score sur un ema |
@@ -177,18 +177,18 @@ Epicube : `shared/src/ench.rs:163-184`, `server/src/lib.rs:1659-1686`.
 
 Sources Minecraft : `ServerPlayer.startSleepInBed`, `Player.java` (`SLEEP_DURATION` = 100),
 `GameRules.PLAYERS_SLEEPING_PERCENTAGE`, `world/attribute/EnvironmentAttributes.java` (`bed_rule`).
-Epicube : `sleep` (`server/src/lib.rs:2263-2281`), futon `BED` (`shared/src/blocks.rs:41`).
+Epicube : `server/src/sommeil.rs` (C10, D5g), futons `dyes::futon` et natte goza `GOZA` (`shared/src/blocks.rs`).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Lit : clic droit fixe le point de réapparition, même de jour | base | futon (`server/src/lib.rs:2272`) | `identique` | — |
-| Dormir seulement quand il fait sombre (nuit ou orage) | passer la nuit | nuit seulement (`server/src/lib.rs:2270`) ; il n'y a pas d'orage dans Epicube | `identique` | — |
-| Pas de sommeil si un monstre est à moins de 8 blocs (5 en hauteur) | sécuriser sa chambre | rien | `absent` | « Un yōkai rôde, impossible de dormir » |
-| Rester couché 100 ticks (5 s) avant que la nuit passe | moment de repos | la nuit saute à l'instant du clic (`server/src/lib.rs:2273-2274`) | `différent` | s'allonger sur le futon 5 s |
-| Pourcentage de joueurs couchés (règle, 100 %) | accord en multijoueur | un seul joueur suffit | `différent` | règle `pourcentage_sommeil` |
-| Réveil au lever du jour | — | heure remise à 0,02 (`server/src/lib.rs:2273`) | `identique` | — |
-| Lit hors du monde normal : explosion de puissance 5 **avec feu** | piège des autres dimensions | explosion de 5 sans feu (`server/src/lib.rs:2265-2268`) | `différent` | ajouter les flammes quand le feu existera |
-| Lit trop loin (> 3 blocs), occupé, obstrué | règles de couchage | portée générale seulement (`in_reach`) | `différent` | messages « futon occupé / trop loin » |
+| Lit : clic droit fixe le point de réapparition, même de jour | base | futon (`lie_down`) ; pas la natte goza, comme le lit de paille | `identique` | — |
+| Dormir seulement quand il fait sombre (nuit ou orage) | passer la nuit | de 12 542 à 23 459 ticks, ou pendant l'orage (`sleep_time`) | `identique` | — |
+| Pas de sommeil si un monstre est à moins de 8 blocs (5 en hauteur) | sécuriser sa chambre | `monsters_near`, sauf en créatif | `identique` | — |
+| Rester couché 100 ticks (5 s) avant que la nuit passe | moment de repos | `SLEEP_TICKS` = 100 (`tick_sleep`) | `identique` | — |
+| Pourcentage de joueurs couchés (règle, 100 %) | accord en multijoueur | règle `pourcentage_dormeurs` (`tick_sleep`) | `identique` | — |
+| Réveil au lever du jour | — | l'aube du lendemain, et l'averse passe (`tick_sleep`) ; on se relève à côté du futon (`stand_up_spot`) | `identique` | — |
+| Lit hors du monde normal : explosion de puissance 5 **avec feu** | piège des autres dimensions | explosion de 5 avec le feu (`sleep`, `server/src/lib.rs`) ; la natte goza s'y défait seulement | `identique` | — |
+| Lit trop loin (> 3 blocs), occupé, obstrué | règles de couchage | trois blocs (deux en hauteur) de l'une des deux moitiés, futon occupé, bloc plein au-dessus, chacun avec son message (`lie_down`) | `identique` | — |
 | Fantômes : après 3 nuits sans dormir (statistique « temps depuis le repos ») | punir les nuits blanches | rien | `absent` | « Ittan-momen » : drap volant qui fond sur les insomniaques |
 
 ## 6. Combat : ce qui reste après la note 04

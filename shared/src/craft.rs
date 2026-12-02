@@ -105,6 +105,21 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     }
     // Quatre boules d'argile refont un bloc d'argile nendo.
     add(v, &["BB", "BB"], &[('B', NENDO_BALL)], NENDO as Id, 1);
+    // Une teinture et un futon d'une autre couleur : un futon de sa couleur (dye_*_bed).
+    for c in 0..dyes::COUNT {
+        let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
+        for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
+            add_variant(v, &[dye(c), dyes::futon(w) as Id], dyes::futon(c) as Id, 1, 33 + c as u16);
+        }
+    }
+    // La natte goza (le lit de paille) : trois bottes de wara en ligne en font quatre.
+    add(v, &["WWW"], &[('W', WARA as Id)], GOZA as Id, 4);
+    // La bougie rosoku : une corde sur un rayon de cire. Une bougie de cire nue et une teinture : une bougie
+    // teinte (une bougie deja teinte ne se reteint pas).
+    add(v, &["C", "M"], &[('C', STRING), ('M', MITSURO)], ROSOKU as Id, 1);
+    for c in 0..dyes::COUNT {
+        add_any(v, &[ROSOKU as Id, dye(c)], dyes::candle(c) as Id, 1);
+    }
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -191,7 +206,10 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["  S", " ST", "S T"], &[('S', s), ('T', STRING)], FISHING_ROD, 1);
         add(&mut v, &["B", "B"], &[('B', BAMBOO as Id)], STICK, 1);
         add(&mut v, &["SS", "SS"], &[('S', STRING)], WOOL as Id, 1);
-        add(&mut v, &["WWW", "PPP"], &[('W', WOOL as Id), ('P', p)], BED as Id, 1);
+        // Le futon : trois fourrures d'une couleur sur trois planches (les lits de chaque couleur).
+        for c in 0..crate::dyes::COUNT {
+            add(&mut v, &["WWW", "PPP"], &[('W', crate::dyes::wool(c) as Id), ('P', p)], crate::dyes::futon(c) as Id, 1);
+        }
         dye_recipes(&mut v);
         // Armes.
         let iron = IRON_INGOT;
@@ -781,7 +799,8 @@ mod tests {
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
         let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
-        assert_eq!(groups.len(), 32, "seize fourrures, seize mosen");
+        assert_eq!(groups.len(), 48, "seize fourrures, seize mosen, seize futons");
+        assert!(recipes().iter().filter(|r| r.group == 33 + dyes::RED as u16).all(|r| r.out == dyes::futon(dyes::RED) as Id));
         assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u16).all(|r| r.out == wool(dyes::RED) as Id));
         assert!(recipes().iter().filter(|r| r.group == 17 + dyes::RED as u16).all(|r| r.out == dyes::carpet(dyes::RED) as Id));
         // D5e : le mosen (2 fourrures → 3, reteint un par un), les parois shoji teintes (8 autour d'une teinture → 8)
@@ -821,5 +840,24 @@ mod tests {
         assert_eq!(out([0, 0, k, 0, k, k, k, k, k]), Some((dyes::concrete_stairs(red) as Id, 4)), "en miroir");
         // Le shikkui ne se fabrique pas : il faut mouiller la poudre.
         assert!(recipes().iter().all(|r| dyes::concrete_color(r.out as B).is_none()));
+        // D5g : le futon de chaque couleur (3 fourrures sur 3 planches), reteint d'une teinture ; la natte goza (3
+        // bottes de wara → 4) ; la bougie rosoku (une corde sur un rayon de cire), teinte une fois pour toutes.
+        let pl = PLANKS as Id;
+        for c in 0..dyes::COUNT {
+            let f = wool(c) as Id;
+            assert_eq!(out([f, f, f, pl, pl, pl, 0, 0, 0]), Some((dyes::futon(c) as Id, 1)), "futon {c}");
+            for w in 0..dyes::COUNT {
+                assert_eq!(out([0, dye(c), 0, 0, dyes::futon(w) as Id, 0, 0, 0, 0]), (c != w).then_some((dyes::futon(c) as Id, 1)), "teinture {c} sur futon {w}");
+            }
+            assert_eq!(out([0, 0, 0, dye(c), ROSOKU as Id, 0, 0, 0, 0]), Some((dyes::candle(c) as Id, 1)));
+            assert!(out([0, 0, 0, dye(blue), dyes::candle(c) as Id, 0, 0, 0, 0]).is_none(), "une bougie teinte ne se reteint pas");
+        }
+        assert_eq!(dyes::futon(dyes::WHITE), BED);
+        let (f1, f2) = (wool(red) as Id, wool(blue) as Id);
+        assert!(out([f1, f2, f1, pl, pl, pl, 0, 0, 0]).is_none(), "trois fourrures de la meme couleur");
+        let (wa, st, mi) = (WARA as Id, STRING, MITSURO);
+        assert_eq!(out([wa, wa, wa, 0, 0, 0, 0, 0, 0]), Some((GOZA as Id, 4)));
+        assert_eq!(out([0, st, 0, 0, mi, 0, 0, 0, 0]), Some((ROSOKU as Id, 1)));
+        assert!(out([0, mi, 0, 0, st, 0, 0, 0, 0]).is_none(), "la corde au-dessus du rayon");
     }
 }

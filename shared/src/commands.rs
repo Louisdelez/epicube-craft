@@ -246,9 +246,14 @@ pub fn item_from(word: &str) -> Option<Id> {
     all.into_iter().find(|id| item_word(*id) == word).or_else(|| old_word(&word))
 }
 
-/// Les anciens mots, que les modes et les scripts deja ecrits gardent : la fourrure etait toute blanche.
+/// Les anciens mots, que les modes et les scripts deja ecrits gardent : la fourrure etait toute blanche, le futon
+/// aussi.
 pub fn old_word(word: &str) -> Option<Id> {
-    (plain(word) == "fourrure").then_some(crate::blocks::WOOL as Id)
+    match plain(word).as_str() {
+        "fourrure" => Some(crate::blocks::WOOL as Id),
+        "futon" => Some(crate::blocks::BED as Id),
+        _ => None,
+    }
 }
 
 pub fn index_of(list: &[&str], word: &str) -> Option<u8> {

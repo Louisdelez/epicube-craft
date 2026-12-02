@@ -289,7 +289,8 @@ local function blocDeMode(bloc: number): { number }?
 end
 
 function Apparence.faces(bloc: number, meta: number?): { number }?
-	if bloc >= 160 then
+	-- Les blocs des modes vont de 160 a 255 ; au-dela de 2048, ce sont de nouveau ceux du jeu (akagane, teintures).
+	if bloc >= 160 and bloc <= 255 then
 		return blocDeMode(bloc)
 	end
 	local etats = Textures.etats[bloc]

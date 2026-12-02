@@ -615,9 +615,10 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id {
+        // La natte goza aussi (le lit de paille).
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() {
         1
     } else {
         64
@@ -735,7 +736,7 @@ pub fn compost_chance(id: Id) -> f64 {
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
             b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => 0.65,
             crate::flowers::HANABIRA => 0.3,
-            WARA => 0.85,
+            WARA | GOZA => 0.85,
             _ => 0.0,
         },
         _ => 0.0,
@@ -770,6 +771,11 @@ pub fn icon(id: Id) -> u16 {
     match id as B {
         DOOR => return t::DOOR_ICONS,
         IRON_DOOR => return t::DOOR_ICONS + 1,
+        // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
+        GOZA => return t::GOZA_ICON,
+        ROSOKU => return t::ROSOKU_ICON,
+        b if crate::dyes::futon_color(b).is_some() => return t::FUTON_ICONS + crate::dyes::futon_color(b).unwrap_or(0) as u16,
+        b if crate::dyes::candle_color(b).is_some() => return t::CANDLE_ICONS + crate::dyes::candle_color(b).unwrap_or(0) as u16,
         _ => {}
     }
     if crate::blocks::is_block_item(id) {
@@ -833,7 +839,7 @@ pub fn place_block(id: Id) -> Option<B> {
 
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat) || b == CACTUS || crate::blocks::is_lantern(b)
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle) || b == CACTUS || crate::blocks::is_lantern(b)
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
@@ -876,8 +882,8 @@ pub fn support_ok(b: B, below: B) -> bool {
             opaque(below) || crate::dyes::is_glass(below)
         }
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
-        // chaine ou un hiraishin (LanternBlock.canSurvive).
-        _ if crate::blocks::is_lantern(b) => {
+        // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).
+        _ if crate::blocks::is_lantern(b) || crate::blocks::is_candle(b) => {
             opaque(below) || crate::dyes::is_glass(below) || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
         }
         _ => true,
@@ -1175,6 +1181,10 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         // La porte et la grande fleur se ramassent par leur moitie basse.
         _ if (shape(b) == Shape::Door || crate::flowers::tall(b)) && m & DOOR_UPPER != 0 => vec![],
+        // Le futon et la natte goza se ramassent par leur chevet (ou par leur seule case, pour un futon d'avant).
+        _ if crate::blocks::is_bed(b) && m & (BED_PAIR | BED_HEAD) == BED_PAIR => vec![],
+        // Autant de bougies que la case en portait.
+        _ if crate::blocks::is_candle(b) => one(b as Id, crate::blocks::candle_count(m) as i32),
         // Autant de petales que le bloc en portait.
         crate::flowers::HANABIRA => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
@@ -1376,7 +1386,8 @@ pub fn name(id: Id) -> String {
             SIGTORCH => "Lanterne hitodama",
             LAMP => "Lanterne andon",
             EXPLOSIVE => "Feux d'artifice",
-            BED => "Futon",
+            ROSOKU => "Bougie rōsoku",
+            GOZA => "Natte goza",
             WOOL => "Fourrure blanche",
             _ if crate::dyes::wool_color(id as B).is_some() => crate::dyes::WOOL_NAMES[crate::dyes::wool_color(id as B).unwrap_or(0) as usize],
             _ if crate::dyes::of(id as B).is_some() => return crate::dyes::name(id as B).unwrap_or_default(),
@@ -1554,6 +1565,57 @@ pub fn remove(slots: &mut [Slot], id: Id, mut n: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot D5g : les futons de couleur en deux moities, la natte goza, les bougies rosoku.
+    #[test]
+    fn futons_goza_and_candles() {
+        use crate::blocks::*;
+        use crate::dyes;
+        let air = |_: i32, _: i32| AIR;
+        let red = dyes::futon(dyes::RED);
+        assert!(is_bed(BED) && is_bed(red) && is_bed(GOZA) && !is_bed(WOOL));
+        assert!(shape(red) == Shape::Bed && shape(GOZA) == Shape::Bed && !opaque(red) && solid(red, 0));
+        // Le futon arrete a neuf seiziemes ; la natte a quatre, et a cinq sous son oreiller, au bout du chevet
+        // (vers +z pour le sens 2, vers +x pour le sens 0).
+        assert_eq!(boxes(red, bed_meta(0, true), true, air), vec![[0.0, 0.0, 0.0, 1.0, 0.5625, 1.0]]);
+        assert_eq!(boxes(GOZA, bed_meta(2, false), true, air), vec![[0.0, 0.0, 0.0, 1.0, 0.25, 1.0]]);
+        assert_eq!(boxes(GOZA, bed_meta(2, true), true, air)[1], [0.0, 0.0, 0.5, 1.0, 0.3125, 1.0]);
+        assert_eq!(boxes(GOZA, bed_meta(0, true), true, air)[1], [0.5, 0.0, 0.0, 1.0, 0.3125, 1.0]);
+        // L'autre moitie : devant le pied, derriere le chevet.
+        assert_eq!((bed_other(bed_meta(0, false)), bed_other(bed_meta(0, true))), ([1, 0, 0], [-1, 0, 0]));
+        assert_eq!((bed_other(bed_meta(3, false)), bed_other(bed_meta(3, true))), ([0, 0, -1], [0, 0, 1]));
+        // Le dessin : le pied porte le matelas et la couette ; le chevet y ajoute le col et l'oreiller.
+        assert_eq!((parts(red, bed_meta(2, false)).len(), parts(red, bed_meta(2, true)).len(), parts(BED, 0).len()), (2, 4, 4));
+        assert_eq!((parts(GOZA, bed_meta(1, false)).len(), parts(GOZA, bed_meta(1, true)).len()), (1, 2));
+        assert_eq!(parts(red, bed_meta(2, false))[1].1[2], t::FUTON_QUILT + dyes::RED as u16);
+        // Le futon ne tombe que de son chevet (ou d'un futon d'avant, d'une seule case) ; il ne s'empile pas, la
+        // natte par seize ; la natte se composte et brule, pas le futon.
+        let mut rng = Rng::new(3);
+        assert!(drops(red, bed_meta(0, false), &mut rng).is_empty());
+        assert_eq!(drops(red, bed_meta(0, true), &mut rng), vec![Stack::new(red as Id, 1)]);
+        assert_eq!(drops(BED, 0, &mut rng), vec![Stack::new(BED as Id, 1)]);
+        assert_eq!(drops(GOZA, bed_meta(1, true) | BED_OCCUPIED, &mut rng), vec![Stack::new(GOZA as Id, 1)]);
+        assert_eq!((max_stack(red as Id), max_stack(BED as Id), max_stack(GOZA as Id)), (1, 1, 16));
+        assert_eq!((compost_chance(GOZA as Id), compost_chance(red as Id)), (0.85, 0.0));
+        assert_eq!((name(BED as Id), name(red as Id), name(GOZA as Id)), ("Futon blanc".to_string(), "Futon rouge".to_string(), "Natte goza".to_string()));
+        // Les bougies : une a quatre par case, trois de lumiere chacune une fois allumees, une boite autour d'elles.
+        let blue = dyes::candle(dyes::BLUE);
+        assert!(is_candle(ROSOKU) && is_candle(blue) && shape(blue) == Shape::Candle && !opaque(blue) && solid(blue, 0));
+        assert_eq!((candle_count(0), candle_count(3 | CANDLE_LIT)), (1, 4));
+        assert_eq!((emit(blue, 3), emit(blue, CANDLE_LIT), emit(blue, 1 | CANDLE_LIT), emit(ROSOKU, 3 | CANDLE_LIT)), (0, 3, 6, 12));
+        assert_eq!(boxes(ROSOKU, 0, true, air), vec![[0.4375, 0.0, 0.4375, 0.5625, 0.375, 0.5625]]);
+        assert_eq!(boxes(ROSOKU, 3, true, air), vec![[0.3125, 0.0, 0.3125, 0.6875, 0.375, 0.625]]);
+        assert_eq!(parts(ROSOKU, 3).len(), 8, "quatre colonnes de cire, quatre meches");
+        assert!(parts(ROSOKU, 0).iter().any(|p| p.2 && p.1[0] == t::CANDLE_WICK));
+        assert!(parts(blue, CANDLE_LIT).iter().any(|p| p.2 && p.1[0] == t::CANDLE_FLAME));
+        assert_eq!(parts(blue, 0)[0].1[0], t::CANDLES + dyes::BLUE as u16);
+        // Cassees, elles rendent autant de bougies ; il leur faut un appui dessous.
+        assert_eq!(drops(blue, 2 | CANDLE_LIT, &mut rng), vec![Stack::new(blue as Id, 3)]);
+        assert!(needs_support(ROSOKU) && needs_support(blue) && !needs_support(red));
+        assert_eq!((name(ROSOKU as Id), name(blue as Id)), ("Bougie rōsoku".to_string(), "Bougie rōsoku bleue".to_string()));
+        // Leurs icones sont des tuiles a elles.
+        assert_eq!((icon(red as Id), icon(GOZA as Id), icon(ROSOKU as Id), icon(blue as Id)), (t::FUTON_ICONS + dyes::RED as u16, t::GOZA_ICON, t::ROSOKU_ICON, t::CANDLE_ICONS + dyes::BLUE as u16));
+    }
 
     #[test]
     fn stacking() {

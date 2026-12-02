@@ -651,11 +651,22 @@ fn turn_body(body_yaw: &mut f32, yaw: f32, speed: f32, dt: f32) {
     }
 }
 
+/// L'angle d'un dormeur : celui du futon (ou de la natte) sous ses pieds, du pied vers le chevet. Rien sur un futon
+/// d'une seule case, qui n'a pas de sens.
+fn bed_yaw(world: &World, feet: Vec3) -> Option<f32> {
+    let (b, m) = world.block(feet.x.floor() as i32, (feet.y - 0.1).floor() as i32, feet.z.floor() as i32);
+    (shared::blocks::is_bed(b) && m & shared::blocks::BED_PAIR != 0).then(|| {
+        let d = shared::signal::DIRS4[(m & 3) as usize];
+        (d[0] as f32).atan2(d[2] as f32)
+    })
+}
+
 /// Dessine un joueur entier : son corps dans sa posture, son armure, l'objet qu'il tient.
 fn push_person(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Shapes, p: &Person, light: [u8; 4]) {
     let start = out.len();
     push_person_standing(out, model, shapes, p, light);
-    // Couche dans un futon : tout le corps bascule sur le dos, la tete vers ou il regardait.
+    // Couche dans un futon : tout le corps bascule sur le dos, la tete vers le chevet (`body_yaw` est alors l'angle du
+    // futon, voir `bed_yaw`).
     if p.lying {
         let right = Vec3::new(p.body_yaw.cos(), 0.0, -p.body_yaw.sin());
         let q = Quat::from_axis_angle(right, std::f32::consts::FRAC_PI_2);
@@ -2809,6 +2820,13 @@ impl App {
                 self.vel_end.y = -falling;
                 self.on_ground = false;
             }
+            // Sur un futon, on rebondit des trois quarts de sa vitesse, si l'on tombait plus vite que la pesanteur ne tire
+            // en un tick (sauf accroupi) ; la natte goza, elle, ne rend rien.
+            if r.on_ground && falling < -1.6 && !self.sneaking && shared::dyes::futon_color(self.world.block_at(self.pos - Vec3::Y * 0.1)).is_some() {
+                self.vel.y = -falling * 0.75;
+                self.vel_end.y = -falling * 0.75;
+                self.on_ground = false;
+            }
             // Contre un bloc de mizuame, on glisse lentement (un vingtieme de bloc par tick au plus).
             if r.hit_wall && !r.on_ground && self.vel.y < -1.0 {
                 let side = [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z].iter().any(|d| self.world.block_at(self.pos + *d * (HALF_W + 0.05) + Vec3::Y * 0.5) == shared::blocks::MIZUAME_BLOCK);
@@ -3214,6 +3232,10 @@ impl App {
         let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
         let up = right.cross(look).normalize_or(Vec3::Y);
         let mut eye = self.pos + Vec3::Y * self.eye_h();
+        // Couche, on voit depuis l'oreiller : la tete est au chevet, les pieds au bout du futon.
+        if let Some(yaw) = self.sleep_at.and_then(|_| bed_yaw(&self.world, self.pos)) {
+            eye += Vec3::new(yaw.sin(), 0.0, yaw.cos()) * 1.45;
+        }
         let moving = Vec3::new(self.vel.x, 0.0, self.vel.z).length().min(4.5) / 4.5;
         let sway = if st.bobbing && self.on_ground && !self.fly { moving } else { 0.0 };
         eye += right * (self.bob.sin() * 0.035 * sway) + Vec3::Y * ((self.bob * 2.0).sin().abs() * 0.045 * sway);
@@ -3398,7 +3420,8 @@ impl App {
                 let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
@@ -3412,7 +3435,7 @@ impl App {
             let who = Person {
                 feet: self.pos,
                 yaw: self.yaw,
-                body_yaw: self.body_yaw,
+                body_yaw: self.sleep_at.and_then(|_| bed_yaw(&self.world, self.pos)).unwrap_or(self.body_yaw),
                 pitch: self.pitch,
                 walk: self.walk,
                 speed: Vec3::new(self.vel.x, 0.0, self.vel.z).length(),

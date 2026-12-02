@@ -1573,6 +1573,8 @@ impl Server {
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
         let mut fires: Vec<[i32; 3]> = Vec::new();
+        // Bougies touchees par un tir qui brule (fleche de Flamme, boule de feu) : elles s'allument.
+        let mut kindled: Vec<[i32; 3]> = Vec::new();
         // Tirages du bonus critique des fleches (une fleche n'en tire qu'un).
         let mut crits = (0..8).map(|_| self.rng.d()).collect::<Vec<f64>>().into_iter();
         // Degats a l'impact : une fleche blesse de sa vitesse (blocs par tick) x ses degats de base, arrondi
@@ -1631,6 +1633,9 @@ impl Server {
                 if self.world.get(c).is_none_or(|(b, m)| blocks::solid(b, m)) {
                     if p.kind == 0 {
                         struck.push((c, p.pos));
+                    }
+                    if p.kind == 1 || (p.kind == 0 && p.ench.level(shared::ench::FLAME) > 0) {
+                        kindled.push(c);
                     }
                     // La boule de feu allume un feu contre le bloc qu'elle touche.
                     if p.kind == 1 {
@@ -1813,6 +1818,9 @@ impl Server {
         }
         for f in fires {
             self.ignite(f);
+        }
+        for c in kindled {
+            self.light_candle(c);
         }
         for id in hurt {
             self.broadcast(ServerMsg::MobHurt { id }, None);
@@ -2091,7 +2099,7 @@ impl Server {
             blown.clear();
         }
         for p in &blown {
-            let Some((b, _)) = self.world.get(*p) else { continue };
+            let Some((b, bm)) = self.world.get(*p) else { continue };
             if b == AIR {
                 continue;
             }
@@ -2100,7 +2108,10 @@ impl Server {
                 self.prime(*p, fuse);
                 continue;
             }
-            let keep = !decay || self.rng.chance(1.0 / r.max(1.0));
+            // Le pied d'un futon ne rend rien lui-meme ; son chevet, reste seul, se defait aussitot et rend le futon
+            // entier, quoi qu'il en soit du butin de l'explosion.
+            let foot = blocks::is_bed(b) && bm & (blocks::BED_PAIR | blocks::BED_HEAD) == blocks::BED_PAIR;
+            let keep = foot || !decay || self.rng.chance(1.0 / r.max(1.0));
             self.break_block(*p, keep);
         }
         if fire {

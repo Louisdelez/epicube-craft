@@ -43,6 +43,31 @@ impl Server {
         false
     }
 
+    /// Allume les bougies rosoku de la case, si elles sont eteintes (briquet, lanceur, tir enflamme). Vrai si elles
+    /// se sont allumees.
+    pub(crate) fn light_candle(&mut self, p: [i32; 3]) -> bool {
+        match self.world.get(p) {
+            Some((b, m)) if blocks::is_candle(b) && m & blocks::CANDLE_LIT == 0 => {
+                self.world.set(p, b, m | blocks::CANDLE_LIT);
+                self.sound(p, shared::proto::sound::CANDLE, 1);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Mouche les bougies de la case, si elles brulent.
+    pub(crate) fn snuff_candle(&mut self, p: [i32; 3]) -> bool {
+        match self.world.get(p) {
+            Some((b, m)) if blocks::is_candle(b) && m & blocks::CANDLE_LIT != 0 => {
+                self.world.set(p, b, m & !blocks::CANDLE_LIT);
+                self.sound(p, shared::proto::sound::CANDLE, 0);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Le passage d'un feu (son tick planifie).
     pub(crate) fn fire_tick(&mut self, p: [i32; 3], age: u8) {
         if !self.fire_holds(p) {
@@ -160,5 +185,114 @@ impl Server {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shared::blocks::{CANDLE_LIT, ROSOKU, STONE};
+    use std::sync::mpsc;
+
+    fn lab() -> (Server, [i32; 3]) {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let c = [8, 300, 8];
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.set([c[0] + dx, c[1], c[2] + dz], STONE, 0);
+                for dy in 1..=6 {
+                    srv.world.set([c[0] + dx, c[1] + dy, c[2] + dz], AIR, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        (srv, c)
+    }
+
+    /// Les bougies rosoku : une a quatre par case, que le briquet (ou un tir enflamme) allume et que la main vide
+    /// mouche ; trois de lumiere par bougie ; cassees, elles se ramassent toutes ; il leur faut un appui.
+    #[test]
+    fn candles_stack_light_and_snuff() {
+        let (mut srv, c) = lab();
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 3.5]);
+        cl.ready = true;
+        cl.on_ground = true;
+        srv.clients.insert(1, cl);
+        let up = [c[0], c[1] + 1, c[2]];
+        let above = [c[0], c[1] + 2, c[2]];
+        let blue = shared::dyes::candle(shared::dyes::BLUE);
+        let hold = |srv: &mut Server, st: Option<Stack>| {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.sel = 0;
+            cl.inv[0] = st;
+        };
+        // Une bougie sur le sol, puis trois autres dans la meme case ; la cinquieme n'y entre pas, et ne tient pas
+        // sur des bougies.
+        hold(&mut srv, Some(Stack::new(blue as u16, 8)));
+        assert!(srv.place(1, c, up));
+        assert_eq!(srv.world.get(up), Some((blue, 0)));
+        for n in 1..4u8 {
+            assert!(srv.place(1, up, above));
+            assert_eq!(srv.world.get(up), Some((blue, n)));
+        }
+        assert!(!srv.place(1, up, above));
+        assert_eq!(srv.world.get(above), Some((AIR, 0)));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(4));
+        // Une bougie d'une autre cire ne se mele pas aux bleues.
+        hold(&mut srv, Some(Stack::new(ROSOKU as u16, 2)));
+        srv.world.set(up, blue, 0);
+        assert!(!srv.place(1, up, above));
+        assert_eq!(srv.world.get(up), Some((blue, 0)));
+        srv.world.set(up, blue, 3);
+        // Le briquet les allume (et s'use) : trois de lumiere par bougie.
+        assert_eq!(blocks::emit(blue, 3), 0);
+        hold(&mut srv, Some(Stack::new(items::LIGHTER, 1)));
+        let dur = srv.clients[&1].inv[0].unwrap().dur;
+        srv.use_item(1, Some((up, above)));
+        assert_eq!(srv.world.get(up), Some((blue, 3 | CANDLE_LIT)));
+        assert_eq!(blocks::emit(blue, 3 | CANDLE_LIT), 12);
+        assert_eq!(srv.clients[&1].inv[0].unwrap().dur, dur - 1);
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::CANDLE, pitch: 1, .. })));
+        // Une de plus sur des bougies allumees : elles le restent.
+        srv.world.set(up, blue, 1 | CANDLE_LIT);
+        hold(&mut srv, Some(Stack::new(blue as u16, 1)));
+        assert!(srv.place(1, up, above));
+        assert_eq!(srv.world.get(up), Some((blue, 2 | CANDLE_LIT)));
+        // La main vide les mouche ; eteintes, elle n'y fait rien.
+        hold(&mut srv, None);
+        srv.use_item(1, Some((up, above)));
+        assert_eq!(srv.world.get(up), Some((blue, 2)));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::CANDLE, pitch: 0, .. })));
+        srv.use_item(1, Some((up, above)));
+        assert_eq!(srv.world.get(up), Some((blue, 2)));
+        // Une fleche de Flamme les rallume.
+        let mut bow = Stack::new(items::YUMI, 1);
+        bow.ench = shared::ench::Ench::NONE.with(shared::ench::FLAME, 1);
+        hold(&mut srv, Some(bow));
+        let cl = srv.clients.get_mut(&1).unwrap();
+        cl.inv[1] = Some(Stack::new(items::ARROW, 2));
+        (cl.yaw, cl.pitch) = (std::f64::consts::PI, -0.36);
+        cl.last_hit = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        srv.shoot(1, 1.0);
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        assert_eq!(srv.world.get(up), Some((blue, 2 | CANDLE_LIT)));
+        // Cassees, elles rendent autant de bougies.
+        srv.drops.clear();
+        srv.break_block(up, true);
+        let got: u32 = srv.drops.iter().filter(|d| d.stack.id == blue as u16).map(|d| d.stack.n as u32).sum();
+        assert_eq!(got, 3);
+        // Sans appui dessous, elles tombent ; on n'en pose pas en l'air.
+        hold(&mut srv, Some(Stack::new(ROSOKU as u16, 2)));
+        assert!(srv.place(1, c, up));
+        srv.drops.clear();
+        srv.break_block(c, false);
+        assert_eq!(srv.world.get(up), Some((AIR, 0)));
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == ROSOKU as u16).count(), 1);
+        let side = [c[0] + 1, c[1], c[2]];
+        assert!(!srv.place(1, side, [c[0], c[1], c[2]]), "pas d'appui sous la case");
     }
 }

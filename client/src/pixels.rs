@@ -2062,6 +2062,217 @@ fn dyed_tiles(img: &mut Img) {
     }
 }
 
+/// La couette kakebuton : un semis de losanges kasuri sur le fond de la couleur.
+const KAKEBUTON: Map = [
+    "iiiiiiiiiiiiiiii",
+    "iiiwiiiiiiiwiiii",
+    "iiwiwiiiiiwiwiii",
+    "iiiwiiiiiiiwiiii",
+    "iiiiiiiiiiiiiiii",
+    "iiiiiiiwiiiiiiiw",
+    "wiiiiiwiwiiiiiwi",
+    "iiiiiiiwiiiiiiiw",
+    "iiiiiiiiiiiiiiii",
+    "iiiwiiiiiiiwiiii",
+    "iiwiwiiiiiwiwiii",
+    "iiiwiiiiiiiwiiii",
+    "iiiiiiiiiiiiiiii",
+    "iiiiiiiwiiiiiiiw",
+    "wiiiiiwiwiiiiiwi",
+    "iiiiiiiwiiiiiiiw",
+];
+/// Le matelas shikibuton : un coton blanc, pique de loin en loin.
+const SHIKIBUTON: Map = [
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwqwwwwwwwqwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwqwwwwwwwq",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwwwwwwwww",
+];
+/// L'oreiller makura, vu du dessus : la toile ecrue, nouee de rouge aux deux bouts.
+const MAKURA: Map = [
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+    "ppprrpppppprrppp",
+];
+/// La natte goza : les brins de paille, une rangee claire, une rangee liee par les fils de chaine.
+const GOZA: Map = [
+    "bbbbbbbbbbbbbbbb",
+    "acaaacaaacaaacaa",
+    "bbbbbbbbbbbbbbbb",
+    "aaacaaacaaacaaac",
+    "bbbbbbbbbbbbbbbb",
+    "acaaacaaacaaacaa",
+    "bbbbbbbbbbbbbbbb",
+    "aaacaaacaaacaaac",
+    "bbbbbbbbbbbbbbbb",
+    "acaaacaaacaaacaa",
+    "bbbbbbbbbbbbbbbb",
+    "aaacaaacaaacaaac",
+    "bbbbbbbbbbbbbbbb",
+    "acaaacaaacaaacaa",
+    "bbbbbbbbbbbbbbbb",
+    "aaacaaacaaacaaac",
+];
+/// L'oreiller de paille roulee de la natte, lie de deux cordelettes.
+const GOZA_ROLL: Map = [
+    "bbbbrbbbbbbrbbbb",
+    "aaaaraaaaaaraaaa",
+    "bbbbrbbbbbbrbbbb",
+    "ccccrccccccrcccc",
+    "bbbbrbbbbbbrbbbb",
+    "aaaaraaaaaaraaaa",
+    "bbbbrbbbbbbrbbbb",
+    "ccccrccccccrcccc",
+    "bbbbrbbbbbbrbbbb",
+    "aaaaraaaaaaraaaa",
+    "bbbbrbbbbbbrbbbb",
+    "ccccrccccccrcccc",
+    "bbbbrbbbbbbrbbbb",
+    "aaaaraaaaaaraaaa",
+    "bbbbrbbbbbbrbbbb",
+    "ccccrccccccrcccc",
+];
+/// Le futon plie pour le jour : le matelas en trois, la couette par-dessus, l'oreiller au sommet.
+const FUTON_ICON: Map = [
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    "....krpppprk....",
+    "....krpppprk....",
+    "..kkkkkkkkkkkk..",
+    ".kxxxXxxxXxxxxk.",
+    ".kxXxxxXxxxXxxk.",
+    ".kddddddddddddk.",
+    ".kxxxXxxxXxxxxk.",
+    ".kxXxxxXxxxXxxk.",
+    ".kkkkkkkkkkkkkk.",
+    "kwwwwwwwwwwwwwwk",
+    "kwqqqqqqqqqqqqwk",
+    "kwwwwwwwwwwwwwwk",
+    ".kkkkkkkkkkkkkk.",
+];
+/// La natte goza roulee, nouee d'une cordelette.
+const GOZA_ICON: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".kcckbbbbrbbbbk.",
+    "kcbbckaaaraaaaak",
+    "kcbcckbbbrbbbbbk",
+    "kcbbckaaaraaaaak",
+    "kcccckbbbrbbbbbk",
+    ".kcckaaaaraaaak.",
+    "..kkkkkkkkkkkk..",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+/// La bougie rosoku : plus large en haut, comme les bougies de cire japonaises, la meche dressee.
+const ROSOKU_ICON: Map = [
+    "................",
+    ".......n........",
+    ".......nn.......",
+    "....kkkkkkkk....",
+    "....kXxxxxdk....",
+    "....kXxxxxdk....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kXxxdk.....",
+    ".....kkkkkk.....",
+    "................",
+];
+const BEDDING_PAL: &Pal = &[('w', 0xF2EEE4), ('q', 0xDAD4C6), ('p', 0xE9DDC0), ('r', 0xC8382A), ('k', 0x1E1830)];
+const GOZA_PAL: &Pal = &[('a', 0xD8B45A), ('b', 0xE8CC7A), ('c', 0xA88838), ('r', 0x8A3A22), ('k', 0x1E1830)];
+
+/// Un petit dessin dans le coin de sa tuile, a un pixel des bords (la marge `mesh::CORNER`), sur fond transparent : la
+/// meche et la flamme d'une bougie, que le maillage ne lit que la.
+fn corner(rows: &[&str], pal: &Pal) -> Canvas {
+    let mut px = vec![0u32; N * N];
+    for (y, row) in rows.iter().enumerate() {
+        for (x, ch) in row.chars().enumerate() {
+            if ch != '.' {
+                px[(y + 1) * N + x + 1] = color(pal, ch);
+            }
+        }
+    }
+    Canvas { px, wrap: false, locked: Vec::new() }
+}
+
+/// La cire d'une bougie : unie, a peine marbree.
+fn wax(base: u32, seed: u32) -> Canvas {
+    plain(base, 0.05, 14, seed)
+}
+
+/// La couleur de la cire teinte : celle du shikkui, adoucie d'un peu d'ivoire.
+fn wax_color(c: usize) -> u32 {
+    mix(shared::dyes::CONCRETE_RGB[c], 0xFFF4DC, 0.16)
+}
+
+/// Les futons, la natte goza et les bougies rosoku : ce qui les habille, et leurs icones.
+fn bedding_tiles(img: &mut Img) {
+    const IVORY: u32 = 0xEADFB8;
+    let candle = |wax: u32| -> Vec<(char, u32)> { vec![('k', 0x1E1830), ('n', 0x2A2420), ('x', wax), ('X', tone(wax, 1.3)), ('d', tone(wax, 0.78))] };
+    for c in 0..16u16 {
+        let k = c as usize;
+        let base = shared::dyes::WOOL_RGB[k];
+        // Le motif : un ton clair de la couleur ; sur le blanc, un indigo pale.
+        let motif = if c == shared::dyes::WHITE as u16 { 0x8FA3CC } else { mix(base, 0xFFFFFF, if c == shared::dyes::BLACK as u16 { 0.45 } else { 0.6 }) };
+        let pal: Vec<(char, u32)> = vec![('i', base), ('w', motif)];
+        Canvas::tiled(&KAKEBUTON, &pal).blit(img, t::FUTON_QUILT + c, 255);
+        let mut icon = BEDDING_PAL.to_vec();
+        icon.extend([('x', base), ('X', motif), ('d', tone(base, 0.72))]);
+        Canvas::item(&FUTON_ICON, &icon).blit(img, t::FUTON_ICONS + c, 255);
+        wax(wax_color(k), 760 + c as u32 * 7).blit(img, t::CANDLES + c, 255);
+        Canvas::item(&ROSOKU_ICON, &candle(wax_color(k))).blit(img, t::CANDLE_ICONS + c, 255);
+    }
+    Canvas::tiled(&SHIKIBUTON, BEDDING_PAL).blit(img, t::FUTON_MATTRESS, 255);
+    Canvas::tiled(&MAKURA, BEDDING_PAL).blit(img, t::FUTON_PILLOW, 255);
+    plain(0xC8382A, 0.06, 10, 741).blit(img, t::FUTON_PILLOW_END, 255);
+    Canvas::tiled(&GOZA, GOZA_PAL).sprinkle(&["c"], GOZA_PAL, 8, 742).blit(img, t::GOZA, 255);
+    Canvas::tiled(&GOZA_ROLL, GOZA_PAL).blit(img, t::GOZA_PILLOW, 255);
+    plain(0xA88838, 0.1, 30, 743).blit(img, t::GOZA_PILLOW_END, 255);
+    Canvas::item(&GOZA_ICON, GOZA_PAL).blit(img, t::GOZA_ICON, 255);
+    wax(IVORY, 744).blit(img, t::ROSOKU, 255);
+    Canvas::item(&ROSOKU_ICON, &candle(IVORY)).blit(img, t::ROSOKU_ICON, 255);
+    // La meche noircie (deux pixels de cote) ; la flamme, en goutte : le coeur clair, la base bleue.
+    let fire: &Pal = &[('n', 0x2A2420), ('m', 0x4A4038), ('y', 0xFFD23A), ('w', 0xFFF6C8), ('o', 0xFF8A1E), ('b', 0x4A8CE0)];
+    corner(&["mn", "nn"], fire).blit(img, t::CANDLE_WICK, 255);
+    corner(&["..yy..", "..yy..", ".yyyy.", ".ywwy.", "yywwyy", "yowwoy", ".oooo.", "..bb.."], fire).blit(img, t::CANDLE_FLAME, 255);
+}
+
 fn chest_and_kabocha_tiles(img: &mut Img) {
     // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
     for age in 0..4usize {
@@ -4847,6 +5058,7 @@ pub fn paint(img: &mut Img) {
     door_tiles(img);
     chest_and_kabocha_tiles(img);
     dyed_tiles(img);
+    bedding_tiles(img);
     flower_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 

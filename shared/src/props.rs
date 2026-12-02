@@ -498,6 +498,39 @@ const ROWS: &[Row] = &[
     (crate::dyes::START + 157, "marches_shikkui_vert", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::dyes::START + 158, "marches_shikkui_rouge", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::dyes::START + 159, "marches_shikkui_noir", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    // Les futons teints (le blanc est BED) : 0,2, un poussoir les defait. Les bougies rosoku teintes : 0,1, trois de
+    // lumiere par bougie allumee, un poussoir les defait.
+    (crate::dyes::START + 161, "futon_orange", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 162, "futon_magenta", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 163, "futon_bleu_clair", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 164, "futon_jaune", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 165, "futon_vert_clair", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 166, "futon_rose", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 167, "futon_gris", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 168, "futon_gris_clair", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 169, "futon_cyan", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 170, "futon_violet", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 171, "futon_bleu", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 172, "futon_brun", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 173, "futon_vert", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 174, "futon_rouge", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 175, "futon_noir", 0.2, 0.2, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 176, "bougie_blanche", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 177, "bougie_orange", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 178, "bougie_magenta", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 179, "bougie_bleu_clair", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 180, "bougie_jaune", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 181, "bougie_vert_clair", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 182, "bougie_rose", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 183, "bougie_grise", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 184, "bougie_gris_clair", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 185, "bougie_cyan", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 186, "bougie_violette", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 187, "bougie_bleue", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 188, "bougie_brune", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 189, "bougie_verte", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 190, "bougie_rouge", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::dyes::START + 191, "bougie_noire", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     // Les petites fleurs (FlowerBlock : se cassent d'un coup, brulent comme le coquelicot).
     (crate::flowers::START + 0, "tanpopo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 1, "tanpopo_doree", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
@@ -523,6 +556,10 @@ const ROWS: &[Row] = &[
     // L'argile nendo (0,6, a la pelle) et la terre cuite suyaki (1,25 et 4,2, une pioche).
     (NENDO, "argile_nendo", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
     (SUYAKI, "terre_cuite_suyaki", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    // La bougie rosoku de cire nue (0,1 ; trois de lumiere par bougie allumee) et la natte goza (le lit de paille :
+    // 0,2 ; elle brule comme la paille, 30 et 60).
+    (ROSOKU, "bougie", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (GOZA, "natte_goza", 0.2, 0.2, 0, T_AUCUN, 0, false, (30, 60), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -589,9 +626,16 @@ mod tests {
         assert!((HIGH.start..crate::copper::END).chain(crate::copper::RESERVED_END..crate::dyes::START).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
         // Les blocs teints : chaque forme qui existe en seize couleurs, la place de la fourrure blanche vide.
         let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
-        assert_eq!(made, 15 + 16 * (crate::dyes::MADE as usize - 1));
+        // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
+        assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, SUYAKI + 1);
+        assert_eq!(HIGH_END, GOZA + 1);
+        // Les futons et la natte goza : 0,2, defaits par un poussoir ; seule la natte brule. Les bougies : 0,1.
+        let soft = |b: B| props(b).map(|p| (p.key, p.hardness, p.flame, p.piston));
+        assert_eq!(soft(BED), Some(("futon", 0.2, (0, 0), P_DETRUIT)));
+        assert_eq!(soft(crate::dyes::futon(crate::dyes::RED)), Some(("futon_rouge", 0.2, (0, 0), P_DETRUIT)));
+        assert_eq!(soft(GOZA), Some(("natte_goza", 0.2, (30, 60), P_DETRUIT)));
+        assert_eq!((soft(ROSOKU), soft(crate::dyes::candle(crate::dyes::BLUE))), (Some(("bougie", 0.1, (0, 0), P_DETRUIT)), Some(("bougie_bleue", 0.1, (0, 0), P_DETRUIT))));
         // Le raku et le shikkui demandent une pioche ; la poudre se prend a la pelle ; le carreau ne se tire pas.
         let sheet = |b: B| props(b).map(|p| (p.key, p.hardness, p.resistance, p.tool, p.needs_tool, p.piston));
         assert_eq!(sheet(crate::dyes::terracotta(crate::dyes::RED)), Some(("raku_rouge", 1.25, 4.2, T_PIOCHE, true, P_NORMAL)));

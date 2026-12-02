@@ -87,6 +87,40 @@ impl Chunk {
         changed
     }
 
+    /// Remet en deux moities les futons d'une ancienne sauvegarde, qui tenaient en une case : le futon devient le
+    /// pied, et prend son chevet dans une case vide voisine du meme morceau, sur un sol. Sans place, il reste tel
+    /// quel : un futon d'une seule case sert encore. Vrai si quelque chose a change.
+    pub fn mend_beds(&mut self) -> bool {
+        use crate::blocks::{bed_meta, AIR, BED, BED_PAIR};
+        let mut changed = false;
+        for y in 0..H {
+            for z in 0..16 {
+                for x in 0..16 {
+                    let i = idx(x, y, z);
+                    if self.b[i] != BED || self.m[i] & BED_PAIR != 0 {
+                        continue;
+                    }
+                    for (k, d) in crate::signal::DIRS4.iter().enumerate() {
+                        let (nx, nz) = (x as i32 + d[0], z as i32 + d[2]);
+                        if !(0..16).contains(&nx) || !(0..16).contains(&nz) {
+                            continue;
+                        }
+                        let j = idx(nx as usize, y, nz as usize);
+                        if self.b[j] != AIR || (y > 0 && self.b[idx(nx as usize, y - 1, nz as usize)] == AIR) {
+                            continue;
+                        }
+                        self.m[i] = bed_meta(k as u8, false);
+                        self.b[j] = BED;
+                        self.m[j] = bed_meta(k as u8, true);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     /// En-tete, puis compression par plages des blocs (valeur u16, longueur u16) et des metadonnees
     /// (valeur u8, longueur u16).
     pub fn encode(&self) -> Vec<u8> {
@@ -228,6 +262,31 @@ mod tests {
         let d = Chunk::decode(&c.encode()).expect("decode");
         assert_eq!(c.b, d.b);
         assert_eq!(c.m, d.m);
+    }
+
+    /// Un futon d'avant, d'une seule case, devient le pied d'un futon de deux cases : son chevet se pose dans la
+    /// premiere case libre autour de lui (+x, -x, +z, -z) ; cerne de murs, il reste tel quel.
+    #[test]
+    fn old_futons_get_their_head() {
+        use crate::blocks::{bed_meta, BED, PLANKS};
+        let mut ch = Chunk::new();
+        for z in 0..16 {
+            for x in 0..16 {
+                ch.set(x, 0, z, PLANKS);
+            }
+        }
+        ch.set(5, 1, 5, BED);
+        ch.set(6, 1, 5, PLANKS);
+        ch.set(10, 1, 10, BED);
+        for (dx, dz) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
+            ch.set((10 + dx) as usize, 1, (10 + dz) as usize, PLANKS);
+        }
+        assert!(ch.mend_beds());
+        let at = |x, y, z| (ch.get(x, y, z), ch.m[idx(x, y, z)]);
+        assert_eq!(at(5, 1, 5), (BED, bed_meta(1, false)));
+        assert_eq!(at(4, 1, 5), (BED, bed_meta(1, true)));
+        assert_eq!(at(10, 1, 10), (BED, 0));
+        assert!(!ch.mend_beds(), "deja au bon format : rien ne change");
     }
 
     #[test]

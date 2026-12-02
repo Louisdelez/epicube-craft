@@ -199,6 +199,14 @@ impl Server {
                     }
                 }
             }
+            // Un futon (ou une natte goza) : une moitie restee sans l'autre se defait (AbstractBedBlock.updateShape) ;
+            // le chevet rend alors le futon, le pied rien.
+            _ if blocks::is_bed(b) && m & blocks::BED_PAIR != 0 => {
+                let other = self.world.get(add(p, blocks::bed_other(m)));
+                if other.is_some_and(|(ob, om)| ob != b || (om ^ m) & (blocks::BED_HEAD | blocks::BED_PAIR | 3) != blocks::BED_HEAD) {
+                    self.break_block(p, true);
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m))).map(|x| x.0);

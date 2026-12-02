@@ -84,6 +84,29 @@ local function panneau(d: { number }): ({ number }, { number })
 	return { 0, 0, 1 - e }, { 1, 1, 1 }
 end
 
+-- Une boite en seiziemes dessinee le chevet vers +z, tournee dans le sens `dir` du bloc (copper::facing).
+local function tourner(px: { number }, dir: number): ({ number }, { number })
+	local x0, y0, z0, x1, y1, z1 = px[1] / 16, px[2] / 16, px[3] / 16, px[4] / 16, px[5] / 16, px[6] / 16
+	if dir == 0 then
+		return { z0, y0, 1 - x1 }, { z1, y1, 1 - x0 }
+	elseif dir == 1 then
+		return { 1 - z1, y0, x0 }, { 1 - z0, y1, x1 }
+	elseif dir == 3 then
+		return { 1 - x1, y0, 1 - z1 }, { 1 - x0, y1, 1 - z0 }
+	end
+	return { x0, y0, z0 }, { x1, y1, z1 }
+end
+-- Les quarts de tour du dessus d'un futon selon son sens (blocks::top_turns).
+local TOUR_FUTON = { 3, 1, 0, 2 }
+-- Les bougies d'une case, selon leur nombre : le coin (x, z) de chacune et sa hauteur, en seiziemes
+-- (blocks::candle_spots).
+local BOUGIES = {
+	{ { 7, 7, 6 } },
+	{ { 5, 7, 5 }, { 9, 6, 6 } },
+	{ { 7, 9, 3 }, { 5, 7, 5 }, { 8, 6, 6 } },
+	{ { 6, 8, 3 }, { 9, 8, 5 }, { 5, 5, 5 }, { 8, 5, 6 } },
+}
+
 -- Une texture par face, repetee a chaque bloc. Chaque joueur y met l'image de la tuile (voir Apparence) :
 -- le serveur ne fait que dire laquelle. `decalage` : ou commence la tuile sur chaque face, pour qu'une boite
 -- plus petite qu'un bloc montre la partie de la tuile qu'elle recouvre, comme le jeu (mesh::cuboid).
@@ -263,9 +286,67 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		else
 			pave(groupe, coin, { 0, 0, 0 }, { 1, 1, 1 }, tuiles, bloc, nil, true)
 		end
-	elseif bloc == B.lit or bloc == B.cadran then
-		local h = if bloc == B.lit then 0.5625 else 0.375
-		pave(groupe, coin, { 0, 0, 0 }, { 1, h, 1 }, tuiles, bloc, nil, true)
+	elseif bloc == B.cadran then
+		pave(groupe, coin, { 0, 0, 0 }, { 1, 0.375, 1 }, tuiles, bloc, nil, true)
+	elseif info.forme == 15 then
+		-- Futons et nattes goza (blocks::parts) : dessines le chevet vers +z, puis tournes dans leur sens (bits 0-1) ;
+		-- bit 2 le chevet, bit 3 un futon en deux moities (sinon l'ancien, d'une seule case).
+		local dir = bit32.band(m, 3)
+		local chevet = bit32.band(m, 4) ~= 0
+		local paire = bit32.band(m, 8) ~= 0
+		local function piece(px: { number }, t: { number }, solide: boolean?)
+			local mn, mx = tourner(px, dir)
+			pave(groupe, coin, mn, mx, t, bloc, TOUR_FUTON[dir + 1], solide)
+		end
+		-- Un oreiller est couche en travers : ses deux bouts regardent les cotes du futon.
+		local function oreiller(long: number, bout: number): { number }
+			return if dir < 2 then { long, long, long, long, bout, bout } else { bout, bout, long, long, long, long }
+		end
+		if bloc == B.natteGoza then
+			piece({ 0, 0, 0, 16, 4, 16 }, tuiles, true)
+			if chevet then
+				piece({ 1, 4, 10, 15, 6, 15 }, oreiller(S.oreillerPaille, S.oreillerPailleBout))
+			end
+		else
+			local blanc = table.create(6, S.matelas)
+			local makura = oreiller(S.oreiller, S.oreillerBout)
+			piece({ 0, 0, 0, 16, 5, 16 }, blanc, true)
+			if not paire then
+				piece({ 0, 5, 0, 16, 9, 8 }, tuiles, true)
+				piece({ 0, 5, 8, 16, 9, 10 }, blanc, true)
+				piece({ 3, 5, 11, 13, 8, 15 }, makura)
+			elseif chevet then
+				piece({ 0, 5, 0, 16, 9, 5 }, tuiles, true)
+				piece({ 0, 5, 5, 16, 9, 7 }, blanc, true)
+				piece({ 3, 5, 9, 13, 8, 14 }, makura)
+			else
+				piece({ 0, 5, 0, 16, 9, 16 }, tuiles, true)
+			end
+		end
+	elseif info.forme == 16 then
+		-- Bougies rosoku : une a quatre colonnes de cire (bits 0-1 : leur nombre moins un), la meche noire ou, allumees
+		-- (bit 2), une flamme qui eclaire.
+		local allumee = bit32.band(m, 4) ~= 0
+		for k, b in BOUGIES[bit32.band(m, 3) + 1] do
+			local x, z, h = b[1] / 16, b[2] / 16, b[3] / 16
+			local cire = pave(groupe, coin, { x, 0, z }, { x + 0.125, h, z + 0.125 }, tuiles, bloc)
+			local bout = modele:Clone()
+			bout.CanCollide = false
+			bout.CanQuery = false
+			if allumee then
+				bout.Size = Vector3.new(0.09, 0.22, 0.09) * T
+				bout.Material = Enum.Material.Neon
+				bout.Color = Color3.fromRGB(255, 196, 70)
+			else
+				bout.Size = Vector3.new(0.04, 0.0625, 0.04) * T
+				bout.Color = Color3.fromRGB(42, 36, 32)
+			end
+			bout.Position = coin + Vector3.new(x + 0.0625, h, z + 0.0625) * T + Vector3.new(0, bout.Size.Y / 2, 0)
+			bout.Parent = groupe
+			if k == 1 then
+				eclairer(cire, bloc, m)
+			end
+		end
 	elseif info.forme == 13 or info.forme == 14 then
 		-- Portes (deux blocs de haut) et trappes : un panneau de trois seiziemes (blocks::boxes). Bits 2-3 le
 		-- sens, bit 0 ouverte, bit 4 la charniere a droite (porte) ou la trappe en haut.

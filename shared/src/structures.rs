@@ -156,7 +156,9 @@ fn house(dx: i32, dy: i32, dz: i32, variant: u8, corner: B, loot: u8) -> Cell {
             }
         }
         1..=3 if m < 3 => match (dx, dy, dz) {
-            (2, 1, 2) => some(BED),
+            // Le futon, le long du mur : le pied, puis le chevet au fond (vers +z).
+            (2, 1, 1) => Some((BED, bed_meta(2, false))),
+            (2, 1, 2) => Some((BED, bed_meta(2, true))),
             (-2, 1, 2) => Some((CHEST, loot)),
             (-2, 1, -2) => some(TORCH),
             (2, 1, -2) => some([COMPOSTER, SMOKER, FURNACE, LAMP, CRAFT][variant as usize % 5]),
@@ -480,7 +482,7 @@ mod tests {
         assert!(houses >= 3, "au moins trois maisons : {houses}");
         let n = census(&s);
         let count = |b: B| n.get(&b).copied().unwrap_or(0);
-        assert_eq!(count(BED), houses, "un futon par maison");
+        assert_eq!(count(BED), houses * 2, "un futon de deux cases par maison");
         assert_eq!(count(DOOR), houses * 2, "une porte de deux blocs par maison");
         assert!(count(CHEST) >= houses && count(BRICK) > houses * 80 && count(GRAVEL) > 100);
         assert!(count(VERMILION) >= 10, "le torii de l'entree");
@@ -499,7 +501,7 @@ mod tests {
             };
             match lot {
                 Lot::House(_) => {
-                    assert_eq!(at(2, 1, 2).0, BED);
+                    assert_eq!((at(2, 1, 1), at(2, 1, 2)), ((BED, bed_meta(2, false)), (BED, bed_meta(2, true))));
                     assert_eq!(at(-2, 1, 2), (CHEST, LOOT_HOUSE));
                     assert_eq!(at(0, 1, -3), (DOOR, 2 << DOOR_FACING));
                     assert_eq!(at(0, 2, -3), (DOOR, 2 << DOOR_FACING | DOOR_UPPER));

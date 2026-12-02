@@ -534,6 +534,7 @@ impl World {
             // Les portes d'une ancienne sauvegarde prennent leurs deux moities.
             if !fresh {
                 c.mend_doors();
+                c.mend_beds();
             }
             // On recense les blocs de circuit, et sur un chunk neuf on garnit ce que la generation a pose :
             // coffres (leur metadonnee dit quel butin), distributeurs des pieges, maisons a peupler.
@@ -566,7 +567,8 @@ impl World {
                             slots
                         });
                     }
-                    blocks::BED if dim == 0 => {
+                    // Un foyer par futon : on le compte a son chevet.
+                    blocks::BED if dim == 0 && c.m[i] & blocks::BED_HEAD != 0 => {
                         self.new_homes.push(p);
                         settled = true;
                     }

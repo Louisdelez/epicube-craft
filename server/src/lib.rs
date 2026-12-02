@@ -1198,6 +1198,8 @@ impl Server {
         if self.clients.get(&id).is_some_and(|c| c.ready) {
             self.mod_event("leave", Some(id), &[]);
         }
+        // Qui part en dormant se releve d'abord : le futon redevient libre, la natte goza se defait.
+        self.wake(id);
         self.close_window(id);
         self.save_player(id);
         if let Some(c) = self.clients.remove(&id) {
@@ -1926,10 +1928,14 @@ impl Server {
             if !c.on_ground {
                 // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
                 // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame et la botte de wara
-                // (HayBlock.fallOn), 80 % ; arrondi par defaut, comme calculateFallDamage.
+                // (HayBlock.fallOn), 80 % ; le futon, la moitie de la hauteur ; arrondi par defaut, comme
+                // calculateFallDamage.
                 let raw = c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus();
                 landed = match under_block {
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
+                    // Le futon retient la moitie de la hauteur de chute, avant les trois blocs sans mal (la natte goza,
+                    // elle, ne retient rien).
+                    b if shared::dyes::futon_color(b).is_some() => ((c.fall_peak - pos[1]) * 0.5 - 3.0 - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
                     blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
                     _ => (raw + 1e-6).floor().max(0.0),
                 };
@@ -2395,6 +2401,19 @@ impl Server {
                     }
                 }
             }
+            // Les deux moities d'un futon (ou d'une natte goza) partent ensemble : le chevet seul donne le futon, qu'on
+            // ait casse le pied ou le chevet.
+            _ if blocks::is_bed(b) && m & blocks::BED_PAIR != 0 => {
+                let head = m & blocks::BED_HEAD != 0;
+                let other = shared::signal::add(pos, blocks::bed_other(m));
+                if self.world.get(other).is_some_and(|(ob, om)| ob == b && om & blocks::BED_PAIR != 0 && (om & blocks::BED_HEAD != 0) != head) {
+                    if head {
+                        self.world.set(other, AIR, 0);
+                    } else {
+                        self.break_block(other, harvest);
+                    }
+                }
+            }
             _ => {}
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
@@ -2442,9 +2461,10 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || opens_by_hand(b)
                 || is_chest(b)
+                || is_bed(b)
                 || shared::copper::form(b) == Some(shared::copper::STATUE)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
@@ -2527,6 +2547,11 @@ impl Server {
             let secondary = self.clients.get(&id).is_some_and(|c| c.sneaking && (c.inv[c.sel].is_some() || c.offhand.is_some()));
             match b {
                 _ if secondary => {}
+                // Une bougie allumee se mouche d'un geste de la main vide (AbstractCandleBlock.useItemOn).
+                _ if blocks::is_candle(b) && bm & blocks::CANDLE_LIT != 0 && self.clients.get(&id).is_some_and(|c| c.inv[c.sel].is_none() && shared::rules::builds(c.mode)) => {
+                    self.snuff_candle(pos);
+                    return true;
+                }
                 // La statue de karakuri : une autre pose, ou la hache qui la ranime (voir `mobs::karakuri`).
                 _ if shared::copper::form(b) == Some(shared::copper::STATUE) && self.statue_use(id, pos, b, bm) => return true,
                 blocks::BUTTON | blocks::WOOD_BUTTON => {
@@ -2618,7 +2643,7 @@ impl Server {
                     self.open_window(id, Win::Chest(pos));
                     return true;
                 }
-                blocks::BED => {
+                _ if blocks::is_bed(b) => {
                     self.sleep(id, pos);
                     return true;
                 }
@@ -2780,14 +2805,21 @@ impl Server {
 
     /// Dormir : fixe le point de reapparition et, la nuit, passe au matin.
     fn sleep(&mut self, id: u32, bed: [i32; 3]) {
-        // Hors de la surface, nul repos : le futon explose.
+        // Une moitie de futon sans l'autre ne sert a rien.
+        let Some((head, foot)) = self.bed_halves(bed) else { return };
+        // Hors de la surface, nul repos (la regle des lits de chaque monde) : le futon explose, la natte goza se
+        // defait sans bruit.
         if self.dim != 0 {
-            self.world.set(bed, AIR, 0);
-            // Comme le lit de Minecraft ailleurs qu'en surface : puissance 5, avec le feu.
-            self.explode_with(Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64 + 0.5, bed[2] as f64 + 0.5), 5.0, true);
+            let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
+            self.world.set(head, AIR, 0);
+            self.world.set(foot, AIR, 0);
+            if !goza {
+                // Comme le lit de Minecraft ailleurs qu'en surface : puissance 5, avec le feu.
+                self.explode_with(Vec3::new(head[0] as f64 + 0.5, head[1] as f64 + 0.5, head[2] as f64 + 0.5), 5.0, true);
+            }
             return;
         }
-        self.lie_down(id, bed);
+        self.lie_down(id, head);
     }
 
     /// Houe et seaux. Renvoie vrai si l'objet tenu a servi.
@@ -2822,7 +2854,9 @@ impl Server {
                 }
             }
             items::LIGHTER => {
-                if b == blocks::EXPLOSIVE && m == 0 {
+                if self.light_candle(pos) {
+                    // Une bougie eteinte s'allume, avant tout feu (FlintAndSteelItem.useOn).
+                } else if b == blocks::EXPLOSIVE && m == 0 {
                     self.prime(pos, 2.5);
                 } else if !(b == blocks::OBSIDIAN && self.light_torii(place)) && !self.ignite(place) {
                     // Le briquet allume aussi un torii d'obsidienne, par l'interieur du cadre, et sinon un feu
@@ -2890,8 +2924,9 @@ impl Server {
             None
         };
         // Des petales de sakura poses sur leurs pareils qui en ont moins de quatre : un de plus
-        // (FlowerBedBlock.canBeReplaced).
-        let bed = |b: blocks::B, m: u8| b == nb && shared::flowers::petals(b) && shared::flowers::petal_count(m) < 4;
+        // (FlowerBedBlock.canBeReplaced) ; de meme une bougie sur ses pareilles (CandleBlock.canBeReplaced), qui
+        // restent allumees si elles l'etaient.
+        let bed = |b: blocks::B, m: u8| b == nb && ((shared::flowers::petals(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4));
         let bed_at = if bed(target, tm) { Some((pos, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(_, m)| (place, m)) };
         if let Some((at, m)) = bed_at {
             if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, m + 1) {
@@ -2956,6 +2991,16 @@ impl Server {
             }
             // Les petales se tournent comme le joueur.
             b if shared::flowers::petals(b) => shared::signal::index4(look) << 2,
+            // Le futon et la natte goza : le pied dans la case visee, le chevet dans la suivante, dans le sens du
+            // regard ; il faut que cette case soit libre (AbstractBedBlock.getStateForPlacement).
+            b if blocks::is_bed(b) => {
+                let f = shared::signal::index4(look);
+                let head = shared::signal::add(cell, shared::signal::DIRS4[f as usize]);
+                if !self.world.get(head).is_some_and(|(a, _)| items::replaceable(a)) {
+                    return false;
+                }
+                blocks::bed_meta(f, false)
+            }
             // La porte : deux cases libres et un dessus plein dessous ; elle regarde ou regarde le joueur, sa
             // charniere se met du cote du mur ; ouverte d'emblee si le ki la touche (DoorBlock).
             b if blocks::shape(b) == blocks::Shape::Door => {
@@ -3087,6 +3132,10 @@ impl Server {
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
         if blocks::shape(nb) == blocks::Shape::Door || shared::flowers::tall(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
+        }
+        // Le chevet du futon, dans la case suivante (AbstractBedBlock.setPlacedBy).
+        if blocks::is_bed(nb) {
+            self.world.set(shared::signal::add(cell, blocks::bed_other(meta)), nb, meta | blocks::BED_HEAD);
         }
         if shared::signal::is_rail(nb) {
             self.fix_rails_around(cell);

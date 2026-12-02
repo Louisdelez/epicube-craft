@@ -549,7 +549,7 @@ impl Server {
             return false;
         }
         match self.world.get(at).map(|x| x.0) {
-            Some(BED) => true,
+            Some(b) if blocks::is_bed(b) => true,
             Some(CHEST) if !lie => !self.clients.values().any(|c| c.window == Win::Chest(at)),
             Some(FURNACE) if !lie => self.world.furnaces.get(&at).is_some_and(|f| f.burn > 0.0),
             _ => false,

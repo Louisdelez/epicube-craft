@@ -195,7 +195,9 @@ Ne vont pas ensemble : les quatre protections ; Tranchant, Châtiment, Fléau, E
 
 ### Futon, mort et réapparition
 
-Le **futon** (trois laines sur trois planches) devient votre point de réapparition dès qu'on s'y couche, de jour comme de nuit. On n'y dort que la nuit (du soir à l'aube) ou pendant l'orage, et jamais quand un monstre rôde à moins de 8 blocs. Couché, l'écran s'assombrit ; au bout de cinq secondes, si tous les joueurs de la surface dorment (la règle `pourcentage_dormeurs`, 100 % au départ), la nuit passe : c'est l'aube du lendemain, et l'averse est partie. `Maj` ou `Échap` font se relever ; un coup réveille. Hors de la surface, le futon explose.
+Le **futon** (trois fourrures d'une même couleur sur trois planches) existe en seize couleurs ; une teinture reteint un futon d'une autre couleur. Il se déroule sur deux cases : le pied là où l'on vise, le chevet une case plus loin devant soi. Il devient votre point de réapparition dès qu'on s'y couche, de jour comme de nuit. On n'y dort que la nuit (du soir à l'aube) ou pendant l'orage, et jamais quand un monstre rôde à moins de 8 blocs ; il faut être à trois blocs au plus, que personne n'y dorme déjà et qu'aucun bloc plein ne le couvre. Couché, l'écran s'assombrit ; au bout de cinq secondes, si tous les joueurs de la surface dorment (la règle `pourcentage_dormeurs`, 100 % au départ), la nuit passe : c'est l'aube du lendemain, et l'averse est partie. `Maj` ou `Échap` font se relever ; un coup réveille. Hors de la surface, le futon explose.
+
+On rebondit sur un futon (sauf accroupi), et il amortit la chute de moitié. La **natte goza** (trois bottes de wara en ligne en donnent quatre) est le couchage du voyageur : elle fait passer la nuit sans devenir le point de réapparition, et se défait quand on la quitte.
 
 À la mort, le chat dit ce qui l'a causée (« un oni terrasse Aiko », « Aiko tombe de trop haut », « Aiko a voulu nager dans la lave »…). On réapparaît à son futon s'il est encore là ; sinon, près du point d'apparition du monde, à 10 blocs au plus, sur un sol sûr.
 

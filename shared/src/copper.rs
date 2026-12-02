@@ -282,7 +282,7 @@ fn statue_boxes(m: u8) -> Vec<Box6> {
 }
 
 /// Une boite dessinee face a +z, tournee pour faire face a `DIRS4[dir]` (0 +x, 1 -x, 2 +z, 3 -z).
-fn facing(b: Box6, dir: u8) -> Box6 {
+pub(crate) fn facing(b: Box6, dir: u8) -> Box6 {
     let [x0, y0, z0, x1, y1, z1] = b;
     match dir {
         0 => [z0, y0, 1.0 - x1, z1, y1, 1.0 - x0],

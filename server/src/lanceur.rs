@@ -150,11 +150,12 @@ impl Server {
                 }
             },
             items::LIGHTER => {
+                // Un feu devant lui, sinon la bougie eteinte qui s'y trouve, sinon l'explosif.
                 let lit = if self.world.get(front) == Some((EXPLOSIVE, 0)) {
                     self.prime(front, 4.0);
                     true
                 } else {
-                    self.ignite(front)
+                    self.ignite(front) || self.light_candle(front)
                 };
                 let mut worn = st;
                 worn.dur = worn.dur.saturating_sub(1);
@@ -430,6 +431,22 @@ mod tests {
 
     fn fill(srv: &mut Server, p: [i32; 3], st: Stack) {
         srv.world.chests.get_mut(&p).unwrap()[4] = Some(st);
+    }
+
+    /// Le lanceur charge d'un briquet allume la bougie eteinte devant lui, et le briquet s'use.
+    #[test]
+    fn dispenser_lights_candles() {
+        let (mut srv, p) = lab(DISPENSER);
+        let front = [9, 301, 8];
+        srv.world.set(front, shared::blocks::ROSOKU, 1);
+        let lighter = Stack::new(items::LIGHTER, 1);
+        fill(&mut srv, p, lighter);
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.get(front), Some((shared::blocks::ROSOKU, 1 | shared::blocks::CANDLE_LIT)));
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(lighter.dur - 1));
+        // Deja allumee : rien a faire, le briquet ne s'use pas.
+        srv.dispense(p, 0);
+        assert_eq!(srv.world.chests[&p][4].map(|s| s.dur), Some(lighter.dur - 1));
     }
 
     #[test]

@@ -4,8 +4,9 @@
 //! moegi, momo, nezumi, gin-nezu, asagi, murasaki, ai, cha, tokiwa, akane, sumi).
 //!
 //! Les blocs teints sont ranges par forme, seize couleurs par forme : numero = `START` + forme x 16 + couleur.
-//! La fourrure blanche garde son numero d'origine (`blocks::WOOL`), sa place dans la plage reste vide.
-use crate::blocks::{B, GLASS, SHOJI, WOOL};
+//! La fourrure blanche et le futon blanc gardent leur numero d'origine (`blocks::WOOL`, `blocks::BED`) : leur
+//! place dans la plage reste vide.
+use crate::blocks::{B, BED, GLASS, SHOJI, WOOL};
 use crate::items::Id;
 
 pub const COUNT: u8 = 16;
@@ -45,8 +46,12 @@ pub const POWDER_FORM: u8 = 6;
 pub const CONCRETE_FORM: u8 = 7;
 pub const CONCRETE_SLAB_FORM: u8 = 8;
 pub const CONCRETE_STAIRS_FORM: u8 = 9;
+/// Le futon (les lits de couleur) : deux cases de long, le pied et le chevet ; le blanc est `blocks::BED`.
+pub const FUTON_FORM: u8 = 10;
+/// La bougie rosoku teinte (les bougies de couleur) : une a quatre par case, allumees ou non.
+pub const CANDLE_FORM: u8 = 11;
 /// Nombre de formes qui existent.
-pub const MADE: u8 = 10;
+pub const MADE: u8 = 12;
 pub const FORMS: u8 = 16;
 
 /// Premier numero des blocs teints, et fin (exclue) de leur plage.
@@ -130,10 +135,10 @@ pub const WOOL_NAMES: [&str; 16] = [
 
 /// Le bloc teint de cette forme et de cette couleur.
 pub fn id(form: u8, color: u8) -> B {
-    if form == WOOL_FORM && color == WHITE {
-        WOOL
-    } else {
-        START + form as B * 16 + (color & 15) as B
+    match (form, color) {
+        (WOOL_FORM, WHITE) => WOOL,
+        (FUTON_FORM, WHITE) => BED,
+        _ => START + form as B * 16 + (color & 15) as B,
     }
 }
 
@@ -142,13 +147,16 @@ pub fn of(b: B) -> Option<(u8, u8)> {
     if b == WOOL {
         return Some((WOOL_FORM, WHITE));
     }
+    if b == BED {
+        return Some((FUTON_FORM, WHITE));
+    }
     if !(START..END).contains(&b) {
         return None;
     }
     let k = b - START;
     let (form, color) = ((k / 16) as u8, (k % 16) as u8);
-    // La place de la fourrure blanche reste vide.
-    (form != WOOL_FORM || color != WHITE).then_some((form, color))
+    // Les places de la fourrure blanche et du futon blanc restent vides.
+    (!matches!(form, WOOL_FORM | FUTON_FORM) || color != WHITE).then_some((form, color))
 }
 
 /// La fourrure de cette couleur.
@@ -238,6 +246,25 @@ pub fn concrete_any(b: B) -> Option<u8> {
     of(b).filter(|(f, _)| matches!(*f, CONCRETE_FORM | CONCRETE_SLAB_FORM | CONCRETE_STAIRS_FORM)).map(|(_, c)| c)
 }
 
+/// Le futon de cette couleur (le blanc est `blocks::BED`), et la couleur d'un futon.
+pub fn futon(color: u8) -> B {
+    id(FUTON_FORM, color)
+}
+
+pub fn futon_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == FUTON_FORM).map(|(_, c)| c)
+}
+
+/// La bougie rosoku teinte de cette couleur, et la couleur d'une bougie teinte (la bougie de cire nue est
+/// `blocks::ROSOKU`).
+pub fn candle(color: u8) -> B {
+    id(CANDLE_FORM, color)
+}
+
+pub fn candle_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == CANDLE_FORM).map(|(_, c)| c)
+}
+
 /// Une paroi shoji, nue ou teinte (le verre et les verres teintes de Minecraft).
 pub fn is_glass(b: B) -> bool {
     b == GLASS || glass_color(b).is_some()
@@ -262,6 +289,8 @@ pub fn name(b: B) -> Option<String> {
         CONCRETE_FORM => format!("Shikkui {}", MASC[c as usize]),
         CONCRETE_SLAB_FORM => format!("Demi-bloc de shikkui {}", MASC[c as usize]),
         CONCRETE_STAIRS_FORM => format!("Marches de shikkui {}", MASC[c as usize]),
+        FUTON_FORM => format!("Futon {}", MASC[c as usize]),
+        CANDLE_FORM => format!("Bougie rōsoku {}", FEM[c as usize]),
         _ => return None,
     })
 }
@@ -357,6 +386,10 @@ mod tests {
             [terracotta(GRAY), glazed(CYAN), powder(BLUE), concrete(BLUE), concrete_slab(WHITE), concrete_stairs(BLACK)].map(|b| name(b).unwrap_or_default()),
             ["Raku gris", "Carreau d'Arita cyan", "Poudre de shikkui bleue", "Shikkui bleu", "Demi-bloc de shikkui blanc", "Marches de shikkui noir"]
         );
+        // Le futon blanc est le futon d'origine ; sa place reste vide. Les bougies ont leurs seize couleurs.
+        assert_eq!((futon(WHITE), futon_color(BED), futon_color(futon(RED)), of(START + FUTON_FORM as B * 16)), (BED, Some(WHITE), Some(RED), None));
+        assert_eq!((candle_color(candle(WHITE)), candle_color(candle(BLACK)), candle_color(futon(BLACK))), (Some(WHITE), Some(BLACK), None));
+        assert_eq!([futon(WHITE), futon(LIGHT_BLUE), candle(PURPLE)].map(|b| name(b).unwrap_or_default()), ["Futon blanc", "Futon bleu clair", "Bougie rōsoku violette"]);
         assert_eq!(of(START), None, "la place de la fourrure blanche reste vide");
         assert!(END <= crate::blocks::HIGH.end);
         for c in 0..COUNT {

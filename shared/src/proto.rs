@@ -95,6 +95,8 @@ pub mod sound {
     /// Le karakuri : `pitch` 0 il s'eveille (ou est ranime), 1 il prend, 2 rien a prendre, 3 il range, 4 pas de
     /// place, 5 son tour de tete, 6 il se fige en statue, 7 la statue change de pose.
     pub const KARAKURI: u8 = 19;
+    /// Une bougie rosoku : `pitch` 1 elle s'allume, 0 on la mouche.
+    pub const CANDLE: u8 = 20;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
