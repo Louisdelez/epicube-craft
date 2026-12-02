@@ -28,6 +28,16 @@ pub const VILLAGER: u8 = 13;
 pub const BEE: u8 = 14;
 /// Fune, la barque de bois : elle flotte, se conduit et porte deux passagers.
 pub const BOAT: u8 = 15;
+/// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
+/// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
+/// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
+/// numerotes a partir de 200 : en dessous, le numero d'une creature est aussi celui de son modele.
+pub const CHEST_CART: u8 = 200;
+pub const HOPPER_CART: u8 = 201;
+pub const TNT_CART: u8 = 202;
+pub const FURNACE_CART: u8 = 203;
+/// Fune a malle : la barque, un coffre de 27 cases a l'arriere, une seule place.
+pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
@@ -77,34 +87,99 @@ pub fn sheet(kind: u8) -> Sheet {
         CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         VILLAGER => sh(20.0, 1.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         BEE => sh(10.0, 2.4, 2.0, 0.0, 16.0, (0.35, 0.6)),
+        CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
-        BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
+        BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
         _ => sh(20.0, 4.0, 0.0, 0.0, 16.0, (0.3, 1.8)),
     }
 }
 
-/// Un vehicule : il ne vit pas, il se monte et se casse comme un objet.
-pub fn vehicle(kind: u8) -> bool {
-    matches!(kind, CART | BOAT)
+/// Un chariot : il roule sur les rails.
+pub fn is_cart(kind: u8) -> bool {
+    matches!(kind, CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART)
 }
 
-/// Places d'un vehicule : une dans le chariot, deux dans la barque.
+/// Une barque : elle flotte.
+pub fn is_boat(kind: u8) -> bool {
+    matches!(kind, BOAT | CHEST_BOAT)
+}
+
+/// Un vehicule : il ne vit pas, il se monte (ou s'ouvre) et se casse comme un objet.
+pub fn vehicle(kind: u8) -> bool {
+    is_cart(kind) || is_boat(kind)
+}
+
+/// Places d'un vehicule : une dans le chariot et dans la fune a malle, deux dans la barque, aucune dans un
+/// chariot qui porte un bloc.
 pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
-        CART => 1,
+        CART | CHEST_BOAT => 1,
         _ => 0,
     }
+}
+
+/// Cases du coffre que porte un vehicule : 27 pour la malle, 5 pour l'entonnoir.
+pub fn cargo_slots(kind: u8) -> usize {
+    match kind {
+        CHEST_CART | CHEST_BOAT => 27,
+        HOPPER_CART => 5,
+        _ => 0,
+    }
+}
+
+/// Le bloc que porte un vehicule : le coffre, la tremie, l'explosif ou le fourneau.
+pub fn cargo_block(kind: u8) -> Option<crate::blocks::B> {
+    use crate::blocks::*;
+    match kind {
+        CHEST_CART | CHEST_BOAT => Some(CHEST),
+        HOPPER_CART => Some(HOPPER),
+        TNT_CART => Some(EXPLOSIVE),
+        FURNACE_CART => Some(FURNACE),
+        _ => None,
+    }
+}
+
+/// Le modele d'une creature : les chariots derives ont celui du chariot, la fune a malle celui de la barque
+/// (le bloc qu'ils portent est dessine par-dessus).
+pub fn model(kind: u8) -> u8 {
+    if is_cart(kind) {
+        CART
+    } else if is_boat(kind) {
+        BOAT
+    } else {
+        kind
+    }
+}
+
+/// L'objet que redevient un vehicule brise, et le vehicule que pose un objet.
+pub fn vehicle_item(kind: u8) -> Option<Id> {
+    Some(match kind {
+        CART => items::CART,
+        CHEST_CART => items::CHEST_CART,
+        HOPPER_CART => items::HOPPER_CART,
+        TNT_CART => items::TNT_CART,
+        FURNACE_CART => items::FURNACE_CART,
+        BOAT => items::FUNE,
+        CHEST_BOAT => items::CHEST_FUNE,
+        _ => return None,
+    })
+}
+
+/// Le vehicule que pose cet objet.
+pub fn vehicle_of_item(id: Id) -> Option<u8> {
+    [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, BOAT, CHEST_BOAT].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 
 /// Ou s'assied le passager numero `k` (sur `n`) d'un vehicule tourne vers `yaw`, par rapport au vehicule (ses
 /// pieds) : dans la barque, devant (0,2 bloc) et derriere (-0,6) quand ils sont deux, un animal 0,2 plus en avant,
 /// a 0,1875 du fond (un joueur, assis, 0,35 sous le vehicule : ses jambes reposent sur le plancher, au-dessus de
-/// l'eau) ; dans le chariot, sur son plancher.
+/// l'eau) ; seul dans la fune a malle, 0,15 en avant de son coffre ; dans le chariot, sur son plancher.
 pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal: bool) -> [f64; 3] {
     match kind {
-        BOAT => {
-            let mut f = if n > 1 { if k == 0 { 0.2 } else { -0.6 } } else { 0.0 };
+        BOAT | CHEST_BOAT => {
+            let single = if kind == CHEST_BOAT { 0.15 } else { 0.0 };
+            let mut f = if n > 1 { if k == 0 { 0.2 } else { -0.6 } } else { single };
             if n > 1 && animal {
                 f += 0.2;
             }

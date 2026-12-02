@@ -10,6 +10,9 @@ pub struct Recipe {
     pub cells: Vec<Id>,
     pub out: Id,
     pub n: u8,
+    /// Sans forme (crafting_shapeless) : les ingredients se posent n'importe ou dans la grille ; `cells` en
+    /// donne la liste, sur une rangee.
+    pub shapeless: bool,
 }
 
 fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
@@ -19,7 +22,12 @@ fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
         .flat_map(|r| r.chars())
         .map(|ch| map.iter().find(|(c, _)| *c == ch).map(|(_, id)| *id).unwrap_or(0))
         .collect();
-    v.push(Recipe { w, h: rows.len(), cells, out, n });
+    v.push(Recipe { w, h: rows.len(), cells, out, n, shapeless: false });
+}
+
+/// Une recette sans forme : ces ingredients, ou qu'ils soient dans la grille.
+fn add_any(v: &mut Vec<Recipe>, ingredients: &[Id], out: Id, n: u8) {
+    v.push(Recipe { w: ingredients.len(), h: 1, cells: ingredients.to_vec(), out, n, shapeless: true });
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -33,11 +41,11 @@ pub fn recipes() -> &'static [Recipe] {
 
 /// Ajoute les recettes des mods a la suite de celles du jeu.
 pub fn set_mod_recipes(defs: &[crate::mods::RecipeDef]) {
-    let mut all: Vec<Recipe> = builtin().iter().map(|r| Recipe { w: r.w, h: r.h, cells: r.cells.clone(), out: r.out, n: r.n }).collect();
+    let mut all: Vec<Recipe> = builtin().iter().map(|r| Recipe { w: r.w, h: r.h, cells: r.cells.clone(), out: r.out, n: r.n, shapeless: r.shapeless }).collect();
     for d in defs {
         let (w, h) = (d.w as usize, d.h as usize);
         if (1..=3).contains(&w) && (1..=3).contains(&h) && d.cells.len() == w * h && d.out != 0 && d.n > 0 {
-            all.push(Recipe { w, h, cells: d.cells.clone(), out: d.out, n: d.n });
+            all.push(Recipe { w, h, cells: d.cells.clone(), out: d.out, n: d.n, shapeless: false });
         }
     }
     if let Ok(mut slot) = ALL.write() {
@@ -218,11 +226,17 @@ fn builtin() -> &'static [Recipe] {
         // Le rail d'eveil : six lingots de fer, deux batons, une lanterne hitodama.
         add(&mut v, &["ISI", "ILI", "ISI"], &[('I', iron), ('S', s), ('L', SIGTORCH as Id)], ACTIVATOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
-        add(&mut v, &["CH"], &[('C', CHEST as Id), ('H', HOOK as Id)], TRAPPED_CHEST as Id, 1);
+        add_any(&mut v, &[CHEST as Id, HOOK as Id], TRAPPED_CHEST as Id, 1);
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches en creux, comme la barque de Minecraft.
         add(&mut v, &["P P", "PPP"], &[('P', PLANKS as Id)], FUNE, 1);
+        // Les chariots qui portent un bloc, et la fune a malle : le bloc et le vehicule, n'importe ou.
+        add_any(&mut v, &[CHEST as Id, CART], CHEST_CART, 1);
+        add_any(&mut v, &[HOPPER as Id, CART], HOPPER_CART, 1);
+        add_any(&mut v, &[EXPLOSIVE as Id, CART], TNT_CART, 1);
+        add_any(&mut v, &[FURNACE as Id, CART], FURNACE_CART, 1);
+        add_any(&mut v, &[CHEST as Id, FUNE], CHEST_FUNE, 1);
         add(
             &mut v,
             &["PEP", "EDE", "PEP"],
@@ -252,7 +266,14 @@ pub fn match_grid(grid: &[Slot]) -> Option<&'static Recipe> {
         return None;
     }
     let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    let mut laid: Vec<Id> = grid.iter().flatten().map(|s| s.id).collect();
+    laid.sort_unstable();
     recipes().iter().find(|r| {
+        if r.shapeless {
+            let mut need = r.cells.clone();
+            need.sort_unstable();
+            return need == laid;
+        }
         r.w == w
             && r.h == h
             && [false, true].into_iter().any(|mirror| {
@@ -360,8 +381,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == SAPLING as Id => 5.0,
         // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
         x if x == NORI_BLOCK as Id => 200.05,
-        // La barque brule une minute (1200 ticks).
-        FUNE => 60.0,
+        // La barque brule une minute (1200 ticks), avec ou sans malle.
+        FUNE | CHEST_FUNE => 60.0,
         _ => 0.0,
     }
 }

@@ -42,7 +42,7 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **S'accroupir** (`Maj` gauche maintenu) : on avance à petits pas sans jamais tomber d'un bord, et le regard s'abaisse. Les autres joueurs voient la posture, comme ils voient l'objet tenu, les coups de bras, le bouclier levé, l'arc tendu, la course et les sauts.
 
-**Barque et chariot.** Clic droit pour monter, `Maj` pour descendre. Dans la barque, les touches de déplacement la conduisent (avancer, reculer, tourner) et la caméra tourne avec elle ; dans le chariot, elles le poussent du pied.
+**Barque et chariot.** Clic droit pour monter, `Maj` pour descendre. Dans la barque, les touches de déplacement la conduisent (avancer, reculer, tourner) et la caméra tourne avec elle ; dans le chariot, elles le poussent du pied. Un clic droit sur un daihachi à malle ou un daihachi-entonnoir l'ouvre ; sur la fune à malle, il fait monter, et `Maj` + clic droit ouvre sa malle. Un clic droit sur le kikansha avec du charbon en main le charge et le lance dans le sens opposé à soi.
 
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 

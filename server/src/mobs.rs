@@ -122,6 +122,10 @@ enum Act {
     Eject(u32),
     /// Les passagers de la barque encaissent une chute : (barque, degats).
     RiderFall(u32, f64),
+    /// Le vehicule disparu lache son contenu, la ou il etait.
+    Spill(u32, Vec3),
+    /// Le daihachi a poudre saute : (ou, puissance).
+    Blast(Vec3, f64),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -192,8 +196,16 @@ impl Server {
         ServerMsg::MobSpawn { id: m.id, kind: m.kind, skin: m.skin, pos: m.pos.to_array(), yaw: m.yaw, baby: m.age < 0.0 }
     }
 
+    /// Ce qu'un nouveau venu doit savoir des creatures : leur naissance, et l'etat visible des vehicules (le
+    /// kikansha allume, la meche du daihachi a poudre).
     pub(crate) fn mob_msgs(&self) -> Vec<ServerMsg> {
-        self.mobs.iter().map(Self::mob_msg).collect()
+        self.mobs
+            .iter()
+            .flat_map(|m| {
+                let state = crate::wagons::shown_state(m).filter(|s| *s > 0).map(|state| ServerMsg::MobState { id: m.id, state });
+                std::iter::once(Self::mob_msg(m)).chain(state)
+            })
+            .collect()
     }
 
     /// Fait naitre une creature du jeu. Une part d'entre elles prend la forme d'une creature de mod
@@ -273,21 +285,54 @@ impl Server {
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
-    }
-
-    pub(crate) fn restore_mob(&mut self, s: MobSave) {
-        if s.pos.iter().all(|v| v.is_finite()) {
-            self.spawn_mob(s.kind, Vec3::from(s.pos), s.age, s.hp);
+        // Un vehicule a coffre nait vide.
+        let n = mk::cargo_slots(kind);
+        if n > 0 {
+            self.world.cargo.insert(id, vec![None; n]);
         }
     }
 
-    /// Les animaux survivent aux redemarrages ; les monstres non.
+    pub(crate) fn restore_mob(&mut self, s: MobSave) {
+        if !s.pos.iter().all(|v| v.is_finite()) {
+            return;
+        }
+        let id = self.next_drop;
+        self.spawn_mob(s.kind, Vec3::from(s.pos), s.age, s.hp);
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
+        if s.yaw.is_finite() && mk::vehicle(s.kind) {
+            m.yaw = s.yaw;
+            m.ride.fuel = s.fuel.max(0);
+            m.ride.push = Vec3::new(s.push[0], 0.0, s.push[1]);
+            m.ride.fuse = s.fuse;
+            m.ride.off = s.off;
+        }
+        let n = mk::cargo_slots(s.kind);
+        if n > 0 {
+            let mut cargo = s.cargo;
+            cargo.resize(n, None);
+            self.world.cargo.insert(id, cargo);
+        }
+    }
+
+    /// Les animaux et les vehicules survivent aux redemarrages ; les monstres non.
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
         self.mobs
             .iter()
             // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
-            .filter(|m| !mk::hostile(m.kind) && m.skin == 0)
-            .map(|m| MobSave { kind: m.kind, pos: m.pos.to_array(), hp: m.hp, age: m.age })
+            .filter(|m| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0)
+            .map(|m| MobSave {
+                kind: m.kind,
+                pos: m.pos.to_array(),
+                hp: m.hp,
+                age: m.age,
+                yaw: m.yaw,
+                cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
+                fuel: m.ride.fuel,
+                push: [m.ride.push.x, m.ride.push.z],
+                fuse: m.ride.fuse,
+                off: m.ride.off,
+                ..Default::default()
+            })
             .collect()
     }
 
@@ -392,9 +437,9 @@ impl Server {
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
                 continue;
             }
-            if m.kind == mk::CART {
-                // Ni faim ni peur : un chariot ne fait que rouler.
-                if m.hp <= 0.0 {
+            if mk::is_cart(m.kind) {
+                // Ni faim ni peur : un chariot ne fait que rouler (voir `rails` et `wagons`).
+                if m.hp <= 0.0 || m.pos.y < -10.0 {
                     m.dead = true;
                     continue;
                 }
@@ -405,11 +450,22 @@ impl Server {
                     let axis = |a: u8, b: u8| (k & a != 0) as i32 as f64 - (k & b != 0) as i32 as f64;
                     look * axis(FORWARD, BACK) + Vec3::new(look.z, 0.0, -look.x) * axis(LEFT, RIGHT)
                 });
-                crate::rails::cart_step(&self.world, &mut m.pos, &mut m.vel, &mut m.yaw, push.filter(|p| p.length_squared() > 0.01));
-                // Un rail d'eveil alimente fait descendre le passager.
-                let under = [m.pos.x.floor() as i32, (m.pos.y + 0.1).floor() as i32, m.pos.z.floor() as i32];
-                if self.world.get(under).is_some_and(|(b, bm)| b == ACTIVATOR_RAIL && bm & 8 != 0) {
+                let ridden = drivers.contains_key(&m.id);
+                let ev = crate::wagons::cart_tick(&self.world, m, push.filter(|p| p.length_squared() > 0.01), ridden, &mut self.rng);
+                if ev.eject {
                     acts.push(Act::Eject(m.id));
+                }
+                if ev.primed {
+                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FUSE, pitch: 0 }));
+                }
+                if let Some(power) = ev.blast {
+                    // Il saute avec tout ce qu'il porte.
+                    m.dead = true;
+                    acts.push(Act::Blast(m.pos, power));
+                    continue;
+                }
+                if let Some(state) = crate::wagons::state_change(m) {
+                    acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
                 }
                 if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.05 {
                     m.sent = m.pos;
@@ -418,7 +474,7 @@ impl Server {
                 }
                 continue;
             }
-            if m.kind == mk::BOAT {
+            if mk::is_boat(m.kind) {
                 // La barque flotte, glisse, se conduit (voir `bateau`).
                 if m.hp <= 0.0 || m.pos.y < -10.0 {
                     m.dead = true;
@@ -973,9 +1029,10 @@ impl Server {
 
         for m in mobs.iter().filter(|m| m.dead) {
             acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
-            // Un vehicule qui disparait depose ses passagers.
+            // Un vehicule qui disparait depose ses passagers et laisse tomber ce qu'il porte.
             if mk::vehicle(m.kind) {
                 acts.push(Act::Eject(m.id));
+                acts.push(Act::Spill(m.id, m.pos));
             }
         }
         mobs.retain(|m| !m.dead);
@@ -1012,6 +1069,12 @@ impl Server {
                 }
                 Act::Send(msg) => self.broadcast(msg, None),
                 Act::Eject(v) => self.unseat_all(v),
+                Act::Spill(v, at) => self.spill_cargo(v, at),
+                Act::Blast(at, power) => {
+                    self.blast = 1;
+                    self.spare_rails = true;
+                    self.explode(at + Vec3::Y * 0.35, power);
+                }
                 // La barque qui touche le sol apres une chute : ses passagers l'encaissent.
                 Act::RiderFall(v, dmg) => {
                     let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.riding == Some(v)).map(|(id, _)| *id).collect();
@@ -1453,6 +1516,12 @@ impl Server {
         };
         let mut blown: Vec<[i32; 3]> = Vec::new();
         let mut seen: HashSet<[i32; 3]> = HashSet::new();
+        // Le daihachi a poudre : les rails et les blocs qui les portent ne retiennent rien et ne sautent pas.
+        let spare = std::mem::take(&mut self.spare_rails);
+        let railed = |w: &World, q: [i32; 3]| {
+            let rail = |p: [i32; 3]| w.get(p).is_some_and(|(b, _)| shared::signal::is_rail(b));
+            rail(q) || rail([q[0], q[1] + 1, q[2]])
+        };
         for i in 0..16 {
             for j in 0..16 {
                 for k in 0..16 {
@@ -1466,8 +1535,9 @@ impl Server {
                         let q = cell(p);
                         let Some((b, _)) = self.world.get(q) else { break };
                         if b != AIR {
-                            power -= (resistance(b) + 0.3) * 0.3;
-                            if power > 0.0 && seen.insert(q) {
+                            let kept = spare && railed(&self.world, q);
+                            power -= (if kept { 0.0 } else { resistance(b) } + 0.3) * 0.3;
+                            if power > 0.0 && !kept && seen.insert(q) {
                                 blown.push(q);
                             }
                         }
@@ -1538,7 +1608,7 @@ impl Server {
             self.broadcast(ServerMsg::MobHurt { id }, None);
         }
         for (id, dmg) in hurt_vehicles {
-            self.hurt_vehicle(id, dmg, false);
+            self.hurt_vehicle(id, dmg, false, true);
         }
         // Les blocs sautent, dans le desordre.
         for k in (1..blown.len()).rev() {
@@ -1606,7 +1676,7 @@ impl Server {
             let amount = (w.dmg + c.effects.melee_bonus()).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
             let creative = c.mode == shared::rules::CREATIVE;
             c.last_hit = now;
-            return self.hurt_vehicle(mob_id, amount, creative);
+            return self.hurt_vehicle(mob_id, amount, creative, false);
         }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = mk::size(m.kind);
@@ -1699,7 +1769,7 @@ impl Server {
     pub(crate) fn interact(&mut self, id: u32, mob_id: u32) {
         // Un vehicule : on y monte, ou l'on en descend.
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
-            return self.ride_toggle(id, mob_id);
+            return self.vehicle_use(id, mob_id);
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };

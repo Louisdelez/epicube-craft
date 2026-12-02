@@ -32,6 +32,19 @@ pub const NAMES: [&str; 16] = [
     "fune",
 ];
 
+/// Le bloc que porte un chariot ou une barque derives, en boites (centre, demi-tailles) dans le repere du
+/// vehicule : aux trois quarts d'un bloc dans la caisse du daihachi, le coffre au fond de la fune. L'entonnoir
+/// a sa cuve en haut et son bec dessous.
+pub fn cargo_boxes(kind: u8) -> &'static [([f32; 3], [f32; 3])] {
+    match kind {
+        shared::mobs::CHEST_BOAT => &[([0.0, 0.71, -0.52], [0.3, 0.3, 0.3])],
+        shared::mobs::CHEST_CART => &[([0.0, 0.65, 0.0], [0.31, 0.31, 0.31])],
+        shared::mobs::HOPPER_CART => &[([0.0, 0.86, 0.0], [0.36, 0.16, 0.36]), ([0.0, 0.52, 0.0], [0.2, 0.18, 0.2])],
+        shared::mobs::TNT_CART | shared::mobs::FURNACE_CART => &[([0.0, 0.7, 0.0], [0.36, 0.36, 0.36])],
+        _ => &[],
+    }
+}
+
 #[derive(Clone)]
 pub struct Part {
     pub c: Vec3,

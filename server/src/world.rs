@@ -28,13 +28,50 @@ pub struct Furnace {
     pub cook: f64,
 }
 
-/// Animal conserve d'une session a l'autre.
-#[derive(Serialize, Deserialize, Clone)]
+/// Animal ou vehicule conserve d'une session a l'autre.
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct MobSave {
     pub kind: u8,
     pub pos: [f64; 3],
     pub hp: f64,
     pub age: f64,
+    /// Depuis VX70 : son orientation ; ce que porte un vehicule (son coffre, le charbon et la poussee du kikansha,
+    /// la meche du daihachi a poudre, l'entonnoir arrete).
+    pub yaw: f64,
+    pub cargo: Vec<Slot>,
+    pub fuel: i32,
+    pub push: [f64; 2],
+    pub fuse: Option<i32>,
+    pub off: bool,
+    /// Pour les compagnons et les montures : le compte de son maitre, assis ou non, son harnachement (selle,
+    /// armure...), sa robe, la couleur de son collier, sa confiance, ses qualites (vie, vitesse, saut) et son nom.
+    pub owner: Option<String>,
+    pub sitting: bool,
+    pub gear: Vec<Slot>,
+    pub variant: u8,
+    pub collar: u8,
+    pub temper: i32,
+    pub stats: [f64; 3],
+    pub name: Option<String>,
+}
+
+/// Une creature des mondes d'avant VX70.
+#[derive(Deserialize)]
+struct MobSaveV1 {
+    kind: u8,
+    pos: [f64; 3],
+    hp: f64,
+    age: f64,
+}
+
+impl From<MobSaveV1> for MobSave {
+    fn from(m: MobSaveV1) -> MobSave {
+        MobSave { kind: m.kind, pos: m.pos, hp: m.hp, age: m.age, ..Default::default() }
+    }
+}
+
+fn up(mobs: Vec<MobSaveV1>) -> Vec<MobSave> {
+    mobs.into_iter().map(MobSave::from).collect()
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -54,6 +91,21 @@ struct WorldSave {
     hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
 }
 
+/// Le monde d'avant les vehicules a coffre (en-tete VX69).
+#[derive(Deserialize)]
+struct WorldSaveV9 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSaveV1>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+}
+
 /// Le monde d'avant les ruches (en-tete VX68).
 #[derive(Deserialize)]
 struct WorldSaveV8 {
@@ -61,7 +113,7 @@ struct WorldSaveV8 {
     time: f64,
     furnaces: Vec<([i32; 3], Furnace)>,
     chests: Vec<([i32; 3], Vec<Slot>)>,
-    mobs: Vec<MobSave>,
+    mobs: Vec<MobSaveV1>,
     weather: crate::meteo::Weather,
     day: u64,
     brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
@@ -75,7 +127,7 @@ struct WorldSaveV7 {
     time: f64,
     furnaces: Vec<([i32; 3], Furnace)>,
     chests: Vec<([i32; 3], Vec<Slot>)>,
-    mobs: Vec<MobSave>,
+    mobs: Vec<MobSaveV1>,
     weather: crate::meteo::Weather,
     day: u64,
 }
@@ -87,12 +139,13 @@ struct WorldSaveV5 {
     time: f64,
     furnaces: Vec<([i32; 3], Furnace)>,
     chests: Vec<([i32; 3], Vec<Slot>)>,
-    mobs: Vec<MobSave>,
+    mobs: Vec<MobSaveV1>,
 }
 
-/// En-tete des mondes : avec les alambics depuis VX68, la meteo depuis VX67 (VX65 : double precision, voir
-/// `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX69";
+/// En-tete des mondes : avec les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
+/// la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
+const MAGIC: &[u8; 4] = b"VX70";
+const MAGIC_V9: &[u8; 4] = b"VX69";
 const MAGIC_V8: &[u8; 4] = b"VX68";
 const MAGIC_V7: &[u8; 4] = b"VX67";
 const MAGIC_V5: &[u8; 4] = crate::SAVE_MAGIC;
@@ -142,17 +195,21 @@ fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
     }
+    if let Some(body) = data.strip_prefix(MAGIC_V9) {
+        let v: WorldSaveV9 = bincode::deserialize(body).ok()?;
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives });
+    }
     if let Some(body) = data.strip_prefix(MAGIC_V8) {
         let v: WorldSaveV8 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, ..Default::default() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, ..Default::default() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V7) {
         let v: WorldSaveV7 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, weather: v.weather, day: v.day, ..Default::default() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), weather: v.weather, day: v.day, ..Default::default() });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V5).or_else(|| data.strip_prefix(MAGIC_V4)) {
         let v: WorldSaveV5 = bincode::deserialize(body).ok()?;
-        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: v.mobs, ..Default::default() });
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs: up(v.mobs), ..Default::default() });
     }
     let old = |f: Vec<([i32; 3], Furnace32)>| {
         f.into_iter()
@@ -160,7 +217,7 @@ fn read_save(data: &[u8]) -> Option<WorldSave> {
             .collect()
     };
     if let Ok(v) = bincode::deserialize::<WorldSaveV2>(data) {
-        let mobs = v.mobs.into_iter().map(|m| MobSave { kind: m.kind, pos: [m.pos[0] as f64, m.pos[1] as f64, m.pos[2] as f64], hp: m.hp as f64, age: m.age as f64 }).collect();
+        let mobs = v.mobs.into_iter().map(|m| MobSave { kind: m.kind, pos: [m.pos[0] as f64, m.pos[1] as f64, m.pos[2] as f64], hp: m.hp as f64, age: m.age as f64, ..Default::default() }).collect();
         return Some(WorldSave { seed: v.seed, time: v.time as f64, furnaces: old(v.furnaces), chests: v.chests, mobs, ..Default::default() });
     }
     let v1: WorldSaveV1 = bincode::deserialize(data).ok()?;
@@ -211,6 +268,9 @@ pub struct World {
     pub brewers: HashMap<[i32; 3], crate::remedes::Brewer>,
     /// Les abeilles dans leurs ruches et leurs nids.
     pub hives: HashMap<[i32; 3], Vec<crate::mobs::abeilles::Occupant>>,
+    /// Ce que portent les vehicules a coffre (daihachi a malle, daihachi-entonnoir, fune a malle), par numero de
+    /// vehicule ; sauvegarde avec eux.
+    pub cargo: HashMap<u32, Vec<Slot>>,
     /// La meteo et les jours ecoules, gardes dans le monde de la surface.
     pub weather: crate::meteo::Weather,
     pub day: u64,
@@ -272,6 +332,7 @@ impl World {
             clouds: Vec::new(),
             brewers: HashMap::new(),
             hives: HashMap::new(),
+            cargo: HashMap::new(),
             weather: Default::default(),
             day: 0,
             saved_mobs: Vec::new(),

@@ -284,6 +284,17 @@ local function surVivant(objet: Instance)
 		c.source = boite
 		if typeof(genre) == "number" then
 			c.genre = genre
+			-- Un chariot ou une barque derives : le bloc qu'ils portent (coffre, entonnoir, poudre, four), aux
+			-- tuiles des blocs du monde ; il suit le vehicule comme une plaque d'armure.
+			local charge = Modeles.charges and Modeles.charges[genre]
+			if charge then
+				for _, b in charge.boites do
+					local p = Pieces.bloc(charge.bloc, 0, b.c, b.h, c.modele)
+					if p then
+						table.insert(c.armure, p)
+					end
+				end
+			end
 			-- Un petit : le meme modele, a 0,55. Une creature d'un mode : a sa taille et a sa teinte.
 			local k = if boite:GetAttribute("EpicubePetit") == true then 0.55 else 1
 			local allure = boite:GetAttribute("EpicubeAllure")

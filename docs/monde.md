@@ -232,12 +232,24 @@ La **fune** (cinq planches en creux) est une barque de cèdre à deux places. On
 - les coups l'usent (dix fois leurs dégâts, un point de moins par tick) : au-delà de 40, elle se brise et redevient une fune ; en créatif, elle disparaît d'un coup ; une explosion l'use de même ;
 - le lanceur karakuri la met à l'eau devant lui, ou au-dessus de l'eau de la case d'en dessous ; sinon il la lâche.
 
-Le **chariot daihachi** a une place ; son passager le pousse du pied dans le sens de ses touches (en avant, là où il regarde). Il s'use et se brise comme la barque, et ramasse la créature qu'il heurte lancé à plus de 2 blocs par seconde. Les autres joueurs voient les passagers assis, jambes tendues.
+Le **chariot daihachi** a une place ; son passager le pousse du pied dans le sens de ses touches (en avant, là où il regarde). Il s'use et se brise comme la barque, et ramasse la créature qu'il heurte lancé à plus de 2 blocs par seconde. Les autres joueurs voient les passagers assis, jambes tendues. Sur ses rails, il freine de lui-même comme le wagonnet de Minecraft : ×0,997 par tick avec un passager, ×0,96 à vide. Au bout de la voie, il s'arrête net contre un bloc plein, sinon il quitte les rails : hors des rails, il tombe (0,04 bloc par tick), ne dépasse pas sa vitesse maximale, perd la moitié de son élan par tick au sol et 5 % en l'air ; une chute de plus de 3 blocs ne le brise pas.
+
+On l'assemble avec un bloc, sans forme imposée, pour quatre **chariots dérivés**, qui ne prennent personne :
+
+- le **daihachi à malle** (malle + chariot) porte une malle de 27 cases ; un clic droit l'ouvre ;
+- le **daihachi-entonnoir** (entonnoir + chariot) a 5 cases ; à chaque tick, il prend un objet dans le conteneur juste au-dessus de lui, sinon il ramasse les objets à terre autour de lui et au-dessus (jusqu'à 2 blocs) ; un entonnoir posé sous les rails le vide, et un entonnoir au-dessus le remplit ; un rail d'éveil alimenté le bloque, un rail d'éveil éteint le débloque ;
+- le **daihachi à poudre** (poudre + chariot) s'amorce sur un rail d'éveil alimenté (mèche de 4 secondes), au feu, dans la lave, sous une explosion, ou quand on le casse lancé ; il explose aussi en heurtant un bloc à plus de 2 blocs par seconde ou en tombant de plus de 3 blocs : puissance 4, plus jusqu'à 1,5 fois sa vitesse en blocs par tick (comptée au plus 5), et une chute grossit le souffle ; l'explosion épargne les rails et le bloc qui les porte. Sa mèche siffle, sa poudre clignote de blanc et enfle avant d'éclater ;
+- le **kikansha** (four + chariot) est une locomotive à charbon : un clic droit avec du charbon l'emplit pour 3 minutes (au plus 32 000 ticks, environ 27 minutes) et le pousse loin de soi ; il file à 4 blocs par seconde au plus, fume et montre sa gueule rougeoyante tant qu'il a du charbon.
+
+Les chariots à malle et à entonnoir freinent d'autant plus qu'ils sont pleins (×0,995 par tick vides, ×0,98 pleins). Un comparateur derrière un rail détecteur lit le remplissage du chariot qui le presse. Quand un chariot dérivé se brise, il laisse son chariot et son bloc (la malle répand ce qu'elle contenait). Le lanceur karakuri pose tous les chariots sur les rails devant lui.
+
+La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une malle de 27 cases à l'arrière ; un clic droit y fait monter (ou ouvre la malle quand elle est pleine de passagers), `Maj` + clic droit ouvre la malle. Brisée, elle laisse la fune à malle et répand sa malle. La lave use les chariots et les barques de 40 points par tick, le feu de 10.
 
 ## Limites connues
 
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Les créatures ne portent pas d'armure.
-- On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout ; la barque coffre vient avec les chariots dérivés.
+- On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout.
+- Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
 - Le cuir ne se teint pas.
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

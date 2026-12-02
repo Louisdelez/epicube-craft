@@ -224,14 +224,14 @@ Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré u
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:oak_boat`, `spruce_boat`, `birch_boat`, `jungle_boat`, `acacia_boat`, `dark_oak_boat`, `mangrove_boat`, `cherry_boat`, `pale_oak_boat`, `poplar_boat` (10) | 2 passagers, embarque les créatures, glisse vite sur la glace (≈40 b/s sur glace bleue), casse en chutant | — | absent (×10) | **Wasen** / **sampan** dans chaque essence d'Epicube (cèdre, érable, glycine…) |
-| `minecraft:*_chest_boat` (10 : mêmes essences) | 1 passager + coffre de 27 cases | — | absent (×10) | Sampan à malle |
+| `minecraft:oak_boat`, `spruce_boat`, `birch_boat`, `jungle_boat`, `acacia_boat`, `dark_oak_boat`, `mangrove_boat`, `cherry_boat`, `pale_oak_boat`, `poplar_boat` (10) | 2 passagers, embarque les créatures, glisse vite sur la glace (≈40 b/s sur glace bleue), casse en chutant | Fune `BOAT` (`server/src/bateau.rs`) | fait (une seule essence, en cèdre) : flottaison, freins, conduite, deux places, créatures embarquées, usure (lot D3a) | **Wasen** / **sampan** dans chaque essence d'Epicube (cèdre, érable, glycine…) |
+| `minecraft:*_chest_boat` (10 : mêmes essences) | 1 passager + coffre de 27 cases | Fune à malle `CHEST_BOAT` (`shared/src/mobs.rs`, `server/src/wagons.rs`) | fait (une seule essence) : une place à 0,15 en avant, malle de 27 cases, `Maj` + clic droit pour l'ouvrir, contenu répandu à la casse | Une fune à malle par essence |
 | `minecraft:bamboo_raft`, `bamboo_chest_raft` | radeau de bambou (même rôle) | — | absent (×2) | **Ikada** de bambou |
-| `minecraft:minecart` | rails, 8 b/s max (0,4 b/tick), boost des rails alimentés, embarque les créatures, poussé par les entités, pente | Chariot daihachi `CART` (`shared/src/mobs.rs:24`, `server/src/rails.rs:29`, vitesse `:10`) | différent : **8 b/s max identique** ; accélère de 8 b/s² sur rail alimenté, freine à 12 b/s² sur rail éteint ; ne prend que le joueur, n'est pas poussé par les créatures ; le passager pousse à 3 b/s | Embarquer les créatures et les pousser |
-| `minecraft:chest_minecart` | coffre roulant 27 cases | — | absent | Daihachi à malle |
-| `minecraft:furnace_minecart` | locomotive à charbon | — | absent | **Kikansha** (locomotive à charbon) |
-| `minecraft:hopper_minecart` | aspire les objets, bloqué par rail activateur | — | absent | Daihachi-entonnoir |
-| `minecraft:tnt_minecart` | explose (rail activateur, chute, feu) | — | absent | Daihachi à poudre |
+| `minecraft:minecart` | rails, 8 b/s max (0,4 b/tick), boost des rails alimentés, embarque les créatures, poussé par les entités, pente | Chariot daihachi `CART` (`shared/src/mobs.rs`, `server/src/rails.rs`) | différent : **8 b/s max, freins naturels (×0,997 monté, ×0,96 vide), déraillement et chute hors des rails identiques** ; ramasse les créatures ; accélère de 8 b/s² sur rail alimenté, freine à 12 b/s² sur rail éteint ; pas poussé par les créatures ni par les autres chariots, pas de frein dans l'eau | Poussées entre chariots, frein dans l'eau |
+| `minecraft:chest_minecart` | coffre roulant 27 cases | Daihachi à malle `CHEST_CART` (`server/src/wagons.rs`) | fait : 27 cases, frein selon le remplissage, entonnoirs, comparateur sur rail détecteur | — |
+| `minecraft:furnace_minecart` | locomotive à charbon | **Kikansha** `FURNACE_CART` (`server/src/wagons.rs`) | fait : 3 600 ticks par charbon (32 000 au plus), poussée opposée au joueur, 4 b/s, fumée | — |
+| `minecraft:hopper_minecart` | aspire les objets, bloqué par rail activateur | Daihachi-entonnoir `HOPPER_CART` (`server/src/wagons.rs`) | fait : 5 cases, un objet par tick, zone de ramassage de Minecraft, rail d'éveil | — |
+| `minecraft:tnt_minecart` | explose (rail activateur, chute, feu) | Daihachi à poudre `TNT_CART` (`server/src/wagons.rs`) | fait : mèche de 80 ticks, choc à 0,1 b/tick, chute de 3 blocs, feu, lave, explosion, casse en mouvement ; puissance selon la vitesse ; rails épargnés | — |
 | `minecraft:spawner_minecart` | générateur roulant (commandes seulement) | — | absent | Stèle maudite roulante (commande) |
 | `minecraft:command_block_minecart` | bloc de commande roulant | — | absent | Technique, sans thème |
 

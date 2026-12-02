@@ -173,13 +173,30 @@ impl Server {
                 }
                 (true, None)
             }
-            items::CART if self.world.get(front).is_some_and(|(b, _)| sg::is_rail(b)) => {
-                self.spawn_mob(shared::mobs::CART, Vec3::new(front[0] as f64 + 0.5, front[1] as f64, front[2] as f64 + 0.5), 0.0, 1.0);
+            // Un chariot (MinecartDispenseItemBehavior) : sur le rail devant, ou sur celui juste en dessous ; sinon il
+            // tombe comme un objet.
+            items::CART | items::CHEST_CART | items::HOPPER_CART | items::TNT_CART | items::FURNACE_CART => {
+                let rail = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| sg::is_rail(b));
+                let below = add(front, [0, -1, 0]);
+                let at = if rail(front) {
+                    Some(front)
+                } else if self.world.get(front).is_some_and(|(b, _)| b == AIR) && rail(below) {
+                    Some(below)
+                } else {
+                    None
+                };
+                match (at, shared::mobs::vehicle_of_item(st.id)) {
+                    (Some(r), Some(kind)) => {
+                        let yaw = if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 };
+                        self.spawn_vehicle(kind, Vec3::new(r[0] as f64 + 0.5, r[1] as f64, r[2] as f64 + 0.5), yaw);
+                    }
+                    _ => self.drop_front(mouth, dv, st),
+                }
                 (true, None)
             }
             // La fune (BoatDispenseItemBehavior) : sur l'eau devant, ou au-dessus de l'eau d'en dessous ; sinon
             // elle tombe comme un objet.
-            items::FUNE => {
+            items::FUNE | items::CHEST_FUNE => {
                 let water = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
                 let lift = if water(front) {
                     Some(1.0)
@@ -192,7 +209,8 @@ impl Server {
                     Some(lift) => {
                         // A 1,25 bloc du centre (1,125 vers le haut ou le bas), un bloc plus haut au-dessus de l'eau.
                         let at = Vec3::new(pos[0] as f64 + 0.5 + dv.x * 1.25, pos[1] as f64 + 0.5 + dv.y * 1.125 + lift, pos[2] as f64 + 0.5 + dv.z * 1.25);
-                        self.spawn_boat(at, if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 });
+                        let kind = if st.id == items::CHEST_FUNE { shared::mobs::CHEST_BOAT } else { shared::mobs::BOAT };
+                        self.spawn_vehicle(kind, at, if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 });
                     }
                     None => self.drop_front(mouth, dv, st),
                 }

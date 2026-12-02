@@ -29,6 +29,7 @@ impl Server {
         if self.world.get(p) == Some((EXPLOSIVE, 0)) {
             self.world.set(p, EXPLOSIVE, 1);
             self.world.primed.push((p, delay));
+            self.sound(p, shared::proto::sound::FUSE, 0);
         }
     }
 

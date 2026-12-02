@@ -57,6 +57,17 @@ pub(crate) struct Ride {
     /// Hauteur de chute, et dernier deplacement vertical (en blocs par tick).
     fall: f64,
     last_dy: f64,
+    /// Un chariot hors des rails : pose au sol, ou en train de tomber.
+    pub(crate) loose: crate::rails::Loose,
+    /// Kikansha : ticks de charbon qui restent, et sa poussee (horizontale ; sa longueur ne compte pas).
+    pub fuel: i32,
+    pub push: Vec3,
+    /// Daihachi a poudre : ticks avant l'explosion, une fois la meche allumee.
+    pub fuse: Option<i32>,
+    /// Daihachi-entonnoir arrete par un rail d'eveil alimente.
+    pub off: bool,
+    /// Etat visible deja dit aux joueurs (voir `wagons::shown_state`).
+    pub(crate) shown: i16,
 }
 
 /// Demi-largeur et hauteur de la barque.
@@ -272,16 +283,8 @@ pub(crate) fn boat_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
 }
 
 /// Reste-t-il une place (canAddPassenger) ? Pas dans une barque noyee.
-fn room(m: &crate::mobs::Mob) -> bool {
+pub(crate) fn room(m: &crate::mobs::Mob) -> bool {
     m.ride.seats.len() < mk::seats(m.kind) && !matches!(m.ride.status, Status::UnderWater | Status::UnderFlowing)
-}
-
-/// L'objet que redevient un vehicule brise.
-fn vehicle_item(kind: u8) -> u16 {
-    match kind {
-        mk::BOAT => items::FUNE,
-        _ => items::CART,
-    }
 }
 
 impl Server {
@@ -375,12 +378,23 @@ impl Server {
     }
 
     /// Un coup sur un vehicule : dix fois ses degats s'ajoutent a son usure ; au-dela de 40, ou d'un coup en creatif,
-    /// il se brise (et redevient un objet, sauf en creatif).
-    pub(crate) fn hurt_vehicle(&mut self, v: u32, amount: f64, creative: bool) {
+    /// il se brise (et redevient un objet, sauf en creatif ; son contenu tombe a terre). `fiery` : le feu, la lave ou
+    /// une explosion, qui amorcent le daihachi a poudre au lieu de le briser ; il s'amorce aussi brise en roulant.
+    pub(crate) fn hurt_vehicle(&mut self, v: u32, amount: f64, creative: bool, fiery: bool) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::vehicle(m.kind) && m.hp > 0.0) else { return };
         m.ride.damage += amount * 10.0;
         let broken = creative || m.ride.damage > 40.0;
         let (kind, at) = (m.kind, m.pos + Vec3::Y * 0.3);
+        // VehicleEntity.destroy : le daihachi a poudre que le feu touche, ou qui roule, s'amorce (meche de 0 a 38
+        // ticks) au lieu de redevenir un objet.
+        let rolling = (m.vel.x * m.vel.x + m.vel.z * m.vel.z) * DT * DT >= 0.01;
+        if broken && !creative && kind == mk::TNT_CART && (fiery || rolling) {
+            if m.ride.fuse.is_none() {
+                m.ride.fuse = Some(self.rng.range(0, 20) + self.rng.range(0, 20));
+            }
+            self.broadcast(ServerMsg::MobHurt { id: v }, None);
+            return;
+        }
         if broken {
             m.hp = 0.0;
         }
@@ -388,19 +402,27 @@ impl Server {
         if broken {
             self.unseat_all(v);
             if !creative && self.game.on(shared::gamerules::ENTITY_DROPS) {
-                self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(vehicle_item(kind), 1), 0.5);
+                if let Some(item) = mk::vehicle_item(kind) {
+                    self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(item, 1), 0.5);
+                }
             }
         }
     }
 
-    /// Fait naitre une barque, tournee vers `yaw`. Renvoie son numero.
-    pub(crate) fn spawn_boat(&mut self, pos: Vec3, yaw: f64) -> Option<u32> {
+    /// Fait naitre un vehicule (barque, chariot...), tourne vers `yaw`. Renvoie son numero.
+    pub(crate) fn spawn_vehicle(&mut self, kind: u8, pos: Vec3, yaw: f64) -> Option<u32> {
         let id = self.next_drop;
-        self.spawn_mob(mk::BOAT, pos, 0.0, 1.0);
+        self.spawn_mob(kind, pos, 0.0, 1.0);
         let m = self.mobs.iter_mut().find(|m| m.id == id)?;
         m.yaw = yaw;
         self.broadcast(ServerMsg::MobPos { id, pos: pos.to_array(), yaw }, None);
         Some(id)
+    }
+
+    /// Fait naitre une barque, tournee vers `yaw`. Renvoie son numero.
+    #[cfg(test)]
+    pub(crate) fn spawn_boat(&mut self, pos: Vec3, yaw: f64) -> Option<u32> {
+        self.spawn_vehicle(mk::BOAT, pos, yaw)
     }
 
     /// Clic droit avec une fune (BoatItem) : elle se pose la ou l'on vise, sur l'eau ou sur un bloc, tournee comme
@@ -415,7 +437,8 @@ impl Server {
             return false;
         }
         let creative = c.mode == shared::rules::CREATIVE;
-        self.spawn_boat(at, yaw);
+        let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k)).unwrap_or(mk::BOAT);
+        self.spawn_vehicle(kind, at, yaw);
         if let Some(c) = self.clients.get_mut(&id) {
             if !creative {
                 c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -474,7 +497,7 @@ impl Server {
             let room = if room(&self.mobs[i]) { mk::seats(kind) - seats.len() } else { 0 };
             let driven = matches!(seats.first(), Some(Seat::Player(_)));
             let can = match kind {
-                mk::BOAT => !driven,
+                k if mk::is_boat(k) => !driven,
                 _ => Vec3::new(vel.x, 0.0, vel.z).length() * DT > 0.1,
             };
             if room == 0 || !can || self.mobs[i].hp <= 0.0 {
@@ -488,7 +511,7 @@ impl Server {
                         return false;
                     }
                     let (ohw, oh) = mk::size(o.kind);
-                    if kind == mk::BOAT && ohw >= vhw {
+                    if mk::is_boat(kind) && ohw >= vhw {
                         return false;
                     }
                     (o.pos.x - pos.x).abs() < ohw + vhw + 0.2 && (o.pos.z - pos.z).abs() < ohw + vhw + 0.2 && o.pos.y < pos.y + vh - 0.01 && o.pos.y + oh > pos.y + 0.01
@@ -699,20 +722,20 @@ mod tests {
         let b = srv.spawn_boat(Vec3::new(0.5, 300.6, 0.5), 0.0).unwrap();
         // Quatre coups de poing d'un coup : 40, pas plus de 40.
         for _ in 0..4 {
-            srv.hurt_vehicle(b, 1.0, false);
+            srv.hurt_vehicle(b, 1.0, false, false);
         }
         assert!(boat(&srv, b).hp > 0.0);
         // Elle se remet d'un point par tick ; il faut depasser 40 pour la briser.
         run(&mut srv, 5);
         assert!((boat(&srv, b).ride.damage - 35.0).abs() < 1e-9);
-        srv.hurt_vehicle(b, 0.5, false);
+        srv.hurt_vehicle(b, 0.5, false, false);
         assert!(boat(&srv, b).hp > 0.0);
-        srv.hurt_vehicle(b, 0.1, false);
+        srv.hurt_vehicle(b, 0.1, false, false);
         assert!(boat(&srv, b).hp <= 0.0, "brisee");
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
         // En creatif, d'un coup, sans rien laisser.
         let b = srv.spawn_boat(Vec3::new(4.5, 300.6, 0.5), 0.0).unwrap();
-        srv.hurt_vehicle(b, 0.2, true);
+        srv.hurt_vehicle(b, 0.2, true, false);
         assert!(boat(&srv, b).hp <= 0.0);
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::FUNE).count(), 1);
     }

@@ -1430,6 +1430,24 @@ mod palette_pont {
         let (sx, sy) = crate::skin::origin(crate::skin::DEFAULT);
         let player = crate::skin::model(crate::skin::DEFAULT);
         let to_skin = move |u: f32, v: f32| (u * super::AT as f32 - sx as f32 + skx as f32, (v - 1.0) * super::AT as f32 - sy as f32 + sky as f32);
+        // Les chariots et la barque derives : le modele du chariot ou de la barque, et le bloc qu'ils portent
+        // (models::cargo_boxes), que Roblox habille des tuiles du bloc.
+        out += "}\n\n-- Les chariots et la barque derives prennent le modele du chariot ou de la barque.\n";
+        for kind in 0..=u8::MAX {
+            if shared::mobs::model(kind) != kind {
+                out += &format!("Modeles.creatures[{kind}] = Modeles.creatures[{}]\n", shared::mobs::model(kind));
+            }
+        }
+        out += "\n-- Le bloc qu'ils portent : son numero, et ses boites (c centre, h demi-tailles).\nModeles.charges = {\n";
+        for kind in 0..=u8::MAX {
+            if let Some(b) = shared::mobs::cargo_block(kind) {
+                let boxes: Vec<String> = crate::models::cargo_boxes(kind)
+                    .iter()
+                    .map(|(c, h)| format!("{{ c = {}, h = {} }}", v3(glam::Vec3::from(*c)), v3(glam::Vec3::from(*h))))
+                    .collect();
+                out += &format!("\t[{kind}] = {{ bloc = {b}, boites = {{ {} }} }},\n", boxes.join(", "));
+            }
+        }
         out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, &to_skin));
 
         // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans une

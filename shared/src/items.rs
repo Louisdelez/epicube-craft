@@ -234,7 +234,13 @@ pub const SNOWBALL: Id = 430;
 pub const XP_BOTTLE: Id = 431;
 /// Fune : la barque de bois, qu'on pose sur l'eau.
 pub const FUNE: Id = 432;
-pub const EXTRA_END: Id = 433;
+/// Les chariots qui portent un bloc, et la fune a malle (voir `mobs::CHEST_CART` et suivants).
+pub const CHEST_CART: Id = 433;
+pub const HOPPER_CART: Id = 434;
+pub const TNT_CART: Id = 435;
+pub const FURNACE_CART: Id = 436;
+pub const CHEST_FUNE: Id = 437;
+pub const EXTRA_END: Id = 438;
 
 /// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
 /// fioles d'experience.
@@ -427,7 +433,7 @@ pub fn max_stack(id: Id) -> u8 {
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) {
         16
-    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
+    } else if max_dur(id) > 0 || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || id == BED as Id {
         1
     } else {
         64
@@ -996,6 +1002,11 @@ pub fn name(id: Id) -> String {
         SNOWBALL => "Boule de neige",
         XP_BOTTLE => "Fiole d'experience",
         FUNE => "Fune",
+        CHEST_CART => "Daihachi a malle",
+        HOPPER_CART => "Daihachi-entonnoir",
+        TNT_CART => "Daihachi a poudre",
+        FURNACE_CART => "Kikansha (locomotive a charbon)",
+        CHEST_FUNE => "Fune a malle",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",

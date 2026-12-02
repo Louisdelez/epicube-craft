@@ -293,6 +293,8 @@ struct MobView {
     voice: f32,
     /// Positions passees de la tete : le corps du Wyrm les suit.
     trail: Vec<Vec3>,
+    /// Etat d'un chariot : kikansha allume (1) ou non ; ticks de meche du chariot a poudre (-1 : eteinte).
+    state: f32,
 }
 
 struct ProjView {
@@ -334,6 +336,8 @@ struct Particle {
     vel: Vec3,
     life: f32,
     tile: u16,
+    /// Pesanteur (en blocs par seconde au carre) ; negative, la particule monte comme une fumee.
+    grav: f32,
 }
 
 /// Distance a laquelle le rayon entre dans la boite, s'il la touche.
@@ -407,6 +411,38 @@ fn push_box(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], center: Vec3, ha
         for k in [0, 1, 2, 0, 2, 3] {
             out.push(vert(k));
         }
+    }
+}
+
+/// Le bloc que porte un chariot ou une barque derives (`models::cargo_boxes`) : coffre, entonnoir, poudre ou
+/// four. Le four montre sa gueule rougeoyante quand le kikansha a du charbon ; la poudre clignote de blanc tous
+/// les 5 ticks une fois la meche allumee, et enfle dans ses 10 derniers ticks.
+fn push_cargo(out: &mut Vec<Vtx>, m: &MobView, b: B, col: [u8; 4], light: [u8; 4]) {
+    let basis = yaw_basis(m.yaw);
+    let lit = m.kind == mk::FURNACE_CART && m.state > 0.0;
+    let meta = if lit { 1 } else { 0 };
+    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| {
+        let (u, v) = atlas::tile_uv(blocks::tile(b, meta, f));
+        [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+    });
+    let at = |center: Vec3| m.shown + basis[0] * center.x + basis[1] * center.y + basis[2] * center.z;
+    if m.kind == mk::TNT_CART && m.state >= 0.0 {
+        let fuse = m.state;
+        let mut half = 0.36;
+        if fuse < 10.0 {
+            let f = (1.0 - fuse / 10.0).clamp(0.0, 1.0).powi(4);
+            half *= 1.0 + f * 0.3;
+        }
+        let center = at(Vec3::new(0.0, 0.34 + half, 0.0));
+        if (fuse as i32 / 5) % 2 == 0 {
+            push_box(out, center, basis, Vec3::ZERO, Vec3::splat(half), [255; 4], Tex::Flat, [0, 255, 0, 0]);
+        } else {
+            push_box(out, center, basis, Vec3::ZERO, Vec3::splat(half), col, Tex::Faces(&faces), light);
+        }
+        return;
+    }
+    for (c, h) in models::cargo_boxes(m.kind) {
+        push_box(out, at(Vec3::from(*c)), basis, Vec3::ZERO, Vec3::from(*h), col, Tex::Faces(&faces), light);
     }
 }
 
@@ -1565,9 +1601,10 @@ impl App {
                     // Renvoye aussi quand un petit devient adulte : on garde alors ce qui est affiche.
                     let old = self.mobs.remove(&id);
                     let shown = old.as_ref().map(|m| m.shown).unwrap_or(p);
-                    let trail = old.map(|m| m.trail).unwrap_or_default();
+                    let trail = old.as_ref().map(|m| m.trail.clone()).unwrap_or_default();
                     let voice = 3.0 + (id % 13) as f32;
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice });
+                    let state = old.as_ref().map_or(-1.0, |m| m.state);
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -1578,6 +1615,11 @@ impl App {
                         }
                         m.glide.aim(p, jump);
                         (m.target, m.yaw_goal) = (p, yaw as f32);
+                    }
+                }
+                ServerMsg::MobState { id, state } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.state = state as f32;
                     }
                 }
                 ServerMsg::MobHurt { id } => {
@@ -1632,7 +1674,7 @@ impl App {
                             let rnd = |k: i32, n: i32| (hash(k, n, id as i32, seed) & 0xFFFF) as f32 / 65535.0;
                             for k in 0..14 {
                                 let off = Vec3::new(rnd(k, 0) - 0.5, rnd(k, 1) - 0.5, rnd(k, 2) - 0.5);
-                                self.particles.push(Particle { pos: at + off * 0.6, vel: off * 4.0 + Vec3::Y * (2.0 + rnd(k, 3) * 2.0), life: 0.35 + rnd(k, 4) * 0.4, tile: blocks::t::SUN });
+                                self.particles.push(Particle { pos: at + off * 0.6, vel: off * 4.0 + Vec3::Y * (2.0 + rnd(k, 3) * 2.0), life: 0.35 + rnd(k, 4) * 0.4, tile: blocks::t::SUN, grav: 18.0 });
                             }
                         } else if kind == blow::SWEEP {
                             audio::play_tuned("lame", Some(at), 0.8, 0.8, audio::RANGE);
@@ -1682,7 +1724,7 @@ impl App {
                 ServerMsg::Ride { id } => {
                     // Descendu d'une barque : on se retrouve debout dessus.
                     if id.is_none() {
-                        if let Some(m) = self.riding.and_then(|v| self.mobs.get(&v)).filter(|m| m.kind == shared::mobs::BOAT) {
+                        if let Some(m) = self.riding.and_then(|v| self.mobs.get(&v)).filter(|m| mk::is_boat(m.kind)) {
                             self.pos = m.shown + Vec3::Y * 0.6;
                             self.vel = Vec3::ZERO;
                         }
@@ -1828,6 +1870,7 @@ impl App {
                     vel: off * 3.0 + Vec3::Y * (1.5 + rnd(k, 3) * 2.5),
                     life: 0.4 + rnd(k, 4) * 0.5,
                     tile: blocks::tile(old, 0, 4),
+                    grav: 18.0,
                 });
             }
         }
@@ -2116,7 +2159,7 @@ impl App {
         let fluids = match held {
             Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI) => 1,
             // La fune se pose sur toute eau.
-            Some(items::FUNE) => 2,
+            Some(items::FUNE | items::CHEST_FUNE) => 2,
             _ => 0,
         };
         self.target = self.world.raycast(eye, dir, REACH, fluids);
@@ -2360,7 +2403,7 @@ impl App {
             match self.mobs.get(&id) {
                 Some(m) => {
                     let (kind, at, heading) = (m.kind, m.shown, m.yaw);
-                    if kind == shared::mobs::BOAT {
+                    if mk::is_boat(kind) {
                         if let Some(last) = self.ride_yaw {
                             self.yaw += wrap(heading - last);
                         }
@@ -3019,10 +3062,26 @@ impl App {
             m.yaw += wrap(m.yaw_goal - m.yaw) * (dt * 12.0).min(1.0);
             m.walk += Vec3::new(m.shown.x - before.x, 0.0, m.shown.z - before.z).length() * 3.0;
             m.hurt = (m.hurt - dt).max(0.0);
+            // La meche du chariot a poudre se consume entre deux nouvelles du serveur (20 ticks par seconde).
+            if m.kind == mk::TNT_CART && m.state >= 0.0 {
+                m.state = (m.state - dt * 20.0).max(0.0);
+            }
             if m.kind == mk::WYRM && m.trail.first().is_none_or(|t| t.distance(m.shown) > 1.7) {
                 m.trail.insert(0, m.shown);
                 m.trail.truncate(14);
             }
+        }
+        // Le kikansha allume fume : une volute un tick sur quatre, a 0,8 bloc au-dessus de son plancher.
+        let seed = (self.clock * 1000.0) as u32;
+        let puffs: Vec<(u32, Vec3)> = self
+            .mobs
+            .iter()
+            .filter(|(id, m)| m.kind == mk::FURNACE_CART && m.state > 0.0 && (hash(**id as i32, 0, 1, seed) & 0xFFFF) as f32 / 65535.0 < dt * 5.0)
+            .map(|(id, m)| (*id, m.shown + Vec3::Y * 0.8))
+            .collect();
+        for (id, at) in puffs {
+            let drift = |k: i32| ((hash(id as i32, k, 2, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * 0.4;
+            self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4 });
         }
         for p in self.projs.values_mut() {
             if p.kind != 1 && p.kind != 4 {
@@ -3033,7 +3092,7 @@ impl App {
             p.pos += p.vel * dt;
         }
         for p in self.particles.iter_mut() {
-            p.vel.y -= 18.0 * dt;
+            p.vel.y -= p.grav * dt;
             p.pos += p.vel * dt;
             p.life -= dt;
         }
@@ -3330,10 +3389,14 @@ impl App {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
                 }
             }
-            // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base.
+            // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
+            // chariots et les barques derives prennent celui du chariot ou de la barque).
             let own = self.mods.as_ref().and_then(|mods| mods.models.get(&m.skin));
-            if let Some(model) = own.or_else(|| models.get(m.kind as usize)) {
+            if let Some(model) = own.or_else(|| models.get(mk::model(m.kind) as usize)) {
                 push_model(&mut ents, model, m.shown, m.yaw, k, m.walk, col, l);
+            }
+            if let Some(b) = mk::cargo_block(m.kind) {
+                push_cargo(&mut ents, m, b, col, l);
             }
         }
         for p in self.projs.values() {

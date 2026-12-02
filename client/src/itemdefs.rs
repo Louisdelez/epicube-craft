@@ -55,7 +55,7 @@ pub fn pose(id: Id) -> Pose {
         FISHING_ROD => Pose::Roll(-24.0),
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -409,6 +409,41 @@ fn armor_model(k: &mut Kit, slot: u8, tier: u8) {
 }
 
 /// Modele d'un objet.
+/// Le daihachi vu de flanc : plateau a ridelles, deux grandes roues a rayons, brancards.
+fn daihachi(k: &mut Kit) {
+    k.b([0.0, 6.8, 0.0], [12.0, 0.9, 6.4], HINOKI);
+    k.b([-5.7, 8.0, 0.0], [0.6, 1.6, 6.4], WOOD);
+    k.b([0.0, 4.4, 0.0], [0.9, 0.9, 9.0], IRON);
+    for sz in [-1.0, 1.0] {
+        k.b([0.0, 8.0, sz * 2.95], [12.0, 1.6, 0.5], WOOD);
+        let z = sz * 4.2;
+        let from = k.v.len();
+        k.disc([0.0, 4.4, z], 8.8, 0.8, DARKWOOD);
+        k.turn(from, [90.0, 0.0, 0.0], [0.0, 4.4, z]);
+        k.b([0.0, 4.4, z + sz * 0.45], [7.0, 0.8, 0.3], HINOKI);
+        k.b([0.0, 4.4, z + sz * 0.45], [0.8, 7.0, 0.3], HINOKI);
+        k.b([0.0, 4.4, z + sz * 0.6], [1.7, 1.7, 0.5], IRON);
+        k.b([9.0, 6.8, sz * 2.7], [6.4, 0.8, 0.8], WOOD);
+    }
+    k.b([12.0, 6.8, 0.0], [0.8, 0.8, 6.2], WOOD);
+    k.shift(0, [-3.0, 0.0, 0.0]);
+}
+
+/// La fune vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave, filet
+/// vermillon sous le plat-bord, une rame posee en travers.
+fn fune(k: &mut Kit) {
+    k.b([-0.6, 5.2, 0.0], [11.6, 3.6, 6.4], HINOKI);
+    k.b([-0.6, 3.0, 0.0], [10.4, 1.2, 5.2], DARKWOOD);
+    k.r([6.0, 6.2, 0.0], [3.6, 3.4, 4.4], HINOKI, [0.0, 0.0, 14.0]);
+    k.r([8.0, 8.2, 0.0], [1.0, 4.4, 1.2], DARKWOOD, [0.0, 0.0, -16.0]);
+    k.b([-6.6, 5.6, 0.0], [1.0, 4.2, 6.4], WOOD);
+    k.b([-0.6, 7.2, 0.0], [12.0, 0.7, 6.6], DARKWOOD);
+    k.b([-0.6, 6.3, 3.3], [11.6, 0.6, 0.2], RED);
+    k.b([-0.6, 6.3, -3.3], [11.6, 0.6, 0.2], RED);
+    k.r([-1.0, 8.6, 0.0], [12.0, 0.7, 0.7], HINOKI, [0.0, 0.0, -12.0]);
+    k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], HINOKI, [0.0, 0.0, -12.0]);
+}
+
 pub fn design(id: Id) -> Kit {
     let mut kit = Kit::default();
     let k = &mut kit;
@@ -591,24 +626,35 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 3.4, 0.0], [0.3, 3.6, 2.6], f);
             k.b([0.0, 1.2, 0.0], [0.9, 0.6, 0.9], RED);
         }
-        CART => {
-            // Chariot a bras : plateau a ridelles, deux grandes roues a rayons, brancards.
-            k.b([0.0, 6.8, 0.0], [12.0, 0.9, 6.4], HINOKI);
-            k.b([-5.7, 8.0, 0.0], [0.6, 1.6, 6.4], WOOD);
-            k.b([0.0, 4.4, 0.0], [0.9, 0.9, 9.0], IRON);
-            for sz in [-1.0, 1.0] {
-                k.b([0.0, 8.0, sz * 2.95], [12.0, 1.6, 0.5], WOOD);
-                let z = sz * 4.2;
-                let from = k.v.len();
-                k.disc([0.0, 4.4, z], 8.8, 0.8, DARKWOOD);
-                k.turn(from, [90.0, 0.0, 0.0], [0.0, 4.4, z]);
-                k.b([0.0, 4.4, z + sz * 0.45], [7.0, 0.8, 0.3], HINOKI);
-                k.b([0.0, 4.4, z + sz * 0.45], [0.8, 7.0, 0.3], HINOKI);
-                k.b([0.0, 4.4, z + sz * 0.6], [1.7, 1.7, 0.5], IRON);
-                k.b([9.0, 6.8, sz * 2.7], [6.4, 0.8, 0.8], WOOD);
-            }
-            k.b([12.0, 6.8, 0.0], [0.8, 0.8, 6.2], WOOD);
-            k.shift(0, [-3.0, 0.0, 0.0]);
+        CART => daihachi(k),
+        CHEST_CART => {
+            // Le daihachi et sa malle laquee a ferrure doree.
+            daihachi(k);
+            k.b([-3.0, 11.6, 0.0], [6.4, 5.4, 5.6], DARKWOOD);
+            k.b([-3.0, 13.0, 0.0], [6.6, 0.6, 5.8], LACQUER);
+            k.b([-3.0, 12.4, 2.85], [1.2, 1.6, 0.3], GOLD);
+        }
+        HOPPER_CART => {
+            // Le daihachi et son entonnoir de fer : la cuve en haut, le bec dessous.
+            daihachi(k);
+            k.b([-3.0, 13.0, 0.0], [6.6, 2.6, 5.6], IRON);
+            k.b([-3.0, 13.9, 0.0], [5.0, 0.8, 4.0], BLACK);
+            k.b([-3.0, 10.4, 0.0], [3.4, 2.6, 3.0], IRON);
+        }
+        TNT_CART => {
+            // Le daihachi et son tonnelet de poudre : rouge, ceint de papier, meche noire.
+            daihachi(k);
+            k.b([-3.0, 11.8, 0.0], [6.0, 5.8, 5.4], RED);
+            k.b([-3.0, 11.8, 0.0], [6.2, 1.6, 5.6], PAPER);
+            k.b([-3.0, 15.2, 0.0], [0.5, 1.2, 0.5], INK);
+        }
+        FURNACE_CART => {
+            // Le kikansha : le daihachi et son four de pierre, gueule sombre, cheminee.
+            daihachi(k);
+            let stone = mp(0x8A8A90, Pat::Speck);
+            k.b([-3.0, 11.8, 0.0], [6.4, 5.8, 5.6], stone);
+            k.b([-3.0, 11.0, 2.85], [3.0, 2.2, 0.3], INK);
+            k.b([-5.0, 15.6, 0.0], [1.6, 2.2, 1.6], IRON);
         }
         HAGOROMO => {
             let silk = ma(0xF6EEF8, 0xF0B8D0, Pat::Dots);
@@ -689,19 +735,13 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
             k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
         }
-        FUNE => {
-            // La barque vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave,
-            // filet vermillon sous le plat-bord, une rame posee en travers.
-            k.b([-0.6, 5.2, 0.0], [11.6, 3.6, 6.4], HINOKI);
-            k.b([-0.6, 3.0, 0.0], [10.4, 1.2, 5.2], DARKWOOD);
-            k.r([6.0, 6.2, 0.0], [3.6, 3.4, 4.4], HINOKI, [0.0, 0.0, 14.0]);
-            k.r([8.0, 8.2, 0.0], [1.0, 4.4, 1.2], DARKWOOD, [0.0, 0.0, -16.0]);
-            k.b([-6.6, 5.6, 0.0], [1.0, 4.2, 6.4], WOOD);
-            k.b([-0.6, 7.2, 0.0], [12.0, 0.7, 6.6], DARKWOOD);
-            k.b([-0.6, 6.3, 3.3], [11.6, 0.6, 0.2], RED);
-            k.b([-0.6, 6.3, -3.3], [11.6, 0.6, 0.2], RED);
-            k.r([-1.0, 8.6, 0.0], [12.0, 0.7, 0.7], HINOKI, [0.0, 0.0, -12.0]);
-            k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], HINOKI, [0.0, 0.0, -12.0]);
+        FUNE => fune(k),
+        CHEST_FUNE => {
+            // La fune et sa malle a l'arriere.
+            fune(k);
+            k.b([-3.4, 9.6, 0.0], [4.6, 4.2, 4.8], DARKWOOD);
+            k.b([-3.4, 11.4, 0.0], [4.8, 0.6, 5.0], LACQUER);
+            k.b([-3.4, 10.8, 2.45], [1.0, 1.4, 0.3], GOLD);
         }
         SNOWBALL => {
             // Une boule de neige tassee, quelques eclats de glace.

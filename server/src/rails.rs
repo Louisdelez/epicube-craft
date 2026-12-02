@@ -8,7 +8,45 @@ use shared::blocks::*;
 use shared::signal::{self as sg, add, DIRS4};
 
 /// Vitesse maximale sur rail de reiseki, en blocs par seconde.
-const TOP_SPEED: f64 = 8.0;
+pub(crate) const TOP_SPEED: f64 = 8.0;
+
+/// Demi-largeur et hauteur d'un chariot (0,98 x 0,7 bloc).
+const CART_HW: f64 = 0.49;
+const CART_H: f64 = 0.7;
+
+/// Comment roule un chariot : son frein naturel par tick (getSlowdownFactor), sa vitesse de pointe en blocs par
+/// seconde (getMaxSpeed), et s'il a un moteur (le kikansha charge : il file a sa vitesse de pointe dans le sens
+/// de sa poussee).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Roll {
+    pub drag: f64,
+    pub top: f64,
+    pub engine: bool,
+}
+
+#[cfg(test)]
+impl Roll {
+    /// Un chariot avec un passager : 0,3 % de frein par tick.
+    pub(crate) const RIDDEN: Roll = Roll { drag: 0.997, top: TOP_SPEED, engine: false };
+}
+
+/// Un chariot hors des rails : pose au sol (il y frotte de moitie par tick), et la hauteur de sa chute en cours.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Loose {
+    pub grounded: bool,
+    pub fall: f64,
+}
+
+/// Ce qui est arrive pendant le pas.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Moved {
+    /// Le chariot a heurte un bloc de face, lance a cette vitesse (blocs par seconde).
+    pub crash: f64,
+    /// Il roule hors des rails.
+    pub off: bool,
+    /// Il vient de se poser (au sol ou sur un rail) apres une chute de tant de blocs.
+    pub landed: f64,
+}
 /// Vitesse qu'un passager atteint en poussant du pied.
 const PUSH_SPEED: f64 = 3.0;
 
@@ -39,16 +77,55 @@ fn rail_cell(world: &World, pos: Vec3) -> Option<([i32; 3], B, u8)> {
     world.get(below).filter(|(b, m)| sg::is_rail(*b) && sg::rail_rise(*m).is_some()).map(|(b, m)| (below, b, m))
 }
 
-/// Avance un chariot d'un tick. `look` : regard du passager, s'il y en a un.
-pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, look: Option<Vec3>) {
+/// Hors des rails (comeOffTrack) : la pesanteur tire de 0,04 bloc par tick, la vitesse a plat reste sous la
+/// pointe, le sol freine de moitie a chaque tick et l'air de 5 %.
+fn off_rail(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, roll: Roll, loose: &mut Loose) -> Moved {
+    let mut moved = Moved { off: true, ..Default::default() };
+    let top = roll.top * DT;
+    let mut v = *vel * DT;
+    v.y -= 0.04;
+    v.x = v.x.clamp(-top, top);
+    v.z = v.z.clamp(-top, top);
+    if loose.grounded {
+        v *= 0.5;
+    }
+    let flat = Vec3::new(v.x, 0.0, v.z).length() / DT;
+    let y0 = pos.y;
+    let mut vs = v / DT;
+    let res = shared::physics::d::move_body(world, pos, &mut vs, CART_HW, CART_H, 0.0, DT);
+    let mut v = vs * DT;
+    if res.hit_wall {
+        moved.crash = flat;
+    }
+    if pos.y < y0 {
+        loose.fall += y0 - pos.y;
+    }
+    if res.on_ground {
+        moved.landed = std::mem::take(&mut loose.fall);
+    } else {
+        v *= 0.95;
+    }
+    loose.grounded = res.on_ground;
+    *vel = v / DT;
+    if v.x * v.x + v.z * v.z > 1e-6 {
+        *yaw = v.x.atan2(v.z);
+    }
+    moved
+}
+
+/// Avance un chariot d'un tick. `look` : regard du passager, ou poussee du kikansha.
+pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut f64, look: Option<Vec3>, roll: Roll, loose: &mut Loose) -> Moved {
     let Some((c, b, m)) = rail_cell(world, *pos) else {
-        *vel = Vec3::ZERO;
-        return;
+        return off_rail(world, pos, vel, yaw, roll, loose);
     };
+    // Sur un rail : la chute s'arrete la.
+    let mut moved = Moved { landed: std::mem::take(&mut loose.fall), ..Default::default() };
+    loose.grounded = false;
     let arms = sg::rail_dirs(m).map(v3);
     let rise = sg::rail_rise(m).map(v3);
     let centre = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
-    let mut speed = vel.length();
+    // Seule compte la vitesse a plat (celle d'une chute se perd sur le rail).
+    let mut speed = Vec3::new(vel.x, 0.0, vel.z).length();
     let mut dir = (speed > 0.01).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
@@ -57,11 +134,20 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             if dir.is_none() {
                 dir = Some(want.unwrap_or(arms[0]));
             }
-            speed = (speed + 8.0 * DT).min(TOP_SPEED);
+            speed = (speed + 8.0 * DT).min(roll.top.max(speed));
         } else {
             speed = (speed - 12.0 * DT).max(0.0);
         }
-    } else if let Some(w) = want {
+    }
+    if roll.engine {
+        // Le kikansha file dans le sens de sa poussee, demi-tour compris.
+        if let Some(w) = want {
+            dir = Some(w);
+        }
+        if dir.is_some() {
+            speed = roll.top;
+        }
+    } else if let Some(w) = want.filter(|_| b != POWERED_RAIL) {
         if speed < PUSH_SPEED && dir.is_none_or(|d| d == w) {
             dir = Some(w);
             speed += 3.0 * DT;
@@ -76,12 +162,15 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             dir = Some(-d);
             speed = -speed;
         }
-        speed = speed.min(TOP_SPEED);
+        speed = speed.min(roll.top);
+        if roll.engine {
+            speed = roll.top;
+        }
     }
-    speed *= 0.997;
+    speed *= roll.drag;
     let Some(mut d) = dir.filter(|_| speed >= 0.02 || rise.is_some()) else {
         *vel = Vec3::ZERO;
-        return;
+        return moved;
     };
     let mut t = Vec3::new(pos.x - centre.x, 0.0, pos.z - centre.z).dot(d);
     let mut step = speed * DT;
@@ -127,9 +216,19 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             cell_y = level;
         } else if !up && descends {
             cell_y = level - 1;
-        } else {
+        } else if world.get(next).is_none_or(|(nb, nm)| blocks::solid(nb, nm)) {
+            // Un bloc au bout de la voie : le chariot s'y arrete (et le heurte).
+            moved.crash = speed;
             t = 0.45;
             speed = 0.0;
+        } else {
+            // Plus de rail devant : il deraille et file tout droit.
+            *pos = centre + d * t;
+            pos.y = level as f64;
+            *vel = d * speed;
+            *yaw = d.x.atan2(d.z);
+            moved.off = true;
+            return moved;
         }
         if cell_y != c[1] {
             // On passe dans la case suivante : la hauteur se recale sur elle.
@@ -139,13 +238,14 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
             pos.y = height_on(world, [nc.x.floor() as i32, cell_y, nc.z.floor() as i32], *pos).unwrap_or(cell_y as f64);
             *vel = d * speed;
             *yaw = d.x.atan2(d.z);
-            return;
+            return moved;
         }
     }
     *pos = centre + d * t;
     pos.y = height_on(world, c, *pos).unwrap_or(c[1] as f64);
     *vel = d * speed;
     *yaw = d.x.atan2(d.z);
+    moved
 }
 
 /// Hauteur des roues sur le rail en `c` : celle de la case, ou plus haut sur une pente.
@@ -179,18 +279,19 @@ impl Server {
         }
     }
 
-    /// Pose un chariot sur le rail vise. Renvoie vrai si c'est fait.
+    /// Pose le chariot tenu (de toute sorte) sur le rail vise, tourne comme le joueur. Renvoie vrai si c'est fait.
     pub(crate) fn place_cart(&mut self, id: u32, pos: [i32; 3]) -> bool {
         if !self.world.get(pos).is_some_and(|(b, _)| sg::is_rail(b)) {
             return false;
         }
         let Some(c) = self.clients.get_mut(&id) else { return false };
-        if !c.inv[c.sel].is_some_and(|s| s.id == items::CART) {
-            return false;
+        let Some(kind) = c.held().and_then(shared::mobs::vehicle_of_item).filter(|k| shared::mobs::is_cart(*k)) else { return false };
+        if c.mode != shared::rules::CREATIVE {
+            c.inv[c.sel] = None;
         }
-        c.inv[c.sel] = None;
         c.inv_dirty = true;
-        self.spawn_mob(shared::mobs::CART, Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5), 0.0, 1.0);
+        let yaw = c.yaw;
+        self.spawn_vehicle(kind, Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5), yaw);
         true
     }
 }
@@ -246,7 +347,7 @@ mod tests {
         let mut yaw = 0.0;
         let mut seen = HashSet::new();
         for _ in 0..200 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
             seen.insert([pos.x.floor() as i32, pos.z.floor() as i32]);
             assert!(sg::is_rail(srv.world.get([pos.x.floor() as i32, c[1], pos.z.floor() as i32]).unwrap().0), "reste sur les rails");
         }
@@ -272,12 +373,13 @@ mod tests {
         let mut pos = Vec3::new(c[0] as f64 - 4.5, c[1] as f64, c[2] as f64 + 0.5);
         let (mut vel, mut yaw) = (Vec3::ZERO, 0.0);
         for _ in 0..40 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
         assert!(pos.x > c[0] as f64, "lance vers +X : x = {}", pos.x);
-        // Au bout de la voie, il s'arrete sans derailler.
+        // Au bout de la voie, contre un bloc, il s'arrete sans derailler.
+        srv.world.set([c[0] + 6, c[1], c[2]], STONE, 0);
         for _ in 0..200 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
         assert_eq!(pos.x.floor() as i32, c[0] + 5);
         assert_eq!(vel, Vec3::ZERO);
@@ -290,7 +392,7 @@ mod tests {
         let mut pos = Vec3::new(c[0] as f64 + 2.5, c[1] as f64, c[2] as f64 + 0.5);
         let mut vel = Vec3::new(-6.0, 0.0, 0.0);
         for _ in 0..200 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
         assert_eq!(vel, Vec3::ZERO);
         assert!(pos.x < c[0] as f64 - 2.0 && pos.x > c[0] as f64 - 5.0, "arrete sur les rails eteints : x = {}", pos.x);
@@ -319,14 +421,14 @@ mod tests {
         let mut pos = Vec3::new(c[0] as f64 - 2.5, c[1] as f64, c[2] as f64 + 0.5);
         let (mut vel, mut yaw) = (Vec3::new(6.0, 0.0, 0.0), 0.0);
         for _ in 0..30 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
         assert!(pos.y > c[1] as f64 + 0.9 && pos.x > c[0] as f64 + 2.0, "en haut : {pos:?}");
         // Pose au sommet de la pente, il redescend tout seul et file vers l'ouest.
         let mut pos = Vec3::new(c[0] as f64 + 1.9, c[1] as f64 + 0.9, c[2] as f64 + 0.5);
         let (mut vel, mut yaw) = (Vec3::ZERO, 0.0);
         for _ in 0..40 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }
         assert!(pos.x < c[0] as f64 + 1.0 && (pos.y - c[1] as f64).abs() < 1e-6 && vel.x < -0.5, "il roule vers le bas : {pos:?} {vel:?}");
         // Trop lent, il ne passe pas le haut et revient.
@@ -334,7 +436,7 @@ mod tests {
         let (mut vel, mut yaw) = (Vec3::new(1.2, 0.0, 0.0), 0.0);
         let mut top = 0.0f64;
         for _ in 0..60 {
-            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None);
+            cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
             top = top.max(pos.y);
         }
         assert!(top < c[1] as f64 + 0.95 && vel.x < 0.0, "retombe : sommet {top}, {vel:?}");

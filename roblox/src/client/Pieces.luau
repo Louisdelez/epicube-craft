@@ -70,4 +70,31 @@ function Pieces.construire(def: { any }, k: number, parent: Instance, planche: s
 	return pieces
 end
 
+-- Un bloc du monde porte par un modele (le coffre d'un chariot...) : une boite de centre `c` et de demi-tailles
+-- `h`, chaque face habillee de la tuile du bloc (lib.rs, push_cargo).
+function Pieces.bloc(bloc: number, meta: number, c: { number }, h: { number }, parent: Instance): Piece?
+	local tuiles = Apparence.faces(bloc, meta)
+	if not tuiles then
+		return nil
+	end
+	local partie = Instance.new("Part")
+	partie.Anchored = true
+	partie.CanCollide = false
+	partie.CanQuery = false
+	partie.CanTouch = false
+	partie.CastShadow = false
+	partie.Material = Enum.Material.SmoothPlastic
+	partie.Size = (vec(h) * 2 * T):Max(Vector3.one * 0.02)
+	partie.Color = Color3.new(0.07, 0.05, 0.13)
+	for f = 1, 6 do
+		local decal = Instance.new("Decal")
+		decal.Face = FACES[f]
+		decal.Color3 = Color3.new(OMBRE[f], OMBRE[f], OMBRE[f])
+		Apparence.habiller(decal, tuiles[f])
+		decal.Parent = partie
+	end
+	partie.Parent = parent
+	return { partie = partie, c = vec(c), pivot = vec(c), rot = CFrame.identity, l = 0 }
+end
+
 return Pieces

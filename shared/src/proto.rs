@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 33;
+pub const PROTOCOL_VERSION: u32 = 34;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -79,6 +79,8 @@ pub mod sound {
     pub const XP: u8 = 12;
     /// De l'eau versee ou puisee (seau, kama).
     pub const SPLASH: u8 = 13;
+    /// Une meche qui s'allume (explosif, daihachi a poudre).
+    pub const FUSE: u8 = 14;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 15).
     pub const NOTE: u8 = 32;
 }
@@ -370,6 +372,9 @@ pub enum ServerMsg {
     Lightning { pos: [f64; 3] },
     /// Le flotteur d'un pecheur : ou il est (None : la ligne est remontee), et s'il plonge (une touche).
     Hook { id: u32, pos: Option<[f64; 3]>, bite: bool },
+    /// L'etat visible d'un vehicule : le kikansha qui a du charbon (1) ou non (0) ; le daihachi a poudre amorce,
+    /// les ticks qui restent a sa meche (-1 : eteinte). Le client decompte de lui-meme entre deux.
+    MobState { id: u32, state: i16 },
 }
 
 pub fn write_msg<W: Write, T: Serialize>(w: &mut W, msg: &T) -> io::Result<()> {

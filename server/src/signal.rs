@@ -196,32 +196,17 @@ impl Server {
             }
             let above = add(p, [0, 1, 0]);
             let room = |slots: &[Slot], id: u16| slots.iter().any(|s| s.is_none_or(|x| x.id == id && x.n < items::max_stack(id)));
-            let top = self.world.get(above);
-            let peek = match top.map(|x| x.0) {
-                Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
-                    self.fit_container(above, b);
-                    self.world.chests.get(&above).and_then(|s| s.iter().flatten().next().copied())
-                }
-                Some(FURNACE | SMOKER) => self.world.furnaces.get(&above).and_then(|f| f.output),
-                // Un composteur plein donne son engrais a la tremie dessous.
-                Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Stack::new(items::FERTILIZER, 1)),
-                _ => None,
-            };
-            if let Some(st) = peek {
+            let peek = self.hopper_source(above);
+            if let Some(Some(st)) = peek {
                 if room(&self.world.chests[&p], st.id) {
-                    if top.is_some_and(|(b, _)| b == COMPOSTER) {
-                        self.world.set(above, COMPOSTER, 0);
-                    } else if let Some(f) = self.world.furnaces.get_mut(&above) {
-                        f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
-                    } else if let Some(src) = self.world.chests.get_mut(&above) {
-                        items::remove(src, st.id, 1);
-                    }
+                    self.hopper_take(above, st);
                     if let Some(dst) = self.world.chests.get_mut(&p) {
                         add_to(dst, Stack { n: 1, ..st });
                     }
-                    self.cont_dirty.insert(above);
                     self.cont_dirty.insert(p);
                 }
+            } else if peek.is_some() {
+                // Un conteneur vide au-dessus : rien a tirer.
             } else if let Some(i) = self.drops.iter().position(|dr| dr.delay <= 0.0 && cell_of(dr.pos) == above) {
                 // Une pile tombee sur la tremie y entre d'un coup, autant qu'il y a de place.
                 let st = self.drops[i].stack;
@@ -238,6 +223,51 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// Ce qu'une tremie (ou un daihachi-entonnoir) peut tirer du conteneur en `src` : le premier objet d'un coffre,
+    /// la sortie d'un four, l'engrais d'un composteur mur, le contenu d'un vehicule a coffre qui s'y trouve. None :
+    /// pas de conteneur la ; Some(None) : un conteneur, mais rien a en tirer.
+    pub(crate) fn hopper_source(&mut self, src: [i32; 3]) -> Option<Option<Stack>> {
+        let top = self.world.get(src);
+        match top.map(|x| x.0) {
+            Some(b @ (CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER)) => {
+                self.fit_container(src, b);
+                Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
+            }
+            Some(FURNACE | SMOKER) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
+            // Un composteur plein donne son engrais a la tremie dessous.
+            Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(items::FERTILIZER, 1))),
+            _ => self.cargo_at(src).map(|v| self.world.cargo.get(&v).and_then(|s| s.iter().flatten().next().copied())),
+        }
+    }
+
+    /// Retire de ce conteneur l'objet `st` que `hopper_source` y a trouve.
+    pub(crate) fn hopper_take(&mut self, src: [i32; 3], st: Stack) {
+        match self.world.get(src).map(|x| x.0) {
+            Some(COMPOSTER) => {
+                self.world.set(src, COMPOSTER, 0);
+            }
+            Some(FURNACE | SMOKER) => {
+                if let Some(f) = self.world.furnaces.get_mut(&src) {
+                    f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                }
+            }
+            Some(CHEST | TRAPPED_CHEST | DROPPER | DISPENSER | HOPPER) => {
+                if let Some(from) = self.world.chests.get_mut(&src) {
+                    items::remove(from, st.id, 1);
+                }
+            }
+            _ => {
+                if let Some(v) = self.cargo_at(src) {
+                    if let Some(from) = self.world.cargo.get_mut(&v) {
+                        items::remove(from, st.id, 1);
+                    }
+                    self.cont_dirty.insert(crate::wagons::cargo_key(v));
+                }
+            }
+        }
+        self.cont_dirty.insert(src);
     }
 
     /// Range un objet dans le conteneur en `to`, s'il y en a un et qu'il a de la place.
@@ -308,7 +338,8 @@ impl Server {
                     _ => false,
                 }
             }
-            _ => false,
+            // Pas de bloc conteneur : un vehicule a coffre, s'il y en a un dans la case.
+            _ => return self.cargo_insert(to, st),
         };
         if done {
             self.cont_dirty.insert(to);
@@ -379,7 +410,7 @@ impl Server {
             .filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR)
             .map(|c| (cell_of(Vec3::from(c.pos)), false, true))
             .collect();
-        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), m.kind == shared::mobs::CART, !shared::mobs::vehicle(m.kind))));
+        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), shared::mobs::is_cart(m.kind), !shared::mobs::vehicle(m.kind))));
         cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false, false)));
         cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false)));
         let mut weighed: HashMap<[i32; 3], u32> = HashMap::new();
@@ -464,6 +495,18 @@ impl Server {
                 KAMA => crate::chaudron::kama_signal(get(q).1),
                 // Ruche et nid : leur miel, de 0 a 5.
                 BEE_NEST | BEEHIVE => blocks::honey(get(q).1),
+                // Rail guetteur enfonce : le remplissage du chariot a coffre qui s'y trouve (0 pour un autre).
+                DETECTOR_RAIL => {
+                    if get(q).1 & 8 == 0 {
+                        0
+                    } else {
+                        self.mobs
+                            .iter()
+                            .find(|m| m.hp > 0.0 && shared::mobs::is_cart(m.kind) && shared::mobs::cargo_slots(m.kind) > 0 && cell_of(m.pos) == q)
+                            .and_then(|m| self.world.cargo.get(&m.id))
+                            .map_or(0, |s| sg::fullness(s))
+                    }
+                }
                 _ => return None,
             })
         };

@@ -158,6 +158,7 @@ impl Server {
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..self.world.chests.get(&p).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
+            Win::Cart(cart) => v.extend((0..self.world.cargo.get(&cart).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             _ => {}
         }
         v.extend((9..36).map(SlotRef::Inv));
@@ -201,7 +202,7 @@ impl Server {
             }
             c.inv_dirty = true;
         }
-        if let Some(p) = self.clients.get(&id).and_then(|c| c.window.pos()) {
+        if let Some(p) = self.clients.get(&id).and_then(|c| c.window.dirty_key()) {
             self.cont_dirty.insert(p);
         }
     }

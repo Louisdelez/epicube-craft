@@ -29,6 +29,7 @@ mod signal;
 mod sommeil;
 mod sim;
 mod village;
+mod wagons;
 mod world;
 
 use glam::DVec3 as Vec3;
@@ -79,6 +80,8 @@ enum Win {
     Grindstone([i32; 3]),
     /// Alambic yakuen pose a cet endroit (ses cinq cases sont celles d'un coffre).
     Brewing([i32; 3]),
+    /// Le coffre (ou la tremie) d'un vehicule : daihachi a malle, daihachi-entonnoir, fune a malle.
+    Cart(u32),
 }
 
 impl Win {
@@ -94,12 +97,20 @@ impl Win {
             Win::Anvil(_) => WindowKind::Anvil,
             Win::Grindstone(_) => WindowKind::Grindstone,
             Win::Brewing(_) => WindowKind::Brewing,
+            Win::Cart(_) => WindowKind::Chest,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
         match self {
             Win::Furnace(p) | Win::Chest(p) | Win::Brewing(p) => Some(p),
             _ => None,
+        }
+    }
+    /// Le conteneur a renvoyer quand il change : un bloc, ou le coffre d'un vehicule.
+    fn dirty_key(self) -> Option<[i32; 3]> {
+        match self {
+            Win::Cart(v) => Some(wagons::cargo_key(v)),
+            _ => self.pos(),
         }
     }
 }
@@ -489,6 +500,8 @@ struct Server {
     blame: Option<String>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature.
     blast: u8,
+    /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
+    spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
     game: shared::gamerules::GameRules,
     scores: commandes::Scoreboard,
@@ -577,6 +590,7 @@ impl Server {
             breach: 0,
             blame: None,
             blast: 0,
+            spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
@@ -1084,6 +1098,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
             }),
             Win::Chest(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)),
             Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
+            Win::Cart(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
             _ => None,
         },
         SlotRef::CraftOut => None,
@@ -2393,7 +2408,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FUNE)) {
+        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::FUNE | items::CHEST_FUNE))) {
             self.place_boat(id);
             return true;
         }
@@ -2889,7 +2904,7 @@ impl Server {
         }
         c.window = win;
         c.inv_dirty = true;
-        // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases).
+        // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
         let kind = match win {
             Win::Chest(p) => match self.world.get(p).map(|x| x.0) {
                 Some(blocks::DROPPER | blocks::DISPENSER) => WindowKind::Dispenser,
@@ -2897,16 +2912,28 @@ impl Server {
                 Some(blocks::ARTISAN) => WindowKind::Crafter,
                 _ => WindowKind::Chest,
             },
+            Win::Cart(v) if self.mobs.iter().any(|m| m.id == v && m.kind == shared::mobs::HOPPER_CART) => WindowKind::Hopper,
             _ => win.kind(),
         };
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Window { kind });
-        if let Some(p) = win.pos() {
+        if let Some(p) = win.dirty_key() {
             self.cont_dirty.insert(p);
+        }
+        if let Some(p) = win.pos() {
             self.trapped_viewers(p);
         }
-        if let Win::Chest(p) = win {
+        if let Some(p) = self.chest_sound_at(win) {
             self.sound(p, shared::proto::sound::CHEST_OPEN, 0);
+        }
+    }
+
+    /// Ou s'entend le coffre de cette fenetre qui s'ouvre ou se ferme : un coffre pose, ou le vehicule qui le porte.
+    fn chest_sound_at(&self, win: Win) -> Option<[i32; 3]> {
+        match win {
+            Win::Chest(p) => Some(p),
+            Win::Cart(v) => self.mobs.iter().find(|m| m.id == v).map(|m| [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]),
+            _ => None,
         }
     }
 
@@ -2916,18 +2943,20 @@ impl Server {
         if c.window == Win::None && c.cursor.is_none() {
             return;
         }
-        let chest = if let Win::Chest(p) = c.window { Some(p) } else { None };
+        let win = c.window;
+        let chest = if let Win::Chest(p) = win { Some(p) } else { None };
         c.window = Win::None;
         if let Some(p) = chest {
             self.trapped_viewers(p);
         }
+        let heard = self.chest_sound_at(win);
         let Some(c) = self.clients.get_mut(&id) else { return };
         let back: Vec<Stack> = c.craft.iter_mut().chain(std::iter::once(&mut c.cursor)).filter_map(|s| s.take()).collect();
         c.send(ServerMsg::Window { kind: WindowKind::None });
         for st in back {
             self.give(id, st);
         }
-        if let Some(p) = chest {
+        if let Some(p) = heard {
             self.sound(p, shared::proto::sound::CHEST_CLOSE, 0);
         }
     }
@@ -2939,7 +2968,7 @@ impl Server {
         }
         let win = c.window;
         c.inv_dirty = true;
-        if let Some(p) = win.pos() {
+        if let Some(p) = win.dirty_key() {
             self.cont_dirty.insert(p);
         }
 
@@ -3105,6 +3134,10 @@ impl Server {
             let Some(st) = slot_mut(c, &mut self.world, slot).and_then(|s| s.take()) else { return };
             let left = match (slot, win) {
                 (SlotRef::Inv(_), Win::Chest(p)) => match self.world.chests.get_mut(&p) {
+                    Some(ch) => add_to(ch, st),
+                    None => Some(st),
+                },
+                (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
                 },
@@ -3636,6 +3669,7 @@ impl Server {
         self.tick_survival();
         self.tick_mobs();
         self.tick_seats();
+        self.tick_wagons();
         self.tick_hives();
         self.natural_spawn();
         self.tick_projs();
@@ -3672,6 +3706,16 @@ impl Server {
             })
             .map(|(id, _)| *id)
             .collect();
+        // Et les coffres des vehicules partis, brises ou trop loin.
+        stale.extend(
+            self.clients
+                .iter()
+                .filter(|(_, c)| {
+                    let Win::Cart(v) = c.window else { return false };
+                    c.dim == self.dim && self.mobs.iter().find(|m| m.id == v && m.hp > 0.0).is_none_or(|m| c.eye().distance(m.pos) > REACH + 2.0)
+                })
+                .map(|(id, _)| *id),
+        );
         // Et les echanges dont le villageois s'est eloigne ou n'est plus.
         stale.extend(self.clients.iter().filter(|(_, c)| matches!(c.window, Win::Trade(_)) && c.dim == self.dim && self.trade_partner(c).is_none()).map(|(id, _)| *id));
         for id in stale {
@@ -3835,6 +3879,11 @@ impl Server {
                 }
                 Win::Chest(p) if dirty.contains(&p) => {
                     if let Some(ch) = self.world.chests.get(&p) {
+                        c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
+                    }
+                }
+                Win::Cart(v) if dirty.contains(&wagons::cargo_key(v)) => {
+                    if let Some(ch) = self.world.cargo.get(&v) {
                         c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
                     }
                 }
