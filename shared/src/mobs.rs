@@ -2,7 +2,8 @@
 //! Les identifiants decrivent un comportement ; leur apparence est japonaise :
 //! COW = cerf sika, PIG = sanglier, SHEEP = tanuki, CHICKEN = grue, ZOMBIE = oni,
 //! SKELETON = samourai squelette, SPIDER = tsuchigumo, BOMBYX = lanterne hantee,
-//! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin ; les montures : UMA = cheval, ROBA = ane, RABA = mulet.
+//! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin ; les montures : UMA = cheval, ROBA = ane, RABA = mulet,
+//! KAMOSHIKA = lama, RAKUDA = chameau.
 use crate::items::{self, Id};
 
 pub const COW: u8 = 0;
@@ -42,6 +43,11 @@ pub const UMA: u8 = 18;
 pub const ROBA: u8 = 19;
 /// Le raba (le mulet), ne d'un uma et d'une roba : il porte une malle et ne se reproduit pas.
 pub const RABA: u8 = 20;
+/// La kamoshika (le lama) : un equide de bat qui ne se mene pas ; sa force (1 a 5) fixe la taille de sa malle
+/// (3 cases par point) ; elle crache sur qui la frappe et sur les okami sauvages.
+pub const KAMOSHIKA: u8 = 21;
+/// Le rakuda (le chameau) : toujours apprivoise, deux places, un elan au lieu du saut ; il s'assied souvent.
+pub const RAKUDA: u8 = 22;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -110,6 +116,10 @@ pub fn sheet(kind: u8) -> Sheet {
         UMA => sh(22.0, 2.2, 0.0, 0.0, 16.0, (0.7, 1.6)),
         ROBA => sh(22.0, 1.35, 0.0, 0.0, 16.0, (0.7, 1.5)),
         RABA => sh(22.0, 1.35, 0.0, 0.0, 16.0, (0.7, 1.6)),
+        // Le lama : 0,9 x 1,87, 0,175 de vitesse, 40 blocs de suivi ; le chameau : 32 PV, 1,7 x 2,375, 0,09 de
+        // vitesse (qu'il double en flanant).
+        KAMOSHIKA => sh(22.0, 1.35, 0.0, 0.0, 40.0, (0.45, 1.87)),
+        RAKUDA => sh(32.0, 1.45, 0.0, 0.0, 16.0, (0.85, 2.375)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -152,14 +162,38 @@ pub mod pet {
     }
 }
 
-/// Un equide : uma, roba, raba (AbstractHorse).
+/// Un equide : uma, roba, raba, kamoshika, rakuda (AbstractHorse).
 pub fn equine(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA)
+    matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA)
 }
 
 /// Un equide qui peut porter une malle (AbstractChestedHorse).
 pub fn chested(kind: u8) -> bool {
-    matches!(kind, ROBA | RABA)
+    matches!(kind, ROBA | RABA | KAMOSHIKA)
+}
+
+/// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
+pub fn saddleable(kind: u8) -> bool {
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG)
+}
+
+/// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
+pub fn rears(kind: u8) -> bool {
+    equine(kind) && kind != RAKUDA
+}
+
+/// Un equide qui broute l'herbe (canEatGrass) : tous, sauf la kamoshika.
+pub fn grazes(kind: u8) -> bool {
+    equine(kind) && kind != KAMOSHIKA
+}
+
+/// La confiance qu'il faut gagner (getMaxTemper) : 100, 30 pour la kamoshika.
+pub fn max_temper(kind: u8) -> i32 {
+    if kind == KAMOSHIKA {
+        30
+    } else {
+        100
+    }
 }
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
@@ -169,9 +203,13 @@ pub fn rideable(kind: u8) -> bool {
 
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
 /// Le cheval tire sa vie de 15 + [0, 8) + [0, 9) (15 a 30), sa vitesse de (0,45 + 3 tirages de 0,3) x 0,25 (0,1125
-/// a 0,3375) et son saut de 0,4 + 3 tirages de 0,2 (0,4 a 1) ; l'ane et le mulet tirent leur vie de meme, mais vont
-/// a 0,175 et sautent a 0,5. `d` tire un nombre de [0, 1).
+/// a 0,3375) et son saut de 0,4 + 3 tirages de 0,2 (0,4 a 1) ; l'ane, le mulet et la kamoshika tirent leur vie de
+/// meme, mais vont a 0,175 et sautent a 0,5 ; le rakuda a 32 PV, va a 0,09 et saute a 0,42. `d` tire un nombre de
+/// [0, 1).
 pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
+    if kind == RAKUDA {
+        return [32.0, 0.09, 0.42];
+    }
     let hp = 15.0 + (d() * 8.0).floor().min(7.0) + (d() * 9.0).floor().min(8.0);
     if kind == UMA {
         let speed = (0.45 + d() * 0.3 + d() * 0.3 + d() * 0.3) * 0.25;
@@ -182,11 +220,11 @@ pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
     }
 }
 
-/// Deux equides peuvent s'accoupler : uma et uma, roba et roba, uma et roba (le raba est sterile).
+/// Deux animaux peuvent s'accoupler : de la meme espece, ou uma et roba (le raba est sterile).
 pub fn mates(a: u8, b: u8) -> bool {
     match (a, b) {
-        (UMA, UMA) | (ROBA, ROBA) | (UMA, ROBA) | (ROBA, UMA) => true,
-        _ => a == b && !equine(a),
+        (UMA, ROBA) | (ROBA, UMA) => true,
+        _ => a == b && a != RABA,
     }
 }
 
@@ -208,6 +246,19 @@ pub const STEED_MAX: [f64; 3] = [30.0, 0.3375, 1.0];
 /// mouchetures noires.
 pub const ROBES: u8 = 7;
 pub const MARKINGS: u8 = 5;
+/// Les toisons de la kamoshika : creme, blanche, brune, grise ; une harde partage la sienne.
+pub const FLEECES: u8 = 4;
+/// La force d'une kamoshika qui nait (setRandomStrength) : 1 a 3, ou 1 a 5 une fois sur 25.
+pub fn llama_strength(mut d: impl FnMut() -> f64) -> u8 {
+    let top = if d() < 0.04 { 5.0 } else { 3.0 };
+    1 + (d() * top).floor().min(top - 1.0) as u8
+}
+/// Le rakuda : 55 ticks entre deux elans ; 20 s au moins dans une posture avant d'en changer seul ; 40 ticks pour
+/// s'asseoir, 52 pour se relever.
+pub const DASH_COOLDOWN: i32 = 55;
+pub const SIT_MIN: i32 = 400;
+pub const SIT_DOWN: i32 = 40;
+pub const STAND_UP: i32 = 52;
 
 /// L'etat visible d'une monture (`MobState`) : apprivoisee, sellee, avec sa malle, cabree, qui broute ; son bajo
 /// (3 bits a partir de 32 : aucun, cuir, fer, or, diamant, tamahagane), sa robe (3 bits a partir de 256) et ses
@@ -218,6 +269,8 @@ pub mod steed {
     pub const CHEST: i16 = 4;
     pub const REAR: i16 = 8;
     pub const EAT: i16 = 16;
+    /// Le rakuda (qui ne se cabre jamais) est assis.
+    pub const SIT: i16 = REAR;
 
     pub fn pack(flags: i16, armor: u8, robe: u8, marks: u8) -> i16 {
         (flags & 31) | ((armor as i16 & 7) << 5) | ((robe as i16 & 7) << 8) | ((marks as i16 & 7) << 11)
@@ -256,7 +309,8 @@ pub fn vehicle(kind: u8) -> bool {
 pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | PIG => 1,
+        RAKUDA => 2,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG => 1,
         _ => 0,
     }
 }
@@ -333,8 +387,28 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         UMA => [0.0, 0.84375, 0.0],
         ROBA => [0.0, 0.5125, 0.0],
         RABA => [0.0, 0.6125, 0.0],
+        // Sur la kamoshika : 1,87 - 0,25, un peu en arriere ; sur le rakuda, a 2 blocs (2,375 - 0,375), 0,5 en
+        // avant, le second 0,7 en arriere (un animal 0,2 plus en avant).
+        KAMOSHIKA => [-yaw.sin() * 0.3, 1.02, -yaw.cos() * 0.3],
+        RAKUDA => {
+            let mut f = if n > 1 && k > 0 { -0.7 } else { 0.5 };
+            if n > 1 && animal {
+                f += 0.2;
+            }
+            [yaw.sin() * f, 1.4, yaw.cos() * f]
+        }
         PIG => [0.0, 0.32, 0.0],
         _ => [0.0, 0.3, 0.0],
+    }
+}
+
+/// De combien s'abaisse la place d'un passager selon l'etat de sa monture : le rakuda assis pose son ventre au sol
+/// (1,23 bloc plus bas).
+pub fn seat_drop(kind: u8, state: i16) -> f64 {
+    if kind == RAKUDA && state & steed::SIT != 0 {
+        1.23
+    } else {
+        0.0
     }
 }
 
@@ -379,17 +453,21 @@ pub fn food(kind: u8, id: Id) -> bool {
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::FUGU),
         NEKO => id == items::RAW_FISH,
-        // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la pomme, le daikon et le daikon dore.
-        UMA | ROBA | RABA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON),
+        // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la botte de wara, la pomme, le daikon et le
+        // daikon dore ; la kamoshika, le riz et la wara ; le rakuda, le cactus.
+        UMA | ROBA | RABA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON) || id == crate::blocks::WARA as Id,
+        KAMOSHIKA => id == items::WHEAT_ITEM || id == crate::blocks::WARA as Id,
+        RAKUDA => id == crate::blocks::CACTUS as Id,
         _ => false,
     }
 }
 
-/// Ce qui attire un equide (HORSE_TEMPT_ITEMS, a 1,25) : le daikon dore. Le sanglier suit aussi le radis au
-/// bout d'un baton (a 1,2).
+/// Ce qui attire un equide (HORSE_TEMPT_ITEMS, a 1,25) : le daikon dore ; la kamoshika, la botte de wara. Le
+/// sanglier suit aussi le radis au bout d'un baton (a 1,2).
 pub fn tempts(kind: u8, id: Id) -> bool {
     match kind {
         UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,
+        KAMOSHIKA => id == crate::blocks::WARA as Id,
         PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
         _ => food(kind, id),
     }
@@ -404,7 +482,7 @@ pub fn tempt_speed(kind: u8) -> f64 {
         SHEEP => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,
-        UMA | ROBA | RABA => 1.25,
+        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA => 1.25,
         _ => 1.0,
     }
 }

@@ -110,6 +110,8 @@ pub(crate) struct Body {
     pub h: f64,
     /// Le futon du maitre ou ce neko se prelasse.
     pub on_bed: Option<[i32; 3]>,
+    /// Elle a un maitre (la kamoshika ne crache que sur les okami sauvages).
+    pub tame: bool,
 }
 
 /// L'etat du monde au debut du tick des creatures, pour les compagnons (les creatures sont alors sorties du
@@ -126,7 +128,7 @@ pub(crate) struct Scene {
 }
 
 impl Scene {
-    fn body(&self, id: u32) -> Option<&Body> {
+    pub(crate) fn body(&self, id: u32) -> Option<&Body> {
         self.bodies.iter().find(|b| b.id == id)
     }
 
@@ -163,7 +165,7 @@ impl Mob {
     /// raba jamais.
     pub(crate) fn can_mate(&self) -> bool {
         if mk::equine(self.kind) {
-            return self.kind != mk::RABA && self.pet.owner.is_some() && self.ride.seats.is_empty() && self.hp >= self.max_hp();
+            return self.kind != mk::RABA && super::montures::tamed(self) && self.ride.seats.is_empty() && self.hp >= self.max_hp();
         }
         !mk::tamable(self.kind) || (self.pet.owner.is_some() && !self.pet.sitting)
     }
@@ -254,7 +256,7 @@ impl Server {
             .map(|m| {
                 let (hw, h) = mk::size(m.kind);
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
-                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed }
+                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some() }
             })
             .collect();
         scene
@@ -835,6 +837,7 @@ impl Server {
         if kind == mk::OKAMI {
             self.pet_struck(victim, Foe::Mob(biter));
         }
+        self.steed_struck(victim, Foe::Mob(biter));
     }
 
     /// Le reveil d'un joueur (Cat.CatRelaxOnOwnerGoal.stop) : ses neko se levent du futon ; s'il a dormi 100

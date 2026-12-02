@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 35;
+pub const PROTOCOL_VERSION: u32 = 36;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -55,6 +55,8 @@ pub mod steer {
     pub const BACK: u8 = 2;
     pub const LEFT: u8 = 4;
     pub const RIGHT: u8 = 8;
+    /// Le cavalier court (le rakuda prend alors 0,1 de vitesse).
+    pub const SPRINT: u8 = 16;
 }
 
 /// Sons que le serveur fait jouer (`ServerMsg::Sound`, champ `kind`).
@@ -168,6 +170,11 @@ pub enum WindowKind {
     Mount,
     /// Harnachement d'une roba ou d'un raba : la selle (0) et, s'il porte sa malle, quinze cases (2 a 16).
     Pack,
+    /// Harnachement d'une kamoshika : sa parure (1) et, si elle porte sa malle, trois cases par point de force,
+    /// en autant de colonnes (2 et suivantes).
+    Llama,
+    /// Harnachement d'un rakuda : sa selle (0).
+    Camel,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

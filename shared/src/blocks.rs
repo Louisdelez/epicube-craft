@@ -258,6 +258,9 @@ pub const ARTISAN: B = 136;
 pub const ACTIVATOR_RAIL: B = 137;
 /// Bloc de neige : quatre boules de neige tassees.
 pub const SNOW_BLOCK: B = 138;
+/// Botte de wara (la botte de foin) : neuf bottes de riz liees ; elle nourrit les equides et amortit les chutes
+/// (un cinquieme des degats).
+pub const WARA: B = 139;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -530,6 +533,9 @@ pub mod t {
     pub const ARTISAN_TOP: u16 = PAGE3 + 12;
     pub const ACTIVATOR_RAIL: u16 = PAGE3 + 13;
     pub const ACTIVATOR_RAIL_ON: u16 = PAGE3 + 14;
+    /// Botte de wara : flancs (les liens) et bouts.
+    pub const WARA_SIDE: u16 = PAGE3 + 15;
+    pub const WARA_TOP: u16 = PAGE3 + 16;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -944,6 +950,13 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         WAX_BLOCK => t::WAX_BLOCK,
         SNOW_BLOCK => t::SNOW,
+        WARA => {
+            if f == 2 || f == 3 {
+                t::WARA_TOP
+            } else {
+                t::WARA_SIDE
+            }
+        }
         NORI_BLOCK => {
             if f == 2 || f == 3 {
                 t::NORI_BLOCK_TOP

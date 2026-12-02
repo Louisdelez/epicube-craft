@@ -44,6 +44,8 @@ pub fn mob_label(kind: u8) -> String {
         mk::UMA => "un uma",
         mk::ROBA => "une roba",
         mk::RABA => "un raba",
+        mk::KAMOSHIKA => "une kamoshika",
+        mk::RAKUDA => "un rakuda",
         _ => "une créature",
     }
     .to_string()

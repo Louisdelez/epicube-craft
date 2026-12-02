@@ -190,6 +190,9 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["II"], &[('I', IRON_INGOT)], HEAVY_PLATE as Id, 1);
         add(&mut v, &["NNN", "NNN", "NNN"], &[('N', NORI)], NORI_BLOCK as Id, 1);
         add(&mut v, &["B"], &[('B', NORI_BLOCK as Id)], NORI, 9);
+        // La botte de wara : neuf bottes de riz (le ble), qu'elle rend.
+        add(&mut v, &["RRR", "RRR", "RRR"], &[('R', WHEAT_ITEM)], WARA as Id, 1);
+        add(&mut v, &["B"], &[('B', WARA as Id)], WHEAT_ITEM, 9);
         add(&mut v, &["I I", "I I", "III"], &[('I', IRON_INGOT)], KAMA as Id, 1);
         add(&mut v, &["II", "II", "II"], &[('I', IRON_INGOT)], IRON_DOOR as Id, 3);
         add(&mut v, &["PPP", "CIC", "CVC"], &[('P', p), ('C', c), ('I', IRON_INGOT), ('V', d)], PISTON as Id, 1);

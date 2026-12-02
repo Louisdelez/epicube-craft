@@ -28,7 +28,7 @@ use shared::proto::sound as kind;
 pub fn material(b: B) -> (&'static str, &'static str) {
     match b {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
-        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK => ("herbe", "terre"),
+        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA => ("herbe", "terre"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
@@ -76,6 +76,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::UMA => ("cerf", 0.8),
         mk::ROBA => ("cerf", 0.62),
         mk::RABA => ("cerf", 0.7),
+        mk::KAMOSHIKA => ("cerf", 1.15),
+        mk::RAKUDA => ("cerf", 0.5),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

@@ -288,6 +288,8 @@ pub fn proj_gravity(kind: u8) -> f64 {
         1 | 4 => 0.0,
         6..=8 => 12.0,
         9 => 28.0,
+        // Le crachat de la kamoshika : 0,06 bloc par tick.
+        10 => 24.0,
         _ => 20.0,
     }
 }
@@ -583,6 +585,7 @@ pub fn compost_chance(id: Id) -> f64 {
             SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
+            WARA => 0.85,
             _ => 0.0,
         },
         _ => 0.0,
@@ -1144,6 +1147,7 @@ pub fn name(id: Id) -> String {
             DISPENSER => "Lanceur karakuri",
             ARTISAN => "Artisan karakuri",
             SNOW_BLOCK => "Bloc de neige",
+            WARA => "Botte de wara",
             ACTIVATOR_RAIL => "Rail d'eveil",
             HOPPER => "Tremie masu",
             NOTE => "Tambour taiko",

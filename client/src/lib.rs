@@ -1656,6 +1656,8 @@ impl App {
                         audio::play_at("tir", at, 0.8);
                     } else if (5..=9).contains(&kind) {
                         audio::play_tuned("tir", Some(at), 0.4, 1.4, audio::RANGE);
+                    } else if kind == 10 {
+                        audio::play_tuned("tir", Some(at), 0.5, 1.9, audio::RANGE);
                     } else {
                         audio::play_tuned("wanyudo", Some(at), 0.8, 1.3, 32.0);
                     }
@@ -1666,9 +1668,13 @@ impl App {
                         let sound = match p.kind {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
+                            // Le crachat s'eclate sans bruit.
+                            10 => "",
                             _ => "casse_terre",
                         };
-                        audio::play_at(sound, p.pos, 0.8);
+                        if !sound.is_empty() {
+                            audio::play_at(sound, p.pos, 0.8);
+                        }
                     }
                 }
                 ServerMsg::PlayerHurt { id, kind } => {
@@ -2424,7 +2430,8 @@ impl App {
                         self.yaw = heading + wrap(self.yaw - heading).clamp(-1.8326, 1.8326);
                     }
                     let off = shared::mobs::seat_offset(kind, heading as f64, self.seat.0 as usize, self.seat.1 as usize, true, false);
-                    self.pos = at + Vec3::new(off[0] as f32, off[1] as f32, off[2] as f32);
+                    let drop = shared::mobs::seat_drop(kind, state) as f32;
+                    self.pos = at + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32);
                     self.vel = Vec3::ZERO;
                     self.on_ground = true;
                     self.use_cd -= dt;
@@ -2440,7 +2447,8 @@ impl App {
                         if let Some((sx, sy)) = inp.stick {
                             (fwd, side) = (sy, sx);
                         }
-                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT)] {
+                        let run = inp.down(k.key(controls::Act::Sprint)) || self.sprint_latch;
+                        for (on, bit) in [(fwd > 0.3, FORWARD), (fwd < -0.3, BACK), (side < -0.3, LEFT), (side > 0.3, RIGHT), (run && fwd > 0.3, SPRINT)] {
                             if on {
                                 keys |= bit;
                             }
@@ -3308,7 +3316,8 @@ impl App {
             // Assis dans un vehicule : a sa place, que l'on calcule ici pour qu'il ne traine pas derriere.
             let seated = r.seat.and_then(|(v, k, n)| self.mobs.get(&v).map(|m| {
                 let off = shared::mobs::seat_offset(m.kind, m.yaw as f64, k as usize, n as usize, true, false);
-                m.shown + Vec3::new(off[0] as f32, off[1] as f32, off[2] as f32)
+                let drop = shared::mobs::seat_drop(m.kind, m.state.max(0.0) as i16) as f32;
+                m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: r.body_yaw, pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
@@ -3432,12 +3441,16 @@ impl App {
                     origin -= Vec3::Y * k * if s & mk::pet::LYING != 0 { 0.24 } else { 0.12 };
                 }
             }
-            // Une monture : la robe de l'uma teint son pelage ; cabree, elle se dresse ; elle ne marche pas en
-            // broutant.
+            // Une monture : la robe de l'uma, la toison de la kamoshika teignent leur pelage ; cabree, elle se dresse ;
+            // elle ne marche pas en broutant ; le rakuda assis pose son ventre au sol (ses pattes repliees dessous).
             let steed = (mk::equine(m.kind) || m.kind == mk::PIG).then(|| m.state.max(0.0) as i16);
             if let Some(s) = steed {
-                if m.kind == mk::UMA {
-                    let tint = models::ROBES[mk::steed::robe(s) as usize % models::ROBES.len()];
+                let tint = match m.kind {
+                    mk::UMA => Some(models::ROBES[mk::steed::robe(s) as usize % models::ROBES.len()]),
+                    mk::KAMOSHIKA => Some(models::FLEECES[mk::steed::robe(s) as usize % models::FLEECES.len()]),
+                    _ => None,
+                };
+                if let Some(tint) = tint {
                     for i in 0..3 {
                         col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
                     }
@@ -3445,7 +3458,9 @@ impl App {
                 if s & (mk::steed::REAR | mk::steed::EAT) != 0 {
                     walk = 0.0;
                 }
-                if s & mk::steed::REAR != 0 {
+                if m.kind == mk::RAKUDA {
+                    origin -= Vec3::Y * mk::seat_drop(m.kind, s) as f32 * k;
+                } else if s & mk::steed::REAR != 0 {
                     origin += Vec3::Y * 0.12 * k;
                 }
             }
@@ -3493,6 +3508,11 @@ impl App {
                     _ => (Vec3::new(0.09, 0.12, 0.09), [120, 220, 110, 255]),
                 };
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, half, col, Tex::Flat, l);
+            } else if p.kind == 10 {
+                // Le crachat de la kamoshika : une petite boule blanchatre.
+                let l = self.light_at(p.pos);
+                push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::new(0.07, 0.06, 0.09), [236, 240, 228, 255], Tex::Flat, l);
+                push_box(&mut ents, p.pos - p.vel.normalize_or_zero() * 0.12, basis, Vec3::ZERO, Vec3::splat(0.04), [220, 226, 214, 255], Tex::Flat, l);
             } else if p.kind == 5 {
                 // Une fiole lancee : un petit tokkuri qui tourne.
                 let l = self.light_at(p.pos);

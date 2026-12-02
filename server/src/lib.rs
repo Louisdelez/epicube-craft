@@ -1894,12 +1894,13 @@ impl Server {
         } else if on_ground {
             if !c.on_ground {
                 // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
-                // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame, 80 %.
+                // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame et la botte de wara
+                // (HayBlock.fallOn), 80 % ; arrondi par defaut, comme calculateFallDamage.
                 let raw = c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus();
                 landed = match under_block {
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
-                    blocks::MIZUAME_BLOCK => (raw * 0.2).ceil().max(0.0),
-                    _ => raw.floor().max(0.0),
+                    blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
+                    _ => (raw + 1e-6).floor().max(0.0),
                 };
             }
             c.fall_peak = pos[1];
@@ -2934,8 +2935,14 @@ impl Server {
                 _ => WindowKind::Chest,
             },
             Win::Cart(v) if self.mobs.iter().any(|m| m.id == v && m.kind == shared::mobs::HOPPER_CART) => WindowKind::Hopper,
-            // La roba et le raba : la selle et la malle, sans bajo.
-            Win::Mount(v) if self.mobs.iter().any(|m| m.id == v && shared::mobs::chested(m.kind)) => WindowKind::Pack,
+            // La roba et le raba : la selle et la malle, sans bajo ; la kamoshika : sa parure et sa malle ; le rakuda :
+            // sa selle.
+            Win::Mount(v) => match self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) {
+                Some(shared::mobs::KAMOSHIKA) => WindowKind::Llama,
+                Some(shared::mobs::RAKUDA) => WindowKind::Camel,
+                Some(k) if shared::mobs::chested(k) => WindowKind::Pack,
+                _ => WindowKind::Mount,
+            },
             _ => win.kind(),
         };
         let Some(c) = self.clients.get_mut(&id) else { return };

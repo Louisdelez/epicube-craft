@@ -1257,6 +1257,46 @@ const NORI_TOP: Map = [
 ];
 const NORI_PAL: &Pal = &[('a', 0x1E2A1E), ('b', 0x2E4A2A), ('c', 0x3E5E34), ('y', 0xC9A56C)];
 
+/// Botte de wara : des tiges de riz dorees, dressees, serrees par deux cordes de paille tressee rouge sombre ; aux
+/// bouts, les tiges coupees.
+const WARA_SIDE: Map = [
+    "abacabaabcabaaba",
+    "abacabaabcabaaba",
+    "abaccbaabcabacba",
+    "rsrsrsrsrsrsrsrs",
+    "srsrsrsrsrsrsrsr",
+    "abacabaabcabaaba",
+    "abbcabaabcbbaaba",
+    "abacabaabcabaaba",
+    "abacabbabcabaaba",
+    "abacabaabcabaabb",
+    "abacabaabccbaaba",
+    "rsrsrsrsrsrsrsrs",
+    "srsrsrsrsrsrsrsr",
+    "abacabaabcabaaba",
+    "abacabaabcabaaba",
+    "cbacabaabcabaaba",
+];
+const WARA_TOP: Map = [
+    "rsrsrsrsrsrsrsrs",
+    "sabaabacabaabaar",
+    "racbaabaacbaabas",
+    "sbaacbaabaacbaar",
+    "rabaabacabaabaas",
+    "sacbaabaacbaacbr",
+    "rbaacbaabaabaaas",
+    "sabaabacbaacbaar",
+    "racbaabaabaabacs",
+    "sbaacbaacbaabaar",
+    "rabaabaabaacbaas",
+    "sacbaacbaabaacbr",
+    "rbaabaabacbaabas",
+    "sabacbaabaabacar",
+    "rcbaabaacbaabaas",
+    "srsrsrsrsrsrsrsr",
+];
+const WARA_PAL: &Pal = &[('a', 0xD8B45A), ('b', 0xE8CC7A), ('c', 0xA88838), ('r', 0x8A3A22), ('s', 0x6A2A18)];
+
 /// Nid de mitsubachi : une boule de fibres beiges en couches ; devant, l'entree sombre, et le miel qui coule.
 const NEST_SIDE: Map = [
     "aaabbbaaaabbbaaa",
@@ -3595,6 +3635,8 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&HIVE_TOP, HIVE_PAL).blit(img, t::HIVE_TOP, 255);
     Canvas::tiled(&WAX, WAX_PAL).blit(img, t::WAX_BLOCK, 255);
     Canvas::tiled(&NORI_TOP, NORI_PAL).blit(img, t::NORI_BLOCK_TOP, 255);
+    Canvas::tiled(&WARA_SIDE, WARA_PAL).blit(img, t::WARA_SIDE, 255);
+    Canvas::tiled(&WARA_TOP, WARA_PAL).blit(img, t::WARA_TOP, 255);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

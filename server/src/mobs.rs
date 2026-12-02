@@ -114,6 +114,8 @@ pub struct Proj {
     ench: shared::ench::Ench,
     /// Le remede d'une ya enduite.
     tip: Option<u16>,
+    /// La creature qui a tire (le crachat d'une kamoshika) : il ne la touche pas, mais touche les autres.
+    by: Option<u32>,
 }
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
@@ -137,7 +139,9 @@ enum Act {
     /// Morsure d'okami sur une creature : (victime, degats, direction, okami).
     Bite(u32, f64, Vec3, u32),
     /// La monture menee retombe : (monture, hauteur de chute).
-    MountFall(u32, f64),
+    MountFall(u32, f64, f64),
+    /// Crachat de kamoshika : (d'ou, vitesse, kamoshika).
+    Spit(Vec3, Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -188,7 +192,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let list = match kind {
         mk::COW => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
-        mk::UMA | mk::ROBA | mk::RABA => vec![some(items::LEATHER, 0, 2, rng)],
+        mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA => vec![some(items::LEATHER, 0, 2, rng)],
         // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
         mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
@@ -345,20 +349,29 @@ impl Server {
             if mk::equine(s.kind) {
                 m.pet.owner = s.owner.filter(|k| !k.is_empty());
                 m.pet.variant = s.variant;
-                m.steed.temper = s.temper.clamp(0, montures::MAX_TEMPER);
+                m.steed.temper = s.temper.clamp(0, mk::max_temper(s.kind));
                 if s.stats.iter().all(|v| v.is_finite()) && s.stats[0] > 0.0 {
                     m.steed.stats = s.stats;
                 }
-                m.steed.chest = mk::chested(s.kind) && s.cargo.len() >= montures::PACK_SLOTS;
+                // La force de la kamoshika est gardee dans `fuel`, la posture du rakuda dans `sitting`.
+                if s.kind == mk::KAMOSHIKA {
+                    m.steed.strength = s.fuel.clamp(1, 5) as u8;
+                }
+                if s.kind == mk::RAKUDA && s.sitting {
+                    m.steed.sit = true;
+                    m.steed.pose = mk::SIT_DOWN;
+                }
+                m.steed.chest = mk::chested(s.kind) && !s.cargo.is_empty();
                 m.hp = s.hp.min(m.max_hp());
             }
             let chest = m.steed.chest;
+            let slots = montures::gear_slots(s.kind, chest, m.steed.strength);
             let mut gear = s.gear;
             gear.resize(2, None);
             if chest {
-                gear.extend(s.cargo.into_iter().take(montures::PACK_SLOTS));
+                gear.extend(s.cargo.into_iter().take(slots.saturating_sub(2)));
             }
-            gear.resize(montures::gear_slots(s.kind, chest), None);
+            gear.resize(slots, None);
             if gear.iter().any(|g| g.is_some()) {
                 self.world.cargo.insert(id, gear);
             }
@@ -385,12 +398,12 @@ impl Server {
                 age: m.age,
                 yaw: m.yaw,
                 cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
-                fuel: m.ride.fuel,
+                fuel: if m.kind == mk::KAMOSHIKA { m.steed.strength as i32 } else { m.ride.fuel },
                 push: [m.ride.push.x, m.ride.push.z],
                 fuse: m.ride.fuse,
                 off: m.ride.off,
                 owner: m.pet.owner.clone(),
-                sitting: m.pet.sitting,
+                sitting: m.pet.sitting || (m.kind == mk::RAKUDA && m.steed.sit),
                 collar: m.pet.collar,
                 variant: m.pet.variant,
                 temper: m.steed.temper,
@@ -781,7 +794,7 @@ impl Server {
             // Les compagnons : assis, au pied de leur maitre, a la chasse (voir `compagnons`).
             let pet = if mk::tamable(m.kind) && m.seat.is_none() { self.pet_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
-            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), speed, &mut acts) } else { montures::Lead::Free };
+            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
@@ -953,6 +966,10 @@ impl Server {
                     (want, face) = (w, None);
                     None
                 }
+                montures::Lead::Aim(w, f) => {
+                    (want, face) = (w, (f.length_squared() > 0.01).then_some(f));
+                    None
+                }
                 montures::Lead::Reins { yaw, keys } => {
                     (want, face) = (Vec3::ZERO, None);
                     Some((yaw, keys))
@@ -988,6 +1005,10 @@ impl Server {
             if reins.is_none() {
                 m.vel.x += (want.x - m.vel.x) * k;
                 m.vel.z += (want.z - m.vel.z) * k;
+                // Le rakuda assis (ou qui s'assied, se releve) ne glisse pas (Camel.travel).
+                if m.on_ground && montures::settled(m) {
+                    (m.vel.x, m.vel.z) = (0.0, 0.0);
+                }
                 if body == WATER {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
                 } else {
@@ -1038,13 +1059,17 @@ impl Server {
             } else if let Some((yaw, keys)) = reins {
                 // Menee : son cavalier la dirige (voir `montures::ridden_step`).
                 let (on_ground, hit_wall, landed) = montures::ridden_step(&self.world, m, yaw, keys, body == WATER);
-                if let Some(fall) = landed {
-                    acts.push(Act::MountFall(m.id, fall));
+                if let Some((fall, floor)) = landed {
+                    acts.push(Act::MountFall(m.id, fall, montures::fall_modifier(floor)));
                 }
                 shared::physics::d::MoveResult { on_ground, hit_wall }
             } else {
-                // L'equide gravit un bloc entier sans sauter.
-                let step = if mk::equine(m.kind) { 1.0 } else { shared::physics::STEP };
+                // L'equide gravit un bloc entier sans sauter, le rakuda un bloc et demi.
+                let step = match m.kind {
+                    mk::RAKUDA => 1.5,
+                    k if mk::equine(k) => 1.0,
+                    _ => shared::physics::STEP,
+                };
                 move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
             };
             m.on_ground = r.on_ground;
@@ -1207,7 +1232,14 @@ impl Server {
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
                     // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: None });
+                }
+                Act::Spit(pos, vel, by) => {
+                    let id = self.next_drop;
+                    self.next_drop += 1;
+                    let kind = montures::SPIT;
+                    self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: Some(by) });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -1233,9 +1265,9 @@ impl Server {
                 }
                 // La monture menee retombe (AbstractHorse.causeFallDamage) : elle encaisse sa chute, puis son cavalier
                 // la sienne (au-dela de 3 blocs) ; l'equide n'en transmet rien tant qu'il n'a pas de mal.
-                Act::MountFall(v, fall) => {
+                Act::MountFall(v, fall, k) => {
                     let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) else { continue };
-                    let dmg = montures::fall_damage(m.kind, fall);
+                    let dmg = montures::fall_damage(m.kind, fall, k);
                     if dmg <= 0.0 && mk::equine(m.kind) {
                         continue;
                     }
@@ -1243,12 +1275,12 @@ impl Server {
                         m.hp -= dmg;
                         self.broadcast(ServerMsg::MobHurt { id: v }, None);
                     }
-                    let rider = (fall - 3.0).floor();
                     let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.riding == Some(v)).map(|(id, _)| *id).collect();
                     for p in players {
                         let bonus = self.clients.get(&p).map_or(0.0, |c| c.effects.safe_fall_bonus());
-                        if rider - bonus > 0.0 {
-                            self.fall_hurt(p, (fall - 3.0 - bonus).floor());
+                        let dmg = ((fall + 1e-6 - 3.0 - bonus) * k).floor();
+                        if dmg > 0.0 {
+                            self.fall_hurt(p, dmg);
                         }
                     }
                 }
@@ -1300,8 +1332,9 @@ impl Server {
         // Blocs touches par une fleche : (case, point d'impact).
         let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
         let mut hurt: Vec<u32> = Vec::new();
-        // Creatures touchees par le tir d'un joueur : (creature, tireur).
+        // Creatures touchees par le tir d'un joueur : (creature, tireur) ; par un crachat : (creature, kamoshika).
         let mut pet_hits: Vec<(u32, u32)> = Vec::new();
+        let mut spat: Vec<(u32, u32)> = Vec::new();
         // Objets a laisser au sol : (position, pile).
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
@@ -1344,14 +1377,15 @@ impl Server {
                 p.pos += p.vel * DT;
                 continue;
             }
+            let mut wet = false;
             if p.kind != 1 {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
-                let wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
+                wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 p.vel *= if wet { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
                 p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
-            // Deux demi-pas pour ne pas traverser un joueur ou un mur.
-            let mut done = p.age > 6.0;
+            // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
+            let mut done = p.age > 6.0 || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
             for _ in 0..2 {
                 if done {
@@ -1417,12 +1451,13 @@ impl Server {
                         break;
                     }
                 }
-                // Les tirs d'un joueur blessent les creatures.
-                if !done && p.owner.is_some() {
-                    for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0) {
+                // Les tirs d'un joueur blessent les creatures ; le crachat d'une kamoshika aussi, sauf elle.
+                if !done && (p.owner.is_some() || p.by.is_some()) {
+                    for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0 && Some(m.id) != p.by) {
                         let (hw, h) = mk::size(m.kind);
                         let d = p.pos - m.pos;
-                        if d.x.abs() < hw + 0.15 && d.z.abs() < hw + 0.15 && d.y > -0.15 && d.y < h + 0.15 {
+                        // Sa boite, elargie de 0,3 de chaque cote (ProjectileUtil.getEntityHitResult).
+                        if d.x.abs() < hw + 0.3 && d.z.abs() < hw + 0.3 && d.y > -0.3 && d.y < h + 0.3 {
                             if p.kind == 5 {
                                 if let Some(st) = p.stack.take() {
                                     shattered.push((p.pos, st, Some((false, m.id))));
@@ -1461,6 +1496,9 @@ impl Server {
                             }
                             if let Some(o) = p.owner {
                                 pet_hits.push((m.id, o));
+                            }
+                            if let Some(by) = p.by {
+                                spat.push((m.id, by));
                             }
                             if let (mk::BEE, Some(owner)) = (m.kind, p.owner) {
                                 Self::provoke_bee(m, owner, (m.id as f64 * 0.618).fract());
@@ -1516,6 +1554,7 @@ impl Server {
             self.blame = match owner {
                 Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
                 None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
+                None if kind == montures::SPIT => Some(crate::sommeil::mob_label(mk::KAMOSHIKA)),
                 None => Some(crate::sommeil::mob_label(mk::SKELETON)),
             };
             // La boule de feu met le feu cinq secondes.
@@ -1548,6 +1587,12 @@ impl Server {
         for (mob, shooter) in pet_hits {
             self.pet_struck(mob, compagnons::Foe::Player(shooter));
             self.pets_rally(shooter, compagnons::Foe::Mob(mob));
+            self.steed_struck(mob, compagnons::Foe::Player(shooter));
+        }
+        // Les creatures touchees par un crachat de kamoshika : l'okami se fache, la kamoshika riposte.
+        for (mob, by) in spat {
+            self.pet_struck(mob, compagnons::Foe::Mob(by));
+            self.steed_struck(mob, compagnons::Foe::Mob(by));
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
@@ -1619,7 +1664,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, by: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -1662,7 +1707,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, by: None });
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.
@@ -1899,8 +1944,8 @@ impl Server {
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
         let (armor, tough) = montures::defense(&self.world, m);
         m.hp -= items::mitigate(dmg, armor, tough);
-        // Un equide frappe se cabre une fois sur trois.
-        if mk::equine(m.kind) && self.rng.range(0, 3) == 0 {
+        // Un equide frappe se cabre une fois sur trois (pas le rakuda).
+        if mk::rears(m.kind) && self.rng.range(0, 3) == 0 {
             m.steed.rear = 20;
             m.steed.eat = 0;
         }
@@ -1962,9 +2007,10 @@ impl Server {
             }
         }
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
-        // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe.
+        // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe. La kamoshika lui crache dessus.
         self.pet_struck(mob_id, compagnons::Foe::Player(id));
         self.pets_rally(id, compagnons::Foe::Mob(mob_id));
+        self.steed_struck(mob_id, compagnons::Foe::Player(id));
     }
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.

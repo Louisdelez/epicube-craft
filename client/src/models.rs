@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 21] = [
+pub const NAMES: [&str; 23] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -35,6 +35,8 @@ pub const NAMES: [&str; 21] = [
     "uma",
     "roba",
     "raba",
+    "kamoshika",
+    "rakuda",
 ];
 
 /// Le bloc que porte un chariot ou une barque derives, en boites (centre, demi-tailles) dans le repere du
@@ -543,6 +545,58 @@ fn raba(v: &mut Vec<Raw>) {
     equid(v, 0.93, [112, 78, 56], [52, 38, 32], [196, 166, 140], [52, 44, 42], [70, 46, 32], 0.13);
 }
 
+/// La kamoshika : une bete de bat laineuse au long cou dresse, petite tete aux oreilles en pointe et aux courtes
+/// cornes noires de chamois des montagnes ; sa toison claire est teinte au dessin.
+fn kamoshika(v: &mut Vec<Raw>) {
+    let (wool, pale, dark, horn) = ([240, 236, 228], [252, 250, 246], [64, 54, 52], [44, 40, 46]);
+    b(v, [0.0, 0.98, -0.1], [0.3, 0.26, 0.5], wool);
+    b(v, [0.0, 0.73, -0.1], [0.24, 0.03, 0.4], pale);
+    b(v, [0.0, 1.36, 0.3], [0.15, 0.38, 0.13], wool);
+    b(v, [0.0, 1.2, 0.44], [0.12, 0.16, 0.03], pale);
+    b(v, [0.0, 1.66, 0.4], [0.13, 0.13, 0.17], wool);
+    b(v, [0.0, 1.6, 0.6], [0.085, 0.075, 0.07], pale);
+    pair(v, [0.035, 1.62, 0.672], [0.016, 0.014, 0.004], dark);
+    b(v, [0.0, 1.55, 0.672], [0.04, 0.006, 0.004], dark);
+    eyes(v, 0.07, 1.7, 0.572, 0.03, [92, 62, 40]);
+    pair_r(v, [0.1, 1.83, 0.36], [0.03, 0.06, 0.02], wool, [0.0, 0.0, -14.0]);
+    pair_r(v, [0.1, 1.83, 0.382], [0.016, 0.04, 0.004], [232, 170, 170], [0.0, 0.0, -14.0]);
+    pair_r(v, [0.05, 1.82, 0.3], [0.018, 0.06, 0.018], horn, [-28.0, 0.0, 0.0]);
+    b(v, [0.0, 1.06, -0.63], [0.07, 0.09, 0.04], wool);
+    for (z, phase) in [(0.28, 1), (-0.46, -1)] {
+        legs(v, [0.17, 0.38, z], [0.08, 0.34, 0.08], wool, phase);
+        feet(v, [0.17, 0.04, z], [0.085, 0.04, 0.09], dark, phase, 0.72);
+    }
+}
+
+/// Le rakuda : un chameau couleur de sable, haut sur pattes, une bosse au milieu du dos, long cou tendu en avant,
+/// tete aux lourdes paupieres.
+fn rakuda(v: &mut Vec<Raw>) {
+    let (sand, pale, dark, pad) = ([218, 180, 124], [238, 214, 170], [76, 58, 46], [150, 116, 84]);
+    b(v, [0.0, 1.55, -0.1], [0.42, 0.33, 0.75], sand);
+    b(v, [0.0, 1.23, -0.1], [0.36, 0.03, 0.62], pale);
+    b(v, [0.0, 2.0, -0.15], [0.3, 0.13, 0.34], sand);
+    b(v, [0.0, 2.17, -0.15], [0.2, 0.06, 0.22], sand);
+    r(v, [0.0, 1.86, 0.78], [0.15, 0.15, 0.34], sand, [-38.0, 0.0, 0.0]);
+    b(v, [0.0, 1.66, 0.66], [0.12, 0.1, 0.12], pale);
+    b(v, [0.0, 2.12, 1.08], [0.16, 0.15, 0.22], sand);
+    b(v, [0.0, 2.05, 1.34], [0.12, 0.1, 0.08], pale);
+    pair(v, [0.05, 2.08, 1.422], [0.02, 0.014, 0.004], dark);
+    b(v, [0.0, 1.98, 1.422], [0.06, 0.006, 0.004], dark);
+    eyes(v, 0.1, 2.18, 1.302, 0.034, [60, 44, 34]);
+    pair(v, [0.1, 2.215, 1.306], [0.04, 0.012, 0.006], pad);
+    pair_r(v, [0.13, 2.3, 0.96], [0.03, 0.05, 0.03], sand, [0.0, 0.0, -20.0]);
+    r(v, [0.0, 1.5, -0.9], [0.04, 0.22, 0.04], dark, [-14.0, 0.0, 0.0]);
+    for (z, phase) in [(0.5, 1), (-0.64, -1)] {
+        legs(v, [0.25, 0.66, z], [0.1, 0.58, 0.1], sand, phase);
+        b(v, [0.25, 0.66, z + 0.101], [0.07, 0.07, 0.004], pad);
+        b(v, [-0.25, 0.66, z + 0.101], [0.07, 0.07, 0.004], pad);
+        feet(v, [0.25, 0.04, z + 0.02], [0.12, 0.04, 0.13], pad, phase, 1.24);
+    }
+}
+
+/// La toison de la kamoshika, qui multiplie sa laine : creme, blanche, brune, grise.
+pub const FLEECES: [[u8; 3]; 4] = [[246, 230, 196], [255, 255, 255], [176, 124, 84], [150, 146, 152]];
+
 /// La robe de l'uma, qui multiplie son pelage : shiroge (blanc), tsukige (creme), kurige (alezan), kage (bai), aoge
 /// (noir), ashige (gris), kurokage (bai brun).
 pub const ROBES: [[u8; 3]; 7] = [[255, 255, 255], [238, 210, 160], [200, 124, 72], [150, 98, 62], [74, 68, 76], [158, 158, 166], [98, 66, 50]];
@@ -601,7 +655,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
         v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
         v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
-    } else if saddle {
+    } else if saddle && kind != RAKUDA {
         v.push((s([0.0, 1.31, 0.02]), s([0.33, 0.03, 0.26]), leather));
         v.push((s([0.0, 1.35, 0.02]), s([0.24, 0.02, 0.2]), red));
         v.push((s([0.0, 1.38, 0.22]), s([0.12, 0.04, 0.03]), leather));
@@ -611,6 +665,17 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
             v.push((s([x * 1.05, 0.74, 0.02]), s([0.03, 0.05, 0.04]), metal));
         }
         v.push((s([0.0, 1.72, 1.17]), s([0.11, 0.012, 0.012]), leather));
+    }
+    if saddle && kind == RAKUDA {
+        // Un tapis rouge borde d'or sur la bosse, et deux assises de cuir, devant et derriere elle.
+        v.push(([0.0, 2.21, -0.15], [0.32, 0.04, 0.4], red));
+        v.push(([0.0, 1.95, -0.15], [0.44, 0.2, 0.38], red));
+        v.push(([0.0, 1.76, -0.15], [0.445, 0.02, 0.385], metal));
+        for z in [0.45, -0.72] {
+            v.push(([0.0, 1.92, z], [0.3, 0.04, 0.18], leather));
+            v.push(([0.0, 1.98, z + 0.16], [0.12, 0.05, 0.03], leather));
+        }
+        v.push(([0.0, 2.03, 1.36], [0.13, 0.012, 0.012], leather));
     }
     if armor > 0 && kind == UMA {
         let col = match armor {
@@ -630,6 +695,12 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         for x in [0.4, -0.4] {
             v.push((s([x, 1.0, -0.35]), s([0.09, 0.18, 0.2]), [150, 104, 52]));
             v.push((s([x * 1.25, 1.02, -0.35]), s([0.004, 0.04, 0.04]), [70, 70, 80]));
+        }
+    }
+    if chest && kind == KAMOSHIKA {
+        for x in [0.39, -0.39] {
+            v.push(([x, 1.0, -0.3], [0.09, 0.16, 0.18], [150, 104, 52]));
+            v.push(([x * 1.25, 1.02, -0.3], [0.004, 0.04, 0.04], [70, 70, 80]));
         }
     }
     v
@@ -730,6 +801,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         UMA => uma(&mut v),
         ROBA => roba(&mut v),
         RABA => raba(&mut v),
+        KAMOSHIKA => kamoshika(&mut v),
+        RAKUDA => rakuda(&mut v),
         _ => player(&mut v),
     }
     v

@@ -45,13 +45,19 @@ const CREATURES: &[Entry] = &[
 
 /// Les animaux d'un biome : ceux de partout, et l'okami dans les forets (5, par quatre), les cedres et les neiges
 /// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee ; dans les plaines, l'uma (5, par
-/// 2 a 6) et la roba (1, par 1 a 3), comme le cheval et l'ane.
+/// 2 a 6) et la roba (1, par 1 a 3), comme le cheval et l'ane ; dans les Alpes, la kamoshika (5, par 4 a 6), comme
+/// le lama des collines venteuses ; dans les dunes, le rakuda (1, seul), comme le chameau du desert.
 fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
     use shared::gen::Biome;
     let mut list = CREATURES.to_vec();
-    if matches!(biome, Biome::Plains) {
-        list.push(Entry { kind: mk::UMA, weight: 5, min: 2, max: 6 });
-        list.push(Entry { kind: mk::ROBA, weight: 1, min: 1, max: 3 });
+    match biome {
+        Biome::Plains => {
+            list.push(Entry { kind: mk::UMA, weight: 5, min: 2, max: 6 });
+            list.push(Entry { kind: mk::ROBA, weight: 1, min: 1, max: 3 });
+        }
+        Biome::Mountain => list.push(Entry { kind: mk::KAMOSHIKA, weight: 5, min: 4, max: 6 }),
+        Biome::Desert => list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 }),
+        _ => {}
     }
     let wolves = match biome {
         Biome::Cedar | Biome::Snow => 8,
@@ -69,9 +75,15 @@ fn creatures_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
     creatures(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
-/// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige.
+/// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige ; pour la kamoshika, aussi la roche et la
+/// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul.
 fn animal_ground(kind: u8, b: B) -> bool {
-    b == GRASS || (kind == mk::OKAMI && b == SNOW)
+    match kind {
+        mk::RAKUDA => b == SAND,
+        mk::KAMOSHIKA => matches!(b, GRASS | STONE | SNOW),
+        mk::OKAMI => matches!(b, GRASS | SNOW),
+        _ => b == GRASS,
+    }
 }
 
 /// Plafonds pour 289 chunks (17 x 17), et chunks par joueur.
@@ -94,7 +106,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA)
 }
 
 impl Server {
@@ -178,7 +190,7 @@ impl Server {
         for _ in 0..3 {
             let (mut px, mut pz) = (x, z);
             let mut entry: Option<usize> = None;
-            // Une harde d'uma partage sa robe.
+            // Une harde d'uma ou de kamoshika partage sa robe.
             let mut robe = None;
             let mut size = (self.rng.d() * 4.0).ceil().max(1.0) as u32;
             let mut tries = 0;

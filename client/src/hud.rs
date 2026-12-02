@@ -142,15 +142,23 @@ impl App {
                 slots.push((SlotRef::CraftOut, x0 + 6.0 * cell, yt + cell));
             }
             // Le harnachement de l'uma : la selle, et le bajo dessous ; celui de la roba et du raba : la selle, et la
-            // malle (cinq colonnes, trois rangees) quand elle est fixee.
-            WindowKind::Mount | WindowKind::Pack => {
-                slots.push((SlotRef::Cont(0), x0, yt));
+            // malle (cinq colonnes, trois rangees) quand elle est fixee ; celui de la kamoshika : sa parure (case 1)
+            // et sa malle (une colonne de trois cases par point de force) ; celui du rakuda : la selle.
+            WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => {
+                if self.window != WindowKind::Llama {
+                    slots.push((SlotRef::Cont(0), x0, yt));
+                }
                 if self.window == WindowKind::Mount {
                     slots.push((SlotRef::Cont(1), x0, yt + cell));
                 }
-                if self.window == WindowKind::Pack && self.cont.len() > 2 {
-                    for i in 0..(self.cont.len() - 2).min(15) as u8 {
-                        slots.push((SlotRef::Cont(2 + i), x0 + (4.0 + (i % 5) as f32) * cell, yt + (i / 5) as f32 * cell));
+                if self.window == WindowKind::Llama && self.cont.len() > 1 {
+                    slots.push((SlotRef::Cont(1), x0, yt + cell));
+                }
+                if matches!(self.window, WindowKind::Pack | WindowKind::Llama) && self.cont.len() > 2 {
+                    let n = (self.cont.len() - 2).min(15);
+                    let cols = if self.window == WindowKind::Llama { n.div_ceil(3).max(1) } else { 5 };
+                    for i in 0..n as u8 {
+                        slots.push((SlotRef::Cont(2 + i), x0 + (4.0 + (i as usize % cols) as f32) * cell, yt + (i as usize / cols) as f32 * cell));
                     }
                 }
             }
@@ -423,7 +431,7 @@ impl App {
             WindowKind::Anvil => "Enclume",
             WindowKind::Grindstone => "Meule toishi",
             WindowKind::Brewing => "Alambic yakuen",
-            WindowKind::Mount | WindowKind::Pack => "Harnachement",
+            WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
         };
         ui.text(px + 8.0 * s, py + 6.0 * s, s, title, [1.0, 0.9, 0.6, 1.0]);
