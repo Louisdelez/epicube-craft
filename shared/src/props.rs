@@ -531,6 +531,40 @@ const ROWS: &[Row] = &[
     (crate::dyes::START + 189, "bougie_verte", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (crate::dyes::START + 190, "bougie_rouge", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (crate::dyes::START + 191, "bougie_noire", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    // Les bannieres nobori, debout puis accrochees (BannerBlock, WallBannerBlock) : 1 de durete, a la hache ; elles
+    // ne brulent pas et un poussoir ne les deplace pas (elles gardent leurs motifs a part).
+    (crate::dyes::START + 192, "nobori_blanc", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 193, "nobori_orange", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 194, "nobori_magenta", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 195, "nobori_bleu_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 196, "nobori_jaune", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 197, "nobori_vert_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 198, "nobori_rose", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 199, "nobori_gris", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 200, "nobori_gris_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 201, "nobori_cyan", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 202, "nobori_violet", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 203, "nobori_bleu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 204, "nobori_brun", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 205, "nobori_vert", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 206, "nobori_rouge", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 207, "nobori_noir", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 208, "nobori_mural_blanc", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 209, "nobori_mural_orange", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 210, "nobori_mural_magenta", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 211, "nobori_mural_bleu_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 212, "nobori_mural_jaune", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 213, "nobori_mural_vert_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 214, "nobori_mural_rose", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 215, "nobori_mural_gris", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 216, "nobori_mural_gris_clair", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 217, "nobori_mural_cyan", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 218, "nobori_mural_violet", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 219, "nobori_mural_bleu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 220, "nobori_mural_brun", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 221, "nobori_mural_vert", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 222, "nobori_mural_rouge", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (crate::dyes::START + 223, "nobori_mural_noir", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
     // Les petites fleurs (FlowerBlock : se cassent d'un coup, brulent comme le coquelicot).
     (crate::flowers::START + 0, "tanpopo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 1, "tanpopo_doree", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
@@ -560,6 +594,8 @@ const ROWS: &[Row] = &[
     // 0,2 ; elle brule comme la paille, 30 et 60).
     (ROSOKU, "bougie", 0.1, 0.1, 3, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (GOZA, "natte_goza", 0.2, 0.2, 0, T_AUCUN, 0, false, (30, 60), false, P_DETRUIT),
+    // Le metier hataori (le metier a tisser) : 2,5, a la hache ; il ne prend pas feu.
+    (LOOM, "metier_hataori", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -629,7 +665,12 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, GOZA + 1);
+        assert_eq!(HIGH_END, LOOM + 1);
+        // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
+        let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
+        assert_eq!(hard(crate::dyes::banner(crate::dyes::RED)), Some(("nobori_rouge", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
+        assert_eq!(hard(crate::dyes::wall_banner(crate::dyes::WHITE)), Some(("nobori_mural_blanc", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
+        assert_eq!(hard(LOOM), Some(("metier_hataori", 2.5, T_HACHE, (0, 0), P_NORMAL)));
         // Les futons et la natte goza : 0,2, defaits par un poussoir ; seule la natte brule. Les bougies : 0,1.
         let soft = |b: B| props(b).map(|p| (p.key, p.hardness, p.flame, p.piston));
         assert_eq!(soft(BED), Some(("futon", 0.2, (0, 0), P_DETRUIT)));

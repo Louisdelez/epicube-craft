@@ -98,6 +98,8 @@ local function tourner(px: { number }, dir: number): ({ number }, { number })
 end
 -- Les quarts de tour du dessus d'un futon selon son sens (blocks::top_turns).
 local TOUR_FUTON = { 3, 1, 0, 2 }
+-- Le bois de la hampe et de la traverse d'une banniere nobori (client/src/pixels.rs, banner_pole).
+local BOIS_NOBORI = Color3.fromRGB(107, 68, 51)
 -- Les bougies d'une case, selon leur nombre : le coin (x, z) de chacune et sa hauteur, en seiziemes
 -- (blocks::candle_spots).
 local BOUGIES = {
@@ -259,6 +261,50 @@ end
 -- Les formes a part (client/src/mesh.rs) : un bloc seul, dont le coin est en `coin`.
 local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number, voisins: number, info: any): boolean
 	local tuiles = Apparence.faces(bloc, m)
+	if info.forme == 17 then
+		-- Bannieres nobori (client/src/nobori.rs) : la hampe, la traverse et l'etoffe de sa couleur, sans ses motifs,
+		-- en vingt-quatriemes de bloc. Debout, elle tourne sur seize sens (0 : sa face regarde +z, puis vers +x) ; au
+		-- mur, elle regarde le sens `m` de DIRS4, la traverse contre le mur et l'etoffe jusque dans la case du dessous.
+		local mural = bloc >= B.noboriMural
+		local angle = bit32.band(m, 15) * math.pi / 8
+		if mural then
+			local d = DIRS4[bit32.band(m, 3) + 1]
+			angle = math.atan2(d[1], d[2])
+		end
+		local repere = CFrame.new(coin + Vector3.new(0.5, 0, 0.5) * T) * CFrame.Angles(0, angle, 0)
+		local px = T / 24
+		local function barre(taille: Vector3, centre: Vector3, couleur: Color3)
+			local p = modele:Clone()
+			p.Size = taille * px
+			p.CFrame = repere * CFrame.new(centre * px)
+			p.Color = couleur
+			p.CanCollide = false
+			p.CanQuery = false
+			p.Parent = groupe
+		end
+		if mural then
+			barre(Vector3.new(20, 2, 2), Vector3.new(0, 19.5, -10.5), BOIS_NOBORI)
+			barre(Vector3.new(20, 40, 1), Vector3.new(0, 0.5, -9), info.couleur)
+		else
+			barre(Vector3.new(2, 42, 2), Vector3.new(0, 21, 0), BOIS_NOBORI)
+			barre(Vector3.new(20, 2, 2), Vector3.new(0, 43, 0), BOIS_NOBORI)
+			barre(Vector3.new(20, 40, 1), Vector3.new(0, 24, 1.5), info.couleur)
+		end
+		-- Ce que l'on vise (blocks::boxes) : une colonne au milieu de la case, ou une plaque contre le mur. On la
+		-- traverse.
+		local mn, mx = { 0.25, 0, 0.25 }, { 0.75, 1, 0.75 }
+		if mural then
+			mn, mx = tourner({ 0, 0, 0, 16, 12.5, 2 }, bit32.band(m, 3))
+		end
+		local prise = modele:Clone()
+		prise.Size = Vector3.new(mx[1] - mn[1], mx[2] - mn[2], mx[3] - mn[3]) * T
+		prise.Position = coin + Vector3.new(mn[1] + mx[1], mn[2] + mx[2], mn[3] + mx[3]) * T / 2
+		prise.Transparency = 1
+		prise.CanCollide = false
+		prise:SetAttribute("b", bloc)
+		prise.Parent = groupe
+		return true
+	end
 	if not tuiles then
 		return false
 	end

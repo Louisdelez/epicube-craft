@@ -431,16 +431,24 @@ fn api(mod_id: &str, reg: &Rc<RefCell<Reg>>) -> Api {
                 let Some(c) = s.clients.get_mut(&pid(a)?).filter(|c| c.ready && !c.dead) else { return Ok(Vec::new()) };
                 let Some(st) = c.inv[c.sel].take() else { return Ok(Vec::new()) };
                 c.inv_dirty = true;
-                // Le jeton : objet, nombre, usure, enchantements. Le nom de l'objet y est en clair, pour qu'il
-                // reste juste si les numeros des objets de mods changent d'une partie a l'autre.
-                Ok(vec![Val::Str(item_word(st.id)), Val::Num(st.n as f64), Val::Str(format!("{}*{}*{}*{}*{}", item_word(st.id), st.n, st.dur, st.ench.0, st.ench.1))])
+                // Le jeton : objet, nombre, usure, enchantements, et la parure s'il en a une (les motifs d'une
+                // banniere). Le nom de l'objet y est en clair, pour qu'il reste juste si les numeros des objets de
+                // mods changent d'une partie a l'autre.
+                let adorned = if st.art != 0 { format!("*{}", st.art) } else { String::new() };
+                Ok(vec![Val::Str(item_word(st.id)), Val::Num(st.n as f64), Val::Str(format!("{}*{}*{}*{}*{}{adorned}", item_word(st.id), st.n, st.dur, st.ench.0, st.ench.1))])
             }),
             op::GIVE_STACK => srv(|s| {
                 let token = text(a, 1)?;
                 let parts: Vec<&str> = token.split('*').collect();
+                // Les jetons d'avant n'avaient qu'un nombre d'enchantements, puis pas de parure.
                 let stack = match parts.as_slice() {
-                    [word, n, dur, ench] => item_from(word).and_then(|id| Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, 0) })),
-                    [word, n, dur, ench, more] => item_from(word).and_then(|id| Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more.parse().ok()?) })),
+                    [word, n, dur, ench, rest @ ..] if rest.len() <= 2 => item_from(word).and_then(|id| {
+                        let more = rest.first().map_or(Some(0), |x| x.parse().ok())?;
+                        // La parure n'a de sens que sur une banniere.
+                        let art = rest.get(1).map_or(Some(0), |x| x.parse::<u64>().ok())?;
+                        let art = if shared::nobori::banner(id).is_some() { shared::nobori::pack(&shared::nobori::unpack(art)) } else { 0 };
+                        Some(Stack { id, n: n.parse::<u8>().ok()?.clamp(1, items::max_stack(id)), dur: dur.parse::<u16>().ok()?.min(items::max_dur(id)), ench: shared::ench::Ench(ench.parse().ok()?, more), art })
+                    }),
                     _ => None,
                 };
                 let who = pid(a)?;

@@ -1197,6 +1197,8 @@ mod palette_pont {
             ("eau", bk::WATER),
             ("lave", bk::LAVA),
             ("natteGoza", bk::GOZA),
+            // La premiere banniere accrochee : les seize d'avant sont debout, elle et les quinze suivantes au mur.
+            ("noboriMural", shared::dyes::wall_banner(0)),
             ("cadran", bk::SUNDIAL),
             ("porte", bk::DOOR),
             ("teteDePoussoir", bk::PISTON_HEAD),

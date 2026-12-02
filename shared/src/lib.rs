@@ -14,6 +14,7 @@ pub mod ench;
 pub mod items;
 pub mod mobs;
 pub mod mods;
+pub mod nobori;
 pub mod orb;
 pub mod path;
 pub mod potion;

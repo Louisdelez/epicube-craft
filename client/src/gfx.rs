@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
-use crate::atlas::AT;
+use crate::atlas::{AT, TILE};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -196,12 +196,17 @@ const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
 const MIPS: u32 = 7;
 
-/// Reduit une image RGBA de moitie ; la couleur est ponderee par l'opacite pour eviter les franges sombres.
+/// Reduit une image RGBA carree de moitie ; la couleur est ponderee par l'opacite pour eviter les franges sombres.
 fn halve(src: &[u8], w: usize) -> Vec<u8> {
-    let h = w / 2;
-    let mut out = vec![0u8; h * h * 4];
-    for y in 0..h {
-        for x in 0..h {
+    halve_rect(src, w, w)
+}
+
+/// Le meme, pour une image de `w` pixels de large et `h` de haut.
+fn halve_rect(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let (hw, hh) = (w / 2, h / 2);
+    let mut out = vec![0u8; hw * hh * 4];
+    for y in 0..hh {
+        for x in 0..hw {
             let (mut c, mut a) = ([0u32; 3], 0u32);
             for d in 0..4 {
                 let i = ((y * 2 + d / 2) * w + x * 2 + d % 2) * 4;
@@ -211,7 +216,7 @@ fn halve(src: &[u8], w: usize) -> Vec<u8> {
                     c[k] += src[i + k] as u32 * al;
                 }
             }
-            let o = (y * h + x) * 4;
+            let o = (y * hw + x) * 4;
             for k in 0..3 {
                 out[o + k] = if a > 0 { (c[k] / a) as u8 } else { 0 };
             }
@@ -711,6 +716,37 @@ impl Gfx {
             );
             level = halve(&level, w);
             w /= 2;
+            at /= 2;
+        }
+    }
+
+    /// Ecrit l'etoffe d'une banniere (une tuile de large, deux de haut) dans l'atlas, a tous les niveaux de detail.
+    /// `tile` : sa tuile du haut ; la texture range les pages de l'atlas en carre (voir `write_atlas`).
+    pub fn write_design(&mut self, tile: u16, px: &[u8]) {
+        let tile = tile as usize;
+        let (tx, ty) = ((tile % 32) * TILE, (tile % 1024 / 32) * TILE);
+        let (mut level, mut w, mut h, mut at) = (px.to_vec(), TILE, 2 * TILE, AT);
+        for mip in 0..MIPS {
+            if w == 0 || h == 0 {
+                break;
+            }
+            let k = 1usize << mip;
+            let (ox, oy) = match tile / 1024 {
+                1 => (0, at),
+                2 => (at, 0),
+                3 => (at, at),
+                _ => (0, 0),
+            };
+            let origin = wgpu::Origin3d { x: (ox + tx / k) as u32, y: (oy + ty / k) as u32, z: 0 };
+            self.queue.write_texture(
+                wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
+                &level,
+                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(4 * w as u32), rows_per_image: Some(h as u32) },
+                wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+            );
+            level = halve_rect(&level, w, h);
+            w /= 2;
+            h /= 2;
             at /= 2;
         }
     }

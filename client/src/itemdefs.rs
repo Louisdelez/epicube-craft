@@ -73,6 +73,7 @@ pub fn pose(id: Id) -> Pose {
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
+        _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
         CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
@@ -84,6 +85,102 @@ pub fn fill(id: Id) -> f32 {
         TANTO | KUNAI => 0.8,
         EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
         _ => 1.0,
+    }
+}
+
+/// Un pochoir katagami : une feuille de washi brunie au jus de kaki, ajouree du motif qu'elle sert a teindre
+/// (les jours traversent la feuille : on les voit des deux cotes).
+fn katagami_model(k: &mut Kit, pattern: u8) {
+    use shared::nobori as n;
+    use std::f32::consts::TAU;
+    let (paper, cut) = (m(0x8A5A34), m(0xF2EAD6));
+    k.b([0.0, 8.0, 0.0], [11.2, 13.6, 0.3], paper);
+    // Un jour (clair), et ce qui reste de papier au milieu d'un jour.
+    let open = |k: &mut Kit, c: [f32; 2], s: [f32; 2]| k.b([c[0], c[1], 0.0], [s[0], s[1], 0.5], cut);
+    let kept = |k: &mut Kit, c: [f32; 2], s: [f32; 2]| k.b([c[0], c[1], 0.0], [s[0], s[1], 0.62], paper);
+    match pattern {
+        n::YAMAGATA => {
+            k.line(&[[-4.4, 10.4], [-2.2, 12.6], [0.0, 10.4], [2.2, 12.6], [4.4, 10.4]], 0.8, 0.5, cut);
+            k.line(&[[-4.4, 5.6], [-2.2, 3.4], [0.0, 5.6], [2.2, 3.4], [4.4, 5.6]], 0.8, 0.5, cut);
+        }
+        n::ISHIGAKI => {
+            for y in [5.0, 8.0, 11.0] {
+                open(k, [0.0, y], [8.8, 0.6]);
+            }
+            for (x, y) in [(-2.2, 9.5), (2.2, 9.5), (0.0, 6.5), (0.0, 12.2), (-2.2, 3.8), (2.2, 3.8)] {
+                open(k, [x, y], [0.6, if y > 12.0 || y < 4.0 { 1.8 } else { 2.4 }]);
+            }
+        }
+        n::CHOCHIN => {
+            // La lanterne : son chapeau, sa panse, son oeil et sa gueule fendue.
+            open(k, [0.0, 12.6], [3.0, 0.8]);
+            open(k, [0.0, 11.6], [5.2, 1.2]);
+            open(k, [0.0, 8.4], [6.8, 5.2]);
+            open(k, [0.0, 5.2], [5.2, 1.2]);
+            open(k, [0.9, 3.6], [1.6, 2.2]);
+            kept(k, [0.0, 9.6], [2.2, 1.8]);
+            kept(k, [0.0, 6.8], [4.6, 0.6]);
+        }
+        n::DOKURO => {
+            open(k, [0.0, 9.8], [6.4, 5.0]);
+            open(k, [0.0, 6.2], [4.2, 2.6]);
+            for sx in [-1.0f32, 1.0] {
+                kept(k, [sx * 1.6, 9.6], [1.7, 1.7]);
+                kept(k, [sx * 0.9, 5.6], [0.4, 1.4]);
+            }
+            kept(k, [0.0, 7.6], [0.9, 1.0]);
+        }
+        n::KIKU => {
+            open(k, [0.0, 8.0], [2.4, 2.4]);
+            for i in 0..8 {
+                let a = i as f32 * TAU / 8.0;
+                k.r([-a.sin() * 3.3, 8.0 + a.cos() * 3.3, 0.0], [1.5, 3.0, 0.5], cut, [0.0, 0.0, a.to_degrees()]);
+            }
+        }
+        n::TOMOE => {
+            // Trois virgules : la tete pres du centre, la queue qui file le long du bord.
+            for i in 0..3 {
+                let at = |r: f32, deg: f32| {
+                    let a = (90.0 + i as f32 * 120.0 + deg).to_radians();
+                    [r * a.cos(), 8.0 + r * a.sin()]
+                };
+                let head = at(1.9, 0.0);
+                open(k, head, [2.3, 2.3]);
+                k.seg(head, at(3.5, 55.0), 1.5, 0.5, cut);
+                k.seg(at(3.5, 55.0), at(4.0, 105.0), 1.0, 0.5, cut);
+                k.seg(at(4.0, 105.0), at(4.1, 150.0), 0.6, 0.5, cut);
+            }
+        }
+        n::GLOBE => {
+            let ring: Vec<[f32; 2]> = (0..=8).map(|i| i as f32 * TAU / 8.0 + TAU / 16.0).map(|a| [4.2 * a.cos(), 8.0 + 4.2 * a.sin()]).collect();
+            k.line(&ring, 0.7, 0.5, cut);
+            open(k, [0.0, 8.0], [7.8, 0.6]);
+            open(k, [0.0, 8.0], [0.6, 7.8]);
+            for y in [5.8, 10.2] {
+                open(k, [0.0, y], [6.0, 0.5]);
+            }
+        }
+        n::INOSHISHI => {
+            // Le sanglier : sa tete, ses oreilles, son groin, ses defenses.
+            open(k, [0.0, 9.6], [6.6, 4.4]);
+            open(k, [0.0, 6.0], [4.4, 3.0]);
+            for sx in [-1.0f32, 1.0] {
+                open(k, [sx * 3.0, 12.4], [1.5, 1.8]);
+                kept(k, [sx * 1.9, 10.4], [0.9, 0.9]);
+                kept(k, [sx * 1.0, 6.0], [0.9, 1.1]);
+                k.seg([sx * 2.9, 5.0], [sx * 4.0, 7.6], 0.7, 0.5, cut);
+            }
+            kept(k, [0.0, 7.5], [4.4, 0.4]);
+        }
+        n::UZUMAKI => {
+            let pts: Vec<[f32; 2]> = (0..=20).map(|i| i as f32 / 20.0).map(|f| ((f * 2.5 * TAU), 0.5 + 3.9 * f)).map(|(a, r)| [r * a.cos(), 8.0 + r * a.sin()]).collect();
+            k.line(&pts, 0.8, 0.5, cut);
+        }
+        _ => {
+            // Le vent : deux bourrasques qui s'enroulent, l'une vers le haut, l'autre vers le bas.
+            k.line(&[[-4.4, 9.4], [1.8, 9.4], [3.4, 10.2], [3.6, 11.6], [2.6, 12.6], [1.4, 12.2], [1.2, 11.2]], 0.8, 0.5, cut);
+            k.line(&[[4.4, 6.6], [-1.8, 6.6], [-3.4, 5.8], [-3.6, 4.4], [-2.6, 3.4], [-1.4, 3.8], [-1.2, 4.8]], 0.8, 0.5, cut);
+        }
     }
 }
 
@@ -893,32 +990,35 @@ pub fn design(id: Id) -> Kit {
         }
         WASHI => {
             // Une feuille de papier aux fibres visibles, un coin replie.
-            k.b([0.0, 8.0, 0.0], [5.6, 6.8, 0.3], m(0xF4EEDC));
-            k.b([4.6, 13.6, 0.4], [1.0, 1.2, 0.2], m(0xD8CDB0));
+            k.b([0.0, 8.0, 0.0], [11.2, 13.6, 0.3], m(0xF4EEDC));
+            k.b([4.6, 13.6, 0.2], [2.0, 2.4, 0.2], m(0xD8CDB0));
             for (x, y) in [(-2.5, 11.0), (1.5, 6.0), (-0.5, 3.5)] {
-                k.b([x, y, 0.32], [1.6, 0.25, 0.05], m(0xE2D8BE));
+                k.b([x, y, 0.16], [3.2, 0.5, 0.06], m(0xE2D8BE));
             }
         }
         BOOK => {
-            // Couverture indigo, pages claires, couture sur la tranche.
-            k.b([0.0, 8.0, 0.0], [5.4, 6.8, 1.5], m(0x2E3F7A));
-            k.b([0.4, 8.0, 0.0], [4.8, 6.4, 1.1], m(0xF2EEE4));
-            k.b([0.4, 8.0, 0.0], [5.0, 6.6, 0.9], m(0x2E3F7A));
-            for y in [3.0, 6.0, 9.0, 12.0] {
-                k.b([-5.3, y, 0.0], [0.4, 0.5, 1.6], m(0xE2B84A));
+            // Reliure japonaise : les pages entre deux plats indigo, la couture d'or le long du dos, et
+            // l'etiquette du titre.
+            k.b([0.0, 8.0, 0.0], [10.0, 13.2, 2.2], m(0xF2EEE4));
+            for z in [-1.25f32, 1.25] {
+                k.b([-0.2, 8.0, z], [10.8, 13.6, 0.5], m(0x2E3F7A));
             }
-            k.b([1.0, 9.5, 1.0], [1.4, 3.0, 0.2], m(0xF2EEE4));
+            k.b([-5.3, 8.0, 0.0], [0.6, 13.6, 2.6], m(0x2E3F7A));
+            for y in [3.0, 6.0, 9.0, 12.0] {
+                k.b([-4.3, y, 1.52], [1.8, 0.5, 0.1], m(0xE2B84A));
+            }
+            k.b([2.2, 10.4, 1.54], [2.6, 5.2, 0.1], m(0xF2EEE4));
         }
         MAKIMONO => {
             // Deux baguettes de bois, la soie violette tendue entre elles, des signes d'or.
             for sx in [-1.0f32, 1.0] {
-                k.b([sx * 5.6, 8.0, 0.0], [1.1, 7.4, 1.1], m(0x86583F));
-                k.b([sx * 5.6, 15.6, 0.0], [0.7, 0.4, 0.7], m(0xE2B84A));
-                k.b([sx * 5.6, 0.4, 0.0], [0.7, 0.4, 0.7], m(0xE2B84A));
+                k.b([sx * 5.6, 8.0, 0.0], [1.6, 14.8, 1.6], m(0x86583F));
+                k.b([sx * 5.6, 15.7, 0.0], [1.0, 0.6, 1.0], m(0xE2B84A));
+                k.b([sx * 5.6, 0.3, 0.0], [1.0, 0.6, 1.0], m(0xE2B84A));
             }
-            k.b([0.0, 8.0, 0.0], [4.6, 6.2, 0.3], m(0x8A4AC8));
+            k.b([0.0, 8.0, 0.0], [9.8, 12.4, 0.3], m(0x8A4AC8));
             for (x, y) in [(-2.0, 11.0), (1.0, 9.0), (-1.0, 6.0), (2.2, 4.0)] {
-                k.b([x, y, 0.35], [0.6, 1.4, 0.1], m(0xE2B84A));
+                k.b([x, y, 0.18], [1.2, 2.8, 0.1], m(0xE2B84A));
             }
         }
         KOBAN => {
@@ -1249,6 +1349,7 @@ pub fn design(id: Id) -> Kit {
             k.r([4.5, 6.6, 0.0], [1.2, 0.7, 1.2], WHITE, [0.0, 0.0, -24.0]);
             k.r([4.1, 5.6, 0.0], [0.5, 1.2, 0.5], STEEL, [0.0, 0.0, -24.0]);
         }
+        _ if shared::nobori::katagami(id).is_some() => katagami_model(k, shared::nobori::katagami(id).unwrap_or(0)),
         _ if shared::dyes::dye_color(id).is_some() => {
             // Une teinture : un petit tas de pigment dans une coupelle de terre (e-zara), comme chez le teinturier.
             let c = shared::dyes::RGB[shared::dyes::dye_color(id).unwrap_or(0) as usize];

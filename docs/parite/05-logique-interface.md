@@ -21,8 +21,8 @@ Conventions :
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
 | A — Logique des blocs | 214 | 72 (34 %) | 54 (25 %) | 88 (41 %) |
-| B — Interface et contrôle | 231 | 64 (28 %) | 47 (20 %) | 120 (52 %) |
-| **Total** | **445** | **136 (31 %)** | **101 (23 %)** | **208 (47 %)** |
+| B — Interface et contrôle | 231 | 64 (28 %) | 48 (21 %) | 119 (52 %) |
+| **Total** | **445** | **136 (31 %)** | **102 (23 %)** | **207 (47 %)** |
 
 Lecture rapide : le **cœur des circuits** (force 0–15, charges fortes/faibles, délais de lanterne, relais,
 balance, daruma, lampe, grillage, sceau, limite de 12 blocs) est déjà calqué sur Minecraft au tick près.
@@ -478,7 +478,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Table d'enchantement (3 offres) | enchanter | autel `hud.rs:157-178` | `identique` | — |
 | Marchand | commerce | `proto.rs:123` | `identique` | — |
 | Alambic | potions | — | `absent` | (hors domaine) |
-| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | — | `absent` | Pierre à aiguiser, métier à tisser kasuri, tailleur de pierre, table de cartographe |
+| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; pas encore de tailleur de pierre, de cartographie ni de table de forgeron | `différent` | tailleur de pierre, table de cartographe |
 | Balise | effets de zone | — | `absent` | — |
 | Lutrin, livre et plume, panneau | écrire, lire | — | `absent` | Makimono (rouleau) et panneau ema |
 | Crafter (écran 3×3 + cases bloquées) | automatisation | — | `absent` | — |

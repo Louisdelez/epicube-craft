@@ -331,6 +331,8 @@ pub struct World {
     pub irori: HashMap<[i32; 3], Vec<(shared::items::Stack, f64)>>,
     /// Changements de blocs a diffuser aux clients.
     pub changes: Vec<([i32; 3], blocks::B, u8)>,
+    /// Les parures qui ont change (les motifs d'une banniere posee ou retiree), a envoyer aux clients.
+    pub art_changes: Vec<([i32; 3], u64)>,
     /// Blocs qui viennent de changer, dans l'ordre : leurs voisins vont reagir (voir `sim`).
     pub updates: std::collections::VecDeque<[i32; 3]>,
     /// Ticks planifies, comme dans Minecraft : (echeance, priorite, ordre d'arrivee) -> (position, bloc).
@@ -405,6 +407,7 @@ impl World {
             chests: HashMap::new(),
             irori: HashMap::new(),
             changes: Vec::new(),
+            art_changes: Vec::new(),
             updates: std::collections::VecDeque::new(),
             ticks: std::collections::BTreeMap::new(),
             ticked: HashSet::new(),
@@ -611,6 +614,10 @@ impl World {
         c.c.b[i] = b;
         c.c.m[i] = m;
         c.modified = true;
+        // Un autre bloc a cette place : la parure de l'ancien (les motifs d'une banniere) s'en va avec lui.
+        if old != b && c.c.art.remove(&(i as u32)).is_some() {
+            self.art_changes.push((p, 0));
+        }
         if blocks::is_signal(old) || blocks::is_signal(b) {
             if blocks::is_signal(b) {
                 self.signal.insert(p);
@@ -625,6 +632,26 @@ impl World {
         }
         self.updates.push_back(p);
         true
+    }
+
+    /// La parure du bloc pose en `p` (les motifs d'une banniere nobori ; 0 : aucune).
+    pub fn art(&self, p: [i32; 3]) -> u64 {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return 0;
+        }
+        self.chunks.get(&key_of(p)).map_or(0, |c| c.c.art_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+    }
+
+    /// Donne sa parure au bloc pose en `p`, ou la lui retire (0).
+    pub fn set_art(&mut self, p: [i32; 3], art: u64) {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return;
+        }
+        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
+        if c.c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art) {
+            c.modified = true;
+            self.art_changes.push((p, art));
+        }
     }
 
     /// Planifie un tick du bloc `b` en `p` dans `delay` ticks (priorite 0 normale, negative plus tot dans le

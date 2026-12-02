@@ -48,7 +48,9 @@ pub(crate) fn instrument(below: B) -> u8 {
         SAND | GRAVEL => 2,
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
-        PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION => 4,
+        PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,
+        // Les bannieres nobori sonnent le bois, comme le metier hataori.
+        x if shared::blocks::is_banner(x) => 4,
         BAMBOO | PALISADE => 5,
         CRYSTAL => 6,
         WOOL => 7,
@@ -322,7 +324,7 @@ impl Server {
                             slots[k] = Some(st);
                             true
                         }
-                        Some(x) if x.id == st.id && x.dur == st.dur && x.n < items::max_stack(st.id) => {
+                        Some(x) if items::same(x, &st) && x.n < items::max_stack(st.id) => {
                             x.n += 1;
                             true
                         }
@@ -347,7 +349,7 @@ impl Server {
                         *slot = Some(st);
                         true
                     }
-                    Some(x) if x.id == st.id && x.n < items::max_stack(st.id) => {
+                    Some(x) if items::same(x, &st) && x.n < items::max_stack(st.id) => {
                         x.n += 1;
                         true
                     }

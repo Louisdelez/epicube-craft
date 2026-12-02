@@ -209,8 +209,8 @@ impl Server {
             }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
-                let support = self.world.get(add(p, items::support_dir(b, m))).map(|x| x.0);
-                if support.is_some_and(|u| !items::support_ok(b, u)) {
+                let support = self.world.get(add(p, items::support_dir(b, m)));
+                if support.is_some_and(|(u, um)| !items::support_ok_at(b, u, um)) {
                     self.break_block(p, true);
                 }
             }

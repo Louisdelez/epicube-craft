@@ -50,8 +50,14 @@ pub const CONCRETE_STAIRS_FORM: u8 = 9;
 pub const FUTON_FORM: u8 = 10;
 /// La bougie rosoku teinte (les bougies de couleur) : une a quatre par case, allumees ou non.
 pub const CANDLE_FORM: u8 = 11;
+/// La banniere nobori debout sur sa hampe (les bannieres) : son sens, sur seize, dans la meta. Ses motifs sont a
+/// part (voir `nobori`).
+pub const BANNER_FORM: u8 = 12;
+/// La banniere nobori pendue a un mur (les bannieres murales) : la face qu'elle regarde (indice dans
+/// `signal::DIRS4`) dans la meta. Ce n'est pas un objet : cassee, elle rend la banniere debout.
+pub const WALL_BANNER_FORM: u8 = 13;
 /// Nombre de formes qui existent.
-pub const MADE: u8 = 12;
+pub const MADE: u8 = 14;
 pub const FORMS: u8 = 16;
 
 /// Premier numero des blocs teints, et fin (exclue) de leur plage.
@@ -265,6 +271,29 @@ pub fn candle_color(b: B) -> Option<u8> {
     of(b).filter(|(f, _)| *f == CANDLE_FORM).map(|(_, c)| c)
 }
 
+/// La banniere nobori de cette couleur, debout ou pendue a un mur, et la couleur d'une banniere.
+pub fn banner(color: u8) -> B {
+    id(BANNER_FORM, color)
+}
+
+pub fn wall_banner(color: u8) -> B {
+    id(WALL_BANNER_FORM, color)
+}
+
+/// La couleur d'une banniere debout (celle qui est aussi l'objet).
+pub fn banner_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == BANNER_FORM).map(|(_, c)| c)
+}
+
+pub fn wall_banner_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == WALL_BANNER_FORM).map(|(_, c)| c)
+}
+
+/// La couleur d'une banniere, debout ou pendue.
+pub fn banner_any(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| matches!(*f, BANNER_FORM | WALL_BANNER_FORM)).map(|(_, c)| c)
+}
+
 /// Une paroi shoji, nue ou teinte (le verre et les verres teintes de Minecraft).
 pub fn is_glass(b: B) -> bool {
     b == GLASS || glass_color(b).is_some()
@@ -291,6 +320,7 @@ pub fn name(b: B) -> Option<String> {
         CONCRETE_STAIRS_FORM => format!("Marches de shikkui {}", MASC[c as usize]),
         FUTON_FORM => format!("Futon {}", MASC[c as usize]),
         CANDLE_FORM => format!("Bougie rōsoku {}", FEM[c as usize]),
+        BANNER_FORM | WALL_BANNER_FORM => format!("Nobori {}", MASC[c as usize]),
         _ => return None,
     })
 }
@@ -390,6 +420,10 @@ mod tests {
         assert_eq!((futon(WHITE), futon_color(BED), futon_color(futon(RED)), of(START + FUTON_FORM as B * 16)), (BED, Some(WHITE), Some(RED), None));
         assert_eq!((candle_color(candle(WHITE)), candle_color(candle(BLACK)), candle_color(futon(BLACK))), (Some(WHITE), Some(BLACK), None));
         assert_eq!([futon(WHITE), futon(LIGHT_BLUE), candle(PURPLE)].map(|b| name(b).unwrap_or_default()), ["Futon blanc", "Futon bleu clair", "Bougie rōsoku violette"]);
+        // Les bannieres nobori, debout et pendues : la pendue rend la debout.
+        assert_eq!((banner_color(banner(RED)), wall_banner_color(wall_banner(RED)), banner_color(wall_banner(RED)), banner_any(wall_banner(RED))), (Some(RED), Some(RED), None, Some(RED)));
+        assert_eq!([banner(WHITE), wall_banner(BLACK)].map(|b| name(b).unwrap_or_default()), ["Nobori blanc", "Nobori noir"]);
+        assert_eq!(wall_banner(WHITE) - banner(WHITE), 16);
         assert_eq!(of(START), None, "la place de la fourrure blanche reste vide");
         assert!(END <= crate::blocks::HIGH.end);
         for c in 0..COUNT {

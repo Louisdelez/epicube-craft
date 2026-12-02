@@ -495,7 +495,7 @@ impl Session {
                 p.out.push(json!(["i", bag, cell(&cursor), armor, craft, cell(&craft_out), forge]));
             }
             // Une fenetre s'ouvre ou se ferme : 0 aucune, 1 le sac, 2 l'etabli, 3 le four, 4 un coffre, 5 un
-            // marchand, 6 l'autel d'enchantement, 7 l'enclume.
+            // marchand, 6 l'autel d'enchantement, 7 l'enclume, 8 la meule, 9 l'alambic, 10 le metier a tisser.
             ServerMsg::Window { kind } => {
                 use shared::proto::WindowKind as W;
                 let n = match kind {
@@ -511,6 +511,7 @@ impl Session {
                     W::Anvil => 7,
                     W::Grindstone => 8,
                     W::Brewing => 9,
+                    W::Loom => 10,
                 };
                 p.out.push(json!(["f", n]));
             }
@@ -560,7 +561,7 @@ impl Session {
             }
             // Les objets poses au sol et les projectiles : chacun une fois, quel que soit le joueur du pont qui le
             // voit. L'experience les fait tomber et voler comme le jeu.
-            ServerMsg::DropSpawn { id, pos, vel, item } => {
+            ServerMsg::DropSpawn { id, pos, vel, item, .. } => {
                 if self.drops.insert(id) {
                     self.out.push(json!(["d", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), item, p.dim]));
                 }

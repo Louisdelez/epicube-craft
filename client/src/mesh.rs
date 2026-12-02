@@ -279,7 +279,8 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                 let own = [sky[i] * 17, (blk[i] * 17).max(glow), 0, 0];
                 let sh = shape(b);
                 match sh {
-                    Shape::None => {}
+                    // Une banniere se dessine a chaque image, avec son etoffe qui ondule (voir `nobori`).
+                    Shape::None | Shape::Banner => {}
                     Shape::Cube if b == ABYSS_PORTAL && m & 2 != 0 => {
                         // Voile d'un torii allume : une lame translucide au milieu du cadre.
                         let corners = if m & 1 == 0 { FACES[4].1 } else { FACES[0].1 };

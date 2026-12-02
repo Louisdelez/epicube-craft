@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 40;
+pub const PROTOCOL_VERSION: u32 = 41;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -97,6 +97,8 @@ pub mod sound {
     pub const KARAKURI: u8 = 19;
     /// Une bougie rosoku : `pitch` 1 elle s'allume, 0 on la mouche.
     pub const CANDLE: u8 = 20;
+    /// Le metier hataori : une banniere tissee.
+    pub const LOOM: u8 = 21;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -192,6 +194,9 @@ pub enum WindowKind {
     Llama,
     /// Harnachement d'un rakuda : sa selle (0).
     Camel,
+    /// Metier hataori : la banniere (case d'artisanat 0), la teinture (1), le katagami (2), la banniere tissee en
+    /// sortie.
+    Loom,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -292,6 +297,8 @@ pub enum ClientMsg {
     ModMsg { mod_id: String, name: String, data: String },
     /// Le cavalier lache la touche de saut apres l'avoir tenue : sa preparation, de 0 a 100 (voir `ride_jump`).
     RideJump { power: u8 },
+    /// Le motif choisi au metier hataori (voir `nobori`).
+    Loom { pattern: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -320,8 +327,9 @@ pub enum ServerMsg {
     /// Mode de jeu du joueur et regles du monde ; envoye a l'arrivee et a chaque changement.
     Rules { mode: u8, rules: crate::rules::Rules },
     /// Tenue d'un joueur, pour que les autres le voient en armure, et l'objet qu'il tient (0 = rien).
-    /// `off` : ce que tient la main secondaire.
-    Gear { id: u32, armor: [u16; 4], held: u16, off: u16 },
+    /// `off` : ce que tient la main secondaire. `art` : les motifs de ce que tiennent la main droite puis la
+    /// gauche (une banniere), 0 sans.
+    Gear { id: u32, armor: [u16; 4], held: u16, off: u16, art: [u64; 2] },
     Window { kind: WindowKind },
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },
@@ -329,7 +337,8 @@ pub enum ServerMsg {
     /// `absorb` : coeurs dores en plus de la vie (effet d'absorption) ; `fire` : le joueur brule.
     Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool },
     Teleport { pos: [f64; 3] },
-    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16 },
+    /// Un objet tombe au sol ; `art` : ses motifs (une banniere), 0 sans.
+    DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16, art: u64 },
     DropRemove { id: u32 },
     /// Une orbe d'experience (voir `shared::orb`) : ou elle est, sa vitesse, sa valeur.
     OrbSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], value: u32 },
@@ -419,6 +428,10 @@ pub enum ServerMsg {
     MobGear { id: u32, hand: u16, head: u16 },
     /// La laisse d'une creature ou d'une barque : a qui elle est attachee (None : plus de laisse).
     Leash { id: u32, to: Option<Tether> },
+    /// La parure d'un bloc pose (les motifs d'une banniere nobori, voir `nobori`) ; 0 : il n'en a plus.
+    Art { pos: [i32; 3], art: u64 },
+    /// Le motif que le metier hataori tient pour choisi (None : aucun).
+    LoomPick { pattern: Option<u8> },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

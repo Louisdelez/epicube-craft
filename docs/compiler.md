@@ -79,7 +79,7 @@ Le jeu laisse le monde se charger, mesure pendant dix secondes en cadence libre,
 
 | Variable | Effet |
 |---|---|
-| `EPICUBE_DEMO=<nom>` | ouvre la partie dans une situation préparée : `inventaire`, `armes`, `armure`, `creatif`, `chat`, `infos`, `village`, `circuits`, `ferme`, `grotte`, `abime`, `zenith`, `lointain`, `marche`, `construction`, `lave`, `effets`, `feu`, `orage`, `neige`, `parametres`... |
+| `EPICUBE_DEMO=<nom>` | ouvre la partie dans une situation préparée : `inventaire`, `armes`, `armure`, `creatif`, `chat`, `infos`, `village`, `circuits`, `ferme`, `grotte`, `abime`, `zenith`, `lointain`, `marche`, `construction`, `lave`, `effets`, `feu`, `orage`, `neige`, `parametres`, `bannieres`, `metier`... |
 | `EPICUBE_REGARD=<lacet>,<tangage>` | oriente le regard au départ, en degrés (`0,-20` : droit devant, un peu vers le bas) |
 | `EPICUBE_PHOTO=<fichier.png>` | enregistre l'image du jeu après `EPICUBE_PHOTO_DELAI` secondes (10 par défaut), puis quitte |
 | `EPICUBE_BENCH=<secondes>` | mode mesure (voir ci-dessus) |

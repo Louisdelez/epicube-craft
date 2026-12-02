@@ -1,6 +1,7 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
 mod akagane;
+mod banniere;
 mod bateau;
 mod blessure;
 mod chat;
@@ -87,6 +88,8 @@ enum Win {
     Cart(u32),
     /// Le harnachement d'une monture : selle, bajo, malle (voir `mobs::montures`).
     Mount(u32),
+    /// Metier hataori pose a cet endroit : la banniere, la teinture et le katagami dans les cases d'artisanat 0 a 2.
+    Loom([i32; 3]),
 }
 
 impl Win {
@@ -104,6 +107,7 @@ impl Win {
             Win::Brewing(_) => WindowKind::Brewing,
             Win::Cart(_) => WindowKind::Chest,
             Win::Mount(_) => WindowKind::Mount,
+            Win::Loom(_) => WindowKind::Loom,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -328,6 +332,8 @@ struct Client {
     xp_dirty: bool,
     xp_seed: u64,
     held_sent: u16,
+    /// Les motifs (des bannieres tenues) annonces avec la tenue.
+    art_sent: [u64; 2],
     /// Ticks avant de pouvoir prendre l'orbe suivante (takeXpDelay).
     xp_delay: u32,
     /// Son skin (une image PNG), tel qu'il l'a envoye : les autres le recoivent.
@@ -340,6 +346,8 @@ struct Client {
     cursor: Slot,
     craft: [Slot; 9],
     window: Win,
+    /// Le motif choisi au metier hataori (voir `nobori::selection`).
+    loom: Option<u8>,
     sel: usize,
     hp: f64,
     hunger: f64,
@@ -438,6 +446,10 @@ impl Client {
     }
     fn held(&self) -> Option<u16> {
         self.inv[self.sel].map(|s| s.id)
+    }
+    /// Les motifs de ce que tiennent la main droite puis la gauche (des bannieres) ; 0 sans.
+    fn held_art(&self) -> [u64; 2] {
+        [self.inv[self.sel].map_or(0, |s| s.art), self.offhand.map_or(0, |s| s.art)]
     }
     fn send(&self, msg: ServerMsg) {
         let _ = self.tx.send(msg);
@@ -703,6 +715,9 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
             srv.demo_construction();
         }
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
+            srv.demo_banners();
+        }
         // Aide au developpement : EPICUBE_DEMO=orage lance un orage qui dure ; EPICUBE_DEMO=neige, une averse
         // au pays de neige (le joueur y apparait).
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "orage" || v == "neige") {
@@ -805,6 +820,7 @@ impl Client {
                         xp_dirty: false,
                         xp_seed: 0,
                         held_sent: 0,
+                        art_sent: [0; 2],
                         xp_delay: 0,
                         skin: None,
                         aiming: false,
@@ -813,6 +829,7 @@ impl Client {
                         cursor: None,
                         craft: [None; 9],
                         window: Win::None,
+                        loom: None,
                         sel: 0,
                         hp: 20.0,
                         hunger: 20.0,
@@ -1077,7 +1094,7 @@ fn slot_click(t: &mut Slot, cur: &mut Slot, right: bool, take_only: bool) {
         }
         (Some(c), Some(s)) => {
             let max = items::max_stack(s.id);
-            if c.id == s.id && max > 1 {
+            if items::same(&c, &s) && max > 1 {
                 if take_only {
                     if c.n + s.n <= max {
                         *cur = Some(Stack { n: c.n + s.n, ..c });
@@ -1102,7 +1119,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -1383,6 +1400,7 @@ impl Server {
                 | ClientMsg::Trade { .. }
                 | ClientMsg::OpenInventory
                 | ClientMsg::Pick { .. }
+                | ClientMsg::Loom { .. }
         );
         if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
             return;
@@ -1499,7 +1517,9 @@ impl Server {
                         self.pop_furnace_xp(id, p);
                     }
                 }
+                self.loom_settle(id, None);
             }
+            ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
@@ -1721,7 +1741,7 @@ impl Server {
             .iter()
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
-                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id) }];
+                let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id), art: c.held_art() }];
                 // Invisible ou lumineux : le nouveau venu le sait tout de suite.
                 if c.look & 1 != 0 {
                     msgs.push(ServerMsg::PlayerAct { id: *oid, act: act::VEIL });
@@ -1737,7 +1757,7 @@ impl Server {
         let drops: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
+            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
             .collect();
         let drops: Vec<ServerMsg> = drops.into_iter().chain(self.mob_msgs()).chain(self.seat_msgs()).chain(self.orb_msgs()).chain(self.cloud_msgs()).collect();
         let (seed, time, rules) = (self.world.seed, self.time, self.rules);
@@ -1807,6 +1827,16 @@ impl Server {
             c.inv[17] = Some(Stack::new(items::ARROW, 32));
             // Une lanterne dans la main gauche.
             c.offhand = Some(Stack::new(blocks::TORCH as items::Id, 16));
+        }
+        // EPICUBE_DEMO=bannieres : une banniere a motifs en main, de quoi en tisser d'autres.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
+            use shared::{dyes, nobori};
+            let art = nobori::pack(&[(nobori::CIRCLE, dyes::RED), (nobori::BORDER, dyes::BLACK)]);
+            c.inv[0] = Some(Stack { art, ..Stack::new(dyes::banner(dyes::WHITE) as items::Id, 4) });
+            c.inv[1] = Some(Stack::new(blocks::LOOM as items::Id, 4));
+            c.inv[2] = Some(Stack::new(dyes::banner(dyes::RED) as items::Id, 16));
+            c.inv[3] = Some(Stack::new(dyes::dye(dyes::BLUE), 16));
+            c.inv[4] = nobori::katagami_of(nobori::KIKU).map(|id| Stack::new(id, 1));
         }
         // EPICUBE_DEMO=construction : les blocs de charpente et de maconnerie en main.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {
@@ -2125,7 +2155,7 @@ impl Server {
     fn spawn_drop(&mut self, pos: Vec3, vel: Vec3, stack: Stack, delay: f64) {
         let id = self.next_drop;
         self.next_drop += 1;
-        self.broadcast(ServerMsg::DropSpawn { id, pos: pos.to_array(), vel: vel.to_array(), item: stack.id }, None);
+        self.broadcast(ServerMsg::DropSpawn { id, pos: pos.to_array(), vel: vel.to_array(), item: stack.id, art: stack.art }, None);
         self.drops.push(Drop { id, pos, vel, stack, age: 0.0, delay });
     }
 
@@ -2369,6 +2399,8 @@ impl Server {
         if let Some(grid) = self.world.irori.remove(&pos) {
             loot.extend(grid.into_iter().map(|x| x.0));
         }
+        // Les motifs d'une banniere, que son objet garde.
+        let art = self.world.art(pos);
         self.world.set(pos, AIR, 0);
         if shared::signal::is_rail(b) {
             self.fix_rails_around(pos);
@@ -2417,7 +2449,11 @@ impl Server {
             _ => {}
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
-            loot.extend(items::drops_with(b, m, &mut self.rng, self.dig_ench));
+            let mut won = items::drops_with(b, m, &mut self.rng, self.dig_ench);
+            for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
+                st.art = art;
+            }
+            loot.extend(won);
         }
         // La glace cassee sans Toucher de soie laisse de l'eau, si quelque chose la portait.
         if harvest && b == blocks::ICE && m == 0 && self.dig_ench.level(shared::ench::SILK_TOUCH) == 0 {
@@ -2621,6 +2657,10 @@ impl Server {
                     self.open_window(id, Win::Grindstone(pos));
                     return true;
                 }
+                blocks::LOOM => {
+                    self.open_window(id, Win::Loom(pos));
+                    return true;
+                }
                 blocks::YAKUEN => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
                     self.world.brewers.entry(pos).or_insert((0, 0));
@@ -2756,7 +2796,7 @@ impl Server {
         let mut msgs: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
+            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
@@ -2778,7 +2818,7 @@ impl Server {
         let mut msgs: Vec<ServerMsg> = self
             .drops
             .iter()
-            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id })
+            .map(|d| ServerMsg::DropSpawn { id: d.id, pos: d.pos.to_array(), vel: d.vel.to_array(), item: d.stack.id, art: d.stack.art })
             .collect();
         msgs.extend(self.mob_msgs());
         msgs.extend(self.orb_msgs());
@@ -2968,7 +3008,20 @@ impl Server {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
             shared::signal::powered(&get, p) > 0
         };
+        // La banniere nobori : debout sur le bloc du dessous ou accrochee a un mur, selon ce que le regard suit le
+        // mieux (StandingAndWallBlockItem.getPlacementState) ; elle garde les motifs de son objet.
+        let banner = if blocks::is_banner(nb) {
+            let yaw = self.clients.get(&id).map_or(0.0, |c| c.yaw);
+            match self.banner_state(cell, (cell != pos).then_some(normal), look, yaw, nb) {
+                Some(state) => Some(state),
+                None => return false,
+            }
+        } else {
+            None
+        };
+        let nb = banner.map_or(nb, |s| s.0);
         let meta = match nb {
+            _ if banner.is_some() => banner.map_or(0, |s| s.1),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
@@ -3069,8 +3122,8 @@ impl Server {
             }
             _ => 0,
         };
-        let below = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).map(|(b, _)| b).unwrap_or(AIR);
-        if !items::replaceable(cur) || !items::support_ok(nb, below) {
+        let (below, below_meta) = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).unwrap_or((AIR, 0));
+        if !items::replaceable(cur) || !items::support_ok_at(nb, below, below_meta) {
             return false;
         }
         // Le kombu se pose dans une source d'eau : l'eau garde la plante, d'un age tire au hasard (0 a 24).
@@ -3129,6 +3182,9 @@ impl Server {
         if !self.world.set(cell, nb, meta) {
             return false;
         }
+        if banner.is_some() {
+            self.world.set_art(cell, st.art);
+        }
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
         if blocks::shape(nb) == blocks::Shape::Door || shared::flowers::tall(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
@@ -3161,6 +3217,7 @@ impl Server {
             return;
         }
         c.window = win;
+        c.loom = None;
         c.inv_dirty = true;
         // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
         let kind = match win {
@@ -3272,6 +3329,40 @@ impl Server {
                 self.sound(at, shared::proto::sound::ANVIL, 0);
                 return;
             }
+            // Le metier hataori : on prend la banniere tissee, une banniere et une teinture s'en vont ; le katagami
+            // reste. Maj : autant que possible, vers l'inventaire (LoomMenu).
+            if let Win::Loom(at) = win {
+                let mut woven = false;
+                loop {
+                    let Some(out) = shared::nobori::woven(c.craft[0], c.craft[1], c.loom) else { break };
+                    if shift {
+                        let mut test = c.inv;
+                        if add_to(&mut test, out).is_some() {
+                            break;
+                        }
+                        c.inv = test;
+                    } else {
+                        match c.cursor {
+                            None => c.cursor = Some(out),
+                            Some(cur) if items::same(&cur, &out) && cur.n + out.n <= items::max_stack(out.id) => {
+                                c.cursor = Some(Stack { n: cur.n + out.n, ..cur });
+                            }
+                            _ => break,
+                        }
+                    }
+                    for k in 0..2 {
+                        c.craft[k] = c.craft[k].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                    }
+                    woven = true;
+                    if !shift {
+                        break;
+                    }
+                }
+                if woven {
+                    self.sound(at, shared::proto::sound::LOOM, 0);
+                }
+                return;
+            }
             if !matches!(win, Win::Inventory | Win::Table) {
                 return;
             }
@@ -3287,14 +3378,16 @@ impl Server {
                 } else {
                     match c.cursor {
                         None => c.cursor = Some(out),
-                        Some(cur) if cur.id == out.id && cur.n + out.n <= items::max_stack(out.id) => {
+                        Some(cur) if items::same(&cur, &out) && cur.n + out.n <= items::max_stack(out.id) => {
                             c.cursor = Some(Stack { n: cur.n + out.n, ..cur });
                         }
                         _ => break,
                     }
                 }
-                for s in c.craft.iter_mut() {
-                    if let Some(st) = s {
+                // La banniere a motifs que l'on copie reste dans sa case.
+                let kept = craft::kept(&c.craft);
+                for (k, s) in c.craft.iter_mut().enumerate() {
+                    if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
                         st.n -= 1;
                         if st.n == 0 {
                             *s = None;
@@ -3430,6 +3523,12 @@ impl Server {
                 }
             }
         }
+        // Le metier hataori : chaque case n'accepte que ce qu'elle attend (la banniere, la teinture, le katagami).
+        if let (Win::Loom(_), SlotRef::Craft(k), false) = (win, slot, shift) {
+            if c.cursor.is_some_and(|cur| !shared::nobori::loom_accepts(k, cur.id)) {
+                return;
+            }
+        }
         // Le harnachement : la selle en 0, le bajo en 1 (l'uma seul), le reste dans la malle.
         let mount = if let Win::Mount(v) = win { self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) } else { None };
         if let (Some(kind), SlotRef::Cont(k), false) = (mount, slot, shift) {
@@ -3498,6 +3597,12 @@ impl Server {
                         Some(st)
                     }
                 }
+                // Vers le metier : chaque objet dans la case qui l'attend (LoomMenu.quickMoveStack).
+                (SlotRef::Inv(_), Win::Loom(_)) => match (0..3u8).find(|k| shared::nobori::loom_accepts(*k, st.id)) {
+                    Some(k) => add_to(&mut c.craft[k as usize..k as usize + 1], st),
+                    None if matches!(slot, SlotRef::Inv(i) if i < 9) => add_to(&mut c.inv[9..], st),
+                    None => add_to(&mut c.inv[..9], st),
+                },
                 (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
                     Some(f) if craft::smelt(st.id).is_some() => add_to(std::slice::from_mut(&mut f.input), st),
                     Some(f) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
@@ -4055,6 +4160,24 @@ impl Server {
         );
         // Et les echanges dont le villageois s'est eloigne ou n'est plus.
         stale.extend(self.clients.iter().filter(|(_, c)| matches!(c.window, Win::Trade(_)) && c.dim == self.dim && self.trade_partner(c).is_none()).map(|(id, _)| *id));
+        // Et l'autel, l'enclume, la meule et le metier dont le bloc n'est plus la, ou dont on s'est eloigne
+        // (AbstractContainerMenu.stillValid).
+        stale.extend(
+            self.clients
+                .iter()
+                .filter(|(_, c)| {
+                    let (p, bench) = match c.window {
+                        Win::Enchant(p) => (p, blocks::ENCHANT_TABLE),
+                        Win::Anvil(p) => (p, blocks::ANVIL),
+                        Win::Grindstone(p) => (p, blocks::TOISHI),
+                        Win::Loom(p) => (p, blocks::LOOM),
+                        _ => return false,
+                    };
+                    let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+                    c.dim == self.dim && (self.world.get(p).is_some_and(|(b, _)| b != bench) || c.eye().distance(center) > REACH + 2.0)
+                })
+                .map(|(id, _)| *id),
+        );
         for id in stale {
             self.close_window(id);
         }
@@ -4133,6 +4256,15 @@ impl Server {
                 }
             }
         }
+        // Les parures (les motifs des bannieres), apres les blocs qui les portent.
+        for (pos, art) in std::mem::take(&mut self.world.art_changes) {
+            let key = (pos[0] >> 4, pos[2] >> 4);
+            for c in self.clients.values() {
+                if c.dim == self.dim && c.sent.contains(&key) {
+                    c.send(ServerMsg::Art { pos, art });
+                }
+            }
+        }
         // Un conteneur qui change peut faire bouger une balance onmyo.
         if !self.cont_dirty.is_empty() {
             self.world.signal_dirty = true;
@@ -4141,10 +4273,10 @@ impl Server {
         // Tenues qui ont change : tout le monde doit voir la nouvelle.
         let mut gear = Vec::new();
         for (id, c) in self.clients.iter_mut().filter(|(_, c)| c.ready) {
-            let (worn, held, off) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0), c.offhand.map_or(0, |st| st.id));
-            if worn != c.gear_sent || held != c.held_sent || off != c.off_sent {
-                (c.gear_sent, c.held_sent, c.off_sent) = (worn, held, off);
-                gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off });
+            let (worn, held, off, art) = (c.armor.map(|s| s.map_or(0, |st| st.id)), c.held().unwrap_or(0), c.offhand.map_or(0, |st| st.id), c.held_art());
+            if worn != c.gear_sent || held != c.held_sent || off != c.off_sent || art != c.art_sent {
+                (c.gear_sent, c.held_sent, c.off_sent, c.art_sent) = (worn, held, off, art);
+                gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off, art });
             }
         }
         for msg in gear {
@@ -4173,6 +4305,7 @@ impl Server {
                     craft_out: match c.window {
                         Win::Enchant(_) | Win::Anvil(_) => None,
                         Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
+                        Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
                         _ => craft::result(&c.craft),
                     },
                     offhand: c.offhand,

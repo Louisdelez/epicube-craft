@@ -15,31 +15,48 @@ pub struct Stack {
     pub dur: u16,
     /// Enchantements portes.
     pub ench: Ench,
+    /// La parure de l'objet : les motifs tisses sur une banniere nobori (voir `nobori`). 0 : aucune.
+    pub art: u64,
 }
 
 pub type Slot = Option<Stack>;
 
 impl Stack {
     pub fn new(id: Id, n: u8) -> Stack {
-        Stack { id, n, dur: max_dur(id), ench: Ench::NONE }
+        Stack { id, n, dur: max_dur(id), ench: Ench::NONE, art: 0 }
     }
+}
+
+/// Deux piles du meme objet, qui peuvent se reunir : meme usure, memes enchantements, meme parure.
+pub fn same(a: &Stack, b: &Stack) -> bool {
+    a.id == b.id && a.dur == b.dur && a.ench == b.ench && a.art == b.art
 }
 
 /// Un objet s'ecrit en trois champs (objet, nombre, usure), comme il l'a toujours fait : les anciennes
 /// sauvegardes se relisent telles quelles. S'il est enchante, le bit fort du nombre l'annonce et ses
 /// quinze premiers enchantements suivent ; si le bit fort de ce nombre-la est mis, les autres (et les
-/// passages a l'enclume) suivent encore, en deux nombres.
+/// passages a l'enclume) suivent encore, en deux nombres. S'il porte une parure (les motifs d'une banniere), le
+/// bit suivant du nombre l'annonce, et elle vient en dernier ; une pile de 64, qui met ce bit a elle seule, n'en
+/// porte jamais (les bannieres vont par seize).
 const ENCHANTED: u8 = 0x80;
+const ADORNED: u8 = 0x40;
 const MORE: u64 = 1 << 63;
+
+/// Le nombre ecrit annonce-t-il une parure : le bit `ADORNED`, et un nombre d'objets a cote.
+fn adorned(n: u8) -> bool {
+    n & ADORNED != 0 && n & (ADORNED - 1) != 0
+}
 
 impl Serialize for Stack {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeTuple;
         let plain = self.ench == Ench::NONE;
         let more = self.ench.1 != 0;
-        let mut t = s.serialize_tuple(if plain { 3 } else if more { 6 } else { 4 })?;
+        // Une parure ne s'ecrit que pour une pile de moins de 64 (voir `adorned`).
+        let art = self.art != 0 && self.n & (ADORNED - 1) != 0 && self.n < ADORNED;
+        let mut t = s.serialize_tuple((if plain { 3 } else if more { 6 } else { 4 }) + art as usize)?;
         t.serialize_element(&self.id)?;
-        t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED }))?;
+        t.serialize_element(&(self.n | if plain { 0 } else { ENCHANTED } | if art { ADORNED } else { 0 }))?;
         t.serialize_element(&self.dur)?;
         if !plain {
             t.serialize_element(&(self.ench.0 | if more { MORE } else { 0 }))?;
@@ -47,6 +64,9 @@ impl Serialize for Stack {
                 t.serialize_element(&(self.ench.1 as u64))?;
                 t.serialize_element(&((self.ench.1 >> 64) as u64))?;
             }
+        }
+        if art {
+            t.serialize_element(&self.art)?;
         }
         t.end()
     }
@@ -78,10 +98,12 @@ impl<'de> Deserialize<'de> for Stack {
                 } else {
                     Ench::NONE
                 };
-                Ok(Stack { id, n: n & !ENCHANTED, dur, ench })
+                let count = n & !ENCHANTED;
+                let art: u64 = if adorned(count) { seq.next_element()?.ok_or_else(missing)? } else { 0 };
+                Ok(Stack { id, n: if adorned(count) { count & !ADORNED } else { count }, dur, ench, art })
             }
         }
-        d.deserialize_tuple(6, V)
+        d.deserialize_tuple(7, V)
     }
 }
 
@@ -291,7 +313,10 @@ pub const DYE_BASE: Id = 475;
 pub const GUNJO: Id = 491;
 /// Boule d'argile (la boule d'argile) : quatre par bloc d'argile nendo, et quatre boules refont le bloc.
 pub const NENDO_BALL: Id = 492;
-pub const EXTRA_END: Id = 493;
+/// Les dix katagami (les motifs de banniere de Minecraft) : des pochoirs de papier, un par motif qui ne se tisse
+/// pas sans lui (KATAGAMI + motif - `nobori::FREE`). Le metier hataori ne les use pas.
+pub const KATAGAMI: Id = 493;
+pub const EXTRA_END: Id = 503;
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -615,10 +640,10 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id {
-        // La natte goza aussi (le lit de paille).
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) {
+        // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -776,6 +801,8 @@ pub fn icon(id: Id) -> u16 {
         ROSOKU => return t::ROSOKU_ICON,
         b if crate::dyes::futon_color(b).is_some() => return t::FUTON_ICONS + crate::dyes::futon_color(b).unwrap_or(0) as u16,
         b if crate::dyes::candle_color(b).is_some() => return t::CANDLE_ICONS + crate::dyes::candle_color(b).unwrap_or(0) as u16,
+        // La banniere nobori : sa hampe et son etoffe, de sa couleur (ses motifs se peignent par-dessus).
+        b if crate::blocks::is_banner(b) => return t::BANNER_ICONS + crate::dyes::banner_any(b).unwrap_or(0) as u16,
         _ => {}
     }
     if crate::blocks::is_block_item(id) {
@@ -832,6 +859,8 @@ pub fn place_block(id: Id) -> Option<B> {
         KABOCHA_SEEDS => Some(STEM),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
+        // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
+        _ if crate::dyes::wall_banner_color(id as B).is_some() => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
     }
@@ -839,7 +868,7 @@ pub fn place_block(id: Id) -> Option<B> {
 
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle) || b == CACTUS || crate::blocks::is_lantern(b)
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner) || b == CACTUS || crate::blocks::is_lantern(b)
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
@@ -849,6 +878,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         STALACTITE if m & 1 == 1 => [0, 1, 0],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
+        // La banniere accrochee tient au mur qu'elle a dans le dos.
+        _ if crate::dyes::wall_banner_color(b).is_some() => crate::signal::neg(crate::signal::DIRS4[(m & 3) as usize]),
         _ => [0, -1, 0],
     }
 }
@@ -886,7 +917,18 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::blocks::is_lantern(b) || crate::blocks::is_candle(b) => {
             opaque(below) || crate::dyes::is_glass(below) || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
         }
+        // La banniere nobori, debout ou accrochee, veut un bloc massif (BannerBlock.canSurvive, isSolid).
+        _ if crate::blocks::is_banner(b) => crate::blocks::massive(below, 0),
         _ => true,
+    }
+}
+
+/// Comme `support_ok`, en comptant l'etat du bloc qui porte : une chaine couchee ne porte pas de banniere.
+pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
+    if crate::blocks::is_banner(b) {
+        crate::blocks::massive(below, bm)
+    } else {
+        support_ok(b, below)
     }
 }
 
@@ -1185,6 +1227,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         _ if crate::blocks::is_bed(b) && m & (BED_PAIR | BED_HEAD) == BED_PAIR => vec![],
         // Autant de bougies que la case en portait.
         _ if crate::blocks::is_candle(b) => one(b as Id, crate::blocks::candle_count(m) as i32),
+        // La banniere accrochee rend la banniere debout de sa couleur (ses motifs, le serveur les lui rend).
+        _ if crate::dyes::wall_banner_color(b).is_some() => one(crate::dyes::banner(crate::dyes::wall_banner_color(b).unwrap_or(0)) as Id, 1),
         // Autant de petales que le bloc en portait.
         crate::flowers::HANABIRA => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
@@ -1308,6 +1352,7 @@ pub fn name(id: Id) -> String {
         COPPER_NUGGET => "Pepite d'akagane",
         GUNJO => "Gunjō",
         NENDO_BALL => "Boule d'argile",
+        _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1388,6 +1433,7 @@ pub fn name(id: Id) -> String {
             EXPLOSIVE => "Feux d'artifice",
             ROSOKU => "Bougie rōsoku",
             GOZA => "Natte goza",
+            LOOM => "Métier hataori",
             WOOL => "Fourrure blanche",
             _ if crate::dyes::wool_color(id as B).is_some() => crate::dyes::WOOL_NAMES[crate::dyes::wool_color(id as B).unwrap_or(0) as usize],
             _ if crate::dyes::of(id as B).is_some() => return crate::dyes::name(id as B).unwrap_or_default(),
@@ -1516,7 +1562,7 @@ pub fn add_to(slots: &mut [Slot], mut st: Stack) -> Option<Stack> {
     let max = max_stack(st.id);
     if max > 1 {
         for s in slots.iter_mut().flatten() {
-            if s.id == st.id && s.n < max {
+            if same(s, &st) && s.n < max {
                 let mv = (max - s.n).min(st.n);
                 s.n += mv;
                 st.n -= mv;
@@ -1565,6 +1611,68 @@ pub fn remove(slots: &mut [Slot], id: Id, mut n: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot D5h : les bannieres nobori, debout et accrochees, le metier hataori et les katagami.
+    #[test]
+    fn banners_loom_and_stencils() {
+        use crate::blocks::{boxes, is_banner, massive, opaque, shape, solid, tile, Shape};
+        use crate::{dyes, nobori};
+        let air = |_: i32, _: i32| AIR;
+        let (red, wall) = (dyes::banner(dyes::RED), dyes::wall_banner(dyes::RED));
+        assert!(is_banner(red) && is_banner(wall) && !is_banner(WOOL) && !is_banner(LOOM));
+        assert!(shape(red) == Shape::Banner && shape(wall) == Shape::Banner && !opaque(red) && !solid(red, 0) && !solid(wall, 0));
+        // On les traverse ; on les vise par la hampe, ou par la traverse plaquee au mur qu'elles ont dans le dos.
+        assert!(boxes(red, 3, true, air).is_empty() && boxes(wall, 2, true, air).is_empty());
+        assert_eq!(boxes(red, 3, false, air), vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]]);
+        assert_eq!(boxes(wall, 2, false, air), vec![[0.0, 0.0, 0.0, 1.0, 0.78125, 0.125]]);
+        assert_eq!(boxes(wall, 3, false, air), vec![[0.0, 0.0, 0.875, 1.0, 0.78125, 1.0]]);
+        assert_eq!(boxes(wall, 0, false, air), vec![[0.0, 0.0, 0.0, 0.125, 0.78125, 1.0]]);
+        // Debout, elle tient sur un bloc massif ; accrochee, au mur derriere elle.
+        assert!(needs_support(red) && needs_support(wall));
+        assert_eq!((support_dir(red, 9), support_dir(wall, 0), support_dir(wall, 3)), ([0, -1, 0], [-1, 0, 0], [0, 0, 1]));
+        for (below, holds) in [(STONE, true), (AIR, false), (WATER, false), (PALISADE, true), (PLANK_SLAB, true), (TRAPDOOR, true), (CHEST, true), (PLATE, true), (red, true), (GLASS, true), (LEAVES, true), (TORCH, false), (ROPE_LADDER, false), (LANTERN, false), (ROSOKU, false), (dyes::carpet(dyes::RED), false)] {
+            assert_eq!(support_ok(red, below), holds, "une banniere sur le bloc {below}");
+            assert_eq!(support_ok(wall, below), holds, "une banniere contre le bloc {below}");
+        }
+        // Une chaine dressee la porte, une chaine couchee non.
+        assert!(massive(IRON_CHAIN, 0) && !massive(IRON_CHAIN, 1) && support_ok_at(red, IRON_CHAIN, 0) && !support_ok_at(red, IRON_CHAIN, 1));
+        assert!(support_ok_at(TORCH, STONE, 5) && !support_ok_at(TORCH, AIR, 0));
+        // Seule la banniere debout est un objet : par seize ; la banniere accrochee la rend.
+        let mut rng = Rng::new(3);
+        assert_eq!((place_block(red as Id), place_block(wall as Id)), (Some(red), None));
+        assert_eq!((drops(red, 7, &mut rng), drops(wall, 1, &mut rng)), (vec![Stack::new(red as Id, 1)], vec![Stack::new(red as Id, 1)]));
+        assert_eq!((max_stack(red as Id), icon(red as Id), icon(wall as Id)), (16, t::BANNER_ICONS + dyes::RED as u16, t::BANNER_ICONS + dyes::RED as u16));
+        assert_eq!((name(red as Id), name(dyes::banner(dyes::WHITE) as Id), name(LOOM as Id)), ("Nobori rouge".to_string(), "Nobori blanc".to_string(), "Métier hataori".to_string()));
+        assert_eq!((hardness(red), hardness(wall), hardness(LOOM)), (1.0, 1.0, 2.5));
+        assert_eq!((crate::craft::fuel(red as Id), crate::craft::fuel(LOOM as Id), crate::craft::fuel(wall as Id)), (15.0, 15.0, 0.0));
+        // Le metier : un cube, sa navette sur la face que regarde son sens.
+        assert!(shape(LOOM) == Shape::Cube && opaque(LOOM) && place_block(LOOM as Id) == Some(LOOM));
+        assert_eq!((tile(LOOM, 2, 2), tile(LOOM, 2, 3), tile(LOOM, 2, 4), tile(LOOM, 2, 5), tile(LOOM, 0, 0), tile(LOOM, 0, 4)), (t::LOOM_TOP, t::PLANKS, t::LOOM_FRONT, t::LOOM_SIDE, t::LOOM_FRONT, t::LOOM_SIDE));
+        // Les dix katagami : un par motif a pochoir, jamais empiles.
+        assert_eq!(EXTRA_END - KATAGAMI, (nobori::PATTERNS - nobori::FREE) as Id);
+        for k in 0..10 {
+            let id = KATAGAMI + k;
+            assert_eq!((nobori::katagami(id), max_stack(id), icon(id)), (Some(nobori::FREE + k as u8), 1, t::ITEM_EXTRA + (id - EXTRA_BASE)));
+            assert_eq!(name(id), nobori::KATAGAMI_NAMES[k as usize]);
+        }
+        assert_eq!((nobori::katagami(NENDO_BALL), nobori::katagami(EXTRA_END)), (None, None));
+        // Une banniere a motifs ne s'empile qu'avec ses pareilles.
+        let art = nobori::pack(&[(nobori::CIRCLE, dyes::WHITE)]);
+        let mut inv: Vec<Slot> = vec![None; 3];
+        assert!(add_to(&mut inv, Stack::new(red as Id, 4)).is_none());
+        assert!(add_to(&mut inv, Stack { art, ..Stack::new(red as Id, 2) }).is_none());
+        assert!(add_to(&mut inv, Stack { art, ..Stack::new(red as Id, 3) }).is_none());
+        assert!(add_to(&mut inv, Stack::new(red as Id, 1)).is_none());
+        assert_eq!(inv.iter().map(|s| s.map(|st| (st.n, st.art))).collect::<Vec<_>>(), vec![Some((5, 0)), Some((5, art)), None]);
+        // Les motifs suivent l'objet sur le reseau et sur le disque ; un objet sans parure s'ecrit comme avant.
+        let st = Stack { art, ..Stack::new(red as Id, 16) };
+        let bytes = bincode::serialize(&st).unwrap();
+        assert_eq!(bincode::deserialize::<Stack>(&bytes).unwrap(), st);
+        let plain = Stack::new(red as Id, 16);
+        assert_eq!(bincode::serialize(&plain).unwrap().len() + 8, bytes.len());
+        let full = Stack::new(STONE as Id, 64);
+        assert_eq!(bincode::deserialize::<Stack>(&bincode::serialize(&full).unwrap()).unwrap(), full);
+    }
 
     /// Lot D5g : les futons de couleur en deux moities, la natte goza, les bougies rosoku.
     #[test]

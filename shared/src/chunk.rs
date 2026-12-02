@@ -19,6 +19,9 @@ pub fn idx(x: usize, y: usize, z: usize) -> usize {
 pub struct Chunk {
     pub b: Vec<B>,
     pub m: Vec<u8>,
+    /// La parure des blocs qui en portent une (les motifs d'une banniere nobori, voir `nobori`), rangee par
+    /// l'indice du bloc. Vide presque partout.
+    pub art: std::collections::BTreeMap<u32, u64>,
 }
 
 impl Default for Chunk {
@@ -29,7 +32,7 @@ impl Default for Chunk {
 
 impl Chunk {
     pub fn new() -> Self {
-        Chunk { b: vec![0; VOL], m: vec![0; VOL] }
+        Chunk { b: vec![0; VOL], m: vec![0; VOL], art: Default::default() }
     }
 
     #[inline]
@@ -128,7 +131,30 @@ impl Chunk {
         out.extend_from_slice(MAGIC16);
         rle16(&self.b, &mut out);
         rle(&self.m, &mut out);
+        // Les parures, s'il y en a : leur nombre, puis l'indice et la parure de chacune.
+        if !self.art.is_empty() {
+            out.extend_from_slice(&(self.art.len() as u32).to_le_bytes());
+            for (i, a) in &self.art {
+                out.extend_from_slice(&i.to_le_bytes());
+                out.extend_from_slice(&a.to_le_bytes());
+            }
+        }
         out
+    }
+
+    /// La parure du bloc de cette case (0 : aucune).
+    pub fn art_at(&self, x: usize, y: usize, z: usize) -> u64 {
+        self.art.get(&(idx(x, y, z) as u32)).copied().unwrap_or(0)
+    }
+
+    /// Donne sa parure au bloc de cette case, ou la lui retire (0). Vrai si quelque chose a change.
+    pub fn set_art(&mut self, x: usize, y: usize, z: usize, art: u64) -> bool {
+        let i = idx(x, y, z) as u32;
+        if art == 0 {
+            self.art.remove(&i).is_some()
+        } else {
+            self.art.insert(i, art) != Some(art)
+        }
     }
 
     /// Lit un chunk de 128 blocs de haut et le replace dans un chunk actuel, remonte de `shift` blocs.
@@ -169,6 +195,19 @@ impl Chunk {
         if let Some(body) = data.strip_prefix(MAGIC16) {
             pos = unrle16(body, 0, &mut c.b)?;
             pos = unrle(body, pos, &mut c.m)?;
+            // Les parures suivent, dans les chunks qui en portent (ceux d'avant s'arretent ici).
+            if pos < body.len() {
+                let n = u32::from_le_bytes(body.get(pos..pos + 4)?.try_into().ok()?);
+                pos += 4;
+                for _ in 0..n {
+                    let i = u32::from_le_bytes(body.get(pos..pos + 4)?.try_into().ok()?);
+                    let a = u64::from_le_bytes(body.get(pos + 4..pos + 12)?.try_into().ok()?);
+                    pos += 12;
+                    if (i as usize) < VOL && a != 0 {
+                        c.art.insert(i, a);
+                    }
+                }
+            }
             return (pos == body.len()).then_some(c);
         }
         let mut b = vec![0u8; VOL];
@@ -334,6 +373,27 @@ mod tests {
         let d = Chunk::decode(&old).expect("format a un octet");
         assert_eq!(c.b, d.b);
         assert_eq!(c.m, d.m);
+    }
+
+    /// Les parures (les motifs des bannieres) suivent le chunk ; un chunk qui n'en a pas s'ecrit comme avant.
+    #[test]
+    fn art_travels_with_the_chunk() {
+        let mut c = crate::gen::generate(0, 42, 3, -2);
+        let plain = c.encode();
+        assert!(c.set_art(4, 200, 9, 123_456_789_012));
+        assert!(c.set_art(15, 383, 15, u64::MAX >> 7));
+        assert!(!c.set_art(4, 200, 9, 123_456_789_012), "deja la");
+        let data = c.encode();
+        assert_eq!(data.len(), plain.len() + 4 + 2 * 12);
+        let d = Chunk::decode(&data).expect("avec parures");
+        assert_eq!((d.art_at(4, 200, 9), d.art_at(15, 383, 15), d.art_at(0, 0, 0)), (123_456_789_012, u64::MAX >> 7, 0));
+        assert_eq!((&c.b, &c.m, &c.art), (&d.b, &d.m, &d.art));
+        // Une parure retiree, et le chunk s'ecrit de nouveau comme avant.
+        assert!(c.set_art(4, 200, 9, 0) && c.set_art(15, 383, 15, 0) && !c.set_art(1, 1, 1, 0));
+        assert_eq!(c.encode(), plain);
+        assert!(Chunk::decode(&plain).is_some_and(|d| d.art.is_empty()));
+        // Une suite tronquee est refusee.
+        assert!(Chunk::decode(&data[..data.len() - 3]).is_none());
     }
 
     #[test]

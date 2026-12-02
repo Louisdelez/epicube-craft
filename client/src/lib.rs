@@ -27,6 +27,7 @@ mod models;
 mod modes;
 mod mods;
 mod net;
+mod nobori;
 mod osk;
 mod pad;
 mod plat;
@@ -271,6 +272,8 @@ struct Remote {
     held: u16,
     /// Ce que tient sa main gauche.
     off: u16,
+    /// Les motifs de ce que tiennent sa main droite puis sa gauche (une banniere), 0 sans.
+    art: [u64; 2],
     swing: f32,
     guard: bool,
     aim: bool,
@@ -336,6 +339,8 @@ struct DropView {
     pos: Vec3,
     vel: Vec3,
     item: u16,
+    /// Ses motifs (une banniere), 0 sans.
+    art: u64,
     age: f32,
 }
 
@@ -587,6 +592,8 @@ struct Person {
     sit: bool,
     held: u16,
     off: u16,
+    /// Les motifs de ce que tiennent la main droite puis la gauche (une banniere), 0 sans.
+    art: [u64; 2],
     gear: [u16; 4],
     hurt: bool,
     breath: f32,
@@ -730,7 +737,9 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         };
         let basis = yaw_basis(p.body_yaw);
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-        push_item(out, parts, feet + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size, light);
+        let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
+        push_item(out, parts, feet + world(center), axes, size, light);
+        nobori::push_item_cloth(out, feet + world(center), axes, size, p.held, p.art[0], light);
     }
     // Ce que tient la main gauche : le bouclier se leve quand on pare et que la droite n'en a pas.
     if let Some(parts) = shapes.get(&p.off).filter(|_| p.off != 0) {
@@ -748,7 +757,9 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
         };
         let basis = yaw_basis(p.body_yaw);
         let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-        push_item(out, parts, feet + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size, light);
+        let axes = [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)];
+        push_item(out, parts, feet + world(center), axes, size, light);
+        nobori::push_item_cloth(out, feet + world(center), axes, size, p.off, p.art[1], light);
     }
 }
 
@@ -1136,6 +1147,11 @@ pub struct App {
     /// Ce que propose l'autel d'enchantement ouvert, et le nombre de bibliotheques qui l'entourent.
     offers: Vec<shared::ench::Offer>,
     shelves: u8,
+    /// Le motif choisi au metier hataori ouvert, tel que le serveur le tient.
+    loom_sel: Option<u8>,
+    /// Les bannieres nobori de chaque chunk charge (leur case, en coordonnees locales) : elles se dessinent a
+    /// chaque image, hors du maillage.
+    banners: HashMap<(i32, i32), Vec<[i32; 3]>>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
     hp: f32,
@@ -1320,6 +1336,8 @@ impl App {
             xp_progress: 0.0,
             offers: Vec::new(),
             shelves: 0,
+            loom_sel: None,
+            banners: HashMap::new(),
             cont: Vec::new(),
             cont_prog: [0.0; 2],
             hp: 20.0,
@@ -1429,6 +1447,14 @@ impl App {
                 ServerMsg::Chunk { cx, cz, data } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     if let Some(c) = Chunk::decode(&data) {
+                        // Ses bannieres : une liste a part, pour les dessiner sans fouiller le chunk a chaque image.
+                        let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
+                        let list: Vec<[i32; 3]> = c.b.iter().enumerate().filter(|(_, b)| (lo..=hi).contains(*b)).map(|(i, _)| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32]).collect();
+                        if list.is_empty() {
+                            self.banners.remove(&(cx, cz));
+                        } else {
+                            self.banners.insert((cx, cz), list);
+                        }
                         self.world.chunks.insert((cx, cz), c);
                         // La lumiere deborde sur les voisins : on les reconstruit aussi.
                         for dz in -1..=1 {
@@ -1441,12 +1467,23 @@ impl App {
                 ServerMsg::Unload { cx, cz } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     self.world.chunks.remove(&(cx, cz));
+                    self.banners.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
                     self.light.remove(&(cx, cz));
                 }
                 ServerMsg::BlockChange { pos, b, m } => self.block_change(self.loc_cell(pos), b, m),
+                // Les motifs d'une banniere posee (ou leur retrait).
+                ServerMsg::Art { pos, art } => {
+                    let p = self.loc_cell(pos);
+                    if (0..H as i32).contains(&p[1]) {
+                        if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
+                            c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art);
+                        }
+                    }
+                }
+                ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
                 ServerMsg::PlayerJoin { id, name, platform, .. } => {
                     self.info = Some((format!("{name} est dans la partie"), 4.0));
                     // Une case de skin libre pour lui ; a defaut, il porte le skin de depart.
@@ -1455,7 +1492,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1534,11 +1571,12 @@ impl App {
                         self.chat.roster.push(name);
                     }
                 }
-                ServerMsg::Gear { id, armor, held, off } => {
+                ServerMsg::Gear { id, armor, held, off, art } => {
                     if let Some(r) = self.others.get_mut(&id) {
                         r.gear = armor;
                         r.held = held;
                         r.off = off;
+                        r.art = art;
                     }
                 }
                 ServerMsg::PlayerAct { id, act } => {
@@ -1584,6 +1622,7 @@ impl App {
                         audio::play(if kind == WindowKind::None { "ferme" } else { "ouvre" }, 0.6);
                     }
                     self.window = kind;
+                    self.loom_sel = None;
                     self.cont.clear();
                     self.cont_prog = [0.0; 2];
                 }
@@ -1613,8 +1652,8 @@ impl App {
                     self.vel = Vec3::ZERO;
                     self.rebase_if_far();
                 }
-                ServerMsg::DropSpawn { id, pos, vel, item } => {
-                    self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, age: 0.0 });
+                ServerMsg::DropSpawn { id, pos, vel, item, art } => {
+                    self.drops.insert(id, DropView { pos: self.loc(pos), vel: v3(vel), item, art, age: 0.0 });
                 }
                 ServerMsg::FallingSpawn { id, pos, b, m } => {
                     self.falling.insert(id, (self.loc(pos), Vec3::ZERO, b, m));
@@ -1785,6 +1824,7 @@ impl App {
                     self.pos = self.loc(pos);
                     self.vel = Vec3::ZERO;
                     self.world.chunks.clear();
+                    self.banners.clear();
                     gfx.meshes.clear();
                     self.dirty.clear();
                     self.urgent.clear();
@@ -1935,6 +1975,17 @@ impl App {
         let old = c.b[i];
         c.b[i] = b;
         c.m[i] = m;
+        // Un autre bloc a cette place : les motifs de l'ancien s'en vont avec lui, comme sur le serveur.
+        if old != b {
+            c.art.remove(&(i as u32));
+        }
+        if blocks::is_banner(old) != blocks::is_banner(b) {
+            let list = self.banners.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if blocks::is_banner(b) {
+                list.push(pos);
+            }
+        }
         sounds::block_changed(old, b, IVec3::from(pos).as_vec3() + Vec3::splat(0.5));
         // Le chunk touche et ceux qui bordent le bloc tout de suite ; le reste suit.
         for dz in -1..=1 {
@@ -2964,6 +3015,8 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        // Les etoffes des bannieres demandees a l'image d'avant entrent dans l'atlas.
+        nobori::flush(gfx);
         self.spin = if self.fx(shared::effects::NAUSEA).is_some() { (self.spin + dt / 7.5).min(1.0) } else { (self.spin - dt).max(0.0) };
         // La pluie et l'orage viennent et s'en vont en cinq secondes (0,01 par tick, comme Minecraft).
         let step = dt * 0.2;
@@ -3014,6 +3067,20 @@ impl App {
                         self.craft[1] = Some(items::Stack { ench: e::Ench::NONE.with(e::SHARPNESS, 2).with(e::LOOTING, 1), ..katana });
                     }
                     self.inv[0] = self.craft[0];
+                    self.mode = shared::rules::SURVIVAL;
+                }
+                // La fenetre du metier hataori, garnie de meme : une banniere a motifs, une teinture, un motif choisi.
+                Some("metier") => {
+                    use shared::{dyes, nobori as n};
+                    let art = n::pack(&[(n::CIRCLE, dyes::RED), (n::BORDER, dyes::BLACK)]);
+                    self.craft = vec![None; 9];
+                    self.window = WindowKind::Loom;
+                    self.craft[0] = Some(items::Stack { art, ..items::Stack::new(dyes::banner(dyes::WHITE), 3) });
+                    self.craft[1] = Some(items::Stack::new(dyes::dye(dyes::BLUE), 5));
+                    self.loom_sel = Some(n::TRIANGLES_BOTTOM);
+                    self.craft_out = n::woven(self.craft[0], self.craft[1], self.loom_sel);
+                    self.inv[0] = self.craft[0];
+                    self.inv[1] = n::katagami_of(n::KIKU).map(|id| items::Stack::new(id, 1));
                     self.mode = shared::rules::SURVIVAL;
                 }
                 // Chat ouvert sur une commande en cours de frappe, avec quelques lignes deja recues.
@@ -3421,17 +3488,38 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
+            }
+        }
+        // Les bannieres nobori des alentours : la hampe, la traverse et l'etoffe, qui se balance en cinq secondes,
+        // chacune a son rythme (celui de sa case, comme dans Minecraft).
+        for (key, list) in &self.banners {
+            let Some(c) = self.world.chunks.get(key) else { continue };
+            for p in list {
+                let at = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
+                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) {
+                    continue;
+                }
+                let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                let i = idx(lx, ly, lz);
+                let (b, m) = (c.b[i], c.m[i]);
+                let Some(color) = shared::dyes::banner_any(b) else { continue };
+                let w = self.abs_cell(*p);
+                let beat = (w[0] as i64 * 7 + w[1] as i64 * 9 + w[2] as i64 * 13).rem_euclid(100) as f32;
+                let phase = (beat + self.clock * 20.0).rem_euclid(100.0) / 100.0;
+                let cloth = nobori::design(color, c.art_at(lx, ly, lz));
+                nobori::push_banner(&mut ents, at, b, m, phase, cloth, self.light_at(at + Vec3::Y * 0.5));
             }
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
         if self.cam != 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
             let hit = if self.swing > 0.0 { ((1.0 - self.swing / SWING).sqrt() * std::f32::consts::PI).sin() } else { 0.0 };
             let gear = [0, 1, 2, 3].map(|i| self.armor.get(i).copied().flatten().map_or(0, |st| st.id));
-            let held = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.id);
+            let hand = self.inv.get(self.sel).copied().flatten();
+            let held = hand.map_or(0, |st| st.id);
             let who = Person {
                 feet: self.pos,
                 yaw: self.yaw,
@@ -3449,6 +3537,7 @@ impl App {
                 sit: self.riding.is_some(),
                 held,
                 off: self.offhand.map_or(0, |st| st.id),
+                art: [hand.map_or(0, |st| st.art), self.offhand.map_or(0, |st| st.art)],
                 gear,
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
@@ -3489,7 +3578,11 @@ impl App {
             let l = self.light_at(d.pos + Vec3::Y * 0.3);
             match shapes.get(&d.item) {
                 // Objet : son modele en volume, qui tourne sur lui-meme.
-                Some(parts) => push_item(&mut ents, parts, d.pos + Vec3::Y * (bob + 0.05), yaw_basis(d.age * 1.5), 0.34, l),
+                Some(parts) => {
+                    let (at, basis) = (d.pos + Vec3::Y * (bob + 0.05), yaw_basis(d.age * 1.5));
+                    push_item(&mut ents, parts, at, basis, 0.34, l);
+                    nobori::push_item_cloth(&mut ents, at, basis, 0.34, d.item, d.art, l);
+                }
                 None => push_box(&mut ents, d.pos, yaw_basis(d.age * 1.5), Vec3::Y * bob, Vec3::splat(0.14), [255; 4], Tex::Tile(items::icon(d.item)), l),
             }
         }
@@ -3841,7 +3934,11 @@ impl App {
                         let origin = origin + up * lift;
                         let b = [r2, up, f2];
                         let turn = |v: Vec3| spin(b[0] * v.x + b[1] * v.y + b[2] * v.z);
-                        push_item(&mut ents, parts, origin, [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)], size, l)
+                        let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
+                        push_item(&mut ents, parts, origin, axes, size, l);
+                        // Une banniere tenue montre ses motifs (ceux de la case choisie, si c'est bien elle qu'on voit).
+                        let art = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).map_or(0, |st| st.art);
+                        nobori::push_item_cloth(&mut ents, origin, axes, size, id, art, l);
                     }
                     None => push_box(&mut ents, origin, [spin(r2), spin(up), spin(f2)], Vec3::ZERO, Vec3::splat(0.1), [255; 4], Tex::Tile(items::icon(id)), l),
                 },
@@ -3881,7 +3978,9 @@ impl App {
                         };
                         let b = [r2, up, f2];
                         let turn = |v: Vec3| b[0] * v.x + b[1] * v.y + b[2] * v.z;
-                        push_item(&mut ents, parts, origin + up * lift, [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)], size, l)
+                        let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
+                        push_item(&mut ents, parts, origin + up * lift, axes, size, l);
+                        nobori::push_item_cloth(&mut ents, origin + up * lift, axes, size, st.id, st.art, l);
                     }
                     None => push_box(&mut ents, origin, [r2, up, f2], Vec3::ZERO, Vec3::splat(0.1), [255; 4], Tex::Tile(items::icon(st.id)), l),
                 }
@@ -4345,6 +4444,7 @@ impl Shell {
             Action::Reload => {
                 let (img, models, shapes, log) = build_assets();
                 gfx.set_atlas(&img.0);
+                nobori::repaint();
                 self.atlas = img;
                 self.models = models;
                 self.shapes = shapes;

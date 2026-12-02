@@ -347,10 +347,10 @@ pub(crate) fn artisan_accepts(slots: &[Slot], k: usize, st: &Stack) -> bool {
     match slots[k] {
         Some(x) if x.id == items::LOCKED_SLOT => false,
         None => true,
-        Some(x) if x.id != st.id || x.dur != st.dur || x.n >= items::max_stack(x.id) => false,
+        Some(x) if !items::same(&x, st) || x.n >= items::max_stack(x.id) => false,
         Some(x) => !slots[k + 1..].iter().any(|o| match o {
             None => true,
-            Some(o) => o.id != items::LOCKED_SLOT && o.id == x.id && o.n < x.n,
+            Some(o) => o.id != items::LOCKED_SLOT && items::same(o, &x) && o.n < x.n,
         }),
     }
 }
@@ -390,15 +390,20 @@ impl Server {
         let to = add(pos, d);
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
-        let mut left = Some(out);
-        if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER)) {
-            self.fit_container(to, b);
-            left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
-            self.cont_dirty.insert(to);
-        }
-        if let Some(rest) = left {
-            let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
-            self.spawn_drop(mouth - Vec3::Y * 0.2, vel, rest, 0.3);
+        // Ce que la recette laisse dans la grille sort aussi (CrafterBlock.dispenseFrom) : la banniere a motifs que
+        // l'on vient de copier.
+        let spare = shared::craft::kept(&grid).and_then(|k| grid[k]).map(|st| Stack { n: 1, ..st });
+        for out in std::iter::once(out).chain(spare) {
+            let mut left = Some(out);
+            if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER)) {
+                self.fit_container(to, b);
+                left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
+                self.cont_dirty.insert(to);
+            }
+            if let Some(rest) = left {
+                let vel = dv * 3.0 + Vec3::new(self.rng.d() - 0.5, 0.6, self.rng.d() - 0.5) * 0.4;
+                self.spawn_drop(mouth - Vec3::Y * 0.2, vel, rest, 0.3);
+            }
         }
         self.cont_dirty.insert(pos);
         self.world.signal_dirty = true;
@@ -600,5 +605,18 @@ mod artisan_tests {
         srv2.world.chests.insert(p, vec![Some(Stack::new(DIRT as u16, 1)), None, None, None, None, None, None, None, None]);
         srv2.artisan_craft(p, 0);
         assert_eq!(srv2.world.chests[&p][0].map(|s| s.n), Some(1));
+        // Une banniere a motifs et une banniere nue : la copie sort, et la banniere a motifs avec elle
+        // (CrafterBlock.dispenseFrom rend aussi ce que la recette laisse) ; les deux cases perdent une banniere.
+        let white = shared::dyes::banner(shared::dyes::WHITE) as u16;
+        let art = shared::nobori::pack(&[(shared::nobori::CIRCLE, shared::dyes::RED)]);
+        srv2.world.chests.insert([9, 301, 8], vec![None; 27]);
+        srv2.world.chests.insert(p, vec![Some(Stack { art, ..Stack::new(white, 1) }), Some(Stack::new(white, 2)), None, None, None, None, None, None, None]);
+        srv2.artisan_craft(p, 0);
+        assert_eq!(srv2.world.chests[&[9, 301, 8]].iter().flatten().map(|s| (s.id, s.n, s.art)).collect::<Vec<_>>(), vec![(white, 2, art)]);
+        assert_eq!(srv2.world.chests[&p].iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, 0)]);
+        // Une tremie ne mele pas les bannieres a motifs aux bannieres nues.
+        let slots = srv2.world.chests.get_mut(&p).unwrap();
+        assert!(artisan_insert(slots, Stack { art, ..Stack::new(white, 1) }));
+        assert_eq!(slots.iter().flatten().map(|s| (s.n, s.art)).collect::<Vec<_>>(), vec![(1, art), (1, 0)]);
     }
 }

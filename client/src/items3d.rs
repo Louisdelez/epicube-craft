@@ -36,10 +36,11 @@ const EXTRA_Y: usize = 656;
 /// rangee des modeles de creatures (voir `models::cell_origin`) : deux rangees, avant les modeles suivants.
 const PAGE3_Y: usize = 2 * AT + 8 * TILE + crate::models::CELL;
 const PAGE3_CELLS: usize = PER_ROW * 2;
-/// Puis le bas de la quatrieme page, sous ses seize rangees de tuiles (3072 a 3583) : dix rangees, jusqu'a la
-/// derniere rangee de tuiles (les voyelles longues de la police).
+/// Puis le bas de la quatrieme page, sous ses seize rangees de tuiles (3072 a 3583) : quatre rangees (six
+/// rangees de tuiles). Dessous viennent les etoffes des bannieres (`t::DESIGNS`), puis la derniere rangee de
+/// tuiles (les voyelles longues de la police).
 const PAGE4_Y: usize = 3 * AT + 16 * TILE;
-const PAGE4_CELLS: usize = PER_ROW * 10;
+const PAGE4_CELLS: usize = PER_ROW * 4;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 

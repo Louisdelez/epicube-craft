@@ -144,6 +144,14 @@ impl App {
                 slots.push((SlotRef::Cont(1), x0 + 3.5 * cell, yt + 2.1 * cell));
                 slots.push((SlotRef::Cont(2), x0 + 4.7 * cell, yt + 1.8 * cell));
             }
+            // Le metier hataori : la banniere et la teinture cote a cote, le katagami dessous ; a droite, ce qui sera
+            // tisse. Les motifs proposes tiennent entre les deux (voir `loom_box`).
+            WindowKind::Loom => {
+                slots.push((SlotRef::Craft(0), x0, yt + 0.3 * cell));
+                slots.push((SlotRef::Craft(1), x0 + cell, yt + 0.3 * cell));
+                slots.push((SlotRef::Craft(2), x0 + 0.5 * cell, yt + 1.6 * cell));
+                slots.push((SlotRef::CraftOut, x0 + 8.0 * cell, yt + 1.9 * cell));
+            }
             WindowKind::Grindstone => {
                 // Deux cases l'une sur l'autre, la meule, puis le resultat.
                 slots.push((SlotRef::Craft(0), x0 + 2.0 * cell, yt + 0.3 * cell));
@@ -238,6 +246,33 @@ impl App {
         [px + 8.0 * s + 5.0 * l.cell, py + 18.0 * s + 0.2 * l.cell, 3.5 * l.cell, l.cell]
     }
 
+    /// Les motifs du metier : x, y du premier bouton, largeur et hauteur de chacun (huit par rangee).
+    fn loom_box(l: &Layout, s: f32) -> [f32; 4] {
+        let [px, py, _, _] = l.panel;
+        [px + 8.0 * s + 2.35 * l.cell, py + 19.0 * s, 10.0 * s, 13.0 * s]
+    }
+
+    /// Les motifs que le metier propose, tant qu'il a une banniere (qui n'en porte pas deja six) et une teinture.
+    fn loom_patterns(&self) -> Vec<u8> {
+        let slot = |k: usize| self.craft.get(k).copied().flatten();
+        let ready = slot(0).is_some_and(|st| shared::nobori::banner(st.id).is_some() && shared::nobori::count(st.art) < shared::nobori::MAX_LAYERS)
+            && slot(1).is_some_and(|st| shared::dyes::dye_color(st.id).is_some());
+        if ready {
+            shared::nobori::selectable(slot(2))
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Le motif du metier sous la souris.
+    fn loom_hover(&self, inp: &Input, l: &Layout, s: f32) -> Option<u8> {
+        let [x, y, bw, bh] = Self::loom_box(l, s);
+        self.loom_patterns().into_iter().enumerate().find(|(k, _)| {
+            let (bx, by) = (x + (k % 8) as f32 * bw, y + (k / 8) as f32 * bh);
+            inp.mouse.0 >= bx && inp.mouse.0 < bx + bw && inp.mouse.1 >= by && inp.mouse.1 < by + bh
+        }).map(|(_, p)| p)
+    }
+
     /// A-t-on le niveau demande ? (En creatif, tout est offert.)
     fn pays(&self, levels: u32) -> bool {
         self.mode == shared::rules::CREATIVE || self.xp_level >= levels
@@ -318,6 +353,12 @@ impl App {
             let [x, y, bw, bh] = Self::forge_box(&l, s);
             if inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= y && inp.mouse.1 < y + bh && self.forge_cost().is_some_and(|c| self.pays(c)) {
                 self.net.send(ClientMsg::Forge);
+            }
+        } else if self.window == WindowKind::Loom {
+            // Un motif du metier : le serveur le retient, et montre ce qui sera tisse.
+            if let Some(pattern) = self.loom_hover(inp, &l, s) {
+                crate::audio::play("case", 0.5);
+                self.net.send(ClientMsg::Loom { pattern });
             }
         }
     }
@@ -439,6 +480,7 @@ impl App {
             WindowKind::Enchant => "Autel d'enchantement",
             WindowKind::Anvil => "Enclume",
             WindowKind::Grindstone => "Meule toishi",
+            WindowKind::Loom => "Métier hataori",
             WindowKind::Brewing => "Alambic yakuen",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
@@ -484,6 +526,10 @@ impl App {
                         None => tip.push(items::name(st.id)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    // Une banniere : ses motifs, du premier tisse au dernier.
+                    if shared::nobori::banner(st.id).is_some() {
+                        tip.extend(shared::nobori::lines(st.art).into_iter().map(|line| format!("  {line}")));
+                    }
                     let points = items::armor_points(st.id);
                     if points > 0.0 {
                         let tough = items::armor_toughness(st.id);
@@ -496,6 +542,12 @@ impl App {
             } else if *r == SlotRef::Offhand {
                 // La main gauche vide : la silhouette d'un bouclier.
                 ui.icon(x + s, y + s, cell - 2.0 * s, items::SHIELD, [0.0, 0.0, 0.0, 0.28]);
+            } else if let (WindowKind::Loom, SlotRef::Craft(k)) = (self.window, r) {
+                // Les cases vides du metier : la silhouette de ce qu'elles attendent.
+                let ghost = [shared::dyes::banner(shared::dyes::WHITE), shared::dyes::dye(shared::dyes::WHITE), items::KATAGAMI];
+                if let Some(id) = ghost.get(*k as usize) {
+                    ui.icon(x + s, y + s, cell - 2.0 * s, *id, [0.0, 0.0, 0.0, 0.28]);
+                }
             }
             // La pile qu'on glisse : les cases qu'elle va remplir s'eclairent.
             if self.drag.as_ref().is_some_and(|(_, v)| v.len() > 1 && v.contains(r)) {
@@ -606,6 +658,45 @@ impl App {
                     for k in 0..3 {
                         let t = (self.clock * 0.8 + k as f32 / 3.0).fract();
                         ui.rect(x0 + 2.6 * cell + k as f32 * 3.0 * s, yt + 1.5 * cell - t * cell, 2.0 * s, 2.0 * s, [0.8, 0.9, 1.0, 1.0 - t]);
+                    }
+                }
+            }
+            WindowKind::Loom => {
+                // Les motifs proposes, chacun en blanc sur une etoffe grise ; celui que le serveur a retenu est
+                // enfonce et dore.
+                let [x, y, bw, bh] = Self::loom_box(&l, s);
+                let list = self.loom_patterns();
+                let hover = self.loom_hover(inp, &l, s);
+                for (k, p) in list.iter().enumerate() {
+                    let (bx, by) = (x + (k % 8) as f32 * bw, y + (k / 8) as f32 * bh);
+                    let picked = self.loom_sel == Some(*p);
+                    let bg = match (picked, hover == Some(*p)) {
+                        (true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (false, true) => SLOT_HOT,
+                        (false, false) => [0.2, 0.25, 0.42, 1.0],
+                    };
+                    if picked {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_DARK, PANEL_LIGHT);
+                    } else {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
+                    }
+                    let art = shared::nobori::pack(&[(*p, shared::dyes::WHITE)]);
+                    ui.cloth(bx + 2.5 * s, by + 1.5 * s, 5.0 * s, shared::dyes::GRAY, art);
+                    if hover == Some(*p) {
+                        tip.push(shared::nobori::NAMES[*p as usize].to_string());
+                    }
+                }
+                if list.is_empty() {
+                    let full = self.craft.first().copied().flatten().is_some_and(|st| shared::nobori::count(st.art) >= shared::nobori::MAX_LAYERS);
+                    let (note, ink) = if full { ("Six motifs : complet", [1.0, 0.5, 0.5, 1.0]) } else { ("Nobori + teinture", [0.7, 0.72, 0.8, 1.0]) };
+                    ui.text(x + 4.0 * s, y + 20.0 * s, s, note, ink);
+                }
+                // Ce qui sera tisse, en grand, au-dessus de la case ou le prendre.
+                let (vx, vy) = (x0 + 6.95 * cell, yt + 0.1 * cell);
+                ui.bevel(vx - s, vy - s, 18.0 * s, 34.0 * s, s, SLOT, PANEL_DARK, PANEL_LIGHT);
+                if let Some(out) = self.craft_out {
+                    if let Some(color) = shared::nobori::banner(out.id) {
+                        ui.cloth(vx, vy, 16.0 * s, color, out.art);
                     }
                 }
             }

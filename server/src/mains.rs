@@ -17,7 +17,7 @@ pub(crate) fn ranged(id: u16) -> bool {
 
 /// Deux piles du meme objet, qui pourraient n'en faire qu'une.
 pub(crate) fn same(a: &Stack, b: &Stack) -> bool {
-    a.id == b.id && a.dur == b.dur && a.ench == b.ench
+    items::same(a, b)
 }
 
 impl Client {
@@ -151,6 +151,7 @@ impl Server {
             }
             Win::Table => v.extend((0..9).map(SlotRef::Craft)),
             Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
+            Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..self.world.chests.get(&p).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
@@ -174,6 +175,8 @@ impl Server {
             SlotRef::Cont(k) if matches!(c.window, Win::Brewing(_)) => Server::brewer_accepts(k, st),
             // L'autel : sa seconde case ne prend que du gunjo.
             SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,
+            // Le metier hataori : la banniere, la teinture, le katagami, chacun dans sa case.
+            SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)),
             _ => true,
         }
@@ -214,8 +217,10 @@ impl Server {
             return None;
         }
         let out = craft::result(&c.craft)?;
-        for s in c.craft.iter_mut() {
-            if let Some(st) = s {
+        // La banniere a motifs que l'on copie reste dans sa case.
+        let kept = craft::kept(&c.craft);
+        for (k, s) in c.craft.iter_mut().enumerate() {
+            if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
                 st.n -= 1;
                 if st.n == 0 {
                     *s = None;

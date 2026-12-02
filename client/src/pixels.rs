@@ -2273,6 +2273,130 @@ fn bedding_tiles(img: &mut Img) {
     corner(&["..yy..", "..yy..", ".yyyy.", ".ywwy.", "yywwyy", "yowwoy", ".oooo.", "..bb.."], fire).blit(img, t::CANDLE_FLAME, 255);
 }
 
+/// Le metier hataori, de face : la chaine tendue entre ses deux ensouples, le peigne en travers, et l'etoffe
+/// indigo qui monte.
+const HATAORI_FRONT: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "abkwkwkwkwkwkwba",
+    "abkwkwkwkwkwkwba",
+    "abkwkwkwkwkwkwba",
+    "abddddddddddddba",
+    "abkwkwkwkwkwkwba",
+    "abkwkwkwkwkwkwba",
+    "abiIiIiIiIiIiIba",
+    "abIiIiIiIiIiIiba",
+    "abiIiIiIiIiIiIba",
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Son cote : les montants, une jambe de force, la nappe de fils vue par la tranche et le rouleau d'etoffe.
+const HATAORI_SIDE: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "abakkkkkkkkkkaba",
+    "abakkkkkkkkddaba",
+    "abakkkkkkddkkaba",
+    "abakkkkddkkkkaba",
+    "abakkddkkkkkkaba",
+    "abaddkkkkkkkkaba",
+    "abakkkkkkkkkkaba",
+    "abawwwwwwwwiIaba",
+    "abakkkkkkkkIiaba",
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Son dessus : la chaine, le peigne, la navette rouge posee dessus, l'etoffe deja tissee.
+const HATAORI_TOP: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "abwtwtwtwtwtwtba",
+    "abwtwtwtwtwtwtba",
+    "abwtwtwtwtwtwtba",
+    "abwtwtwtwtwtwtba",
+    "abddddddddddddba",
+    "abwtwtwtwtwtwtba",
+    "abwtwtwrrrrtwtba",
+    "abiIiIiIiIiIiIba",
+    "abIiIiIiIiIiIiba",
+    "abiIiIiIiIiIiIba",
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+];
+const HATAORI_PAL: &Pal = &[('a', 0x9C7A4A), ('b', 0xC9A56C), ('c', 0xDDBB82), ('d', 0xB8935B), ('k', 0x3E2A20), ('w', 0xF2EAD6), ('t', 0xD8CDB0), ('i', 0x2E4A7A), ('I', 0x4468A0), ('r', 0xC8382A)];
+
+/// L'icone d'une banniere nobori : sa traverse de cedre, et l'etoffe qui en pend (14 points sur 28, la ou
+/// l'interface pose les motifs : `ui::BANNER_CLOTH`).
+fn banner_icon(cloth: u32) -> Canvas {
+    const INK: u32 = 0x1E1830;
+    let mut px = vec![0u32; N * N];
+    let mut set = |x: usize, y: usize, c: u32| px[y * N + x] = 0xFF00_0000 | c;
+    for x in 4..28 {
+        let end = x == 4 || x == 27;
+        set(x, 0, INK);
+        set(x, 1, if end { INK } else { 0x86583F });
+        set(x, 2, if end { INK } else { 0x6B4433 });
+        set(x, 3, INK);
+    }
+    for y in 3..32 {
+        for x in 8..24 {
+            let c = if x == 8 || x == 23 || y == 31 {
+                INK
+            } else if x == 9 || x == 22 || y == 30 {
+                tone(cloth, 0.84)
+            } else if (y - 3) % 4 == 3 {
+                tone(cloth, 0.955)
+            } else {
+                cloth
+            };
+            set(x, y, c);
+        }
+    }
+    Canvas { px, wrap: false, locked: Vec::new() }
+}
+
+/// Le bois de la hampe et de la traverse des bannieres, par morceaux (voir `nobori::push_banner`) : le bout
+/// (3 points de cote, en haut a gauche), la traverse (a sa droite : clair dessus, sombre dessous) et la hampe
+/// (dessous : claire a gauche, sombre a droite).
+fn banner_pole() -> Canvas {
+    let [dark, mid, light] = [0x5A3A28u32, 0x6B4433, 0x86583F];
+    let mut px = vec![0xFF00_0000 | mid; N * N];
+    for y in 0..N {
+        for x in 0..N {
+            let c = if x >= 4 && y < 3 {
+                [light, mid, dark][y]
+            } else if x < 3 && y >= 4 {
+                [light, mid, dark][x]
+            } else if x < 3 && y < 3 {
+                if x == 1 && y == 1 { light } else { mid }
+            } else {
+                mid
+            };
+            px[y * N + x] = 0xFF00_0000 | c;
+        }
+    }
+    Canvas { px, wrap: false, locked: Vec::new() }
+}
+
+/// Les bannieres nobori et le metier hataori : les icones des bannieres, leur bois, les faces du metier.
+fn banner_tiles(img: &mut Img) {
+    for c in 0..16u16 {
+        banner_icon(shared::dyes::WOOL_RGB[c as usize]).blit(img, t::BANNER_ICONS + c, 255);
+    }
+    banner_pole().blit(img, t::BANNER_POLE, 255);
+    Canvas::tiled(&HATAORI_FRONT, HATAORI_PAL).blit(img, t::LOOM_FRONT, 255);
+    Canvas::tiled(&HATAORI_SIDE, HATAORI_PAL).blit(img, t::LOOM_SIDE, 255);
+    Canvas::tiled(&HATAORI_TOP, HATAORI_PAL).blit(img, t::LOOM_TOP, 255);
+}
+
 fn chest_and_kabocha_tiles(img: &mut Img) {
     // Les ferrures sombres, le fermoir clair, et les taches de patine comme sur les blocs d'akagane.
     for age in 0..4usize {
@@ -5059,6 +5183,7 @@ pub fn paint(img: &mut Img) {
     chest_and_kabocha_tiles(img);
     dyed_tiles(img);
     bedding_tiles(img);
+    banner_tiles(img);
     flower_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 

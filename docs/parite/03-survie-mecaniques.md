@@ -19,8 +19,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **118 identiques (24 %)**, **105 différents (21 %)**,
-**278 absents (55 %)**.
+**501 éléments** passés en revue dans 23 tableaux : **120 identiques (24 %)**, **105 différents (21 %)**,
+**276 absents (55 %)**.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
@@ -31,14 +31,14 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 5. Lit et sommeil | 9 | 8 | 0 | 1 |
 | 6. Combat (reste après la note 04) | 28 | 10 | 10 | 8 |
 | 7.1 Enchantements (les 43) | 43 | 14 | 1 | 28 |
-| 7.2 Table, livres, enclume, meule | 18 | 8 | 4 | 6 |
+| 7.2 Table, livres, enclume, meule | 18 | 9 | 4 | 5 |
 | 8. Effets de statut (40 effets + socle) | 43 | 0 | 5 | 38 |
 | 9. Alambic et potions | 28 | 0 | 0 | 28 |
 | 10. Nourriture | 33 | 12 | 5 | 16 |
 | 11. Inventaire | 20 | 9 | 2 | 9 |
 | 12. Fabrication et livre de recettes | 10 | 4 | 4 | 2 |
 | 13. Fours et combustibles | 11 | 5 | 3 | 3 |
-| 14. Postes de travail | 8 | 0 | 1 | 7 |
+| 14. Postes de travail | 8 | 1 | 1 | 6 |
 | 15. Cartes, boussoles, horloges | 9 | 1 | 0 | 8 |
 | 16. Progrès et statistiques | 6 | 0 | 0 | 6 |
 | 17. Modes de jeu | 8 | 5 | 3 | 0 |
@@ -47,7 +47,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
 | 22. Raids et présages | 9 | 0 | 0 | 9 |
-| **Total** | **501** | **118** | **105** | **278** |
+| **Total** | **501** | **120** | **105** | **276** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -303,7 +303,7 @@ Sources Minecraft : `data/minecraft/enchantment/*.json` (43 fichiers), `tags/enc
 | Enclume : réparer avec le matériau (25 % par unité) | réparer sans sacrifier | rien | `absent` | même règle (lingot, tamahagane, bambou…) |
 | Enclume : réparer par sacrifice (+12 % de bonus) | réparer | `forged` (`shared/src/ench.rs:265`) | `identique` | — |
 | Enclume abîmée : 12 % de chance par usage (3 états puis casse) | coût caché | rien | `absent` | même règle |
-| Meule : retire les enchantements (sauf malédictions), rend de l'XP, répare deux objets (+5 %) | désenchanter | rien | `absent` | « Toishi » (pierre à aiguiser) |
+| Meule : retire les enchantements (sauf malédictions), rend de l'XP, répare deux objets (+5 %) | désenchanter | meule toishi `TOISHI` (C8) : ôte tout sauf les malédictions, rend l'expérience en hitodama, réunit deux objets pareils (+5 %), efface les passages à l'enclume ; un makimono vidé redevient un livre | `identique` | — |
 | Réparation à l'établi : deux objets usés, +5 %, enchantements perdus | réparer simple | `result` (`shared/src/craft.rs:222-229`) | `identique` | — |
 
 ## 8. Effets de statut
@@ -451,7 +451,7 @@ glisser, double-clic). Epicube : `Client.inv`/`armor` (`server/src/lib.rs:630-63
 | Main secondaire (bouclier, torche, totem, carte, nourriture) | deux objets en main | rien | `absent` | « Hidari-te » (main gauche) |
 | Échanger les mains (touche F) | jongler | rien | `absent` | même touche |
 | Piles de 64 | stockage | `max_stack` (`shared/src/items.rs:334`) | `identique` | — |
-| Piles de 16 (œufs, perles, boules de neige, seau vide, panneaux, bannières, miel) | objets encombrants | œuf et perle à 64, seau vide à 1 ; kunai à 16 | `différent` | œuf, perle à 16, seau vide à 16 |
+| Piles de 16 (œufs, perles, boules de neige, seau vide, panneaux, bannières, miel) | objets encombrants | kunai, œuf, perle, boule de neige, seau vide, miel hachimitsu, natte goza et bannières nobori à 16 (`shared/src/items.rs`, `max_stack`) ; pas encore de panneaux | `différent` | — |
 | Piles de 1 (outils, armes, armures, soupes, seaux pleins, lit) | — | `shared/src/items.rs:340-341` | `identique` | — |
 | Clic gauche/droit, moitié de pile, poser un seul objet | manipuler | `slot_click` | `identique` | — |
 | Maj + clic : vers l'autre zone (et vers four/coffre) | ranger vite | `server/src/lib.rs:2560-2577` | `identique` | — |
@@ -481,7 +481,7 @@ transmutations, 18 spéciales…), `RecipeBookMenu`. Epicube : `shared/src/craft
 | Recettes avec forme, n'importe où dans la grille, miroir | logique de fabrication | `match_grid` (`shared/src/craft.rs:189`) | `identique` | — |
 | Recettes sans forme (375 : teintures, livres, soupes…) | ingrédients en vrac | rien (les recettes à une case jouent ce rôle) | `différent` | type « sans forme » |
 | Ingrédients par groupe (« n'importe quelle planche ») | souplesse | un numéro précis par case | `absent` | groupes `#bois`, `#laine` |
-| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | seule la réparation (`shared/src/craft.rs:222`) | `différent` | teinture « aizome » du cuir |
+| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | la réparation, et la copie d'une bannière à motifs sur une bannière nue (`shared::nobori::duplicate`, D5h) ; pas les autres | `différent` | teinture « aizome » du cuir |
 | Maj + clic sur le résultat : fabriquer le plus possible | série | `server/src/lib.rs:2500-2523` | `identique` | — |
 | Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | liste de toutes les recettes, vertes si fabricables ; un clic fabrique directement depuis l'inventaire (`client/src/hud.rs:46`, `server/src/lib.rs:2589`) | `différent` | « Recueil de recettes » qui se remplit à la découverte |
 | Règle « fabrication limitée » (seulement les recettes connues) | progression | rien | `absent` | règle `fabrication_limitee` |
@@ -516,7 +516,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 | Table de forge : amélioration netherite (gabarit + lingot), **garde enchantements et usure** | dernier palier | tamahagane posé sur l'objet de diamant à l'établi (`shared/src/craft.rs:79-81`, `:122-124`) : l'objet sort neuf et **sans enchantement** (`shared/src/items.rs:23-24`) | `différent` | « Kajiba » (forge) qui garde tout |
 | Gabarit d'amélioration (trouvé, copié avec 7 diamants) | rareté du palier | rien | `absent` | « Kata » (gabarit) des Abîmes |
 | Garnitures d'armure (18 motifs × 10 matières) | personnaliser l'armure | rien | `absent` | « Kamon » gravés |
-| Métier à tisser (bannières, motifs) | blasons | rien | `absent` | « Hata » et bannières « nobori » |
+| Métier à tisser (bannières, motifs) | blasons | métier hataori `LOOM` (D5h, `server/src/banniere.rs`, `shared/src/nobori.rs`) : bannière, teinture, pochoir facultatif ; 32 motifs libres et 10 à pochoir ; six motifs au plus ; une bannière et une teinture par tissage, le pochoir reste | `identique` | — |
 | Table de cartographie (agrandir, copier, verrouiller une carte) | cartes | rien | `absent` | « Table d'Inō » (Inō Tadataka, cartographe) |
 | Table d'archerie (sans interface : poste du flécheur) | poste de métier | rien | `absent` | « Établi du yumishi » |
 | Pupitre (lire un livre à plusieurs, poste du bibliothécaire) | poste de métier | rien | `absent` | « Kendai » (lutrin) |

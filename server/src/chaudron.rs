@@ -154,6 +154,23 @@ impl Server {
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
         let (level, kind) = (kama_level(m), kama_kind(m));
         let water_bottle = st.id == items::POTION && pot::of(&st) == Some(pot::WATER);
+        // Une banniere a motifs dans l'eau : le dernier motif s'en va, l'eau baisse d'un niveau
+        // (CauldronInteractions.bannerInteraction). La banniere lavee revient dans la main si c'etait la seule.
+        if shared::nobori::banner(st.id).is_some() && st.art != 0 && kind == KAMA_WATER && level > 0 {
+            let clean = Stack { n: 1, art: shared::nobori::pop(st.art), ..st };
+            self.world.set(p, KAMA, kama_meta(KAMA_WATER, level - 1));
+            let Some(c) = self.clients.get_mut(&id) else { return true };
+            c.inv_dirty = true;
+            if c.mode != shared::rules::CREATIVE {
+                c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+            }
+            if c.inv[c.sel].is_none() {
+                c.inv[c.sel] = Some(clean);
+            } else {
+                self.give(id, clean);
+            }
+            return true;
+        }
         // (nouvelle meta, objet rendu a la place d'un de ceux tenus, son)
         let (meta, back, sound) = match st.id {
             items::WATER_BUCKET if !(kind == KAMA_WATER && level == 3) => (kama_meta(KAMA_WATER, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),

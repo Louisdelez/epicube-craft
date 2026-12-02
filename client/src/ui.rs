@@ -7,6 +7,9 @@ use shared::items::{self, Stack};
 
 /// Encre des contours de l'interface.
 pub const INK: [f32; 4] = [0.07, 0.06, 0.13, 1.0];
+/// L'etoffe sur l'icone d'une banniere (voir `pixels::banner_tiles`) : x, y, largeur et hauteur, en points de
+/// l'icone (32 de cote).
+pub const BANNER_CLOTH: [f32; 4] = [9.0, 3.0, 14.0, 28.0];
 
 pub struct Ui {
     pub v: Vec<V2>,
@@ -181,10 +184,25 @@ impl Ui {
         }
     }
 
+    /// L'etoffe d'une banniere (sa couleur de fond, ses motifs), large de `w` et deux fois plus haute. Elle se
+    /// montre des qu'elle est peinte dans l'atlas : a l'image suivante.
+    pub fn cloth(&mut self, x: f32, y: f32, w: f32, color: u8, art: u64) {
+        if let Some(uv) = crate::nobori::design(color, art) {
+            self.quad(x.floor(), y.floor(), w.floor(), (2.0 * w).floor(), uv, [1.0; 4]);
+        }
+    }
+
     /// Icone d'une pile, avec sa quantite et sa barre d'usure.
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
         self.icon(x, y, size, st.id, [1.0; 4]);
         let s = size / 16.0;
+        // Une banniere a motifs : son etoffe, sur celle de l'icone.
+        if st.art != 0 {
+            if let Some(uv) = shared::nobori::banner(st.id).and_then(|color| crate::nobori::design(color, st.art)) {
+                let [cx, cy, cw, ch] = BANNER_CLOTH.map(|k| k / 32.0 * size);
+                self.quad((x + cx).floor(), (y + cy).floor(), cw.floor(), ch.floor(), uv, [1.0; 4]);
+            }
+        }
         // Une fiole montre la couleur de son remede, au col et sur la panse ; une ya enduite, a sa pointe.
         if let Some(p) = shared::potion::of(st) {
             let c = shared::potion::color(p);

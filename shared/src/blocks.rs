@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = GOZA + 1;
+pub const HIGH_END: B = LOOM + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -27,6 +27,9 @@ pub const ROSOKU: B = SUYAKI + 1;
 /// Natte goza (le lit de paille de la 26.3) : deux cases de long comme un futon. On y passe la nuit sans y fixer
 /// son point de reapparition, et elle se defait au reveil.
 pub const GOZA: B = ROSOKU + 1;
+/// Metier hataori (le metier a tisser) : on y tisse les motifs des bannieres nobori (voir `nobori`). Il regarde
+/// celui qui le pose (son sens, indice dans `signal::DIRS4`, dans la meta).
+pub const LOOM: B = GOZA + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -377,6 +380,22 @@ pub fn bed_other(m: u8) -> [i32; 3] {
 /// La meta d'une moitie de futon : son sens (du pied vers le chevet), et laquelle.
 pub fn bed_meta(dir: u8, head: bool) -> u8 {
     (dir & 3) | BED_PAIR | if head { BED_HEAD } else { 0 }
+}
+
+/// Une banniere nobori, debout sur sa hampe ou pendue a un mur.
+pub fn is_banner(b: B) -> bool {
+    crate::dyes::banner_any(b).is_some()
+}
+
+/// Ou porte le regard d'une banniere : son sens sur seize pour celle qui est debout (0 vers +z, en tournant vers
+/// +x), la face de son mur pour celle qui pend. Un angle, comme celui du regard d'un joueur.
+pub fn banner_yaw(b: B, m: u8) -> f64 {
+    if crate::dyes::wall_banner_color(b).is_some() {
+        let d = crate::signal::DIRS4[(m & 3) as usize];
+        (d[0] as f64).atan2(d[2] as f64)
+    } else {
+        (m & 15) as f64 * std::f64::consts::TAU / 16.0
+    }
 }
 
 /// Une bougie rosoku, nue ou teinte.
@@ -740,10 +759,22 @@ pub mod t {
     /// Les bouts de l'oreiller makura et de l'oreiller de paille de la natte.
     pub const FUTON_PILLOW_END: u16 = PAGE4 + 153;
     pub const GOZA_PILLOW_END: u16 = PAGE4 + 154;
+    /// Le metier hataori : son dessus, ses cotes et sa face ; puis la hampe laquee des bannieres nobori.
+    pub const LOOM_TOP: u16 = PAGE4 + 155;
+    pub const LOOM_SIDE: u16 = PAGE4 + 156;
+    pub const LOOM_FRONT: u16 = PAGE4 + 157;
+    pub const BANNER_POLE: u16 = PAGE4 + 158;
     /// Les icones des futons (plies), la cire des bougies teintes et leurs icones : une tuile par couleur.
     pub const FUTON_ICONS: u16 = PAGE4 + 160;
     pub const CANDLES: u16 = PAGE4 + 176;
     pub const CANDLE_ICONS: u16 = PAGE4 + 192;
+    /// Les icones des bannieres nobori, une par couleur.
+    pub const BANNER_ICONS: u16 = PAGE4 + 208;
+    /// Les etoffes des bannieres a motifs, que le client peint a mesure qu'il en voit : `DESIGN_SLOTS` cases d'une
+    /// tuile de large et deux de haut, en quatre bandes de trente-deux (rangees de tuiles 22 a 29 de la page, sous
+    /// les modeles d'objets).
+    pub const DESIGNS: u16 = PAGE4 + 704;
+    pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -788,6 +819,8 @@ pub enum Shape {
     Bed,
     /// Bougies : une a quatre petites colonnes de cire.
     Candle,
+    /// Banniere nobori : une hampe et son etoffe, ou l'etoffe seule pendue a un mur ; on la traverse.
+    Banner,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -820,6 +853,7 @@ pub fn shape(b: B) -> Shape {
         TATAMI | SNOW_LAYER => Shape::Mat,
         _ if is_bed(b) => Shape::Bed,
         _ if is_candle(b) => Shape::Candle,
+        _ if is_banner(b) => Shape::Banner,
         _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
         _ => Shape::Cube,
     }
@@ -947,6 +981,10 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         // Le contour vise est le volume qui arrete : le detail du dessin est dans `parts`.
         Shape::Bed => bed_boxes(b, m),
         Shape::Candle => vec![candle_box(m)],
+        // La banniere se traverse ; on la vise par sa hampe (une colonne de huit seiziemes), ou, pendue, par la
+        // traverse plaquee au mur (BannerBlock, WallBannerBlock).
+        Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
+        Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
         Shape::Trapdoor if m & DOOR_OPEN != 0 => vec![panel(facing_of(m))],
         Shape::Trapdoor if m & DOOR_HINGE != 0 => vec![[0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]],
@@ -1130,6 +1168,24 @@ pub fn full_block(b: B, m: u8) -> bool {
 /// un demi-bloc du haut, une marche renversee, une trappe fermee en haut ; pas une palissade ni une chaine.
 pub fn sturdy_up(b: B, m: u8) -> bool {
     solid(b, m) && b != CACTUS && boxes(b, m, true, |_, _| AIR).iter().any(|x| x[0] == 0.0 && x[2] == 0.0 && x[3] == 1.0 && x[4] == 1.0 && x[5] == 1.0)
+}
+
+/// Le bloc est-il massif, de quoi porter une banniere (BlockState.isSolid de Minecraft) ? Ce qui arrete les corps
+/// sur un volume assez grand (0,729 de cote en moyenne : un demi-bloc, une trappe, une malle) ou assez haut (une
+/// case : une palissade, une cloison, une chaine dressee) ; les bannieres et les dalles de pression aussi, qui ne
+/// retiennent pourtant rien ; jamais l'echelle de corde.
+pub fn massive(b: B, m: u8) -> bool {
+    if is_banner(b) || matches!(b, PLATE | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE) {
+        return true;
+    }
+    if b == ROPE_LADDER || !solid(b, m) {
+        return false;
+    }
+    let all = boxes(b, m, true, |_, _| AIR);
+    let Some(first) = all.first() else { return shape(b) == Shape::Cube };
+    let k = all.iter().fold(*first, |a, x| [a[0].min(x[0]), a[1].min(x[1]), a[2].min(x[2]), a[3].max(x[3]), a[4].max(x[4]), a[5].max(x[5])]);
+    let size = [k[3] - k[0], k[4] - k[1], k[5] - k[2]];
+    (size[0] + size[1] + size[2]) / 3.0 >= 0.729 || size[1] >= 1.0
 }
 
 /// La sorte de modele d'un bloc de forme `Model` (une forme de `copper`) : la chaine, le tsuri-doro ou le
@@ -1567,6 +1623,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         EXPLOSIVE => t::EXPLOSIVE,
+        // Le metier hataori : la chaine tendue sur sa face (celle de la meta), l'etoffe enroulee dessus.
+        LOOM => match f {
+            2 => t::LOOM_TOP,
+            3 => t::PLANKS,
+            _ if f == [0, 1, 4, 5][(m & 3) as usize] => t::LOOM_FRONT,
+            _ => t::LOOM_SIDE,
+        },
+        // La banniere nobori : l'etoffe de sa couleur (ses motifs se peignent a part, voir le client).
+        _ if is_banner(b) => t::DYED_WOOL + crate::dyes::banner_any(b).unwrap_or(0) as u16,
         // Le futon : sa couette (les pieces de son dessin sont dans `parts`) ; la natte goza ; la cire des bougies.
         _ if crate::dyes::futon_color(b).is_some() => t::FUTON_QUILT + crate::dyes::futon_color(b).unwrap_or(0) as u16,
         GOZA => t::GOZA,

@@ -120,6 +120,16 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         add_any(v, &[ROSOKU as Id, dye(c)], dyes::candle(c) as Id, 1);
     }
+    // La banniere nobori : six fourrures d'une couleur sur un baton. Le metier hataori : deux cordes sur deux
+    // planches.
+    for c in 0..dyes::COUNT {
+        add(v, &["WWW", "WWW", " S "], &[('W', wool(c) as Id), ('S', STICK)], dyes::banner(c) as Id, 1);
+    }
+    add(v, &["SS", "PP"], &[('S', STRING), ('P', PLANKS as Id)], LOOM as Id, 1);
+    // Les katagami (les motifs de banniere) : une feuille de washi et ce qui donne son dessin. Ceux dont
+    // l'ingredient n'existe pas encore ne se fabriquent pas.
+    add_any(v, &[WASHI, BRICK as Id], crate::nobori::katagami_of(crate::nobori::ISHIGAKI).unwrap_or(KATAGAMI), 1);
+    add_any(v, &[WASHI, crate::flowers::NOJIGIKU as Id], crate::nobori::katagami_of(crate::nobori::KIKU).unwrap_or(KATAGAMI), 1);
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -470,8 +480,12 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         let max = max_dur(a.id);
         if a.id == b.id && max > 0 && a.n == 1 && b.n == 1 {
             let dur = (a.dur as u32 + b.dur as u32 + max as u32 / 20).min(max as u32) as u16;
-            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE });
+            return Some(Stack { id: a.id, n: 1, dur, ench: crate::ench::Ench::NONE, art: 0 });
         }
+    }
+    // Une banniere a motifs et une banniere nue de la meme couleur : la copie.
+    if let Some((copy, _)) = crate::nobori::duplicate(grid) {
+        return Some(copy);
     }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
@@ -481,6 +495,12 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         }
         st
     })
+}
+
+/// La case de la grille que la fabrication ne vide pas : la banniere a motifs que l'on copie reste a sa place
+/// (BannerDuplicateRecipe.getRemainingItems).
+pub fn kept(grid: &[Slot]) -> Option<usize> {
+    crate::nobori::duplicate(grid).map(|(_, at)| at)
 }
 
 /// Ingredients regroupes par objet.
@@ -588,6 +608,8 @@ pub fn fuel(id: Id) -> f64 {
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id => 2.5,
         x if x == PLANKS as Id || x == LOG as Id || x == CRAFT as Id || x == CHEST as Id => 15.0,
+        // Le metier hataori et les bannieres nobori, comme les blocs de bois : 300 ticks.
+        x if x == LOOM as Id || crate::nobori::banner(x).is_some() => 15.0,
         x if x == SAPLING as Id => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.
         x if crate::dyes::wool_color(x as B).is_some() => 5.0,
@@ -627,10 +649,10 @@ mod tests {
         // Deux pioches usees se fondent en une, avec 5 % de bonus ; jamais au-dela du neuf.
         let pick = tool_id(PICK, 2);
         let mut g: Vec<Slot> = vec![None; 9];
-        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE });
-        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE });
-        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE }));
-        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE });
+        g[1] = Some(Stack { id: pick, n: 1, dur: 100, ench: crate::ench::Ench::NONE, art: 0 });
+        g[7] = Some(Stack { id: pick, n: 1, dur: 60, ench: crate::ench::Ench::NONE, art: 0 });
+        assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0 }));
+        g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0 });
         assert_eq!(result(&g).map(|s| s.dur), Some(250));
         // Tamahagane sur une pioche de diamant.
         let g = grid([0, TAMAHAGANE, 0, 0, tool_id(PICK, 3), 0, 0, 0, 0]);
@@ -859,5 +881,29 @@ mod tests {
         assert_eq!(out([wa, wa, wa, 0, 0, 0, 0, 0, 0]), Some((GOZA as Id, 4)));
         assert_eq!(out([0, st, 0, 0, mi, 0, 0, 0, 0]), Some((ROSOKU as Id, 1)));
         assert!(out([0, mi, 0, 0, st, 0, 0, 0, 0]).is_none(), "la corde au-dessus du rayon");
+        // D5h : la banniere nobori de chaque couleur (six fourrures sur un baton), le metier hataori (deux cordes sur
+        // deux planches), les katagami de washi.
+        for c in 0..dyes::COUNT {
+            let f = wool(c) as Id;
+            assert_eq!(out([f, f, f, f, f, f, 0, STICK, 0]), Some((dyes::banner(c) as Id, 1)), "banniere {c}");
+        }
+        assert!(out([f1, f1, f1, f1, f2, f1, 0, STICK, 0]).is_none(), "six fourrures de la meme couleur");
+        assert!(out([f1, f1, f1, f1, f1, f1, STICK, 0, 0]).is_none(), "le baton au milieu");
+        assert_eq!(out([st, st, 0, pl, pl, 0, 0, 0, 0]), Some((LOOM as Id, 1)));
+        assert!(out([pl, pl, 0, st, st, 0, 0, 0, 0]).is_none(), "les cordes au-dessus des planches");
+        use crate::nobori;
+        assert_eq!(out([0, 0, 0, 0, WASHI, BRICK as Id, 0, 0, 0]), nobori::katagami_of(nobori::ISHIGAKI).map(|k| (k, 1)));
+        assert_eq!(out([crate::flowers::NOJIGIKU as Id, 0, 0, 0, 0, 0, 0, 0, WASHI]), nobori::katagami_of(nobori::KIKU).map(|k| (k, 1)));
+        assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI + 1, KATAGAMI + 4]), "les autres katagami attendent leur ingredient");
+        // Une banniere a motifs et une banniere nue de la meme couleur : la copie, et la premiere reste dans la grille.
+        let art = nobori::pack(&[(nobori::BORDER, dyes::BLACK), (nobori::CIRCLE, red)]);
+        let white = dyes::banner(dyes::WHITE) as Id;
+        let mut g = grid([0, white, 0, 0, 0, 0, white, 0, 0]);
+        assert!(result(&g).is_none() && kept(&g).is_none(), "deux bannieres nues ne donnent rien");
+        g[6] = Some(Stack { art, ..Stack::new(white, 1) });
+        assert_eq!((result(&g), kept(&g)), (Some(Stack { art, ..Stack::new(white, 1) }), Some(6)));
+        g[1] = Some(Stack::new(dyes::banner(red) as Id, 1));
+        assert!(result(&g).is_none() && kept(&g).is_none(), "deux couleurs");
+        assert_eq!((fuel(white), fuel(LOOM as Id), fuel(KATAGAMI)), (15.0, 15.0, 0.0));
     }
 }
