@@ -939,9 +939,9 @@ fn launch(listener: TcpListener, seed: u32, dir: Option<PathBuf>, accounts: acco
 pub use shared::ench::anvil;
 
 /// Degats qu'ajoute le Tranchant d'une lame.
-/// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei.
+/// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
 pub(crate) fn undead(kind: u8) -> bool {
-    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SKELETON | shared::mobs::SHADE)
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SKELETON | shared::mobs::SHADE) || shared::mobs::undead_steed(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).

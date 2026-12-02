@@ -4,7 +4,8 @@
 //!   70 monstres et 10 animaux pour 289 chunks ;
 //! - a chaque tick pour les monstres, tous les 400 ticks pour les animaux : dans chaque chunk, un point au hasard
 //!   (une hauteur entre le fond et le dessus de la colonne), trois groupes au plus, chacun d'un genre tire selon
-//!   son poids (tsuchigumo, oni, samourai squelette, lanterne hantee 100 ; yurei 10 ; tanuki 12, sanglier et
+//!   son poids (tsuchigumo, oni, samourai squelette, lanterne hantee 100 ; yurei 10 ; dans les plaines et les
+//!   neiges, l'oni 95 et le kusare-uma 5, seul, un oni en selle qui tient un hoko de fer ; tanuki 12, sanglier et
 //!   grue 10, cerf 8 ; l'okami 5 dans les forets de cerisiers et d'erables, 8 dans les cedres et les neiges, par
 //!   meutes de quatre), en marchant au hasard de 0 a 5 blocs par pas ; jamais a moins de 24 blocs d'un joueur,
 //!   quatre au plus par chunk ;
@@ -92,6 +93,24 @@ const CREATURE_CAP: usize = 10;
 const MAGIC: usize = 289;
 /// Pas plus de quatre naissances par chunk et par passage.
 const CLUSTER: usize = 4;
+/// Les monstres d'un biome : ceux de partout, et dans les plaines et les neiges le kusare-uma (5, seul) qui prend sa
+/// part a l'oni (95), comme le cheval zombie des plaines (commonSpawnWithZombieHorse, snowySpawns).
+fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
+    use shared::gen::Biome;
+    let mut list = MONSTERS.to_vec();
+    if matches!(biome, Biome::Plains | Biome::Snow) {
+        for e in list.iter_mut().filter(|e| e.kind == mk::ZOMBIE) {
+            e.weight = 95;
+        }
+        list.push(Entry { kind: mk::KUSARE_UMA, weight: 5, min: 1, max: 1 });
+    }
+    list
+}
+
+fn monsters_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+    monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
+}
+
 /// Mesures de lumiere par tick au plus (le reste attend le tick suivant).
 const LIGHT_BUDGET: usize = 24;
 
@@ -100,13 +119,14 @@ pub(crate) fn despawns(kind: u8) -> bool {
     mk::hostile(kind) && kind != mk::WYRM
 }
 
-/// Categorie de naissance : monstre, animal, ou aucune (villageois, chariots, abeilles des ruches...).
+/// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
+/// ruches...).
 fn is_monster(kind: u8) -> bool {
-    mk::hostile(kind) && kind != mk::WYRM
+    (mk::hostile(kind) && kind != mk::WYRM) || kind == mk::KUSARE_UMA
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA)
 }
 
 impl Server {
@@ -154,11 +174,12 @@ impl Server {
         let mut budget = LIGHT_BUDGET;
         for key in chunks {
             if hostile_on && monsters < monster_cap {
-                monsters += self.spawn_in_chunk(key, MONSTERS, &players, &mut budget);
+                let list = monsters_of(self.world.seed, key);
+                monsters += self.spawn_in_chunk(key, &list, true, &players, &mut budget);
             }
             if friendly && creatures < creature_cap {
                 let list = creatures_of(self.world.seed, key);
-                creatures += self.spawn_in_chunk(key, &list, &players, &mut budget);
+                creatures += self.spawn_in_chunk(key, &list, false, &players, &mut budget);
             }
         }
     }
@@ -177,7 +198,7 @@ impl Server {
     }
 
     /// Les essais de naissance d'un chunk pour une categorie. Renvoie le nombre de nes.
-    fn spawn_in_chunk(&mut self, key: (i32, i32), list: &[Entry], players: &[Vec3], budget: &mut usize) -> usize {
+    fn spawn_in_chunk(&mut self, key: (i32, i32), list: &[Entry], monster: bool, players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
         let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
@@ -185,7 +206,6 @@ impl Server {
         if self.world.get([x, y, z]).is_none_or(|(b, _)| opaque(b)) {
             return 0;
         }
-        let monster = std::ptr::eq(list, MONSTERS);
         let mut born = 0;
         for _ in 0..3 {
             let (mut px, mut pz) = (x, z);
@@ -244,6 +264,9 @@ impl Server {
                 let id = self.next_drop;
                 self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
                 self.herd_robe(id, &mut robe);
+                if kind == mk::KUSARE_UMA {
+                    self.zombie_jockey(id);
+                }
                 born += 1;
                 if born >= CLUSTER {
                     return born;
@@ -388,5 +411,18 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| matches!(m.kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN)));
         assert!(srv.mobs.iter().all(|m| m.age >= 0.0));
+    }
+
+    /// Plaines et neiges : un kusare-uma (poids 5) parmi les oni (95) ; ailleurs, les oni seuls (poids 100).
+    #[test]
+    fn plains_breed_kusare_uma() {
+        use shared::gen::Biome;
+        let plains = monsters(Biome::Plains);
+        let weight = |l: &[Entry], k: u8| l.iter().filter(|e| e.kind == k).map(|e| e.weight).sum::<u32>();
+        assert_eq!((weight(&plains, mk::ZOMBIE), weight(&plains, mk::KUSARE_UMA)), (95, 5));
+        assert_eq!(weight(&monsters(Biome::Snow), mk::KUSARE_UMA), 5);
+        let forest = monsters(Biome::Forest);
+        assert_eq!((weight(&forest, mk::ZOMBIE), weight(&forest, mk::KUSARE_UMA)), (100, 0));
+        assert!(is_monster(mk::KUSARE_UMA) && is_creature(mk::HONE_UMA));
     }
 }

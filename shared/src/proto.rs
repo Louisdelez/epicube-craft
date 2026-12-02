@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 37;
+pub const PROTOCOL_VERSION: u32 = 38;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -394,10 +394,14 @@ pub enum ServerMsg {
     Hook { id: u32, pos: Option<[f64; 3]>, bite: bool },
     /// L'etat visible d'un vehicule : le kikansha qui a du charbon (1) ou non (0) ; le daihachi a poudre amorce,
     /// les ticks qui restent a sa meche (-1 : eteinte). Le client decompte de lui-meme entre deux. Celui d'un
-    /// compagnon (`mobs::pet`) ou d'une monture (`mobs::steed`, le sanglier selle compris).
+    /// compagnon (`mobs::pet`) ou d'une monture (`mobs::steed`, le sanglier selle compris). Celui d'une creature
+    /// armee d'un hoko : 1 quand elle charge.
     MobState { id: u32, state: i16 },
     /// La vie de la monture du joueur (vie, maximum), quand elle change ; None quand il en descend.
     Steed { hp: Option<[f32; 2]> },
+    /// Ce que tient une creature dans sa main et porte sur la tete (0 : rien) : le hoko de l'oni cavalier, le
+    /// kabuto de fer des cavaliers du piege.
+    MobGear { id: u32, hand: u16, head: u16 },
 }
 
 /// La preparation d'un saut a cheval (LocalPlayer.jumpRidingScale) apres `ticks` ticks de touche tenue : un dixieme

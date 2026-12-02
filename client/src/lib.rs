@@ -298,6 +298,8 @@ struct MobView {
     /// Etat d'un chariot : kikansha allume (1) ou non ; ticks de meche du chariot a poudre (-1 : eteinte). Celui
     /// d'un compagnon : assis, apprivoise, en colere, couche, son collier et sa robe (voir `shared::mobs::pet`).
     state: f32,
+    /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
+    gear: (u16, u16),
 }
 
 struct ProjView {
@@ -463,9 +465,15 @@ fn push_item(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, basis: [Vec3; 3], size
 /// Dessine un modele ; `walk` balance les membres autour de leur pivot, `k` est l'echelle.
 #[allow(clippy::too_many_arguments)]
 fn push_model(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
+    push_parts(out, &m.parts, origin, yaw, k, walk, color, light);
+}
+
+/// Comme `push_model`, pour une partie des pieces d'un modele.
+#[allow(clippy::too_many_arguments)]
+fn push_parts(out: &mut Vec<Vtx>, parts: &[models::Part], origin: Vec3, yaw: f32, k: f32, walk: f32, color: [u8; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
-    for p in &m.parts {
+    for p in parts {
         // Meme ordre de rotation que Blockbench : z, puis y, puis x.
         let mut q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
         if p.leg != 0 {
@@ -1630,7 +1638,8 @@ impl App {
                     let trail = old.as_ref().map(|m| m.trail.clone()).unwrap_or_default();
                     let voice = 3.0 + (id % 13) as f32;
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state });
+                    let gear = old.as_ref().map_or((0, 0), |m| m.gear);
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state, gear });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -1646,6 +1655,11 @@ impl App {
                 ServerMsg::MobState { id, state } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.state = state as f32;
+                    }
+                }
+                ServerMsg::MobGear { id, hand, head } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.gear = (hand, head);
                     }
                 }
                 ServerMsg::MobHurt { id } => {
@@ -3503,7 +3517,30 @@ impl App {
                 }
             }
             if let Some(model) = own.or_else(|| models.get(mk::model(m.kind) as usize)) {
-                push_model(&mut ents, model, origin, m.yaw, k, walk, col, l);
+                // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
+                let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
+                let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };
+                push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
+            }
+            // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::ZOMBIE) {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let pi = std::f32::consts::PI;
+                let charge = m.state >= 1.0;
+                let grip = Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0);
+                let size = if items::hoko(m.gear.0).is_some() { 0.95 } else { 0.6 };
+                let hand = Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14);
+                let center = (hand + grip * Vec3::Y * size * 0.25) * k;
+                push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
+            }
+            // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
+            if m.gear.1 != 0 {
+                let basis = yaw_basis(m.yaw);
+                let at = |c: [f32; 3]| origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                for (c, h, rgb) in models::helmet_boxes(m.kind, m.gear.1) {
+                    push_box(&mut ents, at(c), basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
+                }
             }
             // Ses marques, sa selle, son bajo, sa malle.
             if let Some(s) = steed {

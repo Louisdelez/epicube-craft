@@ -10,7 +10,14 @@
 //!   l'enchantement ;
 //! - l'Elan : apres chaque estoc, a pied, hors de l'eau, sans voler et avec plus de 6 de faim (sauf en creatif), le
 //!   porteur est lance en avant de 0,458 bloc par tick et par niveau (le long de son regard, sans la hauteur), y
-//!   laisse 4 de fatigue par niveau et un cran d'usure.
+//!   laisse 4 de fatigue par niveau et un cran d'usure ;
+//! - une creature armee d'un hoko (l'oni cavalier) charge comme SpearUseGoal : elle approche sa cible jusqu'a
+//!   10 blocs, puis tient son hoko en charge le temps du delai et de la fenetre des degats ; pendant ce temps elle
+//!   fonce sur sa cible, s'en ecarte a 6 ou 7 blocs (2 de plus en selle) des qu'elle passe a moins de 2, et revient ;
+//!   la charge finie, elle se replie a 9 ou 11 blocs (100 ticks au plus) et recommence. En selle, sa monture va
+//!   d'autant plus vite (1,4 pour le kusare-uma). Sa charge frappe de 1 a 2,25 blocs de l'oeil (la moitie de celle
+//!   d'un joueur), avec des seuils de vitesse cinq fois moindres ; degats = son attaque de base + la vitesse
+//!   relative x le multiplicateur.
 use super::*;
 use shared::ench::Ench;
 
@@ -26,6 +33,104 @@ pub(crate) enum Cible {
 pub(crate) struct Charge {
     pub t: u32,
     pub recent: Vec<(Cible, u64)>,
+}
+
+/// SpearUseGoal : la charge d'une creature armee d'un hoko.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SpearUse {
+    /// Ticks de charge restants, une fois engagee (a 10 blocs de sa cible).
+    pub engage: Option<u32>,
+    /// Le hoko tenu en charge (startUsingItem), depuis `used` ticks.
+    pub using: bool,
+    pub used: u32,
+    /// Ticks de repli, une fois la charge finie.
+    pub flee: Option<u32>,
+    /// Ou elle s'ecarte.
+    pub away: Option<Vec3>,
+}
+
+/// SpearUseGoal(1, 1, 10, 2) de l'oni : il s'engage a 10 blocs, s'ecarte a moins de 2 ; replis de 6 a 7 blocs, de
+/// 9 a 11 a la fin, 2 de plus en selle ; 100 ticks de repli au plus.
+const SPEAR_APPROACH: f64 = 10.0;
+const SPEAR_IN_RANGE: f64 = 2.0;
+const SPEAR_FLEE_MAX: u32 = 100;
+/// Ce qu'une creature garde de la portee d'un hoko (mob_factor), et des seuils de vitesse (actionFactor).
+const MOB_REACH: f64 = 0.5;
+const MOB_PACE: f64 = 0.2;
+
+/// Un point ou s'ecarter (LandRandomPos.getPosAway) : de `lo` a `hi` blocs de la creature, a l'oppose de `from`,
+/// a 90 degres pres.
+fn away_point(at: Vec3, from: Vec3, lo: f64, hi: f64, rng: &mut Rng) -> Vec3 {
+    let mut dir = Vec3::new(at.x - from.x, 0.0, at.z - from.z).normalize_or_zero();
+    if dir == Vec3::ZERO {
+        let a = rng.d() * std::f64::consts::TAU;
+        dir = Vec3::new(a.sin(), 0.0, a.cos());
+    }
+    let turn = (rng.d() - 0.5) * std::f64::consts::FRAC_PI_2;
+    let (s, c) = turn.sin_cos();
+    let dir = Vec3::new(dir.x * c + dir.z * s, 0.0, dir.z * c - dir.x * s);
+    at + dir * (lo + rng.d() * (hi - lo).max(0.0))
+}
+
+/// Un tick de SpearUseGoal pour la creature `m` qui vise `target` : renvoie la vitesse qu'elle veut (en selle, celle
+/// que prend sa monture, a sa vitesse de marche pres). `mount` : sa monture (id, genre, vitesse).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn spear_step(world: &World, m: &mut Mob, target: Vec3, speed: f64, mount: Option<(u32, u8, Vec3)>, difficulty: u8, rng: &mut Rng, paths: &mut u32) -> Vec3 {
+    let tier = m.hand.and_then(|st| items::hoko(st.id)).unwrap_or(2);
+    let k = items::hoko_stats(tier);
+    // La charge dure le delai et la fenetre des degats, comptes en ticks de but (un sur deux).
+    let span = (k.delay + k.damage.ticks).div_ceil(2) * 2;
+    let pace = speed * mount.map_or(1.0, |(_, kind, _)| mk::charge_speed(kind));
+    let saddle = if mount.is_some() { 2.0 } else { 0.0 };
+    let dist = m.pos.distance(target);
+    let mut st = m.spear.take().unwrap_or_default();
+    if st.using {
+        st.used += 1;
+    }
+    if st.engage.is_none() {
+        if dist > SPEAR_APPROACH {
+            m.spear = Some(st);
+            return super::steer(world, m, target, pace, difficulty, rng, paths);
+        }
+        (st.engage, st.using, st.used) = (Some(span), true, 0);
+    }
+    if let Some(e) = st.engage.filter(|e| *e > 0) {
+        st.engage = Some(e - 1);
+        if e == 1 {
+            st.using = false;
+            st.away = Some(away_point(m.pos, target, (9.0 + saddle - dist).max(0.0), (11.0 + saddle - dist).max(1.0), rng));
+            st.flee = Some(1);
+        }
+    }
+    if let Some(f) = st.flee.filter(|f| *f > 0) {
+        st.flee = Some(f + 1);
+        if f + 1 > SPEAR_FLEE_MAX {
+            // Le repli a dure : le but s'acheve (et reprendra au tick suivant).
+            return Vec3::ZERO;
+        }
+    }
+    let want = match st.away {
+        Some(to) => {
+            let want = super::steer(world, m, to, pace, difficulty, rng, paths);
+            let arrived = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).length() < 1.5 || m.stuck > 1.0;
+            if arrived {
+                if st.flee.is_some() {
+                    return want;
+                }
+                st.away = None;
+            }
+            want
+        }
+        None => {
+            let want = super::steer(world, m, target, pace, difficulty, rng, paths);
+            if dist < SPEAR_IN_RANGE {
+                st.away = Some(away_point(m.pos, target, 6.0 + saddle - dist, 7.0 + saddle - dist, rng));
+            }
+            want
+        }
+    };
+    m.spear = Some(st);
+    want
 }
 
 /// Le regard : yaw et pitch du joueur, en vecteur unitaire.
@@ -333,6 +438,139 @@ impl Server {
                     // La force du bras seule (la valeur de base de l'attaque), plus la vitesse relative.
                     let amount = 1.0 + (rel * k.mult).floor();
                     self.stab_one(id, t, amount, hurt, knock, dismount, ench);
+                }
+            }
+        }
+    }
+}
+
+impl Server {
+    /// La charge d'une creature armee d'un hoko, a chaque tick (KineticWeapon.damageEntities pour une creature) :
+    /// sa ligne va de 1 a 2,25 blocs de son oeil vers sa cible ; sa vitesse est celle de sa monture.
+    pub(crate) fn mob_charge(&mut self, id: u32) {
+        let Some(m) = self.mobs.iter().find(|m| m.id == id && m.hp > 0.0) else { return };
+        let Some(tier) = m.hand.and_then(|st| items::hoko(st.id)) else { return };
+        let Some(used) = m.spear.as_ref().filter(|s| s.using).map(|s| s.used) else { return };
+        let k = items::hoko_stats(tier);
+        if used < k.delay {
+            return;
+        }
+        let used = used - k.delay;
+        let eye = m.pos + Vec3::Y * mk::size(m.kind).1 * 0.85;
+        let aim = m.target.and_then(|t| self.clients.get(&t)).map(|c| c.eye());
+        let dir = aim.map(|a| (a - eye).normalize_or_zero()).filter(|d| *d != Vec3::ZERO).unwrap_or(Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos()));
+        let ride = m.seat;
+        let motion = ride.and_then(|v| self.mobs.iter().find(|o| o.id == v)).map_or(m.vel, |v| v.vel);
+        let speed = motion.dot(dir);
+        let (min, max, _) = items::HOKO_REACH;
+        let (min, max) = (min * MOB_REACH, max * MOB_REACH + (speed / TPS as f64).max(0.0));
+        // Le premier bloc qui arrete le corps.
+        let mut len = max;
+        let mut s = 0.0;
+        while s < len {
+            let p = eye + dir * s;
+            if self.world.get([p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]).is_some_and(|(b, bm)| blocks::solid(b, bm)) {
+                if s < min {
+                    return;
+                }
+                len = s;
+                break;
+            }
+            s += 0.05;
+        }
+        let (from, to) = (eye + dir * min, eye + dir * len);
+        let e = items::HOKO_MARGIN;
+        let mut hits = Vec::new();
+        for o in self.mobs.iter().filter(|o| o.hp > 0.0 && o.id != id && Some(o.id) != ride && (ride.is_none() || o.seat != ride)) {
+            let (hw, h) = mk::size(o.kind);
+            if let Some(t) = enters(from, to, o.pos - Vec3::new(hw + e, e, hw + e), o.pos + Vec3::new(hw + e, h + e, hw + e)) {
+                hits.push((t, Cible::Mob(o.id)));
+            }
+        }
+        for (&p, c) in self.clients.iter() {
+            if !c.ready || c.dead || c.dim != self.dim || shared::rules::invulnerable(c.mode) {
+                continue;
+            }
+            let h = if c.sneaking { 1.5 } else { 1.8 };
+            let at = Vec3::from(c.pos);
+            if let Some(t) = enters(from, to, at - Vec3::new(0.3 + e, e, 0.3 + e), at + Vec3::new(0.3 + e, h + e, 0.3 + e)) {
+                hits.push((t, Cible::Joueur(p)));
+            }
+        }
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let now = self.tick;
+        let base = mk::melee(self.mobs.iter().find(|m| m.id == id).map_or(mk::ZOMBIE, |m| m.kind));
+        for (_, t) in hits {
+            let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
+            m.stabbed.retain(|(_, at)| now - at < items::HOKO_CONTACT as u64);
+            if m.stabbed.iter().any(|(r, _)| *r == t) {
+                continue;
+            }
+            m.stabbed.push((t, now));
+            let rel = (speed - self.motion(t).dot(dir)).max(0.0);
+            let dismount = used <= k.dismount.ticks && speed >= k.dismount.speed * MOB_PACE;
+            let knock = used <= k.knock.ticks && speed >= k.knock.speed * MOB_PACE;
+            let hurt = used <= k.damage.ticks && rel >= k.damage.speed * MOB_PACE;
+            if dismount || knock || hurt {
+                self.mob_stab_one(id, t, base + (rel * k.mult).floor(), hurt, knock, dismount);
+            }
+        }
+    }
+
+    /// Un coup de hoko porte par une creature (LivingEntity.stabAttack) : blesse, repousse, desarconne.
+    fn mob_stab_one(&mut self, id: u32, t: Cible, amount: f64, hurt: bool, knock: bool, dismount: bool) {
+        let Some(a) = self.mobs.iter().find(|m| m.id == id) else { return };
+        let (from, kind) = (a.pos, a.kind);
+        match t {
+            Cible::Joueur(p) => {
+                let Some(c) = self.clients.get(&p) else { return };
+                let away = Vec3::new(c.pos[0] - from.x, 0.0, c.pos[2] - from.z).normalize_or_zero();
+                let kick = if knock { away * 7.0 + Vec3::Y * 4.5 } else { Vec3::ZERO };
+                if hurt {
+                    self.blame = Some(crate::sommeil::mob_label(kind));
+                    self.hurt_player(p, amount, kick);
+                } else if knock {
+                    if let Some(c) = self.clients.get_mut(&p) {
+                        c.garde.elan(kick.length());
+                        c.send(ServerMsg::Knock { vel: kick.to_array() });
+                    }
+                }
+                if dismount && self.clients.get(&p).is_some_and(|c| c.riding.is_some()) {
+                    self.set_ride(p, None);
+                }
+            }
+            Cible::Mob(o) => {
+                if self.mobs.iter().any(|m| m.id == o && mk::vehicle(m.kind)) {
+                    if hurt {
+                        self.hurt_vehicle(o, amount, false, false);
+                    }
+                    return;
+                }
+                let Some(m) = self.mobs.iter_mut().find(|m| m.id == o) else { return };
+                let (armor, tough) = montures::defense(&self.world, m);
+                let mut dealt = false;
+                if hurt && m.hurt_cd <= 0.0 {
+                    m.hp -= items::mitigate(amount, armor, tough);
+                    m.hurt_cd = 0.35;
+                    if !mk::hostile(m.kind) && m.kind != mk::OKAMI {
+                        m.panic = 4.0;
+                        m.flee_from = from;
+                    }
+                    dealt = true;
+                }
+                if knock {
+                    let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
+                    m.vel += away * 7.0 + Vec3::Y * 5.0;
+                }
+                let seat = m.seat;
+                if dismount && seat.is_some() {
+                    m.seat = None;
+                    if let Some(v) = self.mobs.iter_mut().find(|v| Some(v.id) == seat) {
+                        v.ride.seats.retain(|s| *s != crate::bateau::Seat::Mob(o));
+                    }
+                }
+                if dealt {
+                    self.broadcast(ServerMsg::MobHurt { id: o }, None);
                 }
             }
         }

@@ -81,6 +81,16 @@ pub struct Mob {
     afraid: bool,
     /// Ce qui fait d'un equide ou d'un sanglier une monture (voir `montures`).
     pub(crate) steed: montures::Steed,
+    /// Ce que tient et porte la creature (sa main, sa tete) : le hoko de fer de l'oni cavalier, le kabuto de fer des
+    /// cavaliers du piege ; ce qui en a ete montre aux joueurs.
+    pub(crate) hand: Option<Stack>,
+    pub(crate) head: Option<Stack>,
+    shown_gear: (u16, u16),
+    /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
+    /// joueurs la voient charger.
+    pub(crate) spear: Option<hoko::SpearUse>,
+    pub(crate) stabbed: Vec<(hoko::Cible, u64)>,
+    shown_charge: bool,
 }
 
 impl Mob {
@@ -141,6 +151,13 @@ enum Act {
     Bite(u32, f64, Vec3, u32),
     /// La monture menee retombe : (monture, hauteur de chute).
     MountFall(u32, f64, f64),
+    /// Le cavalier mene sa monture (Mob.getNavigation de la monture) : (monture, vitesse voulue en part de la sienne,
+    /// ou regarder).
+    Lead(u32, Vec3, Option<Vec3>),
+    /// La charge d'une creature armee d'un hoko, ce tick.
+    Charge(u32),
+    /// Le piege du hone-uma se declenche.
+    Trap(u32),
     /// Crachat de kamoshika : (d'ou, vitesse, kamoshika).
     Spit(Vec3, Vec3, u32),
 }
@@ -194,6 +211,9 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::COW => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
         mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA => vec![some(items::LEATHER, 0, 2, rng)],
+        // Le hone-uma laisse 0 a 2 os, le kusare-uma 2 a 3 chairs putrides.
+        mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
+        mk::KUSARE_UMA => vec![some(items::ROTTEN, 2, 3, rng)],
         // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
         mk::SHEEP => vec![some(WOOL as u16, 1, 2, rng), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
@@ -223,9 +243,11 @@ impl Server {
                 let state = crate::wagons::shown_state(m)
                     .or_else(|| compagnons::shown_state(m))
                     .or_else(|| montures::shown_state(m, &self.world))
+                    .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
-                std::iter::once(Self::mob_msg(m)).chain(state)
+                let gear = (m.shown_gear != (0, 0)).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1 });
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear)
             })
             .collect()
     }
@@ -313,6 +335,12 @@ impl Server {
             pet: compagnons::Pet { variant, ..Default::default() },
             afraid: false,
             steed,
+            hand: None,
+            head: None,
+            shown_gear: (0, 0),
+            spear: None,
+            stabbed: Vec::new(),
+            shown_charge: false,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -364,6 +392,8 @@ impl Server {
                 }
                 m.steed.chest = mk::chested(s.kind) && !s.cargo.is_empty();
                 m.hp = s.hp.min(m.max_hp());
+                // Une monture enregistree reste (le kusare-uma ne s'en va plus).
+                m.pet.kept = true;
             }
             let chest = m.steed.chest;
             let slots = montures::gear_slots(s.kind, chest, m.steed.strength);
@@ -391,7 +421,8 @@ impl Server {
         self.mobs
             .iter()
             // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
-            .filter(|m| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0)
+            // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
+            .filter(|m| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m))
             .map(|m| MobSave {
                 kind: m.kind,
                 pos: m.pos.to_array(),
@@ -499,6 +530,18 @@ impl Server {
             .collect();
         // Les cavaliers des montures vivantes.
         let riders = self.steed_riders();
+        // Les creatures qui menent une monture (son premier passager) : (monture, son genre, sa vitesse).
+        let mounts: HashMap<u32, (u32, u8, Vec3)> = self
+            .mobs
+            .iter()
+            .filter(|v| mk::equine(v.kind) && v.hp > 0.0)
+            .filter_map(|v| match v.ride.seats.first() {
+                Some(crate::bateau::Seat::Mob(x)) => Some((*x, (v.id, v.kind, v.vel))),
+                _ => None,
+            })
+            .collect();
+        // Les joueurs en vie, hors spectateurs : le piege du hone-uma se declenche a 10 blocs de l'un d'eux.
+        let watchers: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         // Ce que les joueurs tiennent dans l'autre main (un animal suit aussi celle-la).
         let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
@@ -603,11 +646,15 @@ impl Server {
             // suite ; au-dela de 32, apres 600 ticks sans joueur proche, une chance sur 800 par tick.
             // Un neko errant s'en va passe 2400 ticks (Cat.removeWhenFarAway), s'il n'a ni maitre ni poisson recu.
             let stray = m.kind == mk::NEKO && m.pet.owner.is_none() && !m.pet.kept && m.pet.lived > 2400;
-            if crate::naissance::despawns(m.kind) || stray {
-                if difficulty == shared::rules::PEACEFUL && !stray {
-                    m.dead = true;
-                    continue;
-                }
+            // Le kusare-uma sauvage s'en va comme un monstre (ZombieHorse.removeWhenFarAway), sauf en paisible ; un monstre
+            // qui doit rester (les cavaliers du piege, setPersistenceRequired) ne part qu'en paisible.
+            let passing = montures::fleeting(m) && m.steed.trap.is_none();
+            let monster = crate::naissance::despawns(m.kind);
+            if monster && difficulty == shared::rules::PEACEFUL {
+                m.dead = true;
+                continue;
+            }
+            if (monster && !m.pet.kept) || stray || passing {
                 if let Some((_, d)) = near {
                     if d > 128.0 {
                         m.dead = true;
@@ -622,6 +669,19 @@ impl Server {
                     } else {
                         m.quiet = 0;
                     }
+                }
+            }
+            // Le hone-uma du piege (SkeletonHorse.aiStep, SkeletonTrapGoal) : il s'en va passe 18 000 ticks ; un joueur
+            // a 10 blocs le declenche.
+            if let Some(t) = m.steed.trap {
+                if t >= 18_000 && !m.pet.kept {
+                    m.dead = true;
+                    continue;
+                }
+                m.steed.trap = Some(t + 1);
+                if watchers.iter().any(|p| p.distance(m.pos) <= 10.0) {
+                    m.steed.trap = None;
+                    acts.push(Act::Trap(m.id));
                 }
             }
             m.atk_cd -= DT;
@@ -806,6 +866,11 @@ impl Server {
             let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 })).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
+            // Sans cible ni hoko, la charge s'arrete (SpearUseGoal.stop).
+            let lancer = m.hand.is_some_and(|st| items::hoko(st.id).is_some());
+            if target.is_none() || fear.is_some() || !lancer {
+                m.spear = None;
+            }
             if let Some(from) = fear {
                 let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
                 want = away * speed * if from.distance(m.pos) < 7.0 { 1.2 } else { 1.0 };
@@ -872,6 +937,11 @@ impl Server {
                         if m.fuse <= 0.0 {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
+                    }
+                    // L'oni arme d'un hoko charge au lieu de frapper (voir `hoko::spear_step`).
+                    _ if lancer => {
+                        let mount = mounts.get(&m.id).copied();
+                        want = hoko::spear_step(&self.world, m, *ppos, speed, mount, difficulty, &mut self.rng, &mut paths);
                     }
                     _ => {
                         if flat > 0.8 {
@@ -976,13 +1046,43 @@ impl Server {
                     Some((yaw, keys))
                 }
             };
+            // Le cavalier d'une monture la mene : elle prend sa vitesse voulue, en part de la sienne.
+            if let Some(&(v, _, _)) = mounts.get(&m.id).filter(|_| m.seat.is_some()) {
+                let pace = if speed > 0.0 { want / speed } else { Vec3::ZERO };
+                acts.push(Act::Lead(v, pace, face));
+            }
+            // La charge au hoko frappe a chaque tick (KineticWeapon.damageEntities) ; on la voit.
+            let charging = m.spear.as_ref().is_some_and(|s| s.using);
+            if charging {
+                acts.push(Act::Charge(m.id));
+            }
+            if charging != m.shown_charge {
+                m.shown_charge = charging;
+                acts.push(Act::Send(ServerMsg::MobState { id: m.id, state: charging as i16 }));
+            }
 
-            // Oni et samourais squelettes brulent au soleil (isSunBurnTick) : de jour, a ciel ouvert, hors de l'eau et de
-            // la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s.
+            // Oni, samourais squelettes et kusare-uma brulent au soleil (isSunBurnTick) : de jour, a ciel ouvert, hors de
+            // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
+            // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
-                    m.fire = m.fire.max(160);
+                    if m.kind == mk::KUSARE_UMA {
+                        if montures::armor_tier(&self.world, m.id) == 0 {
+                            m.fire = m.fire.max(160);
+                        }
+                    } else if let Some(st) = m.head.as_mut() {
+                        let wear = self.rng.range(0, 2) as u16;
+                        if items::max_dur(st.id) > 0 {
+                            if st.dur <= wear {
+                                m.head = None;
+                            } else {
+                                st.dur -= wear;
+                            }
+                        }
+                    } else {
+                        m.fire = m.fire.max(160);
+                    }
                 }
             }
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
@@ -1010,7 +1110,10 @@ impl Server {
                 if m.on_ground && montures::settled(m) {
                     (m.vel.x, m.vel.z) = (0.0, 0.0);
                 }
-                if body == WATER {
+                if body == WATER && m.kind == mk::HONE_UMA {
+                    // Le hone-uma n'a pas de quoi nager (aucun FloatGoal) : il coule et marche au fond.
+                    m.vel.y = m.vel.y * 0.8 - 0.1;
+                } else if body == WATER {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
                 } else {
                     m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
@@ -1145,6 +1248,11 @@ impl Server {
             if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
+            let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
+            if gear != m.shown_gear {
+                m.shown_gear = gear;
+                acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1 }));
+            }
             if m.hp <= 0.0 {
                 m.dead = true;
                 if m.tame() {
@@ -1175,8 +1283,27 @@ impl Server {
                         let n = self.rng.range(lo as i32, hi.max(lo) as i32 + 1);
                         (n > 0).then(|| Stack::new(item, n.min(64) as u8))
                     }).collect(),
-                    None => loot(m.kind, &mut self.rng),
+                    None => {
+                        let mut list = loot(m.kind, &mut self.rng);
+                        // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
+                        if m.kind == mk::ZOMBIE && mounts.get(&m.id).is_some_and(|x| x.1 == mk::KUSARE_UMA) && self.rng.range(0, 2) == 1 {
+                            list.push(Stack::new(BENITENGU as u16, 1));
+                        }
+                        list
+                    }
                 };
+                // Ce que tenait ou portait la creature tombe une fois sur 12 environ quand un joueur l'abat (8,5 %, et
+                // 1 % par niveau de Butin), bien use (Mob.dropCustomDeathLoot).
+                if m.slayer.is_some() && drops {
+                    for st in [m.hand, m.head].into_iter().flatten() {
+                        if self.rng.d() < 0.085 + 0.01 * looting as f64 {
+                            let max = items::max_dur(st.id) as i32;
+                            let inner = self.rng.range(0, (max - 3).max(1));
+                            let dur = if max > 0 { self.rng.range(0, 1 + inner).max(1) as u16 } else { 0 };
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack { dur, ..st }));
+                        }
+                    }
+                }
                 // Butin : jusqu'a un objet de plus par niveau, pour chaque sorte de butin.
                 let stacks: Vec<Stack> = stacks.into_iter().map(|st: Stack| Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st }).collect();
                 for st in stacks.into_iter().filter(|_| drops) {
@@ -1249,6 +1376,13 @@ impl Server {
                 Act::Send(msg) => self.broadcast(msg, None),
                 Act::Eject(v) => self.unseat_all(v),
                 Act::Spill(v, at) => self.spill_cargo(v, at),
+                Act::Lead(v, pace, face) => {
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) {
+                        m.steed.led = Some((pace, face));
+                    }
+                }
+                Act::Charge(id) => self.mob_charge(id),
+                Act::Trap(id) => self.spring_trap(id),
                 Act::Blast(at, power) => {
                     self.blast = 1;
                     self.spare_rails = true;

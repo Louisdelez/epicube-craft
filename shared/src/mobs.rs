@@ -3,7 +3,7 @@
 //! COW = cerf sika, PIG = sanglier, SHEEP = tanuki, CHICKEN = grue, ZOMBIE = oni,
 //! SKELETON = samourai squelette, SPIDER = tsuchigumo, BOMBYX = lanterne hantee,
 //! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin ; les montures : UMA = cheval, ROBA = ane, RABA = mulet,
-//! KAMOSHIKA = lama, RAKUDA = chameau.
+//! KAMOSHIKA = lama, RAKUDA = chameau, HONE_UMA = cheval squelette, KUSARE_UMA = cheval zombie.
 use crate::items::{self, Id};
 
 pub const COW: u8 = 0;
@@ -48,6 +48,13 @@ pub const RABA: u8 = 20;
 pub const KAMOSHIKA: u8 = 21;
 /// Le rakuda (le chameau) : toujours apprivoise, deux places, un elan au lieu du saut ; il s'assied souvent.
 pub const RAKUDA: u8 = 22;
+/// Le hone-uma (le cheval squelette) : un uma d'os blanchis. Il ne nait que de la foudre, en piege : quatre
+/// samourais squelettes en selle surgissent quand un joueur approche. Sauvage, il ne se laisse pas approcher ;
+/// apprivoise (ceux du piege le sont), il se monte comme un uma et file sous l'eau sans couler.
+pub const HONE_UMA: u8 = 23;
+/// Le kusare-uma (le cheval zombie) : un uma pourrissant. Il nait la nuit dans les plaines, un oni en selle qui
+/// tient un hoko de fer ; il brule au soleil sans bajo ; il s'apprivoise comme l'uma et mange le beni-tengu-take.
+pub const KUSARE_UMA: u8 = 24;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -120,6 +127,10 @@ pub fn sheet(kind: u8) -> Sheet {
         // vitesse (qu'il double en flanant).
         KAMOSHIKA => sh(22.0, 1.35, 0.0, 0.0, 40.0, (0.45, 1.87)),
         RAKUDA => sh(32.0, 1.45, 0.0, 0.0, 16.0, (0.85, 2.375)),
+        // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
+        // (0,249 en moyenne). Tous deux de la taille du cheval.
+        HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
+        KUSARE_UMA => sh(25.0, 2.43, 0.0, 0.0, 16.0, (0.7, 1.6)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -162,9 +173,28 @@ pub mod pet {
     }
 }
 
-/// Un equide : uma, roba, raba, kamoshika, rakuda (AbstractHorse).
+/// Un equide : uma, roba, raba, kamoshika, rakuda, hone-uma, kusare-uma (AbstractHorse).
 pub fn equine(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA)
+    matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | HONE_UMA | KUSARE_UMA)
+}
+
+/// Les montures mortes-vivantes : le hone-uma et le kusare-uma (SkeletonHorse, ZombieHorse).
+pub fn undead_steed(kind: u8) -> bool {
+    matches!(kind, HONE_UMA | KUSARE_UMA)
+}
+
+/// Ce qui porte un bajo (canUseSlot(BODY)) : l'uma, le hone-uma et le kusare-uma.
+pub fn wears_bajo(kind: u8) -> bool {
+    matches!(kind, UMA | HONE_UMA | KUSARE_UMA)
+}
+
+/// L'elan d'une monture menee par une creature qui charge (chargeSpeedModifier) : 1,4 pour le kusare-uma.
+pub fn charge_speed(kind: u8) -> f64 {
+    if kind == KUSARE_UMA {
+        1.4
+    } else {
+        1.0
+    }
 }
 
 /// Un equide qui peut porter une malle (AbstractChestedHorse).
@@ -174,7 +204,7 @@ pub fn chested(kind: u8) -> bool {
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
 pub fn saddleable(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG)
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
@@ -204,11 +234,19 @@ pub fn rideable(kind: u8) -> bool {
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
 /// Le cheval tire sa vie de 15 + [0, 8) + [0, 9) (15 a 30), sa vitesse de (0,45 + 3 tirages de 0,3) x 0,25 (0,1125
 /// a 0,3375) et son saut de 0,4 + 3 tirages de 0,2 (0,4 a 1) ; l'ane, le mulet et la kamoshika tirent leur vie de
-/// meme, mais vont a 0,175 et sautent a 0,5 ; le rakuda a 32 PV, va a 0,09 et saute a 0,42. `d` tire un nombre de
-/// [0, 1).
+/// meme, mais vont a 0,175 et sautent a 0,5 ; le rakuda a 32 PV, va a 0,09 et saute a 0,42 ; le hone-uma a 15 PV,
+/// va a 0,2 et saute comme le cheval ; le kusare-uma a 25 PV, va a (9 + 3 tirages) / 42,16 (0,213 a 0,285) et saute
+/// a 0,5 + 3 tirages de 0,0667 (0,5 a 0,7). `d` tire un nombre de [0, 1).
 pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
-    if kind == RAKUDA {
-        return [32.0, 0.09, 0.42];
+    match kind {
+        RAKUDA => return [32.0, 0.09, 0.42],
+        HONE_UMA => return [15.0, 0.2, 0.4 + d() * 0.2 + d() * 0.2 + d() * 0.2],
+        KUSARE_UMA => {
+            let speed = (9.0 + d() + d() + d()) / 42.16;
+            let jump = 0.5 + (d() + d() + d()) * 0.066_666_666_666_666_67;
+            return [25.0, speed, jump];
+        }
+        _ => {}
     }
     let hp = 15.0 + (d() * 8.0).floor().min(7.0) + (d() * 9.0).floor().min(8.0);
     if kind == UMA {
@@ -220,11 +258,12 @@ pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
     }
 }
 
-/// Deux animaux peuvent s'accoupler : de la meme espece, ou uma et roba (le raba est sterile).
+/// Deux animaux peuvent s'accoupler : de la meme espece, ou uma et roba (le raba est sterile, les montures
+/// mortes-vivantes aussi).
 pub fn mates(a: u8, b: u8) -> bool {
     match (a, b) {
         (UMA, ROBA) | (ROBA, UMA) => true,
-        _ => a == b && a != RABA,
+        _ => a == b && !matches!(a, RABA | HONE_UMA | KUSARE_UMA),
     }
 }
 
@@ -310,7 +349,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG => 1,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA => 1,
         _ => 0,
     }
 }
@@ -385,6 +424,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         // Le cavalier a cheval : la selle a 1,44375 (1,1125 sur l'ane, 1,2125 sur le mulet, 0,86875 sur le
         // sanglier, un peu plus haut chez nous), moins les 0,6 dont le joueur s'enfonce en selle.
         UMA => [0.0, 0.84375, 0.0],
+        // Les montures mortes-vivantes portent leur cavalier a 1,31875.
+        HONE_UMA | KUSARE_UMA => [0.0, 0.71875, 0.0],
         ROBA => [0.0, 0.5125, 0.0],
         RABA => [0.0, 0.6125, 0.0],
         // Sur la kamoshika : 1,87 - 0,25, un peu en arriere ; sur le rakuda, a 2 blocs (2,375 - 0,375), 0,5 en
@@ -455,7 +496,9 @@ pub fn food(kind: u8, id: Id) -> bool {
         NEKO => id == items::RAW_FISH,
         // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la botte de wara, la pomme, le daikon et le
         // daikon dore ; la kamoshika, le riz et la wara ; le rakuda, le cactus.
-        UMA | ROBA | RABA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON) || id == crate::blocks::WARA as Id,
+        UMA | ROBA | RABA | HONE_UMA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON) || id == crate::blocks::WARA as Id,
+        // Le kusare-uma : le champignon rouge, le beni-tengu-take (ZOMBIE_HORSE_FOOD).
+        KUSARE_UMA => id == crate::blocks::BENITENGU as Id,
         KAMOSHIKA => id == items::WHEAT_ITEM || id == crate::blocks::WARA as Id,
         RAKUDA => id == crate::blocks::CACTUS as Id,
         _ => false,
@@ -468,6 +511,9 @@ pub fn tempts(kind: u8, id: Id) -> bool {
     match kind {
         UMA | ROBA | RABA => id == items::GOLDEN_DAIKON,
         KAMOSHIKA => id == crate::blocks::WARA as Id,
+        // Le hone-uma ne suit rien ; le kusare-uma suit le beni-tengu-take.
+        HONE_UMA => false,
+        KUSARE_UMA => id == crate::blocks::BENITENGU as Id,
         PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
         _ => food(kind, id),
     }
@@ -482,7 +528,7 @@ pub fn tempt_speed(kind: u8) -> f64 {
         SHEEP => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,
-        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA => 1.25,
+        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | KUSARE_UMA => 1.25,
         _ => 1.0,
     }
 }

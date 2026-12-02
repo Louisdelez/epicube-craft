@@ -33,6 +33,9 @@ pub enum Precip {
     Snow,
 }
 
+/// La clarte de la lune selon sa phase (MoonPhase) : pleine le premier soir, nouvelle le cinquieme.
+const MOON_BRIGHTNESS: [f64; 8] = [1.0, 0.75, 0.5, 0.25, 0.0, 0.25, 0.5, 0.75];
+
 impl Server {
     /// Le cycle de la meteo, a chaque tick.
     pub(crate) fn tick_weather(&mut self) {
@@ -139,7 +142,14 @@ impl Server {
                 if let Some(top) = self.top_solid_any(x, z) {
                     let p = [x, top + 1, z];
                     if self.precip_at(p) == Precip::Rain {
-                        self.lightning(p);
+                        // Une fois sur cent par point de difficulte locale, elle laisse un hone-uma piege et ne
+                        // blesse rien.
+                        let trap = self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty() * 0.01;
+                        if trap {
+                            self.trap_horse(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5));
+                        } else {
+                            self.lightning(p);
+                        }
                     }
                 }
             }
@@ -161,6 +171,23 @@ impl Server {
             // La neige qui se pose, la pluie qui remplit les kamas.
             self.precipitate(x, top, z);
         }
+    }
+
+    /// La difficulte locale (DifficultyInstance) : la difficulte (1 a 3) fois 0,75, plus un quart a mesure que le
+    /// monde vieillit (de sa troisieme heure de jeu a sa soixante-troisieme), plus la clarte de la lune x 0,25 (au plus
+    /// la part du monde ; moitie moins en facile). Le temps passe dans le chunk n'est pas encore compte.
+    pub(crate) fn local_difficulty(&self) -> f64 {
+        let base = self.rules.difficulty as f64;
+        if base <= 0.0 {
+            return 0.0;
+        }
+        let total = (self.day as f64 + self.time) * 24_000.0;
+        let global = ((total - 72_000.0) / 1_440_000.0).clamp(0.0, 1.0) * 0.25;
+        let mut local = (MOON_BRIGHTNESS[(self.day % 8) as usize] * 0.25).clamp(0.0, global);
+        if self.rules.difficulty == shared::rules::EASY {
+            local *= 0.5;
+        }
+        base * (0.75 + global + local)
     }
 
     /// La foudre tombe en `p` : 5 points et 8 secondes de feu a ce qui est a 3 blocs, un feu au sol (et

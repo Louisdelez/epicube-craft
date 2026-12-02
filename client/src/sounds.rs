@@ -78,6 +78,9 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::RABA => ("cerf", 0.7),
         mk::KAMOSHIKA => ("cerf", 1.15),
         mk::RAKUDA => ("cerf", 0.5),
+        // Le hone-uma claque des os ; le kusare-uma rale comme l'oni.
+        mk::HONE_UMA => ("squelette", 0.7),
+        mk::KUSARE_UMA => ("oni", 0.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

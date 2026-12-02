@@ -109,6 +109,11 @@ pub(crate) struct Steed {
     pub sit: bool,
     pub pose: i32,
     pub dash: i32,
+    /// Menee par la creature qui la monte (Mob.getControllingPassenger) : la vitesse voulue, en part de la sienne, et
+    /// ou regarder ; demandee au tick d'avant.
+    pub led: Option<(Vec3, Option<Vec3>)>,
+    /// Le hone-uma ne de la foudre : un piege, et les ticks depuis sa naissance (il s'en va passe 18 000).
+    pub trap: Option<u32>,
 }
 
 impl Steed {
@@ -174,18 +179,38 @@ pub(crate) fn armor_tier(world: &World, id: u32) -> u8 {
     world.cargo.get(&id).and_then(|s| s.get(ARMOR_SLOT)).copied().flatten().and_then(|st| items::bajo(st.id)).unwrap_or(0)
 }
 
-/// L'armure d'une creature (points, robustesse) : celle de son espece, plus le bajo d'un uma.
+/// L'armure d'une creature (points, robustesse) : celle de son espece, plus le bajo d'un uma (d'un hone-uma, d'un
+/// kusare-uma) et le kabuto qu'elle porte.
 pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
-    let (a, t, _) = if m.kind == mk::UMA { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
-    (mk::armor(m.kind) + a, t)
+    let (a, t, _) = if mk::wears_bajo(m.kind) { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
+    let helm = m.head.map_or(0.0, |st| items::armor_points(st.id));
+    (mk::armor(m.kind) + a + helm, t)
 }
+
+/// La marche d'une monture, en blocs par seconde : son attribut de vitesse, a l'echelle de celle de l'uma.
+pub(crate) fn walk_speed(m: &Mob) -> f64 {
+    if mk::equine(m.kind) && m.steed.stats[1] > 0.0 {
+        m.steed.stats[1] * mk::speed(mk::UMA) / 0.225
+    } else {
+        mk::speed(m.kind)
+    }
+}
+
+/// Une monture de passage, qui s'en va comme un monstre (removeWhenFarAway) : le kusare-uma sauvage qu'on n'a pas
+/// touche, le hone-uma du piege.
+pub(crate) fn fleeting(m: &Mob) -> bool {
+    (m.kind == mk::KUSARE_UMA && !tamed(m) && !m.pet.kept) || m.steed.trap.is_some()
+}
+
+/// Le compte que porte une monture apprivoisee sans maitre (les hone-uma du piege, setTamed sans proprietaire).
+pub(crate) const NO_MASTER: &str = "*";
 
 /// Ce qu'accepte une case du harnachement : la selle en 0 (sauf sur la kamoshika), un bajo en 1 (sur un uma), tout
 /// dans la malle.
 pub(crate) fn gear_accepts(kind: u8, slot: usize, id: u16) -> bool {
     match slot {
         SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind),
-        ARMOR_SLOT => kind == mk::UMA && items::bajo(id).is_some(),
+        ARMOR_SLOT => mk::wears_bajo(kind) && items::bajo(id).is_some(),
         _ => mk::chested(kind),
     }
 }
@@ -222,6 +247,8 @@ fn ration(kind: u8, id: u16) -> (f64, f64, i32, bool) {
             items::KUROMITSU => (1.0, 30.0, 3, false),
             items::APPLE | items::CARROT_ITEM => (3.0, 60.0, 3, false),
             items::GOLDEN_DAIKON => (4.0, 60.0, 5, true),
+            // Le beni-tengu-take du kusare-uma : 3 PV, +3 de confiance.
+            id if id == BENITENGU as u16 => (3.0, 0.0, 3, false),
             _ => (0.0, 0.0, 0, false),
         },
     }
@@ -352,7 +379,13 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
     };
     let r = move_body(world, &mut m.pos, &mut vel, hw, h, step, DT);
     let mut v = vel * DT;
-    if wet {
+    if wet && m.kind == mk::HONE_UMA {
+        // Le hone-uma ne flotte pas : il marche au fond, presque sans etre freine (getWaterSlowDown 0,96), et coule
+        // doucement (la pesanteur au seizieme).
+        v.x *= 0.96;
+        v.z *= 0.96;
+        v.y = v.y * 0.8 - 0.08 / 16.0;
+    } else if wet {
         v.x *= 0.8;
         v.z *= 0.8;
         v.y = (v.y + 0.035).min(0.1);
@@ -461,15 +494,30 @@ impl Server {
         let tame = tamed(m);
         let controlled = rider.is_some_and(|r| if equine { tame && saddle } else { saddle && r.stick });
         // Il broute (une chance sur 300 par tick, sur l'herbe, sans cavalier), 50 ticks durant.
+        let carried = !m.ride.seats.is_empty();
         let s = &mut m.steed;
-        if mk::grazes(m.kind) && s.eat == 0 && rider.is_none() && self.rng.range(0, 300) == 0 && self.world.get(cell(m.pos - Vec3::Y * 0.5)).is_some_and(|x| x.0 == GRASS) {
+        if mk::grazes(m.kind) && s.eat == 0 && !carried && self.rng.range(0, 300) == 0 && self.world.get(cell(m.pos - Vec3::Y * 0.5)).is_some_and(|x| x.0 == GRASS) {
             s.eat = 1;
         }
         if s.eat > 0 {
             s.eat += 1;
-            if s.eat > 50 || rider.is_some() {
+            if s.eat > 50 || carried {
                 s.eat = 0;
             }
+        }
+        // Montee par une creature (l'oni sur son kusare-uma, le samourai squelette sur son hone-uma) : elle va ou la
+        // mene son cavalier, a sa propre vitesse (Mob.getControllingPassenger, getNavigation).
+        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
+            let s = &mut m.steed;
+            s.crazy = None;
+            if s.rear > 0 {
+                return Lead::Still;
+            }
+            let pace = walk_speed(m);
+            return match m.steed.led.take() {
+                Some((w, f)) => Lead::Aim(w * pace, f.unwrap_or(Vec3::ZERO)),
+                None => Lead::Still,
+            };
         }
         if m.kind == mk::RAKUDA {
             self.camel_pose(m, rider.filter(|_| controlled));
@@ -503,6 +551,8 @@ impl Server {
                         mk::UMA => "L'uma vous fait confiance",
                         mk::ROBA => "La roba vous fait confiance",
                         mk::KAMOSHIKA => "La kamoshika vous fait confiance",
+                        mk::KUSARE_UMA => "Le kusare-uma vous fait confiance",
+                        mk::HONE_UMA => "Le hone-uma vous fait confiance",
                         _ => "Le raba vous fait confiance",
                     };
                     self.info(r.id, text);
@@ -615,6 +665,67 @@ impl Server {
         Some(Lead::Aim(want, dir))
     }
 
+    /// La foudre qui tombe en piege (ServerLevel.tickThunder) : un hone-uma piege, sans blessure ni feu.
+    pub(crate) fn trap_horse(&mut self, at: Vec3) {
+        self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
+        let id = self.next_drop;
+        self.spawn_mob(mk::HONE_UMA, at, 0.0, mk::max_hp(mk::HONE_UMA));
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::HONE_UMA) {
+            m.steed.trap = Some(0);
+        }
+    }
+
+    /// Le piege se referme (SkeletonTrapGoal.tick) : la foudre (sans mal) tombe sur le hone-uma, qui devient
+    /// apprivoise ; un samourai squelette en selle, coiffe d'un kabuto de fer, et trois autres hone-uma montes de
+    /// meme, lances au hasard autour (triangle de 1,1485 bloc par tick) ; tous intouchables 60 ticks, et ils restent.
+    pub(crate) fn spring_trap(&mut self, id: u32) {
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.hp > 0.0) else { return };
+        m.steed.trap = None;
+        m.pet.owner = Some(NO_MASTER.to_string());
+        m.age = 0.0;
+        let at = m.pos;
+        self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
+        self.trap_rider(id, at);
+        for _ in 0..3 {
+            let horse = self.next_drop;
+            self.spawn_mob(mk::HONE_UMA, at, 0.0, mk::max_hp(mk::HONE_UMA));
+            let push = Vec3::new(1.1485 * (self.rng.d() - self.rng.d()), 0.0, 1.1485 * (self.rng.d() - self.rng.d())) * TPS as f64;
+            let Some(h) = self.mobs.iter_mut().find(|m| m.id == horse && m.kind == mk::HONE_UMA) else { continue };
+            h.hurt_cd = 3.0;
+            h.pet.kept = true;
+            h.pet.owner = Some(NO_MASTER.to_string());
+            h.vel += push;
+            self.trap_rider(horse, at);
+        }
+    }
+
+    /// Un cavalier du piege : un samourai squelette au kabuto de fer, sur le hone-uma `horse`.
+    fn trap_rider(&mut self, horse: u32, at: Vec3) {
+        let rider = self.next_drop;
+        self.spawn_mob(mk::SKELETON, at, 0.0, mk::max_hp(mk::SKELETON));
+        let Some(s) = self.mobs.iter_mut().find(|m| m.id == rider && m.kind == mk::SKELETON) else { return };
+        s.hurt_cd = 3.0;
+        s.pet.kept = true;
+        s.head = Some(Stack::new(items::armor_id(items::HEAD, 2), 1));
+        s.seat = Some(horse);
+        if let Some(h) = self.mobs.iter_mut().find(|m| m.id == horse) {
+            h.ride.seats.push(crate::bateau::Seat::Mob(rider));
+        }
+    }
+
+    /// Un kusare-uma ne la nuit : un oni en selle, un hoko de fer en main (ZombieHorse.finalizeSpawn).
+    pub(crate) fn zombie_jockey(&mut self, horse: u32) {
+        let Some(at) = self.mobs.iter().find(|m| m.id == horse).map(|m| m.pos) else { return };
+        let rider = self.next_drop;
+        self.spawn_mob(mk::ZOMBIE, at, 0.0, mk::max_hp(mk::ZOMBIE));
+        let Some(o) = self.mobs.iter_mut().find(|m| m.id == rider && m.kind == mk::ZOMBIE) else { return };
+        o.hand = Some(Stack::new(items::HOKO_IRON, 1));
+        o.seat = Some(horse);
+        if let Some(h) = self.mobs.iter_mut().find(|m| m.id == horse) {
+            h.ride.seats.push(crate::bateau::Seat::Mob(rider));
+        }
+    }
+
     /// Une monture qu'on frappe : la kamoshika prend pour cible qui l'a frappee (sauf un createur) ; le rakuda se
     /// leve d'un coup.
     pub(crate) fn steed_struck(&mut self, mob_id: u32, foe: compagnons::Foe) {
@@ -637,7 +748,16 @@ impl Server {
     /// Vrai si c'est traite ici ; sinon la vie animale commune s'en charge (le sanglier qu'on nourrit).
     pub(crate) fn steed_interact(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
-        let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && (mk::equine(m.kind) || m.kind == mk::PIG) && m.hp > 0.0) else { return false };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && (mk::equine(m.kind) || m.kind == mk::PIG) && m.hp > 0.0) else { return false };
+        // Le kusare-uma qu'on touche ne s'en va plus (ZombieHorse.interact) ; le hone-uma sauvage ne se laisse pas
+        // approcher (SkeletonHorse.mobInteract).
+        if m.kind == mk::KUSARE_UMA {
+            m.pet.kept = true;
+        }
+        if m.kind == mk::HONE_UMA && !tamed(m) {
+            return true;
+        }
+        let m = &*m;
         // En selle, le meme geste fait descendre.
         if c.riding == Some(mob_id) {
             self.set_ride(id, None);
@@ -712,7 +832,7 @@ impl Server {
                     self.put_gear(id, mob_id, SADDLE_SLOT);
                     return true;
                 }
-                if kind == mk::UMA && items::bajo(h).is_some() && !armored {
+                if mk::wears_bajo(kind) && items::bajo(h).is_some() && !armored {
                     self.put_gear(id, mob_id, ARMOR_SLOT);
                     return true;
                 }
@@ -1542,5 +1662,125 @@ mod tests {
         assert_eq!(mob(&srv, v).hp, (1.0 + 20.0f64).min(max));
         assert_eq!(fall_modifier(WARA), 0.2);
         assert_eq!(shared::craft::recipes().iter().filter(|r| r.out == WARA as u16).count(), 1);
+    }
+
+    /// Les montures mortes-vivantes aux chiffres de Minecraft : vie, vitesse, saut ; ni petits ni amour ; Chatiment.
+    #[test]
+    fn undead_steeds_follow_minecraft() {
+        let mut rng = Rng::new(5);
+        for _ in 0..200 {
+            let h = mk::steed_stats(mk::HONE_UMA, || rng.d());
+            assert!(h[0] == 15.0 && h[1] == 0.2 && (0.4..=1.0).contains(&h[2]));
+            let z = mk::steed_stats(mk::KUSARE_UMA, || rng.d());
+            assert!(z[0] == 25.0 && (9.0 / 42.16..=12.0 / 42.16).contains(&z[1]) && (0.5..=0.7 + 1e-9).contains(&z[2]));
+        }
+        assert!(!mk::mates(mk::HONE_UMA, mk::HONE_UMA) && !mk::mates(mk::KUSARE_UMA, mk::KUSARE_UMA));
+        assert!(crate::undead(mk::HONE_UMA) && crate::undead(mk::KUSARE_UMA));
+        assert!(mk::food(mk::KUSARE_UMA, BENITENGU as u16) && !mk::food(mk::KUSARE_UMA, items::WHEAT_ITEM));
+        assert!(gear_accepts(mk::KUSARE_UMA, ARMOR_SLOT, items::BAJO_IRON) && gear_accepts(mk::HONE_UMA, SADDLE_SLOT, items::SADDLE));
+        assert_eq!(mk::charge_speed(mk::KUSARE_UMA), 1.4);
+    }
+
+    /// Le hone-uma sauvage ne se laisse pas monter ; apprivoise (sans maitre), il se monte.
+    #[test]
+    fn wild_hone_uma_refuses_riders() {
+        let (mut srv, _rx) = meadow();
+        let h = spawn(&mut srv, mk::HONE_UMA, Vec3::new(2.5, 300.0, 0.5));
+        srv.interact(1, h);
+        assert_eq!(srv.clients[&1].riding, None);
+        srv.mobs.iter_mut().find(|m| m.id == h).unwrap().pet.owner = Some(NO_MASTER.to_string());
+        srv.interact(1, h);
+        assert_eq!(srv.clients[&1].riding, Some(h));
+    }
+
+    /// Le kusare-uma brule au grand jour, sauf sous un bajo ; touche, il ne s'en va plus.
+    #[test]
+    fn kusare_uma_burns_without_bajo() {
+        let (mut srv, _rx) = meadow();
+        srv.time = 0.25;
+        let bare = spawn(&mut srv, mk::KUSARE_UMA, Vec3::new(10.5, 300.0, 0.5));
+        let clad = spawn(&mut srv, mk::KUSARE_UMA, Vec3::new(-10.5, 300.0, 0.5));
+        srv.world.cargo.insert(clad, vec![None, Some(Stack::new(items::BAJO_IRON, 1))]);
+        assert!(fleeting(mob(&srv, bare)));
+        let mut burnt = false;
+        for _ in 0..300 {
+            run(&mut srv, 1);
+            burnt |= mob(&srv, bare).fire > 0;
+            assert_eq!(mob(&srv, clad).fire, 0, "le bajo l'abrite");
+        }
+        assert!(burnt);
+        hold(&mut srv, items::STICK, 1);
+        srv.interact(1, clad);
+        assert!(!fleeting(mob(&srv, clad)), "touche, il reste");
+    }
+
+    /// L'oni ne sur son kusare-uma tient un hoko de fer, mene sa monture vers sa cible et la charge.
+    #[test]
+    fn oni_jockey_charges_with_his_hoko() {
+        let (mut srv, _rx) = meadow();
+        srv.time = 0.75;
+        let horse = spawn(&mut srv, mk::KUSARE_UMA, Vec3::new(0.5, 300.0, 14.5));
+        srv.zombie_jockey(horse);
+        let oni = srv.mobs.iter().find(|m| m.kind == mk::ZOMBIE).map(|m| m.id).expect("oni");
+        assert_eq!(mob(&srv, oni).hand.map(|st| st.id), Some(items::HOKO_IRON));
+        assert_eq!(mob(&srv, oni).seat, Some(horse));
+        let start = mob(&srv, horse).pos;
+        let hp = srv.clients[&1].hp;
+        let mut charged = false;
+        let mut closest = f64::MAX;
+        for _ in 0..400 {
+            srv.tick += 1;
+            run(&mut srv, 1);
+            charged |= mob(&srv, oni).spear.as_ref().is_some_and(|s| s.using);
+            closest = closest.min(mob(&srv, horse).pos.distance(Vec3::from(srv.clients[&1].pos)));
+            if srv.clients[&1].hp < hp {
+                break;
+            }
+        }
+        assert!(charged, "l'oni charge");
+        assert!(mob(&srv, horse).pos.distance(start) > 3.0 && closest < 4.0, "sa monture fonce sur le joueur");
+        assert!(srv.clients[&1].hp < hp, "le hoko blesse");
+    }
+
+    /// La foudre en piege : un joueur a 10 blocs, et quatre hone-uma surgissent, chacun monte d'un samourai
+    /// squelette coiffe d'un kabuto de fer ; un piege oublie s'en va passe 18 000 ticks.
+    #[test]
+    fn thunder_trap_springs_four_riders() {
+        let (mut srv, _rx) = meadow();
+        srv.time = 0.75;
+        srv.trap_horse(Vec3::new(30.5, 300.0, 0.5));
+        let trap = srv.mobs.iter().find(|m| m.kind == mk::HONE_UMA).map(|m| m.id).expect("piege");
+        run(&mut srv, 5);
+        assert!(mob(&srv, trap).steed.trap.is_some(), "personne a 10 blocs");
+        srv.clients.get_mut(&1).unwrap().pos = [24.5, 300.0, 0.5];
+        run(&mut srv, 1);
+        let horses: Vec<&Mob> = srv.mobs.iter().filter(|m| m.kind == mk::HONE_UMA).collect();
+        assert_eq!(horses.len(), 4);
+        assert!(horses.iter().all(|h| tamed(h) && h.steed.trap.is_none() && h.ride.seats.len() == 1));
+        let riders: Vec<&Mob> = srv.mobs.iter().filter(|m| m.kind == mk::SKELETON).collect();
+        assert_eq!(riders.len(), 4);
+        assert!(riders.iter().all(|r| r.seat.is_some() && r.head.map(|st| st.id) == Some(items::armor_id(items::HEAD, 2)) && r.pet.kept));
+        // Un autre piege, oublie la.
+        srv.trap_horse(Vec3::new(-25.5, 300.0, 0.5));
+        let old = srv.mobs.iter().find(|m| m.kind == mk::HONE_UMA && m.steed.trap.is_some()).map(|m| m.id).expect("piege");
+        srv.mobs.iter_mut().find(|m| m.id == old).unwrap().steed.trap = Some(17_999);
+        srv.clients.get_mut(&1).unwrap().pos = [0.5, 300.0, 0.5];
+        run(&mut srv, 2);
+        assert!(srv.mobs.iter().all(|m| m.id != old));
+    }
+
+    /// La difficulte locale : 0,75 x la difficulte au debut ; un quart de plus dans un monde vieux, et la pleine
+    /// lune un quart encore.
+    #[test]
+    fn local_difficulty_grows_with_the_world() {
+        let (mut srv, _rx) = meadow();
+        srv.rules.difficulty = shared::rules::NORMAL;
+        (srv.day, srv.time) = (0, 0.0);
+        assert!((srv.local_difficulty() - 1.5).abs() < 1e-9);
+        srv.rules.difficulty = shared::rules::HARD;
+        srv.day = 100;
+        assert!((srv.local_difficulty() - 3.0).abs() < 1e-9, "nouvelle lune");
+        srv.day = 96;
+        assert!((srv.local_difficulty() - 3.75).abs() < 1e-9, "pleine lune");
     }
 }

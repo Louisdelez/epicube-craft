@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 23] = [
+pub const NAMES: [&str; 25] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -37,7 +37,12 @@ pub const NAMES: [&str; 23] = [
     "raba",
     "kamoshika",
     "rakuda",
+    "hone_uma",
+    "kusare_uma",
 ];
+
+/// Les dernieres pieces du modele de l'oni : sa massue cloutee, qu'il pose quand il tient un objet.
+pub const ONI_CLUB_PARTS: usize = 4;
 
 /// Le bloc que porte un chariot ou une barque derives, en boites (centre, demi-tailles) dans le repere du
 /// vehicule : aux trois quarts d'un bloc dans la caisse du daihachi, le coffre au fond de la fune. L'entonnoir
@@ -594,6 +599,83 @@ fn rakuda(v: &mut Vec<Raw>) {
     }
 }
 
+/// Le hone-uma : un uma d'os blanchis, l'echine et la cage des cotes a jour, le crane long ou brule, au fond des
+/// orbites, une lueur bleue de feu follet ; une queue de vertebres.
+fn hone_uma(v: &mut Vec<Raw>) {
+    let (bone, shade, dark, glow) = ([238, 234, 218], [200, 194, 174], [40, 36, 48], [126, 226, 255]);
+    // L'echine, le garrot, le bassin ; cinq paires de cotes et le sternum.
+    b(v, [0.0, 1.27, -0.05], [0.07, 0.05, 0.66], bone);
+    b(v, [0.0, 1.1, 0.4], [0.2, 0.16, 0.12], bone);
+    b(v, [0.0, 1.08, -0.52], [0.24, 0.14, 0.15], bone);
+    for k in 0..5 {
+        let z = 0.24 - k as f32 * 0.15;
+        pair(v, [0.25, 1.02, z], [0.025, 0.22, 0.035], bone);
+        b(v, [0.0, 0.81, z], [0.25, 0.02, 0.035], shade);
+    }
+    b(v, [0.0, 0.79, -0.06], [0.04, 0.02, 0.36], shade);
+    // L'encolure en vertebres, le crane, la machoire.
+    r(v, [0.0, 1.47, 0.7], [0.07, 0.31, 0.08], bone, [-29.0, 0.0, 0.0]);
+    for k in 0..4 {
+        r(v, [0.0, 1.32 + k as f32 * 0.13, 0.6 + k as f32 * 0.075], [0.09, 0.025, 0.09], shade, [-29.0, 0.0, 0.0]);
+    }
+    b(v, [0.0, 1.74, 0.88], [0.12, 0.13, 0.15], bone);
+    b(v, [0.0, 1.67, 1.1], [0.09, 0.08, 0.1], bone);
+    b(v, [0.0, 1.57, 1.06], [0.075, 0.02, 0.11], shade);
+    pair(v, [0.075, 1.78, 1.032], [0.04, 0.035, 0.004], dark);
+    pair(v, [0.075, 1.78, 1.037], [0.018, 0.018, 0.004], glow);
+    pair(v, [0.04, 1.69, 1.202], [0.016, 0.016, 0.004], dark);
+    for x in [-0.045, -0.015, 0.015, 0.045] {
+        b(v, [x, 1.6, 1.202], [0.01, 0.014, 0.004], WHITE);
+    }
+    pair_r(v, [0.08, 1.92, 0.8], [0.025, 0.06, 0.02], bone, [0.0, 0.0, -8.0]);
+    r(v, [0.0, 1.13, -0.8], [0.03, 0.2, 0.03], bone, [-20.0, 0.0, 0.0]);
+    for (z, phase) in [(0.4, 1), (-0.52, -1)] {
+        legs(v, [0.18, 0.44, z], [0.045, 0.4, 0.045], bone, phase);
+        feet(v, [0.18, 0.05, z], [0.08, 0.05, 0.08], shade, phase, 0.84);
+    }
+}
+
+/// Le kusare-uma : un uma qui pourrit, le pelage gris-vert, la criniere en lambeaux, les cotes a nu sur un flanc,
+/// des yeux rouges sans eclat.
+fn kusare_uma(v: &mut Vec<Raw>) {
+    let (rot, bone, dark) = ([104, 132, 96], [226, 220, 196], [52, 58, 48]);
+    equid(v, 1.0, rot, dark, [148, 160, 126], [54, 50, 46], [196, 44, 44], 0.05);
+    // Les cotes a nu, sur le flanc gauche, et une plaie sur la croupe.
+    for k in 0..4 {
+        b(v, [0.312, 1.02, 0.12 - k as f32 * 0.12], [0.004, 0.16, 0.025], bone);
+    }
+    b(v, [0.311, 1.02, -0.06], [0.004, 0.19, 0.22], [70, 30, 34]);
+    b(v, [-0.15, 1.302, -0.45], [0.09, 0.004, 0.1], [92, 40, 42]);
+    // Des meches qui pendent de la criniere.
+    for k in 0..3 {
+        r(v, [0.06, 1.5 + k as f32 * 0.12, 0.5 + k as f32 * 0.08], [0.012, 0.08, 0.012], dark, [-10.0, 0.0, 12.0]);
+    }
+}
+
+/// Le kabuto que porte une creature (le casque de fer des cavaliers du piege), en boites (centre, demi-tailles,
+/// couleur) dans le repere de son modele : la bombe, la visiere, le couvre-nuque.
+pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let col = match shared::items::armor(id).map(|a| a.1) {
+        Some(0) => [150, 92, 52],
+        Some(1) => [214, 128, 88],
+        Some(3) => [246, 204, 72],
+        Some(4) => [96, 220, 214],
+        Some(5) => [92, 74, 104],
+        _ => [206, 210, 214],
+    };
+    let (y, half) = match kind {
+        ZOMBIE => (2.0, 0.28),
+        SKELETON => (1.98, 0.27),
+        _ => (1.95, 0.25),
+    };
+    vec![
+        ([0.0, y, 0.0], [half, 0.07, half], col),
+        ([0.0, y - 0.1, half - 0.005], [half * 0.9, 0.025, 0.04], col),
+        ([0.0, y - 0.16, -half + 0.02], [half * 1.05, 0.08, 0.04], col),
+        ([0.0, y + 0.08, 0.06], [0.04, 0.03, 0.04], [252, 208, 72]),
+    ]
+}
+
 /// La toison de la kamoshika, qui multiplie sa laine : creme, blanche, brune, grise.
 pub const FLEECES: [[u8; 3]; 4] = [[246, 230, 196], [255, 255, 255], [176, 124, 84], [150, 146, 152]];
 
@@ -677,7 +759,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         }
         v.push(([0.0, 2.03, 1.36], [0.13, 0.012, 0.012], leather));
     }
-    if armor > 0 && kind == UMA {
+    if armor > 0 && wears_bajo(kind) {
         let col = match armor {
             1 => [150, 92, 52],
             2 => [206, 210, 214],
@@ -803,6 +885,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         RABA => raba(&mut v),
         KAMOSHIKA => kamoshika(&mut v),
         RAKUDA => rakuda(&mut v),
+        HONE_UMA => hone_uma(&mut v),
+        KUSARE_UMA => kusare_uma(&mut v),
         _ => player(&mut v),
     }
     v
