@@ -2445,6 +2445,7 @@ impl Server {
             matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | BED | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || opens_by_hand(b)
                 || is_chest(b)
+                || shared::copper::form(b) == Some(shared::copper::STATUE)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2526,6 +2527,8 @@ impl Server {
             let secondary = self.clients.get(&id).is_some_and(|c| c.sneaking && (c.inv[c.sel].is_some() || c.offhand.is_some()));
             match b {
                 _ if secondary => {}
+                // La statue de karakuri : une autre pose, ou la hache qui la ranime (voir `mobs::karakuri`).
+                _ if shared::copper::form(b) == Some(shared::copper::STATUE) && self.statue_use(id, pos, b, bm) => return true,
                 blocks::BUTTON | blocks::WOOD_BUTTON => {
                     self.press_button(pos, bm);
                     return true;
@@ -2980,6 +2983,8 @@ impl Server {
             b if shared::copper::is_rod(b) => attach << 1,
             // La kabocha sculptee regarde le joueur.
             blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN => shared::signal::index4(back),
+            // La statue de karakuri aussi, dans la pose qu'elle avait (gardee par l'objet).
+            b if shared::copper::form(b) == Some(shared::copper::STATUE) => shared::signal::index4(back) | ((st.dur & 3) as u8) << 2,
             // Le tsuri-doro pend si l'on regarde en haut et qu'il le peut, sinon il se pose ; et l'inverse.
             b if blocks::is_lantern(b) => {
                 let holds = |hang: bool| {
@@ -3060,6 +3065,10 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
             c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
             c.inv_dirty = true;
+        }
+        // Une kabocha sculptee sur un bloc d'akagane : un karakuri s'eveille.
+        if matches!(nb, blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN) {
+            self.try_karakuri(cell);
         }
         true
     }

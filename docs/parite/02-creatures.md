@@ -189,7 +189,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:wandering_trader` | 20 PV, apparaît près du joueur avec 2 lamas, offres rares, part après 40-60 min | — | absent | **Gyōshōnin** (colporteur) avec deux yaks |
 | `minecraft:iron_golem` | 100 PV, 15 dégâts (7,5-21,5), recul nul ; défend le village ; fabriqué (4 blocs de fer + citrouille) ; offre un coquelicot ; fer 3-5 | — | absent | **Niō** de fer (gardien de temple) |
 | `minecraft:snow_golem` | 4 PV, boules de neige, laisse de la neige, fond au chaud ; citrouille + 2 neige | — | absent | **Yuki-daruma** lanceur de boules de neige |
-| `minecraft:copper_golem` | 12 PV, trie les objets d'un coffre de cuivre vers des coffres, s'oxyde puis se fige en statue ; ciré, gratté | — | absent | **Karakuri** de cuivre (automate trieur) qui se patine |
+| `minecraft:copper_golem` | 12 PV, trie les objets d'un coffre de cuivre vers des coffres, s'oxyde puis se fige en statue ; ciré, gratté | Karakuri `KARAKURI` (D4g, `shared/src/mobs.rs`, IA `server/src/mobs/karakuri.rs`) | différent : naissance, transport (16 objets, 32 × 8 blocs, mémoire, attente, 60 ticks), patine, statue, cire, hache, foudre, butin et objet lancé identiques ; n'ouvre pas les portes, pas de fleur sur l'antenne, pas d'éveil par lanceur ; Roblox : modèle neuf seulement | **Karakuri** de cuivre (automate trieur) qui se patine |
 
 ## 12. Projectiles
 

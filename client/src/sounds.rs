@@ -84,6 +84,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // Le hone-uma claque des os ; le kusare-uma rale comme l'oni.
         mk::HONE_UMA => ("squelette", 0.7),
         mk::KUSARE_UMA => ("oni", 0.6),
+        // Le karakuri tinte : de l'akagane qui cliquette.
+        mk::KARAKURI => ("coup_metal", 1.7),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -118,6 +120,20 @@ pub fn block_changed(old: B, new: B, at: Vec3) {
     }
 }
 
+/// Le bruit du karakuri pour chaque `pitch` de `sound::KARAKURI` : (son, volume, hauteur).
+pub fn karakuri_sound(pitch: u8) -> (&'static str, f32, f32) {
+    match pitch {
+        0 => ("coup_metal", 0.9, 1.2),
+        1 => ("clic", 0.7, 1.4),
+        2 => ("clic", 0.6, 0.7),
+        3 => ("clic", 0.7, 1.2),
+        4 => ("clic", 0.6, 0.6),
+        5 => ("clic", 0.4, 1.8),
+        6 => ("coup_metal", 0.9, 0.6),
+        _ => ("coup_metal", 0.5, 1.3),
+    }
+}
+
 /// Son demande par le serveur.
 pub fn server(kind: u8, pitch: u8, at: Vec3) {
     match kind {
@@ -139,6 +155,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
                 0 => audio::play_tuned(if open { "coffre_ouvre" } else { "coffre_ferme" }, Some(at), 0.8, tune, audio::RANGE),
                 m => audio::play_tuned("coup_metal", Some(at), 0.7, tune * if m == 1 { 0.6 } else { 0.8 } * if open { 1.0 } else { 0.9 }, audio::RANGE),
             }
+        }
+        // Le karakuri : son eveil, ce qu'il prend ou range (ou non), son tour de tete, la statue.
+        kind::KARAKURI => {
+            let (name, vol, tune) = karakuri_sound(pitch);
+            audio::play_tuned(name, Some(at), vol, tune, audio::RANGE);
         }
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
         kind::LEVER => audio::play_at("levier", at, 0.8),

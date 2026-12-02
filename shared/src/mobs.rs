@@ -55,6 +55,10 @@ pub const HONE_UMA: u8 = 23;
 /// Le kusare-uma (le cheval zombie) : un uma pourrissant. Il nait la nuit dans les plaines, un oni en selle qui
 /// tient un hoko de fer ; il brule au soleil sans bajo ; il s'apprivoise comme l'uma et mange le beni-tengu-take.
 pub const KUSARE_UMA: u8 = 24;
+/// Le karakuri, le golem d'akagane (CopperGolem) : une poupee mecanique nee d'une kabocha sculptee posee sur un
+/// bloc d'akagane. Il porte ce qu'il trouve dans les tansu d'akagane jusqu'aux tansu de bois, verdit avec les
+/// annees et, rokusho, finit en statue. Ses modeles suivants (25 a 28) sont ceux de ses quatre patines.
+pub const KARAKURI: u8 = 25;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -131,6 +135,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
         KUSARE_UMA => sh(25.0, 2.43, 0.0, 0.0, 16.0, (0.7, 1.6)),
+        // Le golem de cuivre : 12 PV, 0,2 de vitesse (1,76 bloc par seconde), 0,49 x 0,98.
+        KARAKURI => sh(12.0, 1.76, 0.0, 0.0, 16.0, (0.245, 0.98)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -325,6 +331,38 @@ pub mod steed {
 
     pub fn marks(state: i16) -> u8 {
         ((state >> 11) & 7) as u8
+    }
+}
+
+/// L'etat visible d'un karakuri (`MobState`) : sa patine (bits 0-1), sa cire (bit 2), ce qu'il fait devant un
+/// tansu (bits 3-5 : rien, il prend, il ne trouve rien, il depose, il ne peut rien deposer ; CopperGolemState).
+pub mod karakuri {
+    pub const WAXED: i16 = 4;
+    pub const IDLE: u8 = 0;
+    pub const GETTING: u8 = 1;
+    pub const GETTING_NONE: u8 = 2;
+    pub const DROPPING: u8 = 3;
+    pub const DROPPING_NONE: u8 = 4;
+
+    pub fn pack(age: u8, waxed: bool, action: u8) -> i16 {
+        (age as i16 & 3) | if waxed { WAXED } else { 0 } | ((action as i16 & 7) << 3)
+    }
+
+    pub fn age(state: i16) -> u8 {
+        (state & 3) as u8
+    }
+
+    pub fn action(state: i16) -> u8 {
+        ((state >> 3) & 7) as u8
+    }
+}
+
+/// Le modele d'une creature selon son etat visible : le karakuri a un modele par patine.
+pub fn model_of(kind: u8, state: i16) -> u8 {
+    if kind == KARAKURI {
+        KARAKURI + karakuri::age(state.max(0))
+    } else {
+        model(kind)
     }
 }
 

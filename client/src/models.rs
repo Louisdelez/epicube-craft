@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 25] = [
+pub const NAMES: [&str; 29] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -39,6 +39,10 @@ pub const NAMES: [&str; 25] = [
     "rakuda",
     "hone_uma",
     "kusare_uma",
+    "karakuri",
+    "karakuri_terni",
+    "karakuri_patine",
+    "karakuri_rokusho",
 ];
 
 /// Les dernieres pieces du modele de l'oni : sa massue cloutee, qu'il pose quand il tient un objet.
@@ -862,6 +866,29 @@ fn villager(v: &mut Vec<Raw>) {
     b(v, [0.0, 2.1, 0.0], [0.1, 0.04, 0.1], straw);
 }
 
+fn karakuri(v: &mut Vec<Raw>, age: usize) {
+    // Karakuri : une poupee mecanique d'akagane, a la patine de son age ; une grosse tete, un nez de rivet, deux
+    // grands yeux, et une petite lanterne au bout de son antenne.
+    let rgb = |c: u32| [(c >> 16) as u8, (c >> 8) as u8, c as u8];
+    let [dark, mid, light, deep, _, glint] = crate::pixels::COPPER_AGES[age].map(rgb);
+    let lamp = [255, 214, 120];
+    legs(v, [0.09, 0.12, 0.0], [0.065, 0.12, 0.07], deep, 1);
+    feet(v, [0.09, 0.025, 0.02], [0.075, 0.025, 0.09], dark, 1, 0.24);
+    b(v, [0.0, 0.38, 0.0], [0.19, 0.14, 0.14], mid);
+    b(v, [0.0, 0.38, 0.142], [0.11, 0.08, 0.004], light);
+    b(v, [0.0, 0.25, 0.0], [0.195, 0.015, 0.145], dark);
+    legs(v, [0.245, 0.33, 0.0], [0.055, 0.15, 0.06], mid, -1);
+    feet(v, [0.245, 0.17, 0.0], [0.06, 0.03, 0.065], dark, -1, 0.48);
+    b(v, [0.0, 0.66, 0.0], [0.25, 0.14, 0.2], light);
+    b(v, [0.0, 0.53, 0.0], [0.255, 0.012, 0.205], dark);
+    eyes(v, 0.1, 0.68, 0.202, 0.048, [70, 200, 190]);
+    b(v, [0.0, 0.62, 0.215], [0.035, 0.05, 0.015], deep);
+    pair(v, [0.255, 0.66, 0.0], [0.01, 0.05, 0.05], glint);
+    b(v, [0.0, 0.85, 0.0], [0.018, 0.05, 0.018], deep);
+    b(v, [0.0, 0.94, 0.0], [0.045, 0.04, 0.045], lamp);
+    b(v, [0.0, 0.985, 0.0], [0.03, 0.006, 0.03], dark);
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -889,6 +916,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         RAKUDA => rakuda(&mut v),
         HONE_UMA => hone_uma(&mut v),
         KUSARE_UMA => kusare_uma(&mut v),
+        k if (KARAKURI..KARAKURI + 4).contains(&k) => karakuri(&mut v, (k - KARAKURI) as usize),
         _ => player(&mut v),
     }
     v

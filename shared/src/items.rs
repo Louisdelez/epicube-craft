@@ -1069,6 +1069,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         COBWEB => one(STRING, 1),
+        // La statue de karakuri se rend elle-meme, dans sa pose.
+        _ if crate::copper::form(b) == Some(crate::copper::STATUE) => vec![Stack { dur: ((m >> 2) & 3) as u16, ..Stack::new(b as Id, 1) }],
         // Le reishi mur rend 2 a 4 champignons (comme la verrue du Nether), sinon un seul.
         REISHI => one(REISHI as Id, if m >= 3 { rng.range(2, 5) } else { 1 }),
         // Comme Minecraft : une bibliotheque rend trois livres (elle-meme au Toucher de soie).

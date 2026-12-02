@@ -78,6 +78,7 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 | Rakuda | chameau des dunes, solitaire ; toujours docile, il porte deux cavaliers et bondit en avant (voir Montures) |
 | Hone-uma | cheval squelette, né d'un orage : un piège de foudre qui lâche quatre cavaliers samouraïs (voir Montures) |
 | Kusare-uma | cheval pourrissant des plaines et des neiges, monté par un oni armé d'un hoko ; brûle au soleil (voir Montures) |
+| Karakuri | poupée mécanique d'akagane, née d'une kabocha sculptée posée sur un bloc d'akagane ; range les tansu, verdit, se fige en statue (voir Le karakuri) |
 
 **Naissances**, comme dans Minecraft : dans les chunks à portée des joueurs (17 × 17 autour de chacun), avec des plafonds proportionnés à leur nombre (70 monstres et 10 animaux pour 289 chunks). À chaque tick pour les monstres, tous les 400 ticks pour les animaux, chaque chunk tente trois groupes à un point tiré au hasard, jamais à moins de 24 blocs d'un joueur, quatre naissances au plus. Un monstre naît dans le noir (aucune lumière de bloc ; le ciel sous un tirage de 0 à 31, puis la lumière de l'instant sous un tirage de 0 à 7) sur un bloc plein ; un animal sur l'herbe, à plus de 8 de lumière. Tsuchigumo, oni, samouraï squelette et lanterne hantée sont aussi fréquents les uns que les autres, le yūrei dix fois plus rare ; tanuki (poids 12), sanglier et grue (10), cerf (8) viennent par quatre, et l'ōkami aussi, sur l'herbe ou la neige : poids 5 dans les forêts de cerisiers et d'érables, 8 dans les cèdres et les neiges ; dans les plaines, l'uma (poids 5, par 2 à 6) et la roba (poids 1, par 1 à 3) ; dans les Alpes, la kamoshika (poids 5, par 4 à 6, sur l'herbe, la pierre ou la neige) ; dans les dunes, le rakuda (poids 1, seul, sur le sable). Dans les plaines et les neiges, un monstre sur vingt est un kusare-uma, monté par un oni (l'oni y garde un poids de 95). Un chunk neuf a une chance sur dix de naître avec un troupeau. Un monstre à plus de 128 blocs de tout joueur disparaît aussitôt ; au-delà de 32, après 30 secondes sans joueur proche, il finit par s'en aller ; les animaux restent.
 
@@ -205,7 +206,7 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 **Le point visé.** Le jeu envoie au serveur l'endroit exact du bloc que l'on vise : un demi-bloc ou une marche posés contre le haut d'un côté se mettent en haut, renversés ; un demi-bloc posé contre un bloc, dans la case d'un demi-bloc pareil, le complète.
 
-## Le tansu d'akagane et la kabocha sculptée
+## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |
 |---|---|---|
@@ -215,7 +216,15 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 Le tansu d'akagane s'ouvre comme un tansu, d'un couvercle qui sonne plus métallique avec la patine. La trémie le remplit et le vide, le lanceur et le distributeur y versent, la balance lit son remplissage, et cassé, il rend tout ce qu'il contient. Comme tout tansu, il ne s'ouvre pas sous un bloc plein, ni quand un neko est assis dessus. Comme dans Minecraft, **accroupi avec un objet en main**, le clic droit sert l'objet et pas le bloc : c'est ainsi que l'on cire ou gratte une porte, une trappe ou un tansu d'akagane au lieu de les ouvrir.
 
-La kabocha sculptée attend son golem : le golem d'akagane, qui viendra trier les tansu.
+### Le karakuri
+
+Le **karakuri** est le golem d'akagane : une poupée mécanique à grosse tête, une petite lanterne au bout de son antenne. **Posez une kabocha sculptée (ou une kabocha-chochin) sur un bloc d'akagane**, de n'importe quelle patine, ciré ou non : la kabocha disparaît, le bloc devient un **tansu d'akagane** de la même patine (et de la même cire), et le karakuri s'éveille au-dessus, de la patine du bloc (jamais ciré). Il a 12 PV, marche à 1,8 bloc par seconde, monte un bloc entier d'un pas, et ne s'en va jamais.
+
+**Il range.** Les mains vides, il cherche le tansu d'akagane le plus proche, à 32 blocs autour de lui et 8 en hauteur ; les mains pleines, un tansu de bois ou à clochette **vide, ou qui contient déjà ce qu'il porte**. Arrivé, il ouvre le coffre trois secondes, puis prend jusqu'à **16 objets** de la première case pleine, ou range ce qu'il tient sur les piles pareilles, puis dans la première case vide (ce qui ne rentre pas, il le garde). Un tansu ouvert par un joueur (ou un autre karakuri) le fait attendre son tour à 3 blocs ; un tansu sous un bloc plein ou sous un neko ne l'intéresse pas ; un tansu à clochette qu'il ouvre donne du ki comme si un joueur l'ouvrait. Il se souvient des coffres déjà visités (et de ceux qu'il ne peut atteindre) cinq minutes ; après dix coffres visités sans succès, ou sans coffre à portée, il se repose sept secondes : il flâne à deux blocs, ou ne fait rien, et regarde le joueur qui passe à 6 blocs. Il tourne parfois la tête au repos. La peur (un coup) et la laisse interrompent son travail ; il panique à une fois et demie son pas.
+
+**Il verdit.** Toutes les 504 000 à 552 000 ticks (sept heures de jeu environ), il passe à la patine suivante : neuf, terni, patiné, rokushō. Le **rayon de miel** le cire (il ne verdit plus) ; la **hache** retire la cire, sinon gratte une patine ; la **foudre** qui le frappe lui retire une patine (et sa cire). Un clic droit **la main vide** lui reprend ce qu'il tient : il vous le lance. Abattu, il laisse 1 à 3 lingots d'akagane, et toujours ce qu'il portait.
+
+**La statue de karakuri.** Rokushō et pas ciré, le karakuri se fige un jour en **statue**, sur place, tournée comme lui, dans une pose au hasard (une chance sur 172 par tick) ; ce qu'il tenait tombe, sa laisse aussi. La statue (3 de dureté, 6 de résistance, se ramasse même à la main, avec sa pose) a quatre poses : debout, assise, qui court, en étoile ; **un clic droit la fait changer de pose** (la balance lit sa pose, de 1 à 4). Elle verdit, se cire et se gratte comme l'akagane ; **neuve et non cirée, la hache la ranime** en karakuri. Le poussoir la fait tomber en objet ; elle se pose face au joueur.
 
 ## Outils et armes
 
@@ -409,6 +418,7 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 ## Limites connues
 
 - Le tansu d'akagane, comme le tansu, ne se double pas encore ; la kabocha sculptée ne se porte pas encore sur la tête (elle cachera du yūrei, en D10).
+- Le karakuri n'ouvre pas encore les portes (comme les villageois) ; il ne porte pas de fleur sur son antenne (les cisailles n'ont rien à couper) ; une kabocha posée par un lanceur ou un poussoir ne l'éveille pas. Sur Roblox, il garde l'éclat de l'akagane neuf, quelle que soit sa patine.
 - Les villageois n'ouvrent pas encore les portes de bois (comme l'oni ne les enfonce pas encore) : une porte fermée les arrête. La porte ne se retourne pas en miroir selon sa charnière, et le vent d'une charge de vent (qui n'existe pas encore) ne l'ouvre pas.
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
 - Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.

@@ -161,6 +161,20 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			local metal = if matiere == 1 then 0.6 else 0.8
 			Bruits.jouer("coup_metal", ou, 0.7, ton * metal * (if ouverte then 1 else 0.9))
 		end
+	elseif genre == 19 then
+		-- Le karakuri : son eveil, ce qu'il prend ou range (ou non), son tour de tete, la statue (karakuri_sound).
+		local sons = {
+			{ "coup_metal", 0.9, 1.2 },
+			{ "clic", 0.7, 1.4 },
+			{ "clic", 0.6, 0.7 },
+			{ "clic", 0.7, 1.2 },
+			{ "clic", 0.6, 0.6 },
+			{ "clic", 0.4, 1.8 },
+			{ "coup_metal", 0.9, 0.6 },
+			{ "coup_metal", 0.5, 1.3 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 7) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
 	end
 end
 

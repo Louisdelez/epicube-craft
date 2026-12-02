@@ -3544,21 +3544,24 @@ impl App {
                     origin += Vec3::Y * 0.12 * k;
                 }
             }
-            if let Some(model) = own.or_else(|| models.get(mk::model(m.kind) as usize)) {
+            // Le karakuri a un modele par patine.
+            if let Some(model) = own.or_else(|| models.get(mk::model_of(m.kind, m.state.max(0.0) as i16) as usize)) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
                 let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };
                 push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
             }
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::ZOMBIE) {
+            // Le karakuri porte ce qu'il range a deux mains, devant lui.
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && matches!(m.kind, mk::ZOMBIE | mk::KARAKURI)) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
-                let charge = m.state >= 1.0;
-                let grip = Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0);
-                let size = if items::hoko(m.gear.0).is_some() { 0.95 } else { 0.6 };
-                let hand = Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14);
+                let golem = m.kind == mk::KARAKURI;
+                let charge = m.state >= 1.0 && !golem;
+                let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
+                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() { 0.95 } else { 0.6 };
+                let hand = if golem { Vec3::new(0.0, 0.3, 0.22) } else { Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14) };
                 let center = (hand + grip * Vec3::Y * size * 0.25) * k;
                 push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
             }

@@ -8,6 +8,7 @@ use shared::physics::d::{move_body, overlaps};
 pub(crate) mod abeilles;
 pub(crate) mod compagnons;
 pub(crate) mod hoko;
+pub(crate) mod karakuri;
 pub(crate) mod laisse;
 pub(crate) mod montures;
 
@@ -94,6 +95,8 @@ pub struct Mob {
     shown_charge: bool,
     /// Sa laisse et sa place dans une caravane (voir `laisse`).
     pub(crate) leash: laisse::Leash,
+    /// Ce qui fait d'un karakuri un rangeur d'akagane (voir `karakuri`).
+    pub(crate) karakuri: karakuri::Karakuri,
 }
 
 impl Mob {
@@ -227,6 +230,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng), some(items::YUREI_VEIL, 0, 1, rng)],
         mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::BRAISIER => vec![some(items::EMBER_CRYSTAL, 0, 2, rng)],
+        mk::KARAKURI => vec![some(items::COPPER_INGOT, 1, 3, rng)],
         _ => vec![],
     };
     list.into_iter().flatten().collect()
@@ -246,6 +250,7 @@ impl Server {
                 let state = crate::wagons::shown_state(m)
                     .or_else(|| compagnons::shown_state(m))
                     .or_else(|| montures::shown_state(m, &self.world))
+                    .or_else(|| karakuri::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
@@ -346,6 +351,7 @@ impl Server {
             stabbed: Vec::new(),
             shown_charge: false,
             leash: Default::default(),
+            karakuri: karakuri::Karakuri::new(&mut self.rng),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -366,6 +372,13 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
+        if s.kind == mk::KARAKURI {
+            let k = &mut m.karakuri;
+            k.age = s.variant.min(3);
+            let w = s.stats[0];
+            k.weather = if !w.is_finite() || w < karakuri::WAXED as f64 || (w == 0.0 && k.age < 3) { karakuri::UNSET } else { w as i64 };
+            m.hand = s.gear.first().copied().flatten();
+        }
         if s.yaw.is_finite() && mk::vehicle(s.kind) {
             m.yaw = s.yaw;
             m.ride.fuel = s.fuel.max(0);
@@ -449,9 +462,12 @@ impl Server {
                 owner: m.pet.owner.clone(),
                 sitting: m.pet.sitting || (m.kind == mk::RAKUDA && m.steed.sit),
                 collar: m.pet.collar,
-                variant: m.pet.variant,
+                // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
+                // qu'il porte dans `gear`.
+                variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
                 temper: m.steed.temper,
-                stats: m.steed.stats,
+                stats: if m.kind == mk::KARAKURI { [m.karakuri.weather as f64, 0.0, 0.0] } else { m.steed.stats },
+                gear: if m.kind == mk::KARAKURI { vec![m.hand] } else { Vec::new() },
                 ..Default::default()
             })
             .map(|mut s| {
@@ -575,12 +591,18 @@ impl Server {
         let mut paths = PATHS_PER_TICK;
         // Ce que les compagnons consultent : maitres, joueurs, autres creatures.
         let scene = self.pet_scene();
+        // Les coffres que tiennent ouverts les karakuri : un autre y fait la queue.
+        let golem_busy: Vec<(u32, [i32; 3])> = self.mobs.iter().filter_map(|m| m.karakuri.opened.map(|t| (m.id, t))).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
 
         for m in mobs.iter_mut() {
             let c = cell(m.pos);
+            // La patine du karakuri passe avec le temps du monde, meme loin des joueurs.
+            if m.kind == mk::KARAKURI {
+                self.karakuri_weather(m);
+            }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
                 continue;
@@ -867,6 +889,8 @@ impl Server {
             m.leap = false;
             // Les compagnons : assis, au pied de leur maitre, a la chasse (voir `compagnons`).
             let pet = if mk::tamable(m.kind) && m.seat.is_none() { self.pet_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
+            // Le karakuri range les coffres, ou se repose (voir `karakuri`).
+            let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
@@ -984,7 +1008,8 @@ impl Server {
             } else if m.panic > 0.0 {
                 m.panic -= DT;
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
-                want = away * speed * 2.2;
+                // Le karakuri ne panique qu'a une fois et demie son pas (CopperGolemAi, PanicGoal 1.5).
+                want = away * speed * if m.kind == mk::KARAKURI { 1.5 } else { 2.2 };
             } else if let Some((w, f)) = pet {
                 want = w;
                 face = f;
@@ -1194,7 +1219,8 @@ impl Server {
                 // L'equide gravit un bloc entier sans sauter, le rakuda un bloc et demi.
                 let step = match m.kind {
                     mk::RAKUDA => 1.5,
-                    k if mk::equine(k) => 1.0,
+                    // Le karakuri aussi monte un bloc entier d'un pas.
+                    k if mk::equine(k) || k == mk::KARAKURI => 1.0,
                     _ => shared::physics::STEP,
                 };
                 move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
@@ -1268,7 +1294,7 @@ impl Server {
                 }
             }
 
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1317,6 +1343,12 @@ impl Server {
                 };
                 // Ce que tenait ou portait la creature tombe une fois sur 12 environ quand un joueur l'abat (8,5 %, et
                 // 1 % par niveau de Butin), bien use (Mob.dropCustomDeathLoot).
+                // Ce qu'un karakuri porte tombe toujours, intact.
+                if m.kind == mk::KARAKURI && drops {
+                    if let Some(st) = m.hand.take() {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
+                    }
+                }
                 if m.slayer.is_some() && drops {
                     for st in [m.hand, m.head].into_iter().flatten() {
                         if self.rng.d() < 0.085 + 0.01 * looting as f64 {
@@ -1361,6 +1393,11 @@ impl Server {
         mobs.retain(|m| !m.dead);
         mobs.append(&mut self.mobs);
         self.mobs = mobs;
+        // Les tansu a clochette que les karakuri ont ouverts ou refermes.
+        let opened: Vec<[i32; 3]> = self.mobs.iter().filter_map(|m| m.karakuri.opened).chain(golem_busy.iter().map(|x| x.1)).collect();
+        for p in opened {
+            self.trapped_viewers(p);
+        }
 
         for act in acts {
             match act {
@@ -2191,6 +2228,10 @@ impl Server {
         }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).
         if self.pet_interact(id, mob_id) {
+            return;
+        }
+        // Un karakuri : lui reprendre ce qu'il tient, le cirer, le gratter (voir `karakuri`).
+        if self.karakuri_interact(id, mob_id) {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };

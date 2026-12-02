@@ -1026,7 +1026,7 @@ const COPPER_BULB_MAP: Map = [
     "caaaaaaaaaaaaaaa",
 ];
 /// Les quatre patines (neuf, terni, patine, rokusho) : contour, fond, reflet, ombre, rivet, tache de vert-de-gris.
-const COPPER_AGES: [[u32; 6]; 4] = [
+pub(crate) const COPPER_AGES: [[u32; 6]; 4] = [
     [0x7A3A22, 0xD9774A, 0xF4A67A, 0xA9522F, 0x8E4528, 0xE88A5C],
     [0x6A4A42, 0xB08472, 0xD3A893, 0x8B6558, 0x5E7F6E, 0x79B394],
     [0x3F5F50, 0x6E9C82, 0x98C4A8, 0x557D68, 0x9A6A54, 0x5FB596],

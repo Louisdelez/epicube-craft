@@ -313,6 +313,8 @@ pub const COPPER_DOOR: B = HIGH.start + 88;
 pub const COPPER_TRAPDOOR: B = HIGH.start + 96;
 /// Tansu d'akagane : le coffre qui verdit (CopperChestBlock).
 pub const COPPER_CHEST: B = HIGH.start + 104;
+/// Statue de karakuri : le golem d'akagane fige (CopperGolemStatueBlock).
+pub const COPPER_STATUE: B = HIGH.start + 112;
 /// Kabocha sculptee aux cisailles, un visage tourne vers un cote (meta : son sens, de 0 a 3 dans `DIRS4`).
 pub const CARVED_KABOCHA: B = IRON_BARS + 6;
 /// Kabocha-chochin : la kabocha sculptee qui abrite une lanterne (15 de lumiere).
@@ -700,7 +702,7 @@ pub fn shape(b: B) -> Shape {
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
         IRON_CHAIN | LANTERN => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
-        _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD)) => Shape::Model,
+        _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
         TATAMI | SNOW_LAYER => Shape::Mat,
         _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,

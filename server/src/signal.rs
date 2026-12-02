@@ -398,10 +398,12 @@ impl Server {
         }
     }
 
-    /// Le tansu a clochette donne autant de ki que de joueurs qui l'ont ouvert (15 au plus).
+    /// Le tansu a clochette donne autant de ki que de joueurs (et de karakuri) qui l'ont ouvert (15 au plus).
     pub(crate) fn trapped_viewers(&mut self, p: [i32; 3]) {
         if let Some((TRAPPED_CHEST, m)) = self.world.get(p) {
-            let n = self.clients.values().filter(|c| c.window == Win::Chest(p)).count().min(15) as u8;
+            // Et les karakuri qui y puisent ou y rangent.
+            let golems = self.mobs.iter().filter(|m| m.karakuri.opened == Some(p)).count();
+            let n = (self.clients.values().filter(|c| c.window == Win::Chest(p)).count() + golems).min(15) as u8;
             if m & 15 != n {
                 self.world.set(p, TRAPPED_CHEST, (m & !15) | n);
             }
@@ -508,6 +510,8 @@ impl Server {
                         0
                     }
                 }
+                // Statue de karakuri : sa pose, de 1 a 4.
+                x if shared::copper::form(x) == Some(shared::copper::STATUE) => shared::copper::statue_pose(get(q).1) + 1,
                 // Kama : son niveau (la lave compte pour 3).
                 KAMA => crate::chaudron::kama_signal(get(q).1),
                 // Ruche et nid : leur miel, de 0 a 5.

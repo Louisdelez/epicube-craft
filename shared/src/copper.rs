@@ -1,5 +1,5 @@
 //! L'akagane ouvrage, qui verdit avec le temps comme le cuivre de Minecraft (WeatheringCopper, ChangeOverTimeBlock,
-//! HoneycombItem, CopperBulbBlock, LightningRodBlock, l'eclair qui le nettoie) : treize formes, chacune en quatre
+//! HoneycombItem, CopperBulbBlock, LightningRodBlock, l'eclair qui le nettoie) : quinze formes, chacune en quatre
 //! etats de patine (neuf, terni, patine, rokusho, le vert-de-gris des toits de temples), cirees ou non.
 //!
 //! - A chaque tick au hasard, un bloc non cire tente sa chance une fois sur 17,6 (0,05688889). Il regarde les
@@ -12,6 +12,8 @@
 //! - Le koshi (barreaux), le kusari (chaine), le tsuri-doro (lanterne) et le hiraishin (paratonnerre) verdissent
 //!   eux aussi ; le hiraishin attire la foudre a 128 blocs et donne 15 de ki un instant quand elle le frappe.
 //! - La porte et la trappe d'akagane s'ouvrent a la main comme au ki.
+//! - Le tansu d'akagane est la reserve ou puise le karakuri (le golem d'akagane), qui verdit lui aussi et, rokusho,
+//!   finit en statue (CopperGolemStatueBlock) : quatre poses, et la hache la ranime tant qu'elle est neuve.
 use crate::blocks::*;
 
 /// Les formes, dans l'ordre des numeros.
@@ -30,7 +32,9 @@ pub const DOOR: u8 = 11;
 pub const TRAPDOOR: u8 = 12;
 /// Le tansu d'akagane : un coffre de 27 cases, celui ou le golem d'akagane prend ce qu'il transporte.
 pub const CHEST: u8 = 13;
-pub const FORMS: u8 = 14;
+/// La statue de karakuri : le golem d'akagane fige (meta : son sens en bits 0-1, sa pose en bits 2-3).
+pub const STATUE: u8 = 14;
+pub const FORMS: u8 = 15;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -159,7 +163,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         DOOR => doors,
         TRAPDOOR => doors + 2,
         CHEST => t::COPPER_CHEST0 + c.age as u16,
-        BLOCK | ROD => base,
+        BLOCK | ROD | STATUE => base,
         CUT | SLAB | STAIRS => base + 1,
         CHISELED => base + 2,
         GRATE => base + 3,
@@ -219,11 +223,72 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         }
         LANTERN if m & 1 == 1 => vec![px([5.0, 1.0, 5.0, 11.0, 8.0, 11.0]), px([6.0, 8.0, 6.0, 10.0, 10.0, 10.0])],
         LANTERN => vec![px([5.0, 0.0, 5.0, 11.0, 7.0, 11.0]), px([6.0, 7.0, 6.0, 10.0, 9.0, 10.0])],
+        // La statue : une colonne de 10 sur 14 pour les corps ; a voir, le karakuri dans sa pose.
+        STATUE if collide => vec![px([3.0, 0.0, 3.0, 13.0, 14.0, 13.0])],
+        STATUE => statue_boxes(m).into_iter().map(|b| facing(px(b), m & 3)).collect(),
         _ => {
             let up = crate::signal::neg(crate::signal::attach_of(m));
             let parts = if collide { vec![px([6.0, 0.0, 6.0, 10.0, 16.0, 10.0])] } else { vec![px([7.0, 0.0, 7.0, 9.0, 12.0, 9.0]), px([6.0, 12.0, 6.0, 10.0, 16.0, 10.0])] };
             parts.into_iter().map(|b| pointing(b, up)).collect()
         }
+    }
+}
+
+/// La pose d'une statue (bits 2-3 de sa meta) : 0 debout, 1 assise, 2 en pleine course, 3 en etoile.
+pub fn statue_pose(m: u8) -> u8 {
+    (m >> 2) & 3
+}
+
+/// Le karakuri fige, en seiziemes, le visage vers +z : jambes, corps, bras, tete, et la petite lanterne au bout
+/// de son antenne.
+fn statue_boxes(m: u8) -> Vec<Box6> {
+    let head = |y: f32| [[4.0, y, 4.5, 12.0, y + 5.0, 11.5], [7.5, y + 5.0, 7.5, 8.5, y + 6.0, 8.5], [6.8, y + 6.0, 6.8, 9.2, y + 7.4, 9.2]];
+    let mut v: Vec<Box6> = match statue_pose(m) {
+        // Assise : les jambes allongees devant, le corps au sol.
+        1 => vec![
+            [5.5, 0.0, 8.0, 7.5, 2.0, 13.0],
+            [8.5, 0.0, 8.0, 10.5, 2.0, 13.0],
+            [4.5, 0.0, 5.5, 11.5, 5.0, 10.5],
+            [3.0, 1.0, 7.0, 4.5, 5.0, 9.0],
+            [11.5, 1.0, 7.0, 13.0, 5.0, 9.0],
+        ],
+        // En course : une jambe en avant, l'autre en arriere, les bras a contretemps.
+        2 => vec![
+            [5.5, 0.0, 9.0, 7.5, 3.0, 11.0],
+            [8.5, 0.0, 5.0, 10.5, 3.0, 7.0],
+            [4.5, 3.0, 5.5, 11.5, 8.0, 10.5],
+            [3.0, 4.0, 4.5, 4.5, 7.5, 6.5],
+            [11.5, 4.0, 9.5, 13.0, 7.5, 11.5],
+        ],
+        // En etoile : bras leves, jambes ecartees.
+        3 => vec![
+            [3.5, 0.0, 7.0, 6.0, 3.0, 9.0],
+            [10.0, 0.0, 7.0, 12.5, 3.0, 9.0],
+            [4.5, 3.0, 5.5, 11.5, 8.0, 10.5],
+            [2.0, 7.0, 7.0, 4.5, 11.0, 9.0],
+            [11.5, 7.0, 7.0, 14.0, 11.0, 9.0],
+        ],
+        // Debout, les bras le long du corps.
+        _ => vec![
+            [5.5, 0.0, 7.0, 7.5, 3.0, 9.0],
+            [8.5, 0.0, 7.0, 10.5, 3.0, 9.0],
+            [4.5, 3.0, 5.5, 11.5, 8.0, 10.5],
+            [3.0, 3.5, 7.0, 4.5, 7.5, 9.0],
+            [11.5, 3.5, 7.0, 13.0, 7.5, 9.0],
+        ],
+    };
+    v.extend(head(if statue_pose(m) == 1 { 5.0 } else { 8.0 }));
+    v
+}
+
+/// Une boite dessinee face a +z, tournee pour faire face a `DIRS4[dir]` (0 +x, 1 -x, 2 +z, 3 -z).
+fn facing(b: Box6, dir: u8) -> Box6 {
+    let [x0, y0, z0, x1, y1, z1] = b;
+    match dir {
+        0 => [z0, y0, 1.0 - x1, z1, y1, 1.0 - x0],
+        1 => [1.0 - z1, y0, x0, 1.0 - z0, y1, x1],
+        3 => [1.0 - x1, y0, 1.0 - z1, 1.0 - x0, y1, 1.0 - z0],
+        _ => b,
     }
 }
 
@@ -278,6 +343,7 @@ pub fn name(b: B) -> Option<String> {
         "Porte d'akagane",
         "Trappe d'akagane",
         "Tansu d'akagane",
+        "Statue de karakuri",
     ][c.form as usize];
     let age = ["", " terni", " patine", " rokusho"][c.age as usize];
     Some(format!("{form}{age}{}", if c.waxed { " cire" } else { "" }))
@@ -299,9 +365,9 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 112);
-        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 112));
-        assert_eq!(id(CHEST, 0, false), COPPER_CHEST);
+        assert_eq!(seen.len(), 120);
+        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 120));
+        assert_eq!((id(CHEST, 0, false), id(STATUE, 0, false)), (COPPER_CHEST, COPPER_STATUE));
         assert_eq!((id(DOOR, 0, false), id(TRAPDOOR, 0, false)), (COPPER_DOOR, COPPER_TRAPDOOR));
         assert!(END <= RESERVED_END);
         assert_eq!((id(BARS, 0, false), id(CHAIN, 0, false), id(LANTERN, 0, false), id(ROD, 0, false)), (COPPER_BARS, COPPER_CHAIN, COPPER_LANTERN, LIGHTNING_ROD));

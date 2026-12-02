@@ -207,6 +207,8 @@ impl Server {
         }
         for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
             m.hp -= 5.0;
+            // Le karakuri frappe perd une patine.
+            crate::mobs::karakuri::struck(m);
         }
         // Le bloc frappe, sous l'eclair : un hiraishin donne son ki ; l'akagane y redevient neuf, et autour de lui.
         self.strike_rod([p[0], p[1] - 1, p[2]]);

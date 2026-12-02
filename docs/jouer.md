@@ -56,6 +56,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Kabocha sculptée.** Un clic droit aux cisailles sur une kabocha y sculpte un visage, tourné vers la face visée (ou vers vous si vous visez le dessus) ; quatre graines en tombent. Posée sur une torche à l'établi, elle donne la kabocha-chochin, qui éclaire.
 
+**Karakuri.** Posez une kabocha sculptée (ou une kabocha-chochin) sur un bloc d'akagane : un karakuri s'éveille, et le bloc devient un tansu d'akagane. Un clic droit la main vide lui reprend ce qu'il porte ; le rayon de miel le cire, la hache retire sa cire ou gratte sa patine. Un clic droit sur une statue de karakuri change sa pose ; à la hache, une statue neuve et non cirée se ranime.
+
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 
 ### Manette
