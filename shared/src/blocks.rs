@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::copper::END;
+pub const HIGH_END: B = COPPER_TORCH + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -287,6 +287,22 @@ pub const CUT_COPPER_SLAB: B = HIGH.start + 32;
 pub const CUT_COPPER_STAIRS: B = HIGH.start + 40;
 /// Ampoule d'akagane : chaque front montant du ki l'allume ou l'eteint (bit 0 : allumee ; bit 1 : alimentee).
 pub const COPPER_BULB: B = HIGH.start + 48;
+/// Koshi d'akagane : des barreaux qui se relient comme une cloison.
+pub const COPPER_BARS: B = HIGH.start + 56;
+/// Kusari d'akagane : une chaine, debout ou couchee (meta : 0 selon y, 1 selon x, 2 selon z).
+pub const COPPER_CHAIN: B = HIGH.start + 64;
+/// Tsuri-doro d'akagane : une lanterne posee ou pendue (bit 0), a la flamme verte.
+pub const COPPER_LANTERN: B = HIGH.start + 72;
+/// Hiraishin : le paratonnerre (bits 1 a 3 : son support, comme un sceau ; bit 0 : frappe, il donne 15 de ki).
+pub const LIGHTNING_ROD: B = HIGH.start + 80;
+/// Koshi de fer : des barreaux qui se relient comme une cloison.
+pub const IRON_BARS: B = crate::copper::RESERVED_END;
+/// Kusari de fer : une chaine (meta comme celle d'akagane).
+pub const IRON_CHAIN: B = IRON_BARS + 1;
+/// Tsuri-doro : la lanterne de fer, posee ou pendue (bit 0).
+pub const LANTERN: B = IRON_BARS + 2;
+/// Bonbori d'akagane : la lanterne de papier a la flamme verte.
+pub const COPPER_TORCH: B = IRON_BARS + 3;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -575,6 +591,14 @@ pub mod t {
     /// L'akagane ouvrage : huit tuiles par etat de patine (bloc, taille, cisele, grille, puis l'ampoule eteinte,
     /// allumee, eteinte alimentee, allumee alimentee).
     pub const COPPER0: u16 = PAGE3 + 25;
+    /// Suite de l'akagane ouvrage : cinq tuiles par patine (koshi, maillons debout, maillons couches, face du
+    /// tsuri-doro, icone du hiraishin).
+    pub const COPPER1: u16 = PAGE3 + 57;
+    pub const IRON_BARS: u16 = PAGE3 + 77;
+    pub const IRON_CHAIN: u16 = PAGE3 + 78;
+    pub const IRON_CHAIN_SIDE: u16 = PAGE3 + 79;
+    pub const LANTERN: u16 = PAGE3 + 80;
+    pub const COPPER_TORCH: u16 = PAGE3 + 81;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -609,13 +633,15 @@ pub enum Shape {
     Ladder,
     /// Natte posee au sol, epaisse d'un seizieme de bloc.
     Mat,
+    /// Petit modele en volume, qui arrete les corps : chaine, tsuri-doro, hiraishin (voir `copper::model_boxes`).
+    Model,
 }
 
 pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -623,7 +649,10 @@ pub fn shape(b: B) -> Shape {
         CUT_COPPER_SLAB..CUT_COPPER_STAIRS => Shape::Slab,
         CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
         PALISADE => Shape::Fence,
-        SHOJI => Shape::Pane,
+        SHOJI | IRON_BARS => Shape::Pane,
+        IRON_CHAIN | LANTERN => Shape::Model,
+        _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
+        _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
         TATAMI | SNOW_LAYER => Shape::Mat,
         _ if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.shape) == Some(1) => Shape::Cross,
@@ -638,6 +667,7 @@ pub fn is_signal(b: B) -> bool {
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
     ) || crate::copper::is_bulb(b)
+        || crate::copper::is_rod(b)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -648,7 +678,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(matches!(b, DOOR | IRON_DOOR) && m & 1 == 1) && !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model => true,
         _ => false,
     }
 }
@@ -744,6 +774,7 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Fence => arms(0.125, 1.0),
         Shape::Pane => arms(0.0625, 1.0),
         Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
+        Shape::Model => crate::copper::model_boxes(model_kind(b), m, collide),
         Shape::Ladder if !collide => {
             let a = crate::signal::attach_of(m);
             vec![match a {
@@ -758,6 +789,26 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
         Shape::Cube if collide && solid(b, m) => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         _ => vec![],
     }
+}
+
+/// La sorte de modele d'un bloc de forme `Model` (une forme de `copper`) : la chaine, le tsuri-doro ou le
+/// hiraishin, de fer ou d'akagane.
+pub fn model_kind(b: B) -> u8 {
+    match b {
+        IRON_CHAIN => crate::copper::CHAIN,
+        LANTERN => crate::copper::LANTERN,
+        _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
+    }
+}
+
+/// Une chaine, de fer ou d'akagane.
+pub fn is_chain(b: B) -> bool {
+    shape(b) == Shape::Model && model_kind(b) == crate::copper::CHAIN
+}
+
+/// Un tsuri-doro, de fer ou d'akagane.
+pub fn is_lantern(b: B) -> bool {
+    shape(b) == Shape::Model && model_kind(b) == crate::copper::LANTERN
 }
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
@@ -789,7 +840,7 @@ pub fn opacity(b: B) -> u8 {
 pub fn washed_away(b: B) -> bool {
     matches!(
         b,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
     )
@@ -1093,7 +1144,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::TOISHI,
         },
         PLANK_SLAB..=VERMILION_STAIRS => tile(material(b), 0, f),
-        COPPER_BLOCK..HIGH_END => crate::copper::tile(b, m),
+        COPPER_BLOCK..crate::copper::END => crate::copper::tile(b, m, f),
+        IRON_BARS => t::IRON_BARS,
+        IRON_CHAIN => crate::copper::chain_tile(m, f, t::IRON_CHAIN, t::IRON_CHAIN_SIDE, t::IRON_BLOCK),
+        LANTERN if f == 2 || f == 3 => t::IRON_BLOCK,
+        LANTERN => t::LANTERN,
+        COPPER_TORCH => t::COPPER_TORCH,
         PALISADE => t::PALISADE,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,

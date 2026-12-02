@@ -258,6 +258,42 @@ const ROWS: &[Row] = &[
     (COPPER_BULB + 5, "ampoule_akagane_terni_cire", 3.0, 6.0, 12, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
     (COPPER_BULB + 6, "ampoule_akagane_patine_cire", 3.0, 6.0, 8, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
     (COPPER_BULB + 7, "ampoule_akagane_rokusho_cire", 3.0, 6.0, 4, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS, "koshi_akagane", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 1, "koshi_akagane_terni", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 2, "koshi_akagane_patine", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 3, "koshi_akagane_rokusho", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 4, "koshi_akagane_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 5, "koshi_akagane_terni_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 6, "koshi_akagane_patine_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_BARS + 7, "koshi_akagane_rokusho_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN, "kusari_akagane", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 1, "kusari_akagane_terni", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 2, "kusari_akagane_patine", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 3, "kusari_akagane_rokusho", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 4, "kusari_akagane_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 5, "kusari_akagane_terni_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 6, "kusari_akagane_patine_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_CHAIN + 7, "kusari_akagane_rokusho_cire", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (COPPER_LANTERN, "tsuridoro_akagane", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 1, "tsuridoro_akagane_terni", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 2, "tsuridoro_akagane_patine", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 3, "tsuridoro_akagane_rokusho", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 4, "tsuridoro_akagane_cire", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 5, "tsuridoro_akagane_terni_cire", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 6, "tsuridoro_akagane_patine_cire", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_LANTERN + 7, "tsuridoro_akagane_rokusho_cire", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (LIGHTNING_ROD, "hiraishin", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 1, "hiraishin_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 2, "hiraishin_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 3, "hiraishin_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 4, "hiraishin_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 5, "hiraishin_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 6, "hiraishin_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (LIGHTNING_ROD + 7, "hiraishin_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (IRON_BARS, "koshi_fer", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (IRON_CHAIN, "kusari_fer", 5.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (LANTERN, "tsuridoro", 3.5, 3.5, 15, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (COPPER_TORCH, "bonbori_akagane", 0.0, 0.0, 14, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -320,7 +356,11 @@ mod tests {
         assert_eq!(ROWS.len(), keys.len(), "une ligne de trop ou en double");
         assert!(props(AIR).is_none() && props(crate::mods::FIRST_BLOCK).is_none());
         // Les blocs de `HIGH` se suivent eux aussi sans trou.
-        assert!((HIGH.start..HIGH_END).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
+        // L'akagane ouvrage, puis les blocs suivants ; entre les deux, des numeros gardes pour l'akagane.
+        assert!((HIGH.start..crate::copper::END).chain(crate::copper::RESERVED_END..HIGH_END).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
+        assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
+        assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));
+        assert_eq!(props(COPPER_LANTERN + 3).map(|p| p.light), Some(15));
         assert_eq!(props(COPPER_BULB + 2).map(|p| (p.light, p.tier)), Some((8, 2)));
         assert_eq!(props(OBSIDIAN).map(|p| p.resistance), Some(1200.0));
         assert_eq!(props(PLANKS).map(|p| p.flame), Some((5, 20)));

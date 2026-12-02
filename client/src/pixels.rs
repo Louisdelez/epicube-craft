@@ -1060,6 +1060,130 @@ fn copper_tiles(img: &mut Img) {
     }
 }
 
+/// Koshi : des barreaux de deux pixels, tenus par deux traverses (nuki).
+const KOSHI: Map = [
+    ".cd..cd..cd..cd.",
+    "cccccccccccccccc",
+    "dddddddddddddddd",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    ".cd..cd..cd..cd.",
+    "cccccccccccccccc",
+    "dddddddddddddddd",
+    ".cd..cd..cd..cd.",
+];
+/// Kusari debout : un maillon de face, un maillon de profil, au milieu de la tuile (la chaine en prend trois
+/// pixels de large).
+const KUSARI_V: Map = [
+    ".......cd.......",
+    "......cbbd......",
+    "......c..d......",
+    "......c..d......",
+    "......cbbd......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    "......cbbd......",
+    "......c..d......",
+    "......c..d......",
+    "......cbbd......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+];
+/// Kusari couche : les memes maillons, en travers.
+const KUSARI_H: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".cccc....cccc...",
+    "cb..bccccb..bccc",
+    "db..bddddb..bddd",
+    ".dddd....dddd...",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+/// Tsuri-doro vu de face : l'anse, le petit toit, le foyer et ses jours (le corps occupe les colonnes 5 a 10
+/// des lignes 8 a 15, le toit les colonnes 6 a 9 des lignes 6 a 8 : ce que decoupent ses boites).
+const TSURIDORO: Map = [
+    "................",
+    "................",
+    "................",
+    ".......aa.......",
+    "......a..a......",
+    "......a..a......",
+    "......abba......",
+    ".....acbbda.....",
+    ".....abbbba.....",
+    ".....abllba.....",
+    ".....alffla.....",
+    ".....alffla.....",
+    ".....abllba.....",
+    ".....abbbba.....",
+    ".....acbbda.....",
+    ".....aaaaaa.....",
+];
+/// Hiraishin debout, pour son icone : la pointe, la tige, une bague.
+const HIRAISHIN: Map = [
+    ".......cd.......",
+    "......cbbd......",
+    "......cbbd......",
+    "......adda......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    "......cbbd......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+    ".......cd.......",
+];
+
+/// Koshi, kusari, tsuri-doro et icone du hiraishin, pour chaque patine ; puis ceux de fer et le bonbori a flamme
+/// verte.
+fn metalwork_tiles(img: &mut Img) {
+    let lantern = |metal: &[(char, u32)], glow: u32, flame: u32| -> Vec<(char, u32)> {
+        let mut p = metal.to_vec();
+        p.push(('l', glow));
+        p.push(('f', flame));
+        p
+    };
+    for age in 0..4usize {
+        let [a, b, c, d, _, _] = COPPER_AGES[age];
+        let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d)];
+        let base = t::COPPER1 + age as u16 * 5;
+        Canvas::tiled(&KOSHI, &pal).blit(img, base, 255);
+        Canvas::tiled(&KUSARI_V, &pal).blit(img, base + 1, 255);
+        Canvas::tiled(&KUSARI_H, &pal).blit(img, base + 2, 255);
+        Canvas::tiled(&TSURIDORO, &lantern(&pal, 0x6FE3A8, 0xD9FFE9)).blit(img, base + 3, 255);
+        Canvas::tiled(&HIRAISHIN, &pal).blit(img, base + 4, 255);
+    }
+    Canvas::tiled(&KOSHI, STEEL_PAL).blit(img, t::IRON_BARS, 255);
+    Canvas::tiled(&KUSARI_V, STEEL_PAL).blit(img, t::IRON_CHAIN, 255);
+    Canvas::tiled(&KUSARI_H, STEEL_PAL).blit(img, t::IRON_CHAIN_SIDE, 255);
+    Canvas::tiled(&TSURIDORO, &lantern(STEEL_PAL, 0xFFC45A, 0xFFF1B8)).blit(img, t::LANTERN, 255);
+    Canvas::tiled(&BONBORI, &[('k', 0xB86A3C), ('y', 0xDFF5E6), ('f', 0x3FD98C), ('t', 0x5A3A28)]).blit(img, t::COPPER_TORCH, 255);
+}
+
 /// Porte fusuma : paysage peint a l'encre, soleil rouge.
 const FUSUMA: Map = [
     "wwwwwwwwwwwwwwww",
@@ -3804,6 +3928,7 @@ pub fn paint(img: &mut Img) {
     Canvas::tiled(&STEEL, GOLD_BLOCK_PAL).lock(GOLD_BLOCK_PAL, "as").sprinkle(&["c"], GOLD_BLOCK_PAL, 10, 175).blit(img, t::GOLD_BLOCK, 255);
     Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
     copper_tiles(img);
+    metalwork_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

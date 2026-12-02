@@ -756,6 +756,9 @@ pub fn icon(id: Id) -> u16 {
     if let Some(t) = crate::mods::with_item(id, |d| d.tile) {
         return t;
     }
+    if let Some(t) = crate::copper::icon(id as B) {
+        return t;
+    }
     if crate::blocks::is_block_item(id) {
         // Les plaques minces se reconnaissent a leur dessus.
         let face = if shape(id as B) == Shape::Thin { 2 } else { 4 };
@@ -814,7 +817,7 @@ pub fn place_block(id: Id) -> Option<B> {
 
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat) || b == CACTUS
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat) || b == CACTUS || crate::blocks::is_lantern(b)
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
@@ -822,6 +825,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         LEVER | BUTTON | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
+        // Le tsuri-doro pendu tient au bloc du dessus.
+        _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         _ => [0, -1, 0],
     }
 }
@@ -846,8 +851,13 @@ pub fn support_ok(b: B, below: B) -> bool {
         SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
-        TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
+        TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
             opaque(below) || below == GLASS
+        }
+        // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
+        // chaine ou un hiraishin (LanternBlock.canSurvive).
+        _ if crate::blocks::is_lantern(b) => {
+            opaque(below) || below == GLASS || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
         }
         _ => true,
     }
@@ -1316,6 +1326,10 @@ pub fn name(id: Id) -> String {
             OBSIDIAN => "Obsidienne",
             FARMLAND => "Terre labouree",
             TORCH => "Lanterne de papier",
+            COPPER_TORCH => "Bonbori d'akagane",
+            IRON_BARS => "Koshi de fer",
+            IRON_CHAIN => "Kusari de fer",
+            LANTERN => "Tsuri-doro",
             LEVER => "Levier de bambou",
             SIGTORCH => "Lanterne hitodama",
             LAMP => "Lanterne andon",

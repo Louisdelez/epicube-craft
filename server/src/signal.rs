@@ -18,7 +18,7 @@ const K_COMPARATOR: u8 = 2;
 const K_OBS_ON: u8 = 3;
 const K_OBS_OFF: u8 = 4;
 const K_LAMP_OFF: u8 = 5;
-const K_BUTTON_OFF: u8 = 6;
+pub(crate) const K_BUTTON_OFF: u8 = 6;
 const K_PISTON: u8 = 7;
 const K_EJECT: u8 = 8;
 const K_TARGET_OFF: u8 = 9;
@@ -37,8 +37,9 @@ pub(crate) fn instrument(below: B) -> u8 {
         // Le bloc d'or sonne la cloche.
         GOLD_BLOCK => 6,
         // L'akagane (bloc, taille, cisele, demi-bloc, marches ; cire ou non) sonne le rappa, la trompette, d'autant
-        // plus voilee qu'il est patine ; la grille et l'ampoule n'ont pas cet instrument.
-        x if shared::copper::of(x).is_some_and(|c| !matches!(c.form, shared::copper::GRATE | shared::copper::BULB)) => 16 + shared::copper::of(x).unwrap().age,
+        // plus voilee qu'il est patine ; les grilles, ampoules, barreaux, chaines, lanternes et hiraishin n'ont pas
+        // cet instrument.
+        x if shared::copper::of(x).is_some_and(|c| c.form <= shared::copper::STAIRS && c.form != shared::copper::GRATE) => 16 + shared::copper::of(x).unwrap().age,
         SAND | GRAVEL => 2,
         GLASS => 3,
         PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION => 4,
@@ -59,6 +60,8 @@ pub(crate) fn instrument(below: B) -> u8 {
 
 /// Duree d'appui d'un sceau, en battements.
 pub(crate) const BUTTON_BEATS: u64 = 10;
+/// Le hiraishin frappe par la foudre donne son ki 8 ticks, soit 4 battements.
+pub(crate) const ROD_BEATS: u64 = 4;
 /// Une dalle se relache ce nombre de battements apres le dernier passage.
 const PLATE_BEATS: u64 = 10;
 /// Une lanterne forcee de s'eteindre 8 fois en 30 battements grille, puis se repose.
@@ -750,6 +753,7 @@ impl Server {
                     BUTTON | WOOD_BUTTON if m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
                     OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
+                    _ if m & 1 == 1 && shared::copper::is_rod(b) && free => plan.push(Pending { due: rt + ROD_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     // L'ampoule d'akagane bascule a chaque front montant du ki (CopperBulbBlock) ; le bit 1 retient
                     // qu'elle est alimentee, le bit 0 qu'elle est allumee.
                     _ if shared::copper::is_bulb(b) => {
@@ -847,6 +851,9 @@ impl Server {
                 }
             }
             (K_BUTTON_OFF, BUTTON | WOOD_BUTTON) => {
+                self.world.set(e.pos, b, m & !1);
+            }
+            (K_BUTTON_OFF, _) if shared::copper::is_rod(b) => {
                 self.world.set(e.pos, b, m & !1);
             }
             (K_PISTON, PISTON | STICKY_PISTON) => self.move_piston(e.pos, b, m, e.val == 1),
@@ -1142,6 +1149,29 @@ mod tests {
         assert!(!sg::conductor(COPPER_BULB) && sg::conductor(COPPER_BLOCK));
         assert_eq!((instrument(COPPER_BLOCK), instrument(CUT_COPPER_STAIRS + 7), instrument(CHISELED_COPPER + 2)), (16, 19, 18));
         assert_eq!((instrument(COPPER_GRATE), instrument(COPPER_BULB + 3)), (0, 0));
+    }
+
+    /// D4d : le hiraishin frappe donne 15 au bloc qui le porte (fortement) et a ses voisins, quatre battements ;
+    /// le fil s'y relie.
+    #[test]
+    fn lightning_rod_gives_ki_when_struck() {
+        let (mut srv, c) = lab();
+        let (block, wire, lamp) = (at(c, 0, 0), at(c, -1, 0), [c[0] + 1, c[1] + 1, c[2]]);
+        let rod = [block[0], block[1] + 1, block[2]];
+        srv.world.set(block, STONE, 0);
+        srv.world.set(rod, LIGHTNING_ROD, 0);
+        srv.world.set(wire, WIRE, 0);
+        srv.world.set(lamp, LAMP, 0);
+        beats(&mut srv, 3);
+        assert_eq!((meta(&srv, wire), meta(&srv, lamp)), (0, 0));
+        assert_eq!(sg::links(&|q| srv.world.get(q).unwrap_or((AIR, 0)), [rod[0] - 1, rod[1], rod[2]])[0], 1, "un fil voisin s'y relie");
+        srv.strike_rod(rod);
+        beats(&mut srv, 2);
+        assert_eq!(meta(&srv, wire), 15, "le bloc porteur est charge fortement");
+        assert_eq!(meta(&srv, lamp), 1, "la lampe voisine s'allume");
+        beats(&mut srv, ROD_BEATS as usize + 4);
+        assert_eq!((meta(&srv, rod), meta(&srv, wire)), (0, 0));
+        assert_eq!(instrument(LIGHTNING_ROD), 0);
     }
 
     #[test]

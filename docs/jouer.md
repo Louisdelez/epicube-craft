@@ -50,7 +50,7 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Compagnons.** Un clic droit avec un os sur un ōkami sauvage, ou avec du poisson cru sur un neko sauvage, tente de l'apprivoiser (une fois sur trois). Ensuite, un clic droit de son maître le fait s'asseoir ou se relever ; avec sa nourriture en main, il se soigne s'il est blessé, sinon il est prêt à se reproduire. Pour approcher un neko sauvage, il faut tenir le poisson sans bouger ni tourner la tête quand il arrive à 6 blocs, ou avancer accroupi.
 
-**L'akagane.** Un clic droit avec un rayon de miel (mitsuro) sur un bloc d'akagane le cire : il ne verdira plus. Un clic droit à la hache retire la cire, puis gratte une patine à chaque coup ; avec un bouclier dans la main gauche, accroupissez-vous (`Maj`) pour gratter plutôt que parer.
+**L'akagane.** Un clic droit avec un rayon de miel (mitsuro) sur un bloc d'akagane le cire : il ne verdira plus. Un clic droit à la hache retire la cire, puis gratte une patine à chaque coup ; avec un bouclier dans la main gauche, accroupissez-vous (`Maj`) pour gratter plutôt que parer. Un tsuri-doro se pend sous un plafond si vous regardez en haut en le posant ; une chaîne suit la face que vous visez.
 
 En vol (créatif et spectateur) : `Espace` monte, `Maj` gauche descend, `Ctrl` accélère. En créatif, deux appuis rapides sur `Espace` font décoller ou atterrir.
 

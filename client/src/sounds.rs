@@ -32,11 +32,12 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
-        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | LEVER | TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
+        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON => ("bois", "bois"),
         GLASS | ICE | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
-        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK => ("pierre", "metal"),
+        | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
+        | IRON_BARS | IRON_CHAIN | LANTERN => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
@@ -47,7 +48,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
 /// Bloc qui fait du bruit en continu : 0 = feu, 1 = eau, 2 = lave.
 pub fn emitter(b: B, m: u8) -> Option<usize> {
     match b {
-        TORCH | IRORI | EMBER | ONIBI => Some(0),
+        TORCH | COPPER_TORCH | IRORI | EMBER | ONIBI => Some(0),
         FURNACE | SMOKER if m & 1 == 1 => Some(0),
         WATER => Some(1),
         LAVA => Some(2),

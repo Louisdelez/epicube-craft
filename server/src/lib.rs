@@ -2384,8 +2384,9 @@ impl Server {
         for st in loot {
             self.drop_at_block(pos, st);
         }
+        // Ce qui tenait dessus tombe (pas ce qui s'accroche ailleurs : un levier au mur, un tsuri-doro pendu).
         let up = [pos[0], pos[1] + 1, pos[2]];
-        if self.world.get(up).is_some_and(|(ub, _)| items::needs_support(ub)) {
+        if self.world.get(up).is_some_and(|(ub, um)| items::needs_support(ub) && items::support_dir(ub, um) == [0, -1, 0]) {
             self.break_block(up, true);
         }
     }
@@ -2884,6 +2885,25 @@ impl Server {
             blocks::OBSERVER => shared::signal::index6(look),
             // L'entree d'une ruche regarde le joueur.
             blocks::BEE_NEST | blocks::BEEHIVE => shared::signal::index4(back),
+            // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
+            b if blocks::is_chain(b) => match normal {
+                [_, 0, 0] => 1,
+                [0, 0, _] => 2,
+                _ => 0,
+            },
+            b if shared::copper::is_rod(b) => attach << 1,
+            // Le tsuri-doro pend si l'on regarde en haut et qu'il le peut, sinon il se pose ; et l'inverse.
+            b if blocks::is_lantern(b) => {
+                let holds = |hang: bool| {
+                    let d = if hang { [0, 1, 0] } else { [0, -1, 0] };
+                    self.world.get(shared::signal::add(cell, d)).is_some_and(|(s, _)| items::support_ok(b, s))
+                };
+                let first = look[1] > 0.0;
+                match [first, !first].into_iter().find(|h| holds(*h)) {
+                    Some(hang) => hang as u8,
+                    None => return false,
+                }
+            }
             _ => 0,
         };
         let below = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).map(|(b, _)| b).unwrap_or(AIR);

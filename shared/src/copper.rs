@@ -1,6 +1,6 @@
 //! L'akagane ouvrage, qui verdit avec le temps comme le cuivre de Minecraft (WeatheringCopper, ChangeOverTimeBlock,
-//! HoneycombItem, CopperBulbBlock, l'eclair qui le nettoie) : sept formes, chacune en quatre etats de patine
-//! (neuf, terni, patine, rokusho, le vert-de-gris des toits de temples), cirees ou non.
+//! HoneycombItem, CopperBulbBlock, LightningRodBlock, l'eclair qui le nettoie) : onze formes, chacune en quatre
+//! etats de patine (neuf, terni, patine, rokusho, le vert-de-gris des toits de temples), cirees ou non.
 //!
 //! - A chaque tick au hasard, un bloc non cire tente sa chance une fois sur 17,6 (0,05688889). Il regarde les
 //!   blocs d'akagane non cires a 4 pas au plus (distance de Manhattan) : un seul plus jeune que lui et il attend ;
@@ -9,6 +9,8 @@
 //! - La foudre qui le frappe le remet a neuf, puis fait reculer d'un etat 3 a 5 chemins de 1 a 8 pas autour.
 //! - L'ampoule bascule a chaque front montant du ki ; allumee, elle donne 15, 12, 8 ou 4 de lumiere selon sa
 //!   patine, et 15 a la balance qui la lit.
+//! - Le koshi (barreaux), le kusari (chaine), le tsuri-doro (lanterne) et le hiraishin (paratonnerre) verdissent
+//!   eux aussi ; le hiraishin attire la foudre a 128 blocs et donne 15 de ki un instant quand elle le frappe.
 use crate::blocks::*;
 
 /// Les formes, dans l'ordre des numeros.
@@ -19,11 +21,17 @@ pub const GRATE: u8 = 3;
 pub const SLAB: u8 = 4;
 pub const STAIRS: u8 = 5;
 pub const BULB: u8 = 6;
-pub const FORMS: u8 = 7;
+pub const BARS: u8 = 7;
+pub const CHAIN: u8 = 8;
+pub const LANTERN: u8 = 9;
+pub const ROD: u8 = 10;
+pub const FORMS: u8 = 11;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
 pub const END: B = HIGH.start + FORMS as B * 8;
+/// Numeros gardes a l'akagane ouvrage (seize formes) : les blocs suivants commencent la.
+pub const RESERVED_END: B = HIGH.start + 16 * 8;
 
 /// Chance, a chaque tick au hasard, qu'un bloc non cire essaie de vieillir (une fois par jour en moyenne).
 pub const TICK_CHANCE: f32 = 0.056_888_89;
@@ -60,6 +68,15 @@ pub fn is_bulb(b: B) -> bool {
 
 pub fn is_grate(b: B) -> bool {
     of(b).is_some_and(|c| c.form == GRATE)
+}
+
+/// La forme d'un bloc d'akagane ouvrage.
+pub fn form(b: B) -> Option<u8> {
+    of(b).map(|c| c.form)
+}
+
+pub fn is_rod(b: B) -> bool {
+    form(b) == Some(ROD)
 }
 
 /// L'age d'un bloc qui vieillit encore ou a fini de vieillir (non cire) : c'est lui que ses voisins comptent.
@@ -124,24 +141,127 @@ pub fn scan_offsets() -> impl Iterator<Item = [i32; 3]> {
     })
 }
 
-/// Tuile d'une variante (toutes ses faces sont pareilles) ; pour l'ampoule, `m` dit si elle est allumee
-/// (bit 0) et alimentee (bit 1).
-pub fn tile(b: B, m: u8) -> u16 {
+/// Tuile d'une variante sur sa face `f` ; pour l'ampoule, `m` dit si elle est allumee (bit 0) et alimentee
+/// (bit 1) ; pour la chaine, son axe (`chain_tile`). Le hiraishin est fait de metal plein, la lanterne a une
+/// face avant et un dessus de metal.
+pub fn tile(b: B, m: u8, f: usize) -> u16 {
     let Some(c) = of(b) else { return 0 };
     let base = t::COPPER0 + c.age as u16 * 8;
+    let more = t::COPPER1 + c.age as u16 * 5;
     match c.form {
-        BLOCK => base,
+        BLOCK | ROD => base,
         CUT | SLAB | STAIRS => base + 1,
         CHISELED => base + 2,
         GRATE => base + 3,
-        _ => base + 4 + (m & 3) as u16,
+        BULB => base + 4 + (m & 3) as u16,
+        BARS => more,
+        CHAIN => chain_tile(m, f, more + 1, more + 2, base),
+        _ if f == 2 || f == 3 => base,
+        _ => more + 3,
+    }
+}
+
+/// L'icone d'une variante : celle du hiraishin le montre debout, avec sa pointe.
+pub fn icon(b: B) -> Option<u16> {
+    let c = of(b)?;
+    (c.form == ROD).then_some(t::COPPER1 + c.age as u16 * 5 + 4)
+}
+
+/// La tuile d'une face de chaine (ou de ce qui s'etire le long d'un axe) : les maillons debout `v` si l'axe
+/// court le long de la hauteur de la tuile sur cette face, couches `h` s'il court sur sa largeur, et `end`
+/// pour les bouts. L'axe est dans `m` (0 y, 1 x, 2 z) ; les faces sont dans l'ordre +X, -X, +Y, -Y, +Z, -Z.
+pub fn chain_tile(m: u8, f: usize, v: u16, h: u16, end: u16) -> u16 {
+    // Pour chaque face, l'axe de sa largeur et celui de sa hauteur (0 x, 1 y, 2 z) : voir client/src/mesh.rs.
+    const UV: [(u8, u8); 6] = [(2, 1), (2, 1), (0, 2), (0, 2), (0, 1), (0, 1)];
+    let axis = chain_axis(m);
+    let (u, w) = UV[f.min(5)];
+    if axis == w {
+        v
+    } else if axis == u {
+        h
+    } else {
+        end
+    }
+}
+
+/// L'axe d'une chaine (0 x, 1 y, 2 z) d'apres sa meta (0 debout, 1 selon x, 2 selon z).
+pub fn chain_axis(m: u8) -> u8 {
+    match m & 3 {
+        1 => 0,
+        2 => 2,
+        _ => 1,
+    }
+}
+
+/// Les boites d'une chaine, d'un tsuri-doro ou d'un hiraishin, en seiziemes de bloc (comme les modeles de
+/// Minecraft) puis en blocs : `collide` pour les corps. La chaine suit son axe ; le tsuri-doro se pose (bit 0
+/// a 0) ou pend (bit 0 a 1) ; le hiraishin pointe a l'oppose de son support (`attach` dans les bits 1 a 3).
+pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
+    let px = |b: [f32; 6]| b.map(|v| v / 16.0);
+    match kind {
+        CHAIN => {
+            let b = px([6.5, 0.0, 6.5, 9.5, 16.0, 9.5]);
+            vec![along(b, chain_axis(m))]
+        }
+        LANTERN if m & 1 == 1 => vec![px([5.0, 1.0, 5.0, 11.0, 8.0, 11.0]), px([6.0, 8.0, 6.0, 10.0, 10.0, 10.0])],
+        LANTERN => vec![px([5.0, 0.0, 5.0, 11.0, 7.0, 11.0]), px([6.0, 7.0, 6.0, 10.0, 9.0, 10.0])],
+        _ => {
+            let up = crate::signal::neg(crate::signal::attach_of(m));
+            let parts = if collide { vec![px([6.0, 0.0, 6.0, 10.0, 16.0, 10.0])] } else { vec![px([7.0, 0.0, 7.0, 9.0, 12.0, 9.0]), px([6.0, 12.0, 6.0, 10.0, 16.0, 10.0])] };
+            parts.into_iter().map(|b| pointing(b, up)).collect()
+        }
+    }
+}
+
+/// Une boite dessinee debout (selon y), couchee selon l'axe `axis` (0 x, 1 y, 2 z).
+fn along(b: Box6, axis: u8) -> Box6 {
+    match axis {
+        0 => [b[1], b[0], b[2], b[4], b[3], b[5]],
+        2 => [b[0], b[2], b[1], b[3], b[5], b[4]],
+        _ => b,
+    }
+}
+
+/// Une boite dessinee pointe en haut, tournee pour pointer vers `d`.
+fn pointing(b: Box6, d: [i32; 3]) -> Box6 {
+    let flip = |lo: f32, hi: f32| (1.0 - hi, 1.0 - lo);
+    match d {
+        [0, -1, 0] => {
+            let (y0, y1) = flip(b[1], b[4]);
+            [b[0], y0, b[2], b[3], y1, b[5]]
+        }
+        [1, 0, 0] => along(b, 0),
+        [-1, 0, 0] => {
+            let a = along(b, 0);
+            let (x0, x1) = flip(a[0], a[3]);
+            [x0, a[1], a[2], x1, a[4], a[5]]
+        }
+        [0, 0, 1] => along(b, 2),
+        [0, 0, -1] => {
+            let a = along(b, 2);
+            let (z0, z1) = flip(a[2], a[5]);
+            [a[0], a[1], z0, a[3], a[4], z1]
+        }
+        _ => b,
     }
 }
 
 /// Nom affiche d'une variante : sa forme, sa patine, sa cire.
 pub fn name(b: B) -> Option<String> {
     let c = of(b)?;
-    let form = ["Bloc d'akagane", "Akagane taille", "Akagane cisele", "Grille d'akagane", "Demi-bloc d'akagane taille", "Marches d'akagane taille", "Ampoule d'akagane"][c.form as usize];
+    let form = [
+        "Bloc d'akagane",
+        "Akagane taille",
+        "Akagane cisele",
+        "Grille d'akagane",
+        "Demi-bloc d'akagane taille",
+        "Marches d'akagane taille",
+        "Ampoule d'akagane",
+        "Koshi d'akagane",
+        "Kusari d'akagane",
+        "Tsuri-doro d'akagane",
+        "Hiraishin",
+    ][c.form as usize];
     let age = ["", " terni", " patine", " rokusho"][c.age as usize];
     Some(format!("{form}{age}{}", if c.waxed { " cire" } else { "" }))
 }
@@ -162,8 +282,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 56);
-        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 56));
+        assert_eq!(seen.len(), 88);
+        assert_eq!((id(0, 0, false), END), (COPPER_BLOCK, HIGH.start + 88));
+        assert!(END <= RESERVED_END);
+        assert_eq!((id(BARS, 0, false), id(CHAIN, 0, false), id(LANTERN, 0, false), id(ROD, 0, false)), (COPPER_BARS, COPPER_CHAIN, COPPER_LANTERN, LIGHTNING_ROD));
+        assert_eq!(name(LIGHTNING_ROD + 6).as_deref(), Some("Hiraishin patine cire"));
         assert!(of(COPPER_BLOCK - 1).is_none() && of(END).is_none());
         // Le chemin de la patine, la cire, la hache.
         assert_eq!(next(COPPER_BLOCK), Some(COPPER_BLOCK + 1));
@@ -197,9 +320,18 @@ mod tests {
 
     #[test]
     fn tiles_and_shapes() {
-        assert_eq!(tile(COPPER_BLOCK, 0), t::COPPER0);
-        assert_eq!(tile(CUT_COPPER_STAIRS + 1, 5), t::COPPER0 + 9);
-        assert_eq!(tile(COPPER_BULB + 7, 3), t::COPPER0 + 3 * 8 + 7);
+        assert_eq!(tile(COPPER_BLOCK, 0, 0), t::COPPER0);
+        assert_eq!(tile(CUT_COPPER_STAIRS + 1, 5, 4), t::COPPER0 + 9);
+        assert_eq!(tile(COPPER_BULB + 7, 3, 2), t::COPPER0 + 3 * 8 + 7);
+        assert_eq!(tile(COPPER_BARS + 2, 0, 4), t::COPPER1 + 10);
+        assert_eq!(tile(LIGHTNING_ROD + 1, 0, 4), t::COPPER0 + 8);
+        assert_eq!(icon(LIGHTNING_ROD + 1), Some(t::COPPER1 + 9));
+        assert_eq!((tile(COPPER_LANTERN, 1, 4), tile(COPPER_LANTERN, 1, 2)), (t::COPPER1 + 3, t::COPPER0));
+        // La chaine debout montre ses maillons debout sur les cotes, ses bouts dessus et dessous ; couchee selon x,
+        // ses maillons couches sur les cotes z et dessus.
+        assert_eq!((tile(COPPER_CHAIN, 0, 0), tile(COPPER_CHAIN, 0, 2)), (t::COPPER1 + 1, t::COPPER0));
+        assert_eq!((tile(COPPER_CHAIN, 1, 4), tile(COPPER_CHAIN, 1, 2), tile(COPPER_CHAIN, 1, 0)), (t::COPPER1 + 2, t::COPPER1 + 2, t::COPPER0));
+        assert_eq!((tile(COPPER_CHAIN, 2, 0), tile(COPPER_CHAIN, 2, 2), tile(COPPER_CHAIN, 2, 4)), (t::COPPER1 + 2, t::COPPER1 + 1, t::COPPER0));
         assert_eq!(shape(CUT_COPPER_SLAB + 5), Shape::Slab);
         assert_eq!(shape(CUT_COPPER_STAIRS + 7), Shape::Stairs);
         assert_eq!(shape(COPPER_BULB), Shape::Cube);
@@ -207,5 +339,25 @@ mod tests {
         assert!(opaque(COPPER_BLOCK) && !opaque(COPPER_GRATE + 2));
         assert_eq!((emit(COPPER_BULB + 1, 0), emit(COPPER_BULB + 1, 1), emit(COPPER_BULB + 7, 3)), (0, 12, 4));
         assert!(is_signal(COPPER_BULB + 5) && !is_signal(COPPER_BLOCK));
+        assert!(is_signal(LIGHTNING_ROD + 3) && !is_signal(COPPER_CHAIN));
+    }
+
+    /// Les boites des modeles : la chaine suit son axe, le tsuri-doro pend ou se pose, le hiraishin pointe a
+    /// l'oppose de son support, sa pointe au bout.
+    #[test]
+    fn model_boxes_follow_their_meta() {
+        let close = |a: Box6, b: [f32; 6]| a.iter().zip(b.iter().map(|v| v / 16.0)).all(|(x, y)| (x - y).abs() < 1e-6);
+        assert!(close(model_boxes(CHAIN, 0, true)[0], [6.5, 0.0, 6.5, 9.5, 16.0, 9.5]));
+        assert!(close(model_boxes(CHAIN, 1, true)[0], [0.0, 6.5, 6.5, 16.0, 9.5, 9.5]));
+        assert!(close(model_boxes(CHAIN, 2, true)[0], [6.5, 6.5, 0.0, 9.5, 9.5, 16.0]));
+        assert!(close(model_boxes(LANTERN, 1, false)[1], [6.0, 8.0, 6.0, 10.0, 10.0, 10.0]));
+        assert!(close(model_boxes(LANTERN, 0, false)[0], [5.0, 0.0, 5.0, 11.0, 7.0, 11.0]));
+        // Pose au sol (attache 0, vers le bas) : debout, la pointe en haut.
+        assert!(close(model_boxes(ROD, 0, false)[1], [6.0, 12.0, 6.0, 10.0, 16.0, 10.0]));
+        // Au plafond (attache 5, vers le haut) : la pointe en bas.
+        assert!(close(model_boxes(ROD, 5 << 1, false)[1], [6.0, 0.0, 6.0, 10.0, 4.0, 10.0]));
+        // Contre un mur a l'ouest (attache 2, vers -x) : il pointe vers +x.
+        assert!(close(model_boxes(ROD, 2 << 1, false)[1], [12.0, 6.0, 6.0, 16.0, 10.0, 10.0]));
+        assert!(close(model_boxes(ROD, 4 << 1, true)[0], [6.0, 6.0, 0.0, 10.0, 10.0, 16.0]));
     }
 }

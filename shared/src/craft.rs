@@ -63,6 +63,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["P", "P"], &[('P', p)], STICK, 4);
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
         add(&mut v, &["C", "S"], &[('C', COAL), ('S', s)], TORCH as Id, 4);
+        add(&mut v, &["N", "C", "S"], &[('N', COPPER_NUGGET), ('C', COAL), ('S', s)], COPPER_TORCH as Id, 4);
         add(&mut v, &["CCC", "C C", "CCC"], &[('C', c)], FURNACE as Id, 1);
         add(&mut v, &["PPP", "P P", "PPP"], &[('P', p)], CHEST as Id, 1);
         for (tier, mat) in [(0, p), (1, c), (2, IRON_INGOT), (3, DIAMOND), (5, COPPER_INGOT), (6, GOLD_INGOT)] {
@@ -219,6 +220,17 @@ fn builtin() -> &'static [Recipe] {
                 }
             }
         }
+        // Koshi, kusari, tsuri-doro et hiraishin : de fer, ou d'akagane neuf (il verdit ensuite). Six lingots en deux
+        // rangees font seize barreaux ; une pepite, un lingot, une pepite, une chaine ; huit pepites autour d'une
+        // lanterne de papier, un tsuri-doro ; trois lingots d'akagane debout, un hiraishin. La pepite d'akagane
+        // sur un charbon et un baton donne quatre bonbori a flamme verte.
+        add(&mut v, &["III", "III"], &[('I', IRON_INGOT)], IRON_BARS as Id, 16);
+        add(&mut v, &["III", "III"], &[('I', COPPER_INGOT)], COPPER_BARS as Id, 16);
+        add(&mut v, &["N", "I", "N"], &[('N', IRON_NUGGET), ('I', IRON_INGOT)], IRON_CHAIN as Id, 1);
+        add(&mut v, &["N", "I", "N"], &[('N', COPPER_NUGGET), ('I', COPPER_INGOT)], COPPER_CHAIN as Id, 1);
+        add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', TORCH as Id)], LANTERN as Id, 1);
+        add(&mut v, &["NNN", "NTN", "NNN"], &[('N', COPPER_NUGGET), ('T', COPPER_TORCH as Id)], COPPER_LANTERN as Id, 1);
+        add(&mut v, &["I", "I", "I"], &[('I', COPPER_INGOT)], LIGHTNING_ROD as Id, 1);
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
         add(&mut v, &[" G ", "GVG", " G "], &[('G', GLASS as Id), ('V', VOLT_DUST)], LAMP as Id, 1);
@@ -603,6 +615,19 @@ mod tests {
                 assert_eq!(match_grid(&grid([0, b, 0, b, EMBER_CRYSTAL, b, 0, VOLT_DUST, 0])).map(|r| (r.out, r.n)), Some((k(cu::BULB), 4)));
             }
         }
+        // Koshi, kusari, tsuri-doro, hiraishin et bonbori, de fer ou d'akagane neuf.
+        let ii = IRON_INGOT;
+        assert_eq!(match_grid(&grid([ii, ii, ii, ii, ii, ii, 0, 0, 0])).map(|r| (r.out, r.n)), Some((IRON_BARS as Id, 16)));
+        let ci = COPPER_INGOT;
+        assert_eq!(match_grid(&grid([0, 0, 0, ci, ci, ci, ci, ci, ci])).map(|r| (r.out, r.n)), Some((COPPER_BARS as Id, 16)));
+        assert_eq!(match_grid(&grid([0, COPPER_NUGGET, 0, 0, ci, 0, 0, COPPER_NUGGET, 0])).map(|r| r.out), Some(COPPER_CHAIN as Id));
+        assert_eq!(match_grid(&grid([IRON_NUGGET, 0, 0, ii, 0, 0, IRON_NUGGET, 0, 0])).map(|r| r.out), Some(IRON_CHAIN as Id));
+        let n = IRON_NUGGET;
+        assert_eq!(match_grid(&grid([n, n, n, n, TORCH as Id, n, n, n, n])).map(|r| r.out), Some(LANTERN as Id));
+        let n = COPPER_NUGGET;
+        assert_eq!(match_grid(&grid([n, n, n, n, COPPER_TORCH as Id, n, n, n, n])).map(|r| r.out), Some(COPPER_LANTERN as Id));
+        assert_eq!(match_grid(&grid([0, ci, 0, 0, ci, 0, 0, ci, 0])).map(|r| r.out), Some(LIGHTNING_ROD as Id));
+        assert_eq!(match_grid(&grid([0, 0, n, 0, 0, COAL, 0, 0, STICK])).map(|r| (r.out, r.n)), Some((COPPER_TORCH as Id, 4)));
         // Seul le bloc neuf (cire ou non) rend ses lingots ; le rayon de miel cire toutes les variantes.
         assert!(match_grid(&grid([0, 0, 0, 0, cid(cu::BLOCK, 1, false) as Id, 0, 0, 0, 0])).is_none());
         for form in 0..cu::FORMS {

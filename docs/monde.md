@@ -164,12 +164,29 @@ Neuf lingots d'akagane font un **bloc d'akagane**. Il se travaille en sept forme
 
 **La patine.** À l'air, l'akagane non ciré passe par quatre états : **neuf** (orange), **terni**, **patiné**, puis **rokushō**, le vert-de-gris des toits de temples. À chaque tick au hasard, un bloc tente sa chance une fois sur 17,6 : il regarde l'akagane non ciré à 4 pas au plus ; si l'un d'eux est plus jeune que lui, il attend ; sinon sa chance vaut ((plus vieux + 1) / (plus vieux + même âge + 1))², et seulement les trois quarts pour un bloc neuf. Un bloc seul verdit donc en quelques jours de jeu, un grand toit d'un même âge bien plus lentement, de proche en proche.
 
-- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 56 blocs en tout.
+- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 88 blocs en tout, avec le koshi, le kusari, le tsuri-doro et le hiraishin (plus bas).
 - La **hache**, clic droit, retire d'abord la cire, puis **gratte** une patine à chaque coup (elle s'use d'un cran). Avec un bouclier dans l'autre main, il faut être accroupi.
 - La **foudre** remet à neuf le bloc d'akagane qu'elle frappe, puis fait reculer d'une patine l'akagane non ciré le long de 3 à 5 chemins de 1 à 8 pas autour de lui.
 - La **grille** laisse passer la lumière et le regard, pas les corps.
 - L'**ampoule** s'allume ou s'éteint à **chaque front montant** du ki, et garde son état quand le ki retombe : c'est une mémoire. Allumée, elle éclaire de 15, 12, 8 ou 4 selon sa patine, et une balance placée derrière elle lit 15. Elle ne conduit pas le ki.
 - Sous un tambour, l'akagane (bloc, taillé, ciselé, demi-bloc, marches) sonne le **rappa**, une trompette, de plus en plus voilée avec la patine.
+
+## Barreaux, chaînes, lanternes et paratonnerre
+
+| Bloc | Recette | Ce qu'il fait |
+|---|---|---|
+| **Koshi** de fer ou d'akagane (barreaux) | six lingots en deux rangées → 16 | se relie comme une cloison aux koshi, aux shoji et aux blocs pleins voisins ; 5 de dureté, pioche de bois |
+| **Kusari** de fer ou d'akagane (chaîne) | une pépite, un lingot, une pépite, en colonne | suit l'axe de la face visée : debout, ou couchée selon x ou z ; fine (3 pixels), on s'y heurte |
+| **Tsuri-doro** (lanterne de fer) | huit pépites de fer autour d'une lanterne de papier | 15 de lumière ; posé sur un appui, ou pendu sous un appui si l'on regarde en haut en le posant |
+| **Tsuri-doro d'akagane** | huit pépites d'akagane autour d'un bonbori d'akagane | pareil, à la flamme verte |
+| **Bonbori d'akagane** | une pépite d'akagane sur un charbon et un bâton → 4 | une lanterne de papier à la flamme verte, 14 de lumière |
+| **Hiraishin** (paratonnerre) | trois lingots d'akagane en colonne | s'adosse au bloc visé et pointe à l'opposé ; 3 de dureté, pioche de pierre |
+
+Le tsuri-doro veut un appui en son milieu : un bloc plein, une vitre ou un shoji, un koshi, une palissade, une chaîne ou un hiraishin. Retirez-le, il tombe. L'eau ne l'emporte pas, mais le poussoir le casse.
+
+Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comme le reste, se cirent et se grattent ; seule leur version neuve se fabrique. Le bonbori, lui, ne change pas.
+
+**La foudre et le hiraishin.** Quand la foudre tombe pendant l'orage, elle cherche d'abord le hiraishin le plus proche à 128 blocs, s'il est le plus haut bloc de sa colonne : elle frappe sa pointe. Sinon, elle tombe sur une créature ou un joueur à 3 blocs de sa colonne, à ciel ouvert ; sinon, au sol. Frappé, le hiraishin redevient neuf (s'il n'est pas ciré), nettoie l'akagane autour de lui, et donne **15 de ki** pendant 8 ticks : fortement au bloc qui le porte, faiblement à ses voisins. Un fil de reiseki s'y relie. Aucun feu ne prend sur sa pointe, et aucun hone-uma piégé n'y naît.
 
 ## Outils et armes
 

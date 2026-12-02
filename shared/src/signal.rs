@@ -101,6 +101,8 @@ pub fn links(get: Get, p: P3) -> [u8; 4] {
             REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
             // Le daruma ne se relie que par son dos, d'ou sort le signal.
             OBSERVER => facing6(m) == *d,
+            // Le hiraishin est une source de ki : le fil s'y relie.
+            _ if crate::copper::is_rod(b) => true,
             _ => false,
         };
         if side || (!conductor(b) && get(add(q, DOWN)).0 == WIRE) {
@@ -163,6 +165,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         REPEATER if m & 16 != 0 && facing4(m) == d => 15,
         COMPARATOR if facing4(m) == d => m >> 4,
         OBSERVER if m & 8 != 0 && facing6(m) == neg(d) => 15,
+        // Le hiraishin frappe par la foudre donne 15 tout autour (LightningRodBlock).
+        _ if m & 1 == 1 && crate::copper::is_rod(b) => 15,
         _ => 0,
     }
 }
@@ -175,6 +179,8 @@ pub fn strong_to(get: Get, q: P3, d: P3) -> bool {
         PLATE | DETECTOR_RAIL | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => d == DOWN,
         SIGTORCH => d == UP,
         REPEATER | COMPARATOR | OBSERVER => true,
+        // Le hiraishin charge fortement le bloc qui le porte.
+        _ if crate::copper::is_rod(b) => attach_of(m) == d,
         _ => false,
     }
 }

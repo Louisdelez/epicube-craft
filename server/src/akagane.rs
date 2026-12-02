@@ -1,5 +1,6 @@
 //! L'akagane ouvrage dans le monde (voir shared::copper) : la patine qui gagne au hasard des ticks, la cire du
-//! rayon de miel, la hache qui retire la cire ou gratte la patine, la foudre qui nettoie le metal.
+//! rayon de miel, la hache qui retire la cire ou gratte la patine, la foudre qui nettoie le metal, et le
+//! hiraishin qui l'attire.
 use super::*;
 use shared::blocks::B;
 use shared::copper;
@@ -62,6 +63,56 @@ impl Server {
             c.inv_dirty = true;
         }
         true
+    }
+
+    /// Ou tombe la foudre qui vise la colonne de `center` (le premier bloc d'air au-dessus du sol) : sur le
+    /// hiraishin le plus proche a 128 blocs, s'il est le plus haut bloc de sa colonne ; sinon sur une creature ou
+    /// un joueur a 3 blocs de la colonne, sous le ciel ; sinon au sol (ServerLevel.findLightningTargetAround).
+    pub(crate) fn lightning_target(&mut self, center: [i32; 3]) -> [i32; 3] {
+        if let Some(rod) = self.nearest_rod(center) {
+            return [rod[0], rod[1] + 1, rod[2]];
+        }
+        let (x0, z0) = (center[0] as f64 - 3.0, center[2] as f64 - 3.0);
+        let inside = |p: [f64; 3]| p[0] >= x0 && p[0] <= x0 + 7.0 && p[2] >= z0 && p[2] <= z0 + 7.0 && p[1] >= center[1] as f64 - 3.0;
+        let cell = |p: [f64; 3]| [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32];
+        let mut found: Vec<[i32; 3]> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && inside(c.pos)).map(|c| cell(c.pos)).collect();
+        found.extend(self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && inside(m.pos.to_array())).map(|m| cell(m.pos.to_array())));
+        found.retain(|p| self.top_solid_any(p[0], p[2]).is_none_or(|top| top < p[1]));
+        if found.is_empty() {
+            return center;
+        }
+        found[self.rng.range(0, found.len() as i32) as usize]
+    }
+
+    /// Le hiraishin le plus proche de `center`, a 128 blocs au plus, qui soit le plus haut bloc de sa colonne.
+    fn nearest_rod(&self, center: [i32; 3]) -> Option<[i32; 3]> {
+        const RANGE: i32 = 128;
+        let rods = copper::id(copper::ROD, 0, false)..copper::id(copper::ROD, 0, false) + 8;
+        let mut best: Option<(i64, [i32; 3])> = None;
+        let (k0, k1) = ((center[0] - RANGE) >> 4, (center[0] + RANGE) >> 4);
+        let (j0, j1) = ((center[2] - RANGE) >> 4, (center[2] + RANGE) >> 4);
+        for (&(cx, cz), ch) in self.world.chunks.iter().filter(|(k, _)| (k0..=k1).contains(&k.0) && (j0..=j1).contains(&k.1)) {
+            for (i, b) in ch.c.b.iter().enumerate() {
+                if !rods.contains(b) {
+                    continue;
+                }
+                let (x, z, y) = (i % 16, (i / 16) % 16, i / 256);
+                let p = [cx * 16 + x as i32, y as i32, cz * 16 + z as i32];
+                let d: i64 = (0..3).map(|a| ((p[a] - center[a]) as i64).pow(2)).sum();
+                if d <= (RANGE as i64).pow(2) && best.is_none_or(|(bd, _)| d < bd) && ch.c.top(x, z) == Some(y) {
+                    best = Some((d, p));
+                }
+            }
+        }
+        best.map(|(_, p)| p)
+    }
+
+    /// La foudre frappe un hiraishin : il donne 15 de ki pendant 8 ticks (LightningRodBlock.onLightningStrike).
+    pub(crate) fn strike_rod(&mut self, p: [i32; 3]) {
+        let Some((b, m)) = self.world.get(p).filter(|(b, _)| copper::is_rod(*b)) else { return };
+        self.world.set(p, b, m | 1);
+        self.world.pending.push(crate::world::Pending { due: self.world.rt + crate::signal::ROD_BEATS, pos: p, kind: crate::signal::K_BUTTON_OFF, val: 0 });
+        self.world.signal_dirty = true;
     }
 
     /// La foudre frappe le bloc `struck` : de l'akagane non cire redevient neuf ; s'il est d'akagane (cire ou
@@ -211,6 +262,76 @@ mod tests {
         srv.clients.get_mut(&id).unwrap().mode = shared::rules::ADVENTURE;
         srv.use_item(id, Some((p, up)));
         assert_eq!(srv.world.get(p).unwrap().0, COPPER_BLOCK + 2);
+    }
+
+    /// Le hiraishin le plus proche, s'il est le plus haut de sa colonne et a 128 blocs, attire la foudre ;
+    /// sinon elle tombe sur un joueur pres de la colonne, ou au sol. Frappe, il redevient neuf et donne son ki.
+    #[test]
+    fn lightning_rod_attracts_and_powers() {
+        let (mut srv, c) = lab();
+        let rod = [c[0] + 5, c[1] + 1, c[2]];
+        srv.world.set(rod, LIGHTNING_ROD + 2, 0);
+        let center = [c[0], c[1] + 1, c[2]];
+        assert_eq!(srv.lightning_target(center), [rod[0], rod[1] + 1, rod[2]]);
+        // Un toit sur le hiraishin : il n'attire plus rien.
+        srv.world.set([rod[0], rod[1] + 2, rod[2]], STONE, 0);
+        assert_eq!(srv.lightning_target(center), center);
+        srv.world.set([rod[0], rod[1] + 2, rod[2]], AIR, 0);
+        // Trop loin : rien.
+        assert_eq!(srv.lightning_target([c[0] + 200, c[1] + 1, c[2]]), [c[0] + 200, c[1] + 1, c[2]]);
+        // Frappe : le ki pendant quatre battements, la patine effacee, pas de feu sur sa pointe.
+        srv.lightning([rod[0], rod[1] + 1, rod[2]]);
+        assert_eq!(srv.world.get(rod), Some((LIGHTNING_ROD, 1)));
+        assert_ne!(srv.world.get([rod[0], rod[1] + 1, rod[2]]).map(|x| x.0), Some(FIRE));
+        for _ in 0..crate::signal::ROD_BEATS + 1 {
+            srv.tick_signal();
+        }
+        assert_eq!(srv.world.get(rod), Some((LIGHTNING_ROD, 0)));
+        // Sans hiraishin, un joueur a deux blocs de la colonne, sous le ciel, prend la foudre.
+        srv.world.set(rod, AIR, 0);
+        let (_id, _rx) = player(&mut srv, [c[0] as f64 + 2.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        assert_eq!(srv.lightning_target(center), [c[0] + 2, c[1] + 1, c[2]]);
+    }
+
+    /// La pose : la chaine suit l'axe de la face visee, le hiraishin s'adosse au bloc vise, le tsuri-doro pend
+    /// si l'on regarde en haut sous un plafond, se pose sinon, et tombe quand on lui retire son appui.
+    #[test]
+    fn chains_rods_and_lanterns_are_placed() {
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 2.5]);
+        let wall = [c[0] + 2, c[1] + 2, c[2]];
+        srv.world.set(wall, STONE, 0);
+        let give = |srv: &mut Server, item: B| srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(item as u16, 4));
+        // Contre le flanc -X du bloc : la chaine couchee selon x, le hiraishin pointe vers -X.
+        let side = [wall[0] - 1, wall[1], wall[2]];
+        give(&mut srv, IRON_CHAIN);
+        srv.use_item(id, Some((wall, side)));
+        assert_eq!(srv.world.get(side), Some((IRON_CHAIN, 1)));
+        srv.world.set(side, AIR, 0);
+        give(&mut srv, LIGHTNING_ROD);
+        srv.use_item(id, Some((wall, side)));
+        assert_eq!(srv.world.get(side), Some((LIGHTNING_ROD, 1 << 1)), "adosse vers +X");
+        // Sous le bloc, en regardant en haut : pendu.
+        let under = [wall[0], wall[1] - 1, wall[2]];
+        srv.clients.get_mut(&id).unwrap().pitch = 0.6;
+        give(&mut srv, COPPER_LANTERN);
+        srv.use_item(id, Some((wall, under)));
+        assert_eq!(srv.world.get(under), Some((COPPER_LANTERN, 1)));
+        // Casser le sol sous lui ne le fait pas tomber ; sans plafond, il tombe.
+        srv.break_block([under[0], under[1] - 1, under[2]], true);
+        srv.tick_updates();
+        assert_eq!(srv.world.get(under), Some((COPPER_LANTERN, 1)));
+        srv.world.set(wall, AIR, 0);
+        srv.tick_updates();
+        assert_eq!(srv.world.get(under).map(|x| x.0), Some(AIR));
+        // Au sol, en regardant en bas : pose.
+        let floor = [c[0] + 1, c[1], c[2]];
+        let on = [floor[0], floor[1] + 1, floor[2]];
+        srv.clients.get_mut(&id).unwrap().pitch = -0.6;
+        give(&mut srv, LANTERN);
+        srv.use_item(id, Some((floor, on)));
+        assert_eq!(srv.world.get(on), Some((LANTERN, 0)));
+        assert_eq!(blocks::emit(LANTERN, 0), 15);
     }
 
     /// La foudre remet a neuf le bloc frappe et nettoie l'akagane autour, jamais la cire.

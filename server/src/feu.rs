@@ -30,7 +30,9 @@ impl Server {
     /// Un feu tient-il en `p` : sur un bloc plein, ou contre un bloc inflammable.
     pub(crate) fn fire_holds(&self, p: [i32; 3]) -> bool {
         let below = self.world.get(add(p, [0, -1, 0]));
-        below.is_some_and(|(b, m)| blocks::solid(b, m)) || self.burnable_near(p)
+        // Il faut un dessus plein : pas une palissade, une cloison, une chaine ou la pointe d'un hiraishin.
+        let sturdy = |b: blocks::B, m: u8| blocks::solid(b, m) && !matches!(blocks::shape(b), blocks::Shape::Fence | blocks::Shape::Pane | blocks::Shape::Model);
+        below.is_some_and(|(b, m)| sturdy(b, m)) || self.burnable_near(p)
     }
 
     /// Allume un feu en `p` s'il y a de l'air et qu'il peut y tenir (briquet, lave, boule de feu).

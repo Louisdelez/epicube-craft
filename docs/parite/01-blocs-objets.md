@@ -200,8 +200,8 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:*copper_bulb` (×8) | ampoule : bascule à chaque impulsion ; lumière 15/12/8/4 selon l'oxydation | Ampoule d'akagane à croisillons kumiko (D4c) : bascule au front montant, lumière 15/12/8/4, balance 15, ne conduit pas | identique | — |
 | `minecraft:*copper_chest` (×8) | coffre de cuivre, rangé par le golem de cuivre | — | absent | coffre « dōbitsu » |
 | `minecraft:*copper_golem_statue` (×8) | statue du golem de cuivre (oxydé jusqu'à se figer) | — | absent | statue « karakuri ningyō » figée par la patine |
-| `minecraft:*lightning_rod` (×8) | paratonnerre : attire la foudre (rayon 128), donne un signal | — | absent | « hirai-shin » sur un pinacle de pagode |
-| `minecraft:*copper_bars` `minecraft:*copper_chain` `minecraft:*copper_lantern` (×24) | barreaux, chaînes et lanternes de cuivre (lanterne : lumière 15) | — | absent | chaînes de pluie « kusari-doi », lanterne de bronze suspendue |
+| `minecraft:*lightning_rod` (×8) | paratonnerre : attire la foudre (rayon 128), donne un signal | Hiraishin, 4 patines, ciré ou non (D4d) : 3/6, pioche de pierre, adossé à la face visée ; attire la foudre à 128 blocs s'il est le plus haut de sa colonne ; frappé, 15 de ki 8 ticks (fort vers son support), redevient neuf | différent : pas d'étincelles pendant l'orage (les particules viendront en F4), ne se remplit pas d'eau | — |
+| `minecraft:*copper_bars` `minecraft:*copper_chain` `minecraft:*copper_lantern` (×24) | barreaux, chaînes et lanternes de cuivre (lanterne : lumière 15) | Koshi, kusari et tsuri-doro d'akagane, 4 patines, cirés ou non (D4d) : comme ceux de fer, verdissent ; le tsuri-doro à flamme verte | différent : ne se remplissent pas d'eau | — |
 
 ### 4. Végétation, arbres et cultures
 
@@ -391,8 +391,8 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 |---|---|---|---|---|
 | `minecraft:torch` | torche : lumière 14, 0 ; charbon + bâton → 4 | Lanterne de papier `TORCH` blocks.rs:35 (craft.rs:57) | identique | — |
 | `minecraft:wall_torch` | torche au mur | — | absent : la lanterne ne se pose qu'au sol (items.rs:479-485) | lanterne murale « kabe-chōchin » |
-| `minecraft:soul_torch` `minecraft:soul_wall_torch` `minecraft:copper_torch` `minecraft:copper_wall_torch` (×4) | torche des âmes (10), torche de cuivre (14, flamme verte) | — | absent | lanterne d'onibi, lanterne de bronze |
-| `minecraft:lantern` `minecraft:soul_lantern` (×2) | lanterne (3,5 ; lumière 15 / 10), suspendue ou posée | — | absent | lanterne de pierre « tōrō » posée, « tsuri-dōrō » suspendue |
+| `minecraft:soul_torch` `minecraft:soul_wall_torch` `minecraft:copper_torch` `minecraft:copper_wall_torch` (×4) | torche des âmes (10), torche de cuivre (14, flamme verte) | Bonbori d'akagane `COPPER_TORCH` (D4d) : 14, flamme verte, pépite/charbon/bâton → 4 | différent : la torche des âmes manque (avec le Yomi, D12), et comme la lanterne de papier il ne s'accroche pas aux murs | lanterne d'onibi |
+| `minecraft:lantern` `minecraft:soul_lantern` (×2) | lanterne (3,5 ; lumière 15 / 10), suspendue ou posée | Tsuri-doro `LANTERN` (D4d) : 3,5, lumière 15, posé ou pendu selon le regard, appui central, cassé par le poussoir | différent : la lanterne des âmes manque (D12), pas d'eau dedans | lanterne de pierre « tōrō » posée |
 | `minecraft:campfire` | 2/2 ; lumière 15 ; cuit 4 aliments en 30 s sans combustible ; blesse ; fumée-signal ; donne 2 charbons de bois | Foyer irori `IRORI` blocks.rs:103 | différent : lumière 13 (blocks.rs:521), ne blesse pas, se rend lui-même | — |
 | `minecraft:soul_campfire` | feu de camp des âmes (10) | — | absent | irori d'onibi |
 | `minecraft:ochre_froglight` `minecraft:verdant_froglight` `minecraft:pearlescent_froglight` (×3) | lumières de grenouille (15) | — | absent | « lanternes de luciole » de trois couleurs |
@@ -428,7 +428,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:glass` | 0,3 ; ne rend rien ; sable cuit | Paroi shoji `GLASS` blocks.rs:23 | identique | — |
 | `minecraft:glass_pane` | 0,3 ; 6 → 16 ; ne rend rien sans Toucher de soie | Cloison shoji `SHOJI` blocks.rs:108 | différent : se rend elle-même (items.rs:735) | — |
 | `minecraft:tinted_glass` | verre teinté : bloque la lumière | — | absent | shoji double « fusuma » opaque |
-| `minecraft:iron_bars` `minecraft:iron_chain` (×2) | barreaux, chaîne (5/6) | — | absent | grille de fer « tetsu-kōshi », chaîne de pluie |
+| `minecraft:iron_bars` `minecraft:iron_chain` (×2) | barreaux, chaîne (5/6) | Koshi de fer `IRON_BARS` et kusari de fer `IRON_CHAIN` (D4d) : 5/6, pioche de bois ; le koshi se relie comme une cloison, la chaîne suit l'axe de la face visée | identique (sauf l'eau qu'ils ne retiennent pas) | — |
 | `minecraft:cobweb` | 4,0 ; épée ou cisailles pour la ficelle ; ralentit × 0,25 | Toile de tsuchigumo `COBWEB` blocks.rs:117 | différent : 2,0 (items.rs:532), rend toujours une ficelle, ne ralentit pas | — |
 
 ### 14. Décoration et divers

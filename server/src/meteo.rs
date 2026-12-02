@@ -126,7 +126,7 @@ impl Server {
     }
 
     /// Le bloc le plus haut qui arrete la pluie (tout bloc sauf l'air).
-    fn top_solid_any(&self, x: i32, z: i32) -> Option<i32> {
+    pub(crate) fn top_solid_any(&self, x: i32, z: i32) -> Option<i32> {
         (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR))
     }
 
@@ -140,11 +140,13 @@ impl Server {
             if self.weather.rain && self.weather.thunder && self.rng.range(0, 100_000) == 0 {
                 let (x, z) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
                 if let Some(top) = self.top_solid_any(x, z) {
-                    let p = [x, top + 1, z];
+                    // Un hiraishin a 128 blocs l'attire ; sinon une creature sous le ciel, pres de la colonne.
+                    let p = self.lightning_target([x, top + 1, z]);
                     if self.precip_at(p) == Precip::Rain {
                         // Une fois sur cent par point de difficulte locale, elle laisse un hone-uma piege et ne
-                        // blesse rien.
-                        let trap = self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty() * 0.01;
+                        // blesse rien ; jamais sur un hiraishin.
+                        let on_rod = self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(b, _)| shared::copper::is_rod(b));
+                        let trap = !on_rod && self.game.on(shared::gamerules::SPAWN_MOBS) && self.rng.d() < self.local_difficulty() * 0.01;
                         if trap {
                             self.trap_horse(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5));
                         } else {
@@ -206,7 +208,8 @@ impl Server {
         for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
             m.hp -= 5.0;
         }
-        // Le bloc frappe, sous l'eclair : l'akagane y redevient neuf, et autour de lui.
+        // Le bloc frappe, sous l'eclair : un hiraishin donne son ki ; l'akagane y redevient neuf, et autour de lui.
+        self.strike_rod([p[0], p[1] - 1, p[2]]);
         self.lightning_cleans_copper([p[0], p[1] - 1, p[2]]);
         self.ignite(p);
         if self.rules.difficulty >= shared::rules::NORMAL {
