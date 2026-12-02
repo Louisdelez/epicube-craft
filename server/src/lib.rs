@@ -2382,9 +2382,9 @@ impl Server {
                     self.break_block(body, harvest);
                 }
             }
-            // Les deux moities d'une porte partent ensemble : la basse seule donne la porte, qu'on ait casse le haut
-            // ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
-            _ if blocks::shape(b) == blocks::Shape::Door => {
+            // Les deux moities d'une porte (ou d'une grande fleur) partent ensemble : la basse seule donne la porte,
+            // qu'on ait casse le haut ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
+            _ if blocks::shape(b) == blocks::Shape::Door || shared::flowers::tall(b) => {
                 let upper = m & blocks::DOOR_UPPER != 0;
                 let other = [pos[0], pos[1] + if upper { -1 } else { 1 }, pos[2]];
                 if self.world.get(other).is_some_and(|(ob, om)| ob == b && (om & blocks::DOOR_UPPER != 0) != upper) {
@@ -2889,6 +2889,20 @@ impl Server {
         } else {
             None
         };
+        // Des petales de sakura poses sur leurs pareils qui en ont moins de quatre : un de plus
+        // (FlowerBedBlock.canBeReplaced).
+        let bed = |b: blocks::B, m: u8| b == nb && shared::flowers::petals(b) && shared::flowers::petal_count(m) < 4;
+        let bed_at = if bed(target, tm) { Some((pos, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(_, m)| (place, m)) };
+        if let Some((at, m)) = bed_at {
+            if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, m + 1) {
+                return false;
+            }
+            if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
+                c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                c.inv_dirty = true;
+            }
+            return true;
+        }
         if let Some(at) = merge {
             if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, 2) {
                 return false;
@@ -2933,6 +2947,15 @@ impl Server {
             // Sous un plafond, ou contre le haut d'un cote, le demi-bloc et la marche se posent en haut, renverses.
             b if blocks::shape(b) == blocks::Shape::Slab => upper as u8,
             b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if upper { 4 } else { 0 },
+            // La grande fleur : deux cases libres (DoublePlantBlock.getStateForPlacement).
+            b if shared::flowers::tall(b) => {
+                if !self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, _)| items::replaceable(a)) {
+                    return false;
+                }
+                0
+            }
+            // Les petales se tournent comme le joueur.
+            b if shared::flowers::petals(b) => shared::signal::index4(look) << 2,
             // La porte : deux cases libres et un dessus plein dessous ; elle regarde ou regarde le joueur, sa
             // charniere se met du cote du mur ; ouverte d'emblee si le ki la touche (DoorBlock).
             b if blocks::shape(b) == blocks::Shape::Door => {
@@ -3054,8 +3077,8 @@ impl Server {
         if !self.world.set(cell, nb, meta) {
             return false;
         }
-        // La moitie haute de la porte (DoorBlock.setPlacedBy).
-        if blocks::shape(nb) == blocks::Shape::Door {
+        // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
+        if blocks::shape(nb) == blocks::Shape::Door || shared::flowers::tall(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
         }
         if shared::signal::is_rail(nb) {

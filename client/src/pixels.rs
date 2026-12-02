@@ -1651,10 +1651,276 @@ const FLOWER_SPRITES: [(&Map, &Pal); 12] = [
     (&F_SUZURAN, F_SUZURAN_PAL),
 ];
 
-/// Les petites fleurs : une tuile chacune, a partir de `t::FLOWERS`.
+// ---- Les grandes fleurs (bas, haut) et les petales de sakura (1 a 4), vus d'en haut.
+/// Himawari, le bas : la tige et ses grandes feuilles.
+const F_HIMAWARI_LOW: Map = [
+    "................",
+    ".......g........",
+    "..ll...g........",
+    ".llll..g........",
+    "..llllgg........",
+    "....lllg..ll....",
+    ".......g.llll...",
+    ".......gllll....",
+    ".......gll......",
+    "..ll...g........",
+    ".llll..g........",
+    "..lllllg........",
+    "......lg..l.....",
+    ".......g.ll.....",
+    ".......gll......",
+    ".......g........",
+];
+const F_HIMAWARI_LOW_PAL: &Pal = &[('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Himawari, le haut : la grande fleur jaune au coeur brun.
+const F_HIMAWARI_TOP: Map = [
+    "....y.yy.y......",
+    "..yyyyyyyyy.....",
+    ".yyYYYYYYYyy....",
+    ".yYYbbbbbYYy....",
+    "yyYbBBbBBbYyy...",
+    ".yYbBbbbBbYy....",
+    "yyYbBBbBBbYyy...",
+    ".yYYbbbbbYYy....",
+    ".yyYYYYYYYyy....",
+    "..yyyyyyyyy.....",
+    "....y.yyly......",
+    ".......gll......",
+    "..ll...g........",
+    ".lll...g........",
+    "..lllllg........",
+    ".......g........",
+];
+const F_HIMAWARI_TOP_PAL: &Pal = &[('y', 0xF2C230), ('Y', 0xF8DA5A), ('b', 0x6A3A1A), ('B', 0x8A5A2A), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Hagi, le bas : un buisson de petites feuilles.
+const F_HAGI_LOW: Map = [
+    "................",
+    "...l.....l......",
+    "..ll.l..ll.l....",
+    ".lll.ll.l.ll....",
+    "..l.lll.llll....",
+    ".ll..lgllgl.l...",
+    "..lll.gg.gll....",
+    ".l.ll..gg.l.ll..",
+    "..llll.gglll....",
+    "...l.llggll.....",
+    "..lll.lgg.ll....",
+    "...ll..gg.l.....",
+    "....l..gg.......",
+    ".......gg.......",
+    ".......gg.......",
+    "......gggg......",
+];
+const F_HAGI_LOW_PAL: &Pal = &[('g', 0x5A6E2A), ('l', 0x5E9E3E)];
+/// Hagi, le haut : des grappes magenta sur des tiges arquees.
+const F_HAGI_TOP: Map = [
+    "...m.......m....",
+    "..mMm..m..mMm...",
+    "...m..mMm..m.m..",
+    ".m.l...m.m..mMm.",
+    "mMml.m.l.Mm..m..",
+    ".m.lmMml..m.l...",
+    "..l..m.l.l..l.m.",
+    "..l..l.lll.l.mMm",
+    ".m.l.l.ll.l..lm.",
+    "mMm.l.lll.l.l...",
+    ".m.l..lll.ll....",
+    "...ll.lgl..l....",
+    "..l.lllgll.l....",
+    ".l...l.gg.l.....",
+    "..l..l.gglll....",
+    ".......gg.......",
+];
+const F_HAGI_TOP_PAL: &Pal = &[('m', 0xB83AA8), ('M', 0xE070D0), ('l', 0x5E9E3E), ('g', 0x5A6E2A)];
+/// Tsutsuji, le bas : le pied d'un buisson sombre.
+const F_TSUTSUJI_LOW: Map = [
+    "................",
+    "...dd.d..dd.....",
+    "..dDDdDddDDd....",
+    ".ddDrDdDdDdDd...",
+    ".dDdDdDrDdDdd...",
+    "..dDdDdDdDdDd...",
+    ".dDrDdDdDDdrd...",
+    "..dDdDDdDdDd....",
+    "..ddDdgDgdDd....",
+    "...dd.ggg.dd....",
+    ".......gg.......",
+    "......g.gg......",
+    "......g..g......",
+    ".......g.g......",
+    ".......gg.......",
+    "......gggg......",
+];
+const F_TSUTSUJI_LOW_PAL: &Pal = &[('d', 0x1F5A2E), ('D', 0x2E7A3E), ('r', 0xC82A30), ('g', 0x5A4A2A)];
+/// Tsutsuji, le haut : un buisson couvert de fleurs rouges.
+const F_TSUTSUJI_TOP: Map = [
+    "................",
+    ".....rr..rr.....",
+    "...rrRrrrRrr....",
+    "..rRRrdrRRrrr...",
+    ".rrRrrDdrrRRr...",
+    ".rRdrRRrDdrRr...",
+    "..rrDrRrrRrdr...",
+    ".rRrdDrRRrDrr...",
+    ".rrRRrdrrRrRr...",
+    "..rDrRrDdrRr....",
+    "..dDdrrDdrrdd...",
+    ".dDdDdDdDdDdd...",
+    ".dDdDrDdDdDrd...",
+    "..dDdDdDdDdDd...",
+    ".dDdDdDdDdDdd...",
+    "..ddDdDdDdDd....",
+];
+const F_TSUTSUJI_TOP_PAL: &Pal = &[('r', 0xC82A30), ('R', 0xE85058), ('d', 0x1F5A2E), ('D', 0x2E7A3E)];
+/// Shakuyaku, le bas : un feuillage decoupe.
+const F_SHAKUYAKU_LOW: Map = [
+    "................",
+    "..ll.......ll...",
+    ".llll.....llll..",
+    "..llll...llll...",
+    "....llg.gll.....",
+    "..ll..ggg..ll...",
+    ".llll..g..llll..",
+    "..llll.g.llll...",
+    "....lllglll.....",
+    "......lgl.......",
+    "..ll...g...ll...",
+    ".llll..g..llll..",
+    "..lllllglllll...",
+    ".....llgll......",
+    ".......g........",
+    "......ggg.......",
+];
+const F_SHAKUYAKU_LOW_PAL: &Pal = &[('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Shakuyaku, le haut : trois grosses fleurs roses.
+const F_SHAKUYAKU_TOP: Map = [
+    "................",
+    "...pp......pp...",
+    "..pPPp....pPPp..",
+    ".pPPPPp..pPPPPp.",
+    ".pPwwPp..pPwwPp.",
+    ".pPPPPp..pPPPPp.",
+    "..pPPp.pp.pPPp..",
+    "...ppgpPPp.pp...",
+    ".....pPwwPp.....",
+    ".....pPPPPp.....",
+    "..l...pPPp..l...",
+    ".lll...pp..lll..",
+    "..lll..g..lll...",
+    "....lllglll.....",
+    "......lgl.......",
+    ".......g........",
+];
+const F_SHAKUYAKU_TOP_PAL: &Pal = &[('p', 0xE07AA0), ('P', 0xF4AAC4), ('w', 0xFCE0EA), ('g', 0x4E8A3A), ('l', 0x5E9E3E)];
+/// Petales de sakura : 1 touffe(s), vus d'en haut.
+const F_HANABIRA1: Map = [
+    "..p.............",
+    ".pPp.p..........",
+    "..p.pPp.........",
+    "..g..p..........",
+    "p..g.g..........",
+    "Pp..g..p........",
+    "p..gg.pP........",
+    "...g...p........",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+const F_HANABIRA1_PAL: &Pal = &[('p', 0xF0A0C0), ('P', 0xFAD0E0), ('g', 0x5E9E3E)];
+/// Petales de sakura : 2 touffe(s), vus d'en haut.
+const F_HANABIRA2: Map = [
+    "..p.......p.....",
+    ".pPp.p...pPp.p..",
+    "..p.pPp...p.pPp.",
+    "..g..p....g..p..",
+    "p..g.g..p..g.g..",
+    "Pp..g..pPp..g..p",
+    "p..gg.pPp..gg.pP",
+    "...g...p...g...p",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+const F_HANABIRA2_PAL: &Pal = &[('p', 0xF0A0C0), ('P', 0xFAD0E0), ('g', 0x5E9E3E)];
+/// Petales de sakura : 3 touffe(s), vus d'en haut.
+const F_HANABIRA3: Map = [
+    "..p.......p.....",
+    ".pPp.p...pPp.p..",
+    "..p.pPp...p.pPp.",
+    "..g..p....g..p..",
+    "p..g.g..p..g.g..",
+    "Pp..g..pPp..g..p",
+    "p..gg.pPp..gg.pP",
+    "...g...p...g...p",
+    "..........p.....",
+    ".........pPp.p..",
+    "..........p.pPp.",
+    "..........g..p..",
+    "........p..g.g..",
+    "........Pp..g..p",
+    "........p..gg.pP",
+    "...........g...p",
+];
+const F_HANABIRA3_PAL: &Pal = &[('p', 0xF0A0C0), ('P', 0xFAD0E0), ('g', 0x5E9E3E)];
+/// Petales de sakura : 4 touffe(s), vus d'en haut.
+const F_HANABIRA4: Map = [
+    "..p.......p.....",
+    ".pPp.p...pPp.p..",
+    "..p.pPp...p.pPp.",
+    "..g..p....g..p..",
+    "p..g.g..p..g.g..",
+    "Pp..g..pPp..g..p",
+    "p..gg.pPp..gg.pP",
+    "...g...p...g...p",
+    "..p.......p.....",
+    ".pPp.p...pPp.p..",
+    "..p.pPp...p.pPp.",
+    "..g..p....g..p..",
+    "p..g.g..p..g.g..",
+    "Pp..g..pPp..g..p",
+    "p..gg.pPp..gg.pP",
+    "...g...p...g...p",
+];
+const F_HANABIRA4_PAL: &Pal = &[('p', 0xF0A0C0), ('P', 0xFAD0E0), ('g', 0x5E9E3E)];
+
+const TALL_SPRITES: [(&Map, &Pal); 8] = [
+    (&F_HIMAWARI_LOW, F_HIMAWARI_LOW_PAL),
+    (&F_HIMAWARI_TOP, F_HIMAWARI_TOP_PAL),
+    (&F_HAGI_LOW, F_HAGI_LOW_PAL),
+    (&F_HAGI_TOP, F_HAGI_TOP_PAL),
+    (&F_TSUTSUJI_LOW, F_TSUTSUJI_LOW_PAL),
+    (&F_TSUTSUJI_TOP, F_TSUTSUJI_TOP_PAL),
+    (&F_SHAKUYAKU_LOW, F_SHAKUYAKU_LOW_PAL),
+    (&F_SHAKUYAKU_TOP, F_SHAKUYAKU_TOP_PAL),
+];
+const PETAL_SPRITES: [(&Map, &Pal); 4] = [
+    (&F_HANABIRA1, F_HANABIRA1_PAL),
+    (&F_HANABIRA2, F_HANABIRA2_PAL),
+    (&F_HANABIRA3, F_HANABIRA3_PAL),
+    (&F_HANABIRA4, F_HANABIRA4_PAL),
+];
+
+/// Les fleurs : une tuile par petite fleur (`t::FLOWERS`), deux par grande fleur (`t::TALL_FLOWERS`), une par
+/// nombre de petales (`t::PETALS`).
 fn flower_tiles(img: &mut Img) {
     for (i, &(map, pal)) in FLOWER_SPRITES.iter().enumerate() {
         Canvas::cutout(map, pal).blit(img, t::FLOWERS + i as u16, 255);
+    }
+    for (i, &(map, pal)) in TALL_SPRITES.iter().enumerate() {
+        Canvas::cutout(map, pal).blit(img, t::TALL_FLOWERS + i as u16, 255);
+    }
+    for (i, &(map, pal)) in PETAL_SPRITES.iter().enumerate() {
+        Canvas::cutout(map, pal).blit(img, t::PETALS + i as u16, 255);
     }
 }
 

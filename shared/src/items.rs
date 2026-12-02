@@ -729,7 +729,8 @@ pub fn compost_chance(id: Id) -> f64 {
             SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
-            b if crate::flowers::index(b).is_some() => 0.65,
+            b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => 0.65,
+            crate::flowers::HANABIRA => 0.3,
             WARA => 0.85,
             _ => 0.0,
         },
@@ -774,6 +775,9 @@ pub fn icon(id: Id) -> u16 {
         let meta = match id as B {
             SIGTORCH => 1,
             TEA => 2,
+            // La grande fleur par sa fleur, les petales par quatre.
+            b if crate::flowers::tall(b) => crate::flowers::UPPER,
+            crate::flowers::HANABIRA => 3,
             _ => 0,
         };
         tile(id as B, meta, face)
@@ -844,7 +848,9 @@ pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
         SAPLING | FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
-        _ if crate::flowers::index(b).is_some() => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
+        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
@@ -1153,8 +1159,10 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
-        // La porte se ramasse par sa moitie basse.
-        _ if shape(b) == Shape::Door && m & DOOR_UPPER != 0 => vec![],
+        // La porte et la grande fleur se ramassent par leur moitie basse.
+        _ if (shape(b) == Shape::Door || crate::flowers::tall(b)) && m & DOOR_UPPER != 0 => vec![],
+        // Autant de petales que le bloc en portait.
+        crate::flowers::HANABIRA => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
         _ if shape(b) == Shape::Slab && m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
@@ -1364,6 +1372,8 @@ pub fn name(id: Id) -> String {
             TALLGRASS => "Herbes susuki",
             FLOWER => "Lycoris rouge",
             _ if crate::flowers::index(id as B).is_some() => crate::flowers::NAMES[crate::flowers::index(id as B).unwrap_or(0)],
+            _ if crate::flowers::tall(id as B) => crate::flowers::TALL_NAMES[crate::flowers::tall_index(id as B).unwrap_or(0)],
+            crate::flowers::HANABIRA => "Pétales de sakura",
             CACTUS => "Cactus",
             IRON_BLOCK => "Bloc de fer",
             DOOR => "Porte fusuma",

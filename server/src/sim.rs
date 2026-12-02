@@ -160,6 +160,21 @@ impl Server {
                     self.break_block(p, true);
                 }
             }
+            // Une grande fleur : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
+            // sans sol pour la porter (DoublePlantBlock.updateShape).
+            _ if shared::flowers::tall(b) => {
+                if m & blocks::DOOR_UPPER != 0 {
+                    if self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, um)| u != b || um & blocks::DOOR_UPPER != 0) {
+                        self.world.set(p, AIR, 0);
+                    }
+                } else {
+                    let top = self.world.get(add(p, [0, 1, 0])).is_none_or(|(u, um)| u == b && um & blocks::DOOR_UPPER != 0);
+                    let base = self.world.get(add(p, [0, -1, 0])).is_none_or(|(u, _)| items::support_ok(b, u) && u != b);
+                    if !top || !base {
+                        self.break_block(p, true);
+                    }
+                }
+            }
             // Une porte : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
             // sans un dessus plein pour la porter (DoorBlock.updateShape).
             _ if blocks::shape(b) == blocks::Shape::Door => {

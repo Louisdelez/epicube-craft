@@ -261,8 +261,13 @@ mod tests {
         let d = Chunk::decode(&c.encode()).expect("format actuel");
         assert_eq!((d.get(4, 200, 9), d.get(5, 200, 9)), (3000, 65535));
         assert_eq!(c.b, d.b);
-        // Le format d'avant : la meme chose, un octet par bloc.
-        let c = crate::gen::generate(0, 42, 3, -2);
+        // Le format d'avant : la meme chose, un octet par bloc (sans les blocs venus depuis, comme les fleurs).
+        let mut c = crate::gen::generate(0, 42, 3, -2);
+        for i in 0..c.b.len() {
+            if c.b[i] > 255 {
+                (c.b[i], c.m[i]) = (0, 0);
+            }
+        }
         let narrow: Vec<u8> = c.b.iter().map(|&b| b as u8).collect();
         let mut old = Vec::new();
         rle(&narrow, &mut old);

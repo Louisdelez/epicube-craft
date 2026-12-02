@@ -170,6 +170,18 @@ impl Server {
                 }
                 return grown;
             }
+            // Une grande fleur en donne une de plus, a cote (TallFlowerBlock.performBonemeal).
+            _ if shared::flowers::tall(b) => {
+                self.spawn_drop(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5), Vec3::ZERO, Stack::new(b, 1), 0.5);
+            }
+            // Les petales de sakura : un de plus, ou, a quatre, un objet (FlowerBedBlock.performBonemeal).
+            shared::flowers::HANABIRA => {
+                if shared::flowers::petal_count(m) < 4 {
+                    self.world.set(pos, b, m + 1);
+                } else {
+                    self.spawn_drop(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.2, pos[2] as f64 + 0.5), Vec3::ZERO, Stack::new(b, 1), 0.5);
+                }
+            }
             // Comme GrassBlock.performBonemeal : 128 marches au hasard depuis la case du dessus, d'autant plus
             // longues qu'on avance, sur l'herbe ; une fleur une fois sur 8 (celle que les touffes du biome
             // choisiraient la ; aucune dans les dunes ni les volcans), sinon des herbes.
@@ -187,14 +199,14 @@ impl Server {
                         }
                     }
                     if self.world.get(q).is_some_and(|x| x.0 == AIR) {
-                        let plant = if self.rng.range(0, 8) == 0 {
-                            let kind = if self.dim == 0 { shared::flowers::patch(shared::gen::column(self.world.seed, q[0], q[2]).1) } else { Some(shared::flowers::Patch::Default) };
+                        let (plant, meta) = if self.rng.range(0, 8) == 0 {
+                            let kind = if self.dim == 0 { shared::flowers::bonemeal(shared::gen::column(self.world.seed, q[0], q[2]).1) } else { Some(shared::flowers::Patch::Default) };
                             let Some(kind) = kind else { continue };
-                            shared::flowers::pick(kind, self.world.seed, q[0], q[2], self.rng.next(), self.rng.next())
+                            shared::flowers::pick(kind, self.world.seed, q[0], q[2], 0, self.rng.next(), self.rng.next())
                         } else {
-                            TALLGRASS
+                            (TALLGRASS, 0)
                         };
-                        self.world.set(q, plant, 0);
+                        self.world.set(q, plant, meta);
                     }
                 }
             }
@@ -540,6 +552,58 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    /// Les grandes fleurs : deux cases, une seule fleur qu'on casse le haut ou le bas, une de plus a l'engrais ; les
+    /// petales de sakura : jusqu'a quatre par case, autant d'objets a la casse, l'engrais en ajoute.
+    #[test]
+    fn tall_flowers_and_petals() {
+        use shared::flowers::*;
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let up = add(c, [0, 1, 0]);
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(HIMAWARI, 8)));
+        let dropped = |srv: &Server| srv.drops.iter().map(|d| (d.stack.id, d.stack.n)).collect::<Vec<_>>();
+        srv.use_item(1, Some((floor, c)));
+        assert_eq!((srv.world.get(c), srv.world.get(up)), (Some((HIMAWARI, 0)), Some((HIMAWARI, UPPER))));
+        assert!(srv.fertilize(c, HIMAWARI, 0));
+        assert_eq!(dropped(&srv), vec![(HIMAWARI, 1)], "l'engrais en donne une");
+        srv.drops.clear();
+        srv.break_block(up, true);
+        srv.tick_updates();
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
+        assert_eq!(dropped(&srv), vec![(HIMAWARI, 1)], "le haut casse, une fleur");
+        // Sans sol, les deux moities partent ; une fleur tombe.
+        srv.drops.clear();
+        srv.use_item(1, Some((floor, c)));
+        srv.world.set(floor, AIR, 0);
+        srv.tick_updates();
+        srv.tick_updates();
+        assert_eq!((srv.world.get(c).map(|x| x.0), srv.world.get(up).map(|x| x.0)), (Some(AIR), Some(AIR)));
+        assert_eq!(dropped(&srv), vec![(HIMAWARI, 1)]);
+        // Pas sous un bloc plein.
+        srv.world.set(floor, DIRT, 0);
+        srv.world.set(up, STONE, 0);
+        srv.use_item(1, Some((floor, c)));
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
+        srv.world.set(up, AIR, 0);
+        // Les petales : un, puis un de plus pose dessus, puis l'engrais jusqu'a quatre, et au-dela un objet.
+        srv.drops.clear();
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(HANABIRA, 8));
+        srv.use_item(1, Some((floor, c)));
+        assert_eq!(srv.world.get(c).map(|x| (x.0, petal_count(x.1))), Some((HANABIRA, 1)));
+        srv.use_item(1, Some((c, up)));
+        assert_eq!(srv.world.get(c).map(|x| (x.0, petal_count(x.1))), Some((HANABIRA, 2)));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(6));
+        for _ in 0..3 {
+            let m = srv.world.get(c).unwrap().1;
+            srv.fertilize(c, HANABIRA, m);
+        }
+        assert_eq!(srv.world.get(c).map(|x| petal_count(x.1)), Some(4));
+        assert_eq!(dropped(&srv), vec![(HANABIRA, 1)], "a quatre, l'engrais en fait tomber un");
+        srv.drops.clear();
+        srv.break_block(c, true);
+        assert_eq!(dropped(&srv), vec![(HANABIRA, 4)]);
     }
 
     /// L'engrais sur l'herbe fait pousser les fleurs du biome : celles de la plaine dans la plaine, la kakitsubata au

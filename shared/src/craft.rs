@@ -44,9 +44,10 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     // Les sources : la poudre d'os, et chaque fleur (le lycoris, le coquelicot, en rouge ; la fleur de saboten en
     // rose ; les fleurs des champs).
     add_any(v, &[FERTILIZER], dye(dyes::WHITE), 1);
-    for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(std::iter::once(CACTUS_FLOWER)) {
+    let tall = crate::flowers::HIMAWARI..crate::flowers::HIMAWARI + crate::flowers::TALL_COUNT as B;
+    for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(tall).chain([CACTUS_FLOWER, crate::flowers::HANABIRA]) {
         if let Some(c) = crate::flowers::dye(b) {
-            add_any(v, &[b as Id], dye(c), 1);
+            add_any(v, &[b as Id], dye(c), crate::flowers::dye_count(b));
         }
     }
     // La tanpopo doree : huit pepites d'or autour d'une tanpopo.
@@ -718,6 +719,8 @@ mod tests {
         assert_eq!(out([0, 0, 0, 0, crate::flowers::KIKYO as Id, 0, 0, 0, 0]), Some((dye(dyes::BLUE), 1)));
         assert_eq!(out([0, 0, 0, 0, crate::flowers::SUZURAN as Id, 0, 0, 0, 0]), Some((dye(dyes::WHITE), 1)));
         assert_eq!(out([crate::flowers::TANPOPO as Id, 0, 0, 0, 0, 0, 0, 0, 0]), Some((dye(dyes::YELLOW), 1)));
+        assert_eq!(out([0, 0, 0, 0, crate::flowers::HIMAWARI as Id, 0, 0, 0, 0]), Some((dye(dyes::YELLOW), 2)));
+        assert_eq!(out([0, 0, 0, 0, crate::flowers::HANABIRA as Id, 0, 0, 0, 0]), Some((dye(dyes::PINK), 1)));
         let n = GOLD_NUGGET;
         assert_eq!(out([n, n, n, n, crate::flowers::TANPOPO as Id, n, n, n, n]), Some((crate::flowers::KIN_TANPOPO as Id, 1)));
         assert_eq!(smelt(CACTUS as Id), Some(dye(dyes::GREEN)));

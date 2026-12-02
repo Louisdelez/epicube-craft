@@ -359,6 +359,12 @@ const ROWS: &[Row] = &[
     (crate::flowers::START + 9, "nojigiku", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 10, "kikyo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 11, "suzuran", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    // Les grandes fleurs (TallFlowerBlock) et les petales de sakura (PinkPetalsBlock).
+    (crate::flowers::HIMAWARI + 0, "himawari", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::HIMAWARI + 1, "hagi", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::HIMAWARI + 2, "tsutsuji", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::HIMAWARI + 3, "shakuyaku", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::HANABIRA, "hanabira", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -428,7 +434,7 @@ mod tests {
         assert_eq!(made, 15);
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
         assert_eq!(HIGH_END, crate::flowers::END);
-        assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::index(b).is_some()));
+        assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::any(b)));
         assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
         assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));
         assert_eq!(props(COPPER_LANTERN + 3).map(|p| p.light), Some(15));

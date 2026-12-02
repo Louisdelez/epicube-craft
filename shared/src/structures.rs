@@ -393,7 +393,7 @@ pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
                     } else if (row || cross) && matches!(top, GRASS | DIRT | SNOW | SAND) {
                         c.set(lx, h as usize, lz, GRAVEL);
                         for dy in 1..=2 {
-                            if matches!(c.get(lx, (h + dy) as usize, lz), TALLGRASS | BAMBOO | TEA) || crate::flowers::small(c.get(lx, (h + dy) as usize, lz)) {
+                            if matches!(c.get(lx, (h + dy) as usize, lz), TALLGRASS | BAMBOO | TEA) || crate::flowers::small(c.get(lx, (h + dy) as usize, lz)) || crate::flowers::any(c.get(lx, (h + dy) as usize, lz)) {
                                 c.set(lx, (h + dy) as usize, lz, AIR);
                             }
                         }

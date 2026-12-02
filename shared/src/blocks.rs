@@ -647,6 +647,10 @@ pub mod t {
     pub const DYED_WOOL: u16 = PAGE4;
     /// Les petites fleurs (`flowers`), dans l'ordre de leur plage.
     pub const FLOWERS: u16 = PAGE4 + 16;
+    /// Les grandes fleurs : bas puis haut de chacune.
+    pub const TALL_FLOWERS: u16 = PAGE4 + 28;
+    /// Les petales de sakura, un a quatre.
+    pub const PETALS: u16 = PAGE4 + 36;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -694,7 +698,8 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
-        _ if crate::flowers::index(b).is_some() => Shape::Cross,
+        _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
+        crate::flowers::HANABIRA => Shape::Flat,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -968,7 +973,7 @@ pub fn washed_away(b: B) -> bool {
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
-    ) || crate::flowers::index(b).is_some()
+    ) || crate::flowers::any(b)
 }
 
 /// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
@@ -1365,6 +1370,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         TALLGRASS => t::TALLGRASS,
         FLOWER => t::FLOWER,
         _ if crate::flowers::index(b).is_some() => t::FLOWERS + crate::flowers::index(b).unwrap_or(0) as u16,
+        _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as u16 + (m & crate::flowers::UPPER != 0) as u16,
+        crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
         CACTUS => t::CACTUS,
         IRON_BLOCK => t::IRON_BLOCK,
         COPPER_ORE => {

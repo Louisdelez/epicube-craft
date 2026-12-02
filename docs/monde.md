@@ -233,12 +233,12 @@ Seize **teintures**, aux couleurs et dans l'ordre de Minecraft, portent le nom d
 | Teinture | D'où elle vient |
 |---|---|
 | blanche | la poudre d'os (l'engrais), la suzuran |
-| rouge | le lycoris rouge, la tsubaki |
-| rose | la fleur de saboten, la nadeshiko ; rouge et blanche (2) |
-| jaune | la tanpopo, la tanpopo dorée |
+| rouge | le lycoris rouge, la tsubaki, la tsutsuji (2) |
+| rose | la fleur de saboten, la nadeshiko, la shakuyaku (2), les pétales de sakura ; rouge et blanche (2) |
+| jaune | la tanpopo, la tanpopo dorée, l'himawari (2) |
 | bleue | la kikyō |
 | bleu clair | la kakitsubata ; bleue et blanche (2) |
-| magenta | l'azami ; violette et rose (2) ; bleue, rouge et rose (3) ; bleue, deux rouges et blanche (4) |
+| magenta | l'azami, le hagi (2) ; violette et rose (2) ; bleue, rouge et rose (3) ; bleue, deux rouges et blanche (4) |
 | gris clair | la nazuna, la shirayuri, la nojigiku ; grise et blanche (2) ; noire et deux blanches (3) |
 | orange | l'oniyuri ; rouge et jaune (2) |
 | verte | le saboten cuit au four (1 point d'expérience) |
@@ -247,20 +247,25 @@ Seize **teintures**, aux couleurs et dans l'ordre de Minecraft, portent le nom d
 | cyan | bleue et verte (2) |
 | violette | bleue et rouge (2) |
 
-Une fleur donne une teinture à l'établi. La brune et la noire viendront avec la fève et l'encre.
+Une fleur donne une teinture à l'établi, une grande fleur deux, des pétales de sakura une. La brune et la noire viendront avec la fève et l'encre.
 
 **Les fleurs des champs** sont celles de Minecraft, aux noms du Japon : la **tanpopo** (le pissenlit), la **kakitsubata** (l'iris des marais, l'orchidée bleue), l'**azami** (le chardon, l'allium), la **nazuna** (la bourse-à-pasteur, la houstonie), la **tsubaki**, l'**oniyuri**, la **shirayuri** et la **nadeshiko** (camélia, lis tigré, lis blanc et œillet : les quatre tulipes), la **nojigiku** (le chrysanthème sauvage, la marguerite), la **kikyō** (la campanule, le bleuet) et la **suzuran** (le muguet), avec le lycoris rouge (le coquelicot). Elles tiennent sur l'herbe, la terre ou la mousse, se cassent d'un coup, brûlent, partent au compost (65 %), et la mitsubachi les butine toutes. Elles naissent **par touffes** (soixante-quatre essais autour d'un point, en trapèze, là où il y a de l'air au-dessus de l'herbe), selon le biome du point :
 
 | Biome | Comme dans Minecraft | Fleurs |
 |---|---|---|
-| plaine de susuki | la plaine (`flower_plains`) : 4 essais par chunk, 15 là où un bruit lent est bas, chacun une fois sur 32 | là où le bruit est bas, les quatre « tulipes » ; ailleurs la tanpopo, ou une fois sur trois le lycoris, la nazuna, la nojigiku ou la kikyō |
-| érablière rouge | la forêt de fleurs (`flower_flower_forest`) : 3 essais, chacun une fois sur deux, de 96 fleurs | les onze, rangées par un bruit qui change tous les quelques blocs (la suzuran n'y manque pas) |
+| plaine de susuki | la plaine (`flower_plains`) : 4 essais par chunk, 15 là où un bruit lent est bas, chacun une fois sur 32 ; et, là où un autre bruit très lent est haut (la plaine aux tournesols, `patch_sunflower`), une fois sur 3, 96 essais | là où le bruit est bas, les quatre « tulipes » ; ailleurs la tanpopo, ou une fois sur trois le lycoris, la nazuna, la nojigiku ou la kikyō ; dans la plaine aux tournesols, des himawari |
+| érablière rouge | la forêt de fleurs (`flower_flower_forest`) : 3 essais, chacun une fois sur deux, de 96 fleurs ; et `forest_flowers` : une fois sur 35, 96 essais | les onze, rangées par un bruit qui change tous les quelques blocs (la suzuran n'y manque pas) ; et une touffe de hagi, de tsutsuji ou de shakuyaku |
 | marais de lotus | le marais (`flower_swamp`) : une fois sur 32 | la kakitsubata |
 | bambouseraie | la jungle (`flower_warm`) : une fois sur 16 | deux lycoris pour une tanpopo |
-| cerisiers, cèdres, neiges, Alpes | la forêt, la taïga, les plaines enneigées, les collines (`flower_default`) : une fois sur 32 | deux lycoris pour une tanpopo |
+| forêt de cerisiers | le bosquet de cerisiers (`flower_cherry`) : 10 touffes par chunk, 5 là où le bruit de la plaine est bas, de 96 essais | les pétales de sakura, de un à quatre, tournés au hasard |
+| cèdres, neiges, Alpes | la forêt, la taïga, les plaines enneigées, les collines (`flower_default`) : une fois sur 32 | deux lycoris pour une tanpopo |
 | dunes, volcans | — | aucune |
 
-Une touffe déborde sur les chunks voisins. L'**engrais** sur l'herbe fait pousser, une fois sur huit, la fleur que les touffes du biome choisiraient à cet endroit (aucune dans les dunes ni les volcans), sinon des herbes.
+Une touffe déborde sur les chunks voisins. L'**engrais** sur l'herbe fait pousser, une fois sur huit, la fleur que les touffes du biome choisiraient à cet endroit (aucune dans les dunes ni les volcans), sinon des herbes : des pétales de sakura sous les cerisiers, jamais de grande fleur.
+
+**Les grandes fleurs** ont deux blocs de haut, comme les portes : l'**himawari** (le tournesol), le **hagi** (le trèfle de Mongolie, le lilas), la **tsutsuji** (l'azalée, le rosier) et la **shakuyaku** (la pivoine). Elles se posent là où le bloc du dessus est libre, tombent entières quand on casse l'une ou l'autre moitié (un seul objet), et la moitié du bas casse sans son support ; l'engrais en fait tomber une de plus. Elles donnent deux teintures, partent au compost (65 %), brûlent, et l'eau les emporte.
+
+**Les pétales de sakura** (les pétales roses de Minecraft) tapissent le sol, d'une à quatre poignées par bloc, tournées vers le joueur qui les pose. Un clic droit avec des pétales sur des pétales en ajoute une poignée ; l'engrais aussi, et quand il y en a déjà quatre, il en fait tomber une. Cassées, elles rendent toutes leurs poignées ; au compost, 30 %.
 
 **La tanpopo dorée** (huit pépites d'or autour d'une tanpopo) se pose comme une fleur. D'un clic droit sur un petit animal (tanuki, cerf, sanglier, grue, mitsubachi, ōkami, neko, uma, roba, raba, kamoshika, rakuda ; pas les villageois ni les chevaux morts-vivants), elle **le garde petit** : il redevient un nouveau-né et ne grandit plus, et la nourriture n'y fait rien. Une seconde tanpopo dorée le laisse grandir de nouveau (lui aussi depuis le début). Elle est prise, sauf en créatif, et ne ressert pas sur lui avant deux secondes. Il reste petit à la sauvegarde.
 
@@ -471,5 +476,5 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.
 - On ne tient pas debout sur une barque (elle n'arrête que les blocs) ; les créatures qui y montent y restent debout.
 - Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
-- Le cuir ne se teint pas. Les teintures brune et noire n'ont pas encore de source (la fève en D6, l'encre de l'ika en D9 ; le gunjō, autre bleu, vient en D5d) ; seule la fourrure se teint pour l'instant (tapis, verre, terre cuite, béton, futons, bougies et bannières suivent), et l'autel d'enchantement ne prend pas encore de gunjō. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur et les fleurs n'ont pas encore leurs images. Les fleurs ne donnent pas encore d'effet (pas de soupe suspecte) et ne se mettent pas en pot ; les grandes fleurs (himawari, hagi, tsutsuji, shakuyaku) et les pétales de sakura viennent en D5c (en attendant, les cerisiers ont les fleurs de la forêt), la rose du wither, la fleur-torche, la fleur-œil et la plante-amphore attendent le wither, le renifleur et le jardin pâle. La tanpopo dorée agit sans son ni particules.
+- Le cuir ne se teint pas. Les teintures brune et noire n'ont pas encore de source (la fève en D6, l'encre de l'ika en D9 ; le gunjō, autre bleu, vient en D5d) ; seule la fourrure se teint pour l'instant (tapis, verre, terre cuite, béton, futons, bougies et bannières suivent), et l'autel d'enchantement ne prend pas encore de gunjō. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur et les fleurs n'ont pas encore leurs images. Les fleurs ne donnent pas encore d'effet (pas de soupe suspecte) et ne se mettent pas en pot ; l'himawari ne se tourne pas vers l'est, et les fleurs ne sont pas décalées au hasard dans leur bloc ; la rose du wither, la fleur-torche, la fleur-œil, la plante-amphore, les fleurs sauvages et la fleur à spores attendent le wither, le renifleur, le jardin pâle et les grottes luxuriantes. La tanpopo dorée agit sans son ni particules.
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

@@ -1199,16 +1199,16 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         for ncx in cx - 1..=cx + 1 {
             let mut rng = Rng::new(hash(ncx, 11, ncz, seed.wrapping_add(2345)) as u64);
             let (bx, bz) = (ncx * 16, ncz * 16);
-            for kind in [crate::flowers::Patch::Default, crate::flowers::Patch::Warm, crate::flowers::Patch::Plains, crate::flowers::Patch::Swamp, crate::flowers::Patch::FlowerForest] {
+            for kind in crate::flowers::PATCHES {
                 let (count, rarity) = crate::flowers::tries(kind, seed, bx, bz);
                 for _ in 0..count {
-                    let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
+                    let (roll, ox, oz, whole) = (rng.next(), rng.range(0, 16), rng.range(0, 16), rng.next());
                     if roll % rarity != 0 {
                         continue;
                     }
                     let (px, pz) = (bx + ox, bz + oz);
                     let (ph, biome) = column(seed, px, pz);
-                    if crate::flowers::patch(biome) != Some(kind) {
+                    if !crate::flowers::patches(biome).contains(&kind) {
                         continue;
                     }
                     let (tries, wide, high) = crate::flowers::spread(kind);
@@ -1217,13 +1217,18 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         let (fx, fy, fz) = (px + crate::flowers::trapezoid(wide, a, b), ph + 1 + crate::flowers::trapezoid(high, d, e), pz + crate::flowers::trapezoid(wide, f, g));
                         let pick = (rng.next(), rng.next());
                         let (lx, lz) = (fx - x0, fz - z0);
-                        if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32).contains(&fy) {
+                        if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32 - 1).contains(&fy) {
                             continue;
                         }
                         let (ux, uy, uz) = (lx as usize, fy as usize, lz as usize);
-                        let flower = crate::flowers::pick(kind, seed, fx, fz, pick.0, pick.1);
-                        if c.get(ux, uy, uz) == AIR && items::support_ok(flower, c.get(ux, uy - 1, uz)) {
-                            c.set(ux, uy, uz, flower);
+                        let (flower, meta) = crate::flowers::pick(kind, seed, fx, fz, whole, pick.0, pick.1);
+                        // Une grande fleur veut aussi de l'air au-dessus (SimpleBlockFeature et DoublePlantBlock).
+                        let tall = crate::flowers::tall(flower);
+                        if c.get(ux, uy, uz) == AIR && items::support_ok(flower, c.get(ux, uy - 1, uz)) && (!tall || c.get(ux, uy + 1, uz) == AIR) {
+                            set_m(&mut c, ux, uy, uz, flower, meta);
+                            if tall {
+                                set_m(&mut c, ux, uy + 1, uz, flower, crate::flowers::UPPER);
+                            }
                         }
                     }
                 }
@@ -1323,7 +1328,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&py) {
                     let (ux, uy, uz) = (lx as usize, py as usize, lz as usize);
                     let cur = c.get(ux, uy, uz);
-                    if matches!(cur, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(cur) || (b == LOG && matches!(cur, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES)) {
+                    if matches!(cur, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(cur) || crate::flowers::petals(cur) || (b == LOG && matches!(cur, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES)) {
                         c.set(ux, uy, uz, b);
                     }
                 }
@@ -1759,6 +1764,25 @@ mod tests {
         // Dans les dunes, seulement ce qui deborde des herbes voisines.
         let desert: usize = flowers_in(Biome::Desert, 120).values().sum();
         assert!(desert * 4 < plains.values().sum::<usize>(), "{desert} fleurs dans les dunes");
+        // Les cerisiers se couvrent de petales ; l'erabliere a aussi ses grandes fleurs, la plaine ses himawari la ou
+        // elle est plaine aux tournesols : toujours entieres, le haut sur le bas.
+        let count = |biome: Biome, chunks: usize, what: fn(B) -> bool| -> usize {
+            let mut n = 0;
+            for (cx, cz) in (-200..200).flat_map(|i| (-200..200).map(move |j| (i, j))).filter(|(cx, cz)| column(SEED, cx * 16 + 8, cz * 16 + 8).1 == biome).take(chunks) {
+                let c = surface(SEED, cx, cz);
+                for (lx, y, lz) in (0..16).flat_map(|x| (1..H - 1).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
+                    let (b, m) = (c.get(lx, y, lz), c.m[idx(lx, y, lz)]);
+                    if flowers::tall(b) && m & flowers::UPPER == 0 {
+                        assert_eq!((c.get(lx, y + 1, lz), c.m[idx(lx, y + 1, lz)]), (b, flowers::UPPER), "une grande fleur entiere");
+                    }
+                    n += (what(b) && m & flowers::UPPER == 0) as usize;
+                }
+            }
+            n
+        };
+        assert!(count(Biome::Forest, 20, flowers::petals) > 100, "des petales sous les cerisiers");
+        assert!(count(Biome::Maple, 120, flowers::tall) > 0, "des grandes fleurs dans l'erabliere");
+        assert!(count(Biome::Plains, 400, |b| b == flowers::HIMAWARI) > 0, "des himawari dans la plaine");
         // Les touffes enjambent les bords des chunks : les colonnes du bord ont leurs fleurs comme les autres.
         let (mut rim, mut inner) = (0, 0);
         for (cx, cz) in (-120..120).flat_map(|i| (-120..120).map(move |j| (i, j))).filter(|(cx, cz)| column(SEED, cx * 16 + 8, cz * 16 + 8).1 == Biome::Maple).take(40) {
