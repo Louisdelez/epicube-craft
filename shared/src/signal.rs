@@ -71,7 +71,8 @@ pub fn index6(v: [f64; 3]) -> u8 {
 
 /// Bloc qui peut etre charge et transmettre sa charge.
 pub fn conductor(b: B) -> bool {
-    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | TRAPPED_CHEST | EXPLOSIVE | ICE | HOPPER | TARGET)
+    // L'ampoule d'akagane ne conduit pas le ki (comme dans Minecraft).
+    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | CHEST | TRAPPED_CHEST | EXPLOSIVE | ICE | HOPPER | TARGET) && !crate::copper::is_bulb(b)
 }
 
 /// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre

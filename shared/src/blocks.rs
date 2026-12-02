@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HIGH.start;
+pub const HIGH_END: B = crate::copper::END;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -271,6 +271,22 @@ pub const RAW_COPPER_BLOCK: B = 143;
 pub const GOLD_BLOCK: B = 144;
 pub const DIAMOND_BLOCK: B = 145;
 pub const COAL_BLOCK: B = 146;
+
+// L'akagane ouvrage (voir `copper`) : sept formes, chacune en quatre etats de patine, cirees ou non. Le
+// numero de chaque variante est celui de sa forme + 4 si elle est ciree + son etat (0 neuf a 3 rokusho).
+/// Bloc d'akagane : neuf lingots.
+pub const COPPER_BLOCK: B = HIGH.start;
+/// Akagane taille, en briques.
+pub const CUT_COPPER: B = HIGH.start + 8;
+/// Akagane cisele : un mon (blason) frappe dans le metal.
+pub const CHISELED_COPPER: B = HIGH.start + 16;
+/// Grille d'akagane : un treillis ajoure qui laisse passer la lumiere.
+pub const COPPER_GRATE: B = HIGH.start + 24;
+/// Demi-bloc et marches d'akagane taille.
+pub const CUT_COPPER_SLAB: B = HIGH.start + 32;
+pub const CUT_COPPER_STAIRS: B = HIGH.start + 40;
+/// Ampoule d'akagane : chaque front montant du ki l'allume ou l'eteint (bit 0 : allumee ; bit 1 : alimentee).
+pub const COPPER_BULB: B = HIGH.start + 48;
 
 /// Cases d'un conteneur : 27 pour les coffres, 9 pour les distributeurs et lanceurs, 5 pour la tremie et
 /// l'alambic.
@@ -556,6 +572,9 @@ pub mod t {
     pub const GOLD_BLOCK: u16 = PAGE3 + 22;
     pub const DIAMOND_BLOCK: u16 = PAGE3 + 23;
     pub const COAL_BLOCK: u16 = PAGE3 + 24;
+    /// L'akagane ouvrage : huit tuiles par etat de patine (bloc, taille, cisele, grille, puis l'ampoule eteinte,
+    /// allumee, eteinte alimentee, allumee alimentee).
+    pub const COPPER0: u16 = PAGE3 + 25;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -601,6 +620,8 @@ pub fn shape(b: B) -> Shape {
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
+        CUT_COPPER_SLAB..CUT_COPPER_STAIRS => Shape::Slab,
+        CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
         PALISADE => Shape::Fence,
         SHOJI => Shape::Pane,
         ROPE_LADDER => Shape::Ladder,
@@ -616,7 +637,7 @@ pub fn is_signal(b: B) -> bool {
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
-    )
+    ) || crate::copper::is_bulb(b)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -640,6 +661,11 @@ pub fn material(b: B) -> B {
         COBBLE_SLAB | COBBLE_STAIRS => COBBLE,
         KAWARA_SLAB | KAWARA_STAIRS => BRICK,
         VERMILION_SLAB | VERMILION_STAIRS => VERMILION,
+        // Le demi-bloc et les marches d'akagane : l'akagane taille du meme etat, cire ou non.
+        _ if crate::copper::of(b).is_some_and(|c| matches!(c.form, crate::copper::SLAB | crate::copper::STAIRS)) => {
+            let c = crate::copper::of(b).unwrap();
+            crate::copper::id(crate::copper::CUT, c.age, c.waxed)
+        }
         _ => b,
     }
 }
@@ -739,7 +765,9 @@ pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
-    shape(b) == Shape::Cube && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+    shape(b) == Shape::Cube
+        && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+        && !crate::copper::is_grate(b)
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -796,6 +824,8 @@ pub const CROP_RIPE: u8 = 7;
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
         FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // L'ampoule d'akagane n'eclaire qu'allumee : 15, 12, 8 ou 4 selon sa patine (sa fiche).
+        _ if crate::copper::is_bulb(b) && m & 1 == 0 => 0,
         // Un kama de lave eclaire comme la lave.
         KAMA => if (m >> 2) & 3 == 1 && m & 3 > 0 { 15 } else { 0 },
         _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
@@ -1063,6 +1093,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::TOISHI,
         },
         PLANK_SLAB..=VERMILION_STAIRS => tile(material(b), 0, f),
+        COPPER_BLOCK..HIGH_END => crate::copper::tile(b, m),
         PALISADE => t::PALISADE,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,

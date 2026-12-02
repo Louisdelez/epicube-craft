@@ -189,9 +189,35 @@ fn builtin() -> &'static [Recipe] {
             (IRON_NUGGET, IRON_INGOT),
             (GOLD_NUGGET, GOLD_INGOT),
             (COPPER_NUGGET, COPPER_INGOT),
+            (COPPER_INGOT, COPPER_BLOCK as Id),
         ] {
             add(&mut v, &["XXX", "XXX", "XXX"], &[('X', small)], big, 1);
             add(&mut v, &["X"], &[('X', big)], small, 9);
+        }
+        // L'akagane ouvrage. Le bloc cire rend lui aussi ses neuf lingots. Pour chaque patine, cire ou non : quatre
+        // blocs en carre font quatre akagane tailles ; trois tailles, six demi-blocs ; six en escalier, quatre
+        // marches ; deux demi-blocs l'un sur l'autre, l'akagane cisele ; quatre blocs en losange, quatre grilles ;
+        // trois blocs autour d'un cristal de braise, sur une poudre de reiseki, quatre ampoules. Le rayon de miel
+        // (mitsuro) cire chaque variante.
+        {
+            use crate::copper::{self as cu, id as cid};
+            add(&mut v, &["X"], &[('X', cid(cu::BLOCK, 0, true) as Id)], COPPER_INGOT, 9);
+            for waxed in [false, true] {
+                for age in 0..cu::AGES {
+                    let k = |form: u8| cid(form, age, waxed) as Id;
+                    add(&mut v, &["MM", "MM"], &[('M', k(cu::BLOCK))], k(cu::CUT), 4);
+                    add(&mut v, &["MMM"], &[('M', k(cu::CUT))], k(cu::SLAB), 6);
+                    add(&mut v, &["M  ", "MM ", "MMM"], &[('M', k(cu::CUT))], k(cu::STAIRS), 4);
+                    add(&mut v, &["H", "H"], &[('H', k(cu::SLAB))], k(cu::CHISELED), 1);
+                    add(&mut v, &[" M ", "M M", " M "], &[('M', k(cu::BLOCK))], k(cu::GRATE), 4);
+                    add(&mut v, &[" C ", "CBC", " R "], &[('C', k(cu::BLOCK)), ('B', EMBER_CRYSTAL), ('R', VOLT_DUST)], k(cu::BULB), 4);
+                }
+            }
+            for form in 0..cu::FORMS {
+                for age in 0..cu::AGES {
+                    add_any(&mut v, &[cid(form, age, false) as Id, MITSURO], cid(form, age, true) as Id, 1);
+                }
+            }
         }
         add(&mut v, &["S", "C"], &[('S', s), ('C', c)], LEVER as Id, 1);
         add(&mut v, &["V", "S"], &[('V', VOLT_DUST), ('S', s)], SIGTORCH as Id, 1);
@@ -555,6 +581,35 @@ mod tests {
         ] {
             assert_eq!(smelt(id), Some(nugget), "four : {id}");
             assert!((smelt_xp(id) - 0.1).abs() < 1e-9);
+        }
+    }
+    #[test]
+    /// D4c : l'akagane ouvrage, pour chaque patine, cire ou non, et la cire du rayon de miel.
+    fn worked_copper_recipes() {
+        use crate::copper::{self as cu, id as cid};
+        let ing = COPPER_INGOT;
+        assert_eq!(match_grid(&grid([ing; 9])).map(|r| (r.out, r.n)), Some((COPPER_BLOCK as Id, 1)));
+        let waxed_block = cid(cu::BLOCK, 0, true) as Id;
+        assert_eq!(match_grid(&grid([0, 0, 0, 0, waxed_block, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((ing, 9)));
+        for waxed in [false, true] {
+            for age in 0..cu::AGES {
+                let k = |f: u8| cid(f, age, waxed) as Id;
+                let (b, c, h) = (k(cu::BLOCK), k(cu::CUT), k(cu::SLAB));
+                assert_eq!(match_grid(&grid([b, b, 0, b, b, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((c, 4)));
+                assert_eq!(match_grid(&grid([c, c, c, 0, 0, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((h, 6)));
+                assert_eq!(match_grid(&grid([c, 0, 0, c, c, 0, c, c, c])).map(|r| (r.out, r.n)), Some((k(cu::STAIRS), 4)));
+                assert_eq!(match_grid(&grid([h, 0, 0, h, 0, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((k(cu::CHISELED), 1)));
+                assert_eq!(match_grid(&grid([0, b, 0, b, 0, b, 0, b, 0])).map(|r| (r.out, r.n)), Some((k(cu::GRATE), 4)));
+                assert_eq!(match_grid(&grid([0, b, 0, b, EMBER_CRYSTAL, b, 0, VOLT_DUST, 0])).map(|r| (r.out, r.n)), Some((k(cu::BULB), 4)));
+            }
+        }
+        // Seul le bloc neuf (cire ou non) rend ses lingots ; le rayon de miel cire toutes les variantes.
+        assert!(match_grid(&grid([0, 0, 0, 0, cid(cu::BLOCK, 1, false) as Id, 0, 0, 0, 0])).is_none());
+        for form in 0..cu::FORMS {
+            for age in 0..cu::AGES {
+                let raw = cid(form, age, false) as Id;
+                assert_eq!(match_grid(&grid([MITSURO, 0, 0, 0, 0, 0, 0, 0, raw])).map(|r| r.out), Some(cid(form, age, true) as Id));
+            }
         }
     }
 }

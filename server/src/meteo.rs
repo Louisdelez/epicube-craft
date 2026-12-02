@@ -190,8 +190,8 @@ impl Server {
         base * (0.75 + global + local)
     }
 
-    /// La foudre tombe en `p` : 5 points et 8 secondes de feu a ce qui est a 3 blocs, un feu au sol (et
-    /// quatre autres autour en difficulte normale ou difficile).
+    /// La foudre tombe en `p` : 5 points et 8 secondes de feu a ce qui est a 3 blocs, l'akagane du bloc frappe
+    /// nettoye, un feu au sol (et quatre autres autour en difficulte normale ou difficile).
     pub(crate) fn lightning(&mut self, p: [i32; 3]) {
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
         self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
@@ -206,6 +206,8 @@ impl Server {
         for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
             m.hp -= 5.0;
         }
+        // Le bloc frappe, sous l'eclair : l'akagane y redevient neuf, et autour de lui.
+        self.lightning_cleans_copper([p[0], p[1] - 1, p[2]]);
         self.ignite(p);
         if self.rules.difficulty >= shared::rules::NORMAL {
             for _ in 0..4 {

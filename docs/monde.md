@@ -158,6 +158,19 @@ Le **four** fond les minerais bruts en lingots (fer et akagane : 0,7 point d'exp
 
 Neuf lingots, diamants, charbons ou minerais bruts se tassent en un **bloc de stockage**, qui se défait en neuf : blocs de fer, d'or, de diamant, de charbon, de fer brut, d'or brut et d'akagane brut. Le bloc de charbon brûle 800 secondes au four. Les blocs de fer brut et d'akagane brut veulent une pioche de pierre, ceux d'or brut, d'or et de diamant une pioche de fer. Sous un tambour, le bloc d'or sonne la cloche ; les minerais bruts et le charbon, le taiko.
 
+## L'akagane ouvrage
+
+Neuf lingots d'akagane font un **bloc d'akagane**. Il se travaille en sept formes : le bloc, l'**akagane taillé** (quatre blocs en carré → 4), ses **demi-blocs** (trois taillés → 6) et ses **marches** (six en escalier → 4), l'**akagane ciselé** frappé d'un mon en losange (deux demi-blocs l'un sur l'autre), la **grille** ajourée (quatre blocs en losange → 4) et l'**ampoule** (trois blocs autour d'un cristal de braise, sur une poudre de reiseki → 4). Tous ont 3 de dureté, 6 de résistance et veulent une pioche de pierre ; le bloc neuf, ciré ou non, se défait en neuf lingots.
+
+**La patine.** À l'air, l'akagane non ciré passe par quatre états : **neuf** (orange), **terni**, **patiné**, puis **rokushō**, le vert-de-gris des toits de temples. À chaque tick au hasard, un bloc tente sa chance une fois sur 17,6 : il regarde l'akagane non ciré à 4 pas au plus ; si l'un d'eux est plus jeune que lui, il attend ; sinon sa chance vaut ((plus vieux + 1) / (plus vieux + même âge + 1))², et seulement les trois quarts pour un bloc neuf. Un bloc seul verdit donc en quelques jours de jeu, un grand toit d'un même âge bien plus lentement, de proche en proche.
+
+- Le **rayon de miel** (mitsuro), clic droit sur l'akagane, le **cire** : il garde son état pour toujours. On peut aussi fabriquer la variante cirée (la pièce et un rayon de miel). Chaque forme existe, à chaque patine, cirée ou non : 56 blocs en tout.
+- La **hache**, clic droit, retire d'abord la cire, puis **gratte** une patine à chaque coup (elle s'use d'un cran). Avec un bouclier dans l'autre main, il faut être accroupi.
+- La **foudre** remet à neuf le bloc d'akagane qu'elle frappe, puis fait reculer d'une patine l'akagane non ciré le long de 3 à 5 chemins de 1 à 8 pas autour de lui.
+- La **grille** laisse passer la lumière et le regard, pas les corps.
+- L'**ampoule** s'allume ou s'éteint à **chaque front montant** du ki, et garde son état quand le ki retombe : c'est une mémoire. Allumée, elle éclaire de 15, 12, 8 ou 4 selon sa patine, et une balance placée derrière elle lit 15. Elle ne conduit pas le ki.
+- Sous un tambour, l'akagane (bloc, taillé, ciselé, demi-bloc, marches) sonne le **rappa**, une trompette, de plus en plus voilée avec la patine.
+
 ## Outils et armes
 
 Les outils existent en sept matières : **bois, pierre, fer, diamant, tamahagane**, de plus en plus solides et rapides, et deux à part : l'**akagane** (le cuivre), entre la pierre et le fer (190 coups, vitesse 5, mine ce que mine la pierre), et l'**or**, le plus rapide de tous (vitesse 12) mais fragile (32 coups) et qui ne mine que ce que mine le bois. Le tamahagane se forge sur un outil de diamant ; les autres se font à l'établi avec leur matière et des bâtons.

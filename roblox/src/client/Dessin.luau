@@ -353,14 +353,15 @@ local function dessiner(cx: number, cz: number, sy: number, texte: string)
 	local groupe = Instance.new("Model")
 	groupe.Name = cleTranche
 	local bx, by, bz = cx * 16, sy * 16, cz * 16
-	-- Dix octets par boite : position, taille, bloc, faces qui se voient (un bit par face), meta, voisinage.
-	for i = 0, buffer.len(donnees) - 10, 10 do
+	-- Onze octets par boite : position, taille, bloc (deux octets), faces qui se voient (un bit par face), meta, voisinage.
+	for i = 0, buffer.len(donnees) - 11, 11 do
 		local x, y, z = buffer.readu8(donnees, i), buffer.readu8(donnees, i + 1), buffer.readu8(donnees, i + 2)
 		local sx, sh, sz = buffer.readu8(donnees, i + 3), buffer.readu8(donnees, i + 4), buffer.readu8(donnees, i + 5)
-		local bloc = buffer.readu8(donnees, i + 6)
-		local visibles = buffer.readu8(donnees, i + 7)
-		local m = buffer.readu8(donnees, i + 8)
-		local voisins = buffer.readu8(donnees, i + 9)
+		-- Le bloc sur deux octets, poids faible d'abord (l'akagane ouvrage est au-dela de 2048).
+		local bloc = buffer.readu16(donnees, i + 6)
+		local visibles = buffer.readu8(donnees, i + 8)
+		local m = buffer.readu8(donnees, i + 9)
+		local voisins = buffer.readu8(donnees, i + 10)
 		local info = palette[bloc] or INCONNU
 		local coin = versRoblox(bx + x, by + y, bz + z)
 		if particulier(groupe, coin, bloc, m, voisins, info) then

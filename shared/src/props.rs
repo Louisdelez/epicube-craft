@@ -200,6 +200,64 @@ const ROWS: &[Row] = &[
     (GOLD_BLOCK, "bloc_or", 3.0, 6.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
     (DIAMOND_BLOCK, "bloc_diamant", 5.0, 6.0, 0, T_PIOCHE, 3, true, (0, 0), false, P_NORMAL),
     (COAL_BLOCK, "bloc_charbon", 5.0, 6.0, 0, T_PIOCHE, 1, true, (5, 5), false, P_NORMAL),
+    // L'akagane ouvrage (voir `copper`) : 3 de durete, 6 de resistance, une pioche de pierre au moins ; l'ampoule
+    // allumee eclaire de 15, 12, 8 ou 4 selon sa patine.
+    (COPPER_BLOCK, "bloc_akagane", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 1, "bloc_akagane_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 2, "bloc_akagane_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 3, "bloc_akagane_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 4, "bloc_akagane_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 5, "bloc_akagane_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 6, "bloc_akagane_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BLOCK + 7, "bloc_akagane_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER, "akagane_taille", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 1, "akagane_taille_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 2, "akagane_taille_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 3, "akagane_taille_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 4, "akagane_taille_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 5, "akagane_taille_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 6, "akagane_taille_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER + 7, "akagane_taille_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER, "akagane_cisele", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 1, "akagane_cisele_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 2, "akagane_cisele_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 3, "akagane_cisele_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 4, "akagane_cisele_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 5, "akagane_cisele_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 6, "akagane_cisele_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CHISELED_COPPER + 7, "akagane_cisele_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE, "grille_akagane", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 1, "grille_akagane_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 2, "grille_akagane_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 3, "grille_akagane_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 4, "grille_akagane_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 5, "grille_akagane_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 6, "grille_akagane_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_GRATE + 7, "grille_akagane_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB, "demi_akagane_taille", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 1, "demi_akagane_taille_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 2, "demi_akagane_taille_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 3, "demi_akagane_taille_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 4, "demi_akagane_taille_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 5, "demi_akagane_taille_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 6, "demi_akagane_taille_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_SLAB + 7, "demi_akagane_taille_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS, "marches_akagane_taille", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 1, "marches_akagane_taille_terni", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 2, "marches_akagane_taille_patine", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 3, "marches_akagane_taille_rokusho", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 4, "marches_akagane_taille_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 5, "marches_akagane_taille_terni_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 6, "marches_akagane_taille_patine_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (CUT_COPPER_STAIRS + 7, "marches_akagane_taille_rokusho_cire", 3.0, 6.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB, "ampoule_akagane", 3.0, 6.0, 15, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 1, "ampoule_akagane_terni", 3.0, 6.0, 12, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 2, "ampoule_akagane_patine", 3.0, 6.0, 8, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 3, "ampoule_akagane_rokusho", 3.0, 6.0, 4, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 4, "ampoule_akagane_cire", 3.0, 6.0, 15, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 5, "ampoule_akagane_terni_cire", 3.0, 6.0, 12, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 6, "ampoule_akagane_patine_cire", 3.0, 6.0, 8, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    (COPPER_BULB + 7, "ampoule_akagane_rokusho_cire", 3.0, 6.0, 4, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -261,6 +319,9 @@ mod tests {
         }
         assert_eq!(ROWS.len(), keys.len(), "une ligne de trop ou en double");
         assert!(props(AIR).is_none() && props(crate::mods::FIRST_BLOCK).is_none());
+        // Les blocs de `HIGH` se suivent eux aussi sans trou.
+        assert!((HIGH.start..HIGH_END).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
+        assert_eq!(props(COPPER_BULB + 2).map(|p| (p.light, p.tier)), Some((8, 2)));
         assert_eq!(props(OBSIDIAN).map(|p| p.resistance), Some(1200.0));
         assert_eq!(props(PLANKS).map(|p| p.flame), Some((5, 20)));
     }

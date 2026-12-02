@@ -1133,7 +1133,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         }
         CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         // Un demi-bloc double rend ses deux moities.
-        PLANK_SLAB..=VERMILION_SLAB if m & 3 == 2 => one(b as Id, 2),
+        _ if shape(b) == Shape::Slab && m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
     }
 }
@@ -1146,6 +1146,9 @@ pub fn name(id: Id) -> String {
         if let Some(n) = crate::mods::with(id as B, |d| d.name.clone()) {
             return n;
         }
+    }
+    if let Some(n) = crate::copper::name(id) {
+        return n;
     }
     if let Some((kind, tier)) = tool(id) {
         // Un katana de bois est un sabre d'entrainement.

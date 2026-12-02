@@ -929,6 +929,137 @@ const DIAMOND_BLOCK_PAL: &Pal = &[('a', 0x2B8E8A), ('b', 0x6FE0D8), ('c', 0xC0F8
 /// L'akagane (le cuivre) : orange vif, quelques taches de vert-de-gris.
 const COPPER_PAL: &Pal = &[('o', 0xE07A4E), ('h', 0x6FC8A8), ('k', 0x7A3A22)];
 
+// ---- L'akagane ouvrage (shared::copper) : chaque dessin, peint dans les quatre patines.
+/// Bloc d'akagane : une plaque biseautee, rivetee aux coins.
+const COPPER_PLATE: Map = [
+    "cccccccccccccccc",
+    "cbbbbbbbbbbbbbbd",
+    "cbsbbbbbbbbbbsbd",
+    "cbbbbbbbbbbbbbbd",
+    "cbbbbbcbbbbbbbbd",
+    "cbbbbbbbbbbbbbbd",
+    "cbbbbbbbbbbcbbbd",
+    "cbbbbbbbbbbbbbbd",
+    "cbbbcbbbbbbbbbbd",
+    "cbbbbbbbbbbbbbbd",
+    "cbbbbbbbbcbbbbbd",
+    "cbbbbbbbbbbbcbbd",
+    "cbbbbcbbbbbbbbbd",
+    "cbsbbbbbbbbbbsbd",
+    "cbbbbbbbbbbbbbbd",
+    "cddddddddddddddd",
+];
+/// Akagane taille : quatre briques de metal.
+const COPPER_CUT: Map = [
+    "cccccccdcccccccd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "dddddddaddddddda",
+    "cccccccdcccccccd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "cbbbbbbdcbbbbbbd",
+    "dddddddaddddddda",
+];
+/// Akagane cisele : un mon en losange (hishi) frappe dans le metal.
+const COPPER_CHISELED: Map = [
+    "cccccccccccccccc",
+    "ccccccccccccccda",
+    "ccbbbbbbbbbbbbda",
+    "ccbbbbbaabbbbbda",
+    "ccbbbbaccabbbbda",
+    "ccbbbacbbcabbbda",
+    "ccbbacbaabcabbda",
+    "ccbacbaccabcabda",
+    "ccbacbaccabcabda",
+    "ccbbacbaabcabbda",
+    "ccbbbacbbcabbbda",
+    "ccbbbbaccabbbbda",
+    "ccbbbbbaabbbbbda",
+    "ccbbbbbbbbbbbbda",
+    "cdddddddddddddda",
+    "caaaaaaaaaaaaaaa",
+];
+/// Grille d'akagane : des barreaux autour de jours carres.
+const COPPER_GRATE_MAP: Map = [
+    "acccacccacccaccc",
+    "c..dc..dc..dc..d",
+    "c..dc..dc..dc..d",
+    "cdddcdddcdddcddd",
+    "acccacccacccaccc",
+    "c..dc..dc..dc..d",
+    "c..dc..dc..dc..d",
+    "cdddcdddcdddcddd",
+    "acccacccacccaccc",
+    "c..dc..dc..dc..d",
+    "c..dc..dc..dc..d",
+    "cdddcdddcdddcddd",
+    "acccacccacccaccc",
+    "c..dc..dc..dc..d",
+    "c..dc..dc..dc..d",
+    "cdddcdddcdddcddd",
+];
+/// Ampoule d'akagane : une fenetre a croisillons (kumiko), le temoin du ki au milieu.
+const COPPER_BULB_MAP: Map = [
+    "cccccccccccccccc",
+    "cbbbbbbbbbbbbbda",
+    "cbaaaaaaaaaaaada",
+    "cballllaallllada",
+    "cbalwwlaawwllada",
+    "cbalwllaawlllada",
+    "cballllaallllada",
+    "cbaaaaavvaaaaada",
+    "cbaaaaavvaaaaada",
+    "cbalwwlaawwllada",
+    "cbalwllaawlllada",
+    "cballllaallllada",
+    "cballllaallllada",
+    "cbaaaaaaaaaaaada",
+    "cdddddddddddddda",
+    "caaaaaaaaaaaaaaa",
+];
+/// Les quatre patines (neuf, terni, patine, rokusho) : contour, fond, reflet, ombre, rivet, tache de vert-de-gris.
+const COPPER_AGES: [[u32; 6]; 4] = [
+    [0x7A3A22, 0xD9774A, 0xF4A67A, 0xA9522F, 0x8E4528, 0xE88A5C],
+    [0x6A4A42, 0xB08472, 0xD3A893, 0x8B6558, 0x5E7F6E, 0x79B394],
+    [0x3F5F50, 0x6E9C82, 0x98C4A8, 0x557D68, 0x9A6A54, 0x5FB596],
+    [0x2A6658, 0x4FAE97, 0x84D9C2, 0x3A8C7A, 0x2F7A69, 0x6CCDB5],
+];
+
+/// Les huit tuiles de chaque patine : bloc, taille, cisele, grille, puis l'ampoule eteinte, allumee, eteinte et
+/// alimentee, allumee et alimentee (le temoin violet du ki).
+fn copper_tiles(img: &mut Img) {
+    for age in 0..4usize {
+        let [a, b, c, d, s, g] = COPPER_AGES[age];
+        let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s), ('g', g)];
+        let base = t::COPPER0 + age as u16 * 8;
+        let seed = 180 + age as u32 * 10;
+        let specks = [0, 6, 14, 10][age];
+        let patina = |cv: Canvas, k: u32| if specks > 0 { cv.lock(&pal, "a").sprinkle(&["g"], &pal, specks, seed + k) } else { cv };
+        patina(Canvas::tiled(&COPPER_PLATE, &pal), 0).blit(img, base, 255);
+        patina(Canvas::tiled(&COPPER_CUT, &pal), 1).blit(img, base + 1, 255);
+        patina(Canvas::tiled(&COPPER_CHISELED, &pal), 2).blit(img, base + 2, 255);
+        // La grille garde ses jours : pas de taches, qui les boucheraient.
+        Canvas::tiled(&COPPER_GRATE_MAP, &pal).blit(img, base + 3, 255);
+        for k in 0..4u16 {
+            let (lit, powered) = (k & 1 == 1, k & 2 == 2);
+            let glass = if lit { 0xFFD27A } else { 0x5C3B26 };
+            let mut bp = pal.clone();
+            bp.push(('l', glass));
+            bp.push(('w', if lit { 0xFFF4CC } else { 0x7A5236 }));
+            bp.push(('v', if powered { 0xB48CFF } else { glass }));
+            Canvas::tiled(&COPPER_BULB_MAP, &bp).blit(img, base + 4 + k, 255);
+        }
+    }
+}
+
 /// Porte fusuma : paysage peint a l'encre, soleil rouge.
 const FUSUMA: Map = [
     "wwwwwwwwwwwwwwww",
@@ -3672,6 +3803,7 @@ pub fn paint(img: &mut Img) {
     }
     Canvas::tiled(&STEEL, GOLD_BLOCK_PAL).lock(GOLD_BLOCK_PAL, "as").sprinkle(&["c"], GOLD_BLOCK_PAL, 10, 175).blit(img, t::GOLD_BLOCK, 255);
     Canvas::tiled(&STEEL, DIAMOND_BLOCK_PAL).lock(DIAMOND_BLOCK_PAL, "as").sprinkle(&["c"], DIAMOND_BLOCK_PAL, 10, 176).blit(img, t::DIAMOND_BLOCK, 255);
+    copper_tiles(img);
     Canvas::cutout(&KAMA_TOP, KAMA_PAL).blit(img, t::KAMA_TOP, 255);
 
     // ---- Yomi et Takamagahara (tuiles logees a droite des modeles).

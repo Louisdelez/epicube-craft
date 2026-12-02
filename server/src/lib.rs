@@ -1,5 +1,6 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
+mod akagane;
 mod bateau;
 mod blessure;
 mod chat;
@@ -2745,6 +2746,9 @@ impl Server {
 
     /// Houe et seaux. Renvoie vrai si l'objet tenu a servi.
     fn use_tool(&mut self, id: u32, pos: [i32; 3], place: [i32; 3]) -> bool {
+        if self.work_copper(id, pos) {
+            return true;
+        }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
         let Some((b, m)) = self.world.get(pos) else { return false };
         let up = [pos[0], pos[1] + 1, pos[2]];

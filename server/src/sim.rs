@@ -433,6 +433,10 @@ impl Server {
         if b == STALACTITE {
             return self.tick_stalactite(p, m);
         }
+        // L'akagane non cire verdit peu a peu (voir shared::copper).
+        if let Some(next) = shared::copper::next(b) {
+            return self.tick_copper(p, b, m, next);
+        }
         // Le minerai de reiseki allume s'eteint de lui-meme.
         if b == blocks::VOLT_ORE_LIT {
             self.world.set(p, blocks::VOLT_ORE, m);

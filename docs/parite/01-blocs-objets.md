@@ -194,10 +194,10 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*copper_block` `minecraft:*exposed_copper` `minecraft:*weathered_copper` `minecraft:*oxidized_copper` `minecraft:*cut_copper*` `minecraft:*chiseled_copper` (×40) | cuivre plein, taillé, sculpté, demi-blocs et marches ; 4 états de vert-de-gris + 4 cirés ; 3/6 ; s'oxyde au hasard, se gratte à la hache | — | absent | tuiles de cuivre « dōban-buki » qui prennent la patine « rokushō » des toits de temples |
+| `minecraft:*copper_block` `minecraft:*exposed_copper` `minecraft:*weathered_copper` `minecraft:*oxidized_copper` `minecraft:*cut_copper*` `minecraft:*chiseled_copper` (×40) | cuivre plein, taillé, sculpté, demi-blocs et marches ; 4 états de vert-de-gris + 4 cirés ; 3/6 ; s'oxyde au hasard, se gratte à la hache | Bloc d'akagane, akagane taillé, ciselé (mon en losange), demi-bloc et marches, neuf, terni, patiné, rokushō, cirés ou non (D4c, `copper.rs`) | identique (patine, cire, hache, foudre, recettes ; les découpes au tailleur de pierre viendront avec lui) | — |
 | `minecraft:*copper_door` `minecraft:*copper_trapdoor` (×16) | porte et trappe de cuivre, s'ouvrent à la main **et** au signal | — | absent | porte de grille « kōshi » en cuivre |
-| `minecraft:*copper_grate` (×8) | grille ajourée, laisse passer la lumière et l'eau | — | absent | grille de cuivre « ajiro » |
-| `minecraft:*copper_bulb` (×8) | ampoule : bascule à chaque impulsion ; lumière 15/12/8/4 selon l'oxydation | — | absent | lanterne de bronze « tōrō » qui s'allume puis s'éteint à chaque signal |
+| `minecraft:*copper_grate` (×8) | grille ajourée, laisse passer la lumière et l'eau | Grille d'akagane, 4 patines, cirée ou non (D4c) | différent : laisse passer la lumière et le regard, mais ne se remplit pas d'eau (pas encore de blocs gorgés d'eau) | — |
+| `minecraft:*copper_bulb` (×8) | ampoule : bascule à chaque impulsion ; lumière 15/12/8/4 selon l'oxydation | Ampoule d'akagane à croisillons kumiko (D4c) : bascule au front montant, lumière 15/12/8/4, balance 15, ne conduit pas | identique | — |
 | `minecraft:*copper_chest` (×8) | coffre de cuivre, rangé par le golem de cuivre | — | absent | coffre « dōbitsu » |
 | `minecraft:*copper_golem_statue` (×8) | statue du golem de cuivre (oxydé jusqu'à se figer) | — | absent | statue « karakuri ningyō » figée par la patine |
 | `minecraft:*lightning_rod` (×8) | paratonnerre : attire la foudre (rayon 128), donne un signal | — | absent | « hirai-shin » sur un pinacle de pagode |
@@ -367,7 +367,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:dispenser` | lance flèches, seaux, feux, œufs… selon l'objet | même bloc `DROPPER` (tire aussi des flèches) | différent : fusionné avec le distributeur, ne sait lancer que des flèches | « Lanceur karakuri » à part |
 | `minecraft:hopper` | 3/4,8 ; pioche requise ; 1 objet / 8 ticks | Trémie masu `HOPPER` blocks.rs:76 | différent : se récolte sans pioche | — |
 | `minecraft:crafter` | fabrique au signal | — | absent | atelier automate « karakuri-shokunin » |
-| `minecraft:note_block` | 0,8 ; 25 notes ; instrument selon le bloc dessous (16 instruments) | Tambour taiko `NOTE` blocks.rs:78 | différent : un seul son de tambour (`server/src/signal.rs:79-81`) ; recette en cuir (craft.rs:150) | — |
+| `minecraft:note_block` | 0,8 ; 25 notes ; instrument selon le bloc dessous (16 instruments, et 4 trompettes sur le cuivre) | Tambour taiko `NOTE` blocks.rs:78 : 20 timbres selon le bloc dessous, dont les 4 rappa de l'akagane (D4c) | différent : pas de têtes de monstres dessus ; recette en cuir (craft.rs:150) | — |
 | `minecraft:target` | 0,5 ; signal selon la précision | Cible de kyūdō `TARGET` blocks.rs:89 | différent : dureté 0,8 (items.rs:530) ; une gerbe au lieu d'une botte de paille (craft.rs:175) | — |
 | `minecraft:tripwire` `minecraft:tripwire_hook` (×2) | fil de détente et crochets | Corde et piquets de shimenawa `TRIPWIRE` `HOOK` blocks.rs:85-87 | identique | — |
 | `minecraft:sculk_sensor` `minecraft:calibrated_sculk_sensor` (×2) | capteur de vibrations (rayon 8), fréquence filtrée | — | absent | clochettes « fūrin » qui frémissent au bruit |

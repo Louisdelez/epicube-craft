@@ -85,7 +85,11 @@ pub mod sound {
     pub const FUSE: u8 = 14;
     /// La tsuna : `pitch` 0 nouee, 1 detachee, 2 cassee, 3 coupee aux ciseaux.
     pub const LEASH: u8 = 15;
-    /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 15).
+    /// L'akagane ouvrage : `pitch` 0 cire posee (rayon de miel), 1 cire retiree, 2 patine grattee (hache).
+    pub const COPPER: u8 = 16;
+    /// L'ampoule d'akagane : `pitch` 1 elle s'allume, 0 elle s'eteint.
+    pub const BULB: u8 = 17;
+    /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).

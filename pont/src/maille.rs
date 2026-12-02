@@ -85,7 +85,7 @@ fn shows(world: &World, x: i32, y: i32, z: i32, b: B) -> bool {
 }
 
 /// Octets par boite.
-pub const BOX: usize = 10;
+pub const BOX: usize = 11;
 
 /// Les faces d'une boite qui se voient, un bit par face dans l'ordre du jeu (+X, -X, +Y, -Y, +Z, -Z) : une
 /// face se voit si l'un des blocs qu'elle touche laisse passer le regard. L'experience ne revet que celles-la.
@@ -126,8 +126,8 @@ fn faces(world: &World, start: [i32; 3], size: [i32; 3], b: B) -> u8 {
     mask
 }
 
-/// Les boites d'une tranche : pour chacune, dix octets (x, y, z dans la tranche, largeur, hauteur,
-/// profondeur, bloc, faces qui se voient, meta, voisinage). Seuls les cubes et les liquides de meme
+/// Les boites d'une tranche : pour chacune, onze octets (x, y, z dans la tranche, largeur, hauteur,
+/// profondeur, bloc sur deux octets (poids faible d'abord), faces qui se voient, meta, voisinage). Seuls les cubes et les liquides de meme
 /// apparence fusionnent ; plantes, petits objets et blocs de forme particuliere restent seuls.
 pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
     let Some(chunk) = world.get(&(cx, cz)) else { return Vec::new() };
@@ -182,11 +182,10 @@ pub fn section(world: &World, cx: i32, cz: i32, sy: i32) -> Vec<u8> {
                         }
                     }
                 }
-                // Roblox lit le bloc sur un octet : les blocs au-dela de 255 n'y sont pas encore dessines.
-                let Ok(b8) = u8::try_from(b) else { continue };
                 let mask = if merges(b) { faces(world, [bx + x as i32, by + y as i32, bz + z as i32], [sx as i32, sy_ as i32, sz as i32], b) } else { 0x3f };
                 let near = if merges(b) { 0 } else { extra(world, bx + x as i32, by + y as i32, bz + z as i32, b) };
-                out.extend_from_slice(&[x as u8, y as u8, z as u8, sx as u8, sy_ as u8, sz as u8, b8, mask, m, near]);
+                let [lo, hi] = b.to_le_bytes();
+                out.extend_from_slice(&[x as u8, y as u8, z as u8, sx as u8, sy_ as u8, sz as u8, lo, hi, mask, m, near]);
             }
         }
     }
@@ -222,7 +221,7 @@ mod tests {
         assert!(section(&world, 0, 0, 1).is_empty());
         // La surface : une seule boite d'herbe, de 16 x 1 x 16, a la hauteur 39 (7 dans sa tranche).
         // Seul le dessus se voit : les voisins sont pleins, le dessous aussi.
-        assert_eq!(section(&world, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS as u8, 0b000100, 0, 0]);
+        assert_eq!(section(&world, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS as u8, 0, 0b000100, 0, 0]);
         // Au-dessus : de l'air.
         assert!(section(&world, 0, 0, 3).is_empty());
     }
@@ -245,12 +244,12 @@ mod tests {
         assert_eq!(grass, 255);
         // Les parois du puits ne montrent que leur face tournee vers le trou.
         for b in boxes.chunks(BOX).filter(|b| b[6] == blocks::STONE as u8 && b[3] * b[4] * b[5] == 1) {
-            assert_eq!(b[7].count_ones(), 1, "{b:?}");
+            assert_eq!(b[8].count_ones(), 1, "{b:?}");
         }
         // Un morceau seul, sans voisins charges : ses flancs ne sont pas dessines.
         let mut alone = World::new();
         alone.insert((0, 0), flat(40));
-        assert_eq!(section(&alone, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS as u8, 0b000100, 0, 0]);
+        assert_eq!(section(&alone, 0, 0, 2), [0, 7, 0, 16, 1, 16, blocks::GRASS as u8, 0, 0b000100, 0, 0]);
         assert!(section(&alone, 0, 0, 1).is_empty());
     }
 
@@ -268,7 +267,7 @@ mod tests {
         world.insert((0, 0), c);
         let boxes = section(&world, 0, 0, 2);
         // Une seule nappe : la surface de l'eau (hauteur 35, soit 3 dans la tranche).
-        assert_eq!(boxes, [0, 3, 0, 16, 1, 16, blocks::WATER as u8, 0b000100, 0, 0]);
+        assert_eq!(boxes, [0, 3, 0, 16, 1, 16, blocks::WATER as u8, 0, 0b000100, 0, 0]);
         // Deux fleurs cote a cote ne fusionnent pas.
         let mut world = World::new();
         let mut c = flat(40);
@@ -277,5 +276,19 @@ mod tests {
         world.insert((0, 0), c);
         let flowers = section(&world, 0, 0, 2).chunks(BOX).filter(|b| b[6] == blocks::FLOWER as u8).count();
         assert_eq!(flowers, 2);
+    }
+
+    /// Les blocs ajoutes au-dela de 2048 (l'akagane ouvrage) partent sur deux octets, l'ampoule avec son etat.
+    #[test]
+    fn high_blocks_travel_on_two_bytes() {
+        let mut world = World::new();
+        let mut c = flat(40);
+        c.set(3, 40, 3, blocks::COPPER_BULB + 2);
+        c.m[shared::chunk::idx(3, 40, 3)] = 3;
+        world.insert((0, 0), c);
+        let boxes = section(&world, 0, 0, 2);
+        let bulb: Vec<&[u8]> = boxes.chunks(BOX).filter(|b| u16::from_le_bytes([b[6], b[7]]) == blocks::COPPER_BULB + 2).collect();
+        assert_eq!(bulb.len(), 1, "{boxes:?}");
+        assert_eq!((bulb[0][0], bulb[0][1], bulb[0][2], bulb[0][9]), (3, 8, 3, 3));
     }
 }

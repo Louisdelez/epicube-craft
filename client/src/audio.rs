@@ -625,7 +625,7 @@ pub fn note(instrument: u8, pitch: u8, at: Vec3) {
 /// Minecraft, a la japonaise) : 0 koto, 1 taiko, 2 kakko (caisse claire), 3 hyoshigi (claquoirs), 4 shamisen
 /// grave, 5 shakuhachi (flute de bambou), 6 kane (cloche), 7 shamisen, 8 furin (clochette de vent), 9 mokkin
 /// (xylophone de bois), 10 tekkin (de fer), 11 petite cloche, 12 horagai (conque), 13 puce (signal carre),
-/// 14 biwa, 15 tintement de ki.
+/// 14 biwa, 15 tintement de ki, 16 a 19 rappa (la trompette d'akagane, plus voilee a chaque patine).
 pub fn note_samples(instrument: u8, pitch: u8) -> Vec<f32> {
     use std::f32::consts::TAU;
     if instrument == 1 {
@@ -645,6 +645,7 @@ pub fn note_samples(instrument: u8, pitch: u8) -> Vec<f32> {
         2 | 3 => 0.25,
         6 | 8 | 10 => 1.6,
         5 | 12 => 0.9,
+        16..=19 => 1.2,
         _ => 1.0,
     };
     let n = (RATE as f32 * len) as usize;
@@ -680,6 +681,14 @@ pub fn note_samples(instrument: u8, pitch: u8) -> Vec<f32> {
                 12 => ((t * f).fract() * 2.0 - 1.0) * (1.0 - (-t * 12.0).exp()) * (-t * 2.5).exp() * 0.45,
                 // Signal carre de console.
                 13 => (if s(1.0) >= 0.0 { 0.3 } else { -0.3 }) * (-t * 4.0).exp(),
+                // Rappa : un cuivre qui s'enfle puis tient, riche en harmoniques ; chaque patine en eteint les plus
+                // hautes et le rend plus sourd.
+                16..=19 => {
+                    let dull = (instrument - 16) as f32;
+                    let swell = 1.0 - (-t * 25.0).exp();
+                    let body: f32 = (1..=6).map(|h| s(h as f32) * (0.85f32 - 0.12 * dull).max(0.2).powi(h - 1) / h as f32).sum();
+                    (body * swell * (-t * (2.6 + dull * 0.8)).exp() + noise() * 0.03 * dull * (-t * 6.0).exp()) * 0.55
+                }
                 // Tintement de ki : une sinusoide claire, vite eteinte.
                 _ => (s(1.0) + 0.2 * s(4.0)) * (-t * 5.0).exp() * 0.6,
             };
@@ -713,7 +722,7 @@ mod tests {
 
     #[test]
     fn every_note_instrument_sounds_and_fades() {
-        for inst in 0..16u8 {
+        for inst in 0..20u8 {
             let s = note_samples(inst, 12);
             let peak = |r: std::ops::Range<usize>| s[r].iter().fold(0.0f32, |a, x| a.max(x.abs()));
             assert!(peak(0..6000.min(s.len())) > 0.1, "l'instrument {inst} s'entend");
@@ -898,7 +907,7 @@ mod sons_roblox {
         }
         // La matiere de chaque bloc : le son des pas, et celui de la casse.
         lua += "\n-- Pour chaque bloc : { pas, casse } (client/src/sounds.rs, material).\nSons.matieres = {\n";
-        for b in 1..shared::mods::FIRST_BLOCK {
+        for b in shared::blocks::base_ids() {
             let (pas, casse) = crate::sounds::material(b);
             lua += &format!("\t[{b}] = {{ \"{pas}\", \"{casse}\" }},\n");
         }

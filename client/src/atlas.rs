@@ -1068,8 +1068,8 @@ mod palette_pont {
             let n1 = n.max(1);
             [(s[0] / n1) as u8, (s[1] / n1) as u8, (s[2] / n1) as u8, (a / (super::TILE * super::TILE) as u64) as u8]
         };
-        let mut out = String::from("//! Couleur moyenne de chaque bloc, tiree des textures du jeu (outil : test `ecrire_la_palette` du client).\n//! (bloc, forme, [rouge, vert, bleu, opacite] du dessus). Formes : 1 cube, 2 croix, 3 a plat, 4 liquide, 5 petit volume.\npub const PALETTE: &[(u8, u8, [u8; 4])] = &[\n");
-        for b in 1..shared::mods::FIRST_BLOCK {
+        let mut out = String::from("//! Couleur moyenne de chaque bloc, tiree des textures du jeu (outil : test `ecrire_la_palette` du client).\n//! (bloc, forme, [rouge, vert, bleu, opacite] du dessus). Formes : 1 cube, 2 croix, 3 a plat, 4 liquide, 5 petit volume.\npub const PALETTE: &[(u16, u8, [u8; 4])] = &[\n");
+        for b in blocks::base_ids() {
             if blocks::shape(b) == blocks::Shape::None {
                 continue;
             }
@@ -1105,7 +1105,7 @@ mod palette_pont {
         std::fs::create_dir_all(dir).unwrap();
         let mut tiles = std::collections::BTreeSet::new();
         let mut out = String::from("-- Fichier ecrit par un outil (client : test `ecrire_les_images_roblox`). Ne pas modifier a la main.\n-- Les textures du jeu : pour chaque bloc, la tuile de chacune de ses faces (+X, -X, +Y, -Y, +Z, -Z) ;\n-- pour chaque objet, la tuile de son icone. L'image d'une tuile s'appelle t<tuile> (voir Images).\nlocal Textures = {}\n\nTextures.faces = {\n");
-        for b in 1..shared::mods::FIRST_BLOCK {
+        for b in blocks::base_ids() {
             if blocks::shape(b) == blocks::Shape::None {
                 continue;
             }
@@ -1124,7 +1124,7 @@ mod palette_pont {
         // Les autres etats des blocs (four allume, facade tournee, porte ouverte, eau qui coule...) : pour chaque
         // meta dont les faces different de celles de la meta 0, ses six tuiles.
         out += "}\n\n-- Les autres etats des blocs : Textures.etats[bloc][meta] = les six tuiles, quand elles different.\nTextures.etats = {\n";
-        for b in 1..shared::mods::FIRST_BLOCK {
+        for b in blocks::base_ids() {
             if blocks::shape(b) == blocks::Shape::None {
                 continue;
             }
@@ -1144,7 +1144,7 @@ mod palette_pont {
         }
         // La lumiere que donne chaque bloc (blocks::emit), de 1 a 15 : un nombre, ou une table par meta.
         out += "}\n\n-- La lumiere des blocs qui eclairent : un niveau de 1 a 15, ou une table par meta.\nTextures.lumieres = {\n";
-        for b in 1..shared::mods::FIRST_BLOCK {
+        for b in blocks::base_ids() {
             let levels: Vec<u8> = (0..=255u8).map(|m| blocks::emit(b, m)).collect();
             if levels.iter().all(|l| *l == 0) {
                 continue;
@@ -1670,7 +1670,7 @@ mod palette_pont {
         // niveau de pioche qu'il demande ; pour chaque outil, son genre et son niveau ; pour chaque objet, sa
         // cadence de frappe (items::weapon). L'experience en tire la meme duree que le jeu.
         out += "}\n\n-- Le minage : { durete, outil qui convient (-1 : aucun), pioche demandee (-1 : aucune) }.\nObjets.minage = {\n";
-        for b in 1..shared::mods::FIRST_BLOCK {
+        for b in blocks::base_ids() {
             let h = items::hardness(b);
             if blocks::shape(b) == blocks::Shape::None && b != blocks::AIR {
                 continue;
@@ -1697,7 +1697,7 @@ mod palette_pont {
         let mut seen = std::collections::HashSet::new();
         for id in shared::commands::all_items() {
             let word = shared::commands::item_word(id);
-            if id < shared::mods::FIRST_ITEM && seen.insert(word.clone()) {
+            if (id < shared::mods::FIRST_ITEM || id >= blocks::HIGH.start) && seen.insert(word.clone()) {
                 out += &format!("\t[\"{word}\"] = {id},\n");
             }
         }

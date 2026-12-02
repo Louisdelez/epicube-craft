@@ -29,13 +29,16 @@ const HOPPER_BEATS: u64 = 4;
 /// defaut), 1 taiko (pierre), 2 kakko (sable, gravier), 3 hyoshigi (verre), 4 shamisen grave (bois),
 /// 5 shakuhachi (bambou), 6 kane (cristal), 7 shamisen (laine), 8 furin (glace), 9 mokkin (ossements),
 /// 10 tekkin (fer), 11 petite cloche (sable des ames), 12 horagai (kabocha), 13 puce (bloc de reiseki),
-/// 14 biwa (tatami), 15 tintement (mousse lumineuse).
+/// 14 biwa (tatami), 15 tintement (mousse lumineuse), 16 a 19 rappa (akagane neuf, terni, patine, rokusho).
 pub(crate) fn instrument(below: B) -> u8 {
     match below {
         STONE | COBBLE | BRICK | OBSIDIAN | SLATE | ABYSS_ROCK | BEDROCK | COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | FURNACE | DROPPER | HOPPER | OBSERVER | PISTON | STICKY_PISTON => 1,
         COPPER_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK => 1,
         // Le bloc d'or sonne la cloche.
         GOLD_BLOCK => 6,
+        // L'akagane (bloc, taille, cisele, demi-bloc, marches ; cire ou non) sonne le rappa, la trompette, d'autant
+        // plus voilee qu'il est patine ; la grille et l'ampoule n'ont pas cet instrument.
+        x if shared::copper::of(x).is_some_and(|c| !matches!(c.form, shared::copper::GRATE | shared::copper::BULB)) => 16 + shared::copper::of(x).unwrap().age,
         SAND | GRAVEL => 2,
         GLASS => 3,
         PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION => 4,
@@ -494,6 +497,14 @@ impl Server {
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
+                // Ampoule d'akagane : 15 allumee, 0 eteinte.
+                x if shared::copper::is_bulb(x) => {
+                    if get(q).1 & 1 != 0 {
+                        15
+                    } else {
+                        0
+                    }
+                }
                 // Kama : son niveau (la lave compte pour 3).
                 KAMA => crate::chaudron::kama_signal(get(q).1),
                 // Ruche et nid : leur miel, de 0 a 5.
@@ -610,6 +621,7 @@ impl Server {
         let mut primes: Vec<[i32; 3]> = Vec::new();
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
+        let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
         let (mut fed, mut rails): (Vec<[i32; 3]>, Vec<([i32; 3], B, u8)>) = (Vec::new(), Vec::new());
         {
             let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
@@ -738,6 +750,18 @@ impl Server {
                     BUTTON | WOOD_BUTTON if m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
                     OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
+                    // L'ampoule d'akagane bascule a chaque front montant du ki (CopperBulbBlock) ; le bit 1 retient
+                    // qu'elle est alimentee, le bit 0 qu'elle est allumee.
+                    _ if shared::copper::is_bulb(b) => {
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & 2 != 0) {
+                            let lit = if on { (m & 1) ^ 1 } else { m & 1 };
+                            sets.push((p, b, (m & !3) | lit | (on as u8) << 1));
+                            if lit != m & 1 {
+                                bulbs.push((p, lit));
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -774,6 +798,9 @@ impl Server {
         }
         for (p, m) in drums {
             self.drum(p, m);
+        }
+        for (p, lit) in bulbs {
+            self.sound(p, shared::proto::sound::BULB, lit);
         }
         for p in held {
             self.world.plates.entry(p).or_insert(rt);
@@ -1091,6 +1118,30 @@ mod tests {
 
     fn meta(srv: &Server, p: [i32; 3]) -> u8 {
         srv.world.get(p).map(|x| x.1).unwrap_or(0)
+    }
+
+    /// D4c : l'ampoule d'akagane bascule a chaque front montant (et garde son etat quand le ki retombe) ; la
+    /// balance lit 15 quand elle est allumee ; elle ne conduit pas le ki ; sur l'akagane, le tambour sonne le rappa.
+    #[test]
+    fn copper_bulb_toggles_on_each_pulse() {
+        let (mut srv, c) = lab();
+        let (lever, bulb, cmp) = (at(c, -3, 0), at(c, -1, 0), at(c, 0, 0));
+        srv.world.set(lever, LEVER, 0);
+        srv.world.set(at(c, -2, 0), WIRE, 0);
+        srv.world.set(bulb, COPPER_BULB + 1, 0);
+        srv.world.set(cmp, COMPARATOR, 0);
+        beats(&mut srv, 4);
+        assert_eq!((meta(&srv, bulb), meta(&srv, cmp) >> 4), (0, 0));
+        for (on, want) in [(1, 3), (0, 1), (1, 2), (0, 0), (1, 3)] {
+            srv.world.set(lever, LEVER, on);
+            beats(&mut srv, 4);
+            assert_eq!(meta(&srv, bulb), want, "levier {on}");
+            assert_eq!(meta(&srv, cmp) >> 4, if want & 1 == 1 { 15 } else { 0 });
+        }
+        assert_eq!(blocks::emit(COPPER_BULB + 1, meta(&srv, bulb)), 12, "terni : 12 de lumiere");
+        assert!(!sg::conductor(COPPER_BULB) && sg::conductor(COPPER_BLOCK));
+        assert_eq!((instrument(COPPER_BLOCK), instrument(CUT_COPPER_STAIRS + 7), instrument(CHISELED_COPPER + 2)), (16, 19, 18));
+        assert_eq!((instrument(COPPER_GRATE), instrument(COPPER_BULB + 3)), (0, 0));
     }
 
     #[test]

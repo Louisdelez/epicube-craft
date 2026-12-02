@@ -38,6 +38,8 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
         | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
+        // L'akagane ouvrage sonne le metal.
+        _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
         _ => ("pierre", "pierre"),
     }
 }
@@ -119,7 +121,15 @@ pub fn block_changed(old: B, new: B, at: Vec3) {
 pub fn server(kind: u8, pitch: u8, at: Vec3) {
     match kind {
         kind::DRUM => audio::drum(pitch, at),
-        k if (kind::NOTE..kind::NOTE + 16).contains(&k) => audio::note(k - kind::NOTE, pitch, at),
+        k if (kind::NOTE..kind::NOTE + 20).contains(&k) => audio::note(k - kind::NOTE, pitch, at),
+        // L'akagane : la cire posee (un frottement doux), retiree, la patine grattee (un crissement de metal).
+        kind::COPPER => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.4, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.8, 0.9, audio::RANGE),
+            _ => audio::play_tuned("coup_metal", Some(at), 0.7, 1.5, audio::RANGE),
+        },
+        // L'ampoule d'akagane qui s'allume (plus aigu) ou s'eteint.
+        kind::BULB => audio::play_tuned("clic", Some(at), 0.7, if pitch == 1 { 1.3 } else { 0.8 }, audio::RANGE),
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),

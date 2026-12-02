@@ -167,7 +167,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Trémie ↔ four (dessus = cuisson, côté = combustible, tire la sortie) | four automatique | `signal.rs:171-195,139-141` | `identique` | — |
 | Trémie ↔ composteur, wagonnets | ferme automatique | — | `absent` | Tremie masu qui nourrit et vide le bac à compost |
 | Cloche (signal la fait sonner, révèle les raiders) | alarme | — | `absent` | « Bonshō » de temple : sonne au ki, révèle les oni proches |
-| Ampoule de cuivre (bascule au front montant, lumière 15/12/8/4) | mémoire T, éclairage | — | `absent` | « Lanterne d'akagane » : change d'état à chaque impulsion, ternit au rokushō |
+| Ampoule de cuivre (bascule au front montant, lumière 15/12/8/4) | mémoire T, éclairage | Ampoule d'akagane (D4c) : `server/src/signal.rs` (`evaluate`), balance 15, ne conduit pas | `identique` | — |
 | Crafter (fabrique au signal, 4 ticks) | artisanat automatique | — | `absent` | « Artisan karakuri » : établi automatique |
 
 ## A5. Rails et wagonnets
@@ -623,7 +623,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Silence aléatoire entre les morceaux | respiration | `audio.rs:55-58` | `identique` | — |
 | Disques de musique et juke-box | collection | — | `absent` | Disques de shellac et gramophone chikuonki |
 | Sons de pluie et de tonnerre | météo | — | `absent` | — |
-| Timbres du bloc musical | musique | un timbre taiko | `différent` | — |
+| Timbres du bloc musical | musique | 20 timbres selon le bloc dessous (`server/src/signal.rs`, `instrument`), dont les 4 rappa de l'akagane (D4c) | `différent` : pas de têtes de créatures sur le tambour | — |
 | Sous-titres des sons | accessibilité | — | `absent` | Onomatopées en katakana stylisé |
 
 ## B13. Particules principales

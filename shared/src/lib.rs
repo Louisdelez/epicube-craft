@@ -3,6 +3,7 @@ pub mod account;
 pub mod blocks;
 pub mod chunk;
 pub mod commands;
+pub mod copper;
 pub mod craft;
 pub mod effects;
 pub mod gamerules;
