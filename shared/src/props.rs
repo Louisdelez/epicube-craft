@@ -21,10 +21,13 @@ pub const T_HOUE: u8 = 4;
 pub const T_EPEE: u8 = 5;
 pub const T_CISAILLE: u8 = 6;
 
-/// Ce que fait un poussoir de ce bloc : il le pousse, le detruit (en objet), ou bute dessus.
+/// Ce que fait un poussoir de ce bloc : il le pousse, le detruit (en objet), bute dessus, ou le pousse sans
+/// pouvoir le tirer.
 pub const P_NORMAL: u8 = 0;
 pub const P_DETRUIT: u8 = 1;
 pub const P_BLOQUE: u8 = 2;
+/// Il le pousse, mais un poussoir collant ne le tire pas et les blocs collants ne l'entrainent pas.
+pub const P_POUSSE: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Props {
@@ -396,6 +399,105 @@ const ROWS: &[Row] = &[
     (crate::dyes::START + 61, "cloison_shoji_verte", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (crate::dyes::START + 62, "cloison_shoji_rouge", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (crate::dyes::START + 63, "cloison_shoji_noire", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    // Le raku (la terre cuite teinte : 1,25 et 4,2, une pioche), le carreau d'Arita (l'emaillee : 1,4 ; un poussoir
+    // le pousse mais ne le tire pas), la poudre de shikkui (0,5, a la pelle), le shikkui, son demi-bloc et ses
+    // marches (le beton : 1,8, une pioche).
+    (crate::dyes::START + 64, "raku_blanc", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 65, "raku_orange", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 66, "raku_magenta", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 67, "raku_bleu_clair", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 68, "raku_jaune", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 69, "raku_vert_clair", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 70, "raku_rose", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 71, "raku_gris", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 72, "raku_gris_clair", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 73, "raku_cyan", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 74, "raku_violet", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 75, "raku_bleu", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 76, "raku_brun", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 77, "raku_vert", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 78, "raku_rouge", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 79, "raku_noir", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 80, "carreau_arita_blanc", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 81, "carreau_arita_orange", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 82, "carreau_arita_magenta", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 83, "carreau_arita_bleu_clair", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 84, "carreau_arita_jaune", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 85, "carreau_arita_vert_clair", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 86, "carreau_arita_rose", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 87, "carreau_arita_gris", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 88, "carreau_arita_gris_clair", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 89, "carreau_arita_cyan", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 90, "carreau_arita_violet", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 91, "carreau_arita_bleu", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 92, "carreau_arita_brun", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 93, "carreau_arita_vert", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 94, "carreau_arita_rouge", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 95, "carreau_arita_noir", 1.4, 1.4, 0, T_PIOCHE, 1, true, (0, 0), false, P_POUSSE),
+    (crate::dyes::START + 96, "poudre_shikkui_blanche", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 97, "poudre_shikkui_orange", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 98, "poudre_shikkui_magenta", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 99, "poudre_shikkui_bleu_clair", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 100, "poudre_shikkui_jaune", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 101, "poudre_shikkui_vert_clair", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 102, "poudre_shikkui_rose", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 103, "poudre_shikkui_grise", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 104, "poudre_shikkui_gris_clair", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 105, "poudre_shikkui_cyan", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 106, "poudre_shikkui_violette", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 107, "poudre_shikkui_bleue", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 108, "poudre_shikkui_brune", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 109, "poudre_shikkui_verte", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 110, "poudre_shikkui_rouge", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 111, "poudre_shikkui_noire", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 112, "shikkui_blanc", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 113, "shikkui_orange", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 114, "shikkui_magenta", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 115, "shikkui_bleu_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 116, "shikkui_jaune", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 117, "shikkui_vert_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 118, "shikkui_rose", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 119, "shikkui_gris", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 120, "shikkui_gris_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 121, "shikkui_cyan", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 122, "shikkui_violet", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 123, "shikkui_bleu", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 124, "shikkui_brun", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 125, "shikkui_vert", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 126, "shikkui_rouge", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 127, "shikkui_noir", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 128, "demi_shikkui_blanc", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 129, "demi_shikkui_orange", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 130, "demi_shikkui_magenta", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 131, "demi_shikkui_bleu_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 132, "demi_shikkui_jaune", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 133, "demi_shikkui_vert_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 134, "demi_shikkui_rose", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 135, "demi_shikkui_gris", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 136, "demi_shikkui_gris_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 137, "demi_shikkui_cyan", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 138, "demi_shikkui_violet", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 139, "demi_shikkui_bleu", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 140, "demi_shikkui_brun", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 141, "demi_shikkui_vert", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 142, "demi_shikkui_rouge", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 143, "demi_shikkui_noir", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 144, "marches_shikkui_blanc", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 145, "marches_shikkui_orange", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 146, "marches_shikkui_magenta", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 147, "marches_shikkui_bleu_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 148, "marches_shikkui_jaune", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 149, "marches_shikkui_vert_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 150, "marches_shikkui_rose", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 151, "marches_shikkui_gris", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 152, "marches_shikkui_gris_clair", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 153, "marches_shikkui_cyan", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 154, "marches_shikkui_violet", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 155, "marches_shikkui_bleu", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 156, "marches_shikkui_brun", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 157, "marches_shikkui_vert", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 158, "marches_shikkui_rouge", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 159, "marches_shikkui_noir", 1.8, 1.8, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     // Les petites fleurs (FlowerBlock : se cassent d'un coup, brulent comme le coquelicot).
     (crate::flowers::START + 0, "tanpopo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 1, "tanpopo_doree", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
@@ -418,6 +520,9 @@ const ROWS: &[Row] = &[
     // Le gunjo (le lapis-lazuli) : 3 de durete et de resistance, une pioche de pierre au moins.
     (GUNJO_ORE, "minerai_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
     (GUNJO_BLOCK, "bloc_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
+    // L'argile nendo (0,6, a la pelle) et la terre cuite suyaki (1,25 et 4,2, une pioche).
+    (NENDO, "argile_nendo", 0.6, 0.6, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (SUYAKI, "terre_cuite_suyaki", 1.25, 4.2, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -486,7 +591,14 @@ mod tests {
         let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
         assert_eq!(made, 15 + 16 * (crate::dyes::MADE as usize - 1));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, GUNJO_BLOCK + 1);
+        assert_eq!(HIGH_END, SUYAKI + 1);
+        // Le raku et le shikkui demandent une pioche ; la poudre se prend a la pelle ; le carreau ne se tire pas.
+        let sheet = |b: B| props(b).map(|p| (p.key, p.hardness, p.resistance, p.tool, p.needs_tool, p.piston));
+        assert_eq!(sheet(crate::dyes::terracotta(crate::dyes::RED)), Some(("raku_rouge", 1.25, 4.2, T_PIOCHE, true, P_NORMAL)));
+        assert_eq!(sheet(crate::dyes::glazed(crate::dyes::BLUE)), Some(("carreau_arita_bleu", 1.4, 1.4, T_PIOCHE, true, P_POUSSE)));
+        assert_eq!(sheet(crate::dyes::powder(crate::dyes::WHITE)), Some(("poudre_shikkui_blanche", 0.5, 0.5, T_PELLE, false, P_NORMAL)));
+        assert_eq!(sheet(crate::dyes::concrete_stairs(crate::dyes::BLACK)), Some(("marches_shikkui_noir", 1.8, 1.8, T_PIOCHE, true, P_NORMAL)));
+        assert_eq!((sheet(NENDO).map(|x| (x.1, x.3)), sheet(SUYAKI).map(|x| (x.1, x.2, x.3))), (Some((0.6, T_PELLE)), Some((1.25, 4.2, T_PIOCHE))));
         assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::any(b)));
         assert!((crate::copper::END..crate::copper::RESERVED_END).all(|b| props(b).is_none()));
         assert_eq!(props(LIGHTNING_ROD + 5).map(|p| (p.key, p.tier)), Some(("hiraishin_terni_cire", 2)));

@@ -285,6 +285,12 @@ pub fn sticky(b: B) -> bool {
     matches!(b, MOCHI_BLOCK | MIZUAME_BLOCK)
 }
 
+/// Les blocs qu'un poussoir pousse sans pouvoir les tirer (la reaction `PUSH` de Minecraft : la terre cuite
+/// emaillee) : ils avancent devant une file, mais ni un poussoir collant ni un bloc collant ne les entraine.
+pub fn push_only(b: B) -> bool {
+    crate::dyes::glazed_color(b).is_some()
+}
+
 fn stick(a: B, b: B) -> bool {
     !((a == MOCHI_BLOCK && b == MIZUAME_BLOCK) || (a == MIZUAME_BLOCK && b == MOCHI_BLOCK)) && (sticky(a) || sticky(b))
 }
@@ -309,10 +315,12 @@ pub fn resolve(get: Get, piston: P3, start: P3, d: P3, extending: bool) -> Optio
         Push::Empty => return Some(Moved::default()),
         Push::Break => return Some(if extending { Moved { push: Vec::new(), destroy: vec![start] } } else { Moved::default() }),
         Push::Fixed => return if extending { None } else { Some(Moved::default()) },
+        // Un poussoir collant qui se retire ne ramene pas un bloc qui ne se tire pas.
+        Push::Move if !extending && push_only(b) => return Some(Moved::default()),
         Push::Move => {}
     }
     let mut r = Resolver { get, piston, d, push: Vec::new(), destroy: Vec::new() };
-    if !r.line(start) {
+    if !r.line(start, true) {
         return None;
     }
     let mut i = 0;
@@ -347,9 +355,11 @@ impl Resolver<'_> {
         push_kind(b, m)
     }
 
-    /// Ajoute la file qui passe par `from` : ce qui colle derriere, puis tout ce qui est devant.
-    fn line(&mut self, from: P3) -> bool {
-        if self.kind(from) != Push::Move || self.push.contains(&from) {
+    /// Ajoute la file qui passe par `from` : ce qui colle derriere, puis tout ce qui est devant. `along` : la file
+    /// est prise dans le sens de la poussee (sinon par le cote d'un bloc collant, qui n'entraine pas un bloc qui
+    /// ne se tire pas).
+    fn line(&mut self, from: P3, along: bool) -> bool {
+        if self.kind(from) != Push::Move || self.push.contains(&from) || (!along && push_only((self.get)(from).0)) {
             return true;
         }
         let back = neg(self.d);
@@ -361,7 +371,7 @@ impl Resolver<'_> {
         while sticky(prev) {
             let q = add_n(from, back, i);
             let qb = (self.get)(q).0;
-            if self.kind(q) != Push::Move || !stick(prev, qb) {
+            if self.kind(q) != Push::Move || !stick(prev, qb) || push_only(qb) {
                 break;
             }
             i += 1;
@@ -416,7 +426,7 @@ impl Resolver<'_> {
             }
             let q = add(from, e);
             let qb = (self.get)(q).0;
-            if stick(qb, fb) && !self.line(q) {
+            if stick(qb, fb) && !self.line(q, false) {
                 return false;
             }
         }
@@ -550,6 +560,39 @@ mod tests {
         let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
         assert_eq!(level(&get, [0, 1, 0]), (15, 0));
         assert_eq!(wire_source(&get, [0, 1, 1]), 15);
+    }
+
+    /// D5f : le carreau d'Arita (la terre cuite emaillee) se pousse, mais ne se tire pas et ne colle pas.
+    #[test]
+    fn glazed_tiles_push_but_never_pull() {
+        let tile = crate::dyes::glazed(crate::dyes::BLUE);
+        let piston = [0, 1, 0];
+        let east = [1, 0, 0];
+        // Pousse : le carreau avance, seul ou derriere une pierre.
+        let w = world(&[([1, 1, 0], tile, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        assert_eq!(resolve(&get, piston, [1, 1, 0], east, true), Some(Moved { push: vec![[1, 1, 0]], destroy: vec![] }));
+        let w = world(&[([1, 1, 0], STONE, 0), ([2, 1, 0], tile, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        assert_eq!(resolve(&get, piston, [1, 1, 0], east, true).map(|m| m.push), Some(vec![[1, 1, 0], [2, 1, 0]]));
+        // Tire (un poussoir collant se retire) : le carreau reste ou il est, une pierre suivrait.
+        let w = world(&[([2, 1, 0], tile, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        assert_eq!(resolve(&get, piston, [2, 1, 0], neg(east), false), Some(Moved::default()));
+        let w = world(&[([2, 1, 0], STONE, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        assert_eq!(resolve(&get, piston, [2, 1, 0], neg(east), false).map(|m| m.push), Some(vec![[2, 1, 0]]));
+        // Un bloc de mochi pousse n'entraine ni le carreau colle a son flanc, ni celui qui est derriere lui ; la
+        // pierre a cote, si. Devant lui, le carreau est pousse comme les autres.
+        let w = world(&[([1, 1, 0], MOCHI_BLOCK, 0), ([1, 2, 0], tile, 0), ([1, 1, 1], STONE, 0), ([2, 1, 0], tile, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        let moved = resolve(&get, piston, [1, 1, 0], east, true).unwrap();
+        assert!(moved.push.contains(&[1, 1, 0]) && moved.push.contains(&[1, 1, 1]) && moved.push.contains(&[2, 1, 0]));
+        assert!(!moved.push.contains(&[1, 2, 0]), "le carreau pose sur le mochi ne suit pas");
+        let w = world(&[([2, 1, 0], MOCHI_BLOCK, 0), ([3, 1, 0], tile, 0), ([2, 2, 0], tile, 0)]);
+        let get = |p: P3| w.get(&p).copied().unwrap_or((AIR, 0));
+        assert_eq!(resolve(&get, piston, [2, 1, 0], neg(east), false).map(|m| m.push), Some(vec![[2, 1, 0]]), "le mochi revient seul");
+        assert!(push_only(tile) && !push_only(STONE) && !push_only(crate::dyes::terracotta(crate::dyes::BLUE)));
     }
 
     #[test]

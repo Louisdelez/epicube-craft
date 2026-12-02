@@ -539,6 +539,13 @@ pub fn design(id: Id) -> Kit {
         COPPER_NUGGET => nuggets(k, mp(0xE07A4E, Pat::Metal)),
         // Le gunjo : des morceaux d'outremer, mouchetes d'or comme le lapis-lazuli.
         GUNJO => nuggets(k, ma(0x2A4DB5, 0xE8C860, Pat::Dots)),
+        NENDO_BALL => {
+            // Une boule d'argile humide, petrie a la main : un peu aplatie, marquee de traces de doigts.
+            let clay = ma(0xA1A6B3, 0x868C9C, Pat::Dots);
+            k.b([0.0, 4.6, 0.0], [7.4, 6.4, 7.0], clay);
+            k.b([0.0, 4.6, 0.0], [8.6, 4.6, 5.6], clay);
+            k.b([0.0, 4.6, 0.0], [5.6, 7.6, 5.4], clay);
+        }
         TAMAHAGANE => ingot(k, ma(0x4C62A0, 0x8FA3D8, Pat::Bands), m(0xE8B93A)),
         DIAMOND => {
             // Pierre taillee : culasse en pointe, rondiste, couronne et table.

@@ -1936,6 +1936,108 @@ fn flower_tiles(img: &mut Img) {
     }
 }
 
+/// Une matiere unie, a peine mouchetee : trois tons ecartes de `spread`, des grains de chacun.
+fn plain(base: u32, spread: f32, specks: usize, seed: u32) -> Canvas {
+    let pal: Vec<(char, u32)> = vec![('a', tone(base, 1.0 - spread)), ('b', base), ('c', tone(base, 1.0 + spread))];
+    drawn(true, |_, _| 0xFF00_0000 | base).sprinkle(&["cc", "c."], &pal, specks / 3, seed).sprinkle(&["a"], &pal, specks, seed + 1).sprinkle(&["c"], &pal, specks, seed + 2).sprinkle(&["aa"], &pal, specks / 4, seed + 3)
+}
+
+/// La terre cuite, nue (suyaki) ou teinte (raku) : une pate mate, mouchetee, que raient les traces du tour.
+fn fired(base: u32, seed: u32) -> Canvas {
+    plain(base, 0.07, 34, seed).fibers(tone(base, 0.9), 7, 5, 12, false, seed + 7).fibers(tone(base, 1.08), 5, 4, 9, false, seed + 8)
+}
+
+/// Le carreau d'Arita : une porcelaine blanche peinte d'un quart de medaillon dans un coin (en bas a droite), bordee
+/// d'un filet sur les deux bords d'en face. Quatre carreaux tournes chacun d'un quart de tour, coins joints,
+/// referment le medaillon. Quatre motifs alternent selon la couleur : le kiku (chrysantheme), le seigaiha (vagues),
+/// l'asanoha (feuille de chanvre) et le karakusa (rinceau), peints a la couleur de la teinture et releves d'une
+/// seconde couleur (or, rouge de fer, bleu de cobalt ou vert).
+fn arita(c: usize) -> Canvas {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    const GOLD: u32 = 0xD9A441;
+    const IRON: u32 = 0xB5372A;
+    const COBALT: u32 = 0x2A4DB5;
+    const LEAF: u32 = 0x3F7F4E;
+    const ACCENT: [u32; 16] = [GOLD, COBALT, GOLD, IRON, COBALT, IRON, LEAF, GOLD, COBALT, GOLD, GOLD, IRON, LEAF, GOLD, COBALT, GOLD];
+    let ground = 0xF3EFE4;
+    // Le blanc se peint en bleu pale : blanc sur blanc, il ne se verrait pas.
+    let main = if c == shared::dyes::WHITE as usize { 0x9DB4D6 } else { shared::dyes::RGB[c] };
+    let deep = tone(main, 0.62);
+    let pale = mix(main, ground, 0.55);
+    let accent = ACCENT[c];
+    let paint = move |x: i32, y: i32| -> u32 {
+        let (dx, dy) = (31.5 - x as f32, 31.5 - y as f32);
+        let dist = (dx * dx + dy * dy).sqrt();
+        // La place dans le quart de tour, de 0 a 1.
+        let turn = (dy.atan2(dx) / FRAC_PI_2).clamp(0.0, 0.9999);
+        // La pastille du coin d'en face, les filets des deux bords loin du medaillon, puis son coeur.
+        let far = ((x as f32 + 0.5).powi(2) + (y as f32 + 0.5).powi(2)).sqrt();
+        if far < 4.5 || dist < 4.5 {
+            return accent;
+        }
+        if x < 2 || y < 2 || dist < 6.0 {
+            return deep;
+        }
+        if x == 3 || y == 3 {
+            return accent;
+        }
+        // Une bande sur deux pleine, l'autre claire, un trait sombre entre elles.
+        let bands = |s: f32, wide: f32| {
+            if s % wide < 1.3 {
+                deep
+            } else if (s / wide) as i32 % 2 == 0 {
+                main
+            } else {
+                pale
+            }
+        };
+        let painted = match c % 4 {
+            // Kiku : quatre petales par quart, aux bouts ronds, un plein, un clair.
+            0 => {
+                let k = turn * 4.0;
+                let t = k.fract();
+                let tip = 20.0 + 4.5 * (PI * t).sin();
+                // L'ecart au bord du petale, mesure le long de l'arc.
+                let edge = t.min(1.0 - t) * FRAC_PI_2 * dist / 4.0;
+                if dist > tip {
+                    None
+                } else if dist > tip - 1.5 || edge < 0.8 {
+                    Some(deep)
+                } else if k as i32 % 2 == 0 {
+                    Some(main)
+                } else {
+                    Some(pale)
+                }
+            }
+            // Seigaiha : les vagues, en arcs autour du coin.
+            1 => (dist <= 26.0).then(|| bands(dist - 6.0, 5.0)),
+            // Asanoha : la feuille de chanvre, des rayons et des chevrons dont les pointes suivent les rayons.
+            2 => {
+                let t = (turn * 3.0).fract();
+                let ray = t.min(1.0 - t) * FRAC_PI_2 * dist / 3.0;
+                let zig = 4.0 * (1.0 - (2.0 * t - 1.0).abs());
+                if dist > 25.0 - zig {
+                    None
+                } else if ray < 0.8 {
+                    Some(deep)
+                } else {
+                    Some(bands(dist - 6.0 + zig, 9.5))
+                }
+            }
+            // Karakusa : le rinceau, des bandes qui s'ecartent en spirale (de deux bandes par quart de tour : elles se
+            // raccordent d'un carreau au suivant).
+            _ => (dist <= 26.0).then(|| bands(dist - 6.0 + turn * 10.0, 5.0)),
+        };
+        match painted {
+            Some(col) => col,
+            // Un dernier filet autour du medaillon, puis la porcelaine nue.
+            None if (28.2..29.4).contains(&dist) => main,
+            None => ground,
+        }
+    };
+    drawn(true, move |x, y| 0xFF00_0000 | paint(x as i32, y as i32))
+}
+
 fn dyed_tiles(img: &mut Img) {
     for c in 0..16u16 {
         let base = shared::dyes::WOOL_RGB[c as usize];
@@ -1948,6 +2050,15 @@ fn dyed_tiles(img: &mut Img) {
         let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as u16 { 0.0 } else { 0.38 });
         let shoji: Vec<(char, u32)> = vec![('w', 0x5A3A28), ('p', paper), ('q', tone(paper, 0.88))];
         Canvas::tiled(&SHOJI, &shoji).lock(&shoji, "w").sprinkle(&["q"], &shoji, 26, 91).blit(img, t::DYED_GLASS + c, 255);
+        // Le raku (la terre cuite teinte), le carreau d'Arita (l'emaillee), la poudre de shikkui (une poussiere
+        // grenue) et le shikkui (un enduit lisse, a peine marque par la taloche).
+        let k = c as usize;
+        fired(shared::dyes::TERRACOTTA_RGB[k], 420 + c as u32 * 11).blit(img, t::RAKU + c, 255);
+        arita(k).blit(img, t::ARITA + c, 255);
+        let grain = shared::dyes::POWDER_RGB[k];
+        let sand: Vec<(char, u32)> = vec![('a', tone(grain, 0.86)), ('b', grain), ('c', tone(grain, 1.16))];
+        plain(grain, 0.1, 96, 530 + c as u32 * 17).sprinkle(&["ca", "ac"], &sand, 14, 531 + c as u32 * 17).sprinkle(&["a.", "ca"], &sand, 10, 532 + c as u32 * 17).blit(img, t::SHIKKUI_POWDER + c, 255);
+        plain(shared::dyes::CONCRETE_RGB[k], 0.035, 18, 640 + c as u32 * 13).blit(img, t::SHIKKUI + c, 255);
     }
 }
 
@@ -4728,6 +4839,9 @@ pub fn paint(img: &mut Img) {
     stone.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::GUNJO_ORE, 255);
     slate.clone().over(&Canvas::cutout(&ORE, GUNJO_PAL)).blit(img, t::SLATE_GUNJO_ORE, 255);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
+    // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
+    plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
+    fired(0x985E44, 183).blit(img, t::SUYAKI, 255);
     copper_tiles(img);
     metalwork_tiles(img);
     door_tiles(img);

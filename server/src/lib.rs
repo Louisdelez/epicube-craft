@@ -3006,6 +3006,8 @@ impl Server {
             b if shared::copper::is_rod(b) => attach << 1,
             // La kabocha sculptee regarde le joueur.
             blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN => shared::signal::index4(back),
+            // Le carreau d'Arita aussi : son motif se tourne vers celui qui le pose (GlazedTerracottaBlock).
+            b if shared::dyes::glazed_color(b).is_some() => shared::signal::index4(back),
             // La statue de karakuri aussi, dans la pose qu'elle avait (gardee par l'objet).
             b if shared::copper::form(b) == Some(shared::copper::STATUE) => shared::signal::index4(back) | ((st.dur & 3) as u8) << 2,
             // Le tsuri-doro pend si l'on regarde en haut et qu'il le peut, sinon il se pose ; et l'inverse.
@@ -3074,6 +3076,11 @@ impl Server {
         if !self.mod_allows("place", id, cell, nb) {
             return false;
         }
+        // La poudre de shikkui posee dans l'eau, ou contre elle, durcit aussitot (ConcretePowderBlock.getStateForPlacement).
+        let nb = match shared::dyes::powder_color(nb) {
+            Some(c) if cur == WATER || self.powder_wet(cell) => shared::dyes::concrete(c),
+            _ => nb,
+        };
         if !self.world.set(cell, nb, meta) {
             return false;
         }

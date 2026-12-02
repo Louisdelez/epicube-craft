@@ -35,8 +35,18 @@ pub const CARPET_FORM: u8 = 1;
 pub const GLASS_FORM: u8 = 2;
 /// La cloison shoji teinte (la vitre teintee).
 pub const PANE_FORM: u8 = 3;
+/// Le raku (la terre cuite teinte) : la terre cuite suyaki passee a la teinture.
+pub const TERRACOTTA_FORM: u8 = 4;
+/// Le carreau d'Arita (la terre cuite emaillee) : un motif tourne vers l'un des quatre cotes.
+pub const GLAZED_FORM: u8 = 5;
+/// La poudre de shikkui (la poudre de beton) : elle tombe, et durcit des que l'eau la touche.
+pub const POWDER_FORM: u8 = 6;
+/// Le shikkui (le beton) : l'enduit a la chaux durci, puis son demi-bloc et ses marches (ceux de la 26.3).
+pub const CONCRETE_FORM: u8 = 7;
+pub const CONCRETE_SLAB_FORM: u8 = 8;
+pub const CONCRETE_STAIRS_FORM: u8 = 9;
 /// Nombre de formes qui existent.
-pub const MADE: u8 = 4;
+pub const MADE: u8 = 10;
 pub const FORMS: u8 = 16;
 
 /// Premier numero des blocs teints, et fin (exclue) de leur plage.
@@ -56,6 +66,21 @@ pub const RGB: [u32; 16] = [
 pub const WOOL_RGB: [u32; 16] = [
     0xE9ECEC, 0xF07613, 0xBD44B3, 0x3AAFD9, 0xF8C527, 0x70B919, 0xED8DAC, 0x3E4447, 0x8E8E86, 0x158991, 0x792AAC, 0x35399D, 0x724728, 0x546D1B,
     0xA12722, 0x141519,
+];
+
+/// La couleur moyenne de la terre cuite teinte, du beton et de la poudre de beton de chaque teinte dans
+/// Minecraft : celles du raku, du shikkui et de sa poudre.
+pub const TERRACOTTA_RGB: [u32; 16] = [
+    0xD2B2A1, 0xA25426, 0x96586D, 0x716D8A, 0xBA8523, 0x687635, 0xA24E4F, 0x3A2A24, 0x876B62, 0x575B5B, 0x764656, 0x4A3C5B, 0x4D3324, 0x4C532A,
+    0x8F3D2F, 0x251710,
+];
+pub const CONCRETE_RGB: [u32; 16] = [
+    0xCFD5D6, 0xE06101, 0xA9309F, 0x2489C7, 0xF1AF15, 0x5EA918, 0xD6658F, 0x373A3E, 0x7D7D73, 0x157788, 0x64209C, 0x2D2F8F, 0x603C20, 0x495B24,
+    0x8E2121, 0x080A0F,
+];
+pub const POWDER_RGB: [u32; 16] = [
+    0xE2E3E4, 0xE38420, 0xC154B9, 0x4AB5D5, 0xE9C737, 0x7DBD2A, 0xE599B5, 0x4D5155, 0x9B9B94, 0x25949D, 0x8438B2, 0x4649A7, 0x7E5536, 0x61772D,
+    0xA83633, 0x191B20,
 ];
 
 /// Les noms des couleurs, au feminin et au masculin, et la cle (pour les commandes).
@@ -163,6 +188,56 @@ pub fn pane_color(b: B) -> Option<u8> {
     of(b).filter(|(f, _)| *f == PANE_FORM).map(|(_, c)| c)
 }
 
+/// Le raku de cette couleur, et la couleur d'un raku.
+pub fn terracotta(color: u8) -> B {
+    id(TERRACOTTA_FORM, color)
+}
+
+pub fn terracotta_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == TERRACOTTA_FORM).map(|(_, c)| c)
+}
+
+/// Le carreau d'Arita de cette couleur, et la couleur d'un carreau.
+pub fn glazed(color: u8) -> B {
+    id(GLAZED_FORM, color)
+}
+
+pub fn glazed_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == GLAZED_FORM).map(|(_, c)| c)
+}
+
+/// La poudre de shikkui de cette couleur, et la couleur d'une poudre.
+pub fn powder(color: u8) -> B {
+    id(POWDER_FORM, color)
+}
+
+pub fn powder_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == POWDER_FORM).map(|(_, c)| c)
+}
+
+/// Le shikkui de cette couleur, son demi-bloc et ses marches.
+pub fn concrete(color: u8) -> B {
+    id(CONCRETE_FORM, color)
+}
+
+pub fn concrete_slab(color: u8) -> B {
+    id(CONCRETE_SLAB_FORM, color)
+}
+
+pub fn concrete_stairs(color: u8) -> B {
+    id(CONCRETE_STAIRS_FORM, color)
+}
+
+/// La couleur d'un shikkui plein.
+pub fn concrete_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == CONCRETE_FORM).map(|(_, c)| c)
+}
+
+/// La couleur d'un shikkui, plein, en demi-bloc ou en marches.
+pub fn concrete_any(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| matches!(*f, CONCRETE_FORM | CONCRETE_SLAB_FORM | CONCRETE_STAIRS_FORM)).map(|(_, c)| c)
+}
+
 /// Une paroi shoji, nue ou teinte (le verre et les verres teintes de Minecraft).
 pub fn is_glass(b: B) -> bool {
     b == GLASS || glass_color(b).is_some()
@@ -181,6 +256,12 @@ pub fn name(b: B) -> Option<String> {
         CARPET_FORM => format!("Mōsen {}", MASC[c as usize]),
         GLASS_FORM => format!("Paroi shoji {}", FEM[c as usize]),
         PANE_FORM => format!("Cloison shoji {}", FEM[c as usize]),
+        TERRACOTTA_FORM => format!("Raku {}", MASC[c as usize]),
+        GLAZED_FORM => format!("Carreau d'Arita {}", MASC[c as usize]),
+        POWDER_FORM => format!("Poudre de shikkui {}", FEM[c as usize]),
+        CONCRETE_FORM => format!("Shikkui {}", MASC[c as usize]),
+        CONCRETE_SLAB_FORM => format!("Demi-bloc de shikkui {}", MASC[c as usize]),
+        CONCRETE_STAIRS_FORM => format!("Marches de shikkui {}", MASC[c as usize]),
         _ => return None,
     })
 }
@@ -270,6 +351,12 @@ mod tests {
         assert_eq!((carpet_color(carpet(WHITE)), glass_color(glass(WHITE)), pane_color(pane(RED))), (Some(WHITE), Some(WHITE), Some(RED)));
         assert!(is_glass(GLASS) && is_glass(glass(BLUE)) && !is_glass(pane(BLUE)) && is_pane(SHOJI) && is_pane(pane(BLUE)) && glass(WHITE) != GLASS);
         assert_eq!((name(carpet(RED)).as_deref(), name(glass(BLUE)).as_deref(), name(pane(BLACK)).as_deref()), (Some("Mōsen rouge"), Some("Paroi shoji bleue"), Some("Cloison shoji noire")));
+        assert_eq!((terracotta_color(terracotta(RED)), glazed_color(glazed(BLUE)), powder_color(powder(WHITE)), concrete_color(concrete(BLACK))), (Some(RED), Some(BLUE), Some(WHITE), Some(BLACK)));
+        assert_eq!((concrete_any(concrete_slab(LIME)), concrete_any(concrete_stairs(PINK)), concrete_color(concrete_slab(LIME)), concrete_any(powder(LIME))), (Some(LIME), Some(PINK), None, None));
+        assert_eq!(
+            [terracotta(GRAY), glazed(CYAN), powder(BLUE), concrete(BLUE), concrete_slab(WHITE), concrete_stairs(BLACK)].map(|b| name(b).unwrap_or_default()),
+            ["Raku gris", "Carreau d'Arita cyan", "Poudre de shikkui bleue", "Shikkui bleu", "Demi-bloc de shikkui blanc", "Marches de shikkui noir"]
+        );
         assert_eq!(of(START), None, "la place de la fourrure blanche reste vide");
         assert!(END <= crate::blocks::HIGH.end);
         for c in 0..COUNT {

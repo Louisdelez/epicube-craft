@@ -457,7 +457,9 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                             let sd = SHADE[f];
                             let (v, ix) = if trans { (&mut out.tv, &mut out.ti) } else { (&mut out.ov, &mut out.oi) };
-                            quad(v, ix, pos, tile(b, m, f), [[sd, sd, sd, 255]; 4], light);
+                            // Le carreau d'Arita tourne son motif du cote ou il regarde (meta : son sens dans DIRS4).
+                            let rot = if shared::dyes::glazed_color(b).is_some() { TURN[(m & 3) as usize] } else { 0 };
+                            quad_r(v, ix, pos, tile(b, m, f), rot, [[sd, sd, sd, 255]; 4], light);
                         }
                     }
                     Shape::Cross => {

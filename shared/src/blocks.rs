@@ -10,13 +10,17 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = GUNJO_BLOCK + 1;
+pub const HIGH_END: B = SUYAKI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
 pub const GUNJO_ORE: B = crate::flowers::END;
 /// Bloc de gunjo : neuf gunjo.
 pub const GUNJO_BLOCK: B = GUNJO_ORE + 1;
+/// Argile nendo (l'argile) : la terre des potiers, en disques sous l'eau peu profonde. Elle rend quatre boules.
+pub const NENDO: B = GUNJO_BLOCK + 1;
+/// Terre cuite suyaki (la terre cuite) : l'argile cuite sans email, que l'on teint ensuite (le raku de `dyes`).
+pub const SUYAKI: B = NENDO + 1;
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -662,8 +666,16 @@ pub mod t {
     pub const GUNJO_ORE: u16 = PAGE4 + 40;
     pub const SLATE_GUNJO_ORE: u16 = PAGE4 + 41;
     pub const GUNJO_BLOCK: u16 = PAGE4 + 42;
+    /// L'argile nendo et la terre cuite suyaki.
+    pub const NENDO: u16 = PAGE4 + 43;
+    pub const SUYAKI: u16 = PAGE4 + 44;
     /// La paroi shoji teinte, une tuile par couleur.
     pub const DYED_GLASS: u16 = PAGE4 + 48;
+    /// Le raku, le carreau d'Arita, la poudre de shikkui et le shikkui : une tuile par couleur.
+    pub const RAKU: u16 = PAGE4 + 64;
+    pub const ARITA: u16 = PAGE4 + 80;
+    pub const SHIKKUI_POWDER: u16 = PAGE4 + 96;
+    pub const SHIKKUI: u16 = PAGE4 + 112;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -723,6 +735,8 @@ pub fn shape(b: B) -> Shape {
         SHOJI | IRON_BARS => Shape::Pane,
         _ if crate::dyes::pane_color(b).is_some() => Shape::Pane,
         _ if crate::dyes::carpet_color(b).is_some() => Shape::Mat,
+        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_SLAB_FORM) => Shape::Slab,
+        _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_STAIRS_FORM) => Shape::Stairs,
         DOOR | IRON_DOOR => Shape::Door,
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
@@ -774,6 +788,8 @@ pub fn material(b: B) -> B {
             let c = crate::copper::of(b).unwrap();
             crate::copper::id(crate::copper::CUT, c.age, c.waxed)
         }
+        // Le demi-bloc et les marches de shikkui : le shikkui de la meme couleur.
+        _ if crate::dyes::concrete_any(b).is_some() => crate::dyes::concrete(crate::dyes::concrete_any(b).unwrap_or(0)),
         _ => b,
     }
 }
@@ -1395,6 +1411,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
         GUNJO_ORE => t::GUNJO_ORE + (m & 1) as u16,
         GUNJO_BLOCK => t::GUNJO_BLOCK,
+        NENDO => t::NENDO,
+        SUYAKI => t::SUYAKI,
+        _ if crate::dyes::terracotta_color(b).is_some() => t::RAKU + crate::dyes::terracotta_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::glazed_color(b).is_some() => t::ARITA + crate::dyes::glazed_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::powder_color(b).is_some() => t::SHIKKUI_POWDER + crate::dyes::powder_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::concrete_any(b).is_some() => t::SHIKKUI + crate::dyes::concrete_any(b).unwrap_or(0) as u16,
         CACTUS => t::CACTUS,
         IRON_BLOCK => t::IRON_BLOCK,
         COPPER_ORE => {

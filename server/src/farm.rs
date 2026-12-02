@@ -587,6 +587,105 @@ mod tests {
         assert_eq!((crate::signal::instrument(glass(dyes::RED)), crate::signal::instrument(pane(dyes::LIME)), crate::signal::instrument(blocks::SHOJI)), (3, 3, 3));
     }
 
+    /// D5f : la poudre de shikkui tombe comme le sable, et durcit en shikkui des que l'eau la touche, dessus ou sur un
+    /// cote ; posee dans l'eau, elle durcit aussitot ; lachee au-dessus d'un puits, elle durcit dans la premiere eau
+    /// qu'elle rencontre. Le carreau d'Arita tourne son motif vers celui qui le pose.
+    #[test]
+    fn shikkui_powder_hardens_in_water() {
+        use shared::dyes::{self, concrete, glazed, powder};
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let (pw, hard) = (powder(dyes::RED), concrete(dyes::RED));
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(pw, 16)));
+        let block = |srv: &Server, p: [i32; 3]| srv.world.get(p).map(|x| x.0);
+        // Posee au sec, elle reste de la poudre.
+        srv.use_item(1, Some((floor, c)));
+        srv.run_updates(6);
+        assert_eq!(srv.world.get(c), Some((pw, 0)));
+        assert_eq!(srv.clients[&1].inv[0].map(|st| st.n), Some(15));
+        // Sans appui, elle tombe et se repose plus bas, toujours en poudre.
+        let high = add(c, [0, 4, 0]);
+        srv.world.set(c, AIR, 0);
+        srv.world.set(high, pw, 0);
+        srv.run_updates(60);
+        assert_eq!((block(&srv, high), block(&srv, c)), (Some(AIR), Some(pw)));
+        // L'eau qui passe dessous ne compte pas ; celle d'un cote, si.
+        assert!(!srv.powder_wet(c));
+        srv.world.set(floor, WATER, 0);
+        assert!(!srv.powder_wet(c));
+        srv.world.set(floor, DIRT, 0);
+        srv.world.updates.clear();
+        srv.world.ticks.clear();
+        srv.world.ticked.clear();
+        let side = add(c, [1, 0, 0]);
+        for d in [[2, 0, 0], [1, 0, 1], [1, 0, -1]] {
+            srv.world.set(add(c, d), STONE, 0);
+        }
+        srv.world.set(side, WATER, 0);
+        assert!(srv.powder_wet(c));
+        srv.run_updates(2);
+        assert_eq!(srv.world.get(c), Some((hard, 0)), "l'eau d'a cote la durcit");
+        // L'eau au-dessus aussi.
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(pw, 16)));
+        let up = add(c, [0, 1, 0]);
+        srv.world.set(c, pw, 0);
+        for d in shared::signal::DIRS4 {
+            srv.world.set(add(c, d), STONE, 0);
+            srv.world.set(add(up, d), STONE, 0);
+        }
+        srv.run_updates(4);
+        assert_eq!(block(&srv, c), Some(pw));
+        srv.world.set(up, WATER, 0);
+        srv.run_updates(2);
+        assert_eq!(block(&srv, c), Some(hard), "l'eau du dessus la durcit");
+        // Posee dans une case d'eau, elle durcit aussitot.
+        let pool = add(c, [3, 0, 0]);
+        for d in shared::signal::DIRS4 {
+            srv.world.set(add(pool, d), STONE, 0);
+        }
+        srv.world.set(pool, WATER, 0);
+        srv.world.updates.clear();
+        srv.use_item(1, Some(([pool[0], pool[1] - 1, pool[2]], pool)));
+        assert_eq!(srv.world.get(pool), Some((hard, 0)), "posee dans l'eau");
+        // Lachee au-dessus d'un puits de trois cases d'eau : elle durcit a la surface, l'eau reste dessous.
+        let (mut srv, c) = lab();
+        for dy in 0..3 {
+            let w = add(c, [0, dy, 0]);
+            for d in shared::signal::DIRS4 {
+                srv.world.set(add(w, d), STONE, 0);
+            }
+            srv.world.set(w, WATER, 0);
+        }
+        srv.world.updates.clear();
+        srv.world.ticks.clear();
+        srv.world.ticked.clear();
+        srv.world.set(add(c, [0, 9, 0]), pw, 0);
+        srv.run_updates(80);
+        assert_eq!([0, 1, 2, 3, 9].map(|dy| block(&srv, add(c, [0, dy, 0]))), [Some(WATER), Some(WATER), Some(hard), Some(AIR), Some(AIR)]);
+        assert!(srv.world.falling.is_empty() && srv.drops.is_empty());
+        // Le sable, lui, coule jusqu'au fond... et le shikkui durci ne tombe plus.
+        srv.world.set(add(c, [0, 1, 0]), AIR, 0);
+        srv.world.set(c, AIR, 0);
+        srv.run_updates(40);
+        assert_eq!(block(&srv, add(c, [0, 2, 0])), Some(hard), "le shikkui tient en l'air");
+        // Le carreau d'Arita regarde celui qui le pose : vers -Z quand on regarde vers +Z, vers -X vers +X.
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let tile = glazed(dyes::BLUE);
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(tile, 8)));
+        srv.use_item(1, Some((floor, c)));
+        assert_eq!(srv.world.get(c), Some((tile, 3)));
+        srv.clients.get_mut(&1).unwrap().yaw = std::f64::consts::FRAC_PI_2;
+        let next = add(c, [1, 0, 0]);
+        srv.use_item(1, Some(([next[0], next[1] - 1, next[2]], next)));
+        assert_eq!(srv.world.get(next), Some((tile, 1)));
+        // Sous un tambour : la pierre pour le raku, le carreau et le shikkui, le sable pour la poudre, la flute pour
+        // l'argile.
+        let ins = crate::signal::instrument;
+        assert_eq!([ins(dyes::terracotta(dyes::RED)), ins(tile), ins(hard), ins(dyes::concrete_slab(dyes::RED)), ins(blocks::SUYAKI), ins(pw), ins(blocks::NENDO)], [1, 1, 1, 1, 1, 2, 5]);
+    }
+
     /// Les grandes fleurs : deux cases, une seule fleur qu'on casse le haut ou le bas, une de plus a l'engrais ; les
     /// petales de sakura : jusqu'a quatre par case, autant d'objets a la casse, l'engrais en ajoute.
     #[test]

@@ -1216,6 +1216,42 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     vein(&mut c, &mut rng, GUNJO_ORE, 2, 32, 96, false, 7, 0.0);
     veins(&mut c, &mut rng, GUNJO_ORE, 4, 0, 128, Lay::Flat, 7, 1.0);
 
+    // Disques d'argile nendo (le `disk_clay` de Minecraft) : un essai par chunk, en un point tire au hasard ; s'il
+    // tombe sous l'eau, un disque de 2 ou 3 de rayon change le lit en argile, du fond a deux blocs au-dessus de lui.
+    // Minecraft y change la terre ; le lit des eaux peu profondes d'Epicube est de sable (de terre dans les marais),
+    // c'est donc lui qui devient argile. On rejoue les essais des huit chunks voisins, pour les disques qui debordent.
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 19, ncz, seed.wrapping_add(96)) as u64);
+            let (px, pz) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
+            let radius = rng.range(2, 4);
+            let (ph, biome) = column(seed, px, pz);
+            // L'origine est la case au-dessus du fond : il y faut de l'eau (pas la glace des pays de neige).
+            if ph >= SEA || (biome == Biome::Snow && ph + 1 == SEA) {
+                continue;
+            }
+            for dz in -radius..=radius {
+                for dx in -radius..=radius {
+                    let (lx, lz) = (px + dx - x0, pz + dz - z0);
+                    if dx * dx + dz * dz > radius * radius || !(0..16).contains(&lx) || !(0..16).contains(&lz) {
+                        continue;
+                    }
+                    let (lx, lz) = (lx as usize, lz as usize);
+                    // Seul un fond noye change, et rien au-dessus de lui ; le gravier des eaux profondes reste tel quel
+                    // (et le sable qu'il couvre aussi).
+                    if hs[lz][lx] >= SEA || !matches!(c.get(lx, hs[lz][lx] as usize, lz), SAND | DIRT | NENDO) {
+                        continue;
+                    }
+                    for y in ph..=(ph + 2).min(hs[lz][lx]) {
+                        if matches!(c.get(lx, y as usize, lz), SAND | DIRT) {
+                            c.set(lx, y as usize, lz, NENDO);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Fleurs, par touffes, comme les `placed_feature` de Minecraft : chaque chunk tire ses touffes, chacune garde
     // celles du biome de son centre ; on rejoue aussi celles des huit chunks voisins, pour les fleurs qui debordent
     // sur celui-ci. Elles poussent dans l'air, sur l'herbe ou la terre, avant les herbes et les arbres.
@@ -1759,6 +1795,68 @@ mod tests {
             }
         }
         assert!(found > 0, "du kombu au fond des mers");
+    }
+
+    /// D5f : l'argile nendo, en disques de 2 ou 3 de rayon sous l'eau peu profonde ; jamais a l'air, jamais au fond
+    /// des mers ; un disque a cheval sur deux chunks se retrouve des deux cotes.
+    #[test]
+    fn clay_disks_lie_under_shallow_water() {
+        let seed = 7;
+        let (mut clay, mut chunks, mut split) = (0usize, 0usize, 0usize);
+        for cz in -14..14 {
+            for cx in -14..14 {
+                // Seuls les chunks ou l'eau passe peuvent en porter.
+                if !(0..4).any(|k| column(seed, cx * 16 + 2 + (k % 2) * 12, cz * 16 + 2 + (k / 2) * 12).0 < SEA) {
+                    continue;
+                }
+                let c = generate(0, seed, cx, cz);
+                let mut here = 0;
+                for lz in 0..16usize {
+                    for lx in 0..16usize {
+                        for y in 1..H - 1 {
+                            if c.get(lx, y, lz) != NENDO {
+                                continue;
+                            }
+                            here += 1;
+                            assert!((y as i32) < SEA && y as i32 > SEA - 7, "argile a {y}");
+                            // Au bord d'un disque, un fond plus haut que lui garde son sable par-dessus l'argile.
+                            assert!(matches!(c.get(lx, y + 1, lz), WATER | NENDO | SAND | DIRT), "au-dessus de l'argile : {}", c.get(lx, y + 1, lz));
+                            if lx == 0 || lz == 0 || lx == 15 || lz == 15 {
+                                split += 1;
+                            }
+                        }
+                    }
+                }
+                // Un disque de 3 de rayon couvre 29 colonnes, sur trois blocs au plus ; un chunk voit au plus les
+                // disques de ses voisins.
+                assert!(here <= 9 * 29 * 3);
+                clay += here;
+                chunks += (here > 0) as usize;
+            }
+        }
+        assert!(chunks >= 6 && clay >= 60, "de l'argile sous l'eau : {clay} blocs dans {chunks} chunks");
+        assert!(split > 0, "des disques debordent d'un chunk");
+        // Un disque coupe par un bord continue dans le chunk voisin.
+        let mut joined = false;
+        'search: for cz in -14..14 {
+            for cx in -14..14 {
+                let a = generate(0, seed, cx, cz);
+                for lz in 0..16usize {
+                    for y in (SEA - 6) as usize..SEA as usize {
+                        if a.get(15, y, lz) == NENDO {
+                            let b = generate(0, seed, cx + 1, cz);
+                            if b.get(0, y, lz) == NENDO {
+                                joined = true;
+                                break 'search;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(joined, "un disque passe d'un chunk a l'autre");
+        // Ni l'Abime ni le Zenith n'en ont.
+        assert!([1u8, 2].iter().all(|dim| count(&generate(*dim, seed, 3, 3), NENDO) == 0));
     }
 
     /// Les fleurs naissent par touffes, celles de leur biome : la plaine (tanpopo surtout), l'erabliere (la foret de

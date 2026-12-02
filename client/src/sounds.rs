@@ -41,6 +41,9 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         _ if shared::dyes::wool_color(b).or(shared::dyes::carpet_color(b)).is_some() => ("sable", "tissu"),
         _ if shared::dyes::is_glass(b) || shared::dyes::is_pane(b) => ("pierre", "verre"),
+        // L'argile nendo et la poudre de shikkui crissent comme le gravier et le sable.
+        NENDO => ("sable", "terre"),
+        _ if shared::dyes::powder_color(b).is_some() => ("sable", "terre"),
         _ if shared::flowers::any(b) => ("herbe", "terre"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),

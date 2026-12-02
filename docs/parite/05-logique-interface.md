@@ -151,6 +151,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Piston : 12 blocs au plus | limite de poussée | `PUSH_LIMIT` `signal.rs:33` | `identique` | — |
 | Piston : blocs immobiles (obsidienne, roche-mère, blocs à inventaire) | protection | `push_kind` `shared/src/signal.rs:246` | `identique` | — |
 | Piston : blocs cassés (plantes, torches…) | nettoyage | `Push::Break` `shared/src/signal.rs:252-253` | `identique` | — |
+| Piston : blocs poussés mais jamais tirés (réaction `PUSH` : terre cuite émaillée) | portes et sols à motifs | `push_only` `shared/src/signal.rs` (D5f) : le carreau d'Arita | `identique` (poussé devant une file ; ni ramené par un poussoir collant, ni entraîné par le mochi ou le mizuame) | — |
 | Piston : départ immédiat, mouvement de 2 ticks (bloc en mouvement) | rythme et animation | attente 1 bat. puis saut instantané `signal.rs:416-421,575` | `différent` (même durée totale, pas d'état intermédiaire ni d'animation) | Bloc en glissement côté client sur 2 ticks |
 | Piston : pousse les entités en douceur | ascenseurs, lanceurs | téléportation d'un bloc `signal.rs:641-669` | `différent` | Poussée progressive sur 2 ticks |
 | Piston collant : tire le bloc | portes cachées | glu de riz `signal.rs:586-596` | `identique` | — |
@@ -223,7 +224,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Sable et gravier tombent | pièges, nivellement | `sim.rs:69-74` | `différent` : un bloc par cycle de 5 ticks (4 b/s constant) au lieu d'une entité (délai 2 ticks, gravité 0,04, frein 0,98) | Entité qui tombe |
 | Bloc tombant sur une torche/plante → objet | récolte de sable | ne traverse que air, herbes, fleurs, fluides `sim.rs:70` | `différent` | — |
 | Bloc tombant écrase/blesse (enclume) | piège | — | `absent` | — |
-| Poudre de béton → béton au contact de l'eau | construction colorée | — | `absent` | « Poudre de shikkui » qui durcit en enduit à la chaux |
+| Poudre de béton → béton au contact de l'eau | construction colorée | Poudre de shikkui (D5f) : `react` de `server/src/sim.rs`, `tick_falling` de `server/src/chute.rs` | `identique` (dessus et côtés, jamais dessous ; à la pose dans l'eau ; dans la première eau rencontrée en tombant) | — |
 | Enclume qui tombe et s'abîme | piège, usure | enclume immobile | `absent` | — |
 | Stalactite pointue qui tombe | piège de grotte | concrétion cassée si elle perd son support `sim.rs:103-109` | `différent` | Elle tombe et blesse |
 | Échafaudage (portée 6, tombe sans appui) | construction en hauteur | — | `absent` | « Ashiba » : échafaudage de bambou |

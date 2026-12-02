@@ -1,5 +1,5 @@
 //! Les blocs qui tombent, comme ceux de Minecraft 26.3 (FallingBlock, FallingBlockEntity) : sable, gravier,
-//! enclume. Sans appui, le bloc attend 2 ticks, puis devient un bloc en chute libre : la pesanteur lui donne
+//! enclume, poudre de shikkui (la poudre de beton, qui durcit en shikkui des que l'eau la touche). Sans appui, le bloc attend 2 ticks, puis devient un bloc en chute libre : la pesanteur lui donne
 //! 0,04 bloc par tick a chaque tick, l'air le freine de 2 %. Pose au sol, il reprend sa place de bloc si la
 //! case le permet ; sinon (une lanterne, un rail...) il tombe en objet. L'enclume blesse ce qu'elle ecrase :
 //! 2 points par bloc de chute au-dela du premier, 40 au plus ; elle s'abime parfois en tombant.
@@ -21,7 +21,7 @@ pub struct Falling {
 
 /// Les blocs qui tombent.
 pub fn falls(b: B) -> bool {
-    matches!(b, blocks::SAND | blocks::GRAVEL | blocks::ANVIL)
+    matches!(b, blocks::SAND | blocks::GRAVEL | blocks::ANVIL) || shared::dyes::powder_color(b).is_some()
 }
 
 /// Une case ou un bloc peut tomber (`FallingBlock.isFree`) : l'air, un fluide, ce qui se remplace.
@@ -30,6 +30,12 @@ pub fn free(b: B) -> bool {
 }
 
 impl Server {
+    /// La poudre de shikkui en `p` touche-t-elle l'eau (ConcretePowderBlock.touchesLiquid) ? Au-dessus ou sur un
+    /// cote ; l'eau qui passe dessous ne compte pas.
+    pub(crate) fn powder_wet(&self, p: [i32; 3]) -> bool {
+        [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get([p[0] + d[0], p[1] + d[1], p[2] + d[2]]).is_some_and(|x| x.0 == blocks::WATER))
+    }
+
     /// Le bloc `b` en `p` part en chute libre.
     pub(crate) fn start_fall(&mut self, p: [i32; 3], b: B, m: u8) {
         self.world.set(p, blocks::AIR, 0);
@@ -50,7 +56,21 @@ impl Server {
             f.time += 1;
             f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
             f.vel *= 0.98f64.powf(DT * 20.0);
+            let from = f.pos.y;
             let r = move_body(&self.world, &mut f.pos, &mut f.vel, 0.49, 0.98, 0.0, DT);
+            // La poudre de shikkui s'arrete dans la premiere eau qu'elle rencontre et y durcit, sans couler jusqu'au
+            // fond (FallingBlockEntity : `concreteInWater`). Lancee a plus d'un bloc par tick, elle ne saute pas une
+            // source d'eau qu'elle aurait traversee d'un coup.
+            if shared::dyes::powder_color(f.b).is_some() {
+                let (x, z) = (f.pos.x.floor() as i32, f.pos.z.floor() as i32);
+                let (top, bottom) = ((from + 0.01).floor() as i32, (f.pos.y + 0.01).floor() as i32);
+                let wet = (bottom..=top).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| b == blocks::WATER && (y == bottom || blocks::fluid_source(b, m))));
+                if let Some(y) = wet {
+                    f.pos.y = y as f64;
+                    gone.push((f.id, f.pos, f.b, f.m, true, f.top - f.pos.y));
+                    continue;
+                }
+            }
             if !r.on_ground {
                 if f.time > 600 || f.pos.y < -64.0 {
                     gone.push((f.id, f.pos, f.b, f.m, false, 0.0));
@@ -80,7 +100,12 @@ impl Server {
             if broken {
                 self.sound(cell, shared::proto::sound::ANVIL, 0);
             } else if lands {
-                self.world.set(cell, b, m);
+                // La poudre de shikkui qui se pose dans l'eau, ou contre elle, durcit (ConcretePowderBlock.onLand).
+                let hard = shared::dyes::powder_color(b).filter(|_| self.world.get(cell).is_some_and(|x| x.0 == blocks::WATER) || self.powder_wet(cell));
+                match hard {
+                    Some(c) => self.world.set(cell, shared::dyes::concrete(c), 0),
+                    None => self.world.set(cell, b, m),
+                };
             } else {
                 self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);
             }

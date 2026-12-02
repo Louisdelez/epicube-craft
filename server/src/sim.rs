@@ -103,6 +103,15 @@ impl Server {
         let Some((b, m)) = self.world.get(p) else { return };
         match b {
             SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
+            // La poudre de shikkui durcit des que l'eau la touche, dessus ou sur un cote (ConcretePowderBlock.updateShape) ;
+            // sinon elle tombe comme le sable.
+            _ if shared::dyes::powder_color(b).is_some() => {
+                if self.powder_wet(p) {
+                    self.world.set(p, shared::dyes::concrete(shared::dyes::powder_color(b).unwrap_or(0)), 0);
+                } else {
+                    self.world.schedule(p, b, 2, 0);
+                }
+            }
             WATER => {
                 // Le kombu sans appui se detache (et l'eau reste) ; l'eau repasse dans 5 ticks.
                 if blocks::is_kelp(b, m) && !self.kelp_ok(p) {

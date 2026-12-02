@@ -124,7 +124,7 @@ monde).
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `absent` | (technique) |
 | Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | — | `absent` | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
 | Lacs de lave `lake_lava_surface` (1 chunk sur 200) et `lake_lava_underground` (1 sur 9) | obsidienne, danger | bassins de lave/eau des seules terres volcaniques — `shared/src/gen.rs:980-984` | `différent` : limités à un biome, pas de lacs souterrains | — |
-| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | — (sable/gravier selon la profondeur seulement, `shared/src/gen.rs:910-916`) | `absent` | « Lits de rivière » : argile de Bizen sous l'eau ; « pierres moussues » des forêts de cèdres |
+| Disques `disk_sand` (3/chunk), `disk_clay`, `disk_gravel` sous l'eau ; rochers moussus `forest_rock` | argile, décor | Disques d'argile nendo (D5f, `surface` de `shared/src/gen.rs`) : un essai par chunk, sous l'eau, rayon 2 ou 3, demi-hauteur 1 ; le sable et le gravier viennent encore de la profondeur seule | `différent` : le disque d'argile suit Minecraft, mais change le lit de sable (de terre dans les marais) faute de lit de terre ; pas de disques de sable ni de gravier, pas de rochers moussus | « pierres moussues » des forêts de cèdres |
 
 ## 3. Mécanique des biomes
 

@@ -289,7 +289,9 @@ pub const BAJO_COPPER: Id = 474;
 pub const DYE_BASE: Id = 475;
 /// Gunjo (le lapis-lazuli) : le pigment d'outremer, qui paie l'autel d'enchantement et donne la teinture bleue.
 pub const GUNJO: Id = 491;
-pub const EXTRA_END: Id = 492;
+/// Boule d'argile (la boule d'argile) : quatre par bloc d'argile nendo, et quatre boules refont le bloc.
+pub const NENDO_BALL: Id = 492;
+pub const EXTRA_END: Id = 493;
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -1011,7 +1013,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1019,7 +1021,8 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     let mut out = drops(b, m, rng);
     let fortune = ench.level(e::FORTUNE) as i32;
     if fortune > 0 {
-        for st in out.iter_mut().filter(|st| !crate::blocks::is_block_item(st.id) && max_stack(st.id) > 1) {
+        // Les boules de neige et d'argile gardent leur compte (leurs tables n'ont pas de prime de Fortune).
+        for st in out.iter_mut().filter(|st| !crate::blocks::is_block_item(st.id) && max_stack(st.id) > 1 && !matches!(st.id, SNOWBALL | NENDO_BALL)) {
             // Un tirage sur (niveau + 2) : les deux premiers ne donnent rien de plus.
             let times = (rng.range(0, fortune + 2) - 1).max(0) + 1;
             st.n = (st.n as i32 * times).min(64) as u8;
@@ -1106,6 +1109,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         COPPER_ORE => one(RAW_COPPER, rng.range(2, 6)),
         // Le gunjo, comme le lapis-lazuli : 4 a 9.
         GUNJO_ORE => one(GUNJO, rng.range(4, 10)),
+        // L'argile nendo rend ses quatre boules.
+        NENDO => one(NENDO_BALL, 4),
         VOLT_ORE | VOLT_ORE_LIT => one(VOLT_DUST, rng.range(4, 6)),
         // Autant de neige que de couches (les boules de neige viendront avec les projectiles).
         SNOW_LAYER => one(SNOWBALL, (m & 7) as i32 + 1),
@@ -1292,6 +1297,7 @@ pub fn name(id: Id) -> String {
         GOLD_NUGGET => "Pepite d'or",
         COPPER_NUGGET => "Pepite d'akagane",
         GUNJO => "Gunjō",
+        NENDO_BALL => "Boule d'argile",
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",
         SPIDER_EYE => "Oeil de tsuchigumo",
@@ -1387,6 +1393,8 @@ pub fn name(id: Id) -> String {
             crate::flowers::HANABIRA => "Pétales de sakura",
             GUNJO_ORE => "Minerai de gunjō",
             GUNJO_BLOCK => "Bloc de gunjō",
+            NENDO => "Argile nendo",
+            SUYAKI => "Terre cuite suyaki",
             CACTUS => "Cactus",
             IRON_BLOCK => "Bloc de fer",
             DOOR => "Porte fusuma",
@@ -1678,6 +1686,51 @@ mod tests {
         assert_eq!((name(carpet(dyes::RED) as Id).as_str(), name(glass(dyes::WHITE) as Id).as_str()), ("Mōsen rouge", "Paroi shoji blanche"));
         assert_eq!(crate::commands::item_word(carpet(dyes::LIGHT_BLUE) as Id), "mosen_bleu_clair");
         assert!(support_ok(TORCH, glass(dyes::RED)) && support_ok(TORCH, GLASS) && !support_ok(TORCH, pane(dyes::RED)));
+    }
+
+    #[test]
+    /// D5f : l'argile nendo rend quatre boules (ni plus a la Fortune, ni moins), le bloc au Toucher de soie ; la terre
+    /// cuite suyaki, le raku, le carreau d'Arita et le shikkui demandent une pioche, la poudre de shikkui non ; le
+    /// demi-bloc et les marches de shikkui ont la matiere et l'image du shikkui de leur couleur.
+    fn clay_terracotta_and_shikkui() {
+        use crate::blocks::{material, tile};
+        use crate::dyes::{self, concrete, concrete_slab, concrete_stairs, glazed, powder, terracotta};
+        let mut rng = Rng::new(5);
+        let silk = Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
+        let fortune = Ench::NONE.with(crate::ench::FORTUNE, 3);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        for _ in 0..40 {
+            assert_eq!(drops(NENDO, 0, &mut rng), vec![Stack::new(NENDO_BALL, 4)]);
+            assert_eq!(drops_with(NENDO, 0, &mut rng, fortune), vec![Stack::new(NENDO_BALL, 4)], "pas de prime de Fortune");
+            assert_eq!(drops_with(SNOW_BLOCK, 0, &mut rng, fortune), vec![Stack::new(SNOWBALL, 4)], "ni pour la neige");
+        }
+        assert_eq!(drops_with(NENDO, 0, &mut rng, silk), vec![Stack::new(NENDO as Id, 1)]);
+        let (wood, shovel) = (Some(tool_id(PICK, 0)), Some(tool_id(SHOVEL, 0)));
+        assert!(can_harvest(NENDO, None) && near(hardness(NENDO), 0.6) && !can_harvest(SUYAKI, None) && can_harvest(SUYAKI, wood) && near(hardness(SUYAKI), 1.25));
+        assert!(break_time(NENDO, shovel).unwrap() < break_time(NENDO, None).unwrap(), "l'argile se prend a la pelle");
+        for c in 0..dyes::COUNT {
+            let (r, g, p, k, slab, stairs) = (terracotta(c), glazed(c), powder(c), concrete(c), concrete_slab(c), concrete_stairs(c));
+            for b in [r, g, k, slab, stairs] {
+                assert!(!can_harvest(b, None) && can_harvest(b, wood), "bloc {b} : une pioche");
+            }
+            assert!(can_harvest(p, None) && break_time(p, shovel).unwrap() < break_time(p, None).unwrap());
+            assert!(near(hardness(r), 1.25) && near(hardness(g), 1.4) && near(hardness(p), 0.5) && near(hardness(k), 1.8) && near(hardness(slab), 1.8) && near(hardness(stairs), 1.8));
+            assert_eq!((shape(r), shape(g), shape(p), shape(k), shape(slab), shape(stairs)), (Shape::Cube, Shape::Cube, Shape::Cube, Shape::Cube, Shape::Slab, Shape::Stairs));
+            assert!(opaque(r) && opaque(g) && opaque(p) && opaque(k));
+            assert_eq!((material(slab), material(stairs), material(k)), (k, k, k));
+            assert_eq!([tile(r, 0, 2), tile(g, 0, 2), tile(p, 0, 2), tile(k, 0, 2), tile(slab, 0, 4), tile(stairs, 0, 0)], [t::RAKU + c as u16, t::ARITA + c as u16, t::SHIKKUI_POWDER + c as u16, t::SHIKKUI + c as u16, t::SHIKKUI + c as u16, t::SHIKKUI + c as u16]);
+            for b in [r, g, p, k, stairs] {
+                assert_eq!(drops(b, 0, &mut rng), vec![Stack::new(b as Id, 1)]);
+                assert_eq!(place_block(b as Id), Some(b));
+            }
+            // Un demi-bloc double rend ses deux moities.
+            assert_eq!((drops(slab, 0, &mut rng), drops(slab, 2, &mut rng)), (vec![Stack::new(slab as Id, 1)], vec![Stack::new(slab as Id, 2)]));
+        }
+        assert_eq!((name(NENDO as Id).as_str(), name(SUYAKI as Id).as_str(), name(NENDO_BALL).as_str()), ("Argile nendo", "Terre cuite suyaki", "Boule d'argile"));
+        assert_eq!((name(terracotta(dyes::RED) as Id).as_str(), name(concrete(dyes::WHITE) as Id).as_str()), ("Raku rouge", "Shikkui blanc"));
+        assert_eq!((crate::commands::item_word(powder(dyes::LIGHT_BLUE) as Id), crate::commands::item_word(glazed(dyes::GRAY) as Id)), ("poudre_de_shikkui_bleu_clair".to_string(), "carreau_d_arita_gris".to_string()));
+        assert_eq!((max_stack(NENDO_BALL), icon(NENDO_BALL)), (64, t::ITEM_EXTRA + (NENDO_BALL - EXTRA_BASE)));
+        assert_eq!((tile(NENDO, 0, 0), tile(SUYAKI, 0, 2)), (t::NENDO, t::SUYAKI));
     }
 
     #[test]

@@ -33,7 +33,12 @@ const HOPPER_BEATS: u64 = 4;
 pub(crate) fn instrument(below: B) -> u8 {
     match below {
         STONE | COBBLE | BRICK | OBSIDIAN | SLATE | ABYSS_ROCK | BEDROCK | COAL_ORE | IRON_ORE | GOLD_ORE | DIAMOND_ORE | VOLT_ORE | FURNACE | DROPPER | HOPPER | OBSERVER | PISTON | STICKY_PISTON => 1,
-        COPPER_ORE | GUNJO_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK => 1,
+        COPPER_ORE | GUNJO_ORE | RAW_IRON_BLOCK | RAW_GOLD_BLOCK | RAW_COPPER_BLOCK | COAL_BLOCK | SUYAKI => 1,
+        // Le raku, le carreau d'Arita et le shikkui (plein, en demi-bloc, en marches) sonnent comme la pierre.
+        x if shared::dyes::terracotta_color(x).or(shared::dyes::glazed_color(x)).or(shared::dyes::concrete_any(x)).is_some() => 1,
+        // La poudre de shikkui, comme le sable ; l'argile nendo, la flute (comme le bambou).
+        x if shared::dyes::powder_color(x).is_some() => 2,
+        NENDO => 5,
         // Le bloc d'or sonne la cloche.
         GOLD_BLOCK => 6,
         // L'akagane (bloc, taille, cisele, demi-bloc, marches ; cire ou non) sonne le rappa, la trompette, d'autant
@@ -1607,6 +1612,43 @@ mod tests {
             assert_eq!(got, round, "un objet par front montant");
         }
         assert_eq!(items::count(&srv.world.chests[&dropper], DIRT as u16), 1);
+    }
+
+    /// D5f : le carreau d'Arita (la terre cuite emaillee) se pousse en gardant son sens, mais un poussoir collant ne
+    /// le ramene pas, et un bloc de mochi ne l'entraine pas.
+    #[test]
+    fn glazed_tiles_are_pushed_not_pulled() {
+        let tile = shared::dyes::glazed(shared::dyes::CYAN);
+        let (mut srv, c) = lab();
+        let piston = at(c, 0, 0);
+        srv.world.set(piston, STICKY_PISTON, 0);
+        srv.world.set(at(c, 1, 0), tile, 2);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 3);
+        assert_eq!(srv.world.get(at(c, 2, 0)), Some((tile, 2)), "pousse, le motif garde son sens");
+        srv.world.set(at(c, -1, 0), LEVER, 0);
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, piston) & 8, 0, "le poussoir est rentre");
+        assert_eq!((srv.world.get(at(c, 2, 0)), srv.world.get(at(c, 1, 0)).map(|x| x.0)), (Some((tile, 2)), Some(AIR)), "le carreau n'est pas ramene");
+        // Une pierre, elle, revient.
+        srv.world.set(at(c, 2, 0), AIR, 0);
+        srv.world.set(at(c, 1, 0), STONE, 0);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 3);
+        srv.world.set(at(c, -1, 0), LEVER, 0);
+        beats(&mut srv, 3);
+        assert_eq!(srv.world.get(at(c, 1, 0)).map(|x| x.0), Some(STONE));
+        // Un bloc de mochi pousse laisse sur place le carreau colle a son flanc.
+        let (mut srv, c) = lab();
+        srv.world.set(at(c, 0, 0), PISTON, 0);
+        srv.world.set(at(c, 1, 0), MOCHI_BLOCK, 0);
+        srv.world.set(at(c, 1, 1), tile, 0);
+        srv.world.set(at(c, 1, -1), STONE, 0);
+        srv.world.set(at(c, -1, 0), LEVER, 1);
+        beats(&mut srv, 3);
+        assert_eq!(srv.world.get(at(c, 2, 0)).map(|x| x.0), Some(MOCHI_BLOCK));
+        assert_eq!(srv.world.get(at(c, 2, -1)).map(|x| x.0), Some(STONE), "la pierre suit le mochi");
+        assert_eq!((srv.world.get(at(c, 1, 1)).map(|x| x.0), srv.world.get(at(c, 2, 1)).map(|x| x.0)), (Some(tile), Some(AIR)), "le carreau reste");
     }
 
     #[test]

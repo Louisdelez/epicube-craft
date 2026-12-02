@@ -92,6 +92,19 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
         add(v, &["GGG", "GGG"], &[('G', dyes::glass(c) as Id)], dyes::pane(c) as Id, 16);
         add(v, &["CCC", "CTC", "CCC"], &[('C', SHOJI as Id), ('T', dye(c))], dyes::pane(c) as Id, 8);
     }
+    // Le raku (la terre cuite teinte) : huit terres cuites suyaki autour d'une teinture. La poudre de shikkui (la
+    // poudre de beton) : une teinture, quatre sables et quatre graviers, n'importe ou dans la grille, en font huit.
+    // Le shikkui durci se taille en demi-blocs (trois en ligne, six) et en marches (six en escalier, quatre).
+    for c in 0..dyes::COUNT {
+        add(v, &["SSS", "STS", "SSS"], &[('S', SUYAKI as Id), ('T', dye(c))], dyes::terracotta(c) as Id, 8);
+        let (sand, gravel) = (SAND as Id, GRAVEL as Id);
+        add_any(v, &[dye(c), sand, sand, sand, sand, gravel, gravel, gravel, gravel], dyes::powder(c) as Id, 8);
+        let m = [('M', dyes::concrete(c) as Id)];
+        add(v, &["MMM"], &m, dyes::concrete_slab(c) as Id, 6);
+        add(v, &["M  ", "MM ", "MMM"], &m, dyes::concrete_stairs(c) as Id, 4);
+    }
+    // Quatre boules d'argile refont un bloc d'argile nendo.
+    add(v, &["BB", "BB"], &[('B', NENDO_BALL)], NENDO as Id, 1);
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -489,6 +502,9 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == DIAMOND_ORE as Id => DIAMOND,
         x if x == VOLT_ORE as Id => VOLT_DUST,
         x if x == GUNJO_ORE as Id => GUNJO,
+        // L'argile nendo cuit en terre cuite suyaki ; un raku cuit en carreau d'Arita de sa couleur.
+        x if x == NENDO as Id => SUYAKI as Id,
+        x if crate::dyes::terracotta_color(x as B).is_some() => crate::dyes::glazed(crate::dyes::terracotta_color(x as B).unwrap_or(0)) as Id,
         x if x == SAND as Id => GLASS as Id,
         x if x == COBBLE as Id => STONE as Id,
         x if x == SLATE as Id => STONE as Id,
@@ -530,6 +546,8 @@ pub fn smelt_xp(input: Id) -> f64 {
         x if x == GOLD_ORE as Id || x == DIAMOND_ORE as Id || x == CACTUS as Id => 1.0,
         RAW_GOLD => 1.0,
         x if x == GUNJO_ORE as Id => 0.2,
+        // La terre cuite : 0,35 ; l'emaillage d'un raku : 0,1.
+        x if x == NENDO as Id => 0.35,
         x if x == LOG as Id => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
@@ -781,5 +799,27 @@ mod tests {
         assert_eq!(out([sg, sg, sg, sg, sg, sg, 0, 0, 0]), Some((dyes::pane(red) as Id, 16)));
         assert_eq!(out([p, p, p, p, t, p, p, p, p]), Some((dyes::pane(red) as Id, 8)));
         assert!((fuel(w) - 5.0).abs() < 1e-9 && (fuel(WOOL as Id) - 5.0).abs() < 1e-9 && (fuel(dyes::carpet(red) as Id) - 3.35).abs() < 1e-9);
+        // D5f : l'argile (4 boules → un bloc ; cuite, la terre cuite suyaki, 0,35), le raku (8 suyaki autour d'une
+        // teinture → 8 ; cuit, le carreau d'Arita, 0,1), la poudre de shikkui (une teinture, 4 sables, 4 graviers,
+        // sans forme → 8), les demi-blocs (3 → 6) et les marches (6 → 4) de shikkui.
+        let ball = NENDO_BALL;
+        assert_eq!(out([ball, ball, 0, ball, ball, 0, 0, 0, 0]), Some((NENDO as Id, 1)));
+        assert_eq!((smelt(NENDO as Id), smelt_xp(NENDO as Id)), (Some(SUYAKI as Id), 0.35));
+        let y = SUYAKI as Id;
+        assert_eq!(out([y, y, y, y, t, y, y, y, y]), Some((dyes::terracotta(red) as Id, 8)));
+        for c in 0..dyes::COUNT {
+            assert_eq!((smelt(dyes::terracotta(c) as Id), smelt_xp(dyes::terracotta(c) as Id)), (Some(dyes::glazed(c) as Id), 0.1), "raku {c}");
+        }
+        assert!(smelt(SUYAKI as Id).is_none() && smelt(dyes::glazed(red) as Id).is_none() && smelt(dyes::powder(red) as Id).is_none());
+        let (sa, gr) = (SAND as Id, GRAVEL as Id);
+        assert_eq!(out([sa, gr, sa, gr, dye(blue), gr, sa, gr, sa]), Some((dyes::powder(blue) as Id, 8)));
+        assert_eq!(out([dye(blue), sa, sa, sa, sa, gr, gr, gr, gr]), Some((dyes::powder(blue) as Id, 8)), "sans forme");
+        assert!(out([dye(blue), sa, sa, sa, sa, sa, gr, gr, gr]).is_none(), "quatre sables et quatre graviers, pas cinq et trois");
+        let k = dyes::concrete(red) as Id;
+        assert_eq!(out([k, k, k, 0, 0, 0, 0, 0, 0]), Some((dyes::concrete_slab(red) as Id, 6)));
+        assert_eq!(out([k, 0, 0, k, k, 0, k, k, k]), Some((dyes::concrete_stairs(red) as Id, 4)));
+        assert_eq!(out([0, 0, k, 0, k, k, k, k, k]), Some((dyes::concrete_stairs(red) as Id, 4)), "en miroir");
+        // Le shikkui ne se fabrique pas : il faut mouiller la poudre.
+        assert!(recipes().iter().all(|r| dyes::concrete_color(r.out as B).is_none()));
     }
 }
