@@ -26,19 +26,35 @@ const SEAWEED: Mat = ma(0x24382C, 0x3E5A44, Pat::Dots);
 const LEAF: Mat = mp(0x4E9A3E, Pat::Grain);
 const INK: Mat = m(0x1E1C28);
 
-/// Lame ou tete de l'outil selon le materiau : bois, pierre, fer, diamant, tamahagane.
+/// Lame ou tete de l'outil selon le materiau : bois, pierre, fer, diamant, tamahagane, akagane, or.
 fn head(tier: u8) -> Mat {
-    [mp(0xC49A62, Pat::Grain), mp(0x8E9098, Pat::Speck), mp(0xD5DBE3, Pat::Metal), mp(0x6FE3E0, Pat::Metal), mp(0x4C62A0, Pat::Metal)][tier as usize]
+    [
+        mp(0xC49A62, Pat::Grain),
+        mp(0x8E9098, Pat::Speck),
+        mp(0xD5DBE3, Pat::Metal),
+        mp(0x6FE3E0, Pat::Metal),
+        mp(0x4C62A0, Pat::Metal),
+        mp(0xE88A5A, Pat::Metal),
+        mp(0xFFD24A, Pat::Metal),
+    ][tier as usize]
 }
 
 /// Dos de la lame, plus sombre que le tranchant.
 fn spine(tier: u8) -> Mat {
-    [mp(0x9A7446, Pat::Grain), mp(0x6C6E78, Pat::Speck), mp(0x8E96A6, Pat::Metal), mp(0x3FA8AE, Pat::Metal), mp(0x2A3460, Pat::Metal)][tier as usize]
+    [
+        mp(0x9A7446, Pat::Grain),
+        mp(0x6C6E78, Pat::Speck),
+        mp(0x8E96A6, Pat::Metal),
+        mp(0x3FA8AE, Pat::Metal),
+        mp(0x2A3460, Pat::Metal),
+        mp(0xA8502E, Pat::Metal),
+        mp(0xC08A1E, Pat::Metal),
+    ][tier as usize]
 }
 
-/// Ligature de l'outil : chanvre, cuir, cordon rouge, or, soie violette.
+/// Ligature de l'outil : chanvre, cuir, cordon rouge, or, soie violette, cordon vert-de-gris, soie rouge.
 fn binding(tier: u8) -> Mat {
-    [m(0xE4D8B4), m(0x5E4A3A), m(0xC0362C), mp(0xE8B93A, Pat::Metal), m(0x9A6AE8)][tier as usize]
+    [m(0xE4D8B4), m(0x5E4A3A), m(0xC0362C), mp(0xE8B93A, Pat::Metal), m(0x9A6AE8), m(0x4FA88A), m(0xC0362C)][tier as usize]
 }
 
 /// Facon de presenter l'objet.
@@ -54,7 +70,7 @@ pub fn pose(id: Id) -> Pose {
         YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS => Pose::Tool,
         _ if hoko(id).is_some() => Pose::Tool,
         FISHING_ROD | DAIKON_STICK => Pose::Roll(-24.0),
-        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE => Pose::Flat,
+        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
@@ -102,11 +118,16 @@ fn blade(k: &mut Kit, pts: &[[f32; 2]], w: f32, tier: u8) {
 
 /// Monture de sabre : pommeau, poignee tressee longue de `len`, garde, collet. Renvoie la hauteur ou part la lame.
 fn hilt(k: &mut Kit, len: f32, guard: f32, tier: u8) -> f32 {
-    let wrap = [0x3A2A22, 0x4A5060, 0x8E2A26, 0x1F6A6A, 0x5A3A8E][tier as usize];
+    let wrap = [0x3A2A22, 0x4A5060, 0x8E2A26, 0x1F6A6A, 0x5A3A8E, 0x2E6A5A, 0xF2F0EA][tier as usize];
     k.b([0.0, 0.4, 0.0], [1.7, 0.8, 1.3], GOLD);
     k.b([0.0, 0.8 + len / 2.0, 0.0], [1.4, len, 1.0], ma(wrap, 0xECE2C6, Pat::Wrap));
     k.b([0.0, 1.0 + len, 0.0], [1.7, 0.5, 1.3], GOLD);
-    let tsuba = if tier == 3 { GOLD } else if tier == 4 { ma(0x2C2A36, 0xE8B93A, Pat::Dots) } else { IRON };
+    let tsuba = match tier {
+        3 | 6 => GOLD,
+        4 => ma(0x2C2A36, 0xE8B93A, Pat::Dots),
+        5 => COPPER,
+        _ => IRON,
+    };
     k.b([0.0, 1.5 + len, 0.0], [guard, 0.6, guard * 0.78], tsuba);
     k.b([0.0, 2.2 + len, 0.0], [1.25, 0.9, 0.8], COPPER);
     2.6 + len
@@ -319,6 +340,8 @@ fn armor_mats(tier: u8) -> (Mat, Mat, Mat) {
         2 => (ma(0x545A6A, 0xC0362C, Pat::Bands), STEEL, RED),
         3 => (ma(0xE8B93A, 0x8E2A26, Pat::Bands), m(0xFFE38A), m(0x8E2A26)),
         4 => (ma(0x5FDDD8, 0x2B6E9A, Pat::Bands), m(0xC8FAF4), m(0x2B6E9A)),
+        // L'akagane : plaques de cuivre vif, liseres vert-de-gris, lacets noirs.
+        6 => (ma(0xD8784A, 0x4FA88A, Pat::Bands), m(0x5FB898), m(0x2C2A36)),
         _ => (ma(0x3A4878, 0xE8B93A, Pat::Bands), GOLD, GOLD),
     }
 }
@@ -1160,13 +1183,14 @@ pub fn design(id: Id) -> Kit {
                 k.b([0.0, 0.6, z], [3.4, 1.2, 1.8], GOLD);
             }
         }
-        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE => {
+        BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => {
             // Bajo : la barde d'un uma, couvre-chanfrein, encolure et caparacon, lacee de cordons rouges.
             let plate = match id {
                 BAJO_LEATHER => mp(0xA8643A, Pat::Speck),
                 BAJO_IRON => STEEL,
                 BAJO_GOLD => GOLD,
                 BAJO_DIAMOND => mp(0x6FE3E0, Pat::Metal),
+                BAJO_COPPER => mp(0xE07A4E, Pat::Metal),
                 _ => mp(0x4C62A0, Pat::Metal),
             };
             k.b([-1.6, 5.6, 0.0], [10.4, 7.2, 0.8], plate);

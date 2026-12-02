@@ -112,7 +112,7 @@ L'**uma** (le cheval de Minecraft), la **roba** (l'âne) et le **raba** (le mule
 
 **Dresser.** Un équidé sauvage se laisse monter d'une main vide, puis court en tous sens (1,2 fois sa vitesse). À chaque tick, une fois sur cinquante, il tire un nombre de 0 à 99 : s'il est sous sa confiance, il fait confiance à son cavalier (« L'uma vous fait confiance ») ; sinon sa confiance monte de 5 et il se cabre en jetant son cavalier à terre. Tout objet qui n'est pas un aliment le fâche : il se cabre. Les aliments soignent, font grandir un petit et donnent confiance : le riz (2 PV, 20 s, +3), le kuromitsu (1 PV, 30 s, +3), la pomme et le daikon (3 PV, 60 s, +3), le daikon doré (4 PV, 60 s, +5). Un équidé apprivoisé ne mange que si l'aliment lui sert à autre chose ; le daikon doré met en amour un équidé apprivoisé adulte.
 
-**Harnacher.** Apprivoisé, il se selle d'un clic droit avec une selle ; l'uma porte en plus un **bajo** (la barde : cuir 3, fer 5, or 7, diamant 11 et 2 de robustesse, tamahagane 19 et 3) qui le protège comme une armure ; la roba et le raba portent une **malle** (un clic droit avec une malle) de quinze cases. `Maj` + clic droit, ou la touche d'inventaire en selle, ouvre son harnachement : la selle en haut, le bajo ou la malle dessous. Les cisailles ôtent le bajo, puis la selle, qui tombent à terre. On trouve selles et bajo dans les coffres des forteresses de Yomi, des tombeaux et des temples, la selle aussi chez les villageois tanneurs et en pêchant ; le bajo de cuir et la selle se fabriquent (cuir et fer), le bajo de tamahagane s'obtient en forgeant celui de diamant.
+**Harnacher.** Apprivoisé, il se selle d'un clic droit avec une selle ; l'uma porte en plus un **bajo** (la barde : cuir 3, akagane 4, fer 5, or 7, diamant 11 et 2 de robustesse, tamahagane 19 et 3) qui le protège comme une armure ; la roba et le raba portent une **malle** (un clic droit avec une malle) de quinze cases. `Maj` + clic droit, ou la touche d'inventaire en selle, ouvre son harnachement : la selle en haut, le bajo ou la malle dessous. Les cisailles ôtent le bajo, puis la selle, qui tombent à terre. On trouve selles et bajo dans les coffres des forteresses de Yomi, des tombeaux et des temples, la selle aussi chez les villageois tanneurs et en pêchant ; le bajo de cuir et la selle se fabriquent (cuir et fer), le bajo de tamahagane s'obtient en forgeant celui de diamant.
 
 **Monter.** Sellé et apprivoisé, il va là où regarde son cavalier : « avancer » à la vitesse de son attribut (au sol, l'élan vaut la vitesse × 0,216 divisé par le cube de la glissance du sol, puis le sol freine de la glissance × 0,91 par tick), les côtés à moitié, « reculer » au quart. Il gravit un bloc entier sans sauter. Le saut se prépare en tenant `Espace` (un dixième par tick, pleine force au dixième tick, puis 0,8) : il part du sol à la force de saut × la préparation (0,4 + 0,4 × préparation / 90, pleine dès 90 %), avec un élan de 0,4 × la préparation vers l'avant, et l'équidé se cabre en partant. Il tombe sans mal jusqu'à 6 blocs et n'encaisse que la moitié au-delà ; s'il a mal, son cavalier encaisse sa propre chute (au-delà de 3 blocs).
 
@@ -160,7 +160,17 @@ Neuf lingots, diamants, charbons ou minerais bruts se tassent en un **bloc de st
 
 ## Outils et armes
 
-Les outils existent en cinq matières, de plus en plus solides et rapides : **bois, pierre, fer, diamant, tamahagane**. Le tamahagane se forge sur un outil de diamant.
+Les outils existent en sept matières : **bois, pierre, fer, diamant, tamahagane**, de plus en plus solides et rapides, et deux à part : l'**akagane** (le cuivre), entre la pierre et le fer (190 coups, vitesse 5, mine ce que mine la pierre), et l'**or**, le plus rapide de tous (vitesse 12) mais fragile (32 coups) et qui ne mine que ce que mine le bois. Le tamahagane se forge sur un outil de diamant ; les autres se font à l'établi avec leur matière et des bâtons.
+
+| Matière | Coups | Vitesse | Mine comme | Katana | Hache |
+|---|---:|---:|---|---|---|
+| Bois | 59 | 2 | bois | 4 | 7 (0,8 par seconde) |
+| Pierre | 131 | 4 | pierre | 5 | 9 (0,8) |
+| Akagane | 190 | 5 | pierre | 5 | 9 (0,8) |
+| Fer | 250 | 6 | fer | 6 | 9 (0,9) |
+| Diamant | 1 561 | 8 | diamant | 7 | 9 (1) |
+| Tamahagane | 2 031 | 9 | tamahagane | 8 | 10 (1) |
+| Or | 32 | 12 | bois | 4 | 7 (1) |
 
 | Outil | Usage |
 |---|---|
@@ -172,7 +182,7 @@ Les outils existent en cinq matières, de plus en plus solides et rapides : **bo
 
 Armes : arc **yumi** et flèches, lance **yari**, **naginata** (longue portée), dague **tantō** (rapide), massue **tetsubō** (lente et dévastatrice), **kunai** à lancer, bouclier **tate**, et les **hoko**.
 
-**Les hoko** (les lances de Minecraft) existent en bois, pierre, fer, diamant et tamahagane (forgé sur celui de diamant) : la matière en haut à droite de la grille, deux bâtons en diagonale. Ils frappent de 1 + la matière (1 à 5), à la cadence d'un coup toutes les 0,65 (bois), 0,75, 0,95, 1,05 ou 1,15 seconde (tamahagane), et durent 59, 131, 250, 1 561 ou 2 031 coups. Un hoko ne mine pas.
+**Les hoko** (les lances de Minecraft) existent en bois, pierre, akagane, fer, or, diamant et tamahagane (forgé sur celui de diamant) : la matière en haut à droite de la grille, deux bâtons en diagonale. Ils frappent de 1 + la matière (1 pour le bois et l'or, 2 pour la pierre et l'akagane, puis 3, 4 et 5), à la cadence d'un coup toutes les 0,65 (bois), 0,75 (pierre), 0,85 (akagane), 0,95 (fer et or), 1,05 ou 1,15 seconde (tamahagane), et durent autant que les outils de leur matière. Un hoko ne mine pas.
 - **L'estoc** (clic gauche) ne part que l'arme revenue en garde : il frappe en ligne droite tout ce qui se trouve entre 2 et 4,5 blocs de l'œil (6,5 en créatif, un peu plus loin en avançant), sans s'arrêter à la première cible, et repousse ; un mur à moins de 2 blocs l'arrête. Chaque cible use le hoko d'un cran.
 - **La charge** (clic droit tenu, sans ralentir) : après un court délai (0,75 s pour le bois, 0,4 pour le tamahagane), tout ce qui passe dans la ligne est, selon la vitesse du porteur le long de son regard, **désarçonné** (au-delà de 14 blocs par seconde pour le bois, 9 pour le tamahagane, pendant 5 à 2,5 s), **repoussé** (au-delà de 5,1, pendant 10 à 5,5 s) et **blessé** quand la vitesse relative dépasse 4,6 (pendant 15 à 8,75 s) : 1 + la vitesse relative × 0,7 (bois) à 1,2 (tamahagane), arrondi en dessous, plus l'enchantement. Une même cible n'est touchée qu'une fois par demi-seconde. On charge à pied en courant, mieux encore au galop.
 - Ils prennent Tranchant, Châtiment, Fléau, Recul, Aura de feu, Butin, Solidité, Raccommodage et **Élan** : après chaque estoc, à pied, hors de l'eau et le ventre assez plein (plus de 6), on est lancé en avant de 9,16 blocs par seconde par niveau ; cela creuse la faim (4 de fatigue par niveau) et use le hoko d'un cran.
@@ -189,6 +199,7 @@ Quatre pièces : casque **kabuto**, cuirasse **dō**, cuissards **haidate**, jam
 | Cuir (chapeau kasa, veste, hakama, sandales waraji) | 7 | tenue du voyageur |
 | Bambou | 10 | |
 | Fer | 15 | |
+| Akagane (cuivre) | 10 | 121 à 176 coups par pièce |
 | Or | 11 | fragile |
 | Diamant | 20 | robustesse 8 |
 | Tamahagane | 20 | robustesse 12, amortit 40 % du recul |
@@ -339,7 +350,7 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 ## Limites connues
 
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).
-- Les hoko d'akagane et d'or viendront avec ces métaux (et les outils d'or) ; seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk, et il n'y a pas de paratonnerre. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
+- Seul l'oni cavalier du kusare-uma porte un hoko ; les autres équipements de naissance des monstres (épées, armures au hasard, arcs enchantés des cavaliers du piège) viendront en D10. La difficulté locale ne compte pas encore le temps passé dans un chunk, et il n'y a pas de paratonnerre. Le yari, qui dans Minecraft ne vient que des noyés, se fabrique ici (trois pointes) en attendant les leurs.
 - Seuls l'uma et les chevaux morts-vivants portent une armure (le bajo) ; l'ōkami non plus (l'armure d'ōkami viendra avec le senzankō) ; son collier ne se teint pas encore (avec les teintures).
 - Une monture cabrée se soulève d'un coup, sans se dresser sur ses postérieurs, l'uma qui broute ne baisse pas la tête, et le rakuda s'assied en s'abaissant d'un bloc, sans plier les pattes ; dans Roblox, l'oni et les samouraïs ne tiennent ni hoko ni kabuto. La kamoshika ne porte pas encore de tapis (avec les teintures) et n'accompagne pas de marchand ambulant (qui vendra aussi la tsuna) ; la tsuna ne se trouve pas encore dans les coffres (les manoirs, les cités antiques et les ruines où Minecraft la cache n'existent pas ici). On ne frappe pas un nœud : on reprend ses créatures, on le coupe aux ciseaux ou l'on casse la palissade. Dans Roblox, la corde et le nœud ne se voient pas encore. Dans Roblox, on monte en selle, mais on ne mène pas encore les montures (ni les barques), et la robe, les marques et le harnachement ne se voient pas.
 - Les monstres ne rendent pas ses coups à l'ōkami, et le neko ne chasse pas (Epicube n'a pas encore de lapin). Dans Roblox, les compagnons se voient, sans leur robe, leur collier ni leur posture.

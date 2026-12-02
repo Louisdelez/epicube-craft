@@ -275,11 +275,34 @@ pub const COPPER_INGOT: Id = 454;
 pub const IRON_NUGGET: Id = 455;
 pub const GOLD_NUGGET: Id = 456;
 pub const COPPER_NUGGET: Id = 457;
-pub const EXTRA_END: Id = 458;
+/// Les outils d'akagane et d'or (niveaux 5 et 6) : base + genre (pioche, hache, pelle, katana, houe).
+pub const COPPER_TOOL_BASE: Id = 458;
+pub const GOLD_TOOL_BASE: Id = 463;
+/// L'armure d'akagane (matiere 6) : base + emplacement (kabuto, do, haidate, suneate).
+pub const COPPER_ARMOR_BASE: Id = 468;
+/// Les hoko d'akagane et d'or (niveaux 5 et 6).
+pub const HOKO_COPPER: Id = 472;
+pub const HOKO_GOLD: Id = 473;
+/// Le bajo d'akagane (matiere 6 des bajo).
+pub const BAJO_COPPER: Id = 474;
+pub const EXTRA_END: Id = 475;
 
-/// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane).
+/// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
 pub fn hoko(id: Id) -> Option<u8> {
-    (HOKO_BASE..HOKO_BASE + 5).contains(&id).then(|| (id - HOKO_BASE) as u8)
+    match id {
+        HOKO_COPPER => Some(5),
+        HOKO_GOLD => Some(6),
+        _ => (HOKO_BASE..HOKO_BASE + 5).contains(&id).then(|| (id - HOKO_BASE) as u8),
+    }
+}
+
+/// Le hoko de ce niveau.
+pub fn hoko_id(tier: u8) -> Id {
+    match tier {
+        5 => HOKO_COPPER,
+        6 => HOKO_GOLD,
+        t => HOKO_BASE + t.min(4) as Id,
+    }
 }
 
 /// Une fenetre de la charge d'un hoko (KineticWeapon.Condition) : jusqu'a `ticks` apres le delai, pourvu que la
@@ -305,7 +328,8 @@ pub struct Hoko {
     pub damage: Window,
 }
 
-/// Les hoko de Minecraft (bois, pierre, fer, diamant, netherite), les durees ramenees en ticks entiers.
+/// Les hoko de Minecraft (bois, pierre, fer, diamant, netherite, cuivre, or), les durees ramenees en ticks
+/// entiers.
 pub fn hoko_stats(tier: u8) -> Hoko {
     let w = |secs: f64, speed: f64| Window { ticks: (secs * 20.0) as u32, speed };
     let h = |swing, mult, delay: f64, dis: (f64, f64), kb: (f64, f64), dmg: (f64, f64)| Hoko {
@@ -321,6 +345,8 @@ pub fn hoko_stats(tier: u8) -> Hoko {
         1 => h(0.75, 0.82, 0.7, (4.5, 13.0), (9.0, 5.1), (13.75, 4.6)),
         2 => h(0.95, 0.95, 0.6, (2.5, 11.0), (6.75, 5.1), (11.25, 4.6)),
         3 => h(1.05, 1.075, 0.5, (3.0, 10.0), (6.5, 5.1), (10.0, 4.6)),
+        5 => h(0.85, 0.82, 0.65, (4.0, 12.0), (8.25, 5.1), (12.5, 4.6)),
+        6 => h(0.95, 0.7, 0.7, (3.5, 13.0), (8.5, 5.1), (13.75, 4.6)),
         _ => h(1.15, 1.2, 0.4, (2.5, 9.0), (5.5, 5.1), (8.75, 4.6)),
     }
 }
@@ -332,14 +358,18 @@ pub const HOKO_MARGIN: f64 = 0.125;
 /// Une cible ne prend qu'un coup de charge toutes les 10 ticks.
 pub const HOKO_CONTACT: u32 = 10;
 
-/// La matiere d'un bajo (1 cuir, 2 fer, 3 or, 4 diamant, 5 tamahagane), comme le numero d'armure montre sur
-/// l'uma.
+/// La matiere d'un bajo (1 cuir, 2 fer, 3 or, 4 diamant, 5 tamahagane, 6 akagane), comme le numero d'armure
+/// montre sur l'uma.
 pub fn bajo(id: Id) -> Option<u8> {
+    if id == BAJO_COPPER {
+        return Some(6);
+    }
     (BAJO_BASE..BAJO_BASE + 5).contains(&id).then(|| (id - BAJO_BASE) as u8 + 1)
 }
 
 /// (armure, robustesse, tenue contre le recul) d'un bajo, comme l'emplacement BODY des matieres de Minecraft :
-/// cuir 3, fer 5, or 7, diamant 11 (robustesse 2), netherite 19 (robustesse 3, recul 0,1) pour le tamahagane.
+/// cuir 3, fer 5, or 7, diamant 11 (robustesse 2), netherite 19 (robustesse 3, recul 0,1) pour le tamahagane,
+/// cuivre 4 pour l'akagane.
 pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
     match tier {
         1 => (3.0, 0.0, 0.0),
@@ -347,6 +377,7 @@ pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
         3 => (7.0, 0.0, 0.0),
         4 => (11.0, 2.0, 0.0),
         5 => (19.0, 3.0, 0.1),
+        6 => (4.0, 0.0, 0.0),
         _ => (0.0, 0.0, 0.0),
     }
 }
@@ -375,15 +406,22 @@ pub const HEAD: u8 = 0;
 pub const BODY: u8 = 1;
 pub const LEGS: u8 = 2;
 pub const FEET: u8 = 3;
-/// Matieres d'armure : cuir, bambou, fer, or, diamant, tamahagane.
-pub const ARMOR_TIERS: u8 = 6;
+/// Matieres d'armure : cuir, bambou, fer, or, diamant, tamahagane, akagane.
+pub const ARMOR_TIERS: u8 = 7;
 
 pub fn armor_id(slot: u8, tier: u8) -> Id {
-    ARMOR_BASE + tier as Id * 4 + slot as Id
+    if tier == 6 {
+        COPPER_ARMOR_BASE + slot as Id
+    } else {
+        ARMOR_BASE + tier as Id * 4 + slot as Id
+    }
 }
 
 /// (emplacement, matiere) d'une piece d'armure.
 pub fn armor(id: Id) -> Option<(u8, u8)> {
+    if (COPPER_ARMOR_BASE..COPPER_ARMOR_BASE + 4).contains(&id) {
+        return Some(((id - COPPER_ARMOR_BASE) as u8, 6));
+    }
     (ARMOR_BASE..ARMOR_END).contains(&id).then(|| (((id - ARMOR_BASE) % 4) as u8, ((id - ARMOR_BASE) / 4) as u8))
 }
 
@@ -398,13 +436,13 @@ pub fn wear_slot(id: Id) -> Option<u8> {
 
 /// Points d'armure d'une piece (un demi-plastron de la barre chacun ; 20 au plus pour une tenue complete).
 pub fn armor_points(id: Id) -> f64 {
-    const POINTS: [[f64; 4]; 6] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0]];
+    const POINTS: [[f64; 4]; 7] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0]];
     armor(id).map_or(0.0, |(slot, tier)| POINTS[tier as usize][slot as usize])
 }
 
 /// Robustesse d'une piece : elle empeche les gros coups de percer l'armure.
 pub fn armor_toughness(id: Id) -> f64 {
-    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0][tier as usize])
+    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0][tier as usize])
 }
 
 /// Part du recul annulee par une piece (le tamahagane seul tient bon).
@@ -430,14 +468,31 @@ pub fn armor_wear(dmg: f64) -> u16 {
 }
 
 pub fn tool_id(kind: u8, tier: u8) -> Id {
-    if tier >= 4 {
-        TOOL4_BASE + kind as Id
-    } else {
-        TOOL_BASE + kind as Id * 4 + tier as Id
+    match tier {
+        0..=3 => TOOL_BASE + kind as Id * 4 + tier as Id,
+        5 => COPPER_TOOL_BASE + kind as Id,
+        6 => GOLD_TOOL_BASE + kind as Id,
+        _ => TOOL4_BASE + kind as Id,
     }
 }
 
-/// (genre, niveau) si l'objet est un outil. Niveaux : bois, pierre, fer, diamant, tamahagane.
+/// Nombre de matieres d'outils : bois, pierre, fer, diamant, tamahagane, akagane, or.
+pub const TOOL_TIERS: u8 = 7;
+
+/// Le niveau de minage d'une matiere d'outil, pour les blocs qui exigent un outil (`can_harvest`) : l'akagane
+/// mine comme la pierre, l'or comme le bois (les etiquettes `incorrect_for_copper_tool` et
+/// `incorrect_for_gold_tool` de Minecraft).
+pub fn harvest_level(tier: u8) -> u8 {
+    [0, 1, 2, 3, 4, 1, 0][tier.min(6) as usize]
+}
+
+/// Vitesse de minage d'une matiere d'outil sur les blocs qui lui conviennent (ToolMaterial.speed) : l'or est le
+/// plus rapide de tous, mais ne dure que 32 coups.
+pub fn tool_speed(tier: u8) -> f64 {
+    [2.0, 4.0, 6.0, 8.0, 9.0, 5.0, 12.0][tier.min(6) as usize]
+}
+
+/// (genre, niveau) si l'objet est un outil. Niveaux : bois, pierre, fer, diamant, tamahagane, akagane, or.
 pub fn tool(id: Id) -> Option<(u8, u8)> {
     if id >= crate::mods::FIRST_ITEM {
         // Un outil de mod : son genre (decale d'un cran, 0 voulant dire « pas un outil ») et son niveau.
@@ -448,6 +503,10 @@ pub fn tool(id: Id) -> Option<(u8, u8)> {
         Some(((k / 4) as u8, (k % 4) as u8))
     } else if (TOOL4_BASE..TOOL4_BASE + 5).contains(&id) {
         Some(((id - TOOL4_BASE) as u8, 4))
+    } else if (COPPER_TOOL_BASE..COPPER_TOOL_BASE + 5).contains(&id) {
+        Some(((id - COPPER_TOOL_BASE) as u8, 5))
+    } else if (GOLD_TOOL_BASE..GOLD_TOOL_BASE + 5).contains(&id) {
+        Some(((id - GOLD_TOOL_BASE) as u8, 6))
     } else {
         None
     }
@@ -459,11 +518,12 @@ pub fn max_dur(id: Id) -> u16 {
     }
     if let Some((slot, tier)) = armor(id) {
         // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir.
-        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37][tier as usize];
+        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37, 11][tier as usize];
     }
     match tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
-        // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031 coups.
-        Some((_, tier)) => [59, 131, 250, 1561, 2031][tier as usize],
+        // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031, akagane 190, or 32
+        // coups.
+        Some((_, tier)) => [59, 131, 250, 1561, 2031, 190, 32][tier as usize],
         None => match id {
             LIGHTER | FISHING_ROD => 64,
             // Sept crans par coup de baton au sanglier.
@@ -507,18 +567,18 @@ pub fn weapon(held: Option<Id>) -> Weapon {
         Some((kind, tier)) => {
             let t = tier as usize;
             match kind {
-                SWORD => w([4.0, 5.0, 6.0, 7.0, 8.0][t], 1.6, 0.0, 1.0, 1),
-                AXE => w([7.0, 9.0, 9.0, 9.0, 10.0][t], [0.8, 0.8, 0.9, 1.0, 1.0][t], 0.0, 1.0, 2),
-                PICK => w([2.0, 3.0, 4.0, 5.0, 6.0][t], 1.2, 0.0, 1.0, 2),
-                SHOVEL => w([2.5, 3.5, 4.5, 5.5, 6.5][t], 1.0, 0.0, 1.0, 2),
-                _ => w(1.0, [1.0, 2.0, 3.0, 4.0, 4.0][t], 0.0, 1.0, 2),
+                SWORD => w([4.0, 5.0, 6.0, 7.0, 8.0, 5.0, 4.0][t], 1.6, 0.0, 1.0, 1),
+                AXE => w([7.0, 9.0, 9.0, 9.0, 10.0, 9.0, 7.0][t], [0.8, 0.8, 0.9, 1.0, 1.0, 0.8, 1.0][t], 0.0, 1.0, 2),
+                PICK => w([2.0, 3.0, 4.0, 5.0, 6.0, 3.0, 2.0][t], 1.2, 0.0, 1.0, 2),
+                SHOVEL => w([2.5, 3.5, 4.5, 5.5, 6.5, 3.5, 2.5][t], 1.0, 0.0, 1.0, 2),
+                _ => w(1.0, [1.0, 2.0, 3.0, 4.0, 4.0, 2.0, 1.0][t], 0.0, 1.0, 2),
             }
         }
         None => match id {
             // Le hoko : 1 + le bonus de sa matiere, a la cadence de son coup (voir `hoko_stats`).
             _ if hoko(id).is_some() => {
                 let t = hoko(id).unwrap_or(0);
-                w(1.0 + [0.0, 1.0, 2.0, 3.0, 4.0][t as usize], 1.0 / hoko_stats(t).swing, 0.0, 1.0, 1)
+                w(1.0 + [0.0, 1.0, 2.0, 3.0, 4.0, 1.0, 0.0][t as usize], 1.0 / hoko_stats(t).swing, 0.0, 1.0, 1)
             }
             TANTO => w(3.5, 2.6, 0.0, 0.6, 1),
             NAGINATA => w(6.0, 1.1, 1.5, 1.0, 1),
@@ -674,14 +734,14 @@ pub fn compost_chance(id: Id) -> f64 {
     }
 }
 /// La matiere qui repare l'objet a l'enclume (Item.isValidRepairItem) : planches, pierre, fer, diamant,
-/// tamahagane pour les outils ; cuir, bambou, fer, or, diamant, tamahagane pour les armures ; fer pour les
-/// armes forgees, planches pour le bouclier, plumes pour la robe hagoromo.
+/// tamahagane, akagane, or pour les outils ; cuir, bambou, fer, or, diamant, tamahagane, akagane pour les
+/// armures ; fer pour les armes forgees, planches pour le bouclier, plumes pour la robe hagoromo.
 pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
-        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
+        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT].get(tier as usize).copied();
     }
     if let Some((_, tier)) = tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
-        return [PLANKS as Id, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE].get(tier as usize).copied();
+        return [PLANKS as Id, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, GOLD_INGOT].get(tier as usize).copied();
     }
     match id {
         TANTO | NAGINATA | TETSUBO => Some(IRON_INGOT),
@@ -709,8 +769,11 @@ pub fn icon(id: Id) -> u16 {
     } else if (COOKED_RICE..MORE_END).contains(&id) {
         t::ITEM_MORE + (id - COOKED_RICE)
     } else if let Some((kind, tier)) = tool(id) {
-        // Les outils de tamahagane et les armes suivent les vingt outils d'origine.
-        if tier >= 4 {
+        // Les outils de tamahagane et les armes suivent les vingt outils d'origine ; ceux d'akagane et d'or sont
+        // sur la troisieme page, avec les autres objets ajoutes.
+        if tier >= 5 {
+            t::ITEM_EXTRA + (id - EXTRA_BASE)
+        } else if tier == 4 {
             t::ITEM_TOOLS + 20 + kind as u16
         } else {
             t::ITEM_TOOLS + (id - TOOL_BASE)
@@ -863,7 +926,7 @@ pub fn can_harvest_at(b: B, m: u8, held: Option<Id>) -> bool {
     }
     let need = if b == GOLD_ORE && m & 2 != 0 { 0 } else { p.tier.saturating_sub(1) };
     match (held.and_then(tool), best_tool(b)) {
-        (Some((kind, tier)), Some(best)) => kind == best && tier >= need,
+        (Some((kind, tier)), Some(best)) => kind == best && harvest_level(tier) >= need,
         _ => false,
     }
 }
@@ -906,7 +969,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
         _ if held == Some(SHEARS) && (foliage(b) || b == COBWEB) => 15.0,
         _ if held == Some(SHEARS) && b == WOOL => 5.0,
         (Some((SWORD, _)), _) if b == COBWEB => 15.0,
-        (Some((k, tier)), Some(best)) if k == best => [2.0, 4.0, 6.0, 8.0, 9.0][tier as usize],
+        (Some((k, tier)), Some(best)) if k == best => tool_speed(tier),
         (Some((SWORD, _)), _) if foliage(b) || b == KABOCHA => 1.5,
         _ => 1.0,
     };
@@ -1090,7 +1153,7 @@ pub fn name(id: Id) -> String {
             return "Bokken".to_string();
         }
         let k = ["Pioche", "Hache ono", "Pelle", "Katana", "Houe kuwa"][kind as usize];
-        let m = ["en bois", "en pierre", "en fer", "en diamant", "de tamahagane"][tier as usize];
+        let m = ["en bois", "en pierre", "en fer", "en diamant", "de tamahagane", "d'akagane", "en or"][tier as usize];
         return format!("{k} {m}");
     }
     if let Some((slot, tier)) = armor(id) {
@@ -1099,7 +1162,7 @@ pub fn name(id: Id) -> String {
             return ["Chapeau kasa", "Veste de cuir", "Hakama de cuir", "Sandales waraji"][slot as usize].to_string();
         }
         let k = ["Casque kabuto", "Cuirasse do", "Cuissards haidate", "Jambieres suneate"][slot as usize];
-        let m = ["", "de bambou", "de fer", "d'or", "de diamant", "de tamahagane"][tier as usize];
+        let m = ["", "de bambou", "de fer", "d'or", "de diamant", "de tamahagane", "d'akagane"][tier as usize];
         return format!("{k} {m}");
     }
     let s = match id {
@@ -1165,6 +1228,9 @@ pub fn name(id: Id) -> String {
         BAJO_LEATHER => "Bajo de cuir",
         BAJO_IRON => "Bajo de fer",
         BAJO_GOLD => "Bajo d'or",
+        BAJO_COPPER => "Bajo d'akagane",
+        HOKO_COPPER => "Hoko d'akagane",
+        HOKO_GOLD => "Hoko d'or",
         BAJO_DIAMOND => "Bajo de diamant",
         BAJO_TAMAHAGANE => "Bajo de tamahagane",
         DAIKON_STICK => "Daikon au bout d'un baton",
@@ -1474,9 +1540,9 @@ mod tests {
         assert_eq!(wear_slot(HAGOROMO), Some(BODY));
         assert_eq!(wear_slot(STICK), None);
         let suit = |tier: u8| -> Vec<Slot> { (0..4).map(|s| Some(Stack::new(armor_id(s, tier), 1))).collect() };
-        // Totaux : cuir 7, bambou 10, fer 15, or 11, diamant et tamahagane 20.
+        // Totaux : cuir 7, bambou 10, fer 15, or 11, diamant et tamahagane 20, akagane 10.
         let totals: Vec<f64> = (0..ARMOR_TIERS).map(|t| defense(&suit(t)).0).collect();
-        assert_eq!(totals, [7.0, 10.0, 15.0, 11.0, 20.0, 20.0]);
+        assert_eq!(totals, [7.0, 10.0, 15.0, 11.0, 20.0, 20.0, 10.0]);
         assert_eq!(defense(&suit(4)).1, 8.0);
         assert!((defense(&suit(5)).2 - 0.4).abs() < 1e-9);
         // Sans armure, rien n'est retire ; le fer arrete un peu plus de la moitie d'un coup faible.
@@ -1568,5 +1634,58 @@ mod tests {
             assert_eq!(max_stack(id), 64);
             assert!(!name(id).is_empty());
         }
+    }
+
+    #[test]
+    /// D4b : outils, hoko, armure et bajo d'akagane (cuivre) et d'or, aux chiffres de ToolMaterial, ArmorMaterials
+    /// et Items de Minecraft.
+    fn copper_and_gold_gear() {
+        let mut seen = std::collections::HashSet::new();
+        for kind in [PICK, AXE, SHOVEL, SWORD, HOE] {
+            for tier in 0..TOOL_TIERS {
+                let id = tool_id(kind, tier);
+                assert_eq!(tool(id), Some((kind, tier)), "outil {kind} {tier}");
+                assert!(seen.insert(icon(id)), "icone partagee : {id}");
+                assert!(!name(id).is_empty());
+            }
+        }
+        for id in (COPPER_TOOL_BASE..GOLD_TOOL_BASE + 5).chain(COPPER_ARMOR_BASE..EXTRA_END) {
+            assert_eq!(icon(id), t::ITEM_EXTRA + (id - EXTRA_BASE), "l'objet {id} a son icone sur la troisieme page");
+        }
+        // Durees : akagane 190, or 32 ; armure d'akagane x 11 (121, 176, 165, 143).
+        assert_eq!((max_dur(tool_id(PICK, 5)), max_dur(tool_id(SWORD, 6)), max_dur(HOKO_COPPER), max_dur(HOKO_GOLD)), (190, 32, 190, 32));
+        assert_eq!((0..4).map(|s| max_dur(armor_id(s, 6))).collect::<Vec<_>>(), vec![121, 176, 165, 143]);
+        // L'armure d'akagane : 2, 4, 3, 1 (10 en tout), sans robustesse.
+        let suit: Vec<Slot> = (0..4).map(|s| Some(Stack::new(armor_id(s, 6), 1))).collect();
+        assert_eq!(defense(&suit), (10.0, 0.0, 0.0));
+        for slot in 0..4 {
+            assert_eq!(armor(armor_id(slot, 6)), Some((slot, 6)));
+            assert_eq!(wear_slot(armor_id(slot, 6)), Some(slot));
+        }
+        // Coups : katana 5 et 4, hache 9 (0,8) et 7 (1), pioche 3 et 2, pelle 3,5 et 2,5, houe 2 et 1 coups par seconde.
+        let w = |kind, tier| weapon(Some(tool_id(kind, tier)));
+        assert_eq!((w(SWORD, 5).dmg, w(SWORD, 6).dmg, w(SWORD, 6).speed), (5.0, 4.0, 1.6));
+        assert_eq!((w(AXE, 5).dmg, w(AXE, 5).speed, w(AXE, 6).dmg, w(AXE, 6).speed), (9.0, 0.8, 7.0, 1.0));
+        assert_eq!((w(PICK, 5).dmg, w(PICK, 6).dmg, w(SHOVEL, 5).dmg, w(SHOVEL, 6).dmg), (3.0, 2.0, 3.5, 2.5));
+        assert_eq!((w(HOE, 5).speed, w(HOE, 6).speed, w(HOE, 5).dmg), (2.0, 1.0, 1.0));
+        // Minage : l'akagane comme la pierre (le fer, pas le diamant), l'or comme le bois mais a la vitesse 12.
+        let (copper, gold) = (Some(tool_id(PICK, 5)), Some(tool_id(PICK, 6)));
+        assert!(can_harvest(IRON_ORE, copper) && can_harvest(COPPER_ORE, copper) && !can_harvest(DIAMOND_ORE, copper) && !can_harvest(GOLD_ORE, copper));
+        assert!(can_harvest(STONE, gold) && can_harvest(COAL_ORE, gold) && !can_harvest(IRON_ORE, gold) && !can_harvest(COPPER_ORE, gold));
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(break_time(STONE, gold).unwrap(), 1.5 * 1.5 / 12.0) && near(break_time(STONE, copper).unwrap(), 1.5 * 1.5 / 5.0));
+        // L'or ne recolte pas le fer : il le casse lentement, comme a mains nues.
+        assert!(near(break_time(IRON_ORE, gold).unwrap(), 3.0 * 5.0 / 12.0));
+        // Hoko : 1 + 1 pour l'akagane, 1 pour l'or ; leurs cadences de Minecraft.
+        assert_eq!((hoko(HOKO_COPPER), hoko(HOKO_GOLD), hoko_id(5), hoko_id(6)), (Some(5), Some(6), HOKO_COPPER, HOKO_GOLD));
+        assert_eq!((weapon(Some(HOKO_COPPER)).dmg, weapon(Some(HOKO_GOLD)).dmg), (2.0, 1.0));
+        assert!(near(hoko_stats(5).swing, 0.85) && near(hoko_stats(6).mult, 0.7) && hoko_stats(6).damage.ticks == 275);
+        // Le bajo d'akagane : 4 points.
+        assert_eq!((bajo(BAJO_COPPER), bajo_defense(6)), (Some(6), (4.0, 0.0, 0.0)));
+        assert_eq!(max_stack(BAJO_COPPER), 1);
+        // Reparation et enchantabilite.
+        assert_eq!((repair_item(tool_id(AXE, 5)), repair_item(tool_id(AXE, 6)), repair_item(armor_id(HEAD, 6)), repair_item(HOKO_GOLD)), (Some(COPPER_INGOT), Some(GOLD_INGOT), Some(COPPER_INGOT), Some(GOLD_INGOT)));
+        use crate::ench::enchantability;
+        assert_eq!((enchantability(tool_id(PICK, 5)), enchantability(tool_id(PICK, 6)), enchantability(armor_id(BODY, 6)), enchantability(HOKO_GOLD)), (13, 22, 8, 22));
     }
 }

@@ -1774,13 +1774,13 @@ local function tempsDeMinage(b: number, objet: number?, efficacite: number): num
 	local bonus = if juste and efficacite > 0 then efficacite ^ 2 + 1 else 0
 	local mult = 1
 	if juste then
-		mult = ({ 2, 4, 6, 8, 9 })[(outil :: any)[2] + 1]
+		mult = (outil :: any)[3]
 	elseif (objet == Objets.ciseaux.id and Objets.ciseaux.blocs[b]) or (outil and outil[1] == 3 and Objets.lame[b]) then
 		-- Les ciseaux coupent net feuillage et fourrure ; une lame tranche le bambou.
 		mult = 15
 	end
 	mult += bonus
-	local recolte = pioche < 0 or (outil ~= nil and outil[1] == 0 and outil[2] >= pioche)
+	local recolte = pioche < 0 or (outil ~= nil and outil[1] == 0 and outil[4] >= pioche)
 	return if recolte then durete * 1.5 / mult else durete * 5
 end
 

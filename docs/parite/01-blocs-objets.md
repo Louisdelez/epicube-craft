@@ -526,8 +526,8 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:iron_pickaxe` `minecraft:iron_axe` `minecraft:iron_shovel` `minecraft:iron_hoe` (×4) | 250, vitesse 6 ; hache 9 / 0,9 ; houe 3 | outils de fer | différent : 251 usages (+1) | — |
 | `minecraft:diamond_pickaxe` `minecraft:diamond_axe` `minecraft:diamond_shovel` `minecraft:diamond_hoe` (×4) | 1 561, vitesse 8 ; hache 9 / 1,0 ; houe 4 | outils de diamant | différent : 1 562 usages (+1) | — |
 | `minecraft:netherite_pickaxe` `minecraft:netherite_axe` `minecraft:netherite_shovel` `minecraft:netherite_hoe` (×4) | 2 031, vitesse 9 ; ne brûlent pas ; amélioration à la table de forge avec un gabarit | outils de tamahagane `TOOL4_BASE` items.rs:139 | différent : 2 032 usages, amélioration à l'établi sans gabarit (craft.rs:122-124) | — |
-| `minecraft:copper_pickaxe` `minecraft:copper_axe` `minecraft:copper_shovel` `minecraft:copper_hoe` (×4) | 190 usages, vitesse 5, dégâts +1 | — | absent | outils de bronze « seidō » |
-| `minecraft:golden_pickaxe` `minecraft:golden_axe` `minecraft:golden_shovel` `minecraft:golden_hoe` (×4) | 32 usages, vitesse 12, enchantabilité 22 | — | absent | outils dorés à la feuille « kinpaku » |
+| `minecraft:copper_pickaxe` `minecraft:copper_axe` `minecraft:copper_shovel` `minecraft:copper_hoe` (×4) | 190 usages, vitesse 5, dégâts +1 | Pioche, hache ono, pelle et houe kuwa d'akagane (D4b) | identique (minent comme la pierre) | — |
+| `minecraft:golden_pickaxe` `minecraft:golden_axe` `minecraft:golden_shovel` `minecraft:golden_hoe` (×4) | 32 usages, vitesse 12, enchantabilité 22 | Pioche, hache ono, pelle et houe kuwa en or (D4b) | identique (minent comme le bois) | — |
 | `minecraft:shears` | 238 ; × 15 feuilles et toiles, × 5 laine, × 2 lianes ; tond | Ciseaux `SHEARS` items.rs:127 | différent : × 15 sur tout (laine comprise, items.rs:605) | — |
 | `minecraft:flint_and_steel` | 64 ; allume le feu, la TNT, le portail | Briquet `LIGHTER` items.rs:93 (`server/src/lib.rs:2309`) | différent : n'allume ni feu ni bois (le feu n'existe pas) | — |
 | `minecraft:fishing_rod` | 64 ; pêche, accroche les créatures | Canne à pêche `FISHING_ROD` items.rs:128 | identique (butin de pêche dans une autre note) | — |
@@ -552,7 +552,7 @@ mousse, sculk, paille), `items.rs:546-567`.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:wooden_sword` `minecraft:stone_sword` `minecraft:iron_sword` `minecraft:diamond_sword` `minecraft:netherite_sword` (×5) | 4 / 5 / 6 / 7 / 8 dégâts, 1,6 coup/s ; × 15 sur toiles, bambou instantané | Bokken et katanas items.rs:304, 606 | différent : dégâts et cadence identiques, durabilité +1 | — |
-| `minecraft:copper_sword` `minecraft:golden_sword` (×2) | cuivre 5 dégâts / 190 ; or 4 / 32 | — | absent | katana de bronze, katana doré de parade |
+| `minecraft:copper_sword` `minecraft:golden_sword` (×2) | cuivre 5 dégâts / 190 ; or 4 / 32 | Katana d'akagane, katana en or (D4b) | identique | — |
 | `minecraft:bow` | 384 ; puissance (t² + 2t) / 3 | Arc yumi `YUMI` items.rs:142 (items.rs:329-332) | identique | — |
 | `minecraft:arrow` | flèche ; silex + bâton + plume → 4 | Flèche `ARROW` items.rs:97 (craft.rs:110) | identique | — |
 | `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | — | absent | flèche sifflante « kaburaya », flèches trempées dans un remède |
@@ -560,7 +560,7 @@ mousse, sculk, paille), `items.rs:546-567`.
 | `minecraft:trident` | 9 dégâts, 1,1 coup/s, 250 ; se lance ; Loyauté, Impulsion ; non fabricable | Lance yari `YARI` items.rs:144 (items.rs:315, 267) | différent : 7 dégâts au lieu de 9 ; se fabrique (craft.rs:106) | — |
 | `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) | différent : 9 dégâts fixes, recul × 1,7, aucune frappe écrasante | — |
 | `minecraft:iron_spear` | lance (26.x) : attaque chargée selon la vitesse du porteur (désarçonne, repousse) | Naginata `NAGINATA` items.rs:146 (6 dégâts, 1,1 coup/s, allonge +1,5, 300) | différent : allonge et fauchage au lieu de la charge cinétique | — |
-| `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | — | absent | yari de chaque matière, « jūmonji-yari » en tamahagane |
+| `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | Hoko de bois, pierre, akagane, or, diamant, tamahagane (D3f, D4b) | identique | — |
 | `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) | — |
 | `minecraft:totem_of_undying` | évite la mort, régénère | — | absent | « Omamori d'immortalité » |
 | `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` items.rs:160 (`server/src/lib.rs:1300`) | différent : plane même rangée dans l'inventaire | — |
@@ -576,14 +576,14 @@ Points par pièce casque / plastron / jambières / bottes ; durabilité = multip
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:leather_helmet` `minecraft:leather_chestplate` `minecraft:leather_leggings` `minecraft:leather_boots` (×4) | 1 / 3 / 2 / 1 ; × 5 ; teignables | tenue de voyageur items.rs:198, 259 | différent : points et durées identiques, mais pas de teinture | — |
-| `minecraft:copper_helmet` `minecraft:copper_chestplate` `minecraft:copper_leggings` `minecraft:copper_boots` (×4) | 2 / 4 / 3 / 1 ; × 11 | armure de bambou (2 / 4 / 3 / 1) | différent : durabilité × 9 au lieu de × 11 | — |
+| `minecraft:copper_helmet` `minecraft:copper_chestplate` `minecraft:copper_leggings` `minecraft:copper_boots` (×4) | 2 / 4 / 3 / 1 ; × 11 | Armure d'akagane (D4b) : kabuto, dō, haidate, suneate | identique (enchantabilité 8 ; les monstres ne la portent qu'avec leurs équipements, D10) | — |
 | `minecraft:chainmail_helmet` `minecraft:chainmail_chestplate` `minecraft:chainmail_leggings` `minecraft:chainmail_boots` (×4) | 2 / 5 / 4 / 1 ; × 15 ; non fabricable | — | absent | armure de mailles « kusari-katabira » |
 | `minecraft:iron_helmet` `minecraft:iron_chestplate` `minecraft:iron_leggings` `minecraft:iron_boots` (×4) | 2 / 6 / 5 / 2 ; × 15 | kabuto, dō, haidate, suneate de fer | identique | — |
 | `minecraft:golden_helmet` `minecraft:golden_chestplate` `minecraft:golden_leggings` `minecraft:golden_boots` (×4) | 2 / 5 / 3 / 1 ; × 7 | pièces d'or | identique | — |
 | `minecraft:diamond_helmet` `minecraft:diamond_chestplate` `minecraft:diamond_leggings` `minecraft:diamond_boots` (×4) | 3 / 8 / 6 / 3 ; × 33 ; robustesse 2 | pièces de diamant | identique | — |
 | `minecraft:netherite_helmet` `minecraft:netherite_chestplate` `minecraft:netherite_leggings` `minecraft:netherite_boots` (×4) | 3 / 8 / 6 / 3 ; × 37 ; robustesse 3 ; recul 10 % | pièces de tamahagane (items.rs:204-209) | différent : chiffres identiques, mais amélioration à l'établi sans gabarit (craft.rs:79-81) | — |
 | `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | — | absent | casque de carapace de kappa |
-| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | — | absent | caparaçon « bagai », armure de chien shiba, armure de tortue de mer |
+| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) | différent : les armures de cheval sont là ; celles du loup et du nautile manquent | armure de chien shiba, armure de tortue de mer |
 | `minecraft:armor_stand` | support d'armure | — | absent | mannequin « yoroi-kake » |
 
 Les garnitures d'armure (gabarits de forge) sont avec les objets de collection.

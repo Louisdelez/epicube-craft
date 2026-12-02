@@ -65,20 +65,18 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["C", "S"], &[('C', COAL), ('S', s)], TORCH as Id, 4);
         add(&mut v, &["CCC", "C C", "CCC"], &[('C', c)], FURNACE as Id, 1);
         add(&mut v, &["PPP", "P P", "PPP"], &[('P', p)], CHEST as Id, 1);
-        for (tier, mat) in [p, c, IRON_INGOT, DIAMOND].into_iter().enumerate() {
+        for (tier, mat) in [(0, p), (1, c), (2, IRON_INGOT), (3, DIAMOND), (5, COPPER_INGOT), (6, GOLD_INGOT)] {
             let m = [('X', mat), ('S', s)];
-            let tier = tier as u8;
             add(&mut v, &["XXX", " S ", " S "], &m, tool_id(PICK, tier), 1);
             add(&mut v, &["XX", "XS", " S"], &m, tool_id(AXE, tier), 1);
             add(&mut v, &["X", "S", "S"], &m, tool_id(SHOVEL, tier), 1);
             add(&mut v, &["X", "X", "S"], &m, tool_id(SWORD, tier), 1);
             add(&mut v, &["XX", " S", " S"], &m, tool_id(HOE, tier), 1);
-            add(&mut v, &["  X", " S ", "S  "], &m, HOKO_BASE + tier as Id, 1);
+            add(&mut v, &["  X", " S ", "S  "], &m, hoko_id(tier), 1);
         }
         // Armures : casque, cuirasse, cuissards et jambieres, dans la matiere choisie.
-        for (tier, mat) in [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND].into_iter().enumerate() {
+        for (tier, mat) in [(0, LEATHER), (1, BAMBOO as Id), (2, IRON_INGOT), (3, GOLD_INGOT), (4, DIAMOND), (6, COPPER_INGOT)] {
             let m = [('X', mat)];
-            let tier = tier as u8;
             add(&mut v, &["XXX", "X X"], &m, armor_id(HEAD, tier), 1);
             add(&mut v, &["X X", "XXX", "XXX"], &m, armor_id(BODY, tier), 1);
             add(&mut v, &["XXX", "X X", "X X"], &m, armor_id(LEGS, tier), 1);
@@ -90,7 +88,7 @@ fn builtin() -> &'static [Recipe] {
         }
         // Les montures : la selle (trois cuirs sur un lingot de fer), le bajo de cuir (sept cuirs), le bajo de
         // tamahagane forge sur celui de diamant ; le daikon au bout d'un baton (la canne et le daikon en
-        // diagonale). Les bajo de fer, d'or et de diamant ne se trouvent que dans les coffres.
+        // diagonale). Les bajo de fer, d'or, de diamant et d'akagane ne se trouvent que dans les coffres.
         add(&mut v, &[" X ", "XIX"], &[('X', LEATHER), ('I', IRON_INGOT)], SADDLE, 1);
         add(&mut v, &["X X", "XXX", "X X"], &[('X', LEATHER)], BAJO_LEATHER, 1);
         add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', BAJO_DIAMOND)], BAJO_TAMAHAGANE, 1);
@@ -395,12 +393,13 @@ pub fn smelt(id: Id) -> Option<Id> {
 }
 
 /// La pepite que rend au four un objet de metal (recettes `*_nugget_from_smelting` de Minecraft) : outils, hoko,
-/// armures et bajo de fer ou d'or.
+/// armures et bajo de fer, d'or ou d'akagane.
 pub fn nugget_of(id: Id) -> Option<Id> {
     let tool = tool(id).map(|t| t.1).or_else(|| hoko(id));
     match (tool, armor(id).map(|a| a.1), id) {
         (Some(2), _, _) | (_, Some(2), _) | (_, _, BAJO_IRON) => Some(IRON_NUGGET),
-        (_, Some(3), _) | (_, _, BAJO_GOLD) => Some(GOLD_NUGGET),
+        (Some(6), _, _) | (_, Some(3), _) | (_, _, BAJO_GOLD) => Some(GOLD_NUGGET),
+        (Some(5), _, _) | (_, Some(6), _) | (_, _, BAJO_COPPER) => Some(COPPER_NUGGET),
         _ => None,
     }
 }
@@ -532,5 +531,30 @@ mod tests {
         assert_eq!(match_grid(&grid([g, g, g, g, KABOCHA_SLICE, g, g, g, g])).map(|r| r.out), Some(GOLDEN_KABOCHA));
         assert!(match_grid(&grid([0, GOLD_INGOT, 0, 0, CARROT_ITEM, 0, 0, 0, 0])).is_none(), "plus de lingot sur le daikon");
         assert!((fuel(COAL_BLOCK as Id) - 800.0).abs() < 1e-9, "16 000 ticks");
+    }
+
+    #[test]
+    /// D4b : les outils, hoko et armures d'akagane et d'or se forgent comme les autres ; le four en tire une pepite.
+    fn copper_and_gold_recipes() {
+        let (cu, au, s) = (COPPER_INGOT, GOLD_INGOT, STICK);
+        assert_eq!(match_grid(&grid([cu, cu, cu, 0, s, 0, 0, s, 0])).map(|r| r.out), Some(tool_id(PICK, 5)));
+        assert_eq!(match_grid(&grid([au, 0, 0, au, 0, 0, s, 0, 0])).map(|r| r.out), Some(tool_id(SWORD, 6)));
+        assert_eq!(match_grid(&grid([0, 0, cu, 0, s, 0, s, 0, 0])).map(|r| r.out), Some(HOKO_COPPER));
+        assert_eq!(match_grid(&grid([0, 0, au, 0, s, 0, s, 0, 0])).map(|r| r.out), Some(HOKO_GOLD));
+        assert_eq!(match_grid(&grid([cu, cu, cu, cu, 0, cu, 0, 0, 0])).map(|r| r.out), Some(armor_id(HEAD, 6)));
+        assert_eq!(match_grid(&grid([cu, 0, cu, cu, cu, cu, cu, cu, cu])).map(|r| r.out), Some(armor_id(BODY, 6)));
+        // Pas d'armure d'or nouvelle : le lingot d'or donne toujours l'armure d'or.
+        assert_eq!(match_grid(&grid([au, au, au, au, 0, au, 0, 0, 0])).map(|r| r.out), Some(armor_id(HEAD, 3)));
+        for (id, nugget) in [
+            (tool_id(PICK, 5), COPPER_NUGGET),
+            (tool_id(HOE, 6), GOLD_NUGGET),
+            (HOKO_COPPER, COPPER_NUGGET),
+            (HOKO_GOLD, GOLD_NUGGET),
+            (armor_id(FEET, 6), COPPER_NUGGET),
+            (BAJO_COPPER, COPPER_NUGGET),
+        ] {
+            assert_eq!(smelt(id), Some(nugget), "four : {id}");
+            assert!((smelt_xp(id) - 0.1).abs() < 1e-9);
+        }
     }
 }

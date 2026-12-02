@@ -757,13 +757,14 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
 pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
-    const LOOK: [[[u8; 3]; 3]; 6] = [
+    const LOOK: [[[u8; 3]; 3]; 7] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
         [[184, 190, 106], [58, 42, 34], [111, 122, 52]],
         [[84, 90, 106], [192, 54, 44], [210, 217, 226]],
         [[232, 185, 58], [142, 42, 38], [255, 227, 138]],
         [[95, 221, 216], [43, 110, 154], [200, 250, 244]],
         [[58, 72, 120], [232, 185, 58], [232, 185, 58]],
+        [[216, 120, 74], [44, 42, 54], [95, 184, 152]],
     ];
     // Boite fixe (leg = 0) ou attachee a une jambe qui se balance autour de la hanche.
     let mut bx = |c: [f32; 3], h: [f32; 3], col: [u8; 3], leg: i8| {

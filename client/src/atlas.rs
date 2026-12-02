@@ -1539,7 +1539,7 @@ mod palette_pont {
         // L'armure portee : des plaques de couleur posees sur le joueur (lib.rs, gear_boxes).
         out += "\n-- L'armure : pour chaque piece, son emplacement e (0 tete, 1 torse, 2 jambes, 3 pieds) et ses plaques
 -- { centre, demi-tailles, couleur, balancement }.\nModeles.armures = {\n";
-        let mut pieces: Vec<u16> = (items::ARMOR_BASE..items::ARMOR_END).collect();
+        let mut pieces: Vec<u16> = (items::ARMOR_BASE..items::ARMOR_END).chain(items::COPPER_ARMOR_BASE..items::COPPER_ARMOR_BASE + 4).collect();
         pieces.push(items::HAGOROMO);
         for id in pieces {
             let slot = if id == items::HAGOROMO { 1 } else { items::armor(id).map_or(0, |a| a.0 as usize) };
@@ -1677,10 +1677,11 @@ mod palette_pont {
             }
             out += &format!("\t[{b}] = {{ {h}, {}, {} }},\n", items::best_tool(b).map_or(-1, |t| t as i32), items::min_pick(b).map_or(-1, |t| t as i32));
         }
-        out += "}\n\n-- Les outils : { genre, niveau } (0 pioche, 1 pelle, 2 hache, 3 sabre...).\nObjets.outils = {\n";
+        out += "}\n\n-- Les outils : { genre, matiere, vitesse, niveau de minage } (genres : 0 pioche, 1 hache, 2 pelle, 3 sabre, 4 houe).\nObjets.outils = {\n";
         for id in 1..shared::mods::FIRST_ITEM {
             if let Some((k, t)) = items::tool(id) {
-                out += &format!("\t[{id}] = {{ {k}, {t} }},\n");
+                let speed = items::tool_speed(t);
+                out += &format!("\t[{id}] = {{ {k}, {t}, {speed}, {} }},\n", items::harvest_level(t));
             }
         }
         out += "}\n\n-- La cadence de frappe des objets qui ne frappent pas a 4 coups par seconde.\nObjets.cadence = {\n";
