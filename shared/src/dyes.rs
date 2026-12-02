@@ -5,7 +5,7 @@
 //!
 //! Les blocs teints sont ranges par forme, seize couleurs par forme : numero = `START` + forme x 16 + couleur.
 //! La fourrure blanche garde son numero d'origine (`blocks::WOOL`), sa place dans la plage reste vide.
-use crate::blocks::{B, WOOL};
+use crate::blocks::{B, GLASS, SHOJI, WOOL};
 use crate::items::Id;
 
 pub const COUNT: u8 = 16;
@@ -27,8 +27,16 @@ pub const GREEN: u8 = 13;
 pub const RED: u8 = 14;
 pub const BLACK: u8 = 15;
 
-/// Formes teintes. Seule la fourrure existe pour l'instant ; les autres places sont gardees pour la suite.
+/// Formes teintes ; les places qui restent sont gardees pour la suite.
 pub const WOOL_FORM: u8 = 0;
+/// Le mosen (le tapis de feutre des ceremonies : les tapis de Minecraft), une natte d'un seizieme de bloc.
+pub const CARPET_FORM: u8 = 1;
+/// La paroi shoji teinte (le verre teinte) : son papier prend la couleur.
+pub const GLASS_FORM: u8 = 2;
+/// La cloison shoji teinte (la vitre teintee).
+pub const PANE_FORM: u8 = 3;
+/// Nombre de formes qui existent.
+pub const MADE: u8 = 4;
 pub const FORMS: u8 = 16;
 
 /// Premier numero des blocs teints, et fin (exclue) de leur plage.
@@ -128,6 +136,55 @@ pub fn wool_color(b: B) -> Option<u8> {
     of(b).filter(|(f, _)| *f == WOOL_FORM).map(|(_, c)| c)
 }
 
+/// Le mosen de cette couleur, et la couleur d'un mosen.
+pub fn carpet(color: u8) -> B {
+    id(CARPET_FORM, color)
+}
+
+pub fn carpet_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == CARPET_FORM).map(|(_, c)| c)
+}
+
+/// La paroi shoji teinte de cette couleur, et la couleur d'une paroi teinte.
+pub fn glass(color: u8) -> B {
+    id(GLASS_FORM, color)
+}
+
+pub fn glass_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == GLASS_FORM).map(|(_, c)| c)
+}
+
+/// La cloison shoji teinte de cette couleur, et la couleur d'une cloison teinte.
+pub fn pane(color: u8) -> B {
+    id(PANE_FORM, color)
+}
+
+pub fn pane_color(b: B) -> Option<u8> {
+    of(b).filter(|(f, _)| *f == PANE_FORM).map(|(_, c)| c)
+}
+
+/// Une paroi shoji, nue ou teinte (le verre et les verres teintes de Minecraft).
+pub fn is_glass(b: B) -> bool {
+    b == GLASS || glass_color(b).is_some()
+}
+
+/// Une cloison shoji, nue ou teinte (les vitres de Minecraft).
+pub fn is_pane(b: B) -> bool {
+    b == SHOJI || pane_color(b).is_some()
+}
+
+/// Le nom d'un bloc teint (la fourrure a les siens, voir `WOOL_NAMES`).
+pub fn name(b: B) -> Option<String> {
+    let (form, c) = of(b)?;
+    Some(match form {
+        WOOL_FORM => WOOL_NAMES[c as usize].to_string(),
+        CARPET_FORM => format!("Mōsen {}", MASC[c as usize]),
+        GLASS_FORM => format!("Paroi shoji {}", FEM[c as usize]),
+        PANE_FORM => format!("Cloison shoji {}", FEM[c as usize]),
+        _ => return None,
+    })
+}
+
 /// La teinture de cette couleur.
 pub fn dye(color: u8) -> Id {
     DYE + (color & 15) as Id
@@ -209,6 +266,10 @@ mod tests {
             }
         }
         assert_eq!(wool(WHITE), WOOL);
+        // Les autres formes ont leur blanc : un mosen blanc, une paroi blanche (qui n'est pas la paroi nue).
+        assert_eq!((carpet_color(carpet(WHITE)), glass_color(glass(WHITE)), pane_color(pane(RED))), (Some(WHITE), Some(WHITE), Some(RED)));
+        assert!(is_glass(GLASS) && is_glass(glass(BLUE)) && !is_glass(pane(BLUE)) && is_pane(SHOJI) && is_pane(pane(BLUE)) && glass(WHITE) != GLASS);
+        assert_eq!((name(carpet(RED)).as_deref(), name(glass(BLUE)).as_deref(), name(pane(BLACK)).as_deref()), (Some("Mōsen rouge"), Some("Paroi shoji bleue"), Some("Cloison shoji noire")));
         assert_eq!(of(START), None, "la place de la fourrure blanche reste vide");
         assert!(END <= crate::blocks::HIGH.end);
         for c in 0..COUNT {

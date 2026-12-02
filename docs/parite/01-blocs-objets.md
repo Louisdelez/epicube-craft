@@ -303,13 +303,13 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:white_wool` | 0,8 ; 4 ficelles ; cisailles × 5 | Fourrure blanche `WOOL` blocks.rs:36 (craft.rs:101) | identique : 0,8, 4 ficelles, cisailles × 5 (items.rs) | — |
 | `minecraft:*_wool` (×15) | 15 autres laines (teinture) | Fourrures de couleur `dyes::wool` (D5a, `shared/src/dyes.rs`) | identique : 0,8, cisailles × 5, teinture + fourrure d'une autre couleur (dye_*_wool), inflammables, son et note de la laine | soies teintes « kinu » : indigo, garance… |
 | `minecraft:*_wool_stairs` `minecraft:*_wool_slab` (×32) | **26.3** : marches et demi-blocs de laine (16 × 2) | — | absent | coussins « zabuton » empilés |
-| `minecraft:white_carpet` | tapis : 0,1 ; 2 laines → 3 ; 1/16 de haut | Tatami `TATAMI` blocks.rs:110 | différent : 6 gerbes → 2 (craft.rs:170), dureté 0,3 | — |
-| `minecraft:*_carpet` (×15) | 15 autres tapis | — | absent | tatamis à bordure « heri » de couleur |
+| `minecraft:white_carpet` | tapis : 0,1 ; 2 laines → 3 ; 1/16 de haut | Mōsen blanc `dyes::carpet` (D5e) ; le tatami `TATAMI` (6 gerbes → 2) est un bloc propre à Epicube | identique : 0,1, 2 fourrures → 3, natte d'un seizième, support, feu, eau, combustible | — |
+| `minecraft:*_carpet` (×15) | 15 autres tapis | Mōsen de couleur `dyes::carpet` (D5e) | identique : teinture + mōsen d'une autre couleur (dye_*_carpet) | tapis de feutre « mōsen » des cérémonies |
 | `minecraft:straw_bed` | **26.3** : lit de paille (0,2), sans couleur (règle de réapparition non vérifiée) | — | absent | natte « goza » de voyageur |
 | `minecraft:red_bed` | lit : 2 blocs ; dort la nuit, fixe la réapparition ; explose ailleurs (5) ; rebond 0,75, chute ÷ 2 | Futon `BED` blocks.rs:41 | différent : un seul bloc, pas de rebond ni d'amorti ; explosion 5 identique (`server/src/lib.rs:2267`) | — |
 | `minecraft:*_bed` (×15) | 15 autres couleurs | — | absent | futons de couleur |
 | `minecraft:*_dye` (×16) | 16 teintures (fleurs, encre, lapis, cacao, os…) | Teintures `dyes::dye` (D5a, objets 475 à 490) | différent : les 16 teintures, leurs neuf mélanges, la fourrure, le tanuki et les colliers comme Minecraft ; sources : os → blanche, lycoris → rouge, fleur de saboten → rose, saboten au four → verte ; les fleurs (D5b, D5c) et le gunjō (D5d) donnent les autres ; il manque les sources de la brune et de la noire (fève D6, encre D9) et la teinture du cuir et des panneaux | teintures végétales « some » : indigo « ai », garance « akane », carthame « beni », gardénia « kuchinashi » |
-| `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | — | absent | papier shoji teint « iro-washi » |
+| `minecraft:*_stained_glass` `minecraft:*_stained_glass_pane` (×32) | verre et vitres teints (16 + 16) | Parois et cloisons shoji teintes `dyes::glass`, `dyes::pane` (D5e) | différent : recettes, dureté, lumière, Toucher de soie et liaisons comme Minecraft ; du papier opaque à l'œil, pas un verre translucide ; pas de couleur de faisceau (pas de balise) | papier shoji teint « iro-washi » |
 | `minecraft:*_glazed_terracotta` (×16) | terre cuite émaillée : motif orienté, inamovible au piston gluant | — | absent | carreaux d'Arita émaillés |
 | `minecraft:*_terracotta` (×16) | 16 terres cuites teintes | — | absent | terres cuites « raku » de couleur |
 | `minecraft:*_concrete_powder` (×16) | poudre (tombe) qui durcit au contact de l'eau | — | absent | enduit « shikkui » en poudre |
@@ -429,7 +429,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | — | absent | échafaudage de bambou « ashiba » |
 | `minecraft:ladder` | 0,4 ; hache ; 7 bâtons → 3 | Échelle de corde `ROPE_LADDER` blocks.rs:166 | différent : 2 bâtons + 4 cordes → 3 (craft.rs:169), soit 6 objets au lieu de 7 bâtons ; dureté et usage identiques | — |
 | `minecraft:glass` | 0,3 ; ne rend rien ; sable cuit | Paroi shoji `GLASS` blocks.rs:23 | identique | — |
-| `minecraft:glass_pane` | 0,3 ; 6 → 16 ; ne rend rien sans Toucher de soie | Cloison shoji `SHOJI` blocks.rs:108 | différent : se rend elle-même (items.rs:735) | — |
+| `minecraft:glass_pane` | 0,3 ; 6 → 16 ; ne rend rien sans Toucher de soie | Cloison shoji `SHOJI` blocks.rs:108 | identique : ne rend rien sans Toucher de soie (D5e) | — |
 | `minecraft:tinted_glass` | verre teinté : bloque la lumière | — | absent | shoji double « fusuma » opaque |
 | `minecraft:iron_bars` `minecraft:iron_chain` (×2) | barreaux, chaîne (5/6) | Koshi de fer `IRON_BARS` et kusari de fer `IRON_CHAIN` (D4d) : 5/6, pioche de bois ; le koshi se relie comme une cloison, la chaîne suit l'axe de la face visée | identique (sauf l'eau qu'ils ne retiennent pas) | — |
 | `minecraft:cobweb` | 4,0 ; épée ou cisailles pour la ficelle ; ralentit × 0,25 | Toile de tsuchigumo `COBWEB` blocks.rs:117 | différent : 2,0 (items.rs:532), rend toujours une ficelle, ne ralentit pas | — |

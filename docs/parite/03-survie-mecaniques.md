@@ -498,7 +498,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 |---|---|---|---|---|
 | Four : 10 s par objet | cuire, fondre | 8 s (`shared/src/craft.rs:295`) | `différent` | 10 s |
 | Combustibles courants : charbon/charbon de bois 80 s, seau de lave 1 000 s, bois et planches 15 s, bâton/pousse/bol 5 s, bambou 2,5 s | durée de chauffe | `fuel` (`shared/src/craft.rs:280-292`) | `identique` | — |
-| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | rien | `absent` | bloc de charbon « sumi », cristal de braise 120 s |
+| Autres combustibles : bloc de charbon 800 s, bâton de blaze 120 s, bateau 60 s, dalles en bois 7,5 s, laine 5 s, tapis 3,35 s, racines 15 s, bloc d'algues 200 s | variété | bloc de charbon 800 s, barque 60 s, bloc de nori 200 s, fourrure 5 s et mōsen 3,35 s (D5e) ; ni bâton de blaze, ni dalles, ni racines (`shared/src/craft.rs`, `fuel`) | `différent` | cristal de braise 120 s |
 | Seau de lave : rend un seau vide | — | `server/src/lib.rs:2627-2628` | `identique` | — |
 | Bois → charbon de bois | combustible renouvelable | bûche → charbon (`shared/src/craft.rs:262`) | `identique` | — |
 | Recettes de cuisson : 73 | — | 15 (`shared/src/craft.rs:255-271`) | `différent` | (contenu) |

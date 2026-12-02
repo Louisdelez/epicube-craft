@@ -63,6 +63,7 @@ local function planche(n: any): Planche?
 			then Images.modeles
 			elseif n == "modeles2" then Images.modeles2
 			elseif n == "objets" then Images.objets
+			elseif n == "objets2" then Images.objets2
 			else Images.planches[n]
 	) or 0
 	local source = if id ~= 0

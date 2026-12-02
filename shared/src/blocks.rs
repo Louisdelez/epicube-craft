@@ -662,6 +662,8 @@ pub mod t {
     pub const GUNJO_ORE: u16 = PAGE4 + 40;
     pub const SLATE_GUNJO_ORE: u16 = PAGE4 + 41;
     pub const GUNJO_BLOCK: u16 = PAGE4 + 42;
+    /// La paroi shoji teinte, une tuile par couleur.
+    pub const DYED_GLASS: u16 = PAGE4 + 48;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
     pub const MOON_GIBBOUS: u16 = 1022;
     pub const MOON_QUARTER: u16 = 1023;
@@ -719,6 +721,8 @@ pub fn shape(b: B) -> Shape {
         CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
         PALISADE => Shape::Fence,
         SHOJI | IRON_BARS => Shape::Pane,
+        _ if crate::dyes::pane_color(b).is_some() => Shape::Pane,
+        _ if crate::dyes::carpet_color(b).is_some() => Shape::Mat,
         DOOR | IRON_DOOR => Shape::Door,
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
@@ -778,7 +782,8 @@ pub fn material(b: B) -> B {
 pub fn links_to(b: B, n: B) -> bool {
     match shape(b) {
         Shape::Fence => shape(n) == Shape::Fence || opaque(n),
-        Shape::Pane => shape(n) == Shape::Pane || opaque(n),
+        // Une cloison s'attache aussi a une paroi shoji (une vitre a un bloc de verre).
+        Shape::Pane => shape(n) == Shape::Pane || opaque(n) || crate::dyes::is_glass(n),
         _ => false,
     }
 }
@@ -960,6 +965,7 @@ pub fn opaque(b: B) -> bool {
     shape(b) == Shape::Cube
         && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | BED | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
         && !crate::copper::is_grate(b)
+        && crate::dyes::glass_color(b).is_none()
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -985,6 +991,7 @@ pub fn washed_away(b: B) -> bool {
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
     ) || crate::flowers::any(b)
+        || crate::dyes::carpet_color(b).is_some()
 }
 
 /// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
@@ -1366,6 +1373,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BED => t::BED,
         WOOL => t::DYED_WOOL,
         _ if crate::dyes::wool_color(b).is_some() => t::DYED_WOOL + crate::dyes::wool_color(b).unwrap_or(0) as u16,
+        // Le mosen a le dessin de la fourrure de sa couleur ; la paroi et la cloison teintes, le meme papier.
+        _ if crate::dyes::carpet_color(b).is_some() => t::DYED_WOOL + crate::dyes::carpet_color(b).unwrap_or(0) as u16,
+        _ if crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).is_some() => t::DYED_GLASS + crate::dyes::glass_color(b).or(crate::dyes::pane_color(b)).unwrap_or(0) as u16,
         ABYSS_ROCK => t::ABYSS_ROCK,
         EMBER => t::EMBER,
         ABYSS_PORTAL => {

@@ -1469,55 +1469,80 @@ mod palette_pont {
         }
         out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, 0, &to_skin));
 
-        // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans une
-        // planche a part (planche-objets.png), chaque rectangle de l'atlas une seule fois.
-        let mut rects: Vec<(usize, usize, usize, usize)> = Vec::new();
-        let px_of = |uv: [f32; 4]| {
+        // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans des
+        // planches a part, chaque rectangle de l'atlas une seule fois par planche. Roblox ne lit pas d'image de plus
+        // de 1024 x 1024 : les objets remplissent la premiere (planche-objets.png) dans l'ordre de leurs numeros,
+        // les suivants vont dans la seconde (planche-objets2.png).
+        type Rect = (usize, usize, usize, usize);
+        let px_of = |uv: [f32; 4]| -> Rect {
             let (a0, b0, a1, b1) = (uv[0] * super::AT as f32, uv[1] * super::AT as f32, uv[2] * super::AT as f32, uv[3] * super::AT as f32);
             let (x0, x1, y0, y1) = (a0.min(a1).round() as usize, a0.max(a1).round() as usize, b0.min(b1).round() as usize, b0.max(b1).round() as usize);
             (x0, y0, (x1 - x0).max(1), (y1 - y0).max(1))
         };
         let mut ids: Vec<u16> = shapes.keys().copied().filter(|id| *id != 0).collect();
         ids.sort();
-        for id in &ids {
-            for part in &shapes[id].parts {
-                for uv in part.uv {
-                    let r = px_of(uv);
-                    if !rects.contains(&r) {
-                        rects.push(r);
+        // Range les faces de ces objets en etageres, les plus hautes d'abord ; None si la planche deborde.
+        let pack = |ids: &[u16]| -> Option<std::collections::HashMap<Rect, (usize, usize)>> {
+            let mut seen = std::collections::HashSet::new();
+            let mut rects: Vec<Rect> = Vec::new();
+            for id in ids {
+                for part in &shapes[id].parts {
+                    for uv in part.uv {
+                        let r = px_of(uv);
+                        if seen.insert(r) {
+                            rects.push(r);
+                        }
                     }
                 }
             }
-        }
-        // Rangement en etageres, les plus hauts d'abord.
-        let mut order: Vec<usize> = (0..rects.len()).collect();
-        order.sort_by_key(|i| std::cmp::Reverse(rects[*i].3));
-        let mut placed = vec![(0usize, 0usize); rects.len()];
-        let (mut x, mut y, mut shelf) = (0usize, 0usize, 0usize);
-        for i in order {
-            let (_, _, w, h) = rects[i];
-            if x + w + 1 > W {
-                x = 0;
-                y += shelf + 1;
-                shelf = 0;
+            let mut order: Vec<usize> = (0..rects.len()).collect();
+            order.sort_by_key(|i| std::cmp::Reverse(rects[*i].3));
+            let mut placed = std::collections::HashMap::new();
+            let (mut x, mut y, mut shelf) = (0usize, 0usize, 0usize);
+            for i in order {
+                let (_, _, w, h) = rects[i];
+                if x + w + 1 > W {
+                    x = 0;
+                    y += shelf + 1;
+                    shelf = 0;
+                }
+                if y + h > W {
+                    return None;
+                }
+                placed.insert(rects[i], (x, y));
+                x += w + 1;
+                shelf = shelf.max(h);
             }
-            assert!(y + h <= W, "planche des objets trop petite");
-            placed[i] = (x, y);
-            x += w + 1;
-            shelf = shelf.max(h);
-        }
-        let mut objets = vec![0u8; W * W * 4];
-        for (i, (sx, sy, w, h)) in rects.iter().enumerate() {
-            let (dx, dy) = placed[i];
-            for yy in 0..*h {
-                let from = ((sy + yy) * super::AT + sx) * 4;
-                let to = ((dy + yy) * W + dx) * 4;
-                objets[to..to + w * 4].copy_from_slice(&img.0[from..from + w * 4]);
+            Some(placed)
+        };
+        // Le plus d'objets possible sur la premiere planche, le reste sur la seconde.
+        let (mut lo, mut hi) = (0usize, ids.len());
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            if pack(&ids[..mid]).is_some() {
+                lo = mid;
+            } else {
+                hi = mid - 1;
             }
         }
-        std::fs::write("../dist/roblox/planche-objets.png", crate::assets::encode_png(&objets, W as u32, W as u32).unwrap()).unwrap();
-        out += "\n-- Les objets en volume, tels qu'on les tient : memes pieces, faces dans planche-objets.png.\nModeles.objets = {\n";
-        for id in &ids {
+        let cut = lo;
+        let placed = [pack(&ids[..cut]).unwrap_or_default(), pack(&ids[cut..]).expect("trop d'objets pour deux planches : il en faut une troisieme")];
+        let mut sheets = vec![vec![0u8; W * W * 4]; 2];
+        for (k, map) in placed.iter().enumerate() {
+            for ((sx, sy, w, h), (dx, dy)) in map {
+                for yy in 0..*h {
+                    let from = ((sy + yy) * super::AT + sx) * 4;
+                    let to = ((dy + yy) * W + dx) * 4;
+                    sheets[k][to..to + w * 4].copy_from_slice(&img.0[from..from + w * 4]);
+                }
+            }
+        }
+        std::fs::write("../dist/roblox/planche-objets.png", crate::assets::encode_png(&sheets[0], W as u32, W as u32).unwrap()).unwrap();
+        std::fs::write("../dist/roblox/planche-objets2.png", crate::assets::encode_png(&sheets[1], W as u32, W as u32).unwrap()).unwrap();
+        out += "\n-- Les objets en volume, tels qu'on les tient : memes pieces, faces dans planche-objets.png (ou, si q le dit,\n-- dans planche-objets2.png).\nModeles.objets = {\n";
+        for (n, id) in ids.iter().enumerate() {
+            let k = (n >= cut) as usize;
+            let q = if k == 0 { "" } else { " q = \"objets2\"," };
             let mut s = String::from("{\n");
             for part in &shapes[id].parts {
                 let faces: Vec<String> = part
@@ -1525,16 +1550,16 @@ mod palette_pont {
                     .iter()
                     .map(|uv| {
                         let r = px_of(*uv);
-                        let (dx, dy) = placed[rects.iter().position(|q| *q == r).unwrap()];
+                        let (dx, dy) = placed[k][&r];
                         format!("{{ {dx}, {dy}, {}, {}, {}, {} }}", r.2, r.3, (uv[2] < uv[0]) as u8, (uv[3] < uv[1]) as u8)
                     })
                     .collect();
                 let full = part.uv.iter().all(|uv| {
                     let r = px_of(*uv);
-                    let (dx, dy) = placed[rects.iter().position(|q| *q == r).unwrap()];
-                    (dy..dy + r.3).all(|y| (dx..dx + r.2).all(|x| objets[(y * W + x) * 4 + 3] == 255))
+                    let (dx, dy) = placed[k][&r];
+                    (dy..dy + r.3).all(|y| (dx..dx + r.2).all(|x| sheets[k][(y * W + x) * 4 + 3] == 255))
                 });
-                s += &format!("\t\t{{ c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
+                s += &format!("\t\t{{{q} c = {}, h = {}, r = {}, p = {}, l = {}, o = {}, f = {{ {} }} }},\n", v3(part.c), v3(part.h), v3(part.rot), v3(part.pivot), part.leg, full as u8, faces.join(", "));
             }
             out += &format!("\t[{id}] = {}\t}},\n", s);
         }

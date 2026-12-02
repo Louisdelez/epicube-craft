@@ -1396,6 +1396,15 @@ fn tone(c: u32, k: f32) -> u32 {
     ch(16) | ch(8) | ch(0)
 }
 
+/// Melange de deux couleurs : la part `k` de la seconde.
+fn mix(a: u32, b: u32, k: f32) -> u32 {
+    let ch = |shift: u32| {
+        let (x, y) = (((a >> shift) & 0xFF) as f32, ((b >> shift) & 0xFF) as f32);
+        ((x + (y - x) * k).round().clamp(0.0, 255.0) as u32) << shift
+    };
+    ch(16) | ch(8) | ch(0)
+}
+
 /// La fourrure teinte, sur la quatrieme page : le pelage du tanuki, une teinte par couleur (la blanche comprise).
 // ---- Les petites fleurs (`shared::flowers`), dans l'ordre de leur plage.
 /// Tanpopo : une houppe jaune, les feuilles dentelees au pied.
@@ -1934,6 +1943,11 @@ fn dyed_tiles(img: &mut Img) {
         let light = if c == shared::dyes::BLACK as u16 { 1.12 } else { 1.22 };
         let pal: Vec<(char, u32)> = vec![('a', tone(base, 0.8)), ('b', base), ('c', tone(base, light))];
         Canvas::tiled(&FUR, &pal).sprinkle(&["c", "b"], &pal, 26, 99).sprinkle(&["a"], &pal, 20, 100).blit(img, t::DYED_WOOL + c, 255);
+        // La paroi shoji teinte : le treillis de bois de la paroi nue, le papier washi a la couleur de la teinture
+        // (eclaircie : la lumiere le traverse).
+        let paper = mix(shared::dyes::RGB[c as usize], 0xF2E9D8, if c == shared::dyes::WHITE as u16 { 0.0 } else { 0.38 });
+        let shoji: Vec<(char, u32)> = vec![('w', 0x5A3A28), ('p', paper), ('q', tone(paper, 0.88))];
+        Canvas::tiled(&SHOJI, &shoji).lock(&shoji, "w").sprinkle(&["q"], &shoji, 26, 91).blit(img, t::DYED_GLASS + c, 255);
     }
 }
 

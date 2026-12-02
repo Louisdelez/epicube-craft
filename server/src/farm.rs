@@ -554,6 +554,39 @@ mod tests {
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
     }
 
+    /// D5e : le mosen se pose sur tout sauf l'air et tombe en objet quand son support s'en va ; les parois et les
+    /// cloisons shoji, teintes ou non, ne laissent rien quand on les casse a la main.
+    #[test]
+    fn mosen_and_dyed_shoji() {
+        use shared::dyes::{self, carpet, glass, pane};
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let red = carpet(dyes::RED);
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(red, 8)));
+        let dropped = |srv: &Server| srv.drops.iter().map(|d| (d.stack.id, d.stack.n)).collect::<Vec<_>>();
+        srv.use_item(1, Some((floor, c)));
+        assert_eq!(srv.world.get(c), Some((red, 0)));
+        srv.world.set(floor, AIR, 0);
+        srv.tick_updates();
+        srv.tick_updates();
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
+        assert_eq!(dropped(&srv), vec![(red, 1)], "sans support, le mosen tombe en objet");
+        srv.drops.clear();
+        // Sur une cloison teinte : il tient.
+        srv.world.set(floor, pane(dyes::BLUE), 0);
+        srv.world.set(c, red, 0);
+        srv.tick_updates();
+        srv.tick_updates();
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(red));
+        for b in [glass(dyes::RED), pane(dyes::RED), blocks::SHOJI, blocks::GLASS] {
+            srv.world.set(c, b, 0);
+            srv.break_block(c, true);
+        }
+        assert!(dropped(&srv).is_empty(), "le shoji se dechire : {:?}", dropped(&srv));
+        // Sous un tambour, une paroi teinte sonne le hyoshigi, comme la paroi nue.
+        assert_eq!((crate::signal::instrument(glass(dyes::RED)), crate::signal::instrument(pane(dyes::LIME)), crate::signal::instrument(blocks::SHOJI)), (3, 3, 3));
+    }
+
     /// Les grandes fleurs : deux cases, une seule fleur qu'on casse le haut ou le bas, une de plus a l'engrais ; les
     /// petales de sakura : jusqu'a quatre par case, autant d'objets a la casse, l'engrais en ajoute.
     #[test]

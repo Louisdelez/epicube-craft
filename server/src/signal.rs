@@ -41,7 +41,8 @@ pub(crate) fn instrument(below: B) -> u8 {
         // cet instrument.
         x if shared::copper::of(x).is_some_and(|c| c.form <= shared::copper::STAIRS && c.form != shared::copper::GRATE) => 16 + shared::copper::of(x).unwrap().age,
         SAND | GRAVEL => 2,
-        GLASS => 3,
+        // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
+        x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
         PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION => 4,
         BAMBOO | PALISADE => 5,
         CRYSTAL => 6,

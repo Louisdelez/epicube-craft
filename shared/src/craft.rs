@@ -76,6 +76,22 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
             add_variant(v, &[dye(c), wool(w) as Id], wool(c) as Id, 1, 1 + c as u16);
         }
     }
+    // Le mosen (les tapis) : deux fourrures cote a cote en font trois ; une teinture et un mosen d'une autre couleur,
+    // un mosen de sa couleur (dye_*_carpet).
+    for c in 0..dyes::COUNT {
+        add(v, &["FF"], &[('F', wool(c) as Id)], dyes::carpet(c) as Id, 3);
+        let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
+        for w in std::iter::once(first).chain((0..dyes::COUNT).filter(|w| *w != c && *w != first)) {
+            add_variant(v, &[dye(c), dyes::carpet(w) as Id], dyes::carpet(c) as Id, 1, 17 + c as u16);
+        }
+    }
+    // Les parois shoji teintes (le verre teinte) : huit parois autour d'une teinture. Les cloisons teintes (les
+    // vitres) : six parois teintes en font seize, ou huit cloisons nues autour d'une teinture.
+    for c in 0..dyes::COUNT {
+        add(v, &["GGG", "GTG", "GGG"], &[('G', GLASS as Id), ('T', dye(c))], dyes::glass(c) as Id, 8);
+        add(v, &["GGG", "GGG"], &[('G', dyes::glass(c) as Id)], dyes::pane(c) as Id, 16);
+        add(v, &["CCC", "CTC", "CCC"], &[('C', SHOJI as Id), ('T', dye(c))], dyes::pane(c) as Id, 8);
+    }
 }
 
 /// Recettes du jeu suivies de celles des mods de la partie. Remplacees a chaque changement de mods ;
@@ -537,6 +553,9 @@ pub fn fuel(id: Id) -> f64 {
         x if x == BAMBOO as Id => 2.5,
         x if x == PLANKS as Id || x == LOG as Id || x == CRAFT as Id || x == CHEST as Id => 15.0,
         x if x == SAPLING as Id => 5.0,
+        // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.
+        x if crate::dyes::wool_color(x as B).is_some() => 5.0,
+        x if crate::dyes::carpet_color(x as B).is_some() => 3.35,
         // Le hoko de bois, comme les grands objets de bois : 200 ticks.
         HOKO_WOOD => 10.0,
         // Le bloc de nori, comme le bloc de varech seche : 4001 ticks.
@@ -744,7 +763,23 @@ mod tests {
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
         let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
-        assert_eq!(groups.len(), 16);
+        assert_eq!(groups.len(), 32, "seize fourrures, seize mosen");
         assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u16).all(|r| r.out == wool(dyes::RED) as Id));
+        assert!(recipes().iter().filter(|r| r.group == 17 + dyes::RED as u16).all(|r| r.out == dyes::carpet(dyes::RED) as Id));
+        // D5e : le mosen (2 fourrures → 3, reteint un par un), les parois shoji teintes (8 autour d'une teinture → 8)
+        // et les cloisons teintes (6 parois teintes → 16, ou 8 cloisons autour d'une teinture → 8).
+        let (red, blue) = (dyes::RED, dyes::BLUE);
+        let w = wool(red) as Id;
+        assert_eq!(out([w, w, 0, 0, 0, 0, 0, 0, 0]), Some((dyes::carpet(red) as Id, 3)));
+        assert_eq!(out([WOOL as Id, WOOL as Id, 0, 0, 0, 0, 0, 0, 0]), Some((dyes::carpet(dyes::WHITE) as Id, 3)));
+        assert!(out([w, wool(blue) as Id, 0, 0, 0, 0, 0, 0, 0]).is_none(), "deux fourrures de la meme couleur");
+        assert_eq!(out([dye(blue), dyes::carpet(red) as Id, 0, 0, 0, 0, 0, 0, 0]), Some((dyes::carpet(blue) as Id, 1)));
+        assert!(out([dye(blue), dyes::carpet(blue) as Id, 0, 0, 0, 0, 0, 0, 0]).is_none(), "deja de cette couleur");
+        let (g, t, p) = (GLASS as Id, dye(red), SHOJI as Id);
+        assert_eq!(out([g, g, g, g, t, g, g, g, g]), Some((dyes::glass(red) as Id, 8)));
+        let sg = dyes::glass(red) as Id;
+        assert_eq!(out([sg, sg, sg, sg, sg, sg, 0, 0, 0]), Some((dyes::pane(red) as Id, 16)));
+        assert_eq!(out([p, p, p, p, t, p, p, p, p]), Some((dyes::pane(red) as Id, 8)));
+        assert!((fuel(w) - 5.0).abs() < 1e-9 && (fuel(WOOL as Id) - 5.0).abs() < 1e-9 && (fuel(dyes::carpet(red) as Id) - 3.35).abs() < 1e-9);
     }
 }

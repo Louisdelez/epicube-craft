@@ -868,13 +868,15 @@ pub fn support_ok(b: B, below: B) -> bool {
         SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
+        // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
+        _ if crate::dyes::carpet_color(b).is_some() => below != AIR,
         TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
-            opaque(below) || below == GLASS
+            opaque(below) || crate::dyes::is_glass(below)
         }
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive).
         _ if crate::blocks::is_lantern(b) => {
-            opaque(below) || below == GLASS || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
+            opaque(below) || crate::dyes::is_glass(below) || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
         }
         _ => true,
     }
@@ -1009,7 +1011,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1070,6 +1072,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     }
     match b {
         AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE => vec![],
+        // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
+        // les vitres de Minecraft).
+        _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
         ABYSS_PORTAL if m & 2 != 0 => vec![],
         CRIMSON_MOSS => one(ABYSS_ROCK as Id, 1),
         // La glycine celeste donne parfois une peche.
@@ -1368,6 +1373,7 @@ pub fn name(id: Id) -> String {
             BED => "Futon",
             WOOL => "Fourrure blanche",
             _ if crate::dyes::wool_color(id as B).is_some() => crate::dyes::WOOL_NAMES[crate::dyes::wool_color(id as B).unwrap_or(0) as usize],
+            _ if crate::dyes::of(id as B).is_some() => return crate::dyes::name(id as B).unwrap_or_default(),
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",
@@ -1642,6 +1648,36 @@ mod tests {
         assert!((draw_power(1.0) - 1.0).abs() < 1e-6 && draw_power(0.2) < 0.2);
         assert_eq!(max_stack(KUNAI), 16);
         assert_eq!(max_stack(YUMI), 1);
+    }
+
+    #[test]
+    /// D5e : le mosen (les tapis) est une natte que l'eau emporte et qui tient sur tout sauf l'air ; les parois et les
+    /// cloisons shoji teintes (le verre et les vitres) laissent passer la lumiere et ne se ramassent qu'au Toucher de
+    /// soie, comme la cloison nue ; une cloison s'attache a une paroi.
+    fn mosen_and_dyed_shoji() {
+        use crate::blocks::{links_to, opacity, washed_away};
+        use crate::dyes::{self, carpet, glass, pane};
+        let mut rng = Rng::new(3);
+        let silk = Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        for c in 0..dyes::COUNT {
+            let (m, g, p) = (carpet(c), glass(c), pane(c));
+            assert_eq!((shape(m), shape(g), shape(p)), (Shape::Mat, Shape::Cube, Shape::Pane));
+            assert!(!opaque(g) && opacity(g) == 0 && washed_away(m) && !washed_away(g) && !washed_away(p));
+            assert_eq!(drops(m, 0, &mut rng), vec![Stack::new(m as Id, 1)]);
+            assert!(drops(g, 0, &mut rng).is_empty() && drops(p, 0, &mut rng).is_empty());
+            assert_eq!(drops_with(g, 0, &mut rng, silk), vec![Stack::new(g as Id, 1)]);
+            assert_eq!(drops_with(p, 0, &mut rng, silk), vec![Stack::new(p as Id, 1)]);
+            assert!(near(hardness(m), 0.1) && near(hardness(g), 0.3) && near(hardness(p), 0.3));
+            assert!(support_ok(m, STONE) && support_ok(m, WATER) && support_ok(m, p) && !support_ok(m, AIR));
+            assert!(links_to(p, g) && links_to(p, GLASS) && links_to(p, SHOJI) && links_to(SHOJI, g) && links_to(p, STONE) && !links_to(p, m));
+            assert_eq!(place_block(m as Id), Some(m));
+        }
+        assert!(drops(SHOJI, 0, &mut rng).is_empty(), "la cloison nue aussi");
+        assert_eq!(drops_with(SHOJI, 0, &mut rng, silk), vec![Stack::new(SHOJI as Id, 1)]);
+        assert_eq!((name(carpet(dyes::RED) as Id).as_str(), name(glass(dyes::WHITE) as Id).as_str()), ("Mōsen rouge", "Paroi shoji blanche"));
+        assert_eq!(crate::commands::item_word(carpet(dyes::LIGHT_BLUE) as Id), "mosen_bleu_clair");
+        assert!(support_ok(TORCH, glass(dyes::RED)) && support_ok(TORCH, GLASS) && !support_ok(TORCH, pane(dyes::RED)));
     }
 
     #[test]

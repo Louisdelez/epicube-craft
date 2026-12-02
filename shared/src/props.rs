@@ -346,6 +346,56 @@ const ROWS: &[Row] = &[
     (crate::dyes::START + 13, "fourrure_verte", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
     (crate::dyes::START + 14, "fourrure_rouge", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
     (crate::dyes::START + 15, "fourrure_noire", 0.8, 0.8, 0, T_CISAILLE, 0, false, (30, 60), false, P_NORMAL),
+    // Le mosen (les tapis) : 0,1, inflammable (60, 20). La paroi et la cloison shoji teintes (le verre et les
+    // vitres teintes) : 0,3.
+    (crate::dyes::START + 16, "mosen_blanc", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 17, "mosen_orange", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 18, "mosen_magenta", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 19, "mosen_bleu_clair", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 20, "mosen_jaune", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 21, "mosen_vert_clair", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 22, "mosen_rose", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 23, "mosen_gris", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 24, "mosen_gris_clair", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 25, "mosen_cyan", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 26, "mosen_violet", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 27, "mosen_bleu", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 28, "mosen_brun", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 29, "mosen_vert", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 30, "mosen_rouge", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 31, "mosen_noir", 0.1, 0.1, 0, T_AUCUN, 0, false, (60, 20), false, P_NORMAL),
+    (crate::dyes::START + 32, "paroi_shoji_blanche", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 33, "paroi_shoji_orange", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 34, "paroi_shoji_magenta", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 35, "paroi_shoji_bleu_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 36, "paroi_shoji_jaune", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 37, "paroi_shoji_vert_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 38, "paroi_shoji_rose", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 39, "paroi_shoji_grise", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 40, "paroi_shoji_gris_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 41, "paroi_shoji_cyan", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 42, "paroi_shoji_violette", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 43, "paroi_shoji_bleue", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 44, "paroi_shoji_brune", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 45, "paroi_shoji_verte", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 46, "paroi_shoji_rouge", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 47, "paroi_shoji_noire", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 48, "cloison_shoji_blanche", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 49, "cloison_shoji_orange", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 50, "cloison_shoji_magenta", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 51, "cloison_shoji_bleu_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 52, "cloison_shoji_jaune", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 53, "cloison_shoji_vert_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 54, "cloison_shoji_rose", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 55, "cloison_shoji_grise", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 56, "cloison_shoji_gris_clair", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 57, "cloison_shoji_cyan", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 58, "cloison_shoji_violette", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 59, "cloison_shoji_bleue", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 60, "cloison_shoji_brune", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 61, "cloison_shoji_verte", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 62, "cloison_shoji_rouge", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
+    (crate::dyes::START + 63, "cloison_shoji_noire", 0.3, 0.3, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     // Les petites fleurs (FlowerBlock : se cassent d'un coup, brulent comme le coquelicot).
     (crate::flowers::START + 0, "tanpopo", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::START + 1, "tanpopo_doree", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
@@ -434,7 +484,7 @@ mod tests {
         assert!((HIGH.start..crate::copper::END).chain(crate::copper::RESERVED_END..crate::dyes::START).all(|b| props(b).is_some()) && props(HIGH_END).is_none());
         // Les blocs teints : chaque forme qui existe en seize couleurs, la place de la fourrure blanche vide.
         let made = (crate::dyes::START..crate::dyes::END).filter(|b| props(*b).is_some()).count();
-        assert_eq!(made, 15);
+        assert_eq!(made, 15 + 16 * (crate::dyes::MADE as usize - 1));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
         assert_eq!(HIGH_END, GUNJO_BLOCK + 1);
         assert!((crate::flowers::START..crate::flowers::END).all(|b| props(b).is_some() == crate::flowers::any(b)));

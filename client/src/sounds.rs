@@ -39,7 +39,8 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | IRON_TRAPDOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
         | IRON_BARS | IRON_CHAIN | LANTERN => ("pierre", "metal"),
         WOOL | BED | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
-        _ if shared::dyes::wool_color(b).is_some() => ("sable", "tissu"),
+        _ if shared::dyes::wool_color(b).or(shared::dyes::carpet_color(b)).is_some() => ("sable", "tissu"),
+        _ if shared::dyes::is_glass(b) || shared::dyes::is_pane(b) => ("pierre", "verre"),
         _ if shared::flowers::any(b) => ("herbe", "terre"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),

@@ -243,7 +243,7 @@ impl Server {
                     continue;
                 }
                 let ok = if monster {
-                    let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && !matches!(fb, BEDROCK | GLASS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA);
+                    let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && !matches!(fb, BEDROCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA) && !shared::dyes::is_glass(fb);
                     if !ground || *budget == 0 {
                         false
                     } else {

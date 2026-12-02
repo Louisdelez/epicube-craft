@@ -97,7 +97,7 @@ scripts/roblox-ressources.sh
 
 Avant de publier :
 
-1. Envoyer `planche-1.png`, `planche-2.png`, `planche-modeles.png`, `planche-modeles2.png`, `planche-objets.png`, `t165.png`, `t166.png` et les douze images du ciel à Roblox, ainsi que les sons de `dist/roblox/sons/` (*Asset Manager* de Studio, ou le *Creator Hub*), et écrire leurs numéros dans `roblox/src/commun/Images.luau`.
+1. Envoyer `planche-1.png`, `planche-2.png`, `planche-modeles.png`, `planche-modeles2.png`, `planche-objets.png`, `planche-objets2.png` (la suite des objets, quand la première est pleine), `t165.png`, `t166.png` et les douze images du ciel à Roblox, ainsi que les sons de `dist/roblox/sons/` (*Asset Manager* de Studio, ou le *Creator Hub*), et écrire leurs numéros dans `roblox/src/commun/Images.luau`.
 2. *Game Settings > Security* : activer *Allow Mesh / Image APIs*. Roblox demande pour cela que le propriétaire de l'expérience ait vérifié son âge et son identité.
 
 Sans cela, les blocs gardent leur couleur moyenne et le jeu reste jouable.
