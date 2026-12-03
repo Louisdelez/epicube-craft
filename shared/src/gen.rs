@@ -356,10 +356,99 @@ fn shaded(seed: u32, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
     false
 }
 
-/// (hauteur du sol, forme, nid de mitsubachi) si un arbre pousse sur cette colonne.
+/// (hauteur du sol, forme, nid de mitsubachi) si un arbre debout pousse sur cette colonne.
 pub fn tree_at(seed: u32, x: i32, z: i32) -> Option<(i32, u8, bool)> {
     let (h, kind, wood, r) = sprout(seed, x, z)?;
-    (!shaded(seed, x, z, wood, r)).then(|| (h, kind, nested(seed, x, z, kind, wood)))
+    (!shaded(seed, x, z, wood, r) && fallen_of(seed, x, z, kind).is_none()).then(|| (h, kind, nested(seed, x, z, kind, wood)))
+}
+
+/// Un arbre tombe (FallenTreeFeature de la 26.3) : son essence, la longueur de son tronc couche (de, a), des
+/// lianes sur sa souche, des champignons sur son tronc (beni-tengu, shiitake).
+struct Fallen {
+    essence: u8,
+    length: (i32, i32),
+    vines: bool,
+    mushrooms: (bool, bool),
+}
+
+/// Jusqu'ou chercher les arbres tombes qui debordent sur un chunk : la souche, deux cases d'ecart et quinze buches.
+const FALLEN_REACH: i32 = 18;
+
+/// Un essai d'arbre sur quatre-vingts donne, a sa place, l'arbre tombe de son espece (le poids 0,0125 des
+/// `fallen_*_tree` parmi les arbres de chaque biome) : le hinoki, le shirakaba (le grand shirakaba des vieux bois,
+/// de 5 a 15), le sugi et le kusu ; ni les geants, ni les arbres des marais, de la savane de matsu et des autres
+/// essences.
+fn fallen_of(seed: u32, x: i32, z: i32, kind: u8) -> Option<Fallen> {
+    if hash(x, 37, z, seed) % 80 != 0 {
+        return None;
+    }
+    let w = |essence, length, vines, mushrooms| Some(Fallen { essence, length, vines, mushrooms });
+    match kind {
+        tr::HINOKI | tr::GREAT_HINOKI => w(crate::woods::HINOKI, (4, 7), true, (false, false)),
+        tr::SHIRAKABA => w(crate::woods::SHIRAKABA, (5, 8), false, (true, true)),
+        tr::TALL_SHIRAKABA => w(crate::woods::SHIRAKABA, (5, 15), false, (true, true)),
+        tr::SUGI | tr::SLIM_SUGI => w(crate::woods::SUGI, (6, 10), false, (true, false)),
+        tr::KUSU => w(crate::woods::KUSU, (4, 11), true, (false, false)),
+        _ => None,
+    }
+}
+
+/// Les arbres tombes qui touchent le chunk (FallenTreeFeature) : une souche debout, et, a deux ou trois cases d'elle
+/// dans une direction tiree au hasard, le tronc couche, s'il trouve tout du long un sol plat a l'air libre (sinon,
+/// la souche seule). La souche du hinoki et du kusu porte des lianes, deux fois sur trois par cote ; sur le tronc,
+/// une buche sur dix porte un champignon (beni-tengu pour le sugi, beni-tengu ou shiitake pour le shirakaba). Le
+/// relief seul decide, pour que chaque chunk retrouve le meme arbre.
+fn fallen_trees(c: &mut Chunk, seed: u32, x0: i32, z0: i32, grounds: &Grounds) {
+    for z in z0 - FALLEN_REACH..z0 + 16 + FALLEN_REACH {
+        for x in x0 - FALLEN_REACH..x0 + 16 + FALLEN_REACH {
+            let Some((h, kind, wood, r)) = sprout(seed, x, z) else { continue };
+            let Some(f) = fallen_of(seed, x, z, kind) else { continue };
+            if shaded(seed, x, z, wood, r) {
+                continue;
+            }
+            let mut rng = Rng::new((hash(x, 43, z, seed) as u64) << 32 | hash(z, 47, x, seed) as u64);
+            let length = rng.range(f.length.0, f.length.1 + 1);
+            let d = crate::signal::DIRS4[rng.range(0, 4) as usize];
+            let gap = 2 + rng.range(0, 2);
+            let log = crate::woods::log(f.essence);
+            let y = h + 1;
+            let put = |c: &mut Chunk, p: [i32; 3], b: B, m: u8| {
+                let (lx, lz) = (p[0] - x0, p[2] - z0);
+                if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&p[1]) {
+                    let (ux, uy, uz) = (lx as usize, p[1] as usize, lz as usize);
+                    let cur = c.get(ux, uy, uz);
+                    if matches!(cur, AIR | TALLGRASS | WARABI | KAREKI | SASA | KARESHIBA | OCHIBA) || crate::flowers::small(cur) || crate::flowers::petals(cur) {
+                        set_m(c, ux, uy, uz, b, m);
+                    }
+                }
+            };
+            put(c, [x, y, z], log, 0);
+            if f.vines {
+                for s in [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]] {
+                    if rng.range(0, 3) > 0 {
+                        put(c, [x + s[0], y, z + s[2]], TSUTA, crate::tsuta::bit([-s[0], 0, -s[2]]));
+                    }
+                }
+            }
+            let cells: Vec<[i32; 3]> = (0..length).map(|k| [x + d[0] * (gap + k), y, z + d[2] * (gap + k)]).collect();
+            if !cells.iter().all(|p| grounds.at(p[0], p[2]) == h && y > SEA) {
+                continue;
+            }
+            let axis = if d[0] != 0 { crate::woods::AXIS_X } else { crate::woods::AXIS_Z };
+            for p in &cells {
+                put(c, *p, log, axis);
+            }
+            for p in &cells {
+                if (f.mushrooms.0 || f.mushrooms.1) && rng.f() < 0.1 {
+                    let red = match f.mushrooms {
+                        (true, true) => rng.range(0, 2) == 0,
+                        (red, _) => red,
+                    };
+                    put(c, [p[0], y + 1, p[2]], if red { BENITENGU } else { SHIITAKE }, 0);
+                }
+            }
+        }
+    }
 }
 
 fn nested(seed: u32, x: i32, z: i32, kind: u8, wood: &Wood) -> bool {
@@ -1916,6 +2005,10 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     for z in z0 - FAR..z0 + 16 + FAR {
         for x in x0 - FAR..x0 + 16 + FAR {
             let Some((h, kind, wood, r)) = sprout(seed, x, z) else { continue };
+            // Les arbres tombes se posent a part (`fallen_trees`).
+            if fallen_of(seed, x, z, kind).is_some() {
+                continue;
+            }
             // Trop loin pour deborder sur ce chunk ? (Un tronc de quatre buches s'etend d'une case de plus.)
             let (west, east) = (tr::reach(kind), tr::reach(kind) + tr::wide(kind) as i32);
             if x + east < x0 || x - west > x0 + 15 || z + east < z0 || z - west > z0 + 15 || shaded(seed, x, z, wood, r) {
@@ -2109,6 +2202,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             }
         }
     }
+    fallen_trees(&mut c, seed, x0, z0, &grounds);
     jungle_vines(&mut c, seed, cx, cz, &biomes);
     surface_mushrooms(&mut c, seed, cx, cz);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
@@ -2571,6 +2665,41 @@ mod tests {
     /// Les neuf chunks autour d'une colonne.
     fn around(x: i32, z: i32) -> Vec<Chunk> {
         (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect()
+    }
+
+    /// D6 : les arbres tombes des forets de sugi : une souche debout, et souvent, a deux ou trois cases, un tronc
+    /// couche de 6 a 10 buches sur le sol, le meme vu de chaque chunk.
+    #[test]
+    fn fallen_trees_lie_beside_their_stump() {
+        let (x, z) = spot(&SUGI_FOREST).expect("une foret de sugi");
+        let log = crate::woods::log(crate::woods::SUGI);
+        let (mut stumps, mut trunks) = (0, 0);
+        for dz in -64..64 {
+            for dx in -64..64 {
+                let (tx, tz) = (x + dx, z + dz);
+                let Some((h, kind, wood, r)) = sprout(SEED, tx, tz) else { continue };
+                if fallen_of(SEED, tx, tz, kind).is_none() || shaded(SEED, tx, tz, wood, r) || !std::ptr::eq(wood, &SUGI_FOREST) {
+                    continue;
+                }
+                assert!(tree_at(SEED, tx, tz).is_none());
+                let c = surface(SEED, tx.div_euclid(16), tz.div_euclid(16));
+                let at = |q: [i32; 3]| (c.get(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize), c.m[idx(q[0].rem_euclid(16) as usize, q[1] as usize, q[2].rem_euclid(16) as usize)]);
+                if at([tx, h + 1, tz]) != (log, 0) {
+                    continue;
+                }
+                stumps += 1;
+                // Le tronc couche, dans l'une des quatre directions : sa premiere buche a deux ou trois cases.
+                for d in crate::signal::DIRS4 {
+                    for gap in 2..=3 {
+                        let q = [tx + d[0] * gap, h + 1, tz + d[2] * gap];
+                        if q[0].div_euclid(16) == tx.div_euclid(16) && q[2].div_euclid(16) == tz.div_euclid(16) && at(q).0 == log && at(q).1 & 3 != 0 {
+                            trunks += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(stumps >= 3 && trunks >= 1, "{stumps} souches, {trunks} troncs");
     }
 
     /// D6f : un yanagi sur dix du jardin pale cache un coeur de kodama endormi, ne dans l'arbre, entre ses buches.

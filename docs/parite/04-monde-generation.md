@@ -143,7 +143,8 @@ monde).
 Densités d'arbres Minecraft lues dans `placed_feature/trees_*.json` (essais par chunk). Epicube, depuis D6a : chaque
 biome boisé se partage en **bois** (`wood` et les `Wood` de `shared/src/gen.rs`) qui reprennent ces essais (`tries`, pour
 10 000 colonnes) et ces mélanges d'arbres ; un arbre ne pousse ni sous le houppier d'un voisin planté avant lui, ni là
-où le relief ne lui laisse pas sa place (`shaded`, `grow`).
+où le relief ne lui laisse pas sa place (`shaded`, `grow`). Un essai sur quatre-vingts d'un hinoki, d'un shirakaba, d'un
+sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu sur 18 blocs autour du chunk).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
