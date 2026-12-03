@@ -830,7 +830,7 @@ pub fn compost_chance(id: Id) -> f64 {
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
             crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
             b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) || b == crate::flowers::KUSUDAMA => 0.65,
-            b if crate::flowers::petals(b) => 0.3,
+            b if crate::blocks::segmented(b) => 0.3,
             WARA | GOZA => 0.85,
             _ => 0.0,
         },
@@ -896,7 +896,7 @@ pub fn icon(id: Id) -> u16 {
             TEA => 2,
             // La grande fleur par sa fleur, les petales par quatre.
             b if crate::kusa::double(b) => crate::flowers::UPPER,
-            b if crate::flowers::petals(b) => 3,
+            b if crate::blocks::segmented(b) => 3,
             _ => 0,
         };
         tile(id as B, meta, face)
@@ -1018,6 +1018,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         FUKI => crate::fuki::small_placeable(below) || below == FUKI,
         AKITABUKI => crate::fuki::head_holds(below),
         AKITABUKI_E => below == AKITABUKI_E || crate::fuki::placeable(below),
+        // La litiere sur un dessus plein (LeafLitterBlock.canSurvive).
+        OCHIBA => crate::blocks::sturdy_up(below, 0),
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
@@ -1073,7 +1075,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE)
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA)
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1455,7 +1457,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
-        b if crate::flowers::petals(b) => one(b as Id, crate::flowers::petal_count(m) as i32),
+        b if crate::blocks::segmented(b) => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
         _ if shape(b) == Shape::Slab && m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
@@ -1808,6 +1810,7 @@ pub fn name(id: Id) -> String {
             FUKI => "Fuki",
             AKITABUKI => "Akita-buki",
             KAKAO => "Cabosse de kakao",
+            OCHIBA => "Litière ochiba",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",

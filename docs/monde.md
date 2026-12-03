@@ -168,6 +168,14 @@ La **cabosse de kakao** est celle du cacaoyer de Minecraft (cocoa) :
 - Elle se casse à 0,2, plus vite à la hache, et ne brûle pas. Elle rend une fève, ou **trois** une fois mûre, sans Fortune. La fève se composte à 65 % et donne la **teinture brune** ; une fève entre deux gerbes de riz fait huit **biscuits au kakao** (2 points, 0,4 de satiété).
 - **Dans le monde** : un kusu des jungles sur cinq en porte. Contre ses trois bûches du bas, chaque côté a une chance sur quatre d'en porter une, d'un âge au hasard. Un kusu qui a poussé d'une pousse n'en porte jamais.
 
+## La litière ochiba
+
+La **litière ochiba** est la litière de feuilles de Minecraft (leaf_litter), des feuilles de momiji mortes :
+
+- On la pose sur un dessus plein, tournée comme le joueur, **une à quatre feuilles** par case : la même litière visée en ajoute une, jusqu'à quatre. Pleine, elle ne se remplace pas par une autre litière, mais tout autre bloc la remplace. Elle tombe quand son sol s'en va.
+- Elle se casse d'un coup, rend **une pièce par feuille**, brûle (60, 100), un poussoir la détruit, et l'engrais n'y fait rien. Elle se composte à 30 % et chauffe un four 5 secondes. N'importe quel **feuillage** séché au four donne une litière.
+- **Dans le monde** : au pied de chaque arbre des forêts mêlées, des bois sombres de keyaki et des érablières, 96 essais dans un carré qui déborde de quatre cases ses bûches du bas, deux cases plus haut ou plus bas. Sur un sol plein à l'air libre, une litière d'une à trois feuilles s'y pose, tournée au hasard.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :
@@ -727,5 +735,5 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Les arbres : pas encore d'arbres couchés, ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
 - Les blocs ne tiennent pas l'eau : dans une mare, un akita-buki prend la place de l'eau au lieu d'y baigner, et le fuki ne pousse que sur l'argile et la mousse (dans Minecraft, il pousse aussi sur la terre sous l'eau).
-- La litière de feuilles (leaf_litter) manque encore, et les lucioles du hotarubukuro ne volent pas encore. Les racines higene ne se gorgent pas d'eau (elles ne tiennent pas l'eau comme dans Minecraft) ; les racines de l'arbre-satsuki des grottes s'arrêtent au bord d'un chunk voisin déjà généré.
+- Les lucioles du hotarubukuro ne volent pas encore. Les racines higene ne se gorgent pas d'eau (elles ne tiennent pas l'eau comme dans Minecraft) ; les racines de l'arbre-satsuki des grottes s'arrêtent au bord d'un chunk voisin déjà généré.
 - Les champignons ne poussent pas encore à la surface (les touffes des forêts et des marais), et la plaine aux champignons (mushroom_fields) n'existe pas.

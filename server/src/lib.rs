@@ -744,6 +744,7 @@ impl Server {
             Ok("satsuki") => srv.demo_satsuki(),
             Ok("fuki") => srv.demo_fuki(),
             Ok("kakao") => srv.demo_kakao(),
+            Ok("ochiba") => srv.demo_ochiba(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3026,7 +3027,7 @@ impl Server {
         // Des petales de sakura poses sur leurs pareils qui en ont moins de quatre : un de plus
         // (FlowerBedBlock.canBeReplaced) ; de meme une bougie sur ses pareilles (CandleBlock.canBeReplaced), qui
         // restent allumees si elles l'etaient.
-        let bed = |b: blocks::B, m: u8| b == nb && ((shared::flowers::petals(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4));
+        let bed = |b: blocks::B, m: u8| b == nb && ((blocks::segmented(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4));
         let bed_at = if bed(target, tm) { Some((pos, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(_, m)| (place, m)) };
         if let Some((at, m)) = bed_at {
             if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, m + 1) {
@@ -3052,6 +3053,8 @@ impl Server {
         let full_vine = target == blocks::TSUTA && nb == blocks::TSUTA && !shared::tsuta::room(tm);
         // Un lichen vise avec un lichen s'y ajoute tant qu'il lui reste une face (MultifaceBlock.canBeReplaced).
         let full_vine = full_vine || (target == blocks::HOTARU && nb == blocks::HOTARU && tm & shared::hotaru::ALL == shared::hotaru::ALL);
+        // Une litiere pleine visee avec une litiere ne se remplace pas : la nouvelle va a cote (canBeReplaced).
+        let full_vine = full_vine || (target == blocks::OCHIBA && nb == blocks::OCHIBA);
         let cell = if items::replaceable(target) && !full_vine { pos } else { place };
         let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
         if dist > 1 {
@@ -3154,8 +3157,8 @@ impl Server {
                 }
                 0
             }
-            // Les petales se tournent comme le joueur.
-            b if shared::flowers::petals(b) => shared::signal::index4(look) << 2,
+            // Les petales et la litiere se tournent comme le joueur.
+            b if blocks::segmented(b) => shared::signal::index4(look) << 2,
             // Le futon et la natte goza : le pied dans la case visee, le chevet dans la suivante, dans le sens du
             // regard ; il faut que cette case soit libre (AbstractBedBlock.getStateForPlacement).
             b if blocks::is_bed(b) => {

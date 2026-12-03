@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KAKAO + 1;
+pub const HIGH_END: B = OCHIBA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -79,6 +79,9 @@ pub const AKITABUKI: B = TSUTA + 21;
 pub const AKITABUKI_E: B = TSUTA + 22;
 /// La cabosse de kakao (cocoa, voir `kakao`) : meta, le cote du tronc et l'age ; elle se pose avec sa feve.
 pub const KAKAO: B = TSUTA + 23;
+/// La litiere ochiba (leaf_litter) : des feuilles mortes au sol, une a quatre par case, tournees comme les petales
+/// (meta : le nombre moins un, puis le sens).
+pub const OCHIBA: B = TSUTA + 24;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -807,6 +810,9 @@ pub mod t {
     pub const TALL_FLOWERS: u16 = PAGE4 + 28;
     /// Les petales de sakura, un a quatre.
     pub const PETALS: u16 = PAGE4 + 36;
+    /// La litiere ochiba : une, deux et trois feuilles (`OCHIBA`), quatre (`OCHIBA4`), dans des places libres.
+    pub const OCHIBA: u16 = PAGE4 + 45;
+    pub const OCHIBA4: u16 = PAGE4 + 159;
     /// Minerai de gunjo, dans la pierre et dans l'ardoise, puis le bloc de gunjo.
     pub const GUNJO_ORE: u16 = PAGE4 + 40;
     pub const SLATE_GUNJO_ORE: u16 = PAGE4 + 41;
@@ -972,7 +978,7 @@ pub fn shape(b: B) -> Shape {
             Some(crate::woods::SHELF) => Shape::Shelf,
             _ => Shape::Cube,
         },
-        crate::flowers::HANABIRA | crate::flowers::NOBANA => Shape::Flat,
+        crate::flowers::HANABIRA | crate::flowers::NOBANA | OCHIBA => Shape::Flat,
         crate::flowers::KUSUDAMA => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
@@ -1615,6 +1621,11 @@ pub fn foliage(b: B) -> bool {
     b == WISTERIA || crate::woods::is_leaves(b)
 }
 
+/// Ce qui se pose par une a quatre pieces tournees dans une case : les petales, les nobana, la litiere ochiba.
+pub fn segmented(b: B) -> bool {
+    crate::flowers::petals(b) || b == OCHIBA
+}
+
 /// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde, les lianes tsuta et hozuki.
 pub fn climbable(b: B) -> bool {
     matches!(b, ROPE_LADDER | TSUTA | HOZUKI | HOZUKI_PLANT)
@@ -2096,6 +2107,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::flowers::UTSUBOKAZURA => t::FLORA0 + 4 + (m & crate::flowers::UPPER != 0) as u16,
         _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as u16 + (m & crate::flowers::UPPER != 0) as u16,
         crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
+        // La litiere : une, deux, trois feuilles cote a cote, quatre a part.
+        OCHIBA if m & 3 == 3 => t::OCHIBA4,
+        OCHIBA => t::OCHIBA + (m & 3) as u16,
         crate::flowers::NOBANA => t::FLORA0 + 6 + (m & 3) as u16,
         crate::flowers::KUSUDAMA => t::FLORA0 + 10,
         GUNJO_ORE => t::GUNJO_ORE + (m & 1) as u16,

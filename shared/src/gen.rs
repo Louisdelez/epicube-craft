@@ -1951,6 +1951,23 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
+            // La litiere ochiba au pied des arbres des forets melees, des bois sombres de keyaki et des
+            // erablieres (PlaceOnGroundDecorator : 96 essais dans la boite des buches du bas elargie de 4 cases et de
+            // 2 en hauteur ; sur le sol a l'air libre, une a trois feuilles tournees au hasard).
+            if [&MIXED_FOREST, &KEYAKI_WOOD, &KAEDE_WOOD].iter().any(|w| std::ptr::eq(*w, wood)) {
+                let low = tree.logs.iter().map(|l| l.0[1]).min().unwrap_or(0);
+                let base: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).filter(|p| p[1] == low).collect();
+                let (x0b, x1b) = (base.iter().map(|p| p[0]).min().unwrap_or(0) - 4, base.iter().map(|p| p[0]).max().unwrap_or(0) + 4);
+                let (z0b, z1b) = (base.iter().map(|p| p[2]).min().unwrap_or(0) - 4, base.iter().map(|p| p[2]).max().unwrap_or(0) + 4);
+                for _ in 0..96 {
+                    let q = [rng.range(x0b, x1b + 1), low + rng.range(-2, 3), rng.range(z0b, z1b + 1)];
+                    let (n, facing) = (rng.range(0, 3) as u8, rng.range(0, 4) as u8);
+                    let (Some((ux, uy, uz)), true) = (spot(q), h + 1 + q[1] == grounds.at(x + q[0], z + q[2])) else { continue };
+                    if uy + 1 < H && opaque(c.get(ux, uy, uz)) && matches!(c.get(ux, uy + 1, uz), AIR | TSUTA) {
+                        set_m(&mut c, ux, uy + 1, uz, OCHIBA, n | facing << 2);
+                    }
+                }
+            }
         }
     }
     jungle_vines(&mut c, seed, cx, cz, &biomes);
@@ -2440,6 +2457,21 @@ mod tests {
             let (x, z) = spot(wood).unwrap_or_else(|| panic!("aucun coin de {}", wood.name));
             let chunks = around(x, z);
             let (logs, leaves): (usize, usize) = chunks.iter().fold((0, 0), |n, c| (n.0 + count(c, log), n.1 + count(c, leaf)));
+            // La litiere ochiba au pied des arbres des forets melees, des bois de keyaki et des erablieres (un bois
+            // voisin peut en jeter un peu sur les autres), posee sur un sol plein.
+            let litter: usize = chunks.iter().map(|c| count(c, OCHIBA)).sum();
+            let littered = [&MIXED_FOREST, &KEYAKI_WOOD, &KAEDE_WOOD].iter().any(|w| std::ptr::eq(*w, wood));
+            assert!(!littered || litter > 5, "{} : {litter} litieres", wood.name);
+            if std::ptr::eq(wood, &MATSU_SAVANNA) || std::ptr::eq(wood, &KUSU_JUNGLE) {
+                assert_eq!(litter, 0, "{}", wood.name);
+            }
+            for c in &chunks {
+                for i in 0..c.b.len() {
+                    if c.b[i] == OCHIBA {
+                        assert!(opaque(c.b[i - 16 * 16]) && c.m[i] >> 2 < 4 && c.m[i] & 3 < 3, "{}", c.b[i - 256]);
+                    }
+                }
+            }
             // La savane est clairsemee : un arbre par chunk a peine.
             let few = if wood.tries < 100 { 4 } else { 30 };
             assert!(logs >= few && leaves >= few * 4, "{} : {logs} buches, {leaves} feuilles", wood.name);

@@ -932,6 +932,35 @@ mod tests {
         assert_eq!(srv.world.get(below).unwrap().0, AIR);
     }
 
+    /// D6f : la litiere ochiba s'empile jusqu'a quatre feuilles sur un dessus plein, rend une piece par feuille, ne
+    /// prend pas d'engrais, et un feuillage seche au four en donne une.
+    #[test]
+    fn ochiba_piles_up_to_four_leaves() {
+        use shared::flowers::petal_count;
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let up = [c[0], c[1] + 1, c[2]];
+        let _rx = player(&mut srv, [c[0], c[1], c[2] + 3], Some(Stack::new(OCHIBA, 8)));
+        srv.use_item(1, Some((floor, c)));
+        for n in 2..=4 {
+            srv.use_item(1, Some((c, up)));
+            assert_eq!(srv.world.get(c).map(|x| (x.0, petal_count(x.1))), Some((OCHIBA, n)));
+        }
+        // Une cinquieme va au-dessus, ou rien ne la porte.
+        srv.use_item(1, Some((c, up)));
+        assert_eq!(srv.world.get(up).map(|x| x.0), Some(AIR));
+        assert!(!srv.fertilize(c, OCHIBA, meta(&srv, c)));
+        assert_eq!(items::drops(OCHIBA, meta(&srv, c), &mut shared::util::Rng::new(1))[0], Stack::new(OCHIBA, 4));
+        // Pas sur une moitie basse de demi-bloc ; elle tombe quand son sol s'en va.
+        assert!(!items::support_ok(OCHIBA, AIR) && items::support_ok(OCHIBA, STONE));
+        srv.break_block(floor, true);
+        srv.run_updates(3);
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
+        let leaves = shared::woods::leaves(shared::woods::KAEDE);
+        assert_eq!((shared::craft::smelt(leaves), shared::craft::fuel(OCHIBA as u16), items::compost_chance(OCHIBA as u16)), (Some(OCHIBA as u16), 5.0, 0.3));
+        assert!(items::replaceable(OCHIBA));
+    }
+
     /// D6f : la feve se pose contre un kusu, la cabosse murit au hasard ou a l'engrais, rend une ou trois feves, et
     /// tombe sans son tronc.
     #[test]

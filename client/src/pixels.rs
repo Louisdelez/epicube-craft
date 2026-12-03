@@ -2785,7 +2785,97 @@ fn satsuki_tiles(img: &mut Img) {
         Canvas::tiled(&KAKAO_POD, pal).blit(img, t::FLORA1 + 14 + k as u16, 255);
     }
     Canvas::cutout(&KAKAO_STEM, FUKI_PAL).blit(img, t::FLORA1 + 17, 255);
+    // La litiere ochiba : une a quatre feuilles de momiji mortes, chacune dans son quart.
+    for (n, map) in [&OCHIBA1, &OCHIBA2, &OCHIBA3, &OCHIBA4].into_iter().enumerate() {
+        Canvas::cutout(map, OCHIBA_PAL).blit(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as u16 }, 255);
+    }
 }
+
+/// La litiere : une, deux, trois ou quatre feuilles d'erable mortes, une par quart, en etoile a cinq pointes.
+const OCHIBA1: Map = [
+    "...o............",
+    ".o.oo.o.........",
+    "..oOOo..........",
+    "oooOOooo........",
+    ".ooOoOo.........",
+    "..ooOo..........",
+    "...os...........",
+    "....s...........",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+const OCHIBA2: Map = [
+    "...o............",
+    ".o.oo.o.........",
+    "..oOOo..........",
+    "oooOOooo........",
+    ".ooOoOo.........",
+    "..ooOo..........",
+    "...os...........",
+    "....s...........",
+    "................",
+    ".............y..",
+    "..........y.yy.y",
+    "...........yYYy.",
+    ".........yyyYyyy",
+    "..........yyYy..",
+    "...........yyy..",
+    "............ys..",
+];
+const OCHIBA3: Map = [
+    "...o............",
+    ".o.oo.o.....r...",
+    "..oOOo....r.rr.r",
+    "oooOOooo...rRRr.",
+    ".ooOoOo..rrrRRrr",
+    "..ooOo....rrRr..",
+    "...os......rRrr.",
+    "....s.......rs..",
+    "................",
+    ".............y..",
+    "..........y.yy.y",
+    "...........yYYy.",
+    ".........yyyYyyy",
+    "..........yyYy..",
+    "...........yyy..",
+    "............ys..",
+];
+const OCHIBA4: Map = [
+    "...o............",
+    ".o.oo.o.....r...",
+    "..oOOo....r.rr.r",
+    "oooOOooo...rRRr.",
+    ".ooOoOo..rrrRRrr",
+    "..ooOo....rrRr..",
+    "...os......rRrr.",
+    "....s.......rs..",
+    "..b.............",
+    "b.bb.b.......y..",
+    ".bBBb.....y.yy.y",
+    "bbbBBbb....yYYy.",
+    ".bbBbb...yyyYyyy",
+    "..bBb.....yyYy..",
+    "...bs......yyy..",
+    "....s.......ys..",
+];
+/// Orange, rouge, brun et jaune passes, la queue brune.
+const OCHIBA_PAL: &Pal = &[
+    ('o', 0xC8642A),
+    ('O', 0xE08A44),
+    ('r', 0xA83A24),
+    ('R', 0xC85A3A),
+    ('b', 0x8A5A2E),
+    ('B', 0xAA7A44),
+    ('y', 0xC89A3A),
+    ('Y', 0xE0BC5A),
+    ('s', 0x5A3A1E),
+];
 
 /// La cabosse de kakao : des cotes en long, plus claires sur leur arete.
 const KAKAO_POD: Map = [

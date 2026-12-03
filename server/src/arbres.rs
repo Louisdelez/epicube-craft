@@ -386,6 +386,33 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
+    /// tournee au hasard, autour de deux troncs de kaede.
+    pub(crate) fn demo_ochiba(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let mut rng = shared::util::Rng::new(5);
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+                if z > 0 && rng.range(0, 3) > 0 {
+                    self.world.set([p[0], o[1], p[2]], OCHIBA, rng.range(0, 4) as u8 | (rng.range(0, 4) as u8) << 2);
+                }
+            }
+        }
+        let log = shared::woods::log(shared::woods::KAEDE);
+        for x in [-4, 4] {
+            for dy in 0..5 {
+                self.world.set([o[0] + x, o[1] + dy, o[2] + 8], log, 0);
+            }
+        }
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un
     /// shiitake et un beni-tengu a leur pied, et un muret de blocs de champignon poses a la main.
     pub(crate) fn demo_mushrooms(&mut self) {

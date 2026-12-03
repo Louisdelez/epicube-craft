@@ -732,6 +732,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         RAW_BIRD => YAKITORI,
         RAW_FISH => COOKED_FISH,
         TEA_LEAF => DRIED_TEA,
+        // Un feuillage, de n'importe quelle essence, seche en litiere ochiba.
+        x if crate::woods::is_leaves(x as B) => crate::blocks::OCHIBA as Id,
         x if x == KOMBU as Id => NORI,
         // Le saboten cuit donne la teinture verte.
         x if x == CACTUS as Id => crate::dyes::dye(crate::dyes::GREEN),
@@ -804,6 +806,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == LOOM as Id || crate::nobori::banner(x).is_some() => 15.0,
         // Le buisson mort : 100 ticks.
         x if x == crate::blocks::KAREKI as Id => 5.0,
+        // La litiere ochiba : 100 ticks.
+        x if x == crate::blocks::OCHIBA as Id => 5.0,
         // Les pousses : 100 ticks.
         x if crate::woods::is_sapling(x as B) => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.

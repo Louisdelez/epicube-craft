@@ -528,8 +528,8 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                     }
                     Shape::Flat if b != WIRE => {
                         let flat = |yy: f32| [[wx, yy, wz + 1.0], [wx + 1.0, yy, wz + 1.0], [wx + 1.0, yy, wz], [wx, yy, wz]];
-                        if shared::flowers::petals(b) {
-                            // Les petales de sakura, au ras du sol, tournes selon leur sens.
+                        if shared::blocks::segmented(b) {
+                            // Les petales de sakura et la litiere, au ras du sol, tournes selon leur sens.
                             quad_r(&mut out.ov, &mut out.oi2, flat(wy + 0.02), tile(b, m, 2), ((m >> 2) & 3) as usize, [[255; 4]; 4], [own; 4]);
                         } else if b == TRIPWIRE {
                             // Corde tendue a mi-hauteur, dans l'axe de ses voisines.
