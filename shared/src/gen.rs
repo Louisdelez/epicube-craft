@@ -2166,6 +2166,17 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let y = h + 1 + q[1];
                 y > SEA && y > grounds.at(x + q[0], z + q[2])
             };
+            // Les saru-no-koshikake des kaede de l'erabliere, a leur propre hasard (sans deranger celui de l'arbre).
+            if std::ptr::eq(wood, &KAEDE_WOOD) {
+                let logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
+                for (q, m) in crate::saru::shelves(kind, &logs, &mut Rng::new(hash(x, 41, z, seed) as u64), &air) {
+                    if let Some((ux, uy, uz)) = spot(q) {
+                        if c.get(ux, uy, uz) == AIR {
+                            set_m(&mut c, ux, uy, uz, SARU, m);
+                        }
+                    }
+                }
+            }
             // Ses cabosses de kakao, avant ses lianes (l'ordre des decorateurs du kusu).
             for (q, m) in tr::pods(&tree, &mut rng, false, &air) {
                 if let Some((ux, uy, uz)) = spot(q) {
@@ -3005,6 +3016,20 @@ mod tests {
             let n: usize = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).map(|(dx, dz)| count(&surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz), leaf)).sum();
             assert!(n > 20, "feuillage {leaf} de l'erabliere : {n}");
         }
+        // Des saru-no-koshikake au flanc de ses kaede, tournes vers leur tronc.
+        let mut shelves = 0;
+        for (dx, dz) in (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))) {
+            let c = surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz);
+            for (lx, y, lz) in (1..15usize).flat_map(|lx| (1..15usize).flat_map(move |lz| (1..H).map(move |y| (lx, y, lz)))) {
+                if c.get(lx, y, lz) == SARU {
+                    shelves += 1;
+                    let d = crate::signal::DIRS4[crate::saru::dir(c.m[idx(lx, y, lz)]) as usize];
+                    let back = c.get((lx as i32 + d[0]) as usize, y, (lz as i32 + d[2]) as usize);
+                    assert!(crate::woods::log_forms(crate::woods::KAEDE).contains(&back), "{back} derriere une console");
+                }
+            }
+        }
+        assert!(shelves > 3, "{shelves} saru-no-koshikake dans l'erabliere");
         // Rien ne pousse dans les dunes, ni sous le houppier d'un voisin.
         assert!(wood(SEED, 0, 0, Biome::Desert).is_none() && wood(SEED, 0, 0, Biome::Volcano).is_none());
         let (x, z) = spot(&SAKURA_GROVE).unwrap();

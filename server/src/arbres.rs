@@ -99,6 +99,13 @@ impl Server {
         for (q, face) in vines {
             self.world.set(place(q), TSUTA, face);
         }
+        // Ses saru-no-koshikake (le kaede).
+        let world = &self.world;
+        let logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
+        let shelves = shared::saru::shelves(kind, &logs, &mut self.rng, &|q| world.get(place(q)).is_some_and(|x| x.0 == AIR));
+        for (q, m) in shelves {
+            self.world.set(place(q), SARU, m);
+        }
         // L'humus fuyodo au pied des sugi geants.
         if matches!(kind, trees::GIANT_SUGI | trees::GIANT_SLIM_SUGI) {
             let world = &self.world;
@@ -378,6 +385,49 @@ impl Server {
             self.world.set([p[0], p[1] - 1, p[2]], NENDO, 0);
             self.world.set(p, FUKI, d);
             self.world.set([p[0], p[1] + 1, p[2]], FUKI, d | shared::blocks::DOOR_UPPER);
+        }
+        self.world.updates.clear();
+    }
+
+    /// Pour les photos (EPICUBE_DEMO=saru) : devant le joueur, trois troncs de kaede portant des saru-no-koshikake,
+    /// petits et grands, tournes vers le tronc ; un mur de pierre en porte en escalier.
+    pub(crate) fn demo_saru(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let log = shared::woods::log(shared::woods::KAEDE);
+        for (k, x) in [-4, 0, 4].into_iter().enumerate() {
+            let p = [o[0] + x, o[1], o[2] + 6];
+            for dy in 0..6 {
+                self.world.set([p[0], p[1] + dy, p[2]], log, 0);
+            }
+            // Face au joueur (-z) et sur les cotes, petits et grands.
+            for (dy, d, big) in [(1, 3usize, k != 1), (3, 3, k == 1), (2, 0, k == 2), (4, 1, k == 0)] {
+                let q = [p[0] + shared::signal::DIRS4[d][0], p[1] + dy, p[2] + shared::signal::DIRS4[d][2]];
+                self.world.set(q, SARU, shared::saru::meta((d ^ 1) as u8, big));
+            }
+        }
+        // Un mur de pierre, a droite, et ses consoles en escalier.
+        for dy in 0..6 {
+            for z in 2..6 {
+                self.world.set([o[0] + 8, o[1] + dy, o[2] + z], STONE, 0);
+            }
+        }
+        for (k, z) in (2..6).enumerate() {
+            self.world.set([o[0] + 7, o[1] + k as i32, o[2] + z], SARU, shared::saru::meta(0, k % 2 == 1));
+        }
+        // Au pied du joueur, un muret qui en porte, petits et grands, pour voir leur chapeau d'en haut.
+        for x in -2..=2 {
+            self.world.set([o[0] + x, o[1], o[2] + 2], STONE, 0);
+            self.world.set([o[0] + x, o[1], o[2] + 1], SARU, shared::saru::meta(2, x % 2 == 0));
         }
         self.world.updates.clear();
     }

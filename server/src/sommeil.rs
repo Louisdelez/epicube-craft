@@ -587,6 +587,9 @@ mod tests {
         assert_eq!(fall(&mut srv, 0.5625), 1.0);
         futon(&mut srv, foot, 2, blocks::GOZA);
         assert_eq!(fall(&mut srv, 0.25), 6.0);
+        // Le saru-no-koshikake retient la moitie de la chute, comme le futon.
+        srv.world.set(foot, blocks::SARU, shared::saru::meta(0, false));
+        assert_eq!(fall(&mut srv, 0.625), 1.0);
     }
 
     #[test]

@@ -265,6 +265,10 @@ impl Server {
             // Les cultures anciennes : un age par dose ; on peut viser le haut de la pousse d'utsubokazura.
             KAGARI_NAE => return self.grow_ancient(pos),
             UTSUBO_NAE => return self.grow_ancient(if m & DOOR_UPPER != 0 { add(pos, [0, -1, 0]) } else { pos }),
+            // Le petit saru-no-koshikake devient grand.
+            SARU if !shared::saru::big(m) => {
+                self.world.set(pos, b, m | shared::saru::BIG);
+            }
             // Un champignon devient geant 4 fois sur 10 (MushroomBlock.isBonemealSuccess) ; la poudre part toujours.
             SHIITAKE | BENITENGU => {
                 if self.rng.f() < 0.4 {
@@ -1456,6 +1460,42 @@ mod tests {
         assert!(srv.world.get(side).is_some_and(|x| x.0 == AIR) && srv.world.get(back).is_some_and(|x| x.0 == AIR));
         assert!(srv.drops.iter().any(|d| d.stack == Stack::new(items::KAKAO_MAME, 3)));
         assert_eq!((items::compost_chance(items::KAKAO_MAME), items::meal(items::KUKKI)), (0.65, Some((2.0, 0.4))));
+    }
+
+    /// D6g : le saru-no-koshikake se colle a tout flanc plein, grandit a l'engrais, rend un ou deux de lui-meme, et
+    /// tombe sans son appui.
+    #[test]
+    fn saru_clings_to_sides_and_grows_big() {
+        let (mut srv, c) = lab();
+        let wall = [c[0], c[1], c[2]];
+        srv.world.set(wall, STONE, 0);
+        let side = [c[0] + 1, c[1], c[2]];
+        let _rx = player(&mut srv, [c[0] + 3, c[1] - 1, c[2]], Some(Stack::new(SARU as items::Id, 4)));
+        // Pas sur le dessus ; contre le flanc, tourne vers lui.
+        assert!(!srv.place(1, wall, [c[0], c[1] + 1, c[2]]));
+        assert!(srv.place(1, wall, side));
+        assert_eq!(srv.world.get(side), Some((SARU, shared::saru::meta(1, false))));
+        // L'engrais le fait grand, une fois.
+        assert!(srv.fertilize(side, SARU, meta(&srv, side)));
+        assert!(shared::saru::big(meta(&srv, side)));
+        assert!(!srv.fertilize(side, SARU, meta(&srv, side)));
+        assert_eq!(items::drops(SARU, meta(&srv, side), &mut shared::util::Rng::new(1)), vec![Stack::new(SARU as items::Id, 2)]);
+        assert_eq!(items::drops(SARU, shared::saru::meta(1, false), &mut shared::util::Rng::new(1)), vec![Stack::new(SARU as items::Id, 1)]);
+        // Il ne pousse pas seul.
+        let before = meta(&srv, side);
+        let small = [c[0], c[1], c[2] + 1];
+        srv.world.set(small, SARU, shared::saru::meta(3, false));
+        for _ in 0..200 {
+            srv.random_tick(small);
+        }
+        assert_eq!(meta(&srv, small), shared::saru::meta(3, false));
+        // Le mur s'en va : il tombe.
+        srv.drops.clear();
+        srv.break_block(wall, true);
+        srv.run_updates(3);
+        assert!(srv.world.get(side).is_some_and(|x| x.0 == AIR) && srv.world.get(small).is_some_and(|x| x.0 == AIR));
+        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(SARU as items::Id, 2)) && before != 0);
+        assert_eq!(items::compost_chance(SARU as items::Id), 0.65);
     }
 
     /// D6f : le fuki devient akita-buki ; la feuille penche sous les pas, bascule, se redresse ; le ki la tient ;

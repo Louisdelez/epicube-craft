@@ -1230,6 +1230,7 @@ mod palette_pont {
             ("panneaux", shared::woods::START + shared::woods::SIGN as u16 * 16),
             ("teteDePoussoir", bk::PISTON_HEAD),
             ("tigeAkitabuki", bk::AKITABUKI_E),
+            ("saru", bk::SARU),
             ("torii", bk::ABYSS_PORTAL),
             ("relais", bk::REPEATER),
             ("balance", bk::COMPARATOR),

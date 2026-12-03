@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(updated(&yard, [1, 0, 0], HAIGOKE_SHIKI, 0, false), 0);
         assert!(hangs_under(STONE) && hangs_under(HAIGOKE_TARE) && !hangs_under(AIR));
         // Ses tuiles suivent les icones des objets de la troisieme page, sans les toucher.
-        assert!(t::ITEM_EXTRA + (crate::items::EXTRA_END - crate::items::EXTRA_BASE) <= t::FLORA2 && t::FLORA2 + 49 <= t::PAGE3 + 256);
+        assert!(t::ITEM_EXTRA + (crate::items::EXTRA_END - crate::items::EXTRA_BASE) <= t::FLORA2 && t::FLORA2 + 52 <= t::PAGE3 + 256);
     }
 
     #[test]

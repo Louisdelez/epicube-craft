@@ -3020,8 +3020,9 @@ impl App {
                 self.on_ground = false;
             }
             // Sur un futon, on rebondit des trois quarts de sa vitesse, si l'on tombait plus vite que la pesanteur ne tire
-            // en un tick (sauf accroupi) ; la natte goza, elle, ne rend rien.
-            if r.on_ground && falling < -1.6 && !self.sneaking && shared::dyes::futon_color(self.world.block_at(self.pos - Vec3::Y * 0.1)).is_some() {
+            // en un tick (sauf accroupi) ; la natte goza, elle, ne rend rien ; le saru-no-koshikake, comme le futon.
+            let springy = |b: u16| shared::dyes::futon_color(b).is_some() || b == shared::blocks::SARU;
+            if r.on_ground && falling < -1.6 && !self.sneaking && springy(self.world.block_at(self.pos - Vec3::Y * 0.1)) {
                 self.vel.y = -falling * 0.75;
                 self.vel_end.y = -falling * 0.75;
                 self.on_ground = false;

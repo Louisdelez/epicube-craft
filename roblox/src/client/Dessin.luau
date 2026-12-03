@@ -505,6 +505,17 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			local mn, mx = tourner(feuille, dir)
 			pave(groupe, coin, mn, mx, t, bloc, nil, penche < 3)
 		end
+	elseif info.forme == 25 and bloc == B.saru then
+		-- Saru-no-koshikake (shared::saru) : une console collee a son appui (bits 0-1), grande au bit 2, avec alors un
+		-- second chapeau au-dessus.
+		local dir = bit32.band(m, 3)
+		local boites = if bit32.band(m, 4) ~= 0
+			then { { 1, 7, 6, 15, 10, 16 }, { 4, 12, 10, 12, 14, 16 } }
+			else { { 3, 8, 10, 13, 10, 16 } }
+		for _, b in boites do
+			local mn, mx = tourner(b, dir)
+			pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
+		end
 	elseif info.forme == 25 then
 		-- Cabosse de kakao (shared::kakao) : un pave de 4 + 2 x age seiziemes de large et 5 + 2 x age de haut, colle
 		-- au tronc qu'elle regarde (bits 0-1), son age aux bits 2-3 ; sa queue monte jusqu'au tronc.

@@ -2873,6 +2873,41 @@ fn satsuki_tiles(img: &mut Img) {
         Canvas::cutout(&lowered(&UTSUBO_SPROUT, sink), F_UTSUBO_LOW_PAL).blit(img, t::FLORA2 + 44 + age, 255);
     }
     Canvas::cutout(&UTSUBO_BUD, F_UTSUBO_TOP_PAL).blit(img, t::FLORA2 + 48, 255);
+    // Le saru-no-koshikake (FLORA2 + 49 a 51) : son chapeau zone de roux, sa tranche brune sur sa chair creme, ses
+    // pores dessous.
+    for k in 0..3u16 {
+        saru_face(k).blit(img, t::FLORA2 + 49 + k, 255);
+    }
+}
+
+/// Une face du saru-no-koshikake : 0 le dessus, des zones roux, brunes et ocre en anneaux ondules, la plus
+/// exterieure creme ; 1 la tranche, deux rangees brunes (le haut du chapeau) sur la chair creme, a la hauteur ou
+/// tombent ses consoles ; 2 le dessous, creme, crible de pores.
+fn saru_face(k: u16) -> Canvas {
+    drawn(true, move |x, y| {
+        let speck = hash(x as i32, y as i32, k as i32, 57) % 9;
+        match k {
+            0 => {
+                let (dx, dy) = (x - 16.0, y - 16.0);
+                let r = dx.hypot(dy) + (dy.atan2(dx) * 5.0).sin() * 0.9;
+                let ring = [0xFF6A_2E16, 0xFF8E_4A22, 0xFFB0_6E30, 0xFF7A_3A1C, 0xFFC8_944A, 0xFFE6_D4AC][((r / 2.6) as usize).min(5)];
+                if speck == 0 && r < 13.0 {
+                    0xFF5A_2610
+                } else {
+                    ring
+                }
+            }
+            1 if matches!(y as i32 % 8, 4 | 5) => {
+                if speck < 2 {
+                    0xFF5E_2C14
+                } else {
+                    0xFF8A_4A22
+                }
+            }
+            _ if speck == 0 || (k == 2 && (x as i32 + 2 * (y as i32)) % 5 == 0) => 0xFFC4_AE86,
+            _ => 0xFFEA_DCB8,
+        }
+    })
 }
 
 /// La pousse de kagaribibana : une tige et ses feuilles, un bouton orange ferme.

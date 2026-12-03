@@ -744,6 +744,7 @@ impl Server {
             Ok("satsuki") => srv.demo_satsuki(),
             Ok("fuki") => srv.demo_fuki(),
             Ok("kakao") => srv.demo_kakao(),
+            Ok("saru") => srv.demo_saru(),
             Ok("ochiba") => srv.demo_ochiba(),
             Ok("haigoke") => srv.demo_haigoke(),
             Ok("hotaru") => srv.demo_hotaru(),
@@ -2009,7 +2010,8 @@ impl Server {
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
                     // Le futon retient la moitie de la hauteur de chute, avant les trois blocs sans mal (la natte goza,
                     // elle, ne retient rien).
-                    b if shared::dyes::futon_color(b).is_some() => ((c.fall_peak - pos[1]) * 0.5 - 3.0 - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
+                    // Le saru-no-koshikake aussi (comme un lit, dans Minecraft).
+                    b if shared::dyes::futon_color(b).is_some() || b == blocks::SARU => ((c.fall_peak - pos[1]) * 0.5 - 3.0 - c.effects.safe_fall_bonus() + 1e-6).floor().max(0.0),
                     blocks::MIZUAME_BLOCK | blocks::WARA => ((raw + 1e-6) * 0.2).floor().max(0.0),
                     _ => (raw + 1e-6).floor().max(0.0),
                 };
@@ -3133,6 +3135,12 @@ impl Server {
             // (CocoaBlock.getStateForPlacement).
             blocks::KAKAO if cell == pos || normal[1] != 0 || !shared::kakao::holds(target) => return false,
             blocks::KAKAO => shared::kakao::meta(shared::signal::index4([-normal[0] as f64, 0.0, -normal[2] as f64]), 0),
+            // Le saru-no-koshikake se colle au flanc plein qu'on vise, tourne vers lui, petit.
+            blocks::SARU if cell == pos => return false,
+            blocks::SARU => match shared::saru::placement((target, tm), normal) {
+                Some(m) => m,
+                None => return false,
+            },
             // Le tapis de haigoke monte contre les murs qu'il touche (MossyCarpetBlock.getStateForPlacement).
             blocks::HAIGOKE_SHIKI => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));

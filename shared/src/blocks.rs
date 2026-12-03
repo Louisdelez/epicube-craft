@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = UTSUBO_NAE + 1;
+pub const HIGH_END: B = SARU + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -120,6 +120,8 @@ pub const KOKEMOMO: B = TSUTA + 43;
 /// 0-2), sur deux blocs des l'age 3 (le haut porte `DOOR_UPPER`).
 pub const KAGARI_NAE: B = TSUTA + 44;
 pub const UTSUBO_NAE: B = TSUTA + 45;
+/// Le saru-no-koshikake, le champignon en console (voir `saru`).
+pub const SARU: B = TSUTA + 46;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -1037,7 +1039,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO => Shape::Pod,
+        KAKAO | SARU => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1418,6 +1420,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
+        Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1553,6 +1556,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push((bx, [tile; 6], true));
         }
         return v;
+    }
+    // Le saru-no-koshikake : ses consoles, le chapeau dessus.
+    if b == SARU {
+        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        return crate::saru::boxes(m).into_iter().map(|bx| (bx, tiles, false)).collect();
     }
     // La cabosse de kakao : son pave, et sa queue, un plan a plat jusqu'au tronc.
     if b == KAKAO {
@@ -1781,7 +1789,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
+            | SHIITAKE | BENITENGU | SARU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
     ) || is_button(b)
         || crate::flowers::any(b)
@@ -2007,6 +2015,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as u16,
         AKITABUKI_E => t::FLORA1 + 13,
         KAKAO => t::FLORA1 + 14 + crate::kakao::age(m) as u16,
+        // Le saru-no-koshikake : son chapeau dessus, sa chair dessous et sur la tranche.
+        SARU => t::FLORA2 + [50, 50, 49, 51, 50, 50][f.min(5)],
         HAIGOKE => t::FLORA2,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => t::FLORA2 + 1,
         HAIGOKE_TARE => t::FLORA2 + 5 + (m & 1) as u16,

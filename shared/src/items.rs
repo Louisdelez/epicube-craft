@@ -856,7 +856,7 @@ pub fn compost_chance(id: Id) -> f64 {
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
-            FLOWER | KABOCHA | SUIKA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS | HAIGOKE => 0.65,
+            FLOWER | KABOCHA | SUIKA | TEA | LOTUS | SHIITAKE | BENITENGU | SARU | KINOKO_E | MOSS | HAIGOKE => 0.65,
             HAIGOKE_SHIKI | HAIGOKE_TARE | HIRUGI_NE => 0.3,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
@@ -1005,7 +1005,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE)
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1025,6 +1025,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
+        // Le saru-no-koshikake tient au flanc qu'il touche.
+        SARU => crate::signal::DIRS4[crate::saru::dir(m) as usize],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
@@ -1075,6 +1077,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         HIRUGI_TSURI => below == crate::woods::leaves(crate::woods::HIRUGI),
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
+        SARU => opaque(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | FARMLAND) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
@@ -1119,6 +1122,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     // La liane hozuki pend sous une face pleine ou sous sa pareille (GrowingPlantBlock.canSurvive).
     if crate::blocks::is_hozuki(b) {
         return crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, bm, [0, -1, 0]);
+    }
+    // Le saru-no-koshikake tient a un flanc plein (le serveur regarde la face exacte a la pose).
+    if b == SARU {
+        return crate::blocks::massive(below, bm);
     }
     if crate::blocks::is_banner(b) || matches!(crate::woods::form(b), Some(crate::woods::SIGN | crate::woods::WALL_SIGN)) {
         crate::blocks::massive(below, bm)
@@ -1535,6 +1542,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // La liane hozuki ne rend que ses lanternes mures.
         HOZUKI | HOZUKI_PLANT if m & crate::blocks::HOZUKI_LIT != 0 => one(HOZUKI_MI, 1),
         KAKAO => one(KAKAO_MAME, crate::kakao::beans(m) as i32),
+        // Le saru-no-koshikake se rend lui-meme, deux fois une fois grand.
+        SARU => one(SARU as Id, crate::saru::count(m)),
         // Le haut d'un tapis de haigoke ne rend rien ; la pendante, qu'aux ciseaux (`drops_by`).
         HAIGOKE_SHIKI_UE | HAIGOKE_TARE => vec![],
         // La pousse pendue ne rend sa pousse que mure (age 4).
@@ -1921,6 +1930,7 @@ pub fn name(id: Id) -> String {
             FUKI => "Fuki",
             AKITABUKI => "Akita-buki",
             KAKAO => "Cabosse de kakao",
+            SARU => "Saru-no-koshikake",
             OCHIBA => "Litière ochiba",
             HAIGOKE => "Haigoke",
             HAIGOKE_SHIKI => "Tapis de haigoke",

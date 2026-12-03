@@ -305,8 +305,17 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SSS"], &[('S', SOY_BEANS)], TOFU, 1);
         add(&mut v, &["P P", " P "], &[('P', p)], BOWL, 4);
         add(&mut v, &["TN", "SB"], &[('T', TOFU), ('N', NORI), ('S', SOY_BEANS), ('B', BOWL)], MISO_SOUP, 1);
-        // Le kinoko-jiru (mushroom_stew) : sans forme.
-        add_any(&mut v, &[BOWL, crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id], KINOKO_JIRU, 1);
+        // Le kinoko-jiru (mushroom_stew) : sans forme, un bol et deux champignons, pareils ou non (shiitake, benitengu,
+        // saru-no-koshikake).
+        {
+            use crate::blocks::{BENITENGU, SARU, SHIITAKE};
+            let k = [SHIITAKE as Id, BENITENGU as Id, SARU as Id];
+            for i in 0..3 {
+                for j in i..3 {
+                    add_any(&mut v, &[BOWL, k[i], k[j]], KINOKO_JIRU, 1);
+                }
+            }
+        }
         // Le kabu-jiru, comme la soupe de betteraves : six kabu sur un bol.
         add(&mut v, &["KKK", "KKK", " B "], &[('K', KABU_ITEM), ('B', BOWL)], KABU_JIRU, 1);
         // Le biscuit au kakao : une feve entre deux gerbes de riz, huit biscuits (le cookie).
@@ -1216,6 +1225,10 @@ mod tests {
         assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
         // Le kinoko-jiru : un bol et les deux champignons, ou qu'ils soient.
         assert_eq!(out([0, crate::blocks::BENITENGU as Id, 0, 0, 0, BOWL, crate::blocks::SHIITAKE as Id, 0, 0]), Some((KINOKO_JIRU, 1)));
+        let saru = crate::blocks::SARU as Id;
+        assert_eq!(out([saru, 0, 0, 0, BOWL, 0, 0, 0, saru]), Some((KINOKO_JIRU, 1)));
+        assert_eq!(out([saru, 0, 0, 0, BOWL, 0, 0, 0, crate::blocks::SHIITAKE as Id]), Some((KINOKO_JIRU, 1)));
+        assert_eq!(out([saru, 0, 0, 0, BOWL, 0, 0, 0, 0]), None);
         // Le kabu-jiru : six kabu sur un bol ; un kabu, la teinture rouge.
         let k = KABU_ITEM;
         assert_eq!(out([k, k, k, k, k, k, 0, BOWL, 0]), Some((KABU_JIRU, 1)));
