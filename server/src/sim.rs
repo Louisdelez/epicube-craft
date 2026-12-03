@@ -265,6 +265,33 @@ impl Server {
                     }
                 }
             }
+            // Le tapis de haigoke perd les pans dont le mur s'en va ; celui du bas tombe sans rien dessous, celui du haut
+            // sans tapis du bas ou sans pan (MossyCarpetBlock.updateShape).
+            HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE if (0..4).all(|k| self.world.get(add(p, shared::signal::DIRS4[k])).is_some()) => {
+                let below = self.world.get(add(p, [0, -1, 0])).map_or(AIR, |x| x.0);
+                if !items::support_ok(b, below) {
+                    self.break_block(p, true);
+                    return;
+                }
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                let n = shared::haigoke::updated(&get, p, b, m, false);
+                if b == HAIGOKE_SHIKI_UE && n == 0 {
+                    self.world.set(p, AIR, 0);
+                } else if n != m {
+                    self.world.set(p, b, n);
+                }
+            }
+            // La pendante tombe sans plafond ; son bout se pose ou s'efface selon ce qui pend dessous.
+            HAIGOKE_TARE => {
+                if self.world.get(add(p, [0, 1, 0])).is_some_and(|(u, _)| !shared::haigoke::hangs_under(u)) {
+                    self.break_block(p, true);
+                } else if let Some((d, _)) = self.world.get(add(p, [0, -1, 0])) {
+                    let tip = (d != HAIGOKE_TARE) as u8;
+                    if tip != m & 1 {
+                        self.world.set(p, b, tip);
+                    }
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m)));

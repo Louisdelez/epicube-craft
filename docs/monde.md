@@ -176,6 +176,15 @@ La **litière ochiba** est la litière de feuilles de Minecraft (leaf_litter), d
 - Elle se casse d'un coup, rend **une pièce par feuille**, brûle (60, 100), un poussoir la détruit, et l'engrais n'y fait rien. Elle se composte à 30 % et chauffe un four 5 secondes. N'importe quel **feuillage** séché au four donne une litière.
 - **Dans le monde** : au pied de chaque arbre des forêts mêlées, des bois sombres de keyaki et des érablières, 96 essais dans un carré qui déborde de quatre cases ses bûches du bas, deux cases plus haut ou plus bas. Sur un sol plein à l'air libre, une litière d'une à trois feuilles s'y pose, tournée au hasard.
 
+## La haigoke
+
+La **haigoke** (« mousse cendrée ») est la mousse pâle de Minecraft, celle du jardin pâle de yanagi :
+
+- Le **bloc de haigoke** se casse à la houe (0,1), brûle (5, 100) et se composte à 65 %. Comme la mousse, l'engrais en étend une **tache** autour de lui quand l'air est libre au-dessus : 2 ou 3 cases de rayon, sans ses coins, ses bords une fois sur quatre de moins ; la pierre, l'ardoise, la terre et les deux mousses deviennent haigoke, et six fois sur dix poussent dessus un tapis (25 sur 60), une herbe (25) ou une grande herbe (10).
+- Le **tapis de haigoke** (deux blocs donnent trois tapis) tient sur tout sauf l'air. Il **monte contre les murs** qu'il touche : un pan bas contre chaque face pleine voisine. Posé, il se coiffe une fois sur deux par pan d'un **tapis du haut**, qui prolonge le pan sur le bloc d'au-dessus ; le pan d'en bas devient alors haut. L'engrais pose ce tapis du haut contre tous ses murs. Un mur qui s'en va emporte son pan ; le tapis du haut sans pan ni tapis du bas disparaît, et ne rend rien. L'eau qui coule les emporte.
+- La **haigoke pendante** pend sous une face pleine ou sous une autre pendante, son bout à part ; elle tombe sans plafond, ne se récolte qu'aux **ciseaux** (ou au toucher de soie), et l'engrais l'allonge d'un bloc par le bas. Elle ne pousse pas seule.
+- **Dans le monde** : au pied de chaque yanagi du jardin pâle, une tache de haigoke huit fois sur dix (2 à 4 cases de rayon, de la végétation trois fois sur dix, ses tapis contre les murs et coiffés une fois sur deux) ; sous chaque bûche qui surplombe l'air, une pendante quatre fois sur dix, et sous chaque feuillage, quinze fois sur cent, longue d'un bloc de plus une fois sur deux tant que l'air continue.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :

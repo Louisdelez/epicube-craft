@@ -233,6 +233,28 @@ impl Server {
             MOSS if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) => {
                 self.moss_patch(add(pos, [0, 1, 0]));
             }
+            // La haigoke s'etend comme la mousse ; le tapis du bas se coiffe d'un tapis du haut contre tous ses murs ;
+            // la pendante s'allonge d'un bloc (pale_moss, MossyCarpetBlock et HangingMossBlock.performBonemeal).
+            HAIGOKE if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) => {
+                self.haigoke_patch(add(pos, [0, 1, 0]));
+            }
+            HAIGOKE_SHIKI => {
+                if !self.haigoke_topper(pos, m, true) {
+                    return false;
+                }
+            }
+            HAIGOKE_TARE => {
+                let mut tip = pos;
+                while self.world.get(add(tip, [0, -1, 0])).is_some_and(|x| x.0 == HAIGOKE_TARE) {
+                    tip = add(tip, [0, -1, 0]);
+                }
+                let below = add(tip, [0, -1, 0]);
+                if !self.world.get(below).is_some_and(|x| x.0 == AIR) {
+                    return false;
+                }
+                self.world.set(tip, HAIGOKE_TARE, 0);
+                self.world.set(below, HAIGOKE_TARE, 1);
+            }
             // Le satsuki devient un arbre 45 fois sur 100, sauf sous l'eau (AzaleaBlock.isBonemealSuccess).
             SATSUKI | SATSUKI_HANA => {
                 if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == WATER) {
@@ -959,6 +981,61 @@ mod tests {
         let leaves = shared::woods::leaves(shared::woods::KAEDE);
         assert_eq!((shared::craft::smelt(leaves), shared::craft::fuel(OCHIBA as u16), items::compost_chance(OCHIBA as u16)), (Some(OCHIBA as u16), 5.0, 0.3));
         assert!(items::replaceable(OCHIBA));
+    }
+
+    /// D6f : le tapis de haigoke monte contre les murs, se coiffe d'un tapis du haut a l'engrais et le perd avec son
+    /// mur ; la pendante s'allonge et tombe sans plafond ; le bloc s'etend en tache.
+    #[test]
+    fn haigoke_carpets_climb_and_hangers_grow() {
+        use shared::haigoke::{side, with_side, LOW, NONE, TALL};
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        let up = [c[0], c[1] + 1, c[2]];
+        let (wall, wall_up) = ([c[0] + 1, c[1], c[2]], [c[0] + 1, c[1] + 1, c[2]]);
+        srv.world.set(wall, STONE, 0);
+        srv.world.set(wall_up, STONE, 0);
+        let _rx = player(&mut srv, [c[0] - 3, c[1], c[2]], Some(Stack::new(HAIGOKE_SHIKI, 8)));
+        assert!(srv.place(1, floor, c));
+        let m = meta(&srv, c);
+        assert!(side(m, 0) != NONE && (1..4).all(|k| side(m, k) == NONE), "{m}");
+        // Sans tapis du haut, l'engrais en pose un contre le mur ; le bas devient haut.
+        srv.world.set(up, AIR, 0);
+        srv.world.set(c, HAIGOKE_SHIKI, with_side(0, 0, LOW));
+        assert!(srv.fertilize(c, HAIGOKE_SHIKI, meta(&srv, c)));
+        assert_eq!(srv.world.get(up), Some((HAIGOKE_SHIKI_UE, with_side(0, 0, LOW))));
+        assert_eq!(meta(&srv, c), with_side(0, 0, TALL));
+        assert!(!srv.fertilize(c, HAIGOKE_SHIKI, meta(&srv, c)));
+        // Le mur du haut s'en va : le tapis du haut disparait, le bas redevient bas.
+        srv.world.set(wall_up, AIR, 0);
+        srv.run_updates(4);
+        assert_eq!(srv.world.get(up).map(|x| x.0), Some(AIR));
+        assert_eq!(meta(&srv, c), with_side(0, 0, LOW));
+        assert!(items::drops(HAIGOKE_SHIKI_UE, 0, &mut shared::util::Rng::new(1)).is_empty());
+        // La pendante : l'engrais l'allonge, son bout descend ; sans plafond, tout tombe.
+        let roof = [c[0] - 3, c[1] + 6, c[2]];
+        srv.world.set(roof, STONE, 0);
+        let hang = [roof[0], roof[1] - 1, roof[2]];
+        srv.world.set(hang, HAIGOKE_TARE, 1);
+        assert!(srv.fertilize(hang, HAIGOKE_TARE, 1));
+        let low = [hang[0], hang[1] - 1, hang[2]];
+        assert_eq!((srv.world.get(hang), srv.world.get(low)), (Some((HAIGOKE_TARE, 0)), Some((HAIGOKE_TARE, 1))));
+        srv.world.set(roof, AIR, 0);
+        srv.run_updates(6);
+        assert_eq!((srv.world.get(hang).map(|x| x.0), srv.world.get(low).map(|x| x.0)), (Some(AIR), Some(AIR)));
+        let mut rng = shared::util::Rng::new(1);
+        assert!(items::drops_by(HAIGOKE_TARE, 0, &mut rng, shared::ench::Ench::NONE, None).is_empty());
+        assert_eq!(items::drops_by(HAIGOKE_TARE, 0, &mut rng, shared::ench::Ench::NONE, Some(items::SHEARS)), vec![Stack::new(HAIGOKE_TARE, 1)]);
+        // Le bloc s'etend sur la terre autour de lui.
+        let block = [c[0] - 2, c[1] - 1, c[2] - 3];
+        srv.world.set(block, HAIGOKE, 0);
+        assert!(srv.fertilize(block, HAIGOKE, 0));
+        let spread = (-4..=4).flat_map(|dx| (-4..=4).map(move |dz| (dx, dz))).filter(|(dx, dz)| srv.world.get([block[0] + dx, block[1], block[2] + dz]).is_some_and(|x| x.0 == HAIGOKE)).count();
+        assert!(spread > 6, "{spread}");
+        assert_eq!((items::compost_chance(HAIGOKE as u16), items::compost_chance(HAIGOKE_SHIKI as u16)), (0.65, 0.3));
+        // Son tapis tombe quand son sol s'en va.
+        srv.break_block(floor, true);
+        srv.run_updates(3);
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
     }
 
     /// D6f : la feve se pose contre un kusu, la cabosse murit au hasard ou a l'engrais, rend une ou trois feves, et

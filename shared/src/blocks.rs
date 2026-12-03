@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = OCHIBA + 1;
+pub const HIGH_END: B = HAIGOKE_TARE + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -82,6 +82,12 @@ pub const KAKAO: B = TSUTA + 23;
 /// La litiere ochiba (leaf_litter) : des feuilles mortes au sol, une a quatre par case, tournees comme les petales
 /// (meta : le nombre moins un, puis le sens).
 pub const OCHIBA: B = TSUTA + 24;
+/// La haigoke du jardin pale (voir `haigoke`) : le bloc, le tapis du bas et celui du haut (meta : leurs pans), la
+/// haigoke pendante (meta 1 : son bout).
+pub const HAIGOKE: B = TSUTA + 25;
+pub const HAIGOKE_SHIKI: B = TSUTA + 26;
+pub const HAIGOKE_SHIKI_UE: B = TSUTA + 27;
+pub const HAIGOKE_TARE: B = TSUTA + 28;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -879,6 +885,10 @@ pub mod t {
     /// racines et les racines pendantes ; le fuki (bas, haut), la feuille de l'akita-buki (dessus, dessous et
     /// tranche), sa tige ; la cabosse de kakao a ses trois ages, sa queue.
     pub const FLORA1: u16 = PAGE3 + 110;
+    /// Les plantes suivantes, sur la troisieme page juste apres les icones des objets `EXTRA_BASE..EXTRA_END`
+    /// (`ITEM_EXTRA` + 76), jusqu'au bout de ses huit rangees de tuiles (52 places) : la haigoke (bloc, tapis, pan
+    /// bas, pan haut, pan du tapis du haut, pendante, son bout).
+    pub const FLORA2: u16 = ITEM_EXTRA + 76;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -950,6 +960,8 @@ pub enum Shape {
     Leaf,
     /// Cabosse de kakao (CocoaBlock) : un pave qui grossit avec l'age, contre le flanc d'un tronc, et sa queue.
     Pod,
+    /// Tapis de haigoke (MossyCarpetBlock) : un tapis (celui du bas) et des pans contre les murs qu'il touche.
+    MossyMat,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -957,13 +969,14 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
-        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI => Shape::Cross,
+        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
         KAKAO => Shape::Pod,
+        HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1048,6 +1061,7 @@ pub fn solid(b: B, m: u8) -> bool {
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
+        Shape::MossyMat => b == HAIGOKE_SHIKI,
         // La feuille de l'akita-buki, tant qu'elle n'a pas bascule ; pas sa tige.
         Shape::Leaf => b == AKITABUKI && crate::fuki::tilt(m) != crate::fuki::FULL,
         // Le kido ouvert se traverse.
@@ -1339,6 +1353,9 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
+        Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
+        Shape::MossyMat if collide => vec![],
+        Shape::MossyMat => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         // L'akita-buki : la feuille et le haut de sa tige ; sa tige seule se traverse, on la vise quand meme.
         Shape::Leaf if b == AKITABUKI => crate::fuki::head_boxes(m),
         Shape::Leaf if collide => vec![],
@@ -1444,6 +1461,30 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         let mut v: Vec<Piece> = planes.iter().map(|p| (crate::copper::facing(p.map(|k| k / 16.0), dir), stem, true)).collect();
         if b == AKITABUKI {
             v.push((crate::fuki::leaf_box(m), std::array::from_fn(|f| tile(b, m, f)), false));
+        }
+        return v;
+    }
+    // Le tapis de haigoke : le tapis (en bas), et un plan a plat contre chaque mur, bas, haut ou du tapis du haut.
+    if shape(b) == Shape::MossyMat {
+        let mut v: Vec<Piece> = Vec::new();
+        if b == HAIGOKE_SHIKI {
+            v.push(([0.0, 0.0, 0.0, 1.0, 0.0625, 1.0], [t::FLORA2 + 1; 6], false));
+        }
+        let e = 0.01;
+        for k in 0..4 {
+            let tile = match (b, crate::haigoke::side(m, k)) {
+                (_, crate::haigoke::NONE) => continue,
+                (HAIGOKE_SHIKI_UE, _) => t::FLORA2 + 4,
+                (_, crate::haigoke::TALL) => t::FLORA2 + 3,
+                _ => t::FLORA2 + 2,
+            };
+            let bx = match k {
+                0 => [1.0 - e, 0.0, 0.0, 1.0 - e, 1.0, 1.0],
+                1 => [e, 0.0, 0.0, e, 1.0, 1.0],
+                2 => [0.0, 0.0, 1.0 - e, 1.0, 1.0, 1.0 - e],
+                _ => [0.0, 0.0, e, 1.0, 1.0, e],
+            };
+            v.push((bx, [tile; 6], true));
         }
         return v;
     }
@@ -1664,7 +1705,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
     ) || is_button(b)
         || crate::flowers::any(b)
@@ -1879,6 +1920,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as u16,
         AKITABUKI_E => t::FLORA1 + 13,
         KAKAO => t::FLORA1 + 14 + crate::kakao::age(m) as u16,
+        HAIGOKE => t::FLORA2,
+        HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => t::FLORA2 + 1,
+        HAIGOKE_TARE => t::FLORA2 + 5 + (m & 1) as u16,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

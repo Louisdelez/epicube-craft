@@ -309,6 +309,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["RKR"], &[('R', WHEAT_ITEM), ('K', KAKAO_MAME)], KUKKI, 8);
         // Deux mousses, trois tapis de mousse.
         add(&mut v, &["MM"], &[('M', crate::blocks::MOSS as Id)], crate::blocks::MOSS_CARPET as Id, 3);
+        add(&mut v, &["MM"], &[('M', crate::blocks::HAIGOKE as Id)], crate::blocks::HAIGOKE_SHIKI as Id, 3);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);

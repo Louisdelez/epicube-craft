@@ -825,7 +825,8 @@ pub fn compost_chance(id: Id) -> f64 {
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
-            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS => 0.65,
+            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS | HAIGOKE => 0.65,
+            HAIGOKE_SHIKI | HAIGOKE_TARE => 0.3,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
             crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
@@ -954,6 +955,8 @@ pub fn place_block(id: Id) -> Option<B> {
         // La feve pose la cabosse ; la cabosse n'est pas un objet.
         KAKAO_MAME => Some(KAKAO),
         _ if id == KAKAO as Id => None,
+        // Le haut d'un tapis de haigoke vient de lui-meme ; on pose le tapis.
+        _ if id == HAIGOKE_SHIKI_UE as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
@@ -964,7 +967,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO)
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -981,7 +984,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
-        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE => [0, 1, 0],
+        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
         // Le tsuri-doro pendu tient au bloc du dessus.
@@ -1020,6 +1023,11 @@ pub fn support_ok(b: B, below: B) -> bool {
         AKITABUKI_E => below == AKITABUKI_E || crate::fuki::placeable(below),
         // La litiere sur un dessus plein (LeafLitterBlock.canSurvive).
         OCHIBA => crate::blocks::sturdy_up(below, 0),
+        // Le tapis de haigoke sur tout sauf l'air, celui du haut sur celui du bas ; la pendante sous une face pleine ou
+        // sous sa pareille (MossyCarpetBlock et HangingMossBlock.canSurvive).
+        HAIGOKE_SHIKI => below != AIR,
+        HAIGOKE_SHIKI_UE => below == HAIGOKE_SHIKI,
+        HAIGOKE_TARE => crate::haigoke::hangs_under(below),
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
@@ -1205,13 +1213,13 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
     }
     // La liane tsuta ne se recolte qu'aux ciseaux, Toucher de soie ou non (`drops_by`).
-    if matches!(b, TSUTA | HOTARU | HIGENE) {
+    if matches!(b, TSUTA | HOTARU | HIGENE | HAIGOKE_TARE) {
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
@@ -1248,7 +1256,7 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && b == FUKI {
         return if m & DOOR_UPPER == 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
     }
-    if held == Some(SHEARS) && b == HIGENE {
+    if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
     }
     // Le lichen hotaru : une piece par face, aux ciseaux seulement.
@@ -1443,6 +1451,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // La liane hozuki ne rend que ses lanternes mures.
         HOZUKI | HOZUKI_PLANT if m & crate::blocks::HOZUKI_LIT != 0 => one(HOZUKI_MI, 1),
         KAKAO => one(KAKAO_MAME, crate::kakao::beans(m) as i32),
+        // Le haut d'un tapis de haigoke ne rend rien ; la pendante, qu'aux ciseaux (`drops_by`).
+        HAIGOKE_SHIKI_UE | HAIGOKE_TARE => vec![],
         // Un chapeau de champignon geant : un tirage de -6 a 2 champignons, rien sous 1 (sept fois sur neuf) ; le
         // pied ne rend rien sans le Toucher de soie.
         ONI_SHIITAKE | ONI_BENITENGU => match rng.range(-6, 3) {
@@ -1811,6 +1821,10 @@ pub fn name(id: Id) -> String {
             AKITABUKI => "Akita-buki",
             KAKAO => "Cabosse de kakao",
             OCHIBA => "Litière ochiba",
+            HAIGOKE => "Haigoke",
+            HAIGOKE_SHIKI => "Tapis de haigoke",
+            HAIGOKE_SHIKI_UE => "Haut de tapis de haigoke",
+            HAIGOKE_TARE => "Haigoke pendante",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",

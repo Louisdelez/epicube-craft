@@ -2023,6 +2023,81 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
+            // La haigoke des yanagi du jardin pale (PaleMossDecorator : 0,15 sous les feuillages, 0,4 sous les buches,
+            // 0,8 au sol) : une tache au pied du tronc, des pendantes sous ce qui surplombe l'air. Le terrain vu par
+            // la tache et les pendantes est celui du relief et de l'arbre, le meme d'un chunk a l'autre.
+            if kind == tr::YANAGI && std::ptr::eq(wood, &YANAGI_GARDEN) {
+                let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
+                let relief = |q: [i32; 3]| {
+                    let (y, g) = (h + 1 + q[1], grounds.at(x + q[0], z + q[2]));
+                    if own.contains(&q) {
+                        (STONE, 0)
+                    } else if y <= g {
+                        (if y == g { GRASS } else { DIRT }, 0)
+                    } else if y <= SEA {
+                        (WATER, 0)
+                    } else {
+                        (AIR, 0)
+                    }
+                };
+                let low = tree.logs.iter().map(|l| l.0[1]).min().unwrap_or(0);
+                let origin = tree.logs.iter().map(|l| l.0).find(|p| p[1] == low).unwrap_or([0, 0, 0]);
+                if rng.f() < 0.8 {
+                    let out = crate::haigoke::patch(&relief, [origin[0], origin[1] + 1, origin[2]], &mut rng, (2, 4), HAIGOKE, 0.3, &crate::haigoke::vegetation);
+                    for (q, b, _) in out {
+                        let Some((ux, uy, uz)) = spot(q) else { continue };
+                        let cur = c.get(ux, uy, uz);
+                        if b == HAIGOKE {
+                            // Le relief ne connait pas les autres arbres : pas sous un tronc ni sous ce qui couvre.
+                            if crate::haigoke::replaceable(cur) && uy + 1 < H && !opaque(c.get(ux, uy + 1, uz)) && !crate::woods::is_log(c.get(ux, uy + 1, uz)) {
+                                set_m(&mut c, ux, uy, uz, HAIGOKE, 0);
+                            }
+                            continue;
+                        }
+                        if cur != AIR || uy < 1 || c.get(ux, uy - 1, uz) != HAIGOKE || uy + 2 >= H {
+                            continue;
+                        }
+                        match b {
+                            HAIGOKE_SHIKI => {
+                                // Ses pans contre les murs du chunk, et une fois sur deux par pan, un tapis du haut
+                                // (MossyCarpetBlock.placeAt).
+                                let at = |c: &Chunk, p: [i32; 3]| spot(p).map_or((AIR, 0), |(a, b, d)| (c.get(a, b, d), c.m[idx(a, b, d)]));
+                                let m = crate::haigoke::updated(&|p| at(&c, p), q, b, 0, true);
+                                set_m(&mut c, ux, uy, uz, b, m);
+                                let mut side = Rng::new(hash(x + q[0], h + 1 + q[1], z + q[2], seed ^ 0x4a16) as u64);
+                                if let Some(top) = crate::haigoke::topper(&|p| at(&c, p), q, m, &mut || side.f() < 0.5) {
+                                    set_m(&mut c, ux, uy + 1, uz, HAIGOKE_SHIKI_UE, top);
+                                    let n = crate::haigoke::updated(&|p| at(&c, p), q, b, m, false);
+                                    set_m(&mut c, ux, uy, uz, b, n);
+                                }
+                            }
+                            KAYA if c.get(ux, uy + 1, uz) == AIR => {
+                                set_m(&mut c, ux, uy, uz, KAYA, 0);
+                                set_m(&mut c, ux, uy + 1, uz, KAYA, crate::flowers::UPPER);
+                            }
+                            KAYA => {}
+                            _ => set_m(&mut c, ux, uy, uz, b, 0),
+                        }
+                    }
+                }
+                let free = |q: [i32; 3]| relief(q).0 == AIR;
+                let hangs: Vec<([i32; 3], f32)> = tree.logs.iter().map(|l| (l.0, 0.4)).chain(tree.leaves.iter().map(|l| (*l, 0.15))).collect();
+                for (p, chance) in hangs {
+                    if rng.f() >= chance {
+                        continue;
+                    }
+                    let below = [p[0], p[1] - 1, p[2]];
+                    if !free(below) {
+                        continue;
+                    }
+                    for (q, m) in crate::haigoke::hanger(below, &mut rng, &free) {
+                        match spot(q) {
+                            Some((ux, uy, uz)) if c.get(ux, uy, uz) == AIR => set_m(&mut c, ux, uy, uz, HAIGOKE_TARE, m),
+                            _ => break,
+                        }
+                    }
+                }
+            }
         }
     }
     jungle_vines(&mut c, seed, cx, cz, &biomes);
@@ -2516,6 +2591,9 @@ mod tests {
             // La litiere ochiba au pied des arbres des forets melees, des bois de keyaki et des erablieres (un bois
             // voisin peut en jeter un peu sur les autres), posee sur un sol plein.
             let litter: usize = chunks.iter().map(|c| count(c, OCHIBA)).sum();
+            let pale = std::ptr::eq(wood, &YANAGI_GARDEN);
+            let (moss, hanging) = (chunks.iter().map(|c| count(c, HAIGOKE)).sum::<usize>(), chunks.iter().map(|c| count(c, HAIGOKE_TARE)).sum::<usize>());
+            assert!(if pale { moss > 20 && hanging > 5 } else { moss + hanging == 0 || [&MIXED_FOREST, &KEYAKI_WOOD].iter().any(|w| std::ptr::eq(*w, wood)) }, "{} : {moss} haigoke, {hanging} pendantes", wood.name);
             let littered = [&MIXED_FOREST, &KEYAKI_WOOD, &KAEDE_WOOD].iter().any(|w| std::ptr::eq(*w, wood));
             assert!(!littered || litter > 5, "{} : {litter} litieres", wood.name);
             if std::ptr::eq(wood, &MATSU_SAVANNA) || std::ptr::eq(wood, &KUSU_JUNGLE) {

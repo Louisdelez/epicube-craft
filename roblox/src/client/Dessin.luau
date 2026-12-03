@@ -515,6 +515,27 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
 		mn, mx = tourner({ 7.8, 12, 12, 8.2, 16, 16 }, dir)
 		pave(groupe, coin, mn, mx, table.create(6, S.kakaoQueue), bloc)
+	elseif info.forme == 26 then
+		-- Tapis de haigoke (shared::haigoke) : le tapis au sol, sauf pour celui du haut, et un pan contre chaque mur
+		-- qu'il touche (deux bits par cote : +x, -x, +z, -z ; 1 bas, 2 haut).
+		local haut = bloc == B.tapisHaigokeHaut
+		if not haut then
+			pave(groupe, coin, { 0, 0, 0 }, { 1, 1 / 16, 1 }, tuiles, bloc, nil, true)
+		end
+		local e = 0.02
+		local cotes = {
+			{ { 1 - e, 0, 0 }, { 1, 1, 1 } },
+			{ { 0, 0, 0 }, { e, 1, 1 } },
+			{ { 0, 0, 1 - e }, { 1, 1, 1 } },
+			{ { 0, 0, 0 }, { 1, 1, e } },
+		}
+		for k, c in cotes do
+			local pan = bit32.band(bit32.rshift(m, 2 * (k - 1)), 3)
+			if pan ~= 0 then
+				local t = if haut then S.haigokeDessus elseif pan == 2 then S.haigokeHaut else S.haigokeBas
+				pave(groupe, coin, c[1], c[2], table.create(6, t), bloc)
+			end
+		end
 	elseif info.forme == 22 then
 		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
 		-- a 3 : +x, -x, +z, -z), le dessus (bit 4) et, pour le lichen hotaru, le dessous (bit 5). On la traverse.

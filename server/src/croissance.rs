@@ -286,6 +286,49 @@ impl Server {
         }
     }
 
+    /// Le tapis du haut sur le tapis de haigoke en `p` (createTopperWithSideChance) : chaque pan possible, une fois
+    /// sur deux, ou tous si `all` (l'engrais) ; le tapis du bas devient haut de ces cotes.
+    pub(crate) fn haigoke_topper(&mut self, p: [i32; 3], m: u8, all: bool) -> bool {
+        let world = &self.world;
+        let rng = &mut self.rng;
+        let get = |q: [i32; 3]| world.get(q).unwrap_or((AIR, 0));
+        let Some(top) = shared::haigoke::topper(&get, p, m, &mut || all || rng.f() < 0.5) else { return false };
+        self.world.set(up(p, 1), HAIGOKE_SHIKI_UE, top);
+        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+        let n = shared::haigoke::updated(&get, p, HAIGOKE_SHIKI, m, false);
+        self.world.set(p, HAIGOKE_SHIKI, n);
+        true
+    }
+
+    /// Une tache de haigoke autour de `origin`, l'air au-dessus d'une haigoke (la tache `pale_moss_patch_bonemeal`) :
+    /// 2 ou 3 cases de rayon, de la vegetation six fois sur dix ; ses tapis montent contre les murs.
+    pub(crate) fn haigoke_patch(&mut self, origin: [i32; 3]) {
+        let out = {
+            let world = &self.world;
+            let get = |q: [i32; 3]| world.get(q).unwrap_or((STONE, 0));
+            shared::haigoke::patch(&get, origin, &mut self.rng, (1, 2), HAIGOKE, 0.6, &shared::haigoke::vegetation)
+        };
+        for (q, b, _) in out {
+            match b {
+                HAIGOKE_SHIKI => {
+                    let get = |x: [i32; 3]| self.world.get(x).unwrap_or((AIR, 0));
+                    let m = shared::haigoke::updated(&get, q, b, 0, true);
+                    self.world.set(q, b, m);
+                    self.haigoke_topper(q, m, false);
+                }
+                KAYA => {
+                    if self.world.get(up(q, 1)).is_some_and(|x| x.0 == AIR) {
+                        self.world.set(q, KAYA, 0);
+                        self.world.set(up(q, 1), KAYA, shared::flowers::UPPER);
+                    }
+                }
+                _ => {
+                    self.world.set(q, b, 0);
+                }
+            }
+        }
+    }
+
     /// Un pas au hasard d'un champignon qui s'etend.
     fn jitter(&mut self, from: [i32; 3]) -> [i32; 3] {
         let dx = self.rng.range(0, 3) - 1;

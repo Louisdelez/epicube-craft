@@ -745,6 +745,7 @@ impl Server {
             Ok("fuki") => srv.demo_fuki(),
             Ok("kakao") => srv.demo_kakao(),
             Ok("ochiba") => srv.demo_ochiba(),
+            Ok("haigoke") => srv.demo_haigoke(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3120,6 +3121,13 @@ impl Server {
             // (CocoaBlock.getStateForPlacement).
             blocks::KAKAO if cell == pos || normal[1] != 0 || !shared::kakao::holds(target) => return false,
             blocks::KAKAO => shared::kakao::meta(shared::signal::index4([-normal[0] as f64, 0.0, -normal[2] as f64]), 0),
+            // Le tapis de haigoke monte contre les murs qu'il touche (MossyCarpetBlock.getStateForPlacement).
+            blocks::HAIGOKE_SHIKI => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                shared::haigoke::updated(&get, cell, nb, 0, true)
+            }
+            // La pendante : son bout, sauf si une autre pend deja dessous (HangingMossBlock.updateShape).
+            blocks::HAIGOKE_TARE => (self.world.get([cell[0], cell[1] - 1, cell[2]]).map(|x| x.0) != Some(blocks::HAIGOKE_TARE)) as u8,
             // Le bout d'une liane hozuki prend un age au hasard (GrowingPlantHeadBlock.getStateForPlacement).
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
@@ -3330,6 +3338,10 @@ impl Server {
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
         if blocks::shape(nb) == blocks::Shape::Door || shared::kusa::double(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
+        }
+        // Un tapis de haigoke contre un mur en porte un second une fois sur deux par pan (MossyCarpetBlock.setPlacedBy).
+        if nb == blocks::HAIGOKE_SHIKI {
+            self.haigoke_topper(cell, meta, false);
         }
         // Le chevet du futon, dans la case suivante (AbstractBedBlock.setPlacedBy).
         if blocks::is_bed(nb) {

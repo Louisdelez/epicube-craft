@@ -2789,7 +2789,113 @@ fn satsuki_tiles(img: &mut Img) {
     for (n, map) in [&OCHIBA1, &OCHIBA2, &OCHIBA3, &OCHIBA4].into_iter().enumerate() {
         Canvas::cutout(map, OCHIBA_PAL).blit(img, if n == 3 { t::OCHIBA4 } else { t::OCHIBA + n as u16 }, 255);
     }
+    // La haigoke (FLORA2) : le bloc et le dessus du tapis, les pans bas, haut et du tapis du haut, la pendante et son
+    // bout.
+    let pale = Canvas::tiled(&GRASS, HAIGOKE_PAL).sprinkle(&["c", "b", "a"], HAIGOKE_PAL, 30, 771).sprinkle(&["d"], HAIGOKE_PAL, 12, 772);
+    pale.blit(img, t::FLORA2, 255);
+    pale.clone().sprinkle(&["d"], HAIGOKE_PAL, 8, 773).blit(img, t::FLORA2 + 1, 255);
+    for (k, map) in [&HAIGOKE_LOW, &HAIGOKE_TALL, &HAIGOKE_UPPER, &HAIGOKE_HANG, &HAIGOKE_TIP].into_iter().enumerate() {
+        Canvas::cutout(map, HAIGOKE_PAL).blit(img, t::FLORA2 + 2 + k as u16, 255);
+    }
 }
+
+/// Le pan bas d'un tapis de haigoke, qui monte a mi-hauteur du mur.
+const HAIGOKE_LOW: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".c.a.....cb.dcd.",
+    ".c.d.d...dd.dac.",
+    ".d.bdc...cd.dbc.",
+    "cdbccbb.cbc.dbc.",
+    "ccbbdacddcabcbcb",
+    "cdcabbdccbbcdbdb",
+    "bccadcacbacabdac",
+    "ddbcbccadacbdcbc",
+    "cabcdabadcdabbbb",
+];
+/// Le pan haut, sur tout le mur sous un tapis du haut.
+const HAIGOKE_TALL: Map = [
+    "b..ccbb.........",
+    "bb.bcccb..c....b",
+    "cb.bbdcccdbd.d.c",
+    "bccbbcddcbdabbbb",
+    "cbdddbdcbbbbcccd",
+    "accccbcdbabcdcca",
+    "ccdcbcbccccbcccb",
+    "cccdcacbdccbdbbb",
+    "ccdddcccccbdbadc",
+    "ccccbccacacccbcc",
+    "ddbcbcdddbcbbbaa",
+    "dcbcdbbccdabbdba",
+    "acdcccbacbbbdbac",
+    "cdcdbccbcccdabcb",
+    "bbcdccdcacbbbacc",
+    "cdcbbbcdbcccdcbc",
+];
+/// Le pan du tapis du haut, qui prolonge le pan haut.
+const HAIGOKE_UPPER: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "...d....c.......",
+    "...cc...d......a",
+    "...bb...d.....cc",
+    "c.bcb..ab..ac.bc",
+    "dbacb.cbb..dabcc",
+    "cbbadabbbccbabbb",
+    "bcacdbcaabbbcdac",
+    "baccdbcbccbccdcc",
+];
+/// La haigoke pendante : des meches grises.
+const HAIGOKE_HANG: Map = [
+    ".c..a.c.cd.c.cd.",
+    ".c....c.bc.b.cc.",
+    ".d.ba.d.cc.c.ba.",
+    ".c.ac.b.bd.b.b..",
+    ".b.cc.c..c.b.ac.",
+    ".c.bb.a.cc.b.dc.",
+    ".d.cc...cc.b.ca.",
+    ".cccc.c.ab.a.dcc",
+    ".c.bb.d.ddcbcc..",
+    ".c.cd.b.cc.c.db.",
+    ".c.ac.d.dd.b.cb.",
+    ".a.cc.b.d.....c.",
+    ".c.ac.d.ad.c.ca.",
+    ".b.ba.c.bc.a.ad.",
+    ".c.cb.a.dc.a.bc.",
+    ".a.ad.c.db.c..a.",
+];
+/// Son bout : des meches qui s'arretent.
+const HAIGOKE_TIP: Map = [
+    ".b.bb.c.cb.c.cc.",
+    ".a.bc.b.cc.c.cc.",
+    ".b.cc.d.cd.c.cc.",
+    ".c.ca.a.bc.c.bb.",
+    ".b.cc.b.cc.c.cb.",
+    ".c.cc.c.bd.c.cb.",
+    ".d.bd.c.cd.c.bc.",
+    ".b.cc.c.ac.a.da.",
+    ".c.bb.b..d.c..b.",
+    ".d..c.b..c.c..d.",
+    ".a..a.b..c.a..b.",
+    ".b..c....c.c....",
+    ".c..c....c.c....",
+    ".c..c....c.c....",
+    ".b..a......c....",
+    "................",
+];
+/// Le gris-vert cendre de la haigoke.
+const HAIGOKE_PAL: &Pal = &[('a', 0x5E6A5C), ('b', 0x7A8878), ('c', 0x98A494), ('d', 0xB8C0B0)];
 
 /// La litiere : une, deux, trois ou quatre feuilles d'erable mortes, une par quart, en etoile a cinq pointes.
 const OCHIBA1: Map = [

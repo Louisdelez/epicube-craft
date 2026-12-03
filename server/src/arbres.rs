@@ -386,6 +386,51 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=haigoke) : devant le joueur, un sol de haigoke et ses tapis ; contre un mur de
+    /// pierre, des tapis bas, et d'autres coiffes d'un tapis du haut ; sous un auvent, des haigoke pendantes.
+    pub(crate) fn demo_haigoke(&mut self) {
+        use shared::haigoke::{with_side, LOW, TALL};
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let mut rng = shared::util::Rng::new(6);
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, HAIGOKE, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+                if z > 0 && z < 7 && rng.range(0, 3) == 0 {
+                    self.world.set([p[0], o[1], p[2]], if rng.range(0, 3) == 0 { TALLGRASS } else { HAIGOKE_SHIKI }, 0);
+                }
+            }
+        }
+        // Le mur (au sud, +z : le pan 2) et ses tapis.
+        for x in -7..=7 {
+            for dy in 0..4 {
+                self.world.set([o[0] + x, o[1] + dy, o[2] + 8], STONE, 0);
+            }
+            let tall = x % 3 == 0;
+            self.world.set([o[0] + x, o[1], o[2] + 7], HAIGOKE_SHIKI, with_side(0, 2, if tall { TALL } else { LOW }));
+            if tall {
+                self.world.set([o[0] + x, o[1] + 1, o[2] + 7], HAIGOKE_SHIKI_UE, with_side(0, 2, LOW));
+            }
+        }
+        // L'auvent et ses pendantes.
+        for x in -9..=-3 {
+            for z in 1..=4 {
+                self.world.set([o[0] + x, o[1] + 5, o[2] + z], STONE, 0);
+                if (x + z) % 2 == 0 {
+                    let n = rng.range(1, 4);
+                    for k in 1..=n {
+                        self.world.set([o[0] + x, o[1] + 5 - k, o[2] + z], HAIGOKE_TARE, (k == n) as u8);
+                    }
+                }
+            }
+        }
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
     /// tournee au hasard, autour de deux troncs de kaede.
     pub(crate) fn demo_ochiba(&mut self) {

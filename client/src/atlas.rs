@@ -1196,6 +1196,10 @@ mod palette_pont {
             ("akitabukiTranche", blocks::t::FLORA1 + 12),
             // La queue de la cabosse de kakao.
             ("kakaoQueue", blocks::t::FLORA1 + 17),
+            // Les pans du tapis de haigoke : bas, haut, et ceux du tapis du haut.
+            ("haigokeBas", blocks::t::FLORA2 + 2),
+            ("haigokeHaut", blocks::t::FLORA2 + 3),
+            ("haigokeDessus", blocks::t::FLORA2 + 4),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
