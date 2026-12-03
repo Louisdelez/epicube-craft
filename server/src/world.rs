@@ -333,6 +333,8 @@ pub struct World {
     pub changes: Vec<([i32; 3], blocks::B, u8)>,
     /// Les parures qui ont change (les motifs d'une banniere posee ou retiree), a envoyer aux clients.
     pub art_changes: Vec<([i32; 3], u64)>,
+    /// Les ecrits qui viennent de changer (le texte d'un panneau), a annoncer aux joueurs ; vide : retire.
+    pub text_changes: Vec<([i32; 3], String)>,
     /// Blocs qui viennent de changer, dans l'ordre : leurs voisins vont reagir (voir `sim`).
     pub updates: std::collections::VecDeque<[i32; 3]>,
     /// Ticks planifies, comme dans Minecraft : (echeance, priorite, ordre d'arrivee) -> (position, bloc).
@@ -408,6 +410,7 @@ impl World {
             irori: HashMap::new(),
             changes: Vec::new(),
             art_changes: Vec::new(),
+            text_changes: Vec::new(),
             updates: std::collections::VecDeque::new(),
             ticks: std::collections::BTreeMap::new(),
             ticked: HashSet::new(),
@@ -618,6 +621,10 @@ impl World {
         if old != b && c.c.art.remove(&(i as u32)).is_some() {
             self.art_changes.push((p, 0));
         }
+        // De meme l'ecrit d'un panneau ; le kanban qui passe du pied au mur n'existe pas, tout autre bloc l'efface.
+        if old != b && c.c.text.remove(&(i as u32)).is_some() {
+            self.text_changes.push((p, String::new()));
+        }
         if blocks::is_signal(old) || blocks::is_signal(b) {
             if blocks::is_signal(b) {
                 self.signal.insert(p);
@@ -651,6 +658,26 @@ impl World {
         if c.c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art) {
             c.modified = true;
             self.art_changes.push((p, art));
+        }
+    }
+
+    /// L'ecrit du bloc pose en `p` (le texte d'un panneau, voir `shared::kanban`), s'il en porte un.
+    pub fn text(&self, p: [i32; 3]) -> Option<&str> {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return None;
+        }
+        self.chunks.get(&key_of(p)).and_then(|c| c.c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+    }
+
+    /// Donne son ecrit au bloc pose en `p`, ou le lui retire (vide).
+    pub fn set_text(&mut self, p: [i32; 3], text: &str) {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return;
+        }
+        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
+        if c.c.set_text((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, text) {
+            c.modified = true;
+            self.text_changes.push((p, text.to_string()));
         }
     }
 

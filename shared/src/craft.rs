@@ -135,6 +135,8 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     }
     // La tanpopo doree : huit pepites d'or autour d'une tanpopo.
     add(v, &["NNN", "NTN", "NNN"], &[('N', GOLD_NUGGET), ('T', crate::flowers::TANPOPO as Id)], crate::flowers::KIN_TANPOPO as Id, 1);
+    // La poche d'encre sumi donne la teinture noire.
+    add_any(v, &[INK_SAC], dye(dyes::BLACK), 1);
     // Les melanges.
     let d = dye;
     add_any(v, &[d(dyes::RED), d(dyes::YELLOW)], d(dyes::ORANGE), 2);
@@ -500,6 +502,9 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["WWW", "WWW"], &m, w::trapdoor(e) as Id, 2);
             add(&mut v, &["WW"], &m, w::plate(e) as Id, 1);
             add(&mut v, &["W"], &m, w::button(e) as Id, 1);
+            // Six planches sur un baton, trois kanban ; six troncs ecorces sous deux chaines, six ema.
+            add(&mut v, &["WWW", "WWW", " # "], &m, w::sign(e) as Id, 3);
+            add(&mut v, &["C C", "LLL", "LLL"], &[('C', IRON_CHAIN as Id), ('L', w::stripped_log(e) as Id)], w::ema(e) as Id, 6);
         }
         add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
@@ -781,6 +786,9 @@ pub fn fuel(id: Id) -> f64 {
         x if x == NORI_BLOCK as Id => 200.05,
         // Le bloc de charbon, comme celui de Minecraft : 16 000 ticks.
         x if x == COAL_BLOCK as Id => 800.0,
+        // Le kanban, comme les panneaux : 200 ticks ; l'ema, comme les panneaux suspendus : 800 ticks.
+        x if crate::woods::form(x as B) == Some(crate::woods::SIGN) => 10.0,
+        x if crate::woods::form(x as B) == Some(crate::woods::EMA) => 40.0,
         // La barque brule une minute (1200 ticks), avec ou sans malle.
         x if fune_of(x).is_some() => 60.0,
         _ => 0.0,
@@ -866,6 +874,14 @@ mod tests {
             assert!(out([p, p, 0, p, other, 0, p, p, 0]).is_none() && out([p, p, p, p, other, p, 0, 0, 0]).is_none() && out([0, 0, 0, p, other, 0, 0, 0, 0]).is_none());
             assert_eq!((fuel(door), fuel(trap), fuel(plate), fuel(button)), (10.0, 15.0, 15.0, 5.0));
             assert!(fits(ANY_WOOD_SLAB, slab) && !fits(ANY_WOOD_SLAB, stairs) && !fits(ANY_WOOD_SLAB, p));
+            // Le kanban : six planches de l'essence sur un baton, trois ; l'ema : six troncs ecorces sous deux
+            // chaines, six. Par seize ; 10 s et 40 s au four.
+            let (sign, ema, bare, chain) = (w::sign(e) as Id, w::ema(e) as Id, w::stripped_log(e) as Id, IRON_CHAIN as Id);
+            assert_eq!(out([p, p, p, p, p, p, 0, s, 0]), Some((sign, 3)), "{}", name(sign));
+            assert_eq!(out([chain, 0, chain, bare, bare, bare, bare, bare, bare]), Some((ema, 6)), "{}", name(ema));
+            assert!(out([p, p, p, p, other, p, 0, s, 0]).is_none() && out([chain, 0, chain, bare, bare, bare, bare, bare, w::log(e) as Id]).is_none());
+            assert_eq!((fuel(sign), fuel(ema), max_stack(sign), max_stack(ema)), (10.0, 40.0, 16, 16));
+            assert_eq!((fuel(w::wall_sign(e) as Id), place_block(w::wall_sign(e) as Id), place_block(w::wall_ema(e) as Id), place_block(sign)), (0.0, None, None, Some(sign as B)));
             // La fune de l'essence : cinq planches en creux ; avec une malle, la fune a malle du meme bois.
             let (boat, chest_boat) = (fune(e), chest_fune(e));
             assert_eq!(out([0, 0, 0, p, 0, p, p, p, p]), Some((boat, 1)), "{}", name(boat));
@@ -884,6 +900,9 @@ mod tests {
         assert_eq!(wood_funes().count(), 18);
         assert!(wood_funes().all(|id| (FUNE_WOODS..FUNE_WOODS_END).contains(&id) && icon(id) >= crate::blocks::t::ITEM_FUNE_WOODS));
         assert_eq!((fune_of(FUNE_WOODS), fune_of(FUNE_WOODS + 10), fune_of(STICK)), (None, None, None));
+        // La poche d'encre sumi : une teinture noire.
+        assert_eq!(out([0, 0, 0, 0, INK_SAC, 0, 0, 0, 0]), Some((crate::dyes::dye(crate::dyes::BLACK), 1)));
+        assert_eq!((name(INK_SAC).as_str(), name(GLOW_INK).as_str(), icon(GLOW_INK)), ("Poche d'encre sumi", "Encre de hotaru-ika", crate::blocks::t::ITEM_LATE + 1));
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
         assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (10, PLANK_SLAB as Id));
         assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));

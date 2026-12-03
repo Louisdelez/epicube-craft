@@ -35,7 +35,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 8. Effets de statut (40 effets + socle) | 43 | 0 | 5 | 38 |
 | 9. Alambic et potions | 28 | 0 | 0 | 28 |
 | 10. Nourriture | 33 | 12 | 5 | 16 |
-| 11. Inventaire | 20 | 9 | 2 | 9 |
+| 11. Inventaire | 20 | 10 | 1 | 9 |
 | 12. Fabrication et livre de recettes | 10 | 4 | 4 | 2 |
 | 13. Fours et combustibles | 11 | 5 | 3 | 3 |
 | 14. Postes de travail | 8 | 1 | 1 | 6 |
@@ -47,7 +47,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
 | 22. Raids et présages | 9 | 0 | 0 | 9 |
-| **Total** | **501** | **121** | **105** | **275** |
+| **Total** | **501** | **122** | **104** | **275** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -451,7 +451,7 @@ glisser, double-clic). Epicube : `Client.inv`/`armor` (`server/src/lib.rs:630-63
 | Main secondaire (bouclier, torche, totem, carte, nourriture) | deux objets en main | rien | `absent` | « Hidari-te » (main gauche) |
 | Échanger les mains (touche F) | jongler | rien | `absent` | même touche |
 | Piles de 64 | stockage | `max_stack` (`shared/src/items.rs:334`) | `identique` | — |
-| Piles de 16 (œufs, perles, boules de neige, seau vide, panneaux, bannières, miel) | objets encombrants | kunai, œuf, perle, boule de neige, seau vide, miel hachimitsu, natte goza et bannières nobori à 16 (`shared/src/items.rs`, `max_stack`) ; pas encore de panneaux | `différent` | — |
+| Piles de 16 (œufs, perles, boules de neige, seau vide, panneaux, bannières, miel) | objets encombrants | kunai, œuf, perle, boule de neige, seau vide, miel hachimitsu, natte goza, bannières nobori, kanban et ema à 16 (`shared/src/items.rs`, `max_stack`) | `identique` | — |
 | Piles de 1 (outils, armes, armures, soupes, seaux pleins, lit) | — | `shared/src/items.rs:340-341` | `identique` | — |
 | Clic gauche/droit, moitié de pile, poser un seul objet | manipuler | `slot_click` | `identique` | — |
 | Maj + clic : vers l'autre zone (et vers four/coffre) | ranger vite | `server/src/lib.rs:2560-2577` | `identique` | — |

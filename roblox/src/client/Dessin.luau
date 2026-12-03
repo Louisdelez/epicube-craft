@@ -130,6 +130,11 @@ local BATTANTS_OUVERTS = {
 local TOUR_FUTON = { 3, 1, 0, 2 }
 -- Le bois de la hampe et de la traverse d'une banniere nobori (client/src/pixels.rs, banner_pole).
 local BOIS_NOBORI = Color3.fromRGB(107, 68, 51)
+-- Le fer des chaines d'un ema (client/src/kanban.rs, CHAIN), et ce que l'on vise d'un ema, en seiziemes, dessine
+-- la face vers +z (blocks::sign_boxes) : sa potence, d'un bord a l'autre de la case, et sa planche.
+local FER_EMA = Color3.fromRGB(58, 60, 74)
+local POTENCE_EMA = { 0, 14, 6, 16, 16, 10 }
+local PLANCHE_EMA = { 1, 0, 7, 15, 10, 9 }
 -- Les bougies d'une case, selon leur nombre : le coin (x, z) de chacune et sa hauteur, en seiziemes
 -- (blocks::candle_spots).
 local BOUGIES = {
@@ -345,6 +350,78 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		prise.CanCollide = false
 		prise:SetAttribute("b", bloc)
 		prise.Parent = groupe
+		return true
+	end
+	if info.forme == 19 then
+		-- Kanban et ema (client/src/kanban.rs) : la planche, le pied, les chaines ou la potence, de la couleur des
+		-- planches de l'essence, en quarante-huitiemes de bloc ; l'ecrit, lui, ne sort pas du jeu. Quatre formes se
+		-- suivent, seize blocs chacune : debout, au mur, pendu, a sa potence. Debout ou pendu, le panneau tourne sur
+		-- seize sens (0 : sa face regarde +z, puis vers +x) ; au mur ou a sa potence, il regarde le sens `m` de DIRS4.
+		local genre = (bloc - B.panneaux) // 16
+		local sens = bit32.band(m, 3)
+		local angle = bit32.band(m, 15) * math.pi / 8
+		if genre % 2 == 1 then
+			local d = DIRS4[sens + 1]
+			angle = math.atan2(d[1], d[2])
+		end
+		local repere = CFrame.new(coin + Vector3.new(0.5, 0, 0.5) * T) * CFrame.Angles(0, angle, 0)
+		local px = T / 48
+		local bois = info.couleur
+		local sombre = Color3.new(bois.R * 0.72, bois.G * 0.72, bois.B * 0.72)
+		local function barre(taille: Vector3, centre: Vector3, couleur: Color3, penche: number?)
+			local p = modele:Clone()
+			p.Size = taille * px
+			p.CFrame = repere * CFrame.new(centre * px) * CFrame.Angles(0, 0, penche or 0)
+			p.Color = couleur
+			p.CanCollide = false
+			p.CanQuery = false
+			p.Parent = groupe
+		end
+		-- Ce que l'on vise (blocks::sign_boxes) ; seule la potence arrete les corps.
+		local function prise(boite: { number }, dir: number, solide: boolean?)
+			local mn, mx = tourner(boite, dir)
+			local p = modele:Clone()
+			p.Size = Vector3.new(mx[1] - mn[1], mx[2] - mn[2], mx[3] - mn[3]) * T
+			p.Position = coin + Vector3.new(mn[1] + mx[1], mn[2] + mx[2], mn[3] + mx[3]) * T / 2
+			p.Transparency = 1
+			p.CanCollide = solide == true
+			p:SetAttribute("b", bloc)
+			p.Parent = groupe
+		end
+		if genre == 0 then
+			barre(Vector3.new(48, 24, 4), Vector3.new(0, 40, 0), bois)
+			barre(Vector3.new(4, 28, 4), Vector3.new(0, 14, 0), sombre)
+			prise({ 4, 0, 4, 12, 16, 12 }, 2)
+		elseif genre == 1 then
+			barre(Vector3.new(48, 24, 4), Vector3.new(0, 25.5, -22), bois)
+			prise({ 0, 4.5, 0, 16, 12.5, 2 }, sens)
+		else
+			barre(Vector3.new(42, 30, 6), Vector3.new(0, 15, 0), bois)
+			local joint = genre == 2 and bit32.btest(m, 16)
+			local haut = 48
+			if genre == 3 then
+				barre(Vector3.new(48, 6, 12), Vector3.new(0, 45, 0), sombre)
+				haut = 42
+			end
+			for _, cote in { -1, 1 } do
+				if joint then
+					-- Les chaines jointes au milieu de l'appui.
+					local long = math.sqrt(15 * 15 + 18 * 18)
+					barre(Vector3.new(3, long, 3), Vector3.new(cote * 7.5, 39, 0), FER_EMA, cote * math.atan2(15, 18))
+				else
+					barre(Vector3.new(3, haut - 30, 3), Vector3.new(cote * 15, (haut + 30) / 2, 0), FER_EMA)
+				end
+			end
+			if genre == 3 then
+				prise(POTENCE_EMA, sens, true)
+				prise(PLANCHE_EMA, sens)
+			elseif sens == 0 then
+				-- Droit : sa planche, d'est en ouest ou du nord au sud (kanban::axis).
+				prise(PLANCHE_EMA, if bit32.band(m, 15) // 4 % 2 == 0 then 2 else 0)
+			else
+				prise({ 3, 0, 3, 13, 16, 13 }, 2)
+			end
+		end
 		return true
 	end
 	if not tuiles then

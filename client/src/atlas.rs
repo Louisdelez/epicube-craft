@@ -1210,6 +1210,9 @@ mod palette_pont {
             ("boutonBois", bk::WOOD_BUTTON),
             ("plaquesBois", shared::woods::START + shared::woods::PLATE as u16 * 16),
             ("boutonsBois", shared::woods::START + shared::woods::BUTTON as u16 * 16),
+            // Les panneaux : quatre formes qui se suivent, seize blocs chacune (le kanban debout, au mur, l'ema
+            // pendu, a sa potence).
+            ("panneaux", shared::woods::START + shared::woods::SIGN as u16 * 16),
             ("teteDePoussoir", bk::PISTON_HEAD),
             ("torii", bk::ABYSS_PORTAL),
             ("relais", bk::REPEATER),

@@ -778,6 +778,10 @@ pub mod t {
     /// les modeles d'objets).
     /// Les images des barques des autres essences : seize funes, puis seize funes a malle.
     pub const ITEM_FUNE_WOODS: u16 = PAGE4 + 384;
+    /// Les images des panneaux : seize kanban, puis seize ema, par essence.
+    pub const SIGN_ICONS: u16 = PAGE4 + 416;
+    /// Les images des objets ajoutes apres les barques (`items::LATE_BASE`) : seize places.
+    pub const ITEM_LATE: u16 = PAGE4 + 448;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -830,6 +834,9 @@ pub enum Shape {
     /// Kido (le portillon) : deux battants entre deux montants, en travers de son sens ; ferme, il arrete les corps
     /// sur un bloc et demi comme une cloture, ouvert il laisse passer.
     Gate,
+    /// Panneau : le kanban sur son pied ou plaque a un mur, l'ema pendu a ses chaines ou a sa potence. Dessine a
+    /// chaque image avec son texte, comme la banniere ; on le traverse (sauf la potence).
+    Sign,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -848,6 +855,7 @@ pub fn shape(b: B) -> Shape {
             Some(crate::woods::DOOR) => Shape::Door,
             Some(crate::woods::TRAPDOOR) => Shape::Trapdoor,
             Some(crate::woods::PLATE | crate::woods::BUTTON) => Shape::Thin,
+            Some(crate::woods::SIGN | crate::woods::WALL_SIGN | crate::woods::EMA | crate::woods::WALL_EMA) => Shape::Sign,
             _ => Shape::Cube,
         },
         crate::flowers::HANABIRA => Shape::Flat,
@@ -920,6 +928,8 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle => true,
         // Le kido ouvert se traverse.
         Shape::Gate => m & DOOR_OPEN == 0,
+        // Des panneaux, seule la potence de l'ema d'un mur arrete les corps.
+        Shape::Sign => crate::woods::form(b) == Some(crate::woods::WALL_EMA),
         _ => false,
     }
 }
@@ -1089,6 +1099,28 @@ fn gate_parts(m: u8) -> Vec<Box6> {
 /// Boite d'un bloc, de (x0, y0, z0) a (x1, y1, z1), en blocs depuis son coin.
 pub type Box6 = [f32; 6];
 
+/// Les boites d'un panneau (StandingSignBlock, WallSignBlock, CeilingHangingSignBlock, WallHangingSignBlock) : on
+/// le vise par son pied (une colonne de huit seiziemes), par sa planche plaquee au mur, par la planche de l'ema
+/// (ou une colonne de dix seiziemes quand il pend en biais), par sa potence et sa planche. Pour les corps, il n'y
+/// a que la potence : deux seiziemes en haut de la case, d'un bord a l'autre.
+fn sign_boxes(b: B, m: u8, collide: bool) -> Vec<Box6> {
+    use crate::woods::{EMA, WALL_EMA, WALL_SIGN};
+    const BOARD: Box6 = [0.0625, 0.0, 0.4375, 0.9375, 0.625, 0.5625];
+    const BAR: Box6 = [0.0, 0.875, 0.375, 1.0, 1.0, 0.625];
+    match crate::woods::form(b) {
+        Some(WALL_EMA) if collide => vec![crate::copper::facing(BAR, m & 3)],
+        _ if collide => vec![],
+        Some(WALL_EMA) => vec![crate::copper::facing(BAR, m & 3), crate::copper::facing(BOARD, m & 3)],
+        Some(WALL_SIGN) => vec![crate::copper::facing([0.0, 0.28125, 0.0, 1.0, 0.78125, 0.125], m & 3)],
+        Some(EMA) => match crate::kanban::axis(b, m) {
+            Some(0) => vec![BOARD],
+            Some(_) => vec![crate::copper::facing(BOARD, 0)],
+            None => vec![[0.1875, 0.0, 0.1875, 0.8125, 1.0, 0.8125]],
+        },
+        _ => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
+    }
+}
+
 /// Les boites d'un bloc quand on ne connait de ses voisins que leur numero (ou rien : un bloc seul, une icone).
 pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Box6> {
     boxes_in(b, m, collide, |dx, dz| (near(dx, dz), 0))
@@ -1174,6 +1206,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Candle => vec![candle_box(m)],
         // La banniere se traverse ; on la vise par sa hampe (une colonne de huit seiziemes), ou, pendue, par la
         // traverse plaquee au mur (BannerBlock, WallBannerBlock).
+        Shape::Sign => sign_boxes(b, m, collide),
         Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
         Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
@@ -1366,7 +1399,7 @@ pub fn sturdy_up(b: B, m: u8) -> bool {
 /// case : une palissade, une cloison, une chaine dressee) ; les bannieres et les dalles de pression aussi, qui ne
 /// retiennent pourtant rien ; jamais l'echelle de corde.
 pub fn massive(b: B, m: u8) -> bool {
-    if is_banner(b) || is_plate(b) {
+    if is_banner(b) || is_plate(b) || crate::woods::is_sign(b) {
         return true;
     }
     if b == ROPE_LADDER || !solid(b, m) {

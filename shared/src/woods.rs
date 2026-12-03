@@ -55,6 +55,16 @@ pub const TRAPDOOR: u8 = 12;
 /// Le plancher rossignol (la dalle de pression de bois) et le sceau de bois (le bouton, presse 30 ticks).
 pub const PLATE: u8 = 13;
 pub const BUTTON: u8 = 14;
+/// Le kanban (le panneau) : debout sur son pied, tourne sur seize sens (meta), ou plaque a un mur (`WALL_SIGN`,
+/// meta : le sens de sa face). L'ema (le panneau suspendu) : pendu sous un bloc par deux chaines (meta : son sens
+/// sur seize, et `EMA_MIDDLE` quand ses chaines se rejoignent au milieu), ou a une potence plantee dans un mur
+/// (`WALL_EMA`, meta : le sens de sa face). Les formes murales ne sont pas des objets : voir `kanban`.
+pub const SIGN: u8 = 15;
+pub const WALL_SIGN: u8 = 16;
+pub const EMA: u8 = 17;
+pub const WALL_EMA: u8 = 18;
+/// Meta d'un ema pendu : ses chaines se rejoignent au milieu de son appui (sous une palissade, une chaine...).
+pub const EMA_MIDDLE: u8 = 16;
 /// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1).
 pub const MORE_LEAVES: u8 = 20;
 pub const FORMS: u8 = 32;
@@ -100,7 +110,7 @@ pub fn id(form: u8, essence: u8) -> B {
 }
 
 /// Les formes qui existent deja pour chaque essence.
-const MADE: [u8; 15] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON];
+const MADE: [u8; 19] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA];
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
@@ -215,6 +225,42 @@ pub fn plate(essence: u8) -> B {
 
 pub fn button(essence: u8) -> B {
     id(BUTTON, essence)
+}
+
+/// Le kanban d'une essence, debout et plaque a un mur ; son ema, pendu et a sa potence.
+pub fn sign(essence: u8) -> B {
+    id(SIGN, essence)
+}
+
+pub fn wall_sign(essence: u8) -> B {
+    id(WALL_SIGN, essence)
+}
+
+pub fn ema(essence: u8) -> B {
+    id(EMA, essence)
+}
+
+pub fn wall_ema(essence: u8) -> B {
+    id(WALL_EMA, essence)
+}
+
+/// Un panneau, sous l'une de ses quatre formes : un bloc qui porte un ecrit.
+pub fn is_sign(b: B) -> bool {
+    matches!(form(b), Some(SIGN | WALL_SIGN | EMA | WALL_EMA))
+}
+
+/// Un ema, pendu ou a sa potence (l'etiquette `all_hanging_signs`).
+pub fn is_ema(b: B) -> bool {
+    matches!(form(b), Some(EMA | WALL_EMA))
+}
+
+/// L'objet d'un panneau : le kanban debout, l'ema pendu. Rien pour les autres blocs.
+pub fn sign_item(b: B) -> Option<B> {
+    match of(b)? {
+        (SIGN | WALL_SIGN, e) => Some(sign(e)),
+        (EMA | WALL_EMA, e) => Some(ema(e)),
+        _ => None,
+    }
 }
 
 /// La forme d'un bloc de bois (`LOG`, `PLANKS`, `SLAB`...) ; rien pour les autres blocs.
@@ -380,7 +426,7 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         // Le plancher rossignol de hinoki garde ses lattes de toujours.
         PLATE if essence == HINOKI => blocks::t::PLATE,
         // La menuiserie montre les planches de son essence.
-        PLANKS | SLAB | STAIRS | FENCE | GATE | PLATE | BUTTON => tile_of(essence, T_PLANKS),
+        PLANKS | SLAB | STAIRS | FENCE | GATE | PLATE | BUTTON | SIGN | WALL_SIGN | EMA | WALL_EMA => tile_of(essence, T_PLANKS),
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
             KAEDE_GOLD => tile_of(KAEDE, T_GOLD),
@@ -419,6 +465,8 @@ pub fn name(b: B) -> Option<String> {
         TRAPDOOR => format!("Age-buta de {wood}"),
         PLATE => format!("Plancher rossignol de {wood}"),
         BUTTON => format!("Sceau de {wood}"),
+        SIGN | WALL_SIGN => format!("Kanban de {wood}"),
+        EMA | WALL_EMA => format!("Ema de {wood}"),
         LEAVES => match b {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
             KAEDE_ORANGE => "Feuillage orange de kaede".to_string(),
@@ -453,8 +501,15 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 15 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 15 - 12 + 2);
+        // 10 essences x 19 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
+        assert_eq!(range_ids().count(), 10 * 19 - 12 + 2);
+        // Les panneaux : quatre formes par essence, deux objets ; celles d'un mur rendent le kanban ou l'ema.
+        assert_eq!((sign(HINOKI), wall_sign(SUGI), ema(KAEDE), wall_ema(YANAGI)), (START + 15 * 16, START + 16 * 16 + 1, START + 17 * 16 + 9, START + 18 * 16 + 8));
+        assert!(is_sign(sign(MATSU)) && is_sign(wall_sign(MATSU)) && is_sign(ema(MATSU)) && is_sign(wall_ema(MATSU)) && !is_sign(planks(MATSU)));
+        assert!(is_ema(ema(KUSU)) && is_ema(wall_ema(KUSU)) && !is_ema(sign(KUSU)) && !is_ema(wall_sign(KUSU)));
+        assert_eq!((sign_item(wall_sign(KUSU)), sign_item(sign(KUSU)), sign_item(wall_ema(KUSU)), sign_item(planks(KUSU))), (Some(sign(KUSU)), Some(sign(KUSU)), Some(ema(KUSU)), None));
+        assert_eq!((name(wall_sign(SAKURA)).as_deref(), name(ema(SAKURA)).as_deref()), (Some("Kanban de sakura"), Some("Ema de sakura")));
+        assert_eq!(tile(wall_ema(SUGI), 0, 0), Some(tile_of(SUGI, T_PLANKS)));
         // Portes, trappes, planchers rossignols et sceaux : ceux de hinoki gardent leur numero d'avant.
         assert_eq!((door(HINOKI), trapdoor(HINOKI), plate(HINOKI), button(HINOKI)), (blocks::DOOR, blocks::TRAPDOOR, blocks::PLATE, blocks::WOOD_BUTTON));
         assert_eq!((of(blocks::DOOR), of(blocks::WOOD_BUTTON)), (Some((DOOR, HINOKI)), Some((BUTTON, HINOKI))));

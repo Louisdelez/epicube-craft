@@ -743,6 +743,47 @@ const ROWS: &[Row] = &[
     (crate::woods::START + 231, "sceau_sakura", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::START + 232, "sceau_yanagi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::START + 233, "sceau_kaede", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    // Les panneaux (SignBlock, les quatre formes) : 1, a la hache, qu'un poussoir detruit ; ils ne brulent pas.
+    (crate::woods::START + 240, "kanban_hinoki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 241, "kanban_sugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 242, "kanban_shirakaba", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 243, "kanban_kusu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 244, "kanban_matsu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 245, "kanban_keyaki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 246, "kanban_hirugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 247, "kanban_sakura", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 248, "kanban_yanagi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 249, "kanban_kaede", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 256, "kanban_mural_hinoki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 257, "kanban_mural_sugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 258, "kanban_mural_shirakaba", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 259, "kanban_mural_kusu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 260, "kanban_mural_matsu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 261, "kanban_mural_keyaki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 262, "kanban_mural_hirugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 263, "kanban_mural_sakura", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 264, "kanban_mural_yanagi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 265, "kanban_mural_kaede", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 272, "ema_hinoki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 273, "ema_sugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 274, "ema_shirakaba", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 275, "ema_kusu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 276, "ema_matsu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 277, "ema_keyaki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 278, "ema_hirugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 279, "ema_sakura", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 280, "ema_yanagi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 281, "ema_kaede", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 288, "ema_murale_hinoki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 289, "ema_murale_sugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 290, "ema_murale_shirakaba", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 291, "ema_murale_kusu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 292, "ema_murale_matsu", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 293, "ema_murale_keyaki", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 294, "ema_murale_hirugi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 295, "ema_murale_sakura", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 296, "ema_murale_yanagi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 297, "ema_murale_kaede", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::KAEDE_ORANGE, "feuillage_kaede_orange", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
     (crate::woods::KAEDE_GOLD, "feuillage_kaede_dore", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
 ];
@@ -853,6 +894,10 @@ mod tests {
         assert_eq!(wood(crate::woods::plate(crate::woods::SAKURA)), Some(("plancher_rossignol_sakura", 0.5, T_HACHE, (0, 0))));
         assert_eq!(wood(crate::woods::button(crate::woods::YANAGI)), Some(("sceau_yanagi", 0.5, T_HACHE, (0, 0))));
         assert_eq!((by_key("porte_hinoki"), by_key("porte_fusuma"), by_key("sceau_hinoki")), (Some(DOOR), Some(DOOR), Some(WOOD_BUTTON)));
+        // Les panneaux : 1, a la hache, detruits par un poussoir, sous leurs quatre formes.
+        for (b, key) in [(crate::woods::sign(crate::woods::HINOKI), "kanban_hinoki"), (crate::woods::wall_sign(crate::woods::SUGI), "kanban_mural_sugi"), (crate::woods::ema(crate::woods::KAEDE), "ema_kaede"), (crate::woods::wall_ema(crate::woods::YANAGI), "ema_murale_yanagi")] {
+            assert_eq!(hard(b), Some((key, 1.0, T_HACHE, (0, 0), P_DETRUIT)));
+        }
         // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
         assert_eq!(hard(crate::dyes::banner(crate::dyes::RED)), Some(("nobori_rouge", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
         assert_eq!(hard(crate::dyes::wall_banner(crate::dyes::WHITE)), Some(("nobori_mural_blanc", 1.0, T_HACHE, (0, 0), P_BLOQUE)));

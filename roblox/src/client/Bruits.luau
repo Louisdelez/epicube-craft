@@ -169,6 +169,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		-- Un tronc ecorce a la hache : le fer mord le bois, l'ecorce se dechire.
 		Bruits.jouer("coup_bois", ou, 0.8, 0.8)
 		Bruits.jouer("coup_tissu", ou, 0.5, 0.7)
+	elseif genre == 23 then
+		-- Le panneau : la teinture qu'on y passe (0), l'encre qui luit (1), celle qui l'eteint (2), la cire (3), et le
+		-- refus sourd du panneau cire (4).
+		if hauteur >= 4 then
+			Bruits.jouer("coup_bois", ou, 0.5, 0.7)
+		else
+			local ton = ({ 1.2, 1.7, 0.9, 1.4 })[math.clamp(math.floor(hauteur), 0, 3) + 1]
+			Bruits.jouer("coup_tissu", ou, if hauteur == 3 then 0.8 else 0.7, ton)
+		end
 	elseif genre == 20 then
 		-- La bougie : le briquet qui claque (1), ou la flamme que l'on mouche (0).
 		if hauteur == 1 then

@@ -257,6 +257,11 @@ impl Ui {
     }
 
     /// Texte en police a points, avec son ombre portee : lisible sur tous les fonds, sans empater les lettres.
+    /// Des lettres nues, sans ombre, a `k` pixels par point de police : l'encre d'un panneau.
+    pub fn ink(&mut self, x: f32, y: f32, k: f32, s: &str, color: [f32; 4]) {
+        self.glyphs(x.floor(), y.floor(), k, s, color);
+    }
+
     pub fn text(&mut self, x: f32, y: f32, scale: f32, s: &str, color: [f32; 4]) {
         self.text_shadowed(x, y, scale, s, color, Self::font_k(scale));
     }

@@ -18,6 +18,7 @@ mod gfx;
 mod hud;
 mod itemdefs;
 mod items3d;
+mod kanban;
 mod library;
 mod menu;
 mod mesh;
@@ -1152,6 +1153,10 @@ pub struct App {
     /// Les bannieres nobori de chaque chunk charge (leur case, en coordonnees locales) : elles se dessinent a
     /// chaque image, hors du maillage.
     banners: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les panneaux kanban et les ema de chaque chunk charge, de meme.
+    signs: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
+    sign_edit: Option<kanban::Editor>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
     hp: f32,
@@ -1338,6 +1343,8 @@ impl App {
             shelves: 0,
             loom_sel: None,
             banners: HashMap::new(),
+            signs: HashMap::new(),
+            sign_edit: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
             hp: 20.0,
@@ -1382,7 +1389,19 @@ impl App {
 
     /// La souris doit-elle etre capturee (mode jeu) ?
     fn want_grab(&self) -> bool {
-        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.chat.open && !self.mods.as_ref().is_some_and(|m| m.screen_open())
+        self.joined && self.lost.is_none() && self.window == WindowKind::None && !self.dead() && !self.typing() && !self.mods.as_ref().is_some_and(|m| m.screen_open())
+    }
+
+    /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
+    fn typing(&self) -> bool {
+        self.chat.open || self.sign_edit.is_some()
+    }
+
+    /// Le joueur a fini d'ecrire son panneau : ses quatre lignes partent au serveur, qui decide de les garder.
+    fn sign_done(&mut self) {
+        if let Some(ed) = self.sign_edit.take() {
+            self.net.send(ClientMsg::SignText { pos: self.abs_cell(ed.pos), back: ed.back, lines: ed.lines });
+        }
     }
 
     fn poll_net(&mut self, gfx: &mut Gfx) {
@@ -1447,13 +1466,28 @@ impl App {
                 ServerMsg::Chunk { cx, cz, data } => {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     if let Some(c) = Chunk::decode(&data) {
-                        // Ses bannieres : une liste a part, pour les dessiner sans fouiller le chunk a chaque image.
+                        // Ses bannieres et ses panneaux : des listes a part, pour les dessiner sans fouiller le chunk a
+                        // chaque image.
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
-                        let list: Vec<[i32; 3]> = c.b.iter().enumerate().filter(|(_, b)| (lo..=hi).contains(*b)).map(|(i, _)| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32]).collect();
+                        let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::COUNT - 1));
+                        let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
+                        let (mut list, mut signs) = (Vec::new(), Vec::new());
+                        for (i, b) in c.b.iter().enumerate() {
+                            if (lo..=hi).contains(b) {
+                                list.push(cell(i));
+                            } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
+                                signs.push(cell(i));
+                            }
+                        }
                         if list.is_empty() {
                             self.banners.remove(&(cx, cz));
                         } else {
                             self.banners.insert((cx, cz), list);
+                        }
+                        if signs.is_empty() {
+                            self.signs.remove(&(cx, cz));
+                        } else {
+                            self.signs.insert((cx, cz), signs);
                         }
                         self.world.chunks.insert((cx, cz), c);
                         // La lumiere deborde sur les voisins : on les reconstruit aussi.
@@ -1468,6 +1502,7 @@ impl App {
                     let (cx, cz) = self.loc_chunk(cx, cz);
                     self.world.chunks.remove(&(cx, cz));
                     self.banners.remove(&(cx, cz));
+                    self.signs.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -1481,6 +1516,25 @@ impl App {
                         if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
                             c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art);
                         }
+                    }
+                }
+                ServerMsg::Text { pos, text } => {
+                    let p = self.loc_cell(pos);
+                    if (0..H as i32).contains(&p[1]) {
+                        if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
+                            c.set_text((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, &text);
+                        }
+                    }
+                }
+                ServerMsg::EditSign { pos, back } => {
+                    // Le serveur nous ouvre une face d'un panneau (celui qu'on vient de poser, ou sur lequel on a
+                    // clique) : l'ecran d'ecriture part de ce qu'elle porte deja.
+                    let p = self.loc_cell(pos);
+                    let (b, _) = self.world.block(p[0], p[1], p[2]);
+                    if shared::woods::is_sign(b) && self.window == WindowKind::None && !self.dead() {
+                        let text = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).and_then(|c| c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize));
+                        self.sign_edit = Some(kanban::Editor::open(p, back, b, &shared::kanban::Sign::decode(text.unwrap_or(""))));
+                        self.chat.open = false;
                     }
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
@@ -1825,6 +1879,8 @@ impl App {
                     self.vel = Vec3::ZERO;
                     self.world.chunks.clear();
                     self.banners.clear();
+                    self.signs.clear();
+                    self.sign_edit = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
                     self.urgent.clear();
@@ -1978,11 +2034,19 @@ impl App {
         // Un autre bloc a cette place : les motifs de l'ancien s'en vont avec lui, comme sur le serveur.
         if old != b {
             c.art.remove(&(i as u32));
+            c.text.remove(&(i as u32));
         }
         if blocks::is_banner(old) != blocks::is_banner(b) {
             let list = self.banners.entry(key).or_default();
             list.retain(|p| *p != pos);
             if blocks::is_banner(b) {
+                list.push(pos);
+            }
+        }
+        if shared::woods::is_sign(old) != shared::woods::is_sign(b) {
+            let list = self.signs.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if shared::woods::is_sign(b) {
                 list.push(pos);
             }
         }
@@ -2228,6 +2292,13 @@ impl App {
         // Saisie du chat ouverte : le clavier lui appartient tout entier.
         if self.chat.open {
             self.chat_keys(inp);
+            return false;
+        }
+        // Un panneau en cours d'ecriture : de meme, jusqu'a ce que le joueur ait fini.
+        if let Some(ed) = self.sign_edit.as_mut() {
+            if ed.keys(inp) {
+                self.sign_done();
+            }
             return false;
         }
         // T ouvre le chat ; « / » l'ouvre sur une commande (quelle que soit la disposition du clavier).
@@ -3038,7 +3109,25 @@ impl App {
         let mut pause = false;
 
         // Aides au developpement.
-        if self.joined {
+        if self.joined && self.demo.as_deref().is_some_and(|d| d.starts_with("ecriture")) {
+            // L'ecran d'ecriture d'un panneau (« ecriture », ou « ecriture-ema » pour un ema) : on attend que les
+            // panneaux de la vitrine soient charges, puis on ouvre le plus proche, comme le ferait le serveur.
+            let ema = self.demo.as_deref() == Some("ecriture-ema");
+            let eye = self.pos + Vec3::Y * self.eye_h();
+            let near = self
+                .signs
+                .values()
+                .flatten()
+                .copied()
+                .filter(|p| shared::woods::is_ema(self.world.block(p[0], p[1], p[2]).0) == ema)
+                .map(|p| (p, (IVec3::from(p).as_vec3() + Vec3::splat(0.5)).distance(eye)))
+                .filter(|(_, d)| *d < shared::kanban::REACH as f32)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((p, _)) = near {
+                self.demo = None;
+                self.inbox.push_back(ServerMsg::EditSign { pos: self.abs_cell(p), back: false });
+            }
+        } else if self.joined {
             match self.demo.take().as_deref() {
                 Some("inventaire") | Some("armes") | Some("armure") | Some("creatif") => self.net.send(ClientMsg::OpenInventory),
                 Some("infos") => {
@@ -3103,8 +3192,21 @@ impl App {
         }
 
         let look = Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), self.yaw.cos() * self.pitch.cos());
+        // Le panneau qu'on ecrivait n'est plus la, ou l'on s'en est eloigne de plus de huit blocs : l'ecran se ferme
+        // (AbstractSignEditScreen.tick).
+        if let Some(ed) = &self.sign_edit {
+            let center = IVec3::from(ed.pos).as_vec3() + Vec3::splat(0.5);
+            let far = (self.pos + Vec3::Y * self.eye_h()).distance(center) > shared::kanban::REACH as f32;
+            if far || self.dead() || !shared::woods::is_sign(self.world.block(ed.pos[0], ed.pos[1], ed.pos[2]).0) {
+                self.sign_done();
+            }
+        }
         if active {
             pause = self.handle_keys(inp, grabbed);
+            // Le bouton « Terminé » de l'ecran d'ecriture.
+            if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
+                self.sign_done();
+            }
             if grabbed {
                 let before = self.swing;
                 self.swing_told = false;
@@ -3512,6 +3614,25 @@ impl App {
                 let phase = (beat + self.clock * 20.0).rem_euclid(100.0) / 100.0;
                 let cloth = nobori::design(color, c.art_at(lx, ly, lz));
                 nobori::push_banner(&mut ents, at, b, m, phase, cloth, self.light_at(at + Vec3::Y * 0.5));
+            }
+        }
+        // Les panneaux kanban et les ema des alentours : la planche de loin, l'ecrit jusqu'a soixante-quatre blocs.
+        for (key, list) in &self.signs {
+            let Some(c) = self.world.chunks.get(key) else { continue };
+            for p in list {
+                let at = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
+                if at.distance_squared(self.pos) > 96.0 * 96.0 || !(0..H as i32).contains(&p[1]) {
+                    continue;
+                }
+                let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                let i = idx(lx, ly, lz);
+                let (b, m) = (c.b[i], c.m[i]);
+                if !shared::woods::is_sign(b) {
+                    continue;
+                }
+                let read = at.distance_squared(eye) < kanban::READ * kanban::READ;
+                let sign = c.text_at(lx, ly, lz).filter(|_| read).map(shared::kanban::Sign::decode);
+                kanban::push_sign(&mut ents, at, b, m, sign.as_ref(), eye, self.light_at(at + Vec3::Y * 0.5));
             }
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.
@@ -4024,7 +4145,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }
@@ -4228,7 +4349,7 @@ impl Shell {
             return;
         };
         // On ne parle qu'en jeu, hors saisie du chat ; la touche V ouvre la porte en mode « appuyer pour parler ».
-        let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.chat.open);
+        let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.typing());
         // La porte : la touche V en mode « appuyer pour parler », toujours ouverte en mode permanent.
         // Pendant le test « s'entendre », elle s'ouvre aussi depuis les menus.
         let here = playing || self.mic_echo;
@@ -4597,7 +4718,7 @@ impl Shell {
             self.touch.draw(&mut ui, s);
         }
         // La barre des amis, par-dessus tout, sur tous les ecrans. En partie, sa touche la deplie.
-        let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.chat.open);
+        let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.typing());
         let friends_key = self.settings.controls.key(controls::Act::Friends);
         if playing && !self.friends.open && !closing && raw.pressed.contains(&friends_key) {
             self.friends.toggle();

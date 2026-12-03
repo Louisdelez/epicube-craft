@@ -1214,6 +1214,10 @@ impl App {
         let (w, h) = (ui.w, ui.h);
         let _ = grabbed;
         self.draw_chat(ui, s);
+        // L'ecran d'ecriture d'un panneau, par-dessus le jeu.
+        if let Some(ed) = &self.sign_edit {
+            ed.draw(ui, s, self.clock, inp.mouse);
+        }
         // Chat vocal : qui parle en ce moment (soi-meme compris).
         let mut talkers: Vec<String> = self.others.values().filter(|r| r.talk > 0.0).map(|r| r.name.clone()).collect();
         talkers.sort_unstable();

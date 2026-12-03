@@ -179,6 +179,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             audio::play_tuned("coup_bois", Some(at), 0.7, 1.25, audio::RANGE);
             audio::play_tuned("coup_tissu", Some(at), 0.6, 1.1, audio::RANGE);
         }
+        // Le panneau : la teinture qu'on y passe (un pinceau doux), l'encre qui luit (plus claire), celle qui
+        // l'eteint, la cire qui le fige, et le refus sourd du panneau cire.
+        kind::SIGN => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.7, 1.2, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.7, 1.7, audio::RANGE),
+            2 => audio::play_tuned("coup_tissu", Some(at), 0.7, 0.9, audio::RANGE),
+            3 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.4, audio::RANGE),
+            _ => audio::play_tuned("coup_bois", Some(at), 0.5, 0.7, audio::RANGE),
+        },
         // L'ampoule d'akagane qui s'allume (plus aigu) ou s'eteint.
         kind::BULB => audio::play_tuned("clic", Some(at), 0.7, if pitch == 1 { 1.3 } else { 0.8 }, audio::RANGE),
         // Portes et trappes : le bois grince comme un coffre, le fer et l'akagane sonnent ; la trappe plus aigue, le

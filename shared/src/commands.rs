@@ -221,6 +221,7 @@ fn plain_items() -> impl Iterator<Item = Id> {
         // Le verrou de l'artisan karakuri n'est pas un objet a donner.
         .chain((items::EXTRA_BASE..items::EXTRA_END).filter(|id| *id != items::LOCKED_SLOT))
         .chain(items::wood_funes())
+        .chain(items::LATE_BASE..items::LATE_END)
 }
 
 /// Ce que le jeu lui-meme donne a tenir, sans les mods : ses blocs posables, puis ses objets.

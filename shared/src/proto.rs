@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 41;
+pub const PROTOCOL_VERSION: u32 = 42;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -101,6 +101,9 @@ pub mod sound {
     pub const LOOM: u8 = 21;
     /// Un tronc ou un bois ecorce a la hache.
     pub const STRIP: u8 = 22;
+    /// Un panneau : `pitch` 0 une teinture, 1 l'encre qui luit, 2 la poche d'encre, 3 la cire, 4 un panneau cire
+    /// que l'on ne peut plus ecrire.
+    pub const SIGN: u8 = 23;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -301,6 +304,9 @@ pub enum ClientMsg {
     RideJump { power: u8 },
     /// Le motif choisi au metier hataori (voir `nobori`).
     Loom { pattern: u8 },
+    /// Le joueur a fini d'ecrire la face d'un panneau que le serveur lui a ouverte (`ServerMsg::EditSign`) : ses
+    /// quatre lignes.
+    SignText { pos: [i32; 3], back: bool, lines: [String; 4] },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -434,6 +440,10 @@ pub enum ServerMsg {
     Art { pos: [i32; 3], art: u64 },
     /// Le motif que le metier hataori tient pour choisi (None : aucun).
     LoomPick { pattern: Option<u8> },
+    /// L'ecrit d'un bloc pose (le texte d'un panneau, voir `kanban::Sign::encode`) ; vide : il n'en a plus.
+    Text { pos: [i32; 3], text: String },
+    /// Le joueur peut ecrire ce panneau : sa face de devant, ou celle de derriere (`back`).
+    EditSign { pos: [i32; 3], back: bool },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

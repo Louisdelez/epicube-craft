@@ -22,6 +22,8 @@ pub struct Chunk {
     /// La parure des blocs qui en portent une (les motifs d'une banniere nobori, voir `nobori`), rangee par
     /// l'indice du bloc. Vide presque partout.
     pub art: std::collections::BTreeMap<u32, u64>,
+    /// L'ecrit des blocs qui en portent un (le texte d'un panneau kanban, voir `kanban`), range de meme.
+    pub text: std::collections::BTreeMap<u32, String>,
 }
 
 impl Default for Chunk {
@@ -32,7 +34,7 @@ impl Default for Chunk {
 
 impl Chunk {
     pub fn new() -> Self {
-        Chunk { b: vec![0; VOL], m: vec![0; VOL], art: Default::default() }
+        Chunk { b: vec![0; VOL], m: vec![0; VOL], art: Default::default(), text: Default::default() }
     }
 
     #[inline]
@@ -132,14 +134,43 @@ impl Chunk {
         rle16(&self.b, &mut out);
         rle(&self.m, &mut out);
         // Les parures, s'il y en a : leur nombre, puis l'indice et la parure de chacune.
-        if !self.art.is_empty() {
+        if !self.art.is_empty() || !self.text.is_empty() {
             out.extend_from_slice(&(self.art.len() as u32).to_le_bytes());
             for (i, a) in &self.art {
                 out.extend_from_slice(&i.to_le_bytes());
                 out.extend_from_slice(&a.to_le_bytes());
             }
         }
+        // Les ecrits, s'il y en a, apres les parures : leur nombre, puis l'indice, la longueur et les octets de
+        // chacun.
+        if !self.text.is_empty() {
+            out.extend_from_slice(&(self.text.len() as u32).to_le_bytes());
+            for (i, t) in &self.text {
+                let bytes = &t.as_bytes()[..t.len().min(u16::MAX as usize)];
+                out.extend_from_slice(&i.to_le_bytes());
+                out.extend_from_slice(&(bytes.len() as u16).to_le_bytes());
+                out.extend_from_slice(bytes);
+            }
+        }
         out
+    }
+
+    /// L'ecrit du bloc de cette case, s'il en porte un.
+    pub fn text_at(&self, x: usize, y: usize, z: usize) -> Option<&str> {
+        self.text.get(&(idx(x, y, z) as u32)).map(String::as_str)
+    }
+
+    /// Donne son ecrit au bloc de cette case, ou le lui retire (vide). Vrai si quelque chose a change.
+    pub fn set_text(&mut self, x: usize, y: usize, z: usize, text: &str) -> bool {
+        let i = idx(x, y, z) as u32;
+        if text.is_empty() {
+            self.text.remove(&i).is_some()
+        } else if self.text.get(&i).is_some_and(|t| t == text) {
+            false
+        } else {
+            self.text.insert(i, text.to_string());
+            true
+        }
     }
 
     /// La parure du bloc de cette case (0 : aucune).
@@ -205,6 +236,20 @@ impl Chunk {
                     pos += 12;
                     if (i as usize) < VOL && a != 0 {
                         c.art.insert(i, a);
+                    }
+                }
+            }
+            // Puis les ecrits, dans les chunks qui en portent.
+            if pos < body.len() {
+                let n = u32::from_le_bytes(body.get(pos..pos + 4)?.try_into().ok()?);
+                pos += 4;
+                for _ in 0..n {
+                    let i = u32::from_le_bytes(body.get(pos..pos + 4)?.try_into().ok()?);
+                    let len = u16::from_le_bytes(body.get(pos + 4..pos + 6)?.try_into().ok()?) as usize;
+                    let t = std::str::from_utf8(body.get(pos + 6..pos + 6 + len)?).ok()?;
+                    pos += 6 + len;
+                    if (i as usize) < VOL && !t.is_empty() {
+                        c.text.insert(i, t.to_string());
                     }
                 }
             }
@@ -376,6 +421,30 @@ mod tests {
     }
 
     /// Les parures (les motifs des bannieres) suivent le chunk ; un chunk qui n'en a pas s'ecrit comme avant.
+    #[test]
+    fn text_travels_with_the_chunk() {
+        let mut c = Chunk::new();
+        c.set(4, 200, 9, 7);
+        assert!(c.set_text(4, 200, 9, "p0p00\nBonjour\n\n\n\n\n\n\n") && !c.set_text(4, 200, 9, "p0p00\nBonjour\n\n\n\n\n\n\n"));
+        assert!(c.set_text(0, 1, 0, "été à Kyōto"));
+        // Avec ou sans parure a cote : les deux listes se relisent.
+        for art in [0, 99] {
+            c.set_art(1, 2, 3, art);
+            let d = Chunk::decode(&c.encode()).expect("relu");
+            assert_eq!((d.text_at(4, 200, 9), d.text_at(0, 1, 0), d.text_at(5, 5, 5)), (Some("p0p00\nBonjour\n\n\n\n\n\n\n"), Some("été à Kyōto"), None));
+            assert_eq!((&c.b, &c.art, &c.text), (&d.b, &d.art, &d.text));
+        }
+        // Un ecrit retire ne laisse rien ; un chunk sans ecrit garde le format d'avant.
+        assert!(c.set_text(4, 200, 9, "") && c.set_text(0, 1, 0, "") && !c.set_text(0, 1, 0, ""));
+        let d = Chunk::decode(&c.encode()).expect("relu");
+        assert!(d.text.is_empty() && d.art_at(1, 2, 3) == 99);
+        // Un ecrit coupe en route : le chunk est refuse, pas lu de travers.
+        c.set_text(0, 1, 0, "abc");
+        let mut cut = c.encode();
+        cut.pop();
+        assert!(Chunk::decode(&cut).is_none());
+    }
+
     #[test]
     fn art_travels_with_the_chunk() {
         let mut c = crate::gen::generate(0, 42, 3, -2);

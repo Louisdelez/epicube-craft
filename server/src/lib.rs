@@ -18,6 +18,7 @@ mod garde;
 mod mains;
 mod portes;
 mod golem;
+mod kanban;
 mod lanceur;
 mod lumiere;
 mod meteo;
@@ -349,6 +350,8 @@ struct Client {
     window: Win,
     /// Le motif choisi au metier hataori (voir `nobori::selection`).
     loom: Option<u8>,
+    /// Le panneau que le joueur est en train d'ecrire (voir `kanban`) : lui seul peut en changer le texte.
+    editing: Option<[i32; 3]>,
     sel: usize,
     hp: f64,
     hunger: f64,
@@ -518,6 +521,9 @@ struct Server {
     mod_deaths: Vec<(u8, u8, u8, Vec3)>,
     /// Experience a repandre en orbes : (ou, points).
     xp_due: Vec<(Vec3, u32)>,
+    /// Les panneaux a ouvrir a leur joueur (lui, la case, le derriere ?) : l'invitation part apres le bloc et son
+    /// ecrit, pour que le client sache deja ce qu'il ouvre.
+    sign_due: Vec<(u32, [i32; 3], bool)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
     /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
@@ -617,6 +623,7 @@ impl Server {
             mod_kicks: Vec::new(),
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
+            sign_due: Vec::new(),
             breach: 0,
             blame: None,
             blast: 0,
@@ -726,6 +733,7 @@ impl Server {
             Ok("bois") => srv.demo_woods(None),
             Ok("menuiserie") => srv.demo_joinery(),
             Ok("barques") => srv.demo_boats(),
+            Ok("panneaux" | "ecriture" | "ecriture-ema") => srv.demo_signs(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -841,6 +849,7 @@ impl Client {
                         craft: [None; 9],
                         window: Win::None,
                         loom: None,
+                        editing: None,
                         sel: 0,
                         hp: 20.0,
                         hunger: 20.0,
@@ -1412,6 +1421,7 @@ impl Server {
                 | ClientMsg::OpenInventory
                 | ClientMsg::Pick { .. }
                 | ClientMsg::Loom { .. }
+                | ClientMsg::SignText { .. }
         );
         if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
             return;
@@ -1531,6 +1541,7 @@ impl Server {
                 self.loom_settle(id, None);
             }
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
+            ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
@@ -2519,6 +2530,7 @@ impl Server {
             use blocks::*;
             matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
+                || shared::woods::is_sign(b)
                 || opens_by_hand(b)
                 || is_chest(b)
                 || is_bed(b)
@@ -2615,6 +2627,8 @@ impl Server {
                     self.press_button(pos, bm);
                     return true;
                 }
+                // Un panneau : la teinture, l'encre ou la cire que l'on tient, sinon on l'ecrit.
+                _ if shared::woods::is_sign(b) && self.sign_use(id, pos, b, bm) => return true,
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.chest_blocked(pos) => return true,
                 blocks::TRAPPED_CHEST => {
@@ -3045,9 +3059,20 @@ impl Server {
         } else {
             None
         };
-        let nb = banner.map_or(nb, |s| s.0);
+        // Le kanban et l'ema : debout ou plaque, pendu ou a sa potence, selon le regard et ce qui peut le porter.
+        let sign = if shared::woods::is_sign(nb) {
+            let (yaw, sneaking) = self.clients.get(&id).map_or((0.0, false), |c| (c.yaw, c.sneaking));
+            match self.sign_state(cell, (cell != pos).then_some(normal), look, yaw, sneaking, nb) {
+                Some(state) => Some(state),
+                None => return false,
+            }
+        } else {
+            None
+        };
+        let nb = banner.or(sign).map_or(nb, |s| s.0);
         let meta = match nb {
             _ if banner.is_some() => banner.map_or(0, |s| s.1),
+            _ if sign.is_some() => sign.map_or(0, |s| s.1),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
@@ -3220,6 +3245,11 @@ impl Server {
         }
         if banner.is_some() {
             self.world.set_art(cell, st.art);
+        }
+        // Un panneau pose est vierge, et celui qui le pose en ecrit aussitot le devant (SignItem).
+        if sign.is_some() {
+            self.world.set_text(cell, &shared::kanban::Sign::default().encode());
+            self.open_sign(id, cell, false);
         }
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
         if blocks::shape(nb) == blocks::Shape::Door || shared::flowers::tall(nb) {
@@ -4297,6 +4327,20 @@ impl Server {
                 if c.dim == self.dim && c.sent.contains(&key) {
                     c.send(ServerMsg::Art { pos, art });
                 }
+            }
+        }
+        // Les ecrits (le texte des panneaux), de meme.
+        for (pos, text) in std::mem::take(&mut self.world.text_changes) {
+            let key = (pos[0] >> 4, pos[2] >> 4);
+            for c in self.clients.values() {
+                if c.dim == self.dim && c.sent.contains(&key) {
+                    c.send(ServerMsg::Text { pos, text: text.clone() });
+                }
+            }
+        }
+        for (id, pos, back) in std::mem::take(&mut self.sign_due) {
+            if let Some(c) = self.clients.get(&id).filter(|c| c.editing == Some(pos)) {
+                c.send(ServerMsg::EditSign { pos, back });
             }
         }
         // Un conteneur qui change peut faire bouger une balance onmyo.

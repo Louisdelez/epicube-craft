@@ -322,6 +322,14 @@ pub const EXTRA_END: Id = 503;
 pub const FUNE_WOODS: Id = 504;
 pub const FUNE_WOODS_END: Id = FUNE_WOODS + 32;
 
+/// Les objets ajoutes apres les barques : leurs images sont dans `t::ITEM_LATE`.
+pub const LATE_BASE: Id = FUNE_WOODS_END;
+/// La poche d'encre sumi (la poche d'encre de Minecraft) : elle eteint l'ecrit qui luit, et donne la teinture
+/// noire. L'encre de hotaru-ika (la poche d'encre luisante) : elle fait luire l'ecrit d'un panneau.
+pub const INK_SAC: Id = LATE_BASE;
+pub const GLOW_INK: Id = LATE_BASE + 1;
+pub const LATE_END: Id = LATE_BASE + 2;
+
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
     if essence == crate::woods::HINOKI {
@@ -680,7 +688,7 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
     } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
@@ -852,6 +860,11 @@ pub fn icon(id: Id) -> u16 {
         b if crate::dyes::candle_color(b).is_some() => return t::CANDLE_ICONS + crate::dyes::candle_color(b).unwrap_or(0) as u16,
         // La banniere nobori : sa hampe et son etoffe, de sa couleur (ses motifs se peignent par-dessus).
         b if crate::blocks::is_banner(b) => return t::BANNER_ICONS + crate::dyes::banner_any(b).unwrap_or(0) as u16,
+        // Le kanban sur son pied, l'ema a ses chaines, dans le bois de leur essence.
+        b if crate::woods::is_sign(b) => {
+            let e = crate::woods::of(b).map_or(0, |f| f.1) as u16;
+            return t::SIGN_ICONS + crate::woods::is_ema(b) as u16 * 16 + e;
+        }
         _ => {}
     }
     if crate::blocks::is_block_item(id) {
@@ -890,6 +903,8 @@ pub fn icon(id: Id) -> u16 {
         t::ITEM_ARMOR[(k / 8) as usize] + k % 8
     } else if (EXTRA_BASE..EXTRA_END).contains(&id) {
         t::ITEM_EXTRA + (id - EXTRA_BASE)
+    } else if (LATE_BASE..LATE_END).contains(&id) {
+        t::ITEM_LATE + (id - LATE_BASE)
     } else if (YUMI..=SHIELD).contains(&id) {
         t::ITEM_TOOLS + 25 + (id - YUMI)
     } else {
@@ -910,6 +925,8 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
         _ if crate::dyes::wall_banner_color(id as B).is_some() => None,
+        // De meme le kanban plaque a un mur et l'ema a sa potence : on pose le kanban, l'ema.
+        _ if crate::woods::sign_item(id as B).is_some_and(|item| item != id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
     }
@@ -917,7 +934,17 @@ pub fn place_block(id: Id) -> Option<B> {
 
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner) || b == CACTUS || crate::blocks::is_lantern(b)
+    // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner)
+        || b == CACTUS
+        || crate::blocks::is_lantern(b)
+        || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
+}
+
+/// Un appui en son milieu, de quoi pendre un tsuri-doro ou un ema, ou porter une bougie : un bloc plein, une
+/// cloison, des barreaux, une palissade, une chaine ou un hiraishin (BlockState.isFaceSturdy, SupportType.CENTER).
+fn center_support(b: B) -> bool {
+    opaque(b) || crate::dyes::is_glass(b) || matches!(shape(b), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(b) || crate::copper::is_rod(b)
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
@@ -930,6 +957,9 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
         _ if crate::dyes::wall_banner_color(b).is_some() => crate::signal::neg(crate::signal::DIRS4[(m & 3) as usize]),
+        // Le kanban plaque tient au mur qu'il a dans le dos, l'ema pendu au bloc du dessus.
+        _ if crate::woods::form(b) == Some(crate::woods::WALL_SIGN) => crate::signal::neg(crate::signal::DIRS4[(m & 3) as usize]),
+        _ if crate::woods::form(b) == Some(crate::woods::EMA) => [0, 1, 0],
         _ => [0, -1, 0],
     }
 }
@@ -966,9 +996,12 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).
-        _ if crate::blocks::is_lantern(b) || crate::blocks::is_candle(b) => {
-            opaque(below) || crate::dyes::is_glass(below) || matches!(shape(below), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(below) || crate::copper::is_rod(below)
-        }
+        _ if crate::blocks::is_lantern(b) || crate::blocks::is_candle(b) => center_support(below),
+        // L'ema pend d'un appui en son milieu, ou d'un autre ema (CeilingHangingSignBlock.canSurvive).
+        _ if crate::woods::form(b) == Some(crate::woods::EMA) => center_support(below) || crate::woods::is_ema(below),
+        // Le kanban, debout ou plaque, veut un bloc massif (SignBlock.canSurvive, isSolid) ; l'ema a sa potence ne
+        // demande rien une fois pose.
+        _ if matches!(crate::woods::form(b), Some(crate::woods::SIGN | crate::woods::WALL_SIGN)) => crate::blocks::massive(below, 0),
         // La banniere nobori, debout ou accrochee, veut un bloc massif (BannerBlock.canSurvive, isSolid).
         _ if crate::blocks::is_banner(b) => crate::blocks::massive(below, 0),
         _ => true,
@@ -977,7 +1010,7 @@ pub fn support_ok(b: B, below: B) -> bool {
 
 /// Comme `support_ok`, en comptant l'etat du bloc qui porte : une chaine couchee ne porte pas de banniere.
 pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
-    if crate::blocks::is_banner(b) {
+    if crate::blocks::is_banner(b) || matches!(crate::woods::form(b), Some(crate::woods::SIGN | crate::woods::WALL_SIGN)) {
         crate::blocks::massive(below, bm)
     } else {
         support_ok(b, below)
@@ -1303,6 +1336,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         _ if crate::blocks::is_candle(b) => one(b as Id, crate::blocks::candle_count(m) as i32),
         // La banniere accrochee rend la banniere debout de sa couleur (ses motifs, le serveur les lui rend).
         _ if crate::dyes::wall_banner_color(b).is_some() => one(crate::dyes::banner(crate::dyes::wall_banner_color(b).unwrap_or(0)) as Id, 1),
+        // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
+        _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
         crate::flowers::HANABIRA => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
@@ -1441,6 +1476,8 @@ pub fn name(id: Id) -> String {
         COPPER_NUGGET => "Pepite d'akagane",
         GUNJO => "Gunjō",
         NENDO_BALL => "Boule d'argile",
+        INK_SAC => "Poche d'encre sumi",
+        GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
         KAPPA_SHELL => "Carapace de kappa",
         GOLDEN_KABOCHA => "Kabocha doree",

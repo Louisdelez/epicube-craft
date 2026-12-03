@@ -2762,6 +2762,66 @@ fn door_tiles(img: &mut Img) {
     }
 }
 
+/// Les icones des panneaux : le kanban sur son pied, l'ema sous sa potence et ses chaines, tous deux traces de
+/// quelques traits d'encre et marques d'un sceau vermillon.
+const KANBAN_ICON: Map = [
+    "................",
+    ".hhhhhhhhhhhhhh.",
+    ".hcccccccccccch.",
+    ".hbkkkbkkkkbbbh.",
+    ".hbbbbbbbbbbbbh.",
+    ".hbkkkkkbkkkbbh.",
+    ".hbbbbbbbbbbbbh.",
+    ".hbkkbkkkbbrrbh.",
+    ".hddddddddddddh.",
+    ".hhhhhhhhhhhhhh.",
+    ".......dh.......",
+    ".......dh.......",
+    ".......dh.......",
+    ".......dh.......",
+    ".......dh.......",
+    "................",
+];
+const EMA_ICON: Map = [
+    "................",
+    "..dddddddddddd..",
+    "..hhhhhhhhhhhh..",
+    "....g......g....",
+    "....G......G....",
+    "....g......g....",
+    ".hhhhhhhhhhhhhh.",
+    ".hcccccccccccch.",
+    ".hbkkkkbkkkbbbh.",
+    ".hbbbbbbbbbbbbh.",
+    ".hbkkbkkkkbrrbh.",
+    ".hbbbbbbbbbbbbh.",
+    ".hddddddddddddh.",
+    ".hhhhhhhhhhhhhh.",
+    "................",
+    "................",
+];
+
+/// Les icones des kanban et des ema de chaque essence, dans les couleurs de ses planches (`t::SIGN_ICONS` : les
+/// kanban, puis les ema).
+fn sign_icons(img: &mut Img) {
+    for (e, look) in WOOD_LOOKS.iter().enumerate() {
+        let wood = |ch: char| color(look.planks, ch) & 0x00FF_FFFF;
+        let pal: Vec<(char, u32)> = vec![
+            ('a', wood('a')),
+            ('b', wood('b')),
+            ('c', wood('c')),
+            ('d', wood('d')),
+            ('h', mix(wood('a'), 0x000000, 0.4) & 0x00FF_FFFF),
+            ('k', 0x2A2430),
+            ('r', 0xC8382A),
+            ('g', 0x6A7084),
+            ('G', 0x3A3C4A),
+        ];
+        Canvas::item(&KANBAN_ICON, &pal).blit(img, t::SIGN_ICONS + e as u16, 255);
+        Canvas::item(&EMA_ICON, &pal).blit(img, t::SIGN_ICONS + 16 + e as u16, 255);
+    }
+}
+
 const CACTUS: Map = [
     "abbcbbbaabbcbbba",
     "abscbbbaabbcbbba",
@@ -5479,6 +5539,7 @@ pub fn paint(img: &mut Img) {
     copper_tiles(img);
     metalwork_tiles(img);
     door_tiles(img);
+    sign_icons(img);
     chest_and_kabocha_tiles(img);
     dyed_tiles(img);
     bedding_tiles(img);

@@ -1357,6 +1357,23 @@ pub fn design(id: Id) -> Kit {
             k.r([4.5, 6.6, 0.0], [1.2, 0.7, 1.2], WHITE, [0.0, 0.0, -24.0]);
             k.r([4.1, 5.6, 0.0], [0.5, 1.2, 0.5], STEEL, [0.0, 0.0, -24.0]);
         }
+        INK_SAC | GLOW_INK => {
+            // Une poche d'encre : une outre sombre et luisante, nouee en haut. Celle du hotaru-ika, le calmar
+            // luciole, est turquoise et semee de points de lumiere.
+            let glow = id == GLOW_INK;
+            let (body, shade, shine) = if glow { (m(0x1C7A80), m(0x135560), m(0x8CF6DC)) } else { (m(0x262432), m(0x16151E), m(0x5E5C78)) };
+            k.b([0.0, 4.6, 0.0], [7.4, 5.6, 4.4], body);
+            k.b([0.0, 1.6, 0.0], [5.4, 1.2, 3.6], shade);
+            k.b([0.0, 8.0, 0.0], [5.2, 1.6, 3.6], body);
+            k.b([0.0, 9.4, 0.0], [2.2, 1.4, 2.0], shade);
+            k.r([0.8, 10.8, 0.0], [3.2, 1.0, 1.6], body, [0.0, 0.0, 18.0]);
+            k.b([-1.8, 6.0, 2.25], [1.4, 2.0, 0.2], shine);
+            if glow {
+                k.b([1.8, 3.8, 2.25], [1.0, 1.0, 0.2], shine);
+                k.b([2.2, 6.8, 2.25], [0.8, 0.8, 0.2], shine);
+                k.b([-0.4, 2.8, 2.25], [0.8, 0.8, 0.2], shine);
+            }
+        }
         _ if shared::nobori::katagami(id).is_some() => katagami_model(k, shared::nobori::katagami(id).unwrap_or(0)),
         _ if shared::dyes::dye_color(id).is_some() => {
             // Une teinture : un petit tas de pigment dans une coupelle de terre (e-zara), comme chez le teinturier.

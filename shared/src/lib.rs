@@ -12,6 +12,7 @@ pub mod gamerules;
 pub mod gen;
 pub mod ench;
 pub mod items;
+pub mod kanban;
 pub mod mobs;
 pub mod mods;
 pub mod nobori;
