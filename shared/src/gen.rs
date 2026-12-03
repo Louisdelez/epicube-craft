@@ -472,6 +472,61 @@ fn jungle_vines(c: &mut Chunk, seed: u32, cx: i32, cz: i32, biomes: &[[Biome; 16
     }
 }
 
+/// Combien de touffes de shiitake (le brun) ou de beni-tengu (le rouge) un chunk tente, et une chance sur combien
+/// chacune pousse, selon le bois du coin (les `brown_mushroom_*` et `red_mushroom_*` de Minecraft) : partout une
+/// sur 256 et une sur 512 ; une sur 4 et une sur 256 dans les forets de sugi (la taiga) ; trois sur 4 et une sur 171
+/// dans les vieilles forets de sugi ; deux touffes de chaque dans les marais.
+fn mushroom_tries(wood: Option<&Wood>, red: bool) -> (u32, u32) {
+    let is = |w: &Wood| wood.is_some_and(|x| std::ptr::eq(x, w));
+    match (red, wood) {
+        _ if is(&MARSH) => (2, 1),
+        (false, _) if is(&OLD_SUGI_FOREST) || is(&OLD_SLIM_FOREST) => (3, 4),
+        (true, _) if is(&OLD_SUGI_FOREST) || is(&OLD_SLIM_FOREST) => (1, 171),
+        (false, _) if is(&SUGI_FOREST) || is(&SNOWY_SUGI_FOREST) => (1, 4),
+        (true, _) if is(&SUGI_FOREST) || is(&SNOWY_SUGI_FOREST) => (1, 256),
+        (false, _) => (1, 256),
+        (true, _) => (1, 512),
+    }
+}
+
+/// Les champignons de surface, par touffes, apres les arbres : chaque chunk (et ses huit voisins, pour ce qui
+/// deborde) tire les siennes ; une touffe fait 96 essais, a 7 cases au plus de cote et 3 de haut, sur un bloc plein,
+/// dans l'air, a l'ombre de ce qui la couvre (pas sous le ciel ouvert, comme le veut Minecraft 26.3).
+fn surface_mushrooms(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 17, ncz, seed.wrapping_add(4321)) as u64);
+            for red in [false, true] {
+                let (bx, bz) = (ncx * 16 + rng.range(0, 16), ncz * 16 + rng.range(0, 16));
+                let (ph, biome) = column(seed, bx, bz);
+                let (count, rarity) = mushroom_tries(wood(seed, bx, bz, biome), red);
+                for _ in 0..count {
+                    let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
+                    if roll % rarity != 0 {
+                        continue;
+                    }
+                    let (px, pz) = (ncx * 16 + ox, ncz * 16 + oz);
+                    let ph = if (px, pz) == (bx, bz) { ph } else { column(seed, px, pz).0 };
+                    for _ in 0..96 {
+                        let (a, b, d, e, f, g) = (rng.next(), rng.next(), rng.next(), rng.next(), rng.next(), rng.next());
+                        let (mx, my, mz) = (px + crate::flowers::trapezoid(7, a, b), ph + 1 + crate::flowers::trapezoid(3, d, e), pz + crate::flowers::trapezoid(7, f, g));
+                        let (lx, lz) = (mx - x0, mz - z0);
+                        if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32 - 1).contains(&my) {
+                            continue;
+                        }
+                        let (ux, uy, uz) = (lx as usize, my as usize, lz as usize);
+                        let covered = (uy + 1..H).any(|y| c.get(ux, y, uz) != AIR);
+                        if c.get(ux, uy, uz) == AIR && opaque(c.get(ux, uy - 1, uz)) && covered {
+                            c.set(ux, uy, uz, if red { BENITENGU } else { SHIITAKE });
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Les lianes hozuki des grottes moussues (cave_vines de Minecraft, dans ses grottes luxuriantes) : 188 essais par
 /// chunk ; d'une case d'air, on monte (douze cases au plus) jusqu'a un plafond plein, puis une colonne pend dessous,
 /// tant qu'il y a de l'air : une liane de 0 a 19 cases (deux fois sur quinze), de 0 a 2 (trois fois) ou de 0 a 6
@@ -1971,6 +2026,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         }
     }
     jungle_vines(&mut c, seed, cx, cz, &biomes);
+    surface_mushrooms(&mut c, seed, cx, cz);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
     c
@@ -2464,6 +2520,22 @@ mod tests {
             assert!(!littered || litter > 5, "{} : {litter} litieres", wood.name);
             if std::ptr::eq(wood, &MATSU_SAVANNA) || std::ptr::eq(wood, &KUSU_JUNGLE) {
                 assert_eq!(litter, 0, "{}", wood.name);
+            }
+            // Les champignons de surface : a l'ombre, sur un bloc plein, au-dessus de la mer ; nombreux dans les
+            // vieilles forets de sugi.
+            let mut shrooms = 0;
+            for ch in &chunks {
+                for i in 0..ch.b.len() {
+                    let y = i / 256;
+                    if matches!(ch.b[i], SHIITAKE | BENITENGU) && y as i32 > SEA {
+                        let (lx, lz) = (i % 16, i / 16 % 16);
+                        assert!(opaque(ch.b[i - 256]) && (y + 1..H).any(|k| ch.get(lx, k, lz) != AIR), "{}", wood.name);
+                        shrooms += 1;
+                    }
+                }
+            }
+            if std::ptr::eq(wood, &OLD_SUGI_FOREST) {
+                assert!(shrooms > 5, "{} : {shrooms} champignons", wood.name);
             }
             for c in &chunks {
                 for i in 0..c.b.len() {
