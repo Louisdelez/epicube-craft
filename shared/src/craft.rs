@@ -381,7 +381,10 @@ fn builtin() -> &'static [Recipe] {
         // Comme Minecraft : trois roseaux (ici du bambou) font trois feuilles de papier washi, trois feuilles
         // et un cuir un livre, trois livres et six planches une bibliotheque.
         add(&mut v, &["BBB"], &[('B', SATOKIBI as Id)], WASHI, 3);
-        add(&mut v, &["WW", "WL"], &[('W', WASHI), ('L', LEATHER)], BOOK, 1);
+        add_any(&mut v, &[WASHI, WASHI, WASHI, LEATHER], BOOK, 1);
+        // Le shodana : planches, demi-blocs de bois, planches ; la table du yumi-shi : deux silex sur quatre planches.
+        add(&mut v, &["PPP", "SSS", "PPP"], &[('P', p), ('S', ANY_WOOD_SLAB)], crate::blocks::SHODANA as Id, 1);
+        add(&mut v, &["FF", "PP", "PP"], &[('F', FLINT), ('P', p)], crate::blocks::YUMISHI as Id, 1);
         add(&mut v, &["PPP", "LLL", "PPP"], &[('P', p), ('L', BOOK)], BOOKSHELF as Id, 1);
         add(&mut v, &["BBB", " I ", "III"], &[('B', IRON_BLOCK as Id), ('I', IRON_INGOT)], ANVIL as Id, 1);
         // Remedes : le tokkuri (trois verres font trois fioles), l'alambic yakuen (un cristal de braise sur
@@ -886,7 +889,7 @@ pub fn fuel(id: Id) -> f64 {
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
-        x if [CRAFT, CHEST, TRAPPED_CHEST, TARU, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        x if [CRAFT, CHEST, TRAPPED_CHEST, TARU, crate::blocks::SHODANA, crate::blocks::YUMISHI, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
         // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine, le kido, la trappe et le
         // plancher rossignol, 200 pour la porte, 150 pour le demi-plancher, 100 pour le sceau.
         x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,

@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KAJIBA + 1;
+pub const HIGH_END: B = YUMISHI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -132,6 +132,10 @@ pub const TATARA: B = TARU + 1;
 pub const ISHIKIRI: B = TATARA + 1;
 /// La kajiba, la forge (voir `kajiba`).
 pub const KAJIBA: B = ISHIKIRI + 1;
+/// Le shodana, la bibliotheque sculptee (voir `shodana`).
+pub const SHODANA: B = KAJIBA + 1;
+/// La table du yumi-shi (la table d'archerie) : le poste du facteur d'arcs, sans fenetre.
+pub const YUMISHI: B = SHODANA + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -576,6 +580,7 @@ pub fn container_slots(b: B) -> usize {
         DROPPER | DISPENSER | ARTISAN => 9,
         HOPPER | YAKUEN => 5,
         _ if crate::woods::is_shelf(b) => crate::tana::SLOTS,
+        SHODANA => crate::shodana::SLOTS,
         _ => 27,
     }
 }
@@ -2007,6 +2012,24 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             let front = [0usize, 1, 4, 5][crate::kura::facing(m)];
             t::KURA0 + k + if f == front { [0, 2, 1, 0][crate::kura::half(m) as usize] } else { 3 }
         }
+        // Le shodana : ses six cases en facade, pleines ou vides ; des planches ailleurs.
+        SHODANA => {
+            if f == [0, 1, 4, 5][crate::shodana::facing(m)] {
+                t::KURA0 + 64 + crate::shodana::filled(m) as u16
+            } else if f == 2 || f == 3 {
+                t::KURA0 + 28
+            } else {
+                t::KURA0 + 29
+            }
+        }
+        // La table du yumi-shi : plumes et fleches dessus, arcs en facade, carquois sur les flancs.
+        YUMISHI => t::KURA0
+            + match f {
+                2 => 24,
+                3 => 27,
+                4 | 5 => 26,
+                _ => 25,
+            },
         // La kajiba : son enclume sur l'etabli, sa facade a outils devant et derriere, ses flancs, son pied.
         KAJIBA => t::KURA0
             + match f {

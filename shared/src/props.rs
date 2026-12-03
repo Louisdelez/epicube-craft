@@ -195,6 +195,8 @@ const ROWS: &[Row] = &[
     (TATARA, "tatara", 3.5, 3.5, 13, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
     (ISHIKIRI, "ishikiri_dai", 3.5, 3.5, 0, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
     (KAJIBA, "kajiba", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    (SHODANA, "shodana", 1.5, 1.5, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (YUMISHI, "yumishi_dai", 2.5, 2.5, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     // Les familles de pierre (voir `ishi`) : la pioche, de bois au moins, comme dans Minecraft.
     (crate::ishi::START + 3, "muret_pierre_de_muraille", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START + 7, "muret_tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -1092,7 +1094,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, KAJIBA + 1, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, YUMISHI + 1, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

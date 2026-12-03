@@ -1903,6 +1903,8 @@ pub fn name(id: Id) -> String {
             TATARA => "Tatara",
             ISHIKIRI => "Ishikiri-dai",
             KAJIBA => "Kajiba",
+            SHODANA => "Shodana",
+            YUMISHI => "Yumi-shi dai",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

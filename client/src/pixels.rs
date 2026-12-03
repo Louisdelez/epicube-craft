@@ -1279,6 +1279,105 @@ const TANSU_SIDE: Map = [
     "iiaaaaaaaaaaaaii",
 ];
 /// Le couvercle du taru : des planches cerclees de fer, sa poignee.
+/// Le shodana : sa facade vide, un cadre et six cases (trois en haut, trois en bas, larges de six, cinq et cinq).
+const SHODANA_FRONT: Map = [
+    "ffffffffffffffff",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fwwwwwwwwwwwwwwf",
+    "ffffffffffffffff",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "fkkkkkfkkkkfkkkf",
+    "ffffffffffffffff",
+];
+/// Son cadre, sur les flancs et le dessus.
+const SHODANA_RIM: Map = [
+    "ffffffffffffffff",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "f..............f",
+    "ffffffffffffffff",
+];
+/// Les livres des cases pleines du shodana (bit `k` pour la case `k`) : des dos de couleurs, de hauteurs inegales,
+/// un filet d'or pres du haut.
+fn shodana_books(mask: u8) -> Vec<String> {
+    let mut rows = vec![vec!['.'; 16]; 16];
+    let cols: [(usize, usize); 3] = [(1, 5), (7, 10), (12, 14)];
+    let spines = ['r', 'b', 'g', 'y', 'p', 'o'];
+    for k in 0..6usize {
+        if mask & (1 << k) == 0 {
+            continue;
+        }
+        let (c0, c1) = cols[k % 3];
+        let (r0, r1) = if k < 3 { (1, 6) } else { (9, 14) };
+        for x in c0..=c1 {
+            let top = r0 + (x * 7 + k * 3) % 3;
+            let ch = spines[(x * 5 + k) % 6];
+            for row in rows.iter_mut().take(r1 + 1).skip(top) {
+                row[x] = ch;
+            }
+            rows[top + 1][x] = 'a';
+        }
+    }
+    rows.into_iter().map(|r| r.into_iter().collect()).collect()
+}
+/// La table du yumi-shi : dessus, deux fleches empennees en croix.
+const YUMISHI_TOP: Map = [
+    "................",
+    ".w............w.",
+    "..ww........ww..",
+    "...ss......ss...",
+    "....s......s....",
+    ".....s....s.....",
+    "......s..s......",
+    ".......ss.......",
+    ".......ss.......",
+    "......s..s......",
+    ".....s....s.....",
+    "....s......s....",
+    "...t........t...",
+    "..tt........tt..",
+    "................",
+    "................",
+];
+/// Sa facade : un yumi (l'arc long) bande, sa corde, sur le bois clair.
+const YUMISHI_FRONT: Map = [
+    "................",
+    "...bb...........",
+    "....b.s.........",
+    ".....bs.........",
+    ".....bs.........",
+    "......b.........",
+    "......bs........",
+    "......gs........",
+    "......gs........",
+    "......bs........",
+    "......b.........",
+    ".....bs.........",
+    ".....bs.........",
+    "....b.s.........",
+    "...bb...........",
+    "................",
+];
 /// La kajiba : le dessus, une plaque d'acier (l'enclume) dans un cadre de bois sombre, ses rivets aux coins.
 const KAJIBA_TOP: Map = [
     "wwwwwwwwwwwwwwww",
@@ -7502,6 +7601,20 @@ pub fn paint(img: &mut Img) {
     for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
         Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
     }
+    // Le shodana : ses soixante-quatre facades (une par jeu de cases pleines), son dessus et ses flancs.
+    let shelf_pal: &Pal = &[('f', 0x3E2A20), ('w', 0x86583F), ('k', 0x1A120C)];
+    let book_pal: &Pal = &[('r', 0x9A2A2A), ('b', 0x2A4A8A), ('g', 0x2E6A3A), ('y', 0xB88A2A), ('p', 0x6A2A7A), ('o', 0x8A5A2A), ('a', 0xE8C860)];
+    for mask in 0..64u8 {
+        Canvas::tiled(&SHODANA_FRONT, shelf_pal).over(&Canvas::cutout(&shodana_books(mask), book_pal)).blit(img, t::KURA0 + 64 + mask as u16, 255);
+    }
+    boards(CEDAR_PAL, 411).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 28, 255);
+    boards(CEDAR_PAL, 412).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 29, 255);
+    // La table du yumi-shi : du hinoki clair, des fleches dessus, un arc devant, des fleches debout sur les flancs.
+    let fletch: &Pal = &[('w', 0xF2EEE4), ('s', 0x6A4A2A), ('t', 0x8A8E96), ('b', 0x3A2418), ('g', 0xC8A040)];
+    boards(HINOKI_PAL, 413).over(&Canvas::cutout(&YUMISHI_TOP, fletch)).blit(img, t::KURA0 + 24, 255);
+    boards(HINOKI_PAL, 414).over(&Canvas::cutout(&BANDS, &[('i', 0x6A4A2A), ('I', 0x9C7A4A)])).blit(img, t::KURA0 + 25, 255);
+    boards(HINOKI_PAL, 415).over(&Canvas::cutout(&YUMISHI_FRONT, fletch)).blit(img, t::KURA0 + 26, 255);
+    boards(HINOKI_PAL, 416).blit(img, t::KURA0 + 27, 255);
     // La kajiba : dessus d'acier, flancs cercles de fer, facade aux outils, pied de bois.
     let kajiba_pal: &Pal = &[('w', 0x3E2A20), ('d', 0x5A3A28), ('k', 0x2A2C33), ('r', 0xC8C8D0), ('i', 0x55545C), ('I', 0x7A7A84)];
     Canvas::tiled(&KAJIBA_TOP, kajiba_pal).lock(kajiba_pal, "kr").sprinkle(&["i"], kajiba_pal, 10, 408).blit(img, t::KURA0 + 20, 255);

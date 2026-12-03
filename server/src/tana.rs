@@ -26,7 +26,7 @@ pub(crate) const S_OFF: u8 = 5;
 
 /// Ou le regard parti de `o` (dans le repere de la case) dans le sens `d` touche d'abord ces boites : le point
 /// touche et la normale de la face.
-fn ray_hit(o: [f64; 3], d: [f64; 3], boxes: &[Box6]) -> Option<([f64; 3], [i32; 3])> {
+pub(crate) fn ray_hit(o: [f64; 3], d: [f64; 3], boxes: &[Box6]) -> Option<([f64; 3], [i32; 3])> {
     let mut best: Option<(f64, [f64; 3], [i32; 3])> = None;
     for b in boxes {
         let (mut near, mut far, mut normal) = (f64::NEG_INFINITY, f64::INFINITY, [0; 3]);

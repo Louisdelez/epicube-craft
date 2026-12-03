@@ -652,6 +652,10 @@ L'**ishikiri-dai** (la tailleuse de pierre : un lingot de fer sur trois pierres)
 
 La **kajiba** (la forge : deux lingots de fer sur quatre planches) a trois cases : le **gabarit du tamahagane**, une pièce de diamant (outil, katana, hoko, pièce d'armure ou bajo) et un lingot de tamahagane. Elle rend la même pièce en tamahagane, qui garde ses enchantements et son usure (la même perte de points, sur une résistance plus grande) ; le gabarit, le lingot et la pièce de diamant s'en vont. Le gabarit se trouve dans les coffres des forteresses de Yomi, une fois sur dix ; à l'établi, sept diamants autour de lui et de la roche de Yomi dessous en font deux. Le lingot de tamahagane se fait de quatre éclats et de quatre lingots d'or, dans n'importe quel ordre.
 
+Le **shodana** (la bibliothèque sculptée : trois planches, trois demi-blocs de bois, trois planches) se tourne vers qui le pose et montre six cases en façade, trois en haut et trois en bas. Un livre ou un makimono tenu, visant une case vide, s'y range (un seul ; en créatif il reste en main) ; viser une case pleine, la main vide ou non, rend son livre. Les trémies y rangent un livre dans la première case vide et en tirent ; une balance lit la dernière case touchée, de 1 à 6. Cassé, il rend ses livres, et il brûle. Le livre lui-même se fait de trois feuilles de washi et d'un cuir, dans n'importe quel ordre.
+
+La **table du yumi-shi** (le facteur d'arcs : deux silex sur quatre planches) n'a pas de fenêtre : c'est le poste de métier du yumi-shi, quand les villageois viendront ; elle brûle et se brûle au four.
+
 Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sans la recette qui rend le bloc). Les tuiles kawara elles-mêmes se font de quatre tuiles cuites : une boule d'argile passée au four donne une tuile kawara. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
 
 ## La maçonnerie

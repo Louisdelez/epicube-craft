@@ -77,6 +77,13 @@ impl Server {
         self.world.set([o[0] + 4, o[1], o[2] - 2], shared::blocks::ISHIKIRI, 3);
         // Et la kajiba.
         self.world.set([o[0] - 4, o[1], o[2] - 2], shared::blocks::KAJIBA, 0);
+        // Le shodana, quatre livres sur six, et la table du yumi-shi.
+        let books = 0b110101u8;
+        let at = [o[0] - 1, o[1], o[2] - 3];
+        self.world.set(at, shared::blocks::SHODANA, shared::shodana::meta(3, books));
+        let slots = (0..6).map(|k| (books & (1 << k) != 0).then(|| Stack::new(items::BOOK, 1))).collect();
+        self.world.chests.insert(at, slots);
+        self.world.set([o[0] + 1, o[1], o[2] - 3], shared::blocks::YUMISHI, 0);
         self.world.updates.clear();
     }
 

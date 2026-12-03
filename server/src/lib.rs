@@ -24,6 +24,7 @@ mod lumiere;
 mod maconnerie;
 mod rangement;
 mod ishikiri;
+mod shodana;
 mod meteo;
 mod naissance;
 mod peche;
@@ -2567,7 +2568,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | blocks::TATARA | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || shared::woods::is_sign(b)
                 || shared::woods::is_shelf(b)
@@ -2671,6 +2672,8 @@ impl Server {
                 _ if shared::woods::is_sign(b) && self.sign_use(id, pos, b, bm) => return true,
                 // Un tana : la place visee s'echange avec la main, ou, charge, sa rangee avec la barre d'objets.
                 _ if shared::woods::is_shelf(b) && self.shelf_use(id, pos, b, bm) => return true,
+                // Un shodana : un livre dans la case visee, ou le livre de la case visee rendu.
+                blocks::SHODANA if self.shodana_use(id, pos, bm) => return true,
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
                 // Les tansu (doubles ou non) et le taru.
@@ -3134,6 +3137,8 @@ impl Server {
             _ if sign.is_some() => sign.map_or(0, |s| s.1),
             // Le tana tourne sa facade vers qui le pose.
             _ if shared::woods::is_shelf(nb) => shared::signal::index4(back),
+            // Le shodana aussi.
+            blocks::SHODANA => shared::shodana::meta(shared::signal::index4(back) as usize, 0),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
@@ -4559,6 +4564,7 @@ impl Server {
     fn flush(&mut self) {
         // Ce que portent les tanas se voit : leur parure suit leur contenu, avant que les conteneurs s'oublient.
         self.shelf_art();
+        self.shodana_sync();
         for (pos, b, m) in std::mem::take(&mut self.world.changes) {
             let key = (pos[0] >> 4, pos[2] >> 4);
             for c in self.clients.values() {

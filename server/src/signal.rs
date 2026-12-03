@@ -263,7 +263,7 @@ impl Server {
                 }
                 Some(crate::rangement::all_slots(&self.world, src).iter().flatten().next().copied())
             }
-            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER | SHODANA) || shared::woods::is_shelf(b) => {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
@@ -296,7 +296,7 @@ impl Server {
                     }
                 }
             }
-            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER | SHODANA) || shared::woods::is_shelf(b) => {
                 if let Some(from) = self.world.chests.get_mut(&src) {
                     items::remove(from, st.id, 1);
                 }
@@ -324,6 +324,8 @@ impl Server {
                 }
                 self.store_add(to, st).is_none()
             }
+            // Le shodana : un livre dans la premiere case vide.
+            Some(SHODANA) => self.shodana_insert(to, st),
             Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
@@ -552,6 +554,8 @@ impl Server {
             Some(match get(q).0 {
                 b if is_store(b) => sg::fullness(&crate::rangement::all_slots(&self.world, q)),
                 b if matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                // Shodana : la derniere case touchee, de 1 a 6.
+                SHODANA => self.world.art(q).min(6) as u8,
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.
