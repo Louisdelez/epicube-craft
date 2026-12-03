@@ -5,7 +5,7 @@
 //! - un pied de 4 a 6 blocs (le double une fois sur douze), sous un chapeau plat de 7 x 7 sans ses coins pour le
 //!   shiitake, en cloche de 5 x 5 sur quatre etages pour le beni-tengu ;
 //! - ils naissent de la poudre d'os sur un champignon (4 fois sur 10), sur la terre, et dans les bois sombres.
-use crate::blocks::{B, BENITENGU, DIRT, GRASS, KINOKO_E, MOSS, ONI_BENITENGU, ONI_SHIITAKE, SHIITAKE, SNOW};
+use crate::blocks::{B, BENITENGU, DIRT, GRASS, KINOKO_E, MOSS, NE_TSUCHI, ONI_BENITENGU, ONI_SHIITAKE, SHIITAKE, SNOW};
 use crate::signal::DIRS6;
 use crate::trees::Cell;
 use crate::util::Rng;
@@ -25,9 +25,10 @@ pub fn joined(get: impl Fn([i32; 3]) -> B, p: [i32; 3], b: B, m: u8) -> u8 {
     DIRS6.iter().enumerate().fold(m & FLESH_ALL, |m, (f, d)| if get([p[0] + d[0], p[1] + d[1], p[2] + d[2]]) == b { m | 1 << f } else { m })
 }
 
-/// Le sol d'ou sort un champignon geant (l'etiquette `dirt` de Minecraft) : terre, herbe, herbe enneigee, mousse.
+/// Le sol d'ou sort un champignon geant (l'etiquette `dirt` de Minecraft) : terre, herbe, herbe enneigee, mousse,
+/// terre nebari.
 pub fn ground(b: B) -> bool {
-    matches!(b, DIRT | GRASS | SNOW | MOSS)
+    matches!(b, DIRT | GRASS | SNOW | MOSS | NE_TSUCHI)
 }
 
 /// Le champignon geant que donne un petit champignon.

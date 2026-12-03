@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HOTARUBUKURO + 1;
+pub const HIGH_END: B = HIGENE + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -64,6 +64,13 @@ pub const SASA: B = TSUTA + 12;
 pub const KARESHIBA: B = TSUTA + 13;
 pub const KARE_SUSUKI: B = TSUTA + 14;
 pub const HOTARUBUKURO: B = TSUTA + 15;
+/// L'azalee (voir `satsuki`) : le buisson satsuki (azalea) et le satsuki en fleurs (flowering_azalea), qui
+/// donnent l'arbre-satsuki a la poudre d'os ; la terre a racines nebari-tsuchi (rooted_dirt) et les racines
+/// pendantes higene (hanging_roots). Leurs feuillages sont des feuillages de hinoki (`woods::SATSUKI_LEAVES`).
+pub const SATSUKI: B = TSUTA + 16;
+pub const SATSUKI_HANA: B = TSUTA + 17;
+pub const NE_TSUCHI: B = TSUTA + 18;
+pub const HIGENE: B = TSUTA + 19;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -853,6 +860,10 @@ pub mod t {
     /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair, le lichen hotaru, les herbes de `kusa` (warabi, kaya bas et haut, zenmai bas et haut, kareki, sasa,
     /// kareshiba, kare-susuki, hotarubukuro).
     pub const FLORA0: u16 = PAGE4 + 480;
+    /// La suite des plantes, au bout des nouveaux blocs de la troisieme page (18 places) : le satsuki (dessus,
+    /// cotes), le satsuki en fleurs (dessus, cotes), leurs tiges, leurs feuillages (simple, en fleurs), la terre a
+    /// racines et les racines pendantes.
+    pub const FLORA1: u16 = PAGE3 + 110;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -916,6 +927,9 @@ pub enum Shape {
     Bamboo,
     /// Liane tsuta : un plan mince contre chaque face qu'elle couvre (voir `tsuta`) ; on la traverse, on y grimpe.
     Vine,
+    /// Buisson satsuki (AzaleaBlock) : un pave de feuilles sur la moitie haute, sur deux plans de tiges en croix ;
+    /// il arrete les corps (le pave, et une tige de quatre seiziemes).
+    Bush,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -923,10 +937,11 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
-        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO => Shape::Cross,
+        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU => Shape::Vine,
+        SATSUKI | SATSUKI_HANA => Shape::Bush,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1010,7 +1025,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush => true,
         // Le kido ouvert se traverse.
         Shape::Gate => m & DOOR_OPEN == 0,
         // Des panneaux, seule la potence de l'ema d'un mur arrete les corps.
@@ -1297,6 +1312,8 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bamboo if collide => vec![[6.5, 0.0, 6.5, 9.5, 16.0, 9.5].map(|v| v / 16.0)],
         Shape::Bamboo if bamboo_leaves(m) == BAMBOO_LARGE => vec![[3.0, 0.0, 3.0, 13.0, 16.0, 13.0].map(|v| v / 16.0)],
         Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
+        // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
+        Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
         Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
@@ -1389,6 +1406,16 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push(([0.5, 0.0, 0.0, 0.5, 1.0, 1.0], [leaf; 6], true));
         }
         return v;
+    }
+    // Le satsuki : son pave de feuilles sur la moitie haute, et ses tiges, deux plans a plat en croix dessous.
+    if shape(b) == Shape::Bush {
+        let stems = [t::FLORA1 + 4; 6];
+        let leafy: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        return vec![
+            ([0.0, 0.5, 0.0, 1.0, 1.0, 1.0], leafy, false),
+            ([0.0, 0.0, 0.5, 1.0, 0.5, 0.5], stems, true),
+            ([0.5, 0.0, 0.0, 0.5, 0.5, 1.0], stems, true),
+        ];
     }
     if let Some(e) = crate::woods::shelf_essence(b) {
         return crate::tana::parts(m, crate::woods::tile_of(e, crate::woods::T_STRIPPED), crate::woods::tile_of(e, crate::woods::T_PLANKS));
@@ -1794,6 +1821,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         KARESHIBA => t::FLORA0 + 29,
         KARE_SUSUKI => t::FLORA0 + 30,
         HOTARUBUKURO => t::FLORA0 + 31,
+        SATSUKI | SATSUKI_HANA => t::FLORA1 + 2 * (b == SATSUKI_HANA) as u16 + (f != 2) as u16,
+        NE_TSUCHI => t::FLORA1 + 7,
+        HIGENE => t::FLORA1 + 8,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

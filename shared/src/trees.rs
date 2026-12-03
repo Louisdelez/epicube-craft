@@ -55,6 +55,10 @@ pub const KINDS: u8 = 21;
 /// feuillage (leurs blocs sont dans `Tree::extra`).
 pub const HUGE_SHIITAKE: u8 = 21;
 pub const HUGE_BENITENGU: u8 = 22;
+/// L'arbre-satsuki (azalea_tree) : un tronc de hinoki de 4 a 6 qui plie d'un cote et se couche sur une ou deux
+/// buches (BendingTrunkPlacer), un feuillage epars de satsuki, un sur quatre en fleurs (RandomSpreadFoliagePlacer),
+/// sur une terre nebari (forceDirt).
+pub const SATSUKI: u8 = 23;
 
 /// Ce qu'un arbre trouve dans une case.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -100,12 +104,37 @@ impl Tree {
     pub fn leaf(&self) -> B {
         leaf(self.kind)
     }
+
+    /// Le feuillage pose en `p`, la case du monde : celui de l'arbre, ou, pour l'arbre-satsuki, en fleurs une fois
+    /// sur quatre (WeightedStateProvider 3 : 1), tire de la case.
+    pub fn leaf_at(&self, p: [i32; 3]) -> B {
+        if self.kind == SATSUKI && crate::util::hash(p[0], p[1], p[2], 0x7575) % 4 == 0 {
+            woods::SATSUKI_HANA_LEAVES
+        } else {
+            self.leaf()
+        }
+    }
+
+    /// Ce que devient le sol sous son tronc : de la terre, ou de la terre nebari pour l'arbre-satsuki, qui la
+    /// pose meme sur la terre et la mousse.
+    pub fn soil_block(&self) -> B {
+        if self.kind == SATSUKI {
+            crate::blocks::NE_TSUCHI
+        } else {
+            crate::blocks::DIRT
+        }
+    }
+
+    /// Le sol `b` sous son tronc doit-il changer ?
+    pub fn turns_soil(&self, b: B) -> bool {
+        b != crate::blocks::BEDROCK && b != self.soil_block() && (self.kind == SATSUKI || !matches!(b, crate::blocks::DIRT | crate::blocks::MOSS))
+    }
 }
 
 /// L'essence du tronc d'un arbre.
 pub fn essence(kind: u8) -> u8 {
     match kind {
-        HINOKI | GREAT_HINOKI | MARSH_HINOKI => woods::HINOKI,
+        HINOKI | GREAT_HINOKI | MARSH_HINOKI | SATSUKI => woods::HINOKI,
         SHIRAKABA | TALL_SHIRAKABA => woods::SHIRAKABA,
         SUGI | SLIM_SUGI | GIANT_SUGI | GIANT_SLIM_SUGI => woods::SUGI,
         KUSU | GIANT_KUSU | KUSU_BUSH => woods::KUSU,
@@ -123,6 +152,7 @@ pub fn essence(kind: u8) -> u8 {
 pub fn leaf(kind: u8) -> B {
     match kind {
         KUSU_BUSH => woods::leaves(woods::HINOKI),
+        SATSUKI => woods::SATSUKI_LEAVES,
         KAEDE_ORANGE => woods::KAEDE_ORANGE,
         KAEDE_GOLD => woods::KAEDE_GOLD,
         _ => woods::leaves(essence(kind)),
@@ -139,7 +169,7 @@ pub fn reach(kind: u8) -> i32 {
     match kind {
         HINOKI | SHIRAKABA | TALL_SHIRAKABA | KUSU | KUSU_BUSH | HUGE_BENITENGU => 2,
         MARSH_HINOKI | SUGI | SLIM_SUGI | HUGE_SHIITAKE => 3,
-        GIANT_SUGI | GIANT_SLIM_SUGI | HIRUGI => 6,
+        GIANT_SUGI | GIANT_SLIM_SUGI | HIRUGI | SATSUKI => 6,
         MATSU | KEYAKI | YANAGI => 7,
         TALL_HIRUGI | SAKURA | KAEDE | KAEDE_ORANGE | KAEDE_GOLD => 8,
         _ => 10,
@@ -247,7 +277,7 @@ pub fn vines(tree: &Tree, rng: &mut Rng, grown: bool, air: &dyn Fn([i32; 3]) -> 
 /// La hauteur d'un arbre : sa base, plus deux tirages (TrunkPlacer.getTreeHeight).
 fn heights(kind: u8) -> (i32, i32, i32) {
     match kind {
-        HINOKI => (4, 2, 0),
+        HINOKI | SATSUKI => (4, 2, 0),
         GREAT_HINOKI => (3, 11, 0),
         MARSH_HINOKI => (5, 3, 0),
         SHIRAKABA => (5, 2, 0),
@@ -393,6 +423,33 @@ impl Work<'_> {
             self.log([0, y, 0], 0);
         }
         vec![Knot { pos: [0, h, 0], wider: 0, double: false }]
+    }
+
+    /// L'arbre-satsuki (BendingTrunkPlacer 4, 2, 0, 3, 1 a 2) : un fut qui fait un pas de cote a son sommet (ou
+    /// deux, sur ses deux dernieres buches), puis une a deux buches de plus qui s'en vont dans ce sens, debout ; un
+    /// feuillage sur chaque buche a partir de la quatrieme.
+    fn bending(&mut self, rng: &mut Rng, h: i32) -> Vec<Knot> {
+        self.soil(false);
+        let d = DIRS[rng.range(0, 4) as usize];
+        let top = h - 1;
+        let mut p = [0, 0, 0];
+        let mut knots = Vec::new();
+        for j in 0..=top {
+            if j + 1 >= top + rng.range(0, 2) {
+                p = [p[0] + d[0], p[1], p[2] + d[1]];
+            }
+            self.log(p, 0);
+            if j >= 3 {
+                knots.push(Knot { pos: p, wider: 0, double: false });
+            }
+            p[1] += 1;
+        }
+        for _ in 0..=uni(rng, 1, 2) {
+            self.log(p, 0);
+            knots.push(Knot { pos: p, wider: 0, double: false });
+            p = [p[0] + d[0], p[1], p[2] + d[1]];
+        }
+        knots
     }
 
     /// Le matsu : le tronc penche d'un cote sur ses dernieres buches, et une branche part souvent de l'autre.
@@ -986,14 +1043,14 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
         SLIM_SUGI => uni(rng, 3, 4),
         GIANT_SUGI => uni(rng, 13, 17),
         GIANT_SLIM_SUGI => uni(rng, 3, 7),
-        GIANT_KUSU | KUSU_BUSH | HIRUGI | TALL_HIRUGI => 2,
+        GIANT_KUSU | KUSU_BUSH | HIRUGI | TALL_HIRUGI | SATSUKI => 2,
         MATSU => 0,
         KEYAKI | YANAGI => 4,
         SAKURA => 5,
         _ => uni(rng, 5, 6),
     };
     let radius = match kind {
-        MARSH_HINOKI | HIRUGI | TALL_HIRUGI => 3,
+        MARSH_HINOKI | HIRUGI | TALL_HIRUGI | SATSUKI => 3,
         SUGI => uni(rng, 2, 3),
         // Le houppier du sugi elance s'elargit avec la longueur du fut nu.
         SLIM_SUGI => 1 + rng.range(0, (h - crown + 1).max(1)),
@@ -1050,6 +1107,7 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
         TALL_HIRUGI => w.branching(rng, h, 6, lift),
         SAKURA => w.cherry(rng, h),
         KAEDE | KAEDE_ORANGE | KAEDE_GOLD => w.poplar(rng, h),
+        SATSUKI => w.bending(rng, h),
         _ => w.straight(h),
     };
     for k in knots {
@@ -1067,6 +1125,7 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
             MATSU => w.flat(rng, k, radius, 0),
             KEYAKI | YANAGI => w.canopy(rng, k, radius, 0),
             HIRUGI | TALL_HIRUGI => w.spread(rng, k, radius, crown, 70),
+            SATSUKI => w.spread(rng, k, radius, crown, 50),
             SAKURA => w.dome(rng, k, radius, 0, crown),
             _ => w.rhombus(rng, k, radius, 0, crown),
         }
@@ -1309,5 +1368,37 @@ mod tests {
             let kind = grown(e, true, &mut rng).or_else(|| grown(e, false, &mut rng)).unwrap();
             assert_eq!(essence(kind), e);
         }
+    }
+
+    /// D6f : l'arbre-satsuki plie d'un cote, couche une ou deux buches au sommet, porte un feuillage epars de
+    /// satsuki dont un sur quatre en fleurs, sur sa terre nebari.
+    #[test]
+    fn the_satsuki_tree_bends_and_blooms() {
+        let (mut all, mut blooming) = (0, 0);
+        for seed in 1..60 {
+            let t = open(SATSUKI, seed);
+            assert_eq!((t.log(), t.soil.clone(), t.soil_block()), (crate::blocks::LOG, vec![[0, -1, 0]], crate::blocks::NE_TSUCHI));
+            let h = t.height;
+            assert!((4..=6).contains(&h));
+            // Le fut, puis deux ou trois buches au-dessus de lui, qui s'en vont du meme cote.
+            assert!(matches!(t.logs.len() as i32 - h, 2 | 3), "{} buches pour {h}", t.logs.len());
+            let top: Vec<_> = t.logs.iter().filter(|l| l.0[1] == h).collect();
+            let side = |p: [i32; 3]| p[0].abs() + p[2].abs();
+            assert!(top.iter().all(|l| l.1 == 0) && top.iter().map(|l| side(l.0)).max().unwrap() >= 2);
+            assert!((1..=2).contains(&side(t.logs.iter().find(|l| l.0[1] == h - 1).unwrap().0)));
+            assert!(t.logs.iter().filter(|l| l.0[1] < h - 2).all(|l| side(l.0) == 0));
+            let (wide, low, _) = span(&t);
+            assert!(wide <= reach(SATSUKI) && low >= 0, "{wide} {low}");
+            assert!(t.leaves.len() > 20);
+            for p in &t.leaves {
+                all += 1;
+                blooming += (t.leaf_at([p[0] + 40 * seed as i32, p[1] + 64, p[2]]) == woods::SATSUKI_HANA_LEAVES) as i32;
+            }
+        }
+        assert!(blooming * 5 > all && blooming * 3 < all, "{blooming} sur {all}");
+        // Le sol change toujours, la terre et la mousse comprises ; pas le socle.
+        let t = open(SATSUKI, 1);
+        assert!(t.turns_soil(crate::blocks::DIRT) && t.turns_soil(crate::blocks::MOSS) && !t.turns_soil(crate::blocks::BEDROCK));
+        assert!(!open(HINOKI, 1).turns_soil(crate::blocks::MOSS));
     }
 }

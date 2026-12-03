@@ -811,8 +811,10 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI => 0.3,
-            KAYA => 0.5,
+            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE => 0.3,
+            KAYA | crate::woods::SATSUKI_HANA_LEAVES => 0.5,
+            SATSUKI => 0.65,
+            SATSUKI_HANA => 0.85,
             WARABI | ZENMAI => 0.65,
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
@@ -953,7 +955,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || b == CACTUS
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -970,7 +972,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
-        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT => [0, 1, 0],
+        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE => [0, 1, 0],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
@@ -986,18 +988,22 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
-        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
-        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
+        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
         // Le lycoris noir tient aussi sur les sols de Yomi (WitherRoseBlock.mayPlaceOn).
-        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
-        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
+        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS),
         // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
         crate::flowers::KUSUDAMA => center_support(below),
         HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
+        // Les racines higene pendent sous une face pleine (HangingRootsBlock.canSurvive).
+        HIGENE => crate::tsuta::full_face(below, 0, [0, -1, 0]),
+        // Le satsuki : sur la terre et ce qui en tient lieu, un champ laboure ou l'argile (AzaleaBlock.mayPlaceOn).
+        SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | SNOW | FARMLAND | NENDO),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
-        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
+        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
@@ -1049,7 +1055,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI)
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE)
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1179,19 +1185,19 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
     }
     // La liane tsuta ne se recolte qu'aux ciseaux, Toucher de soie ou non (`drops_by`).
-    if matches!(b, TSUTA | HOTARU) {
+    if matches!(b, TSUTA | HOTARU | HIGENE) {
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
     // Les feuillages d'arbre : la Fortune y change les chances, pas les comptes.
     if let Some(essence) = crate::woods::leaves_of(b) {
-        return leaf_drops(essence, rng, fortune as usize);
+        return leaf_drops(b, essence, rng, fortune as usize);
     }
     let mut out = drops(b, m, rng);
     if fortune > 0 {
@@ -1218,6 +1224,10 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && matches!(b, KAYA | ZENMAI) && m & DOOR_UPPER == 0 {
         return vec![Stack::new(if b == KAYA { TALLGRASS } else { WARABI } as Id, 2)];
     }
+    // Les racines higene ne se recoltent qu'aux ciseaux.
+    if held == Some(SHEARS) && b == HIGENE {
+        return vec![Stack::new(b as Id, 1)];
+    }
     // Le lichen hotaru : une piece par face, aux ciseaux seulement.
     if held == Some(SHEARS) && b == HOTARU {
         return vec![Stack::new(b as Id, crate::hotaru::count(m).max(1) as u8)];
@@ -1229,7 +1239,7 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
 /// pousse de son essence, 1 fois sur 20 (puis sur 16, 12 et 10) ; celle du kusu 1 fois sur 40 (puis sur 36, 32, 24
 /// et 10) ; jamais celle du hirugi, qui pend a ses branches. Un ou deux batons, 1 fois sur 50 (puis sur 45, 40, 30
 /// et 10). Une pomme pour le hinoki et le keyaki, 1 fois sur 200 (puis sur 180, 160, 120 et 40).
-pub fn leaf_drops(essence: u8, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
+pub fn leaf_drops(b: B, essence: u8, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
     use crate::woods as w;
     let at = |table: &[f64]| table[fortune.min(table.len() - 1)];
     let mut v = Vec::new();
@@ -1238,13 +1248,19 @@ pub fn leaf_drops(essence: u8, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
         w::KUSU => at(&[0.025, 0.027777778, 0.03125, 0.041666668, 0.1]),
         _ => at(&[0.05, 0.0625, 0.083333336, 0.1]),
     };
+    // Les feuillages du satsuki lachent son buisson, simple ou en fleurs.
+    let satsuki = match b {
+        w::SATSUKI_LEAVES => Some(SATSUKI),
+        w::SATSUKI_HANA_LEAVES => Some(SATSUKI_HANA),
+        _ => None,
+    };
     if rng.chance(sapling) {
-        v.push(Stack::new(w::sapling(essence) as Id, 1));
+        v.push(Stack::new(satsuki.unwrap_or(w::sapling(essence)) as Id, 1));
     }
     if rng.chance(at(&[0.02, 0.022222223, 0.025, 0.033333335, 0.1])) {
         v.push(Stack::new(STICK, rng.range(1, 3) as u8));
     }
-    if matches!(essence, w::HINOKI | w::KEYAKI) && rng.chance(at(&[0.005, 0.0055555557, 0.00625, 0.008333334, 0.025])) {
+    if matches!(essence, w::HINOKI | w::KEYAKI) && satsuki.is_none() && rng.chance(at(&[0.005, 0.0055555557, 0.00625, 0.008333334, 0.025])) {
         v.push(Stack::new(APPLE, 1));
     }
     v
@@ -1300,7 +1316,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Comme Minecraft : une bibliotheque rend trois livres (elle-meme au Toucher de soie).
         BOOKSHELF => one(BOOK, 3),
         // Les feuillages d'arbre laissent parfois une pousse, une branche ou une pomme.
-        _ if crate::woods::is_leaves(b) => leaf_drops(crate::woods::leaves_of(b).unwrap_or(0), rng, 0),
+        _ if crate::woods::is_leaves(b) => leaf_drops(b, crate::woods::leaves_of(b).unwrap_or(0), rng, 0),
         STONE => one(COBBLE as Id, 1),
         GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
@@ -1758,6 +1774,10 @@ pub fn name(id: Id) -> String {
             KARESHIBA => "Herbe sèche kareshiba",
             KARE_SUSUKI => "Haute herbe sèche",
             HOTARUBUKURO => "Buisson hotarubukuro",
+            SATSUKI => "Satsuki",
+            SATSUKI_HANA => "Satsuki en fleurs",
+            NE_TSUCHI => "Terre nebari",
+            HIGENE => "Racines higene",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",
             KINOKO_E => "Pied de champignon",
@@ -2239,5 +2259,39 @@ mod tests {
         assert_eq!((repair_item(tool_id(AXE, 5)), repair_item(tool_id(AXE, 6)), repair_item(armor_id(HEAD, 6)), repair_item(HOKO_GOLD)), (Some(COPPER_INGOT), Some(GOLD_INGOT), Some(COPPER_INGOT), Some(GOLD_INGOT)));
         use crate::ench::enchantability;
         assert_eq!((enchantability(tool_id(PICK, 5)), enchantability(tool_id(PICK, 6)), enchantability(armor_id(BODY, 6)), enchantability(HOKO_GOLD)), (13, 22, 8, 22));
+    }
+
+    /// D6f : le satsuki et ce qui va avec.
+    #[test]
+    fn satsuki_leaves_roots_and_bushes() {
+        use crate::woods::{SATSUKI_HANA_LEAVES, SATSUKI_LEAVES};
+        let mut rng = Rng::new(4);
+        let mut seen = std::collections::HashMap::new();
+        for _ in 0..20000 {
+            for st in drops(SATSUKI_LEAVES, crate::woods::LEAF_WILD, &mut rng).into_iter().chain(drops(SATSUKI_HANA_LEAVES, 0, &mut rng)) {
+                *seen.entry(st.id).or_insert(0) += 1;
+            }
+        }
+        // Un buisson cinq fois sur cent, des branches deux fois, jamais de pousse de hinoki ni de pomme.
+        let n = |id: Id| seen.get(&id).copied().unwrap_or(0);
+        assert!((800..1200).contains(&n(SATSUKI as Id)) && (800..1200).contains(&n(SATSUKI_HANA as Id)), "{seen:?}");
+        assert!(n(STICK) > 500 && n(APPLE) == 0 && n(crate::woods::sapling(crate::woods::HINOKI) as Id) == 0);
+        assert_eq!(crate::woods::leaves_of(SATSUKI_HANA_LEAVES), Some(crate::woods::HINOKI));
+        assert!(crate::woods::is_leaves(SATSUKI_LEAVES) && crate::blocks::foliage(SATSUKI_HANA_LEAVES));
+        // Les racines higene : aux ciseaux seulement ; elles pendent sous une face pleine.
+        assert!(drops_with(HIGENE, 0, &mut rng, Ench::NONE).is_empty());
+        assert_eq!(drops_by(HIGENE, 0, &mut rng, Ench::NONE, Some(SHEARS)), vec![Stack::new(HIGENE as Id, 1)]);
+        assert_eq!(support_dir(HIGENE, 0), [0, 1, 0]);
+        assert!(support_ok(HIGENE, NE_TSUCHI) && !support_ok(HIGENE, AIR) && replaceable(HIGENE));
+        // Le satsuki : sur la terre, la mousse, la terre nebari, l'argile ; pas sur la pierre ; il tombe sans appui.
+        assert!([GRASS, MOSS, NE_TSUCHI, NENDO, FARMLAND].iter().all(|b| support_ok(SATSUKI, *b)) && !support_ok(SATSUKI_HANA, STONE));
+        assert!(needs_support(SATSUKI) && support_ok(FLOWER, NE_TSUCHI) && crate::kusa::soil(NE_TSUCHI));
+        // Le compost : 65 % et 85 % les buissons, 30 % et 50 % les feuillages, 30 % les racines.
+        let c = |b: B| compost_chance(b as Id);
+        assert_eq!((c(SATSUKI), c(SATSUKI_HANA), c(SATSUKI_LEAVES), c(SATSUKI_HANA_LEAVES), c(HIGENE), c(NE_TSUCHI)), (0.65, 0.85, 0.3, 0.5, 0.3, 0.0));
+        assert_eq!(drops(NE_TSUCHI, 0, &mut rng), vec![Stack::new(NE_TSUCHI as Id, 1)]);
+        // Le pave et la tige arretent les corps.
+        assert_eq!(crate::blocks::shape(SATSUKI), Shape::Bush);
+        assert_eq!(crate::blocks::boxes_in(SATSUKI, 0, true, |_, _| (AIR, 0)).len(), 2);
     }
 }

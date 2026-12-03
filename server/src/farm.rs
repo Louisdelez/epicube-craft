@@ -233,6 +233,23 @@ impl Server {
             MOSS if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) => {
                 self.moss_patch(add(pos, [0, 1, 0]));
             }
+            // Le satsuki devient un arbre 45 fois sur 100, sauf sous l'eau (AzaleaBlock.isBonemealSuccess).
+            SATSUKI | SATSUKI_HANA => {
+                if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == WATER) {
+                    return false;
+                }
+                if self.rng.f() < 0.45 {
+                    self.grow_satsuki(pos);
+                }
+            }
+            // La terre nebari fait pendre des racines dessous, dans l'air (RootedDirtBlock.performBonemeal).
+            NE_TSUCHI => {
+                let below = add(pos, [0, -1, 0]);
+                if !self.world.get(below).is_some_and(|x| x.0 == AIR) {
+                    return false;
+                }
+                self.world.set(below, HIGENE, 0);
+            }
             // La liane hozuki murit d'un coup (CaveVinesBlock.performBonemeal).
             HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => {
                 self.world.set(pos, b, m | HOZUKI_LIT);
@@ -844,6 +861,50 @@ mod tests {
         assert!(srv.place(1, q, r));
         srv.run_updates(2);
         assert_eq!((meta(&srv, r), meta(&srv, q)), (2, 1));
+    }
+
+    /// D6f : le satsuki devient un arbre a la poudre d'os, sur sa terre nebari ; la terre nebari fait pendre des
+    /// racines higene.
+    #[test]
+    fn satsuki_grows_into_a_tree_and_roots_hang() {
+        let (mut srv, c) = lab();
+        let up = |k: i32| [c[0], c[1] + k, c[2]];
+        srv.world.set(up(-1), GRASS, 0);
+        srv.world.set(c, SATSUKI_HANA, 0);
+        srv.world.updates.clear();
+        // Sous l'eau, rien.
+        srv.world.set(up(1), WATER, 0);
+        assert!(!srv.fertilize(c, SATSUKI_HANA, 0));
+        srv.world.set(up(1), AIR, 0);
+        let tries = (1..=40).find(|_| {
+            assert!(srv.fertilize(c, SATSUKI_HANA, 0));
+            srv.world.get(c).unwrap().0 != SATSUKI_HANA
+        });
+        assert!(tries.is_some_and(|n| n < 40));
+        assert_eq!((srv.world.get(up(-1)).unwrap().0, srv.world.get(c).unwrap().0), (NE_TSUCHI, LOG));
+        let around = (-6..=6).flat_map(|dx| (-6..=6).flat_map(move |dz| (0..10).map(move |dy| [dx, dy, dz])));
+        let (mut plain, mut blooming) = (0, 0);
+        for d in around {
+            match srv.world.get([c[0] + d[0], c[1] + d[1], c[2] + d[2]]).map(|x| x.0) {
+                Some(shared::woods::SATSUKI_LEAVES) => plain += 1,
+                Some(shared::woods::SATSUKI_HANA_LEAVES) => blooming += 1,
+                _ => {}
+            }
+        }
+        assert!(plain > blooming && blooming > 0 && plain + blooming > 20, "{plain} {blooming}");
+        // La terre nebari au plafond : des racines dessous, si l'air est libre.
+        let roof = [c[0] - 7, c[1] + 4, c[2]];
+        srv.world.set(roof, NE_TSUCHI, 0);
+        let below = [roof[0], roof[1] - 1, roof[2]];
+        srv.world.set(below, AIR, 0);
+        srv.world.updates.clear();
+        assert!(srv.fertilize(roof, NE_TSUCHI, 0));
+        assert_eq!(srv.world.get(below).unwrap().0, HIGENE);
+        assert!(!srv.fertilize(roof, NE_TSUCHI, 0));
+        // Sans sa terre au-dessus, la racine tombe.
+        srv.world.set(roof, AIR, 0);
+        srv.run_updates(2);
+        assert_eq!(srv.world.get(below).unwrap().0, AIR);
     }
 
     #[test]

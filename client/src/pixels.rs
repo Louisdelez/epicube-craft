@@ -2704,6 +2704,78 @@ fn flora_tiles(img: &mut Img) {
     for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
         Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
     }
+    satsuki_tiles(img);
+}
+
+/// Le feuillage du satsuki : un vert profond ; `p` et `q`, les fleurs, verts eux aussi quand il n'en porte pas.
+const SATSUKI_PAL: &Pal = &[('a', 0x24502A), ('b', 0x346C34), ('c', 0x4A8A42), ('p', 0x346C34), ('q', 0x4A8A42)];
+/// En fleurs : des fleurs magenta au coeur rose (les satsuki du Japon).
+const SATSUKI_HANA_PAL: &Pal = &[('a', 0x24502A), ('b', 0x346C34), ('c', 0x4A8A42), ('p', 0xD23C8C), ('q', 0xF7A6CF)];
+/// Ses tiges, sous le pave de feuilles : quatre rameaux qui partent d'un pied (vus ecrases de moitie).
+const SATSUKI_STEMS: Map = [
+    "..w...w....w..w.",
+    "..w...w....w..w.",
+    "...w..w...w..w..",
+    "...w..w...w..w..",
+    "....w.w..w..w...",
+    "....w.w..w..w...",
+    ".....ww..w.w....",
+    ".....ww..ww.....",
+    "......w.ww......",
+    "......wwww......",
+    ".......ww.......",
+    ".......ww.......",
+    ".......WW.......",
+    ".......WW.......",
+    ".......WW.......",
+    ".......WW.......",
+];
+const SATSUKI_STEMS_PAL: &Pal = &[('w', 0x6B4A2E), ('W', 0x4E3420)];
+/// Les racines higene : des radicelles pales qui pendent du haut.
+const HIGENE_ROOTS: Map = [
+    "rr.r..rrr.r..rr.",
+    ".r.r...r..r..r..",
+    ".r..r..r.r...r..",
+    ".r..r..r.r..r...",
+    "..r.r..r.r..r...",
+    "..r..r.r..r.r...",
+    "..r..r..r.r..r..",
+    "..R..r..r.R..r..",
+    "..r..R..r....r..",
+    "..r.....R....R..",
+    "..R.....r.......",
+    ".........r......",
+    ".........R......",
+    "................",
+    "................",
+    "................",
+];
+const ROOTS_PAL: &Pal = &[('r', 0xC9A878), ('R', 0x9E7E56)];
+
+/// Le satsuki (FLORA1) : le dessus et les cotes du buisson, simple puis en fleurs ; ses tiges ; ses feuillages ;
+/// la terre nebari, de la terre parcourue de racines ; les racines higene.
+fn satsuki_tiles(img: &mut Img) {
+    let leaves = |pal: &Pal, seed: u32, blooming: bool| {
+        let c = Canvas::tiled(&LEAVES, pal).sprinkle(&["cc.", "bcc", ".bb"], pal, 10, seed).sprinkle(&["a"], pal, 26, seed + 1);
+        if blooming {
+            c.sprinkle(&[".p.", "pqp", ".p."], pal, 7, seed + 2).sprinkle(&["p"], pal, 10, seed + 3)
+        } else {
+            c
+        }
+    };
+    leaves(SATSUKI_PAL, 701, false).blit(img, t::FLORA1, 255);
+    leaves(SATSUKI_PAL, 711, false).sprinkle(&["a"], SATSUKI_PAL, 20, 712).blit(img, t::FLORA1 + 1, 255);
+    leaves(SATSUKI_HANA_PAL, 721, true).blit(img, t::FLORA1 + 2, 255);
+    leaves(SATSUKI_HANA_PAL, 731, true).sprinkle(&["a"], SATSUKI_HANA_PAL, 20, 732).blit(img, t::FLORA1 + 3, 255);
+    Canvas::cutout(&SATSUKI_STEMS, SATSUKI_STEMS_PAL).blit(img, t::FLORA1 + 4, 255);
+    leaves(SATSUKI_PAL, 741, false).blit(img, t::FLORA1 + 5, 255);
+    leaves(SATSUKI_HANA_PAL, 751, true).blit(img, t::FLORA1 + 6, 255);
+    Canvas::tiled(&DIRT, DIRT_PAL)
+        .sprinkle(&["a"], DIRT_PAL, 30, 761)
+        .sprinkle(&["r..", ".r.", ".rr"], ROOTS_PAL, 6, 762)
+        .sprinkle(&["R", "r"], ROOTS_PAL, 8, 763)
+        .blit(img, t::FLORA1 + 7, 255);
+    Canvas::cutout(&HIGENE_ROOTS, ROOTS_PAL).blit(img, t::FLORA1 + 8, 255);
 }
 
 /// La peau d'un chapeau de shiitake geant : brune, craquelee de clair.

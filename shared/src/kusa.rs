@@ -33,7 +33,7 @@ pub fn any(b: B) -> bool {
 /// Le sol (l'etiquette `dirt` de Minecraft, et la terre labouree) : ce qui porte les herbes, la fougere et les
 /// buissons.
 pub fn soil(b: B) -> bool {
-    matches!(b, GRASS | DIRT | SNOW | MOSS | CRIMSON_MOSS | FARMLAND)
+    matches!(b, GRASS | DIRT | SNOW | MOSS | CRIMSON_MOSS | NE_TSUCHI | FARMLAND)
 }
 
 /// Ce qui porte le buisson mort et les herbes seches (`dry_vegetation_may_place_on`) : le sol, le sable, la terre

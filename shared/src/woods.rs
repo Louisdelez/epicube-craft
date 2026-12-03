@@ -72,7 +72,7 @@ pub const WALL_EMA: u8 = 18;
 pub const SHELF: u8 = 19;
 /// Meta d'un ema pendu : ses chaines se rejoignent au milieu de son appui (sous une palissade, une chaine...).
 pub const EMA_MIDDLE: u8 = 16;
-/// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1).
+/// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1), ceux du satsuki (2 et 3).
 pub const MORE_LEAVES: u8 = 20;
 /// La mosaique de bambou (deux demi-planchers de bambou l'un sur l'autre), son demi-plancher et ses marches : au
 /// bambou seul.
@@ -88,6 +88,10 @@ pub const END: B = START + FORMS as B * 16;
 /// Les feuillages orange et dore du kaede (les feuillages orange et jaune du peuplier).
 pub const KAEDE_ORANGE: B = START + MORE_LEAVES as B * 16;
 pub const KAEDE_GOLD: B = KAEDE_ORANGE + 1;
+/// Les feuillages de l'arbre-satsuki, simple et en fleurs (azalea_leaves, flowering_azalea_leaves) : des
+/// feuillages sur un tronc de hinoki, qui lachent un satsuki ou un satsuki en fleurs plutot qu'une pousse.
+pub const SATSUKI_LEAVES: B = KAEDE_ORANGE + 2;
+pub const SATSUKI_HANA_LEAVES: B = KAEDE_ORANGE + 3;
 
 /// Meta d'un tronc : son axe. 0 debout (y), `AXIS_X` couche d'est en ouest, `AXIS_Z` du nord au sud.
 pub const AXIS_X: u8 = 1;
@@ -160,6 +164,7 @@ pub fn of(b: B) -> Option<(u8, u8)> {
         blocks::PLATE => Some((PLATE, HINOKI)),
         blocks::WOOD_BUTTON => Some((BUTTON, HINOKI)),
         KAEDE_ORANGE | KAEDE_GOLD => Some((LEAVES, KAEDE)),
+        SATSUKI_LEAVES | SATSUKI_HANA_LEAVES => Some((LEAVES, HINOKI)),
         _ if (START..END).contains(&b) => {
             let k = b - START;
             let (form, essence) = ((k / 16) as u8, (k % 16) as u8);
@@ -495,6 +500,8 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
             KAEDE_GOLD => tile_of(KAEDE, T_GOLD),
+            SATSUKI_LEAVES => blocks::t::FLORA1 + 5,
+            SATSUKI_HANA_LEAVES => blocks::t::FLORA1 + 6,
             _ => tile_of(essence, T_LEAVES),
         },
         _ => tile_of(essence, T_SAPLING),
@@ -542,6 +549,8 @@ pub fn name(b: B) -> Option<String> {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
             KAEDE_ORANGE => "Feuillage orange de kaede".to_string(),
             KAEDE_GOLD => "Feuillage doré de kaede".to_string(),
+            SATSUKI_LEAVES => "Feuillage de satsuki".to_string(),
+            SATSUKI_HANA_LEAVES => "Feuillage de satsuki en fleurs".to_string(),
             _ => format!("Feuillage de {wood}"),
         },
         _ => format!("Pousse de {wood}"),
@@ -572,9 +581,10 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus, plus les 18 formes
-        // du bambou.
-        assert_eq!(range_ids().count(), 10 * 20 - 12 + 2 + 18);
+        // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 4 feuillages de plus (kaede, satsuki), plus
+        // les 18 formes du bambou.
+        assert_eq!(range_ids().count(), 10 * 20 - 12 + 4 + 18);
+        assert_eq!((leaves_of(SATSUKI_LEAVES), name(SATSUKI_HANA_LEAVES).as_deref()), (Some(HINOKI), Some("Feuillage de satsuki en fleurs")));
         // Le bambou : sa botte se pose selon la face mais n'est pas un tronc (ni planches par quatre, ni charbon,
         // ni feuillage retenu) ; ni bois, ni feuillage, ni pousse, ni kakine.
         let botte = log(TAKE);

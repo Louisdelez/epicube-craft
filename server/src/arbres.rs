@@ -18,7 +18,7 @@ pub(crate) fn cell(b: B, m: u8) -> Cell {
         Cell::Log
     } else if b == WATER && !is_kelp(b, m) {
         Cell::Water
-    } else if b == TALLGRASS || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) {
+    } else if matches!(b, TALLGRASS | HIGENE) || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) {
         Cell::Soft
     } else {
         Cell::Hard
@@ -64,12 +64,12 @@ impl Server {
         // Sous le tronc, le sol devient de la terre (l'herbe, la terre labouree).
         for s in &tree.soil {
             let w = place(*s);
-            if self.world.get(w).is_some_and(|(b, _)| !matches!(b, DIRT | MOSS)) {
-                self.world.set(w, DIRT, 0);
+            if self.world.get(w).is_some_and(|(b, _)| tree.turns_soil(b)) {
+                self.world.set(w, tree.soil_block(), 0);
             }
         }
         for q in &tree.leaves {
-            self.set_tree_block(place(*q), tree.leaf(), woods::LEAF_WILD);
+            self.set_tree_block(place(*q), tree.leaf_at(place(*q)), woods::LEAF_WILD);
         }
         for (q, axis) in &tree.logs {
             self.set_tree_block(place(*q), tree.log(), *axis);
@@ -108,6 +108,29 @@ impl Server {
         self.world.set(p, AIR, 0);
         for (q, nb, m) in blocks {
             self.set_tree_block(place(q), nb, m);
+        }
+        true
+    }
+
+    /// Le satsuki en `p` devient un arbre-satsuki (AzaleaBlock.performBonemeal, AzaleaTreeGrower) s'il a la place ;
+    /// sinon il reste. Rend vrai s'il a pousse.
+    pub(crate) fn grow_satsuki(&mut self, p: [i32; 3]) -> bool {
+        let world = &self.world;
+        let place = |q: [i32; 3]| [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
+        let at = |q: [i32; 3]| if q == [0, 0, 0] { Cell::Air } else { world.get(place(q)).map_or(Cell::Hard, |(b, m)| cell(b, m)) };
+        let Some(tree) = trees::build(trees::SATSUKI, &mut self.rng, p[1], H as i32, &at) else { return false };
+        self.world.set(p, AIR, 0);
+        for s in &tree.soil {
+            let w = place(*s);
+            if self.world.get(w).is_some_and(|(b, _)| tree.turns_soil(b)) {
+                self.world.set(w, tree.soil_block(), 0);
+            }
+        }
+        for q in &tree.leaves {
+            self.set_tree_block(place(*q), tree.leaf_at(place(*q)), woods::LEAF_WILD);
+        }
+        for (q, axis) in &tree.logs {
+            self.set_tree_block(place(*q), tree.log(), *axis);
         }
         true
     }
@@ -218,7 +241,7 @@ impl Server {
                     let at = |q: [i32; 3]| world.get([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]]).map_or(Cell::Hard, |(b, m)| cell(b, m));
                     let Some(tree) = trees::build(kind, &mut self.rng, foot[1], H as i32, &at) else { continue };
                     for q in &tree.leaves {
-                        self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.leaf(), woods::LEAF_WILD);
+                        self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.leaf_at([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]]), woods::LEAF_WILD);
                     }
                     for (q, axis) in &tree.logs {
                         self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.log(), *axis);
@@ -257,6 +280,46 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// Pour les photos (EPICUBE_DEMO=satsuki) : devant le joueur, deux arbres-satsuki nes de la poudre d'os, des
+    /// buissons satsuki simples et en fleurs, et un auvent de terre nebari d'ou pendent des racines higene.
+    pub(crate) fn demo_satsuki(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=24 {
+            for x in -14..=14 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, if (x + z).rem_euclid(5) == 0 { MOSS } else { GRASS }, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for (dx, dz) in [(-6, 15), (6, 17)] {
+            let p = [o[0] + dx, o[1], o[2] + dz];
+            for _ in 0..30 {
+                self.world.set(p, SATSUKI, 0);
+                if self.grow_satsuki(p) {
+                    break;
+                }
+            }
+        }
+        for x in -5..=5 {
+            self.world.set([o[0] + x, o[1], o[2] + 4], if x % 2 == 0 { SATSUKI_HANA } else { SATSUKI }, 0);
+        }
+        // L'auvent : deux piliers de pierre, un toit de terre nebari, des racines dessous.
+        for y in 0..3 {
+            self.world.set([o[0] - 2, o[1] + y, o[2] + 8], STONE, 0);
+            self.world.set([o[0] + 2, o[1] + y, o[2] + 8], STONE, 0);
+        }
+        for x in -2..=2 {
+            self.world.set([o[0] + x, o[1] + 3, o[2] + 8], NE_TSUCHI, 0);
+            if x.abs() < 2 {
+                self.world.set([o[0] + x, o[1] + 2, o[2] + 8], HIGENE, 0);
+            }
+        }
+        self.world.updates.clear();
     }
 
     /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un

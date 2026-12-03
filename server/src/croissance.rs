@@ -214,8 +214,8 @@ impl Server {
     /// Minecraft, VegetationPatchFeature) : un rectangle de 2 ou 3 cases de rayon de chaque cote, sans ses coins,
     /// ses bords une fois sur quatre de moins ; dans chaque colonne, le sol sous l'air le plus proche (cinq cases au
     /// plus) devient mousse s'il est de pierre, de terre ou de liane hozuki ; puis, six fois sur dix, de quoi
-    /// pousser dessus : un tapis de mousse 25 fois sur 96, des herbes 50 fois, des hautes herbes 10 fois (l'azalee,
-    /// qui fait le reste, manque encore).
+    /// pousser dessus (moss_vegetation) : un satsuki en fleurs 4 fois sur 96, un satsuki 7 fois, un tapis de mousse
+    /// 25 fois, des herbes 50 fois, des hautes herbes 10 fois.
     pub(crate) fn moss_patch(&mut self, origin: [i32; 3]) {
         let xr = self.rng.range(1, 3) + 1;
         let zr = self.rng.range(1, 3) + 1;
@@ -257,11 +257,15 @@ impl Server {
                 continue;
             }
             let k = self.rng.range(0, 96);
-            if k < 25 {
+            if k < 4 {
+                self.world.set(q, SATSUKI_HANA, 0);
+            } else if k < 11 {
+                self.world.set(q, SATSUKI, 0);
+            } else if k < 36 {
                 self.world.set(q, MOSS_CARPET, 0);
-            } else if k < 75 {
+            } else if k < 86 {
                 self.world.set(q, TALLGRASS, 0);
-            } else if k < 85 && self.world.get(up(q, 1)).is_some_and(|x| x.0 == AIR) {
+            } else if self.world.get(up(q, 1)).is_some_and(|x| x.0 == AIR) {
                 self.world.set(q, KAYA, 0);
                 self.world.set(up(q, 1), KAYA, shared::flowers::UPPER);
             }

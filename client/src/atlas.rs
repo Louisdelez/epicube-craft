@@ -1189,6 +1189,8 @@ mod palette_pont {
             ("bambouTige", blocks::t::TAKE0 + 15),
             ("bambouPetites", blocks::t::TAKE0 + 14),
             ("bambouGrandes", shared::woods::tile_of(shared::woods::TAKE, shared::woods::T_LEAVES)),
+            // Les tiges du buisson satsuki.
+            ("satsukiTige", blocks::t::FLORA1 + 4),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {

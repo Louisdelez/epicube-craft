@@ -276,6 +276,9 @@ pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
 /// Un essai d'arbre sur cette colonne : (hauteur du sol, forme, bois, tirage). Reste a voir s'il est a l'ombre
 /// d'un autre (`shaded`).
 fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
+    if let Some(h) = rooted_satsuki(seed, x, z) {
+        return Some((h, tr::SATSUKI, &SATSUKI_ROOTS, hash(x, 7, z, seed)));
+    }
     // Le tirage d'abord, qui ecarte quatre colonnes sur cinq sans rien calculer du terrain.
     let r = hash(x, 7, z, seed);
     if r % 10000 >= DENSEST {
@@ -292,9 +295,55 @@ fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
     (dry && !entrance(seed, x, z)).then_some((h, kind, wood, r))
 }
 
+/// L'arbre-satsuki des grottes moussues (rooted_azalea_tree, RootSystemFeature) : sur une colonne sur 400 au-dessus
+/// d'elles, il pousse en surface, au sec, si une grotte s'ouvre a moins de cent cases sous lui ; ses racines la
+/// rejoignent (voir `satsuki_roots`). Il ne craint pas l'ombre des autres arbres.
+static SATSUKI_ROOTS: Wood = Wood { name: "Satsuki des grottes moussues", tries: 0, bees: 0, mix: &[(tr::SATSUKI, 1)] };
+
+/// La hauteur du sol sous un arbre-satsuki des grottes moussues, s'il en pousse un sur cette colonne.
+fn rooted_satsuki(seed: u32, x: i32, z: i32) -> Option<i32> {
+    if hash(x, 23, z, seed) % 400 != 0 || cavern(seed, x, z) != Cavern::Mossy {
+        return None;
+    }
+    let (h, _) = column(seed, x, z);
+    (h > SEA + 1 && !entrance(seed, x, z) && cave_roof(seed, x, z, h).is_some()).then_some(h)
+}
+
+/// La plus haute case de grotte d'une colonne, a moins de cent cases sous le sol `h` (la ou la grotte se creuse :
+/// cinq cases sous le sol au moins, au-dessus de la lave et de la nappe ; on ne connait pas ici la nappe, l'eau
+/// arretera simplement les racines).
+fn cave_roof(seed: u32, x: i32, z: i32, h: i32) -> Option<i32> {
+    ((h - 100).max(12)..h - 5).rev().find(|y| cave(seed, x, *y, z))
+}
+
+/// Les racines d'un arbre-satsuki des grottes moussues, depuis la grotte sous lui jusqu'a son sol (RootSystemFeature) :
+/// a chaque hauteur, vingt essais a deux cases au plus de son axe changent la pierre et la terre en terre nebari ;
+/// sous le plafond de la grotte, vingt essais posent des racines higene, la ou une face pleine les porte. Rend les
+/// cases (ecart a la colonne, hauteur dans le monde) et leur bloc.
+fn satsuki_roots(seed: u32, x: i32, z: i32, h: i32) -> Vec<([i32; 3], B)> {
+    let Some(roof) = cave_roof(seed, x, z, h) else { return vec![] };
+    let mut rng = Rng::new((hash(x, 29, z, seed) as u64) << 32 | hash(z, 31, x, seed) as u64);
+    let mut out = Vec::new();
+    let off = |rng: &mut Rng, r: i32| rng.range(0, r) - rng.range(0, r);
+    for y in roof..h {
+        for _ in 0..20 {
+            let (dx, dz) = (off(&mut rng, 3), off(&mut rng, 3));
+            out.push(([dx, y, dz], NE_TSUCHI));
+        }
+    }
+    for _ in 0..20 {
+        let (dx, dy, dz) = (off(&mut rng, 3), off(&mut rng, 2), off(&mut rng, 3));
+        out.push(([dx, roof + dy, dz], HIGENE));
+    }
+    out
+}
+
 /// Un arbre ne pousse pas sous le houppier d'un autre, plante avant lui : les essais se font du plus petit tirage
 /// au plus grand, et l'on tient les voisins pour des arbres du meme bois (c'est vrai partout, sauf aux lisieres).
 fn shaded(seed: u32, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
+    if std::ptr::eq(wood, &SATSUKI_ROOTS) {
+        return false;
+    }
     let far = tr::WIDEST_CROWN;
     for dz in -far..=far {
         for dx in -far..=far {
@@ -1369,14 +1418,17 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let r = hash(x, y as i32, z, seed.wrapping_add(33));
                 match kind {
                     Cavern::Mossy => {
-                        // Sur la mousse, huit fois sur dix, ce qui y pousse (moss_vegetation) : un tapis de mousse 25
-                        // fois sur 96, des herbes 50 fois, des hautes herbes 10 fois (l'azalee manque encore).
+                        // Sur la mousse, sept fois sur dix, ce qui y pousse (moss_vegetation, 96 fois sur 120) : un
+                        // satsuki en fleurs 4 fois sur 96, un satsuki 7 fois, un tapis de mousse 25 fois, des herbes
+                        // 50 fois, des hautes herbes 10 fois.
                         if rock(below) && r % 10 < 7 {
                             c.set(lx, y - 1, lz, MOSS);
                             match (r >> 12) % 120 {
-                                0..25 => c.set(lx, y, lz, MOSS_CARPET),
-                                25..75 => c.set(lx, y, lz, TALLGRASS),
-                                75..85 if c.get(lx, y + 1, lz) == AIR => {
+                                0..4 => c.set(lx, y, lz, SATSUKI_HANA),
+                                4..11 => c.set(lx, y, lz, SATSUKI),
+                                11..36 => c.set(lx, y, lz, MOSS_CARPET),
+                                36..86 => c.set(lx, y, lz, TALLGRASS),
+                                86..96 if c.get(lx, y + 1, lz) == AIR => {
                                     c.set(lx, y, lz, KAYA);
                                     set_m(&mut c, lx, y + 1, lz, KAYA, crate::flowers::UPPER);
                                 }
@@ -1767,21 +1819,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let (lx, y, lz) = (x + p[0] - x0, h + 1 + p[1], z + p[2] - z0);
                 ((0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&y)).then_some((lx as usize, y as usize, lz as usize))
             };
-            // Sous le tronc, le sol devient de la terre.
+            // Sous le tronc, le sol devient de la terre (de la terre nebari sous l'arbre-satsuki).
             for s in &tree.soil {
                 if let Some((ux, uy, uz)) = spot(*s) {
-                    if !matches!(c.get(ux, uy, uz), DIRT | MOSS | BEDROCK) {
-                        c.set(ux, uy, uz, DIRT);
+                    if tree.turns_soil(c.get(ux, uy, uz)) {
+                        set_m(&mut c, ux, uy, uz, tree.soil_block(), 0);
                     }
                 }
             }
             // Le feuillage ne prend que la place de l'air, des herbes et des fleurs ; une buche prend aussi celle
             // d'un feuillage, de l'eau et de ce qui pousse dessus.
-            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA | WARABI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO) || crate::flowers::small(b) || crate::flowers::petals(b);
+            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA | HIGENE | WARABI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO) || crate::flowers::small(b) || crate::flowers::petals(b);
             for p in &tree.leaves {
                 if let Some((ux, uy, uz)) = spot(*p) {
                     if soft(c.get(ux, uy, uz)) {
-                        set_m(&mut c, ux, uy, uz, tree.leaf(), crate::woods::LEAF_WILD);
+                        set_m(&mut c, ux, uy, uz, tree.leaf_at([x + p[0], h + 1 + p[1], z + p[2]]), crate::woods::LEAF_WILD);
                     }
                 }
             }
@@ -1790,6 +1842,22 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     let cur = c.get(ux, uy, uz);
                     if soft(cur) || foliage(cur) || crate::kusa::double(cur) || matches!(cur, WATER | LOTUS) {
                         set_m(&mut c, ux, uy, uz, tree.log(), *axis);
+                    }
+                }
+            }
+            // Les racines de l'arbre-satsuki des grottes moussues : la terre nebari dans la roche et la terre, les
+            // racines higene dans l'air sous le plafond.
+            if kind == tr::SATSUKI {
+                for (q, b) in satsuki_roots(seed, x, z, h) {
+                    let Some((ux, uy, uz)) = spot([q[0], q[1] - h - 1, q[2]]) else { continue };
+                    let cur = c.get(ux, uy, uz);
+                    let fits = if b == NE_TSUCHI {
+                        matches!(cur, STONE | SLATE | DIRT | GRASS | MOSS | SAND | GRAVEL | NENDO | SNOW_BLOCK)
+                    } else {
+                        cur == AIR && uy + 1 < H && crate::tsuta::full_face(c.get(ux, uy + 1, uz), c.m[idx(ux, uy + 1, uz)], [0, -1, 0])
+                    };
+                    if fits {
+                        set_m(&mut c, ux, uy, uz, b, 0);
                     }
                 }
             }
@@ -1938,6 +2006,7 @@ mod tests {
         let (mut air, mut rock, mut lakes, mut moss, mut drip, mut glow) = (0usize, 0usize, 0, 0, 0, 0);
         let (mut tips, mut vines, mut lit) = (0usize, 0usize, 0usize);
         let (mut lichen, mut held) = (0usize, 0usize);
+        let (mut bushes, mut blooming) = (0usize, 0usize);
         for cz in -8..8 {
             for cx in -8..8 {
                 let c = surface(SEED, cx, cz);
@@ -1953,6 +2022,8 @@ mod tests {
                     }
                 }
                 moss += count(&c, MOSS);
+                bushes += count(&c, SATSUKI);
+                blooming += count(&c, SATSUKI_HANA);
                 glow += count(&c, GLOW_MOSS);
                 drip += count(&c, STALACTITE);
                 // Les lianes hozuki : chaque bout pend sous une liane ou sous un plafond plein, et la liane finit
@@ -1996,6 +2067,40 @@ mod tests {
         assert!((0.04..0.3).contains(&open), "part de vide sous terre : {open}");
         assert!(lakes > 200, "lacs souterrains : {lakes}");
         assert!(moss > 100 && glow > 20 && drip > 100, "mousse {moss}, mousse lumineuse {glow}, concretions {drip}");
+        // Sur la mousse, des satsuki : sept simples pour quatre en fleurs.
+        assert!(blooming > 5 && bushes > blooming && bushes < blooming * 4, "satsuki {bushes}, en fleurs {blooming}");
+    }
+
+    /// D6f : au-dessus des grottes moussues, l'arbre-satsuki, sur sa terre nebari ; ses racines descendent dans la
+    /// roche jusqu'a la grotte, ou pendent des racines higene.
+    #[test]
+    fn satsuki_trees_root_into_mossy_caves() {
+        let spots: Vec<(i32, i32, i32)> = (-1500..1500)
+            .flat_map(|z| (-1500..1500).map(move |x| (x, z)))
+            .filter_map(|(x, z)| rooted_satsuki(SEED, x, z).map(|h| (x, z, h)))
+            .filter(|(x, z, _)| tree_at(SEED, *x, *z).is_some_and(|t| t.1 == tr::SATSUKI))
+            .take(6)
+            .collect();
+        assert!(spots.len() >= 4, "{spots:?}");
+        let (mut grown, mut rooted, mut hanging) = (0, 0, 0);
+        for (x, z, h) in spots {
+            let c = surface(SEED, x.div_euclid(16), z.div_euclid(16));
+            let (lx, lz) = (x.rem_euclid(16) as usize, z.rem_euclid(16) as usize);
+            if c.get(lx, h as usize, lz) != NE_TSUCHI {
+                continue;
+            }
+            grown += 1;
+            let roof = cave_roof(SEED, x, z, h).unwrap();
+            // La colonne sous l'arbre : de la terre nebari presque partout entre la grotte et le sol.
+            let deep = (roof + 1..h).filter(|y| c.get(lx, *y as usize, lz) == NE_TSUCHI).count() as i32;
+            rooted += (deep * 2 > h - roof - 1) as i32;
+            hanging += (0..16).flat_map(|z| (0..16).map(move |x| (x, z))).filter(|(x, z)| (roof - 1..=roof).any(|y| c.get(*x, y as usize, *z) == HIGENE)).count();
+            // Ses feuillages : un sur quatre en fleurs, sur un tronc de hinoki.
+            let leafy = |b: B| b == crate::woods::SATSUKI_LEAVES || b == crate::woods::SATSUKI_HANA_LEAVES;
+            assert!((h as usize + 1..H).any(|y| (0..16).any(|z| (0..16).any(|x| leafy(c.get(x, y, z))))));
+            assert_eq!(c.get(lx, h as usize + 1, lz), LOG);
+        }
+        assert!(grown >= 3 && rooted * 3 >= grown * 2 && hanging > 0, "{grown} arbres, {rooted} enracines, {hanging} racines higene");
     }
 
     #[test]
@@ -2427,7 +2532,7 @@ mod tests {
             if matches!(wood.name, "Bois de sakura" | "Érablière") {
                 assert!(lying > 0, "{} : des buches couchees", wood.name);
             }
-            // Sous chaque tronc qui touche le sol, de la terre.
+            // Sous chaque tronc qui touche le sol, de la terre (nebari sous l'arbre-satsuki).
             let chunks = around(x, z);
             let at = |p: [i32; 3]| -> B {
                 let (dx, dz) = (p[0].div_euclid(16) - cx + 1, p[2].div_euclid(16) - cz + 1);
@@ -2438,7 +2543,7 @@ mod tests {
                     let (tx, tz) = (cx * 16 + dx, cz * 16 + dz);
                     if let Some((h, kind, _)) = tree_at(SEED, tx, tz) {
                         if !matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI) && w::is_log(at([tx, h + 1, tz])) {
-                            assert!(matches!(at([tx, h, tz]), DIRT | MOSS), "sous l'arbre {kind} en {tx}, {tz} : {}", at([tx, h, tz]));
+                            assert!(matches!(at([tx, h, tz]), DIRT | MOSS | NE_TSUCHI), "sous l'arbre {kind} en {tx}, {tz} : {}", at([tx, h, tz]));
                         }
                     }
                 }

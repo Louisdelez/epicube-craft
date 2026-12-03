@@ -741,6 +741,7 @@ impl Server {
             Ok("tsuta") => srv.demo_vines(),
             Ok("kinoko") => srv.demo_mushrooms(),
             Ok("kusa") => srv.demo_grasses(),
+            Ok("satsuki") => srv.demo_satsuki(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2923,11 +2924,18 @@ impl Server {
         let mut wear = false;
         let new_item = match st.id {
             _ if matches!(items::tool(st.id), Some((items::HOE, _))) => {
-                let free = self.world.get(up).is_some_and(|(a, _)| a == AIR);
-                if !matches!(b, blocks::GRASS | blocks::DIRT) || !free {
-                    return false;
+                // La terre nebari redevient terre et lache ses racines higene, sans demander d'air dessus
+                // (HoeItem.TILLABLES).
+                if b == blocks::NE_TSUCHI {
+                    self.world.set(pos, blocks::DIRT, 0);
+                    self.drop_at_block(place, Stack::new(blocks::HIGENE as items::Id, 1));
+                } else {
+                    let free = self.world.get(up).is_some_and(|(a, _)| a == AIR);
+                    if !matches!(b, blocks::GRASS | blocks::DIRT) || !free {
+                        return false;
+                    }
+                    self.world.set(pos, blocks::FARMLAND, 0);
                 }
-                self.world.set(pos, blocks::FARMLAND, 0);
                 wear = true;
                 st.id
             }
@@ -5390,6 +5398,14 @@ mod sim_tests {
         srv.use_item(id, Some((dirt, [dirt[0], dirt[1] + 1, dirt[2]])));
         assert_eq!(srv.world.get(dirt).unwrap().0, FARMLAND);
         assert_eq!(srv.clients[&id].inv[0].unwrap().dur, items::max_dur(items::tool_id(items::HOE, 0)) - 1);
+        // La terre nebari redevient terre et lache ses racines higene du cote vise, meme couverte.
+        let rooted = [c[0] + 2, c[1], c[2]];
+        srv.world.set(rooted, NE_TSUCHI, 0);
+        srv.world.set([rooted[0], rooted[1] + 1, rooted[2]], STONE, 0);
+        srv.use_item(id, Some((rooted, [rooted[0] - 1, rooted[1], rooted[2]])));
+        assert_eq!(srv.world.get(rooted).unwrap().0, DIRT);
+        assert!(srv.drops.iter().any(|d| d.stack.id == HIGENE as items::Id));
+        assert_eq!(srv.clients[&id].inv[0].unwrap().dur, items::max_dur(items::tool_id(items::HOE, 0)) - 2);
 
         let pool = [c[0] - 1, c[1] + 1, c[2]];
         srv.world.set(pool, WATER, 0);

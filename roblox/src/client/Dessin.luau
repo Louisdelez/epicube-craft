@@ -476,6 +476,12 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		if feuilles > 0 then
 			croix(groupe, coin, if feuilles == 1 then S.bambouPetites else S.bambouGrandes, info.couleur, bloc, m)
 		end
+	elseif info.forme == 23 then
+		-- Buisson satsuki (blocks::parts) : un pave de feuilles sur la moitie haute, ses tiges en croix dessous.
+		pave(groupe, coin, { 0, 0.5, 0 }, { 1, 1, 1 }, tuiles, bloc, nil, true)
+		local tige = table.create(6, S.satsukiTige)
+		pave(groupe, coin, { 0, 0, 0.49 }, { 1, 0.5, 0.51 }, tige, bloc)
+		pave(groupe, coin, { 0.49, 0, 0 }, { 0.51, 0.5, 1 }, tige, bloc)
 	elseif info.forme == 22 then
 		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
 		-- a 3 : +x, -x, +z, -z), le dessus (bit 4) et, pour le lichen hotaru, le dessous (bit 5). On la traverse.
