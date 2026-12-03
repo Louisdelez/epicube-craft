@@ -4144,6 +4144,7 @@ fn build_assets() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
     let mut shapes = items3d::build(&mut img);
     log.extend(items3d::load(Path::new(assets::DIR), &mut img, &mut shapes));
     items3d::icons(&mut img, &shapes);
+    nobori::set_shield_icon(&shapes);
     // Le joueur a l'apparence de son skin.
     models[models::PLAYER] = skin::model(skin::OWN);
     (img, models, shapes, log)

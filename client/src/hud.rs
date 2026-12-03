@@ -523,11 +523,11 @@ impl App {
                                 tip.push("  Sans effet".to_string());
                             }
                         }
-                        None => tip.push(items::name(st.id)),
+                        None => tip.push(items::label(&st)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
-                    // Une banniere : ses motifs, du premier tisse au dernier.
-                    if shared::nobori::banner(st.id).is_some() {
+                    // Une banniere, ou le bouclier qu'elle pare : ses motifs, du premier tisse au dernier.
+                    if shared::nobori::banner(st.id).is_some() || st.id == items::SHIELD {
                         tip.extend(shared::nobori::lines(st.art).into_iter().map(|line| format!("  {line}")));
                     }
                     let points = items::armor_points(st.id);
@@ -875,7 +875,7 @@ impl App {
         }
         if let Some(st) = held {
             let max = items::max_dur(st.id);
-            right.push(if max > 0 { format!("Tenu : {} ({} / {max})", items::name(st.id), st.dur) } else { format!("Tenu : {} x{}", items::name(st.id), st.n) });
+            right.push(if max > 0 { format!("Tenu : {} ({} / {max})", items::label(&st), st.dur) } else { format!("Tenu : {} x{}", items::label(&st), st.n) });
         }
         if let Some((t, _)) = self.target {
             let (b, m) = self.world.block(t.x, t.y, t.z);
@@ -1173,7 +1173,7 @@ impl App {
         }
         if self.name_t > 0.0 {
             if let Some(st) = self.inv.get(self.sel).copied().flatten() {
-                let name = items::name(st.id);
+                let name = items::label(&st);
                 let a = self.name_t.min(1.0);
                 ui.text((w - Ui::text_width(&name, s)) / 2.0, iy - 14.0 * s, s, &name, [1.0, 1.0, 1.0, a]);
             }

@@ -403,20 +403,54 @@ pub fn push_banner(out: &mut Vec<Vtx>, at: Vec3, b: B, m: u8, phase: f32, cloth:
     }
 }
 
+/// L'etoffe d'une banniere sur le pavois tate qu'elle pare, dans le repere de son modele (un cube de cote 1 centre
+/// sur l'origine, voir `itemdefs`) : son centre et ses demi-dimensions. Deux fois plus haute que large, elle couvre
+/// la planche de haut en bas, par-dessus les traverses de fer et le mon.
+pub const SHIELD_CLOTH: ([f32; 3], [f32; 3]) = ([0.0, -0.025, 1.06 / 16.0], [7.2 / 32.0, 14.4 / 32.0, 0.04 / 16.0]);
+
+/// Les quatre coins de cette etoffe sur l'icone du bouclier (32 points de cote) : en haut a gauche, en haut a
+/// droite, en bas a droite, en bas a gauche. Recalcules quand les modeles changent.
+static SHIELD_ICON: std::sync::Mutex<Option<[[f32; 2]; 4]>> = std::sync::Mutex::new(None);
+
+/// Retient ou l'etoffe d'un bouclier pare tombe sur son icone, d'apres son modele.
+pub fn set_shield_icon(shapes: &crate::items3d::Shapes) {
+    let quad = shapes.get(&shared::items::SHIELD).map(|model| {
+        let (c, h) = (Vec3::from(SHIELD_CLOTH.0), Vec3::from(SHIELD_CLOTH.1));
+        [[-1.0, 1.0], [1.0, 1.0], [1.0, -1.0], [-1.0, -1.0]].map(|[x, y]| crate::items3d::icon_point(shared::items::SHIELD, model, c + Vec3::new(x * h.x, y * h.y, h.z)))
+    });
+    if let Ok(mut slot) = SHIELD_ICON.lock() {
+        *slot = quad;
+    }
+}
+
+/// Les coins de l'etoffe sur l'icone du bouclier, s'ils sont connus.
+pub fn shield_icon() -> Option<[[f32; 2]; 4]> {
+    SHIELD_ICON.lock().ok().and_then(|slot| *slot)
+}
+
 /// Les motifs d'une banniere tenue ou tombee : son etoffe, posee sur le modele plat de l'objet (meme repere que
-/// `push_item` : `origin` le centre du modele, `size` sa largeur en blocs).
+/// `push_item` : `origin` le centre du modele, `size` sa largeur en blocs). Et ceux d'un bouclier pare d'une
+/// banniere : l'etoffe sur sa planche.
 pub fn push_item_cloth(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], size: f32, id: u16, art: u64, light: [u8; 4]) {
     if art == 0 {
         return;
     }
-    let Some(color) = n::banner(id) else { return };
-    let Some([u0, v0, u1, v1]) = design(color, art) else { return };
-    // L'etoffe de l'icone, en trente-deuxiemes : le modele de l'objet est ce dessin, epais d'un seizieme.
-    let [cx, cy, cw, ch] = crate::ui::BANNER_CLOTH;
-    let center = Vec3::new((cx + cw / 2.0) / 32.0 - 0.5, 0.5 - (cy + ch / 2.0) / 32.0, 0.0) * size;
-    let half = Vec3::new(cw / 64.0, ch / 64.0, 1.0 / 32.0 + 0.004) * size;
+    let (color, center, half) = if id == shared::items::SHIELD {
+        let Some(color) = n::shield_base(art) else { return };
+        (color, Vec3::from(SHIELD_CLOTH.0) * size, Vec3::from(SHIELD_CLOTH.1) * size)
+    } else {
+        let Some(color) = n::banner(id) else { return };
+        // L'etoffe de l'icone, en trente-deuxiemes : le modele de l'objet est ce dessin, epais d'un seizieme.
+        let [cx, cy, cw, ch] = crate::ui::BANNER_CLOTH;
+        (color, Vec3::new((cx + cw / 2.0) / 32.0 - 0.5, 0.5 - (cy + ch / 2.0) / 32.0, 0.0) * size, Vec3::new(cw / 64.0, ch / 64.0, 1.0 / 32.0 + 0.004) * size)
+    };
+    let Some([u0, v0, u1, v1]) = design(color, n::layers(art)) else { return };
     let e = 1.0 / 32.0 / 32.0;
-    let faces = [[u1 - e, v0, u1, v1], [u0, v0, u0 + e, v1], [u0, v0, u1, v0 + e], [u0, v1 - e, u1, v1], [u0, v0, u1, v1], [u1, v0, u0, v1]];
+    // Le dos montre l'etoffe a l'envers, comme vue a travers. En vue subjective, le repere de la main est en
+    // miroir : la face se retourne elle aussi, pour que l'on y lise les motifs a l'endroit.
+    let mirrored = basis[0].cross(basis[1]).dot(basis[2]) < 0.0;
+    let front = if mirrored { [u1, v0, u0, v1] } else { [u0, v0, u1, v1] };
+    let faces = [[u1 - e, v0, u1, v1], [u0, v0, u0 + e, v1], [u0, v0, u1, v0 + e], [u0, v1 - e, u1, v1], front, [u1, v0, u0, v1]];
     let at = origin + basis[0] * center.x + basis[1] * center.y + basis[2] * center.z;
     push_box(out, at, basis, Vec3::ZERO, half, [255; 4], Tex::Faces(&faces), light);
 }

@@ -202,6 +202,15 @@ impl Ui {
                 let [cx, cy, cw, ch] = BANNER_CLOTH.map(|k| k / 32.0 * size);
                 self.quad((x + cx).floor(), (y + cy).floor(), cw.floor(), ch.floor(), uv, [1.0; 4]);
             }
+            // Un bouclier pare d'une banniere : l'etoffe sur sa planche, vue de biais comme l'icone, un peu
+            // assombrie comme les faces qui ne sont pas tournees vers la lumiere.
+            if st.id == items::SHIELD {
+                let cloth = shared::nobori::shield_base(st.art).and_then(|color| crate::nobori::design(color, shared::nobori::layers(st.art)));
+                if let (Some([u0, v0, u1, v1]), Some(quad)) = (cloth, crate::nobori::shield_icon()) {
+                    let k = size / 32.0;
+                    self.quad4(quad.map(|p| [x + p[0] * k, y + p[1] * k]), [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [[0.9, 0.9, 0.9, 1.0]; 4]);
+                }
+            }
         }
         // Une fiole montre la couleur de son remede, au col et sur la panse ; une ya enduite, a sa pointe.
         if let Some(p) = shared::potion::of(st) {

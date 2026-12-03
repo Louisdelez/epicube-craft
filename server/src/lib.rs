@@ -1837,6 +1837,11 @@ impl Server {
             c.inv[2] = Some(Stack::new(dyes::banner(dyes::RED) as items::Id, 16));
             c.inv[3] = Some(Stack::new(dyes::dye(dyes::BLUE), 16));
             c.inv[4] = nobori::katagami_of(nobori::KIKU).map(|id| Stack::new(id, 1));
+            // Deux boucliers pares d'une banniere (l'un en main gauche) et un bouclier nu.
+            let shield = |base: u8, layers: &[(u8, u8)]| Stack { art: nobori::shield_art(base, nobori::pack(layers)), ..Stack::new(items::SHIELD, 1) };
+            c.inv[5] = Some(shield(dyes::RED, &[(nobori::KIKU, dyes::YELLOW)]));
+            c.inv[6] = Some(Stack::new(items::SHIELD, 1));
+            c.offhand = Some(shield(dyes::BLUE, &[(nobori::GRADIENT, dyes::WHITE), (nobori::TOMOE, dyes::WHITE)]));
         }
         // EPICUBE_DEMO=construction : les blocs de charpente et de maconnerie en main.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "construction") {

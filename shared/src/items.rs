@@ -1237,6 +1237,14 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     }
 }
 
+/// Le nom d'une pile : celui de son objet, ou « Bouclier tate rouge » quand une banniere le pare (ShieldItem.getName).
+pub fn label(st: &Stack) -> String {
+    match crate::nobori::shield_base(st.art).filter(|_| st.id == SHIELD) {
+        Some(color) => format!("{} {}", name(st.id), crate::dyes::MASC[color as usize]),
+        None => name(st.id),
+    }
+}
+
 pub fn name(id: Id) -> String {
     if let Some(n) = crate::mods::with_item(id, |d| d.name.clone()) {
         return n;

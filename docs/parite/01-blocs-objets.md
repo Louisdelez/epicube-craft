@@ -567,7 +567,7 @@ mousse, sculk, paille), `items.rs:546-567`.
 | `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) | différent : 9 dégâts fixes, recul × 1,7, aucune frappe écrasante | — |
 | `minecraft:iron_spear` | lance (26.x) : attaque chargée selon la vitesse du porteur (désarçonne, repousse) | Naginata `NAGINATA` items.rs:146 (6 dégâts, 1,1 coup/s, allonge +1,5, 300) | différent : allonge et fauchage au lieu de la charge cinétique | — |
 | `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | Hoko de bois, pierre, akagane, or, diamant, tamahagane (D3f, D4b) | identique | — |
-| `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) | — |
+| `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache ; se pare d'une bannière | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) ; paré d'une bannière à l'établi (`nobori::decorate`, D5i) | — |
 | `minecraft:totem_of_undying` | évite la mort, régénère | — | absent | « Omamori d'immortalité » |
 | `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` items.rs:160 (`server/src/lib.rs:1300`) | différent : plane même rangée dans l'inventaire | — |
 | `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |

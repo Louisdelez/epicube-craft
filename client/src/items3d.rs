@@ -560,31 +560,47 @@ fn sample(img: &Img, r: [f32; 4], a: f32, b: f32) -> [u8; 4] {
 
 type Hit = ([u8; 3], f32, usize);
 
-/// Dessine l'icone d'un objet d'apres son modele : N x N pixels RGBA.
-pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
-    let view = itemdefs::pose(id).view();
-    let inv = view.transpose();
-    let parts: Vec<(Vec3, Quat, &Part)> = model
+/// Les pieces d'un modele telles qu'elles sont posees : leur centre et leur rotation.
+fn placed(model: &Model) -> Vec<(Vec3, Quat, &Part)> {
+    model
         .parts
         .iter()
         .map(|p| {
             let q = Quat::from_euler(EulerRot::ZYX, p.rot.z.to_radians(), p.rot.y.to_radians(), p.rot.x.to_radians());
             (p.pivot + q * (p.c - p.pivot), q, p)
         })
-        .collect();
-    // Cadre : l'objet projete, agrandi pour remplir la case.
+        .collect()
+}
+
+/// Le cadre de l'icone d'un objet : la rotation du modele devant l'oeil, le milieu de l'objet projete, et
+/// l'echelle qui lui fait remplir la case (points de l'icone par unite du modele).
+fn icon_frame(id: u16, model: &Model) -> (Mat3, Vec3, f32) {
+    let view = itemdefs::pose(id).view();
     let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-    for (c, q, p) in &parts {
+    for (c, q, p) in placed(model) {
         for k in 0..8 {
             let corner = Vec3::new(if k & 1 == 0 { -p.h.x } else { p.h.x }, if k & 2 == 0 { -p.h.y } else { p.h.y }, if k & 4 == 0 { -p.h.z } else { p.h.z });
-            let v = view * (*c + *q * corner);
+            let v = view * (c + q * corner);
             lo = lo.min(v);
             hi = hi.max(v);
         }
     }
     let span = (hi.x - lo.x).max(hi.y - lo.y).max(0.05);
-    let ppu = (N as f32 - 4.0) * itemdefs::fill(id) / span;
-    let mid = (lo + hi) / 2.0;
+    (view, (lo + hi) / 2.0, (N as f32 - 4.0) * itemdefs::fill(id) / span)
+}
+
+/// Ou tombe, sur l'icone d'un objet (N points de cote, l'origine en haut a gauche), un point de son modele.
+pub fn icon_point(id: u16, model: &Model, p: Vec3) -> [f32; 2] {
+    let (view, mid, ppu) = icon_frame(id, model);
+    let v = view * p;
+    [(v.x - mid.x) * ppu + N as f32 / 2.0, N as f32 / 2.0 - (v.y - mid.y) * ppu]
+}
+
+/// Dessine l'icone d'un objet d'apres son modele : N x N pixels RGBA.
+pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
+    let (view, mid, ppu) = icon_frame(id, model);
+    let inv = view.transpose();
+    let parts = placed(model);
     let light = Vec3::new(-0.45, 0.75, 0.5).normalize();
 
     // Lance un rayon : couleur, profondeur et piece touchee.

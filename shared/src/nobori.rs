@@ -6,7 +6,9 @@
 //!   motifs se tissent sans pochoir, dix autres demandent le leur (qui n'est pas use) ;
 //! - une banniere a motifs et une banniere nue de la meme couleur, a l'etabli : la nue prend les motifs, l'autre
 //!   reste ;
-//! - le kama plein d'eau lave le dernier motif.
+//! - le kama plein d'eau lave le dernier motif ;
+//! - un bouclier et une banniere, a l'etabli : le bouclier prend le fond et les motifs de la banniere
+//!   (ShieldDecorationRecipe).
 //!
 //! Les motifs voyagent avec l'objet (`Stack::art`) et avec le bloc pose (`Chunk::art`), en un seul nombre.
 use crate::blocks::B;
@@ -127,8 +129,30 @@ pub const KATAGAMI_NAMES: [&str; 10] = [
 /// couleur. Six chiffres font moins de 57 bits.
 const RADIX: u64 = 1 + PATTERNS as u64 * 16;
 
+/// La parure d'un bouclier pare d'une banniere garde, au-dessus des motifs (qui tiennent en 57 bits), la couleur
+/// du fond : 1 + couleur, a partir du bit 58. Rien pour une banniere : son objet dit sa couleur.
+const BASE_SHIFT: u32 = 58;
+const LAYERS: u64 = (1 << BASE_SHIFT) - 1;
+
+/// Les motifs seuls d'une parure, sans le fond d'un bouclier.
+pub fn layers(art: u64) -> u64 {
+    art & LAYERS
+}
+
+/// La couleur du fond d'un bouclier pare d'une banniere ; aucune pour un bouclier nu.
+pub fn shield_base(art: u64) -> Option<u8> {
+    let base = (art >> BASE_SHIFT) & 31;
+    (1..=16).contains(&base).then(|| base as u8 - 1)
+}
+
+/// La parure d'un bouclier : le fond d'une banniere et ses motifs.
+pub fn shield_art(base: u8, art: u64) -> u64 {
+    layers(art) | ((base & 15) as u64 + 1) << BASE_SHIFT
+}
+
 /// Les motifs d'une parure, du premier pose au dernier : (motif, couleur).
-pub fn unpack(mut art: u64) -> Vec<(u8, u8)> {
+pub fn unpack(art: u64) -> Vec<(u8, u8)> {
+    let mut art = layers(art);
     let mut out = Vec::new();
     while out.len() < MAX_LAYERS && art % RADIX != 0 {
         let x = art % RADIX - 1;
@@ -233,6 +257,17 @@ pub fn duplicate(grid: &[Slot]) -> Option<(Stack, usize)> {
     Some((Stack { n: 1, ..source }, at))
 }
 
+/// Le bouclier pare d'une banniere, a l'etabli (ShieldDecorationRecipe) : un bouclier sans motifs et une banniere,
+/// et rien d'autre. Il prend le fond et les motifs de la banniere, et garde son usure et ses enchantements ; la
+/// banniere est prise. Un bouclier au fond uni (pare d'une banniere nue) se pare de nouveau.
+pub fn decorate(grid: &[Slot]) -> Option<Stack> {
+    let used: Vec<Stack> = grid.iter().flatten().copied().collect();
+    let [a, b] = used[..] else { return None };
+    let (shield, cloth) = if a.id == items::SHIELD { (a, b) } else { (b, a) };
+    let color = banner(cloth.id)?;
+    (shield.id == items::SHIELD && layers(shield.art) == 0).then(|| Stack { n: 1, art: shield_art(color, cloth.art), ..shield })
+}
+
 /// Les lignes de l'infobulle d'une banniere : ses motifs, du premier au dernier, avec leur couleur.
 pub fn lines(art: u64) -> Vec<String> {
     unpack(art).iter().map(|(p, c)| format!("{} ({})", NAMES[*p as usize], crate::dyes::MASC[*c as usize])).collect()
@@ -277,6 +312,42 @@ mod tests {
         assert_eq!(push(0, PATTERNS, dyes::WHITE), None);
         assert_eq!(pop(0), 0);
         assert_eq!(lines(pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)])), vec!["Disque hinomaru (rouge)", "Bordure (noir)"]);
+    }
+
+    /// Un bouclier et une banniere, seuls dans la grille : le bouclier prend le fond et les motifs, et garde son
+    /// usure et ses enchantements ; un bouclier deja orne de motifs ne se pare plus.
+    #[test]
+    fn a_banner_decorates_a_shield() {
+        let art = pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
+        let worn = Stack { dur: 100, ench: crate::ench::Ench::NONE.with(crate::ench::UNBREAKING, 2), ..Stack::new(items::SHIELD, 1) };
+        let red = Stack { art, ..Stack::new(dyes::banner(dyes::RED) as Id, 3) };
+        let mut grid: Vec<Slot> = vec![None; 9];
+        (grid[2], grid[6]) = (Some(red), Some(worn));
+        let out = decorate(&grid).expect("un bouclier pare");
+        assert_eq!((out.id, out.n, out.dur, out.ench), (items::SHIELD, 1, 100, worn.ench));
+        assert_eq!((shield_base(out.art), layers(out.art), unpack(out.art)), (Some(dyes::RED), art, unpack(art)));
+        assert_eq!(lines(out.art), vec!["Disque hinomaru (rouge)", "Bordure (noir)"]);
+        // Dans l'autre ordre aussi ; avec autre chose dans la grille, rien.
+        grid.swap(2, 6);
+        assert_eq!(decorate(&grid), Some(out));
+        grid[0] = Some(Stack::new(items::STICK, 1));
+        assert_eq!(decorate(&grid), None);
+        grid[0] = None;
+        // Un bouclier a motifs ne se pare plus ; un bouclier au fond uni, si (la banniere noire remplace la blanche).
+        grid[2] = Some(out);
+        assert_eq!(decorate(&grid), None);
+        let plain = decorate(&[Some(worn), Some(Stack::new(dyes::banner(dyes::WHITE) as Id, 1))]).expect("fond uni");
+        assert_eq!((shield_base(plain.art), layers(plain.art), count(plain.art)), (Some(dyes::WHITE), 0, 0));
+        assert_ne!(plain.art, 0, "un fond blanc se distingue d'un bouclier nu");
+        let again = decorate(&[Some(plain), Some(Stack::new(dyes::banner(dyes::BLACK) as Id, 1))]).expect("pare de nouveau");
+        assert_eq!(shield_base(again.art), Some(dyes::BLACK));
+        // Un bouclier nu n'a pas de fond ; deux boucliers, deux bannieres : rien.
+        assert_eq!((shield_base(0), shield_base(art)), (None, None));
+        assert_eq!(decorate(&[Some(worn), Some(worn)]), None);
+        assert_eq!(decorate(&[Some(red), Some(red)]), None);
+        // Le fond tient au-dessus des six plus grands motifs sans les toucher.
+        let top = pack(&[(PATTERNS - 1, 15); 6]);
+        assert_eq!((layers(shield_art(15, top)), shield_base(shield_art(15, top))), (top, Some(15)));
     }
 
     #[test]

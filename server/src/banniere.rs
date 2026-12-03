@@ -5,7 +5,8 @@
 //!   garde les motifs de son objet (`World::art`) et les lui rend quand elle tombe ;
 //! - le metier tisse un motif a la fois : une banniere et une teinture s'en vont, le katagami reste ;
 //! - a l'etabli, une banniere a motifs se copie sur une banniere nue de la meme couleur, et reste ;
-//! - le kama plein d'eau lave le dernier motif (voir `chaudron`).
+//! - le kama plein d'eau lave le dernier motif (voir `chaudron`) ;
+//! - a l'etabli, un bouclier prend le fond et les motifs d'une banniere (`shared::nobori::decorate`).
 //!
 //! Les regles des motifs sont dans `shared::nobori`.
 use super::*;
@@ -368,5 +369,47 @@ mod tests {
         hold(&mut srv, Some(Stack { art, ..Stack::new(white, 1) }));
         assert!(!srv.kama_use(1, kama, 0));
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.art), Some(art));
+    }
+    /// Un bouclier et une banniere a l'etabli : le bouclier pare garde son usure, la banniere est prise ; ceux qui
+    /// le voient recoivent sa parure, en main droite comme en main gauche.
+    #[test]
+    fn a_shield_takes_a_banner() {
+        let (mut srv, c) = lab();
+        let rx = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 - 1.5]);
+        let white = dyes::banner(dyes::WHITE) as u16;
+        let art = nobori::pack(&[(CIRCLE, dyes::RED), (BORDER, dyes::BLACK)]);
+        srv.open_window(1, Win::Table);
+        let cl = srv.clients.get_mut(&1).unwrap();
+        cl.craft[0] = Some(Stack { art, ..Stack::new(white, 2) });
+        cl.craft[1] = Some(Stack { dur: 77, ..Stack::new(items::SHIELD, 1) });
+        srv.click(1, SlotRef::CraftOut, false, false);
+        let cl = &srv.clients[&1];
+        let adorned = cl.cursor.expect("le bouclier pare");
+        assert_eq!((adorned.id, adorned.dur, nobori::shield_base(adorned.art), nobori::layers(adorned.art)), (items::SHIELD, 77, Some(dyes::WHITE), art));
+        assert_eq!((cl.craft[0].map(|s| (s.n, s.art)), cl.craft[1]), (Some((1, art)), None), "la banniere et le bouclier sont pris");
+        // Pare de motifs, il ne se pare plus : la grille ne rend rien.
+        srv.clients.get_mut(&1).unwrap().cursor = None;
+        srv.clients.get_mut(&1).unwrap().craft[1] = Some(adorned);
+        srv.click(1, SlotRef::CraftOut, false, false);
+        assert!(srv.clients[&1].cursor.is_none());
+        srv.close_window(1);
+        for s in srv.clients.get_mut(&1).unwrap().inv.iter_mut() {
+            *s = None;
+        }
+        // Tenu de la main droite, puis de la gauche : sa parure suit la tenue annoncee.
+        hold(&mut srv, Some(adorned));
+        srv.flush();
+        let gear = |rx: &mpsc::Receiver<ServerMsg>| rx.try_iter().filter_map(|m| if let ServerMsg::Gear { held, off, art, .. } = m { Some((held, off, art)) } else { None }).last();
+        assert_eq!(gear(&rx), Some((items::SHIELD, 0, [adorned.art, 0])));
+        let cl = srv.clients.get_mut(&1).unwrap();
+        (cl.inv[0], cl.offhand) = (None, Some(adorned));
+        srv.flush();
+        assert_eq!(gear(&rx), Some((0, items::SHIELD, [0, adorned.art])));
+        // Jete au sol, il garde sa parure, et ceux qui le voient la recoivent.
+        let cl = srv.clients.get_mut(&1).unwrap();
+        (cl.inv[0], cl.offhand) = (Some(adorned), None);
+        srv.on_msg(1, ClientMsg::DropItem { all: true });
+        srv.flush();
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::DropSpawn { item, art: a, .. } if item == items::SHIELD && a == adorned.art)));
     }
 }

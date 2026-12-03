@@ -19,8 +19,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **120 identiques (24 %)**, **105 différents (21 %)**,
-**276 absents (55 %)**.
+**501 éléments** passés en revue dans 23 tableaux : **121 identiques (24 %)**, **105 différents (21 %)**,
+**275 absents (55 %)**.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 3. Mort et réapparition | 11 | 7 | 2 | 2 |
 | 4. Expérience | 15 | 6 | 4 | 5 |
 | 5. Lit et sommeil | 9 | 8 | 0 | 1 |
-| 6. Combat (reste après la note 04) | 28 | 10 | 10 | 8 |
+| 6. Combat (reste après la note 04) | 28 | 11 | 10 | 7 |
 | 7.1 Enchantements (les 43) | 43 | 14 | 1 | 28 |
 | 7.2 Table, livres, enclume, meule | 18 | 9 | 4 | 5 |
 | 8. Effets de statut (40 effets + socle) | 43 | 0 | 5 | 38 |
@@ -47,7 +47,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
 | 22. Raids et présages | 9 | 0 | 0 | 9 |
-| **Total** | **501** | **120** | **105** | **276** |
+| **Total** | **501** | **121** | **105** | **275** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -213,7 +213,7 @@ Le détail (formules, lignes) est dans `notes/04-physique-et-combat.md` § 2.11-
 | Bouclier : pare tout ce qui vient dans ±90° | angle | ±78° environ (`server/src/combat.rs:74`) | `différent` | — |
 | Bouclier : une hache le baisse 5 s | contre-jeu | `server/src/combat.rs:87-93` | `identique` | — |
 | Bouclier : usure 1 + ⌊dégâts⌋ si le coup fait ≥ 3, rien sinon | durée du bouclier | ⌈dégâts⌉, au moins 1 (`server/src/combat.rs:78`) | `différent` | — |
-| Bouclier décoré d'une bannière | se distinguer | rien | `absent` | « Kamon » peint sur le tate |
+| Bouclier décoré d'une bannière | se distinguer | `shared::nobori::decorate` (D5i) : un bouclier tate sans motifs et une bannière ; il prend le fond et les motifs, garde usure et enchantements, se nomme d'après sa couleur ; l'étoffe se voit sur le pavois | `identique` | — |
 | Arc : tension (t² + 2t)/3, tir refusé sous 0,1 | maîtrise de l'arc | `draw_power` (`shared/src/items.rs:329`), `server/src/combat.rs:28` | `identique` | — |
 | Arc : flèche à 3 blocs/tick (60 blocs/s) | portée | 42 blocs/s (`server/src/combat.rs:9`) | `différent` | 60 blocs/s |
 | Arc : dégâts ⌈vitesse × 2⌉ (6 à fond) + critique aléatoire jusqu'à +5 à pleine tension | puissance | 2 + 7 × tension, +2 une fois sur 4 à fond (`server/src/combat.rs:40-41`) | `différent` | — |
@@ -481,7 +481,7 @@ transmutations, 18 spéciales…), `RecipeBookMenu`. Epicube : `shared/src/craft
 | Recettes avec forme, n'importe où dans la grille, miroir | logique de fabrication | `match_grid` (`shared/src/craft.rs:189`) | `identique` | — |
 | Recettes sans forme (375 : teintures, livres, soupes…) | ingrédients en vrac | rien (les recettes à une case jouent ce rôle) | `différent` | type « sans forme » |
 | Ingrédients par groupe (« n'importe quelle planche ») | souplesse | un numéro précis par case | `absent` | groupes `#bois`, `#laine` |
-| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | la réparation, et la copie d'une bannière à motifs sur une bannière nue (`shared::nobori::duplicate`, D5h) ; pas les autres | `différent` | teinture « aizome » du cuir |
+| Recettes spéciales (teinture d'armure, feux d'artifice, copie de livre et de carte, bannières, bouclier décoré, flèches à effet) | personnaliser | la réparation, la copie d'une bannière à motifs sur une bannière nue (`shared::nobori::duplicate`, D5h) et le bouclier paré d'une bannière (`shared::nobori::decorate`, D5i) ; pas les autres | `différent` | teinture « aizome » du cuir |
 | Maj + clic sur le résultat : fabriquer le plus possible | série | `server/src/lib.rs:2500-2523` | `identique` | — |
 | Livre de recettes : recettes débloquées par progrès, filtre « fabricable », clic qui **remplit la grille** | apprendre | liste de toutes les recettes, vertes si fabricables ; un clic fabrique directement depuis l'inventaire (`client/src/hud.rs:46`, `server/src/lib.rs:2589`) | `différent` | « Recueil de recettes » qui se remplit à la découverte |
 | Règle « fabrication limitée » (seulement les recettes connues) | progression | rien | `absent` | règle `fabrication_limitee` |

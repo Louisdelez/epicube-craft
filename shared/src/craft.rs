@@ -487,6 +487,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     if let Some((copy, _)) = crate::nobori::duplicate(grid) {
         return Some(copy);
     }
+    // Un bouclier et une banniere : le bouclier pare.
+    if let Some(shield) = crate::nobori::decorate(grid) {
+        return Some(shield);
+    }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
         // Les ya enduites prennent le remede de la fiole de brume.
@@ -905,5 +909,14 @@ mod tests {
         g[1] = Some(Stack::new(dyes::banner(red) as Id, 1));
         assert!(result(&g).is_none() && kept(&g).is_none(), "deux couleurs");
         assert_eq!((fuel(white), fuel(LOOM as Id), fuel(KATAGAMI)), (15.0, 15.0, 0.0));
+        // D5i : un bouclier et une banniere, le bouclier pare ; rien ne reste dans la grille. Deux boucliers uses
+        // se reparent comme avant, sans parure.
+        let mut g = grid([0, 0, 0, SHIELD, 0, 0, 0, 0, 0]);
+        g[8] = Some(Stack { art, ..Stack::new(white, 2) });
+        let adorned = result(&g).expect("un bouclier pare");
+        assert_eq!((adorned.id, adorned.n, nobori::shield_base(adorned.art), nobori::layers(adorned.art), kept(&g)), (SHIELD, 1, Some(dyes::WHITE), art, None));
+        g[8] = Some(Stack { dur: 10, ..adorned });
+        g[3] = Some(Stack { dur: 20, ..Stack::new(SHIELD, 1) });
+        assert_eq!(result(&g).map(|s| (s.id, s.art)), Some((SHIELD, 0)));
     }
 }
