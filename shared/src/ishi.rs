@@ -100,6 +100,15 @@ pub const FAMS: &[Fam] = &[
     one("carreaux_ardoise", "Carreaux d'ardoise", B4, 3.5, 6.0, 39),
     one("carreaux_ardoise_fendus", "Carreaux d'ardoise fendus", B1, 3.5, 6.0, 40),
     one("ardoise_sculptee", "Ardoise sculptée", B1, 3.5, 6.0, 41),
+    // 38 a 45 (numerotes apres le sable rouge) : l'io-ishi (le soufre) et le shinsha (le cinabre) des grottes d'io.
+    one("io_ishi", "Iō-ishi", B4, 1.5, 6.0, 42),
+    one("io_ishi_poli", "Iō-ishi poli", B4, 1.5, 6.0, 43),
+    one("briques_io_ishi", "Briques d'iō-ishi", B4, 1.5, 6.0, 44),
+    one("io_ishi_sculpte", "Iō-ishi sculpté", B1, 1.5, 6.0, 45),
+    one("shinsha", "Shinsha", B4, 1.5, 6.0, 46),
+    one("shinsha_poli", "Shinsha poli", B4, 1.5, 6.0, 47),
+    one("briques_shinsha", "Briques de shinsha", B4, 1.5, 6.0, 48),
+    one("shinsha_sculpte", "Shinsha sculpté", B1, 1.5, 6.0, 49),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -141,10 +150,31 @@ pub const ARDOISE_BRIQUES_FENDUES: usize = 34;
 pub const ARDOISE_CARREAUX: usize = 35;
 pub const ARDOISE_CARREAUX_FENDUS: usize = 36;
 pub const ARDOISE_SCULPTEE: usize = 37;
+pub const IO: usize = 38;
+pub const IO_POLI: usize = 39;
+pub const IO_BRIQUES: usize = 40;
+pub const IO_SCULPTE: usize = 41;
+pub const SHINSHA: usize = 42;
+pub const SHINSHA_POLI: usize = 43;
+pub const SHINSHA_BRIQUES: usize = 44;
+pub const SHINSHA_SCULPTE: usize = 45;
 
-/// Le premier numero des familles, et le bout.
+/// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
+pub const FIRST: usize = 38;
+/// Le premier numero des familles, et le bout ; puis la seconde plage.
 pub const START: B = crate::blocks::SARU + 1;
-pub const END: B = START + FAMS.len() as B * FORMS as B;
+pub const END: B = START + FIRST as B * FORMS as B;
+pub const START2: B = crate::blocks::AKASUNA + 1;
+pub const END2: B = START2 + (FAMS.len() - FIRST) as B * FORMS as B;
+
+/// Le numero de la premiere forme (le bloc) d'une famille.
+fn base(fam: usize) -> B {
+    if fam < FIRST {
+        START + fam as B * FORMS as B
+    } else {
+        START2 + (fam - FIRST) as B * FORMS as B
+    }
+}
 
 /// Le bloc d'une forme d'une famille (celui d'avant s'il y en a un) ; None si la famille n'a pas cette forme.
 pub fn id(fam: usize, form: u8) -> Option<B> {
@@ -153,7 +183,7 @@ pub fn id(fam: usize, form: u8) -> Option<B> {
         return None;
     }
     Some(match f.legacy[form as usize] {
-        0 => START + (fam as B) * FORMS as B + form as B,
+        0 => base(fam) + form as B,
         b => b,
     })
 }
@@ -165,10 +195,13 @@ pub fn block(fam: usize) -> B {
 
 /// La famille et la forme d'un nouveau numero (pas des blocs d'avant).
 pub fn of(b: B) -> Option<(usize, u8)> {
-    if !(START..END).contains(&b) {
+    let (fam, form) = if (START..END).contains(&b) {
+        (((b - START) / FORMS as B) as usize, ((b - START) % FORMS as B) as u8)
+    } else if (START2..END2).contains(&b) {
+        (FIRST + ((b - START2) / FORMS as B) as usize, ((b - START2) % FORMS as B) as u8)
+    } else {
         return None;
-    }
-    let (fam, form) = (((b - START) / FORMS as B) as usize, ((b - START) % FORMS as B) as u8);
+    };
     (FAMS[fam].forms & (1 << form) != 0 && FAMS[fam].legacy[form as usize] == 0).then_some((fam, form))
 }
 
@@ -254,14 +287,34 @@ pub fn smelt(b: B) -> Option<B> {
     pairs.iter().find(|(from, _)| block(*from) == b).map(|(_, to)| block(*to))
 }
 
+/// Meta d'un muret (WallBlock.updateShape) : ses cotes relies montent jusqu'en haut quand le bloc du dessus a le
+/// dessous plein (`TALL`) ; son poteau se montre meme quand il file droit quand le bloc du dessus le demande
+/// (`RAISED`) : un autre muret, une torche, un panneau, une banniere, une dalle de pression, un fil, ou ce qui pose
+/// sur le milieu sans etre plein dessous (le poteau d'une barriere, une lanterne...).
+pub const TALL: u8 = 1;
+pub const RAISED: u8 = 2;
+
+pub fn wall_meta(above: B, am: u8) -> u8 {
+    use crate::blocks::*;
+    if above == AIR {
+        return 0;
+    }
+    let tall = crate::tsuta::full_face(above, am, [0, -1, 0]);
+    let forced = is_wall(above) || matches!(above, TORCH | SIGTORCH | COPPER_TORCH | TRIPWIRE | PLATE) || is_plate(above) || is_banner(above) || crate::woods::is_sign(above);
+    let centered = boxes(above, am, true, |_, _| AIR).iter().any(|x| x[1] <= 0.0 && x[0] <= 0.4375 && x[3] >= 0.5625 && x[2] <= 0.4375 && x[5] >= 0.5625);
+    (tall as u8) | ((forced || (centered && !tall)) as u8) << 1
+}
+
 /// Les boites d'un muret (WallBlock) : un poteau de huit seiziemes et, vers chaque voisin relie, un mur de six
 /// seiziemes haut de quatorze ; le poteau tombe quand le muret file droit (deux voisins face a face, sans autre).
 /// Pour qui s'y heurte, tout monte a un bloc et demi.
-pub fn wall_boxes(links: [bool; 4], collide: bool) -> Vec<crate::blocks::Box6> {
-    let (post_h, arm_h) = if collide { (1.5, 1.5) } else { (1.0, 0.875) };
+/// Le poteau tombe aussi sous un bloc plein (ses cotes montent alors jusqu'a lui), mais pas sous ce qui le force
+/// (`RAISED`).
+pub fn wall_boxes(links: [bool; 4], m: u8, collide: bool) -> Vec<crate::blocks::Box6> {
+    let (post_h, arm_h) = if collide { (1.5, 1.5) } else if m & TALL != 0 { (1.0, 1.0) } else { (1.0, 0.875) };
     let straight = (links == [true, true, false, false]) || (links == [false, false, true, true]);
     let mut v = Vec::new();
-    if !straight {
+    if !straight || m & RAISED != 0 {
         v.push([0.25, 0.0, 0.25, 0.75, post_h, 0.75]);
     }
     for (k, on) in links.into_iter().enumerate() {
@@ -294,7 +347,9 @@ mod tests {
         assert_eq!(key(SAGAN, SLAB), "demi_sagan");
         assert_eq!(hardness(SAGAN, SLAB), (2.0, 6.0));
         assert_eq!(hardness(SAGAN, WALL), (0.8, 0.8));
-        assert_eq!(END, START + 4 * FAMS.len() as B);
+        assert_eq!((END, END2), (START + 4 * FIRST as B, START2 + 4 * (FAMS.len() - FIRST) as B));
+        assert_eq!(of(block(SHINSHA)), Some((SHINSHA, BLOCK)));
+        assert_eq!(block(IO), crate::blocks::AKASUNA + 1);
     }
 
     #[test]
@@ -326,6 +381,14 @@ mod tests {
         assert_eq!(smelt(st), Some(block(LISSE)));
         assert_eq!(smelt(block(ARDOISE_MURAILLE)), Some(crate::blocks::SLATE));
         assert_eq!(crate::craft::smelt(crate::blocks::AKASUNA as Id), Some(crate::blocks::GLASS as Id));
+        // L'io-ishi et le shinsha : polis par quatre, en briques par quatre polis, sculptes de deux demi-blocs.
+        let (io, sh) = (block(IO), block(SHINSHA));
+        assert_eq!(out([io, io, 0, io, io, 0, 0, 0, 0]), Some((block(IO_POLI) as Id, 4)));
+        let p = block(SHINSHA_POLI);
+        assert_eq!(out([p, p, 0, p, p, 0, 0, 0, 0]), Some((block(SHINSHA_BRIQUES) as Id, 4)));
+        let h = id(SHINSHA, SLAB).unwrap();
+        assert_eq!(out([h, 0, 0, h, 0, 0, 0, 0, 0]), Some((block(SHINSHA_SCULPTE) as Id, 1)));
+        assert_eq!(out([sh, sh, sh, sh, sh, sh, 0, 0, 0]), Some((id(SHINSHA, WALL).unwrap() as Id, 6)));
         // Les tuiles kawara : la boule d'argile cuit en tuile, quatre tuiles font le bloc ; l'ardoise rend sa muraille
         // (elle-meme au Toucher de soie) et ne cuit plus.
         use crate::items::{KAWARA_HEN, NENDO_BALL};
@@ -351,10 +414,10 @@ mod tests {
     #[test]
     fn walls_rise_on_their_posts() {
         // Seul : le poteau. Droit : deux bras, pas de poteau. En coin : le poteau et deux bras.
-        assert_eq!(wall_boxes([false; 4], false), vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]]);
-        let line = wall_boxes([false, false, true, true], false);
+        assert_eq!(wall_boxes([false; 4], 0, false), vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]]);
+        let line = wall_boxes([false, false, true, true], 0, false);
         assert!(line.len() == 2 && line.iter().all(|b| b[4] == 0.875 && b[0] == 0.3125));
-        assert_eq!(wall_boxes([true, false, true, false], true).len(), 3);
-        assert!(wall_boxes([true, false, true, false], true).iter().all(|b| b[4] == 1.5));
+        assert_eq!(wall_boxes([true, false, true, false], 0, true).len(), 3);
+        assert!(wall_boxes([true, false, true, false], 0, true).iter().all(|b| b[4] == 1.5));
     }
 }

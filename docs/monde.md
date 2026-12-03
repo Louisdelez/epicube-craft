@@ -642,7 +642,7 @@ Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sa
 
 ## La maçonnerie
 
-Trente-huit familles de pierre, chacune avec jusqu'à quatre formes : le bloc, le demi-bloc (3 blocs en ligne → 6), les marches (6 → 4) et le **muret** (deux rangées de trois → 6). Le muret se raccorde comme une barrière à ses voisins (un autre muret, une palissade ou une cloison, un kido en travers, le côté plein d'un bloc) ; son poteau disparaît quand il file tout droit, et on ne le saute pas (un bloc et demi). Tout se casse à la pioche, rien ne tombe sans elle.
+Quarante-six familles de pierre, chacune avec jusqu'à quatre formes : le bloc, le demi-bloc (3 blocs en ligne → 6), les marches (6 → 4) et le **muret** (deux rangées de trois → 6). Le muret se raccorde comme une barrière à ses voisins (un autre muret, une palissade ou une cloison, un kido en travers, le côté plein d'un bloc) ; son poteau disparaît quand il file tout droit, et on ne le saute pas (un bloc et demi). Sous un bloc au dessous plein, ses côtés montent jusqu'à lui (et il file droit sans poteau) ; un autre muret, une torche, un panneau, une bannière, une dalle de pression, un fil ou le poteau d'une barrière posés dessus lui gardent son poteau. Tout se casse à la pioche, rien ne tombe sans elle.
 
 | Famille | Formes | Comment l'obtenir |
 |---|---|---|
@@ -655,6 +655,7 @@ Trente-huit familles de pierre, chacune avec jusqu'à quatre formes : le bloc, l
 | Hōkai-seki (calcite) | bloc | dans la paroi des géodes, entre le basalte et le cristal (0,75) |
 | Sagan et akasagan (grès, grès rouge) | les quatre ; taillé (bloc et demi-bloc), sculpté, lisse (sans muret) | 4 sables en carré → 1 ; 4 sagan → 4 taillés ; sculpté (deux demi-blocs) ; lisse au four. Le grès est tendre (0,8) mais ses demi-blocs durs (2) |
 | Briques de doro | les quatre | 4 boues tassées en carré → 4 |
+| Iō-ishi (le soufre) et shinsha (le cinabre), polis, en briques, sculptés | les quatre (sculptés : bloc) | 4 en carré → 4 polis → 4 briques ; sculptés de deux demi-blocs (l'iō-ishi d'un visage de mochi, le shinsha d'une araignée). Leurs grottes d'iō viendront avec les biomes souterrains |
 | Briques d'urushi | les quatre ; sculptées | 4 briques d'urushi en carré → 1 |
 | Ardoise de muraille, polie, briques, carreaux, sculptée | les quatre (fendues et sculptée : bloc) | l'ardoise minée la rend (l'ardoise elle-même au Toucher de soie) ; 4 en carré → 4, de la muraille aux carreaux ; briques et carreaux fendus au four ; l'ardoise de muraille cuit en ardoise |
 

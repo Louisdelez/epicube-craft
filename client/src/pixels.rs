@@ -2942,7 +2942,60 @@ fn ishi_tiles(img: &mut Img) {
     tiles.clone().blit(img, at(39), 255);
     cracked(tiles, CRACK_LIGHT).blit(img, at(40), 255);
     carved(SLATE_BRICK_PAL, 377).blit(img, at(41), 255);
+    // L'io-ishi, jaune et poreux, et le shinsha, rouge vermillon veine de sombre : bruts, polis, en briques,
+    // sculptes (l'io-ishi d'un visage de mochi souffre, le shinsha d'une araignee des grottes).
+    let io = rock(IO_PAL, 379).sprinkle(&["d"], IO_PAL, 34, 380).sprinkle(&["dd", "d."], IO_PAL, 8, 381).sprinkle(&["m"], IO_PAL, 14, 382);
+    io.blit(img, at(42), 255);
+    polished(IO_PAL, 383).blit(img, at(43), 255);
+    bricks(&SMALL_BRICKS, IO_PAL, 385).blit(img, at(44), 255);
+    Canvas::tiled(&IO_FACE, IO_PAL).lock(IO_PAL, "j").sprinkle(&["a"], IO_PAL, 8, 387).blit(img, at(45), 255);
+    let shu = rock(SHINSHA_PAL, 389).fibers(color(SHINSHA_PAL, 'm'), 5, 2, 6, false, 390).sprinkle(&["d"], SHINSHA_PAL, 16, 391);
+    shu.blit(img, at(46), 255);
+    polished(SHINSHA_PAL, 393).blit(img, at(47), 255);
+    bricks(&SMALL_BRICKS, SHINSHA_PAL, 395).blit(img, at(48), 255);
+    Canvas::tiled(&KUMO, SHINSHA_PAL).lock(SHINSHA_PAL, "j").sprinkle(&["a"], SHINSHA_PAL, 8, 397).blit(img, at(49), 255);
 }
+
+const IO_PAL: &Pal = &[('j', 0x8A7212), ('a', 0xC8AA24), ('b', 0xDCC03A), ('c', 0xEED85C), ('d', 0xA88C1A), ('m', 0xF4E890)];
+const SHINSHA_PAL: &Pal = &[('j', 0x4E1210), ('a', 0x9E2A1E), ('b', 0xB83A28), ('c', 0xD05438), ('d', 0x7E2016), ('m', 0x5A1612)];
+/// Le visage d'un mochi souffre, rond et content, dans un cadre.
+const IO_FACE: Map = [
+    "jjjjjjjjjjjjjjjj",
+    "jccccccccccccccj",
+    "jcbbbbbbbbbbbbaj",
+    "jcbbbccccccbbbaj",
+    "jcbbccbbbbbcbbaj",
+    "jcbcbbbbbbbbabaj",
+    "jcbcbjjbbjjbabaj",
+    "jcbcbjjbbjjbabaj",
+    "jcbcbbbbbbbbabaj",
+    "jcbcbbjbbjbbabaj",
+    "jcbcbbbjjbbbabaj",
+    "jcbbabbbbbbabbaj",
+    "jcbbbaaaaaabbbaj",
+    "jcbbbbbbbbbbbbaj",
+    "jaaaaaaaaaaaaaaj",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Une araignee des grottes, huit pattes et deux yeux, dans un cadre.
+const KUMO: Map = [
+    "jjjjjjjjjjjjjjjj",
+    "jccccccccccccccj",
+    "jcbbbbbbbbbbbbaj",
+    "jcbjbbbbbbbbjbaj",
+    "jcbbjbbjjbbjbbaj",
+    "jcjbbjjjjjjbbjaj",
+    "jcbjjjcjjcjjjbaj",
+    "jcbbbjjjjjjbbbaj",
+    "jcbjjjjjjjjjjbaj",
+    "jcjbbjjjjjjbbjaj",
+    "jcbbjbjjjjbjbbaj",
+    "jcbjbbbjjbbbjbaj",
+    "jcbbbbbbbbbbbbaj",
+    "jcbbbbbbbbbbbbaj",
+    "jaaaaaaaaaaaaaaj",
+    "jjjjjjjjjjjjjjjj",
+];
 
 const MOSS_SPOTS: &Pal = &[('g', 0x5E8A3A), ('h', 0x7AA84A)];
 const CRACK_LIGHT: &Pal = &[('j', 0x0C0D12)];

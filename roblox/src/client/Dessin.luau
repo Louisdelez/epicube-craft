@@ -711,14 +711,17 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		-- Murets (shared::ishi::wall_boxes) : un poteau de huit seiziemes et, vers chaque voisin relie (bits 0 a 3 de
 		-- `voisins`), un mur de six seiziemes haut de quatorze ; le poteau tombe quand le muret file droit. Ils
 		-- arretent les corps sur un bloc et demi.
-		local droit = voisins == 3 or voisins == 12
+		-- Sous un bloc plein, ses cotes montent jusqu'en haut (bit 4) ; le bloc du dessus peut forcer le poteau (bit 5).
+		local liens = bit32.band(voisins, 15)
+		local droit = (liens == 3 or liens == 12) and not bit32.btest(voisins, 32)
+		local haut = bit32.btest(voisins, 16) and 16 or 14
 		if not droit then
 			pave(groupe, coin, { 0.25, 0, 0.25 }, { 0.75, 1, 0.75 }, tuiles, bloc)
 			butee(groupe, coin, { 0.25, 0, 0.25 }, { 0.75, 1.5, 0.75 })
 		end
 		for k = 0, 3 do
 			if bit32.btest(voisins, bit32.lshift(1, k)) then
-				local mn, mx = tourner({ 5, 0, 8, 11, 14, 16 }, k)
+				local mn, mx = tourner({ 5, 0, 8, 11, haut, 16 }, k)
 				pave(groupe, coin, mn, mx, tuiles, bloc)
 				mn, mx = tourner({ 5, 0, 8, 11, 24, 16 }, k)
 				butee(groupe, coin, mn, mx)

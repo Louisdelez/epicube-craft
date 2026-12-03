@@ -3145,6 +3145,11 @@ impl Server {
                 None => return false,
             },
             // Le tapis de haigoke monte contre les murs qu'il touche (MossyCarpetBlock.getStateForPlacement).
+            // Le muret prend ses cotes hauts et son poteau du bloc du dessus (WallBlock.getStateForPlacement).
+            b if shared::ishi::is_wall(b) => {
+                let (a, am) = self.world.get([cell[0], cell[1] + 1, cell[2]]).unwrap_or((AIR, 0));
+                shared::ishi::wall_meta(a, am)
+            }
             blocks::HAIGOKE_SHIKI => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 shared::haigoke::updated(&get, cell, nb, 0, true)

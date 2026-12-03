@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = AKASUNA + 1;
+pub const HIGH_END: B = crate::ishi::END2;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -1417,7 +1417,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
             v
         }
         Shape::Fence => arms(0.125, 1.0),
-        Shape::Wall => crate::ishi::wall_boxes(arm_links(b, near), collide),
+        Shape::Wall => crate::ishi::wall_boxes(arm_links(b, near), m, collide),
         // Le kido ferme arrete les corps comme une cloture, en travers de son sens ; ouvert, il laisse passer
         // (FenceGateBlock). Son dessin : ses montants et ses battants.
         Shape::Gate if collide && m & DOOR_OPEN != 0 => vec![],

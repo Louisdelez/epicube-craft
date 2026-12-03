@@ -765,8 +765,12 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, b(ARDOISE_MURAILLE), b(ARDOISE_POLIE), 4);
     square(v, b(ARDOISE_POLIE), b(ARDOISE_BRIQUES), 4);
     square(v, b(ARDOISE_BRIQUES), b(ARDOISE_CARREAUX), 4);
+    square(v, b(IO), b(IO_POLI), 4);
+    square(v, b(IO_POLI), b(IO_BRIQUES), 4);
+    square(v, b(SHINSHA), b(SHINSHA_POLI), 4);
+    square(v, b(SHINSHA_POLI), b(SHINSHA_BRIQUES), 4);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
-    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE)] {
+    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE)] {
         if let Some(s) = ishi::id(from, SLAB) {
             add(v, &["H", "H"], &[('H', s as Id)], b(to), 1);
         }

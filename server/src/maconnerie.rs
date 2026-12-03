@@ -33,10 +33,17 @@ impl Server {
                 self.world.set([x, o[1], z - 2], s, 0);
             }
             if let Some(w) = ishi::id(k, WALL) {
-                self.world.set([x, o[1], z - 3], w, 0);
+                // Un muret sur trois porte un bloc (ses cotes montent), un sur trois une torche (son poteau reste).
+                let above = match i % 3 {
+                    0 => ishi::block(k),
+                    1 => TORCH,
+                    _ => AIR,
+                };
+                self.world.set([x, o[1] + 1, z - 3], above, 0);
+                self.world.set([x, o[1], z - 3], w, ishi::wall_meta(above, 0));
             }
         }
-                self.world.updates.clear();
+        self.world.updates.clear();
     }
 }
 
@@ -94,5 +101,22 @@ mod tests {
         assert_eq!((shape(slab), shape(stairs), material(stairs)), (Shape::Slab, Shape::Stairs, ishi::block(ANZAN)));
         assert_eq!(tile(stairs, 0, 2), tile(ishi::block(ANZAN), 0, 2));
         assert!(items::hardness(stairs) == 1.5 && items::best_tool(stairs).is_some());
+        // Un bloc plein pose dessus : ses cotes montent jusqu'a lui ; une torche : le poteau reste ; rien : il redescend.
+        let up = [c[0], c[1] + 1, c[2]];
+        srv.world.set(up, STONE, 0);
+        srv.react(c);
+        assert_eq!(srv.world.get(c), Some((wall, ishi::TALL)));
+        let line = |dx: i32, _dz: i32| if dx != 0 { (STONE, 0) } else { (AIR, 0) };
+        let drawn = |m: u8| shared::blocks::boxes_in(wall, m, false, line);
+        assert!(drawn(ishi::TALL).len() == 2 && drawn(ishi::TALL).iter().all(|b| b[4] == 1.0), "droit sous un bloc : deux cotes hauts, sans poteau");
+        srv.world.set(up, shared::blocks::TORCH, 0);
+        srv.react(c);
+        assert_eq!(srv.world.get(c), Some((wall, ishi::RAISED)));
+        assert_eq!(drawn(ishi::RAISED).len(), 3, "la torche garde le poteau");
+        srv.world.set(up, AIR, 0);
+        srv.react(c);
+        assert_eq!(srv.world.get(c), Some((wall, 0)));
+        // Le soufre et le cinabre : io-ishi, shinsha, leurs polis, briques et sculptes, numerotes apres le sable rouge.
+        assert!(ishi::block(ishi::IO) > shared::blocks::AKASUNA && items::name(ishi::id(ishi::SHINSHA_BRIQUES, WALL).unwrap() as items::Id) == "Muret de briques de shinsha");
     }
 }

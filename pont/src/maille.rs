@@ -57,7 +57,9 @@ fn extra(world: &World, x: i32, y: i32, z: i32, b: B) -> u8 {
         }
         _ => match blocks::shape(b) {
             Shape::Stairs => blocks::stair_form(at_bm(world, x, y, z).1, &near),
-            Shape::Fence | Shape::Wall | Shape::Pane => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k),
+            Shape::Fence | Shape::Pane => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k),
+            // Le muret : ses voisins relies, puis ses cotes hauts (bit 4) et son poteau force (bit 5).
+            Shape::Wall => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k) | (at_bm(world, x, y, z).1 & 3) << 4,
             _ => 0,
         },
     }

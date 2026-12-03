@@ -165,6 +165,32 @@ const ROWS: &[Row] = &[
     (KAKAO, "kakao", 0.2, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (SARU, "saru_no_koshikake", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (AKASUNA, "sable_rouge", 0.5, 0.5, 0, T_PELLE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 0, "io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 1, "demi_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 2, "marches_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 3, "muret_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 4, "io_ishi_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 5, "demi_io_ishi_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 6, "marches_io_ishi_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 7, "muret_io_ishi_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 8, "briques_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 9, "demi_briques_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 10, "marches_briques_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 11, "muret_briques_io_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 12, "io_ishi_sculpte", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 16, "shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 17, "demi_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 18, "marches_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 19, "muret_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 20, "shinsha_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 21, "demi_shinsha_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 22, "marches_shinsha_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 23, "muret_shinsha_poli", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 24, "briques_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 25, "demi_briques_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 26, "marches_briques_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 27, "muret_briques_shinsha", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START2 + 28, "shinsha_sculpte", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     // Les familles de pierre (voir `ishi`) : la pioche, de bois au moins, comme dans Minecraft.
     (crate::ishi::START + 3, "muret_pierre_de_muraille", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START + 7, "muret_tuile_kawara", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -1062,7 +1088,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, AKASUNA + 1, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::ishi::END2, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

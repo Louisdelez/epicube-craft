@@ -281,6 +281,15 @@ impl Server {
                     }
                 }
             }
+            // Le muret suit le bloc du dessus : cotes hauts sous un dessous plein, poteau force (WallBlock.updateShape).
+            _ if shared::ishi::is_wall(b) => {
+                if let Some((a, am)) = self.world.get(add(p, [0, 1, 0])) {
+                    let n = shared::ishi::wall_meta(a, am);
+                    if n != m {
+                        self.world.set(p, b, n);
+                    }
+                }
+            }
             // Le tapis de haigoke perd les pans dont le mur s'en va ; celui du bas tombe sans rien dessous, celui du haut
             // sans tapis du bas ou sans pan (MossyCarpetBlock.updateShape).
             HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE if (0..4).all(|k| self.world.get(add(p, shared::signal::DIRS4[k])).is_some()) => {
