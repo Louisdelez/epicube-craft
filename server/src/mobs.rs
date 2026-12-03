@@ -405,7 +405,7 @@ impl Server {
         }
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
-            m.pet.variant = s.variant.min(shared::woods::COUNT - 1);
+            m.pet.variant = s.variant.min(shared::woods::TAKE);
         }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;

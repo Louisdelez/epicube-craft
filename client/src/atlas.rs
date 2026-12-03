@@ -1185,6 +1185,10 @@ mod palette_pont {
             ("oreillerBout", blocks::t::FUTON_PILLOW_END),
             ("oreillerPaille", blocks::t::GOZA_PILLOW),
             ("oreillerPailleBout", blocks::t::GOZA_PILLOW_END),
+            // Le bambou : sa tige, ses petites et ses grandes feuilles.
+            ("bambouTige", blocks::t::TAKE0 + 15),
+            ("bambouPetites", blocks::t::TAKE0 + 14),
+            ("bambouGrandes", shared::woods::tile_of(shared::woods::TAKE, shared::woods::T_LEAVES)),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
@@ -1493,16 +1497,17 @@ mod palette_pont {
             out += &format!(" [{kind}] = true,");
         }
         out += " },\n\tteintes = {\n";
-        for e in 0..shared::woods::COUNT {
+        for e in 0..shared::woods::ALL {
             let t = crate::models::boat_tint(e).map(|c| (c as f32 / 255.0 * 1000.0).round() / 1000.0);
             out += &format!("\t\t[{e}] = {{ {}, {}, {} }},\n", t[0], t[1], t[2]);
         }
-        out += &format!("\t}},\n}}\n\nModeles.joueur = {}\n", model(&player, 0, &to_skin));
+        // La barque de bambou est un radeau : son propre modele.
+        out += &format!("\t}},\n\tradeau = {{ essence = {}, modele = {} }},\n}}\n\nModeles.joueur = {}\n", shared::woods::TAKE, crate::models::IKADA, model(&player, 0, &to_skin));
 
         // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans des
         // planches a part, chaque rectangle de l'atlas une seule fois par planche. Roblox ne lit pas d'image de plus
         // de 1024 x 1024 : les objets remplissent la premiere (planche-objets.png) dans l'ordre de leurs numeros,
-        // les suivants vont dans la seconde (planche-objets2.png).
+        // les suivants vont dans la seconde (planche-objets2.png), puis la troisieme (planche-objets3.png).
         type Rect = (usize, usize, usize, usize);
         let px_of = |uv: [f32; 4]| -> Rect {
             let (a0, b0, a1, b1) = (uv[0] * super::AT as f32, uv[1] * super::AT as f32, uv[2] * super::AT as f32, uv[3] * super::AT as f32);
@@ -1545,19 +1550,24 @@ mod palette_pont {
             }
             Some(placed)
         };
-        // Le plus d'objets possible sur la premiere planche, le reste sur la seconde.
-        let (mut lo, mut hi) = (0usize, ids.len());
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            if pack(&ids[..mid]).is_some() {
-                lo = mid;
-            } else {
-                hi = mid - 1;
+        // Chaque planche prend le plus d'objets possible, dans l'ordre de leurs numeros ; la suite va a la suivante.
+        let mut cuts = vec![0usize];
+        while *cuts.last().unwrap() < ids.len() {
+            let start = *cuts.last().unwrap();
+            let (mut lo, mut hi) = (start, ids.len());
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if pack(&ids[start..mid]).is_some() {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
             }
+            assert!(lo > start, "un objet ne tient pas sur une planche");
+            cuts.push(lo);
         }
-        let cut = lo;
-        let placed = [pack(&ids[..cut]).unwrap_or_default(), pack(&ids[cut..]).expect("trop d'objets pour deux planches : il en faut une troisieme")];
-        let mut sheets = vec![vec![0u8; W * W * 4]; 2];
+        let placed: Vec<_> = cuts.windows(2).map(|w| pack(&ids[w[0]..w[1]]).unwrap()).collect();
+        let mut sheets = vec![vec![0u8; W * W * 4]; placed.len()];
         for (k, map) in placed.iter().enumerate() {
             for ((sx, sy, w, h), (dx, dy)) in map {
                 for yy in 0..*h {
@@ -1567,12 +1577,14 @@ mod palette_pont {
                 }
             }
         }
-        std::fs::write("../dist/roblox/planche-objets.png", crate::assets::encode_png(&sheets[0], W as u32, W as u32).unwrap()).unwrap();
-        std::fs::write("../dist/roblox/planche-objets2.png", crate::assets::encode_png(&sheets[1], W as u32, W as u32).unwrap()).unwrap();
-        out += "\n-- Les objets en volume, tels qu'on les tient : memes pieces, faces dans planche-objets.png (ou, si q le dit,\n-- dans planche-objets2.png).\nModeles.objets = {\n";
+        let sheet_name = |k: usize| if k == 0 { "objets".to_string() } else { format!("objets{}", k + 1) };
+        for (k, sheet) in sheets.iter().enumerate() {
+            std::fs::write(format!("../dist/roblox/planche-{}.png", sheet_name(k)), crate::assets::encode_png(sheet, W as u32, W as u32).unwrap()).unwrap();
+        }
+        out += "\n-- Les objets en volume, tels qu'on les tient : memes pieces, faces dans planche-objets.png (ou, si q le dit,\n-- dans planche-objets2.png ou planche-objets3.png).\nModeles.objets = {\n";
         for (n, id) in ids.iter().enumerate() {
-            let k = (n >= cut) as usize;
-            let q = if k == 0 { "" } else { " q = \"objets2\"," };
+            let k = cuts.iter().filter(|c| **c <= n).count() - 1;
+            let q = if k == 0 { String::new() } else { format!(" q = \"{}\",", sheet_name(k)) };
             let mut s = String::from("{\n");
             for part in &shapes[id].parts {
                 let faces: Vec<String> = part

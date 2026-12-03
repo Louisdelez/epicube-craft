@@ -572,6 +572,22 @@ fn daihachi(k: &mut Kit) {
 /// La fune vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave, filet
 /// vermillon sous le plat-bord, une rame posee en travers.
 fn fune(k: &mut Kit, essence: u8) {
+    // Le bambou ne fait pas une fune mais un radeau : cinq tiges liees de deux cordes, une rame posee en travers.
+    if essence == shared::woods::TAKE {
+        let (cane, deep, node, rope) = (mp(0xCEB854, Pat::Grain), mp(0xB09C42, Pat::Grain), mp(0x806E2C, Pat::Grain), mp(0x7C5C36, Pat::Grain));
+        for i in 0..5 {
+            let z = -4.0 + i as f32 * 2.0;
+            k.b([0.0, 5.0, z], [14.0, 1.7, 1.7], if i % 2 == 0 { cane } else { deep });
+            for x in [-3.5 + i as f32 * 0.6, 3.0 - i as f32 * 0.4] {
+                k.b([x, 5.0, z], [0.5, 1.9, 1.9], node);
+            }
+        }
+        for x in [-5.0, 5.0] {
+            k.b([x, 6.0, 0.0], [0.9, 0.5, 10.4], rope);
+        }
+        k.r([0.0, 7.2, 0.0], [12.0, 0.6, 0.6], cane, [0.0, 30.0, 0.0]);
+        return;
+    }
     // Le bois de l'essence : ses planches claires pour la coque, les moyennes pour le tableau arriere, les
     // sombres pour le fond et le plat-bord. La fune de hinoki garde ses couleurs de toujours.
     let (hull, stern, dark) = if essence == shared::woods::HINOKI {

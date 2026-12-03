@@ -424,7 +424,7 @@ impl Server {
     /// l'objet qu'elle redevient.
     pub(crate) fn set_boat_wood(&mut self, v: u32, essence: u8) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::is_boat(m.kind)) else { return };
-        m.pet.variant = essence.min(shared::woods::COUNT - 1);
+        m.pet.variant = essence.min(shared::woods::TAKE);
         // La barque ne passe pas par l'etat que les creatures annoncent chaque tick : on le dit ici.
         let state = m.pet.variant as i16;
         m.pet.shown = state;
@@ -448,7 +448,7 @@ impl Server {
                 }
             }
         }
-        for e in 0..woods::COUNT {
+        for e in 0..woods::ALL {
             let x = o[0] as f64 + 1.0 + e as f64 * 1.8;
             for (dz, kind) in [(5.0, mk::BOAT), (9.0, mk::CHEST_BOAT)] {
                 if let Some(v) = self.spawn_vehicle(kind, Vec3::new(x, o[1] as f64, o[2] as f64 + dz), 0.0) {

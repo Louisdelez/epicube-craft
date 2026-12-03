@@ -128,6 +128,7 @@ const ROWS: &[Row] = &[
     (STEM, "tige_kabocha", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (KABOCHA, "kabocha", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (BAMBOO, "bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (60, 60), false, P_DETRUIT),
+    (TAKENOKO, "takenoko", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (COMPOSTER, "bac_compost", 0.6, 0.6, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (SMOKER, "gril_shichirin", 3.5, 3.5, 13, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
     (IRORI, "foyer_irori", 2.0, 2.0, 15, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
@@ -795,6 +796,26 @@ const ROWS: &[Row] = &[
     (crate::woods::START + 311, "tana_sakura", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
     (crate::woods::START + 312, "tana_yanagi", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
     (crate::woods::START + 313, "tana_kaede", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    // Le jeu de bambou (essence 10) : comme les autres essences, forme par forme ; la botte comme un tronc, la
+    // mosaique comme les planches.
+    (crate::woods::START + 10, "botte_bambou", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 26, "botte_bambou_ecorcee", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 74, "planches_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 122, "demi_plancher_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 138, "marches_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 170, "kido_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 186, "porte_bambou", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 202, "age_buta_bambou", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 218, "plancher_rossignol_bambou", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 234, "sceau_bambou", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 250, "kanban_bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 266, "kanban_mural_bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 282, "ema_bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 298, "ema_murale_bambou", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 314, "tana_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 346, "mosaique_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 362, "demi_plancher_mosaique_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 378, "marches_mosaique_bambou", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (crate::woods::KAEDE_ORANGE, "feuillage_kaede_orange", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
     (crate::woods::KAEDE_GOLD, "feuillage_kaede_dore", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
 ];
@@ -881,8 +902,10 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, HIGH_END), (LOOM + 1, crate::woods::END));
+        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO), (LOOM + 1, crate::woods::END + 1, crate::woods::END));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
+        // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
+        assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));
         // Les essences de bois : chaque bloc de leur plage a sa fiche, les places gardees n'en ont pas.
         assert!((crate::woods::START..crate::woods::END).all(|b| props(b).is_some() == crate::woods::of(b).is_some()));
         assert_eq!(hard(crate::woods::log(crate::woods::SUGI)), Some(("tronc_sugi", 2.0, T_HACHE, (5, 5), P_NORMAL)));

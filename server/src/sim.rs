@@ -507,7 +507,7 @@ impl Server {
             }
             return;
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
             return;
         }
         match b {
@@ -543,6 +543,7 @@ impl Server {
                 }
             }
             BAMBOO => self.tick_bamboo(p, m),
+            TAKENOKO => self.tick_takenoko(p),
             GRASS => self.tick_grass(p),
             FARMLAND => self.tick_farmland(p, m),
             CACTUS => self.tick_cactus(p, m),

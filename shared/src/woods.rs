@@ -8,7 +8,9 @@
 //! - le hirugi, le paletuvier des iles du sud (le paletuvier) ;
 //! - le sakura, le cerisier (le cerisier) ;
 //! - le yanagi, le saule blafard des revenants (le chene pale) ;
-//! - le kaede, l'erable aux trois couleurs d'automne (le peuplier de la 26.3).
+//! - le kaede, l'erable aux trois couleurs d'automne (le peuplier de la 26.3) ;
+//! - et le bambou (take), qui n'est pas un arbre : ni bois, ni feuillage, ni pousse, mais sa botte, ses planches,
+//!   sa mosaique et toute sa menuiserie (le jeu de bambou de Minecraft) ; sa cloture est la palissade de bambou.
 //!
 //! Les blocs d'une essence sont ranges par forme, seize places par forme : numero = `START` + forme x 16 +
 //! essence. Les blocs d'avant gardent leur numero : le tronc, les planches et la menuiserie de hinoki, le
@@ -28,6 +30,9 @@ pub const YANAGI: u8 = 8;
 pub const KAEDE: u8 = 9;
 /// Nombre d'essences d'arbres. Les places suivantes sont gardees au bambou et aux deux tiges de Yomi.
 pub const COUNT: u8 = 10;
+/// Le bambou, l'essence qui suit les arbres ; et le nombre d'essences qui ont leur menuiserie (arbres et bambou).
+pub const TAKE: u8 = 10;
+pub const ALL: u8 = 11;
 
 /// Les formes ; celles qui n'existent pas encore gardent leur place.
 /// Le tronc (la buche) : couche ou debout, son axe dans la meta (voir `AXIS_X`).
@@ -69,6 +74,11 @@ pub const SHELF: u8 = 19;
 pub const EMA_MIDDLE: u8 = 16;
 /// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1).
 pub const MORE_LEAVES: u8 = 20;
+/// La mosaique de bambou (deux demi-planchers de bambou l'un sur l'autre), son demi-plancher et ses marches : au
+/// bambou seul.
+pub const MOSAIC: u8 = 21;
+pub const MOSAIC_SLAB: u8 = 22;
+pub const MOSAIC_STAIRS: u8 = 23;
 pub const FORMS: u8 = 32;
 
 /// Premier numero des blocs des essences, et fin (exclue) de leur plage.
@@ -113,6 +123,24 @@ pub fn id(form: u8, essence: u8) -> B {
 
 /// Les formes qui existent deja pour chaque essence.
 const MADE: [u8; 20] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA, SHELF];
+/// Les formes du bambou : sa botte (le tronc) et sa botte ecorcee, ses planches, sa mosaique et la menuiserie ; ni
+/// bois, ni feuillage, ni pousse, et sa cloture est la palissade de bambou d'avant.
+const TAKE_MADE: [u8; 18] = [LOG, STRIPPED_LOG, PLANKS, SLAB, STAIRS, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA, SHELF, MOSAIC, MOSAIC_SLAB, MOSAIC_STAIRS];
+
+/// Cette forme existe-t-elle pour cette essence ?
+pub fn made(form: u8, essence: u8) -> bool {
+    match essence {
+        TAKE => TAKE_MADE.contains(&form),
+        e if e < COUNT => MADE.contains(&form),
+        _ => false,
+    }
+}
+
+/// Le nom d'une essence, tel qu'on l'ecrit dans le nom des blocs.
+pub fn essence_name(essence: u8) -> &'static str {
+    NAMES.get(essence as usize).copied().unwrap_or("bambou")
+}
+
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
@@ -136,7 +164,7 @@ pub fn of(b: B) -> Option<(u8, u8)> {
             let k = b - START;
             let (form, essence) = ((k / 16) as u8, (k % 16) as u8);
             // Les places des blocs d'avant restent vides.
-            (essence < COUNT && MADE.contains(&form) && id(form, essence) == b).then_some((form, essence))
+            (made(form, essence) && id(form, essence) == b).then_some((form, essence))
         }
         _ => None,
     }
@@ -288,7 +316,22 @@ pub fn form(b: B) -> Option<u8> {
 /// L'essence d'un tronc, sous l'une de ses quatre formes (les etiquettes `*_logs`), de planches, d'un feuillage
 /// ou d'une pousse.
 pub fn log_of(b: B) -> Option<u8> {
-    of(b).filter(|(form, _)| LOG_FORMS.contains(form)).map(|(_, e)| e)
+    of(b).filter(|(form, e)| LOG_FORMS.contains(form) && *e < COUNT).map(|(_, e)| e)
+}
+
+/// Un bloc qui se pose selon la face visee, son axe dans la meta : un tronc, un bois, la botte de bambou.
+pub fn is_pillar(b: B) -> bool {
+    of(b).is_some_and(|(form, _)| LOG_FORMS.contains(&form))
+}
+
+/// La botte de bambou, ecorcee ou non (l'etiquette `bamboo_blocks`).
+pub fn is_bamboo_block(b: B) -> bool {
+    of(b).is_some_and(|(form, e)| e == TAKE && matches!(form, LOG | STRIPPED_LOG))
+}
+
+/// La mosaique de bambou, son demi-plancher et ses marches.
+pub fn mosaic(form: u8) -> B {
+    id(form, TAKE)
 }
 
 pub fn planks_of(b: B) -> Option<u8> {
@@ -404,6 +447,8 @@ pub const T_BARK_LYING: u16 = 10;
 pub const T_STRIPPED_LYING: u16 = 11;
 /// La porte telle qu'on la tient en main.
 pub const T_DOOR_ICON: u16 = 12;
+/// La mosaique (au bambou seul).
+pub const T_MOSAIC: u16 = 13;
 pub const T_ORANGE: u16 = 14;
 pub const T_GOLD: u16 = 15;
 
@@ -422,6 +467,8 @@ pub fn tile_of(essence: u8, k: u16) -> u16 {
         (SAKURA, T_SAPLING) => t::SAPLING,
         (SUGI, T_LEAVES) => t::CEDAR_LEAVES,
         (KAEDE, T_LEAVES) => t::MAPLE_LEAVES,
+        // Le bambou a ses tuiles a part : les places qui suivent les dix essences sont prises.
+        (TAKE, k) => t::TAKE0 + k,
         _ => t::WOOD0 + essence as u16 * 16 + k,
     }
 }
@@ -444,6 +491,7 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         PLATE if essence == HINOKI => blocks::t::PLATE,
         // La menuiserie montre les planches de son essence.
         PLANKS | SLAB | STAIRS | FENCE | GATE | PLATE | BUTTON | SIGN | WALL_SIGN | EMA | WALL_EMA => tile_of(essence, T_PLANKS),
+        MOSAIC | MOSAIC_SLAB | MOSAIC_STAIRS => tile_of(essence, T_MOSAIC),
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
             KAEDE_GOLD => tile_of(KAEDE, T_GOLD),
@@ -467,8 +515,13 @@ pub fn axis_meta(n: [i32; 3]) -> u8 {
 /// Le nom d'un bloc de bois.
 pub fn name(b: B) -> Option<String> {
     let (form, essence) = of(b)?;
-    let wood = NAMES[essence as usize];
+    let wood = essence_name(essence);
     Some(match form {
+        LOG if essence == TAKE => "Botte de bambou".to_string(),
+        STRIPPED_LOG if essence == TAKE => "Botte de bambou écorcée".to_string(),
+        MOSAIC => "Mosaïque de bambou".to_string(),
+        MOSAIC_SLAB => "Demi-plancher de mosaïque de bambou".to_string(),
+        MOSAIC_STAIRS => "Marches de mosaïque de bambou".to_string(),
         LOG => format!("Tronc de {wood}"),
         STRIPPED_LOG => format!("Tronc écorcé de {wood}"),
         WOOD => format!("Bois de {wood}"),
@@ -519,8 +572,18 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 20 - 12 + 2);
+        // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus, plus les 18 formes
+        // du bambou.
+        assert_eq!(range_ids().count(), 10 * 20 - 12 + 2 + 18);
+        // Le bambou : sa botte se pose selon la face mais n'est pas un tronc (ni planches par quatre, ni charbon,
+        // ni feuillage retenu) ; ni bois, ni feuillage, ni pousse, ni kakine.
+        let botte = log(TAKE);
+        assert_eq!((name(botte).as_deref(), name(stripped_log(TAKE)).as_deref(), name(planks(TAKE)).as_deref()), (Some("Botte de bambou"), Some("Botte de bambou écorcée"), Some("Planches de bambou")));
+        assert!(is_pillar(botte) && !is_log(botte) && is_bamboo_block(stripped_log(TAKE)) && is_planks(planks(TAKE)) && is_slab(slab(TAKE)) && is_shelf(shelf(TAKE)));
+        assert_eq!((stripped(botte), of(wood(TAKE)), of(leaves(TAKE)), of(sapling(TAKE)), of(fence(TAKE))), (Some(stripped_log(TAKE)), None, None, None, None));
+        assert_eq!((name(mosaic(MOSAIC)).as_deref(), name(sign(TAKE)).as_deref(), tile(mosaic(MOSAIC_SLAB), 0, 2)), (Some("Mosaïque de bambou"), Some("Kanban de bambou"), Some(blocks::t::TAKE0 + T_MOSAIC)));
+        assert_eq!((blocks::shape(mosaic(MOSAIC_SLAB)), blocks::shape(mosaic(MOSAIC_STAIRS)), blocks::shape(mosaic(MOSAIC))), (blocks::Shape::Slab, blocks::Shape::Stairs, blocks::Shape::Cube));
+        assert!(!made(MOSAIC, SUGI) && made(MOSAIC, TAKE) && !made(LOG, ALL));
         // Le tana : une forme de plus, en bois ecorce.
         assert_eq!((shelf(HINOKI), shelf(KAEDE)), (START + 19 * 16, START + 19 * 16 + 9));
         assert!(is_shelf(shelf(MATSU)) && !is_shelf(sign(MATSU)) && name(shelf(SAKURA)).as_deref() == Some("Tana de sakura"));

@@ -262,6 +262,16 @@ local function surVivant(objet: Instance)
 		then Modeles.creatures[genre]
 		elseif joueur ~= nil then Modeles.joueur
 		else nil
+	-- La barque de bambou est un radeau (son etat dit son essence).
+	local radeau = Modeles.barques and Modeles.barques.radeau
+	if
+		radeau
+		and typeof(genre) == "number"
+		and Modeles.barques.genres[genre]
+		and tonumber(objet:GetAttribute("EpicubeEtat")) == radeau.essence
+	then
+		def = Modeles.creatures[radeau.modele] or def
+	end
 	if not def then
 		return
 	end

@@ -28,6 +28,8 @@ Images.modeles2 = 0
 Images.objets = 77023018634610
 -- La suite des objets, quand la premiere planche est pleine (dist/roblox/planche-objets2.png).
 Images.objets2 = 0
+-- Et la suivante (dist/roblox/planche-objets3.png).
+Images.objets3 = 0
 
 -- Le soleil et la lune du ciel (dist/roblox/images/t165.png et t166.png) : le ciel de Roblox ne prend que
 -- des images envoyees, pas des images decoupees.

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 29] = [
+pub const NAMES: [&str; 30] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -43,7 +43,21 @@ pub const NAMES: [&str; 29] = [
     "karakuri_terni",
     "karakuri_patine",
     "karakuri_rokusho",
+    "ikada",
 ];
+
+/// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
+pub const IKADA: usize = 29;
+
+/// Le modele a dessiner pour une creature : celui de son etat (`mobs::model_of`), sauf la barque de bambou, qui est
+/// un radeau.
+pub fn model_index(kind: u8, state: i16) -> usize {
+    if shared::mobs::is_boat(kind) && state == shared::woods::TAKE as i16 {
+        IKADA
+    } else {
+        shared::mobs::model_of(kind, state) as usize
+    }
+}
 
 /// Les dernieres pieces du modele de l'oni : sa massue cloutee, qu'il pose quand il tient un objet.
 pub const ONI_CLUB_PARTS: usize = 4;
@@ -454,8 +468,12 @@ const BOAT_WOOD: [u8; 3] = [210, 200, 190];
 /// La teinte qui donne a la barque le bois de son essence (son etat) : celle qui amene son bois clair a la couleur
 /// des planches. Le hinoki garde la fune de toujours.
 pub fn boat_tint(essence: u8) -> [u8; 3] {
-    if essence == shared::woods::HINOKI || essence >= shared::woods::COUNT {
+    if essence == shared::woods::HINOKI || essence > shared::woods::TAKE {
         return [214, 156, 107];
+    }
+    // Le radeau de bambou est peint de ses vraies couleurs.
+    if essence == shared::woods::TAKE {
+        return [255, 255, 255];
     }
     let rgb = crate::pixels::planks_rgb(essence)[1];
     let ch = |shift: u32, base: u8| ((((rgb >> shift) & 0xFF) * 255) / base as u32).min(255) as u8;
@@ -489,6 +507,27 @@ fn boat(v: &mut Vec<Raw>) {
     pair(v, [0.73, 0.62, -0.2], [0.025, 0.025, 0.62], pale);
     pair(v, [0.74, 0.6, -0.86], [0.018, 0.08, 0.15], pale);
     pair(v, [0.69, 0.6, -0.05], [0.04, 0.04, 0.04], dark);
+}
+
+fn ikada(v: &mut Vec<Raw>) {
+    // Ikada : un radeau de neuf tiges de bambou couchees, leurs noeuds sombres, liees de deux traverses de corde ; la
+    // tige du milieu depasse a l'avant, deux rames le long des bords.
+    let (cane, deep, node, rope, oar) = ([206, 184, 84], [176, 156, 66], [128, 110, 44], [124, 92, 54], [214, 196, 120]);
+    for k in 0..9 {
+        let x = -0.64 + k as f32 * 0.16;
+        let long = if k == 4 { 0.98 } else { 0.88 };
+        b(v, [x, 0.3, 0.0], [0.075, 0.075, long], if k % 2 == 0 { cane } else { deep });
+        for z in [-0.42, 0.38] {
+            b(v, [x, 0.3, z + k as f32 % 3.0 * 0.04], [0.08, 0.08, 0.015], node);
+        }
+    }
+    for z in [-0.6, 0.6] {
+        b(v, [0.0, 0.39, z], [0.72, 0.02, 0.05], rope);
+    }
+    b(v, [0.0, 0.39, 0.0], [0.08, 0.02, 0.62], rope);
+    pair(v, [0.78, 0.44, -0.2], [0.025, 0.025, 0.62], oar);
+    pair(v, [0.79, 0.42, -0.86], [0.018, 0.08, 0.15], oar);
+    pair(v, [0.74, 0.42, -0.05], [0.04, 0.04, 0.04], rope);
 }
 
 fn okami(v: &mut Vec<Raw>) {
@@ -936,6 +975,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),
         BOAT => boat(&mut v),
+        29 => ikada(&mut v),
         OKAMI => okami(&mut v),
         NEKO => neko(&mut v),
         UMA => uma(&mut v),

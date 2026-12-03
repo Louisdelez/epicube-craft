@@ -719,8 +719,9 @@ pub(crate) fn planks_rgb(essence: u8) -> [u32; 4] {
 }
 
 /// Les dix essences, dans l'ordre de `shared::woods` : hinoki, sugi, shirakaba, kusu, matsu, keyaki, hirugi,
-/// sakura, yanagi, kaede.
-const WOOD_LOOKS: [WoodLook; 10] = [
+/// sakura, yanagi, kaede ; puis le bambou, dont seules les planches servent telles quelles (ses autres tuiles sont
+/// dessinees a part, `bamboo_tiles`).
+const WOOD_LOOKS: [WoodLook; 11] = [
     // Hinoki : l'ecorce rousse et le parquet clair de toujours, un feuillage vert franc.
     WoodLook {
         bark: (&BARK, BARK_PAL, false),
@@ -801,6 +802,14 @@ const WOOD_LOOKS: [WoodLook; 10] = [
         leaves: MAPLE_LEAF_PAL,
         sapling: (&SAKURA, &[('p', 0xB8382A), ('q', 0xD9562E), ('t', 0x554230)]),
     },
+    // Take : un bambou jaune paille, ses planches claires.
+    WoodLook {
+        bark: (&BARK, BAMBOO_PAL_BUNDLE, false),
+        rings: BAMBOO_PAL_BUNDLE,
+        planks: TAKE_PLANKS_PAL,
+        leaves: BAMBOO_LEAF_PAL,
+        sapling: (&TAKENOKO_SHOOT, TAKENOKO_PAL),
+    },
 ];
 /// Les feuillages orange et dore du kaede.
 const KAEDE_ORANGE_PAL: &Pal = &[('a', 0x9A3E10), ('b', 0xC45A18), ('c', 0xE07A28), ('p', 0xF0A030), ('q', 0xFFD070)];
@@ -844,6 +853,172 @@ fn woods(img: &mut Img) {
     }
     foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870).blit(img, w::tile_of(w::KAEDE, w::T_ORANGE), 255);
     foliage(KAEDE_GOLD_PAL, w::KAEDE, 880).blit(img, w::tile_of(w::KAEDE, w::T_GOLD), 255);
+    bamboo_tiles(img);
+}
+
+/// La botte de bambou : des tiges vertes serrees, leurs noeuds decales (la palissade, en vert) ; ecorcee, les
+/// memes tiges jaune paille.
+const BAMBOO_PAL_BUNDLE: &Pal = &[('l', 0x2E5420), ('b', 0x5E9A3A), ('B', 0x86BE56), ('n', 0x3A6626), ('a', 0x2E5420), ('c', 0x86BE56), ('d', 0x5E9A3A)];
+const BAMBOO_PAL_STRIPPED: &Pal = &[('l', 0x7A6426), ('b', 0xC2A848), ('B', 0xDCC468), ('n', 0x96802E)];
+/// Ses bouts : les tiges coupees, creuses, rangees en carre.
+const BAMBOO_ENDS: Map = [
+    "rbbrrbbrrbbrrbbr",
+    "bhhbbhhbbhhbbhhb",
+    "bhhbbhhbbhhbbhhb",
+    "rbbrrbbrrbbrrbbr",
+    "rbbrrbbrrbbrrbbr",
+    "bhhbbhhbbhhbbhhb",
+    "bhhbbhhbbhhbbhhb",
+    "rbbrrbbrrbbrrbbr",
+    "rbbrrbbrrbbrrbbr",
+    "bhhbbhhbbhhbbhhb",
+    "bhhbbhhbbhhbbhhb",
+    "rbbrrbbrrbbrrbbr",
+    "rbbrrbbrrbbrrbbr",
+    "bhhbbhhbbhhbbhhb",
+    "bhhbbhhbbhhbbhhb",
+    "rbbrrbbrrbbrrbbr",
+];
+/// Les planches de bambou : des lattes debout, chacune marquee d'un noeud a sa hauteur.
+const TAKE_PLANKS: Map = [
+    "accbaccbaccbaccb",
+    "accbaccbaddbaccb",
+    "accbaccbaccbaccb",
+    "addbaccbaccbaccb",
+    "accbaccbaccbaccb",
+    "accbaccbaccbaddb",
+    "accbaddbaccbaccb",
+    "accbaccbaccbaccb",
+    "accbaccbaccbaccb",
+    "accbaccbaddbaccb",
+    "accbaccbaccbaccb",
+    "addbaccbaccbaccb",
+    "accbaccbaccbaccb",
+    "accbaccbaccbaddb",
+    "accbaddbaccbaccb",
+    "accbaccbaccbaccb",
+];
+const TAKE_PLANKS_PAL: &Pal = &[('a', 0x8A7430), ('b', 0xB09838), ('c', 0xDCC660), ('d', 0xC8B04A)];
+/// La mosaique : des lattes tressees, couchees et debout en damier.
+const TAKE_MOSAIC: Map = [
+    "aaaaaaaaacbaacba",
+    "cccccccccacbaacb",
+    "bbbbbbbbbaacbaac",
+    "aaaaaaaacbaacbaa",
+    "aaaaaaaaacbaacba",
+    "cccccccccacbaacb",
+    "bbbbbbbbbaacbaac",
+    "aaaaaaaacbaacbaa",
+    "acbaacbaaaaaaaaa",
+    "acbaacbacccccccc",
+    "acbaacbabbbbbbbb",
+    "acbaacbaaaaaaaaa",
+    "acbaacbaaaaaaaaa",
+    "acbaacbacccccccc",
+    "acbaacbabbbbbbbb",
+    "acbaacbaaaaaaaaa",
+];
+const TAKE_MOSAIC_PAL: &Pal = &[('a', 0xC8B04A), ('b', 0x9A8234), ('c', 0xE2CE72)];
+/// La tige qui pousse : un vert franc, plus clair a gauche, ses noeuds sombres (chaque face n'en montre qu'une
+/// bande de deux ou trois pixels).
+const TAKE_STALK: Map = [
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "nnnnnnnnnnnnnnnn",
+    "BBbbBBbbBBbbBBbb",
+    "BBbdBBbdBBbdBBbd",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "BBbbBBbbBBbbBBbb",
+    "nnnnnnnnnnnnnnnn",
+    "BBbbBBbbBBbbBBbb",
+    "BBbdBBbdBBbdBBbd",
+    "BBbbBBbbBBbbBBbb",
+];
+const TAKE_STALK_PAL: &Pal = &[('b', 0x5E9A3A), ('B', 0x86BE56), ('d', 0x4A8030), ('n', 0x3A6626)];
+/// Ses feuilles : quelques petites feuilles a la tige du bas du bouquet ; de longues feuilles en eventail aux
+/// deux du haut (deux plans en croix, la tige au milieu).
+const BAMBOO_SMALL_LEAVES: Map = [
+    "................",
+    "................",
+    "..........pp....",
+    ".........pqp....",
+    "........qp......",
+    "................",
+    "................",
+    "....pp..........",
+    "....pqp.........",
+    "......pq........",
+    "................",
+    "................",
+    "...........pp...",
+    "..........pqp...",
+    ".........qp.....",
+    "................",
+];
+const BAMBOO_LARGE_LEAVES: Map = [
+    ".pp..........pp.",
+    "..qpp......ppq..",
+    "....qpp..ppq....",
+    "......qp.q......",
+    "..pp.......pp...",
+    "pppqp.....pqppp.",
+    "....qpp..pq.....",
+    "......pqp.......",
+    ".pp.........pp..",
+    "..qppp....ppq...",
+    ".....qpp.pq.....",
+    "...pp.........pp",
+    "pppqp.......pqpp",
+    "....qp....pq....",
+    "......p..p......",
+    "................",
+];
+const BAMBOO_LEAF_PAL: &Pal = &[('a', 0x3E7A2C), ('b', 0x5A9A3A), ('c', 0x7CB850), ('p', 0x5A9A3A), ('q', 0x8CC45C)];
+/// La pousse takenoko : un cone de gaines brunes, la pointe verte.
+const TAKENOKO_SHOOT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".......gg.......",
+    ".......gG.......",
+    "......gGg.......",
+    "......shs.......",
+    ".....sshss......",
+    ".....shSss......",
+    "....sshSShs.....",
+    "....shsSSss.....",
+    "...sshssShss....",
+    "...ssssssssss...",
+];
+const TAKENOKO_PAL: &Pal = &[('g', 0x5E9A3A), ('G', 0x86BE56), ('s', 0x7A5A34), ('S', 0x9C7A48), ('h', 0x4E3A22)];
+
+/// Les tuiles a part du bambou (`woods::tile_of(TAKE, ..)`) : la botte et ses bouts, ecorcee ou non, debout et
+/// couchee ; les planches, la mosaique ; la tige, ses feuilles et la pousse.
+fn bamboo_tiles(img: &mut Img) {
+    use shared::woods as w;
+    let at = |k| w::tile_of(w::TAKE, k);
+    let bundle = Canvas::tiled(&PALISADE, BAMBOO_PAL_BUNDLE);
+    bundle.blit(img, at(w::T_BARK), 255);
+    bundle.turned().blit(img, at(w::T_BARK_LYING), 255);
+    let bare = Canvas::tiled(&PALISADE, BAMBOO_PAL_STRIPPED);
+    bare.blit(img, at(w::T_STRIPPED), 255);
+    bare.turned().blit(img, at(w::T_STRIPPED_LYING), 255);
+    Canvas::tiled(&BAMBOO_ENDS, &[('r', 0x2E5420), ('b', 0x86BE56), ('h', 0xC8D890)]).blit(img, at(w::T_RINGS), 255);
+    Canvas::tiled(&BAMBOO_ENDS, &[('r', 0x7A6426), ('b', 0xDCC468), ('h', 0xF0E4A8)]).blit(img, at(w::T_STRIPPED_RINGS), 255);
+    Canvas::tiled(&TAKE_PLANKS, TAKE_PLANKS_PAL).blit(img, at(w::T_PLANKS), 255);
+    Canvas::tiled(&TAKE_MOSAIC, TAKE_MOSAIC_PAL).blit(img, at(w::T_MOSAIC), 255);
+    Canvas::tiled(&TAKE_STALK, TAKE_STALK_PAL).blit(img, t::TAKE0 + 15, 255);
+    Canvas::cutout(&BAMBOO_SMALL_LEAVES, BAMBOO_LEAF_PAL).blit(img, t::TAKE0 + 14, 255);
+    Canvas::cutout(&BAMBOO_LARGE_LEAVES, BAMBOO_LEAF_PAL).blit(img, at(w::T_LEAVES), 255);
+    Canvas::cutout(&TAKENOKO_SHOOT, TAKENOKO_PAL).blit(img, at(w::T_SAPLING), 255);
 }
 
 /// Le feuillage d'une essence : des touffes claires, des creux sombres, et ce qui la distingue (les fleurs du

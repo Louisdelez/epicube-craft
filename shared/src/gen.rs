@@ -1533,10 +1533,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 continue;
             }
             let hu = h as usize;
+            // Une colonne de bambou (BambooFeature) : des tiges epaisses, les deux du sommet a grandes feuilles (le
+            // sommet arrete), la troisieme a petites feuilles.
             let bamboo = |c: &mut Chunk, n: usize| {
+                let mut top = 0;
                 for dy in 1..=n {
-                    if c.get(lx, hu + dy, lz) == AIR {
-                        c.set(lx, hu + dy, lz, BAMBOO);
+                    if c.get(lx, hu + dy, lz) != AIR {
+                        break;
+                    }
+                    c.set(lx, hu + dy, lz, BAMBOO);
+                    c.m[crate::chunk::idx(lx, hu + dy, lz)] = crate::blocks::BAMBOO_THICK;
+                    top = dy;
+                }
+                if top >= 3 {
+                    for (k, leaves, stop) in [(0, crate::blocks::BAMBOO_LARGE, true), (1, crate::blocks::BAMBOO_LARGE, false), (2, crate::blocks::BAMBOO_SMALL, false)] {
+                        c.m[crate::chunk::idx(lx, hu + top - k, lz)] = crate::blocks::bamboo_meta(true, leaves, stop);
                     }
                 }
             };
@@ -1544,7 +1555,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 GRASS if c.get(lx, hu + 1, lz) == AIR => match biome {
                     Biome::Bamboo => {
                         if r % 5 == 0 {
-                            bamboo(&mut c, 3 + (r / 5) as usize % 6);
+                            bamboo(&mut c, 5 + (r / 5) as usize % 12);
                         } else if r % 9 == 1 {
                             c.set(lx, hu + 1, lz, TALLGRASS);
                         }
@@ -1564,7 +1575,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         } else if r % 307 == 0 {
                             c.set(lx, hu + 1, lz, KABOCHA);
                         } else if r % 149 == 0 && matches!(biome, Biome::Forest | Biome::Plains) {
-                            bamboo(&mut c, 3 + (r / 149) as usize % 5);
+                            bamboo(&mut c, 5 + (r / 149) as usize % 12);
                         }
                     }
                 },

@@ -1472,7 +1472,7 @@ impl App {
                         // Ses bannieres et ses panneaux : des listes a part, pour les dessiner sans fouiller le chunk a
                         // chaque image.
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
-                        let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::COUNT - 1));
+                        let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
                         let (mut list, mut signs, mut tanas) = (Vec::new(), Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
@@ -3841,7 +3841,7 @@ impl App {
                 }
             }
             // Le karakuri a un modele par patine.
-            if let Some(model) = own.or_else(|| models.get(mk::model_of(m.kind, m.state.max(0.0) as i16) as usize)) {
+            if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
                 let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };

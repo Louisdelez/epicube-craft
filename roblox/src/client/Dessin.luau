@@ -466,6 +466,16 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			local mn, mx = tourner(boite, dir)
 			pave(groupe, coin, mn, mx, tuiles, bloc, nil, i <= 3)
 		end
+	elseif info.forme == 21 then
+		-- Bambou (blocks::parts) : sa tige, de deux seiziemes (trois epaisse, bit 0), et ses feuilles (bits 1-2,
+		-- petites ou grandes) en deux plans croises.
+		local w = if bit32.band(m, 1) ~= 0 then 1.5 / 16 else 1 / 16
+		local tige = table.create(6, S.bambouTige)
+		pave(groupe, coin, { 0.5 - w, 0, 0.5 - w }, { 0.5 + w, 1, 0.5 + w }, tige, bloc, nil, true)
+		local feuilles = bit32.band(bit32.rshift(m, 1), 3)
+		if feuilles > 0 then
+			croix(groupe, coin, if feuilles == 1 then S.bambouPetites else S.bambouGrandes, info.couleur, bloc, m)
+		end
 	elseif info.forme == 15 then
 		-- Futons et nattes goza (blocks::parts) : dessines le chevet vers +z, puis tournes dans leur sens (bits 0-1) ;
 		-- bit 2 le chevet, bit 3 un futon en deux moities (sinon l'ancien, d'une seule case).

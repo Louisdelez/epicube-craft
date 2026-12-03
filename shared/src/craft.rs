@@ -60,9 +60,9 @@ pub fn families() -> &'static [Id] {
 pub fn members(need: Id) -> Vec<Id> {
     use crate::woods;
     match need {
-        ANY_PLANKS => (0..woods::COUNT).map(|e| woods::planks(e) as Id).collect(),
+        ANY_PLANKS => (0..woods::ALL).map(|e| woods::planks(e) as Id).collect(),
         ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
-        ANY_WOOD_SLAB => (0..woods::COUNT).map(|e| woods::slab(e) as Id).collect(),
+        ANY_WOOD_SLAB => (0..woods::ALL).map(|e| woods::slab(e) as Id).collect(),
         _ => match logs_essence(need) {
             Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
             None => vec![need],
@@ -252,6 +252,13 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["L"], &[('L', LOGS_OF + e as Id)], w::planks(e) as Id, 4);
             add(&mut v, &["LL", "LL"], &[('L', w::log(e) as Id)], w::wood(e) as Id, 3);
             add(&mut v, &["LL", "LL"], &[('L', w::stripped_log(e) as Id)], w::stripped_wood(e) as Id, 3);
+        }
+        // Le bambou : neuf tiges en carre, une botte ; une botte, ecorcee ou non, deux planches de bambou.
+        {
+            use crate::woods as w;
+            add(&mut v, &["BBB", "BBB", "BBB"], &[('B', BAMBOO as Id)], w::log(w::TAKE) as Id, 1);
+            add(&mut v, &["L"], &[('L', w::log(w::TAKE) as Id)], w::planks(w::TAKE) as Id, 2);
+            add(&mut v, &["L"], &[('L', w::stripped_log(w::TAKE) as Id)], w::planks(w::TAKE) as Id, 2);
         }
         add(&mut v, &["P", "P"], &[('P', p)], STICK, 4);
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
@@ -488,14 +495,24 @@ fn builtin() -> &'static [Recipe] {
         // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
         // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
         // planches).
-        for e in 0..crate::woods::COUNT {
+        // Le bambou n'a pas de kakine : ses planches et deux batons font la palissade de bambou ; ses deux
+        // demi-planchers l'un sur l'autre, la mosaique, qui a son demi-plancher et ses marches.
+        for e in 0..crate::woods::ALL {
             use crate::woods as w;
             let m = [('W', w::planks(e) as Id), ('#', s)];
             add(&mut v, &["WWW"], &m, w::slab(e) as Id, 6);
             add(&mut v, &["W  ", "WW ", "WWW"], &m, w::stairs(e) as Id, 4);
-            add(&mut v, &["W#W", "W#W"], &m, w::fence(e) as Id, 3);
+            if e == w::TAKE {
+                add(&mut v, &["W#W", "W#W"], &m, PALISADE as Id, 3);
+                add(&mut v, &["H", "H"], &[('H', w::slab(e) as Id)], w::mosaic(w::MOSAIC) as Id, 1);
+                let k = [('M', w::mosaic(w::MOSAIC) as Id)];
+                add(&mut v, &["MMM"], &k, w::mosaic(w::MOSAIC_SLAB) as Id, 6);
+                add(&mut v, &["M  ", "MM ", "MMM"], &k, w::mosaic(w::MOSAIC_STAIRS) as Id, 4);
+            } else {
+                add(&mut v, &["W#W", "W#W"], &m, w::fence(e) as Id, 3);
+                add(&mut v, &["H", "H"], &[('H', w::slab(e) as Id)], w::planks(e) as Id, 1);
+            }
             add(&mut v, &["#W#", "#W#"], &m, w::gate(e) as Id, 1);
-            add(&mut v, &["H", "H"], &[('H', w::slab(e) as Id)], w::planks(e) as Id, 1);
             // Six planches debout, trois fusuma ; six couchees, deux age-buta ; deux cote a cote, un plancher
             // rossignol ; une seule, un sceau.
             add(&mut v, &["WW", "WW", "WW"], &m, w::door(e) as Id, 3);
@@ -508,7 +525,6 @@ fn builtin() -> &'static [Recipe] {
             // Six troncs ecorces en deux rangees, six tanas.
             add(&mut v, &["LLL", "   ", "LLL"], &[('L', w::stripped_log(e) as Id)], w::shelf(e) as Id, 6);
         }
-        add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
         add(&mut v, &["TST", "TST"], &[('T', STRING), ('S', s)], ROPE_LADDER as Id, 3);
         add(&mut v, &["WWW", "WWW"], &[('W', WHEAT_ITEM)], TATAMI as Id, 2);
@@ -523,7 +539,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches d'une essence en creux, comme la barque de Minecraft ; avec une malle, n'importe
         // ou, la fune a malle de la meme essence.
-        for e in 0..crate::woods::COUNT {
+        for e in 0..crate::woods::ALL {
             add(&mut v, &["P P", "PPP"], &[('P', crate::woods::planks(e) as Id)], fune(e), 1);
             add_any(&mut v, &[CHEST as Id, fune(e)], chest_fune(e), 1);
         }
@@ -761,15 +777,15 @@ pub fn fuel(id: Id) -> f64 {
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id => 2.5,
         // Les troncs et les planches de toutes les essences : 300 ticks.
-        x if crate::woods::is_planks(x as B) || crate::woods::is_log(x as B) => 15.0,
+        x if crate::woods::is_planks(x as B) || crate::woods::is_pillar(x as B) || x == crate::woods::mosaic(crate::woods::MOSAIC) as Id => 15.0,
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
         x if [CRAFT, CHEST, TRAPPED_CHEST, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
         // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine, le kido, la trappe et le
         // plancher rossignol, 200 pour la porte, 150 pour le demi-plancher, 100 pour le sceau.
-        x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,
-        x if crate::woods::is_slab(x as B) => 7.5,
+        x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,
+        x if matches!(crate::woods::form(x as B), Some(crate::woods::SLAB | crate::woods::MOSAIC_SLAB)) => 7.5,
         x if crate::woods::is_door(x as B) => 10.0,
         x if crate::woods::is_button(x as B) => 5.0,
         // Les outils de bois : 200 ticks ; l'arc yumi et la canne a peche : 300.
@@ -906,19 +922,32 @@ mod tests {
         }
         // Le hinoki garde la fune d'avant ; les autres bois ont leurs numeros a part, sans trou ni doublon.
         assert_eq!((fune(w::HINOKI), chest_fune(w::HINOKI)), (FUNE, CHEST_FUNE));
-        assert_eq!(wood_funes().count(), 18);
+        assert_eq!(wood_funes().count(), 20);
         assert!(wood_funes().all(|id| (FUNE_WOODS..FUNE_WOODS_END).contains(&id) && icon(id) >= crate::blocks::t::ITEM_FUNE_WOODS));
-        assert_eq!((fune_of(FUNE_WOODS), fune_of(FUNE_WOODS + 10), fune_of(STICK)), (None, None, None));
+        assert_eq!((fune_of(FUNE_WOODS), fune_of(FUNE_WOODS + 11), fune_of(STICK)), (None, None, None));
+        // Le bambou : neuf tiges, une botte ; une botte, deux planches ; deux demi-planchers, une mosaique ; ses
+        // planches et deux batons, la palissade ; cinq planches, l'ikada. Pas de charbon de bois de la botte.
+        let (b, botte, nue, pl, sl) = (BAMBOO as Id, w::log(w::TAKE) as Id, w::stripped_log(w::TAKE) as Id, w::planks(w::TAKE) as Id, w::slab(w::TAKE) as Id);
+        let mo = w::mosaic(w::MOSAIC) as Id;
+        assert_eq!(out([b; 9]), Some((botte, 1)));
+        assert_eq!((out([botte, 0, 0, 0, 0, 0, 0, 0, 0]), out([nue, 0, 0, 0, 0, 0, 0, 0, 0])), (Some((pl, 2)), Some((pl, 2))));
+        assert_eq!(out([sl, 0, 0, sl, 0, 0, 0, 0, 0]), Some((mo, 1)));
+        assert_eq!(out([mo, mo, mo, 0, 0, 0, 0, 0, 0]), Some((w::mosaic(w::MOSAIC_SLAB) as Id, 6)));
+        assert_eq!(out([pl, STICK, pl, pl, STICK, pl, 0, 0, 0]), Some((PALISADE as Id, 3)));
+        assert_eq!(out([pl, 0, pl, pl, pl, pl, 0, 0, 0]), Some((fune(w::TAKE), 1)));
+        assert_eq!((name(fune(w::TAKE)).as_str(), name(chest_fune(w::TAKE)).as_str()), ("Ikada", "Ikada a malle"));
+        assert_eq!((fuel(botte), fuel(mo), fuel(w::mosaic(w::MOSAIC_SLAB) as Id), fuel(w::mosaic(w::MOSAIC_STAIRS) as Id), smelt(botte)), (15.0, 15.0, 7.5, 15.0, None));
         // La poche d'encre sumi : une teinture noire.
         assert_eq!(out([0, 0, 0, 0, INK_SAC, 0, 0, 0, 0]), Some((crate::dyes::dye(crate::dyes::BLACK), 1)));
         assert_eq!((name(INK_SAC).as_str(), name(GLOW_INK).as_str(), icon(GLOW_INK)), ("Poche d'encre sumi", "Encre de hotaru-ika", crate::blocks::t::ITEM_LATE + 1));
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
-        assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (10, PLANK_SLAB as Id));
+        assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (11, PLANK_SLAB as Id));
         assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));
         let (a, b) = (w::slab(w::SUGI) as Id, w::slab(w::KAEDE) as Id);
         assert_eq!(out([GLASS as Id, GLASS as Id, GLASS as Id, EMBER_CRYSTAL, EMBER_CRYSTAL, EMBER_CRYSTAL, a, b, a]), Some((SUNDIAL as Id, 1)));
         // La palissade de bambou garde sa recette et sa chaleur.
-        assert_eq!(out([BAMBOO as Id, s, BAMBOO as Id, BAMBOO as Id, s, BAMBOO as Id, 0, 0, 0]), Some((PALISADE as Id, 3)));
+        // La palissade de bambou, la cloture de bambou de Minecraft : des planches de bambou, plus des tiges.
+        assert!(out([BAMBOO as Id, s, BAMBOO as Id, BAMBOO as Id, s, BAMBOO as Id, 0, 0, 0]).is_none());
         assert_eq!(fuel(PALISADE as Id), 15.0);
     }
 
@@ -1185,7 +1214,9 @@ mod tests {
             assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
         }
         // Treize familles ; celle des troncs a quarante membres, le tronc de hinoki en tete.
-        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (13, 40, LOG as Id, 10));
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (13, 40, LOG as Id, 11));
+        // La botte de bambou n'est pas un tronc : elle n'entre pas dans la famille des troncs.
+        assert!(!fits(ANY_LOG, w::log(w::TAKE) as Id) && fits(ANY_PLANKS, w::planks(w::TAKE) as Id) && fits(ANY_WOOD_SLAB, w::slab(w::TAKE) as Id));
         assert!(families().iter().all(|f| is_family(*f)) && !is_family(LOGS_OF + w::COUNT as Id) && !is_family(LOG as Id));
         assert_eq!(members(STICK), [STICK]);
         // Des planches melees font un etabli ; l'inventaire paie une recette avec les membres de la famille, et

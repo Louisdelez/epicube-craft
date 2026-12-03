@@ -206,6 +206,61 @@ impl Server {
         self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
     }
 
+    /// EPICUBE_DEMO=bambou : un bosquet, de la pousse au bambou de seize ; devant, la botte (debout, couchee de
+    /// travers puis de face), ecorcee, les planches, la mosaique, ses demi-planchers et ses marches ; a cote, la
+    /// porte, la trappe, la palissade et son kido, le kanban et le tana du bambou.
+    pub(crate) fn demo_bamboo(&mut self) {
+        let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -12..=14 {
+            for x in -6..=20 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let t = woods::TAKE;
+        // Le bosquet : une pousse, puis des tiges de 2, 3, 5, 8, 12 et 16, poussees comme au tick.
+        self.world.set([o[0], o[1], o[2] + 7], TAKENOKO, 0);
+        for (k, height) in [2, 3, 5, 8, 12, 16].into_iter().enumerate() {
+            let foot = [o[0] + 2 + 2 * k as i32, o[1], o[2] + 7];
+            self.world.set(foot, BAMBOO, 0);
+            for tall in 1..height {
+                self.grow_bamboo([foot[0], foot[1] + tall - 1, foot[2]], tall);
+            }
+        }
+        let row = [
+            (woods::log(t), 0),
+            (woods::log(t), woods::AXIS_X),
+            (woods::log(t), woods::AXIS_Z),
+            (woods::stripped_log(t), 0),
+            (woods::stripped_log(t), woods::AXIS_X),
+            (woods::planks(t), 0),
+            (woods::mosaic(woods::MOSAIC), 0),
+            (woods::mosaic(woods::MOSAIC_SLAB), 0),
+            (woods::mosaic(woods::MOSAIC_STAIRS), 2),
+            (woods::slab(t), 0),
+            (woods::stairs(t), 2),
+        ];
+        for (k, (b, m)) in row.into_iter().enumerate() {
+            self.world.set([o[0] + k as i32, o[1], o[2] + 3], b, m);
+        }
+        let x = o[0] + 12;
+        self.world.set([x, o[1], o[2] + 3], woods::trapdoor(t), 2 << DOOR_FACING);
+        for (dy, half) in [(0, 0), (1, shared::blocks::DOOR_UPPER)] {
+            self.world.set([x + 1, o[1] + dy, o[2] + 3], woods::door(t), 2 << DOOR_FACING | half);
+        }
+        self.world.set([x + 2, o[1], o[2] + 3], PALISADE, 0);
+        self.world.set([x + 3, o[1], o[2] + 3], woods::gate(t), 2 << DOOR_FACING);
+        self.world.set([x + 4, o[1], o[2] + 3], PALISADE, 0);
+        self.world.set([x + 5, o[1], o[2] + 3], woods::sign(t), 8);
+        self.world.set([x + 6, o[1], o[2] + 3], woods::shelf(t), 3);
+        self.world.updates.clear();
+        self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
+    }
+
     /// EPICUBE_DEMO=menuiserie : devant le joueur, pour chaque essence, son plancher rossignol, son sceau, son
     /// demi-plancher, ses marches, son kakine, son kido (un rang ferme, un rang ouvert), son age-buta et sa fusuma ;
     /// a cote, un tour de marches dont les coins tournent tout seuls.

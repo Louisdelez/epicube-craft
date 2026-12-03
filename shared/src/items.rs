@@ -355,7 +355,7 @@ pub fn fune_of(id: Id) -> Option<(u8, bool)> {
         _ if (FUNE_WOODS..FUNE_WOODS_END).contains(&id) => {
             let k = id - FUNE_WOODS;
             let essence = (k % 16) as u8;
-            (essence != crate::woods::HINOKI && essence < crate::woods::COUNT).then_some((essence, k >= 16))
+            (essence != crate::woods::HINOKI && essence < crate::woods::ALL).then_some((essence, k >= 16))
         }
         _ => None,
     }
@@ -363,7 +363,7 @@ pub fn fune_of(id: Id) -> Option<(u8, bool)> {
 
 /// Les barques des autres essences que le hinoki : les funes, puis les funes a malle.
 pub fn wood_funes() -> impl Iterator<Item = Id> {
-    (1..crate::woods::COUNT).map(fune).chain((1..crate::woods::COUNT).map(chest_fune))
+    (1..crate::woods::ALL).map(fune).chain((1..crate::woods::ALL).map(chest_fune))
 }
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
@@ -927,6 +927,8 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if crate::dyes::wall_banner_color(id as B).is_some() => None,
         // De meme le kanban plaque a un mur et l'ema a sa potence : on pose le kanban, l'ema.
         _ if crate::woods::sign_item(id as B).is_some_and(|item| item != id as B) => None,
+        // La pousse de bambou non plus : on plante le bambou.
+        _ if id == TAKENOKO as Id => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
     }
@@ -935,7 +937,7 @@ pub fn place_block(id: Id) -> Option<B> {
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
-    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner)
+    matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
         || b == CACTUS
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
@@ -978,7 +980,9 @@ pub fn support_ok(b: B, below: B) -> bool {
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
-        BAMBOO => matches!(below, GRASS | DIRT | BAMBOO),
+        // Le bambou se plante en terre (ou il devient pousse) et s'allonge sur lui-meme ou sur sa pousse.
+        BAMBOO => crate::blocks::bamboo_ground(below) || matches!(below, BAMBOO | TAKENOKO),
+        TAKENOKO => crate::blocks::bamboo_ground(below),
         CACTUS => matches!(below, SAND | CACTUS),
         // L'eau voisine du pied, la lumiere des champignons : le serveur les verifie (voir `croissance`).
         SATOKIBI => matches!(below, SATOKIBI | GRASS | DIRT | SNOW | MOSS | SAND),
@@ -1125,7 +1129,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
     }
     let kind = held.and_then(tool).map(|t| t.0);
     // Le sabre fend le bambou d'un coup.
-    if kind == Some(SWORD) && b == BAMBOO {
+    if kind == Some(SWORD) && matches!(b, BAMBOO | TAKENOKO) {
         return Some(0.0);
     }
     let speed = match (held.and_then(tool), best_tool(b)) {
@@ -1336,6 +1340,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         _ if crate::blocks::is_candle(b) => one(b as Id, crate::blocks::candle_count(m) as i32),
         // La banniere accrochee rend la banniere debout de sa couleur (ses motifs, le serveur les lui rend).
         _ if crate::dyes::wall_banner_color(b).is_some() => one(crate::dyes::banner(crate::dyes::wall_banner_color(b).unwrap_or(0)) as Id, 1),
+        // La pousse de bambou rend une tige.
+        TAKENOKO => one(BAMBOO as Id, 1),
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
@@ -1371,6 +1377,10 @@ pub fn name(id: Id) -> String {
     }
     // La barque d'une autre essence que le hinoki porte le nom de son bois.
     if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
+        // Le bambou ne fait pas de barque creuse mais un radeau, l'ikada (le radeau de bambou de Minecraft).
+        if e == crate::woods::TAKE {
+            return if chest { "Ikada a malle" } else { "Ikada" }.to_string();
+        }
         return format!("Fune{} de {}", if chest { " a malle" } else { "" }, crate::woods::NAMES[e as usize]);
     }
     if let Some((kind, tier)) = tool(id) {

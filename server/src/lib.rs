@@ -736,6 +736,7 @@ impl Server {
             Ok("barques") => srv.demo_boats(),
             Ok("panneaux" | "ecriture" | "ecriture-ema") => srv.demo_signs(),
             Ok("etageres") => srv.demo_shelves(),
+            Ok("bambou") => srv.demo_bamboo(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3163,7 +3164,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_log(b) => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) => shared::woods::axis_meta(normal),
             b if blocks::is_chain(b) => match normal {
                 [_, 0, 0] => 1,
                 [0, 0, _] => 2,
@@ -3191,6 +3192,14 @@ impl Server {
             _ => 0,
         };
         let (below, below_meta) = self.world.get(shared::signal::add(cell, items::support_dir(nb, meta))).unwrap_or((AIR, 0));
+        // Le bambou (BambooStalkBlock.getStateForPlacement) : sur un bambou, une tige de plus, epaisse si celle du
+        // dessous l'est ; sur sa pousse, une tige fine ; en terre, une pousse.
+        let (nb, meta) = match nb {
+            blocks::BAMBOO if below == blocks::BAMBOO => (nb, below_meta & blocks::BAMBOO_THICK),
+            blocks::BAMBOO if below == blocks::TAKENOKO => (nb, 0),
+            blocks::BAMBOO => (blocks::TAKENOKO, 0),
+            _ => (nb, meta),
+        };
         if !items::replaceable(cur) || !items::support_ok_at(nb, below, below_meta) {
             return false;
         }
@@ -3252,6 +3261,10 @@ impl Server {
         }
         if banner.is_some() {
             self.world.set_art(cell, st.art);
+        }
+        // Une tige posee sur sa pousse la change en tige.
+        if nb == blocks::BAMBOO && below == blocks::TAKENOKO {
+            self.world.set(shared::signal::add(cell, [0, -1, 0]), blocks::BAMBOO, 0);
         }
         // Un panneau pose est vierge, et celui qui le pose en ecrit aussitot le devant (SignItem).
         if sign.is_some() {

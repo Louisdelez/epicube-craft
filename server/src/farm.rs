@@ -150,6 +150,14 @@ impl Server {
                     self.advance_tree(pos, m);
                 }
             }
+            // La pousse de bambou sort sa tige, s'il y a de la place.
+            TAKENOKO => {
+                if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) {
+                    self.grow_takenoko(pos);
+                    return true;
+                }
+                return false;
+            }
             // Une ou deux tiges, tant que la colonne fait moins de 16 et que son sommet n'est pas arrete.
             BAMBOO => {
                 let mut top = pos;
@@ -159,7 +167,7 @@ impl Server {
                 let mut tall = self.bamboo_below(top) + 1;
                 let mut grown = false;
                 for _ in 0..self.rng.range(1, 3) {
-                    let stopped = self.world.get(top).is_some_and(|(_, tm)| tm & 8 != 0);
+                    let stopped = self.world.get(top).is_some_and(|(_, tm)| tm & BAMBOO_STOP != 0);
                     if tall >= 16 || stopped || !self.world.get(add(top, [0, 1, 0])).is_some_and(|x| x.0 == AIR) {
                         break;
                     }
@@ -540,6 +548,31 @@ mod tests {
         let height = (0..18).take_while(|dy| srv.world.get([b0[0], b0[1] + dy, b0[2]]).is_some_and(|x| x.0 == BAMBOO)).count() as i32;
         assert!((12..=16).contains(&height), "{height} de haut");
         assert_eq!(meta(&srv, [b0[0], b0[1] + height - 1, b0[2]]) & 8, 8, "le sommet est arrete");
+        // Ses feuilles : grandes aux deux tiges du sommet, petites a la troisieme, aucune plus bas ; fines les trois
+        // tiges du pied, epaisse au-dessus (BambooStalkBlock.growBamboo).
+        let at = |dy: i32| meta(&srv, [b0[0], b0[1] + dy, b0[2]]);
+        let top = height - 1;
+        assert_eq!((bamboo_leaves(at(top)), bamboo_leaves(at(top - 1)), bamboo_leaves(at(top - 2)), bamboo_leaves(at(top - 3))), (BAMBOO_LARGE, BAMBOO_LARGE, BAMBOO_SMALL, 0));
+        assert_eq!((at(0) & BAMBOO_THICK, at(2) & BAMBOO_THICK, at(3) & BAMBOO_THICK, at(top) & BAMBOO_THICK), (0, 0, 1, 1));
+
+        // Une tige plantee en terre devient pousse ; la pousse sort sa tige (petites feuilles) et devient tige ; une
+        // tige posee sur une tige epaisse est epaisse. Cassee, la pousse rend une tige ; le sabre la fend d'un coup.
+        let g = [c[0] + 4, c[1] - 1, c[2] - 4];
+        srv.world.set(g, GRASS, 0);
+        let shoot = [g[0], g[1] + 1, g[2]];
+        let _rx = player(&mut srv, [shoot[0], shoot[1], shoot[2] - 3], Some(Stack::new(BAMBOO as u16, 8)));
+        assert!(srv.place(1, g, shoot));
+        assert_eq!(srv.world.get(shoot), Some((TAKENOKO, 0)));
+        assert_eq!(items::drops(TAKENOKO, 0, &mut shared::util::Rng::new(3)), vec![Stack::new(BAMBOO as u16, 1)]);
+        assert_eq!(items::break_time(TAKENOKO, Some(items::tool_id(items::SWORD, 1))), Some(0.0));
+        while srv.world.get(shoot) == Some((TAKENOKO, 0)) {
+            srv.random_tick(shoot);
+        }
+        assert_eq!((srv.world.get(shoot), srv.world.get([shoot[0], shoot[1] + 1, shoot[2]])), (Some((BAMBOO, 0)), Some((BAMBOO, bamboo_meta(false, BAMBOO_SMALL, false)))));
+        let stalk = [shoot[0] + 1, shoot[1], shoot[2]];
+        srv.world.set(stalk, BAMBOO, BAMBOO_THICK);
+        assert!(srv.place(1, stalk, [stalk[0], stalk[1] + 1, stalk[2]]));
+        assert_eq!(srv.world.get([stalk[0], stalk[1] + 1, stalk[2]]), Some((BAMBOO, BAMBOO_THICK)));
 
         // Theier : il se cueille au clic droit et repart du stade 1.
         let tea = [c[0] + 4, c[1], c[2] + 4];

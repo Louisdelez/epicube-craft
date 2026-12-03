@@ -434,8 +434,8 @@ pub fn model(kind: u8) -> u8 {
 /// L'objet que redevient une barque brisee, selon le bois de son essence.
 pub fn boat_item(kind: u8, essence: u8) -> Option<Id> {
     match kind {
-        BOAT => Some(items::fune(essence.min(crate::woods::COUNT - 1))),
-        CHEST_BOAT => Some(items::chest_fune(essence.min(crate::woods::COUNT - 1))),
+        BOAT => Some(items::fune(essence.min(crate::woods::TAKE))),
+        CHEST_BOAT => Some(items::chest_fune(essence.min(crate::woods::TAKE))),
         _ => None,
     }
 }

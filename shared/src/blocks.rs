@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::woods::END;
+pub const HIGH_END: B = TAKENOKO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -30,6 +30,32 @@ pub const GOZA: B = ROSOKU + 1;
 /// Metier hataori (le metier a tisser) : on y tisse les motifs des bannieres nobori (voir `nobori`). Il regarde
 /// celui qui le pose (son sens, indice dans `signal::DIRS4`, dans la meta).
 pub const LOOM: B = GOZA + 1;
+/// Takenoko (la pousse de bambou de Minecraft) : ce que donne une tige de bambou plantee en terre ; elle devient
+/// bambou en poussant. Ce n'est pas un objet : on plante le bambou.
+pub const TAKENOKO: B = crate::woods::END;
+
+/// Meta du bambou (BambooStalkBlock) : bit 0 la tige epaisse (`age`), bits 1 et 2 ses feuilles (0 aucune,
+/// `BAMBOO_SMALL`, `BAMBOO_LARGE`), bit 3 le sommet arrete (`stage`).
+pub const BAMBOO_THICK: u8 = 1;
+pub const BAMBOO_SMALL: u8 = 1;
+pub const BAMBOO_LARGE: u8 = 2;
+pub const BAMBOO_STOP: u8 = 8;
+
+/// Les feuilles d'une tige de bambou (0, `BAMBOO_SMALL`, `BAMBOO_LARGE`).
+pub fn bamboo_leaves(m: u8) -> u8 {
+    (m >> 1) & 3
+}
+
+/// La meta d'une tige : epaisse ou non, ses feuilles, arretee ou non.
+pub fn bamboo_meta(thick: bool, leaves: u8, stop: bool) -> u8 {
+    thick as u8 | (leaves & 3) << 1 | if stop { BAMBOO_STOP } else { 0 }
+}
+
+/// Ou le bambou se plante (l'etiquette `bamboo_plantable_on` : la terre, l'herbe, la mousse, le sable, le
+/// gravier), et sur quoi il pousse encore (lui-meme, sa pousse).
+pub fn bamboo_ground(b: B) -> bool {
+    matches!(b, GRASS | DIRT | MOSS | CRIMSON_MOSS | SAND | GRAVEL)
+}
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
 /// voir `props`) ou un numero de bloc de mod.
@@ -783,6 +809,8 @@ pub mod t {
     pub const SIGN_ICONS: u16 = PAGE4 + 416;
     /// Les images des objets ajoutes apres les barques (`items::LATE_BASE`) : seize places.
     pub const ITEM_LATE: u16 = PAGE4 + 448;
+    /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
+    pub const TAKE0: u16 = PAGE4 + 464;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -841,19 +869,23 @@ pub enum Shape {
     /// Tana (l'etagere) : un dos, deux planches et, sans lien, deux cloisons ; les objets poses sur ses trois places
     /// se dessinent a chaque image (voir `tana`).
     Shelf,
+    /// Tige de bambou : une colonne fine ou epaisse et, vers le sommet, ses feuilles en croix (BambooStalkBlock) ;
+    /// elle arrete les corps sur trois seiziemes de large.
+    Bamboo,
 }
 
 pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
+        BAMBOO => Shape::Bamboo,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
-            Some(crate::woods::SLAB) => Shape::Slab,
-            Some(crate::woods::STAIRS) => Shape::Stairs,
+            Some(crate::woods::SLAB | crate::woods::MOSAIC_SLAB) => Shape::Slab,
+            Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS) => Shape::Stairs,
             Some(crate::woods::FENCE) => Shape::Fence,
             Some(crate::woods::GATE) => Shape::Gate,
             Some(crate::woods::DOOR) => Shape::Door,
@@ -931,7 +963,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo => true,
         // Le kido ouvert se traverse.
         Shape::Gate => m & DOOR_OPEN == 0,
         // Des panneaux, seule la potence de l'ema d'un mur arrete les corps.
@@ -1214,6 +1246,10 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // traverse plaquee au mur (BannerBlock, WallBannerBlock).
         Shape::Sign => sign_boxes(b, m, collide),
         Shape::Shelf => crate::tana::boxes(m),
+        // Le bambou arrete sur trois seiziemes ; on le vise sur six, ou dix sous ses grandes feuilles.
+        Shape::Bamboo if collide => vec![[6.5, 0.0, 6.5, 9.5, 16.0, 9.5].map(|v| v / 16.0)],
+        Shape::Bamboo if bamboo_leaves(m) == BAMBOO_LARGE => vec![[3.0, 0.0, 3.0, 13.0, 16.0, 13.0].map(|v| v / 16.0)],
+        Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
         Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
         Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
@@ -1289,6 +1325,23 @@ fn candle_box(m: u8) -> Box6 {
 /// - Les bougies : une colonne de cire par bougie, et sa meche (ou sa flamme, allumee), en croix.
 pub fn parts(b: B, m: u8) -> Vec<Piece> {
     let dir = m & 3;
+    // Le bambou : sa tige (deux seiziemes, trois quand elle est epaisse) et ses feuilles, deux plans en croix au
+    // milieu de la case.
+    if b == BAMBOO {
+        let w = if m & BAMBOO_THICK != 0 { 1.5 } else { 1.0 };
+        let stalk = [t::TAKE0 + 15; 6];
+        let mut v = vec![([8.0 - w, 0.0, 8.0 - w, 8.0 + w, 16.0, 8.0 + w].map(|k| k / 16.0), stalk, false)];
+        let leaf = match bamboo_leaves(m) {
+            BAMBOO_SMALL => Some(t::TAKE0 + 14),
+            BAMBOO_LARGE => Some(t::TAKE0 + crate::woods::T_LEAVES),
+            _ => None,
+        };
+        if let Some(leaf) = leaf {
+            v.push(([0.0, 0.0, 0.5, 1.0, 1.0, 0.5], [leaf; 6], true));
+            v.push(([0.5, 0.0, 0.0, 0.5, 1.0, 1.0], [leaf; 6], true));
+        }
+        return v;
+    }
     if let Some(e) = crate::woods::shelf_essence(b) {
         return crate::tana::parts(m, crate::woods::tile_of(e, crate::woods::T_STRIPPED), crate::woods::tile_of(e, crate::woods::T_PLANKS));
     }
@@ -1674,6 +1727,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::KABOCHA_SIDE,
         },
         BAMBOO => t::BAMBOO,
+        TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
         SATOKIBI => t::SATOKIBI,
         SHIITAKE => t::SHIITAKE,
         BENITENGU => t::BENITENGU,

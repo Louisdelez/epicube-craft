@@ -219,7 +219,7 @@ impl Server {
     /// Le bambou au tick aleatoire : 16 de haut au plus ; la tige nouvelle s'arrete (bit 3) une fois sur quatre
     /// des 11 de haut, et toujours a 16.
     pub(crate) fn tick_bamboo(&mut self, p: [i32; 3], m: u8) {
-        if m & 8 != 0 || self.rng.range(0, 3) != 0 || self.block_at(up(p, 1)).0 != AIR || !self.bright(up(p, 1), 9) {
+        if m & BAMBOO_STOP != 0 || self.rng.range(0, 3) != 0 || self.block_at(up(p, 1)).0 != AIR || !self.bright(up(p, 1), 9) {
             return;
         }
         let tall = self.bamboo_below(p) + 1;
@@ -237,10 +237,43 @@ impl Server {
         n
     }
 
-    /// Ajoute une tige au-dessus de `p`, ou la colonne fait `tall` de haut.
+    /// Ajoute une tige au-dessus de `p`, ou la colonne fait `tall` de haut (BambooStalkBlock.growBamboo) : la
+    /// nouvelle prend de petites feuilles, ou de grandes si la tige du dessous en a deja, et alors les feuilles
+    /// descendent d'un cran (petites sous les grandes, plus rien en dessous) ; elle est epaisse des que la colonne
+    /// a trois tiges ; elle arrete la colonne a 16, et une fois sur quatre des 12.
     pub(crate) fn grow_bamboo(&mut self, p: [i32; 3], tall: i32) {
+        let (b0, m0) = self.block_at(p);
+        let (b1, m1) = self.block_at(up(p, -1));
+        let (b2, m2) = self.block_at(up(p, -2));
+        let mut leaves = 0;
+        if tall >= 1 {
+            if b1 != BAMBOO || bamboo_leaves(m1) == 0 {
+                leaves = BAMBOO_SMALL;
+            } else {
+                leaves = BAMBOO_LARGE;
+                if b2 == BAMBOO {
+                    self.world.set(up(p, -1), BAMBOO, (m1 & !6) | BAMBOO_SMALL << 1);
+                    self.world.set(up(p, -2), BAMBOO, m2 & !6);
+                }
+            }
+        }
+        let thick = (b0 == BAMBOO && m0 & BAMBOO_THICK != 0) || b2 == BAMBOO;
         let stop = (tall >= 11 && self.rng.d() < 0.25) || tall == 15;
-        self.world.set(up(p, 1), BAMBOO, if stop { 8 } else { 0 });
+        self.world.set(up(p, 1), BAMBOO, bamboo_meta(thick, leaves, stop));
+    }
+
+    /// La pousse de bambou au tick aleatoire (BambooSaplingBlock) : une fois sur trois, sous le ciel ou une
+    /// lumiere de 9, elle sort sa premiere tige.
+    pub(crate) fn tick_takenoko(&mut self, p: [i32; 3]) {
+        if self.rng.range(0, 3) == 0 && self.block_at(up(p, 1)).0 == AIR && self.bright(up(p, 1), 9) {
+            self.grow_takenoko(p);
+        }
+    }
+
+    /// La pousse sort une tige a petites feuilles et devient elle-meme une tige fine.
+    pub(crate) fn grow_takenoko(&mut self, p: [i32; 3]) {
+        self.world.set(up(p, 1), BAMBOO, bamboo_meta(false, BAMBOO_SMALL, false));
+        self.world.set(p, BAMBOO, 0);
     }
 
     /// Le kombu tient sur un kombu, ou sur le dessus plein d'un bloc (KelpBlock.canSurvive).

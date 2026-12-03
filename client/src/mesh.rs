@@ -414,7 +414,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }
-                    Shape::Bed | Shape::Candle | Shape::Shelf => {
+                    Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo => {
                         // Futons, nattes et bougies : chaque piece a sa boite et ses tuiles, le dessus tourne dans le
                         // sens du futon ; une meche ou une flamme, deux plans en croix.
                         let rot = if sh == Shape::Bed { top_turns(m & 3) } else { 0 };
@@ -425,8 +425,11 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                             // La flamme brille d'elle-meme.
                             let lit = if tiles[0] == t::CANDLE_FLAME { [own[0], 255, 0, 0] } else { own };
-                            let part = [CORNER, CORNER, bx[3] - bx[0], bx[4] - bx[1]];
-                            for (p0, p1) in [((bx[0], bx[2]), (bx[3], bx[5])), ((bx[0], bx[5]), (bx[3], bx[2]))] {
+                            // Les feuilles du bambou : deux plans a plat, chacun montre toute sa tuile.
+                            let flat = bx[0] == bx[3] || bx[2] == bx[5];
+                            let part = if flat { [0.0, 0.0, 1.0, 1.0] } else { [CORNER, CORNER, bx[3] - bx[0], bx[4] - bx[1]] };
+                            let planes = [((bx[0], bx[2]), (bx[3], bx[5])), ((bx[0], bx[5]), (bx[3], bx[2]))];
+                            for (p0, p1) in planes.into_iter().take(if flat { 1 } else { 2 }) {
                                 let pos = [
                                     [wx + p0.0, wy + bx[1], wz + p0.1],
                                     [wx + p1.0, wy + bx[1], wz + p1.1],
