@@ -34,6 +34,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         | HAIGOKE | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | HAIGOKE_TARE | URUSHI_KAI | URUSHI | HIRUGI_TSURI => ("herbe", "terre"),
         // La boue, la boue tassee et les racines boueuses : de la terre mouillee.
         DORO | DORO_KATAME | DORO_NE => ("sable", "terre"),
+        ARETSUCHI | FUYODO | KINSHI => ("herbe", "terre"),
         HIRUGI_NE => ("bois", "bois"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),

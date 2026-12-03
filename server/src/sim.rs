@@ -612,7 +612,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
@@ -651,7 +651,7 @@ impl Server {
             TAKENOKO => self.tick_takenoko(p),
             TSUTA => self.tick_vine(p, m),
             HOZUKI => self.tick_hozuki(p, m),
-            GRASS => self.tick_grass(p),
+            GRASS | KINSHI => self.tick_grass(p, b),
             FARMLAND => self.tick_farmland(p, m),
             CACTUS => self.tick_cactus(p, m),
             SATOKIBI => self.tick_cane(p, m),

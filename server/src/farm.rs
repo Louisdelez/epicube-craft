@@ -1053,6 +1053,39 @@ mod tests {
     /// D6f : le coeur de kodama dort entre deux buches de yanagi le jour, s'eveille la nuit, se deracine sans elles ;
     /// il rend de l'urushi ; l'amas d'urushi se colle aux faces pleines et donne une piece par face.
     #[test]
+    fn other_soils_till_spread_and_feed_mushrooms() {
+        let (mut srv, c) = lab();
+        let ground = [c[0], c[1] - 1, c[2]];
+        // La houe rend la terre aretsuchi a la terre ; la fiole d'eau en fait de la boue.
+        srv.world.set(ground, ARETSUCHI, 0);
+        let _rx = player(&mut srv, [c[0] + 2, c[1], c[2]], Some(Stack::new(items::tool_id(items::HOE, 0), 1)));
+        assert!(srv.use_tool(1, ground, c));
+        assert_eq!(srv.world.get(ground).map(|x| x.0), Some(DIRT));
+        assert!(shared::hirugi::to_mud(ARETSUCHI));
+        // Le kinshi gagne la terre voisine a la lumiere.
+        srv.world.set(ground, KINSHI, 0);
+        srv.time = 0.25;
+        for _ in 0..60 {
+            srv.tick_grass(ground, KINSHI);
+        }
+        let near = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| [8 + dx, 300, 8 + dz])).filter(|q| srv.world.get(*q).is_some_and(|x| x.0 == KINSHI)).count();
+        assert!(near > 3, "{near}");
+        // Les champignons tiennent sur l'humus et le kinshi a toute lumiere.
+        srv.world.set(ground, FUYODO, 0);
+        assert!(srv.mushroom_ok(c));
+        srv.world.set(ground, STONE, 0);
+        assert!(!srv.mushroom_ok(c));
+        // Sans le Toucher de soie, l'humus et le kinshi rendent de la terre.
+        let mut rng = shared::util::Rng::new(2);
+        assert_eq!(items::drops(FUYODO, 0, &mut rng), vec![Stack::new(DIRT, 1)]);
+        assert_eq!(items::drops(KINSHI, 0, &mut rng), vec![Stack::new(DIRT, 1)]);
+        let silk = shared::ench::Ench::NONE.with(shared::ench::SILK_TOUCH, 1);
+        assert_eq!(items::drops_with(FUYODO, 0, &mut rng, silk), vec![Stack::new(FUYODO, 1)]);
+        assert_eq!(items::drops(ARETSUCHI, 0, &mut rng), vec![Stack::new(ARETSUCHI, 1)]);
+        assert!(shared::blocks::is_dirt(FUYODO) && items::support_ok(shared::woods::sapling(shared::woods::SUGI), ARETSUCHI));
+    }
+
+    #[test]
     fn mangroves_root_in_the_mud_and_hang_their_propagules() {
         let (mut srv, c) = lab();
         let ground = [c[0], c[1] - 1, c[2]];

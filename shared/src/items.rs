@@ -1006,20 +1006,20 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
-        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS),
+        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
-        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
+        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
         // Le lycoris noir tient aussi sur les sols de Yomi (WitherRoseBlock.mayPlaceOn).
-        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
-        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS),
+        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
+        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
         // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
         crate::flowers::KUSUDAMA => center_support(below),
         HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // Les racines higene pendent sous une face pleine (HangingRootsBlock.canSurvive).
         HIGENE => crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // Le satsuki : sur la terre et ce qui en tient lieu, un champ laboure ou l'argile (AzaleaBlock.mayPlaceOn).
-        SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | SNOW | FARMLAND | NENDO),
+        SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | SNOW | FARMLAND | NENDO),
         // Le fuki sur l'argile ou la mousse (sa moitie haute sur la basse) ; l'akita-buki sur son sol ou sur sa tige
         // (le serveur verifie aussi que la tige porte quelque chose).
         FUKI => crate::fuki::small_placeable(below) || below == FUKI,
@@ -1037,7 +1037,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
-        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS) || below == b,
+        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
@@ -1219,7 +1219,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1361,7 +1361,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Les feuillages d'arbre laissent parfois une pousse, une branche ou une pomme.
         _ if crate::woods::is_leaves(b) => leaf_drops(b, crate::woods::leaves_of(b).unwrap_or(0), rng, 0),
         STONE => one(COBBLE as Id, 1),
-        GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
+        // L'herbe, l'humus fuyodo et le kinshi rendent de la terre, sauf au Toucher de soie.
+        GRASS | FARMLAND | SNOW | FUYODO | KINSHI => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
         DIAMOND_ORE => one(DIAMOND, 1),
         // Les minerais de metal rendent leur minerai brut ; l'akagane 2 a 5 morceaux, l'or de l'Abime 2 a 6
@@ -1851,6 +1852,9 @@ pub fn name(id: Id) -> String {
             HIRUGI_NE => "Racines de hirugi",
             DORO_NE => "Racines boueuses",
             HIRUGI_TSURI => "Pousse pendue de hirugi",
+            ARETSUCHI => "Terre aretsuchi",
+            FUYODO => "Humus fuyodo",
+            KINSHI => "Kinshi",
             KODAMA => "Cœur de kodama",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",

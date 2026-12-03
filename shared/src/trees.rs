@@ -131,9 +131,11 @@ impl Tree {
         }
     }
 
-    /// Le sol `b` sous son tronc doit-il changer ?
+    /// Le sol `b` sous son tronc doit-il changer (TrunkPlacer.setDirtAt) ? Ce qui n'est pas de la terre, l'herbe et le
+    /// kinshi deviennent de la terre ; les autres terres restent.
     pub fn turns_soil(&self, b: B) -> bool {
-        b != crate::blocks::BEDROCK && b != self.soil_block() && (self.kind == SATSUKI || !matches!(b, crate::blocks::DIRT | crate::blocks::MOSS))
+        use crate::blocks::{is_dirt, BEDROCK, GRASS, KINSHI, SNOW};
+        b != BEDROCK && b != self.soil_block() && (self.kind == SATSUKI || !is_dirt(b) || matches!(b, GRASS | SNOW | KINSHI))
     }
 }
 
@@ -1202,6 +1204,49 @@ pub fn grown(essence: u8, four: bool, rng: &mut Rng) -> Option<u8> {
     })
 }
 
+/// L'humus fuyodo au pied d'un sugi geant (AlterGroundDecorator) : autour de chaque buche du bas, quatre ronds de
+/// cinq sur cinq sans leurs coins, et cinq essais d'un rond de plus sur le pourtour d'un carre de huit. Dans chaque
+/// colonne d'un rond, de deux cases au-dessus a trois au-dessous, la premiere terre (`dirt`) le recoit, sauf si un
+/// bloc qui n'est pas de l'air l'arrete sous la buche. Rend les cases, depuis le pied.
+pub fn podzol(tree: &Tree, rng: &mut Rng, dirt: &dyn Fn([i32; 3]) -> bool, air: &dyn Fn([i32; 3]) -> bool) -> Vec<[i32; 3]> {
+    let mut out = Vec::new();
+    let Some(low) = tree.logs.iter().map(|l| l.0[1]).min() else { return out };
+    let circle = |o: [i32; 3], out: &mut Vec<[i32; 3]>| {
+        for dx in -2..=2i32 {
+            for dz in -2..=2i32 {
+                if dx.abs() == 2 && dz.abs() == 2 {
+                    continue;
+                }
+                for y in (-3..=2).rev() {
+                    let q = [o[0] + dx, o[1] + y, o[2] + dz];
+                    if dirt(q) {
+                        if !out.contains(&q) {
+                            out.push(q);
+                        }
+                        break;
+                    }
+                    if !air(q) && y < 0 {
+                        break;
+                    }
+                }
+            }
+        }
+    };
+    for (p, _) in tree.logs.iter().filter(|l| l.0[1] == low) {
+        for (dx, dz) in [(-1, -1), (2, -1), (-1, 2), (2, 2)] {
+            circle([p[0] + dx, p[1], p[2] + dz], &mut out);
+        }
+        for _ in 0..5 {
+            let k = rng.range(0, 64);
+            let (x, z) = (k % 8, k / 8);
+            if x == 0 || x == 7 || z == 0 || z == 7 {
+                circle([p[0] - 3 + x, p[1], p[2] - 3 + z], &mut out);
+            }
+        }
+    }
+    out
+}
+
 /// Les arbres qui poussent a quatre pousses : leurs essences.
 pub fn grows_by_four(essence: u8) -> bool {
     matches!(essence, woods::SUGI | woods::KUSU | woods::KEYAKI | woods::YANAGI)
@@ -1252,6 +1297,20 @@ mod tests {
                 assert!(t.leaves.iter().all(|p| p[1] >= low), "arbre {kind} : un feuillage trop bas");
             }
         }
+    }
+
+    /// L'humus fuyodo couvre la terre autour du pied des sugi geants, et sous lui ; rien sous la pierre.
+    #[test]
+    fn giant_sugi_spread_humus_at_their_foot() {
+        let t = open(GIANT_SUGI, 5);
+        let out = podzol(&t, &mut Rng::new(3), &|p| p[1] == -1, &|p| p[1] >= 0);
+        assert!(out.len() >= 30 && out.iter().all(|p| p[1] == -1), "{}", out.len());
+        assert!([[0, -1, 0], [1, -1, 1], [-3, -1, 0], [4, -1, 1]].iter().all(|p| out.contains(p)));
+        assert!(out.iter().all(|p| p[0].abs().max(p[2].abs()) <= 7));
+        // Sur une pente, la premiere terre de la colonne, jusqu'a trois cases plus bas.
+        let low = podzol(&t, &mut Rng::new(3), &|p| p[1] == -3, &|p| p[1] >= -2);
+        assert!(!low.is_empty() && low.iter().all(|p| p[1] == -3));
+        assert!(podzol(&t, &mut Rng::new(3), &|p| p[1] == -4, &|p| p[1] >= 0).is_empty());
     }
 
     /// Les hauteurs de Minecraft : le hinoki de 4 a 6 buches, le shirakaba de 5 a 7, le sugi de 5 a 8...

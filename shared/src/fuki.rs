@@ -6,7 +6,7 @@
 //!   dessus, mais 10 ticks apres qu'un corps s'y pose elle penche, 10 ticks plus tard elle bascule et ne porte plus
 //!   rien, et 100 ticks plus tard elle se redresse ; une fleche la fait basculer d'un coup ; le ki la tient droite ;
 //!   l'engrais l'allonge d'un bloc ; casser une piece abat toute la plante.
-use crate::blocks::{B, Box6, AKITABUKI, AKITABUKI_E, AIR, DIRT, DORO, DORO_NE, FARMLAND, FUKI, GRASS, MOSS, NENDO, NE_TSUCHI, SNOW, WATER};
+use crate::blocks::{B, Box6, AKITABUKI, AKITABUKI_E, AIR, ARETSUCHI, DIRT, DORO, DORO_NE, FUYODO, KINSHI, FARMLAND, FUKI, GRASS, MOSS, NENDO, NE_TSUCHI, SNOW, WATER};
 
 /// Meta de la feuille et de la tige : bits 0-1, leur sens (l'indice de `signal::DIRS4`, la ou la feuille
 /// regarde ; la tige est derriere) ; bits 2-3 de la feuille, sa bascule.
@@ -45,7 +45,7 @@ pub fn is_big(b: B) -> bool {
 /// Ce qui porte un akita-buki (l'etiquette `big_dripleaf_placeable`) : l'argile, la mousse, la terre et ce qui en
 /// tient lieu, la terre labouree.
 pub fn placeable(b: B) -> bool {
-    matches!(b, NENDO | MOSS | DIRT | GRASS | SNOW | NE_TSUCHI | DORO | DORO_NE | FARMLAND)
+    matches!(b, NENDO | MOSS | DIRT | GRASS | SNOW | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | FARMLAND)
 }
 
 /// Ce qui porte un fuki (`small_dripleaf_placeable`) : l'argile et la mousse (la terre aussi sous l'eau, dans

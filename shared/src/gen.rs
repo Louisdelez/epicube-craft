@@ -273,6 +273,23 @@ pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
     })
 }
 
+/// Le sol des vieilles forets de sugi (surface des old_growth_*_taiga) : la terre aretsuchi la ou le bruit de
+/// surface est haut, l'humus fuyodo au milieu, l'herbe ailleurs. None hors de ces forets.
+fn old_growth_floor(seed: u32, x: i32, z: i32) -> Option<B> {
+    let old = wood(seed, x, z, Biome::Cedar).is_some_and(|w| std::ptr::eq(w, &OLD_SUGI_FOREST) || std::ptr::eq(w, &OLD_SLIM_FOREST));
+    if !old {
+        return None;
+    }
+    let n = fbm2(x as f64 / 48.0, z as f64 / 48.0, seed.wrapping_add(57), 3);
+    Some(if n > 1.75 / 8.25 {
+        ARETSUCHI
+    } else if n > -0.95 / 8.25 {
+        FUYODO
+    } else {
+        GRASS
+    })
+}
+
 /// Les marais assez chauds pour la mangrove de hirugi (et sa boue).
 fn mangrove_warmth(seed: u32, x: i32, z: i32) -> bool {
     fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
@@ -1506,6 +1523,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
             let top = match biome {
                 Biome::Swamp if mud => DORO,
+                Biome::Cedar if !shore => old_growth_floor(seed, x, z).unwrap_or(GRASS),
                 Biome::Swamp => {
                     if h >= SEA {
                         GRASS
@@ -2120,6 +2138,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
+            // L'humus fuyodo au pied des sugi geants, sur la terre du relief.
+            if matches!(kind, tr::GIANT_SUGI | tr::GIANT_SLIM_SUGI) {
+                let ground = |q: [i32; 3]| h + 1 + q[1] == grounds.at(x + q[0], z + q[2]);
+                let open = |q: [i32; 3]| {
+                    let y = h + 1 + q[1];
+                    y > SEA && y > grounds.at(x + q[0], z + q[2])
+                };
+                for q in tr::podzol(&tree, &mut rng, &ground, &open) {
+                    if let Some((ux, uy, uz)) = spot(q) {
+                        if crate::blocks::is_dirt(c.get(ux, uy, uz)) {
+                            set_m(&mut c, ux, uy, uz, FUYODO, 0);
+                        }
+                    }
+                }
+            }
             // Ses pousses pendues, apres ses lianes, la ou ni le relief ni l'arbre n'occupent la place.
             if matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI) {
                 let own: std::collections::HashSet<[i32; 3]> =
@@ -2240,7 +2273,31 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     surface_mushrooms(&mut c, seed, cx, cz);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
+    freeze_top(&mut c, &biomes, &hs);
     c
+}
+
+/// La neige du dessus (FreezeTopLayerFeature) : dans les plaines enneigees et sur les sommets, une couche de neige
+/// sur ce qui depasse le sol enneige, la ou elle tient et ou l'air est libre (les feuillages, les troncs, la roche) ;
+/// pas sur les herbes, qui prennent la place.
+fn freeze_top(c: &mut Chunk, biomes: &[[Biome; 16]; 16], hs: &[[i32; 16]; 16]) {
+    for lz in 0..16 {
+        for lx in 0..16 {
+            let cold = match biomes[lz][lx] {
+                Biome::Snow => true,
+                Biome::Mountain => hs[lz][lx] > 200,
+                _ => false,
+            };
+            if !cold {
+                continue;
+            }
+            let Some(y) = (1..H - 1).rev().find(|y| c.get(lx, *y, lz) != AIR) else { continue };
+            let top = c.get(lx, y, lz);
+            if top != SNOW && top != SNOW_LAYER && crate::items::support_ok(SNOW_LAYER, top) && (opaque(top) || foliage(top)) {
+                set_m(c, lx, y + 1, lz, SNOW_LAYER, 0);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2700,6 +2757,47 @@ mod tests {
         (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect()
     }
 
+    /// D6 : la neige couvre les feuillages des forets enneigees de sugi, d'une couche, a l'air libre.
+    #[test]
+    fn snow_lies_on_the_leaves_of_snowy_woods() {
+        let (x, z) = spot(&SNOWY_SUGI_FOREST).expect("une foret enneigee");
+        let chunks: Vec<Chunk> = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect();
+        let mut on_leaves = 0;
+        for c in &chunks {
+            for i in 0..c.b.len() {
+                if c.b[i] == SNOW_LAYER {
+                    let below = c.b[i - 16 * 16];
+                    assert!(below != AIR && below != SNOW && (i + 16 * 16 >= c.b.len() || c.b[i + 16 * 16] == AIR));
+                    on_leaves += foliage(below) as usize;
+                }
+            }
+        }
+        assert!(on_leaves > 50, "{on_leaves}");
+        // Ailleurs, pas de neige.
+        let (x, z) = spot(&SUGI_FOREST).expect("une foret de sugi");
+        assert_eq!(count(&surface(SEED, x.div_euclid(16), z.div_euclid(16)), SNOW_LAYER), 0);
+    }
+
+    /// D6 : le sol des vieilles forets de sugi : de l'humus fuyodo par grandes taches, de la terre aretsuchi au plus
+    /// haut du bruit, de l'herbe ailleurs ; ailleurs dans les cedres, ni l'un ni l'autre.
+    #[test]
+    fn old_sugi_forests_lie_on_humus() {
+        // Le bruit de surface depasse 1,75 / 8,25 sur un quart du monde environ, -0,95 / 8,25 sur deux tiers.
+        let mut coarse = 0;
+        for wood in [&OLD_SUGI_FOREST, &OLD_SLIM_FOREST] {
+            let (x, z) = spot(wood).expect("une vieille foret de sugi");
+            let chunks: Vec<Chunk> = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect();
+            let n = |b: B| chunks.iter().map(|c| count(c, b)).sum::<usize>();
+            let (humus, grass) = (n(FUYODO), n(GRASS));
+            coarse += n(ARETSUCHI);
+            assert!(humus > 1000 && grass > 200, "{} : {humus} {grass}", wood.name);
+        }
+        assert!(coarse > 50, "{coarse}");
+        let (x, z) = spot(&SUGI_FOREST).expect("une foret de sugi");
+        let c = surface(SEED, x.div_euclid(16), z.div_euclid(16));
+        assert_eq!(count(&c, ARETSUCHI), 0);
+    }
+
     /// D6 : la mangrove de hirugi : un sol de boue, des racines qui y plongent (boueuses dedans), des tapis de mousse
     /// sur les racines, des pousses pendues sous les feuillages de hirugi.
     #[test]
@@ -3020,7 +3118,7 @@ mod tests {
                     let (tx, tz) = (cx * 16 + dx, cz * 16 + dz);
                     if let Some((h, kind, _)) = tree_at(SEED, tx, tz) {
                         if !matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI) && w::is_log(at([tx, h + 1, tz])) {
-                            assert!(matches!(at([tx, h, tz]), DIRT | MOSS | NE_TSUCHI), "sous l'arbre {kind} en {tx}, {tz} : {}", at([tx, h, tz]));
+                            assert!(crate::blocks::is_dirt(at([tx, h, tz])) && !matches!(at([tx, h, tz]), GRASS | SNOW | KINSHI), "sous l'arbre {kind} en {tx}, {tz} : {}", at([tx, h, tz]));
                         }
                     }
                 }

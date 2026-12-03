@@ -208,6 +208,18 @@ La **mangrove de hirugi** est la mangrove de Minecraft, dans les contrées chaud
 - Sous ses feuillages pend la **pousse pendue** : une fois sur sept sous chaque feuillage du monde qui a deux cases d'air dessous (jamais deux côte à côte), d'un âge de 0 à 4. Elle grandit d'un âge à chaque tick au hasard, ou par la poudre d'os ; mûre, elle se rend en pousse de hirugi, sinon rien. La poudre d'os sur un feuillage de hirugi qui a de l'air dessous en fait pendre une nouvelle. Sans son feuillage, elle tombe.
 - Démo : `EPICUBE_DEMO=hirugi`.
 
+## Les autres terres et la neige du dessus
+
+Trois terres de Minecraft s'ajoutent à la terre, à l'herbe et à la terre nebari ; comme elles, elles portent les pousses, les fleurs et les herbes :
+
+- La **terre aretsuchi** (la terre stérile) : l'herbe ne la gagne pas ; la houe la rend à la terre, s'il y a de l'air dessus ; la fiole d'eau en fait de la boue. Pelle, 0,5.
+- L'**humus fuyodo** (le podzol) : un lit d'aiguilles de sugi. Les champignons y tiennent à toute lumière. Il rend de la terre, sauf au Toucher de soie. Pelle, 0,5.
+- Le **kinshi** (le mycélium) : il gagne la terre voisine comme l'herbe, à 9 de lumière, et meurt comme elle à l'ombre totale ; les champignons y tiennent à toute lumière. Il rend de la terre, sauf au Toucher de soie. Pelle, 0,6. Le monde n'a pas encore de plaine à champignons qui en soit couverte.
+- Les **vieilles forêts de sugi** ont un sol mêlé : la terre aretsuchi là où le bruit de surface dépasse 1,75 / 8,25 (un quart environ), l'humus fuyodo au-dessus de -0,95 / 8,25, l'herbe ailleurs.
+- Au pied d'un **sugi géant**, né dans le monde ou de quatre pousses, l'humus couvre la terre : autour de chaque bûche du bas, quatre ronds de cinq sur cinq sans leurs coins, et cinq essais d'un rond de plus sur le pourtour d'un carré de huit, sur la première terre de chaque colonne, de deux cases au-dessus à trois au-dessous. Sous un tronc, l'herbe et le kinshi deviennent de la terre ; les autres terres restent.
+- Dans les **plaines enneigées** et sur les **sommets**, une couche de neige se pose sur ce qui dépasse le sol enneigé (feuillages, troncs, roche), là où l'air est libre ; pas sur les herbes.
+- Démo : `EPICUBE_DEMO=terres`.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :
@@ -764,7 +776,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Les lianes tsuta : les créatures n'y grimpent pas encore, et elles gardent le même vert partout (Minecraft les teint de la couleur du feuillage du biome) ; les lianes des jungles ne s'accrochent qu'aux parois d'un même chunk.
 - La liane hozuki : la cueillette n'a pas encore de son, et les grottes moussues n'ont pas encore les plafonds de mousse d'où pendent aussi des lianes dans Minecraft.
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
-- Les arbres : pas encore de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Les racines du hirugi et ses pousses pendues ne retiennent pas l'eau (aucun bloc ne la retient encore) ; dans Roblox, la boue est un cube plein. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
+- Les arbres : les racines du hirugi et ses pousses pendues ne retiennent pas l'eau (aucun bloc ne la retient encore) ; dans Roblox, la boue est un cube plein. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
 - Les blocs ne tiennent pas l'eau : dans une mare, un akita-buki prend la place de l'eau au lieu d'y baigner, et le fuki ne pousse que sur l'argile et la mousse (dans Minecraft, il pousse aussi sur la terre sous l'eau).
 - Les lucioles ne s'envolent pas dans l'expérience Roblox (comme les spores du kusudama). Les racines higene ne se gorgent pas d'eau (elles ne tiennent pas l'eau comme dans Minecraft) ; les racines de l'arbre-satsuki des grottes s'arrêtent au bord d'un chunk voisin déjà généré.

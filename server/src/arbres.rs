@@ -99,6 +99,15 @@ impl Server {
         for (q, face) in vines {
             self.world.set(place(q), TSUTA, face);
         }
+        // L'humus fuyodo au pied des sugi geants.
+        if matches!(kind, trees::GIANT_SUGI | trees::GIANT_SLIM_SUGI) {
+            let world = &self.world;
+            let dirt = |q: [i32; 3]| world.get(place(q)).is_some_and(|x| is_dirt(x.0));
+            let air = |q: [i32; 3]| world.get(place(q)).is_some_and(|x| x.0 == AIR);
+            for q in trees::podzol(&tree, &mut self.rng, &dirt, &air) {
+                self.world.set(place(q), FUYODO, 0);
+            }
+        }
         // Ses pousses pendues, apres ses lianes.
         if essence == woods::HIRUGI {
             let world = &self.world;
@@ -545,6 +554,42 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=terres) : devant le joueur, un sugi geant ne de quatre pousses sur l'herbe, son
+    /// humus fuyodo autour ; a gauche, la terre aretsuchi, l'humus et le kinshi ; a droite, un feuillage enneige.
+    pub(crate) fn demo_terres(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=18 {
+            for x in -12..=12 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..40 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let foot = [o[0], o[1], o[2] + 9];
+        let sapling = woods::sapling(woods::SUGI);
+        for _ in 0..20 {
+            for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                self.world.set([foot[0] + dx, foot[1], foot[2] + dz], sapling, 0);
+            }
+            if self.grow_tree(foot) {
+                break;
+            }
+        }
+        for (k, b) in [ARETSUCHI, FUYODO, KINSHI].into_iter().enumerate() {
+            self.world.set([o[0] - 7 + 2 * k as i32, o[1], o[2] + 2], b, 0);
+        }
+        let leaves = woods::leaves(woods::SUGI);
+        for dx in 0..3 {
+            self.world.set([o[0] + 5 + dx, o[1], o[2] + 2], leaves, woods::LEAF_WILD);
+            self.world.set([o[0] + 5 + dx, o[1] + 1, o[2] + 2], SNOW_LAYER, 0);
+        }
+        self.time = 0.3;
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
     /// tournee au hasard, autour de deux troncs de kaede.
     pub(crate) fn demo_ochiba(&mut self) {
@@ -921,7 +966,12 @@ mod tests {
                 assert!(srv.grow_tree(four[corner]), "{} depuis le coin {corner}", w::NAMES[essence as usize]);
                 for q in four {
                     assert_eq!(srv.world.get(q).unwrap().0, w::log(essence), "un tronc de quatre buches");
-                    assert_eq!(srv.world.get([q[0], q[1] - 1, q[2]]).unwrap().0, DIRT);
+                    // De la terre sous le tronc ; l'humus fuyodo sous le sugi geant, et tout autour.
+                    let soil = if essence == w::SUGI { FUYODO } else { DIRT };
+                    assert_eq!(srv.world.get([q[0], q[1] - 1, q[2]]).unwrap().0, soil);
+                }
+                if essence == w::SUGI {
+                    assert!(count(&srv, |b, _| b == FUYODO) >= 30);
                 }
                 let logs = count(&srv, |b, _| b == w::log(essence));
                 assert!(logs >= 24, "{} : {logs} buches", w::NAMES[essence as usize]);

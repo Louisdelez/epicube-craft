@@ -17,9 +17,10 @@ use std::collections::HashMap;
 /// L'age d'une pousse pendue mure : elle tombe alors en pousse.
 pub const RIPE: u8 = 4;
 
-/// Ce qu'une fiole d'eau change en boue (l'etiquette `convertable_to_mud`) : la terre et la terre nebari.
+/// Ce qu'une fiole d'eau change en boue (l'etiquette `convertable_to_mud`) : la terre, la terre aretsuchi et la terre
+/// nebari.
 pub fn to_mud(b: B) -> bool {
-    matches!(b, DIRT | NE_TSUCHI)
+    matches!(b, DIRT | ARETSUCHI | NE_TSUCHI)
 }
 
 /// Le feuillage de hirugi, sous lequel pend la pousse.

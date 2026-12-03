@@ -2836,7 +2836,25 @@ fn satsuki_tiles(img: &mut Img) {
             .collect();
         Canvas::cutout(&rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL }).blit(img, t::FLORA2 + 21 + age as u16, 255);
     }
+    // Les autres terres : la terre aretsuchi semee de cailloux ; l'humus fuyodo (dessus d'aiguilles de sugi, cote
+    // bordé d'humus) ; le kinshi (dessus de filaments, cote borde de blanc mauve).
+    let dirt = Canvas::tiled(&DIRT, DIRT_PAL).sprinkle(&["a"], DIRT_PAL, 30, 797);
+    dirt.clone().sprinkle(&["pq", "q."], PEBBLE_PAL, 16, 798).sprinkle(&["p"], PEBBLE_PAL, 14, 799).blit(img, t::FLORA2 + 26, 255);
+    Canvas::tiled(&DIRT, FUYODO_PAL)
+        .fibers(color(FUYODO_PAL, 'n'), 26, 3, 6, false, 801)
+        .fibers(color(FUYODO_PAL, 'o'), 22, 3, 6, true, 802)
+        .sprinkle(&["a"], FUYODO_PAL, 20, 803)
+        .blit(img, t::FLORA2 + 27, 255);
+    dirt.clone().over(&Canvas::cutout(&CAP, CAP_FUYODO)).blit(img, t::FLORA2 + 28, 255);
+    Canvas::tiled(&GRASS, KINSHI_PAL).sprinkle(&["c", "b", "a"], KINSHI_PAL, 30, 804).sprinkle(&["w.", ".w"], KINSHI_PAL, 12, 805).sprinkle(&["w"], KINSHI_PAL, 18, 806).blit(img, t::FLORA2 + 29, 255);
+    dirt.clone().over(&Canvas::cutout(&CAP, CAP_KINSHI)).blit(img, t::FLORA2 + 30, 255);
 }
+
+const PEBBLE_PAL: &Pal = &[('p', 0x8C8478), ('q', 0x6A6258)];
+const FUYODO_PAL: &Pal = &[('a', 0x4A2E1C), ('b', 0x5E3C24), ('c', 0x6E4A2C), ('d', 0x80583A), ('n', 0xA8642C), ('o', 0x8A4E22)];
+const CAP_FUYODO: &Pal = &[('g', 0x6E4A2C), ('h', 0xA8642C), ('d', 0x5E3C24)];
+const KINSHI_PAL: &Pal = &[('a', 0x5E4E5E), ('b', 0x6E5C6C), ('c', 0x7E6A7A), ('d', 0x8E7A8A), ('w', 0xB8A8B8)];
+const CAP_KINSHI: &Pal = &[('g', 0x7E6A7A), ('h', 0xB8A8B8), ('d', 0x6E5C6C)];
 
 /// Les racines du hirugi : des arceaux qui s'entrecroisent, du jour entre eux.
 const HIRUGI_ROOTS: Map = [

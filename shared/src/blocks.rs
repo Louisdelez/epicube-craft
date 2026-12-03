@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HIRUGI_TSURI + 1;
+pub const HIGH_END: B = KINSHI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -100,6 +100,11 @@ pub const DORO_KATAME: B = TSUTA + 33;
 pub const HIRUGI_NE: B = TSUTA + 34;
 pub const DORO_NE: B = TSUTA + 35;
 pub const HIRUGI_TSURI: B = TSUTA + 36;
+/// Les autres terres : la terre aretsuchi (aride, ou l'herbe ne prend pas), l'humus fuyodo des vieilles forets de
+/// sugi, le kinshi (le mycelium, qui gagne la terre comme l'herbe).
+pub const ARETSUCHI: B = TSUTA + 37;
+pub const FUYODO: B = TSUTA + 38;
+pub const KINSHI: B = TSUTA + 39;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -1717,6 +1722,12 @@ pub fn opacity(b: B) -> u8 {
     }
 }
 
+/// La terre et ce qui en tient lieu (l'etiquette `dirt`) : ce qui porte les pousses, les fleurs, les champignons
+/// geants, et que l'humus fuyodo recouvre au pied des sugi geants.
+pub fn is_dirt(b: B) -> bool {
+    matches!(b, GRASS | DIRT | SNOW | MOSS | HAIGOKE | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI)
+}
+
 /// Lumiere emise par le bloc (0..=15).
 /// Ce que l'eau et la lave emportent en coulant (l'etiquette `washed_away_by_fluids` de Minecraft) : herbes,
 /// fleurs, pousses, cultures, lanternes, fils, leviers, relais, rails, cordes, toile, tatami...
@@ -1953,6 +1964,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         // Les racines boueuses se couchent comme une buche : leurs bouts dans leur axe.
         DORO_NE => t::FLORA2 + 19 + crate::woods::log_end(m, f) as u16,
         HIRUGI_TSURI => t::FLORA2 + 21 + m.min(4) as u16,
+        ARETSUCHI => t::FLORA2 + 26,
+        FUYODO | KINSHI => match f {
+            2 => t::FLORA2 + 27 + 2 * (b == KINSHI) as u16,
+            3 => t::DIRT,
+            _ => t::FLORA2 + 28 + 2 * (b == KINSHI) as u16,
+        },
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

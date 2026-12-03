@@ -749,6 +749,7 @@ impl Server {
             Ok("hotaru") => srv.demo_hotaru(),
             Ok("kodama") => srv.demo_kodama(),
             Ok("hirugi") => srv.demo_hirugi(),
+            Ok("terres") => srv.demo_terres(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2938,10 +2939,11 @@ impl Server {
                     self.drop_at_block(place, Stack::new(blocks::HIGENE as items::Id, 1));
                 } else {
                     let free = self.world.get(up).is_some_and(|(a, _)| a == AIR);
-                    if !matches!(b, blocks::GRASS | blocks::DIRT) || !free {
+                    if !matches!(b, blocks::GRASS | blocks::DIRT | blocks::ARETSUCHI) || !free {
                         return false;
                     }
-                    self.world.set(pos, blocks::FARMLAND, 0);
+                    // La terre aretsuchi redevient de la terre ; l'herbe et la terre se labourent.
+                    self.world.set(pos, if b == blocks::ARETSUCHI { blocks::DIRT } else { blocks::FARMLAND }, 0);
                 }
                 wear = true;
                 st.id

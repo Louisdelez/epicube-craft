@@ -61,7 +61,9 @@ impl Server {
 
     /// Un champignon tient sur un bloc plein, a moins de 13 de lumiere brute.
     pub(crate) fn mushroom_ok(&self, p: [i32; 3]) -> bool {
-        opaque(self.block_at(up(p, -1)).0) && !self.bright(p, 13)
+        // Sur l'humus fuyodo et le kinshi, a toute lumiere (l'etiquette `mushroom_grow_block`).
+        let below = self.block_at(up(p, -1)).0;
+        matches!(below, FUYODO | KINSHI) || opaque(below) && !self.bright(p, 13)
     }
 
     /// Le satokibi tient sur un satokibi, ou sur la terre ou le sable qui touche l'eau (ou la glace givree).
@@ -98,8 +100,9 @@ impl Server {
         crate::lumiere::damp(b) < 15
     }
 
-    /// L'herbe au tick aleatoire : elle meurt a l'ombre totale, ou gagne la terre voisine.
-    pub(crate) fn tick_grass(&mut self, p: [i32; 3]) {
+    /// L'herbe (ou le kinshi) au tick aleatoire : elle meurt a l'ombre totale, ou gagne la terre voisine
+    /// (SpreadingSnowyDirtBlock).
+    pub(crate) fn tick_grass(&mut self, p: [i32; 3], b: B) {
         if !self.can_be_grass(p) {
             self.world.set(p, DIRT, 0);
             return;
@@ -110,7 +113,7 @@ impl Server {
         for _ in 0..4 {
             let q = [p[0] + self.rng.range(0, 3) - 1, p[1] + self.rng.range(0, 5) - 3, p[2] + self.rng.range(0, 3) - 1];
             if self.block_at(q).0 == DIRT && self.can_be_grass(q) && self.block_at(up(q, 1)).0 != WATER {
-                self.world.set(q, GRASS, 0);
+                self.world.set(q, b, 0);
             }
         }
     }
@@ -780,11 +783,11 @@ mod tests {
             srv.world.set([g[0] + dx, g[1], g[2]], DIRT, 0);
         }
         for _ in 0..200 {
-            srv.tick_grass(g);
+            srv.tick_grass(g, GRASS);
         }
         assert_eq!(get(&srv, [g[0] + 1, g[1], g[2]]).0, GRASS, "l'herbe gagne la terre voisine");
         srv.world.set(c, STONE, 0);
-        srv.tick_grass(g);
+        srv.tick_grass(g, GRASS);
         assert_eq!(get(&srv, g).0, DIRT, "sous un bloc plein, elle meurt");
         // L'engrais sur l'herbe fait jaillir herbes et fleurs autour.
         let field = [c[0] - 4, c[1] - 1, c[2] - 4];
