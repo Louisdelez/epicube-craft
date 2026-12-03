@@ -739,6 +739,7 @@ impl Server {
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
+            Ok("kinoko") => srv.demo_mushrooms(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3097,6 +3098,8 @@ impl Server {
             // L'echelle de corde ne pend qu'a un mur.
             blocks::ROPE_LADDER if attach == 0 || attach == 5 => return false,
             blocks::ROPE_LADDER => attach << 1,
+            // Un bloc de champignon geant montre sa chair face a ses pareils.
+            b if shared::kinoko::is_block(b) => shared::kinoko::joined(|q| self.world.get(q).map_or(AIR, |x| x.0), cell, b, 0),
             // Le bout d'une liane hozuki prend un age au hasard (GrowingPlantHeadBlock.getStateForPlacement).
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.

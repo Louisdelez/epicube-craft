@@ -1152,6 +1152,15 @@ pub fn design(id: Id) -> Kit {
             k.b([1.2, y + 0.4, -1.8], [1.0, 0.5, 1.0], m(0x7AB84A));
             k.b([0.2, y + 0.4, -0.2], [1.6, 0.4, 0.8], m(0x24382C));
         }
+        KINOKO_JIRU => {
+            // Un bol laque de bois, un bouillon brun, des lamelles de shiitake et un quartier rouge.
+            let y = bowl(k, m(0x5E3A26), m(0x2C2A36));
+            k.disc([0.0, y, 0.0], 8.8, 0.6, ma(0x8E5A34, 0xA8704A, Pat::Dots));
+            k.b([-1.6, y + 0.5, -0.8], [2.0, 0.7, 1.4], m(0x9A6238));
+            k.b([1.4, y + 0.5, 1.2], [2.0, 0.7, 1.4], m(0x9A6238));
+            k.b([1.2, y + 0.5, -1.6], [1.4, 0.6, 1.2], m(0xD8322A));
+            k.b([-0.6, y + 0.4, 1.8], [1.0, 0.5, 1.0], m(0x7AB84A));
+        }
         BOWL => {
             bowl(k, m(0x9A6A42), m(0x5E3A26));
         }

@@ -160,8 +160,9 @@ pub static MIXED_FOREST: Wood = Wood { name: "Forêt mêlée", tries: 394, bees:
 /// Le bois de shirakaba (birch_forest), et le vieux bois ou un arbre sur deux est grand (old_growth_birch_forest).
 pub static SHIRAKABA_GROVE: Wood = Wood { name: "Bois de shirakaba", tries: 394, bees: 2, mix: &[(tr::SHIRAKABA, 1)] };
 pub static OLD_SHIRAKABA_GROVE: Wood = Wood { name: "Vieux bois de shirakaba", tries: 394, bees: 2, mix: &[(tr::TALL_SHIRAKABA, 1), (tr::SHIRAKABA, 1)] };
-/// Le bois sombre de keyaki (dark_forest) : 16 essais par chunk, deux keyaki sur trois arbres.
-pub static KEYAKI_WOOD: Wood = Wood { name: "Bois sombre de keyaki", tries: 625, bees: 0, mix: &[(BARE, 74), (tr::KEYAKI, 617), (tr::SHIRAKABA, 62), (tr::GREAT_HINOKI, 25), (tr::HINOKI, 222)] };
+/// Le bois sombre de keyaki (dark_forest) : 16 essais par chunk, deux keyaki sur trois arbres, et des champignons
+/// geants (2,5 % de shiitake, puis 5 % du reste de beni-tengu).
+pub static KEYAKI_WOOD: Wood = Wood { name: "Bois sombre de keyaki", tries: 625, bees: 0, mix: &[(tr::HUGE_SHIITAKE, 25), (tr::HUGE_BENITENGU, 49), (tr::KEYAKI, 617), (tr::SHIRAKABA, 62), (tr::GREAT_HINOKI, 25), (tr::HINOKI, 222)] };
 /// Le jardin pale de yanagi (pale_garden), au coeur des bois sombres.
 pub static YANAGI_GARDEN: Wood = Wood { name: "Jardin pâle de yanagi", tries: 625, bees: 0, mix: &[(tr::YANAGI, 1)] };
 /// La foret de sugi (taiga) : un sugi elance sur trois.
@@ -1713,6 +1714,15 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
+            // Les blocs d'un champignon geant.
+            for (p, b, m) in &tree.extra {
+                if let Some((ux, uy, uz)) = spot(*p) {
+                    let cur = c.get(ux, uy, uz);
+                    if soft(cur) || foliage(cur) || cur == WATER {
+                        set_m(&mut c, ux, uy, uz, *b, *m);
+                    }
+                }
+            }
             // Le nid de mitsubachi, contre le tronc, tourne vers le sud.
             if nested(seed, x, z, kind, wood) {
                 let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
@@ -2160,6 +2170,18 @@ mod tests {
             // La savane est clairsemee : un arbre par chunk a peine.
             let few = if wood.tries < 100 { 4 } else { 30 };
             assert!(logs >= few && leaves >= few * 4, "{} : {logs} buches, {leaves} feuilles", wood.name);
+        }
+        // Les champignons geants du bois sombre : un pied debout, son chapeau au-dessus.
+        let (x, z) = spot(&KEYAKI_WOOD).unwrap();
+        for red in [false, true] {
+            let kind = if red { tr::HUGE_BENITENGU } else { tr::HUGE_SHIITAKE };
+            let (tx, tz, h) = (0..300).flat_map(|d| (-d..=d).flat_map(move |i| [(i, -d), (i, d), (-d, i), (d, i)])).find_map(|(i, j)| tree_at(SEED, x + i, z + j).filter(|t| t.1 == kind).map(|t| (x + i, z + j, t.0))).expect("un champignon geant");
+            let c = surface(SEED, tx.div_euclid(16), tz.div_euclid(16));
+            let (lx, lz) = (tx.rem_euclid(16) as usize, tz.rem_euclid(16) as usize);
+            let stem = (h as usize + 1..).take_while(|y| c.get(lx, *y, lz) == KINOKO_E).count();
+            assert!(stem >= 4, "pied de {stem} en {tx}, {tz}");
+            let cap = if red { ONI_BENITENGU } else { ONI_SHIITAKE };
+            assert_eq!(c.get(lx, h as usize + 1 + stem, lz), cap);
         }
         // Les geants des vieilles forets, et les trois couleurs de l'erabliere.
         let (x, z) = spot(&OLD_SUGI_FOREST).unwrap();

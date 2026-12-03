@@ -132,6 +132,9 @@ const ROWS: &[Row] = &[
     (TSUTA, "tsuta", 0.2, 0.2, 0, T_HACHE, 0, false, (15, 100), true, P_DETRUIT),
     (HOZUKI, "hozuki", 0.0, 0.0, 14, T_AUCUN, 0, false, (15, 60), false, P_DETRUIT),
     (HOZUKI_PLANT, "liane_hozuki", 0.0, 0.0, 14, T_AUCUN, 0, false, (15, 60), false, P_DETRUIT),
+    (ONI_SHIITAKE, "chapeau_shiitake", 0.2, 0.2, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (ONI_BENITENGU, "chapeau_beni_tengu", 0.2, 0.2, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (KINOKO_E, "pied_champignon", 0.2, 0.2, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
     (COMPOSTER, "bac_compost", 0.6, 0.6, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (SMOKER, "gril_shichirin", 3.5, 3.5, 13, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
     (IRORI, "foyer_irori", 2.0, 2.0, 15, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
@@ -912,7 +915,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::woods::END + 4, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::woods::END + 7, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

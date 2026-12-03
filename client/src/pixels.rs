@@ -2684,7 +2684,92 @@ fn flora_tiles(img: &mut Img) {
     for (k, map) in [&HZ_TIP, &HZ_TIP_LIT, &HZ_PLANT, &HZ_PLANT_LIT].into_iter().enumerate() {
         Canvas::cutout(map, HOZUKI_PAL).blit(img, t::FLORA0 + 13 + k as u16, 255);
     }
+    // Les champignons geants : la peau des deux chapeaux, le pied, la chair.
+    for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
+        Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
+    }
 }
+
+/// La peau d'un chapeau de shiitake geant : brune, craquelee de clair.
+const KINOKO_BROWN: Map = [
+    "bbbbbbbbbdbbbbbb",
+    "bbdblbbbbbbddbbb",
+    "dlccbbblbdbbbddb",
+    "bdcwclbbbbbblbbb",
+    "blbccbbblbccldbb",
+    "bbdbbbbbbdcwclbd",
+    "bllbbbbbbbbccbbb",
+    "bccdlbbdbdbbdbbb",
+    "cwcbbbbbbbbbbbbb",
+    "ccbbbbbbbbbbbbbb",
+    "bbblbbccbbbbbbbl",
+    "bbbbbcwcdbllblbb",
+    "bbbbbccbblbblbcc",
+    "bbdbbbbblbbbbcwc",
+    "lbbbblbbbbbbbccb",
+    "bbbblbbbdbbbdblb",
+];
+/// La peau d'un chapeau de beni-tengu-take geant : rouge, a pois blancs.
+const KINOKO_RED: Map = [
+    "drrdrdhhrdhrrrrr",
+    "rdrhrrhrrwrrrdrr",
+    "hrwwrdrrrrsrrrrr",
+    "rrwsrhrrrrrrrrrr",
+    "rdrdrrrrrdrrrrrr",
+    "rrrrrrdrrrrrdrrr",
+    "rrhrrrrrdrrrrwwr",
+    "rrrrrrdrrdrrrwsr",
+    "rrrrrwwrrrrrrrdr",
+    "rrrrrwshrrhrrrrr",
+    "rrrrrrrrdrrrrrrr",
+    "rrrrrrrrrrrhrrrr",
+    "rhrhrdrhrdwrhrrr",
+    "rwrrhrrrdrrsrrrr",
+    "rrsrrrdrrrdrrrwr",
+    "rrrrdrrdrrrrdhds",
+];
+/// Le pied d'un champignon geant : creme, fibreux.
+const KINOKO_STEM: Map = [
+    "wwwwwwwwfwgwwfww",
+    "wwwwwwwwfwwwwfwf",
+    "wwwwwwwwfwwwwfwf",
+    "wwwwwwwwfwggwfwf",
+    "fgwwwwwwfwwwffgf",
+    "fwwwwwwwgwwwffwf",
+    "fwwwwwwwwwwwffwg",
+    "fwwwwwwwwwwwfgww",
+    "gwwwwwwwwwwwfwww",
+    "wwwwwwwwwwwwfwww",
+    "wwwwwwwwwwwwfwww",
+    "wwwwwwwwwwwwgwww",
+    "wwwwwwwwwwwwwgwg",
+    "wwwwwwwwggwwwwww",
+    "wwwwwwwwwwwwwwww",
+    "wwwwwwwwfwwwwwww",
+];
+/// La chair d'un champignon geant, face a un bloc pareil : beige, grenee.
+const KINOKO_FLESH: Map = [
+    "opppopppoppppppp",
+    "ppoppppppqopqpop",
+    "pqppoqppppppoqpp",
+    "ppopppqpppopppop",
+    "opppopppoppqpppp",
+    "pqopppopppopppoq",
+    "opppopppoppppppp",
+    "ppopppoppppppppp",
+    "opppppppopqpoppp",
+    "ppqpqpppppqppppp",
+    "ppppopqpopppoppp",
+    "ppoqppopppoqppop",
+    "opppopppoppqoppp",
+    "ppppppopppopppop",
+    "qpppoppqqpppoppp",
+    "ppopppppppopppop",
+];
+const KINOKO_BROWN_PAL: &Pal = &[('b', 0x9A6238), ('d', 0x7C4A2A), ('l', 0xB07644), ('c', 0xCFA87A), ('w', 0xEED9B4)];
+const KINOKO_RED_PAL: &Pal = &[('r', 0xD8322A), ('d', 0xB0241E), ('h', 0xEA5044), ('w', 0xF8F2E8), ('s', 0xF0C4BC)];
+const KINOKO_STEM_PAL: &Pal = &[('w', 0xEDE4CF), ('f', 0xD8CBAE), ('g', 0xC4B596)];
+const KINOKO_FLESH_PAL: &Pal = &[('p', 0xE2C9A0), ('o', 0xC9A77A), ('q', 0xF0DDBC)];
 
 /// Une matiere unie, a peine mouchetee : trois tons ecartes de `spread`, des grains de chacun.
 fn plain(base: u32, spread: f32, specks: usize, seed: u32) -> Canvas {
@@ -6115,9 +6200,10 @@ pub fn paint(img: &mut Img) {
 
     // ---- Cuisine et ferme : (objet, forme, teinte, reflet, ombre, contenu).
     let (wood, wood_l, wood_d) = (0x86583F, 0xB07A56, 0x5A3A28);
-    let more: [(u16, &Map, u32, u32, u32, u32); 24] = [
+    let more: [(u16, &Map, u32, u32, u32, u32); 25] = [
         (items::COOKED_RICE, &BOWL, wood, wood_l, wood_d, 0xF2EEE4),
         (items::MISO_SOUP, &BOWL, wood, wood_l, wood_d, 0xC9853A),
+        (items::KINOKO_JIRU, &BOWL, wood, wood_l, wood_d, 0x8E5A34),
         (items::NABE, &BOWL, 0x3E3A44, 0x6B727E, 0x1E1830, 0xB8322A),
         (items::GREEN_TEA, &BOWL, 0xE6E6E6, 0xFFFFFF, 0xA8A8B0, 0x8AB84A),
         (items::BOWL, &BOWL, wood, wood_l, wood_d, 0x3A2618),

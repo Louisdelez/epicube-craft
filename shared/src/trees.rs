@@ -51,6 +51,10 @@ pub const KAEDE: u8 = 18;
 pub const KAEDE_ORANGE: u8 = 19;
 pub const KAEDE_GOLD: u8 = 20;
 pub const KINDS: u8 = 21;
+/// Les champignons geants (voir `kinoko`) : ils poussent avec les arbres dans les bois sombres, sans tronc ni
+/// feuillage (leurs blocs sont dans `Tree::extra`).
+pub const HUGE_SHIITAKE: u8 = 21;
+pub const HUGE_BENITENGU: u8 = 22;
 
 /// Ce qu'un arbre trouve dans une case.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,6 +87,8 @@ pub struct Tree {
     pub leaves: Vec<[i32; 3]>,
     /// Les cases sous son tronc, qui deviennent de la terre.
     pub soil: Vec<[i32; 3]>,
+    /// Les autres blocs, et leur meta : ceux d'un champignon geant.
+    pub extra: Vec<([i32; 3], B, u8)>,
 }
 
 impl Tree {
@@ -131,8 +137,8 @@ pub fn wide(kind: u8) -> bool {
 /// Jusqu'ou un arbre de cette sorte peut s'etendre autour de son pied, en cases.
 pub fn reach(kind: u8) -> i32 {
     match kind {
-        HINOKI | SHIRAKABA | TALL_SHIRAKABA | KUSU | KUSU_BUSH => 2,
-        MARSH_HINOKI | SUGI | SLIM_SUGI => 3,
+        HINOKI | SHIRAKABA | TALL_SHIRAKABA | KUSU | KUSU_BUSH | HUGE_BENITENGU => 2,
+        MARSH_HINOKI | SUGI | SLIM_SUGI | HUGE_SHIITAKE => 3,
         GIANT_SUGI | GIANT_SLIM_SUGI | HIRUGI => 6,
         MATSU | KEYAKI | YANAGI => 7,
         TALL_HIRUGI | SAKURA | KAEDE | KAEDE_ORANGE | KAEDE_GOLD => 8,
@@ -150,6 +156,8 @@ pub fn crown(kind: u8) -> i32 {
         HINOKI | SHIRAKABA | TALL_SHIRAKABA | SUGI | SLIM_SUGI | KUSU | KUSU_BUSH => 2,
         MARSH_HINOKI | GIANT_SLIM_SUGI | HIRUGI => 3,
         GIANT_KUSU => WIDEST_CROWN,
+        HUGE_SHIITAKE => 3,
+        HUGE_BENITENGU => 2,
         _ => 4,
     }
 }
@@ -963,6 +971,11 @@ fn fancy_spread(height: i32, y: i32) -> f32 {
 /// `world_top` ; `at` dit ce qu'il y a dans chaque case autour de lui (les cases de ses pousses comptent pour de
 /// l'air). None s'il n'a pas la place de pousser.
 pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32; 3]) -> Cell) -> Option<Tree> {
+    if matches!(kind, HUGE_SHIITAKE | HUGE_BENITENGU) {
+        let extra = crate::kinoko::huge(kind == HUGE_BENITENGU, rng, y0, world_top, at)?;
+        let height = extra.iter().map(|e| e.0[1]).max().unwrap_or(0);
+        return Some(Tree { kind, height, extra, ..Tree::default() });
+    }
     let (base, a, b) = heights(kind);
     let h = base + rng.range(0, a + 1) + rng.range(0, b + 1);
     // La hauteur du houppier et son rayon, tires avant tout le reste.

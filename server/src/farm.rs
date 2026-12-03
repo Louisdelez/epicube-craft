@@ -191,6 +191,12 @@ impl Server {
             TEA if m < 3 => {
                 self.world.set(pos, b, m + 1);
             }
+            // Un champignon devient geant 4 fois sur 10 (MushroomBlock.isBonemealSuccess) ; la poudre part toujours.
+            SHIITAKE | BENITENGU => {
+                if self.rng.f() < 0.4 {
+                    self.grow_mushroom(pos, b);
+                }
+            }
             // La liane hozuki murit d'un coup (CaveVinesBlock.performBonemeal).
             HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => {
                 self.world.set(pos, b, m | HOZUKI_LIT);
@@ -637,6 +643,44 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    #[test]
+    fn mushrooms_grow_huge_with_bone_meal() {
+        let (mut srv, c) = lab();
+        let up = |k: i32| [c[0], c[1] + k, c[2]];
+        // Sur la pierre, rien ne pousse ; la poudre part quand meme.
+        srv.world.set(up(-1), STONE, 0);
+        srv.world.set(c, SHIITAKE, 0);
+        srv.world.updates.clear();
+        assert!((0..20).all(|_| srv.fertilize(c, SHIITAKE, 0) && srv.world.get(c).unwrap().0 == SHIITAKE));
+        // Sur la terre, quatre fois sur dix.
+        srv.world.set(up(-1), DIRT, 0);
+        srv.world.updates.clear();
+        let tries = (1..=40).find(|_| {
+            assert!(srv.fertilize(c, SHIITAKE, 0));
+            srv.world.get(c).unwrap().0 != SHIITAKE
+        });
+        assert!(tries.is_some_and(|n| n < 40));
+        srv.run_updates(2);
+        let h = (0..).take_while(|k| srv.world.get(up(*k)).is_some_and(|x| x.0 == KINOKO_E)).count() as i32;
+        assert!(matches!(h, 4..=6 | 8 | 10 | 12), "{h}");
+        let cap = up(h);
+        assert_eq!(srv.world.get(cap).unwrap().0, ONI_SHIITAKE);
+        let layer = (-3..=3).flat_map(|dz| (-3..=3).map(move |dx| (dx, dz))).filter(|(dx, dz)| srv.world.get([cap[0] + dx, cap[1], cap[2] + dz]).is_some_and(|x| x.0 == ONI_SHIITAKE)).count();
+        assert_eq!(layer, 45);
+        // Au milieu du chapeau, la chair partout sauf dessus ; au bord ouest, la peau a l'ouest.
+        assert_eq!(meta(&srv, cap), 1 | 2 | 8 | 16 | 32);
+        assert_eq!(meta(&srv, [cap[0] - 3, cap[1], cap[2]]) & 2, 0);
+        // Un bloc pose a la main montre sa chair face a son pareil, et son pareil aussi.
+        let q = [c[0] - 4, c[1], c[2] + 4];
+        srv.world.set(q, ONI_BENITENGU, 0);
+        srv.world.updates.clear();
+        let _rx = player(&mut srv, [c[0] + 4, c[1], c[2] - 4], Some(Stack::new(ONI_BENITENGU as u16, 4)));
+        let r = [q[0] + 1, q[1], q[2]];
+        assert!(srv.place(1, q, r));
+        srv.run_updates(2);
+        assert_eq!((meta(&srv, r), meta(&srv, q)), (2, 1));
     }
 
     #[test]

@@ -301,6 +301,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SSS"], &[('S', SOY_BEANS)], TOFU, 1);
         add(&mut v, &["P P", " P "], &[('P', p)], BOWL, 4);
         add(&mut v, &["TN", "SB"], &[('T', TOFU), ('N', NORI), ('S', SOY_BEANS), ('B', BOWL)], MISO_SOUP, 1);
+        // Le kinoko-jiru (mushroom_stew) : sans forme.
+        add_any(&mut v, &[BOWL, crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id], KINOKO_JIRU, 1);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
@@ -1171,6 +1173,8 @@ mod tests {
         assert_eq!(out([crate::flowers::NOJIGIKU as Id, 0, 0, 0, 0, 0, 0, 0, WASHI]), nobori::katagami_of(nobori::KIKU).map(|k| (k, 1)));
         assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI, KATAGAMI + 1, KATAGAMI + 4]), "les autres katagami attendent leur ingredient");
         assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
+        // Le kinoko-jiru : un bol et les deux champignons, ou qu'ils soient.
+        assert_eq!(out([0, crate::blocks::BENITENGU as Id, 0, 0, 0, BOWL, crate::blocks::SHIITAKE as Id, 0, 0]), Some((KINOKO_JIRU, 1)));
         // Une banniere a motifs et une banniere nue de la meme couleur : la copie, et la premiere reste dans la grille.
         let art = nobori::pack(&[(nobori::BORDER, dyes::BLACK), (nobori::CIRCLE, red)]);
         let white = dyes::banner(dyes::WHITE) as Id;

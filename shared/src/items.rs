@@ -331,7 +331,9 @@ pub const GLOW_INK: Id = LATE_BASE + 1;
 /// Le fruit de hozuki (la baie lumineuse de Minecraft) : une lanterne orange qui se mange, et qui plante la liane
 /// hozuki sous un plafond.
 pub const HOZUKI_MI: Id = LATE_BASE + 2;
-pub const LATE_END: Id = LATE_BASE + 3;
+/// Kinoko-jiru (le ragout de champignons) : un bol, un shiitake et un beni-tengu-take ; 6 / 7,2.
+pub const KINOKO_JIRU: Id = LATE_BASE + 3;
+pub const LATE_END: Id = LATE_BASE + 4;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -694,7 +696,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -724,7 +726,7 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         SOY_BEANS => (1.0, 0.6),
         EDAMAME => (5.0, 6.0),
         TOFU => (4.0, 4.8),
-        MISO_SOUP => (6.0, 7.2),
+        MISO_SOUP | KINOKO_JIRU => (6.0, 7.2),
         NABE => (10.0, 12.0),
         RAW_BIRD => (2.0, 1.2),
         YAKITORI => (6.0, 7.2),
@@ -798,7 +800,7 @@ pub fn smash_bonus(fall: f64) -> f64 {
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
 pub fn served_in_bowl(id: Id) -> bool {
-    matches!(id, MISO_SOUP | NABE | GREEN_TEA)
+    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU)
 }
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
@@ -813,7 +815,8 @@ pub fn compost_chance(id: Id) -> f64 {
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA => 0.5,
-            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
+            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E => 0.65,
+            ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
             crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
             b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) || b == crate::flowers::KUSUDAMA => 0.65,
@@ -1173,7 +1176,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1371,6 +1374,13 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         TAKENOKO => one(BAMBOO as Id, 1),
         // La liane hozuki ne rend que ses lanternes mures.
         HOZUKI | HOZUKI_PLANT if m & crate::blocks::HOZUKI_LIT != 0 => one(HOZUKI_MI, 1),
+        // Un chapeau de champignon geant : un tirage de -6 a 2 champignons, rien sous 1 (sept fois sur neuf) ; le
+        // pied ne rend rien sans le Toucher de soie.
+        ONI_SHIITAKE | ONI_BENITENGU => match rng.range(-6, 3) {
+            n if n > 0 => one(if b == ONI_SHIITAKE { SHIITAKE } else { BENITENGU } as Id, n),
+            _ => vec![],
+        },
+        KINOKO_E => vec![],
         HOZUKI | HOZUKI_PLANT => vec![],
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
@@ -1518,6 +1528,7 @@ pub fn name(id: Id) -> String {
         NENDO_BALL => "Boule d'argile",
         INK_SAC => "Poche d'encre sumi",
         HOZUKI_MI => "Fruit de hozuki",
+        KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
         KAPPA_SHELL => "Carapace de kappa",
@@ -1708,6 +1719,9 @@ pub fn name(id: Id) -> String {
             SHOJI => "Cloison shoji",
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",
+            ONI_SHIITAKE => "Chapeau de shiitake géant",
+            ONI_BENITENGU => "Chapeau de beni-tengu-take géant",
+            KINOKO_E => "Pied de champignon",
             HOZUKI | HOZUKI_PLANT => "Liane hozuki",
             TATAMI => "Tatami",
             KABOCHA => "Kabocha",

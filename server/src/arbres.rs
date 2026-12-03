@@ -94,6 +94,24 @@ impl Server {
         true
     }
 
+    /// Le champignon en `p` devient un champignon geant (MushroomBlock.growMushroom) : sur la terre, s'il a la place ;
+    /// sinon il reste tel quel. Rend vrai s'il a pousse.
+    pub(crate) fn grow_mushroom(&mut self, p: [i32; 3], b: B) -> bool {
+        let Some(red) = shared::kinoko::huge_of(b) else { return false };
+        if !self.world.get([p[0], p[1] - 1, p[2]]).is_some_and(|(g, _)| shared::kinoko::ground(g)) {
+            return false;
+        }
+        let world = &self.world;
+        let place = |q: [i32; 3]| [p[0] + q[0], p[1] + q[1], p[2] + q[2]];
+        let at = |q: [i32; 3]| if q == [0, 0, 0] { Cell::Air } else { world.get(place(q)).map_or(Cell::Hard, |(b, m)| cell(b, m)) };
+        let Some(blocks) = shared::kinoko::huge(red, &mut self.rng, p[1], H as i32, &at) else { return false };
+        self.world.set(p, AIR, 0);
+        for (q, nb, m) in blocks {
+            self.set_tree_block(place(q), nb, m);
+        }
+        true
+    }
+
     /// Pose un bloc d'arbre. Une grande fleur dont une moitie cede la place perd l'autre.
     fn set_tree_block(&mut self, w: [i32; 3], b: B, m: u8) {
         if let Some((old, om)) = self.world.get(w).filter(|x| shared::flowers::tall(x.0)) {
@@ -214,6 +232,38 @@ impl Server {
 
     /// EPICUBE_DEMO=tsuta : un mur de pierre ou une liane s'est etendue, un auvent de feuillage d'ou elle pend, un
     /// auvent de pierre aux lianes hozuki, un kusu geant et un hirugi pousses avec leurs lianes.
+    /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un
+    /// shiitake et un beni-tengu a leur pied, et un muret de blocs de champignon poses a la main.
+    pub(crate) fn demo_mushrooms(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=24 {
+            for x in -14..=14 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for (dx, dz, b) in [(-6, 12, SHIITAKE), (5, 10, BENITENGU), (0, 19, BENITENGU), (-9, 19, SHIITAKE)] {
+            let p = [o[0] + dx, o[1], o[2] + dz];
+            for _ in 0..200 {
+                self.world.set(p, b, 0);
+                if self.grow_mushroom(p, b) {
+                    break;
+                }
+            }
+        }
+        self.world.set([o[0] - 2, o[1], o[2] + 6], SHIITAKE, 0);
+        self.world.set([o[0] + 2, o[1], o[2] + 6], BENITENGU, 0);
+        for (k, b) in [ONI_SHIITAKE, ONI_SHIITAKE, KINOKO_E, ONI_BENITENGU, ONI_BENITENGU].into_iter().enumerate() {
+            let p = [o[0] - 2 + k as i32, o[1], o[2] + 4];
+            let m = shared::kinoko::joined(|q| self.world.get(q).map_or(AIR, |x| x.0), p, b, 0);
+            self.world.set(p, b, m);
+        }
+    }
+
     pub(crate) fn demo_vines(&mut self) {
         let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         for z in -6..=24 {

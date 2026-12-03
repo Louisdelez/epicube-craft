@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HOZUKI_PLANT + 1;
+pub const HIGH_END: B = KINOKO_E + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -43,6 +43,11 @@ pub const HOZUKI: B = TSUTA + 1;
 /// La liane hozuki au-dessus de son bout (cave_vines_plant) : meta `HOZUKI_LIT` seulement.
 pub const HOZUKI_PLANT: B = TSUTA + 2;
 pub const HOZUKI_LIT: u8 = 32;
+/// Chapeau de shiitake geant (brown_mushroom_block), chapeau de beni-tengu-take geant (red_mushroom_block) et pied
+/// de champignon (mushroom_stem) : les champignons geants (voir `kinoko`). Meta : la chair face par face.
+pub const ONI_SHIITAKE: B = TSUTA + 3;
+pub const ONI_BENITENGU: B = TSUTA + 4;
+pub const KINOKO_E: B = TSUTA + 5;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -829,7 +834,7 @@ pub mod t {
     pub const TAKE0: u16 = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
     /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta, le bout de
-    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure).
+    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair.
     pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -1761,6 +1766,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BAMBOO => t::BAMBOO,
         TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
         TSUTA => t::FLORA0 + 12,
+        ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
+        ONI_SHIITAKE => t::FLORA0 + 17,
+        ONI_BENITENGU => t::FLORA0 + 18,
+        KINOKO_E => t::FLORA0 + 19,
         HOZUKI => t::FLORA0 + 13 + (m & HOZUKI_LIT != 0) as u16,
         HOZUKI_PLANT => t::FLORA0 + 15 + (m & HOZUKI_LIT != 0) as u16,
         SATOKIBI => t::SATOKIBI,

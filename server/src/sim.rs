@@ -218,6 +218,13 @@ impl Server {
                     }
                 }
             }
+            // Un bloc de champignon geant montre sa chair face a un bloc pareil (HugeMushroomBlock.updateShape).
+            _ if shared::kinoko::is_block(b) => {
+                let n = shared::kinoko::joined(|q| self.world.get(q).map_or(AIR, |x| x.0), p, b, m);
+                if n != m {
+                    self.world.set(p, b, n);
+                }
+            }
             // La liane hozuki : sans appui au-dessus, elle casse ; son bout devient liane quand elle pousse dessous,
             // et la liane redevient bout, d'un age au hasard, quand plus rien ne pend sous elle (GrowingPlantBlock).
             HOZUKI | HOZUKI_PLANT => {
