@@ -425,8 +425,8 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Betterave 1 / 1,2 | légume | kabu 1 / 1,2 (D6g) | `identique` | — |
 | Pomme de terre 1 / 0,6 ; cuite 5 / 6 ; empoisonnée 2 / 1,2 (Poison 60 %) | légume | soja 1 / 0,6, edamame 5 / 6, soja noirci 2 / 1,2 (Poison I 5 s, 60 %, D6g) | `identique` | — |
 | Carotte dorée 6 / 14,4 | meilleure saturation | rien | `absent` | carotte dorée |
-| Tranche de pastèque 2 / 1,2 | fruit | tranche de kabocha 2 / 1,2 | `identique` | — |
-| Tarte à la citrouille 8 / 4,8 | gâteau | rien (kabocha rôtie 5/6) | `absent` | « Kabocha pudding » |
+| Tranche de pastèque 2 / 1,2 | fruit | tranche de suika 2 / 1,2 (D6g) | `identique` | — |
+| Tarte à la citrouille 8 / 4,8 | gâteau | tarte au kabocha 8 / 4,8 (D6g) | `identique` | — |
 | Gâteau (bloc, 7 parts de 2 / 0,4) | repas partagé | rien | `absent` | « Kagami-mochi » à 7 parts |
 | Cookie 2 / 0,4 | en-cas | rien | `absent` | « Senbei » |
 | Algue séchée 1 / 0,6 (mangée en 0,8 s) | en-cas rapide | nori (ingrédient, ne se mange pas) | `absent` | nori grignotée |

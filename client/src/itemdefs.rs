@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -83,7 +83,7 @@ pub fn pose(id: Id) -> Pose {
 pub fn fill(id: Id) -> f32 {
     match id {
         TANTO | KUNAI => 0.8,
-        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | KABU_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
+        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
         _ => 1.0,
     }
 }
@@ -981,12 +981,8 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, y, 1.4], [2.4, 2.2, 0.3], m(0x7AB07A));
             }
         }
-        GOLDEN_KABOCHA => {
-            // Une tranche de kabocha doree.
-            k.b([0.0, 6.0, 0.0], [10.0, 6.0, 2.4], ma(0xF2C84A, 0xC8962A, Pat::Bands));
-            k.b([0.0, 3.4, 0.0], [10.4, 1.4, 2.6], m(0x4A7A3A));
-            k.b([0.0, 7.0, 1.3], [5.0, 2.0, 0.3], m(0xFFE38A));
-        }
+        // La suika doree : une tranche de suika couverte d'or, ses pepins en or sombre.
+        GOLDEN_KABOCHA => wedge(k, ma(0xC8962A, 0xF2C84A, Pat::Bands), ma(0xF2C84A, 0xFFE38A, Pat::Dots)),
         SPIDER_EYE | FERMENTED_EYE => {
             // L'oeil rouge de la tsuchigumo ; fermente, il brunit et se pique de taches.
             let (white, iris) = if id == SPIDER_EYE { (0xC83A4A, 0x2E1A20) } else { (0x8A3A5A, 0x4A6A2A) };
@@ -1428,6 +1424,23 @@ pub fn design(id: Id) -> Kit {
             k.seg([0.0, 8.6], [0.0, 12.0], 0.5, 0.4, m(0xA8324A));
         }
         KABU_SEEDS => grains(k, [1.6, 1.2, 1.6], mp(0x7A4A3A, Pat::Speck)),
+        // La tranche de suika : l'ecorce verte rayee, la chair rouge piquee de pepins noirs.
+        SUIKA_SLICE => {
+            k.line(&[[-6.0, 8.6], [-4.8, 4.2], [-2.0, 1.8], [2.0, 1.8], [4.8, 4.2], [6.0, 8.6]], 1.2, 3.2, ma(0x2E6A30, 0x14301A, Pat::Bands));
+            k.line(&[[-4.5, 8.6], [-3.5, 5.2], [-1.4, 3.5], [1.4, 3.5], [3.5, 5.2], [4.5, 8.6]], 2.0, 2.9, mp(0xE83A4A, Pat::Plain));
+            k.line(&[[-2.6, 8.4], [-1.8, 6.4], [0.0, 5.6], [1.8, 6.4], [2.6, 8.4]], 1.1, 2.4, mp(0xF2606A, Pat::Plain));
+            for (x, y) in [(-2.4, 6.0), (0.0, 7.4), (2.4, 6.0), (-1.2, 4.6), (1.2, 4.6)] {
+                k.b([x, y, 1.5], [0.7, 1.0, 0.3], m(0x1A1414));
+            }
+        }
+        SUIKA_SEEDS => grains(k, [1.6, 0.6, 1.1], m(0x1E1A18)),
+        KABOCHA_PAI => {
+            // La tarte au kabocha : une croute doree, une creme orange, une feuille de kabocha en pate sur le dessus.
+            k.disc([0.0, 1.2, 0.0], 11.0, 2.4, ma(0xC8843A, 0xE8B06A, Pat::Dots));
+            k.disc([0.0, 2.6, 0.0], 9.0, 0.6, ma(0xE8862A, 0xF0A040, Pat::Plain));
+            k.b([1.6, 3.1, -1.2], [2.6, 0.4, 1.6], m(0xE8B06A));
+            k.b([-1.8, 3.1, 1.4], [2.0, 0.4, 1.2], m(0xE8B06A));
+        }
         KABU_JIRU => {
             // Un bol laque, un bouillon rouge sombre, des des de kabu et une pointe de creme.
             let y = bowl(k, m(0x5E3A26), m(0x2C2A36));

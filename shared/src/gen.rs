@@ -643,6 +643,46 @@ fn surface_mushrooms(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
     }
 }
 
+/// Les fruits sauvages, par touffes (patch_pumpkin et patch_melon de Minecraft 26.3) : partout, un chunk sur 300 tire
+/// une touffe de 96 kabocha ; dans la bambouseraie (la jungle et la jungle de bambous), un chunk sur 6 tire une touffe
+/// de 64 suika. Chaque essai tombe a 7 cases au plus de cote et 3 de haut ; le fruit se pose dans l'air (la suika aussi
+/// a la place d'une herbe), sur l'herbe.
+fn fruit_patches(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+    let (x0, z0) = (cx * 16, cz * 16);
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 23, ncz, seed.wrapping_add(8017)) as u64);
+            for (fruit, tries) in [(KABOCHA, 96), (SUIKA, 64)] {
+                let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
+                let (px, pz) = (ncx * 16 + ox, ncz * 16 + oz);
+                let (ph, biome) = column(seed, px, pz);
+                let rarity = match fruit {
+                    KABOCHA => 300,
+                    _ if biome == Biome::Bamboo => 6,
+                    _ => continue,
+                };
+                if roll % rarity != 0 {
+                    continue;
+                }
+                for _ in 0..tries {
+                    let (a, b, d, e, f, g) = (rng.next(), rng.next(), rng.next(), rng.next(), rng.next(), rng.next());
+                    let (mx, my, mz) = (px + crate::flowers::trapezoid(7, a, b), ph + 1 + crate::flowers::trapezoid(3, d, e), pz + crate::flowers::trapezoid(7, f, g));
+                    let (lx, lz) = (mx - x0, mz - z0);
+                    if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32 - 1).contains(&my) {
+                        continue;
+                    }
+                    let (ux, uy, uz) = (lx as usize, my as usize, lz as usize);
+                    let here = c.get(ux, uy, uz);
+                    let room = here == AIR || (fruit == SUIKA && matches!(here, TALLGRASS | WARABI));
+                    if room && c.get(ux, uy - 1, uz) == GRASS {
+                        c.set(ux, uy, uz, fruit);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Les lianes hozuki des grottes moussues (cave_vines de Minecraft, dans ses grottes luxuriantes) : 188 essais par
 /// chunk ; d'une case d'air, on monte (douze cases au plus) jusqu'a un plafond plein, puis une colonne pend dessous,
 /// tant qu'il y a de l'air : une liane de 0 a 19 cases (deux fois sur quinze), de 0 a 2 (trois fois) ou de 0 a 6
@@ -1037,7 +1077,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         }
         return slots;
     }
-    let table: [(u16, i32, i32, f32); 19] = [
+    let table: [(u16, i32, i32, f32); 20] = [
         (RAIL as u16, 4, 9, 0.6),
         (items::COAL, 2, 7, 0.6),
         (TORCH as u16, 2, 7, 0.5),
@@ -1047,6 +1087,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::ARROW, 4, 9, 0.35),
         (items::SEEDS, 2, 5, 0.3),
         (items::KABOCHA_SEEDS, 1, 3, 0.25),
+        (items::SUIKA_SEEDS, 1, 3, 0.25),
         (items::GOLD_INGOT, 1, 3, 0.25),
         (items::KUNAI, 2, 5, 0.2),
         (items::FERTILIZER, 2, 5, 0.2),
@@ -2011,8 +2052,6 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         if r % 233 == 0 && biome != Biome::Cedar {
                             // Theier sauvage.
                             c.set(lx, hu + 1, lz, TEA);
-                        } else if r % 307 == 0 {
-                            c.set(lx, hu + 1, lz, KABOCHA);
                         } else if r % 149 == 0 && matches!(biome, Biome::Forest | Biome::Plains) {
                             bamboo(&mut c, 5 + (r / 149) as usize % 12);
                         }
@@ -2272,6 +2311,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     fallen_trees(&mut c, seed, x0, z0, &grounds);
     jungle_vines(&mut c, seed, cx, cz, &biomes);
     surface_mushrooms(&mut c, seed, cx, cz);
+    fruit_patches(&mut c, seed, cx, cz);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
     freeze_top(&mut c, &biomes, &hs);
@@ -3210,6 +3250,24 @@ mod tests {
 
     /// Les fleurs naissent par touffes, celles de leur biome : la plaine (tanpopo surtout), l'erabliere (la foret de
     /// fleurs, toutes melees), le marais (kakitsubata) ; une touffe qui deborde d'un chunk se retrouve dans son voisin.
+    #[test]
+    fn suika_grows_in_patches_in_the_bamboo_lands() {
+        // Un chunk sur six de la bambouseraie tire une touffe de suika : toujours sur l'herbe, dans l'air libre.
+        let mut found = 0;
+        let spots = (-150..150).flat_map(|i| (-150..150).map(move |j| (i, j))).filter(|(cx, cz)| column(SEED, cx * 16 + 8, cz * 16 + 8).1 == Biome::Bamboo).take(60);
+        for (cx, cz) in spots {
+            let c = surface(SEED, cx, cz);
+            for (lx, y, lz) in (0..16).flat_map(|x| (1..H).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
+                let b = c.get(lx, y, lz);
+                if matches!(b, SUIKA | KABOCHA) {
+                    assert_eq!(c.get(lx, y - 1, lz), GRASS);
+                    found += (b == SUIKA) as usize;
+                }
+            }
+        }
+        assert!(found > 20, "{found} suika");
+    }
+
     #[test]
     fn flowers_grow_in_patches_of_their_biome() {
         use crate::flowers::{self, KAKITSUBATA, TANPOPO};

@@ -99,7 +99,7 @@ impl Server {
 
     /// Un bloc dont un voisin (ou lui-meme) vient de changer : ce qui tient par un support tombe tout de
     /// suite ; les fluides et le sable planifient leur prochain tick.
-    fn react(&mut self, p: [i32; 3]) {
+    pub(crate) fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
         match b {
             SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
@@ -164,9 +164,14 @@ impl Server {
                 }
             }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
-            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM => {
+            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
+                } else if let Some(d) = blocks::stem_dir(m).filter(|_| blocks::is_stem(b)) {
+                    // Son fruit parti, la tige accrochee se redresse, mure (AttachedStemBlock.updateShape).
+                    if self.world.get(add(p, DIRS4[d])).is_some_and(|x| x.0 != blocks::stem_fruit(b)) {
+                        self.world.set(p, b, crop_meta(CROP_RIPE));
+                    }
                 }
             }
             // Une grande fleur : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
@@ -612,7 +617,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
@@ -628,7 +633,9 @@ impl Server {
                     self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                 }
             }
-            STEM => {
+            // Accrochee a son fruit, la tige attend qu'on le cueille.
+            STEM | SUIKA_STEM if m & blocks::STEM_ATTACHED != 0 => {}
+            STEM | SUIKA_STEM => {
                 if !self.bright(p, 9) || !self.rng.chance(self.growth_chance(p, b)) {
                     return;
                 }
@@ -636,15 +643,15 @@ impl Server {
                     self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                     return;
                 }
-                // Tige mure : une courge sur une case voisine libre, une seule a la fois.
-                if DIRS4.iter().any(|d| self.world.get(add(p, *d)).is_some_and(|x| x.0 == KABOCHA)) {
-                    return;
-                }
-                let q = add(p, DIRS4[self.rng.range(0, 4) as usize]);
+                // Tige mure (StemBlock.randomTick) : un fruit sur une case voisine tiree au hasard, libre, sur la terre ou
+                // la terre labouree ; la tige s'y accroche.
+                let d = self.rng.range(0, 4) as usize;
+                let q = add(p, DIRS4[d]);
                 let free = self.world.get(q).is_some_and(|x| x.0 == AIR);
-                let ground = self.world.get(add(q, [0, -1, 0])).is_some_and(|x| matches!(x.0, GRASS | DIRT | FARMLAND | MOSS | SNOW));
+                let ground = self.world.get(add(q, [0, -1, 0])).is_some_and(|x| blocks::is_dirt(x.0) || x.0 == FARMLAND);
                 if free && ground {
-                    self.world.set(q, KABOCHA, 0);
+                    self.world.set(q, blocks::stem_fruit(b), 0);
+                    self.world.set(p, b, blocks::attached_meta(d));
                 }
             }
             // Le theier refait des pousses tout seul, une fois sur cinq, avec 9 de lumiere au-dessus.

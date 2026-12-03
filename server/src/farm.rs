@@ -181,7 +181,7 @@ impl Server {
     }
 
     /// Pour les photos (EPICUBE_DEMO=cultures) : devant le joueur, un champ irrigue ; au premier rang, le kabu a ses
-    /// quatre ages ; au second, le riz, le daikon et le soja murs.
+    /// quatre ages ; au second, le riz, le daikon et le soja murs ; devant, les tiges de suika et de kabocha.
     pub(crate) fn demo_cultures(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         for z in -6..=12 {
@@ -195,7 +195,7 @@ impl Server {
             }
         }
         for x in -5..=5 {
-            for (z, row) in [(3, 0), (5, 1)] {
+            for (z, row) in [(4, 0), (6, 1)] {
                 let p = [o[0] + x, o[1], o[2] + z];
                 self.world.set([p[0], p[1] - 1, p[2]], FARMLAND, 7);
                 let (b, m) = if row == 0 {
@@ -205,7 +205,19 @@ impl Server {
                 };
                 self.world.set(p, b, m);
             }
-            self.world.set([o[0] + x, o[1] - 1, o[2] + 4], WATER, 0);
+            self.world.set([o[0] + x, o[1] - 1, o[2] + 5], WATER, 0);
+        }
+        // Devant, des tiges de suika et de kabocha : jeunes, mures, accrochees a leur fruit.
+        for (k, stem) in [SUIKA_STEM, STEM].into_iter().enumerate() {
+            let x = o[0] - 5 + 6 * k as i32;
+            for (dx, m) in [(0, crop_meta(2)), (1, crop_meta(CROP_RIPE)), (2, attached_meta(2)), (3, attached_meta(2))] {
+                let p = [x + dx, o[1], o[2]];
+                self.world.set([p[0], p[1] - 1, p[2]], FARMLAND, 7);
+                self.world.set(p, stem, m);
+                if stem_dir(m).is_some() {
+                    self.world.set([p[0], p[1], p[2] + 1], stem_fruit(stem), 0);
+                }
+            }
         }
         self.time = 0.3;
         self.world.updates.clear();
@@ -215,7 +227,7 @@ impl Server {
     pub(crate) fn fertilize(&mut self, pos: [i32; 3], b: B, m: u8) -> bool {
         match b {
             // Comme la poudre d'os : 2 a 5 stades d'un coup.
-            WHEAT | CARROT | SOY | STEM if crop_stage(m) < CROP_RIPE => {
+            WHEAT | CARROT | SOY | STEM | SUIKA_STEM if crop_stage(m) < CROP_RIPE => {
                 let gain = self.rng.range(2, 6) as u8;
                 self.world.set(pos, b, crop_meta(crop_stage(m) + gain));
             }
@@ -767,6 +779,45 @@ mod tests {
         assert!(srv.plant_holds(c, KABU) == Some(true));
         srv.world.set([c[0], c[1] - 1, c[2]], DIRT, 0);
         assert!(srv.plant_holds(c, KABU) == Some(false));
+    }
+
+    /// D6g : la tige de suika fait naitre la suika a cote, s'y accroche et n'en fait plus d'autre ; la suika cueillie,
+    /// la tige se redresse, mure, et recommence.
+    #[test]
+    fn stems_hold_their_fruit() {
+        use shared::signal::DIRS4;
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 7);
+        srv.world.set([c[0] + 2, c[1] - 1, c[2] + 2], WATER, 0);
+        for d in DIRS4 {
+            srv.world.set(add([c[0], c[1] - 1, c[2]], d), DIRT, 0);
+        }
+        srv.world.set(c, SUIKA_STEM, crop_meta(0));
+        for _ in 0..4000 {
+            srv.random_tick(c);
+        }
+        let m = meta(&srv, c);
+        let d = stem_dir(m).expect("une tige accrochee");
+        let fruit = add(c, DIRS4[d]);
+        assert_eq!(srv.world.get(fruit).map(|x| x.0), Some(SUIKA));
+        let fruits = |srv: &Server| DIRS4.iter().filter(|q| srv.world.get(add(c, **q)).is_some_and(|x| x.0 == SUIKA)).count();
+        assert_eq!(fruits(&srv), 1, "une seule suika par tige");
+        // Cueillie : la tige se redresse, mure.
+        srv.world.set(fruit, AIR, 0);
+        srv.react(c);
+        assert_eq!(meta(&srv, c), crop_meta(CROP_RIPE));
+        assert!(!srv.fertilize(c, SUIKA_STEM, meta(&srv, c)), "l'engrais n'avance pas une tige mure");
+        // Sous une tige, la pierre n'accueille pas de fruit.
+        let s2 = [c[0] - 4, c[1], c[2] - 4];
+        srv.world.set([s2[0], s2[1] - 1, s2[2]], FARMLAND, 7);
+        for d in DIRS4 {
+            srv.world.set(add([s2[0], s2[1] - 1, s2[2]], d), STONE, 0);
+        }
+        srv.world.set(s2, STEM, crop_meta(CROP_RIPE));
+        for _ in 0..500 {
+            srv.random_tick(s2);
+        }
+        assert_eq!(meta(&srv, s2), crop_meta(CROP_RIPE));
     }
 
     #[test]

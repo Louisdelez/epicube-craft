@@ -271,8 +271,8 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Carotte | culture | daikon | `identique` (8 stades) | — |
 | Pomme de terre | culture | soja (D6g : 2–5, 2 % de soja noirci) | `identique` | — |
 | Betterave (4 stades) | culture | kabu `KABU` (D6g : pousse 2 fois sur 3, engrais +1 trois fois sur quatre) | `identique` | — |
-| Citrouille sur tige (case voisine sur terre, une à la fois) | culture | tige de kabocha `sim.rs:263-281` | `identique` | — |
-| Pastèque sur tige | culture | — | `absent` | Suika |
+| Citrouille sur tige (case voisine sur terre, une à la fois) | culture | tige de kabocha (D6g : accrochée à son fruit, redressée quand on le cueille) | `identique` | — |
+| Pastèque sur tige | culture | tige de suika (D6g) | `identique` | — |
 | Poudre d'os sur culture (+2 à 5 stades sur 7) | accélérer | engrais +1 à 2 sur 3 `server/src/farm.rs:139-143` | `identique` (même proportion) | — |
 | Pousse d'arbre : 2 étapes à 1/7, lumière ≥ 9 | reboisement | deux étapes à 1/7, lumière ≥ 9 au-dessus de la pousse, une pousse par essence ; l'arbre vient de `shared/src/trees.rs`, le même que celui du monde, et la pousse attend s'il n'a pas la place (`grow_tree` de `server/src/arbres.rs`, D6a) | `identique` | — |
 | Poudre d'os sur pousse : 45 % par étape | accélérer | 45 % par dose, une étape à la fois (`server/src/farm.rs`, `advance_tree`) | `identique` | — |

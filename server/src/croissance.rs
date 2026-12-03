@@ -27,7 +27,7 @@ fn up(p: [i32; 3], dy: i32) -> [i32; 3] {
 
 /// Les cultures que la terre labouree garde (la terre ne redevient pas terre sous elles).
 pub(crate) fn keeps_farmland(b: B) -> bool {
-    matches!(b, WHEAT | CARROT | SOY | KABU | STEM)
+    matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM)
 }
 
 impl Server {
@@ -533,7 +533,7 @@ impl Server {
             CACTUS => self.cactus_ok(p),
             SATOKIBI => self.cane_ok(p),
             SHIITAKE | BENITENGU => self.mushroom_ok(p),
-            WHEAT | CARROT | SOY | KABU | STEM => self.crop_ok(p),
+            WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => self.crop_ok(p),
             _ => return None,
         };
         Some(ok)

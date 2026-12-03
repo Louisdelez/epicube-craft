@@ -2854,6 +2854,55 @@ fn satsuki_tiles(img: &mut Img) {
         let drop = (3 - age as usize) * 4;
         Canvas::cutout(&lowered(&KABU_PLANT, drop), if age == 3 { KABU_RIPE_PAL } else { KABU_LEAF }).blit(img, t::FLORA2 + 31 + age, 255);
     }
+    // La tige accrochee a son fruit (FLORA2 + 35), puis la suika : ses flancs rayes de noir, son dessus en etoile.
+    Canvas::cutout(&STEM_BENT, SOY_RIPE).blit(img, t::FLORA2 + 35, 255);
+    suika_face(false).blit(img, t::FLORA2 + 36, 255);
+    suika_face(true).blit(img, t::FLORA2 + 37, 255);
+}
+
+/// La tige mure qui se couche vers son fruit : elle part du sol et file vers le bord.
+const STEM_BENT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "............y...",
+    "...........yy...",
+    ".......ggggggggg",
+    ".......gg.......",
+    ".......g........",
+    "......gg..y.....",
+    ".......g.yy.....",
+    ".......gg.......",
+    ".......g........",
+];
+
+/// Une face de suika : un vert franc zebre de bandes noires dentelees (la suika rayee du Japon) ; le dessus les fait
+/// converger vers la queue.
+fn suika_face(top: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let (dx, dy) = (x - 16.0, y - 16.0);
+        let stripe = if top {
+            let r = dx.hypot(dy);
+            if r < 2.5 {
+                return 0xFF6B_5A2E;
+            }
+            (dy.atan2(dx) / std::f32::consts::TAU * 8.0 + (r * 0.9).sin() * 0.08).rem_euclid(1.0)
+        } else {
+            (x / 8.0 + (y * std::f32::consts::TAU / 8.0).sin() * 0.12 + (y * std::f32::consts::TAU / 16.0).sin() * 0.06).rem_euclid(1.0)
+        };
+        let speck = hash(x as i32, y as i32, 0, 91) % 7;
+        if stripe < 0.3 {
+            if speck == 0 { 0xFF1E_3A1E } else { 0xFF14_2A16 }
+        } else if speck == 0 {
+            0xFF5E_A84A
+        } else {
+            0xFF3E_8A3A
+        }
+    })
 }
 
 /// Le kabu : quatre touffes de feuilles larges, aux nervures rouges, et le haut des racines rondes.

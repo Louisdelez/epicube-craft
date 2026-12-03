@@ -346,7 +346,12 @@ pub const SOJA_NOIRCI: Id = LATE_BASE + 7;
 pub const KABU_ITEM: Id = LATE_BASE + 8;
 pub const KABU_SEEDS: Id = LATE_BASE + 9;
 pub const KABU_JIRU: Id = LATE_BASE + 10;
-pub const LATE_END: Id = LATE_BASE + 11;
+/// La tranche de suika (la tranche de pasteque) et ses graines ; la tarte au kabocha (la tarte a la citrouille) :
+/// une kabocha, un kuromitsu et un oeuf.
+pub const SUIKA_SLICE: Id = LATE_BASE + 11;
+pub const SUIKA_SEEDS: Id = LATE_BASE + 12;
+pub const KABOCHA_PAI: Id = LATE_BASE + 13;
+pub const LATE_END: Id = LATE_BASE + 14;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -734,6 +739,9 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         // betterave : 1 point, 1,2.
         SOJA_NOIRCI => (2.0, 1.2),
         KABU_ITEM => (1.0, 1.2),
+        // La tranche de suika, comme celle de pasteque : 2 / 1,2 ; la tarte au kabocha, 8 / 4,8.
+        SUIKA_SLICE => (2.0, 1.2),
+        KABOCHA_PAI => (8.0, 4.8),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
@@ -826,11 +834,11 @@ pub fn served_in_bowl(id: Id) -> bool {
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
     match id {
-        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
-        TEA_LEAF | KABOCHA_SLICE => 0.5,
+        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
+        TEA_LEAF | KABOCHA_SLICE | SUIKA_SLICE => 0.5,
         WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | KABU_ITEM | APPLE | KAKAO_MAME => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
-        BENTO => 1.0,
+        BENTO | KABOCHA_PAI => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
             TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE | FUKI => 0.3,
             KAYA | crate::woods::SATSUKI_HANA_LEAVES => 0.5,
@@ -840,7 +848,7 @@ pub fn compost_chance(id: Id) -> f64 {
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
-            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS | HAIGOKE => 0.65,
+            FLOWER | KABOCHA | SUIKA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS | HAIGOKE => 0.65,
             HAIGOKE_SHIKI | HAIGOKE_TARE | HIRUGI_NE => 0.3,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
@@ -958,6 +966,7 @@ pub fn place_block(id: Id) -> Option<B> {
         SOY_BEANS => Some(SOY),
         KABOCHA_SEEDS => Some(STEM),
         KABU_SEEDS => Some(KABU),
+        SUIKA_SEEDS => Some(SUIKA_STEM),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
@@ -976,7 +985,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
         _ if id == HIRUGI_TSURI as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1019,7 +1028,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 /// Le bloc `b` peut-il tenir sur `below` ?
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
-        WHEAT | CARROT | SOY | KABU | STEM => below == FARMLAND,
+        WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => below == FARMLAND,
         FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
@@ -1221,7 +1230,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
         _ if held == Some(SHEARS) && matches!(b, TSUTA | HOTARU) => 2.0,
         (Some((SWORD, _)), _) if b == COBWEB => 15.0,
         (Some((k, tier)), Some(best)) if k == best => tool_speed(tier),
-        (Some((SWORD, _)), _) if foliage(b) || b == KABOCHA => 1.5,
+        (Some((SWORD, _)), _) if foliage(b) || matches!(b, KABOCHA | SUIKA) => 1.5,
         _ => 1.0,
     };
     let right = speed > 1.0 && matches!((kind, best_tool(b)), (Some(k), Some(best)) if k == best);
@@ -1233,7 +1242,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1350,7 +1359,9 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
 /// - le daikon et le soja : 2, plus ces 3 essais ; le soja, deux fois sur cent, un soja noirci en plus ;
 /// - le kabu : un kabu, et ses graines comme le riz.
 /// La Fortune ajoute un essai par niveau, aux graines seulement. Pas mure, elle rend sa graine (ou son daikon, son
-/// soja). La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune), sans Fortune.
+/// soja). La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune), sans Fortune ;
+/// accrochee a son fruit, comme a l'age 7. La suika rend 3 a 7 tranches, la Fortune en ajoute 0 a son niveau, neuf
+/// au plus (le Toucher de soie la rend entiere, `drops_with`).
 pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>> {
     let tries = |rng: &mut Rng| (0..3 + fortune.max(0)).filter(|_| rng.chance(0.5714286)).count() as u8;
     let ripe = crop_stage(m) == CROP_RIPE;
@@ -1367,13 +1378,14 @@ pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>
         }
         KABU if crop_stage(m) >= KABU_RIPE => vec![Stack::new(KABU_ITEM, 1), Stack::new(KABU_SEEDS, 1 + tries(rng))],
         KABU => vec![Stack::new(KABU_SEEDS, 1)],
-        STEM => {
+        STEM | SUIKA_STEM => {
             let age = crop_stage(m) as f64;
             match (0..3).filter(|_| rng.chance((age + 1.0) / 15.0)).count() as u8 {
                 0 => vec![],
-                n => vec![Stack::new(KABOCHA_SEEDS, n)],
+                n => vec![Stack::new(if b == STEM { KABOCHA_SEEDS } else { SUIKA_SEEDS }, n)],
             }
         }
+        SUIKA => vec![Stack::new(SUIKA_SLICE, (rng.range(3, 8) + rng.range(0, fortune.max(0) + 1)).min(9) as u8)],
         _ => return None,
     })
 }
@@ -1670,11 +1682,14 @@ pub fn name(id: Id) -> String {
         KABU_ITEM => "Kabu",
         KABU_SEEDS => "Graines de kabu",
         KABU_JIRU => "Kabu-jiru",
+        SUIKA_SLICE => "Tranche de suika",
+        SUIKA_SEEDS => "Graines de suika",
+        KABOCHA_PAI => "Tarte au kabocha",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
         KAPPA_SHELL => "Carapace de kappa",
-        GOLDEN_KABOCHA => "Kabocha doree",
+        GOLDEN_KABOCHA => "Suika dorée",
         SPIDER_EYE => "Oeil de tsuchigumo",
         FERMENTED_EYE => "Oeil de tsuchigumo fermente",
         YUREI_TEAR => "Larme de yurei",
@@ -1901,6 +1916,9 @@ pub fn name(id: Id) -> String {
             HOZUKI | HOZUKI_PLANT => "Liane hozuki",
             TATAMI => "Tatami",
             KABOCHA => "Kabocha",
+            SUIKA => "Suika",
+            SUIKA_STEM => "Tige de suika",
+            KABU => "Kabu",
             BAMBOO => "Bambou",
             COMPOSTER => "Bac a compost",
             SMOKER => "Gril shichirin",
@@ -2254,6 +2272,24 @@ mod tests {
         assert!(compost_chance(SOJA_NOIRCI) == 0.0 && compost_chance(KABU_SEEDS) == 0.3 && compost_chance(KABU_ITEM) == 0.65);
         assert!(place_block(SOJA_NOIRCI).is_none() && place_block(KABU_SEEDS) == Some(KABU) && served_in_bowl(KABU_JIRU));
         assert!(support_ok(KABU, FARMLAND) && !support_ok(KABU, DIRT));
+        // La suika : 3 a 7 tranches ; a la Fortune III, jusqu'a 9 ; entiere au Toucher de soie.
+        use crate::blocks::{attached_meta, stem_dir, SUIKA, SUIKA_STEM};
+        let (mut plain, mut lucky) = ([0; 10], [0; 10]);
+        for _ in 0..4000 {
+            plain[count(&drops(SUIKA, 0, &mut rng), SUIKA_SLICE) as usize] += 1;
+            lucky[count(&drops_with(SUIKA, 0, &mut rng, fortune), SUIKA_SLICE) as usize] += 1;
+        }
+        assert!(plain[..3].iter().all(|n| *n == 0) && plain[8..].iter().all(|n| *n == 0) && (3..8).all(|k| plain[k] > 600), "{plain:?}");
+        assert!(lucky[..3].iter().all(|n| *n == 0) && lucky[9] > 450 && lucky[9] < 750, "{lucky:?}");
+        let silk = Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
+        assert_eq!(drops_with(SUIKA, 0, &mut rng, silk), vec![Stack::new(SUIKA as Id, 1)]);
+        // La tige accrochee rend ses graines comme a l'age 7 : 3 essais a 8 chances sur 15.
+        let m = attached_meta(2);
+        assert_eq!((stem_dir(m), crop_stage(m), stem_dir(crop_meta(7))), (Some(2), 7, None));
+        let seeds: u32 = (0..3000).map(|_| count(&drops(SUIKA_STEM, m, &mut rng), SUIKA_SEEDS)).sum();
+        assert!((seeds as f64 / 3000.0 - 1.6).abs() < 0.08, "{seeds}");
+        assert!(place_block(SUIKA_SEEDS) == Some(SUIKA_STEM) && meal(SUIKA_SLICE) == Some((2.0, 1.2)) && meal(KABOCHA_PAI) == Some((8.0, 4.8)));
+        assert!(compost_chance(SUIKA_SLICE) == 0.5 && compost_chance(SUIKA as Id) == 0.65 && compost_chance(KABOCHA_PAI) == 1.0);
     }
 
     #[test]

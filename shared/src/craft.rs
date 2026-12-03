@@ -324,7 +324,12 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
-        add(&mut v, &["K"], &[('K', KABOCHA as Id)], KABOCHA_SLICE, 4);
+        // Une kabocha donne quatre graines, comme la citrouille ; une tranche de suika, une graine ; neuf tranches,
+        // la suika entiere ; la tarte : une kabocha, un kuromitsu et un oeuf.
+        add(&mut v, &["K"], &[('K', KABOCHA as Id)], KABOCHA_SEEDS, 4);
+        add(&mut v, &["L"], &[('L', SUIKA_SLICE)], SUIKA_SEEDS, 1);
+        add(&mut v, &["LLL", "LLL", "LLL"], &[('L', SUIKA_SLICE)], crate::blocks::SUIKA as Id, 1);
+        add_any(&mut v, &[KABOCHA as Id, KUROMITSU, EGG], KABOCHA_PAI, 1);
         add(&mut v, &["L"], &[('L', KABOCHA_SLICE)], KABOCHA_SEEDS, 1);
         // Ferme.
         add(&mut v, &["B"], &[('B', BONE)], FERTILIZER, 3);
@@ -375,7 +380,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
         // Huit pepites d'or autour d'un daikon ou d'une tranche de kabocha (la carotte et la pasteque dorees).
         add(&mut v, &["GGG", "GDG", "GGG"], &[('G', GOLD_NUGGET), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
-        add(&mut v, &["GGG", "GKG", "GGG"], &[('G', GOLD_NUGGET), ('K', KABOCHA_SLICE)], GOLDEN_KABOCHA, 1);
+        add(&mut v, &["GGG", "GKG", "GGG"], &[('G', GOLD_NUGGET), ('K', SUIKA_SLICE)], GOLDEN_KABOCHA, 1);
         add(&mut v, &["B"], &[('B', SATOKIBI as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);
         // Neuf mochi font un bloc de mochi (et inversement) ; quatre kuromitsu, un bloc de mizuame.
@@ -1015,7 +1020,13 @@ mod tests {
         }
         let g = GOLD_NUGGET;
         assert_eq!(match_grid(&grid([g, g, g, g, CARROT_ITEM, g, g, g, g])).map(|r| r.out), Some(GOLDEN_DAIKON));
-        assert_eq!(match_grid(&grid([g, g, g, g, KABOCHA_SLICE, g, g, g, g])).map(|r| r.out), Some(GOLDEN_KABOCHA));
+        assert_eq!(match_grid(&grid([g, g, g, g, SUIKA_SLICE, g, g, g, g])).map(|r| r.out), Some(GOLDEN_KABOCHA));
+        // La kabocha donne quatre graines ; neuf tranches de suika, la suika ; une tranche, une graine ; la tarte.
+        let (kb, sl) = (crate::blocks::KABOCHA as Id, SUIKA_SLICE);
+        assert_eq!(match_grid(&grid([0, 0, 0, 0, kb, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((KABOCHA_SEEDS, 4)));
+        assert_eq!(match_grid(&grid([sl; 9])).map(|r| (r.out, r.n)), Some((crate::blocks::SUIKA as Id, 1)));
+        assert_eq!(match_grid(&grid([sl, 0, 0, 0, 0, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((SUIKA_SEEDS, 1)));
+        assert_eq!(match_grid(&grid([EGG, 0, kb, 0, 0, 0, 0, KUROMITSU, 0])).map(|r| (r.out, r.n)), Some((KABOCHA_PAI, 1)));
         assert!(match_grid(&grid([0, GOLD_INGOT, 0, 0, CARROT_ITEM, 0, 0, 0, 0])).is_none(), "plus de lingot sur le daikon");
         assert!((fuel(COAL_BLOCK as Id) - 800.0).abs() < 1e-9, "16 000 ticks");
     }
