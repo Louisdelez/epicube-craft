@@ -811,6 +811,9 @@ pub mod t {
     pub const ITEM_LATE: u16 = PAGE4 + 448;
     /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
     pub const TAKE0: u16 = PAGE4 + 464;
+    /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
+    /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama.
+    pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -895,7 +898,8 @@ pub fn shape(b: B) -> Shape {
             Some(crate::woods::SHELF) => Shape::Shelf,
             _ => Shape::Cube,
         },
-        crate::flowers::HANABIRA => Shape::Flat,
+        crate::flowers::HANABIRA | crate::flowers::NOBANA => Shape::Flat,
+        crate::flowers::KUSUDAMA => Shape::Cross,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
@@ -1945,9 +1949,13 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BRICK => t::BRICK,
         TALLGRASS => t::TALLGRASS,
         FLOWER => t::FLOWER,
+        _ if crate::flowers::index(b).is_some_and(|i| i >= 12) => t::FLORA0 + crate::flowers::index(b).unwrap_or(0) as u16 - 12,
         _ if crate::flowers::index(b).is_some() => t::FLOWERS + crate::flowers::index(b).unwrap_or(0) as u16,
+        crate::flowers::UTSUBOKAZURA => t::FLORA0 + 4 + (m & crate::flowers::UPPER != 0) as u16,
         _ if crate::flowers::tall(b) => t::TALL_FLOWERS + 2 * crate::flowers::tall_index(b).unwrap_or(0) as u16 + (m & crate::flowers::UPPER != 0) as u16,
         crate::flowers::HANABIRA => t::PETALS + (m & 3) as u16,
+        crate::flowers::NOBANA => t::FLORA0 + 6 + (m & 3) as u16,
+        crate::flowers::KUSUDAMA => t::FLORA0 + 10,
         GUNJO_ORE => t::GUNJO_ORE + (m & 1) as u16,
         GUNJO_BLOCK => t::GUNJO_BLOCK,
         NENDO => t::NENDO,

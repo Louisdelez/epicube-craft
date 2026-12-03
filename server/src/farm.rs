@@ -133,6 +133,47 @@ impl Server {
         }
     }
 
+    /// EPICUBE_DEMO=fleurs : devant le joueur, les seize petites fleurs et le lycoris ; derriere, les cinq grandes
+    /// fleurs, les petales et les nobana de un a quatre ; un auvent de pierre ou pendent des kusudama ; un saboten
+    /// fleuri sur du sable.
+    pub(crate) fn demo_flowers(&mut self) {
+        use shared::flowers as f;
+        let o = [self.spawn[0].floor() as i32 - 8, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=12 {
+            for x in -4..=22 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..8 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for (k, b) in std::iter::once(FLOWER).chain(f::START..f::START + f::COUNT as B).enumerate() {
+            self.world.set([o[0] + k as i32, o[1], o[2] + 2], b, 0);
+        }
+        for (k, b) in f::TALL.into_iter().enumerate() {
+            let p = [o[0] + 2 * k as i32, o[1], o[2] + 5];
+            self.world.set(p, b, 0);
+            self.world.set([p[0], p[1] + 1, p[2]], b, f::UPPER);
+        }
+        for n in 0..4u8 {
+            self.world.set([o[0] + 11 + n as i32, o[1], o[2] + 5], f::HANABIRA, n | 2 << 2);
+            self.world.set([o[0] + 11 + n as i32, o[1], o[2] + 6], f::NOBANA, n | 2 << 2);
+        }
+        for x in 0..4 {
+            self.world.set([o[0] + 2 + x, o[1] + 3, o[2] + 8], STONE, 0);
+            if x % 2 == 0 {
+                self.world.set([o[0] + 2 + x, o[1] + 2, o[2] + 8], f::KUSUDAMA, 0);
+            }
+        }
+        self.world.set([o[0] + 9, o[1] - 1, o[2] + 8], SAND, 0);
+        self.world.set([o[0] + 9, o[1], o[2] + 8], CACTUS, 0);
+        self.world.set([o[0] + 9, o[1] + 1, o[2] + 8], CACTUS_FLOWER, 0);
+        self.world.updates.clear();
+        self.spawn = [o[0] as f64 + 8.5, o[1] as f64, o[2] as f64 - 2.5];
+    }
+
     /// L'engrais fait pousser d'un coup ce qui prendrait des minutes.
     pub(crate) fn fertilize(&mut self, pos: [i32; 3], b: B, m: u8) -> bool {
         match b {
@@ -179,11 +220,12 @@ impl Server {
                 return grown;
             }
             // Une grande fleur en donne une de plus, a cote (TallFlowerBlock.performBonemeal).
-            _ if shared::flowers::tall(b) => {
+            // L'utsubokazura, venue d'une graine ancienne, ne se multiplie pas (PitcherCropBlock).
+            _ if shared::flowers::tall(b) && b != shared::flowers::UTSUBOKAZURA => {
                 self.spawn_drop(Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5), Vec3::ZERO, Stack::new(b, 1), 0.5);
             }
-            // Les petales de sakura : un de plus, ou, a quatre, un objet (FlowerBedBlock.performBonemeal).
-            shared::flowers::HANABIRA => {
+            // Les petales de sakura et les nobana : un de plus, ou, a quatre, un objet (FlowerBedBlock.performBonemeal).
+            _ if shared::flowers::petals(b) => {
                 if shared::flowers::petal_count(m) < 4 {
                     self.world.set(pos, b, m + 1);
                 } else {
@@ -721,6 +763,37 @@ mod tests {
 
     /// Les grandes fleurs : deux cases, une seule fleur qu'on casse le haut ou le bas, une de plus a l'engrais ; les
     /// petales de sakura : jusqu'a quatre par case, autant d'objets a la casse, l'engrais en ajoute.
+    /// Le gekka bijin s'ouvre a la nuit, se ferme au jour, et ses voisins pareils le suivent ; le kuro-higanbana
+    /// fane qui le touche ; l'utsubokazura ne se multiplie pas ; les nobana s'ajoutent comme les petales.
+    #[test]
+    fn night_blossoms_and_the_black_lycoris() {
+        use shared::flowers::*;
+        let (mut srv, c) = lab();
+        let near = add(c, [2, 0, 1]);
+        srv.world.set(c, GEKKA, 0);
+        srv.world.set(near, GEKKA, 0);
+        srv.time = 0.25;
+        srv.random_tick(c);
+        assert_eq!((srv.world.get(c), srv.world.get(near)), (Some((GEKKA_TOJI, 0)), Some((GEKKA, 0))));
+        srv.run_updates(30);
+        assert_eq!(srv.world.get(near), Some((GEKKA_TOJI, 0)), "le voisin suit");
+        srv.time = 0.75;
+        srv.random_tick(near);
+        srv.run_updates(30);
+        assert_eq!((srv.world.get(c), srv.world.get(near)), (Some((GEKKA, 0)), Some((GEKKA, 0))));
+        // Le kuro-higanbana : une seconde de fanaison a qui le touche.
+        let rose = add(c, [-3, 0, 0]);
+        srv.world.set(rose, KURO_HIGANBANA, 0);
+        let _rx = player(&mut srv, rose, None);
+        srv.tick_survival();
+        assert_eq!(srv.clients[&1].effects.get(shared::effects::WITHER).map(|e| (e.amp, e.ticks <= 40)), Some((0, true)));
+        assert!(!srv.fertilize(c, UTSUBOKAZURA, 0));
+        let bed = add(c, [0, 0, 3]);
+        srv.world.set(bed, NOBANA, 0);
+        assert!(srv.fertilize(bed, NOBANA, 0));
+        assert_eq!(srv.world.get(bed), Some((NOBANA, 1)));
+    }
+
     #[test]
     fn tall_flowers_and_petals() {
         use shared::flowers::*;

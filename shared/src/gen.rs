@@ -1467,7 +1467,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                     let (px, pz) = (bx + ox, bz + oz);
                     let (ph, biome) = column(seed, px, pz);
-                    if !crate::flowers::patches(biome).contains(&kind) {
+                    if !crate::flowers::patches_at(biome, wood(seed, px, pz, biome)).contains(&kind) {
                         continue;
                     }
                     let (tries, wide, high) = crate::flowers::spread(kind);
@@ -1580,8 +1580,13 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 },
                 SAND if biome == Biome::Desert && r % 160 == 0 => {
-                    for k in 1..=(2 + (r >> 9) % 2) as usize {
+                    let tall = (2 + (r >> 9) % 2) as usize;
+                    for k in 1..=tall {
                         c.set(lx, hu + k, lz, CACTUS);
+                    }
+                    // Un saboten sur quatre porte sa fleur.
+                    if (r >> 11) % 4 == 0 {
+                        c.set(lx, hu + tall + 1, lz, CACTUS_FLOWER);
                     }
                 }
                 _ => {}

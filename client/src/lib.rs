@@ -1157,6 +1157,8 @@ pub struct App {
     signs: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les tanas de chaque chunk : ce qu'ils portent se dessine a chaque image.
     tanas: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les kusudama de chaque chunk : ils laissent tomber leurs spores.
+    spores: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
     cont: Vec<Slot>,
@@ -1347,6 +1349,7 @@ impl App {
             banners: HashMap::new(),
             signs: HashMap::new(),
             tanas: HashMap::new(),
+            spores: HashMap::new(),
             sign_edit: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -1474,7 +1477,7 @@ impl App {
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
                         let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
-                        let (mut list, mut signs, mut tanas) = (Vec::new(), Vec::new(), Vec::new());
+                        let (mut list, mut signs, mut tanas, mut spores) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
                             if (lo..=hi).contains(b) {
                                 list.push(cell(i));
@@ -1482,7 +1485,14 @@ impl App {
                                 signs.push(cell(i));
                             } else if shared::woods::is_shelf(*b) {
                                 tanas.push(cell(i));
+                            } else if *b == shared::flowers::KUSUDAMA {
+                                spores.push(cell(i));
                             }
+                        }
+                        if spores.is_empty() {
+                            self.spores.remove(&(cx, cz));
+                        } else {
+                            self.spores.insert((cx, cz), spores);
                         }
                         if tanas.is_empty() {
                             self.tanas.remove(&(cx, cz));
@@ -1514,6 +1524,7 @@ impl App {
                     self.banners.remove(&(cx, cz));
                     self.signs.remove(&(cx, cz));
                     self.tanas.remove(&(cx, cz));
+                    self.spores.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -1892,6 +1903,7 @@ impl App {
                     self.banners.clear();
                     self.signs.clear();
                     self.tanas.clear();
+                    self.spores.clear();
                     self.sign_edit = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
@@ -2066,6 +2078,13 @@ impl App {
             let list = self.tanas.entry(key).or_default();
             list.retain(|p| *p != pos);
             if shared::woods::is_shelf(b) {
+                list.push(pos);
+            }
+        }
+        if (old == shared::flowers::KUSUDAMA) != (b == shared::flowers::KUSUDAMA) {
+            let list = self.spores.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if b == shared::flowers::KUSUDAMA {
                 list.push(pos);
             }
         }
@@ -3400,6 +3419,20 @@ impl App {
         for (id, at) in puffs {
             let drift = |k: i32| ((hash(id as i32, k, 2, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * 0.4;
             self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4 });
+        }
+        // Les kusudama proches (SporeBlossomBlock.animateTick) : une spore tombe de dessous la fleur, et d'autres
+        // flottent dans l'air au-dessous (21 x 12 x 21), environ une par tick et par fleur.
+        let near: Vec<[i32; 3]> = self.spores.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 32.0).collect();
+        for (k, p) in near.into_iter().enumerate() {
+            let r = |j: i32| (hash(p[0] ^ k as i32, p[1] + j, p[2], seed) & 0xFFFF) as f32 / 65535.0;
+            let base = IVec3::from(p).as_vec3();
+            if r(0) < dt * 20.0 {
+                self.particles.push(Particle { pos: base + Vec3::new(0.3 + r(1) * 0.4, -0.05, 0.3 + r(2) * 0.4), vel: Vec3::new(0.0, -0.8, 0.0), life: 3.0, tile: t::FLORA0 + 11, grav: 0.0 });
+            }
+            if r(3) < dt * 20.0 {
+                let at = base + Vec3::new(r(4) * 21.0 - 10.0, -r(5) * 12.0, r(6) * 21.0 - 10.0);
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, -0.15, 0.0), life: 2.5, tile: t::FLORA0 + 11, grav: 0.0 });
+            }
         }
         for p in self.projs.values_mut() {
             if p.kind != 1 && p.kind != 4 {

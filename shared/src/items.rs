@@ -809,8 +809,10 @@ pub fn compost_chance(id: Id) -> f64 {
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
-            b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => 0.65,
-            crate::flowers::HANABIRA => 0.3,
+            // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
+            crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
+            b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) || b == crate::flowers::KUSUDAMA => 0.65,
+            b if crate::flowers::petals(b) => 0.3,
             WARA | GOZA => 0.85,
             _ => 0.0,
         },
@@ -876,7 +878,7 @@ pub fn icon(id: Id) -> u16 {
             TEA => 2,
             // La grande fleur par sa fleur, les petales par quatre.
             b if crate::flowers::tall(b) => crate::flowers::UPPER,
-            crate::flowers::HANABIRA => 3,
+            b if crate::flowers::petals(b) => 3,
             _ => 0,
         };
         tile(id as B, meta, face)
@@ -955,6 +957,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
+        crate::flowers::KUSUDAMA => [0, 1, 0],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
@@ -974,7 +977,11 @@ pub fn support_ok(b: B, below: B) -> bool {
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
         _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
+        // Le lycoris noir tient aussi sur les sols de Yomi (WitherRoseBlock.mayPlaceOn).
+        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
         _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
+        crate::flowers::KUSUDAMA => center_support(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
         ONIBI | REISHI => below == SOUL_SAND,
@@ -987,7 +994,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         // L'eau voisine du pied, la lumiere des champignons : le serveur les verifie (voir `croissance`).
         SATOKIBI => matches!(below, SATOKIBI | GRASS | DIRT | SNOW | MOSS | SAND),
         SHIITAKE | BENITENGU => opaque(below),
-        CACTUS_FLOWER => below == CACTUS || opaque(below),
+        // Sur un saboten, un champ laboure ou un appui en son milieu (CactusFlowerBlock.mayPlaceOn).
+        CACTUS_FLOWER => matches!(below, CACTUS | FARMLAND) || center_support(below),
         // Une couche pleine sous la neige, verifiee par le serveur ; jamais sur la glace.
         // Le kombu se pose dans une source d'eau, sur un bloc plein ou un autre kombu (verifie par le serveur).
         KOMBU => opaque(below) || below == WATER,
@@ -1345,7 +1353,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
-        crate::flowers::HANABIRA => one(b as Id, crate::flowers::petal_count(m) as i32),
+        b if crate::flowers::petals(b) => one(b as Id, crate::flowers::petal_count(m) as i32),
         // Un demi-bloc double rend ses deux moities.
         _ if shape(b) == Shape::Slab && m & 3 == 2 => one(b as Id, 2),
         _ => one(b as Id, 1),
@@ -1580,6 +1588,8 @@ pub fn name(id: Id) -> String {
             _ if crate::flowers::index(id as B).is_some() => crate::flowers::NAMES[crate::flowers::index(id as B).unwrap_or(0)],
             _ if crate::flowers::tall(id as B) => crate::flowers::TALL_NAMES[crate::flowers::tall_index(id as B).unwrap_or(0)],
             crate::flowers::HANABIRA => "Pétales de sakura",
+            crate::flowers::NOBANA => "Nobana",
+            crate::flowers::KUSUDAMA => "Kusudama",
             GUNJO_ORE => "Minerai de gunjō",
             GUNJO_BLOCK => "Bloc de gunjō",
             NENDO => "Argile nendo",

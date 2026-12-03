@@ -737,6 +737,7 @@ impl Server {
             Ok("panneaux" | "ecriture" | "ecriture-ema") => srv.demo_signs(),
             Ok("etageres") => srv.demo_shelves(),
             Ok("bambou") => srv.demo_bamboo(),
+            Ok("fleurs") => srv.demo_flowers(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3819,6 +3820,17 @@ impl Server {
             .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), 0.3, 1.8))
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui touchent un kuro-higanbana se fanent une seconde (WitherRoseBlock.entityInside), sauf en paisible.
+        let withering: Vec<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
+            .filter(|(_, c)| self.rules.difficulty != shared::rules::PEACEFUL && self.touches_block(Vec3::from(c.pos), 0.3, 1.8, shared::flowers::KURO_HIGANBANA))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in withering {
+            self.give_effect(id, fx::Effect::new(fx::WITHER, 0, 40));
+        }
         self.frost_walk();
         for (id, c) in self.clients.iter_mut() {
             if !c.ready || c.dead || c.dim != dim {

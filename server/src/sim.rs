@@ -231,6 +231,7 @@ impl Server {
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),
+            shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
             _ => {}
         }
     }
@@ -506,6 +507,9 @@ impl Server {
                 self.advance_tree(p, m);
             }
             return;
+        }
+        if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
+            return self.tick_blossom(p, b);
         }
         if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
             return;

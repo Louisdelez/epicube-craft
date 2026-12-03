@@ -127,8 +127,8 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     add_any(v, &[FERTILIZER], dye(dyes::WHITE), 1);
     // Le gunjo (le lapis-lazuli) : la teinture bleue.
     add_any(v, &[GUNJO], dye(dyes::BLUE), 1);
-    let tall = crate::flowers::HIMAWARI..crate::flowers::HIMAWARI + crate::flowers::TALL_COUNT as B;
-    for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(tall).chain([CACTUS_FLOWER, crate::flowers::HANABIRA]) {
+    let tall = crate::flowers::TALL;
+    for b in std::iter::once(FLOWER).chain(crate::flowers::START..crate::flowers::START + crate::flowers::COUNT as B).chain(tall).chain([CACTUS_FLOWER, crate::flowers::HANABIRA, crate::flowers::NOBANA]) {
         if let Some(c) = crate::flowers::dye(b) {
             add_any(v, &[b as Id], dye(c), crate::flowers::dye_count(b));
         }

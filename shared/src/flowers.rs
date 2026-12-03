@@ -12,10 +12,14 @@
 //! | marguerite | nojigiku (chrysantheme sauvage) | gris clair |
 //! | bleuet | kikyo (campanule) | bleu |
 //! | muguet | suzuran | blanc |
+//! | rose de wither | kuro-higanbana (lycoris noir) | noir |
+//! | fleur-torche | kagaribibana (cyclamen) | orange |
+//! | fleur-oeil ouverte, fermee | gekka bijin eclos, ferme (la belle-de-nuit) | orange, gris |
 //!
 //! Puis les grandes fleurs (TallFlowerBlock, deux blocs de haut) : himawari (tournesol, jaune), hagi (lilas,
-//! magenta), tsutsuji (rosier, rouge), shakuyaku (pivoine, rose), deux teintures chacune ; et les petales de sakura
-//! (PinkPetalsBlock), un a quatre par bloc, une teinture rose chacun.
+//! magenta), tsutsuji (rosier, rouge), shakuyaku (pivoine, rose), utsubokazura (sarracenie, cyan), deux teintures
+//! chacune ; les petales de sakura et les nobana (PinkPetalsBlock, les fleurs sauvages), un a quatre par bloc, une
+//! teinture rose ou jaune chacun ; et le kusudama (la fleur a spores), pendu sous un bloc.
 //!
 //! Elles naissent par touffes, selon le biome, comme les `placed_feature` de Minecraft (`flower_default`,
 //! `flower_warm`, `flower_plains`, `flower_swamp`, `flower_flower_forest`, `flower_cherry`, `forest_flowers`,
@@ -26,7 +30,7 @@ use crate::gen::Biome;
 
 /// Premiere fleur, nombre de petites fleurs, et fin (exclue) de la plage gardee pour toutes.
 pub const START: B = dyes::END;
-pub const COUNT: u8 = 12;
+pub const COUNT: u8 = 16;
 pub const END: B = START + 32;
 
 pub const TANPOPO: B = START;
@@ -41,25 +45,39 @@ pub const NADESHIKO: B = START + 8;
 pub const NOJIGIKU: B = START + 9;
 pub const KIKYO: B = START + 10;
 pub const SUZURAN: B = START + 11;
+/// Le lycoris noir (la rose de wither) : qui le touche se fane (`effects::WITHER`).
+pub const KURO_HIGANBANA: B = START + 12;
+pub const KAGARIBIBANA: B = START + 13;
+/// Le gekka bijin, eclos la nuit, ferme le jour (EyeblossomBlock).
+pub const GEKKA: B = START + 14;
+pub const GEKKA_TOJI: B = START + 15;
 
 /// Les grandes fleurs, de deux blocs : la moitie haute porte `UPPER` (comme une porte).
 pub const HIMAWARI: B = START + 16;
 pub const HAGI: B = START + 17;
 pub const TSUTSUJI: B = START + 18;
 pub const SHAKUYAKU: B = START + 19;
-pub const TALL_COUNT: u8 = 4;
+/// L'utsubokazura (la sarracenie), venue apres les petales.
+pub const UTSUBOKAZURA: B = START + 21;
+pub const TALL_COUNT: u8 = 5;
 pub const UPPER: u8 = crate::blocks::DOOR_UPPER;
-pub const TALL_NAMES: [&str; TALL_COUNT as usize] = ["Himawari", "Hagi", "Tsutsuji", "Shakuyaku"];
-pub const TALL_KEYS: [&str; TALL_COUNT as usize] = ["himawari", "hagi", "tsutsuji", "shakuyaku"];
-const TALL_DYES: [u8; TALL_COUNT as usize] = [dyes::YELLOW, dyes::MAGENTA, dyes::RED, dyes::PINK];
+pub const TALL_NAMES: [&str; TALL_COUNT as usize] = ["Himawari", "Hagi", "Tsutsuji", "Shakuyaku", "Utsubokazura"];
+pub const TALL_KEYS: [&str; TALL_COUNT as usize] = ["himawari", "hagi", "tsutsuji", "shakuyaku", "utsubokazura"];
+const TALL_DYES: [u8; TALL_COUNT as usize] = [dyes::YELLOW, dyes::MAGENTA, dyes::RED, dyes::PINK, dyes::CYAN];
+/// Les grandes fleurs, dans l'ordre de leur rang.
+pub const TALL: [B; TALL_COUNT as usize] = [HIMAWARI, HIMAWARI + 1, HIMAWARI + 2, HIMAWARI + 3, UTSUBOKAZURA];
 
 /// Les petales de sakura : leur nombre moins un (bits 0 et 1) et leur sens (bits 2 et 3).
 pub const HANABIRA: B = START + 20;
+/// Les nobana (les fleurs sauvages), comme les petales.
+pub const NOBANA: B = START + 22;
+/// Le kusudama (la fleur a spores) : il pend sous un appui en son milieu et laisse tomber ses spores.
+pub const KUSUDAMA: B = START + 23;
 
 pub const NAMES: [&str; COUNT as usize] =
-    ["Tanpopo", "Tanpopo dorée", "Kakitsubata", "Azami", "Nazuna", "Tsubaki", "Oniyuri", "Shirayuri", "Nadeshiko", "Nojigiku", "Kikyō", "Suzuran"];
+    ["Tanpopo", "Tanpopo dorée", "Kakitsubata", "Azami", "Nazuna", "Tsubaki", "Oniyuri", "Shirayuri", "Nadeshiko", "Nojigiku", "Kikyō", "Suzuran", "Kuro-higanbana", "Kagaribibana", "Gekka bijin éclos", "Gekka bijin fermé"];
 pub const KEYS: [&str; COUNT as usize] =
-    ["tanpopo", "tanpopo_doree", "kakitsubata", "azami", "nazuna", "tsubaki", "oniyuri", "shirayuri", "nadeshiko", "nojigiku", "kikyo", "suzuran"];
+    ["tanpopo", "tanpopo_doree", "kakitsubata", "azami", "nazuna", "tsubaki", "oniyuri", "shirayuri", "nadeshiko", "nojigiku", "kikyo", "suzuran", "kuro_higanbana", "kagaribibana", "gekka_bijin", "gekka_bijin_ferme"];
 const DYES: [u8; COUNT as usize] = [
     dyes::YELLOW,
     dyes::YELLOW,
@@ -73,6 +91,10 @@ const DYES: [u8; COUNT as usize] = [
     dyes::LIGHT_GRAY,
     dyes::BLUE,
     dyes::WHITE,
+    dyes::BLACK,
+    dyes::ORANGE,
+    dyes::ORANGE,
+    dyes::GRAY,
 ];
 
 /// Le rang d'une fleur de la plage.
@@ -87,7 +109,7 @@ pub fn small(b: B) -> bool {
 
 /// Le rang d'une grande fleur.
 pub fn tall_index(b: B) -> Option<usize> {
-    (HIMAWARI..HIMAWARI + TALL_COUNT as B).contains(&b).then(|| (b - HIMAWARI) as usize)
+    TALL.iter().position(|t| *t == b)
 }
 
 /// Une grande fleur, de deux blocs.
@@ -95,9 +117,9 @@ pub fn tall(b: B) -> bool {
     tall_index(b).is_some()
 }
 
-/// Les petales de sakura.
+/// Les petales de sakura et les nobana : un a quatre par bloc, tournes.
 pub fn petals(b: B) -> bool {
-    b == HANABIRA
+    matches!(b, HANABIRA | NOBANA)
 }
 
 /// Combien de petales un bloc de petales porte (1 a 4).
@@ -107,13 +129,14 @@ pub fn petal_count(m: u8) -> u8 {
 
 /// Une fleur de la plage, quelle qu'elle soit.
 pub fn any(b: B) -> bool {
-    index(b).is_some() || tall(b) || petals(b)
+    index(b).is_some() || tall(b) || petals(b) || b == KUSUDAMA
 }
 
 /// Ce que butine la mitsubachi et ce qui l'attire en main (`bee_attractive`, `flowers`) : les fleurs, petites et
-/// grandes, les petales de sakura, la fleur de saboten, le feuillage du sakura et la pousse du hirugi.
+/// grandes, les petales et les nobana, le kusudama, la fleur de saboten, le feuillage du sakura et la pousse du
+/// hirugi ; pas le gekka bijin ferme.
 pub fn bee_food(b: B) -> bool {
-    small(b) || tall(b) || petals(b) || b == CACTUS_FLOWER || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
+    (small(b) && b != GEKKA_TOJI) || tall(b) || petals(b) || matches!(b, CACTUS_FLOWER | KUSUDAMA) || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
 }
 
 /// La teinture qu'une fleur donne a l'etabli.
@@ -121,6 +144,7 @@ pub fn dye(b: B) -> Option<u8> {
     match b {
         FLOWER => Some(dyes::RED),
         CACTUS_FLOWER | HANABIRA => Some(dyes::PINK),
+        NOBANA => Some(dyes::YELLOW),
         _ => index(b).map(|i| DYES[i]).or_else(|| tall_index(b).map(|i| TALL_DYES[i])),
     }
 }
@@ -155,10 +179,28 @@ pub enum Patch {
     ForestFlowers,
     /// `patch_sunflower` : les himawari de la plaine aux tournesols, une fois sur 3.
     Sunflower,
+    /// `wildflowers_birch_forest` : des nobana, 1 a 4, tournes au hasard ; 3 essais, chacun une fois sur deux.
+    Wildflowers,
+    /// `pale_garden_flowers` : des gekka bijin fermes, une fois sur 8, en grande touffe.
+    PaleGarden,
+    /// `flower_pale_garden` : un gekka bijin ferme seul, une fois sur 32.
+    PaleGardenOne,
 }
 
 /// Toutes les sortes de touffes, dans l'ordre ou le monde les pose : les grandes fleurs d'abord.
-pub const PATCHES: [Patch; 8] = [Patch::ForestFlowers, Patch::Sunflower, Patch::Default, Patch::Warm, Patch::Plains, Patch::Swamp, Patch::FlowerForest, Patch::Cherry];
+pub const PATCHES: [Patch; 11] = [
+    Patch::ForestFlowers,
+    Patch::Sunflower,
+    Patch::Wildflowers,
+    Patch::Default,
+    Patch::Warm,
+    Patch::Plains,
+    Patch::Swamp,
+    Patch::FlowerForest,
+    Patch::Cherry,
+    Patch::PaleGarden,
+    Patch::PaleGardenOne,
+];
 
 /// Les touffes de chaque biome : la plaine de susuki comme la plaine (et ses himawari la ou elle est plaine aux
 /// tournesols), l'erabliere comme la foret de fleurs (ses grandes fleurs comprises), les cerisiers comme le bosquet
@@ -173,6 +215,20 @@ pub fn patches(biome: Biome) -> &'static [Patch] {
         Biome::Bamboo => &[Patch::Warm],
         Biome::Cedar | Biome::Snow | Biome::Mountain => &[Patch::Default],
         Biome::Desert | Biome::Volcano => &[],
+    }
+}
+
+/// Les touffes d'un endroit : celles de son biome, sauf dans deux bois de la foret. Le bois de shirakaba
+/// (birch_forest) ajoute ses nobana ; le jardin pale de yanagi (pale_garden) n'a que ses gekka bijin.
+pub fn patches_at(biome: Biome, wood: Option<&'static crate::gen::Wood>) -> &'static [Patch] {
+    use crate::gen::{OLD_SHIRAKABA_GROVE, SHIRAKABA_GROVE, YANAGI_GARDEN};
+    let is = |w: &'static crate::gen::Wood| wood.is_some_and(|x| std::ptr::eq(x, w));
+    if is(&YANAGI_GARDEN) {
+        &[Patch::PaleGarden, Patch::PaleGardenOne]
+    } else if is(&SHIRAKABA_GROVE) || is(&OLD_SHIRAKABA_GROVE) {
+        &[Patch::Cherry, Patch::Wildflowers]
+    } else {
+        patches(biome)
     }
 }
 
@@ -202,6 +258,9 @@ pub fn tries(patch: Patch, seed: u32, x: i32, z: i32) -> (u32, u32) {
         Patch::Cherry => (if plains_noise(seed, x, z) < -0.8 { 5 } else { 10 }, 1),
         Patch::ForestFlowers => (1, 35),
         Patch::Sunflower => (sunflower_plains(seed, x + 8, z + 8) as u32, 3),
+        Patch::Wildflowers => (3, 2),
+        Patch::PaleGarden => (1, 8),
+        Patch::PaleGardenOne => (1, 32),
     }
 }
 
@@ -211,7 +270,9 @@ pub fn spread(patch: Patch) -> (u32, i32, i32) {
         Patch::Default | Patch::Warm => (64, 7, 3),
         Patch::Plains | Patch::Swamp => (64, 6, 2),
         Patch::FlowerForest | Patch::Cherry => (96, 6, 2),
-        Patch::ForestFlowers | Patch::Sunflower => (96, 7, 3),
+        Patch::ForestFlowers | Patch::Sunflower | Patch::PaleGarden => (96, 7, 3),
+        Patch::Wildflowers => (64, 6, 2),
+        Patch::PaleGardenOne => (1, 0, 0),
     }
 }
 
@@ -221,6 +282,8 @@ pub fn pick(patch: Patch, seed: u32, x: i32, z: i32, whole: u32, a: u32, b: u32)
     let flower = match patch {
         // Seize etats egalement probables : quatre nombres, quatre sens.
         Patch::Cherry => return (HANABIRA, (a % 16) as u8),
+        Patch::Wildflowers => return (NOBANA, (a % 16) as u8),
+        Patch::PaleGarden | Patch::PaleGardenOne => GEKKA_TOJI,
         Patch::ForestFlowers => [HAGI, TSUTSUJI, SHAKUYAKU][whole as usize % 3],
         Patch::Sunflower => HIMAWARI,
         Patch::Default | Patch::Warm => {
@@ -265,15 +328,17 @@ mod tests {
         let mut ids: Vec<B> = (START..START + COUNT as B).collect();
         ids.push(FLOWER);
         for b in ids {
-            assert!(small(b) && bee_food(b) && dye(b).is_some(), "{b}");
+            assert!(small(b) && (bee_food(b) || b == GEKKA_TOJI) && dye(b).is_some(), "{b}");
         }
         assert_eq!((dye(TANPOPO), dye(KIKYO), dye(SUZURAN), dye(KAKITSUBATA)), (Some(dyes::YELLOW), Some(dyes::BLUE), Some(dyes::WHITE), Some(dyes::LIGHT_BLUE)));
         assert!(!small(CACTUS_FLOWER) && bee_food(CACTUS_FLOWER));
-        for b in HIMAWARI..HIMAWARI + TALL_COUNT as B {
+        for b in TALL {
             assert!(tall(b) && !small(b) && bee_food(b) && dye(b).is_some() && dye_count(b) == 2);
         }
         assert_eq!((dye(HANABIRA), dye_count(HANABIRA), petal_count(3 | 8)), (Some(dyes::PINK), 1, 4));
         assert!(END <= crate::blocks::HIGH.end);
+        assert_eq!((dye(KURO_HIGANBANA), dye(GEKKA), dye(GEKKA_TOJI), dye(UTSUBOKAZURA), dye_count(UTSUBOKAZURA), dye(NOBANA), dye(KUSUDAMA)), (Some(dyes::BLACK), Some(dyes::ORANGE), Some(dyes::GRAY), Some(dyes::CYAN), 2, Some(dyes::YELLOW), None));
+        assert!(small(GEKKA_TOJI) && !bee_food(GEKKA_TOJI) && bee_food(GEKKA) && bee_food(KUSUDAMA) && petals(NOBANA) && tall_index(UTSUBOKAZURA) == Some(4));
     }
 
     #[test]
@@ -290,6 +355,11 @@ mod tests {
         assert_eq!(bonemeal(Biome::Plains), Some(Patch::Plains));
         assert_eq!(bonemeal(Biome::Forest), Some(Patch::Cherry));
         assert_eq!(bonemeal(Biome::Desert), None);
+        // Le bois de shirakaba a ses nobana, le jardin pale ses gekka bijin fermes, seuls.
+        assert_eq!(patches_at(Biome::Forest, Some(&crate::gen::SHIRAKABA_GROVE)), &[Patch::Cherry, Patch::Wildflowers]);
+        assert_eq!(patches_at(Biome::Forest, Some(&crate::gen::YANAGI_GARDEN)), &[Patch::PaleGarden, Patch::PaleGardenOne]);
+        assert_eq!(patches_at(Biome::Plains, None), patches(Biome::Plains));
+        assert_eq!((pick(Patch::Wildflowers, 1, 0, 0, 0, 7, 0), pick(Patch::PaleGarden, 1, 0, 0, 0, 7, 0)), ((NOBANA, 7), (GEKKA_TOJI, 0)));
         // La foret de fleurs : les onze, selon l'endroit.
         let seen: std::collections::HashSet<B> = (0..400).flat_map(|x| (0..40).map(move |z| pick(Patch::FlowerForest, 3, x * 7, z * 7, 0, 0, 0).0)).collect();
         assert!(seen.len() >= 9, "{seen:?}");

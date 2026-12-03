@@ -585,6 +585,13 @@ const ROWS: &[Row] = &[
     (crate::flowers::HIMAWARI + 2, "tsutsuji", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::HIMAWARI + 3, "shakuyaku", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     (crate::flowers::HANABIRA, "hanabira", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 12, "kuro_higanbana", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 13, "kagaribibana", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 14, "gekka_bijin", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::START + 15, "gekka_bijin_ferme", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::UTSUBOKAZURA, "utsubokazura", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::NOBANA, "nobana", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
+    (crate::flowers::KUSUDAMA, "kusudama", 0.0, 0.0, 0, T_AUCUN, 0, false, (60, 100), false, P_DETRUIT),
     // Le gunjo (le lapis-lazuli) : 3 de durete et de resistance, une pioche de pierre au moins.
     (GUNJO_ORE, "minerai_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),
     (GUNJO_BLOCK, "bloc_gunjo", 3.0, 3.0, 0, T_PIOCHE, 2, true, (0, 0), false, P_NORMAL),

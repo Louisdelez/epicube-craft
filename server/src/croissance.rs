@@ -315,11 +315,49 @@ impl Server {
     /// Le cactus touche-t-il la boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) ? On se pique des qu'on
     /// entre dans sa case : il est rentre d'un seizieme.
     pub(crate) fn touches_cactus(&self, pos: Vec3, hw: f64, h: f64) -> bool {
+        self.touches_block(pos, hw, h, CACTUS)
+    }
+
+    /// La boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) entre-t-elle dans une case du bloc `b` ?
+    pub(crate) fn touches_block(&self, pos: Vec3, hw: f64, h: f64, b: B) -> bool {
         const E: f64 = 1e-7;
         let (x0, x1) = ((pos.x - hw + E).floor() as i32, (pos.x + hw - E).floor() as i32);
         let (y0, y1) = ((pos.y + E).floor() as i32, (pos.y + h - E).floor() as i32);
         let (z0, z1) = ((pos.z - hw + E).floor() as i32, (pos.z + hw - E).floor() as i32);
-        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| self.block_at([x, y, z]).0 == CACTUS)))
+        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| self.block_at([x, y, z]).0 == b)))
+    }
+
+    /// La nuit du gekka bijin : le ciel, sans compter la pluie, assombri d'au moins 4 (Level.isDarkOutside).
+    pub(crate) fn blossom_night(&self) -> bool {
+        use std::f64::consts::{PI, TAU};
+        let d0 = (self.time.rem_euclid(1.0) - 0.25).rem_euclid(1.0);
+        let angle = (d0 * 2.0 + 0.5 - (d0 * PI).cos() / 2.0) / 3.0;
+        let d2 = 0.5 + 2.0 * (angle * TAU).cos().clamp(-0.25, 0.25);
+        ((1.0 - d2) * 11.0) as u8 >= 4
+    }
+
+    /// Le gekka bijin (EyeblossomBlock), au tick au hasard ou a celui qu'un voisin lui envoie : sur la terre des
+    /// hommes, il s'ouvre a la nuit et se ferme au jour ; quand il change, les gekka bijin pareils a trois blocs
+    /// (deux en hauteur) changent a leur tour, apres 5 a 10 ticks par bloc d'ecart.
+    pub(crate) fn tick_blossom(&mut self, p: [i32; 3], b: B) {
+        use shared::flowers::{GEKKA, GEKKA_TOJI};
+        let open = b == GEKKA;
+        if self.dim != 0 || self.blossom_night() == open {
+            return;
+        }
+        self.world.set(p, if open { GEKKA_TOJI } else { GEKKA }, 0);
+        for dy in -2..=2 {
+            for dz in -3..=3 {
+                for dx in -3..=3 {
+                    let q = [p[0] + dx, p[1] + dy, p[2] + dz];
+                    if q != p && self.world.get(q).is_some_and(|x| x.0 == b) {
+                        let d = ((dx * dx + dy * dy + dz * dz) as f64).sqrt();
+                        let delay = self.rng.range((d * 5.0) as i32, (d * 10.0) as i32 + 1);
+                        self.world.schedule(q, b, delay as u64, 0);
+                    }
+                }
+            }
+        }
     }
 
     /// Une pousse ou un bloc qui ne tient plus tombe ; renvoie vrai si `b` est l'un de ceux que l'on verifie ici.

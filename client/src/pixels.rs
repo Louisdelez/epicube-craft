@@ -2400,7 +2400,190 @@ fn flower_tiles(img: &mut Img) {
     }
     for (i, &(map, pal)) in PETAL_SPRITES.iter().enumerate() {
         Canvas::cutout(map, pal).blit(img, t::PETALS + i as u16, 255);
+    }    flora_tiles(img);
+}
+
+// ---------------------------------------------------------------- les fleurs venues ensuite (`t::FLORA0`)
+
+const F_KURO_HIGANBANA: Map = [
+    "................",
+    "..s..s....s..s..",
+    "...s.s....s.s...",
+    ".s..kkK..Kkk..s.",
+    "..sskKkkkkKkss..",
+    "....kkKrrKkk....",
+    "...s.kkrrkk.s...",
+    "......kKKk......",
+    ".......gg.......",
+    ".......g........",
+    ".......g........",
+    "........g.......",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+];
+const F_KURO_HIGANBANA_PAL: &Pal = &[('k', 0x2A1A24), ('K', 0x4A2A3C), ('r', 0x8A1A2A), ('s', 0x6A3A4A), ('g', 0x2E4A2A)];
+
+const F_KAGARIBIBANA: Map = [
+    "................",
+    "....o....o......",
+    "....oO..Oo..o...",
+    ".....oOOo..Oo...",
+    "..o..oyOo.Oo....",
+    "..Oo.OyyOOo.....",
+    "...OoOyyOo......",
+    "....OOyyO.......",
+    ".....OyO........",
+    "......g.........",
+    "......g...ll....",
+    ".....lgl.lgl....",
+    "....llg..g......",
+    "......g.g.......",
+    "......gg........",
+    "......g.........",
+];
+const F_KAGARIBIBANA_PAL: &Pal = &[('o', 0xE0602A), ('O', 0xF08A3A), ('y', 0xFFD050), ('g', 0x4E8A3A), ('l', 0x3E7A32)];
+
+const F_GEKKA: Map = [
+    "................",
+    "................",
+    ".....w...w......",
+    "....wWw.wWw.....",
+    "...w.wWwWw.w....",
+    "..wWwWooOWwWw...",
+    "...wWoOOOoWw....",
+    "..wWwoOyOowWw...",
+    "...wWoOOOoWw....",
+    "..wWwWooowWw....",
+    "...w.wWwWw.w....",
+    "....w..g..w.....",
+    ".......g........",
+    "......lgl.......",
+    ".....l.g.l......",
+    ".......g........",
+];
+const F_GEKKA_PAL: &Pal = &[('w', 0xC8C4D8), ('W', 0xF4F2FA), ('o', 0xE07020), ('O', 0xF0A040), ('y', 0xFFE080), ('g', 0x4A6A4A), ('l', 0x3A5A3A)];
+
+const F_GEKKA_TOJI: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "......aa........",
+    ".....abBa.......",
+    ".....bBBb.......",
+    ".....abBa.......",
+    "......bb........",
+    "......lg........",
+    ".......g........",
+    "......lgl.......",
+    ".....l.g.l......",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+];
+const F_GEKKA_TOJI_PAL: &Pal = &[('a', 0x5E5E66), ('b', 0x84848E), ('B', 0xA8A8B2), ('g', 0x4A6A4A), ('l', 0x3A5A3A)];
+
+const F_UTSUBO_LOW: Map = [
+    "......g..g......",
+    ".....lg..gl.....",
+    "....l.g..g.l....",
+    "...l..gggg..l...",
+    "..ll...gg...ll..",
+    ".lLl...gg...lLl.",
+    ".lLl..lggl..lLl.",
+    "llLl.lLggLl.lLll",
+    ".lL..lLggLl..Ll.",
+    ".lL.lLLggLLl.Ll.",
+    "..l.lL.gg.Ll.l..",
+    "...lL..gg..Ll...",
+    "...l...gg...l...",
+    "..l....gg....l..",
+    ".......gg.......",
+    ".......gg.......",
+];
+const F_UTSUBO_LOW_PAL: &Pal = &[('g', 0x3E7A3A), ('l', 0x4E8A3A), ('L', 0x6AA84E)];
+
+const F_UTSUBO_TOP: Map = [
+    "................",
+    "................",
+    "......cCCc......",
+    ".....cCttCc.....",
+    "....cCtTTtCc....",
+    "....CtTTTTtC....",
+    "....cCtTTtCc....",
+    ".....cCttCc.....",
+    "......cCCc......",
+    "...p..cggc..p...",
+    "..pPp..gg..pPp..",
+    "...p.l.gg.l.p...",
+    ".....lLggLl.....",
+    "....lL.gg.Ll....",
+    "...l...gg...l...",
+    ".......gg.......",
+];
+const F_UTSUBO_TOP_PAL: &Pal = &[('c', 0x2A7A8A), ('C', 0x3AA0B0), ('t', 0x60C8D0), ('T', 0x9AE4E8), ('p', 0x7A5AA0), ('P', 0xA07AC8), ('g', 0x3E7A3A), ('l', 0x4E8A3A), ('L', 0x6AA84E)];
+
+const F_KUSUDAMA: Map = [
+    "llLLllllllLLll..",
+    ".lLl.lLLl.lLl...",
+    "..l...gg...l....",
+    ".......g........",
+    ".......g........",
+    "......pPp.......",
+    ".....pPqPp......",
+    "....pPqQqPp.....",
+    "....PqQQQqP.....",
+    "....pPqQqPp.....",
+    ".....pPqPp......",
+    "......pPp.......",
+    ".......r........",
+    "......r.r.......",
+    "................",
+    "................",
+];
+const F_KUSUDAMA_PAL: &Pal = &[('l', 0x3E7A32), ('L', 0x5E9E3E), ('g', 0x4E8A3A), ('p', 0xD86A9A), ('P', 0xEC92B8), ('q', 0xF6BCD4), ('Q', 0xFFE4F0), ('r', 0xC8385A)];
+const NOBANA_PAL: &Pal = &[('p', 0xF2C832), ('P', 0xFFF6D8), ('g', 0x5E9E3E)];
+/// Les spores du kusudama : un vert tendre, grene.
+const SPORE: Map = [
+    "aabaabaaabaabaab",
+    "abaabaaabaaabaab",
+    "baabaabaabaabaab",
+    "aabaabaaabaabaab",
+    "abaabaaabaaabaab",
+    "baabaabaabaabaab",
+    "aabaabaaabaabaab",
+    "abaabaaabaaabaab",
+    "baabaabaabaabaab",
+    "aabaabaaabaabaab",
+    "abaabaaabaaabaab",
+    "baabaabaabaabaab",
+    "aabaabaaabaabaab",
+    "abaabaaabaaabaab",
+    "baabaabaabaabaab",
+    "aabaabaaabaabaab",
+];
+
+/// Les fleurs venues ensuite : kuro-higanbana, kagaribibana, gekka bijin eclos et ferme, utsubokazura (bas,
+/// haut), les nobana (un a quatre, les petales en jaune et blanc), le kusudama et ses spores.
+fn flora_tiles(img: &mut Img) {
+    let sprites: [(&Map, &Pal); 6] = [
+        (&F_KURO_HIGANBANA, F_KURO_HIGANBANA_PAL),
+        (&F_KAGARIBIBANA, F_KAGARIBIBANA_PAL),
+        (&F_GEKKA, F_GEKKA_PAL),
+        (&F_GEKKA_TOJI, F_GEKKA_TOJI_PAL),
+        (&F_UTSUBO_LOW, F_UTSUBO_LOW_PAL),
+        (&F_UTSUBO_TOP, F_UTSUBO_TOP_PAL),
+    ];
+    for (i, &(map, pal)) in sprites.iter().enumerate() {
+        Canvas::cutout(map, pal).blit(img, t::FLORA0 + i as u16, 255);
     }
+    for (i, &(map, _)) in PETAL_SPRITES.iter().enumerate() {
+        Canvas::cutout(map, NOBANA_PAL).blit(img, t::FLORA0 + 6 + i as u16, 255);
+    }
+    Canvas::cutout(&F_KUSUDAMA, F_KUSUDAMA_PAL).blit(img, t::FLORA0 + 10, 255);
+    Canvas::tiled(&SPORE, &[('a', 0x9CCB62), ('b', 0xC8E89A)]).blit(img, t::FLORA0 + 11, 255);
 }
 
 /// Une matiere unie, a peine mouchetee : trois tons ecartes de `spread`, des grains de chacun.

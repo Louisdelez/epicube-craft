@@ -315,19 +315,20 @@ Seize **teintures**, aux couleurs et dans l'ordre de Minecraft, portent le nom d
 | blanche | la poudre d'os (l'engrais), la suzuran |
 | rouge | le lycoris rouge, la tsubaki, la tsutsuji (2) |
 | rose | la fleur de saboten, la nadeshiko, la shakuyaku (2), les pétales de sakura ; rouge et blanche (2) |
-| jaune | la tanpopo, la tanpopo dorée, l'himawari (2) |
+| jaune | la tanpopo, la tanpopo dorée, l'himawari (2), les nobana |
 | bleue | la kikyō, le gunjō |
 | bleu clair | la kakitsubata ; bleue et blanche (2) |
 | magenta | l'azami, le hagi (2) ; violette et rose (2) ; bleue, rouge et rose (3) ; bleue, deux rouges et blanche (4) |
 | gris clair | la nazuna, la shirayuri, la nojigiku ; grise et blanche (2) ; noire et deux blanches (3) |
-| orange | l'oniyuri ; rouge et jaune (2) |
+| orange | l'oniyuri, le kagaribibana, le gekka bijin éclos ; rouge et jaune (2) |
 | verte | le saboten cuit au four (1 point d'expérience) |
+| noire | le kuro-higanbana |
 | vert clair | verte et blanche (2) |
-| grise | noire et blanche (2) |
-| cyan | bleue et verte (2) |
+| grise | le gekka bijin fermé ; noire et blanche (2) |
+| cyan | l'utsubokazura (2) ; bleue et verte (2) |
 | violette | bleue et rouge (2) |
 
-Une fleur donne une teinture à l'établi, une grande fleur deux, des pétales de sakura une.
+Une fleur donne une teinture à l'établi, une grande fleur deux, des pétales de sakura ou des nobana une. Le kusudama n'en donne pas.
 
 **Ce qui se teint.** La **fourrure** (une teinture et une fourrure d'une autre couleur) ; le **mōsen**, le tapis de feutre des cérémonies (les tapis de Minecraft) : deux fourrures de la même couleur côte à côte en font trois, et une teinture reteint un mōsen d'une autre couleur. C'est une natte d'un seizième de bloc, qui tient sur tout sauf l'air, tombe en objet quand son support s'en va, brûle, et que l'eau emporte ; au four, il brûle 3,35 secondes (la fourrure, 5). La **paroi shoji teinte** (le verre teinté) : huit parois shoji autour d'une teinture en donnent huit, au papier de couleur ; la lumière la traverse comme la paroi nue. La **cloison shoji teinte** (la vitre teintée) : six parois teintes en font seize, ou huit cloisons nues autour d'une teinture, huit. Parois et cloisons, teintes ou non, se déchirent quand on les casse : seul le **Toucher de soie** les rend. Une cloison s'attache aux cloisons, aux blocs pleins et aux parois shoji. La brune et la noire viendront avec la fève et l'encre.
 
@@ -358,6 +359,8 @@ La **poudre de shikkui** (la poudre de béton) : une teinture, quatre sables et 
 | marais de lotus | le marais (`flower_swamp`) : une fois sur 32 | la kakitsubata |
 | bambouseraie | la jungle (`flower_warm`) : une fois sur 16 | deux lycoris pour une tanpopo |
 | forêt de cerisiers | le bosquet de cerisiers (`flower_cherry`) : 10 touffes par chunk, 5 là où le bruit de la plaine est bas, de 96 essais | les pétales de sakura, de un à quatre, tournés au hasard |
+| bois de shirakaba | en plus, `wildflowers_birch_forest` : 3 essais, chacun une fois sur deux, de 64 fleurs | les nobana, de un à quatre, tournés au hasard |
+| jardin pâle de yanagi | `pale_garden_flowers` : une fois sur 8, 96 essais ; `flower_pale_garden` : une fois sur 32, un seul | le gekka bijin, fermé (et rien d'autre) |
 | cèdres, neiges, Alpes | la forêt, la taïga, les plaines enneigées, les collines (`flower_default`) : une fois sur 32 | deux lycoris pour une tanpopo |
 | dunes, volcans | — | aucune |
 
@@ -366,6 +369,16 @@ Une touffe déborde sur les chunks voisins. L'**engrais** sur l'herbe fait pouss
 **Les grandes fleurs** ont deux blocs de haut, comme les portes : l'**himawari** (le tournesol), le **hagi** (le trèfle de Mongolie, le lilas), la **tsutsuji** (l'azalée, le rosier) et la **shakuyaku** (la pivoine). Elles se posent là où le bloc du dessus est libre, tombent entières quand on casse l'une ou l'autre moitié (un seul objet), et la moitié du bas casse sans son support ; l'engrais en fait tomber une de plus. Elles donnent deux teintures, partent au compost (65 %), brûlent, et l'eau les emporte.
 
 **Les pétales de sakura** (les pétales roses de Minecraft) tapissent le sol, d'une à quatre poignées par bloc, tournées vers le joueur qui les pose. Un clic droit avec des pétales sur des pétales en ajoute une poignée ; l'engrais aussi, et quand il y en a déjà quatre, il en fait tomber une. Cassées, elles rendent toutes leurs poignées ; au compost, 30 %.
+
+**Les autres fleurs de Minecraft.**
+
+- Le **kuro-higanbana** (le lycoris noir, la rose de wither) tient aussi sur le sable des âmes et la roche de l'abîme. Qui entre dans sa case se fane une seconde (la fanaison I, un point de vie toutes les deux secondes), sauf en paisible. Il donne une teinture noire.
+- Le **kagaribibana** (le cyclamen, la fleur-torche) est une petite fleur orange ; au compost, 85 %.
+- Le **gekka bijin** (la belle-de-nuit, la fleur-œil) s'ouvre à la nuit et se ferme au jour, à un tick au hasard ; quand il change, ceux qui lui ressemblent à trois blocs (deux en hauteur) suivent, après 5 à 10 ticks par bloc d'écart. Il ne change que sur la terre des hommes. Éclos, il donne une teinture orange ; fermé, une grise, et la mitsubachi ne le butine pas. Il naît fermé dans le jardin pâle.
+- L'**utsubokazura** (la sarracénie, la plante-urne) est une grande fleur cyan ; l'engrais ne la multiplie pas ; au compost, 85 %.
+- Les **nobana** (les fleurs sauvages) se posent, s'ajoutent et se ramassent comme les pétales de sakura, en jaune et blanc ; ils tapissent les bois de shirakaba.
+- Le **kusudama** (la fleur à spores) pend sous un appui en son milieu ; il laisse tomber des spores, et d'autres flottent dans l'air au-dessous. La mitsubachi le butine ; au compost, 65 %.
+- La **fleur de saboten** se pose sur un saboten, un champ labouré ou un appui en son milieu ; un saboten des dunes sur quatre en porte une.
 
 **La tanpopo dorée** (huit pépites d'or autour d'une tanpopo) se pose comme une fleur. D'un clic droit sur un petit animal (tanuki, cerf, sanglier, grue, mitsubachi, ōkami, neko, uma, roba, raba, kamoshika, rakuda ; pas les villageois ni les chevaux morts-vivants), elle **le garde petit** : il redevient un nouveau-né et ne grandit plus, et la nourriture n'y fait rien. Une seconde tanpopo dorée le laisse grandir de nouveau (lui aussi depuis le début). Elle est prise, sauf en créatif, et ne ressert pas sur lui avant deux secondes. Il reste petit à la sauvegarde.
 
@@ -626,6 +639,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Huit katagami sur dix n'ont pas encore de recette (la liane, les têtes de créature, la pomme d'or enchantée, le cartographe, les bastions et les salles d'épreuves manquent). Les bannières ne marquent pas de carte (il n'y en a pas encore), ne se vendent pas chez un berger, et aucune patrouille n'en porte ; le métier hataori n'est pas encore le poste de travail d'un villageois. La lave n'allume pas de flammes passagères près d'une bannière ou d'un métier (ils ne brûlent pas). Dans Roblox, la bannière se dresse et s'accroche, de sa couleur, sans ses motifs et sans se balancer ; le métier n'ouvre pas de fenêtre, et le bouclier paré s'y voit nu (mais garde sa parure).
 - Les tanas : pas encore de tana des bois du Yomi ; dans Roblox, le tana montre son bois, sans ce qu'il porte.
 - Les panneaux : pas encore de kanban ni d'ema des bois du Yomi (ils viendront avec ces bois) ; le texte n'a ni gras, ni couleurs par lettre, ni commandes au clic (Minecraft les réserve aux commandes) ; les lignes ne sont pas filtrées. Dans Roblox, les panneaux se dressent et pendent, dans la couleur de leur bois, sans leur écrit, et on ne peut pas les écrire.
+- Les fleurs : le kuro-higanbana ne fane que les joueurs (les créatures n'ont pas encore d'effets), et le gekka bijin éclos n'empoisonne pas les mitsubachi ; le kagaribibana et l'utsubokazura n'ont pas encore leurs graines anciennes (il faudra le renifleur) ; le gekka bijin et le kusudama n'ont pas encore leurs sons ; l'himawari ne se tourne pas vers l'est.
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
 - Les arbres : pas encore d'arbres couchés ni de grands champignons dans les bois (leur part reste nue), ni de lianes sur les hinoki des marais et les kusu géants, ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. L'azalée manque. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
