@@ -206,6 +206,47 @@ impl Server {
         self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
     }
 
+    /// EPICUBE_DEMO=menuiserie : devant le joueur, pour chaque essence, son demi-plancher, ses marches, son kakine et
+    /// son kido (un rang ferme, un rang ouvert) ; a droite, un tour de marches dont les coins tournent tout seuls.
+    pub(crate) fn demo_joinery(&mut self) {
+        use shared::blocks::{DOOR_FACING, DOOR_OPEN};
+        let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -12..=14 {
+            for x in -6..=20 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..9 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for e in 0..woods::COUNT {
+            let x = o[0] + 1 + e as i32;
+            self.world.set([x, o[1], o[2] + 1], woods::slab(e), 0);
+            self.world.set([x, o[1], o[2] + 3], woods::stairs(e), 2);
+            self.world.set([x, o[1], o[2] + 5], woods::fence(e), 0);
+            // Un kido sur deux essences, entre les kakine des autres : ferme au premier rang, ouvert au second.
+            for (dz, open) in [(7, 0), (9, DOOR_OPEN)] {
+                let (b, m) = if e % 2 == 1 { (woods::gate(e), 2 << DOOR_FACING | open) } else { (woods::fence(e), 0) };
+                self.world.set([x, o[1], o[2] + dz], b, m);
+            }
+        }
+        // Le tour de marches : chaque cote monte vers le milieu, les quatre coins se forment d'eux-memes.
+        let c = [o[0] + 14, o[1], o[2] + 4];
+        self.world.set(c, woods::planks(woods::SUGI), 0);
+        for (dx, dz) in [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            let m = if dz < 0 { 2 } else if dz > 0 { 3 } else if dx < 0 { 0 } else { 1 };
+            self.world.set([c[0] + dx, c[1], c[2] + dz], woods::stairs(woods::SUGI), m);
+        }
+        // Le joueur regarde le tout de haut, depuis un pilier.
+        for dy in 0..3 {
+            self.world.set([o[0] + 6, o[1] + dy, o[2] - 4], woods::planks(woods::HINOKI), 0);
+        }
+        self.world.updates.clear();
+        self.spawn = [o[0] as f64 + 6.5, o[1] as f64 + 3.0, o[2] as f64 - 3.5];
+    }
+
     /// Le feuillage au tick aleatoire (LeavesBlock.randomTick) : venu d'un arbre et loin de tout tronc, il tombe,
     /// et laisse ce que laisse un feuillage casse a la main. Pose par un joueur, il ne tombe jamais.
     pub(crate) fn tick_leaves(&mut self, p: [i32; 3], m: u8) {

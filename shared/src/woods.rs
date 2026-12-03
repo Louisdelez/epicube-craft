@@ -42,9 +42,12 @@ pub const PLANKS: u8 = 4;
 pub const LEAVES: u8 = 5;
 /// La pousse (le plant) : la meta porte son etape (bit 3), comme le jeune cerisier d'avant.
 pub const SAPLING: u8 = 6;
+/// Le demi-plancher et les marches, tailles dans les planches de l'essence.
 pub const SLAB: u8 = 7;
 pub const STAIRS: u8 = 8;
+/// Le kakine (la cloture) : un poteau et deux traverses vers ses voisins ; on ne le saute pas.
 pub const FENCE: u8 = 9;
+/// Le kido (le portillon) : il s'ouvre a la main ou au ki, dans le sens ou l'on regarde (meta : celle des portes).
 pub const GATE: u8 = 10;
 pub const DOOR: u8 = 11;
 pub const TRAPDOOR: u8 = 12;
@@ -84,12 +87,14 @@ pub fn id(form: u8, essence: u8) -> B {
         (LEAVES, SUGI) => blocks::CEDAR_LEAVES,
         (LEAVES, KAEDE) => blocks::MAPLE_LEAVES,
         (SAPLING, SAKURA) => blocks::SAPLING,
+        (SLAB, HINOKI) => blocks::PLANK_SLAB,
+        (STAIRS, HINOKI) => blocks::PLANK_STAIRS,
         _ => START + form as B * 16 + (essence & 15) as B,
     }
 }
 
 /// Les formes qui existent deja pour chaque essence.
-const MADE: [u8; 7] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING];
+const MADE: [u8; 11] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE];
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
@@ -102,6 +107,8 @@ pub fn of(b: B) -> Option<(u8, u8)> {
         blocks::CEDAR_LEAVES => Some((LEAVES, SUGI)),
         blocks::MAPLE_LEAVES => Some((LEAVES, KAEDE)),
         blocks::SAPLING => Some((SAPLING, SAKURA)),
+        blocks::PLANK_SLAB => Some((SLAB, HINOKI)),
+        blocks::PLANK_STAIRS => Some((STAIRS, HINOKI)),
         KAEDE_ORANGE | KAEDE_GOLD => Some((LEAVES, KAEDE)),
         _ if (START..END).contains(&b) => {
             let k = b - START;
@@ -166,6 +173,28 @@ pub fn sapling(essence: u8) -> B {
     id(SAPLING, essence)
 }
 
+/// Le demi-plancher, les marches, le kakine (la cloture) et le kido (le portillon) d'une essence.
+pub fn slab(essence: u8) -> B {
+    id(SLAB, essence)
+}
+
+pub fn stairs(essence: u8) -> B {
+    id(STAIRS, essence)
+}
+
+pub fn fence(essence: u8) -> B {
+    id(FENCE, essence)
+}
+
+pub fn gate(essence: u8) -> B {
+    id(GATE, essence)
+}
+
+/// La forme d'un bloc de bois (`LOG`, `PLANKS`, `SLAB`...) ; rien pour les autres blocs.
+pub fn form(b: B) -> Option<u8> {
+    of(b).map(|(form, _)| form)
+}
+
 /// L'essence d'un tronc, sous l'une de ses quatre formes (les etiquettes `*_logs`), de planches, d'un feuillage
 /// ou d'une pousse.
 pub fn log_of(b: B) -> Option<u8> {
@@ -201,6 +230,26 @@ pub fn is_leaves(b: B) -> bool {
 
 pub fn is_sapling(b: B) -> bool {
     sapling_of(b).is_some()
+}
+
+/// Un demi-plancher de n'importe quelle essence (l'etiquette `wooden_slabs`).
+pub fn is_slab(b: B) -> bool {
+    form(b) == Some(SLAB)
+}
+
+pub fn is_stairs(b: B) -> bool {
+    form(b) == Some(STAIRS)
+}
+
+/// Un kakine de n'importe quelle essence. La palissade de bambou est une cloture elle aussi (`Shape::Fence`, et
+/// l'etiquette `wooden_fences` de Minecraft les reunit), mais pas un kakine.
+pub fn is_fence(b: B) -> bool {
+    form(b) == Some(FENCE)
+}
+
+/// Un kido de n'importe quelle essence (l'etiquette `fence_gates`).
+pub fn is_gate(b: B) -> bool {
+    form(b) == Some(GATE)
 }
 
 /// Les trois feuillages du kaede, dans l'ordre : rouge, orange, dore.
@@ -273,7 +322,8 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         LOG | WOOD => tile_of(essence, T_BARK),
         STRIPPED_LOG | STRIPPED_WOOD if log_lying(m, face) => tile_of(essence, T_STRIPPED_LYING),
         STRIPPED_LOG | STRIPPED_WOOD => tile_of(essence, T_STRIPPED),
-        PLANKS => tile_of(essence, T_PLANKS),
+        // La menuiserie montre les planches de son essence.
+        PLANKS | SLAB | STAIRS | FENCE | GATE => tile_of(essence, T_PLANKS),
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
             KAEDE_GOLD => tile_of(KAEDE, T_GOLD),
@@ -304,6 +354,10 @@ pub fn name(b: B) -> Option<String> {
         WOOD => format!("Bois de {wood}"),
         STRIPPED_WOOD => format!("Bois écorcé de {wood}"),
         PLANKS => format!("Planches de {wood}"),
+        SLAB => format!("Demi-plancher de {wood}"),
+        STAIRS => format!("Marches de {wood}"),
+        FENCE => format!("Kakine de {wood}"),
+        GATE => format!("Kido de {wood}"),
         LEAVES => match b {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
             KAEDE_ORANGE => "Feuillage orange de kaede".to_string(),
@@ -338,8 +392,19 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 7 formes, moins les 6 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 7 - 6 + 2);
+        // 10 essences x 11 formes, moins les 8 blocs d'avant, plus les 2 feuillages de plus.
+        assert_eq!(range_ids().count(), 10 * 11 - 8 + 2);
+        // La menuiserie : le demi-plancher et les marches de hinoki gardent leur numero d'avant.
+        assert_eq!((slab(HINOKI), stairs(HINOKI)), (blocks::PLANK_SLAB, blocks::PLANK_STAIRS));
+        assert_eq!((of(blocks::PLANK_SLAB), of(blocks::PLANK_STAIRS)), (Some((SLAB, HINOKI)), Some((STAIRS, HINOKI))));
+        assert_eq!((slab(SUGI), fence(HINOKI), gate(KAEDE)), (START + 7 * 16 + 1, START + 9 * 16, START + 10 * 16 + 9));
+        assert!((0..COUNT).all(|e| is_slab(slab(e)) && is_stairs(stairs(e)) && is_fence(fence(e)) && is_gate(gate(e))));
+        assert!(!is_fence(blocks::PALISADE) && !is_slab(blocks::STONE_SLAB) && !is_gate(fence(SUGI)));
+        assert_eq!((name(fence(KEYAKI)).as_deref(), name(gate(MATSU)).as_deref()), (Some("Kakine de keyaki"), Some("Kido de matsu")));
+        assert_eq!((name(blocks::PLANK_SLAB).as_deref(), name(stairs(YANAGI)).as_deref()), (Some("Demi-plancher de hinoki"), Some("Marches de yanagi")));
+        // Elle montre les planches de son essence sur toutes ses faces.
+        assert!([slab(SUGI), stairs(SUGI), fence(SUGI), gate(SUGI)].iter().all(|b| (0..6).all(|f| tile(*b, 0, f) == Some(tile_of(SUGI, T_PLANKS)))));
+        assert_eq!(tile(blocks::PLANK_STAIRS, 5, 2), Some(blocks::t::PLANKS));
         assert!(!is_leaves(blocks::WISTERIA) && is_leaves(KAEDE_ORANGE) && is_log(blocks::LOG) && !is_log(blocks::PLANKS));
         // Les quatre formes du tronc sont des troncs de leur essence ; la hache ecorce les deux qui ont leur ecorce.
         assert_eq!(log_forms(HINOKI)[0], blocks::LOG);
@@ -347,6 +412,97 @@ mod tests {
         assert_eq!((stripped(log(KUSU)), stripped(wood(KUSU))), (Some(stripped_log(KUSU)), Some(stripped_wood(KUSU))));
         assert_eq!((stripped(stripped_log(KUSU)), stripped(planks(KUSU)), stripped(blocks::STONE)), (None, None, None));
         assert_eq!(name(stripped_wood(SAKURA)).as_deref(), Some("Bois écorcé de sakura"));
+    }
+
+    /// D6c : les marches tournent en coin selon leurs voisines (StairBlock.getStairsShape), les kakine se relient
+    /// entre eux, aux kido en travers et aux faces pleines (FenceBlock.connectsTo), le kido ferme arrete les corps
+    /// comme une cloture et s'efface ouvert (FenceGateBlock).
+    #[test]
+    fn stairs_turn_fences_link_and_gates_open() {
+        use blocks::*;
+        let (st, fe, ga) = (stairs(SUGI), fence(SUGI), gate(SUGI));
+        assert_eq!((shape(slab(SUGI)), shape(st), shape(fe), shape(ga)), (Shape::Slab, Shape::Stairs, Shape::Fence, Shape::Gate));
+        assert_eq!((shape(sapling(SUGI)), shape(planks(SUGI)), shape(PLANK_SLAB), shape(PLANK_STAIRS)), (Shape::Cross, Shape::Cube, Shape::Slab, Shape::Stairs));
+        assert_eq!((material(st), material(fe), material(ga), material(PLANK_SLAB)), (planks(SUGI), planks(SUGI), planks(SUGI), PLANKS));
+        // Un petit monde autour du bloc : les voisins donnes, de l'air ailleurs.
+        let around = |cells: &[((i32, i32), B, u8)]| {
+            let cells = cells.to_vec();
+            move |dx: i32, dz: i32| cells.iter().find(|(p, _, _)| *p == (dx, dz)).map_or((AIR, 0), |(_, b, m)| (*b, *m))
+        };
+        // Des marches dont le cote haut regarde le nord (-z, sens 3) ; la gauche est a l'ouest, la droite a l'est.
+        let (east, west, south, north) = (0u8, 1u8, 2u8, 3u8);
+        let form = |m: u8, cells: &[((i32, i32), B, u8)]| stair_form(m, &around(cells));
+        assert_eq!(form(north, &[]), STAIR_STRAIGHT);
+        // Derriere elle (du cote haut), une marche qui tourne : elle ne garde qu'un quart, du cote ou l'autre monte.
+        assert_eq!(form(north, &[((0, -1), st, west)]), STAIR_OUTER_LEFT);
+        assert_eq!(form(north, &[((0, -1), STONE_STAIRS, east)]), STAIR_OUTER_RIGHT, "les marches de toutes les matieres se repondent");
+        // Devant elle (du cote bas), une marche qui tourne : elle gagne un quart de ce cote.
+        assert_eq!(form(north, &[((0, 1), st, west)]), STAIR_INNER_LEFT);
+        assert_eq!(form(north, &[((0, 1), st, east)]), STAIR_INNER_RIGHT);
+        // Une voisine de meme sens ou de l'autre moitie ne fait pas de coin ; une marche pareille a cote, du cote
+        // ou il faudrait tourner, garde la volee droite.
+        assert_eq!(form(north, &[((0, -1), st, north)]), STAIR_STRAIGHT);
+        assert_eq!(form(north, &[((0, -1), st, south)]), STAIR_STRAIGHT);
+        assert_eq!(form(north, &[((0, -1), st, west | 4)]), STAIR_STRAIGHT);
+        assert_eq!(form(north, &[((0, -1), st, west), ((1, 0), st, north)]), STAIR_STRAIGHT);
+        assert_eq!(form(north, &[((0, 1), st, west), ((-1, 0), st, north)]), STAIR_STRAIGHT);
+        assert_eq!(form(north | 4, &[((0, -1), st, west | 4)]), STAIR_OUTER_LEFT, "renversees, elles tournent de meme");
+        // Les boites : le demi-bloc, puis la moitie ou les quarts du haut.
+        let base = [0.0, 0.0, 0.0, 1.0, 0.5, 1.0];
+        assert_eq!(stair_boxes(north, STAIR_STRAIGHT), vec![base, [0.0, 0.5, 0.0, 1.0, 1.0, 0.5]]);
+        assert_eq!(stair_boxes(north, STAIR_OUTER_LEFT), vec![base, [0.0, 0.5, 0.0, 0.5, 1.0, 0.5]]);
+        assert_eq!(stair_boxes(north, STAIR_OUTER_RIGHT), vec![base, [0.5, 0.5, 0.0, 1.0, 1.0, 0.5]]);
+        assert_eq!(stair_boxes(north, STAIR_INNER_LEFT), vec![base, [0.0, 0.5, 0.0, 1.0, 1.0, 0.5], [0.0, 0.5, 0.5, 0.5, 1.0, 1.0]]);
+        assert_eq!(stair_boxes(north, STAIR_INNER_RIGHT), vec![base, [0.0, 0.5, 0.0, 1.0, 1.0, 0.5], [0.5, 0.5, 0.5, 1.0, 1.0, 1.0]]);
+        assert_eq!(stair_boxes(east, STAIR_STRAIGHT), vec![base, [0.5, 0.5, 0.0, 1.0, 1.0, 1.0]]);
+        assert_eq!(stair_boxes(east | 4, STAIR_OUTER_LEFT), vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [0.5, 0.0, 0.0, 1.0, 0.5, 0.5]], "a gauche de l'est : le nord");
+        assert_eq!(boxes_in(st, north, true, around(&[((0, 1), st, east)])), stair_boxes(north, STAIR_INNER_RIGHT));
+        assert_eq!(boxes(st, north, false, |_, _| AIR), stair_boxes(north, STAIR_STRAIGHT));
+
+        // Le kakine se relie a ses pareils de toute essence, a la palissade, aux blocs pleins (meme de verre) ; pas
+        // aux feuillages, aux kabocha, au saboten, ni a un demi-bloc.
+        let links = |cells: &[((i32, i32), B, u8)]| arm_links(fe, &around(cells));
+        assert_eq!(links(&[((1, 0), fence(KAEDE), 0), ((-1, 0), PALISADE, 0), ((0, 1), STONE, 0), ((0, -1), leaves(SUGI), 0)]), [true, true, true, false]);
+        assert_eq!(links(&[((1, 0), GLASS, 0), ((-1, 0), KABOCHA, 0), ((0, 1), CACTUS, 0), ((0, -1), slab(SUGI), 0)]), [true, false, false, false]);
+        assert_eq!(links(&[((1, 0), slab(SUGI), 2), ((-1, 0), WATER, 0), ((0, 1), TORCH, 0), ((0, -1), SHOJI, 0)]), [true, false, false, false]);
+        assert!(arm_links(PALISADE, &around(&[((1, 0), fe, 0)]))[0], "la palissade de bambou se relie au kakine");
+        // Un kido en travers relie les clotures de ses deux bouts ; dans l'autre sens, non.
+        let gate_m = |dir: u8| dir << DOOR_FACING;
+        assert_eq!(links(&[((1, 0), ga, gate_m(south)), ((-1, 0), ga, gate_m(north) | DOOR_OPEN), ((0, 1), ga, gate_m(south)), ((0, -1), ga, gate_m(east))]), [true, true, false, true]);
+        // Le dos d'une marche est plein, pas son cote bas ni son profil ; un coin rentrant ferme le profil.
+        assert_eq!(links(&[((1, 0), st, west), ((-1, 0), st, west), ((0, 1), st, east), ((0, -1), st, south)]), [true, false, false, true]);
+        assert!(!links(&[((1, 0), st, south)])[0]);
+        assert!(links(&[((1, 0), st, south), ((1, -1), st, west)])[0], "le coin rentrant montre une face pleine");
+        assert!(links(&[((1, 0), st, west | 4)])[0] && links(&[((1, 0), TRAPDOOR, DOOR_OPEN | east << DOOR_FACING)])[0]);
+        // Ce qui arrete les corps : un poteau et des bras de quatre seiziemes, hauts d'un bloc et demi.
+        assert_eq!(boxes(fe, 0, true, |_, _| AIR), vec![[0.375, 0.0, 0.375, 0.625, 1.5, 0.625]]);
+        assert_eq!(boxes(fe, 0, true, |dx, _| if dx == 1 { fe } else { AIR }), vec![[0.375, 0.0, 0.375, 0.625, 1.5, 0.625], [0.625, 0.0, 0.375, 1.0, 1.5, 0.625]]);
+        assert_eq!(boxes(PALISADE, 0, true, |_, _| AIR), vec![[0.375, 0.0, 0.375, 0.625, 1.5, 0.625]]);
+        // Son dessin : le poteau et, vers chaque voisin, deux traverses ; la palissade garde ses cannes pleines.
+        assert_eq!(boxes(fe, 0, false, |_, _| AIR), vec![[0.375, 0.0, 0.375, 0.625, 1.0, 0.625]]);
+        let drawn = boxes(fe, 0, false, |dx, dz| if (dx, dz) == (1, 0) || (dx, dz) == (0, -1) { fe } else { AIR });
+        assert_eq!(drawn.len(), 5);
+        assert_eq!((drawn[1], drawn[2]), ([0.625, 0.375, 0.4375, 1.0, 0.5625, 0.5625], [0.625, 0.75, 0.4375, 1.0, 0.9375, 0.5625]));
+        assert_eq!((drawn[3], drawn[4]), ([0.4375, 0.375, 0.0, 0.5625, 0.5625, 0.375], [0.4375, 0.75, 0.0, 0.5625, 0.9375, 0.375]));
+        assert_eq!(boxes(PALISADE, 0, false, |dx, _| if dx == 1 { fe } else { AIR }), vec![[0.375, 0.0, 0.375, 0.625, 1.0, 0.625], [0.625, 0.0, 0.375, 1.0, 1.0, 0.625]]);
+
+        // Le kido : ferme, une barre en travers de son sens, haute d'un bloc et demi ; ouvert, rien.
+        assert!(solid(ga, gate_m(south)) && !solid(ga, gate_m(south) | DOOR_OPEN) && opens_by_hand(ga) && is_signal(ga));
+        assert_eq!(boxes(ga, gate_m(south), true, |_, _| AIR), vec![[0.0, 0.0, 0.375, 1.0, 1.5, 0.625]]);
+        assert_eq!(boxes(ga, gate_m(north) | DOOR_POWERED, true, |_, _| AIR), vec![[0.0, 0.0, 0.375, 1.0, 1.5, 0.625]]);
+        assert_eq!(boxes(ga, gate_m(east), true, |_, _| AIR), vec![[0.375, 0.0, 0.0, 0.625, 1.5, 1.0]]);
+        assert!(boxes(ga, gate_m(east) | DOOR_OPEN, true, |_, _| AIR).is_empty());
+        assert!(!sturdy_up(ga, gate_m(east)) && !full_block(ga, 0) && !sturdy_up(fe, 0) && opacity(ga) == 0 && opacity(fe) == 0 && opacity(st) == 15);
+        // Son dessin : deux montants et, ferme, cinq pieces en travers ; ouvert, six pieces rabattues vers son sens.
+        let closed = boxes(ga, gate_m(south), false, |_, _| AIR);
+        assert_eq!((closed.len(), closed[0], closed[1]), (7, [0.0, 0.3125, 0.4375, 0.125, 1.0, 0.5625], [0.875, 0.3125, 0.4375, 1.0, 1.0, 0.5625]));
+        assert!(closed.iter().all(|x| x[2] >= 0.4375 && x[5] <= 0.5625));
+        let open = |dir: u8| boxes(ga, gate_m(dir) | DOOR_OPEN, false, |_, _| AIR);
+        assert_eq!(open(south).len(), 8);
+        let reach = |v: Vec<Box6>| v.iter().fold([1.0f32, 1.0, 0.0, 0.0], |a, x| [a[0].min(x[0]), a[1].min(x[2]), a[2].max(x[3]), a[3].max(x[5])]);
+        assert_eq!(reach(open(south)), [0.0, 0.4375, 1.0, 0.9375], "ouvert vers le sud");
+        assert_eq!(reach(open(north)), [0.0, 0.0625, 1.0, 0.5625], "ouvert vers le nord");
+        assert_eq!(reach(open(east)), [0.4375, 0.0, 0.9375, 1.0], "ouvert vers l'est");
     }
 
     #[test]

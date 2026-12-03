@@ -25,7 +25,7 @@ Sous terre : grottes en galeries et en grandes salles (nues, moussues ou à conc
 
 ## Les arbres et leurs bois
 
-Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc** et son **tronc écorcé**, son **bois** et son **bois écorcé**, ses **planches**, son **feuillage** et sa **pousse** ; leurs autres ouvrages (demi-blocs, marches, portes…) ne se font encore qu'en hinoki.
+Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc** et son **tronc écorcé**, son **bois** et son **bois écorcé**, ses **planches**, son **feuillage** et sa **pousse** ; chacune a aussi son **demi-plancher**, ses **marches**, son **kakine** (la barrière) et son **kido** (le portillon), décrits au chapitre Construction ; les portes, trappes, plaques et boutons ne se font encore qu'en hinoki.
 
 | Essence | Celle de Minecraft | À quoi on la reconnaît | Ses arbres (hauteur du tronc) |
 |---|---|---|---|
@@ -267,6 +267,10 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 **La trappe** se pose sans appui. Contre le côté d'un bloc, elle s'y adosse, en haut ou en bas de la case selon que l'on vise au-dessus ou au-dessous du milieu ; sur un sol, elle se met en bas, sous un plafond en haut, tournée vers le joueur. Fermée, c'est une dalle de trois seizièmes ; ouverte, elle se dresse contre son appui.
 
+**Le kido** (le portillon de Minecraft) se pose en travers du regard du joueur, déjà ouvert s'il reçoit du ki. Fermé, il arrête les corps sur un bloc et demi, comme le kakine, et celui-ci s'y raccorde ; ouvert, ses battants se rabattent et on passe. Un clic droit l'ouvre **du côté opposé au joueur** (il se retourne s'il le faut) ou le referme ; le ki l'ouvre en arrivant et le referme en partant, comme une porte. Il sonne plus aigu qu'une porte. Dureté 2, résistance 3, hache ; il brûle. Pas encore : le kido qui s'abaisse entre deux murets (il n'y a pas de murets), la bourrasque qui l'ouvre.
+
+**Barrières et marches, les règles.** Un kakine se relie à toute barrière de bois ou de bambou, à un kido posé en travers, et à tout bloc dont le côté est plein : ni feuillage, ni kabocha, ni kama, ni cactus. Les marches regardent la marche devant elles (coin sortant) puis celle derrière (coin rentrant) : si elle est tournée d'un quart et de la même moitié (haute ou basse), elles prennent le coin, sauf si une marche pareille continue déjà la volée de ce côté. Demi-plancher, marches, kakine et kido de chaque essence : dureté 2, résistance 3, hache, ils brûlent ; au four, ils tiennent 15 secondes (7,5 pour un demi-plancher). Deux demi-planchers l'un sur l'autre à l'établi rendent les planches de leur essence.
+
 **Le point visé.** Le jeu envoie au serveur l'endroit exact du bloc que l'on vise : un demi-bloc ou une marche posés contre le haut d'un côté se mettent en haut, renversés ; un demi-bloc posé contre un bloc, dans la case d'un demi-bloc pareil, le complète.
 
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
@@ -431,9 +435,11 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 
 | Bloc | Recette | Particularités |
 |---|---|---|
-| Demi-blocs (hinoki, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée et, contre un côté, selon la moitié visée ; un second demi-bloc dans la même case fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
-| Marches (mêmes matières) | 6 blocs en escalier → 4 | tournées vers le joueur, renversées sous un plafond ou contre le haut d'un côté ; on les gravit sans sauter |
-| Palissade de bambou | bambou et bâtons → 3 | se raccorde à ses voisines et aux murs ; trop haute pour être sautée |
+| Demi-blocs (les dix essences de bois, pierre, muraille, tuiles kawara, laque vermillon) | 3 blocs en ligne → 6 | posés en haut ou en bas selon la face visée et, contre un côté, selon la moitié visée ; un second demi-bloc dans la même case fait un bloc plein ; deux demi-blocs l'un sur l'autre à l'établi rendent le bloc |
+| Marches (mêmes matières) | 6 blocs en escalier → 4 | tournées vers le joueur, renversées sous un plafond ou contre le haut d'un côté ; on les gravit sans sauter ; elles **tournent d'elles-mêmes** en coin sortant ou rentrant contre des marches en équerre, quelle qu'en soit la matière |
+| Kakine (barrière, une par essence) | 4 planches et 2 bâtons (planche, bâton, planche sur deux rangs) → 3 | un poteau et deux traverses vers chaque voisin : un autre kakine ou une palissade, un kido en travers, le côté plein d'un bloc ; arrête sur un bloc et demi, on ne la saute pas |
+| Kido (portillon, un par essence) | 4 bâtons et 2 planches (bâton, planche, bâton sur deux rangs) → 1 | voir plus bas |
+| Palissade de bambou | bambou et bâtons → 3 | se raccorde à ses voisines, aux kakine et aux murs ; trop haute pour être sautée (un bloc et demi) |
 | Cloison shoji | 6 parois shoji → 16 | mince, laisse passer la lumière, se raccorde comme la palissade |
 | Échelle de corde | ficelle et bâtons → 3 | s'accroche à un mur ; on y grimpe en avançant ou en sautant, accroupi on s'y arrête ; elle évite les chutes |
 | Tatami | 6 gerbes de riz → 2 | natte posée au sol, tournée selon le regard |

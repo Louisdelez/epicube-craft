@@ -75,8 +75,8 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
    `requiresCorrectToolForDrops` dans `Blocks.java`, que les copies et les familles de couleurs et de cuivre multiplient) ; Epicube
    n'en connaît que 18 (`items.rs:570-579`). Tremie, distributeur, daruma, autel, enclume, bloc de reiseki, os,
    mousse pourpre se récoltent donc à la main chez Epicube.
-6. **Pas d'orientation libre** : bûches, piliers, citrouilles sculptées, etc. n'ont pas d'axe ; les marches n'ont pas
-   de coins.
+6. **Peu d'orientation libre** : piliers, citrouilles sculptées, etc. n'ont pas d'axe (les troncs ont le leur depuis
+   D6a, et les marches prennent leurs coins depuis D6c).
 
 ## Les 15 manques les plus importants pour le jeu (classés)
 
@@ -284,12 +284,12 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 |---|---|---|---|---|
 | `minecraft:cobblestone` | 2/6 ; pioche ; cuit en pierre | Pierre de muraille `COBBLE` blocks.rs:10 | identique | — |
 | `minecraft:cobblestone_slab` | 2/6 | Demi-muraille `COBBLE_SLAB` blocks.rs:149 | identique | — |
-| `minecraft:cobblestone_stairs` | marches à coins | Marches de muraille `COBBLE_STAIRS` blocks.rs:157 | différent : pas de coins (blocks.rs:464-474) | — |
+| `minecraft:cobblestone_stairs` | marches à coins | Marches de muraille `COBBLE_STAIRS` blocks.rs:157 | identique : coins sortants et rentrants calculés sur les marches voisines (D6c, `blocks::stair_form`) | — |
 | `minecraft:stone_slab` | demi-dalle de pierre : 2,0/6 | Dalle de pierre `STONE_SLAB` blocks.rs:148 | différent : dureté 1,5 (prise sur la pierre, items.rs:516) | — |
-| `minecraft:stone_stairs` | marches de pierre | Marches de sanctuaire `STONE_STAIRS` blocks.rs:156 | différent : pas de coins | — |
+| `minecraft:stone_stairs` | marches de pierre | Marches de sanctuaire `STONE_STAIRS` blocks.rs:156 | identique : coins (D6c) | — |
 | `minecraft:bricks` | 2/6 ; 4 briques cuites (argile) | Tuiles kawara `BRICK` blocks.rs:48 | différent : se fabrique avec pierre et charbon (craft.rs:153), pas de chaîne argile → brique | — |
 | `minecraft:brick_slab` | | Demi-tuiles kawara `KAWARA_SLAB` blocks.rs:151 | identique | — |
-| `minecraft:brick_stairs` | | Pente de toit kawara `KAWARA_STAIRS` blocks.rs:159 | différent : pas de coins | — |
+| `minecraft:brick_stairs` | | Pente de toit kawara `KAWARA_STAIRS` blocks.rs:159 | identique : coins (D6c) | — |
 | `minecraft:*_wall` (×9) | murets de pierre, pierre moussue, briques, briques de pierre, grès, briques du Nether : poteaux reliés, hauts de 1,5 pour qui saute | — | absent | murets « ishigaki » de château |
 | `minecraft:mossy_cobblestone*` `minecraft:*stone_brick*` `minecraft:smooth_stone` `minecraft:smooth_stone_slab` (×13) | pierre moussue, briques de pierre (moussues, fendues, sculptées), pierre lisse et dérivés | — | absent | pierres de rempart « kirikomi-hagi », moussues |
 | `minecraft:*sandstone*` (×18) | grès, sculpté, taillé, lisse, rouge, et dérivés | — | absent | grès des dunes de Tottori |
@@ -459,8 +459,9 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 Minecraft a 10 essences d'arbres (chêne, épicéa, bouleau, jungle, acacia, chêne noir, chêne pâle, palétuvier, cerisier,
 peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a depuis D6a les dix essences d'arbres
 (hinoki, sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura, kaede : `woods.rs`), chacune avec son tronc, ses
-planches, son feuillage et sa pousse, et depuis D6b son tronc écorcé, son bois et son bois écorcé ; leurs autres ouvrages
-viennent lot par lot (D6c à D6e), et le bois laqué vermillon reste propre à Epicube.
+planches, son feuillage et sa pousse, depuis D6b son tronc écorcé, son bois et son bois écorcé, et depuis D6c son
+demi-plancher, ses marches, son kakine (barrière) et son kido (portillon) ; leurs autres ouvrages viennent lot par lot
+(D6d et D6e), et le bois laqué vermillon reste propre à Epicube.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
@@ -477,11 +478,11 @@ viennent lot par lot (D6c à D6e), et le bois laqué vermillon reste propre à E
 | `minecraft:spruce_planks` `minecraft:birch_planks` `minecraft:jungle_planks` `minecraft:acacia_planks` `minecraft:dark_oak_planks` `minecraft:pale_oak_planks` `minecraft:mangrove_planks` `minecraft:cherry_planks` `minecraft:poplar_planks` (×9) | 9 autres planches | Planches de sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura et kaede (`woods.rs`, D6a) | identique : 2/3, hache, 15 s de combustible, quatre par tronc ; elles se mêlent dans les recettes | — |
 | `minecraft:bamboo_planks` `minecraft:crimson_planks` `minecraft:warped_planks` `minecraft:bamboo_mosaic` (×4) | planches de bambou et des 2 tiges, mosaïque de bambou | — (le bois laqué `VERMILION` tient le rôle d'une planche de plus) | absent | planches de bambou ; tressage de bambou « ajiro » |
 | `minecraft:oak_slab` | 3 → 6 ; haut, bas, double | Demi-plancher `PLANK_SLAB` blocks.rs:147 | identique (craft.rs:162) | — |
-| `minecraft:oak_stairs` | 6 → 4 ; coins intérieurs et extérieurs | Marches de hinoki `PLANK_STAIRS` blocks.rs:154 | différent : pas de coins | — |
-| `minecraft:*_slab` `minecraft:*_stairs` (×26) | demi-blocs et marches des 12 autres bois | — | absent | (avec chaque essence) |
-| `minecraft:bamboo_fence` | barrière 2/3 ; 1,5 de haut | Palissade de bambou `PALISADE` blocks.rs:162 | différent : dureté 1,5 (items.rs:523) | — |
-| `minecraft:*_fence` (×12) | 12 autres barrières de bois | — | absent | barrières « takegaki » de styles variés |
-| `minecraft:*_fence_gate` (×13) | portillons (s'ouvrent, au signal aussi) | — | absent | portillon « kido » |
+| `minecraft:oak_stairs` | 6 → 4 ; coins intérieurs et extérieurs | Marches de hinoki `PLANK_STAIRS` blocks.rs:154 | identique : 6 → 4, coins sortants et rentrants (D6c, `blocks::stair_form`, la règle de `StairBlock.getStairsShape`) | — |
+| `minecraft:*_slab` `minecraft:*_stairs` (×26) | demi-blocs et marches des 12 autres bois | Demi-plancher et marches de chacune des neuf autres essences d'arbres (D6c, `woods::slab`, `woods::stairs`) | différent : 2/3, hache, 3 → 6 et 6 → 4, feu 5/20, combustible 7,5 s et 15 s, coins ; manquent ceux du bambou et des deux tiges du Nether | (avec chaque essence) |
+| `minecraft:bamboo_fence` | barrière 2/3 ; 1,5 de haut | Palissade de bambou `PALISADE` blocks.rs:162 | différent : 2/3 et un bloc et demi pour les corps (D6c), se relie aux kakine ; recette en bambou brut et bâtons, faute de planches de bambou | — |
+| `minecraft:*_fence` (×12) | 12 autres barrières de bois | Kakine, un par essence d'arbre (D6c, `woods::fence`) | différent : dix sur douze (manquent les deux tiges du Nether) ; 2/3, hache, 4 planches et 2 bâtons → 3, un bloc et demi pour les corps, poteau et deux traverses, reliées entre barrières de bois, au kido en travers et aux côtés pleins (`blocks::links`, la règle de `FenceBlock.connectsTo`), nœud de tsuna | barrières « kakine » |
+| `minecraft:*_fence_gate` (×13) | portillons (s'ouvrent, au signal aussi) | Kido, un par essence d'arbre (D6c, `woods::gate`, `Server::toggle_gate`) | différent : dix sur treize (manquent bambou et tiges du Nether) ; 2/3, hache, 4 bâtons et 2 planches → 1, posé en travers du regard, ouvert s'il reçoit du ki, s'ouvre à la main du côté opposé au joueur, obéit au ki, arrête sur un bloc et demi fermé ; pas d'abaissement entre murets, pas d'ouverture à la bourrasque | portillon « kido » |
 | `minecraft:iron_door` `minecraft:iron_trapdoor` (×2) | porte et trappe de fer : seulement au signal | Porte de kura `IRON_DOOR` (plaques rivetées, judas) et trappe de kura `IRON_TRAPDOOR` (D4e) | identique (5/5 ; la porte se ramasse à la main, la trappe veut une pioche) | — |
 | `minecraft:oak_door` | 3/3 ; 2 blocs de haut, 3/16 d'épaisseur ; 6 planches → 3 | Porte fusuma `DOOR` (paysage à l'encre, hikite), `server/src/portes.rs` (D4e) | identique (deux moitiés, charnière de getHinge, panneau qui tourne, ki par l'une ou l'autre moitié, appui plein, butin de la moitié basse) | — |
 | `minecraft:*_door` (×12) | 12 autres portes de bois | — | absent | portes coulissantes « shōji-do », « amado » |

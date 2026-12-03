@@ -724,6 +724,7 @@ impl Server {
         }
         match std::env::var("EPICUBE_DEMO").as_deref() {
             Ok("bois") => srv.demo_woods(None),
+            Ok("menuiserie") => srv.demo_joinery(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2722,6 +2723,11 @@ impl Server {
                     self.world.set(pos, b, bm ^ 1);
                     return true;
                 }
+                // Le kido s'ouvre a la main, en s'eloignant de qui le pousse.
+                _ if blocks::shape(b) == blocks::Shape::Gate => {
+                    self.toggle_gate(id, pos, b, bm);
+                    return true;
+                }
                 // Portes et trappes de bois ou d'akagane s'ouvrent a la main ; celles de fer attendent le ki.
                 _ if blocks::opens_by_hand(b) => {
                     self.toggle_door(pos, b, bm);
@@ -3098,6 +3104,11 @@ impl Server {
                 let on = powered(cell);
                 f << blocks::DOOR_FACING | if top { blocks::DOOR_HINGE } else { 0 } | if on { blocks::DOOR_OPEN | blocks::DOOR_POWERED } else { 0 }
             }
+            // Le kido se tourne comme le joueur ; ouvert d'emblee si le ki le touche (FenceGateBlock).
+            b if blocks::shape(b) == blocks::Shape::Gate => {
+                let on = powered(cell);
+                shared::signal::index4(look) << blocks::DOOR_FACING | if on { blocks::DOOR_OPEN | blocks::DOOR_POWERED } else { 0 }
+            }
             blocks::TATAMI => (shared::signal::index4(look) >= 2) as u8,
             // La tremie se deverse vers le bloc vise, jamais vers le haut.
             blocks::HOPPER => {
@@ -3168,8 +3179,8 @@ impl Server {
         }
         if blocks::solid(nb, meta) {
             // Pas de bloc dans un joueur : sa forme exacte (une trappe, une porte, un demi-bloc), sinon le cube.
-            let near = |dx: i32, dz: i32| self.world.get([cell[0] + dx, cell[1], cell[2] + dz]).map_or(AIR, |x| x.0);
-            let mut shape = blocks::boxes(nb, meta, true, near);
+            let near = |dx: i32, dz: i32| self.world.get([cell[0] + dx, cell[1], cell[2] + dz]).unwrap_or((AIR, 0));
+            let mut shape = blocks::boxes_in(nb, meta, true, near);
             if shape.is_empty() {
                 shape.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
             }

@@ -366,9 +366,9 @@ pub fn flat_ids() -> Vec<u16> {
     shared::blocks::all_ids().filter(|id| !matches!(shape(*id), Shape::Cube | Shape::None | Shape::Fluid) && !solid_shape(*id) && items::place_block(*id).is_some()).collect()
 }
 
-/// Demi-blocs, marches, palissades et nattes : tenus ou poses au sol, ils gardent leur forme.
+/// Demi-blocs, marches, clotures, kido et nattes : tenus ou poses au sol, ils gardent leur forme.
 fn solid_shape(id: u16) -> bool {
-    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Mat | Shape::Trapdoor)
+    shared::blocks::is_block_item(id) && matches!(shape(id), Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate | Shape::Mat | Shape::Trapdoor)
 }
 
 /// Modele d'un bloc de construction : ses boites, chaque face habillee de la partie de tuile qu'elle couvre.

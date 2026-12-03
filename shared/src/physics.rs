@@ -30,8 +30,8 @@ fn hits(w: &impl BlockSource, pos: DVec3, hw: f64, h: f64) -> Vec<[f64; 6]> {
                 if !blocks::solid(b, m) {
                     continue;
                 }
-                let near = |dx: i32, dz: i32| w.cell(x + dx, y, z + dz).map_or(blocks::AIR, |c| c.0);
-                for bx in blocks::boxes(b, m, true, near) {
+                let near = |dx: i32, dz: i32| w.cell(x + dx, y, z + dz).unwrap_or((blocks::AIR, 0));
+                for bx in blocks::boxes_in(b, m, true, near) {
                     let a = [x as f64 + bx[0] as f64, y as f64 + bx[1] as f64, z as f64 + bx[2] as f64, x as f64 + bx[3] as f64, y as f64 + bx[4] as f64, z as f64 + bx[5] as f64];
                     if a[0] < hi.x && a[3] > lo.x && a[1] < hi.y && a[4] > lo.y && a[2] < hi.z && a[5] > lo.z {
                         out.push(a);
@@ -289,7 +289,8 @@ mod tests {
         let mut ground = true;
         for _ in 0..120 {
             vel.x = 4.3;
-            vel.y = if jump && ground { 9.25 } else { vel.y - 28.0 * dt };
+            // Le saut et la chute du joueur (client) : un bloc et quart de haut.
+            vel.y = if jump && ground { 9.2474 } else { -78.4 + (vel.y + 78.4) * 0.98f32.powf(20.0 * dt) };
             let r = move_body(w, &mut pos, &mut vel, 0.3, 1.8, STEP as f32, dt);
             ground = r.on_ground;
         }
@@ -310,10 +311,26 @@ mod tests {
         let wall = Grid(vec![([2, 0, 0], blocks::STONE, 0)]);
         assert!(walk(&wall, false).x < 1.8);
         assert!(walk(&wall, true).x > 3.0);
-        // Une palissade arrete meme qui saute.
+        // Une palissade arrete meme qui saute ; un kakine de bois aussi, seul ou relie a ses voisins.
         let fence = Grid(vec![([2, 0, 0], blocks::PALISADE, 0)]);
         let p = walk(&fence, true);
         assert!(p.x < 2.4, "palissade franchie : {p:?}");
+        let kakine = crate::woods::fence(crate::woods::SUGI);
+        let row = Grid((-1..=1).map(|z| ([2, 0, z], kakine, 0)).collect());
+        let p = walk(&row, true);
+        assert!(p.x < 2.4, "kakine franchi : {p:?}");
+        // Un kido ferme en travers du chemin arrete de meme ; ouvert, on passe sans sauter.
+        let kido = crate::woods::gate(crate::woods::SUGI);
+        let east = 0 << blocks::DOOR_FACING;
+        let p = walk(&Grid(vec![([2, 0, 0], kido, east)]), true);
+        assert!(p.x < 2.4, "kido ferme franchi : {p:?}");
+        let p = walk(&Grid(vec![([2, 0, 0], kido, east | blocks::DOOR_OPEN)]), false);
+        assert!(p.x > 3.0, "kido ouvert : {p:?}");
+        // Un escalier qui tourne : la marche en coin sortant ne garde qu'un quart, on la contourne de plain-pied.
+        let stairs = crate::woods::stairs(crate::woods::SUGI);
+        let corner = Grid(vec![([2, 0, 0], stairs, 3), ([2, 0, -1], stairs, 1)]);
+        let near = |dx: i32, dz: i32| corner.cell(2 + dx, 0, dz).unwrap();
+        assert_eq!(blocks::stair_form(3, &near), blocks::STAIR_OUTER_LEFT);
         // Une natte se franchit sans y penser, et l'on reste dessus.
         let p = walk(&Grid(vec![([2, 0, 0], blocks::TATAMI, 0), ([3, 0, 0], blocks::TATAMI, 0)]), false);
         assert!(p.x > 3.0, "tatami : {p:?}");

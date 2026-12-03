@@ -62,7 +62,7 @@ pub fn members(need: Id) -> Vec<Id> {
     match need {
         ANY_PLANKS => (0..woods::COUNT).map(|e| woods::planks(e) as Id).collect(),
         ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
-        ANY_WOOD_SLAB => vec![PLANK_SLAB as Id],
+        ANY_WOOD_SLAB => (0..woods::COUNT).map(|e| woods::slab(e) as Id).collect(),
         _ => match logs_essence(need) {
             Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
             None => vec![need],
@@ -76,7 +76,7 @@ pub fn fits(need: Id, have: Id) -> bool {
         || match need {
             ANY_PLANKS => crate::woods::is_planks(have as B),
             ANY_LOG => crate::woods::is_log(have as B),
-            ANY_WOOD_SLAB => have == PLANK_SLAB as Id,
+            ANY_WOOD_SLAB => crate::woods::is_slab(have as B),
             _ => logs_essence(need).is_some_and(|e| crate::woods::log_of(have as B) == Some(e)),
         }
 }
@@ -480,19 +480,24 @@ fn builtin() -> &'static [Recipe] {
         // Menuiserie et maconnerie : trois blocs en ligne font six demi-blocs, six en escalier quatre marches.
         // Tuiles kawara : de la pierre noircie au charbon.
         add(&mut v, &["SC", "CS"], &[('S', st), ('C', COAL)], BRICK as Id, 4);
-        for (mat, slab, stairs) in [
-            (PLANKS, PLANK_SLAB, PLANK_STAIRS),
-            (STONE, STONE_SLAB, STONE_STAIRS),
-            (COBBLE, COBBLE_SLAB, COBBLE_STAIRS),
-            (BRICK, KAWARA_SLAB, KAWARA_STAIRS),
-            (VERMILION, VERMILION_SLAB, VERMILION_STAIRS),
-        ] {
-            // La menuiserie n'a pas encore ses essences : toutes les planches donnent celle de hinoki.
-            let m = [('M', if mat == PLANKS { p } else { mat as Id })];
+        for (mat, slab, stairs) in [(STONE, STONE_SLAB, STONE_STAIRS), (COBBLE, COBBLE_SLAB, COBBLE_STAIRS), (BRICK, KAWARA_SLAB, KAWARA_STAIRS), (VERMILION, VERMILION_SLAB, VERMILION_STAIRS)] {
+            let m = [('M', mat as Id)];
             add(&mut v, &["MMM"], &m, slab as Id, 6);
             add(&mut v, &["M  ", "MM ", "MMM"], &m, stairs as Id, 4);
             // Deux demi-blocs l'un sur l'autre redonnent le bloc plein.
             add(&mut v, &["H", "H"], &[('H', slab as Id)], mat as Id, 1);
+        }
+        // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
+        // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
+        // planches).
+        for e in 0..crate::woods::COUNT {
+            use crate::woods as w;
+            let m = [('W', w::planks(e) as Id), ('#', s)];
+            add(&mut v, &["WWW"], &m, w::slab(e) as Id, 6);
+            add(&mut v, &["W  ", "WW ", "WWW"], &m, w::stairs(e) as Id, 4);
+            add(&mut v, &["W#W", "W#W"], &m, w::fence(e) as Id, 3);
+            add(&mut v, &["#W#", "#W#"], &m, w::gate(e) as Id, 1);
+            add(&mut v, &["H", "H"], &[('H', w::slab(e) as Id)], w::planks(e) as Id, 1);
         }
         add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
@@ -748,8 +753,11 @@ pub fn fuel(id: Id) -> f64 {
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
-        x if [CRAFT, CHEST, TRAPPED_CHEST, PLANK_STAIRS, TRAPDOOR, PLATE, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
-        x if x == PLANK_SLAB as Id => 7.5,
+        x if [CRAFT, CHEST, TRAPPED_CHEST, TRAPDOOR, PLATE, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine et le kido, 150 pour le
+        // demi-plancher.
+        x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE)) => 15.0,
+        x if crate::woods::is_slab(x as B) => 7.5,
         x if x == DOOR as Id => 10.0,
         x if x == WOOD_BUTTON as Id => 5.0,
         // Les outils de bois : 200 ticks ; l'arc yumi et la canne a peche : 300.
@@ -823,6 +831,37 @@ mod tests {
         // Trois planches en ligne : six demi-planchers.
         let g = grid([PLANKS as Id, PLANKS as Id, PLANKS as Id, 0, 0, 0, 0, 0, 0]);
         assert_eq!(match_grid(&g).map(|r| (r.out, r.n)), Some((PLANK_SLAB as Id, 6)));
+    }
+
+    /// D6c : la menuiserie de chaque essence se taille dans ses seules planches (demi-plancher, marches, kakine,
+    /// kido) ; des planches melees ne donnent rien ; tout cela chauffe le four comme dans Minecraft.
+    #[test]
+    fn each_wood_has_its_joinery() {
+        use crate::woods as w;
+        let out = |cells: [Id; 9]| match_grid(&grid(cells)).map(|r| (r.out, r.n));
+        let s = STICK;
+        for e in 0..w::COUNT {
+            let (p, other) = (w::planks(e) as Id, w::planks((e + 1) % w::COUNT) as Id);
+            let (slab, stairs, fence, gate) = (w::slab(e) as Id, w::stairs(e) as Id, w::fence(e) as Id, w::gate(e) as Id);
+            assert_eq!(out([0, 0, 0, p, p, p, 0, 0, 0]), Some((slab, 6)), "{}", name(slab));
+            assert_eq!(out([p, 0, 0, p, p, 0, p, p, p]), Some((stairs, 4)), "{}", name(stairs));
+            assert_eq!(out([p, s, p, p, s, p, 0, 0, 0]), Some((fence, 3)), "{}", name(fence));
+            assert_eq!(out([0, 0, 0, s, p, s, s, p, s]), Some((gate, 1)), "{}", name(gate));
+            assert_eq!(out([0, slab, 0, 0, slab, 0, 0, 0, 0]), Some((p, 1)), "deux demi-planchers redonnent des planches");
+            // Une planche d'une autre essence dans la recette : rien.
+            assert!(out([0, 0, 0, p, other, p, 0, 0, 0]).is_none() && out([p, s, other, p, s, p, 0, 0, 0]).is_none() && out([0, 0, 0, s, p, s, s, other, s]).is_none());
+            assert!(out([p, 0, 0, p, other, 0, p, p, p]).is_none());
+            assert_eq!((fuel(slab), fuel(stairs), fuel(fence), fuel(gate)), (7.5, 15.0, 15.0, 15.0));
+            assert!(fits(ANY_WOOD_SLAB, slab) && !fits(ANY_WOOD_SLAB, stairs) && !fits(ANY_WOOD_SLAB, p));
+        }
+        // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
+        assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (10, PLANK_SLAB as Id));
+        assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));
+        let (a, b) = (w::slab(w::SUGI) as Id, w::slab(w::KAEDE) as Id);
+        assert_eq!(out([GLASS as Id, GLASS as Id, GLASS as Id, EMBER_CRYSTAL, EMBER_CRYSTAL, EMBER_CRYSTAL, a, b, a]), Some((SUNDIAL as Id, 1)));
+        // La palissade de bambou garde sa recette et sa chaleur.
+        assert_eq!(out([BAMBOO as Id, s, BAMBOO as Id, BAMBOO as Id, s, BAMBOO as Id, 0, 0, 0]), Some((PALISADE as Id, 3)));
+        assert_eq!(fuel(PALISADE as Id), 15.0);
     }
 
     #[test]

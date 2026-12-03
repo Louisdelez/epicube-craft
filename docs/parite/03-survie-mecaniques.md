@@ -2,7 +2,7 @@
 
 Inventaire fait le 1er décembre 2026, en relisant les deux codes : Minecraft Java 26.3 décompilé
 (`sources/client-26.3`, chemins `net/minecraft/…` et `data/minecraft/…`) et Epicube Craft
-(`/Users/louis/Desktop/EpicubeCraft`, chemins relatifs à ce dossier). Aucun code n'est recopié : seules les règles et les
+(ce dépôt, chemins relatifs à sa racine). Aucun code n'est recopié : seules les règles et les
 chiffres sont repris. Les notes `notes/04-physique-et-combat.md` (déplacements, combat, faim) et
 `notes/08-contenu-par-donnees.md` (recettes, échanges, progrès) sont la base ; ce qui y est déjà détaillé n'est que rappelé.
 

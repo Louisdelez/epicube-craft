@@ -386,7 +386,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                         }
                     }
-                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat | Shape::Model | Shape::Door | Shape::Trapdoor => {
+                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Gate => {
                         // Demi-blocs et marches font de l'ombre a ce qui est dessous : leur case est sombre,
                         // ils prennent la lumiere la plus forte de leurs voisins.
                         let lit = if matches!(sh, Shape::Slab | Shape::Stairs) {
@@ -402,10 +402,14 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         } else {
                             own
                         };
-                        let near = |dx: i32, dz: i32| bl[(i as isize + dx as isize + dz as isize * P as isize) as usize];
+                        // Les voisins de cote, avec leur meta : les clotures s'y relient, les marches y tournent.
+                        let near = |dx: i32, dz: i32| {
+                            let j = (i as isize + dx as isize + dz as isize * P as isize) as usize;
+                            (bl[j], me[j])
+                        };
                         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
                         let rot = if b == TATAMI { (m & 1) as usize } else { 0 };
-                        for bx in boxes(b, m, false, near) {
+                        for bx in boxes_in(b, m, false, near) {
                             cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }

@@ -1,7 +1,7 @@
 # Parité 02 — Créatures et entités
 
 Comparaison : Minecraft Java 26.3 (`sources/client-26.3`, lecture seule) ↔ Epicube Craft
-(`/Users/louis/Desktop/EpicubeCraft`, lecture seule). On reprend les **règles et les chiffres**,
+(ce dépôt, lecture seule). On reprend les **règles et les chiffres**,
 jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft relatifs à
 `net/minecraft/` ; chemins Epicube relatifs à la racine du dépôt. Voir aussi
 `notes/05-creatures-ia-apparition.md` (IA, chemins, apparitions) : cette note ne le répète pas.

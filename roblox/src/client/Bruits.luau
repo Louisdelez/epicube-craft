@@ -151,10 +151,14 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 12 then
 		Bruits.jouer("pieces", ou, 0.35, 1.6)
 	elseif genre == 18 then
-		-- Portes et trappes : bit 0 ouverte, bits 1-2 la matiere (bois, fer, akagane), bit 3 une trappe.
+		-- Portes, trappes et kido : bit 0 ouverte, bits 1-2 la matiere (bois, fer, akagane), bit 3 une trappe,
+		-- bit 4 un kido (le portillon, plus aigu encore).
 		local ouverte = hauteur % 2 == 1
 		local matiere = math.floor(hauteur / 2) % 4
-		local ton = if math.floor(hauteur / 8) % 2 == 1 then 1.15 else 0.9
+		local ton = if math.floor(hauteur / 16) % 2 == 1
+			then 1.4
+			elseif math.floor(hauteur / 8) % 2 == 1 then 1.15
+			else 0.9
 		if matiere == 0 then
 			Bruits.jouer(if ouverte then "coffre_ouvre" else "coffre_ferme", ou, 0.8, ton)
 		else

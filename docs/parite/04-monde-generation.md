@@ -1,7 +1,7 @@
 # 04 — Parité : le monde et sa génération
 
 Comparaison entre **Minecraft Java 26.3** (code décompilé, `sources/client-26.3`) et **Epicube Craft**
-(`/Users/louis/Desktop/EpicubeCraft`, chemins ci-dessous relatifs à ce dossier). Domaine : dimensions,
+(ce dépôt, chemins ci-dessous relatifs à sa racine). Domaine : dimensions,
 biomes, structures, grottes, minerais, nappes et lave, hauteur du monde, météo, jour/nuit et lune,
 bordure, graine et types de monde. Complète la note `notes/02-generation-du-monde.md` (mécanique interne
 du générateur), sans la répéter.

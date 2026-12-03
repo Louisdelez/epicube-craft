@@ -96,6 +96,24 @@ local function tourner(px: { number }, dir: number): ({ number }, { number })
 	end
 	return { x0, y0, z0 }, { x1, y1, z1 }
 end
+-- Les pieces d'un kido dessine le sens vers +z, en seiziemes (blocks::gate_parts) : ses deux montants, puis ses
+-- battants fermes ou rabattus.
+local MONTANTS = { { 0, 5, 7, 2, 16, 9 }, { 14, 5, 7, 16, 16, 9 } }
+local BATTANTS_FERMES = {
+	{ 6, 6, 7, 10, 15, 9 },
+	{ 2, 6, 7, 6, 9, 9 },
+	{ 2, 12, 7, 6, 15, 9 },
+	{ 10, 6, 7, 14, 9, 9 },
+	{ 10, 12, 7, 14, 15, 9 },
+}
+local BATTANTS_OUVERTS = {
+	{ 0, 6, 13, 2, 15, 15 },
+	{ 14, 6, 13, 16, 15, 15 },
+	{ 0, 6, 9, 2, 9, 13 },
+	{ 0, 12, 9, 2, 15, 13 },
+	{ 14, 6, 9, 16, 9, 13 },
+	{ 14, 12, 9, 16, 15, 13 },
+}
 -- Les quarts de tour du dessus d'un futon selon son sens (blocks::top_turns).
 local TOUR_FUTON = { 3, 1, 0, 2 }
 -- Le bois de la hampe et de la traverse d'une banniere nobori (client/src/pixels.rs, banner_pole).
@@ -181,6 +199,18 @@ local function pave(
 	revetir(piece, tuiles, T, nil, transparence, decalage, quarts)
 	piece.Parent = groupe
 	return piece
+end
+
+-- Ce qui arrete les corps sans se voir ni se viser : une cloture se dessine sur un bloc et arrete sur un et demi
+-- (blocks::boxes, `collide`).
+local function butee(groupe: Model, coin: Vector3, mn: { number }, mx: { number })
+	local piece = modele:Clone()
+	piece.Size = Vector3.new(mx[1] - mn[1], mx[2] - mn[2], mx[3] - mn[3]) * T
+	piece.Position = coin + Vector3.new(mn[1] + mx[1], mn[2] + mx[2], mn[3] + mx[3]) * T / 2
+	piece.Transparency = 1
+	piece.CanCollide = true
+	piece.CanQuery = false
+	piece.Parent = groupe
 end
 
 -- Un plan horizontal a la hauteur `h` du bloc, sa tuile tournee de `quarts` (rails, cordes, fils).
@@ -413,6 +443,95 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			mn, mx = { 0, 0, 0 }, { 1, 0.1875, 1 }
 		end
 		pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
+	elseif info.forme == 6 then
+		-- Demi-blocs : en bas, en haut ; double, c'est un cube comme un autre.
+		local moitie = bit32.band(m, 3)
+		if moitie > 1 then
+			return false
+		end
+		local bas = moitie * 0.5
+		pave(groupe, coin, { 0, bas, 0 }, { 1, bas + 0.5, 1 }, tuiles, bloc, nil, true)
+	elseif info.forme == 7 then
+		-- Marches (blocks::stair_boxes) : le demi-bloc, en bas ou en haut si elles sont renversees (bit 2), et dans
+		-- l'autre moitie les quarts de leur tournant : `voisins` vaut 0 droites, 1 et 2 coin rentrant a gauche et a
+		-- droite, 3 et 4 coin sortant.
+		local renverse = bit32.band(m, 4) ~= 0
+		local lo = if renverse then 0.5 else 0
+		local hi = 0.5 - lo
+		local f = DIRS4[bit32.band(m, 3) + 1]
+		local gauche, droite, arriere = { f[2], -f[1] }, { -f[2], f[1] }, { -f[1], -f[2] }
+		local function etendue(v: number): (number, number)
+			if v > 0 then
+				return 0.5, 1
+			elseif v < 0 then
+				return 0, 0.5
+			end
+			return 0, 1
+		end
+		-- Le pave du cote `a` (une moitie), ou du coin entre `a` et `b` (un quart).
+		local function part(a: { number }, b: { number })
+			local x0, x1 = etendue(a[1] + b[1])
+			local z0, z1 = etendue(a[2] + b[2])
+			pave(groupe, coin, { x0, hi, z0 }, { x1, hi + 0.5, z1 }, tuiles, bloc, nil, true)
+		end
+		local nul = { 0, 0 }
+		pave(groupe, coin, { 0, lo, 0 }, { 1, lo + 0.5, 1 }, tuiles, bloc, nil, true)
+		if voisins == 3 then
+			part(f, gauche)
+		elseif voisins == 4 then
+			part(f, droite)
+		else
+			part(f, nul)
+			if voisins == 1 then
+				part(arriere, gauche)
+			elseif voisins == 2 then
+				part(arriere, droite)
+			end
+		end
+	elseif info.forme == 8 then
+		-- Clotures : un poteau de quatre seiziemes et, vers chaque voisin relie (bits 0 a 3 de `voisins`), les deux
+		-- traverses du kakine ou les cannes de la palissade de bambou, sur toute sa hauteur. On ne les saute pas :
+		-- elles arretent les corps sur un bloc et demi.
+		pave(groupe, coin, { 0.375, 0, 0.375 }, { 0.625, 1, 0.625 }, tuiles, bloc)
+		butee(groupe, coin, { 0.375, 0, 0.375 }, { 0.625, 1.5, 0.625 })
+		local bras = if bloc == B.palissade then { { 0, 16 } } else { { 6, 9 }, { 12, 15 } }
+		for k = 0, 3 do
+			if bit32.btest(voisins, bit32.lshift(1, k)) then
+				for _, h in bras do
+					local cote = if bloc == B.palissade then 6 else 7
+					local mn, mx = tourner({ cote, h[1], 10, 16 - cote, h[2], 16 }, k)
+					pave(groupe, coin, mn, mx, tuiles, bloc)
+				end
+				local mn, mx = tourner({ 6, 0, 10, 10, 24, 16 }, k)
+				butee(groupe, coin, mn, mx)
+			end
+		end
+	elseif info.forme == 9 then
+		-- Cloisons : un montant de deux seiziemes et un bras vers chaque voisin relie ; seule, elle se tend d'un
+		-- bord a l'autre.
+		local seule = bit32.band(voisins, 15) == 0
+		pave(groupe, coin, { 0.4375, 0, 0.4375 }, { 0.5625, 1, 0.5625 }, tuiles, bloc, nil, true)
+		for k = 0, 3 do
+			if bit32.btest(voisins, bit32.lshift(1, k)) or (seule and k < 2) then
+				local mn, mx = tourner({ 7, 0, 9, 9, 16, 16 }, k)
+				pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
+			end
+		end
+	elseif info.forme == 18 then
+		-- Kido : deux montants et des battants, fermes en travers de son sens (bits 2-3) ou rabattus quand il est
+		-- ouvert (bit 0). Ferme, il arrete comme une cloture ; ouvert, il laisse passer.
+		local dir = bit32.band(bit32.rshift(m, 2), 3)
+		local ouvert = bit32.band(m, 1) == 1
+		for _, pieces in { MONTANTS, if ouvert then BATTANTS_OUVERTS else BATTANTS_FERMES } do
+			for _, px in pieces do
+				local mn, mx = tourner(px, dir)
+				pave(groupe, coin, mn, mx, tuiles, bloc)
+			end
+		end
+		if not ouvert then
+			local mn, mx = tourner({ 0, 0, 6, 16, 24, 10 }, dir)
+			butee(groupe, coin, mn, mx)
+		end
 	elseif bloc == B.relais or bloc == B.balance then
 		local t = table.create(6, S.dalle)
 		t[3] = tuiles[3]

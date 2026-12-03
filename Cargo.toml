@@ -13,12 +13,20 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
-# Profil de verification : les memes optimisations que la version publiee, sans l'optimisation du programme
-# entier, pour que les tests et les essais se compilent vite (`cargo test --profile verif`). Le jeu publie garde
-# le profil release.
+# Profil de travail : les memes optimisations que la version publiee, sans l'optimisation du programme entier, et
+# en compilation incrementale : apres une retouche, seul ce qui a change est recompile, par petites unites
+# (`cargo test --profile verif`). Le jeu publie garde le profil release.
 [profile.verif]
 inherits = "release"
+opt-level = 1
 lto = "off"
+codegen-units = 256
+incremental = true
+
+# Les bibliotheques ne changent pas d'une retouche a l'autre : elles gardent leurs seize unites et l'optimisation
+# complete. Seules nos caisses, recompilees a chaque retouche, sont optimisees plus legerement.
+[profile.verif.package."*"]
+opt-level = 3
 codegen-units = 16
 
 # Bibliotheques retouchees, gardees dans vendor/ :

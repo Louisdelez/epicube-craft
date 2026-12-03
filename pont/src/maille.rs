@@ -40,8 +40,10 @@ fn special(b: B) -> bool {
 
 /// Ce que le dessin d'un bloc doit savoir de ses voisins (client/src/mesh.rs) : pour un fil, ses bras (bits 0
 /// a 3, dans l'ordre +X, -X, +Z, -Z) et ceux qui grimpent (bits 4 a 7) ; pour une corde, 1 si elle court
-/// selon x.
+/// selon x ; pour une cloture ou une cloison, ses bras (bits 0 a 3, meme ordre) ; pour des marches, leur
+/// tournant (blocks::STAIR_STRAIGHT a STAIR_OUTER_RIGHT).
 fn extra(world: &World, x: i32, y: i32, z: i32, b: B) -> u8 {
+    let near = |dx: i32, dz: i32| at_bm(world, x + dx, y, z + dz);
     match b {
         blocks::WIRE => {
             let get = |q: [i32; 3]| at_bm(world, q[0], q[1], q[2]);
@@ -53,7 +55,11 @@ fn extra(world: &World, x: i32, y: i32, z: i32, b: B) -> u8 {
             let side = |dx: i32| matches!(at(world, x + dx, y, z), Some(blocks::TRIPWIRE | blocks::HOOK));
             (side(1) || side(-1)) as u8
         }
-        _ => 0,
+        _ => match blocks::shape(b) {
+            Shape::Stairs => blocks::stair_form(at_bm(world, x, y, z).1, &near),
+            Shape::Fence | Shape::Pane => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k),
+            _ => 0,
+        },
     }
 }
 
@@ -290,5 +296,30 @@ mod tests {
         let bulb: Vec<&[u8]> = boxes.chunks(BOX).filter(|b| u16::from_le_bytes([b[6], b[7]]) == blocks::COPPER_BULB + 2).collect();
         assert_eq!(bulb.len(), 1, "{boxes:?}");
         assert_eq!((bulb[0][0], bulb[0][1], bulb[0][2], bulb[0][9]), (3, 8, 3, 3));
+    }
+
+    /// Clotures et marches partent avec ce que leur dessin doit a leurs voisins : les bras, le tournant.
+    #[test]
+    fn fences_send_their_arms_and_stairs_their_turn() {
+        use shared::woods;
+        let mut world = World::new();
+        let mut c = flat(40);
+        // Trois kakine en equerre : celui du coin se lie vers +x et vers +z.
+        for (x, z) in [(3, 3), (4, 3), (3, 4)] {
+            c.set(x, 40, z, woods::fence(woods::SUGI));
+        }
+        // Deux marches en equerre : la premiere monte vers +x, sa voisine de devant vers +z.
+        c.set(8, 40, 8, woods::stairs(woods::SUGI));
+        c.set(9, 40, 8, woods::stairs(woods::SUGI));
+        c.m[shared::chunk::idx(9, 40, 8)] = 2;
+        world.insert((0, 0), c);
+        let boxes = section(&world, 0, 0, 2);
+        let near = |x: u8, z: u8| boxes.chunks(BOX).find(|b| (b[0], b[1], b[2]) == (x, 8, z)).map(|b| b[10]);
+        assert_eq!(near(3, 3), Some(0b0101), "le coin : +x et +z");
+        assert_eq!(near(4, 3), Some(0b0010), "le bout : -x");
+        assert_eq!(near(3, 4), Some(0b1000), "le bout : -z");
+        let turn = near(8, 8).unwrap();
+        assert!(matches!(turn, blocks::STAIR_OUTER_LEFT | blocks::STAIR_OUTER_RIGHT), "un coin sortant : {turn}");
+        assert_eq!(near(9, 8), Some(blocks::STAIR_STRAIGHT), "sa voisine reste droite");
     }
 }

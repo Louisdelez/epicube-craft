@@ -1,6 +1,6 @@
-//! Portes et trappes (DoorBlock et TrapDoorBlock de Minecraft) : la fusuma, la porte de kura et celle
-//! d'akagane, de deux blocs de haut ; l'age-buta, la trappe de kura et celle d'akagane. Le bois et l'akagane
-//! s'ouvrent a la main, le fer seulement au ki.
+//! Portes, trappes et portillons (DoorBlock, TrapDoorBlock et FenceGateBlock de Minecraft) : la fusuma, la porte
+//! de kura et celle d'akagane, de deux blocs de haut ; l'age-buta, la trappe de kura et celle d'akagane ; le kido
+//! de chaque essence de bois. Le bois et l'akagane s'ouvrent a la main, le fer seulement au ki.
 use super::*;
 use shared::blocks::{self, B};
 use shared::signal::add;
@@ -19,15 +19,35 @@ impl Server {
         self.door_sound(pos, b, m & blocks::DOOR_OPEN != 0);
     }
 
-    /// Le bruit d'une porte ou d'une trappe qui s'ouvre ou se ferme.
+    /// Ouvre ou ferme a la main le kido en `pos`. Il s'ouvre en s'eloignant de qui le pousse : s'il lui faisait
+    /// face, il se retourne d'abord (FenceGateBlock.useWithoutItem).
+    pub(crate) fn toggle_gate(&mut self, id: u32, pos: [i32; 3], b: B, m: u8) {
+        let mut m = m ^ blocks::DOOR_OPEN;
+        if m & blocks::DOOR_OPEN != 0 {
+            let look = self.clients.get(&id).map_or([0.0, 0.0, 1.0], |c| [c.yaw.sin(), 0.0, c.yaw.cos()]);
+            let dir = shared::signal::index4(look);
+            if blocks::facing_of(m) == shared::signal::neg(shared::signal::DIRS4[dir as usize]) {
+                m = (m & !(3 << blocks::DOOR_FACING)) | dir << blocks::DOOR_FACING;
+            }
+        }
+        self.world.set(pos, b, m);
+        self.door_sound(pos, b, m & blocks::DOOR_OPEN != 0);
+    }
+
+    /// Le bruit d'une porte, d'une trappe ou d'un kido qui s'ouvre ou se ferme (bit 0 ouvert, bits 1 et 2 la
+    /// matiere, bit 3 une trappe, bit 4 un kido).
     pub(crate) fn door_sound(&mut self, pos: [i32; 3], b: B, open: bool) {
         let matter = match b {
             blocks::IRON_DOOR | blocks::IRON_TRAPDOOR => 1,
             _ if shared::copper::of(b).is_some() => 2,
             _ => 0,
         };
-        let trap = (blocks::shape(b) == blocks::Shape::Trapdoor) as u8;
-        self.sound(pos, shared::proto::sound::DOOR, open as u8 | matter << 1 | trap << 3);
+        let kind = match blocks::shape(b) {
+            blocks::Shape::Trapdoor => 8,
+            blocks::Shape::Gate => 16,
+            _ => 0,
+        };
+        self.sound(pos, shared::proto::sound::DOOR, (open as u8) | matter << 1 | kind);
     }
 
     /// La charniere d'une porte posee en `cell`, regardant vers `f` (DoorBlock.getHinge) : du cote ou il y a le
@@ -193,6 +213,111 @@ mod tests {
         srv.clients.get_mut(&id).unwrap().inv[0] = None;
         srv.use_item(id, Some((on, [on[0], on[1] + 1, on[2]])));
         assert_eq!(srv.world.get(on), Some((IRON_TRAPDOOR, 2 << DOOR_FACING)));
+    }
+
+    /// D6c : le kido (le portillon) se pose dans le sens du regard ; la main l'ouvre en l'eloignant de qui le pousse
+    /// (il se retourne s'il lui faisait face) ; le ki l'ouvre et le referme comme une porte, et laisse la main au
+    /// joueur entre-temps ; casse, il se ramasse.
+    #[test]
+    fn gates_open_away_from_the_hand_and_obey_ki() {
+        use shared::woods;
+        let (mut srv, c) = lab();
+        let (id, rx) = player(&mut srv, c);
+        let gate = woods::gate(woods::SUGI);
+        let floor = [c[0], c[1], c[2]];
+        let at = [c[0], c[1] + 1, c[2]];
+        let front = [at[0], at[1], at[2] + 1];
+        give(&mut srv, id, gate);
+        // Le joueur regarde vers le nord (-z, sens 3) : le kido se pose dans ce sens, ferme, en travers du chemin.
+        srv.use_item(id, Some((floor, at)));
+        let (north, south) = (3 << DOOR_FACING, 2 << DOOR_FACING);
+        assert_eq!(srv.world.get(at), Some((gate, north)));
+        assert_eq!(blocks::boxes(gate, north, true, |_, _| AIR), vec![[0.0, 0.0, 0.375, 1.0, 1.5, 0.625]]);
+        // La main l'ouvre, vers le nord, loin du joueur ; ouvert, il n'arrete plus rien. Puis elle le referme.
+        let _ = rx.try_iter().count();
+        srv.use_item(id, Some((at, front)));
+        assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN)));
+        assert!(!blocks::solid(gate, north | DOOR_OPEN) && blocks::boxes(gate, north | DOOR_OPEN, true, |_, _| AIR).is_empty());
+        srv.use_item(id, Some((at, front)));
+        assert_eq!(srv.world.get(at), Some((gate, north)));
+        // Deux bruits de kido, ouvert puis ferme : le bit 4 les distingue de ceux des portes.
+        let heard: Vec<u8> = rx.try_iter().filter_map(|m| if let ServerMsg::Sound { kind: shared::proto::sound::DOOR, pitch, .. } = m { Some(pitch) } else { None }).collect();
+        assert_eq!(heard, vec![17, 16], "ouvert puis ferme");
+        // Tourne vers le joueur (vers le sud), il se retourne en s'ouvrant : toujours loin de qui le pousse.
+        srv.world.set(at, gate, south);
+        srv.use_item(id, Some((at, front)));
+        assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN)));
+        // En long (vers l'est), il garde son sens.
+        srv.world.set(at, gate, 0);
+        srv.use_item(id, Some((at, front)));
+        assert_eq!(srv.world.get(at), Some((gate, DOOR_OPEN)));
+        // Le ki : un bloc de reiseki a cote l'ouvre, et il s'en souvient.
+        srv.world.set(at, gate, north);
+        let block = [at[0] + 1, at[1], at[2]];
+        srv.world.set(block, blocks::VOLT_BLOCK, 0);
+        srv.evaluate(srv.world.rt);
+        assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));
+        // La main le referme entre-temps : le ki, qui n'a pas change, ne le rouvre pas.
+        srv.use_item(id, Some((at, front)));
+        srv.evaluate(srv.world.rt);
+        assert_eq!(srv.world.get(at), Some((gate, north | DOOR_POWERED)));
+        // Le ki parti, il reste ferme et oublie ; revenu, il s'ouvre.
+        srv.world.set(block, AIR, 0);
+        srv.evaluate(srv.world.rt);
+        assert_eq!(srv.world.get(at), Some((gate, north)));
+        srv.world.set(block, blocks::VOLT_BLOCK, 0);
+        srv.evaluate(srv.world.rt);
+        assert_eq!(srv.world.get(at), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));
+        // Pose contre le ki, il est ouvert d'emblee.
+        let (floor2, at2) = ([c[0] + 2, c[1], c[2]], [c[0] + 2, c[1] + 1, c[2]]);
+        srv.use_item(id, Some((floor2, at2)));
+        assert_eq!(srv.world.get(at2), Some((gate, north | DOOR_OPEN | DOOR_POWERED)));
+        // Casse, il se ramasse.
+        srv.break_block(at, true);
+        srv.tick_updates();
+        assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
+        assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![gate]);
+    }
+
+    /// D6c : la menuiserie de chaque essence se pose comme celle de hinoki : le demi-plancher en bas ou en haut,
+    /// deux qui se completent ; les marches le cote haut vers le regard ; le kakine tient la laisse comme la
+    /// palissade.
+    #[test]
+    fn each_wood_builds_like_hinoki() {
+        use shared::woods;
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, c);
+        let floor = [c[0], c[1], c[2]];
+        let at = [c[0], c[1] + 1, c[2]];
+        for e in 0..woods::COUNT {
+            let (slab, stairs, fence) = (woods::slab(e), woods::stairs(e), woods::fence(e));
+            // Le demi-plancher : sur le sol, en bas ; un second sur le premier le complete.
+            give(&mut srv, id, slab);
+            srv.clients.get_mut(&id).unwrap().hit = [0.5, 1.0, 0.5];
+            srv.use_item(id, Some((floor, at)));
+            assert_eq!(srv.world.get(at), Some((slab, 0)), "{}", shared::items::name(slab));
+            srv.use_item(id, Some((at, [at[0], at[1] + 1, at[2]])));
+            assert_eq!(srv.world.get(at), Some((slab, 2)));
+            // Casse, le bloc plein rend ses deux moities.
+            srv.break_block(at, true);
+            srv.tick_updates();
+            assert_eq!(srv.drops.iter().map(|d| (d.stack.id, d.stack.n)).collect::<Vec<_>>(), vec![(slab, 2)]);
+            srv.drops.clear();
+            // Les marches : le cote haut vers le nord, ou regarde le joueur.
+            give(&mut srv, id, stairs);
+            srv.use_item(id, Some((floor, at)));
+            assert_eq!(srv.world.get(at), Some((stairs, 3)), "{}", shared::items::name(stairs));
+            srv.world.set(at, AIR, 0);
+            // Le kakine : pose, il se casse a la hache comme ses planches et se ramasse.
+            give(&mut srv, id, fence);
+            srv.use_item(id, Some((floor, at)));
+            assert_eq!(srv.world.get(at), Some((fence, 0)), "{}", shared::items::name(fence));
+            assert_eq!(shared::items::hardness(fence), shared::items::hardness(woods::planks(e)));
+            srv.break_block(at, true);
+            srv.tick_updates();
+            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![fence]);
+            srv.drops.clear();
+        }
     }
 
     /// Un demi-bloc pose contre le haut d'un cote se met en haut ; dans la case d'un demi-bloc pareil, il le

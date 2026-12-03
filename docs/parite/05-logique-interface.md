@@ -1,7 +1,7 @@
 # 05 — Parité : logique des blocs (A) et interface (B)
 
 Comparaison règle par règle entre Minecraft Java 26.3 (code décompilé, `sources/client-26.3/`) et Epicube
-Craft (`/Users/louis/Desktop/EpicubeCraft`). On compare des **mécaniques et des chiffres**, jamais du code,
+Craft (ce dépôt). On compare des **mécaniques et des chiffres**, jamais du code,
 des textures ou des noms. Les équivalents japonais déjà présents dans Epicube (lanterne hitodama, daruma
 guetteur, relais ofuda, balance onmyo, poussoir karakuri, plancher rossignol…) comptent comme « présents »
 quand leur rôle de jeu est le même.
@@ -20,9 +20,9 @@ Conventions :
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 214 | 75 (35 %) | 52 (24 %) | 87 (41 %) |
+| A — Logique des blocs | 214 | 77 (36 %) | 52 (24 %) | 85 (40 %) |
 | B — Interface et contrôle | 231 | 64 (28 %) | 48 (21 %) | 119 (52 %) |
-| **Total** | **445** | **139 (31 %)** | **100 (22 %)** | **206 (46 %)** |
+| **Total** | **445** | **141 (32 %)** | **100 (22 %)** | **204 (46 %)** |
 
 Lecture rapide : le **cœur des circuits** (force 0–15, charges fortes/faibles, délais de lanterne, relais,
 balance, daruma, lampe, grillage, sceau, limite de 12 blocs) est déjà calqué sur Minecraft au tick près.
@@ -140,8 +140,8 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Lampe : allumée tout de suite, éteinte 4 ticks après | affichage | lanterne andon, 2 bat. `signal.rs:400-406` | `identique` | — |
 | Porte et trappe de bois (main + signal) | passage commandé | fusuma et age-buta, et celles d'akagane (D4e, `server/src/portes.rs`) : les deux moitiés d'une porte au ki de l'une ou l'autre | `identique` | — |
 | Porte et trappe en fer (signal seulement) | porte sécurisée | porte et trappe de kura (D4e) | `identique` | — |
-| Trappe | passage au sol, piège | — | `absent` | « Trappe de tatami » / trappe de grenier |
-| Portillon | clôture commandée | — | `absent` | « Kido » : portillon de bambou |
+| Trappe | passage au sol, piège | age-buta de bois, d'akagane et de kura (D4e, `server/src/portes.rs`) | `identique` | — |
+| Portillon | clôture commandée | kido de chaque essence (D6c, `Server::toggle_gate`) : main et ki, ouvert à la pose s'il est alimenté | `identique` | — |
 | TNT allumée par signal (80 ticks) | explosif commandé | feux d'artifice, 4 s `signal.rs:415,521` | `identique` | — |
 | Bloc musical : 25 notes, front montant | musique | tambour taiko, 25 notes `signal.rs:434-442`, `lib.rs:2105` | `identique` | — |
 | Bloc musical : 16 timbres selon le bloc dessous (+ têtes) | orchestre | un seul timbre (taiko) | `différent` | Shamisen (bois), koto (laine), shakuhachi (sable), kane (fer), suzu (verre)… |

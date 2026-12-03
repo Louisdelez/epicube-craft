@@ -181,10 +181,17 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         }
         // L'ampoule d'akagane qui s'allume (plus aigu) ou s'eteint.
         kind::BULB => audio::play_tuned("clic", Some(at), 0.7, if pitch == 1 { 1.3 } else { 0.8 }, audio::RANGE),
-        // Portes et trappes : le bois grince comme un coffre, le fer et l'akagane sonnent ; la trappe plus aigue.
+        // Portes et trappes : le bois grince comme un coffre, le fer et l'akagane sonnent ; la trappe plus aigue, le
+        // kido plus encore (un loquet leger).
         kind::DOOR => {
             let open = pitch & 1 == 1;
-            let tune = if pitch & 8 != 0 { 1.15 } else { 0.9 };
+            let tune = if pitch & 16 != 0 {
+                1.4
+            } else if pitch & 8 != 0 {
+                1.15
+            } else {
+                0.9
+            };
             match (pitch >> 1) & 3 {
                 0 => audio::play_tuned(if open { "coffre_ouvre" } else { "coffre_ferme" }, Some(at), 0.8, tune, audio::RANGE),
                 m => audio::play_tuned("coup_metal", Some(at), 0.7, tune * if m == 1 { 0.6 } else { 0.8 } * if open { 1.0 } else { 0.9 }, audio::RANGE),

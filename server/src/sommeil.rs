@@ -228,8 +228,8 @@ impl Server {
             return None;
         }
         let top = |b: blocks::B, m: u8, p: [i32; 3]| {
-            let near = |dx: i32, dz: i32| self.world.get([p[0] + dx, p[1], p[2] + dz]).map_or(AIR, |x| x.0);
-            blocks::boxes(b, m, true, near).iter().map(|x| x[4] as f64).fold(f64::NEG_INFINITY, f64::max)
+            let near = |dx: i32, dz: i32| self.world.get([p[0] + dx, p[1], p[2] + dz]).unwrap_or((AIR, 0));
+            blocks::boxes_in(b, m, true, near).iter().map(|x| x[4] as f64).fold(f64::NEG_INFINITY, f64::max)
         };
         let under = [cell[0], cell[1] - 1, cell[2]];
         let mut floor = if blocks::solid(b, m) { top(b, m, cell) } else { f64::NEG_INFINITY };

@@ -804,7 +804,8 @@ pub enum Shape {
     Slab,
     /// Marche : un demi-bloc et un quart de bloc par-dessus, du cote haut.
     Stairs,
-    /// Palissade : un poteau et des traverses vers ses voisines ; haute d'un bloc et demi pour qui s'y heurte.
+    /// Cloture (le kakine de bois, la palissade de bambou) : un poteau et des traverses vers ses voisines ; haute
+    /// d'un bloc et demi pour qui s'y heurte.
     Fence,
     /// Cloison mince (shoji, vitre), reliee a ses voisines.
     Pane,
@@ -824,6 +825,9 @@ pub enum Shape {
     Candle,
     /// Banniere nobori : une hampe et son etoffe, ou l'etoffe seule pendue a un mur ; on la traverse.
     Banner,
+    /// Kido (le portillon) : deux battants entre deux montants, en travers de son sens ; ferme, il arrete les corps
+    /// sur un bloc et demi comme une cloture, ouvert il laisse passer.
+    Gate,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -832,7 +836,15 @@ pub fn shape(b: B) -> Shape {
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
-        _ if crate::woods::is_sapling(b) => Shape::Cross,
+        // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
+        _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
+            Some(crate::woods::SAPLING) => Shape::Cross,
+            Some(crate::woods::SLAB) => Shape::Slab,
+            Some(crate::woods::STAIRS) => Shape::Stairs,
+            Some(crate::woods::FENCE) => Shape::Fence,
+            Some(crate::woods::GATE) => Shape::Gate,
+            _ => Shape::Cube,
+        },
         crate::flowers::HANABIRA => Shape::Flat,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
@@ -871,7 +883,7 @@ pub fn is_signal(b: B) -> bool {
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
     ) || crate::copper::is_bulb(b)
         || crate::copper::is_rod(b)
-        || matches!(shape(b), Shape::Door | Shape::Trapdoor)
+        || matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -883,6 +895,8 @@ pub fn solid(b: B, m: u8) -> bool {
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle => true,
+        // Le kido ouvert se traverse.
+        Shape::Gate => m & DOOR_OPEN == 0,
         _ => false,
     }
 }
@@ -902,30 +916,173 @@ pub fn material(b: B) -> B {
         }
         // Le demi-bloc et les marches de shikkui : le shikkui de la meme couleur.
         _ if crate::dyes::concrete_any(b).is_some() => crate::dyes::concrete(crate::dyes::concrete_any(b).unwrap_or(0)),
-        _ => b,
+        // La menuiserie d'une essence (demi-plancher, marches, kakine, kido) : ses planches.
+        _ => match crate::woods::of(b) {
+            Some((crate::woods::SLAB | crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE, e)) => crate::woods::planks(e),
+            _ => b,
+        },
     }
 }
 
-/// Une palissade ou une cloison se relie-t-elle au bloc voisin `n` ?
-pub fn links_to(b: B, n: B) -> bool {
+/// Les voisins d'un bloc, pour ce qui depend d'eux : `near(dx, dz)` donne le bloc a cote, a la meme hauteur, et sa
+/// meta. On ne lui demande que les huit cases autour.
+pub type Near<'a> = &'a dyn Fn(i32, i32) -> (B, u8);
+
+/// Les blocs auxquels une cloture ne se relie jamais, meme pleins (isExceptionForConnection de Minecraft) : les
+/// feuillages et les kabocha ; le kama aussi, dont les cotes ne sont pas pleins.
+fn never_links(n: B) -> bool {
+    foliage(n) || matches!(n, KABOCHA | CARVED_KABOCHA | KABOCHA_LANTERN | KAMA)
+}
+
+/// La face du bloc `n` tournee vers `side` est-elle pleine (isFaceSturdy de Minecraft), de quoi tenir la traverse
+/// d'une cloture ? Un bloc plein, le dos d'une marche, un panneau plaque contre ce cote. `near` donne les voisins
+/// de `n` (ses marches voisines lui font un coin).
+pub fn sturdy_side(n: B, nm: u8, side: [i32; 3], near: Near) -> bool {
+    if !solid(n, nm) || never_links(n) {
+        return false;
+    }
+    if shape(n) == Shape::Cube {
+        return n != CACTUS;
+    }
+    let all = boxes_near(n, nm, true, near);
+    let (axis, far) = if side[0] != 0 { (0, side[0] > 0) } else { (2, side[2] > 0) };
+    let u = 2 - axis;
+    let touches = |x: &Box6| if far { x[axis + 3] >= 1.0 } else { x[axis] <= 0.0 };
+    // Seize points de la face : chacun doit etre couvert par une boite qui la touche.
+    (0..16).all(|k| {
+        let (pu, pv) = ((k % 4) as f32 / 4.0 + 0.125, (k / 4) as f32 / 4.0 + 0.125);
+        all.iter().any(|x| touches(x) && x[u] <= pu && pu <= x[u + 3] && x[1] <= pv && pv <= x[4])
+    })
+}
+
+/// Un kido relie les clotures de ses deux bouts : celles du cote `d` quand il est en travers de ce cote
+/// (FenceGateBlock.connectsToDirection).
+fn gate_across(m: u8, d: [i32; 3]) -> bool {
+    (facing_of(m)[0] != 0) != (d[0] != 0)
+}
+
+/// Une palissade, une cloture ou une cloison se relie-t-elle au bloc `n` (de meta `nm`) qui est du cote `d` ? `near`
+/// donne les voisins de `n`.
+pub fn links(b: B, n: B, nm: u8, d: [i32; 3], near: Near) -> bool {
     match shape(b) {
-        Shape::Fence => shape(n) == Shape::Fence || opaque(n),
+        // Une cloture : a ses pareilles (les kakine de toutes les essences et la palissade de bambou), a un kido en
+        // travers, et a toute face pleine (FenceBlock.connectsTo).
+        Shape::Fence => shape(n) == Shape::Fence || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
         // Une cloison s'attache aussi a une paroi shoji (une vitre a un bloc de verre).
         Shape::Pane => shape(n) == Shape::Pane || opaque(n) || crate::dyes::is_glass(n),
         _ => false,
     }
 }
 
+/// La meme question quand on ne connait du voisin que son numero.
+pub fn links_to(b: B, n: B) -> bool {
+    links(b, n, 0, [1, 0, 0], &|_, _| (AIR, 0))
+}
+
+/// Les quatre cotes (dans l'ordre de `DIRS4`) ou une palissade, une cloture ou une cloison se relie. `near(dx, dz)`
+/// donne le bloc voisin a la meme hauteur et sa meta ; on ne lui demande que les huit cases autour.
+pub fn arm_links(b: B, near: Near) -> [bool; 4] {
+    std::array::from_fn(|k| {
+        let d = crate::signal::DIRS4[k];
+        let (n, nm) = near(d[0], d[2]);
+        // Les voisins du voisin, vus d'ici : au-dela des huit cases autour, on ne sait pas.
+        let around = |dx: i32, dz: i32| {
+            let (x, z) = (d[0] + dx, d[2] + dz);
+            if x.abs() <= 1 && z.abs() <= 1 {
+                near(x, z)
+            } else {
+                (AIR, 0)
+            }
+        };
+        links(b, n, nm, d, &around)
+    })
+}
+
+/// Les formes d'une marche (StairBlock.getStairsShape de Minecraft) : droite, ou en coin quand une marche voisine
+/// tourne. Le coin rentrant ajoute un quart de bloc a gauche ou a droite du cote bas ; le coin sortant ne garde
+/// qu'un quart du cote haut. La gauche et la droite se lisent en regardant vers le cote haut.
+pub const STAIR_STRAIGHT: u8 = 0;
+pub const STAIR_INNER_LEFT: u8 = 1;
+pub const STAIR_INNER_RIGHT: u8 = 2;
+pub const STAIR_OUTER_LEFT: u8 = 3;
+pub const STAIR_OUTER_RIGHT: u8 = 4;
+
+/// La forme d'une marche de meta `m` selon ses voisines : `near(dx, dz)` donne le bloc voisin et sa meta. Seules
+/// comptent les marches de la meme moitie (en bas, ou renversees) ; celles de toutes les matieres se repondent.
+pub fn stair_form(m: u8, near: Near) -> u8 {
+    let f = crate::signal::DIRS4[(m & 3) as usize];
+    // La marche voisine du cote `d`, si elle est de la meme moitie : son sens.
+    let stair = |d: [i32; 3]| {
+        let (b, nm) = near(d[0], d[2]);
+        (shape(b) == Shape::Stairs && (nm ^ m) & 4 == 0).then(|| crate::signal::DIRS4[(nm & 3) as usize])
+    };
+    // On ne tourne pas vers une marche pareille (meme sens, meme moitie) : elle continue la volee (canTakeShape).
+    let free = |d: [i32; 3]| stair(d) != Some(f);
+    let turns = |nf: [i32; 3]| (nf[0] != 0) != (f[0] != 0);
+    if let Some(nf) = stair(f).filter(|nf| turns(*nf) && free(crate::signal::neg(*nf))) {
+        return if nf == counter_clockwise(f) { STAIR_OUTER_LEFT } else { STAIR_OUTER_RIGHT };
+    }
+    if let Some(nf) = stair(crate::signal::neg(f)).filter(|nf| turns(*nf) && free(*nf)) {
+        return if nf == counter_clockwise(f) { STAIR_INNER_LEFT } else { STAIR_INNER_RIGHT };
+    }
+    STAIR_STRAIGHT
+}
+
+/// Les boites d'une marche : le demi-bloc (en bas, ou en haut si elle est renversee) et, dans l'autre moitie, les
+/// quarts de bloc de sa forme.
+pub fn stair_boxes(m: u8, form: u8) -> Vec<Box6> {
+    let flip = m & 4 != 0;
+    let (lo, hi) = if flip { (0.5, 0.0) } else { (0.0, 0.5) };
+    let f = crate::signal::DIRS4[(m & 3) as usize];
+    let (left, right, back) = (counter_clockwise(f), clockwise(f), crate::signal::neg(f));
+    // Le pave du cote `a` (une moitie), ou du coin entre `a` et `b` (un quart).
+    let part = |a: [i32; 3], b: [i32; 3]| -> Box6 {
+        let span = |v: i32| if v > 0 { (0.5, 1.0) } else if v < 0 { (0.0, 0.5) } else { (0.0, 1.0) };
+        let ((x0, x1), (z0, z1)) = (span(a[0] + b[0]), span(a[2] + b[2]));
+        [x0, hi, z0, x1, hi + 0.5, z1]
+    };
+    let mut v = vec![[0.0, lo, 0.0, 1.0, lo + 0.5, 1.0]];
+    match form {
+        STAIR_OUTER_LEFT => v.push(part(f, left)),
+        STAIR_OUTER_RIGHT => v.push(part(f, right)),
+        STAIR_INNER_LEFT => v.extend([part(f, [0; 3]), part(back, left)]),
+        STAIR_INNER_RIGHT => v.extend([part(f, [0; 3]), part(back, right)]),
+        _ => v.push(part(f, [0; 3])),
+    }
+    v
+}
+
+/// Les pieces d'un kido, dessine le sens vers +z, en seiziemes (les modeles template_fence_gate et
+/// template_fence_gate_open) : deux montants ; ferme, les deux battants en travers ; ouvert, rabattus vers son sens.
+fn gate_parts(m: u8) -> Vec<Box6> {
+    const POSTS: [[f32; 6]; 2] = [[0.0, 5.0, 7.0, 2.0, 16.0, 9.0], [14.0, 5.0, 7.0, 16.0, 16.0, 9.0]];
+    const CLOSED: [[f32; 6]; 5] = [[6.0, 6.0, 7.0, 10.0, 15.0, 9.0], [2.0, 6.0, 7.0, 6.0, 9.0, 9.0], [2.0, 12.0, 7.0, 6.0, 15.0, 9.0], [10.0, 6.0, 7.0, 14.0, 9.0, 9.0], [10.0, 12.0, 7.0, 14.0, 15.0, 9.0]];
+    const OPEN: [[f32; 6]; 6] =
+        [[0.0, 6.0, 13.0, 2.0, 15.0, 15.0], [14.0, 6.0, 13.0, 16.0, 15.0, 15.0], [0.0, 6.0, 9.0, 2.0, 9.0, 13.0], [0.0, 12.0, 9.0, 2.0, 15.0, 13.0], [14.0, 6.0, 9.0, 16.0, 9.0, 13.0], [14.0, 12.0, 9.0, 16.0, 15.0, 13.0]];
+    let leaves: &[[f32; 6]] = if m & DOOR_OPEN != 0 { &OPEN } else { &CLOSED };
+    POSTS.iter().chain(leaves).map(|px| turned(*px, (m >> DOOR_FACING) & 3)).collect()
+}
+
 /// Boite d'un bloc, de (x0, y0, z0) a (x1, y1, z1), en blocs depuis son coin.
 pub type Box6 = [f32; 6];
 
-/// Les boites d'un bloc : `collide` pour les corps (une palissade monte alors plus haut qu'un saut), sinon pour
-/// le dessin. `near(dx, dz)` donne le bloc voisin a la meme hauteur, pour les palissades et les cloisons.
-/// Vide pour un bloc qu'on traverse ou qui n'a pas de forme a lui.
+/// Les boites d'un bloc quand on ne connait de ses voisins que leur numero (ou rien : un bloc seul, une icone).
 pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Box6> {
+    boxes_in(b, m, collide, |dx, dz| (near(dx, dz), 0))
+}
+
+/// Les boites d'un bloc : `collide` pour les corps (une cloture monte alors plus haut qu'un saut), sinon pour
+/// le dessin. `near(dx, dz)` donne le bloc voisin a la meme hauteur et sa meta, pour les clotures, les cloisons et
+/// les marches en coin ; on ne lui demande que les huit cases autour.
+/// Vide pour un bloc qu'on traverse ou qui n'a pas de forme a lui.
+pub fn boxes_in(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> (B, u8)) -> Vec<Box6> {
+    boxes_near(b, m, collide, &near)
+}
+
+fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
     let arms = |w: f32, h: f32| -> Vec<Box6> {
         let (a, z) = (0.5 - w, 0.5 + w);
-        let links: Vec<bool> = crate::signal::DIRS4.iter().map(|d| links_to(b, near(d[0], d[2]))).collect();
+        let links = arm_links(b, near);
         let mut v = vec![[a, 0.0, a, z, h, z]];
         // Une cloison seule se tend d'un bord a l'autre ; une palissade seule n'est qu'un poteau.
         let lone = !links.iter().any(|l| *l) && shape(b) == Shape::Pane;
@@ -966,19 +1123,26 @@ pub fn boxes(b: B, m: u8, collide: bool, near: impl Fn(i32, i32) -> B) -> Vec<Bo
             1 => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0]],
             _ => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
         },
-        Shape::Stairs => {
-            let flip = m & 4 != 0;
-            let (lo, hi) = if flip { (0.5, 0.0) } else { (0.0, 0.5) };
-            let step = match crate::signal::DIRS4[(m & 3) as usize] {
-                [1, _, _] => [0.5, hi, 0.0, 1.0, hi + 0.5, 1.0],
-                [-1, _, _] => [0.0, hi, 0.0, 0.5, hi + 0.5, 1.0],
-                [_, _, 1] => [0.0, hi, 0.5, 1.0, hi + 0.5, 1.0],
-                _ => [0.0, hi, 0.0, 1.0, hi + 0.5, 0.5],
-            };
-            vec![[0.0, lo, 0.0, 1.0, lo + 0.5, 1.0], step]
+        Shape::Stairs => stair_boxes(m, stair_form(m, near)),
+        // Une cloture arrete les corps sur un bloc et demi : on ne la saute pas (FenceBlock, 24 seiziemes).
+        Shape::Fence if collide => arms(0.125, 1.5),
+        // Le kakine : un poteau de quatre seiziemes et, vers chaque voisin, deux traverses (les modeles fence_post et
+        // fence_side). La palissade de bambou, elle, tend ses cannes sur toute sa hauteur.
+        Shape::Fence if crate::woods::is_fence(b) => {
+            let mut v = vec![[0.375, 0.0, 0.375, 0.625, 1.0, 0.625]];
+            for (k, on) in arm_links(b, near).into_iter().enumerate() {
+                if on {
+                    v.extend([(0.375, 0.5625), (0.75, 0.9375)].map(|(y0, y1)| crate::copper::facing([0.4375, y0, 0.625, 0.5625, y1, 1.0], k as u8)));
+                }
+            }
+            v
         }
-        Shape::Fence if collide => arms(0.125, 1.625),
         Shape::Fence => arms(0.125, 1.0),
+        // Le kido ferme arrete les corps comme une cloture, en travers de son sens ; ouvert, il laisse passer
+        // (FenceGateBlock). Son dessin : ses montants et ses battants.
+        Shape::Gate if collide && m & DOOR_OPEN != 0 => vec![],
+        Shape::Gate if collide => vec![crate::copper::facing([0.0, 0.0, 0.375, 1.0, 1.5, 0.625], (m >> DOOR_FACING) & 3)],
+        Shape::Gate => gate_parts(m),
         Shape::Pane => arms(0.0625, 1.0),
         Shape::Mat => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::Model => crate::copper::model_boxes(model_kind(b), m, collide),
@@ -1148,9 +1312,9 @@ fn panel(d: [i32; 3]) -> Box6 {
     }
 }
 
-/// Une porte ou une trappe qui s'ouvre a la main (pas celles de fer).
+/// Une porte, une trappe ou un kido qui s'ouvre a la main (pas les portes et les trappes de fer).
 pub fn opens_by_hand(b: B) -> bool {
-    matches!(shape(b), Shape::Door | Shape::Trapdoor) && !matches!(b, IRON_DOOR | IRON_TRAPDOOR)
+    matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate) && !matches!(b, IRON_DOOR | IRON_TRAPDOOR)
 }
 
 /// Un coffre de 27 cases : le tansu, le tansu a clochette, celui d'akagane.

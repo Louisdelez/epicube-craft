@@ -1201,6 +1201,7 @@ mod palette_pont {
             ("noboriMural", shared::dyes::wall_banner(0)),
             ("cadran", bk::SUNDIAL),
             ("porte", bk::DOOR),
+            ("palissade", bk::PALISADE),
             ("teteDePoussoir", bk::PISTON_HEAD),
             ("torii", bk::ABYSS_PORTAL),
             ("relais", bk::REPEATER),

@@ -49,8 +49,8 @@ pub(crate) fn instrument(below: B) -> u8 {
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
         CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,
-        // Les troncs et les planches de toutes les essences.
-        x if shared::woods::is_log(x) || shared::woods::is_planks(x) => 4,
+        // Les troncs, les planches et la menuiserie de toutes les essences.
+        x if shared::woods::form(x).is_some_and(|f| !matches!(f, shared::woods::LEAVES | shared::woods::SAPLING)) => 4,
         // Les bannieres nobori sonnent le bois, comme le metier hataori.
         x if shared::blocks::is_banner(x) => 4,
         BAMBOO | PALISADE => 5,
@@ -693,10 +693,10 @@ impl Server {
                             plan.push(Pending { due: rt + 2, pos: p, kind: K_LAMP_OFF, val: 0 });
                         }
                     }
-                    // Portes et trappes (bit 1 : memoire du dernier etat du ki, pour laisser la main au joueur
+                    // Portes, trappes et kido (bit 1 : memoire du dernier etat du ki, pour laisser la main au joueur
                     // entre-temps) : le ki qui arrive les ouvre, celui qui part les ferme. Une porte le recoit par
                     // l'une ou l'autre de ses moities (DoorBlock.neighborChanged).
-                    _ if matches!(blocks::shape(b), blocks::Shape::Door | blocks::Shape::Trapdoor) => {
+                    _ if matches!(blocks::shape(b), blocks::Shape::Door | blocks::Shape::Trapdoor | blocks::Shape::Gate) => {
                         let mut on = sg::powered(&get, p) > 0;
                         if blocks::shape(b) == blocks::Shape::Door {
                             let other = add(p, if m & DOOR_UPPER != 0 { [0, -1, 0] } else { [0, 1, 0] });
