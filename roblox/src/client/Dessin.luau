@@ -453,6 +453,19 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		end
 	elseif bloc == B.cadran then
 		pave(groupe, coin, { 0, 0, 0 }, { 1, 0.375, 1 }, tuiles, bloc, nil, true)
+	elseif info.forme == 20 then
+		-- Tana (shared::tana) : le dos et les deux planches, dessines facade vers +z puis tournes dans son sens (bits
+		-- 0-1) ; sans lien (bits 3-4), deux cloisons entre ses places. Ce qu'il porte ne sort pas du jeu.
+		local dir = bit32.band(m, 3)
+		local boites = { { 0, 0, 0, 16, 16, 3 }, { 0, 12, 3, 16, 16, 5 }, { 0, 0, 3, 16, 4, 5 } }
+		if bit32.band(m, 24) == 0 then
+			table.insert(boites, { 5, 4, 3, 6, 12, 4 })
+			table.insert(boites, { 10, 4, 3, 11, 12, 4 })
+		end
+		for i, boite in boites do
+			local mn, mx = tourner(boite, dir)
+			pave(groupe, coin, mn, mx, tuiles, bloc, nil, i <= 3)
+		end
 	elseif info.forme == 15 then
 		-- Futons et nattes goza (blocks::parts) : dessines le chevet vers +z, puis tournes dans leur sens (bits 0-1) ;
 		-- bit 2 le chevet, bit 3 un futon en deux moities (sinon l'ancien, d'une seule case).

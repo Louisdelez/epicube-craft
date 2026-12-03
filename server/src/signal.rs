@@ -251,7 +251,7 @@ impl Server {
     pub(crate) fn hopper_source(&mut self, src: [i32; 3]) -> Option<Option<Stack>> {
         let top = self.world.get(src);
         match top.map(|x| x.0) {
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
@@ -273,7 +273,7 @@ impl Server {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
             }
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 if let Some(from) = self.world.chests.get_mut(&src) {
                     items::remove(from, st.id, 1);
                 }
@@ -292,10 +292,10 @@ impl Server {
 
     /// Range un objet dans le conteneur en `to`, s'il y en a un et qu'il a de la place.
     /// `d` : sens d'arrivee ; par le haut, un fourneau recoit a cuire, par le cote, du combustible.
-    fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
+    pub(crate) fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
         let target = self.world.get(to);
         let done = match target.map(|x| x.0) {
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) => {
+            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
             }
@@ -504,7 +504,7 @@ impl Server {
     }
 
     /// Entrees d'une balance onmyo : (arriere, cote le plus fort).
-    fn comparator_inputs(&self, p: [i32; 3], m: u8) -> (u8, u8) {
+    pub(crate) fn comparator_inputs(&self, p: [i32; 3], m: u8) -> (u8, u8) {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let f = sg::facing4(m);
         let back = add(p, neg(f));
@@ -513,6 +513,13 @@ impl Server {
                 b if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
+                // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.
+                x if shared::woods::is_shelf(x) => {
+                    if shared::tana::front(get(q).1) != neg(f) {
+                        return None;
+                    }
+                    self.world.chests.get(&q).map_or(0, |s| shared::tana::signal(s))
+                }
                 FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
@@ -643,6 +650,7 @@ impl Server {
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
         let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
+        let mut shelves: Vec<([i32; 3], bool)> = Vec::new();
         let mut doors: Vec<([i32; 3], B, bool)> = Vec::new();
         let (mut fed, mut rails): (Vec<[i32; 3]>, Vec<([i32; 3], B, u8)>) = (Vec::new(), Vec::new());
         {
@@ -786,6 +794,15 @@ impl Server {
                     _ if m & 1 == 1 && shared::copper::is_rod(b) && free => plan.push(Pending { due: rt + ROD_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     // L'ampoule d'akagane bascule a chaque front montant du ki (CopperBulbBlock) ; le bit 1 retient
                     // qu'elle est alimentee, le bit 0 qu'elle est allumee.
+                    // Le tana se lie ou se delie quand le ki change ; un voisin parti defait son lien.
+                    _ if shared::woods::is_shelf(b) => {
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & shared::tana::POWERED != 0) {
+                            shelves.push((p, on));
+                        } else if let Some(fixed) = Server::shelf_stale(get, p, m) {
+                            sets.push((p, b, fixed));
+                        }
+                    }
                     _ if shared::copper::is_bulb(b) => {
                         let on = sg::powered(&get, p) > 0;
                         if on != (m & 2 != 0) {
@@ -832,6 +849,10 @@ impl Server {
         }
         for (p, m) in drums {
             self.drum(p, m);
+        }
+        shelves.sort_by_key(|s| s.0);
+        for (p, on) in shelves {
+            self.shelf_power(p, on);
         }
         for (p, lit) in bulbs {
             self.sound(p, shared::proto::sound::BULB, lit);

@@ -505,6 +505,8 @@ fn builtin() -> &'static [Recipe] {
             // Six planches sur un baton, trois kanban ; six troncs ecorces sous deux chaines, six ema.
             add(&mut v, &["WWW", "WWW", " # "], &m, w::sign(e) as Id, 3);
             add(&mut v, &["C C", "LLL", "LLL"], &[('C', IRON_CHAIN as Id), ('L', w::stripped_log(e) as Id)], w::ema(e) as Id, 6);
+            // Six troncs ecorces en deux rangees, six tanas.
+            add(&mut v, &["LLL", "   ", "LLL"], &[('L', w::stripped_log(e) as Id)], w::shelf(e) as Id, 6);
         }
         add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
@@ -789,6 +791,8 @@ pub fn fuel(id: Id) -> f64 {
         // Le kanban, comme les panneaux : 200 ticks ; l'ema, comme les panneaux suspendus : 800 ticks.
         x if crate::woods::form(x as B) == Some(crate::woods::SIGN) => 10.0,
         x if crate::woods::form(x as B) == Some(crate::woods::EMA) => 40.0,
+        // Le tana, comme l'etagere : 300 ticks.
+        x if crate::woods::is_shelf(x as B) => 15.0,
         // La barque brule une minute (1200 ticks), avec ou sans malle.
         x if fune_of(x).is_some() => 60.0,
         _ => 0.0,
@@ -882,6 +886,11 @@ mod tests {
             assert!(out([p, p, p, p, other, p, 0, s, 0]).is_none() && out([chain, 0, chain, bare, bare, bare, bare, bare, w::log(e) as Id]).is_none());
             assert_eq!((fuel(sign), fuel(ema), max_stack(sign), max_stack(ema)), (10.0, 40.0, 16, 16));
             assert_eq!((fuel(w::wall_sign(e) as Id), place_block(w::wall_sign(e) as Id), place_block(w::wall_ema(e) as Id), place_block(sign)), (0.0, None, None, Some(sign as B)));
+            // Le tana : six troncs ecorces en deux rangees, six ; par 64, 15 s au four.
+            let shelf = w::shelf(e) as Id;
+            assert_eq!(out([bare, bare, bare, 0, 0, 0, bare, bare, bare]), Some((shelf, 6)), "{}", name(shelf));
+            assert!(out([bare, bare, bare, bare, bare, bare, 0, 0, 0]).is_none());
+            assert_eq!((fuel(shelf), max_stack(shelf), place_block(shelf)), (15.0, 64, Some(shelf as B)));
             // La fune de l'essence : cinq planches en creux ; avec une malle, la fune a malle du meme bois.
             let (boat, chest_boat) = (fune(e), chest_fune(e));
             assert_eq!(out([0, 0, 0, p, 0, p, p, p, p]), Some((boat, 1)), "{}", name(boat));

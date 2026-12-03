@@ -63,6 +63,8 @@ pub const SIGN: u8 = 15;
 pub const WALL_SIGN: u8 = 16;
 pub const EMA: u8 = 17;
 pub const WALL_EMA: u8 = 18;
+/// Le tana (l'etagere) : trois places en facade (meta : voir `tana`).
+pub const SHELF: u8 = 19;
 /// Meta d'un ema pendu : ses chaines se rejoignent au milieu de son appui (sous une palissade, une chaine...).
 pub const EMA_MIDDLE: u8 = 16;
 /// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1).
@@ -110,7 +112,7 @@ pub fn id(form: u8, essence: u8) -> B {
 }
 
 /// Les formes qui existent deja pour chaque essence.
-const MADE: [u8; 19] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA];
+const MADE: [u8; 20] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON, SIGN, WALL_SIGN, EMA, WALL_EMA, SHELF];
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
@@ -242,6 +244,21 @@ pub fn ema(essence: u8) -> B {
 
 pub fn wall_ema(essence: u8) -> B {
     id(WALL_EMA, essence)
+}
+
+/// Le tana d'une essence.
+pub fn shelf(essence: u8) -> B {
+    id(SHELF, essence)
+}
+
+/// L'essence d'un tana ; rien pour les autres blocs.
+pub fn shelf_essence(b: B) -> Option<u8> {
+    of_form(b, SHELF)
+}
+
+/// Un tana de n'importe quelle essence.
+pub fn is_shelf(b: B) -> bool {
+    form(b) == Some(SHELF)
 }
 
 /// Un panneau, sous l'une de ses quatre formes : un bloc qui porte un ecrit.
@@ -419,7 +436,7 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         LOG | WOOD if log_lying(m, face) => tile_of(essence, T_BARK_LYING),
         LOG | WOOD => tile_of(essence, T_BARK),
         STRIPPED_LOG | STRIPPED_WOOD if log_lying(m, face) => tile_of(essence, T_STRIPPED_LYING),
-        STRIPPED_LOG | STRIPPED_WOOD => tile_of(essence, T_STRIPPED),
+        STRIPPED_LOG | STRIPPED_WOOD | SHELF => tile_of(essence, T_STRIPPED),
         DOOR if m & blocks::DOOR_UPPER != 0 => tile_of(essence, T_DOOR_HIGH),
         DOOR => tile_of(essence, T_DOOR_LOW),
         TRAPDOOR => tile_of(essence, T_TRAPDOOR),
@@ -467,6 +484,7 @@ pub fn name(b: B) -> Option<String> {
         BUTTON => format!("Sceau de {wood}"),
         SIGN | WALL_SIGN => format!("Kanban de {wood}"),
         EMA | WALL_EMA => format!("Ema de {wood}"),
+        SHELF => format!("Tana de {wood}"),
         LEAVES => match b {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
             KAEDE_ORANGE => "Feuillage orange de kaede".to_string(),
@@ -501,8 +519,12 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 19 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 19 - 12 + 2);
+        // 10 essences x 20 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
+        assert_eq!(range_ids().count(), 10 * 20 - 12 + 2);
+        // Le tana : une forme de plus, en bois ecorce.
+        assert_eq!((shelf(HINOKI), shelf(KAEDE)), (START + 19 * 16, START + 19 * 16 + 9));
+        assert!(is_shelf(shelf(MATSU)) && !is_shelf(sign(MATSU)) && name(shelf(SAKURA)).as_deref() == Some("Tana de sakura"));
+        assert_eq!(tile(shelf(SUGI), 0, 2), Some(tile_of(SUGI, T_STRIPPED)));
         // Les panneaux : quatre formes par essence, deux objets ; celles d'un mur rendent le kanban ou l'ema.
         assert_eq!((sign(HINOKI), wall_sign(SUGI), ema(KAEDE), wall_ema(YANAGI)), (START + 15 * 16, START + 16 * 16 + 1, START + 17 * 16 + 9, START + 18 * 16 + 8));
         assert!(is_sign(sign(MATSU)) && is_sign(wall_sign(MATSU)) && is_sign(ema(MATSU)) && is_sign(wall_ema(MATSU)) && !is_sign(planks(MATSU)));

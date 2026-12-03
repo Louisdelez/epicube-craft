@@ -104,6 +104,9 @@ pub mod sound {
     /// Un panneau : `pitch` 0 une teinture, 1 l'encre qui luit, 2 la poche d'encre, 3 la cire, 4 un panneau cire
     /// que l'on ne peut plus ecrire.
     pub const SIGN: u8 = 23;
+    /// Un tana : `pitch` 0 un objet pose, 1 repris, 2 echange, 3 une rangee echangee avec la barre, 4 le ki arrive,
+    /// 5 il s'en va.
+    pub const SHELF: u8 = 24;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }

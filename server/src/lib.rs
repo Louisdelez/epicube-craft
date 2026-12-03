@@ -32,6 +32,7 @@ pub mod party;
 mod rails;
 mod realms;
 mod signal;
+mod tana;
 mod sommeil;
 mod sim;
 mod village;
@@ -734,6 +735,7 @@ impl Server {
             Ok("menuiserie") => srv.demo_joinery(),
             Ok("barques") => srv.demo_boats(),
             Ok("panneaux" | "ecriture" | "ecriture-ema") => srv.demo_signs(),
+            Ok("etageres") => srv.demo_shelves(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2531,6 +2533,7 @@ impl Server {
             matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || shared::woods::is_sign(b)
+                || shared::woods::is_shelf(b)
                 || opens_by_hand(b)
                 || is_chest(b)
                 || is_bed(b)
@@ -2629,6 +2632,8 @@ impl Server {
                 }
                 // Un panneau : la teinture, l'encre ou la cire que l'on tient, sinon on l'ecrit.
                 _ if shared::woods::is_sign(b) && self.sign_use(id, pos, b, bm) => return true,
+                // Un tana : la place visee s'echange avec la main, ou, charge, sa rangee avec la barre d'objets.
+                _ if shared::woods::is_shelf(b) && self.shelf_use(id, pos, b, bm) => return true,
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.chest_blocked(pos) => return true,
                 blocks::TRAPPED_CHEST => {
@@ -3073,6 +3078,8 @@ impl Server {
         let meta = match nb {
             _ if banner.is_some() => banner.map_or(0, |s| s.1),
             _ if sign.is_some() => sign.map_or(0, |s| s.1),
+            // Le tana tourne sa facade vers qui le pose.
+            _ if shared::woods::is_shelf(nb) => shared::signal::index4(back),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
@@ -4312,6 +4319,8 @@ impl Server {
 
     /// Envoie aux clients tout ce qui a change depuis le dernier appel.
     fn flush(&mut self) {
+        // Ce que portent les tanas se voit : leur parure suit leur contenu, avant que les conteneurs s'oublient.
+        self.shelf_art();
         for (pos, b, m) in std::mem::take(&mut self.world.changes) {
             let key = (pos[0] >> 4, pos[2] >> 4);
             for c in self.clients.values() {

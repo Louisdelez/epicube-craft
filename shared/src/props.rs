@@ -784,6 +784,17 @@ const ROWS: &[Row] = &[
     (crate::woods::START + 295, "ema_murale_sakura", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::START + 296, "ema_murale_yanagi", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::START + 297, "ema_murale_kaede", 1.0, 1.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    // Les tanas (ShelfBlock) : 2, a la hache, inflammables comme la bibliotheque ; un poussoir ne les bouge pas.
+    (crate::woods::START + 304, "tana_hinoki", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 305, "tana_sugi", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 306, "tana_shirakaba", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 307, "tana_kusu", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 308, "tana_matsu", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 309, "tana_keyaki", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 310, "tana_hirugi", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 311, "tana_sakura", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 312, "tana_yanagi", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
+    (crate::woods::START + 313, "tana_kaede", 2.0, 3.0, 0, T_HACHE, 0, false, (30, 20), false, P_BLOQUE),
     (crate::woods::KAEDE_ORANGE, "feuillage_kaede_orange", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
     (crate::woods::KAEDE_GOLD, "feuillage_kaede_dore", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
 ];
@@ -898,6 +909,8 @@ mod tests {
         for (b, key) in [(crate::woods::sign(crate::woods::HINOKI), "kanban_hinoki"), (crate::woods::wall_sign(crate::woods::SUGI), "kanban_mural_sugi"), (crate::woods::ema(crate::woods::KAEDE), "ema_kaede"), (crate::woods::wall_ema(crate::woods::YANAGI), "ema_murale_yanagi")] {
             assert_eq!(hard(b), Some((key, 1.0, T_HACHE, (0, 0), P_DETRUIT)));
         }
+        // Les tanas : 2 et 3, a la hache, inflammables, immobiles.
+        assert_eq!(hard(crate::woods::shelf(crate::woods::KUSU)), Some(("tana_kusu", 2.0, T_HACHE, (30, 20), P_BLOQUE)));
         // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
         assert_eq!(hard(crate::dyes::banner(crate::dyes::RED)), Some(("nobori_rouge", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
         assert_eq!(hard(crate::dyes::wall_banner(crate::dyes::WHITE)), Some(("nobori_mural_blanc", 1.0, T_HACHE, (0, 0), P_BLOQUE)));

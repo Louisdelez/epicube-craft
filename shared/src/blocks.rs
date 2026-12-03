@@ -414,6 +414,7 @@ pub fn container_slots(b: B) -> usize {
     match b {
         DROPPER | DISPENSER | ARTISAN => 9,
         HOPPER | YAKUEN => 5,
+        _ if crate::woods::is_shelf(b) => crate::tana::SLOTS,
         _ => 27,
     }
 }
@@ -837,6 +838,9 @@ pub enum Shape {
     /// Panneau : le kanban sur son pied ou plaque a un mur, l'ema pendu a ses chaines ou a sa potence. Dessine a
     /// chaque image avec son texte, comme la banniere ; on le traverse (sauf la potence).
     Sign,
+    /// Tana (l'etagere) : un dos, deux planches et, sans lien, deux cloisons ; les objets poses sur ses trois places
+    /// se dessinent a chaque image (voir `tana`).
+    Shelf,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -856,6 +860,7 @@ pub fn shape(b: B) -> Shape {
             Some(crate::woods::TRAPDOOR) => Shape::Trapdoor,
             Some(crate::woods::PLATE | crate::woods::BUTTON) => Shape::Thin,
             Some(crate::woods::SIGN | crate::woods::WALL_SIGN | crate::woods::EMA | crate::woods::WALL_EMA) => Shape::Sign,
+            Some(crate::woods::SHELF) => Shape::Shelf,
             _ => Shape::Cube,
         },
         crate::flowers::HANABIRA => Shape::Flat,
@@ -911,6 +916,7 @@ pub fn is_signal(b: B) -> bool {
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
             | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
     ) || crate::copper::is_bulb(b)
+        || crate::woods::is_shelf(b)
         || crate::copper::is_rod(b)
         || matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate)
         || is_button(b)
@@ -925,7 +931,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf => true,
         // Le kido ouvert se traverse.
         Shape::Gate => m & DOOR_OPEN == 0,
         // Des panneaux, seule la potence de l'ema d'un mur arrete les corps.
@@ -1207,6 +1213,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // La banniere se traverse ; on la vise par sa hampe (une colonne de huit seiziemes), ou, pendue, par la
         // traverse plaquee au mur (BannerBlock, WallBannerBlock).
         Shape::Sign => sign_boxes(b, m, collide),
+        Shape::Shelf => crate::tana::boxes(m),
         Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
         Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
@@ -1282,6 +1289,9 @@ fn candle_box(m: u8) -> Box6 {
 /// - Les bougies : une colonne de cire par bougie, et sa meche (ou sa flamme, allumee), en croix.
 pub fn parts(b: B, m: u8) -> Vec<Piece> {
     let dir = m & 3;
+    if let Some(e) = crate::woods::shelf_essence(b) {
+        return crate::tana::parts(m, crate::woods::tile_of(e, crate::woods::T_STRIPPED), crate::woods::tile_of(e, crate::woods::T_PLANKS));
+    }
     if is_candle(b) {
         let wax = [tile(b, m, 0); 6];
         let wick = [if m & CANDLE_LIT != 0 { t::CANDLE_FLAME } else { t::CANDLE_WICK }; 6];

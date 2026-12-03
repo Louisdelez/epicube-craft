@@ -27,6 +27,7 @@ pub mod script;
 pub mod seed;
 pub mod signal;
 pub mod structures;
+pub mod tana;
 pub mod trade;
 pub mod trees;
 pub mod util;

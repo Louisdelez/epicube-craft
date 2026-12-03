@@ -176,7 +176,7 @@ impl Ui {
         let sh = if blocks::is_block_item(id) { blocks::shape(id) } else { Shape::None };
         if sh == Shape::Cube && tint[0] > 0.9 {
             self.cube(x, y, size, id);
-        } else if matches!(sh, Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate) && tint[0] > 0.9 {
+        } else if matches!(sh, Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate | Shape::Shelf) && tint[0] > 0.9 {
             // En relief ; une natte, vue de biais, ne serait qu'un trait : elle se montre a plat, comme l'echelle.
             self.shaped(x, y, size, id);
         } else {

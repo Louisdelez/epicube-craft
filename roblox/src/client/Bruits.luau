@@ -178,6 +178,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			local ton = ({ 1.2, 1.7, 0.9, 1.4 })[math.clamp(math.floor(hauteur), 0, 3) + 1]
 			Bruits.jouer("coup_tissu", ou, if hauteur == 3 then 0.8 else 0.7, ton)
 		end
+	elseif genre == 24 then
+		-- Le tana : un objet pose (0), repris (1), echange (2), une rangee echangee (3), le ki qui arrive (4) et qui
+		-- s'en va (5).
+		if hauteur >= 4 then
+			Bruits.jouer("clic", ou, 0.5, if hauteur == 4 then 1.2 else 0.85)
+		else
+			local ton = ({ 1.4, 1.15, 1.25, 0.85 })[math.clamp(math.floor(hauteur), 0, 3) + 1]
+			Bruits.jouer("coup_bois", ou, if hauteur == 3 then 0.8 else 0.5, ton)
+		end
 	elseif genre == 20 then
 		-- La bougie : le briquet qui claque (1), ou la flamme que l'on mouche (0).
 		if hauteur == 1 then

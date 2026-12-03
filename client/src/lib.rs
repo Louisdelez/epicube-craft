@@ -1155,6 +1155,8 @@ pub struct App {
     banners: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les panneaux kanban et les ema de chaque chunk charge, de meme.
     signs: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les tanas de chaque chunk : ce qu'ils portent se dessine a chaque image.
+    tanas: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
     cont: Vec<Slot>,
@@ -1344,6 +1346,7 @@ impl App {
             loom_sel: None,
             banners: HashMap::new(),
             signs: HashMap::new(),
+            tanas: HashMap::new(),
             sign_edit: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -1471,13 +1474,20 @@ impl App {
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
                         let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::COUNT - 1));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
-                        let (mut list, mut signs) = (Vec::new(), Vec::new());
+                        let (mut list, mut signs, mut tanas) = (Vec::new(), Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
                             if (lo..=hi).contains(b) {
                                 list.push(cell(i));
                             } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
                                 signs.push(cell(i));
+                            } else if shared::woods::is_shelf(*b) {
+                                tanas.push(cell(i));
                             }
+                        }
+                        if tanas.is_empty() {
+                            self.tanas.remove(&(cx, cz));
+                        } else {
+                            self.tanas.insert((cx, cz), tanas);
                         }
                         if list.is_empty() {
                             self.banners.remove(&(cx, cz));
@@ -1503,6 +1513,7 @@ impl App {
                     self.world.chunks.remove(&(cx, cz));
                     self.banners.remove(&(cx, cz));
                     self.signs.remove(&(cx, cz));
+                    self.tanas.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -1880,6 +1891,7 @@ impl App {
                     self.world.chunks.clear();
                     self.banners.clear();
                     self.signs.clear();
+                    self.tanas.clear();
                     self.sign_edit = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
@@ -2047,6 +2059,13 @@ impl App {
             let list = self.signs.entry(key).or_default();
             list.retain(|p| *p != pos);
             if shared::woods::is_sign(b) {
+                list.push(pos);
+            }
+        }
+        if shared::woods::is_shelf(old) != shared::woods::is_shelf(b) {
+            let list = self.tanas.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if shared::woods::is_shelf(b) {
                 list.push(pos);
             }
         }
@@ -3633,6 +3652,38 @@ impl App {
                 let read = at.distance_squared(eye) < kanban::READ * kanban::READ;
                 let sign = c.text_at(lx, ly, lz).filter(|_| read).map(shared::kanban::Sign::decode);
                 kanban::push_sign(&mut ents, at, b, m, sign.as_ref(), eye, self.light_at(at + Vec3::Y * 0.5));
+            }
+        }
+        // Ce que portent les tanas des alentours : chaque objet debout devant le dos, au milieu de sa place, tourne
+        // vers la facade ; un bloc un peu plus petit et en avant, pour ne pas entrer dans le bois.
+        for (key, list) in &self.tanas {
+            let Some(c) = self.world.chunks.get(key) else { continue };
+            for p in list {
+                let corner = IVec3::from(*p).as_vec3();
+                if (corner + Vec3::splat(0.5)).distance_squared(eye) > 48.0 * 48.0 || !(0..H as i32).contains(&p[1]) {
+                    continue;
+                }
+                let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                let i = idx(lx, ly, lz);
+                let (b, m) = (c.b[i], c.m[i]);
+                if !shared::woods::is_shelf(b) {
+                    continue;
+                }
+                let f = shared::tana::front(m);
+                let (front, yaw) = (Vec3::new(f[0] as f32, 0.0, f[2] as f32), (f[0] as f32).atan2(f[2] as f32));
+                let l = self.light_at(corner + Vec3::splat(0.5) + front * 0.5);
+                for (k, id) in shared::tana::ids(c.art_at(lx, ly, lz)).into_iter().enumerate() {
+                    if id == 0 {
+                        continue;
+                    }
+                    let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
+                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate | Shape::Shelf);
+                    let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
+                    match shapes.get(&id) {
+                        Some(parts) => push_item(&mut ents, parts, at, yaw_basis(yaw), size, l),
+                        None => push_box(&mut ents, at, yaw_basis(yaw), Vec3::ZERO, Vec3::new(0.14, 0.14, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
+                    }
+                }
             }
         }
         // En vue exterieure, on se voit soi-meme, avec les memes gestes que les autres voient de nous.

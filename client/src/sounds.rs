@@ -188,6 +188,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             3 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.4, audio::RANGE),
             _ => audio::play_tuned("coup_bois", Some(at), 0.5, 0.7, audio::RANGE),
         },
+        // Le tana : un objet pose (un petit coup de bois clair), repris, echange, toute une rangee echangee (plus
+        // grave et plus fort), le ki qui arrive et qui s'en va (un declic).
+        kind::SHELF => match pitch {
+            0 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.4, audio::RANGE),
+            1 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.15, audio::RANGE),
+            2 => audio::play_tuned("coup_bois", Some(at), 0.55, 1.25, audio::RANGE),
+            3 => audio::play_tuned("coup_bois", Some(at), 0.8, 0.85, audio::RANGE),
+            4 => audio::play_tuned("clic", Some(at), 0.5, 1.2, audio::RANGE),
+            _ => audio::play_tuned("clic", Some(at), 0.5, 0.85, audio::RANGE),
+        },
         // L'ampoule d'akagane qui s'allume (plus aigu) ou s'eteint.
         kind::BULB => audio::play_tuned("clic", Some(at), 0.7, if pitch == 1 { 1.3 } else { 0.8 }, audio::RANGE),
         // Portes et trappes : le bois grince comme un coffre, le fer et l'akagane sonnent ; la trappe plus aigue, le

@@ -64,6 +64,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **Panneaux kanban et ema.** Un kanban se dresse sur le sol, tourné vers vous, ou se plaque au mur que vous visez ; un ema se suspend sous un bloc (accroupi : en biais) ou, contre le côté d'un bloc, à sa potence. L'écran d'écriture s'ouvre aussitôt : tapez vos quatre lignes ; `Entrée` ou `↓` passe à la ligne suivante, `↑` revient à la précédente, `Retour arrière` efface, `Échap` ou le bouton **Terminé** valide. Un clic droit sur un panneau rouvre la face que vous regardez, le devant ou le dos. Clic droit avec une teinture : l'encre de cette face prend sa couleur ; avec l'encre de hotaru-ika : elle luit ; avec la poche d'encre sumi : elle s'éteint ; avec un rayon de mitsurō : le panneau est ciré, et plus personne ne le modifie. Sans clavier (tactile, manette), celui de l'écran monte tout seul ; sa touche de rangement découvre le bouton Terminé.
 
+**Tanas.** Un clic droit sur une place de la façade d'un tana y pose ce que vous tenez, ou échange avec ce qu'elle porte (main vide : vous le reprenez). Donnez-lui du ki : il se lie à ses voisins chargés (trois au plus) et un clic droit échange toute la rangée avec la droite de votre barre d'objets.
+
 **Tanpopo dorée.** Un clic droit avec une tanpopo dorée sur un petit animal le garde petit ; une seconde le laisse grandir.
 
 **Pétales de sakura.** Un clic droit avec des pétales sur des pétales en ajoute une poignée, jusqu'à quatre par bloc.
