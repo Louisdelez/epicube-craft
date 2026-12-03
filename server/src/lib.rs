@@ -2552,7 +2552,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | blocks::TATARA | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || shared::woods::is_sign(b)
                 || shared::woods::is_shelf(b)
@@ -2729,7 +2729,7 @@ impl Server {
                     self.open_window(id, Win::Brewing(pos));
                     return true;
                 }
-                FURNACE => {
+                FURNACE | blocks::TATARA => {
                     self.world.furnaces.entry(pos).or_default();
                     self.open_window(id, Win::Furnace(pos));
                     return true;
@@ -3145,6 +3145,8 @@ impl Server {
                 shared::kura::placement(b, cell, shared::signal::index4(back) as usize, n, sneaking, &get)
             }
             blocks::TARU => shared::signal::index6(back),
+            // Les fours regardent le joueur (AbstractFurnaceBlock.getStateForPlacement).
+            b if shared::ro::is_oven(b) => shared::ro::meta(shared::signal::index4(back) as usize, false),
             // Le muret prend ses cotes hauts et son poteau du bloc du dessus (WallBlock.getStateForPlacement).
             b if shared::ishi::is_wall(b) => {
                 let (a, am) = self.world.get([cell[0], cell[1] + 1, cell[2]]).unwrap_or((AIR, 0));
@@ -3830,14 +3832,14 @@ impl Server {
 
     fn tick_furnaces(&mut self) {
         let mut lit_changes = Vec::new();
-        // Le gril shichirin ne cuit que la cuisine, mais deux fois plus vite (et brule d'autant).
-        let grills: HashSet<[i32; 3]> =
-            self.world.furnaces.keys().filter(|p| self.world.get(**p).is_some_and(|(b, _)| b == blocks::SMOKER)).copied().collect();
+        // Le gril shichirin ne cuit que la cuisine, le tatara que les minerais et les metaux, mais deux fois plus vite
+        // (et brulent d'autant) ; voir `shared::ro`.
+        let kinds: HashMap<[i32; 3], blocks::B> = self.world.furnaces.keys().map(|p| (*p, self.world.get(*p).map(|(b, _)| b).unwrap_or(FURNACE))).collect();
         for (pos, f) in self.world.furnaces.iter_mut() {
-            let grill = grills.contains(pos);
-            let dt = if grill { DT * 2.0 } else { DT };
+            let kind = kinds.get(pos).copied().unwrap_or(FURNACE);
+            let dt = DT * shared::ro::speed(kind);
             let was_lit = f.burn > 0.0;
-            let result = f.input.filter(|s| !grill || craft::grills(s.id)).and_then(|s| craft::smelt(s.id));
+            let result = f.input.filter(|s| shared::ro::cooks(kind, s.id)).and_then(|s| craft::smelt(s.id));
             let can_cook = result.is_some_and(|r| match f.output {
                 None => true,
                 Some(o) => o.id == r && o.n < items::max_stack(r),
@@ -3883,8 +3885,9 @@ impl Server {
             }
         }
         for (pos, lit) in lit_changes {
-            let b = if grills.contains(&pos) { blocks::SMOKER } else { FURNACE };
-            self.world.set(pos, b, lit as u8);
+            if let Some((b, m)) = self.world.get(pos).filter(|(b, _)| shared::ro::is_oven(*b)) {
+                self.world.set(pos, b, (m & !shared::ro::LIT) | lit as u8);
+            }
         }
     }
 

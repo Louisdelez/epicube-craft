@@ -44,7 +44,7 @@ pub(crate) fn all_slots(world: &World, p: [i32; 3]) -> Vec<Slot> {
 
 impl Server {
     /// Pour les photos (EPICUBE_DEMO=rangement) : devant le joueur, tournes vers lui, un tansu seul, un tansu double,
-    /// un tansu a clochette double, et trois taru : ferme, ouvert, couche.
+    /// un tansu a clochette double, trois taru (ferme, ouvert, couche) et, devant, les trois fours.
     pub(crate) fn demo_storage(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 5];
         for z in -8..=6 {
@@ -69,6 +69,10 @@ impl Server {
         self.world.set([o[0] + 5, o[1], o[2]], TARU, 5);
         self.world.set([o[0] + 7, o[1], o[2]], TARU, 2 | kura::OPEN);
         self.world.set([o[0] + 9, o[1], o[2]], TARU, 1);
+        // Devant, les trois fours tournes vers le joueur : kamado eteint, shichirin et tatara allumes.
+        for (x, b, lit) in [(-2, shared::blocks::FURNACE, false), (0, shared::blocks::SMOKER, true), (2, shared::blocks::TATARA, true)] {
+            self.world.set([o[0] + x, o[1], o[2] - 2], b, shared::ro::meta(3, lit));
+        }
         self.world.updates.clear();
     }
 

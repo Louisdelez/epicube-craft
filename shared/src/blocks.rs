@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = TARU + 1;
+pub const HIGH_END: B = TATARA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -126,6 +126,8 @@ pub const SARU: B = TSUTA + 46;
 pub const AKASUNA: B = crate::ishi::END;
 /// Apres la seconde plage des familles de pierre : le taru, le tonneau (voir `kura`).
 pub const TARU: B = crate::ishi::END2;
+/// Le tatara, le haut fourneau (voir `ro`).
+pub const TATARA: B = TARU + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -1855,7 +1857,7 @@ pub const CROP_RIPE: u8 = 7;
 /// hitodama) n'eclairent qu'allumes ; les autres prennent la valeur de leur fiche (`props`).
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
-        FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
         // La liane hozuki n'eclaire que par ses lanternes mures (CaveVines.emission).
         HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => 0,
         // L'ampoule d'akagane n'eclaire qu'allumee : 15, 12, 8 ou 4 selon sa patine (sa fiche).
@@ -1970,7 +1972,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             _ => t::CRAFT_SIDE,
         },
         FURNACE => {
-            if f == 4 {
+            if f == crate::ro::front(m) {
                 if m & 1 == 1 {
                     t::FURNACE_ON
                 } else {
@@ -1978,6 +1980,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 }
             } else {
                 t::FURNACE_SIDE
+            }
+        }
+        TATARA => {
+            if f == crate::ro::front(m) {
+                t::KURA0 + 12 + (m & 1) as u16
+            } else if f == 2 || f == 3 {
+                t::KURA0 + 15
+            } else {
+                t::KURA0 + 14
             }
         }
         CHEST | TRAPPED_CHEST => {
@@ -2228,7 +2239,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             }
         }
         SMOKER => {
-            if f != 4 {
+            if f != crate::ro::front(m) {
                 t::SMOKER_SIDE
             } else if m & 1 == 1 {
                 t::SMOKER_ON

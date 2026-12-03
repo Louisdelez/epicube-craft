@@ -72,7 +72,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
 pub fn emitter(b: B, m: u8) -> Option<usize> {
     match b {
         TORCH | COPPER_TORCH | IRORI | EMBER | ONIBI => Some(0),
-        FURNACE | SMOKER if m & 1 == 1 => Some(0),
+        FURNACE | SMOKER | TATARA if m & 1 == 1 => Some(0),
         WATER => Some(1),
         LAVA => Some(2),
         _ => None,

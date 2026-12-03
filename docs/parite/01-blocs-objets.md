@@ -408,9 +408,9 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:crafting_table` | 2,5 ; grille 3 × 3 | Établi `CRAFT` blocks.rs:28 | identique | — |
-| `minecraft:furnace` | 3,5 ; pioche ; cuisson 10 s ; lumière 13 | Fourneau kamado `FURNACE` blocks.rs:29 | différent : cuisson en 8 s (craft.rs:295) | — |
-| `minecraft:smoker` | aliments deux fois plus vite | Gril shichirin `SMOKER` blocks.rs:101 | différent : 4 s au lieu de 5 s | — |
-| `minecraft:blast_furnace` | minerais deux fois plus vite | — | absent | fourneau « tatara » |
+| `minecraft:furnace` | 3,5 ; pioche ; cuisson 10 s ; lumière 13 | Fourneau kamado `FURNACE` blocks.rs:29 | identique : 10 s, lumière 13 allumé, tourné vers le joueur (D8b, shared/src/ro.rs) | — |
+| `minecraft:smoker` | aliments deux fois plus vite | Gril shichirin `SMOKER` blocks.rs:101 | identique : la cuisine seule, en 5 s, combustible brûlé deux fois plus vite, tourné vers le joueur (D8b) | — |
+| `minecraft:blast_furnace` | minerais deux fois plus vite | Tatara `TATARA` (D8b, shared/src/ro.rs) | identique : 5 fer, four, 3 pierres lisses ; minerais, métaux bruts, débris et outils et armures de métal en 5 s, combustible deux fois plus vite, 3,5, pioche, lumière 13 ; pas encore de poste d'armurier (villages vivants, D11) | fourneau « tatara » |
 | `minecraft:chest` | 2,5 ; 27 cases ; double si deux côte à côte | Coffre tansu `CHEST` blocks.rs:30 (D8a, shared/src/kura.rs) | identique : 2,5, 27 cases, tourné vers le joueur ; deux côte à côte tournés pareil font un tansu double de 54 cases (pose, accroupi au flanc, séparation à la casse), bloqué sous un bloc plein ou un neko | — |
 | `minecraft:trapped_chest` | coffre qui donne un signal à l'ouverture | Tansu à clochette `TRAPPED_CHEST` | identique : un cran par joueur qui le regarde, se double avec son pareil et compte les deux moitiés (D8a) | tansu à clochette |
 | `minecraft:barrel` | tonneau 27 cases, s'ouvre même sous un bloc | Taru `TARU` (D8a) | identique : planches et deux demi-blocs, 2,5, hache, tourné vers six côtés, couvercle ouvert tant qu'on y regarde, trémie, lanceur, balance, combustible 15 s | tonneau de saké « taru » |

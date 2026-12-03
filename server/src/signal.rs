@@ -267,7 +267,7 @@ impl Server {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
-            Some(FURNACE | SMOKER) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
+            Some(FURNACE | SMOKER | TATARA) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
             // Un composteur plein donne son engrais a la tremie dessous.
             Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(items::FERTILIZER, 1))),
             _ => self.cargo_at(src).map(|v| self.world.cargo.get(&v).and_then(|s| s.iter().flatten().next().copied())),
@@ -280,7 +280,7 @@ impl Server {
             Some(COMPOSTER) => {
                 self.world.set(src, COMPOSTER, 0);
             }
-            Some(FURNACE | SMOKER) => {
+            Some(FURNACE | SMOKER | TATARA) => {
                 if let Some(f) = self.world.furnaces.get_mut(&src) {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
@@ -372,7 +372,7 @@ impl Server {
                     false
                 }
             }
-            Some(FURNACE | SMOKER) => {
+            Some(FURNACE | SMOKER | TATARA) => {
                 let f = self.world.furnaces.entry(to).or_default();
                 let slot = if d[1] < 0 { &mut f.input } else { &mut f.fuel };
                 match slot {
@@ -561,7 +561,7 @@ impl Server {
                     }
                     self.world.chests.get(&q).map_or(0, |s| shared::tana::signal(s))
                 }
-                FURNACE | SMOKER => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
+                FURNACE | SMOKER | TATARA => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
                 // Ampoule d'akagane : 15 allumee, 0 eteinte.

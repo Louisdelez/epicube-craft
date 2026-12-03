@@ -1739,7 +1739,10 @@ RunService.Heartbeat:Connect(function()
 					or b == TB.braise
 					or b == TB.onibi
 				then 1
-				elseif (b == TB.four or b == TB.fumoir) and bit32.btest(piece:GetAttribute("m") or 0, 1) then 1
+				elseif (b == TB.four or b == TB.fumoir or b == TB.tatara) and bit32.btest(
+					piece:GetAttribute("m") or 0,
+					1
+				) then 1
 				elseif b == TB.eau then 2
 				elseif b == TB.lave then 3
 				else nil

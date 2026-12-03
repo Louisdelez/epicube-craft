@@ -1279,6 +1279,44 @@ const TANSU_SIDE: Map = [
     "iiaaaaaaaaaaaaii",
 ];
 /// Le couvercle du taru : des planches cerclees de fer, sa poignee.
+/// Le tatara : la bouche du foyer et, en bas, les trois tuyeres des soufflets.
+const TATARA_FRONT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    "....kddddddk....",
+    "....kdffffdk....",
+    "....kdfggfdk....",
+    "....kdfggfdk....",
+    "....kkkkkkkk....",
+    "................",
+    "................",
+    "..kk...kk...kk..",
+    "..kd...kd...kd..",
+    "................",
+    "................",
+];
+/// Le dessus du tatara : une plaque de fer rivetee, l'event au milieu.
+const TATARA_TOP: Map = [
+    "iiiiiiiiiiiiiiii",
+    "iIiiiiiiiiiiiiIi",
+    "iiaaaaaaaaaaaaii",
+    "iiabbbbbbbbbbaii",
+    "iiabbbbbbbbbbaii",
+    "iiabbbkkkkbbbaii",
+    "iiabbkkddkkbbaii",
+    "iiabbkddddkbbaii",
+    "iiabbkddddkbbaii",
+    "iiabbkkddkkbbaii",
+    "iiabbbkkkkbbbaii",
+    "iiabbbbbbbbbbaii",
+    "iiabbbbbbbbbbaii",
+    "iiaaaaaaaaaaaaii",
+    "iIiiiiiiiiiiiiIi",
+    "iiiiiiiiiiiiiiii",
+];
 const TARU_TOP: Map = [
     "iiiiiiiiiiiiiiii",
     "iaaaaaaaaaaaaaai",
@@ -7368,6 +7406,15 @@ pub fn paint(img: &mut Img) {
     for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
         Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
     }
+    // Le tatara : une argile sombre cerclee de fer ; sa bouche, eteinte puis rougeoyante ; son dessus de fer.
+    let tatara_pal: &Pal = &[('j', 0x3A2A22), ('a', 0x5A3E30), ('b', 0x6E4C3A), ('c', 0x86604A)];
+    let iron_bands: &Pal = &[('i', 0x2E2C30), ('I', 0x8A8E96)];
+    let tatara = wall(tatara_pal, 403).over(&Canvas::cutout(&BANDS, iron_bands));
+    tatara.blit(img, t::KURA0 + 14, 255);
+    tatara.clone().over(&Canvas::cutout(&TATARA_FRONT, HEARTH_OFF)).blit(img, t::KURA0 + 12, 255);
+    tatara.clone().over(&Canvas::cutout(&TATARA_FRONT, HEARTH_ON)).blit(img, t::KURA0 + 13, 255);
+    let tatara_top: &Pal = &[('i', 0x2E2C30), ('I', 0x8A8E96), ('a', 0x3E3C42), ('b', 0x55545C), ('k', 0x1E1C20), ('d', 0x0E0C0C)];
+    Canvas::tiled(&TATARA_TOP, tatara_top).lock(tatara_top, "iIkd").sprinkle(&["b"], tatara_top, 18, 404).blit(img, t::KURA0 + 15, 255);
     Canvas::tiled(&ANDON, ANDON_OFF).lock(ANDON_OFF, "w").sprinkle(&["q"], ANDON_OFF, 16, 98).blit(img, t::LAMP_OFF, 255);
     Canvas::tiled(&ANDON, ANDON_ON).blit(img, t::LAMP_ON, 255);
     Canvas::tiled(&HANABI, HANABI_PAL).blit(img, t::EXPLOSIVE, 255);

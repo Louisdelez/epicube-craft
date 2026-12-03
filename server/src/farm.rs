@@ -1992,6 +1992,29 @@ mod tests {
             srv.tick_furnaces();
         }
         assert_eq!(srv.world.furnaces[&grill].input.map(|s| s.id), Some(IRON_ORE as u16));
+        // D8b : le tatara fond le fer brut deux fois plus vite que le kamado, refuse la cuisine, et garde son sens
+        // en s'allumant.
+        let blast = [c[0] + 4, c[1], c[2]];
+        srv.world.set(blast, shared::blocks::TATARA, shared::ro::meta(1, false));
+        srv.world.set(furnace, FURNACE, shared::ro::meta(3, false));
+        srv.world.furnaces.insert(furnace, Default::default());
+        for (p, what) in [(blast, items::RAW_IRON), (furnace, items::RAW_IRON)] {
+            let f = srv.world.furnaces.entry(p).or_default();
+            f.input = Some(Stack::new(what, 2));
+            f.fuel = Some(Stack::new(items::COAL, 1));
+        }
+        for _ in 0..half {
+            srv.tick_furnaces();
+        }
+        assert_eq!(srv.world.furnaces[&blast].output, Some(Stack::new(items::IRON_INGOT, 1)));
+        assert!(srv.world.furnaces[&furnace].output.is_none());
+        assert_eq!(meta(&srv, blast), shared::ro::meta(1, true));
+        assert_eq!(meta(&srv, furnace), shared::ro::meta(3, true));
+        srv.world.furnaces.get_mut(&blast).unwrap().input = Some(Stack::new(items::RAW_FISH, 1));
+        for _ in 0..400 {
+            srv.tick_furnaces();
+        }
+        assert_eq!(srv.world.furnaces[&blast].input.map(|s| s.id), Some(items::RAW_FISH));
 
         // Foyer irori : quatre aliments au plus, cuits en trente secondes, sans rien bruler.
         let hearth = [c[0] - 3, c[1], c[2]];

@@ -1282,6 +1282,7 @@ mod palette_pont {
             ("feu", bk::FIRE),
             ("four", bk::FURNACE),
             ("fumoir", bk::SMOKER),
+            ("tatara", bk::TATARA),
         ];
         out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
         for (name, b) in speciaux_ids {
