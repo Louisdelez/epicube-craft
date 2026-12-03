@@ -53,6 +53,9 @@ const CREATURES: &[Entry] = &[
     Entry { kind: mk::COW, weight: 8, min: 4, max: 4 },
 ];
 
+/// La plage (beach) : l'umigame seule (5, par 2 a 5), sur le sable.
+const BEACH: &[Entry] = &[Entry { kind: mk::UMIGAME, weight: 5, min: 2, max: 5 }];
+
 /// Les animaux d'un biome : ceux de partout, et l'okami dans les forets (5, par quatre), les cedres et les neiges
 /// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee ; dans les plaines, l'uma (5, par
 /// 2 a 6) et la roba (1, par 1 a 3), comme le cheval et l'ane ; dans les Alpes, la kamoshika (5, par 4 a 6), comme
@@ -107,6 +110,7 @@ fn creatures_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 fn animal_ground(kind: u8, b: B) -> bool {
     match kind {
         mk::RAKUDA => b == SAND,
+        mk::UMIGAME => matches!(b, SAND | AKASUNA),
         mk::USAGI => matches!(b, GRASS | SNOW | SAND),
         mk::KAMOSHIKA => matches!(b, GRASS | STONE | SNOW),
         mk::YAGI => matches!(b, GRASS | STONE | SNOW | GRAVEL),
@@ -184,7 +188,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME)
 }
 
 impl Server {
@@ -284,6 +288,7 @@ impl Server {
         for _ in 0..3 {
             let (mut px, mut pz) = (x, z);
             let mut entry: Option<usize> = None;
+            let mut list = list;
             // Une harde d'uma ou de kamoshika partage sa robe.
             let mut robe = None;
             let mut size = (self.rng.d() * 4.0).ceil().max(1.0) as u32;
@@ -301,6 +306,10 @@ impl Server {
                 let e = match entry {
                     Some(e) => e,
                     None => {
+                        // Le sable au bord de la mer est une plage : les umigame y naissent.
+                        if !monster && self.beach([px, y - 1, pz]) {
+                            list = BEACH;
+                        }
                         let e = self.pick(list);
                         size = list[e].min + self.rng.range(0, (list[e].max - list[e].min + 1) as i32) as u32;
                         entry = Some(e);
@@ -336,7 +345,9 @@ impl Server {
                     continue;
                 }
                 let id = self.next_drop;
-                self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                // Une umigame sur vingt nait petite.
+                let age = if kind == mk::UMIGAME && self.rng.range(0, 20) == 0 { -mk::BABY_TIME } else { 0.0 };
+                self.spawn_mob(kind, pos, age, mk::max_hp(kind));
                 self.herd_robe(id, &mut robe);
                 if kind == mk::KUSARE_UMA {
                     self.zombie_jockey(id);
@@ -348,6 +359,15 @@ impl Server {
             }
         }
         born
+    }
+
+    /// Une plage : du sable a trois blocs au plus au-dessus de la mer, la mer a huit blocs.
+    fn beach(&self, floor: [i32; 3]) -> bool {
+        let sea = shared::chunk::SEA as i32;
+        if self.dim != 0 || floor[1] > sea + 2 || floor[1] < sea - 1 || self.world.get(floor).is_none_or(|(b, _)| !matches!(b, SAND | AKASUNA)) {
+            return false;
+        }
+        [(8, 0), (-8, 0), (0, 8), (0, -8), (4, 0), (-4, 0), (0, 4), (0, -4), (6, 6), (-6, 6), (6, -6), (-6, -6)].iter().any(|&(dx, dz)| self.world.get([floor[0] + dx, sea, floor[2] + dz]).is_some_and(|(b, _)| b == WATER))
     }
 
     /// Les essais de naissance d'un chunk pour une categorie de l'eau (SpawnPlacementTypes.IN_WATER : de l'eau, et

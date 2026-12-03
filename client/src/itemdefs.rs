@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -633,7 +633,7 @@ fn hoko_model(k: &mut Kit, tier: u8) {
 pub fn design(id: Id) -> Kit {
     let mut kit = Kit::default();
     let k = &mut kit;
-    if let Some((slot, tier)) = armor(id) {
+    if let Some((slot, tier)) = armor(id).filter(|a| a.1 != shared::items::KAPPA_TIER) {
         armor_model(k, slot, tier);
         return kit;
     }
@@ -741,6 +741,12 @@ pub fn design(id: Id) -> Kit {
             }
             k.b([0.0, 14.6, 0.0], [2.2, 1.4, 0.6], fur);
             k.b([0.0, 8.0, 0.15], [3.6, 4.6, 0.6], m(0xE6D6C2));
+        }
+        UMIGAME_UROKO => {
+            // L'ecaille d'umigame : une plaque verte bombee, cerclee de vert sombre, striee de clair.
+            k.b([0.0, 8.0, 0.0], [7.0, 8.0, 0.8], m(0x2E6A3A));
+            k.b([0.0, 8.0, 0.3], [5.6, 6.6, 0.8], ma(0x5A9A4A, 0x8ABE6A, Pat::Bands));
+            k.b([0.0, 8.0, 0.6], [2.4, 3.0, 0.6], m(0x9ACA7A));
         }
         LEATHER => {
             let l = mp(0xA8643A, Pat::Speck);

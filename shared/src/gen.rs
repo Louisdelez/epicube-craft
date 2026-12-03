@@ -2090,6 +2090,15 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     let age = if y == top { 20 + ((r >> 4) % 4) as u8 } else { ((r >> (y % 8)) % 25) as u8 };
                     set_m(&mut c, lx, y, lz, WATER, KELP + age);
                 }
+            } else if h + 1 < SEA && (r >> 13) % 3 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+                // L'amamo tapisse les fonds : grand trois fois sur dix, s'il a deux sources d'eau.
+                let y = h as usize + 1;
+                if (r >> 17) % 10 < 3 && h + 2 < SEA && c.get(lx, y + 1, lz) == WATER {
+                    set_m(&mut c, lx, y, lz, WATER, AMAMO_LOW);
+                    set_m(&mut c, lx, y + 1, lz, WATER, AMAMO_HIGH);
+                } else {
+                    set_m(&mut c, lx, y, lz, WATER, AMAMO_SHORT);
+                }
             }
             // Satokibi sur les rives, au ras de l'eau : deux a quatre de haut, plus souvent deux.
             if h == SEA && r % 7 == 0 && matches!(c.get(lx, SEA as usize, lz), GRASS | SAND | DIRT) && c.get(lx, SEA as usize + 1, lz) == AIR {

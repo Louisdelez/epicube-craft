@@ -142,7 +142,13 @@ impl Server {
         }
         match held {
             Some(items::FERTILIZER) => {
-                if self.fertilize(pos, b, m) {
+                // Sur un amamo, il grandit ; sous l'eau, l'engrais fait pousser l'amamo alentour.
+                let done = if blocks::is_amamo(b, m) {
+                    self.grow_amamo(pos)
+                } else {
+                    self.fertilize(pos, b, m) || self.grow_sea_plants(add(pos, [0, 1, 0]))
+                };
+                if done {
                     self.consume_held(id);
                     return true;
                 }

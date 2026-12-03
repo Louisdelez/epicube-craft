@@ -225,7 +225,8 @@ pub const USAGI_FOOT: Id = 416;
 pub const EMBER_CREAM: Id = 417;
 /// Kuromitsu, sucre noir (le sucre) : rapidite.
 pub const KUROMITSU: Id = 418;
-/// Carapace de kappa (la carapace de tortue) : remede du kappa.
+/// Carapace de kappa (le casque de tortue) : un casque de 2 points et 275 coups, fait de cinq ecailles d'umigame ;
+/// hors de l'eau, il donne dix secondes de souffle sous l'eau. Il fait aussi le remede du kappa.
 pub const KAPPA_SHELL: Id = 419;
 /// Kabocha doree (la pasteque scintillante) : soin.
 pub const GOLDEN_KABOCHA: Id = 420;
@@ -384,7 +385,9 @@ pub const MILK_BUCKET: Id = LATE_BASE + 31;
 /// Le horagai, la conque des yamabushi (la corne de chevre) : sa parure est son air (`HORAGAI_TUNES`) ; il sonne a
 /// 256 blocs, puis se tait sept secondes.
 pub const HORAGAI: Id = LATE_BASE + 32;
-pub const LATE_END: Id = LATE_BASE + 33;
+/// L'ecaille d'umigame (turtle_scute) : le petit la laisse en grandissant ; cinq font la carapace de kappa.
+pub const UMIGAME_UROKO: Id = LATE_BASE + 33;
+pub const LATE_END: Id = LATE_BASE + 34;
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -580,8 +583,14 @@ pub fn armor_id(slot: u8, tier: u8) -> Id {
     }
 }
 
+/// La matiere de la carapace de kappa (le casque de tortue) : un casque seul, sans tenue.
+pub const KAPPA_TIER: u8 = 7;
+
 /// (emplacement, matiere) d'une piece d'armure.
 pub fn armor(id: Id) -> Option<(u8, u8)> {
+    if id == KAPPA_SHELL {
+        return Some((HEAD, KAPPA_TIER));
+    }
     if (COPPER_ARMOR_BASE..COPPER_ARMOR_BASE + 4).contains(&id) {
         return Some(((id - COPPER_ARMOR_BASE) as u8, 6));
     }
@@ -599,13 +608,13 @@ pub fn wear_slot(id: Id) -> Option<u8> {
 
 /// Points d'armure d'une piece (un demi-plastron de la barre chacun ; 20 au plus pour une tenue complete).
 pub fn armor_points(id: Id) -> f64 {
-    const POINTS: [[f64; 4]; 7] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0]];
+    const POINTS: [[f64; 4]; 8] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0], [2.0, 0.0, 0.0, 0.0]];
     armor(id).map_or(0.0, |(slot, tier)| POINTS[tier as usize][slot as usize])
 }
 
 /// Robustesse d'une piece : elle empeche les gros coups de percer l'armure.
 pub fn armor_toughness(id: Id) -> f64 {
-    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0][tier as usize])
+    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0, 0.0][tier as usize])
 }
 
 /// Part du recul annulee par une piece (le tamahagane seul tient bon).
@@ -680,8 +689,8 @@ pub fn max_dur(id: Id) -> u16 {
         return d;
     }
     if let Some((slot, tier)) = armor(id) {
-        // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir.
-        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37, 11][tier as usize];
+        // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir ; la carapace de kappa, 275.
+        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37, 11, 25][tier as usize];
     }
     match tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031, akagane 190, or 32
@@ -909,7 +918,7 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
         BENTO | KABOCHA_PAI => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE | FUKI => 0.3,
+            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | AMAMO | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE | FUKI => 0.3,
             KAYA | crate::woods::SATSUKI_HANA_LEAVES => 0.5,
             SATSUKI | AKITABUKI => 0.65,
             SATSUKI_HANA => 0.85,
@@ -936,7 +945,7 @@ pub fn compost_chance(id: Id) -> f64 {
 /// sont celles de toutes les essences (la famille `craft::ANY_PLANKS` : on compare avec `craft::fits`).
 pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
-        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT].get(tier as usize).copied();
+        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, UMIGAME_UROKO].get(tier as usize).copied();
     }
     if let Some((_, tier)) = tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         return [crate::craft::ANY_PLANKS, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, GOLD_INGOT].get(tier as usize).copied();
@@ -1163,6 +1172,9 @@ pub fn support_ok(b: B, below: B) -> bool {
         // Une couche pleine sous la neige, verifiee par le serveur ; jamais sur la glace.
         // Le kombu se pose dans une source d'eau, sur un bloc plein ou un autre kombu (verifie par le serveur).
         KOMBU => opaque(below) || below == WATER,
+        // L'amamo, sur le dessus plein d'un bloc (SeagrassBlock.mayPlaceOn ; verifie par le serveur).
+        AMAMO => opaque(below),
+        UMIGAME_TAMAGO => opaque(below),
         SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER) || crate::blocks::foliage(below)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
@@ -1334,6 +1346,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
     let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
+    // Les oeufs d'umigame ne se prennent qu'au Toucher de soie, tous ensemble.
+    if b == UMIGAME_TAMAGO {
+        return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, crate::umigame::eggs(m))] } else { vec![] };
+    }
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
     }
@@ -1386,6 +1402,15 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     }
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // L'amamo ne se recolte qu'aux ciseaux : un brin, deux pour le grand (dont seul le bas compte).
+    if b == AMAMO {
+        let n = match m {
+            crate::blocks::AMAMO_LOW => 2,
+            crate::blocks::AMAMO_HIGH => 0,
+            _ => 1,
+        };
+        return if held == Some(SHEARS) && n > 0 { vec![Stack::new(AMAMO, n)] } else { vec![] };
     }
     // Le lichen hotaru : une piece par face, aux ciseaux seulement.
     if held == Some(SHEARS) && b == HOTARU {
@@ -1502,7 +1527,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return v;
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
@@ -1685,7 +1710,7 @@ pub fn name(id: Id) -> String {
         let m = ["en bois", "en pierre", "en fer", "en diamant", "de tamahagane", "d'akagane", "en or"][tier as usize];
         return format!("{k} {m}");
     }
-    if let Some((slot, tier)) = armor(id) {
+    if let Some((slot, tier)) = armor(id).filter(|a| a.1 != KAPPA_TIER) {
         // La tenue de cuir est celle du voyageur ; les autres sont de vraies armures.
         if tier == 0 {
             return ["Chapeau kasa", "Veste de cuir", "Hakama de cuir", "Sandales waraji"][slot as usize].to_string();
@@ -1838,6 +1863,7 @@ pub fn name(id: Id) -> String {
         USAGI_HIDE => "Peau d'usagi",
         MILK_BUCKET => "Seau de lait",
         HORAGAI => "Horagai",
+        UMIGAME_UROKO => "Écaille d'umigame",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",
@@ -1982,6 +2008,8 @@ pub fn name(id: Id) -> String {
             SHODANA => "Shodana",
             YUMISHI => "Yumi-shi dai",
             KENDAI => "Kendai",
+            AMAMO => "Amamo",
+            UMIGAME_TAMAGO => "Œufs d'umigame",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

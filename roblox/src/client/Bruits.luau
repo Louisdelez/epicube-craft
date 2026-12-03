@@ -111,6 +111,7 @@ local VOIX: { [number]: { any } } = {
 	[38] = { "tanuki", 2.1 },
 	-- Le yagi : un belement, la voix du cerf plus aigue.
 	[39] = { "cerf", 1.45 },
+	[40] = { "plouf", 0.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -209,6 +210,17 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "casse_pierre", 1.0, 1.3 },
 			{ "pas_pierre", 0.7, 0.8 },
 			{ "plouf", 0.6, 1.6 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 53 then
+		-- L'umigame et ses oeufs : elle pond (0), un oeuf se fend (1), il eclot (2), il s'ecrase (3), elle creuse (4).
+		local sons = {
+			{ "pas_sable", 0.8, 0.8 },
+			{ "casse_pierre", 0.5, 1.9 },
+			{ "casse_pierre", 0.8, 1.6 },
+			{ "frappe", 0.7, 1.8 },
+			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])

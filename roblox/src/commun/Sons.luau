@@ -1041,6 +1041,8 @@ Sons.matieres = {
 	[3228] = { "pierre", "pierre" },
 	[3229] = { "pierre", "pierre" },
 	[3230] = { "pierre", "pierre" },
+	[3231] = { "herbe", "terre" },
+	[3232] = { "pierre", "pierre" },
 }
 
 -- Blocs muets quand ils apparaissent ou disparaissent.

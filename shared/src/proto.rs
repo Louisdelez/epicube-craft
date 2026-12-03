@@ -126,6 +126,8 @@ pub mod sound {
     pub const NOTE: u8 = 32;
     /// Le horagai : `pitch` son air (0 a 7). (Apres les vingt instruments du taiko.)
     pub const HORN: u8 = 52;
+    /// L'umigame et ses oeufs : `pitch` 0 elle pond, 1 un oeuf se fend, 2 il eclot, 3 il s'ecrase, 4 elle creuse.
+    pub const UMIGAME: u8 = 53;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

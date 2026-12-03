@@ -450,6 +450,20 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                 quad(&mut out.ov, &mut out.oi2, pos, t::KOMBU, [[255; 4]; 4], [own, own, top, top]);
                             }
                         }
+                        // L'amamo ondule aussi : le petit, ou les deux moities du grand.
+                        if is_amamo(b, m) {
+                            let tile = t::AMAMO + (m - AMAMO_SHORT) as u16;
+                            for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
+                                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                                let (s0, s1) = match m {
+                                    AMAMO_LOW => (0, 64),
+                                    AMAMO_HIGH => (64, 128),
+                                    _ => (0, 96),
+                                };
+                                let (foot, top) = ([own[0], own[1], 0, s0], [own[0], own[1], 0, s1]);
+                                quad(&mut out.ov, &mut out.oi2, pos, tile, [[255; 4]; 4], [foot, foot, top, top]);
+                            }
+                        }
                         let above = if y + 1 < H { bl[i + LAYER] } else { AIR };
                         let hgt = if fluid {
                             if above == b {

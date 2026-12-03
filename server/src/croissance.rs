@@ -479,6 +479,79 @@ impl Server {
         }
     }
 
+    /// L'amamo tient sur le dessus plein d'un bloc ; le haut du grand sur son bas, le bas sous son haut
+    /// (SeagrassBlock et TallSeagrassBlock.canSurvive).
+    pub(crate) fn amamo_ok(&self, p: [i32; 3], m: u8) -> bool {
+        let (b, bm) = self.block_at(up(p, -1));
+        let ground = b != WATER && opaque(b);
+        match m {
+            AMAMO_HIGH => (b, bm) == (WATER, AMAMO_LOW),
+            AMAMO_LOW => ground && self.block_at(up(p, 1)) == (WATER, AMAMO_HIGH),
+            _ => ground,
+        }
+    }
+
+    /// Coupe l'amamo en `p` (et l'autre moitie du grand) : l'eau reste ; aux ciseaux, un brin, deux pour le grand.
+    pub(crate) fn cut_amamo(&mut self, p: [i32; 3], harvest: bool) {
+        let (_, m) = self.block_at(p);
+        let low = if m == AMAMO_HIGH { up(p, -1) } else { p };
+        let tall = matches!(m, AMAMO_LOW | AMAMO_HIGH);
+        for q in [low, up(low, 1)].into_iter().take(1 + tall as usize) {
+            if blocks::is_amamo(self.block_at(q).0, self.block_at(q).1) {
+                self.world.set(q, WATER, 0);
+            }
+        }
+        if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
+            let meta = if tall { AMAMO_LOW } else { AMAMO_SHORT };
+            let ench = self.dig_ench;
+            let loot = shared::items::drops_by(AMAMO, meta, &mut self.rng, ench, self.dig_tool);
+            let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+            for st in loot {
+                self.spawn_drop(at, Vec3::new(0.0, 1.0, 0.0), st, 0.4);
+            }
+        }
+    }
+
+    /// La poudre d'os dans l'eau (BoneMealItem.growWaterPlant) : depuis une source d'eau, 128 essais qui s'ecartent
+    /// au hasard d'autant plus qu'ils sont tardifs (un pas tous les seize), sans traverser de bloc plein ; chaque
+    /// source d'eau atteinte prend un amamo s'il y tient, et un amamo atteint grandit une fois sur dix.
+    pub(crate) fn grow_sea_plants(&mut self, start: [i32; 3]) -> bool {
+        if self.block_at(start) != (WATER, 0) {
+            return false;
+        }
+        'tries: for i in 0..128 {
+            let mut q = start;
+            for _ in 0..i / 16 {
+                let dy = (self.rng.range(0, 3) as i32 - 1) * self.rng.range(0, 3) as i32 / 2;
+                q = [q[0] + self.rng.range(0, 3) as i32 - 1, q[1] + dy, q[2] + self.rng.range(0, 3) as i32 - 1];
+                let (b, _) = self.block_at(q);
+                if b != WATER && blocks::solid(b, 0) {
+                    continue 'tries;
+                }
+            }
+            match self.block_at(q) {
+                (WATER, 0) if self.amamo_ok(q, AMAMO_SHORT) => {
+                    self.world.set(q, WATER, AMAMO_SHORT);
+                }
+                (WATER, AMAMO_SHORT) if self.rng.range(0, 10) == 0 => {
+                    self.grow_amamo(q);
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
+    /// Le petit amamo devient grand si une source d'eau est au-dessus (SeagrassBlock.performBonemeal).
+    pub(crate) fn grow_amamo(&mut self, p: [i32; 3]) -> bool {
+        if self.block_at(p) != (WATER, AMAMO_SHORT) || self.block_at(up(p, 1)) != (WATER, 0) {
+            return false;
+        }
+        self.world.set(p, WATER, AMAMO_LOW);
+        self.world.set(up(p, 1), WATER, AMAMO_HIGH);
+        true
+    }
+
     /// Le cactus touche-t-il la boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) ? On se pique des qu'on
     /// entre dans sa case : il est rentre d'un seizieme.
     pub(crate) fn touches_cactus(&self, pos: Vec3, hw: f64, h: f64) -> bool {
@@ -941,5 +1014,49 @@ mod tests {
         assert_eq!(shared::items::meal(shared::items::NORI), Some((1.0, 0.6)));
         assert_eq!(shared::items::eat_time(shared::items::NORI), 0.8);
         assert!((shared::craft::fuel(NORI_BLOCK as u16) - 200.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn amamo_grows_and_is_sheared() {
+        let (mut srv, c) = lab();
+        // Un bassin de 5 x 5, profond de 3, plein de sources, sur un fond de pierre.
+        for y in c[1] - 1..c[1] + 4 {
+            for dz in -3i32..=3 {
+                for dx in -3i32..=3 {
+                    let rim = dx.abs() == 3 || dz.abs() == 3 || y == c[1] - 1;
+                    srv.world.set([c[0] + dx, y, c[2] + dz], if rim { STONE } else { WATER }, 0);
+                }
+            }
+        }
+        srv.run_updates(20);
+        // La poudre d'os sur le fond fait pousser l'amamo alentour, dans les sources.
+        assert!(srv.grow_sea_plants(c));
+        let grown = (-2..=2).flat_map(|dx| (-2..=2).map(move |dz| (dx, dz))).filter(|&(dx, dz)| is_amamo(get(&srv, [c[0] + dx, c[1], c[2] + dz]).0, get(&srv, [c[0] + dx, c[1], c[2] + dz]).1)).count();
+        assert!(grown >= 10, "{grown}");
+        srv.run_updates(20);
+        assert!(is_amamo(get(&srv, c).0, get(&srv, c).1), "l'eau a amamo reste une source pleine");
+        // Le petit devient grand sous une source.
+        srv.world.set(c, WATER, AMAMO_SHORT);
+        srv.world.set(up(c, 1), WATER, 0);
+        assert!(srv.grow_amamo(c));
+        assert_eq!((get(&srv, c), get(&srv, up(c, 1))), ((WATER, AMAMO_LOW), (WATER, AMAMO_HIGH)));
+        // Sans ciseaux, il ne rend rien ; aux ciseaux, deux brins pour le grand.
+        let before = srv.drops.len();
+        srv.cut_amamo(up(c, 1), true);
+        assert_eq!((get(&srv, c), get(&srv, up(c, 1))), ((WATER, 0), (WATER, 0)));
+        assert_eq!(srv.drops.len(), before);
+        srv.world.set(c, WATER, AMAMO_LOW);
+        srv.world.set(up(c, 1), WATER, AMAMO_HIGH);
+        srv.dig_tool = Some(shared::items::SHEARS);
+        srv.cut_amamo(c, true);
+        srv.dig_tool = None;
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == AMAMO).map(|d| d.stack.n).sum::<u8>(), 2);
+        // Le fond retire, l'amamo disparait.
+        let q = [c[0] + 1, c[1], c[2] + 1];
+        srv.world.set(q, WATER, AMAMO_SHORT);
+        srv.world.set(up(q, -1), WATER, 0);
+        srv.run_updates(4);
+        assert_eq!(get(&srv, q), (WATER, 0));
+        assert_eq!(shared::items::name(AMAMO), "Amamo");
     }
 }

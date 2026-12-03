@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 40] = [
+pub const NAMES: [&str; 41] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -54,6 +54,7 @@ pub const NAMES: [&str; 40] = [
     "nettaigyo_grand",
     "usagi",
     "yagi",
+    "umigame",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -731,6 +732,7 @@ pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
         Some(4) => [96, 220, 214],
         Some(5) => [92, 74, 104],
         Some(6) => [216, 120, 74],
+        Some(7) => [62, 132, 70],
         _ => [206, 210, 214],
     };
     let (y, half) = match kind {
@@ -1290,6 +1292,45 @@ pub fn yagi_parts() -> [std::ops::Range<usize>; 3] {
     [0..body, body..left, left..v.len()]
 }
 
+/// L'umigame, la tortue d'Urashima : une carapace basse vert sombre a ecailles plus claires, le plastron creme,
+/// une tete ronde vert tendre aux grands yeux, quatre nageoires ; quand elle porte ses oeufs, son ventre s'arrondit
+/// (une piece a part).
+fn umigame_body(v: &mut Vec<Raw>) {
+    let (shell, scute, rim, skin, cream, dark) = ([46, 96, 58], [86, 138, 74], [120, 92, 52], [132, 186, 112], [232, 220, 164], [32, 40, 36]);
+    b(v, [0.0, 0.25, 0.0], [0.46, 0.12, 0.54], shell);
+    b(v, [0.0, 0.38, 0.0], [0.34, 0.035, 0.42], scute);
+    for z in [-0.26, 0.0, 0.26] {
+        b(v, [0.0, 0.42, z], [0.1, 0.012, 0.1], shell);
+        pair(v, [0.22, 0.4, z], [0.08, 0.012, 0.09], shell);
+    }
+    b(v, [0.0, 0.14, 0.0], [0.48, 0.02, 0.56], rim);
+    b(v, [0.0, 0.11, 0.0], [0.4, 0.025, 0.48], cream);
+    b(v, [0.0, 0.2, 0.66], [0.11, 0.09, 0.14], skin);
+    b(v, [0.0, 0.16, 0.8], [0.07, 0.04, 0.02], [112, 160, 96]);
+    eyes(v, 0.075, 0.24, 0.74, 0.03, dark);
+    pair_r(v, [0.52, 0.12, 0.3], [0.24, 0.022, 0.09], skin, [0.0, -25.0, 0.0]);
+    pair_r(v, [0.36, 0.1, -0.56], [0.1, 0.022, 0.13], skin, [0.0, 25.0, 0.0]);
+    b(v, [0.0, 0.14, -0.6], [0.03, 0.025, 0.07], skin);
+}
+
+fn umigame_egg(v: &mut Vec<Raw>) {
+    b(v, [0.0, 0.06, 0.0], [0.34, 0.04, 0.4], [240, 230, 190]);
+}
+
+fn umigame(v: &mut Vec<Raw>) {
+    umigame_body(v);
+    umigame_egg(v);
+}
+
+/// Les pieces du modele de l'umigame : le corps, le ventre qui porte les oeufs.
+pub fn umigame_parts() -> [std::ops::Range<usize>; 2] {
+    let mut v = Vec::new();
+    umigame_body(&mut v);
+    let body = v.len();
+    umigame_egg(&mut v);
+    [0..body, body..v.len()]
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1329,6 +1370,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         NETTAIGYO_LARGE => tropical(&mut v, 1),
         USAGI => usagi(&mut v),
         YAGI => yagi(&mut v),
+        UMIGAME => umigame(&mut v),
         _ => player(&mut v),
     }
     v

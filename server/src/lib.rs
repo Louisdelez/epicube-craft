@@ -767,6 +767,7 @@ impl Server {
             Ok("mer") => srv.demo_mer(),
             Ok("usagi") => srv.demo_usagi(),
             Ok("yagi") => srv.demo_yagi(),
+            Ok("umigame") => srv.demo_umigame(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
@@ -2008,6 +2009,16 @@ impl Server {
                 self.world.set(under, blocks::DIRT, 0);
             }
         }
+        // Des oeufs d'umigame sous les pieds : s'y poser en ecrase un une fois sur trois, y marcher (sans se baisser)
+        // une fois sur cent par pas.
+        if on_ground && self.world.get(feet).is_some_and(|(b, _)| b == blocks::UMIGAME_TAMAGO) {
+            let state = self.clients.get(&id).filter(|c| !c.dead && !c.fly && c.mode != shared::rules::SPECTATOR).map(|c| (!c.on_ground, c.sneaking));
+            if let Some((fell, sneaking)) = state {
+                if fell || !sneaking {
+                    self.step_on_eggs(feet, fell, true);
+                }
+            }
+        }
         let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
@@ -2385,7 +2396,13 @@ impl Server {
         }
         let Some((b, m)) = self.world.get(pos) else { return };
         // Dans l'eau, c'est le kombu qu'on coupe.
-        let b = if blocks::is_kelp(b, m) { blocks::KOMBU } else { b };
+        let b = if blocks::is_kelp(b, m) {
+            blocks::KOMBU
+        } else if blocks::is_amamo(b, m) {
+            blocks::AMAMO
+        } else {
+            b
+        };
         // Une corde coupee sans cisailles fait sonner ses piquets.
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
@@ -2472,6 +2489,9 @@ impl Server {
         // Le kombu coupe laisse son eau.
         if blocks::is_kelp(b, m) {
             return self.cut_kelp(pos, harvest);
+        }
+        if blocks::is_amamo(b, m) {
+            return self.cut_amamo(pos, harvest);
         }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
@@ -3113,7 +3133,7 @@ impl Server {
         // Des petales de sakura poses sur leurs pareils qui en ont moins de quatre : un de plus
         // (FlowerBedBlock.canBeReplaced) ; de meme une bougie sur ses pareilles (CandleBlock.canBeReplaced), qui
         // restent allumees si elles l'etaient.
-        let bed = |b: blocks::B, m: u8| b == nb && ((blocks::segmented(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4));
+        let bed = |b: blocks::B, m: u8| b == nb && ((blocks::segmented(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4) || (b == blocks::UMIGAME_TAMAGO && shared::umigame::eggs(m) < 4));
         let bed_at = if bed(target, tm) { Some((pos, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(_, m)| (place, m)) };
         if let Some((at, m)) = bed_at {
             if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, m + 1) {
@@ -3384,13 +3404,15 @@ impl Server {
         if !items::replaceable(cur) || !items::support_ok_at(nb, below, below_meta) {
             return false;
         }
-        // Le kombu se pose dans une source d'eau : l'eau garde la plante, d'un age tire au hasard (0 a 24).
-        if nb == blocks::KOMBU {
-            if self.world.get(cell) != Some((WATER, 0)) || !self.kelp_ok(cell) {
+        // Le kombu se pose dans une source d'eau : l'eau garde la plante, d'un age tire au hasard (0 a 24) ;
+        // l'amamo aussi, petit.
+        if nb == blocks::KOMBU || nb == blocks::AMAMO {
+            let ok = if nb == blocks::KOMBU { self.kelp_ok(cell) } else { self.amamo_ok(cell, blocks::AMAMO_SHORT) };
+            if self.world.get(cell) != Some((WATER, 0)) || !ok {
                 return false;
             }
-            let age = self.rng.range(0, 25) as u8;
-            self.world.set(cell, WATER, blocks::KELP + age);
+            let meta = if nb == blocks::KOMBU { blocks::KELP + self.rng.range(0, 25) as u8 } else { blocks::AMAMO_SHORT };
+            self.world.set(cell, WATER, meta);
             if let Some(c) = self.clients.get_mut(&id) {
                 if c.mode != shared::rules::CREATIVE {
                     c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -4224,6 +4246,13 @@ impl Server {
             let block = |dy: f64| self.world.get(at(dy)).map(|x| x.0);
             let in_lava = block(0.2) == Some(LAVA);
             let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER) || rainy.contains(id);
+            // La carapace de kappa : hors de l'eau, dix secondes de souffle sous l'eau, sans cesse rendues.
+            if c.armor.first().copied().flatten().is_some_and(|st| st.id == items::KAPPA_SHELL) && block(1.62) != Some(WATER) {
+                let left = c.effects.list.iter().find(|e| e.kind == shared::effects::WATER_BREATHING).map_or(0, |e| e.ticks);
+                if left < 190 && left >= 0 && c.effects.add(shared::effects::Effect::new(shared::effects::WATER_BREATHING, 0, 200)) {
+                    c.effects_dirty = true;
+                }
+            }
             // Effets de statut : leur action, puis leur decompte (voir `shared::effects`).
             let mut i = 0;
             while i < c.effects.list.len() {

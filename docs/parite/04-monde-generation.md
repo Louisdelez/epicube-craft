@@ -187,7 +187,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `stony_peaks` | sommets de roche, calcite | Alpes (pierre nue sous Y 200) | `différent` : pas de calcite ni de strates | — |
 | `river` | eau douce, saumons, argile, canne à sucre | lit de rivière sans biome — `shared/src/gen.rs:84-88` | `différent` : pas de faune ni de flore de rivière | — |
 | `frozen_river` | rivière gelée | glace au niveau de la mer dans le Pays de neige — `shared/src/gen.rs:944` | `différent` : glace posée à la génération seulement | — |
-| `beach` | sable, tortues | rivage de sable quand le sol est à ≤ 1 bloc de la mer — `shared/src/gen.rs:901`, `:910-916` | `différent` : pas un biome ; pas de tortues | — |
+| `beach` | sable, tortues | rivage de sable quand le sol est à ≤ 1 bloc de la mer — `shared/src/gen.rs:901`, `:910-916` | `différent` : pas un biome ; les umigame y naissent (D9f) | — |
 | `snowy_beach` | plage enneigée | rivage de sable même en zone froide | `différent` : pas de neige sur la plage | — |
 | `stony_shore` | côte rocheuse | — | `absent` | « Falaises de Tōjinbō » : orgues de basalte en bord de mer |
 | `ocean` | mer, épaves, ruines | — | `absent` | « Mer intérieure de Seto » |

@@ -198,7 +198,7 @@ impl World {
         loop {
             let (b, m) = self.block(p.x, p.y, p.z);
             // Avec un seau vide, on vise aussi les sources de fluide ; le kombu se vise dans son eau.
-            if b != AIR && (shape(b) != Shape::Fluid || (fluids == 1 && m == 0) || fluids == 2 || blocks::is_kelp(b, m)) {
+            if b != AIR && (shape(b) != Shape::Fluid || (fluids == 1 && m == 0) || fluids == 2 || blocks::sea_plant(b, m)) {
                 return Some((p, prev));
             }
             prev = p;
@@ -821,7 +821,15 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
         let center = if leg == 0 { c } else { pivot + q * (c - pivot) };
         emit(center, q, h, col);
     };
-    let look = |id: u16| items::armor(id).map(|(_, tier)| LOOK[tier as usize]);
+    let look = |id: u16| items::armor(id).filter(|a| a.1 != items::KAPPA_TIER).map(|(_, tier)| LOOK[tier as usize]);
+    if gear[0] == items::KAPPA_SHELL {
+        // La carapace de kappa : un dome vert d'ecailles, son rebord clair, et le bec du kappa sur le front.
+        let (shell, rim, scute) = ([62, 132, 70], [196, 206, 150], [40, 96, 52]);
+        bx([0.0, 1.96, -0.01], [0.28, 0.12, 0.28], shell, 0);
+        bx([0.0, 2.09, -0.01], [0.2, 0.04, 0.2], scute, 0);
+        bx([0.0, 1.85, -0.01], [0.3, 0.02, 0.3], rim, 0);
+        bx([0.0, 1.9, 0.29], [0.08, 0.03, 0.03], [226, 186, 72], 0);
+    }
     if let Some([plate, lace, trim]) = look(gear[0]) {
         if items::armor(gear[0]).is_some_and(|a| a.1 == 0) {
             // Chapeau kasa : un large cone de paille.
@@ -1742,7 +1750,7 @@ impl App {
                     armor.resize(4, None);
                     // Une piece de plus sur le dos : bruit d'etoffe ou de metal.
                     if self.joined && armor.iter().zip(&self.armor).any(|(new, old)| new.is_some() && new.map(|s| s.id) != old.map(|s| s.id)) {
-                        let heavy = armor.iter().flatten().any(|s| items::armor(s.id).is_some_and(|a| a.1 >= 2));
+                        let heavy = armor.iter().flatten().any(|s| items::armor(s.id).is_some_and(|a| (2..items::KAPPA_TIER).contains(&a.1)));
                         audio::play(if heavy { "coup_metal" } else { "coup_tissu" }, 0.7);
                     }
                     self.armor = armor;
@@ -2634,7 +2642,13 @@ impl App {
         match (inp.lmb && !lance, self.target) {
             (true, Some((p, _))) => {
                 let (b, meta) = self.world.block(p.x, p.y, p.z);
-                let b = if blocks::is_kelp(b, meta) { blocks::KOMBU } else { b };
+                let b = if blocks::is_kelp(b, meta) {
+                    blocks::KOMBU
+                } else if blocks::is_amamo(b, meta) {
+                    blocks::AMAMO
+                } else {
+                    b
+                };
                 // Creatif : tout casse d'un coup. Aventure : rien ne se casse.
                 let time = match self.mode {
                     shared::rules::CREATIVE => Some(0.0),
@@ -4096,6 +4110,13 @@ impl App {
                     if s & bit != 0 && !m.baby {
                         push_parts(&mut ents, &model.parts[horn], origin, m.yaw, k, walk, col, l);
                     }
+                }
+            } else if let Some(model) = models.get(mk::UMIGAME as usize).filter(|_| m.kind == mk::UMIGAME && own.is_none()) {
+                // L'umigame : son ventre rond quand elle porte ses oeufs.
+                let [body, egg] = models::umigame_parts();
+                push_parts(&mut ents, &model.parts[body], origin, m.yaw, k, walk, col, l);
+                if m.state.max(0.0) as i16 & mk::umigame::EGG != 0 {
+                    push_parts(&mut ents, &model.parts[egg], origin, m.yaw, k, walk, col, l);
                 }
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).

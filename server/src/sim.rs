@@ -117,6 +117,10 @@ impl Server {
                 if blocks::is_kelp(b, m) && !self.kelp_ok(p) {
                     self.cut_kelp(p, true);
                 }
+                // L'amamo sans appui disparait sans rien laisser.
+                if blocks::is_amamo(b, m) && !self.amamo_ok(p, m) {
+                    self.cut_amamo(p, false);
+                }
                 self.world.schedule(p, b, 5, 0);
             }
             // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
@@ -394,7 +398,7 @@ impl Server {
         }
 
         // L'eau qui porte du kombu est une source.
-        let mut d = if blocks::is_kelp(b, m) { 0 } else { m };
+        let mut d = if blocks::sea_plant(b, m) { 0 } else { m };
         if !blocks::fluid_source(b, m) {
             let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
             let sources = sides.iter().filter(|&&s| s == 0).count();
@@ -594,6 +598,10 @@ impl Server {
         let Some((b, m)) = self.world.get(p) else { return };
         if b == LAVA {
             return self.lava_ignites(p);
+        }
+        // Les oeufs d'umigame se fendent et eclosent.
+        if b == blocks::UMIGAME_TAMAGO {
+            return self.tick_turtle_egg(p, m);
         }
         // Le kombu pousse dans l'eau.
         if blocks::is_kelp(b, m) {

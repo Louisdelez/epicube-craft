@@ -14,6 +14,7 @@ pub(crate) mod mer;
 pub(crate) mod montures;
 pub(crate) mod usagi;
 pub(crate) mod yagi;
+pub(crate) mod umigame;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -110,6 +111,8 @@ pub struct Mob {
     pub(crate) usagi: usagi::Usagi,
     /// Ce qui fait d'un yagi une chevre (voir `yagi`).
     pub(crate) yagi: yagi::Yagi,
+    /// Ce qui fait d'une umigame une tortue (voir `umigame`).
+    pub(crate) umigame: umigame::Umigame,
 }
 
 impl Mob {
@@ -415,6 +418,7 @@ impl Server {
             swim: mer::Swim::with_robe(fish_robe),
             usagi: usagi::Usagi::default(),
             yagi: goat,
+            umigame: umigame::Umigame::at_home(pos),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -451,6 +455,13 @@ impl Server {
             if s.kind == mk::NETTAIGYO && s.stats[0].is_finite() {
                 m.swim.robe = (s.stats[0].max(0.0) as u16) & 0x0FFF;
             }
+        }
+        // La plage natale d'une umigame, et si elle porte ses oeufs.
+        if s.kind == mk::UMIGAME {
+            if s.stats.iter().all(|v| v.is_finite()) && s.stats != [0.0; 3] {
+                m.umigame.home = Vec3::from(s.stats);
+            }
+            m.umigame.egg = s.fuel == 1;
         }
         // Les cornes et le cri d'un yagi.
         if s.kind == mk::YAGI {
@@ -555,6 +566,8 @@ impl Server {
                     m.pet.kept as i32
                 } else if m.kind == mk::USAGI {
                     m.usagi.carrot
+                } else if m.kind == mk::UMIGAME {
+                    m.umigame.egg as i32
                 } else {
                     m.ride.fuel
                 },
@@ -572,6 +585,8 @@ impl Server {
                 stats: match m.kind {
                     mk::KARAKURI => [m.karakuri.weather as f64, 0.0, 0.0],
                     mk::NETTAIGYO => [m.swim.robe as f64, 0.0, 0.0],
+                    // L'umigame garde sa plage natale dans `stats`.
+                    mk::UMIGAME => m.umigame.home.to_array(),
                     _ => m.steed.stats,
                 },
                 gear: if m.kind == mk::KARAKURI { vec![m.hand] } else { Vec::new() },
@@ -1161,8 +1176,11 @@ impl Server {
                 let bunny = if m.kind == mk::USAGI && partner.is_none() && lured.is_none() { self.usagi_step(m, &scene, &players, speed, &mut paths) } else { None };
                 // Le yagi charge ou saute (voir `yagi`) ; un partenaire ou la nourriture tenue arretent sa charge.
                 let goat = if m.kind == mk::YAGI { self.yagi_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || lured.is_some()) } else { None };
+                // L'umigame rentre pondre, cherche l'eau ou y file (voir `umigame`).
+                let turtle = if m.kind == mk::UMIGAME { self.umigame_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if goat.is_some() => (want, face) = goat.unwrap_or_default(),
+                    _ if turtle.is_some() => (want, face) = turtle.unwrap_or_default(),
                     (None, None, _) if bunny.is_some() => (want, face) = bunny.unwrap_or_default(),
                     (Some(to), _, _) => {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
@@ -1286,7 +1304,11 @@ impl Server {
                 if m.on_ground && montures::settled(m) {
                     (m.vel.x, m.vel.z) = (0.0, 0.0);
                 }
-                if body == WATER && m.kind == mk::HONE_UMA {
+                if body == WATER && m.kind == mk::UMIGAME {
+                    // L'umigame nage ou elle veut : elle ne remonte pas, et coule doucement quand elle flane.
+                    let goal = if want.y.abs() > 1e-6 { want.y } else { -0.4 };
+                    m.vel.y += (goal - m.vel.y) * k;
+                } else if body == WATER && m.kind == mk::HONE_UMA {
                     // Le hone-uma n'a pas de quoi nager (aucun FloatGoal) : il coule et marche au fond.
                     m.vel.y = m.vel.y * 0.8 - 0.1;
                 } else if body == WATER {
@@ -1361,6 +1383,13 @@ impl Server {
                 };
                 move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
             };
+            // Qui se pose sur des oeufs d'umigame, ou s'y tient, peut en ecraser un.
+            if r.on_ground && m.kind != mk::UMIGAME && m.seat.is_none() {
+                let under = cell(m.pos + Vec3::Y * 0.05);
+                if self.world.get(under).is_some_and(|(b, _)| b == UMIGAME_TAMAGO) {
+                    self.step_on_eggs(under, !m.on_ground, false);
+                }
+            }
             m.on_ground = r.on_ground;
             if m.kind == mk::SPIDER && r.hit_wall && want.length_squared() > 0.01 {
                 // La tsuchigumo grimpe aux murs (0,2 bloc par tick).
@@ -1420,6 +1449,10 @@ impl Server {
                     m.age += DT;
                     if m.age >= 0.0 {
                         acts.push(Act::Send(Self::mob_msg(m)));
+                        // La petite umigame qui grandit laisse une ecaille.
+                        if m.kind == mk::UMIGAME && self.game.on(shared::gamerules::MOB_DROPS) {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.2, Stack::new(items::UMIGAME_UROKO, 1)));
+                        }
                     }
                 }
                 if m.kind == mk::CHICKEN && m.age >= 0.0 {
@@ -1433,7 +1466,7 @@ impl Server {
 
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1473,6 +1506,7 @@ impl Server {
                     }).collect(),
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
+                    None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
@@ -2531,6 +2565,14 @@ impl Server {
             }
         }
         for (kind, pos, i, j) in born {
+            // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
+            if kind == mk::UMIGAME {
+                self.mobs[i].umigame.egg = true;
+                let xp = self.rng.range(1, 8) as u32;
+                self.spawn_xp(pos, xp);
+                let _ = j;
+                continue;
+            }
             // Le petit de deux compagnons a le maitre du premier, le collier et la robe de l'un ou l'autre.
             let (c, v) = (self.rng.chance(0.5), self.rng.chance(0.5));
             let pet = mk::tamable(kind).then(|| {

@@ -49,6 +49,7 @@ pub mod tana;
 pub mod trade;
 pub mod trees;
 pub mod tsuta;
+pub mod umigame;
 pub mod util;
 pub mod voice;
 pub mod woods;

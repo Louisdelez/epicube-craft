@@ -335,6 +335,8 @@ fn builtin() -> &'static [Recipe] {
         }
         // Quatre peaux d'usagi font un cuir.
         add(&mut v, &["UU", "UU"], &[('U', USAGI_HIDE)], LEATHER, 1);
+        // La carapace de kappa : cinq ecailles d'umigame, en casque.
+        add(&mut v, &["SSS", "S S"], &[('S', UMIGAME_UROKO)], KAPPA_SHELL, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
         // Une kabocha donne quatre graines, comme la citrouille ; une tranche de suika, une graine ; neuf tranches,

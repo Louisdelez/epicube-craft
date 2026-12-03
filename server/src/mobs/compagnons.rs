@@ -167,6 +167,10 @@ impl Mob {
         if mk::equine(self.kind) {
             return self.kind != mk::RABA && super::montures::tamed(self) && self.ride.seats.is_empty() && self.hp >= self.max_hp();
         }
+        // L'umigame qui porte deja ses oeufs ne s'accouple plus (Turtle.canFallInLove).
+        if self.kind == mk::UMIGAME {
+            return !self.umigame.egg;
+        }
         !mk::tamable(self.kind) || (self.pet.owner.is_some() && !self.pet.sitting)
     }
 }

@@ -28,7 +28,7 @@ use shared::proto::sound as kind;
 pub fn material(b: B) -> (&'static str, &'static str) {
     match b {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
-        | TALLGRASS | FLOWER | CACTUS | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | KABOCHA | SUIKA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA
+        | TALLGRASS | FLOWER | CACTUS | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | KABOCHA | SUIKA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | NORI_BLOCK | WARA
         | TAKENOKO | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
         | SATSUKI | SATSUKI_HANA | NE_TSUCHI | HIGENE | FUKI | AKITABUKI | AKITABUKI_E | OCHIBA
         | HAIGOKE | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | HAIGOKE_TARE | URUSHI_KAI | URUSHI | HIRUGI_TSURI => ("herbe", "terre"),
@@ -118,6 +118,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::USAGI => ("tanuki", 2.1),
         // Le yagi : un belement, la voix du cerf plus aigue.
         mk::YAGI => ("cerf", 1.45),
+        // L'umigame : un souffle grave, comme un remous.
+        mk::UMIGAME => ("plouf", 0.7),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -271,6 +273,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("casse_pierre", Some(at), 1.0, 1.3, audio::RANGE),
             3 => audio::play_tuned("pas_pierre", Some(at), 0.7, 0.8, audio::RANGE),
             _ => audio::play_tuned("plouf", Some(at), 0.6, 1.6, audio::RANGE),
+        },
+        // L'umigame et ses oeufs : elle pond, un oeuf se fend, il eclot, il s'ecrase ; elle creuse le sable.
+        kind::UMIGAME => match pitch {
+            0 => audio::play_tuned("pas_sable", Some(at), 0.8, 0.8, audio::RANGE),
+            1 => audio::play_tuned("casse_pierre", Some(at), 0.5, 1.9, audio::RANGE),
+            2 => audio::play_tuned("casse_pierre", Some(at), 0.8, 1.6, audio::RANGE),
+            3 => audio::play_tuned("frappe", Some(at), 0.7, 1.8, audio::RANGE),
+            _ => audio::play_tuned("pas_sable", Some(at), 0.5, 1.2, audio::RANGE),
         },
         // Le horagai : son air, entendu de tres loin.
         kind::HORN => audio::play_tuned("yurei", Some(at), 1.0, [0.62, 0.7, 0.78, 0.86, 0.95, 1.05, 1.15, 1.3][(pitch & 7) as usize], 256.0),

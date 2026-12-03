@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KENDAI + 1;
+pub const HIGH_END: B = UMIGAME_TAMAGO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -138,6 +138,12 @@ pub const SHODANA: B = KAJIBA + 1;
 pub const YUMISHI: B = SHODANA + 1;
 /// Le kendai, le pupitre (voir `kendai`).
 pub const KENDAI: B = YUMISHI + 1;
+/// L'amamo (l'herbe marine : seagrass et tall_seagrass). Comme le kombu, il vit dans l'eau : une source d'eau dont
+/// la meta vaut `AMAMO_SHORT`, ou `AMAMO_LOW` et `AMAMO_HIGH` pour les deux moities du grand ; ce numero sert a
+/// l'objet et a son image.
+pub const AMAMO: B = KENDAI + 1;
+/// Les oeufs d'umigame (turtle_egg, voir `umigame`) : la tortue les pond dans le sable de sa plage natale.
+pub const UMIGAME_TAMAGO: B = AMAMO + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -606,13 +612,30 @@ pub const KELP: u8 = 16;
 /// Cette eau porte-t-elle du kombu ?
 #[inline]
 pub fn is_kelp(b: B, m: u8) -> bool {
-    b == WATER && m >= KELP
+    b == WATER && (KELP..=KELP + 25).contains(&m)
 }
 
-/// Une source de fluide : meta 0, ou de l'eau qui porte du kombu (toujours pleine).
+/// Metas d'une source d'eau qui porte de l'amamo : le petit, le bas et le haut du grand.
+pub const AMAMO_SHORT: u8 = 48;
+pub const AMAMO_LOW: u8 = 49;
+pub const AMAMO_HIGH: u8 = 50;
+
+/// Cette eau porte-t-elle de l'amamo ?
+#[inline]
+pub fn is_amamo(b: B, m: u8) -> bool {
+    b == WATER && (AMAMO_SHORT..=AMAMO_HIGH).contains(&m)
+}
+
+/// Cette eau porte-t-elle une plante (kombu ou amamo) ?
+#[inline]
+pub fn sea_plant(b: B, m: u8) -> bool {
+    is_kelp(b, m) || is_amamo(b, m)
+}
+
+/// Une source de fluide : meta 0, ou de l'eau qui porte une plante (toujours pleine).
 #[inline]
 pub fn fluid_source(b: B, m: u8) -> bool {
-    m == 0 || is_kelp(b, m)
+    m == 0 || sea_plant(b, m)
 }
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
@@ -983,6 +1006,10 @@ pub mod t {
     /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : vingt-quatre places, au
     /// rangement, entre le kendai et les facades du shodana (le kendai reprend `KURA0` + 56 a 58).
     pub const ITEM_LATE2: u16 = KURA0 + 32;
+    /// L'amamo : le petit, le bas et le haut du grand, dans les places libres du rangement.
+    pub const AMAMO: u16 = KURA0 + 49;
+    /// Les oeufs d'umigame : entiers, fendus une fois, deux fois.
+    pub const UMIGAME_EGG: u16 = KURA0 + 52;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1065,14 +1092,14 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1465,6 +1492,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
+        Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1617,6 +1645,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push((crate::kendai::book_box(m).map(|x| x / 16.0), [t::KURA0 + 57; 6], false));
         }
         return v;
+    }
+    // Les oeufs d'umigame : un pave par oeuf, plus fendu a chaque degre.
+    if b == UMIGAME_TAMAGO {
+        let shell = [t::UMIGAME_EGG + crate::umigame::hatch(m) as u16; 6];
+        return crate::umigame::egg_boxes(m).into_iter().map(|bx| (bx.map(|v| v / 16.0), shell, false)).collect();
     }
     if b == SARU {
         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
@@ -2174,6 +2207,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         CACTUS_FLOWER => t::CACTUS_FLOWER,
         SNOW_LAYER => t::SNOW,
         KOMBU => t::KOMBU,
+        AMAMO => t::AMAMO,
+        UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;

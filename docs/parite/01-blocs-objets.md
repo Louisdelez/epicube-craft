@@ -269,14 +269,14 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:lava` | source et écoulement (4 en surface, 8 dans le Nether), lumière 15, met le feu | Lave `LAVA` blocks.rs:15 (coule 4 fois moins vite, `server/src/sim.rs:76`) | différent : ne met pas le feu ; on la traverse côté client (note 00, problème 2) | — |
 | `minecraft:bubble_column` | colonne de bulles (montante sur sable des âmes, descendante sur magma) | — | absent | colonne de bulles d'onsen |
 | `minecraft:kelp` `minecraft:kelp_plant` `minecraft:dried_kelp_block` (×3) | varech qui pousse ; bloc séché, combustible 200 s | — | absent | algue « konbu », ballot de konbu séché |
-| `minecraft:seagrass` `minecraft:tall_seagrass` `minecraft:sea_pickle` (×3) | herbes marines ; cornichons de mer (lumière 6 à 15 selon le nombre) | — | absent | « amamo », lucioles de mer « umi-hotaru » |
+| `minecraft:seagrass` `minecraft:tall_seagrass` `minecraft:sea_pickle` (×3) | herbes marines ; cornichons de mer (lumière 6 à 15 selon le nombre) | Amamo `AMAMO` (D9f), petit et grand, dans l'eau (meta `AMAMO_*`) ; ciseaux, poudre d'os | différent : les cornichons de mer manquent | lucioles de mer « umi-hotaru » |
 | `minecraft:dead_*coral*` (×20) | coraux morts (blocs, coraux, éventails) | — | absent | corail blanchi |
 | `minecraft:*coral_block` `minecraft:*coral_fan` `minecraft:*coral_wall_fan` `minecraft:*_coral` (×20) | 5 coraux vivants en 4 formes ; meurent hors de l'eau | — | absent | coraux d'Okinawa « sango » |
 | `minecraft:prismarine*` `minecraft:dark_prismarine*` (×12) | pierres du monument et dérivés, éclats et cristaux de prismarine | — | absent | pierre de Ryūgū-jō, le palais du roi dragon des mers |
 | `minecraft:sea_lantern` | 0,3 ; lumière 15 | — | absent | lanterne de Ryūgū |
 | `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | — | absent | éponge de mer « kaimen » |
 | `minecraft:conduit` | conduit : respiration et vision sous l'eau, attaque les monstres | — | absent | « Joyau des marées » (kanju-manju) |
-| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | — | absent | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
+| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f) | différent : œufs de tortue seuls | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
 
 ### 6. Maçonnerie
 
@@ -535,7 +535,7 @@ et le bois laqué vermillon reste propre à Epicube.
 | `minecraft:sugar` `minecraft:clay_ball` `minecraft:brick` `minecraft:nether_brick` `minecraft:resin_brick` `minecraft:honeycomb` `minecraft:ink_sac` `minecraft:glow_ink_sac` (×7) | sucre, argile, briques, rayon (cire), encres | Boule d'argile `NENDO_BALL` (D5f), rayon `MITSURO`, poche d'encre sumi `INK_SAC` et encre de hotaru-ika `GLOW_INK` (D6e) ; le reste — | différent : la boule d'argile existe (quatre par bloc, quatre → un bloc), le rayon cire l'akagane et les panneaux, les encres teignent, font luire et éteignent le texte des panneaux (l'ika et la hotaru-ika les laissent, D9a) ; la tuile kawara `KAWARA_HEN` est la brique (D7b) ; sucre et brique du Nether absents | sucre « wasanbon », tuile crue, cire « rō », encre de seiche « sumi » |
 | `minecraft:ghast_tear` `minecraft:magma_cream` `minecraft:blaze_powder` `minecraft:fermented_spider_eye` `minecraft:spider_eye` `minecraft:phantom_membrane` `minecraft:rabbit_foot` `minecraft:glistering_melon_slice` (×8) | ingrédients de potions (œil d'araignée : 2 / 3,2, poison) | — | absent | larme de yūrei, onguent de braise, œil de tsuchigumo, voile de « kasa-obake », patte d'usagi `USAGI_FOOT` (que laisse l'usagi depuis D9d) |
 | `minecraft:rabbit_hide` | peau ; quatre font un cuir ; cadeau du chat | Peau d'usagi `USAGI_HIDE` (D9d) | identique | — |
-| `minecraft:turtle_scute` `minecraft:armadillo_scute` `minecraft:nautilus_shell` `minecraft:heart_of_the_sea` `minecraft:prismarine_shard` `minecraft:prismarine_crystals` `minecraft:shulker_shell` `minecraft:echo_shard` `minecraft:breeze_rod` `minecraft:nether_star` `minecraft:dragon_breath` `minecraft:popped_chorus_fruit` `minecraft:disc_fragment_5` (×12) | peaux, écailles, coquilles, cœur de la mer, éclats, étoile du Nether (balise), souffle de dragon… | — | absent | écaille de kappa, coquille de sazae, perle de Ryūgū, plume de tengu (bâton de brise), étoile d'Amaterasu |
+| `minecraft:turtle_scute` (D9f : écaille d'umigame `UMIGAME_UROKO`) `minecraft:armadillo_scute` `minecraft:nautilus_shell` `minecraft:heart_of_the_sea` `minecraft:prismarine_shard` `minecraft:prismarine_crystals` `minecraft:shulker_shell` `minecraft:echo_shard` `minecraft:breeze_rod` `minecraft:nether_star` `minecraft:dragon_breath` `minecraft:popped_chorus_fruit` `minecraft:disc_fragment_5` (×12) | peaux, écailles, coquilles, cœur de la mer, éclats, étoile du Nether (balise), souffle de dragon… | — | absent | écaille de kappa, coquille de sazae, perle de Ryūgū, plume de tengu (bâton de brise), étoile d'Amaterasu |
 
 ### 18. Outils
 
@@ -605,7 +605,7 @@ Points par pièce casque / plastron / jambières / bottes ; durabilité = multip
 | `minecraft:golden_helmet` `minecraft:golden_chestplate` `minecraft:golden_leggings` `minecraft:golden_boots` (×4) | 2 / 5 / 3 / 1 ; × 7 | pièces d'or | identique | — |
 | `minecraft:diamond_helmet` `minecraft:diamond_chestplate` `minecraft:diamond_leggings` `minecraft:diamond_boots` (×4) | 3 / 8 / 6 / 3 ; × 33 ; robustesse 2 | pièces de diamant | identique | — |
 | `minecraft:netherite_helmet` `minecraft:netherite_chestplate` `minecraft:netherite_leggings` `minecraft:netherite_boots` (×4) | 3 / 8 / 6 / 3 ; × 37 ; robustesse 3 ; recul 10 % | pièces de tamahagane (items.rs:204-209) | identique : chiffres de Minecraft, amélioration à la kajiba avec le gabarit (D8d) | — |
-| `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | — | absent | casque de carapace de kappa |
+| `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | Carapace de kappa `KAPPA_SHELL` (D9f) : casque, 5 écailles | identique | — |
 | `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) | différent : les armures de cheval sont là ; celles du loup et du nautile manquent | armure de chien shiba, armure de tortue de mer |
 | `minecraft:armor_stand` | support d'armure | — | absent | mannequin « yoroi-kake » |
 
