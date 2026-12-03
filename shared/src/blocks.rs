@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = SUIKA_STEM + 1;
+pub const HIGH_END: B = KOKEMOMO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -112,6 +112,9 @@ pub const KABU_RIPE: u8 = 3;
 /// La suika (la pasteque) et sa tige, qui la fait naitre a cote comme la tige de kabocha.
 pub const SUIKA: B = TSUTA + 41;
 pub const SUIKA_STEM: B = TSUTA + 42;
+/// Le buisson de kokemomo (le buisson de baies sucrees de Minecraft) : quatre ages (meta), des baies rouges aux
+/// deux derniers ; ses epines piquent et retiennent ce qui le traverse.
+pub const KOKEMOMO: B = TSUTA + 43;
 /// Meta d'une tige mure accrochee a son fruit (l'attached_stem de Minecraft) : ce bit, et le sens du fruit (indice de
 /// `signal::DIRS4`) aux bits 4-5 ; le stade reste celui d'une culture mure.
 pub const STEM_ATTACHED: u8 = 0x40;
@@ -1019,7 +1022,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
@@ -1768,7 +1771,7 @@ pub fn is_dirt(b: B) -> bool {
 pub fn washed_away(b: B) -> bool {
     matches!(
         b,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
@@ -1951,6 +1954,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         STEM | SUIKA_STEM if m & STEM_ATTACHED != 0 => t::FLORA2 + 35,
         STEM | SUIKA_STEM => t::STEM0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         SUIKA => t::FLORA2 + 36 + matches!(f, 2 | 3) as u16,
+        KOKEMOMO => t::FLORA2 + 38 + m.min(3) as u16,
         KABOCHA => {
             if f == 2 || f == 3 {
                 t::KABOCHA_TOP

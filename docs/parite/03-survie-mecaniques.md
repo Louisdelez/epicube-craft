@@ -126,7 +126,7 @@ Sources Minecraft : `data/minecraft/damage_type/*.json` (51 types), `Entity.java
 | Chute : distance cumulée, 3 blocs sûrs, Protection et Chute amortie, blocs amortisseurs (foin ×0,2, slime 0) | danger du relief | `fall_hurt` (`server/src/lib.rs:1610`) : sommet − sol, Protection + 3 × Chute amortie, aucun bloc amortisseur | `différent` | natte de paille / bloc de mochi qui amortit |
 | Lave : 4 dégâts (armure comprise) et feu 15 s | danger majeur | 4 dégâts toutes les 0,5 s, armure comprise, **pas de feu ensuite** (`server/src/lib.rs:2771-2777`) | `différent` | brûler encore 15 s après |
 | État « en feu » : 1 dégât/s, éteint par l'eau, Résistance au feu | brûlure | rien | `absent` | « Moyasu » : flammes sur le corps, 1 dégât/s |
-| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | rien (le cactus ne blesse pas) | `absent` | cactus et braises d'irori qui piquent / brûlent |
+| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | feu et onibi (1 et 2), cactus (1), buisson de kokemomo (1 à qui y bouge, D6g) | `différent` (feu de camp et magma : voir leurs lots) | — |
 | Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | rien | `absent` | « Oshitsubushi » (écrasé) |
 | Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | 4 dégâts / 0,5 s sous y = −20, sans armure (`server/src/lib.rs:2772-2776`) | `identique` | — (seul le seuil d'altitude diffère) |
 | Gel (poudreuse) : dégâts après 7 s | danger du froid | rien | `absent` | « Yuki-onna no iki » (souffle glacé) |
@@ -430,7 +430,7 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Gâteau (bloc, 7 parts de 2 / 0,4) | repas partagé | rien | `absent` | « Kagami-mochi » à 7 parts |
 | Cookie 2 / 0,4 | en-cas | rien | `absent` | « Senbei » |
 | Algue séchée 1 / 0,6 (mangée en 0,8 s) | en-cas rapide | nori (ingrédient, ne se mange pas) | `absent` | nori grignotée |
-| Baies sucrées 2 / 0,4 ; baies lumineuses 2 / 0,4 | cueillette | rien | `absent` | baies de goji ; « Hōzuki » (physalis lumineux) |
+| Baies sucrées 2 / 0,4 ; baies lumineuses 2 / 0,4 | cueillette | baies de kokemomo 2 / 0,4 (D6g), fruit de hozuki 2 / 0,4 (D6f) | `identique` | — |
 | Fruit de chorus 4 / 2,4, toujours comestible, téléporte (8 blocs, 16 essais) | fuite | pêche céleste 4 / 2,4, `blink` 16 essais ±8 (`server/src/realms.rs:212-224`) | `différent` | la rendre mangeable le ventre plein |
 | Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | rien | `absent` | « Kinmomo » (pêche d'or) |
 | Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | rien | `absent` | « Pêche de Seiōbo » (immortalité) |

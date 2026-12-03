@@ -3905,6 +3905,14 @@ impl Server {
             .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), 0.3, 1.8))
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui sont dans un buisson de kokemomo epineux.
+        let thorns: HashSet<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
+            .filter(|(_, c)| self.in_thorns(Vec3::from(c.pos), 0.3, 1.8))
+            .map(|(id, _)| *id)
+            .collect();
         // Ceux qui touchent un kuro-higanbana se fanent une seconde (WitherRoseBlock.entityInside), sauf en paisible.
         let withering: Vec<u32> = self
             .clients
@@ -4109,6 +4117,10 @@ impl Server {
             // Le cactus pique : 1 point (l'invulnerabilite n'en laisse passer qu'un par demi-seconde).
             if cactus.contains(id) {
                 hurts.push((*id, 1.0, blessure::Dmg::Cactus));
+            }
+            // Les epines du kokemomo : 1 point a qui y bouge d'au moins 0,003 bloc en x ou en z dans le tick.
+            if thorns.contains(id) && ((p.x - q.x).abs() >= 0.003 || (p.z - q.z).abs() >= 0.003) {
+                hurts.push((*id, 1.0, blessure::Dmg::Kokemomo));
             }
             // Dans le feu : 1 point (2 dans l'onibi), et l'on brule au moins 8 secondes.
             let flames = [block(0.2), block(1.2)];

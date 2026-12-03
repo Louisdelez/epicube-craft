@@ -494,6 +494,16 @@ impl Server {
         (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| self.block_at([x, y, z]).0 == b)))
     }
 
+    /// La boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) est-elle dans un buisson de kokemomo qui pique
+    /// (d'age 1 au moins, SweetBerryBushBlock.entityInside) ?
+    pub(crate) fn in_thorns(&self, pos: Vec3, hw: f64, h: f64) -> bool {
+        const E: f64 = 1e-7;
+        let (x0, x1) = ((pos.x - hw + E).floor() as i32, (pos.x + hw - E).floor() as i32);
+        let (y0, y1) = ((pos.y + E).floor() as i32, (pos.y + h - E).floor() as i32);
+        let (z0, z1) = ((pos.z - hw + E).floor() as i32, (pos.z + hw - E).floor() as i32);
+        (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| matches!(self.block_at([x, y, z]), (KOKEMOMO, 1..)))))
+    }
+
     /// La nuit du gekka bijin : le ciel, sans compter la pluie, assombri d'au moins 4 (Level.isDarkOutside).
     pub(crate) fn blossom_night(&self) -> bool {
         use std::f64::consts::{PI, TAU};
@@ -534,6 +544,7 @@ impl Server {
             SATOKIBI => self.cane_ok(p),
             SHIITAKE | BENITENGU => self.mushroom_ok(p),
             WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => self.crop_ok(p),
+            KOKEMOMO => items::support_ok(b, self.block_at(up(p, -1)).0),
             _ => return None,
         };
         Some(ok)
@@ -722,6 +733,40 @@ mod tests {
         srv.clients.insert(1, cl);
         srv.tick_survival();
         assert!(srv.clients[&1].hp < 20.0, "pique");
+    }
+
+    /// D6g : le buisson de kokemomo grandit une fois sur cinq, se cueille (il revient a l'age 1), et pique qui y
+    /// bouge, s'il a plus de l'age 0.
+    #[test]
+    fn kokemomo_grows_gives_berries_and_pricks() {
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], GRASS, 0);
+        let (mut grew, n) = (0, 5000);
+        for _ in 0..n {
+            srv.world.set(c, KOKEMOMO, 0);
+            srv.random_tick(c);
+            grew += (get(&srv, c).1 == 1) as u32;
+        }
+        assert!((grew as f64 / n as f64 - 0.2).abs() < 0.02, "{grew}");
+        // Sur la pierre, il ne tient pas.
+        assert_eq!(srv.plant_holds(c, KOKEMOMO), Some(true));
+        srv.world.set([c[0] + 2, c[1] - 1, c[2]], STONE, 0);
+        assert_eq!(srv.plant_holds([c[0] + 2, c[1], c[2]], KOKEMOMO), Some(false));
+        // Il pique : 1 point a qui y bouge, rien a qui s'y tient immobile ou au buisson d'age 0.
+        let at = Vec3::new(c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5);
+        let (tx, _rx) = mpsc::channel();
+        let mut cl = Client::new(tx, at.to_array());
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        srv.tick_survival();
+        assert_eq!(srv.clients[&1].hp, 20.0, "immobile");
+        srv.world.set(c, KOKEMOMO, 2);
+        srv.clients.get_mut(&1).unwrap().pos[0] += 0.05;
+        srv.tick_survival();
+        assert!(srv.clients[&1].hp < 20.0, "pique");
+        assert!(srv.in_thorns(at, 0.3, 1.8));
+        srv.world.set(c, KOKEMOMO, 0);
+        assert!(!srv.in_thorns(at, 0.3, 1.8));
     }
 
     #[test]

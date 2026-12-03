@@ -1434,6 +1434,15 @@ pub fn design(id: Id) -> Kit {
             }
         }
         SUIKA_SEEDS => grains(k, [1.6, 0.6, 1.1], m(0x1E1A18)),
+        KOKEMOMO_MI => {
+            // Une grappe de baies de kokemomo, rouges et luisantes, sur un brin aux petites feuilles.
+            k.seg([0.0, 1.0], [0.0, 9.6], 0.6, 0.5, m(0x5E3A26));
+            k.seg([0.0, 8.0], [-3.0, 11.0], 1.4, 0.5, LEAF);
+            k.seg([0.0, 6.4], [3.0, 9.0], 1.4, 0.5, LEAF);
+            for (x, y, z) in [(-1.8, 3.4, 0.6), (1.6, 3.0, -0.4), (0.0, 5.0, 1.0), (-0.6, 2.0, -1.2), (2.2, 5.4, 0.8), (-2.4, 5.6, -0.6)] {
+                k.ball([x, y, z], 1.5, ma(0xD8283A, 0xF0606A, Pat::Dots));
+            }
+        }
         KABOCHA_PAI => {
             // La tarte au kabocha : une croute doree, une creme orange, une feuille de kabocha en pate sur le dessus.
             k.disc([0.0, 1.2, 0.0], 11.0, 2.4, ma(0xC8843A, 0xE8B06A, Pat::Dots));

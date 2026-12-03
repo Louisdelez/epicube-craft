@@ -42,6 +42,8 @@ pub(crate) enum Dmg {
     Lightning,
     /// Les epines du cactus.
     Cactus,
+    /// Les epines du buisson de kokemomo.
+    Kokemomo,
     /// Degat sans genre (scripts des modes).
     Generic,
 }

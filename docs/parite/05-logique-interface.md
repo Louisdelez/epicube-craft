@@ -286,7 +286,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Canne à sucre (âge 0–15, hauteur 3, eau voisine) | sucre, papier | — | `absent` | Satōkibi au bord des rizières |
 | Cactus qui pousse (âge 0–15, hauteur 3) et blesse | ferme, défense | cactus inerte, inoffensif | `différent` | Faire pousser et piquer |
 | Champignons (étalement 1/25, max 5 en 9×3×9, géants à la poudre d'os) | nourriture, sombre | — | `absent` | Shiitake et matsutake |
-| Baies sucrées (âge 0–3, 1/5, 2–3 baies, retour à 1) | cueillette | théier : 0,2, 2–3 feuilles, retour à 1 `sim.rs:283-287`, `farm.rs:73-78` | `identique` (sans cueillette au stade 2 ni piqûre) | — |
+| Baies sucrées (âge 0–3, 1/5, 2–3 baies, retour à 1) | cueillette | buisson de kokemomo (D6g : cueilli à 2 ou 3, épines) ; le théier en plus | `identique` | — |
 | Varech (âge 0–25, 14 % par tick) | ferme sous-marine | — | `absent` | Kombu |
 | Cornichon de mer / herbes marines | décor, lumière | lotus (décor) | `absent` | Umibotaru (lucioles de mer) |
 | Fèves de cacao | culture sur tronc | — | `absent` | Kaki séchés sur le tronc (hoshigaki) |

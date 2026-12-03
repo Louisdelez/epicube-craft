@@ -81,6 +81,14 @@ impl Server {
         let held = self.held_id(id);
         match b {
             // Cueillette : le theier garde ses branches et refera des pousses.
+            // Cueillir un buisson de kokemomo d'age 2 ou 3 : 1 a 2 baies, une de plus a l'age 3 ; il revient a l'age 1
+            // (SweetBerryBushBlock.useItemOn) ; pas mur, l'engrais passe d'abord.
+            KOKEMOMO if m > 1 && !(m < 3 && held == Some(items::FERTILIZER)) => {
+                let n = 1 + self.rng.range(0, 2) as u8 + (m == 3) as u8;
+                self.world.set(pos, KOKEMOMO, 1);
+                self.drop_at_block(pos, Stack::new(items::KOKEMOMO_MI, n));
+                return true;
+            }
             TEA if m >= 3 => {
                 let n = self.rng.range(2, 4) as u8;
                 self.world.set(pos, TEA, 1);
@@ -207,6 +215,10 @@ impl Server {
             }
             self.world.set([o[0] + x, o[1] - 1, o[2] + 5], WATER, 0);
         }
+        // Des buissons de kokemomo, d'age 0 a 3.
+        for age in 0..4 {
+            self.world.set([o[0] - 1 + age, o[1], o[2] + 2], KOKEMOMO, age as u8);
+        }
         // Devant, des tiges de suika et de kabocha : jeunes, mures, accrochees a leur fruit.
         for (k, stem) in [SUIKA_STEM, STEM].into_iter().enumerate() {
             let x = o[0] - 5 + 6 * k as i32;
@@ -236,7 +248,7 @@ impl Server {
                 let gain = self.rng.range(2, 6) as u8 / 3;
                 self.world.set(pos, b, crop_meta((crop_stage(m) + gain).min(KABU_RIPE)));
             }
-            TEA if m < 3 => {
+            TEA | KOKEMOMO if m < 3 => {
                 self.world.set(pos, b, m + 1);
             }
             // Un champignon devient geant 4 fois sur 10 (MushroomBlock.isBonemealSuccess) ; la poudre part toujours.
@@ -774,6 +786,20 @@ mod tests {
             plus += (st == 2) as u32;
         }
         assert!((1420..1580).contains(&plus), "{plus}");
+        // Le buisson de kokemomo : l'engrais l'avance d'un age ; cueilli a l'age 3, 2 a 3 baies, et il revient a 1.
+        let bush = [c[0] - 3, c[1], c[2] - 3];
+        srv.world.set([bush[0], bush[1] - 1, bush[2]], GRASS, 0);
+        srv.world.set(bush, KOKEMOMO, 1);
+        assert!(srv.fertilize(bush, KOKEMOMO, 1));
+        assert_eq!(meta(&srv, bush), 2);
+        let _rx = player(&mut srv, [bush[0] + 1, bush[1], bush[2]], None);
+        srv.world.set(bush, KOKEMOMO, 3);
+        srv.drops.clear();
+        assert!(srv.farm_use(1, bush, bush, KOKEMOMO, 3));
+        assert_eq!(meta(&srv, bush), 1);
+        let n: u32 = srv.drops.iter().filter(|d| d.stack.id == items::KOKEMOMO_MI).map(|d| d.stack.n as u32).sum();
+        assert!((2..=3).contains(&n), "{n}");
+        assert!(!srv.farm_use(1, bush, bush, KOKEMOMO, 1), "pas mur : rien a cueillir");
         // Mur, il n'en veut plus ; sans terre labouree, il tombe.
         assert!(!srv.fertilize(c, KABU, crop_meta(KABU_RIPE)));
         assert!(srv.plant_holds(c, KABU) == Some(true));

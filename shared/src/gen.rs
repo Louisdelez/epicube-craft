@@ -645,20 +645,22 @@ fn surface_mushrooms(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
 
 /// Les fruits sauvages, par touffes (patch_pumpkin et patch_melon de Minecraft 26.3) : partout, un chunk sur 300 tire
 /// une touffe de 96 kabocha ; dans la bambouseraie (la jungle et la jungle de bambous), un chunk sur 6 tire une touffe
-/// de 64 suika. Chaque essai tombe a 7 cases au plus de cote et 3 de haut ; le fruit se pose dans l'air (la suika aussi
-/// a la place d'une herbe), sur l'herbe.
+/// de 64 suika ; dans les forets de sugi (la taiga), un chunk sur 12 tire une touffe de 96 buissons de kokemomo, murs
+/// (patch_berry_bush). Chaque essai tombe a 7 cases au plus de cote et 3 de haut ; le fruit se pose dans l'air (la
+/// suika aussi a la place d'une herbe), sur l'herbe.
 fn fruit_patches(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
     let (x0, z0) = (cx * 16, cz * 16);
     for ncz in cz - 1..=cz + 1 {
         for ncx in cx - 1..=cx + 1 {
             let mut rng = Rng::new(hash(ncx, 23, ncz, seed.wrapping_add(8017)) as u64);
-            for (fruit, tries) in [(KABOCHA, 96), (SUIKA, 64)] {
+            for (fruit, tries) in [(KABOCHA, 96), (SUIKA, 64), (KOKEMOMO, 96)] {
                 let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
                 let (px, pz) = (ncx * 16 + ox, ncz * 16 + oz);
                 let (ph, biome) = column(seed, px, pz);
                 let rarity = match fruit {
                     KABOCHA => 300,
-                    _ if biome == Biome::Bamboo => 6,
+                    SUIKA if biome == Biome::Bamboo => 6,
+                    KOKEMOMO if wood(seed, px, pz, biome).is_some_and(|w| std::ptr::eq(w, &SUGI_FOREST) || std::ptr::eq(w, &SNOWY_SUGI_FOREST)) => 12,
                     _ => continue,
                 };
                 if roll % rarity != 0 {
@@ -674,8 +676,10 @@ fn fruit_patches(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
                     let (ux, uy, uz) = (lx as usize, my as usize, lz as usize);
                     let here = c.get(ux, uy, uz);
                     let room = here == AIR || (fruit == SUIKA && matches!(here, TALLGRASS | WARABI));
-                    if room && c.get(ux, uy - 1, uz) == GRASS {
+                    let below = c.get(ux, uy - 1, uz);
+                    if room && (below == GRASS || (fruit == KOKEMOMO && below == SNOW)) {
                         c.set(ux, uy, uz, fruit);
+                        c.m[idx(ux, uy, uz)] = if fruit == KOKEMOMO { 3 } else { 0 };
                     }
                 }
             }
@@ -3259,13 +3263,30 @@ mod tests {
             let c = surface(SEED, cx, cz);
             for (lx, y, lz) in (0..16).flat_map(|x| (1..H).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
                 let b = c.get(lx, y, lz);
-                if matches!(b, SUIKA | KABOCHA) {
+                if matches!(b, SUIKA | KABOCHA | KOKEMOMO) {
                     assert_eq!(c.get(lx, y - 1, lz), GRASS);
                     found += (b == SUIKA) as usize;
                 }
             }
         }
         assert!(found > 20, "{found} suika");
+        // Dans les forets de sugi, des buissons de kokemomo murs.
+        let mut bushes = 0;
+        let spots = (-150..150).flat_map(|i| (-150..150).map(move |j| (i, j))).filter(|(cx, cz)| {
+            let (x, z) = (cx * 16 + 8, cz * 16 + 8);
+            let b = column(SEED, x, z).1;
+            wood(SEED, x, z, b).is_some_and(|w| std::ptr::eq(w, &SUGI_FOREST))
+        });
+        for (cx, cz) in spots.take(80) {
+            let c = surface(SEED, cx, cz);
+            for (lx, y, lz) in (0..16).flat_map(|x| (1..H).flat_map(move |y| (0..16).map(move |z| (x, y, z)))) {
+                if c.get(lx, y, lz) == KOKEMOMO {
+                    assert!(c.get(lx, y - 1, lz) == GRASS && c.m[idx(lx, y, lz)] == 3);
+                    bushes += 1;
+                }
+            }
+        }
+        assert!(bushes > 20, "{bushes} buissons");
     }
 
     #[test]

@@ -1219,6 +1219,14 @@ impl Server {
             if self.touches_cactus(m.pos, hw, h) {
                 m.hp -= 2.0 * DT;
             }
+            // Les epines du kokemomo : de meme, a qui y bouge, sauf l'abeille ; elles le retiennent (0,8 du pas).
+            if m.kind != mk::BEE && self.in_thorns(m.pos, hw, h) {
+                m.vel.x *= 0.8;
+                m.vel.z *= 0.8;
+                if m.vel.x.abs().max(m.vel.z.abs()) * DT >= 0.003 {
+                    m.hp -= 2.0 * DT;
+                }
+            }
             // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
             let feet = self.world.get(c).map_or(AIR, |x| x.0);
             if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {

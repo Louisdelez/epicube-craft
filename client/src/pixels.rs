@@ -2858,7 +2858,36 @@ fn satsuki_tiles(img: &mut Img) {
     Canvas::cutout(&STEM_BENT, SOY_RIPE).blit(img, t::FLORA2 + 35, 255);
     suika_face(false).blit(img, t::FLORA2 + 36, 255);
     suika_face(true).blit(img, t::FLORA2 + 37, 255);
+    // Le buisson de kokemomo (FLORA2 + 38 a 41) : une pousse, un petit buisson, puis le buisson aux baies vertes et
+    // aux baies rouges.
+    for age in 0..4u16 {
+        let (sink, pal) = [(8, KOKEMOMO_YOUNG), (4, KOKEMOMO_YOUNG), (0, KOKEMOMO_GREEN), (0, KOKEMOMO_RED)][age as usize];
+        Canvas::cutout(&lowered(&KOKEMOMO_BUSH, sink), pal).blit(img, t::FLORA2 + 38 + age, 255);
+    }
 }
+
+/// Le kokemomo : un buisson bas de petites feuilles luisantes, ses baies rondes en grappes.
+const KOKEMOMO_BUSH: Map = [
+    "................",
+    "................",
+    "......g..G......",
+    "....gGgggGg.g...",
+    "...gGbbgGgggGg..",
+    "..gGgbbGgGbbgGg.",
+    ".gGgGggGgGbbGgg.",
+    ".gGbbgGgGgGgGgG.",
+    "gGgbbGgGbbgGgGg.",
+    "gGgGgGgGbbGgbbGg",
+    ".gGgGbbgGgGgbbG.",
+    ".GgGgbbGgGgGgGg.",
+    "..GgGgGgGgGgGg..",
+    "...G.g.GgG.g.G..",
+    "......G..G......",
+    ".......GG.......",
+];
+const KOKEMOMO_YOUNG: &Pal = &[('g', 0x4E8A3A), ('G', 0x2E5E2A), ('b', 0x4E8A3A)];
+const KOKEMOMO_GREEN: &Pal = &[('g', 0x4E8A3A), ('G', 0x2E5E2A), ('b', 0xB8D888)];
+const KOKEMOMO_RED: &Pal = &[('g', 0x4E8A3A), ('G', 0x2E5E2A), ('b', 0xD8283A)];
 
 /// La tige mure qui se couche vers son fruit : elle part du sol et file vers le bord.
 const STEM_BENT: Map = [

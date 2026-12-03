@@ -164,7 +164,7 @@ impl Server {
                 }
             }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
-            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => {
+            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KOKEMOMO => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
                 } else if let Some(d) = blocks::stem_dir(m).filter(|_| blocks::is_stem(b)) {
@@ -617,7 +617,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
@@ -655,7 +655,8 @@ impl Server {
                 }
             }
             // Le theier refait des pousses tout seul, une fois sur cinq, avec 9 de lumiere au-dessus.
-            TEA if m < 3 => {
+            // Le buisson de kokemomo grandit une fois sur cinq, avec 9 de lumiere au-dessus (SweetBerryBushBlock).
+            TEA | KOKEMOMO if m < 3 => {
                 if self.rng.range(0, 5) == 0 && self.bright(above, 9) {
                     self.world.set(p, b, m + 1);
                 }

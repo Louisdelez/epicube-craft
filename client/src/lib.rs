@@ -2851,6 +2851,12 @@ impl App {
             let ticks = dt * 20.0;
             // Vitesse et lenteur : +20 % et -15 % par niveau, comme dans Minecraft.
             let mut speed = if sprint { 5.612 } else { 4.317 } * self.fx_all().speed_factor() as f32;
+            // Le buisson de kokemomo retient (makeStuckInBlock 0,8 et 0,75) : sans elan d'un tick a l'autre, chaque
+            // pas n'avance que de 0,8 de la poussee, soit un gros tiers de la marche ; on y tombe a 1,2 bloc par seconde.
+            let bush = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::KOKEMOMO);
+            if bush {
+                speed *= 0.8 * (1.0 - 0.546);
+            }
             // Le sable des ames retient les pas ; l'Agilite des ames y fait au contraire filer : 40,5 % plus vite,
             // et 10,5 % de plus par niveau.
             let boots = self.armor.get(3).copied().flatten().map_or(shared::ench::Ench::NONE, |st| st.ench);
@@ -2982,6 +2988,9 @@ impl App {
                 let climb = jump || (self.hit_wall && wish.length() > 0.1);
                 let vy = if climb { 3.0 } else if self.sneaking { 0.0 } else { self.vel.y.max(-3.0) };
                 (self.vel.y, self.vel_end.y) = (vy, vy);
+            }
+            if bush && !in_fluid {
+                (self.vel.y, self.vel_end.y) = (self.vel.y.max(-1.2), self.vel_end.y.max(-1.2));
             }
         }
         if self.mode == shared::rules::SPECTATOR {

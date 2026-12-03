@@ -351,7 +351,9 @@ pub const KABU_JIRU: Id = LATE_BASE + 10;
 pub const SUIKA_SLICE: Id = LATE_BASE + 11;
 pub const SUIKA_SEEDS: Id = LATE_BASE + 12;
 pub const KABOCHA_PAI: Id = LATE_BASE + 13;
-pub const LATE_END: Id = LATE_BASE + 14;
+/// Les baies de kokemomo (les baies sucrees) : elles se mangent et plantent le buisson.
+pub const KOKEMOMO_MI: Id = LATE_BASE + 14;
+pub const LATE_END: Id = LATE_BASE + 15;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -741,6 +743,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         KABU_ITEM => (1.0, 1.2),
         // La tranche de suika, comme celle de pasteque : 2 / 1,2 ; la tarte au kabocha, 8 / 4,8.
         SUIKA_SLICE => (2.0, 1.2),
+        // Les baies de kokemomo, comme les baies sucrees : 2 / 0,4.
+        KOKEMOMO_MI => (2.0, 0.4),
         KABOCHA_PAI => (8.0, 4.8),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
@@ -834,7 +838,7 @@ pub fn served_in_bowl(id: Id) -> bool {
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
     match id {
-        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
+        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | KOKEMOMO_MI | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE | SUIKA_SLICE => 0.5,
         WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | KABU_ITEM | APPLE | KAKAO_MAME => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
@@ -967,6 +971,7 @@ pub fn place_block(id: Id) -> Option<B> {
         KABOCHA_SEEDS => Some(STEM),
         KABU_SEEDS => Some(KABU),
         SUIKA_SEEDS => Some(SUIKA_STEM),
+        KOKEMOMO_MI => Some(KOKEMOMO),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
@@ -985,7 +990,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
         _ if id == HIRUGI_TSURI as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | STEM | SUIKA_STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1029,6 +1034,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => below == FARMLAND,
+        // Le buisson de kokemomo : sur la terre et ce qui en tient lieu, ou la terre labouree (BushBlock.mayPlaceOn).
+        KOKEMOMO => crate::blocks::is_dirt(below) || below == FARMLAND,
         FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
@@ -1361,7 +1368,7 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
 /// La Fortune ajoute un essai par niveau, aux graines seulement. Pas mure, elle rend sa graine (ou son daikon, son
 /// soja). La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune), sans Fortune ;
 /// accrochee a son fruit, comme a l'age 7. La suika rend 3 a 7 tranches, la Fortune en ajoute 0 a son niveau, neuf
-/// au plus (le Toucher de soie la rend entiere, `drops_with`).
+/// au plus (le Toucher de soie la rend entiere, `drops_with`). Le buisson de kokemomo, voir son bras.
 pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>> {
     let tries = |rng: &mut Rng| (0..3 + fortune.max(0)).filter(|_| rng.chance(0.5714286)).count() as u8;
     let ripe = crop_stage(m) == CROP_RIPE;
@@ -1386,6 +1393,10 @@ pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>
             }
         }
         SUIKA => vec![Stack::new(SUIKA_SLICE, (rng.range(3, 8) + rng.range(0, fortune.max(0) + 1)).min(9) as u8)],
+        // Le buisson de kokemomo casse : 1 a 2 baies a l'age 2, 2 a 3 a l'age 3, et 0 a son niveau de Fortune de plus ;
+        // rien plus jeune.
+        KOKEMOMO if m >= 2 => vec![Stack::new(KOKEMOMO_MI, (rng.range(m as i32 - 1, m as i32 + 1) + rng.range(0, fortune.max(0) + 1)) as u8)],
+        KOKEMOMO => vec![],
         _ => return None,
     })
 }
@@ -1685,6 +1696,7 @@ pub fn name(id: Id) -> String {
         SUIKA_SLICE => "Tranche de suika",
         SUIKA_SEEDS => "Graines de suika",
         KABOCHA_PAI => "Tarte au kabocha",
+        KOKEMOMO_MI => "Baies de kokemomo",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
@@ -1917,6 +1929,7 @@ pub fn name(id: Id) -> String {
             TATAMI => "Tatami",
             KABOCHA => "Kabocha",
             SUIKA => "Suika",
+            KOKEMOMO => "Buisson de kokemomo",
             SUIKA_STEM => "Tige de suika",
             KABU => "Kabu",
             BAMBOO => "Bambou",
@@ -2290,6 +2303,16 @@ mod tests {
         assert!((seeds as f64 / 3000.0 - 1.6).abs() < 0.08, "{seeds}");
         assert!(place_block(SUIKA_SEEDS) == Some(SUIKA_STEM) && meal(SUIKA_SLICE) == Some((2.0, 1.2)) && meal(KABOCHA_PAI) == Some((8.0, 4.8)));
         assert!(compost_chance(SUIKA_SLICE) == 0.5 && compost_chance(SUIKA as Id) == 0.65 && compost_chance(KABOCHA_PAI) == 1.0);
+        // Le buisson de kokemomo casse : rien avant l'age 2, puis 1-2 et 2-3 baies, la Fortune en ajoute.
+        use crate::blocks::KOKEMOMO;
+        for _ in 0..200 {
+            assert!(drops(KOKEMOMO, 1, &mut rng).is_empty());
+            assert!((1..=2).contains(&count(&drops(KOKEMOMO, 2, &mut rng), KOKEMOMO_MI)));
+            assert!((2..=3).contains(&count(&drops(KOKEMOMO, 3, &mut rng), KOKEMOMO_MI)));
+            assert!((2..=6).contains(&count(&drops_with(KOKEMOMO, 3, &mut rng, fortune), KOKEMOMO_MI)));
+        }
+        assert!(place_block(KOKEMOMO_MI) == Some(KOKEMOMO) && support_ok(KOKEMOMO, GRASS) && support_ok(KOKEMOMO, FARMLAND) && !support_ok(KOKEMOMO, STONE));
+        assert!(meal(KOKEMOMO_MI) == Some((2.0, 0.4)) && compost_chance(KOKEMOMO_MI) == 0.3);
     }
 
     #[test]
