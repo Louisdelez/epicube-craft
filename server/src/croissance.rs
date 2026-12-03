@@ -14,6 +14,7 @@
 //! - champignons : un tick sur 25 ils s'etendent (5 au plus dans 9 x 3 x 9), a moins de 13 de lumiere, sur un
 //!   bloc plein ;
 //! - bambou : un tick sur 3, 16 de haut au plus, s'arrete parfois des 11 ;
+//! - liane hozuki : son bout pousse vers le bas une fois sur dix, jusqu'a l'age 25 ; un fruit mur sur neuf ;
 //! - liane tsuta : un tick sur 4, elle s'etend de cote, vers le haut ou vers le bas (voir `shared::tsuta`) ;
 //! - theier : un tick sur 5, avec 9 de lumiere au-dessus.
 use super::*;
@@ -241,6 +242,20 @@ impl Server {
             if self.world.get(q).is_some() {
                 self.world.set(q, TSUTA, n);
             }
+        }
+    }
+
+    /// Le bout d'une liane hozuki au tick aleatoire (GrowingPlantHeadBlock.randomTick) : avant 25, une fois sur dix,
+    /// il pousse d'une case dans l'air du dessous, un cran plus vieux, mur une fois sur neuf (0,11).
+    pub(crate) fn tick_hozuki(&mut self, p: [i32; 3], m: u8) {
+        let age = m & 31;
+        if age >= HOZUKI_AGE_MAX || self.rng.d() >= 0.1 || p[1] < 1 {
+            return;
+        }
+        let below = up(p, -1);
+        if self.block_at(below).0 == AIR && self.world.get(below).is_some() {
+            let lit = if self.rng.f() < 0.11 { HOZUKI_LIT } else { 0 };
+            self.world.set(below, HOZUKI, age + 1 | lit);
         }
     }
 

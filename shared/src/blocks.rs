@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = TSUTA + 1;
+pub const HIGH_END: B = HOZUKI_PLANT + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -36,6 +36,19 @@ pub const TAKENOKO: B = crate::woods::END;
 /// Liane tsuta (le lierre du Japon : la vigne de Minecraft) : elle couvre les faces des blocs qui la portent, pend
 /// des feuillages, s'etend et se grimpe (voir `tsuta`).
 pub const TSUTA: B = TAKENOKO + 1;
+/// Liane hozuki (les lianes des grottes de Minecraft, cave_vines) : son bout, qui pousse vers le bas (meta : bits 0 a
+/// 4 son age, de 0 a `HOZUKI_AGE_MAX` ; `HOZUKI_LIT` ses lanternes mures, qui eclairent a 14). On la plante en posant
+/// un fruit de hozuki sous un plafond.
+pub const HOZUKI: B = TSUTA + 1;
+/// La liane hozuki au-dessus de son bout (cave_vines_plant) : meta `HOZUKI_LIT` seulement.
+pub const HOZUKI_PLANT: B = TSUTA + 2;
+pub const HOZUKI_LIT: u8 = 32;
+pub const HOZUKI_AGE_MAX: u8 = 25;
+
+/// Une liane hozuki, son bout ou le reste.
+pub fn is_hozuki(b: B) -> bool {
+    matches!(b, HOZUKI | HOZUKI_PLANT)
+}
 
 /// Meta du bambou (BambooStalkBlock) : bit 0 la tige epaisse (`age`), bits 1 et 2 ses feuilles (0 aucune,
 /// `BAMBOO_SMALL`, `BAMBOO_LARGE`), bit 3 le sommet arrete (`stage`).
@@ -815,7 +828,8 @@ pub mod t {
     /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
     pub const TAKE0: u16 = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
-    /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta.
+    /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta, le bout de
+    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure).
     pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -886,7 +900,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA => Shape::Vine,
@@ -1512,9 +1526,9 @@ pub fn foliage(b: B) -> bool {
     b == WISTERIA || crate::woods::is_leaves(b)
 }
 
-/// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde et la liane tsuta.
+/// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde, les lianes tsuta et hozuki.
 pub fn climbable(b: B) -> bool {
-    matches!(b, ROPE_LADDER | TSUTA)
+    matches!(b, ROPE_LADDER | TSUTA | HOZUKI | HOZUKI_PLANT)
 }
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
@@ -1550,7 +1564,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT
     ) || is_button(b)
         || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
@@ -1586,6 +1600,8 @@ pub const CROP_RIPE: u8 = 7;
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
         FURNACE | SMOKER | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // La liane hozuki n'eclaire que par ses lanternes mures (CaveVines.emission).
+        HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => 0,
         // L'ampoule d'akagane n'eclaire qu'allumee : 15, 12, 8 ou 4 selon sa patine (sa fiche).
         _ if crate::copper::is_bulb(b) && m & 1 == 0 => 0,
         // Les bougies : trois de lumiere chacune, allumees (CandleBlock.LIGHT_EMISSION).
@@ -1745,6 +1761,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BAMBOO => t::BAMBOO,
         TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
         TSUTA => t::FLORA0 + 12,
+        HOZUKI => t::FLORA0 + 13 + (m & HOZUKI_LIT != 0) as u16,
+        HOZUKI_PLANT => t::FLORA0 + 15 + (m & HOZUKI_LIT != 0) as u16,
         SATOKIBI => t::SATOKIBI,
         SHIITAKE => t::SHIITAKE,
         BENITENGU => t::BENITENGU,

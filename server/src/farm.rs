@@ -87,6 +87,12 @@ impl Server {
                 self.drop_at_block(pos, Stack::new(items::TEA_LEAF, n));
                 return true;
             }
+            // Cueillir les lanternes d'une liane hozuki (CaveVines.use), sauf accroupi un objet en main.
+            HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT != 0 && !self.clients.get(&id).is_some_and(|c| c.sneaking && c.inv[c.sel].is_some()) => {
+                self.world.set(pos, b, m & !HOZUKI_LIT);
+                self.drop_at_block(pos, Stack::new(items::HOZUKI_MI, 1));
+                return true;
+            }
             COMPOSTER => {
                 if m >= 8 {
                     self.world.set(pos, COMPOSTER, 0);
@@ -184,6 +190,10 @@ impl Server {
             }
             TEA if m < 3 => {
                 self.world.set(pos, b, m + 1);
+            }
+            // La liane hozuki murit d'un coup (CaveVinesBlock.performBonemeal).
+            HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => {
+                self.world.set(pos, b, m | HOZUKI_LIT);
             }
             // Une chance sur 0,45 de faire avancer la pousse d'une etape (deux avant l'arbre).
             _ if shared::woods::is_sapling(b) => {
@@ -627,6 +637,63 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    #[test]
+    fn hozuki_hangs_grows_ripens_and_falls() {
+        let (mut srv, c) = lab();
+        // Un plafond de pierre a sept de haut ; on y plante un fruit de hozuki (pose sous la pierre).
+        let roof = [c[0], c[1] + 7, c[2]];
+        srv.world.set(roof, STONE, 0);
+        let spot = [roof[0], roof[1] - 1, roof[2]];
+        let _rx = player(&mut srv, [c[0] + 1, c[1], c[2]], Some(Stack::new(items::HOZUKI_MI, 4)));
+        assert!(srv.place(1, roof, spot));
+        let (b, m) = srv.world.get(spot).unwrap();
+        assert!(b == HOZUKI && m & 31 < HOZUKI_AGE_MAX && m & HOZUKI_LIT == 0);
+        // Pas de hozuki sur le sol.
+        assert!(!srv.place(1, [c[0] + 2, c[1] - 1, c[2]], [c[0] + 2, c[1], c[2]]));
+        // Le bout pousse vers le bas ; ce qui est au-dessus devient liane, et seul le bas reste un bout.
+        srv.world.set(spot, HOZUKI, 0);
+        srv.world.updates.clear();
+        for _ in 0..400 {
+            let mut q = spot;
+            while srv.world.get(q).is_some_and(|x| x.0 == HOZUKI_PLANT) {
+                q[1] -= 1;
+            }
+            if srv.world.get(q).is_some_and(|x| x.0 == HOZUKI) {
+                srv.random_tick(q);
+            }
+            srv.run_updates(1);
+        }
+        let column: Vec<B> = (0..7).map(|k| srv.world.get([spot[0], spot[1] - k, spot[2]]).map_or(AIR, |x| x.0)).collect();
+        assert_eq!(column.iter().filter(|b| **b == HOZUKI).count(), 1, "{column:?}");
+        let tip = column.iter().position(|b| *b == HOZUKI).unwrap();
+        assert!(tip >= 3 && column[..tip].iter().all(|b| *b == HOZUKI_PLANT) && column[tip + 1..].iter().all(|b| *b == AIR), "{column:?}");
+        // L'age monte d'un cran par case.
+        assert_eq!(meta(&srv, [spot[0], spot[1] - tip as i32, spot[2]]) & 31, tip as u8);
+        // L'engrais murit une case ; la cueillir la rend nue et donne un fruit.
+        let mid = [spot[0], spot[1] - 1, spot[2]];
+        srv.world.set(mid, HOZUKI_PLANT, 0);
+        assert!(srv.fertilize(mid, HOZUKI_PLANT, 0));
+        assert_eq!(meta(&srv, mid), HOZUKI_LIT);
+        assert_eq!(shared::blocks::emit(HOZUKI_PLANT, HOZUKI_LIT), 14);
+        assert_eq!(shared::blocks::emit(HOZUKI_PLANT, 0), 0);
+        srv.clients.get_mut(&1).unwrap().inv[0] = None;
+        assert!(srv.farm_use(1, mid, mid, HOZUKI_PLANT, HOZUKI_LIT));
+        assert_eq!(meta(&srv, mid), 0);
+        assert!(srv.drops.iter().any(|d| d.stack.id == items::HOZUKI_MI));
+        assert!(!srv.farm_use(1, mid, mid, HOZUKI_PLANT, 0));
+        // Le plafond retire, toute la colonne tombe ; les cases mures rendent leur fruit.
+        srv.world.set(mid, HOZUKI_PLANT, HOZUKI_LIT);
+        let ripe = (0..7).filter(|k| srv.world.get([spot[0], spot[1] - k, spot[2]]).is_some_and(|x| shared::blocks::is_hozuki(x.0) && x.1 & HOZUKI_LIT != 0)).count();
+        srv.drops.clear();
+        srv.world.set(roof, AIR, 0);
+        srv.run_updates(12);
+        assert!((0..7).all(|k| srv.world.get([spot[0], spot[1] - k, spot[2]]).is_some_and(|x| x.0 == AIR)));
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::HOZUKI_MI).count(), ripe);
+        // Le fruit se mange : 2 points, 0,4 de satiete ; il se composte a 30 %.
+        assert_eq!((items::meal(items::HOZUKI_MI), items::compost_chance(items::HOZUKI_MI)), (Some((2.0, 0.4)), 0.3));
+        assert!(shared::blocks::climbable(HOZUKI) && items::place_block(HOZUKI as u16).is_none());
     }
 
     /// D5e : le mosen se pose sur tout sauf l'air et tombe en objet quand son support s'en va ; les parois et les

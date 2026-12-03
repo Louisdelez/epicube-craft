@@ -218,6 +218,21 @@ impl Server {
                     }
                 }
             }
+            // La liane hozuki : sans appui au-dessus, elle casse ; son bout devient liane quand elle pousse dessous,
+            // et la liane redevient bout, d'un age au hasard, quand plus rien ne pend sous elle (GrowingPlantBlock).
+            HOZUKI | HOZUKI_PLANT => {
+                if self.world.get(add(p, [0, 1, 0])).is_some_and(|(u, um)| !items::support_ok_at(b, u, um)) {
+                    self.break_block(p, true);
+                } else if let Some((d, _)) = self.world.get(add(p, [0, -1, 0])) {
+                    let lit = m & blocks::HOZUKI_LIT;
+                    if b == HOZUKI && blocks::is_hozuki(d) {
+                        self.world.set(p, HOZUKI_PLANT, lit);
+                    } else if b == HOZUKI_PLANT && !blocks::is_hozuki(d) {
+                        let age = self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8;
+                        self.world.set(p, HOZUKI, lit | age);
+                    }
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m)));
@@ -522,7 +537,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
             return;
         }
         match b {
@@ -560,6 +575,7 @@ impl Server {
             BAMBOO => self.tick_bamboo(p, m),
             TAKENOKO => self.tick_takenoko(p),
             TSUTA => self.tick_vine(p, m),
+            HOZUKI => self.tick_hozuki(p, m),
             GRASS => self.tick_grass(p),
             FARMLAND => self.tick_farmland(p, m),
             CACTUS => self.tick_cactus(p, m),

@@ -2565,6 +2565,81 @@ const TSUTA_VINE: Map = [
     "..dsLmdLlLLlLd..",
 ];
 const TSUTA_PAL: &Pal = &[('s', 0x6B5A2E), ('d', 0x24502A), ('m', 0x3D8434), ('l', 0x4F9C3C), ('L', 0x86C95A)];
+/// La liane hozuki : deux tiges qui pendent, garnies de petites feuilles ; murie, des lanternes de hozuki orange,
+/// coeur clair. Son bout s'arrete plus haut.
+const HZ_PLANT: Map = [
+    ".....g....g.....",
+    "...LGg....g.....",
+    "....kg.....gGL..",
+    "....g......gk...",
+    "....gGL....g....",
+    "....gk....g.....",
+    ".....g..LGg.....",
+    ".....g...kg.....",
+    "...LGg.....g....",
+    "....kg.....g....",
+    "....g......gGL..",
+    "....gGL...g.k...",
+    "....gk....g.....",
+    ".....g....g.....",
+    ".....g...LGg....",
+    ".....g....kg....",
+];
+const HZ_PLANT_LIT: Map = [
+    ".....g....g.....",
+    "...LGg....g.....",
+    "....kg.....gGL..",
+    "....g......gk...",
+    "...rOrL....g....",
+    "..rOyOr...g.....",
+    "..rOOyr.LGg.....",
+    "..rOOOr..kg.....",
+    "...rOr.....g....",
+    "....rg....rOr...",
+    "....g....rOyOr..",
+    "....gGL..rOOyr..",
+    "....gk...rOOOr..",
+    ".....g....rOr...",
+    ".....g...LGr....",
+    ".....g....kg....",
+];
+const HZ_TIP: Map = [
+    ".....g....g.....",
+    "...LGg....g.....",
+    "....kg.....gGL..",
+    "....g......gk...",
+    "....gGL....g....",
+    "....gk....g.....",
+    ".....g..LGg.....",
+    ".....g...kg.....",
+    "...LGg.....g....",
+    "....kg.....k....",
+    "....g...........",
+    "....gGL.........",
+    "....kk..........",
+    "................",
+    "................",
+    "................",
+];
+const HZ_TIP_LIT: Map = [
+    ".....g....g.....",
+    "...LGg....g.....",
+    "....kg.....gGL..",
+    "....g......gk...",
+    "....gGL....g....",
+    "....gk....g.....",
+    ".....g..LGg.....",
+    ".....g...kg.....",
+    "...LGg.....g....",
+    "....gg.....k....",
+    "...rOr..........",
+    "..rOyOr.........",
+    "..rOOyr.........",
+    "..rOOOr.........",
+    "...rOr..........",
+    "....r...........",
+];
+const HOZUKI_PAL: &Pal = &[('g', 0x4A7A2E), ('G', 0x5E9E3E), ('L', 0x86C95A), ('k', 0x2B5A26), ('r', 0xC8501A), ('O', 0xF08A24), ('y', 0xFFE08A)];
 const NOBANA_PAL: &Pal = &[('p', 0xF2C832), ('P', 0xFFF6D8), ('g', 0x5E9E3E)];
 /// Les spores du kusudama : un vert tendre, grene.
 const SPORE: Map = [
@@ -2606,6 +2681,9 @@ fn flora_tiles(img: &mut Img) {
     Canvas::cutout(&F_KUSUDAMA, F_KUSUDAMA_PAL).blit(img, t::FLORA0 + 10, 255);
     Canvas::tiled(&SPORE, &[('a', 0x9CCB62), ('b', 0xC8E89A)]).blit(img, t::FLORA0 + 11, 255);
     Canvas::cutout(&TSUTA_VINE, TSUTA_PAL).blit(img, t::FLORA0 + 12, 255);
+    for (k, map) in [&HZ_TIP, &HZ_TIP_LIT, &HZ_PLANT, &HZ_PLANT_LIT].into_iter().enumerate() {
+        Canvas::cutout(map, HOZUKI_PAL).blit(img, t::FLORA0 + 13 + k as u16, 255);
+    }
 }
 
 /// Une matiere unie, a peine mouchetee : trois tons ecartes de `spread`, des grains de chacun.

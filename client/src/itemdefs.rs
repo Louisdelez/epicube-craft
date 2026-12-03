@@ -1390,6 +1390,20 @@ pub fn design(id: Id) -> Kit {
                 k.b([-0.4, 2.8, 2.25], [0.8, 0.8, 0.2], shine);
             }
         }
+        HOZUKI_MI => {
+            // Le fruit de hozuki : sa lanterne de papier orange, cotelee, pointue en bas, sur une queue verte.
+            let (skin, rib, glow, stalk) = (m(0xF08A24), m(0xC8501A), m(0xFFE08A), m(0x4A7A2E));
+            k.b([0.0, 6.2, 0.0], [6.6, 6.4, 6.6], skin);
+            k.b([0.0, 10.0, 0.0], [4.6, 1.4, 4.6], skin);
+            k.b([0.0, 2.6, 0.0], [4.4, 1.2, 4.4], rib);
+            k.b([0.0, 1.6, 0.0], [1.6, 1.0, 1.6], rib);
+            for x in [-1.7, 1.7] {
+                k.b([x, 6.2, 3.35], [0.5, 6.0, 0.2], rib);
+            }
+            k.b([-0.2, 7.0, 3.4], [1.6, 2.2, 0.2], glow);
+            k.b([0.0, 11.6, 0.0], [1.0, 2.0, 1.0], stalk);
+            k.r([0.9, 12.8, 0.0], [2.6, 0.8, 0.8], stalk, [0.0, 0.0, -30.0]);
+        }
         _ if shared::nobori::katagami(id).is_some() => katagami_model(k, shared::nobori::katagami(id).unwrap_or(0)),
         _ if shared::dyes::dye_color(id).is_some() => {
             // Une teinture : un petit tas de pigment dans une coupelle de terre (e-zara), comme chez le teinturier.

@@ -98,7 +98,7 @@ Le **bambou** (take) pousse en tiges, comme dans Minecraft :
 
 **Ce qu'on en fait.** Neuf bambous en carré font une **botte de bambou**, qui se pose debout ou couchée comme un tronc et que la hache écorce en **botte écorcée** ; chacune donne deux **planches de bambou** (jaune paille). Ces planches font tout ce que font les planches des arbres : demi-plancher, marches, kido, fusuma, age-buta, plancher rossignol, sceau, kanban, ema, tana, et l'**ikada** (le radeau de bambou, cinq planches ; l'ikada à malle, avec une malle). Deux demi-planchers de bambou l'un sur l'autre font une **mosaïque de bambou**, un tressage, avec son demi-plancher et ses marches. La palissade de bambou (la barrière du bambou) se fait de deux planches de bambou et d'un bâton (trois palissades). La botte ne soutient pas les feuillages et ne cuit pas en charbon de bois : ce n'est pas un tronc.
 
-## Les lianes tsuta
+## Les lianes tsuta et hozuki
 
 La **liane tsuta** (le lierre du Japon) est la vigne de Minecraft :
 
@@ -109,6 +109,16 @@ La **liane tsuta** (le lierre du Japon) est la vigne de Minecraft :
 - dureté 0,2, à la hache, deux fois plus vite aux ciseaux, seuls à la **récolter** (le Toucher de soie ne suffit pas) ; elle brûle (15, 100), un poussoir la détruit, elle se composte à 50 % ; avec une feuille de washi, elle donne le **katagami yamagata**.
 
 **Dans le monde**, les kusu de la jungle et les kusu géants en couvrent leur tronc (chaque côté de chaque bûche, deux fois sur trois) et en laissent pendre de leurs feuilles (une fois sur quatre par côté libre, jusqu'à cinq cases de long) ; les hinoki des marais aussi de leurs feuilles, les hirugi une fois sur huit. Les jungles de kusu et les bambouseraies en accrochent encore 127 essais par chunk aux parois et sous les surplombs, d'un à trente-sept blocs au-dessus de la mer. Un kusu géant ou un hirugi poussé d'une pousse a ses lianes ; un kusu poussé seul n'en a pas. Démo : `EPICUBE_DEMO=tsuta`.
+
+**La liane hozuki** (les lianes des grottes de Minecraft) pend dans les grottes moussues, chargée de **lanternes de hōzuki** :
+
+- son **fruit** se pose sous une face pleine ou sous une autre liane hozuki ; il plante un **bout** d'un âge tiré au hasard (0 à 24) ; posé sur une liane, il la prolonge ;
+- à chaque tick au hasard, une fois sur dix, le bout pousse d'une case dans l'air du dessous, un cran plus vieux, jusqu'à l'âge 25 ; la case nouvelle porte ses lanternes une fois sur neuf. Ce qui est au-dessus du bout devient liane, et une liane sous laquelle plus rien ne pend redevient un bout ;
+- **mûre**, elle éclaire à 14 ; un clic la cueille (un fruit, sauf accroupi un objet en main) ; l'engrais la mûrit d'un coup ; cassée, elle ne rend que ses lanternes ;
+- sans appui au-dessus, elle casse, et ce qui pend dessous avec elle ; on y grimpe ; elle se casse d'un coup, brûle (15, 60), l'eau l'emporte ;
+- le **fruit de hozuki** se mange (2 points, 0,4 de satiété) et se composte à 30 %.
+
+Dans les **grottes moussues**, 188 essais par chunk : d'une case d'air, on monte jusqu'à douze cases vers un plafond plein, d'où pend une colonne (une liane de 0 à 19 cases deux fois sur quinze, de 0 à 2 trois fois, de 0 à 6 dix fois, puis son bout, d'âge 23 à 25) ; une case sur cinq est mûre.
 
 ## Les trois mondes
 
@@ -653,6 +663,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Les panneaux : pas encore de kanban ni d'ema des bois du Yomi (ils viendront avec ces bois) ; le texte n'a ni gras, ni couleurs par lettre, ni commandes au clic (Minecraft les réserve aux commandes) ; les lignes ne sont pas filtrées. Dans Roblox, les panneaux se dressent et pendent, dans la couleur de leur bois, sans leur écrit, et on ne peut pas les écrire.
 - Les fleurs : le kuro-higanbana ne fane que les joueurs (les créatures n'ont pas encore d'effets), et le gekka bijin éclos n'empoisonne pas les mitsubachi ; le kagaribibana et l'utsubokazura n'ont pas encore leurs graines anciennes (il faudra le renifleur) ; le gekka bijin et le kusudama n'ont pas encore leurs sons ; l'himawari ne se tourne pas vers l'est.
 - Les lianes tsuta : les créatures n'y grimpent pas encore, et elles gardent le même vert partout (Minecraft les teint de la couleur du feuillage du biome) ; les lianes des jungles ne s'accrochent qu'aux parois d'un même chunk.
+- La liane hozuki : la cueillette n'a pas encore de son, et les grottes moussues n'ont pas encore les plafonds de mousse d'où pendent aussi des lianes dans Minecraft.
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
 - Les arbres : pas encore d'arbres couchés ni de grands champignons dans les bois (leur part reste nue), ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. L'azalée manque. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 

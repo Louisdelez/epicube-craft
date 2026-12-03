@@ -422,6 +422,53 @@ fn jungle_vines(c: &mut Chunk, seed: u32, cx: i32, cz: i32, biomes: &[[Biome; 16
     }
 }
 
+/// Les lianes hozuki des grottes moussues (cave_vines de Minecraft, dans ses grottes luxuriantes) : 188 essais par
+/// chunk ; d'une case d'air, on monte (douze cases au plus) jusqu'a un plafond plein, puis une colonne pend dessous,
+/// tant qu'il y a de l'air : une liane de 0 a 19 cases (deux fois sur quinze), de 0 a 2 (trois fois) ou de 0 a 6
+/// (dix fois), et son bout, d'age 23 a 25 ; une case sur cinq porte ses lanternes. Faute de place, le bout reste et
+/// la liane raccourcit.
+fn hozuki_columns(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 47, cz, seed) as u64) << 32 | hash(cz, 53, cx, seed) as u64);
+    for _ in 0..188 {
+        let (lx, lz) = (rng.range(0, 16) as usize, rng.range(0, 16) as usize);
+        let start = rng.range(5, 127);
+        if start >= (hs[lz][lx] - 6).clamp(5, 126) || cavern(seed, cx * 16 + lx as i32, cz * 16 + lz as i32) != Cavern::Mossy || c.get(lx, start as usize, lz) != AIR {
+            continue;
+        }
+        let mut y = start as usize;
+        let mut roof = None;
+        for _ in 0..12 {
+            let up = c.get(lx, y + 1, lz);
+            if up == AIR {
+                y += 1;
+                continue;
+            }
+            if crate::tsuta::full_face(up, c.m[idx(lx, y + 1, lz)], [0, -1, 0]) {
+                roof = Some(y);
+            }
+            break;
+        }
+        let Some(top) = roof else { continue };
+        let body = match rng.range(0, 15) {
+            0..2 => rng.range(0, 20),
+            2..5 => rng.range(0, 3),
+            _ => rng.range(0, 7),
+        } as usize;
+        let room = (0..=body).take_while(|k| *k <= top && c.get(lx, top - k, lz) == AIR).count();
+        if room == 0 {
+            continue;
+        }
+        let lit = |rng: &mut Rng| if rng.range(0, 5) == 0 { HOZUKI_LIT } else { 0 };
+        for k in 0..room - 1 {
+            let m = lit(&mut rng);
+            set_m(c, lx, top - k, lz, HOZUKI_PLANT, m);
+        }
+        let age = rng.range(23, 26) as u8;
+        let m = lit(&mut rng);
+        set_m(c, lx, top - (room - 1), lz, HOZUKI, age | m);
+    }
+}
+
 /// Ravin : longue entaille etroite, large en haut, qui se resserre vers le fond.
 fn ravine(seed: u32, x: i32, y: i32, z: i32, h: i32) -> bool {
     let top = (h - 7).min(114);
@@ -1322,6 +1369,8 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         }
     }
 
+    hozuki_columns(&mut c, seed, cx, cz, &hs);
+
     // Geode : coquille de basalte, paroi de cristal, coeur vide.
     if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
         for lz in 0..16usize {
@@ -1798,6 +1847,7 @@ mod tests {
     #[test]
     fn caves_water_and_decor() {
         let (mut air, mut rock, mut lakes, mut moss, mut drip, mut glow) = (0usize, 0usize, 0, 0, 0, 0);
+        let (mut tips, mut vines, mut lit) = (0usize, 0usize, 0usize);
         for cz in -8..8 {
             for cx in -8..8 {
                 let c = surface(SEED, cx, cz);
@@ -1815,8 +1865,32 @@ mod tests {
                 moss += count(&c, MOSS);
                 glow += count(&c, GLOW_MOSS);
                 drip += count(&c, STALACTITE);
+                // Les lianes hozuki : chaque bout pend sous une liane ou sous un plafond plein, et la liane finit
+                // toujours par un bout.
+                for y in 1..H - 1 {
+                    for z in 0..16 {
+                        for x in 0..16 {
+                            let b = c.get(x, y, z);
+                            if !is_hozuki(b) {
+                                continue;
+                            }
+                            let m = c.m[idx(x, y, z)];
+                            lit += (m & HOZUKI_LIT != 0) as usize;
+                            let (up, um) = (c.get(x, y + 1, z), c.m[idx(x, y + 1, z)]);
+                            assert!(is_hozuki(up) || crate::tsuta::full_face(up, um, [0, -1, 0]), "hozuki en l'air en {cx} {cz} {x} {y} {z}");
+                            if b == HOZUKI {
+                                tips += 1;
+                                assert!((23..=25).contains(&(m & 31)) && !is_hozuki(c.get(x, y - 1, z)));
+                            } else {
+                                vines += 1;
+                                assert!(is_hozuki(c.get(x, y - 1, z)), "liane sans bout en {cx} {cz} {x} {y} {z}");
+                            }
+                        }
+                    }
+                }
             }
         }
+        assert!(tips > 20 && vines > tips && lit * 8 > tips + vines && lit * 3 < tips + vines, "bouts {tips}, lianes {vines}, mures {lit}");
         let open = air as f32 / (air + rock) as f32;
         assert!((0.04..0.3).contains(&open), "part de vide sous terre : {open}");
         assert!(lakes > 200, "lacs souterrains : {lakes}");

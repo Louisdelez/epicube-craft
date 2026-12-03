@@ -328,7 +328,10 @@ pub const LATE_BASE: Id = FUNE_WOODS_END;
 /// noire. L'encre de hotaru-ika (la poche d'encre luisante) : elle fait luire l'ecrit d'un panneau.
 pub const INK_SAC: Id = LATE_BASE;
 pub const GLOW_INK: Id = LATE_BASE + 1;
-pub const LATE_END: Id = LATE_BASE + 2;
+/// Le fruit de hozuki (la baie lumineuse de Minecraft) : une lanterne orange qui se mange, et qui plante la liane
+/// hozuki sous un plafond.
+pub const HOZUKI_MI: Id = LATE_BASE + 2;
+pub const LATE_END: Id = LATE_BASE + 3;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -708,6 +711,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         APPLE | PEACH => (4.0, 2.4),
         // Le nori, comme le varech seche : un point, vite mange.
         NORI => (1.0, 0.6),
+        // Le fruit de hozuki, comme la baie lumineuse : 2 points, 0,4 de satiete.
+        HOZUKI_MI => (2.0, 0.4),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
@@ -798,7 +803,7 @@ pub fn served_in_bowl(id: Id) -> bool {
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
     match id {
-        SEEDS | KABOCHA_SEEDS | NORI | DRIED_TEA => 0.3,
+        SEEDS | KABOCHA_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE => 0.5,
         WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | APPLE => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
@@ -931,6 +936,9 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if crate::woods::sign_item(id as B).is_some_and(|item| item != id as B) => None,
         // La pousse de bambou non plus : on plante le bambou.
         _ if id == TAKENOKO as Id => None,
+        // De meme la liane hozuki : on pose son fruit.
+        HOZUKI_MI => Some(HOZUKI),
+        _ if crate::blocks::is_hozuki(id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
     }
@@ -957,7 +965,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
-        crate::flowers::KUSUDAMA => [0, 1, 0],
+        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT => [0, 1, 0],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
@@ -982,6 +990,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
         // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
         crate::flowers::KUSUDAMA => center_support(below),
+        HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
         ONIBI | REISHI => below == SOUL_SAND,
@@ -1022,6 +1031,10 @@ pub fn support_ok(b: B, below: B) -> bool {
 
 /// Comme `support_ok`, en comptant l'etat du bloc qui porte : une chaine couchee ne porte pas de banniere.
 pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
+    // La liane hozuki pend sous une face pleine ou sous sa pareille (GrowingPlantBlock.canSurvive).
+    if crate::blocks::is_hozuki(b) {
+        return crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, bm, [0, -1, 0]);
+    }
     if crate::blocks::is_banner(b) || matches!(crate::woods::form(b), Some(crate::woods::SIGN | crate::woods::WALL_SIGN)) {
         crate::blocks::massive(below, bm)
     } else {
@@ -1356,6 +1369,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         _ if crate::dyes::wall_banner_color(b).is_some() => one(crate::dyes::banner(crate::dyes::wall_banner_color(b).unwrap_or(0)) as Id, 1),
         // La pousse de bambou rend une tige.
         TAKENOKO => one(BAMBOO as Id, 1),
+        // La liane hozuki ne rend que ses lanternes mures.
+        HOZUKI | HOZUKI_PLANT if m & crate::blocks::HOZUKI_LIT != 0 => one(HOZUKI_MI, 1),
+        HOZUKI | HOZUKI_PLANT => vec![],
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
@@ -1501,6 +1517,7 @@ pub fn name(id: Id) -> String {
         GUNJO => "Gunjō",
         NENDO_BALL => "Boule d'argile",
         INK_SAC => "Poche d'encre sumi",
+        HOZUKI_MI => "Fruit de hozuki",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
         KAPPA_SHELL => "Carapace de kappa",
@@ -1691,6 +1708,7 @@ pub fn name(id: Id) -> String {
             SHOJI => "Cloison shoji",
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",
+            HOZUKI | HOZUKI_PLANT => "Liane hozuki",
             TATAMI => "Tatami",
             KABOCHA => "Kabocha",
             BAMBOO => "Bambou",

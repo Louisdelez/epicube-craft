@@ -3097,6 +3097,8 @@ impl Server {
             // L'echelle de corde ne pend qu'a un mur.
             blocks::ROPE_LADDER if attach == 0 || attach == 5 => return false,
             blocks::ROPE_LADDER => attach << 1,
+            // Le bout d'une liane hozuki prend un age au hasard (GrowingPlantHeadBlock.getStateForPlacement).
+            blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
             blocks::TSUTA => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
@@ -3210,6 +3212,8 @@ impl Server {
             blocks::BAMBOO if below == blocks::BAMBOO => (nb, below_meta & blocks::BAMBOO_THICK),
             blocks::BAMBOO if below == blocks::TAKENOKO => (nb, 0),
             blocks::BAMBOO => (blocks::TAKENOKO, 0),
+            // Au-dessus d'une liane hozuki, la liane plutot que son bout (GrowingPlantBlock.getStateForPlacement).
+            blocks::HOZUKI if self.world.get([cell[0], cell[1] - 1, cell[2]]).is_some_and(|x| blocks::is_hozuki(x.0)) => (blocks::HOZUKI_PLANT, 0),
             _ => (nb, meta),
         };
         if !items::replaceable(cur) || !items::support_ok_at(nb, below, below_meta) {
@@ -4980,8 +4984,8 @@ mod sim_tests {
             for y in 0..8 {
                 for z in -4..=4 {
                     let p = [c[0] + 2, c[1] + y, c[2] + z];
-                    if let Some((blocks::TSUTA, m)) = srv.world.get(p) {
-                        srv.tick_vine(p, m);
+                    if srv.world.get(p).is_some_and(|x| x.0 == blocks::TSUTA) {
+                        srv.random_tick(p);
                     }
                 }
             }

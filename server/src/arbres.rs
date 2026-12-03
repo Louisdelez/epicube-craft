@@ -213,7 +213,7 @@ impl Server {
     }
 
     /// EPICUBE_DEMO=tsuta : un mur de pierre ou une liane s'est etendue, un auvent de feuillage d'ou elle pend, un
-    /// kusu geant et un hirugi pousses avec leurs lianes.
+    /// auvent de pierre aux lianes hozuki, un kusu geant et un hirugi pousses avec leurs lianes.
     pub(crate) fn demo_vines(&mut self) {
         let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         for z in -6..=24 {
@@ -265,6 +265,20 @@ impl Server {
             }
         }
         self.world.set([o[0] - 5, o[1] + 3, o[2] + 4], TSUTA, shared::tsuta::UP);
+        // Un auvent de pierre d'ou pendent des lianes hozuki de toutes longueurs, nues ou mures.
+        for x in 13..19 {
+            for z in 0..4 {
+                self.world.set([o[0] + x, o[1] + 6, o[2] + z], STONE, 0);
+            }
+        }
+        for (k, (len, ripe)) in [(2, 0u8), (5, 0b10010), (3, 0b100), (6, 0b101010), (4, 0)].into_iter().enumerate() {
+            let x = o[0] + 13 + k as i32;
+            for dy in 0..len {
+                let lit = if ripe >> dy & 1 != 0 { HOZUKI_LIT } else { 0 };
+                let b = if dy == len - 1 { HOZUKI } else { HOZUKI_PLANT };
+                self.world.set([x, o[1] + 5 - dy, o[2] + 1 + (k as i32 & 1)], b, lit | if b == HOZUKI { 24 } else { 0 });
+            }
+        }
         // Un kusu geant de quatre pousses, et un hirugi.
         let k = woods::sapling(woods::KUSU);
         for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
