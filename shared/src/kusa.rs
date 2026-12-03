@@ -39,7 +39,7 @@ pub fn soil(b: B) -> bool {
 /// Ce qui porte le buisson mort et les herbes seches (`dry_vegetation_may_place_on`) : le sol, le sable, la terre
 /// cuite.
 pub fn dry_soil(b: B) -> bool {
-    soil(b) || b == SAND || b == SUYAKI || crate::dyes::terracotta_color(b).is_some()
+    soil(b) || b == SAND || b == AKASUNA || b == SUYAKI || crate::dyes::terracotta_color(b).is_some()
 }
 
 /// Ce que la plante `b` veut dessous (sa moitie basse, pour la moitie haute d'une plante de deux blocs).

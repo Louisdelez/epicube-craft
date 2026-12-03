@@ -12,7 +12,7 @@ pub const AT: usize = 2048;
 /// celles des mods (peintes a part, voir `mods::paint`), la suite des textures du jeu (tuiles 2048 a 3071,
 /// nouveaux objets et leurs modeles), puis les blocs teints (tuiles 3072 a 4095). L'image du jeu garde les
 /// quatre pages ; la deuxieme y reste vide.
-pub const PAGES: usize = 4;
+pub const PAGES: usize = 5;
 /// Cote d'une tuile en pixels.
 pub const TILE: usize = 64;
 /// Zone de la police : cases de 64 px a partir de cette ligne.
@@ -1095,6 +1095,38 @@ mod palette_pont {
     /// chaque tuile qu'utilisent les blocs et les icones des objets, agrandies sans flou (Roblox lisse les
     /// textures : une tuile agrandie au plus proche garde ses pixels nets), et la table
     /// roblox/src/commun/Textures.luau. A relancer quand une texture change :
+    /// Les tuiles de l'atlas que rien ne peint (entierement transparentes une fois tout dessine : textures, modeles,
+    /// icones), par plages, pour savoir ou ranger de nouveaux blocs. Les etoffes des bannieres (`t::DESIGNS`), peintes
+    /// en jeu, en font partie mais restent reservees.
+    /// cargo test -p client --lib lister_les_tuiles_libres -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn lister_les_tuiles_libres() {
+        let dir = std::path::Path::new("../assets");
+        let mut img = super::build();
+        let mut models = crate::models::build(&mut img);
+        let _ = crate::assets::load(dir, &mut img, &mut models);
+        let mut shapes = crate::items3d::build(&mut img);
+        let _ = crate::items3d::load(dir, &mut img, &mut shapes);
+        crate::items3d::icons(&mut img, &shapes);
+        let empty = |tile: usize| {
+            let (page, k) = (tile / 1024, tile % 1024);
+            let (ox, oy) = ((k % 32) * super::TILE, (k / 32) * super::TILE);
+            (0..super::TILE).all(|y| (0..super::TILE).all(|x| img.0[((page * super::AT + oy + y) * super::AT + ox + x) * 4 + 3] == 0))
+        };
+        let mut start = None;
+        for tile in 0..=super::PAGES * 1024 {
+            match (tile < super::PAGES * 1024 && empty(tile), start) {
+                (true, None) => start = Some(tile),
+                (false, Some(a)) => {
+                    println!("libres : {a}..{tile} ({})", tile - a);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// cargo test -p client --lib ecrire_les_images_roblox -- --ignored
     #[test]
     #[ignore]

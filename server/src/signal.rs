@@ -45,7 +45,7 @@ pub(crate) fn instrument(below: B) -> u8 {
         // plus voilee qu'il est patine ; les grilles, ampoules, barreaux, chaines, lanternes et hiraishin n'ont pas
         // cet instrument.
         x if shared::copper::of(x).is_some_and(|c| c.form <= shared::copper::STAIRS && c.form != shared::copper::GRATE) => 16 + shared::copper::of(x).unwrap().age,
-        SAND | GRAVEL => 2,
+        SAND | AKASUNA | GRAVEL => 2,
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
         CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,

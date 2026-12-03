@@ -2705,6 +2705,7 @@ fn flora_tiles(img: &mut Img) {
         Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
     }
     satsuki_tiles(img);
+    ishi_tiles(img);
 }
 
 /// Le feuillage du satsuki : un vert profond ; `p` et `q`, les fleurs, verts eux aussi quand il n'en porte pas.
@@ -2879,6 +2880,295 @@ fn satsuki_tiles(img: &mut Img) {
         saru_face(k).blit(img, t::FLORA2 + 49 + k, 255);
     }
 }
+
+/// Les pierres des familles `ishi` (t::ISHI0 + k, dans l'ordre de `shared::ishi`).
+fn ishi_tiles(img: &mut Img) {
+    let at = |k: u16| t::ISHI0 + k;
+    let rock = |pal: &Pal, seed: u32| {
+        Canvas::tiled(&STONE, pal).sprinkle(&["c"], pal, 26, seed).sprinkle(&["a"], pal, 20, seed + 1).sprinkle(&["cc", "c."], pal, 5, seed + 2).sprinkle(&["d"], pal, 10, seed + 3)
+    };
+    let speckled = |pal: &Pal, seed: u32| rock(pal, seed).sprinkle(&["m"], pal, 40, seed + 5).sprinkle(&["m.", ".m"], pal, 6, seed + 6);
+    let polished = |pal: &Pal, seed: u32| Canvas::tiled(&POLISHED, pal).sprinkle(&["d"], pal, 14, seed).sprinkle(&["m"], pal, 10, seed + 1);
+    let bricks = |map: &Map, pal: &Pal, seed: u32| Canvas::tiled(map, pal).lock(pal, "j").sprinkle(&["a"], pal, 24, seed).sprinkle(&["c"], pal, 16, seed + 1);
+    let carved = |pal: &Pal, seed: u32| Canvas::tiled(&CARVED, pal).lock(pal, "j").sprinkle(&["a"], pal, 10, seed);
+    let cracked = |c: Canvas, pal: &Pal| c.over(&Canvas::cutout(&CRACKS, pal));
+    let mossy = |c: Canvas, seed: u32| c.sprinkle(&["g", "h"], MOSS_SPOTS, 34, seed).sprinkle(&["gh", "hg"], MOSS_SPOTS, 8, seed + 1).sprinkle(&[".g.", "ggg"], MOSS_SPOTS, 4, seed + 2);
+    // La muraille moussue ; l'ishigaki, moussu, fendu, sculpte ; la pierre lisse.
+    let wall = Canvas::tiled(&WALL, WALL_PAL).lock(WALL_PAL, "j").sprinkle(&["a"], WALL_PAL, 30, 301).sprinkle(&["c"], WALL_PAL, 20, 302);
+    mossy(wall, 303).blit(img, at(0), 255);
+    let ishigaki = bricks(&STONE_BRICKS, ISHIGAKI_PAL, 305);
+    ishigaki.clone().blit(img, at(1), 255);
+    mossy(ishigaki.clone(), 307).blit(img, at(2), 255);
+    cracked(ishigaki, ISHIGAKI_PAL).blit(img, at(3), 255);
+    carved(ISHIGAKI_PAL, 309).blit(img, at(4), 255);
+    Canvas::tiled(&POLISHED, ISHIGAKI_PAL).blit(img, at(5), 255);
+    Canvas::tiled(&POLISHED_SIDE, ISHIGAKI_PAL).blit(img, at(6), 255);
+    // Mikage-ishi, senryoku-gan, anzan-gan, et leurs polis.
+    for (k, pal, seed) in [(7u16, MIKAGE_PAL, 311u32), (9, SENRYOKU_PAL, 315), (11, ANZAN_PAL, 319)] {
+        speckled(pal, seed).blit(img, at(k), 255);
+        polished(pal, seed + 2).blit(img, at(k + 1), 255);
+    }
+    // L'oya-ishi et ses taches couleur de miso ; poli, en briques, sculpte.
+    let oya = rock(OYA_PAL, 323).sprinkle(&["m"], OYA_PAL, 18, 324).sprinkle(&["mm", "m."], OYA_PAL, 5, 325).sprinkle(&["d"], OYA_PAL, 30, 326);
+    oya.blit(img, at(13), 255);
+    polished(OYA_PAL, 327).blit(img, at(14), 255);
+    bricks(&SMALL_BRICKS, OYA_BRICK_PAL, 329).blit(img, at(15), 255);
+    polished(OYA_PAL, 331).blit(img, at(16), 255);
+    carved(OYA_BRICK_PAL, 333).blit(img, at(17), 255);
+    bricks(&SMALL_BRICKS, OYA_BRICK_PAL, 335).blit(img, at(18), 255);
+    carved(OYA_BRICK_PAL, 337).over(&Canvas::cutout(&CARVED_BRICK_BAND, OYA_BRICK_PAL)).blit(img, at(19), 255);
+    // Le hokai-seki, blanc et veine.
+    Canvas::tiled(&STONE, HOKAI_PAL).fibers(color(HOKAI_PAL, 'd'), 6, 3, 7, false, 339).sprinkle(&["c"], HOKAI_PAL, 20, 340).blit(img, at(20), 255);
+    // Le sagan et l'akasagan : dessus, flanc en strates, dessous, flanc sculpte de vagues seigaiha, flanc taille.
+    for (k, pal, seed) in [(21u16, SAGAN_PAL, 341u32), (26, AKASAGAN_PAL, 351)] {
+        Canvas::tiled(&POLISHED, pal).sprinkle(&["a"], pal, 30, seed).sprinkle(&["c"], pal, 20, seed + 1).blit(img, at(k), 255);
+        Canvas::tiled(&SAGAN_SIDE, pal).sprinkle(&["a"], pal, 16, seed + 2).blit(img, at(k + 1), 255);
+        Canvas::tiled(&SAGAN_SIDE, pal).sprinkle(&["a", "j"], pal, 40, seed + 3).blit(img, at(k + 2), 255);
+        Canvas::tiled(&SAGAN_CARVED, pal).blit(img, at(k + 3), 255);
+        Canvas::tiled(&SAGAN_CUT, pal).sprinkle(&["a"], pal, 12, seed + 4).blit(img, at(k + 4), 255);
+    }
+    Canvas::tiled(&SAND, AKASUNA_PAL).sprinkle(&["a"], AKASUNA_PAL, 30, 361).sprinkle(&["c"], AKASUNA_PAL, 22, 362).blit(img, at(31), 255);
+    // Les briques de doro et d'urushi.
+    bricks(&SMALL_BRICKS, DORO_BRICK_PAL, 363).blit(img, at(32), 255);
+    bricks(&SMALL_BRICKS, URUSHI_BRICK_PAL, 365).blit(img, at(33), 255);
+    carved(URUSHI_BRICK_PAL, 367).blit(img, at(34), 255);
+    // L'ardoise : de muraille, polie, en briques (fendues), en carreaux (fendus), sculptee.
+    Canvas::tiled(&WALL, SLATE_BRICK_PAL).lock(SLATE_BRICK_PAL, "j").sprinkle(&["a"], SLATE_BRICK_PAL, 30, 369).sprinkle(&["c"], SLATE_BRICK_PAL, 16, 370).blit(img, at(35), 255);
+    Canvas::tiled(&POLISHED, SLATE_BRICK_PAL).sprinkle(&["a"], SLATE_BRICK_PAL, 12, 371).blit(img, at(36), 255);
+    let sb = bricks(&SMALL_BRICKS, SLATE_BRICK_PAL, 373);
+    sb.clone().blit(img, at(37), 255);
+    cracked(sb, CRACK_LIGHT).blit(img, at(38), 255);
+    let tiles = bricks(&SLATE_TILES, SLATE_BRICK_PAL, 375);
+    tiles.clone().blit(img, at(39), 255);
+    cracked(tiles, CRACK_LIGHT).blit(img, at(40), 255);
+    carved(SLATE_BRICK_PAL, 377).blit(img, at(41), 255);
+}
+
+const MOSS_SPOTS: &Pal = &[('g', 0x5E8A3A), ('h', 0x7AA84A)];
+const CRACK_LIGHT: &Pal = &[('j', 0x0C0D12)];
+const ISHIGAKI_PAL: &Pal = &[('j', 0x4C525C), ('a', 0x6E7480), ('b', 0x868C98), ('c', 0x9EA4AE), ('d', 0x60666F), ('m', 0x7A808A)];
+const MIKAGE_PAL: &Pal = &[('a', 0x9A6A5A), ('b', 0xB4826E), ('c', 0xCC9C86), ('d', 0x7A4E44), ('m', 0x4A3430), ('j', 0x6A443C)];
+const SENRYOKU_PAL: &Pal = &[('a', 0xB8B8B4), ('b', 0xD2D2CE), ('c', 0xEAEAE6), ('d', 0x8E8E8C), ('m', 0x4A4A4C), ('j', 0x8E8E8C)];
+const ANZAN_PAL: &Pal = &[('a', 0x76787A), ('b', 0x8A8C8E), ('c', 0xA0A2A4), ('d', 0x5E6062), ('m', 0x6A6C70), ('j', 0x54565A)];
+const OYA_PAL: &Pal = &[('a', 0x7E8476), ('b', 0x949A8A), ('c', 0xAAB09E), ('d', 0x646A5E), ('m', 0x8A6A4A), ('j', 0x565C50)];
+const OYA_BRICK_PAL: &Pal = &[('j', 0x50564A), ('a', 0x7A8072), ('b', 0x90968A), ('c', 0xA6AC9C), ('d', 0x646A5E), ('m', 0x8A6A4A)];
+const HOKAI_PAL: &Pal = &[('a', 0xD6D4CC), ('b', 0xE6E4DC), ('c', 0xF4F2EC), ('d', 0xC4C2BA), ('m', 0xDAD6CA)];
+const SAGAN_PAL: &Pal = &[('j', 0xB09A64), ('a', 0xCDBB86), ('b', 0xDCCB98), ('c', 0xE8DAAE), ('d', 0xBFAC78), ('m', 0xD4C290)];
+const AKASAGAN_PAL: &Pal = &[('j', 0x8E4220), ('a', 0xA8562C), ('b', 0xBA6634), ('c', 0xCC7A44), ('d', 0x9A4C26), ('m', 0xB25E30)];
+const AKASUNA_PAL: &Pal = &[('a', 0xB0582A), ('b', 0xC46A34), ('c', 0xD27E44)];
+const DORO_BRICK_PAL: &Pal = &[('j', 0x5E4A38), ('a', 0x8A7258), ('b', 0x9E8668), ('c', 0xB09A7C), ('d', 0x7A644C), ('m', 0x947C60)];
+const URUSHI_BRICK_PAL: &Pal = &[('j', 0x5A1A0E), ('a', 0xA8361A), ('b', 0xC84E22), ('c', 0xE07034), ('d', 0x8A2C16), ('m', 0xD0602A)];
+const SLATE_BRICK_PAL: &Pal = &[('j', 0x16181E), ('a', 0x2A2C36), ('b', 0x3A3D4A), ('c', 0x4C505E), ('d', 0x22242C), ('m', 0x34363F)];
+
+/// Pierre polie : un aplat borde de clair en haut et a gauche, de sombre en bas et a droite.
+const POLISHED: Map = [
+    "cccccccccccccccb",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "baaaaaaaaaaaaaaa",
+];
+/// Le flanc de la pierre lisse : deux dalles l'une sur l'autre.
+const POLISHED_SIDE: Map = [
+    "cccccccccccccccb",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "baaaaaaaaaaaaaaa",
+    "cccccccccccccccb",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "cbbbbbbbbbbbbbba",
+    "baaaaaaaaaaaaaaa",
+];
+/// Pierres d'ishigaki : deux assises de grandes pierres taillees, decalees d'un quart.
+const STONE_BRICKS: Map = [
+    "jcccccccjccccccc",
+    "jcbbbbbbjcbbbbbb",
+    "jcbbbbbbjcbbbbbb",
+    "jcbbbbbbjcbbbbbb",
+    "jcbbbbbbjcbbbbbb",
+    "jcbbbbbbjcbbbbbb",
+    "jaaaaaaajaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccccccjcccc",
+    "bbbjcbbbbbbjcbbb",
+    "bbbjcbbbbbbjcbbb",
+    "bbbjcbbbbbbjcbbb",
+    "bbbjcbbbbbbjcbbb",
+    "bbbjcbbbbbbjcbbb",
+    "aaajaaaaaaajaaaa",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Petites briques : quatre assises decalees.
+const SMALL_BRICKS: Map = [
+    "jcccccccjccccccc",
+    "jcbbbbbbjcbbbbbb",
+    "jaaaaaaajaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccccccjcccc",
+    "bbbjcbbbbbbjcbbb",
+    "aaajaaaaaaajaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "jcccccccjccccccc",
+    "jcbbbbbbjcbbbbbb",
+    "jaaaaaaajaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccccccjcccc",
+    "bbbjcbbbbbbjcbbb",
+    "aaajaaaaaaajaaaa",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Carreaux d'ardoise : seize petits carreaux.
+const SLATE_TILES: Map = [
+    "cccjcccjcccjcccj",
+    "cbbjcbbjcbbjcbbj",
+    "cbajcbajcbajcbaj",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccjcccjcccj",
+    "cbbjcbbjcbbjcbbj",
+    "cbajcbajcbajcbaj",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccjcccjcccj",
+    "cbbjcbbjcbbjcbbj",
+    "cbajcbajcbajcbaj",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccjcccjcccj",
+    "cbbjcbbjcbbjcbbj",
+    "cbajcbajcbajcbaj",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Bloc sculpte : un cadre et, au milieu, un mon (un blason rond a quatre petales) creuse dans la pierre.
+const CARVED: Map = [
+    "jjjjjjjjjjjjjjjj",
+    "jccccccccccccccj",
+    "jcbbbbbbbbbbbbaj",
+    "jcbbbbjjjjbbbbaj",
+    "jcbbbjjccjjbbbaj",
+    "jcbbjjcbbajjbbaj",
+    "jcbjjcbjjbajjbaj",
+    "jcbjcbjccjbajbaj",
+    "jcbjcbjcajbajbaj",
+    "jcbjjcbjjbajjbaj",
+    "jcbbjjcaaajjbbaj",
+    "jcbbbjjaajjbbbaj",
+    "jcbbbbjjjjbbbbaj",
+    "jcbbbbbbbbbbbbaj",
+    "jaaaaaaaaaaaaaaj",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Les briques en haut et en bas d'un flanc sculpte de briques d'oya-ishi.
+const CARVED_BRICK_BAND: Map = [
+    "jcccccccjccccccc",
+    "jaaaaaaajaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "jjjjjjjjjjjjjjjj",
+    "cccjcccccccjcccc",
+    "aaajaaaaaaajaaaa",
+];
+/// Fissures : un trait sombre qui court, a poser sur une pierre.
+const CRACKS: Map = [
+    "......j.........",
+    ".....j..........",
+    ".....j.....j....",
+    "....j.....j.....",
+    "...jj....j......",
+    "..j......j......",
+    "..j.......j.....",
+    "...........jj...",
+    "....j.........j.",
+    "....jj.........j",
+    ".....j..........",
+    "......j.....j...",
+    "......j....j....",
+    ".....j....j.....",
+    "..........j.....",
+    "................",
+];
+/// Flanc de gres : des strates, une bande claire en haut, sombre en bas.
+const SAGAN_SIDE: Map = [
+    "cccccccccccccccc",
+    "cccccccccccccccc",
+    "bbbbbbbbbbbbbbbb",
+    "dddddddddddddddd",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbcbbbbbbbbbb",
+    "bbbbbbbbbbbcbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbabbbbbbbbbbbbb",
+    "bbbbbbbbbabbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbcb",
+    "dddddddddddddddd",
+    "bbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+];
+/// Flanc de gres sculpte : entre deux bandeaux, des vagues seigaiha.
+const SAGAN_CARVED: Map = [
+    "cccccccccccccccc",
+    "aaaaaaaaaaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "bbbjjbbbbbbjjbbb",
+    "bbjbbjbbbbjbbjbb",
+    "bjbccbjbbjbccbjb",
+    "jbcbbcbjjbcbbcbj",
+    "bcbjjbcbbcbjjbcb",
+    "cbjbbjbccbjbbjbc",
+    "bjbccbjbbjbccbjb",
+    "jbcbbcbjjbcbbcbj",
+    "bcbbbbcbbcbbbbcb",
+    "bbbbbbbbbbbbbbbb",
+    "jjjjjjjjjjjjjjjj",
+    "cccccccccccccccc",
+    "aaaaaaaaaaaaaaaa",
+];
+/// Flanc de gres taille : deux dalles.
+const SAGAN_CUT: Map = [
+    "cccccccccccccccc",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+    "cccccccccccccccc",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "jjjjjjjjjjjjjjjj",
+];
 
 /// Une face du saru-no-koshikake : 0 le dessus, des zones roux, brunes et ocre en anneaux ondules, la plus
 /// exterieure creme ; 1 la tranche, deux rangees brunes (le haut du chapeau) sur la chair creme, a la hauteur ou

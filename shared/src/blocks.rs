@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = SARU + 1;
+pub const HIGH_END: B = AKASUNA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -122,6 +122,8 @@ pub const KAGARI_NAE: B = TSUTA + 44;
 pub const UTSUBO_NAE: B = TSUTA + 45;
 /// Le saru-no-koshikake, le champignon en console (voir `saru`).
 pub const SARU: B = TSUTA + 46;
+/// Apres les familles de pierre (`ishi`) : le sable rouge (red_sand).
+pub const AKASUNA: B = crate::ishi::END;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -179,7 +181,7 @@ pub fn bamboo_meta(thick: bool, leaves: u8, stop: bool) -> u8 {
 /// Ou le bambou se plante (l'etiquette `bamboo_plantable_on` : la terre, l'herbe, la mousse, le sable, le
 /// gravier), et sur quoi il pousse encore (lui-meme, sa pousse).
 pub fn bamboo_ground(b: B) -> bool {
-    matches!(b, GRASS | DIRT | MOSS | CRIMSON_MOSS | SAND | GRAVEL)
+    matches!(b, GRASS | DIRT | MOSS | CRIMSON_MOSS | SAND | AKASUNA | GRAVEL)
 }
 
 /// Le bloc que pose l'objet `id` s'il est un bloc (meme numero), sinon None : un bloc du jeu (il a sa fiche,
@@ -872,6 +874,8 @@ pub mod t {
     /// Quatrieme page de l'atlas (tuiles 3072 a 4095) : les blocs teints. Ses seize premieres rangees (3072 a 3583)
     /// portent des tuiles ; le bas est aux modeles d'objets et a la police (voir `items3d` et `atlas` du client).
     pub const PAGE4: u16 = 3072;
+    /// La cinquieme page : les familles de pierre (`crate::ishi`), puis ce qui viendra.
+    pub const PAGE5: u16 = 4096;
     /// La fourrure, une tuile par couleur (la blanche comprise).
     pub const DYED_WOOL: u16 = PAGE4;
     /// Les petites fleurs (`flowers`), dans l'ordre de leur plage.
@@ -953,6 +957,9 @@ pub mod t {
     /// (`ITEM_EXTRA` + 76), jusqu'au bout de ses huit rangees de tuiles (52 places) : la haigoke (bloc, tapis, pan
     /// bas, pan haut, pan du tapis du haut, pendante, son bout).
     pub const FLORA2: u16 = ITEM_EXTRA + 76;
+    /// Les pierres des familles `ishi` : au bas de la troisieme page, sous les icones des objets (rangees 23 a 31,
+    /// 288 places).
+    pub const ISHI0: u16 = PAGE5;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1026,6 +1033,9 @@ pub enum Shape {
     Pod,
     /// Tapis de haigoke (MossyCarpetBlock) : un tapis (celui du bas) et des pans contre les murs qu'il touche.
     MossyMat,
+    /// Muret (WallBlock) : un poteau et, vers ses voisins, des murs plus bas et plus minces (voir `ishi`) ; haut d'un
+    /// bloc et demi pour qui s'y heurte.
+    Wall,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -1069,6 +1079,10 @@ pub fn shape(b: B) -> Shape {
         _ if crate::dyes::carpet_color(b).is_some() => Shape::Mat,
         _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_SLAB_FORM) => Shape::Slab,
         _ if crate::dyes::of(b).is_some_and(|(f, _)| f == crate::dyes::CONCRETE_STAIRS_FORM) => Shape::Stairs,
+        // Les familles de pierre : demi-blocs, marches, murets.
+        _ if crate::ishi::form(b) == Some(crate::ishi::SLAB) => Shape::Slab,
+        _ if crate::ishi::form(b) == Some(crate::ishi::STAIRS) => Shape::Stairs,
+        _ if crate::ishi::form(b) == Some(crate::ishi::WALL) => Shape::Wall,
         DOOR | IRON_DOOR => Shape::Door,
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
@@ -1124,7 +1138,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
         Shape::MossyMat => b == HAIGOKE_SHIKI,
         // La feuille de l'akita-buki, tant qu'elle n'a pas bascule ; pas sa tige.
         Shape::Leaf => b == AKITABUKI && crate::fuki::tilt(m) != crate::fuki::FULL,
@@ -1149,6 +1163,8 @@ pub fn material(b: B) -> B {
             let c = crate::copper::of(b).unwrap();
             crate::copper::id(crate::copper::CUT, c.age, c.waxed)
         }
+        // Les formes d'une famille de pierre : son bloc.
+        _ if crate::ishi::of(b).is_some_and(|x| x.1 != crate::ishi::BLOCK) => crate::ishi::block(crate::ishi::of(b).unwrap().0),
         // Le demi-bloc et les marches de shikkui : le shikkui de la meme couleur.
         _ if crate::dyes::concrete_any(b).is_some() => crate::dyes::concrete(crate::dyes::concrete_any(b).unwrap_or(0)),
         // La menuiserie d'une essence (demi-plancher, marches, kakine, kido) : ses planches.
@@ -1203,8 +1219,10 @@ pub fn links(b: B, n: B, nm: u8, d: [i32; 3], near: Near) -> bool {
         // Une cloture : a ses pareilles (les kakine de toutes les essences et la palissade de bambou), a un kido en
         // travers, et a toute face pleine (FenceBlock.connectsTo).
         Shape::Fence => shape(n) == Shape::Fence || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
-        // Une cloison s'attache aussi a une paroi shoji (une vitre a un bloc de verre).
-        Shape::Pane => shape(n) == Shape::Pane || opaque(n) || crate::dyes::is_glass(n),
+        // Un muret : a ses pareils, aux cloisons, a un kido en travers, et a toute face pleine (WallBlock.connectsTo).
+        Shape::Wall => matches!(shape(n), Shape::Wall | Shape::Pane) || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
+        // Une cloison s'attache aussi a une paroi shoji (une vitre a un bloc de verre), et aux murets.
+        Shape::Pane => matches!(shape(n), Shape::Pane | Shape::Wall) || opaque(n) || crate::dyes::is_glass(n),
         _ => false,
     }
 }
@@ -1399,6 +1417,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
             v
         }
         Shape::Fence => arms(0.125, 1.0),
+        Shape::Wall => crate::ishi::wall_boxes(arm_links(b, near), collide),
         // Le kido ferme arrete les corps comme une cloture, en travers de son sens ; ouvert, il laisse passer
         // (FenceGateBlock). Son dessin : ses montants et ses battants.
         Shape::Gate if collide && m & DOOR_OPEN != 0 => vec![],
@@ -1871,6 +1890,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     if let Some(tile) = crate::woods::tile(b, m, f) {
         return tile;
     }
+    // Les familles de pierre : leurs tuiles, ou celles du bloc d'avant dont elles reprennent l'aspect.
+    if let Some((fam, form)) = crate::ishi::of(b) {
+        return if crate::ishi::FAMS[fam].tiles[0] != 0 { crate::ishi::tile(fam, f) } else if form == crate::ishi::BLOCK { 0 } else { tile(material(b), 0, f) };
+    }
     match b {
         STONE => t::STONE,
         GRASS => match f {
@@ -1884,6 +1907,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         WATER => t::WATER,
         LAVA => t::LAVA,
         SAND => t::SAND,
+        AKASUNA => t::ISHI0 + 31,
         GRAVEL => t::GRAVEL,
         GOLD_ORE => {
             if m & 2 != 0 {

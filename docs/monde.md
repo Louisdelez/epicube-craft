@@ -640,6 +640,26 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 
 Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sans la recette qui rend le bloc). Les tuiles kawara elles-mêmes se font avec de la pierre et du charbon. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
 
+## La maçonnerie
+
+Trente-huit familles de pierre, chacune avec jusqu'à quatre formes : le bloc, le demi-bloc (3 blocs en ligne → 6), les marches (6 → 4) et le **muret** (deux rangées de trois → 6). Le muret se raccorde comme une barrière à ses voisins (un autre muret, une palissade ou une cloison, un kido en travers, le côté plein d'un bloc) ; son poteau disparaît quand il file tout droit, et on ne le saute pas (un bloc et demi). Tout se casse à la pioche, rien ne tombe sans elle.
+
+| Famille | Formes | Comment l'obtenir |
+|---|---|---|
+| Pierre de muraille, tuiles kawara | gagnent leur muret | — |
+| Pierre de muraille moussue | les quatre | muraille + mousse ou liane tsuta |
+| Pierres d'ishigaki (les murs des châteaux) | les quatre | 4 pierres en carré → 4 ; moussues (+ mousse ou tsuta), fendues (au four), sculptées (deux demi-blocs l'un sur l'autre) |
+| Pierre lisse | bloc, demi-bloc | la pierre au four |
+| Mikage-ishi (granite), senryoku-gan (diorite), anzan-gan (andésite) | les quatre ; polis sans muret | 4 en carré → 4 polis ; un senryoku-gan et une muraille → 2 anzan-gan |
+| Ōya-ishi (tuf) | les quatre, poli et briques aussi | 4 en carré → 4 polis → 4 briques ; sculptés (deux demi-blocs) |
+| Hōkai-seki (calcite) | bloc | — (0,75) |
+| Sagan et akasagan (grès, grès rouge) | les quatre ; taillé (bloc et demi-bloc), sculpté, lisse (sans muret) | 4 sables en carré → 1 ; 4 sagan → 4 taillés ; sculpté (deux demi-blocs) ; lisse au four. Le grès est tendre (0,8) mais ses demi-blocs durs (2) |
+| Briques de doro | les quatre | 4 boues tassées en carré → 4 |
+| Briques d'urushi | les quatre ; sculptées | 4 briques d'urushi en carré → 1 |
+| Ardoise de muraille, polie, briques, carreaux, sculptée | les quatre (fendues et sculptée : bloc) | 4 en carré → 4, de la muraille aux carreaux ; briques et carreaux fendus au four ; l'ardoise de muraille cuit en ardoise |
+
+Le **sable rouge** (akasuna) tombe comme le sable, cuit en verre et porte le cactus et le satokibi.
+
 ## L'eau et la lave
 
 Comme dans Minecraft, l'eau avance d'un bloc toutes les 5 ticks et va jusqu'à 7 blocs de sa source ; la lave, toutes les 30 ticks et jusqu'à 3 blocs (toutes les 10 ticks et jusqu'à 7 blocs dans Yomi). Un fluide tombe d'abord ; sur le sol, il ne part que vers le trou le plus proche (cherché à 4 blocs, 2 pour la lave hors de Yomi), et s'étale de tous les côtés sur un sol plat. Deux sources d'eau voisines au-dessus d'un sol plein en font une troisième ; la lave, non.

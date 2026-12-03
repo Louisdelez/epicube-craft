@@ -57,7 +57,7 @@ fn extra(world: &World, x: i32, y: i32, z: i32, b: B) -> u8 {
         }
         _ => match blocks::shape(b) {
             Shape::Stairs => blocks::stair_form(at_bm(world, x, y, z).1, &near),
-            Shape::Fence | Shape::Pane => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k),
+            Shape::Fence | Shape::Wall | Shape::Pane => blocks::arm_links(b, &near).iter().enumerate().fold(0u8, |acc, (k, on)| acc | (*on as u8) << k),
             _ => 0,
         },
     }

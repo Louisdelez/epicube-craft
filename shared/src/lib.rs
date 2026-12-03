@@ -16,6 +16,7 @@ pub mod hirugi;
 pub mod kodama;
 pub mod kakao;
 pub mod saru;
+pub mod ishi;
 pub mod hotaru;
 pub mod ench;
 pub mod items;

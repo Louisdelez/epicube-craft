@@ -102,7 +102,7 @@ impl Server {
     pub(crate) fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
         match b {
-            SAND | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
+            SAND | AKASUNA | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
             // La poudre de shikkui durcit des que l'eau la touche, dessus ou sur un cote (ConcretePowderBlock.updateShape) ;
             // sinon elle tombe comme le sable.
             _ if shared::dyes::powder_color(b).is_some() => {

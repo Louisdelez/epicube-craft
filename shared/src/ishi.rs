@@ -1,0 +1,343 @@
+//! Les familles de pierre (la maconnerie de Minecraft 26.3 : les blocs de pierre et leurs demi-blocs, marches et
+//! murets, WallBlock) : chaque famille a jusqu'a quatre formes, le bloc, le demi-bloc, les marches et le muret, a la
+//! suite les unes des autres (quatre numeros par famille, ceux d'une forme absente restent libres). Les premieres
+//! familles reprennent des blocs d'avant (la pierre de muraille, les tuiles kawara) et ne leur ajoutent que leur
+//! muret.
+//!
+//! Noms japonais : le granite est le mikage-ishi (la pierre de Mikage), la diorite le senryoku-gan, l'andesite
+//! l'anzan-gan, le tuf l'oya-ishi (la pierre d'Oya), la calcite le hokai-seki, le gres le sagan ; les briques de
+//! pierre sont les pierres d'ishigaki (les murs des chateaux) ; l'ardoise tient la place de l'ardoise des profondeurs.
+use crate::blocks::{t, B, BRICK, COBBLE, COBBLE_SLAB, COBBLE_STAIRS, KAWARA_SLAB, KAWARA_STAIRS};
+
+/// Les formes d'une famille.
+pub const BLOCK: u8 = 0;
+pub const SLAB: u8 = 1;
+pub const STAIRS: u8 = 2;
+pub const WALL: u8 = 3;
+pub const FORMS: u8 = 4;
+
+/// Les formes presentes (bits `1 << forme`).
+const B1: u8 = 1;
+const B3: u8 = 1 | 2 | 4;
+const B4: u8 = 15;
+const BS: u8 = 1 | 2;
+
+/// Une famille de pierre.
+pub struct Fam {
+    /// Nom stable du bloc (les autres formes en derivent : `demi_`, `marches_`, `muret_`).
+    pub key: &'static str,
+    /// Nom du bloc a l'ecran.
+    pub name: &'static str,
+    /// Les blocs d'avant qui tiennent deja une forme (0 : la forme est nouvelle).
+    pub legacy: [B; 4],
+    /// Les formes presentes.
+    pub forms: u8,
+    /// Durete et resistance du bloc ; celles du demi-bloc quand elles different (le gres, la pierre lisse).
+    pub hard: f32,
+    pub resist: f32,
+    pub slab_hard: Option<(f32, f32)>,
+    /// Ses tuiles : dessus, cotes, dessous.
+    pub tiles: [u16; 3],
+}
+
+const fn fam(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, top: u16, side: u16, bottom: u16) -> Fam {
+    Fam { key, name, legacy: [0; 4], forms, hard, resist, slab_hard: None, tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
+}
+
+const fn one(key: &'static str, name: &'static str, forms: u8, hard: f32, resist: f32, k: u16) -> Fam {
+    fam(key, name, forms, hard, resist, k, k, k)
+}
+
+const fn sandy(key: &'static str, name: &'static str, forms: u8, hard: f32, top: u16, side: u16, bottom: u16) -> Fam {
+    Fam { key, name, legacy: [0; 4], forms, hard, resist: hard, slab_hard: Some((2.0, 6.0)), tiles: [t::ISHI0 + top, t::ISHI0 + side, t::ISHI0 + bottom] }
+}
+
+/// Les familles, dans l'ordre des numeros. Valeurs de Minecraft (Blocks.java).
+pub const FAMS: &[Fam] = &[
+    // 0, 1 : la pierre de muraille et les tuiles kawara, deja la, gagnent leur muret.
+    Fam { key: "pierre_de_muraille", name: "Pierre de muraille", legacy: [COBBLE, COBBLE_SLAB, COBBLE_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3] },
+    Fam { key: "tuile_kawara", name: "Tuiles kawara", legacy: [BRICK, KAWARA_SLAB, KAWARA_STAIRS, 0], forms: B4, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [0; 3] },
+    // 2 a 7 : la muraille moussue, les pierres d'ishigaki et leurs variantes, la pierre lisse.
+    one("muraille_moussue", "Pierre de muraille moussue", B4, 2.0, 6.0, 0),
+    one("ishigaki", "Pierres d'ishigaki", B4, 1.5, 6.0, 1),
+    one("ishigaki_moussu", "Pierres d'ishigaki moussues", B4, 1.5, 6.0, 2),
+    one("ishigaki_fendu", "Pierres d'ishigaki fendues", B1, 1.5, 6.0, 3),
+    one("ishigaki_sculpte", "Pierre d'ishigaki sculptée", B1, 1.5, 6.0, 4),
+    fam("pierre_lisse", "Pierre lisse", BS, 2.0, 6.0, 5, 6, 5),
+    // 8 a 13 : granite, diorite, andesite, et leurs polis.
+    one("mikage_ishi", "Mikage-ishi", B4, 1.5, 6.0, 7),
+    one("mikage_ishi_poli", "Mikage-ishi poli", B3, 1.5, 6.0, 8),
+    one("senryoku_gan", "Senryoku-gan", B4, 1.5, 6.0, 9),
+    one("senryoku_gan_poli", "Senryoku-gan poli", B3, 1.5, 6.0, 10),
+    one("anzan_gan", "Anzan-gan", B4, 1.5, 6.0, 11),
+    one("anzan_gan_poli", "Anzan-gan poli", B3, 1.5, 6.0, 12),
+    // 14 a 18 : le tuf.
+    one("oya_ishi", "Ōya-ishi", B4, 1.5, 6.0, 13),
+    one("oya_ishi_poli", "Ōya-ishi poli", B4, 1.5, 6.0, 14),
+    one("briques_oya_ishi", "Briques d'ōya-ishi", B4, 1.5, 6.0, 15),
+    fam("oya_ishi_sculpte", "Ōya-ishi sculpté", B1, 1.5, 6.0, 16, 17, 16),
+    fam("briques_oya_ishi_sculptees", "Briques d'ōya-ishi sculptées", B1, 1.5, 6.0, 18, 19, 18),
+    // 19 : la calcite.
+    one("hokai_seki", "Hōkai-seki", B1, 0.75, 0.75, 20),
+    // 20 a 27 : le gres et le gres rouge (le demi-bloc est plus dur, comme dans Minecraft).
+    sandy("sagan", "Sagan", B4, 0.8, 21, 22, 23),
+    sandy("sagan_sculpte", "Sagan sculpté", B1, 0.8, 21, 24, 21),
+    sandy("sagan_taille", "Sagan taillé", BS, 0.8, 21, 25, 21),
+    Fam { key: "sagan_lisse", name: "Sagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [t::ISHI0 + 21; 3] },
+    sandy("akasagan", "Akasagan", B4, 0.8, 26, 27, 28),
+    sandy("akasagan_sculpte", "Akasagan sculpté", B1, 0.8, 26, 29, 26),
+    sandy("akasagan_taille", "Akasagan taillé", BS, 0.8, 26, 30, 26),
+    Fam { key: "akasagan_lisse", name: "Akasagan lisse", legacy: [0; 4], forms: B3, hard: 2.0, resist: 6.0, slab_hard: None, tiles: [t::ISHI0 + 26; 3] },
+    // 28 a 30 : les briques de doro et d'urushi.
+    one("briques_doro", "Briques de doro", B4, 1.5, 3.0, 32),
+    one("briques_urushi", "Briques d'urushi", B4, 1.5, 6.0, 33),
+    one("briques_urushi_sculptees", "Briques d'urushi sculptées", B1, 1.5, 6.0, 34),
+    // 31 a 37 : l'ardoise taillee.
+    one("ardoise_de_muraille", "Ardoise de muraille", B4, 3.5, 6.0, 35),
+    one("ardoise_polie", "Ardoise polie", B4, 3.5, 6.0, 36),
+    one("briques_ardoise", "Briques d'ardoise", B4, 3.5, 6.0, 37),
+    one("briques_ardoise_fendues", "Briques d'ardoise fendues", B1, 3.5, 6.0, 38),
+    one("carreaux_ardoise", "Carreaux d'ardoise", B4, 3.5, 6.0, 39),
+    one("carreaux_ardoise_fendus", "Carreaux d'ardoise fendus", B1, 3.5, 6.0, 40),
+    one("ardoise_sculptee", "Ardoise sculptée", B1, 3.5, 6.0, 41),
+];
+
+/// Les familles par leur nom, pour les recettes et le monde.
+pub const MURAILLE: usize = 0;
+pub const KAWARA: usize = 1;
+pub const MURAILLE_MOUSSUE: usize = 2;
+pub const ISHIGAKI: usize = 3;
+pub const ISHIGAKI_MOUSSU: usize = 4;
+pub const ISHIGAKI_FENDU: usize = 5;
+pub const ISHIGAKI_SCULPTE: usize = 6;
+pub const LISSE: usize = 7;
+pub const MIKAGE: usize = 8;
+pub const MIKAGE_POLI: usize = 9;
+pub const SENRYOKU: usize = 10;
+pub const SENRYOKU_POLI: usize = 11;
+pub const ANZAN: usize = 12;
+pub const ANZAN_POLI: usize = 13;
+pub const OYA: usize = 14;
+pub const OYA_POLI: usize = 15;
+pub const OYA_BRIQUES: usize = 16;
+pub const OYA_SCULPTE: usize = 17;
+pub const OYA_BRIQUES_SCULPTEES: usize = 18;
+pub const HOKAI: usize = 19;
+pub const SAGAN: usize = 20;
+pub const SAGAN_SCULPTE: usize = 21;
+pub const SAGAN_TAILLE: usize = 22;
+pub const SAGAN_LISSE: usize = 23;
+pub const AKASAGAN: usize = 24;
+pub const AKASAGAN_SCULPTE: usize = 25;
+pub const AKASAGAN_TAILLE: usize = 26;
+pub const AKASAGAN_LISSE: usize = 27;
+pub const DORO_BRIQUES: usize = 28;
+pub const URUSHI_BRIQUES: usize = 29;
+pub const URUSHI_SCULPTEES: usize = 30;
+pub const ARDOISE_MURAILLE: usize = 31;
+pub const ARDOISE_POLIE: usize = 32;
+pub const ARDOISE_BRIQUES: usize = 33;
+pub const ARDOISE_BRIQUES_FENDUES: usize = 34;
+pub const ARDOISE_CARREAUX: usize = 35;
+pub const ARDOISE_CARREAUX_FENDUS: usize = 36;
+pub const ARDOISE_SCULPTEE: usize = 37;
+
+/// Le premier numero des familles, et le bout.
+pub const START: B = crate::blocks::SARU + 1;
+pub const END: B = START + FAMS.len() as B * FORMS as B;
+
+/// Le bloc d'une forme d'une famille (celui d'avant s'il y en a un) ; None si la famille n'a pas cette forme.
+pub fn id(fam: usize, form: u8) -> Option<B> {
+    let f = FAMS.get(fam)?;
+    if f.forms & (1 << form) == 0 {
+        return None;
+    }
+    Some(match f.legacy[form as usize] {
+        0 => START + (fam as B) * FORMS as B + form as B,
+        b => b,
+    })
+}
+
+/// Le bloc plein d'une famille.
+pub fn block(fam: usize) -> B {
+    id(fam, BLOCK).unwrap_or(0)
+}
+
+/// La famille et la forme d'un nouveau numero (pas des blocs d'avant).
+pub fn of(b: B) -> Option<(usize, u8)> {
+    if !(START..END).contains(&b) {
+        return None;
+    }
+    let (fam, form) = (((b - START) / FORMS as B) as usize, ((b - START) % FORMS as B) as u8);
+    (FAMS[fam].forms & (1 << form) != 0 && FAMS[fam].legacy[form as usize] == 0).then_some((fam, form))
+}
+
+pub fn is_wall(b: B) -> bool {
+    of(b).is_some_and(|(_, f)| f == WALL)
+}
+
+/// La forme d'un nouveau numero.
+pub fn form(b: B) -> Option<u8> {
+    of(b).map(|x| x.1)
+}
+
+/// La tuile d'une face (0 a 5, la face 2 dessus, 3 dessous) d'une famille a tuiles propres.
+pub fn tile(fam: usize, face: usize) -> u16 {
+    let f = &FAMS[fam];
+    match face {
+        2 => f.tiles[0],
+        3 => f.tiles[2],
+        _ => f.tiles[1],
+    }
+}
+
+/// « de X », ou « d'X » devant une voyelle ; le nom en minuscule.
+fn of_name(name: &str) -> String {
+    let mut low: String = name.chars().next().map(|c| c.to_lowercase().collect::<String>()).unwrap_or_default();
+    low.push_str(&name.chars().skip(1).collect::<String>());
+    let vowel = low.chars().next().is_some_and(|c| "aeiouyéèō".contains(c));
+    if vowel {
+        format!("d'{low}")
+    } else {
+        format!("de {low}")
+    }
+}
+
+/// Le nom a l'ecran d'un nouveau numero.
+pub fn name(b: B) -> Option<String> {
+    let (fam, form) = of(b)?;
+    let n = FAMS[fam].name;
+    Some(match form {
+        BLOCK => n.to_string(),
+        SLAB => format!("Demi-bloc {}", of_name(n)),
+        STAIRS => format!("Marches {}", of_name(n)),
+        _ => format!("Muret {}", of_name(n)),
+    })
+}
+
+/// Le nom stable d'une forme.
+pub fn key(fam: usize, form: u8) -> String {
+    let k = FAMS[fam].key;
+    match form {
+        BLOCK => k.to_string(),
+        SLAB => format!("demi_{k}"),
+        STAIRS => format!("marches_{k}"),
+        _ => format!("muret_{k}"),
+    }
+}
+
+/// Durete et resistance d'une forme.
+pub fn hardness(fam: usize, form: u8) -> (f32, f32) {
+    let f = &FAMS[fam];
+    match (form, f.slab_hard) {
+        (SLAB, Some(h)) => h,
+        _ => (f.hard, f.resist),
+    }
+}
+
+/// Ce que le four fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent ; la pierre
+/// et les gres se lissent ; l'ardoise de muraille redevient de l'ardoise.
+pub fn smelt(b: B) -> Option<B> {
+    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS)];
+    if b == crate::blocks::STONE {
+        return Some(block(LISSE));
+    }
+    if b == block(ARDOISE_MURAILLE) {
+        return Some(crate::blocks::SLATE);
+    }
+    pairs.iter().find(|(from, _)| block(*from) == b).map(|(_, to)| block(*to))
+}
+
+/// Les boites d'un muret (WallBlock) : un poteau de huit seiziemes et, vers chaque voisin relie, un mur de six
+/// seiziemes haut de quatorze ; le poteau tombe quand le muret file droit (deux voisins face a face, sans autre).
+/// Pour qui s'y heurte, tout monte a un bloc et demi.
+pub fn wall_boxes(links: [bool; 4], collide: bool) -> Vec<crate::blocks::Box6> {
+    let (post_h, arm_h) = if collide { (1.5, 1.5) } else { (1.0, 0.875) };
+    let straight = (links == [true, true, false, false]) || (links == [false, false, true, true]);
+    let mut v = Vec::new();
+    if !straight {
+        v.push([0.25, 0.0, 0.25, 0.75, post_h, 0.75]);
+    }
+    for (k, on) in links.into_iter().enumerate() {
+        if on {
+            v.push(crate::copper::facing([0.3125, 0.0, 0.5, 0.6875, arm_h, 1.0], k as u8));
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn families_number_their_forms() {
+        // Les blocs d'avant gardent leur numero ; le muret de muraille est nouveau.
+        assert_eq!((id(MURAILLE, BLOCK), id(MURAILLE, SLAB)), (Some(COBBLE), Some(COBBLE_SLAB)));
+        let w = id(MURAILLE, WALL).unwrap();
+        assert_eq!(of(w), Some((MURAILLE, WALL)));
+        assert_eq!(of(COBBLE), None);
+        // Une forme absente n'a pas de numero, et son numero ne repond pas.
+        assert_eq!(id(ISHIGAKI_FENDU, SLAB), None);
+        assert_eq!(of(START + ISHIGAKI_FENDU as B * 4 + 1), None);
+        assert!(FAMS.iter().enumerate().all(|(k, _)| id(k, BLOCK).is_some()));
+        // Les noms.
+        assert_eq!(name(w).as_deref(), Some("Muret de pierre de muraille"));
+        assert_eq!(name(id(OYA, STAIRS).unwrap()).as_deref(), Some("Marches d'ōya-ishi"));
+        assert_eq!(name(id(MIKAGE, SLAB).unwrap()).as_deref(), Some("Demi-bloc de mikage-ishi"));
+        assert_eq!(key(SAGAN, SLAB), "demi_sagan");
+        assert_eq!(hardness(SAGAN, SLAB), (2.0, 6.0));
+        assert_eq!(hardness(SAGAN, WALL), (0.8, 0.8));
+        assert_eq!(END, START + 4 * FAMS.len() as B);
+    }
+
+    #[test]
+    fn masonry_is_crafted_and_fired_like_minecraft() {
+        use crate::craft::match_grid;
+        use crate::items::{Id, Stack};
+        let out = |cells: [B; 9]| {
+            let grid: Vec<_> = cells.iter().map(|&b| if b == 0 { None } else { Some(Stack::new(b as Id, 1)) }).collect();
+            match_grid(&grid).map(|r| (r.out, r.n))
+        };
+        let (c, st) = (COBBLE, crate::blocks::STONE);
+        // Six murets de six blocs ; quatre pierres font quatre ishigaki ; quatre sables, un sagan.
+        assert_eq!(out([c, c, c, c, c, c, 0, 0, 0]), Some((id(MURAILLE, WALL).unwrap() as Id, 6)));
+        let g = block(MIKAGE);
+        assert_eq!(out([g, g, g, g, g, g, 0, 0, 0]), Some((id(MIKAGE, WALL).unwrap() as Id, 6)));
+        assert_eq!(out([g, g, g, 0, 0, 0, 0, 0, 0]), Some((id(MIKAGE, SLAB).unwrap() as Id, 6)));
+        assert_eq!(out([g, 0, 0, g, g, 0, g, g, g]), Some((id(MIKAGE, STAIRS).unwrap() as Id, 4)));
+        assert_eq!(out([st, st, 0, st, st, 0, 0, 0, 0]), Some((block(ISHIGAKI) as Id, 4)));
+        assert_eq!(out([g, g, 0, g, g, 0, 0, 0, 0]), Some((block(MIKAGE_POLI) as Id, 4)));
+        let sa = crate::blocks::SAND;
+        assert_eq!(out([sa, sa, 0, sa, sa, 0, 0, 0, 0]), Some((block(SAGAN) as Id, 1)));
+        // Deux demi-blocs d'ishigaki, l'un sur l'autre : l'ishigaki sculpte ; la mousse sur la muraille.
+        let h = id(ISHIGAKI, SLAB).unwrap();
+        assert_eq!(out([h, 0, 0, h, 0, 0, 0, 0, 0]), Some((block(ISHIGAKI_SCULPTE) as Id, 1)));
+        assert_eq!(out([c, crate::blocks::MOSS, 0, 0, 0, 0, 0, 0, 0]), Some((block(MURAILLE_MOUSSUE) as Id, 1)));
+        assert_eq!(out([block(SENRYOKU), c, 0, 0, 0, 0, 0, 0, 0]), Some((block(ANZAN) as Id, 2)));
+        // Le four : fendre, lisser, rendre l'ardoise.
+        assert_eq!(smelt(block(ISHIGAKI)), Some(block(ISHIGAKI_FENDU)));
+        assert_eq!(smelt(st), Some(block(LISSE)));
+        assert_eq!(smelt(block(ARDOISE_MURAILLE)), Some(crate::blocks::SLATE));
+        assert_eq!(crate::craft::smelt(crate::blocks::AKASUNA as Id), Some(crate::blocks::GLASS as Id));
+        // Chaque forme a sa fiche : a la pioche, qui la demande.
+        for k in 0..FAMS.len() {
+            for f in 0..FORMS {
+                if let Some(b) = id(k, f) {
+                    let p = crate::props::props(b).unwrap_or_else(|| panic!("{} sans fiche", key(k, f)));
+                    assert!(p.tool == crate::props::T_PIOCHE && p.needs_tool, "{}", key(k, f));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walls_rise_on_their_posts() {
+        // Seul : le poteau. Droit : deux bras, pas de poteau. En coin : le poteau et deux bras.
+        assert_eq!(wall_boxes([false; 4], false), vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]]);
+        let line = wall_boxes([false, false, true, true], false);
+        assert!(line.len() == 2 && line.iter().all(|b| b[4] == 0.875 && b[0] == 0.3125));
+        assert_eq!(wall_boxes([true, false, true, false], true).len(), 3);
+        assert!(wall_boxes([true, false, true, false], true).iter().all(|b| b[4] == 1.5));
+    }
+}

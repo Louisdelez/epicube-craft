@@ -226,20 +226,20 @@ fn halve_rect(src: &[u8], w: usize, h: usize) -> Vec<u8> {
     out
 }
 
-/// Ecrit une page de l'atlas (un carre de AT pixels) a sa place dans la texture : la page `page` des
-/// coordonnees de texture (0 le jeu, 1 les mods, 2 la suite du jeu) ; la texture range les pages en carre,
-/// la troisieme a droite de la premiere.
+/// Ecrit une page de l'atlas (un carre de AT pixels) dans sa couche de la texture : la page `page` des
+/// coordonnees de texture (0 le jeu, 1 les mods, puis la suite du jeu).
+/// Les pages du jeu de l'atlas (toutes sauf celle des mods), empilees dans `atlas`.
+fn write_game_pages(queue: &wgpu::Queue, tex: &wgpu::Texture, atlas: &[u8]) {
+    for page in (0..crate::atlas::PAGES).filter(|p| *p != 1) {
+        write_atlas(queue, tex, &atlas[page * AT * AT * 4..], page);
+    }
+}
+
 fn write_atlas(queue: &wgpu::Queue, tex: &wgpu::Texture, square: &[u8], page: usize) {
     let mut level = square[..AT * AT * 4].to_vec();
     let mut w = AT;
     for mip in 0..MIPS {
-        let (x, y) = match page {
-            1 => (0, w),
-            2 => (w, 0),
-            3 => (w, w),
-            _ => (0, 0),
-        };
-        let origin = wgpu::Origin3d { x: x as u32, y: y as u32, z: 0 };
+        let origin = wgpu::Origin3d { x: 0, y: 0, z: page as u32 };
         queue.write_texture(
             wgpu::ImageCopyTexture { texture: tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
             &level,
@@ -417,9 +417,9 @@ impl Gfx {
         // Atlas de textures.
         let tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atlas"),
-            // Quatre carres : le jeu en haut a gauche, les mods dessous, la suite du jeu en haut a droite, les blocs
-            // teints en bas a droite.
-            size: wgpu::Extent3d { width: 2 * AT as u32, height: 2 * AT as u32, depth_or_array_layers: 1 },
+            // Une couche par page : le jeu, les mods, puis la suite du jeu (la suite du jeu, les blocs teints, les
+            // pierres...). Chaque couche a ses niveaux de detail : une page ne deborde jamais sur l'autre.
+            size: wgpu::Extent3d { width: AT as u32, height: AT as u32, depth_or_array_layers: crate::atlas::PAGES as u32 },
             mip_level_count: MIPS,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -427,10 +427,8 @@ impl Gfx {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        write_atlas(&queue, &tex, &atlas[..AT * AT * 4], 0);
-        write_atlas(&queue, &tex, &atlas[2 * AT * AT * 4..], 2);
-        write_atlas(&queue, &tex, &atlas[3 * AT * AT * 4..], 3);
-        let tex_view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+        write_game_pages(&queue, &tex, atlas);
+        let tex_view = tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             // Pixel art : chaque pixel reste net de pres ; de loin, le melange entre niveaux
             // supprime le scintillement sans deborder sur la tuile voisine.
@@ -478,7 +476,16 @@ impl Gfx {
             label: None,
             entries: &[
                 uniform_entry(0),
-                texture_entry(1, wgpu::TextureSampleType::Float { filterable: true }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
                 wgpu::BindGroupLayoutEntry {
                     binding: 2,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -687,9 +694,7 @@ impl Gfx {
     }
 
     pub fn set_atlas(&mut self, atlas: &[u8]) {
-        write_atlas(&self.queue, &self.atlas_tex, &atlas[..AT * AT * 4], 0);
-        write_atlas(&self.queue, &self.atlas_tex, &atlas[2 * AT * AT * 4..], 2);
-        write_atlas(&self.queue, &self.atlas_tex, &atlas[3 * AT * AT * 4..], 3);
+        write_game_pages(&self.queue, &self.atlas_tex, atlas);
     }
 
     /// Textures des mods de la partie : un carre de AT pixels, range sous l'atlas du jeu.
@@ -700,14 +705,14 @@ impl Gfx {
     /// Ecrit un skin (64 x 64 pixels) dans sa case de l'atlas, a tous les niveaux de detail.
     pub fn write_skin(&mut self, slot: usize, skin: &[u8]) {
         let (sx, sy) = crate::skin::origin(slot);
-        let (mut level, mut w, mut at) = (skin.to_vec(), crate::skin::SIZE, AT);
+        let (mut level, mut w) = (skin.to_vec(), crate::skin::SIZE);
         for mip in 0..MIPS {
             if w == 0 {
                 break;
             }
             let k = 1usize << mip;
-            // La moitie de l'atlas reservee aux mods commence a mi-hauteur de la texture.
-            let origin = wgpu::Origin3d { x: (sx / k) as u32, y: (at + sy / k) as u32, z: 0 };
+            // Les skins sont dans la page des mods, la deuxieme couche.
+            let origin = wgpu::Origin3d { x: (sx / k) as u32, y: (sy / k) as u32, z: 1 };
             self.queue.write_texture(
                 wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
                 &level,
@@ -716,28 +721,21 @@ impl Gfx {
             );
             level = halve(&level, w);
             w /= 2;
-            at /= 2;
         }
     }
 
     /// Ecrit l'etoffe d'une banniere (une tuile de large, deux de haut) dans l'atlas, a tous les niveaux de detail.
-    /// `tile` : sa tuile du haut ; la texture range les pages de l'atlas en carre (voir `write_atlas`).
+    /// `tile` : sa tuile du haut ; sa page est sa couche de la texture (voir `write_atlas`).
     pub fn write_design(&mut self, tile: u16, px: &[u8]) {
         let tile = tile as usize;
         let (tx, ty) = ((tile % 32) * TILE, (tile % 1024 / 32) * TILE);
-        let (mut level, mut w, mut h, mut at) = (px.to_vec(), TILE, 2 * TILE, AT);
+        let (mut level, mut w, mut h) = (px.to_vec(), TILE, 2 * TILE);
         for mip in 0..MIPS {
             if w == 0 || h == 0 {
                 break;
             }
             let k = 1usize << mip;
-            let (ox, oy) = match tile / 1024 {
-                1 => (0, at),
-                2 => (at, 0),
-                3 => (at, at),
-                _ => (0, 0),
-            };
-            let origin = wgpu::Origin3d { x: (ox + tx / k) as u32, y: (oy + ty / k) as u32, z: 0 };
+            let origin = wgpu::Origin3d { x: (tx / k) as u32, y: (ty / k) as u32, z: (tile / 1024) as u32 };
             self.queue.write_texture(
                 wgpu::ImageCopyTexture { texture: &self.atlas_tex, mip_level: mip, origin, aspect: wgpu::TextureAspect::All },
                 &level,
@@ -747,7 +745,6 @@ impl Gfx {
             level = halve_rect(&level, w, h);
             w /= 2;
             h /= 2;
-            at /= 2;
         }
     }
 

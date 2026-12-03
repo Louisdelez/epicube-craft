@@ -527,6 +527,7 @@ fn builtin() -> &'static [Recipe] {
             // Deux demi-blocs l'un sur l'autre redonnent le bloc plein.
             add(&mut v, &["H", "H"], &[('H', slab as Id)], mat as Id, 1);
         }
+        stone_recipes(&mut v);
         // La menuiserie de chaque essence, taillee dans ses seules planches : le demi-plancher et les marches ; le
         // kakine (quatre planches autour de deux batons en donnent trois) ; le kido (quatre batons autour de deux
         // planches).
@@ -723,6 +724,62 @@ pub fn take(r: &Recipe, inv: &mut [Slot]) -> bool {
 }
 
 /// Resultat de la cuisson d'un objet au four.
+/// La maconnerie des familles de pierre (voir `ishi`), comme dans Minecraft : trois blocs en ligne font six
+/// demi-blocs, six en escalier quatre marches, six sur deux rangees six murets ; quatre en carre polissent ou font des
+/// briques ; deux demi-blocs l'un sur l'autre font le bloc sculpte ; la mousse ou une liane couvrent la muraille et
+/// l'ishigaki. Le granite et la diorite, qui demandent du quartz, attendent l'Abime (D12).
+fn stone_recipes(v: &mut Vec<Recipe>) {
+    use crate::ishi::{self, *};
+    for k in 0..FAMS.len() {
+        let Some(mat) = ishi::id(k, BLOCK) else { continue };
+        let m = [('M', mat as Id)];
+        // Les demi-blocs et marches des blocs d'avant ont deja leur recette.
+        if FAMS[k].legacy[SLAB as usize] == 0 {
+            if let Some(s) = ishi::id(k, SLAB) {
+                add(v, &["MMM"], &m, s as Id, 6);
+            }
+        }
+        if FAMS[k].legacy[STAIRS as usize] == 0 {
+            if let Some(s) = ishi::id(k, STAIRS) {
+                add(v, &["M  ", "MM ", "MMM"], &m, s as Id, 4);
+            }
+        }
+        if let Some(w) = ishi::id(k, WALL) {
+            add(v, &["MMM", "MMM"], &m, w as Id, 6);
+        }
+    }
+    let b = |k: usize| ishi::block(k) as Id;
+    let square = |v: &mut Vec<Recipe>, from: Id, to: Id, n: u8| add(v, &["MM", "MM"], &[('M', from)], to, n);
+    square(v, STONE as Id, b(ISHIGAKI), 4);
+    square(v, b(MIKAGE), b(MIKAGE_POLI), 4);
+    square(v, b(SENRYOKU), b(SENRYOKU_POLI), 4);
+    square(v, b(ANZAN), b(ANZAN_POLI), 4);
+    square(v, b(OYA), b(OYA_POLI), 4);
+    square(v, b(OYA_POLI), b(OYA_BRIQUES), 4);
+    square(v, SAND as Id, b(SAGAN), 1);
+    square(v, b(SAGAN), b(SAGAN_TAILLE), 4);
+    square(v, AKASUNA as Id, b(AKASAGAN), 1);
+    square(v, b(AKASAGAN), b(AKASAGAN_TAILLE), 4);
+    square(v, DORO_KATAME as Id, b(DORO_BRIQUES), 4);
+    square(v, URUSHI_RENGA, b(URUSHI_BRIQUES), 1);
+    square(v, b(ARDOISE_MURAILLE), b(ARDOISE_POLIE), 4);
+    square(v, b(ARDOISE_POLIE), b(ARDOISE_BRIQUES), 4);
+    square(v, b(ARDOISE_BRIQUES), b(ARDOISE_CARREAUX), 4);
+    // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
+    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE)] {
+        if let Some(s) = ishi::id(from, SLAB) {
+            add(v, &["H", "H"], &[('H', s as Id)], b(to), 1);
+        }
+    }
+    // La mousse ou la liane tsuta sur la muraille et l'ishigaki.
+    for green in [MOSS as Id, TSUTA as Id] {
+        add_any(v, &[COBBLE as Id, green], b(MURAILLE_MOUSSUE), 1);
+        add_any(v, &[b(ISHIGAKI), green], b(ISHIGAKI_MOUSSU), 1);
+    }
+    // L'anzan-gan : un senryoku-gan et une pierre de muraille en font deux.
+    add_any(v, &[b(SENRYOKU), COBBLE as Id], b(ANZAN), 2);
+}
+
 pub fn smelt(id: Id) -> Option<Id> {
     if let Some(out) = crate::mods::content().smelts.iter().find(|d| d.input == id).map(|d| d.out) {
         return Some(out);
@@ -746,7 +803,9 @@ pub fn smelt(id: Id) -> Option<Id> {
         // L'argile nendo cuit en terre cuite suyaki ; un raku cuit en carreau d'Arita de sa couleur.
         x if x == NENDO as Id => SUYAKI as Id,
         x if crate::dyes::terracotta_color(x as B).is_some() => crate::dyes::glazed(crate::dyes::terracotta_color(x as B).unwrap_or(0)) as Id,
-        x if x == SAND as Id => GLASS as Id,
+        x if x == SAND as Id || x == AKASUNA as Id => GLASS as Id,
+        // La maconnerie qui se fend ou se lisse au four (voir `ishi::smelt`).
+        x if crate::ishi::smelt(x as B).is_some() => crate::ishi::smelt(x as B).unwrap_or(0) as Id,
         x if x == COBBLE as Id => STONE as Id,
         x if x == SLATE as Id => STONE as Id,
         x if x == SATETSU as Id => TAMA_SHARD,

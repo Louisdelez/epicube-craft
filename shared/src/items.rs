@@ -1013,7 +1013,7 @@ pub fn needs_support(b: B) -> bool {
 /// Un appui en son milieu, de quoi pendre un tsuri-doro ou un ema, ou porter une bougie : un bloc plein, une
 /// cloison, des barreaux, une palissade, une chaine ou un hiraishin (BlockState.isFaceSturdy, SupportType.CENTER).
 fn center_support(b: B) -> bool {
-    opaque(b) || crate::dyes::is_glass(b) || matches!(shape(b), Shape::Pane | Shape::Fence) || crate::blocks::is_chain(b) || crate::copper::is_rod(b)
+    opaque(b) || crate::dyes::is_glass(b) || matches!(shape(b), Shape::Pane | Shape::Fence | Shape::Wall) || crate::blocks::is_chain(b) || crate::copper::is_rod(b)
 }
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
@@ -1087,9 +1087,9 @@ pub fn support_ok(b: B, below: B) -> bool {
         // Le bambou se plante en terre (ou il devient pousse) et s'allonge sur lui-meme ou sur sa pousse.
         BAMBOO => crate::blocks::bamboo_ground(below) || matches!(below, BAMBOO | TAKENOKO),
         TAKENOKO => crate::blocks::bamboo_ground(below),
-        CACTUS => matches!(below, SAND | CACTUS),
+        CACTUS => matches!(below, SAND | AKASUNA | CACTUS),
         // L'eau voisine du pied, la lumiere des champignons : le serveur les verifie (voir `croissance`).
-        SATOKIBI => matches!(below, SATOKIBI | GRASS | DIRT | SNOW | MOSS | SAND),
+        SATOKIBI => matches!(below, SATOKIBI | GRASS | DIRT | SNOW | MOSS | SAND | AKASUNA),
         SHIITAKE | BENITENGU => opaque(below),
         // Sur un saboten, un champ laboure ou un appui en son milieu (CactusFlowerBlock.mayPlaceOn).
         CACTUS_FLOWER => matches!(below, CACTUS | FARMLAND) || center_support(below),
@@ -1596,6 +1596,9 @@ pub fn name(id: Id) -> String {
     if let Some(n) = crate::woods::name(id as B) {
         return n;
     }
+    if let Some(n) = crate::ishi::name(id as B) {
+        return n;
+    }
     // La barque d'une autre essence que le hinoki porte le nom de son bois.
     if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
         // Le bambou ne fait pas de barque creuse mais un radeau, l'ikada (le radeau de bambou de Minecraft).
@@ -1772,6 +1775,7 @@ pub fn name(id: Id) -> String {
             COBBLE => "Pierre de muraille",
             BEDROCK => "Roche-mere",
             SAND => "Sable",
+            AKASUNA => "Sable rouge",
             GRAVEL => "Gravier",
             GOLD_ORE => "Minerai d'or",
             IRON_ORE => "Minerai de fer",

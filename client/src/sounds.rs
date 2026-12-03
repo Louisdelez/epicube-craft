@@ -37,7 +37,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         ARETSUCHI | FUYODO | KINSHI => ("herbe", "terre"),
         HIRUGI_NE => ("bois", "bois"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
-        SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
+        SAND | AKASUNA | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
         PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | KAKAO | SARU | KODAMA => ("bois", "bois"),

@@ -707,6 +707,23 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 				butee(groupe, coin, mn, mx)
 			end
 		end
+	elseif info.forme == 27 then
+		-- Murets (shared::ishi::wall_boxes) : un poteau de huit seiziemes et, vers chaque voisin relie (bits 0 a 3 de
+		-- `voisins`), un mur de six seiziemes haut de quatorze ; le poteau tombe quand le muret file droit. Ils
+		-- arretent les corps sur un bloc et demi.
+		local droit = voisins == 3 or voisins == 12
+		if not droit then
+			pave(groupe, coin, { 0.25, 0, 0.25 }, { 0.75, 1, 0.75 }, tuiles, bloc)
+			butee(groupe, coin, { 0.25, 0, 0.25 }, { 0.75, 1.5, 0.75 })
+		end
+		for k = 0, 3 do
+			if bit32.btest(voisins, bit32.lshift(1, k)) then
+				local mn, mx = tourner({ 5, 0, 8, 11, 14, 16 }, k)
+				pave(groupe, coin, mn, mx, tuiles, bloc)
+				mn, mx = tourner({ 5, 0, 8, 11, 24, 16 }, k)
+				butee(groupe, coin, mn, mx)
+			end
+		end
 	elseif info.forme == 9 then
 		-- Cloisons : un montant de deux seiziemes et un bras vers chaque voisin relie ; seule, elle se tend d'un
 		-- bord a l'autre.

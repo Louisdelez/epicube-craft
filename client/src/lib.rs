@@ -3774,7 +3774,7 @@ impl App {
                         continue;
                     }
                     let at = corner + Vec3::from(shared::tana::slot_center(m, k).map(|v| v as f32));
-                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Gate | Shape::Shelf);
+                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
                     let (at, size) = if solid { (at + front * 0.04, 0.26) } else { (at, 0.38) };
                     match shapes.get(&id) {
                         Some(parts) => push_item(&mut ents, parts, at, yaw_basis(yaw), size, l),

@@ -21,6 +21,7 @@ mod golem;
 mod kanban;
 mod lanceur;
 mod lumiere;
+mod maconnerie;
 mod meteo;
 mod naissance;
 mod peche;
@@ -736,6 +737,8 @@ impl Server {
             Ok("barques") => srv.demo_boats(),
             Ok("panneaux" | "ecriture" | "ecriture-ema") => srv.demo_signs(),
             Ok("etageres") => srv.demo_shelves(),
+            Ok("pierres") => srv.demo_stones(0),
+            Ok("pierres2") => srv.demo_stones(1),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),

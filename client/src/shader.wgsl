@@ -7,7 +7,7 @@ struct U {
 };
 
 @group(0) @binding(0) var<uniform> u: U;
-@group(0) @binding(1) var atlas: texture_2d<f32>;
+@group(0) @binding(1) var atlas: texture_2d_array<f32>;
 @group(0) @binding(2) var samp: sampler;
 @group(0) @binding(3) var samp_ui: sampler;
 
@@ -44,12 +44,13 @@ fn vs_main(
     return o;
 }
 
-// L'atlas est un carre de quatre pages : le jeu en haut a gauche, les mods dessous, la suite du jeu en haut
-// a droite, les blocs teints en bas a droite. Les coordonnees sont celles de pages empilees : v de 0 a 1 pour
-// le jeu, de 1 a 2 pour les mods, de 2 a 3 pour la suite du jeu, de 3 a 4 pour les blocs teints.
-fn at(uv: vec2<f32>) -> vec2<f32> {
-    let far = uv.y >= 2.0;
-    return select(vec2<f32>(uv.x * 0.5, uv.y * 0.5), vec2<f32>((uv.x + 1.0) * 0.5, (uv.y - 2.0) * 0.5), far);
+// L'atlas range une page par couche : le jeu, les mods, puis la suite du jeu. Les coordonnees sont celles de
+// pages empilees : v de 0 a 1 pour le jeu, de 1 a 2 pour les mods, de 2 a 3 pour la suite du jeu, etc. Le niveau
+// de detail se calcule sur ces coordonnees continues : au bord d'une page, le saut d'une couche a l'autre ne le
+// fausse pas.
+fn tex(uv: vec2<f32>) -> vec4<f32> {
+    let page = floor(uv.y);
+    return textureSampleGrad(atlas, samp, vec2<f32>(uv.x, uv.y - page), i32(page), dpdx(uv), dpdy(uv));
 }
 
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
@@ -74,7 +75,7 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
-    let t = textureSample(atlas, samp, at(i.uv));
+    let t = tex(i.uv);
     if (t.a < 0.3) {
         discard;
     }
@@ -84,7 +85,7 @@ fn fs_opaque(i: VO) -> @location(0) vec4<f32> {
 // Lueur : une silhouette blanche translucide, decoupee comme la texture.
 @fragment
 fn fs_glow(i: VO) -> @location(0) vec4<f32> {
-    let t = textureSample(atlas, samp, at(i.uv));
+    let t = tex(i.uv);
     if (t.a < 0.3) {
         discard;
     }
@@ -93,7 +94,7 @@ fn fs_glow(i: VO) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_trans(i: VO) -> @location(0) vec4<f32> {
-    let t = textureSample(atlas, samp, at(i.uv));
+    let t = tex(i.uv);
     let a = t.a * i.color.a;
     if (a < 0.01) {
         discard;
@@ -118,5 +119,6 @@ fn vs_ui(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) c
 
 @fragment
 fn fs_ui(i: UO) -> @location(0) vec4<f32> {
-    return textureSampleLevel(atlas, samp_ui, at(i.uv), 0.0) * i.color;
+    let page = floor(i.uv.y);
+    return textureSampleLevel(atlas, samp_ui, vec2<f32>(i.uv.x, i.uv.y - page), i32(page), 0.0) * i.color;
 }
