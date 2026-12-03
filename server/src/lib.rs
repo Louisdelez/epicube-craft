@@ -725,6 +725,7 @@ impl Server {
         match std::env::var("EPICUBE_DEMO").as_deref() {
             Ok("bois") => srv.demo_woods(None),
             Ok("menuiserie") => srv.demo_joinery(),
+            Ok("barques") => srv.demo_boats(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2547,7 +2548,7 @@ impl Server {
         }
         // La canne lance ou ramene son flotteur, ou que l'on vise.
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
-        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::FUNE | items::CHEST_FUNE))) {
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some())) {
             self.place_boat(id);
             return true;
         }

@@ -431,6 +431,15 @@ pub fn model(kind: u8) -> u8 {
     }
 }
 
+/// L'objet que redevient une barque brisee, selon le bois de son essence.
+pub fn boat_item(kind: u8, essence: u8) -> Option<Id> {
+    match kind {
+        BOAT => Some(items::fune(essence.min(crate::woods::COUNT - 1))),
+        CHEST_BOAT => Some(items::chest_fune(essence.min(crate::woods::COUNT - 1))),
+        _ => None,
+    }
+}
+
 /// L'objet que redevient un vehicule brise, et le vehicule que pose un objet.
 pub fn vehicle_item(kind: u8) -> Option<Id> {
     Some(match kind {
@@ -447,6 +456,10 @@ pub fn vehicle_item(kind: u8) -> Option<Id> {
 
 /// Le vehicule que pose cet objet.
 pub fn vehicle_of_item(id: Id) -> Option<u8> {
+    // Une barque de n'importe quelle essence.
+    if let Some((_, chest)) = items::fune_of(id) {
+        return Some(if chest { CHEST_BOAT } else { BOAT });
+    }
     [CART, CHEST_CART, HOPPER_CART, TNT_CART, FURNACE_CART, BOAT, CHEST_BOAT].into_iter().find(|k| vehicle_item(*k) == Some(id))
 }
 

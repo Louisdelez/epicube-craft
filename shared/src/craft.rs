@@ -514,14 +514,17 @@ fn builtin() -> &'static [Recipe] {
         add_any(&mut v, &[CHEST as Id, HOOK as Id], TRAPPED_CHEST as Id, 1);
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
-        // La fune : cinq planches en creux, comme la barque de Minecraft.
-        add(&mut v, &["P P", "PPP"], &[('P', p)], FUNE, 1);
+        // La fune : cinq planches d'une essence en creux, comme la barque de Minecraft ; avec une malle, n'importe
+        // ou, la fune a malle de la meme essence.
+        for e in 0..crate::woods::COUNT {
+            add(&mut v, &["P P", "PPP"], &[('P', crate::woods::planks(e) as Id)], fune(e), 1);
+            add_any(&mut v, &[CHEST as Id, fune(e)], chest_fune(e), 1);
+        }
         // Les chariots qui portent un bloc, et la fune a malle : le bloc et le vehicule, n'importe ou.
         add_any(&mut v, &[CHEST as Id, CART], CHEST_CART, 1);
         add_any(&mut v, &[HOPPER as Id, CART], HOPPER_CART, 1);
         add_any(&mut v, &[EXPLOSIVE as Id, CART], TNT_CART, 1);
         add_any(&mut v, &[FURNACE as Id, CART], FURNACE_CART, 1);
-        add_any(&mut v, &[CHEST as Id, FUNE], CHEST_FUNE, 1);
         add(
             &mut v,
             &["PEP", "EDE", "PEP"],
@@ -779,7 +782,7 @@ pub fn fuel(id: Id) -> f64 {
         // Le bloc de charbon, comme celui de Minecraft : 16 000 ticks.
         x if x == COAL_BLOCK as Id => 800.0,
         // La barque brule une minute (1200 ticks), avec ou sans malle.
-        FUNE | CHEST_FUNE => 60.0,
+        x if fune_of(x).is_some() => 60.0,
         _ => 0.0,
     }
 }
@@ -863,7 +866,24 @@ mod tests {
             assert!(out([p, p, 0, p, other, 0, p, p, 0]).is_none() && out([p, p, p, p, other, p, 0, 0, 0]).is_none() && out([0, 0, 0, p, other, 0, 0, 0, 0]).is_none());
             assert_eq!((fuel(door), fuel(trap), fuel(plate), fuel(button)), (10.0, 15.0, 15.0, 5.0));
             assert!(fits(ANY_WOOD_SLAB, slab) && !fits(ANY_WOOD_SLAB, stairs) && !fits(ANY_WOOD_SLAB, p));
+            // La fune de l'essence : cinq planches en creux ; avec une malle, la fune a malle du meme bois.
+            let (boat, chest_boat) = (fune(e), chest_fune(e));
+            assert_eq!(out([0, 0, 0, p, 0, p, p, p, p]), Some((boat, 1)), "{}", name(boat));
+            assert!(out([0, 0, 0, p, 0, other, p, p, p]).is_none(), "deux essences ne font pas une barque");
+            assert_eq!(out([0, 0, 0, 0, CHEST as Id, boat, 0, 0, 0]), Some((chest_boat, 1)), "{}", name(chest_boat));
+            assert_eq!((fune_of(boat), fune_of(chest_boat)), (Some((e, false)), Some((e, true))));
+            assert_eq!((fuel(boat), fuel(chest_boat), max_stack(boat), max_stack(chest_boat)), (60.0, 60.0, 1, 1));
+            use crate::mobs as mk;
+            assert_eq!((mk::vehicle_of_item(boat), mk::vehicle_of_item(chest_boat)), (Some(mk::BOAT), Some(mk::CHEST_BOAT)));
+            assert_eq!((mk::boat_item(mk::BOAT, e), mk::boat_item(mk::CHEST_BOAT, e)), (Some(boat), Some(chest_boat)));
+            assert!(name(boat).starts_with("Fune") && name(chest_boat).starts_with("Fune a malle"));
+            assert!(e == w::HINOKI || name(boat).ends_with(w::NAMES[e as usize]));
         }
+        // Le hinoki garde la fune d'avant ; les autres bois ont leurs numeros a part, sans trou ni doublon.
+        assert_eq!((fune(w::HINOKI), chest_fune(w::HINOKI)), (FUNE, CHEST_FUNE));
+        assert_eq!(wood_funes().count(), 18);
+        assert!(wood_funes().all(|id| (FUNE_WOODS..FUNE_WOODS_END).contains(&id) && icon(id) >= crate::blocks::t::ITEM_FUNE_WOODS));
+        assert_eq!((fune_of(FUNE_WOODS), fune_of(FUNE_WOODS + 10), fune_of(STICK)), (None, None, None));
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
         assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (10, PLANK_SLAB as Id));
         assert!(!fits(ANY_WOOD_SLAB, STONE_SLAB as Id));

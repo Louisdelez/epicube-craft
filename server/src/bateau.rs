@@ -384,7 +384,7 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::vehicle(m.kind) && m.hp > 0.0) else { return };
         m.ride.damage += amount * 10.0;
         let broken = creative || m.ride.damage > 40.0;
-        let (kind, at) = (m.kind, m.pos + Vec3::Y * 0.3);
+        let (kind, at, wood) = (m.kind, m.pos + Vec3::Y * 0.3, m.pet.variant);
         // VehicleEntity.destroy : le daihachi a poudre que le feu touche, ou qui roule, s'amorce (meche de 0 a 38
         // ticks) au lieu de redevenir un objet.
         let rolling = (m.vel.x * m.vel.x + m.vel.z * m.vel.z) * DT * DT >= 0.01;
@@ -402,7 +402,8 @@ impl Server {
         if broken {
             self.unseat_all(v);
             if !creative && self.game.on(shared::gamerules::ENTITY_DROPS) {
-                if let Some(item) = mk::vehicle_item(kind) {
+                // Une barque redevient la fune de son essence.
+                if let Some(item) = mk::boat_item(kind, wood).or_else(|| mk::vehicle_item(kind)) {
                     self.spawn_drop(at, Vec3::Y * 2.0, Stack::new(item, 1), 0.5);
                 }
             }
@@ -417,6 +418,49 @@ impl Server {
         m.yaw = yaw;
         self.broadcast(ServerMsg::MobPos { id, pos: pos.to_array(), yaw }, None);
         Some(id)
+    }
+
+    /// Donne a une barque le bois de son essence : garde dans `pet.variant`, il se voit par son etat et decide de
+    /// l'objet qu'elle redevient.
+    pub(crate) fn set_boat_wood(&mut self, v: u32, essence: u8) {
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::is_boat(m.kind)) else { return };
+        m.pet.variant = essence.min(shared::woods::COUNT - 1);
+        // La barque ne passe pas par l'etat que les creatures annoncent chaque tick : on le dit ici.
+        let state = m.pet.variant as i16;
+        m.pet.shown = state;
+        self.broadcast(ServerMsg::MobState { id: v, state }, None);
+    }
+
+    /// Aide au developpement (EPICUBE_DEMO=barques) : un bassin, la fune de chaque essence au premier rang, sa fune
+    /// a malle au second ; le joueur les regarde de la rive, du haut d'un pilier.
+    pub(crate) fn demo_boats(&mut self) {
+        use shared::blocks::{AIR, GRASS, STONE, WATER};
+        use shared::woods;
+        let o = [self.spawn[0].floor() as i32 - 9, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -8..=18 {
+            for x in -6..=24 {
+                let p = [o[0] + x, o[1] - 2, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, STONE, 0);
+                self.world.set([p[0], o[1] - 1, p[2]], if z >= 0 { WATER } else { GRASS }, 0);
+                for dy in 0..10 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for e in 0..woods::COUNT {
+            let x = o[0] as f64 + 1.0 + e as f64 * 1.8;
+            for (dz, kind) in [(5.0, mk::BOAT), (9.0, mk::CHEST_BOAT)] {
+                if let Some(v) = self.spawn_vehicle(kind, Vec3::new(x, o[1] as f64, o[2] as f64 + dz), 0.0) {
+                    self.set_boat_wood(v, e);
+                }
+            }
+        }
+        for dy in 0..4 {
+            self.world.set([o[0] + 9, o[1] + dy, o[2] - 4], woods::planks(woods::HINOKI), 0);
+        }
+        self.world.updates.clear();
+        self.spawn = [o[0] as f64 + 9.5, o[1] as f64 + 4.0, o[2] as f64 - 3.5];
     }
 
     /// Fait naitre une barque, tournee vers `yaw`. Renvoie son numero.
@@ -438,7 +482,10 @@ impl Server {
         }
         let creative = c.mode == shared::rules::CREATIVE;
         let kind = c.held().and_then(mk::vehicle_of_item).filter(|k| mk::is_boat(*k)).unwrap_or(mk::BOAT);
-        self.spawn_vehicle(kind, at, yaw);
+        let wood = c.held().and_then(items::fune_of).map_or(shared::woods::HINOKI, |f| f.0);
+        if let Some(v) = self.spawn_vehicle(kind, at, yaw) {
+            self.set_boat_wood(v, wood);
+        }
         if let Some(c) = self.clients.get_mut(&id) {
             if !creative {
                 c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -763,6 +810,58 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::FUNE, 1));
         srv.clients.get_mut(&1).unwrap().pitch = 1.2;
         assert!(!srv.place_boat(1));
+    }
+
+    #[test]
+    fn each_wood_has_its_boat() {
+        use shared::woods;
+        let mut srv = pond(STONE);
+        let rx = rider(&mut srv, 1, Vec3::new(0.5, 302.0, 22.5));
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.yaw = std::f64::consts::PI;
+            c.pitch = -0.6;
+            c.inv[0] = Some(Stack::new(items::fune(woods::SUGI), 1));
+        }
+        assert!(srv.place_boat(1));
+        let b = srv.mobs.iter().find(|m| m.kind == mk::BOAT).expect("posee").id;
+        assert_eq!(boat(&srv, b).pet.variant, woods::SUGI);
+        let sugi = woods::SUGI as i16;
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if id == b && state == sugi)), "son bois se voit");
+        assert!(srv.mob_msgs().iter().any(|m| matches!(m, ServerMsg::MobState { id, state } if *id == b && *state == sugi)), "un nouveau venu aussi");
+        // Brisee, elle rend la fune de son bois, pas celle de hinoki.
+        srv.hurt_vehicle(b, 5.0, false, false);
+        assert!(boat(&srv, b).hp <= 0.0);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::fune(woods::SUGI)).count(), 1);
+        assert!(!srv.drops.iter().any(|d| d.stack.id == items::FUNE));
+        run(&mut srv, 2);
+        // La fune a malle d'une autre essence : une barque a malle de ce bois.
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::chest_fune(woods::SAKURA), 1));
+        assert!(srv.place_boat(1));
+        let c = srv.mobs.iter().find(|m| m.kind == mk::CHEST_BOAT).expect("a malle").id;
+        assert_eq!(boat(&srv, c).pet.variant, woods::SAKURA);
+        // Enregistree puis relue, elle garde son bois.
+        let saved = srv.mob_saves().into_iter().find(|s| s.kind == mk::CHEST_BOAT).expect("enregistree");
+        assert_eq!(saved.variant, woods::SAKURA);
+        srv.mobs.retain(|m| m.id != c);
+        srv.restore_mob(saved);
+        let back = srv.mobs.iter().find(|m| m.kind == mk::CHEST_BOAT).expect("relue").id;
+        assert_eq!(boat(&srv, back).pet.variant, woods::SAKURA);
+        srv.hurt_vehicle(back, 5.0, false, false);
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::chest_fune(woods::SAKURA)).count(), 1);
+        // La fune de hinoki reste celle d'avant, sans etat a annoncer.
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::FUNE, 1));
+        assert!(srv.place_boat(1));
+        let h = srv.mobs.iter().filter(|m| m.kind == mk::BOAT && m.hp > 0.0).last().expect("de hinoki").id;
+        assert_eq!(boat(&srv, h).pet.variant, woods::HINOKI);
+        assert!(!srv.mob_msgs().iter().any(|m| matches!(m, ServerMsg::MobState { id, .. } if *id == h)));
+        // Le lanceur lance la barque du bois qu'on lui donne.
+        let p = [10, 301, 20];
+        srv.world.set(p, DISPENSER, 5);
+        srv.world.chests.insert(p, vec![None; 9]);
+        srv.world.chests.get_mut(&p).unwrap()[4] = Some(Stack::new(items::chest_fune(woods::KAEDE), 1));
+        srv.dispense(p, 5);
+        assert!(srv.mobs.iter().any(|m| m.kind == mk::CHEST_BOAT && m.pet.variant == woods::KAEDE && m.hp > 0.0), "lancee");
     }
 
     #[test]

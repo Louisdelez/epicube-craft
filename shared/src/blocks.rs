@@ -776,6 +776,8 @@ pub mod t {
     /// Les etoffes des bannieres a motifs, que le client peint a mesure qu'il en voit : `DESIGN_SLOTS` cases d'une
     /// tuile de large et deux de haut, en quatre bandes de trente-deux (rangees de tuiles 22 a 29 de la page, sous
     /// les modeles d'objets).
+    /// Les images des barques des autres essences : seize funes, puis seize funes a malle.
+    pub const ITEM_FUNE_WOODS: u16 = PAGE4 + 384;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

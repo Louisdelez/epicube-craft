@@ -234,15 +234,19 @@ local function repere(pieds: Vector3, regard: Vector3): CFrame
 	return CFrame.new(pieds) * CFrame.Angles(0, math.atan2(regard.X, regard.Z), 0)
 end
 
--- Les couleurs d'un corps : l'ombre de chaque face, la teinte d'une creature de mode, la rougeur d'un coup.
+-- Les couleurs d'un corps : l'ombre de chaque face, la teinte d'une creature de mode ou du bois d'une barque, la
+-- rougeur d'un coup.
+local BLANC = { 1, 1, 1 }
 colorer = function(c: Corps)
-	local t = c.teinte or { 1, 1, 1 }
+	local t = c.teinte or BLANC
 	local r = if c.rougi then 110 / 255 else 1
 	for _, x in c.modele:GetDescendants() do
 		if x:IsA("Decal") then
 			local o = x:GetAttribute("o") or x.Color3.R
 			x:SetAttribute("o", o)
-			x.Color3 = Color3.new(o * t[1], o * r * t[2], o * r * t[3])
+			-- Ce qu'un vehicule porte (la malle d'une barque) garde ses couleurs.
+			local u = if x.Parent and x.Parent:GetAttribute("brut") == true then BLANC else t
+			x.Color3 = Color3.new(o * u[1], o * r * u[2], o * r * u[3])
 		end
 	end
 end
@@ -291,9 +295,23 @@ local function surVivant(objet: Instance)
 				for _, b in charge.boites do
 					local p = Pieces.bloc(charge.bloc, 0, b.c, b.h, c.modele)
 					if p then
+						p.partie:SetAttribute("brut", true)
 						table.insert(c.armure, p)
 					end
 				end
+			end
+			-- Une barque : son modele est peint en bois clair, que l'on teinte du bois de son essence (son etat).
+			local bois = Modeles.barques
+			if bois and bois.genres[genre] then
+				local function boiser()
+					local teinte = bois.teintes[tonumber(boite:GetAttribute("EpicubeEtat")) or 0]
+					if teinte then
+						c.teinte = teinte
+						colorer(c)
+					end
+				end
+				boiser()
+				boite:GetAttributeChangedSignal("EpicubeEtat"):Connect(boiser)
 			end
 			-- Un petit : le meme modele, a 0,55. Une creature d'un mode : a sa taille et a sa teinte.
 			local k = if boite:GetAttribute("EpicubePetit") == true then 0.55 else 1

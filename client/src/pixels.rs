@@ -711,6 +711,13 @@ struct WoodLook {
     sapling: (&'static Map, &'static Pal),
 }
 
+/// Les quatre couleurs des planches d'une essence, de la plus sombre a la plus claire puis l'intermediaire
+/// (`a`, `b`, `c`, `d` de sa palette) : pour ce qui se fabrique dans ce bois sans passer par une tuile (la barque).
+pub(crate) fn planks_rgb(essence: u8) -> [u32; 4] {
+    let pal = WOOD_LOOKS[(essence as usize).min(WOOD_LOOKS.len() - 1)].planks;
+    ['a', 'b', 'c', 'd'].map(|ch| color(pal, ch) & 0x00FF_FFFF)
+}
+
 /// Les dix essences, dans l'ordre de `shared::woods` : hinoki, sugi, shirakaba, kusu, matsu, keyaki, hirugi,
 /// sakura, yanagi, kaede.
 const WOOD_LOOKS: [WoodLook; 10] = [

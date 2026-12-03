@@ -629,7 +629,9 @@ local function recevoirMonde(e: { any })
 				(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeAllure", e[11])
 			end
 		end
-		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeDim", e[10] or 0)
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeDim", e[10] or 0);
+		-- L'etat visible d'une barque : le bois de son essence (Corps.client le teinte).
+		(groupe.PrimaryPart :: BasePart):SetAttribute("EpicubeEtat", e[12] or 0)
 		placer(groupe, e[4], e[5], e[6], e[7], neuf)
 	elseif genre == "mr" then
 		if creatures[e[2]] then

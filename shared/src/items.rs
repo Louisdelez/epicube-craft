@@ -317,6 +317,46 @@ pub const NENDO_BALL: Id = 492;
 /// pas sans lui (KATAGAMI + motif - `nobori::FREE`). Le metier hataori ne les use pas.
 pub const KATAGAMI: Id = 493;
 pub const EXTRA_END: Id = 503;
+/// Les barques des autres essences de bois (celles de hinoki sont `FUNE` et `CHEST_FUNE`) : `FUNE_WOODS` + essence
+/// pour la fune, + 16 + essence pour la fune a malle.
+pub const FUNE_WOODS: Id = 504;
+pub const FUNE_WOODS_END: Id = FUNE_WOODS + 32;
+
+/// La fune d'une essence, et sa fune a malle.
+pub fn fune(essence: u8) -> Id {
+    if essence == crate::woods::HINOKI {
+        FUNE
+    } else {
+        FUNE_WOODS + essence as Id
+    }
+}
+
+pub fn chest_fune(essence: u8) -> Id {
+    if essence == crate::woods::HINOKI {
+        CHEST_FUNE
+    } else {
+        FUNE_WOODS + 16 + essence as Id
+    }
+}
+
+/// L'essence d'une barque, et si elle porte une malle ; rien pour un autre objet.
+pub fn fune_of(id: Id) -> Option<(u8, bool)> {
+    match id {
+        FUNE => Some((crate::woods::HINOKI, false)),
+        CHEST_FUNE => Some((crate::woods::HINOKI, true)),
+        _ if (FUNE_WOODS..FUNE_WOODS_END).contains(&id) => {
+            let k = id - FUNE_WOODS;
+            let essence = (k % 16) as u8;
+            (essence != crate::woods::HINOKI && essence < crate::woods::COUNT).then_some((essence, k >= 16))
+        }
+        _ => None,
+    }
+}
+
+/// Les barques des autres essences que le hinoki : les funes, puis les funes a malle.
+pub fn wood_funes() -> impl Iterator<Item = Id> {
+    (1..crate::woods::COUNT).map(fune).chain((1..crate::woods::COUNT).map(chest_fune))
+}
 
 /// Le niveau d'un hoko (0 bois, 1 pierre, 2 fer, 3 diamant, 4 tamahagane, 5 akagane, 6 or).
 pub fn hoko(id: Id) -> Option<u8> {
@@ -643,7 +683,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -795,6 +835,9 @@ pub fn icon(id: Id) -> u16 {
     }
     if let Some(t) = crate::copper::icon(id as B) {
         return t;
+    }
+    if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
+        return t::ITEM_FUNE_WOODS + chest as u16 * 16 + e as u16;
     }
     // La porte fusuma de chaque essence se tient en main sous sa petite image.
     if let Some((crate::woods::DOOR, e)) = crate::woods::of(id as B) {
@@ -1290,6 +1333,10 @@ pub fn name(id: Id) -> String {
     }
     if let Some(n) = crate::woods::name(id as B) {
         return n;
+    }
+    // La barque d'une autre essence que le hinoki porte le nom de son bois.
+    if let Some((e, chest)) = fune_of(id).filter(|f| f.0 != crate::woods::HINOKI) {
+        return format!("Fune{} de {}", if chest { " a malle" } else { "" }, crate::woods::NAMES[e as usize]);
     }
     if let Some((kind, tier)) = tool(id) {
         // Un katana de bois est un sabre d'entrainement.

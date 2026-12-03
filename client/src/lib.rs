@@ -2301,7 +2301,7 @@ impl App {
         let fluids = match held {
             Some(items::BUCKET | items::FISHING_ROD | items::TOKKURI) => 1,
             // La fune se pose sur toute eau.
-            Some(items::FUNE | items::CHEST_FUNE) => 2,
+            Some(id) if items::fune_of(id).is_some() => 2,
             _ => 0,
         };
         self.target = self.world.raycast(eye, dir, REACH, fluids);
@@ -3660,6 +3660,14 @@ impl App {
                     origin += Vec3::Y * 0.12 * k;
                 }
             }
+            // Une barque : le bois de son essence (son etat) teinte sa coque, pas ce qu'elle porte.
+            let plain = col;
+            if mk::is_boat(m.kind) && own.is_none() {
+                let tint = models::boat_tint(m.state.max(0.0) as u8);
+                for i in 0..3 {
+                    col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
+                }
+            }
             // Le karakuri a un modele par patine.
             if let Some(model) = own.or_else(|| models.get(mk::model_of(m.kind, m.state.max(0.0) as i16) as usize)) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
@@ -3722,7 +3730,7 @@ impl App {
                 }
             }
             if let Some(b) = mk::cargo_block(m.kind) {
-                push_cargo(&mut ents, m, b, col, l);
+                push_cargo(&mut ents, m, b, plain, l);
             }
         }
         for p in self.projs.values() {

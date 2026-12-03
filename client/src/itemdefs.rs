@@ -571,17 +571,25 @@ fn daihachi(k: &mut Kit) {
 
 /// La fune vue de flanc : coque de cedre, fond sombre, proue effilee qui se releve a droite, etrave, filet
 /// vermillon sous le plat-bord, une rame posee en travers.
-fn fune(k: &mut Kit) {
-    k.b([-0.6, 5.2, 0.0], [11.6, 3.6, 6.4], HINOKI);
-    k.b([-0.6, 3.0, 0.0], [10.4, 1.2, 5.2], DARKWOOD);
-    k.r([6.0, 6.2, 0.0], [3.6, 3.4, 4.4], HINOKI, [0.0, 0.0, 14.0]);
-    k.r([8.0, 8.2, 0.0], [1.0, 4.4, 1.2], DARKWOOD, [0.0, 0.0, -16.0]);
-    k.b([-6.6, 5.6, 0.0], [1.0, 4.2, 6.4], WOOD);
-    k.b([-0.6, 7.2, 0.0], [12.0, 0.7, 6.6], DARKWOOD);
+fn fune(k: &mut Kit, essence: u8) {
+    // Le bois de l'essence : ses planches claires pour la coque, les moyennes pour le tableau arriere, les
+    // sombres pour le fond et le plat-bord. La fune de hinoki garde ses couleurs de toujours.
+    let (hull, stern, dark) = if essence == shared::woods::HINOKI {
+        (HINOKI, WOOD, DARKWOOD)
+    } else {
+        let [a, b, c, _] = crate::pixels::planks_rgb(essence);
+        (mp(c, Pat::Grain), mp(b, Pat::Grain), mp(a, Pat::Grain))
+    };
+    k.b([-0.6, 5.2, 0.0], [11.6, 3.6, 6.4], hull);
+    k.b([-0.6, 3.0, 0.0], [10.4, 1.2, 5.2], dark);
+    k.r([6.0, 6.2, 0.0], [3.6, 3.4, 4.4], hull, [0.0, 0.0, 14.0]);
+    k.r([8.0, 8.2, 0.0], [1.0, 4.4, 1.2], dark, [0.0, 0.0, -16.0]);
+    k.b([-6.6, 5.6, 0.0], [1.0, 4.2, 6.4], stern);
+    k.b([-0.6, 7.2, 0.0], [12.0, 0.7, 6.6], dark);
     k.b([-0.6, 6.3, 3.3], [11.6, 0.6, 0.2], RED);
     k.b([-0.6, 6.3, -3.3], [11.6, 0.6, 0.2], RED);
-    k.r([-1.0, 8.6, 0.0], [12.0, 0.7, 0.7], HINOKI, [0.0, 0.0, -12.0]);
-    k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], HINOKI, [0.0, 0.0, -12.0]);
+    k.r([-1.0, 8.6, 0.0], [12.0, 0.7, 0.7], hull, [0.0, 0.0, -12.0]);
+    k.r([-6.4, 9.6, 0.0], [2.6, 0.5, 1.8], hull, [0.0, 0.0, -12.0]);
 }
 
 /// Le hoko : une longue hampe, une ligature a la douille, et un fer large a deux tranchants en feuille.
@@ -907,10 +915,10 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 4.6, 2.05], [5.0, 4.0, 0.2], honey);
             k.b([1.6, 11.2, 1.5], [0.8, 1.4, 0.6], honey);
         }
-        FUNE => fune(k),
-        CHEST_FUNE => {
+        id if fune_of(id).is_some_and(|f| !f.1) => fune(k, fune_of(id).map_or(0, |f| f.0)),
+        id if fune_of(id).is_some() => {
             // La fune et sa malle a l'arriere.
-            fune(k);
+            fune(k, fune_of(id).map_or(0, |f| f.0));
             k.b([-3.4, 9.6, 0.0], [4.6, 4.2, 4.8], DARKWOOD);
             k.b([-3.4, 11.4, 0.0], [4.8, 0.6, 5.0], LACQUER);
             k.b([-3.4, 10.8, 2.45], [1.0, 1.4, 0.3], GOLD);

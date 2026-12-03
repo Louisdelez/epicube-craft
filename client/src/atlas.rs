@@ -1484,7 +1484,17 @@ mod palette_pont {
                 out += &format!("\t[{kind}] = {{ bloc = {b}, boites = {{ {} }} }},\n", boxes.join(", "));
             }
         }
-        out += &format!("}}\n\nModeles.joueur = {}\n", model(&player, 0, &to_skin));
+        // Les barques : leur modele est peint d'un bois neutre, que l'on teinte de celui de l'essence (leur etat).
+        out += "}\n\n-- Les barques : leurs genres, et la teinte du bois de chaque essence (leur etat).\nModeles.barques = {\n\tgenres = {";
+        for kind in (0..=u8::MAX).filter(|k| shared::mobs::is_boat(*k)) {
+            out += &format!(" [{kind}] = true,");
+        }
+        out += " },\n\tteintes = {\n";
+        for e in 0..shared::woods::COUNT {
+            let t = crate::models::boat_tint(e).map(|c| (c as f32 / 255.0 * 1000.0).round() / 1000.0);
+            out += &format!("\t\t[{e}] = {{ {}, {}, {} }},\n", t[0], t[1], t[2]);
+        }
+        out += &format!("\t}},\n}}\n\nModeles.joueur = {}\n", model(&player, 0, &to_skin));
 
         // Les objets en volume (items3d), tels qu'on les tient en main : leurs faces sont rangees dans des
         // planches a part, chaque rectangle de l'atlas une seule fois par planche. Roblox ne lit pas d'image de plus

@@ -197,7 +197,7 @@ impl Server {
             }
             // La fune (BoatDispenseItemBehavior) : sur l'eau devant, ou au-dessus de l'eau d'en dessous ; sinon
             // elle tombe comme un objet.
-            items::FUNE | items::CHEST_FUNE => {
+            id if items::fune_of(id).is_some() => {
                 let water = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
                 let lift = if water(front) {
                     Some(1.0)
@@ -210,8 +210,11 @@ impl Server {
                     Some(lift) => {
                         // A 1,25 bloc du centre (1,125 vers le haut ou le bas), un bloc plus haut au-dessus de l'eau.
                         let at = Vec3::new(pos[0] as f64 + 0.5 + dv.x * 1.25, pos[1] as f64 + 0.5 + dv.y * 1.125 + lift, pos[2] as f64 + 0.5 + dv.z * 1.25);
-                        let kind = if st.id == items::CHEST_FUNE { shared::mobs::CHEST_BOAT } else { shared::mobs::BOAT };
-                        self.spawn_vehicle(kind, at, if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 });
+                        let (wood, chest) = items::fune_of(id).unwrap_or((0, false));
+                        let kind = if chest { shared::mobs::CHEST_BOAT } else { shared::mobs::BOAT };
+                        if let Some(v) = self.spawn_vehicle(kind, at, if d[1] == 0 { dv.x.atan2(dv.z) } else { 0.0 }) {
+                            self.set_boat_wood(v, wood);
+                        }
                     }
                     None => self.drop_front(mouth, dv, st),
                 }

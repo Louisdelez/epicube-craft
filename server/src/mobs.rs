@@ -119,8 +119,12 @@ impl Mob {
         shared::dyes::wool(self.pet.variant & 15)
     }
 
-    /// Ce que les joueurs voient d'un tanuki : sa couleur, et s'il est tondu (bit 4).
+    /// Ce que les joueurs voient d'un tanuki : sa couleur, et s'il est tondu (bit 4) ; d'une barque : le bois de
+    /// son essence.
     fn fleece_state(&self) -> Option<i16> {
+        if mk::is_boat(self.kind) {
+            return Some(self.pet.variant as i16);
+        }
         (self.kind == mk::SHEEP).then(|| (self.pet.variant & 15) as i16 | if self.shorn > 0.0 { 16 } else { 0 })
     }
 }
@@ -398,6 +402,10 @@ impl Server {
         // La couleur d'un tanuki.
         if s.kind == mk::SHEEP {
             m.pet.variant = s.variant & 15;
+        }
+        // Le bois d'une barque.
+        if mk::is_boat(s.kind) {
+            m.pet.variant = s.variant.min(shared::woods::COUNT - 1);
         }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;

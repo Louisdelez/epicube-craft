@@ -161,6 +161,8 @@ struct Body {
     dim: u8,
     /// L'apparence d'une creature de mod (0 : celle de sa creature de base).
     skin: u8,
+    /// L'etat visible d'une barque : le bois de son essence.
+    state: i16,
 }
 
 /// Le serveur d'une experience, relie a une partie : ses joueurs, et le monde tel qu'il lui a ete donne.
@@ -433,7 +435,7 @@ impl Session {
                     p.players.insert(id);
                     // Pour un joueur, le « genre » est sa plateforme : l'experience affiche le logo qui convient.
                     let kind = self.platforms.get(&id).copied().unwrap_or(0);
-                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false, dim: p.dim, skin: 0 });
+                    self.others.insert(id, Body { kind, pos, yaw, pitch, baby: false, dim: p.dim, skin: 0, state: 0 });
                 }
             }
             ServerMsg::PlayerLeave { id } | ServerMsg::PlayerHide { id } => {
@@ -441,7 +443,15 @@ impl Session {
             }
             ServerMsg::MobSpawn { id, kind, skin, pos, yaw, baby } => {
                 p.mobs.insert(id);
-                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby, dim: p.dim, skin });
+                // Une creature annoncee de nouveau (elle a grandi) garde l'etat deja connu.
+                let state = self.mobs.get(&id).map_or(0, |m| m.state);
+                self.mobs.insert(id, Body { kind, pos, yaw, pitch: 0.0, baby, dim: p.dim, skin, state });
+            }
+            // Le bois d'une barque : Roblox teinte son modele. Les autres etats (meche, toison...) s'arretent ici.
+            ServerMsg::MobState { id, state } => {
+                if let Some(m) = self.mobs.get_mut(&id).filter(|m| shared::mobs::is_boat(m.kind)) {
+                    m.state = state;
+                }
             }
             ServerMsg::MobPos { id, pos, yaw } => {
                 if let Some(m) = self.mobs.get_mut(&id) {
@@ -788,7 +798,7 @@ impl Session {
             for (id, b) in now {
                 if given.get(id) != Some(b) {
                     given.insert(*id, *b);
-                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8, b.dim, b.skin]));
+                    out.push(json!([tag, id, b.kind, round(b.pos[0]), round(b.pos[1]), round(b.pos[2]), round(b.yaw), round(b.pitch), b.baby as u8, b.dim, b.skin, b.state]));
                 }
             }
         }

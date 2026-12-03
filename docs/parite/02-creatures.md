@@ -27,7 +27,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 
 1. **Socle d'IA** : recherche de chemin A*, ligne de vue, mémoire de cible, buts à priorités
    (toutes les créatures en dépendent ; voir note 05).
-2. **Bateaux** (`*_boat`, `*_chest_boat`, radeaux : 22 entités) : aucun transport sur l'eau.
+2. **Bateaux** (`*_boat`, `*_chest_boat`, radeaux : 22 entités) — faits en D3a (fune, fune à malle) et D6e (une par essence) ; restent les deux radeaux de bambou.
 3. **Compagnons apprivoisables** : loup et chat (1 chance sur 3, suit et se téléporte à 12 blocs) — faits en D3c (ōkami, neko).
 4. **Montures** : cheval, âne, mulet + selle (et le cochon monté).
 5. **Perle lancée et œil guide** (`ender_pearl`, `eye_of_ender`) : la perle d'esprit existe comme
@@ -224,8 +224,8 @@ Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré u
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:oak_boat`, `spruce_boat`, `birch_boat`, `jungle_boat`, `acacia_boat`, `dark_oak_boat`, `mangrove_boat`, `cherry_boat`, `pale_oak_boat`, `poplar_boat` (10) | 2 passagers, embarque les créatures, glisse vite sur la glace (≈40 b/s sur glace bleue), casse en chutant | Fune `BOAT` (`server/src/bateau.rs`) | fait (une seule essence, en cèdre) : flottaison, freins, conduite, deux places, créatures embarquées, usure (lot D3a) | **Wasen** / **sampan** dans chaque essence d'Epicube (cèdre, érable, glycine…) |
-| `minecraft:*_chest_boat` (10 : mêmes essences) | 1 passager + coffre de 27 cases | Fune à malle `CHEST_BOAT` (`shared/src/mobs.rs`, `server/src/wagons.rs`) | fait (une seule essence) : une place à 0,15 en avant, malle de 27 cases, `Maj` + clic droit pour l'ouvrir, contenu répandu à la casse | Une fune à malle par essence |
+| `minecraft:oak_boat`, `spruce_boat`, `birch_boat`, `jungle_boat`, `acacia_boat`, `dark_oak_boat`, `mangrove_boat`, `cherry_boat`, `pale_oak_boat`, `poplar_boat` (10) | 2 passagers, embarque les créatures, glisse vite sur la glace (≈40 b/s sur glace bleue), casse en chutant | Fune `BOAT` (`server/src/bateau.rs`) | fait : flottaison, freins, conduite, deux places, créatures embarquées, usure (lot D3a) ; une fune par essence, les dix bois, que son état montre et que la casse rend (lot D6e) | Fune de hinoki, de sugi, de shirakaba, de kusu, de matsu, de keyaki, de hirugi, de sakura, de yanagi, de kaede |
+| `minecraft:*_chest_boat` (10 : mêmes essences) | 1 passager + coffre de 27 cases | Fune à malle `CHEST_BOAT` (`shared/src/mobs.rs`, `server/src/wagons.rs`) | fait : une place à 0,15 en avant, malle de 27 cases, `Maj` + clic droit pour l'ouvrir, contenu répandu à la casse ; une fune à malle par essence (lot D6e) | Fune à malle de chaque essence |
 | `minecraft:bamboo_raft`, `bamboo_chest_raft` | radeau de bambou (même rôle) | — | absent (×2) | **Ikada** de bambou |
 | `minecraft:minecart` | rails, 8 b/s max (0,4 b/tick), boost des rails alimentés, embarque les créatures, poussé par les entités, pente | Chariot daihachi `CART` (`shared/src/mobs.rs`, `server/src/rails.rs`) | différent : **8 b/s max, freins naturels (×0,997 monté, ×0,96 vide), déraillement et chute hors des rails identiques** ; ramasse les créatures ; accélère de 8 b/s² sur rail alimenté, freine à 12 b/s² sur rail éteint ; pas poussé par les créatures ni par les autres chariots, pas de frein dans l'eau | Poussées entre chariots, frein dans l'eau |
 | `minecraft:chest_minecart` | coffre roulant 27 cases | Daihachi à malle `CHEST_CART` (`server/src/wagons.rs`) | fait : 27 cases, frein selon le remplissage, entonnoirs, comparateur sur rail détecteur | — |

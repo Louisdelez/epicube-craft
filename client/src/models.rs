@@ -448,10 +448,26 @@ fn cart(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.36, 1.04], [0.24, 0.03, 0.03], wood);
 }
 
+/// Le bois clair dont la barque est peinte : son essence la teinte au dessin (`boat_tint`).
+const BOAT_WOOD: [u8; 3] = [210, 200, 190];
+
+/// La teinte qui donne a la barque le bois de son essence (son etat) : celle qui amene son bois clair a la couleur
+/// des planches. Le hinoki garde la fune de toujours.
+pub fn boat_tint(essence: u8) -> [u8; 3] {
+    if essence == shared::woods::HINOKI || essence >= shared::woods::COUNT {
+        return [214, 156, 107];
+    }
+    let rgb = crate::pixels::planks_rgb(essence)[1];
+    let ch = |shift: u32, base: u8| ((((rgb >> shift) & 0xFF) * 255) / base as u32).min(255) as u8;
+    [ch(16, BOAT_WOOD[0]), ch(8, BOAT_WOOD[1]), ch(0, BOAT_WOOD[2])]
+}
+
 fn boat(v: &mut Vec<Raw>) {
-    // Fune : barque de cedre a fond plat, proue effilee et relevee, plancher au-dessus de la ligne de flottaison
-    // (l'eau ne se voit pas dedans), plat-bord sombre filete de vermillon, deux rames le long des flancs.
-    let (wood, dark, pale, red) = ([176, 122, 80], [96, 64, 44], [214, 176, 124], [190, 52, 44]);
+    // Fune : barque a fond plat, proue effilee et relevee, plancher au-dessus de la ligne de flottaison (l'eau ne
+    // se voit pas dedans), plat-bord sombre filete de vermillon, deux rames le long des flancs. Elle est peinte
+    // dans un bois clair, que son essence teinte : sous la teinte du hinoki, ces couleurs redonnent le cedre roux,
+    // son fond sombre, son plancher pale et son filet rouge.
+    let (wood, dark, pale, red) = (BOAT_WOOD, [114, 105, 105], [255, 255, 255], [226, 85, 105]);
     // La coque : le fond, les flancs, le tableau arriere.
     b(v, [0.0, 0.06, -0.05], [0.56, 0.05, 0.8], dark);
     pair(v, [0.6, 0.31, -0.05], [0.05, 0.25, 0.82], wood);

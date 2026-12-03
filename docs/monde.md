@@ -549,7 +549,7 @@ On tombe sur le mochi sans se blesser (sauf accroupi) ; sur le mizuame, la chute
 
 ## Barques et chariots
 
-La **fune** (cinq planches en creux) est une barque de cèdre à deux places. On la pose d'un clic droit là où l'on vise, sur l'eau comme sur un bloc, tournée comme soi ; un clic droit pour y monter, `Maj` pour descendre. Le premier passager conduit, s'il est un joueur : « avancer » pousse de 0,04 bloc par tick (8 blocs par seconde au plus sur l'eau), « reculer » freine, gauche et droite la font tourner d'un degré par tick de plus. La caméra tourne avec la barque, sans pouvoir se retourner à plus de 105 degrés de son axe. Comme la barque de Minecraft :
+La **fune** (cinq planches d'une même essence, en creux) est une barque à deux places, du bois de ses planches : la fune de hinoki, de sugi, de shirakaba, de kusu, de matsu, de keyaki, de hirugi, de sakura, de yanagi ou de kaede. Deux essences mêlées ne donnent rien. Sa coque prend la couleur de son bois ; brisée, elle rend la fune de son essence, et elle la garde d'une partie à l'autre. Elle chauffe un four 60 secondes et ne s'empile pas. On la pose d'un clic droit là où l'on vise, sur l'eau comme sur un bloc, tournée comme soi ; un clic droit pour y monter, `Maj` pour descendre. Le premier passager conduit, s'il est un joueur : « avancer » pousse de 0,04 bloc par tick (8 blocs par seconde au plus sur l'eau), « reculer » freine, gauche et droite la font tourner d'un degré par tick de plus. La caméra tourne avec la barque, sans pouvoir se retourner à plus de 105 degrés de son axe. Comme la barque de Minecraft :
 
 - elle flotte, posée 0,37 bloc sous la surface ; l'eau et l'air la freinent de 10 % par tick, la terre de 40 % (2 blocs par seconde au plus), la glace de 2 % (on y file à 40 blocs par seconde), le mochi de 20 % ; le courant la pousse ; tombée dans l'eau, elle se pose aussitôt à la surface ;
 - sous l'eau, elle coule doucement ; au bout de 3 secondes, elle rejette ses passagers, et personne n'y monte tant qu'elle est noyée ;
@@ -568,7 +568,7 @@ On l'assemble avec un bloc, sans forme imposée, pour quatre **chariots dérivé
 
 Les chariots à malle et à entonnoir freinent d'autant plus qu'ils sont pleins (×0,995 par tick vides, ×0,98 pleins). Un comparateur derrière un rail détecteur lit le remplissage du chariot qui le presse. Quand un chariot dérivé se brise, il laisse son chariot et son bloc (la malle répand ce qu'elle contenait). Le lanceur karakuri pose tous les chariots sur les rails devant lui.
 
-La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une malle de 27 cases à l'arrière ; un clic droit y fait monter (ou ouvre la malle quand elle est pleine de passagers), `Maj` + clic droit ouvre la malle. Brisée, elle laisse la fune à malle et répand sa malle. La lave use les chariots et les barques de 40 points par tick, le feu de 10.
+La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu en avant, et une malle de 27 cases à l'arrière ; un clic droit y fait monter (ou ouvre la malle quand elle est pleine de passagers), `Maj` + clic droit ouvre la malle. Brisée, elle laisse la fune à malle et répand sa malle. La lave use les chariots et les barques de 40 points par tick, le feu de 10.
 
 ## Limites connues
 

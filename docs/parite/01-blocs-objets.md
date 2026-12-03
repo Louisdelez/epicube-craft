@@ -640,7 +640,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*_boat` `minecraft:*_raft` (×22) | 11 bateaux et 11 avec coffre (radeaux de bambou compris) ; flottent, 2 passagers | — | absent | barque « sampan », radeau « ikada », bateau à tansu |
+| `minecraft:*_boat` `minecraft:*_raft` (×22) | 11 bateaux et 11 avec coffre (radeaux de bambou compris) ; flottent, 2 passagers | Fune et fune à malle de chaque essence (`items::fune`, `chest_fune`, `fune_of` ; `server/src/bateau.rs`) | partiel : les dix essences ont leur fune (5 planches de l'essence) et leur fune à malle (malle + fune), au bois de l'essence, rendue à la casse (lot D6e) ; manquent les deux radeaux de bambou | radeau « ikada » de bambou |
 | `minecraft:command_block_minecart` | wagonnet à commande (créatif) | — | absent (technique) | — |
 
 ### 23. Objets de collection et créatif
