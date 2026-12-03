@@ -1,5 +1,6 @@
 //! L'ishikiri-dai, la tailleuse de pierre (StonecutterMenu ; les recettes sont dans `shared::ishikiri`) : une case
 //! pour la pierre, une recette choisie qui se garde tant que la pierre reste de la meme sorte.
+//! La kajiba (SmithingMenu ; les regles dans `shared::kajiba`) n'a pas de choix a garder : ses trois cases suffisent.
 use super::*;
 
 impl Server {
@@ -107,5 +108,43 @@ mod tests {
         srv.world.set(at, AIR, 0);
         srv.tick();
         assert_eq!(srv.clients[&1].window, Win::None);
+    }
+
+    /// D8d : la kajiba forge une epee de diamant enchantee en tamahagane ; le gabarit, le lingot et l'epee s'en vont.
+    #[test]
+    fn the_forge_upgrades_with_its_template() {
+        use shared::items::{tool_id, SWORD, TAMAHAGANE, TAMA_GABARIT};
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let at = [8, 301, 8];
+        srv.world.set([8, 300, 8], STONE, 0);
+        srv.world.set(at, shared::blocks::KAJIBA, 0);
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, [8.5, 301.0, 6.5]);
+        cl.ready = true;
+        let sword = Stack { ench: shared::ench::Ench::NONE.with(shared::ench::SHARPNESS, 4), ..Stack::new(tool_id(SWORD, 3), 1) };
+        cl.inv[0] = Some(sword);
+        cl.inv[1] = Some(Stack::new(TAMA_GABARIT, 2));
+        cl.inv[2] = Some(Stack::new(TAMAHAGANE, 1));
+        srv.clients.insert(1, cl);
+        srv.use_item(1, Some((at, [at[0], at[1], at[2] - 1])));
+        assert_eq!(srv.clients[&1].window, Win::Kajiba(at));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Window { kind: WindowKind::Smithing })));
+        // Maj-clic : chacun dans sa case.
+        for k in 0..3 {
+            srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Inv(k), right: false, shift: true });
+        }
+        let cl = &srv.clients[&1];
+        assert_eq!((cl.craft[0].map(|s| s.n), cl.craft[1].map(|s| s.id), cl.craft[2].map(|s| s.id)), (Some(2), Some(tool_id(SWORD, 3)), Some(TAMAHAGANE)));
+        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::CraftOut, right: false, shift: false });
+        let cl = &srv.clients[&1];
+        assert_eq!(cl.cursor.map(|s| (s.id, s.ench)), Some((tool_id(SWORD, 4), sword.ench)));
+        assert_eq!((cl.craft[0].map(|s| s.n), cl.craft[1], cl.craft[2]), (Some(1), None, None));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::SMITH, .. })));
+        // Un lingot de fer ne va pas dans la case du metal.
+        let cl = srv.clients.get_mut(&1).unwrap();
+        cl.cursor = Some(Stack::new(items::IRON_INGOT, 1));
+        srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Craft(2), right: false, shift: false });
+        assert!(srv.clients[&1].craft[2].is_none());
     }
 }

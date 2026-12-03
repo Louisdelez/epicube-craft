@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = ISHIKIRI + 1;
+pub const HIGH_END: B = KAJIBA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -130,6 +130,8 @@ pub const TARU: B = crate::ishi::END2;
 pub const TATARA: B = TARU + 1;
 /// L'ishikiri-dai, la tailleuse de pierre (voir `ishikiri`) : meta, l'indice de `signal::DIRS4` vers lequel il regarde.
 pub const ISHIKIRI: B = TATARA + 1;
+/// La kajiba, la forge (voir `kajiba`).
+pub const KAJIBA: B = ISHIKIRI + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -2005,6 +2007,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             let front = [0usize, 1, 4, 5][crate::kura::facing(m)];
             t::KURA0 + k + if f == front { [0, 2, 1, 0][crate::kura::half(m) as usize] } else { 3 }
         }
+        // La kajiba : son enclume sur l'etabli, sa facade a outils devant et derriere, ses flancs, son pied.
+        KAJIBA => t::KURA0
+            + match f {
+                2 => 20,
+                3 => 23,
+                4 | 5 => 22,
+                _ => 21,
+            },
         ISHIKIRI => t::KURA0
             + match f {
                 2 => 16,

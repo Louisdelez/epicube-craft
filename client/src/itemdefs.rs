@@ -1477,6 +1477,21 @@ pub fn design(id: Id) -> Kit {
             k.b([-1.4, 3.3, 0.8], [1.2, 0.5, 1.0], rot);
             k.b([2.0, 3.3, -0.6], [1.0, 0.5, 1.2], rot);
         }
+        TAMA_GABARIT => {
+            // Le gabarit du tamahagane : une plaque d'acier noirci aux coins rives, un liseré d'or, et au milieu la
+            // lame de tamahagane en relief, rouge sombre, son fil clair.
+            let (plate, rim, gold, steel, edge) = (ma(0x2E2C34, 0x24222A, Pat::Speck), m(0x1A181E), m(0xC8A040), m(0x6A2A2E), m(0xE8D8D0));
+            k.b([0.0, 1.0, 0.0], [11.0, 1.6, 11.0], plate);
+            k.b([0.0, 1.9, 0.0], [11.2, 0.3, 0.8], rim);
+            for (x, z) in [(-4.6, -4.6), (4.6, -4.6), (-4.6, 4.6), (4.6, 4.6)] {
+                k.b([x, 2.0, z], [1.0, 0.5, 1.0], gold);
+            }
+            k.b([0.0, 2.0, -4.8], [8.0, 0.3, 0.5], gold);
+            k.b([0.0, 2.0, 4.8], [8.0, 0.3, 0.5], gold);
+            k.r([0.0, 2.3, 0.0], [1.8, 0.8, 7.6], steel, [0.0, 45.0, 0.0]);
+            k.r([0.5, 2.8, -0.5], [0.4, 0.3, 6.4], edge, [0.0, 45.0, 0.0]);
+            k.r([-2.4, 2.3, 2.4], [2.6, 0.9, 0.9], gold, [0.0, 45.0, 0.0]);
+        }
         KAWARA_HEN => {
             // Une tuile kawara cuite : gris argent, bombee comme une tuile de toit, son bord roule plus sombre.
             let (clay, edge, shine) = (ma(0x6E7480, 0x5A6070, Pat::Dots), m(0x3E4450), m(0xA8B0BE));

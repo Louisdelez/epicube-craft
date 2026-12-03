@@ -1020,7 +1020,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
     // (objet, minimum, maximum, chance)
-    let yomi: [(u16, i32, i32, f32); 16] = [
+    let yomi: [(u16, i32, i32, f32); 17] = [
         (crate::blocks::REISHI as u16, 2, 6, 0.5),
         (items::GOLD_INGOT, 1, 4, 0.7),
         (items::EMBER_CRYSTAL, 2, 6, 0.6),
@@ -1039,6 +1039,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BAJO_DIAMOND, 1, 1, 0.05),
         // Le bajo d'akagane, tire en dernier pour que le reste du butin ne change pas.
         (items::BAJO_COPPER, 1, 1, 0.08),
+        // Le gabarit du tamahagane : celui des vestiges de bastion, en attendant les bastions de Yomi (D12).
+        (items::TAMA_GABARIT, 1, 1, 0.1),
     ];
     let sky: [(u16, i32, i32, f32); 7] = [
         (items::PEARL, 2, 5, 0.8),

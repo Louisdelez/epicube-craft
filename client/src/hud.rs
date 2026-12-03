@@ -164,6 +164,13 @@ impl App {
                 slots.push((SlotRef::Craft(0), x0 + 0.4 * cell, yt + cell));
                 slots.push((SlotRef::CraftOut, x0 + 7.8 * cell, yt + cell));
             }
+            // La kajiba : le gabarit, la piece et le metal en rang, puis la piece forgee.
+            WindowKind::Smithing => {
+                for k in 0..3u8 {
+                    slots.push((SlotRef::Craft(k), x0 + (0.6 + k as f32) * cell, yt + 1.4 * cell));
+                }
+                slots.push((SlotRef::CraftOut, x0 + 6.2 * cell, yt + 1.4 * cell));
+            }
             WindowKind::Grindstone => {
                 // Deux cases l'une sur l'autre, la meule, puis le resultat.
                 slots.push((SlotRef::Craft(0), x0 + 2.0 * cell, yt + 0.3 * cell));
@@ -521,6 +528,7 @@ impl App {
             WindowKind::Grindstone => "Meule toishi",
             WindowKind::Loom => "Métier hataori",
             WindowKind::Stonecutter => "Ishikiri-dai",
+            WindowKind::Smithing => "Kajiba",
             WindowKind::Brewing => "Alambic yakuen",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
@@ -582,6 +590,12 @@ impl App {
             } else if *r == SlotRef::Offhand {
                 // La main gauche vide : la silhouette d'un bouclier.
                 ui.icon(x + s, y + s, cell - 2.0 * s, items::SHIELD, [0.0, 0.0, 0.0, 0.28]);
+            } else if let (WindowKind::Smithing, SlotRef::Craft(k)) = (self.window, r) {
+                // Les cases vides de la kajiba : le gabarit, une piece de diamant, le lingot.
+                let ghost = [items::TAMA_GABARIT, items::tool_id(items::SWORD, 3), items::TAMAHAGANE];
+                if let Some(id) = ghost.get(*k as usize) {
+                    ui.icon(x + s, y + s, cell - 2.0 * s, *id, [0.0, 0.0, 0.0, 0.28]);
+                }
             } else if let (WindowKind::Loom, SlotRef::Craft(k)) = (self.window, r) {
                 // Les cases vides du metier : la silhouette de ce qu'elles attendent.
                 let ghost = [shared::dyes::banner(shared::dyes::WHITE), shared::dyes::dye(shared::dyes::WHITE), items::KATAGAMI];
@@ -738,6 +752,14 @@ impl App {
                     if let Some(color) = shared::nobori::banner(out.id) {
                         ui.cloth(vx, vy, 16.0 * s, color, out.art);
                     }
+                }
+            }
+            WindowKind::Smithing => {
+                // Une fleche entre les trois cases et la piece forgee, barree si rien ne se forge.
+                let (ax, ay) = (x0 + 4.2 * cell, yt + 1.4 * cell + 5.0 * s);
+                ui.text(ax, ay, s, "=>", WHITE);
+                if self.craft.iter().take(3).any(|c| c.is_some()) && self.craft_out.is_none() {
+                    ui.text(ax, ay, s, "X", [1.0, 0.4, 0.4, 1.0]);
                 }
             }
             WindowKind::Stonecutter => {

@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 44;
+pub const PROTOCOL_VERSION: u32 = 45;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -109,6 +109,8 @@ pub mod sound {
     pub const SHELF: u8 = 24;
     /// L'ishikiri-dai : une pierre taillee (la scie qui mord la pierre).
     pub const SAW: u8 = 25;
+    /// La kajiba : une piece forgee (le marteau sur l'enclume).
+    pub const SMITH: u8 = 26;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -211,6 +213,8 @@ pub enum WindowKind {
     BigChest,
     /// Ishikiri-dai : la pierre (case d'artisanat 0), et ce que donne la recette choisie en sortie.
     Stonecutter,
+    /// Kajiba : le gabarit, la piece et le metal (cases d'artisanat 0 a 2), la piece forgee en sortie.
+    Smithing,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

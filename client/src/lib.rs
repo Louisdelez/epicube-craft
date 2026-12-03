@@ -3267,6 +3267,18 @@ impl App {
                     self.inv[0] = Some(items::Stack::new(shared::blocks::STONE, 30));
                     self.mode = shared::rules::SURVIVAL;
                 }
+                // La fenetre de la kajiba : le gabarit, une epee de diamant enchantee, un lingot de tamahagane.
+                Some("forge") => {
+                    self.craft = vec![None; 9];
+                    self.window = WindowKind::Smithing;
+                    let sword = items::Stack { ench: shared::ench::Ench::NONE.with(shared::ench::SHARPNESS, 4), ..items::Stack::new(items::tool_id(items::SWORD, 3), 1) };
+                    self.craft[0] = Some(items::Stack::new(items::TAMA_GABARIT, 2));
+                    self.craft[1] = Some(sword);
+                    self.craft[2] = Some(items::Stack::new(items::TAMAHAGANE, 1));
+                    self.craft_out = shared::kajiba::result(self.craft[0], self.craft[1], self.craft[2]);
+                    self.inv[0] = Some(items::Stack::new(items::TAMA_GABARIT, 1));
+                    self.mode = shared::rules::SURVIVAL;
+                }
                 // Chat ouvert sur une commande en cours de frappe, avec quelques lignes deja recues.
                 Some("chat") => {
                     self.rules.cheats = true;

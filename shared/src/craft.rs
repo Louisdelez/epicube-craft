@@ -290,16 +290,11 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["XXX", "X X", "X X"], &m, armor_id(LEGS, tier), 1);
             add(&mut v, &["X X", "X X"], &m, armor_id(FEET, tier), 1);
         }
-        // Le tamahagane se forge sur une piece de diamant, comme pour les outils.
-        for slot in 0..4 {
-            add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', armor_id(slot, 4))], armor_id(slot, 5), 1);
-        }
         // Les montures : la selle (trois cuirs sur un lingot de fer), le bajo de cuir (sept cuirs), le bajo de
         // tamahagane forge sur celui de diamant ; le daikon au bout d'un baton (la canne et le daikon en
         // diagonale). Les bajo de fer, d'or, de diamant et d'akagane ne se trouvent que dans les coffres.
         add(&mut v, &[" X ", "XIX"], &[('X', LEATHER), ('I', IRON_INGOT)], SADDLE, 1);
         add(&mut v, &["X X", "XXX", "X X"], &[('X', LEATHER)], BAJO_LEATHER, 1);
-        add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', BAJO_DIAMOND)], BAJO_TAMAHAGANE, 1);
         add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', CARROT_ITEM)], DAIKON_STICK, 1);
         // Cuisine : le riz se cuit d'abord, puis se faconne.
         add(&mut v, &["RRR"], &[('R', COOKED_RICE)], BREAD, 1);
@@ -377,7 +372,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I", "T"], &[('I', iron), ('T', STRING)], KUNAI, 4);
         add(&mut v, &["PIP", "PPP", " P "], &[('P', p), ('I', iron)], SHIELD, 1);
         // Tamahagane : acier de l'Abime, pose sur un outil de diamant pour le porter au dernier niveau.
-        add(&mut v, &["SGS", "G G", "SGS"], &[('S', TAMA_SHARD), ('G', GOLD_INGOT)], TAMAHAGANE, 1);
+        add_any(&mut v, &[TAMA_SHARD, TAMA_SHARD, TAMA_SHARD, TAMA_SHARD, GOLD_INGOT, GOLD_INGOT, GOLD_INGOT, GOLD_INGOT], TAMAHAGANE, 1);
         add(&mut v, &["B"], &[('B', BONE_BLOCK as Id)], FERTILIZER, 9);
         // Bois laque : des planches teintes a la fleur de higanbana.
         add(&mut v, &["PPP", "PFP", "PPP"], &[('P', p), ('F', FLOWER as Id)], VERMILION as Id, 8);
@@ -417,10 +412,11 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["AAA", "ALA", "AAA"], &[('A', ARROW), ('L', LINGERING_POTION)], TIPPED_ARROW, 8);
         // La meule toishi : deux batons, une dalle de pierre, deux planches.
         add(&mut v, &["SLS", "P P"], &[('S', s), ('L', STONE_SLAB as Id), ('P', p)], TOISHI as Id, 1);
-        for kind in [PICK, AXE, SHOVEL, SWORD, HOE] {
-            add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', tool_id(kind, 3))], tool_id(kind, 4), 1);
-        }
-        add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', HOKO_DIAMOND)], HOKO_TAMAHAGANE, 1);
+        // Le tamahagane se forge a la kajiba (voir `kajiba`) ; l'etabli recopie son gabarit : sept diamants autour,
+        // de la roche de Yomi dessous.
+        add(&mut v, &["DTD", "DRD", "DDD"], &[('D', DIAMOND), ('T', TAMA_GABARIT), ('R', ABYSS_ROCK as Id)], TAMA_GABARIT, 2);
+        // La kajiba : deux lingots de fer sur quatre planches.
+        add(&mut v, &["II", "PP", "PP"], &[('I', IRON_INGOT), ('P', p)], crate::blocks::KAJIBA as Id, 1);
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
@@ -958,9 +954,9 @@ mod tests {
         assert_eq!(result(&g), Some(Stack { id: pick, n: 1, dur: 100 + 60 + 250 / 20, ench: crate::ench::Ench::NONE, art: 0 }));
         g[7] = Some(Stack { id: pick, n: 1, dur: 240, ench: crate::ench::Ench::NONE, art: 0 });
         assert_eq!(result(&g).map(|s| s.dur), Some(250));
-        // Tamahagane sur une pioche de diamant.
-        let g = grid([0, TAMAHAGANE, 0, 0, tool_id(PICK, 3), 0, 0, 0, 0]);
-        assert_eq!(result(&g).map(|s| s.id), Some(tool_id(PICK, 4)));
+        // Le lingot de tamahagane : quatre eclats et quatre lingots d'or, sans forme.
+        let g = grid([TAMA_SHARD, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, 0, GOLD_INGOT, TAMA_SHARD, GOLD_INGOT, TAMA_SHARD]);
+        assert_eq!(result(&g).map(|s| s.id), Some(TAMAHAGANE));
         // Rien de valide.
         let g = grid([p, 0, 0, 0, 0, 0, 0, 0, s]);
         assert!(match_grid(&g).is_none());

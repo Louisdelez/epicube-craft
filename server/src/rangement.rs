@@ -75,6 +75,8 @@ impl Server {
         }
         // Et l'ishikiri-dai, tourne vers le joueur.
         self.world.set([o[0] + 4, o[1], o[2] - 2], shared::blocks::ISHIKIRI, 3);
+        // Et la kajiba.
+        self.world.set([o[0] - 4, o[1], o[2] - 2], shared::blocks::KAJIBA, 0);
         self.world.updates.clear();
     }
 

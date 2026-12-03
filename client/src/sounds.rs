@@ -181,6 +181,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             audio::play_tuned("coup_bois", Some(at), 0.8, 0.8, audio::RANGE);
             audio::play_tuned("coup_tissu", Some(at), 0.5, 0.7, audio::RANGE);
         }
+        // La kajiba : le marteau frappe le metal sur l'enclume, deux coups clairs.
+        kind::SMITH => {
+            audio::play_tuned("coup_metal", Some(at), 0.8, 1.1, audio::RANGE);
+            audio::play_tuned("frappe", Some(at), 0.4, 1.3, audio::RANGE);
+        }
         // L'ishikiri-dai : la scie mord la pierre (une lame, un tintement de fer).
         kind::SAW => {
             audio::play_tuned("lame", Some(at), 0.7, 0.75, audio::RANGE);

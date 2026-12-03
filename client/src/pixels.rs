@@ -1279,6 +1279,44 @@ const TANSU_SIDE: Map = [
     "iiaaaaaaaaaaaaii",
 ];
 /// Le couvercle du taru : des planches cerclees de fer, sa poignee.
+/// La kajiba : le dessus, une plaque d'acier (l'enclume) dans un cadre de bois sombre, ses rivets aux coins.
+const KAJIBA_TOP: Map = [
+    "wwwwwwwwwwwwwwww",
+    "wddddddddddddddw",
+    "wdrkkkkkkkkkkrdw",
+    "wdkiiiiiiiiiikdw",
+    "wdkiIIIIIIIIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIiiiiiiIikdw",
+    "wdkiIIIIIIIIikdw",
+    "wdkiiiiiiiiiikdw",
+    "wdrkkkkkkkkkkrdw",
+    "wddddddddddddddw",
+    "wwwwwwwwwwwwwwww",
+];
+/// Ses flancs : des sangles de fer sur le bois, haut et bas.
+const KAJIBA_SIDE: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "kIkkkkkkkkkkkkIk",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "kIkkkkkkkkkkkkIk",
+    "kkkkkkkkkkkkkkkk",
+];
 /// L'ishikiri-dai : le dessus, une dalle de pierre cerclee de hinoki, fendue au milieu pour la lame.
 const ISHIKIRI_TOP: Map = [
     "wwwwwwwwwwwwwwww",
@@ -7464,6 +7502,14 @@ pub fn paint(img: &mut Img) {
     for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
         Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
     }
+    // La kajiba : dessus d'acier, flancs cercles de fer, facade aux outils, pied de bois.
+    let kajiba_pal: &Pal = &[('w', 0x3E2A20), ('d', 0x5A3A28), ('k', 0x2A2C33), ('r', 0xC8C8D0), ('i', 0x55545C), ('I', 0x7A7A84)];
+    Canvas::tiled(&KAJIBA_TOP, kajiba_pal).lock(kajiba_pal, "kr").sprinkle(&["i"], kajiba_pal, 10, 408).blit(img, t::KURA0 + 20, 255);
+    let straps: &Pal = &[('k', 0x2A2C33), ('I', 0x8A8E96)];
+    let side = boards(CEDAR_PAL, 409).over(&Canvas::cutout(&KAJIBA_SIDE, straps));
+    side.blit(img, t::KURA0 + 21, 255);
+    side.clone().over(&Canvas::cutout(&TOOLS, TOOLS_PAL)).blit(img, t::KURA0 + 22, 255);
+    boards(CEDAR_PAL, 410).blit(img, t::KURA0 + 23, 255);
     // L'ishikiri-dai : dessus, flanc, dessous, lame.
     let ishi_pal: &Pal = &[('a', 0x858C98), ('b', 0x6B727E), ('k', 0x1A1A20), ('w', 0xC9A56C), ('d', 0x9C7A4A), ('i', 0x3A3C44)];
     Canvas::tiled(&ISHIKIRI_TOP, ishi_pal).lock(ishi_pal, "kw").sprinkle(&["b"], ishi_pal, 14, 405).blit(img, t::KURA0 + 16, 255);

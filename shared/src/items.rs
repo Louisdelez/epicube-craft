@@ -359,7 +359,10 @@ pub const KAGARI_TANE: Id = LATE_BASE + 15;
 pub const UTSUBO_SAYA: Id = LATE_BASE + 16;
 /// La tuile kawara (la brique de Minecraft) : une boule d'argile cuite ; quatre font un bloc de tuiles kawara.
 pub const KAWARA_HEN: Id = LATE_BASE + 17;
-pub const LATE_END: Id = LATE_BASE + 18;
+/// Le gabarit du tamahagane (le gabarit d'amelioration en netherite) : a la kajiba, il porte une piece de diamant
+/// au tamahagane.
+pub const TAMA_GABARIT: Id = LATE_BASE + 18;
+pub const LATE_END: Id = LATE_BASE + 19;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -1720,6 +1723,7 @@ pub fn name(id: Id) -> String {
         KUKKI => "Biscuit au kakao",
         URUSHI_RENGA => "Brique d'urushi",
         KAWARA_HEN => "Tuile kawara",
+        TAMA_GABARIT => "Gabarit du tamahagane",
         SOJA_NOIRCI => "Soja noirci",
         KABU_ITEM => "Kabu",
         KABU_SEEDS => "Graines de kabu",
@@ -1898,6 +1902,7 @@ pub fn name(id: Id) -> String {
             TARU => "Taru",
             TATARA => "Tatara",
             ISHIKIRI => "Ishikiri-dai",
+            KAJIBA => "Kajiba",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

@@ -98,6 +98,8 @@ enum Win {
     Loom([i32; 3]),
     /// Ishikiri-dai pose a cet endroit : la pierre dans la case d'artisanat 0.
     Ishikiri([i32; 3]),
+    /// Kajiba posee a cet endroit : le gabarit, la piece et le metal dans les cases d'artisanat 0 a 2.
+    Kajiba([i32; 3]),
 }
 
 impl Win {
@@ -117,6 +119,7 @@ impl Win {
             Win::Mount(_) => WindowKind::Mount,
             Win::Loom(_) => WindowKind::Loom,
             Win::Ishikiri(_) => WindowKind::Stonecutter,
+            Win::Kajiba(_) => WindowKind::Smithing,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -1171,7 +1174,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_)) && i == 0);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -2739,6 +2742,10 @@ impl Server {
                     self.open_window(id, Win::Ishikiri(pos));
                     return true;
                 }
+                blocks::KAJIBA => {
+                    self.open_window(id, Win::Kajiba(pos));
+                    return true;
+                }
                 blocks::YAKUEN => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
                     self.world.brewers.entry(pos).or_insert((0, 0));
@@ -3604,6 +3611,26 @@ impl Server {
                 }
                 return;
             }
+            // La kajiba : on prend la piece forgee ; le gabarit, la piece et le metal s'en vont (SmithingMenu.onTake).
+            if let Win::Kajiba(at) = win {
+                let Some(out) = shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]) else { return };
+                if shift {
+                    let mut test = c.inv;
+                    if add_to(&mut test, out).is_some() {
+                        return;
+                    }
+                    c.inv = test;
+                } else if c.cursor.is_none() {
+                    c.cursor = Some(out);
+                } else {
+                    return;
+                }
+                for k in 0..3 {
+                    c.craft[k] = c.craft[k].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                }
+                self.sound(at, shared::proto::sound::SMITH, 0);
+                return;
+            }
             if !matches!(win, Win::Inventory | Win::Table) {
                 return;
             }
@@ -3770,6 +3797,12 @@ impl Server {
                 return;
             }
         }
+        // La kajiba : chaque case n'accepte que ce qu'elle attend (le gabarit, la piece, le metal).
+        if let (Win::Kajiba(_), SlotRef::Craft(k), false) = (win, slot, shift) {
+            if c.cursor.is_some_and(|cur| !shared::kajiba::accepts(k, cur.id)) {
+                return;
+            }
+        }
         // L'ishikiri-dai : sa case n'accepte que la pierre qu'il sait tailler.
         if let (Win::Ishikiri(_), SlotRef::Craft(_), false) = (win, slot, shift) {
             if c.cursor.is_some_and(|cur| !shared::ishikiri::accepts(cur.id)) {
@@ -3848,6 +3881,11 @@ impl Server {
                     None if matches!(slot, SlotRef::Inv(i) if i < 9) => add_to(&mut c.inv[9..], st),
                     None => add_to(&mut c.inv[..9], st),
                 },
+                // Vers la kajiba : chaque objet dans la case qui l'attend (SmithingMenu.quickMoveStack).
+                (SlotRef::Inv(_), Win::Kajiba(_)) if (0..3u8).any(|k| shared::kajiba::accepts(k, st.id)) => {
+                    let k = (0..3u8).find(|k| shared::kajiba::accepts(*k, st.id)).unwrap_or(0) as usize;
+                    add_to(&mut c.craft[k..k + 1], st)
+                }
                 // Vers la tailleuse : la pierre dans sa case.
                 (SlotRef::Inv(_), Win::Ishikiri(_)) if shared::ishikiri::accepts(st.id) => add_to(&mut c.craft[0..1], st),
                 (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
@@ -4441,6 +4479,7 @@ impl Server {
                         Win::Grindstone(p) => (p, blocks::TOISHI),
                         Win::Loom(p) => (p, blocks::LOOM),
                         Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
+                        Win::Kajiba(p) => (p, blocks::KAJIBA),
                         _ => return false,
                     };
                     let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
@@ -4593,6 +4632,7 @@ impl Server {
                         Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
                         Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
                         Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
+                        Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         _ => craft::result(&c.craft),
                     },
                     offhand: c.offhand,
