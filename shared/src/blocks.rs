@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KINOKO_E + 1;
+pub const HIGH_END: B = MOSS_CARPET + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -48,6 +48,8 @@ pub const HOZUKI_LIT: u8 = 32;
 pub const ONI_SHIITAKE: B = TSUTA + 3;
 pub const ONI_BENITENGU: B = TSUTA + 4;
 pub const KINOKO_E: B = TSUTA + 5;
+/// Tapis de mousse (moss_carpet) : une mince couche de mousse, sur tout ce qui n'est pas de l'air.
+pub const MOSS_CARPET: B = TSUTA + 6;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -945,7 +947,7 @@ pub fn shape(b: B) -> Shape {
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
-        TATAMI | SNOW_LAYER => Shape::Mat,
+        TATAMI | SNOW_LAYER | MOSS_CARPET => Shape::Mat,
         _ if is_bed(b) => Shape::Bed,
         _ if is_candle(b) => Shape::Candle,
         _ if is_banner(b) => Shape::Banner,
@@ -1569,7 +1571,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET
     ) || is_button(b)
         || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
@@ -1820,7 +1822,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::KAMA_SIDE
             }
         }
-        MOSS => t::MOSS,
+        MOSS | MOSS_CARPET => t::MOSS,
         GLOW_MOSS => t::GLOW_MOSS,
         STALACTITE => {
             if m & 1 == 1 {

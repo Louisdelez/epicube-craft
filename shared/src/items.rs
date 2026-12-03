@@ -811,11 +811,11 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
+            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU => 0.3,
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA => 0.5,
-            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E => 0.65,
+            FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS => 0.65,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
             crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
@@ -1015,7 +1015,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
         // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
-        _ if crate::dyes::carpet_color(b).is_some() => below != AIR,
+        _ if crate::dyes::carpet_color(b).is_some() || b == MOSS_CARPET => below != AIR,
         TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
         _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
@@ -1662,6 +1662,7 @@ pub fn name(id: Id) -> String {
             TARGET => "Cible de kyudo",
             TEA => "Theier",
             MOSS => "Mousse",
+            MOSS_CARPET => "Tapis de mousse",
             GLOW_MOSS => "Mousse lumineuse",
             STALACTITE => "Concretion",
             SLATE => "Ardoise",

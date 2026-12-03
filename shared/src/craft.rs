@@ -303,6 +303,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["TN", "SB"], &[('T', TOFU), ('N', NORI), ('S', SOY_BEANS), ('B', BOWL)], MISO_SOUP, 1);
         // Le kinoko-jiru (mushroom_stew) : sans forme.
         add_any(&mut v, &[BOWL, crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id], KINOKO_JIRU, 1);
+        // Deux mousses, trois tapis de mousse.
+        add(&mut v, &["MM"], &[('M', crate::blocks::MOSS as Id)], crate::blocks::MOSS_CARPET as Id, 3);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
@@ -1175,6 +1177,7 @@ mod tests {
         assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
         // Le kinoko-jiru : un bol et les deux champignons, ou qu'ils soient.
         assert_eq!(out([0, crate::blocks::BENITENGU as Id, 0, 0, 0, BOWL, crate::blocks::SHIITAKE as Id, 0, 0]), Some((KINOKO_JIRU, 1)));
+        assert_eq!(out([0, 0, 0, 0, crate::blocks::MOSS as Id, crate::blocks::MOSS as Id, 0, 0, 0]), Some((crate::blocks::MOSS_CARPET as Id, 3)));
         // Une banniere a motifs et une banniere nue de la meme couleur : la copie, et la premiere reste dans la grille.
         let art = nobori::pack(&[(nobori::BORDER, dyes::BLACK), (nobori::CIRCLE, red)]);
         let white = dyes::banner(dyes::WHITE) as Id;

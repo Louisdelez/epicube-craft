@@ -1340,10 +1340,14 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let r = hash(x, y as i32, z, seed.wrapping_add(33));
                 match kind {
                     Cavern::Mossy => {
+                        // Sur la mousse, huit fois sur dix, ce qui y pousse (moss_vegetation) : un tapis de mousse 25
+                        // fois sur 96, des herbes 50 fois (les grandes herbes et l'azalee manquent encore).
                         if rock(below) && r % 10 < 7 {
                             c.set(lx, y - 1, lz, MOSS);
-                            if r % 9 == 0 {
-                                c.set(lx, y, lz, TALLGRASS);
+                            match (r >> 12) % 120 {
+                                0..25 => c.set(lx, y, lz, MOSS_CARPET),
+                                25..75 => c.set(lx, y, lz, TALLGRASS),
+                                _ => {}
                             }
                         }
                         if rock(above) && (r >> 8) % 9 == 0 {

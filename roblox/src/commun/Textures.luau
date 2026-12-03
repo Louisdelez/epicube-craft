@@ -746,6 +746,7 @@ Textures.faces = {
 	[2995] = 3569,
 	[2996] = 3570,
 	[2997] = 3571,
+	[2998] = 219,
 }
 
 -- Les autres etats des blocs : Textures.etats[bloc][meta] = les six tuiles, quand elles different.
@@ -1934,6 +1935,7 @@ Textures.icones = {
 	[2995] = 7091,
 	[2996] = 7092,
 	[2997] = 7093,
+	[2998] = 219,
 }
 
 -- Le soleil et la lune du ciel.

@@ -210,6 +210,64 @@ impl Server {
         }
     }
 
+    /// Une tache de mousse autour de `origin`, l'air au-dessus d'une mousse (la tache `moss_patch_bonemeal` de
+    /// Minecraft, VegetationPatchFeature) : un rectangle de 2 ou 3 cases de rayon de chaque cote, sans ses coins,
+    /// ses bords une fois sur quatre de moins ; dans chaque colonne, le sol sous l'air le plus proche (cinq cases au
+    /// plus) devient mousse s'il est de pierre, de terre ou de liane hozuki ; puis, six fois sur dix, de quoi
+    /// pousser dessus : un tapis de mousse 25 fois sur 96, des herbes 50 fois (les grandes herbes et l'azalee, qui
+    /// font le reste, manquent encore).
+    pub(crate) fn moss_patch(&mut self, origin: [i32; 3]) {
+        let xr = self.rng.range(1, 3) + 1;
+        let zr = self.rng.range(1, 3) + 1;
+        let block = |s: &Self, q: [i32; 3]| s.world.get(q);
+        let replaceable = |b: B| matches!(b, STONE | SLATE | DIRT | GRASS | SNOW | MOSS | HOZUKI | HOZUKI_PLANT);
+        let mut surface = Vec::new();
+        for dx in -xr..=xr {
+            for dz in -zr..=zr {
+                let (x_edge, z_edge) = (dx.abs() == xr, dz.abs() == zr);
+                if x_edge && z_edge || (x_edge || z_edge) && self.rng.f() > 0.75 {
+                    continue;
+                }
+                let mut q = [origin[0] + dx, origin[1], origin[2] + dz];
+                let mut i = 0;
+                while i < 5 && block(self, q).is_some_and(|x| x.0 == AIR) {
+                    q[1] -= 1;
+                    i += 1;
+                }
+                let mut i = 0;
+                while i < 5 && block(self, q).is_some_and(|x| x.0 != AIR) {
+                    q[1] += 1;
+                    i += 1;
+                }
+                let below = up(q, -1);
+                let Some((bb, bm)) = block(self, below) else { continue };
+                if block(self, q).is_some_and(|x| x.0 == AIR) && blocks::sturdy_up(bb, bm) {
+                    if bb != MOSS {
+                        if !replaceable(bb) {
+                            continue;
+                        }
+                        self.world.set(below, MOSS, 0);
+                    }
+                    surface.push(q);
+                }
+            }
+        }
+        for q in surface {
+            if self.rng.f() >= 0.6 {
+                continue;
+            }
+            let k = self.rng.range(0, 96);
+            let plant = if k < 25 {
+                MOSS_CARPET
+            } else if k < 75 {
+                TALLGRASS
+            } else {
+                continue;
+            };
+            self.world.set(q, plant, 0);
+        }
+    }
+
     /// Un pas au hasard d'un champignon qui s'etend.
     fn jitter(&mut self, from: [i32; 3]) -> [i32; 3] {
         let dx = self.rng.range(0, 3) - 1;

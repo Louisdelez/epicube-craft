@@ -197,6 +197,10 @@ impl Server {
                     self.grow_mushroom(pos, b);
                 }
             }
+            // La mousse s'etend autour d'elle, si l'air est libre au-dessus (MossBlock.performBonemeal).
+            MOSS if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) => {
+                self.moss_patch(add(pos, [0, 1, 0]));
+            }
             // La liane hozuki murit d'un coup (CaveVinesBlock.performBonemeal).
             HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => {
                 self.world.set(pos, b, m | HOZUKI_LIT);
@@ -643,6 +647,43 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    #[test]
+    fn bone_meal_spreads_moss() {
+        let (mut srv, c) = lab();
+        let floor = [c[0], c[1] - 1, c[2]];
+        srv.world.set(floor, MOSS, 0);
+        srv.world.set(c, STONE, 0);
+        srv.world.updates.clear();
+        // Couverte, la mousse ne prend pas l'engrais.
+        assert!(!srv.fertilize(floor, MOSS, 0));
+        srv.world.set(c, AIR, 0);
+        srv.world.updates.clear();
+        assert!(srv.fertilize(floor, MOSS, 0));
+        let at = |srv: &Server, dx: i32, dy: i32, dz: i32| srv.world.get([c[0] + dx, c[1] + dy, c[2] + dz]).map_or(AIR, |x| x.0);
+        // Le carre de 3 x 3 du milieu est toujours couvert ; jamais au-dela de trois cases, ni les coins.
+        assert!((-1..=1).all(|dx| (-1..=1).all(|dz| at(&srv, dx, -1, dz) == MOSS)));
+        let mossy: Vec<(i32, i32)> = (-6..=6).flat_map(|dz| (-6..=6).map(move |dx| (dx, dz))).filter(|(dx, dz)| at(&srv, *dx, -1, *dz) == MOSS).collect();
+        assert!(mossy.iter().all(|(dx, dz)| dx.abs() <= 3 && dz.abs() <= 3 && !(dx.abs() == 3 && dz.abs() == 3)), "{mossy:?}");
+        // Dessus, des tapis et des herbes, sur une partie seulement.
+        let mut plants = 0;
+        for _ in 0..20 {
+            srv.fertilize(floor, MOSS, 0);
+            for &(dx, dz) in &mossy {
+                plants += matches!(at(&srv, dx, 0, dz), MOSS_CARPET | TALLGRASS) as usize;
+            }
+            for dz in -6..=6 {
+                for dx in -6..=6 {
+                    if (dx, dz) != (0, 0) {
+                        srv.world.set([c[0] + dx, c[1], c[2] + dz], AIR, 0);
+                    }
+                }
+            }
+        }
+        assert!(plants > 20, "{plants}");
+        // Le tapis tient sur tout ce qui n'est pas de l'air.
+        assert!(items::support_ok(MOSS_CARPET, STONE) && !items::support_ok(MOSS_CARPET, AIR));
     }
 
     #[test]
