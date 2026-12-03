@@ -75,6 +75,9 @@ pub const FUGU: u8 = 34;
 /// `nettaigyo` ; son modele suit sa forme (36 la petite, 37 la grande).
 pub const NETTAIGYO: u8 = 36;
 pub const NETTAIGYO_LARGE: u8 = 37;
+/// L'usagi (le lapin) : il va par bonds, fuit les joueurs, l'okami et les monstres, grignote les daikon murs ; six
+/// robes selon son pays (`USAGI_ROBES`).
+pub const USAGI: u8 = 38;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -164,6 +167,8 @@ pub fn sheet(kind: u8) -> Sheet {
         FUGU => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.175, 0.35)),
         // Le poisson tropical : 0,5 x 0,4.
         NETTAIGYO => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.25, 0.4)),
+        // Le lapin : 3 PV, vitesse 0,3, 0,4 x 0,5.
+        USAGI => sh(3.0, 3.2, 0.0, 0.0, 16.0, (0.2, 0.5)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -174,7 +179,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -216,6 +221,22 @@ pub fn tamable(kind: u8) -> bool {
 
 /// Les PV d'un okami apprivoise.
 pub const OKAMI_TAME_HP: f64 = 40.0;
+
+/// Les robes de l'usagi (Rabbit.Variant) : chairo (brun), shiro (blanc), kuro (noir), buchi (blanc tache de noir),
+/// kin (dore), goma (sel et poivre).
+pub const USAGI_ROBES: [&str; 6] = ["chairo", "shiro", "kuro", "buchi", "kin", "goma"];
+
+/// La robe d'un usagi qui nait (Rabbit.getRandomRabbitVariant) : dans les neiges, shiro huit fois sur dix, sinon
+/// buchi ; dans les dunes, kin ; ailleurs chairo (50 %), goma (40 %) ou kuro (10 %). `roll` va de 0 a 99.
+pub fn usagi_robe(snowy: bool, desert: bool, roll: u32) -> u8 {
+    match (snowy, desert, roll) {
+        (true, _, r) => if r < 80 { 1 } else { 3 },
+        (_, true, _) => 4,
+        (_, _, r) if r < 50 => 0,
+        (_, _, r) if r < 90 => 5,
+        _ => 2,
+    }
+}
 
 /// Les robes : celle de l'okami depend de son biome (gris des cedres, roux des cerisiers et des erables,
 /// blanc des neiges) ; le neko en a onze.
@@ -598,6 +619,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         COW | SHEEP => Some(items::WHEAT_ITEM),
         PIG => Some(items::CARROT_ITEM),
         CHICKEN => Some(items::SEEDS),
+        USAGI => Some(items::CARROT_ITEM),
         _ => None,
     }
 }
@@ -610,6 +632,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
         PIG => matches!(id, items::CARROT_ITEM | items::SOY_BEANS | items::KABU_ITEM),
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS | items::KABU_SEEDS | items::SUIKA_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
+        // Le lapin : la carotte, la carotte doree et le pissenlit (le daikon, le daikon dore, la tanpopo).
+        USAGI => matches!(id, items::CARROT_ITEM | items::GOLDEN_DAIKON) || id == crate::flowers::TANPOPO as Id,
         // L'abeille, les fleurs.
         BEE => crate::flowers::bee_food(id),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).

@@ -465,10 +465,10 @@ impl Server {
         (Steed::new(stats, strength), variant)
     }
 
-    /// Une harde d'uma ou de kamoshika partage sa robe (HorseGroupData, LlamaGroupData) : la premiere nee donne la
-    /// sienne aux suivantes.
+    /// Une harde d'uma ou de kamoshika, un groupe d'usagi partagent leur robe (HorseGroupData, LlamaGroupData,
+    /// RabbitGroupData) : la premiere nee donne la sienne aux suivantes.
     pub(crate) fn herd_robe(&mut self, id: u32, robe: &mut Option<u8>) {
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && matches!(m.kind, mk::UMA | mk::KAMOSHIKA)) else { return };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && matches!(m.kind, mk::UMA | mk::KAMOSHIKA | mk::USAGI)) else { return };
         match *robe {
             Some(r) => m.pet.variant = (m.pet.variant & !15) | r,
             None => *robe = Some(m.pet.variant & 15),

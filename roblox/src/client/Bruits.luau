@@ -107,6 +107,8 @@ local VOIX: { [number]: { any } } = {
 	[33] = { "plouf", 2.2 },
 	[34] = { "plouf", 2.2 },
 	[36] = { "plouf", 2.2 },
+	-- L'usagi : un petit cri, tres aigu.
+	[38] = { "tanuki", 2.1 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -197,6 +199,9 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 28 then
 		-- Le jet d'encre d'un calmar : l'ika (0), la hotaru-ika (1).
 		Bruits.jouer("plouf", ou, 0.8, if hauteur == 1 then 1.25 else 0.7)
+	elseif genre == 30 then
+		-- Le bond d'un usagi : un pas leger dans l'herbe.
+		Bruits.jouer("pas_herbe", ou, 0.3, 1.5)
 	elseif genre == 29 then
 		-- Un poisson : il fretille (0), le fugu se gonfle (1) ou se degonfle (2), pris au seau (3).
 		local sons = { { "plouf", 0.35, 1.9 }, { "ouvre", 0.6, 1.5 }, { "ferme", 0.6, 1.3 }, { "plouf", 0.8, 1.3 } }

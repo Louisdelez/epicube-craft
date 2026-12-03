@@ -4073,6 +4073,20 @@ impl App {
                 push_parts(&mut ents, &model.parts[parts.body], origin, m.yaw, k, walk, tint(shared::nettaigyo::base(r)), l);
                 push_parts(&mut ents, &model.parts[parts.eyes], origin, m.yaw, k, walk, col, l);
                 push_parts(&mut ents, &model.parts[pattern], origin, m.yaw, k, walk, tint(shared::nettaigyo::color(r)), l);
+            } else if let Some(model) = models.get(mk::USAGI as usize).filter(|_| m.kind == mk::USAGI && own.is_none()) {
+                // L'usagi : son pelage a la teinte de sa robe, les taches de la robe buchi, son visage tel quel.
+                let robe = (m.state.max(0.0) as usize).min(models::USAGI_TINTS.len() - 1);
+                let t = models::USAGI_TINTS[robe];
+                let mut fur = col;
+                for i in 0..3 {
+                    fur[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                }
+                let [coat, spots, face] = models::usagi_parts();
+                push_parts(&mut ents, &model.parts[coat], origin, m.yaw, k, walk, fur, l);
+                if robe == 3 {
+                    push_parts(&mut ents, &model.parts[spots], origin, m.yaw, k, walk, col, l);
+                }
+                push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();

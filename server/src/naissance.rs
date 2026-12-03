@@ -56,7 +56,10 @@ const CREATURES: &[Entry] = &[
 /// Les animaux d'un biome : ceux de partout, et l'okami dans les forets (5, par quatre), les cedres et les neiges
 /// (8, par quatre), comme le loup des forets, de la taiga et de la taiga enneigee ; dans les plaines, l'uma (5, par
 /// 2 a 6) et la roba (1, par 1 a 3), comme le cheval et l'ane ; dans les Alpes, la kamoshika (5, par 4 a 6), comme
-/// le lama des collines venteuses ; dans les dunes, le rakuda (1, seul), comme le chameau du desert.
+/// le lama des collines venteuses ; dans les dunes, le rakuda (1, seul), comme le chameau du desert. L'usagi, comme
+/// le lapin : dans les neiges (10, par 2 a 3, celui des plaines enneigees), les Alpes (4, par 2 a 3, celui des pentes
+/// enneigees), les cedres (4, par 2 a 3, celui de la taiga), les dunes (4, par 2 a 3) et la foret de cerisiers (2,
+/// par 2 a 6, celui du bosquet de cerisiers).
 fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
     use shared::gen::Biome;
     let mut list = CREATURES.to_vec();
@@ -68,6 +71,15 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
         Biome::Mountain => list.push(Entry { kind: mk::KAMOSHIKA, weight: 5, min: 4, max: 6 }),
         Biome::Desert => list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 }),
         _ => {}
+    }
+    let rabbits = match biome {
+        Biome::Snow => Some((10, 2, 3)),
+        Biome::Mountain | Biome::Cedar | Biome::Desert => Some((4, 2, 3)),
+        Biome::Forest => Some((2, 2, 6)),
+        _ => None,
+    };
+    if let Some((weight, min, max)) = rabbits {
+        list.push(Entry { kind: mk::USAGI, weight, min, max });
     }
     let wolves = match biome {
         Biome::Cedar | Biome::Snow => 8,
@@ -86,10 +98,12 @@ fn creatures_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 }
 
 /// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige ; pour la kamoshika, aussi la roche et la
-/// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul.
+/// neige des Alpes (qui n'ont pas d'herbe) ; pour le rakuda, le sable seul ; pour l'usagi, l'herbe, la neige et le
+/// sable.
 fn animal_ground(kind: u8, b: B) -> bool {
     match kind {
         mk::RAKUDA => b == SAND,
+        mk::USAGI => matches!(b, GRASS | SNOW | SAND),
         mk::KAMOSHIKA => matches!(b, GRASS | STONE | SNOW),
         mk::OKAMI => matches!(b, GRASS | SNOW),
         _ => b == GRASS,
@@ -165,7 +179,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI)
 }
 
 impl Server {

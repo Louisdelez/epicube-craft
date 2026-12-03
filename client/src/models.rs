@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 38] = [
+pub const NAMES: [&str; 39] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -52,6 +52,7 @@ pub const NAMES: [&str; 38] = [
     "fugu_gonfle",
     "nettaigyo",
     "nettaigyo_grand",
+    "usagi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1193,6 +1194,58 @@ pub fn tropical_parts(shape: u8) -> TropicalParts {
     TropicalParts { body: 0..body, eyes: body..eyes, patterns }
 }
 
+/// L'usagi, le lapin de la lune : son pelage (teint de sa robe au dessin), son visage (tel quel), les taches de
+/// la robe buchi (dessinees pour elle seule).
+fn usagi_fur(v: &mut Vec<Raw>) {
+    let (fur, pale) = ([236, 232, 226], [252, 250, 246]);
+    // Le corps rond, l'arriere-train plus fort, la tete ronde, les longues oreilles dressees.
+    b(v, [0.0, 0.2, 0.0], [0.12, 0.11, 0.15], fur);
+    b(v, [0.0, 0.19, -0.1], [0.14, 0.13, 0.11], fur);
+    b(v, [0.0, 0.08, 0.0], [0.1, 0.02, 0.13], pale);
+    b(v, [0.0, 0.34, 0.15], [0.1, 0.09, 0.085], fur);
+    b(v, [0.0, 0.3, 0.232], [0.045, 0.032, 0.01], pale);
+    pair_r(v, [0.045, 0.52, 0.12], [0.026, 0.11, 0.013], fur, [-10.0, 0.0, 9.0]);
+    b(v, [0.0, 0.23, -0.27], [0.045, 0.045, 0.04], pale);
+    legs(v, [0.05, 0.06, 0.1], [0.024, 0.06, 0.024], fur, 1);
+    legs(v, [0.085, 0.035, -0.1], [0.034, 0.035, 0.075], fur, -1);
+}
+
+fn usagi_face(v: &mut Vec<Raw>) {
+    let (pink, dark) = ([240, 156, 170], [60, 34, 38]);
+    pair_r(v, [0.045, 0.52, 0.134], [0.013, 0.085, 0.003], pink, [-10.0, 0.0, 9.0]);
+    eyes(v, 0.058, 0.365, 0.236, 0.022, [120, 52, 48]);
+    b(v, [0.0, 0.323, 0.243], [0.012, 0.009, 0.004], pink);
+    b(v, [0.0, 0.296, 0.243], [0.014, 0.003, 0.003], dark);
+}
+
+fn usagi_spots(v: &mut Vec<Raw>) {
+    let spot = [44, 38, 42];
+    b(v, [0.06, 0.37, 0.236], [0.04, 0.04, 0.003], spot);
+    b(v, [0.04, 0.322, -0.06], [0.07, 0.004, 0.09], spot);
+    b(v, [-0.142, 0.2, -0.1], [0.004, 0.06, 0.07], spot);
+}
+
+fn usagi(v: &mut Vec<Raw>) {
+    usagi_fur(v);
+    usagi_spots(v);
+    usagi_face(v);
+}
+
+/// Les pieces du modele de l'usagi : le pelage (teint), les taches (de la robe buchi), le visage.
+pub fn usagi_parts() -> [std::ops::Range<usize>; 3] {
+    let count = |f: fn(&mut Vec<Raw>)| {
+        let mut v = Vec::new();
+        f(&mut v);
+        v.len()
+    };
+    let (fur, spots) = (count(usagi_fur), count(usagi_spots));
+    [0..fur, fur..fur + spots, fur + spots..fur + spots + count(usagi_face)]
+}
+
+/// La teinte de chaque robe d'usagi (`mobs::USAGI_ROBES`) : chairo, shiro, kuro, buchi (blanc, ses taches a part),
+/// kin, goma.
+pub const USAGI_TINTS: [[u8; 3]; 6] = [[164, 116, 80], [255, 255, 255], [74, 66, 68], [255, 255, 255], [240, 204, 132], [178, 160, 142]];
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1230,6 +1283,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         FUGU_PUFFED => fugu_puffed(&mut v),
         NETTAIGYO => tropical(&mut v, 0),
         NETTAIGYO_LARGE => tropical(&mut v, 1),
+        USAGI => usagi(&mut v),
         _ => player(&mut v),
     }
     v

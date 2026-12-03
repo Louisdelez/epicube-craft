@@ -117,6 +117,8 @@ pub mod sound {
     pub const INK: u8 = 28;
     /// Un poisson : `pitch` 0 il fretille, 1 le fugu se gonfle, 2 il se degonfle, 3 pris au seau.
     pub const FISH: u8 = 29;
+    /// Un usagi bondit.
+    pub const HOP: u8 = 30;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }

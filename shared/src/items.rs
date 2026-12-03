@@ -219,8 +219,8 @@ pub const LINGERING_POTION: Id = 413;
 pub const TIPPED_ARROW: Id = 414;
 /// Daikon dore (la carotte doree) : vision nocturne.
 pub const GOLDEN_DAIKON: Id = 415;
-/// Patte de tanuki (la patte de lapin) : saut.
-pub const TANUKI_FOOT: Id = 416;
+/// Patte d'usagi (la patte de lapin) : saut.
+pub const USAGI_FOOT: Id = 416;
 /// Creme de braise (la creme de magma) : resistance au feu.
 pub const EMBER_CREAM: Id = 417;
 /// Kuromitsu, sucre noir (le sucre) : rapidite.
@@ -375,7 +375,11 @@ pub const FUGU_BUCKET: Id = LATE_BASE + 25;
 /// Le nettaigyo (le poisson tropical, 1 / 0,2 ; il ne se cuit pas) et son seau, qui garde sa robe.
 pub const NETTAIGYO: Id = LATE_BASE + 26;
 pub const NETTAIGYO_BUCKET: Id = LATE_BASE + 27;
-pub const LATE_END: Id = LATE_BASE + 28;
+/// L'usagi (le lapin, D9d) : sa chair crue (3 / 1,8), grillee (5 / 6), et sa peau (quatre font un cuir).
+pub const RAW_USAGI: Id = LATE_BASE + 28;
+pub const COOKED_USAGI: Id = LATE_BASE + 29;
+pub const USAGI_HIDE: Id = LATE_BASE + 30;
+pub const LATE_END: Id = LATE_BASE + 31;
 
 /// Un seau ou nage un poisson : son genre de creature.
 pub fn fish_bucket(id: Id) -> Option<u8> {
@@ -794,7 +798,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
         CARROT_ITEM => (3.0, 3.6),
-        RAW_MEAT => (3.0, 1.8),
+        RAW_MEAT | RAW_USAGI => (3.0, 1.8),
+        COOKED_USAGI => (5.0, 6.0),
         COOKED_MEAT => (8.0, 12.8),
         ROTTEN => (4.0, 0.8),
         COOKED_RICE => (3.0, 3.6),
@@ -1719,7 +1724,7 @@ pub fn name(id: Id) -> String {
         LINGERING_POTION => "Fiole de brume",
         TIPPED_ARROW => "Ya enduite",
         GOLDEN_DAIKON => "Daikon dore",
-        TANUKI_FOOT => "Patte de tanuki",
+        USAGI_FOOT => "Patte d'usagi",
         EMBER_CREAM => "Creme de braise",
         KUROMITSU => "Kuromitsu",
         HACHIMITSU => "Hachimitsu",
@@ -1813,6 +1818,9 @@ pub fn name(id: Id) -> String {
         FUGU_BUCKET => "Seau de fugu",
         NETTAIGYO => "Nettaigyo",
         NETTAIGYO_BUCKET => "Seau de nettaigyo",
+        RAW_USAGI => "Usagi cru",
+        COOKED_USAGI => "Usagi grillé",
+        USAGI_HIDE => "Peau d'usagi",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",

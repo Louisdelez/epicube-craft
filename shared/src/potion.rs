@@ -234,7 +234,7 @@ fn base_ingredient(i: Id) -> Option<Potion> {
     Some(match i {
         items::GOLDEN_DAIKON => NIGHT_VISION,
         items::EMBER_CREAM => FIRE_RESISTANCE,
-        items::TANUKI_FOOT => LEAPING,
+        items::USAGI_FOOT => LEAPING,
         items::KAPPA_SHELL => TURTLE_MASTER,
         items::KUROMITSU => SWIFTNESS,
         items::FUGU => WATER_BREATHING,

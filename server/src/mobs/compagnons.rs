@@ -350,22 +350,21 @@ impl Server {
         if m.target.is_some() {
             return None;
         }
-        if !okami {
-            return self.neko_step(m, scene, owner, speed, paths);
-        }
         // La chasse (une cible a part, qui passe avant le maitre) : une chance sur dix par tick de choisir la proie la
-        // plus proche a 16 blocs, le tanuki pour l'okami sauvage, le samourai squelette pour tous.
+        // plus proche a 16 blocs : le tanuki et l'usagi pour l'okami sauvage, le samourai squelette pour tous les
+        // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
         if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
             let wild = m.pet.owner.is_none();
+            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI)) || k == mk::SKELETON } else { wild && k == mk::USAGI };
             let prey = scene
                 .bodies
                 .iter()
-                .filter(|b| b.id != m.id && ((wild && b.kind == mk::SHEEP) || b.kind == mk::SKELETON) && b.pos.distance(m.pos) <= range)
+                .filter(|b| b.id != m.id && hunts(b.kind) && b.pos.distance(m.pos) <= range)
                 .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))
                 .map(|b| b.id);
             if let Some(prey) = prey {
                 m.pet.prey = Some(prey);
-                m.pet.anger = self.rng.range(400, 781);
+                m.pet.anger = if okami { self.rng.range(400, 781) } else { 0 };
                 m.pet.following = false;
                 m.path.clear();
             }
@@ -388,6 +387,9 @@ impl Server {
                 acts.push(Act::Bite(b.id, mk::melee(m.kind), dir, m.id));
             }
             return Some((want, Some(dir)));
+        }
+        if !okami {
+            return self.neko_step(m, scene, owner, speed, paths);
         }
         // Suivre le maitre.
         if let Some(o) = owner {
@@ -903,8 +905,8 @@ impl Server {
             let (at, yaw) = (m.pos, m.yaw);
             let roll = self.rng.range(0, 62);
             let item = match roll {
-                0..10 => items::LEATHER,
-                10..20 => items::TANUKI_FOOT,
+                0..10 => items::USAGI_HIDE,
+                10..20 => items::USAGI_FOOT,
                 20..30 => items::RAW_BIRD,
                 30..40 => items::FEATHER,
                 40..50 => items::ROTTEN,

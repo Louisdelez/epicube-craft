@@ -12,6 +12,7 @@ pub(crate) mod karakuri;
 pub(crate) mod laisse;
 pub(crate) mod mer;
 pub(crate) mod montures;
+pub(crate) mod usagi;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -104,6 +105,8 @@ pub struct Mob {
     pub(crate) karakuri: karakuri::Karakuri,
     /// Ce qui fait nager un calmar (voir `mer`).
     pub(crate) swim: mer::Swim,
+    /// Ce qui fait d'un usagi un lapin (voir `usagi`).
+    pub(crate) usagi: usagi::Usagi,
 }
 
 impl Mob {
@@ -123,9 +126,13 @@ impl Mob {
     }
 
     /// Ce que les joueurs voient d'un tanuki : sa couleur, et s'il est tondu (bit 4) ; d'une barque : le bois de
-    /// son essence.
+    /// son essence ; d'un usagi : sa robe.
     fn fleece_state(&self) -> Option<i16> {
         if mk::is_boat(self.kind) {
+            return Some(self.pet.variant as i16);
+        }
+        // La robe d'un usagi.
+        if self.kind == mk::USAGI {
             return Some(self.pet.variant as i16);
         }
         (self.kind == mk::SHEEP).then(|| (self.pet.variant & 15) as i16 | if self.shorn > 0.0 { 16 } else { 0 })
@@ -245,9 +252,8 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         // Le hone-uma laisse 0 a 2 os, le kusare-uma 2 a 3 chairs putrides.
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
         mk::KUSARE_UMA => vec![some(items::ROTTEN, 2, 3, rng)],
-        // Le tanuki laisse parfois sa patte (une fois sur dix, comme la patte de lapin).
-        // Sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
-        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng), rng.chance(0.1).then(|| Stack::new(items::TANUKI_FOOT, 1))],
+        // Le tanuki : sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
+        mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::ZOMBIE => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
@@ -326,6 +332,10 @@ impl Server {
         }
         // Le nettaigyo nait d'une robe commune ou tiree au hasard (son banc la lui donne ensuite).
         let fish_robe = if kind == mk::NETTAIGYO { shared::nettaigyo::spawn_robe(|n| self.rng.range(0, n as i32) as u32) } else { 0 };
+        // L'usagi nait de la robe de son pays (son groupe la lui donne ensuite).
+        if kind == mk::USAGI {
+            variant = usagi::birth_robe(self, pos);
+        }
         let (steed, robe) = self.steed_birth(kind);
         let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
         if mk::equine(kind) {
@@ -392,6 +402,7 @@ impl Server {
             leash: Default::default(),
             karakuri: karakuri::Karakuri::new(&mut self.rng),
             swim: mer::Swim::with_robe(fish_robe),
+            usagi: usagi::Usagi::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -428,6 +439,11 @@ impl Server {
             if s.kind == mk::NETTAIGYO && s.stats[0].is_finite() {
                 m.swim.robe = (s.stats[0].max(0.0) as u16) & 0x0FFF;
             }
+        }
+        // La robe d'un usagi, et son envie de daikon.
+        if s.kind == mk::USAGI {
+            m.pet.variant = s.variant.min(5);
+            m.usagi.carrot = s.fuel.max(0);
         }
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
@@ -521,6 +537,8 @@ impl Server {
                     m.steed.strength as i32
                 } else if mk::is_fish(m.kind) {
                     m.pet.kept as i32
+                } else if m.kind == mk::USAGI {
+                    m.usagi.carrot
                 } else {
                     m.ride.fuel
                 },
@@ -1123,7 +1141,10 @@ impl Server {
                 } else {
                     None
                 };
+                // L'usagi fuit ou va grignoter un daikon (voir `usagi`).
+                let bunny = if m.kind == mk::USAGI && partner.is_none() && lured.is_none() { self.usagi_step(m, &scene, &players, speed, &mut paths) } else { None };
                 match (partner, lured, parent) {
+                    (None, None, _) if bunny.is_some() => (want, face) = bunny.unwrap_or_default(),
                     (Some(to), _, _) => {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
@@ -1231,6 +1252,11 @@ impl Server {
                 }
             }
 
+            // L'usagi ne va que par bonds.
+            if m.kind == mk::USAGI && reins.is_none() && m.seat.is_none() {
+                let panic = m.panic > 0.0;
+                self.usagi_hop(m, &mut want, panic);
+            }
             // Physique.
             let body = self.world.get([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
             let k = (8.0 * DT).min(1.0);
@@ -1427,6 +1453,7 @@ impl Server {
                         (n > 0).then(|| Stack::new(item, n.min(64) as u8))
                     }).collect(),
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
+                    None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
@@ -1458,7 +1485,8 @@ impl Server {
                 // La fourrure du tanuki n'en profite pas : elle est d'une piece, a sa couleur.
                 // Le poisson non plus : il tombe seul (pas de Butin dans sa table).
                 let fleece = m.kind == mk::SHEEP;
-                let looting = if mk::is_fish(m.kind) { 0 } else { looting };
+                // L'usagi a deja le sien.
+                let looting = if mk::is_fish(m.kind) || m.kind == mk::USAGI { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
                     .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st } })
@@ -2500,6 +2528,13 @@ impl Server {
             }
             if let (Some(color), Some(m)) = (fleece, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet.variant = color;
+            }
+            // Le petit usagi prend la robe de l'un de ses parents, une fois sur vingt celle de son pays.
+            if kind == mk::USAGI && self.rng.range(0, 20) != 0 {
+                let robe = if self.rng.chance(0.5) { self.mobs[i].pet.variant } else { self.mobs[j].pet.variant };
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.pet.variant = robe;
+                }
             }
             if let (Some((_, steed, variant)), Some(m)) = (foal, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.steed = steed;

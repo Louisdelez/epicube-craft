@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -368,6 +368,16 @@ fn meat(k: &mut Kit, flesh: Mat, fat: Mat) {
     k.b([1.2, 4.4, 0.0], [2.4, 2.4, 3.4], IVORY);
     k.b([1.2, 4.4, 0.0], [1.0, 1.0, 3.6], m(0xC8A890));
     k.turn(0, [0.0, 0.0, -12.0], [0.0, 4.6, 0.0]);
+}
+
+/// Un cuissot d'usagi : la chair autour de son os.
+fn haunch(k: &mut Kit, flesh: Mat, fat: Mat) {
+    k.b([0.0, 8.4, 0.0], [5.6, 6.0, 3.0], flesh);
+    k.b([0.0, 8.4, 0.0], [4.4, 7.2, 3.1], flesh);
+    k.b([-1.2, 12.4, 0.0], [3.0, 1.0, 3.2], fat);
+    k.b([0.0, 2.2, 0.0], [1.2, 2.4, 1.2], IVORY);
+    k.b([0.0, 0.6, 0.0], [2.0, 1.0, 1.4], IVORY);
+    k.turn(0, [0.0, 0.0, 18.0], [0.0, 8.0, 0.0]);
 }
 
 /// Seau japonais (oke) : douves, cercles de bambou et anse en bois.
@@ -720,6 +730,18 @@ pub fn design(id: Id) -> Kit {
         RAW_MEAT => meat(k, ma(0xD85A66, 0xF6C0C4, Pat::Dots), m(0xF6E8DC)),
         COOKED_MEAT => meat(k, ma(0xA8643A, 0x5E3420, Pat::Bands), m(0xE0B880)),
         ROTTEN => meat(k, ma(0x8E2A4A, 0x7AB84A, Pat::Dots), m(0xB89AC0)),
+        RAW_USAGI => haunch(k, ma(0xE07A80, 0xF8C8CC, Pat::Dots), m(0xF6E8DC)),
+        COOKED_USAGI => haunch(k, ma(0xB8743E, 0x6E3E1E, Pat::Bands), m(0xE8C088)),
+        USAGI_HIDE => {
+            // Une peau souple, poil gris-brun, les pattes ecartees.
+            let fur = mp(0xB8A088, Pat::Speck);
+            k.b([0.0, 8.0, 0.0], [6.0, 7.0, 0.6], fur);
+            for (x, y) in [(-4.0, 12.4), (4.0, 12.4), (-4.0, 3.6), (4.0, 3.6)] {
+                k.b([x, y, 0.0], [2.0, 1.8, 0.6], fur);
+            }
+            k.b([0.0, 14.6, 0.0], [2.2, 1.4, 0.6], fur);
+            k.b([0.0, 8.0, 0.15], [3.6, 4.6, 0.6], m(0xE6D6C2));
+        }
         LEATHER => {
             let l = mp(0xA8643A, Pat::Speck);
             k.b([0.0, 8.0, 0.0], [9.0, 10.0, 0.7], l);
@@ -906,7 +928,7 @@ pub fn design(id: Id) -> Kit {
             k.b([-0.8, 12.6, 0.0], [1.0, 4.2, 1.0], m(0x5E9A3E));
             k.b([0.9, 12.2, 0.0], [1.0, 3.4, 1.0], m(0x4A8A34));
         }
-        TANUKI_FOOT => {
+        USAGI_FOOT => {
             // Une patte brune aux coussinets sombres.
             k.b([0.0, 7.0, 0.0], [3.4, 9.0, 3.0], ma(0x8A6A4A, 0x5E4632, Pat::Bands));
             k.b([0.0, 2.0, 0.6], [4.4, 2.4, 3.0], m(0x6E543C));

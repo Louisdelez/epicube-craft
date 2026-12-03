@@ -378,7 +378,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Flèches à effet (potion persistante + 8 flèches, durée ÷8) | tir à effet | rien | `absent` | « Ya enduites » |
 | Vision nocturne (carotte dorée) 3/8 min | voir la nuit | rien | `absent` | « Neko-me » à la carotte dorée |
 | Invisibilité (vision nocturne + œil fermenté) 3/8 min | se cacher | rien | `absent` | « Kakure-mino » |
-| Saut (patte de lapin) 3/8 min, II 1 min 30 | sauter | rien | `absent` | patte de tanuki |
+| Saut (patte de lapin) 3/8 min, II 1 min 30 | sauter | remède de saut, patte d'usagi (C9, D9d) | `identique` | — |
 | Résistance au feu (crème de magma) 3/8 min | lave | rien | `absent` | « crème de braise » |
 | Rapidité (sucre) 3/8 min, II 1 min 30 | vitesse | rien | `absent` | sucre noir « kuromitsu » |
 | Lenteur (saut/rapidité + œil fermenté) 1 min 30/4 min, IV 20 s | entraver | rien | `absent` | — (inversion) |
@@ -411,7 +411,7 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Côtelette crue 3 / 1,8 ; cuite 8 / 12,8 | viande | même viande (sanglier) | `identique` | — |
 | Poulet cru 2 / 1,2 (Faim 30 s, 30 %) ; cuit 6 / 7,2 | volaille | grue crue (nausée 30 s, 30 %) / yakitori | `identique` | — |
 | Mouton cru 2 / 1,2 ; cuit 6 / 9,6 | viande | rien | `absent` | venaison de cerf |
-| Lapin cru 3 / 1,8 ; cuit 5 / 6 | viande | rien | `absent` | « Usagi » (lièvre) |
+| Lapin cru 3 / 1,8 ; cuit 5 / 6 | viande | Usagi cru 3 / 1,8, grillé 5 / 6 (D9d) | `identique` | — |
 | Morue crue 2 / 0,4 ; cuite 5 / 6 | poisson | saba cru 2 / 0,4 ; saba grillé 5 / 6 (D9b) | `identique` | — |
 | Saumon cru 2 / 0,4 ; cuit 6 / 9,6 | poisson | sake cru / sake grillé (D9b) | `identique` | — |
 | Poisson tropical 1 / 0,2 | pêche | Nettaigyo `NETTAIGYO` 1 / 0,2 (D9c) | `identique` | — |

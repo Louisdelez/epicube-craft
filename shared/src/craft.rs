@@ -328,6 +328,13 @@ fn builtin() -> &'static [Recipe] {
         add_any(&mut v, &[crate::blocks::DORO as Id, WHEAT_ITEM], crate::blocks::DORO_KATAME as Id, 1);
         add_any(&mut v, &[crate::blocks::DORO as Id, crate::blocks::HIRUGI_NE as Id], crate::blocks::DORO_NE as Id, 1);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
+        // Le nabe d'usagi (le ragout de lapin) : l'usagi grille, le daikon, l'edamame (la pomme de terre cuite), un
+        // champignon des deux et un bol.
+        for kinoko in [crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id] {
+            add(&mut v, &[" U ", "DEK", " B "], &[('U', COOKED_USAGI), ('D', CARROT_ITEM), ('E', EDAMAME), ('K', kinoko), ('B', BOWL)], NABE, 1);
+        }
+        // Quatre peaux d'usagi font un cuir.
+        add(&mut v, &["UU", "UU"], &[('U', USAGI_HIDE)], LEATHER, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
         // Une kabocha donne quatre graines, comme la citrouille ; une tranche de suika, une graine ; neuf tranches,
@@ -833,6 +840,7 @@ pub fn smelt(id: Id) -> Option<Id> {
         RAW_BIRD => YAKITORI,
         RAW_FISH => COOKED_SABA,
         RAW_SAKE => COOKED_FISH,
+        RAW_USAGI => COOKED_USAGI,
         TEA_LEAF => DRIED_TEA,
         // Un feuillage, de n'importe quelle essence, seche en litiere ochiba.
         x if crate::woods::is_leaves(x as B) => crate::blocks::OCHIBA as Id,
