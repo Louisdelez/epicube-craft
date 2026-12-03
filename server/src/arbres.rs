@@ -357,6 +357,35 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=kakao) : devant le joueur, trois troncs de kusu portant des cabosses de kakao
+    /// a leurs trois ages, tournees vers le tronc.
+    pub(crate) fn demo_kakao(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let log = shared::woods::log(shared::woods::KUSU);
+        for (k, x) in [-4, 0, 4].into_iter().enumerate() {
+            let p = [o[0] + x, o[1], o[2] + 6];
+            for dy in 0..5 {
+                self.world.set([p[0], p[1] + dy, p[2]], log, 0);
+            }
+            // Face au joueur (-z), sur le cote, et plus haut l'age suivant.
+            for (dy, d, age) in [(1, 3usize, k), (2, 0, (k + 1) % 3), (3, 1, (k + 2) % 3), (0, 3, 2 - k)] {
+                let q = [p[0] + shared::signal::DIRS4[d][0], p[1] + dy, p[2] + shared::signal::DIRS4[d][2]];
+                self.world.set(q, KAKAO, shared::kakao::meta((d ^ 1) as u8, age as u8));
+            }
+        }
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un
     /// shiitake et un beni-tengu a leur pied, et un muret de blocs de champignon poses a la main.
     pub(crate) fn demo_mushrooms(&mut self) {

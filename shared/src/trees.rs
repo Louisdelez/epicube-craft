@@ -219,6 +219,31 @@ pub fn nest(tree: &Tree, rng: &mut Rng, air: &dyn Fn([i32; 3]) -> bool) -> Optio
 /// chaque buche, deux fois sur trois) et en laissent pendre de leurs feuilles (une fois sur quatre par cote libre,
 /// jusqu'a cinq cases de long) ; le hinoki des marais aussi de ses feuilles, le hirugi une fois sur huit. Le kusu
 /// ne en pousse (`grown`) n'en a pas, le kusu geant si. `air` dit ou il y a de l'air autour de l'arbre.
+/// Les cabosses de kakao d'un kusu des jungles (CocoaDecorator, une chance de 0,2) : pas sur celui qui a pousse
+/// d'une pousse ; une fois sur cinq, contre les buches a deux cases au plus de la plus basse, de chaque cote une
+/// fois sur quatre, dans l'air, d'un age au hasard. Rend les cases et leur meta (voir `kakao`).
+pub fn pods(tree: &Tree, rng: &mut Rng, grown: bool, air: &dyn Fn([i32; 3]) -> bool) -> Vec<([i32; 3], u8)> {
+    if grown || tree.kind != KUSU || rng.f() >= 0.2 {
+        return vec![];
+    }
+    let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
+    let Some(low) = tree.logs.iter().map(|l| l.0[1]).min() else { return vec![] };
+    let mut out = Vec::new();
+    for (p, _) in tree.logs.iter().filter(|l| l.0[1] - low <= 2) {
+        for (k, d) in crate::signal::DIRS4.iter().enumerate() {
+            if rng.f() > 0.25 {
+                continue;
+            }
+            let q = [p[0] + d[0], p[1], p[2] + d[2]];
+            if !own.contains(&q) && air(q) && !out.iter().any(|(o, _)| *o == q) {
+                // La cabosse regarde le tronc : le cote oppose a `d`.
+                out.push((q, crate::kakao::meta((k ^ 1) as u8, rng.range(0, 3) as u8)));
+            }
+        }
+    }
+    out
+}
+
 pub fn vines(tree: &Tree, rng: &mut Rng, grown: bool, air: &dyn Fn([i32; 3]) -> bool) -> Vec<([i32; 3], u8)> {
     let (trunk, leaves) = match tree.kind {
         KUSU if !grown => (true, 0.25),
@@ -1372,6 +1397,31 @@ mod tests {
 
     /// D6f : l'arbre-satsuki plie d'un cote, couche une ou deux buches au sommet, porte un feuillage epars de
     /// satsuki dont un sur quatre en fleurs, sur sa terre nebari.
+    #[test]
+    fn jungle_kusu_carry_cocoa_pods_low_on_their_trunk() {
+        let (mut with, mut count, mut ages) = (0, 0, [0; 3]);
+        for seed in 0..400 {
+            let t = open(KUSU, seed);
+            let found = pods(&t, &mut Rng::new(seed * 7 + 1), false, &|_| true);
+            assert!(pods(&t, &mut Rng::new(seed * 7 + 1), true, &|_| true).is_empty());
+            with += !found.is_empty() as i32;
+            for (q, m) in &found {
+                // Contre une buche du bas, tournee vers elle.
+                let d = crate::signal::DIRS4[crate::kakao::dir(*m) as usize];
+                assert!(q[1] <= 2 && t.logs.iter().any(|l| l.0 == [q[0] + d[0], q[1], q[2] + d[2]]), "{q:?} {m}");
+                ages[crate::kakao::age(*m) as usize] += 1;
+                count += 1;
+            }
+        }
+        // Un kusu sur cinq, et alors trois buches de quatre cotes a une chance sur quatre : trois cabosses en moyenne.
+        assert!((50..110).contains(&with) && count > with * 2 && ages.iter().all(|a| *a > count / 5), "{with} {count} {ages:?}");
+        assert!(pods_of_other_trees_are_none());
+    }
+
+    fn pods_of_other_trees_are_none() -> bool {
+        (0..20).all(|s| pods(&open(HINOKI, s), &mut Rng::new(3), false, &|_| true).is_empty())
+    }
+
     #[test]
     fn the_satsuki_tree_bends_and_blooms() {
         let (mut all, mut blooming) = (0, 0);

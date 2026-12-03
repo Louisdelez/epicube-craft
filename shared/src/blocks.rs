@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = AKITABUKI_E + 1;
+pub const HIGH_END: B = KAKAO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -77,6 +77,8 @@ pub const HIGENE: B = TSUTA + 19;
 pub const FUKI: B = TSUTA + 20;
 pub const AKITABUKI: B = TSUTA + 21;
 pub const AKITABUKI_E: B = TSUTA + 22;
+/// La cabosse de kakao (cocoa, voir `kakao`) : meta, le cote du tronc et l'age ; elle se pose avec sa feve.
+pub const KAKAO: B = TSUTA + 23;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -869,7 +871,7 @@ pub mod t {
     /// La suite des plantes, au bout des nouveaux blocs de la troisieme page (18 places) : le satsuki (dessus,
     /// cotes), le satsuki en fleurs (dessus, cotes), leurs tiges, leurs feuillages (simple, en fleurs), la terre a
     /// racines et les racines pendantes ; le fuki (bas, haut), la feuille de l'akita-buki (dessus, dessous et
-    /// tranche), sa tige.
+    /// tranche), sa tige ; la cabosse de kakao a ses trois ages, sa queue.
     pub const FLORA1: u16 = PAGE3 + 110;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -940,6 +942,8 @@ pub enum Shape {
     /// Akita-buki (BigDripleafBlock) : sa tige derriere, et, pour la feuille, un plan qui penche et bascule (voir
     /// `fuki`) ; la feuille arrete les corps tant qu'elle n'a pas bascule, la tige seule les laisse passer.
     Leaf,
+    /// Cabosse de kakao (CocoaBlock) : un pave qui grossit avec l'age, contre le flanc d'un tronc, et sa queue.
+    Pod,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -953,6 +957,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
+        KAKAO => Shape::Pod,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1036,7 +1041,7 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
-        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush => true,
+        Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
         // La feuille de l'akita-buki, tant qu'elle n'a pas bascule ; pas sa tige.
         Shape::Leaf => b == AKITABUKI && crate::fuki::tilt(m) != crate::fuki::FULL,
         // Le kido ouvert se traverse.
@@ -1327,6 +1332,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
+        Shape::Pod => vec![crate::kakao::pod_box(m)],
         // L'akita-buki : la feuille et le haut de sa tige ; sa tige seule se traverse, on la vise quand meme.
         Shape::Leaf if b == AKITABUKI => crate::fuki::head_boxes(m),
         Shape::Leaf if collide => vec![],
@@ -1434,6 +1440,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push((crate::fuki::leaf_box(m), std::array::from_fn(|f| tile(b, m, f)), false));
         }
         return v;
+    }
+    // La cabosse de kakao : son pave, et sa queue, un plan a plat jusqu'au tronc.
+    if b == KAKAO {
+        let pod = [t::FLORA1 + 14 + crate::kakao::age(m) as u16; 6];
+        return vec![(crate::kakao::pod_box(m), pod, false), (crate::kakao::stem_box(m), [t::FLORA1 + 17; 6], true)];
     }
     // Le satsuki : son pave de feuilles sur la moitie haute, et ses tiges, deux plans a plat en croix dessous.
     if shape(b) == Shape::Bush {
@@ -1856,6 +1867,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         // La feuille : son dessus en haut ; pendante, partout.
         AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as u16,
         AKITABUKI_E => t::FLORA1 + 13,
+        KAKAO => t::FLORA1 + 14 + crate::kakao::age(m) as u16,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

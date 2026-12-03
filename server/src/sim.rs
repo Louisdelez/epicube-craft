@@ -570,7 +570,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
@@ -614,6 +614,12 @@ impl Server {
             CACTUS => self.tick_cactus(p, m),
             SATOKIBI => self.tick_cane(p, m),
             SHIITAKE | BENITENGU => self.tick_mushroom(p, b),
+            // La cabosse murit d'un age une fois sur cinq (CocoaBlock.randomTick).
+            KAKAO if shared::kakao::age(m) < shared::kakao::AGE_MAX => {
+                if self.rng.range(0, 5) == 0 {
+                    self.world.set(p, b, shared::kakao::meta(shared::kakao::dir(m), shared::kakao::age(m) + 1));
+                }
+            }
             _ => {}
         }
     }

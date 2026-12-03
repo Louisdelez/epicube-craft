@@ -1399,6 +1399,21 @@ pub fn design(id: Id) -> Kit {
                 k.b([-0.4, 2.8, 2.25], [0.8, 0.8, 0.2], shine);
             }
         }
+        KAKAO_MAME => {
+            // Deux feves de kakao brunes, ovales, fendues d'une raie claire.
+            let (bean, seam) = (ma(0x6B3A1E, 0x8A5230, Pat::Dots), m(0xB07A4A));
+            for (x, z, a) in [(-1.6, 0.4, 20.0), (1.6, -0.4, -25.0)] {
+                k.r([x, 2.0, z], [2.8, 2.4, 4.4], bean, [0.0, a, 0.0]);
+                k.r([x, 3.25, z], [0.5, 0.2, 3.6], seam, [0.0, a, 0.0]);
+            }
+        }
+        KUKKI => {
+            // Un biscuit rond et dore, pique d'eclats de kakao.
+            k.disc([0.0, 0.8, 0.0], 9.0, 1.6, ma(0xD8A060, 0xE8BC7A, Pat::Dots));
+            for (x, z) in [(-2.0, -1.2), (1.6, -2.2), (0.4, 1.6), (-2.6, 2.0), (2.8, 1.2)] {
+                k.b([x, 1.7, z], [1.2, 0.4, 1.2], m(0x4A2814));
+            }
+        }
         HOZUKI_MI => {
             // Le fruit de hozuki : sa lanterne de papier orange, cotelee, pointue en bas, sur une queue verte.
             let (skin, rib, glow, stalk) = (m(0xF08A24), m(0xC8501A), m(0xFFE08A), m(0x4A7A2E));

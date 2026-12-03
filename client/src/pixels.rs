@@ -2781,7 +2781,54 @@ fn satsuki_tiles(img: &mut Img) {
     Canvas::cutout(&AKITABUKI_LEAF, FUKI_PAL).blit(img, t::FLORA1 + 11, 255);
     Canvas::tiled(&AKITABUKI_EDGE, FUKI_PAL).blit(img, t::FLORA1 + 12, 255);
     Canvas::cutout(&AKITABUKI_STEM, FUKI_PAL).blit(img, t::FLORA1 + 13, 255);
+    for (k, pal) in [KAKAO_GREEN, KAKAO_TAN, KAKAO_RIPE].into_iter().enumerate() {
+        Canvas::tiled(&KAKAO_POD, pal).blit(img, t::FLORA1 + 14 + k as u16, 255);
+    }
+    Canvas::cutout(&KAKAO_STEM, FUKI_PAL).blit(img, t::FLORA1 + 17, 255);
 }
+
+/// La cabosse de kakao : des cotes en long, plus claires sur leur arete.
+const KAKAO_POD: Map = [
+    "abccbaabccbaabcc",
+    "abccbaabccbaabcc",
+    "abcdbaabcdbaabcd",
+    "abccbaabccbaabcc",
+    "abccbaabccbaabcc",
+    "abccbaabcdbaabcc",
+    "abcdbaabccbaabcc",
+    "abccbaabccbaabcd",
+    "abccbaabccbaabcc",
+    "abccbaabcdbaabcc",
+    "abcdbaabccbaabcc",
+    "abccbaabccbaabcc",
+    "abccbaabccbaabcd",
+    "abccbaabcdbaabcc",
+    "abccbaabccbaabcc",
+    "abcdbaabccbaabcc",
+];
+/// Verte, puis blonde, puis mure, d'un orange brun.
+const KAKAO_GREEN: &Pal = &[('a', 0x3E6A22), ('b', 0x5A8A2E), ('c', 0x76A83A), ('d', 0x9AC85A)];
+const KAKAO_TAN: &Pal = &[('a', 0x8A6A2A), ('b', 0xAE8A3A), ('c', 0xC8A452), ('d', 0xE0C27A)];
+const KAKAO_RIPE: &Pal = &[('a', 0x7A3A14), ('b', 0x9E5220), ('c', 0xC0702E), ('d', 0xDE9450)];
+/// La queue qui la tient au tronc : un crochet vert.
+const KAKAO_STEM: Map = [
+    "........ssss....",
+    "........sSSs....",
+    ".......sSs......",
+    ".......sS.......",
+    "......sSs.......",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+    "......sS........",
+];
 
 /// Les fuki et les akita-buki : un vert tendre, des nervures claires, des tiges vert pale.
 const FUKI_PAL: &Pal = &[('a', 0x2E6B2A), ('b', 0x4C9A3A), ('c', 0x6FBF4E), ('v', 0xB6E07A), ('s', 0x8DB85A), ('S', 0x6A9440)];

@@ -242,6 +242,10 @@ impl Server {
                     self.grow_satsuki(pos);
                 }
             }
+            // La cabosse de kakao passe a l'age suivant (CocoaBlock.performBonemeal).
+            KAKAO if shared::kakao::age(m) < shared::kakao::AGE_MAX => {
+                self.world.set(pos, b, shared::kakao::meta(shared::kakao::dir(m), shared::kakao::age(m) + 1));
+            }
             // Le fuki devient un akita-buki de 2 a 5 de haut (SmallDripleafBlock.performBonemeal).
             FUKI => {
                 let base = if m & DOOR_UPPER != 0 { add(pos, [0, -1, 0]) } else { pos };
@@ -926,6 +930,47 @@ mod tests {
         srv.world.set(roof, AIR, 0);
         srv.run_updates(2);
         assert_eq!(srv.world.get(below).unwrap().0, AIR);
+    }
+
+    /// D6f : la feve se pose contre un kusu, la cabosse murit au hasard ou a l'engrais, rend une ou trois feves, et
+    /// tombe sans son tronc.
+    #[test]
+    fn kakao_hangs_on_kusu_and_ripens() {
+        let (mut srv, c) = lab();
+        let log = [c[0], c[1], c[2]];
+        srv.world.set(log, shared::woods::log(shared::woods::KUSU), 0);
+        let side = [c[0] + 1, c[1], c[2]];
+        let _rx = player(&mut srv, [c[0] + 3, c[1] - 1, c[2]], Some(Stack::new(items::KAKAO_MAME, 4)));
+        // Pas sur le dessus, ni contre un hinoki.
+        assert!(!srv.place(1, log, [c[0], c[1] + 1, c[2]]));
+        assert!(srv.place(1, log, side));
+        assert_eq!(srv.world.get(side), Some((KAKAO, shared::kakao::meta(1, 0))));
+        srv.world.set([c[0] - 3, c[1], c[2]], shared::woods::log(shared::woods::HINOKI), 0);
+        assert!(!srv.place(1, [c[0] - 3, c[1], c[2]], [c[0] - 2, c[1], c[2]]));
+        // L'engrais : un age de plus, jusqu'au troisieme.
+        assert!(srv.fertilize(side, KAKAO, meta(&srv, side)));
+        assert!(srv.fertilize(side, KAKAO, meta(&srv, side)));
+        assert_eq!(shared::kakao::age(meta(&srv, side)), 2);
+        assert!(!srv.fertilize(side, KAKAO, meta(&srv, side)));
+        // Mure, elle rend trois feves ; verte, une.
+        assert_eq!(items::drops(KAKAO, meta(&srv, side), &mut shared::util::Rng::new(1))[0], Stack::new(items::KAKAO_MAME, 3));
+        assert_eq!(items::drops(KAKAO, shared::kakao::meta(1, 1), &mut shared::util::Rng::new(1))[0], Stack::new(items::KAKAO_MAME, 1));
+        // Au hasard, une fois sur cinq par tic.
+        let back = [c[0], c[1], c[2] + 1];
+        srv.world.set(back, KAKAO, shared::kakao::meta(3, 0));
+        let mut ticks = 0;
+        while shared::kakao::age(meta(&srv, back)) == 0 {
+            srv.random_tick(back);
+            ticks += 1;
+        }
+        assert!(ticks < 80, "{ticks}");
+        // Le tronc s'en va : les cabosses tombent.
+        srv.drops.clear();
+        srv.break_block(log, true);
+        srv.run_updates(3);
+        assert!(srv.world.get(side).is_some_and(|x| x.0 == AIR) && srv.world.get(back).is_some_and(|x| x.0 == AIR));
+        assert!(srv.drops.iter().any(|d| d.stack == Stack::new(items::KAKAO_MAME, 3)));
+        assert_eq!((items::compost_chance(items::KAKAO_MAME), items::meal(items::KUKKI)), (0.65, Some((2.0, 0.4))));
     }
 
     /// D6f : le fuki devient akita-buki ; la feuille penche sous les pas, bascule, se redresse ; le ki la tient ;

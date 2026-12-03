@@ -333,7 +333,11 @@ pub const GLOW_INK: Id = LATE_BASE + 1;
 pub const HOZUKI_MI: Id = LATE_BASE + 2;
 /// Kinoko-jiru (le ragout de champignons) : un bol, un shiitake et un beni-tengu-take ; 6 / 7,2.
 pub const KINOKO_JIRU: Id = LATE_BASE + 3;
-pub const LATE_END: Id = LATE_BASE + 4;
+/// La feve de kakao (la feve de cacao) : elle pose la cabosse contre un kusu et donne la teinture brune ; le
+/// biscuit au kakao (le cookie).
+pub const KAKAO_MAME: Id = LATE_BASE + 4;
+pub const KUKKI: Id = LATE_BASE + 5;
+pub const LATE_END: Id = LATE_BASE + 6;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -715,6 +719,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         NORI => (1.0, 0.6),
         // Le fruit de hozuki, comme la baie lumineuse : 2 points, 0,4 de satiete.
         HOZUKI_MI => (2.0, 0.4),
+        // Le biscuit au kakao, comme le cookie : 2 points, 0,4 de satiete.
+        KUKKI => (2.0, 0.4),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
@@ -807,8 +813,8 @@ pub fn compost_chance(id: Id) -> f64 {
     match id {
         SEEDS | KABOCHA_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE => 0.5,
-        WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | APPLE => 0.65,
-        BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
+        WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | APPLE | KAKAO_MAME => 0.65,
+        BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
             TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE | FUKI => 0.3,
@@ -945,6 +951,9 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if id == TAKENOKO as Id => None,
         // De meme la liane hozuki : on pose son fruit.
         HOZUKI_MI => Some(HOZUKI),
+        // La feve pose la cabosse ; la cabosse n'est pas un objet.
+        KAKAO_MAME => Some(KAKAO),
+        _ if id == KAKAO as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
@@ -955,7 +964,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E)
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -973,6 +982,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE => [0, 1, 0],
+        // La cabosse tient au tronc qu'elle touche.
+        KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
         // Le tsuri-doro pendu tient au bloc du dessus.
         _ if crate::blocks::is_lantern(b) && m & 1 == 1 => [0, 1, 0],
         // La banniere accrochee tient au mur qu'elle a dans le dos.
@@ -1007,6 +1018,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         FUKI => crate::fuki::small_placeable(below) || below == FUKI,
         AKITABUKI => crate::fuki::head_holds(below),
         AKITABUKI_E => below == AKITABUKI_E || crate::fuki::placeable(below),
+        // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
+        KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
@@ -1427,6 +1440,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         TAKENOKO => one(BAMBOO as Id, 1),
         // La liane hozuki ne rend que ses lanternes mures.
         HOZUKI | HOZUKI_PLANT if m & crate::blocks::HOZUKI_LIT != 0 => one(HOZUKI_MI, 1),
+        KAKAO => one(KAKAO_MAME, crate::kakao::beans(m) as i32),
         // Un chapeau de champignon geant : un tirage de -6 a 2 champignons, rien sous 1 (sept fois sur neuf) ; le
         // pied ne rend rien sans le Toucher de soie.
         ONI_SHIITAKE | ONI_BENITENGU => match rng.range(-6, 3) {
@@ -1584,6 +1598,8 @@ pub fn name(id: Id) -> String {
         NENDO_BALL => "Boule d'argile",
         INK_SAC => "Poche d'encre sumi",
         HOZUKI_MI => "Fruit de hozuki",
+        KAKAO_MAME => "Fève de kakao",
+        KUKKI => "Biscuit au kakao",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
@@ -1791,6 +1807,7 @@ pub fn name(id: Id) -> String {
             HIGENE => "Racines higene",
             FUKI => "Fuki",
             AKITABUKI => "Akita-buki",
+            KAKAO => "Cabosse de kakao",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",

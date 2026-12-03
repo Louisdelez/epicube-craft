@@ -505,6 +505,16 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			local mn, mx = tourner(feuille, dir)
 			pave(groupe, coin, mn, mx, t, bloc, nil, penche < 3)
 		end
+	elseif info.forme == 25 then
+		-- Cabosse de kakao (shared::kakao) : un pave de 4 + 2 x age seiziemes de large et 5 + 2 x age de haut, colle
+		-- au tronc qu'elle regarde (bits 0-1), son age aux bits 2-3 ; sa queue monte jusqu'au tronc.
+		local dir = bit32.band(m, 3)
+		local age = math.min(bit32.band(bit32.rshift(m, 2), 3), 2)
+		local w, h = 4 + 2 * age, 5 + 2 * age
+		local mn, mx = tourner({ 8 - w / 2, 12 - h, 15 - w, 8 + w / 2, 12, 15 }, dir)
+		pave(groupe, coin, mn, mx, tuiles, bloc, nil, true)
+		mn, mx = tourner({ 7.8, 12, 12, 8.2, 16, 16 }, dir)
+		pave(groupe, coin, mn, mx, table.create(6, S.kakaoQueue), bloc)
 	elseif info.forme == 22 then
 		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
 		-- a 3 : +x, -x, +z, -z), le dessus (bit 4) et, pour le lichen hotaru, le dessous (bit 5). On la traverse.

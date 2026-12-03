@@ -137,6 +137,8 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     add(v, &["NNN", "NTN", "NNN"], &[('N', GOLD_NUGGET), ('T', crate::flowers::TANPOPO as Id)], crate::flowers::KIN_TANPOPO as Id, 1);
     // La poche d'encre sumi donne la teinture noire.
     add_any(v, &[INK_SAC], dye(dyes::BLACK), 1);
+    // La feve de kakao donne la teinture brune.
+    add_any(v, &[KAKAO_MAME], dye(dyes::BROWN), 1);
     // Les melanges.
     let d = dye;
     add_any(v, &[d(dyes::RED), d(dyes::YELLOW)], d(dyes::ORANGE), 2);
@@ -303,6 +305,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["TN", "SB"], &[('T', TOFU), ('N', NORI), ('S', SOY_BEANS), ('B', BOWL)], MISO_SOUP, 1);
         // Le kinoko-jiru (mushroom_stew) : sans forme.
         add_any(&mut v, &[BOWL, crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id], KINOKO_JIRU, 1);
+        // Le biscuit au kakao : une feve entre deux gerbes de riz, huit biscuits (le cookie).
+        add(&mut v, &["RKR"], &[('R', WHEAT_ITEM), ('K', KAKAO_MAME)], KUKKI, 8);
         // Deux mousses, trois tapis de mousse.
         add(&mut v, &["MM"], &[('M', crate::blocks::MOSS as Id)], crate::blocks::MOSS_CARPET as Id, 3);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
@@ -946,6 +950,8 @@ mod tests {
         assert_eq!((fuel(botte), fuel(mo), fuel(w::mosaic(w::MOSAIC_SLAB) as Id), fuel(w::mosaic(w::MOSAIC_STAIRS) as Id), smelt(botte)), (15.0, 15.0, 7.5, 15.0, None));
         // La poche d'encre sumi : une teinture noire.
         assert_eq!(out([0, 0, 0, 0, INK_SAC, 0, 0, 0, 0]), Some((crate::dyes::dye(crate::dyes::BLACK), 1)));
+        assert_eq!(out([0, 0, 0, 0, KAKAO_MAME, 0, 0, 0, 0]), Some((crate::dyes::dye(crate::dyes::BROWN), 1)));
+        assert_eq!(out([0, 0, 0, WHEAT_ITEM, KAKAO_MAME, WHEAT_ITEM, 0, 0, 0]), Some((KUKKI, 8)));
         assert_eq!((name(INK_SAC).as_str(), name(GLOW_INK).as_str(), icon(GLOW_INK)), ("Poche d'encre sumi", "Encre de hotaru-ika", crate::blocks::t::ITEM_LATE + 1));
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.
         assert_eq!((members(ANY_WOOD_SLAB).len(), members(ANY_WOOD_SLAB)[0]), (11, PLANK_SLAB as Id));

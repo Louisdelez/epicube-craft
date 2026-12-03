@@ -1194,6 +1194,8 @@ mod palette_pont {
             // La tige et la tranche de la feuille de l'akita-buki.
             ("akitabukiTige", blocks::t::FLORA1 + 13),
             ("akitabukiTranche", blocks::t::FLORA1 + 12),
+            // La queue de la cabosse de kakao.
+            ("kakaoQueue", blocks::t::FLORA1 + 17),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {

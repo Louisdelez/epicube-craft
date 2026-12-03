@@ -1936,6 +1936,14 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let y = h + 1 + q[1];
                 y > SEA && y > grounds.at(x + q[0], z + q[2])
             };
+            // Ses cabosses de kakao, avant ses lianes (l'ordre des decorateurs du kusu).
+            for (q, m) in tr::pods(&tree, &mut rng, false, &air) {
+                if let Some((ux, uy, uz)) = spot(q) {
+                    if c.get(ux, uy, uz) == AIR {
+                        set_m(&mut c, ux, uy, uz, KAKAO, m);
+                    }
+                }
+            }
             for (q, face) in tr::vines(&tree, &mut rng, false, &air) {
                 if let Some((ux, uy, uz)) = spot(q) {
                     if c.get(ux, uy, uz) == AIR {

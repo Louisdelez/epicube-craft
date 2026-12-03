@@ -414,7 +414,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, rot, lit);
                         }
                     }
-                    Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Leaf => {
+                    Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Leaf | Shape::Pod => {
                         // Futons, nattes et bougies : chaque piece a sa boite et ses tuiles, le dessus tourne dans le
                         // sens du futon ; une meche ou une flamme, deux plans en croix.
                         let rot = if sh == Shape::Bed { top_turns(m & 3) } else { 0 };
