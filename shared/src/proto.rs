@@ -119,8 +119,13 @@ pub mod sound {
     pub const FISH: u8 = 29;
     /// Un usagi bondit.
     pub const HOP: u8 = 30;
+    /// Le yagi : `pitch` 0 il baisse la tete, 1 il frappe, 2 une corne se brise, 3 il saute, 4 on le trait (ou le
+    /// cerf).
+    pub const YAGI: u8 = 31;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
+    /// Le horagai : `pitch` son air (0 a 7). (Apres les vingt instruments du taiko.)
+    pub const HORN: u8 = 52;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

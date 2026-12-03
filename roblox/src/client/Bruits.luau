@@ -109,6 +109,8 @@ local VOIX: { [number]: { any } } = {
 	[36] = { "plouf", 2.2 },
 	-- L'usagi : un petit cri, tres aigu.
 	[38] = { "tanuki", 2.1 },
+	-- Le yagi : un belement, la voix du cerf plus aigue.
+	[39] = { "cerf", 1.45 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -199,6 +201,21 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 28 then
 		-- Le jet d'encre d'un calmar : l'ika (0), la hotaru-ika (1).
 		Bruits.jouer("plouf", ou, 0.8, if hauteur == 1 then 1.25 else 0.7)
+	elseif genre == 31 then
+		-- Le yagi : il baisse la tete (0), il frappe (1), une corne se brise (2), il saute (3), on le trait (4).
+		local sons = {
+			{ "cerf", 0.6, 1.7 },
+			{ "frappe", 1.0, 0.8 },
+			{ "casse_pierre", 1.0, 1.3 },
+			{ "pas_pierre", 0.7, 0.8 },
+			{ "plouf", 0.6, 1.6 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 52 then
+		-- Le horagai : son air (0 a 7).
+		local airs = { 0.62, 0.7, 0.78, 0.86, 0.95, 1.05, 1.15, 1.3 }
+		Bruits.jouer("yurei", ou, 1.0, airs[math.clamp(math.floor(hauteur), 0, 7) + 1])
 	elseif genre == 30 then
 		-- Le bond d'un usagi : un pas leger dans l'herbe.
 		Bruits.jouer("pas_herbe", ou, 0.3, 1.5)

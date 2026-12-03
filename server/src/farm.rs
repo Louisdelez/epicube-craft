@@ -558,6 +558,10 @@ impl Server {
                 self.give_effect(id, e);
             }
         }
+        // Le lait chasse tous les effets.
+        if st.id == items::MILK_BUCKET {
+            self.clear_effects(id, None);
+        }
         if tea {
             // Le the vert chasse le poison, la faim et la nausee, puis requinque dix secondes
             // (regeneration I : un point toutes les 2,5 s).

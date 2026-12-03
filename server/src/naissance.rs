@@ -59,7 +59,8 @@ const CREATURES: &[Entry] = &[
 /// le lama des collines venteuses ; dans les dunes, le rakuda (1, seul), comme le chameau du desert. L'usagi, comme
 /// le lapin : dans les neiges (10, par 2 a 3, celui des plaines enneigees), les Alpes (4, par 2 a 3, celui des pentes
 /// enneigees), les cedres (4, par 2 a 3, celui de la taiga), les dunes (4, par 2 a 3) et la foret de cerisiers (2,
-/// par 2 a 6, celui du bosquet de cerisiers).
+/// par 2 a 6, celui du bosquet de cerisiers). Le yagi, comme la chevre des pics et des pentes : dans les Alpes (5, par
+/// 1 a 3).
 fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
     use shared::gen::Biome;
     let mut list = CREATURES.to_vec();
@@ -68,7 +69,10 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
             list.push(Entry { kind: mk::UMA, weight: 5, min: 2, max: 6 });
             list.push(Entry { kind: mk::ROBA, weight: 1, min: 1, max: 3 });
         }
-        Biome::Mountain => list.push(Entry { kind: mk::KAMOSHIKA, weight: 5, min: 4, max: 6 }),
+        Biome::Mountain => {
+            list.push(Entry { kind: mk::KAMOSHIKA, weight: 5, min: 4, max: 6 });
+            list.push(Entry { kind: mk::YAGI, weight: 5, min: 1, max: 3 });
+        }
         Biome::Desert => list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 }),
         _ => {}
     }
@@ -105,6 +109,7 @@ fn animal_ground(kind: u8, b: B) -> bool {
         mk::RAKUDA => b == SAND,
         mk::USAGI => matches!(b, GRASS | SNOW | SAND),
         mk::KAMOSHIKA => matches!(b, GRASS | STONE | SNOW),
+        mk::YAGI => matches!(b, GRASS | STONE | SNOW | GRAVEL),
         mk::OKAMI => matches!(b, GRASS | SNOW),
         _ => b == GRASS,
     }
@@ -179,7 +184,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI)
 }
 
 impl Server {

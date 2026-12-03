@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -807,6 +807,18 @@ pub fn design(id: Id) -> Kit {
         BUCKET => pail(k, None),
         WATER_BUCKET => pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots))),
         LAVA_BUCKET => pail(k, Some(ma(0xF08A24, 0xFFE070, Pat::Dots))),
+        MILK_BUCKET => pail(k, Some(ma(0xFAF8F2, 0xE8E2D6, Pat::Dots))),
+        HORAGAI => {
+            // La conque des yamabushi : sa coquille rayee, sa pointe, l'embouchure de laiton et son cordon rouge.
+            let shell = ma(0xF2E2C8, 0xC88A5A, Pat::Bands);
+            k.b([0.0, 7.0, 0.0], [4.6, 5.4, 3.2], shell);
+            k.b([0.0, 12.6, 0.0], [3.0, 2.2, 2.4], shell);
+            k.b([0.0, 15.0, 0.0], [1.4, 1.2, 1.2], m(0xE8D2B0));
+            k.b([-4.2, 7.6, 0.0], [0.8, 3.4, 2.6], m(0xF4C2AC));
+            k.b([0.0, 1.0, 0.0], [1.8, 1.2, 1.8], m(0xC8A040));
+            k.b([3.6, 4.0, 0.6], [0.6, 3.0, 0.6], m(0xC23A3A));
+            k.turn(0, [0.0, 0.0, -20.0], [0.0, 8.0, 0.0]);
+        }
         LIGHTER => {
             // Briquet a silex : la lame d'acier dans sa poignee de bois, et la pierre.
             k.b([-1.6, 9.4, 0.0], [8.6, 3.0, 1.5], DARKWOOD);

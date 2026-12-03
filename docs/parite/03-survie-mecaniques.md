@@ -315,7 +315,7 @@ trois minuteurs dans `Client` (`queasy_t`, `poison_t`, `tea_t`, `server/src/lib.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Système d'effets (durée, niveau, icône, particules, « le plus fort l'emporte ») | socle | 3 minuteurs sans niveau | `différent` | `effets: Vec<(genre, niveau, secondes)>` |
-| Lait : efface tous les effets | remède | le thé vert efface poison et nausée seulement (`server/src/farm.rs:279-284`) | `différent` | « Amazake » qui efface tout ; le thé reste un soin doux |
+| Lait : efface tous les effets | remède | seau de lait (D9e) : tous les effets ; le thé vert reste un soin doux | `identique` | — |
 | Vitesse (+20 %/niv) | courir | rien | `absent` | « Kaze no ashi » (pieds du vent) |
 | Lenteur (−15 %/niv) | entraver | rien | `absent` | « Namari » (plomb) |
 | Célérité (+10 %/niv d'attaque, +20 %/niv de minage) | travailler vite | rien | `absent` | « Kiai » |
@@ -435,7 +435,7 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | rien | `absent` | « Kinmomo » (pêche d'or) |
 | Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | rien | `absent` | « Pêche de Seiōbo » (immortalité) |
 | Fiole de miel 6 / 1,2, retire le Poison | soin du poison | thé vert 1 / 1,2 retire le poison (`server/src/farm.rs:279-284`) | `différent` | « Mizuame » 6 / 1,2 |
-| Seau de lait (efface les effets) | remède | voir § 8 | `différent` | « Amazake » |
+| Seau de lait (efface les effets) | remède | seau de lait (D9e) | `identique` | — |
 | Aliments des animaux (blé, graines, carottes…) pour l'élevage | élever | élevage présent (`server/src/lib.rs:3652`) | `identique` | — (détail dans la note créatures) |
 
 ## 11. Inventaire

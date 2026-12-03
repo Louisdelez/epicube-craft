@@ -411,6 +411,8 @@ struct Client {
     effects: shared::effects::Effects,
     /// La perle d'esprit se relance une seconde apres.
     next_pearl: Instant,
+    /// Quand le horagai pourra sonner de nouveau.
+    next_horn: Instant,
     effects_dirty: bool,
     /// Ce que les autres voient de ses effets : bit 0 invisible, bit 1 lueur.
     look: u8,
@@ -764,6 +766,7 @@ impl Server {
             Ok("rangement") => srv.demo_storage(),
             Ok("mer") => srv.demo_mer(),
             Ok("usagi") => srv.demo_usagi(),
+            Ok("yagi") => srv.demo_yagi(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
@@ -928,6 +931,7 @@ impl Client {
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
                         next_pearl: Instant::now(),
+                        next_horn: Instant::now(),
                         effects_dirty: false,
                         look: 0,
                         fire: 0,
@@ -2628,6 +2632,10 @@ impl Server {
         }
         // Un livre ecrit s'ouvre, pour y ecrire ou le lire.
         if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(shared::soshi::is_writing)) && self.book_open(id) {
+            return true;
+        }
+        // Le horagai sonne.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::HORAGAI)) && self.horn_use(id) {
             return true;
         }
         if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FISHING_ROD)) {

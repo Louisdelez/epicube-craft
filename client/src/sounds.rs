@@ -116,6 +116,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::SABA | mk::SAKE | mk::FUGU | mk::NETTAIGYO => ("plouf", 2.2),
         // L'usagi : un petit cri, tres aigu.
         mk::USAGI => ("tanuki", 2.1),
+        // Le yagi : un belement, la voix du cerf plus aigue.
+        mk::YAGI => ("cerf", 1.45),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -262,6 +264,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Le bond d'un usagi : un pas leger dans l'herbe.
         kind::HOP => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.5, audio::RANGE),
+        // Le yagi : il baisse la tete, il frappe, une corne se brise, il saute, on le trait.
+        kind::YAGI => match pitch {
+            0 => audio::play_tuned("cerf", Some(at), 0.6, 1.7, audio::RANGE),
+            1 => audio::play_tuned("frappe", Some(at), 1.0, 0.8, audio::RANGE),
+            2 => audio::play_tuned("casse_pierre", Some(at), 1.0, 1.3, audio::RANGE),
+            3 => audio::play_tuned("pas_pierre", Some(at), 0.7, 0.8, audio::RANGE),
+            _ => audio::play_tuned("plouf", Some(at), 0.6, 1.6, audio::RANGE),
+        },
+        // Le horagai : son air, entendu de tres loin.
+        kind::HORN => audio::play_tuned("yurei", Some(at), 1.0, [0.62, 0.7, 0.78, 0.86, 0.95, 1.05, 1.15, 1.3][(pitch & 7) as usize], 256.0),
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),
         kind::PISTON => audio::play_tuned("piston", Some(at), 0.9, if pitch == 0 { 1.0 } else { 0.8 }, audio::RANGE),

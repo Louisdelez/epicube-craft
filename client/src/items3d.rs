@@ -41,6 +41,10 @@ const PAGE3_CELLS: usize = PER_ROW * 2;
 /// tuiles (les voyelles longues de la police).
 const PAGE4_Y: usize = 3 * AT + 16 * TILE;
 const PAGE4_CELLS: usize = PER_ROW * 4;
+/// Enfin la cinquieme page, sous les pierres et le rangement (tuiles 4480 et au-dela, libres jusqu'au bas de la
+/// page) : quatre rangees.
+const PAGE5_Y: usize = 4 * AT + 12 * TILE;
+const PAGE5_CELLS: usize = PER_ROW * 4;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -415,7 +419,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
             Some(((j % PER_ROW) * ICELL, PAGE3_Y + (j / PER_ROW) * ICELL, ICELL))
         } else {
             let j = j - PAGE3_CELLS;
-            (j < PAGE4_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE4_Y + (j / PER_ROW) * ICELL, ICELL))
+            if j < PAGE4_CELLS {
+                Some(((j % PER_ROW) * ICELL, PAGE4_Y + (j / PER_ROW) * ICELL, ICELL))
+            } else {
+                let j = j - PAGE4_CELLS;
+                (j < PAGE5_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE5_Y + (j / PER_ROW) * ICELL, ICELL))
+            }
         }
     }
 }
@@ -789,7 +798,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS, "plus d'objets que de cases de texture libres");
         let mut names = std::collections::HashSet::new();
         for id in ids() {
             let kit = itemdefs::design(id);

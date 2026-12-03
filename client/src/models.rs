@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 39] = [
+pub const NAMES: [&str; 40] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -53,6 +53,7 @@ pub const NAMES: [&str; 39] = [
     "nettaigyo",
     "nettaigyo_grand",
     "usagi",
+    "yagi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1246,6 +1247,49 @@ pub fn usagi_parts() -> [std::ops::Range<usize>; 3] {
 /// kin, goma.
 pub const USAGI_TINTS: [[u8; 3]; 6] = [[164, 116, 80], [255, 255, 255], [74, 66, 68], [255, 255, 255], [240, 204, 132], [178, 160, 142]];
 
+/// Le yagi, la chevre du Japon : robe blanche, frange sous le ventre, barbiche, oreilles a l'horizontale, yeux
+/// d'ambre ; ses deux cornes recourbees en arriere sont des pieces a part (il les perd contre la pierre).
+fn yagi_body(v: &mut Vec<Raw>) {
+    let (coat, pale, dark) = ([246, 244, 238], [236, 226, 206], [58, 50, 52]);
+    b(v, [0.0, 0.8, -0.05], [0.24, 0.22, 0.42], coat);
+    b(v, [0.0, 0.56, -0.05], [0.22, 0.04, 0.38], pale);
+    r(v, [0.0, 1.03, 0.32], [0.1, 0.18, 0.1], coat, [20.0, 0.0, 0.0]);
+    b(v, [0.0, 1.18, 0.43], [0.1, 0.1, 0.15], coat);
+    b(v, [0.0, 1.11, 0.59], [0.07, 0.06, 0.03], [238, 214, 206]);
+    pair(v, [0.03, 1.14, 0.622], [0.014, 0.01, 0.004], dark);
+    b(v, [0.0, 0.99, 0.52], [0.035, 0.08, 0.03], pale);
+    pair_r(v, [0.14, 1.21, 0.38], [0.07, 0.024, 0.032], coat, [0.0, 0.0, -10.0]);
+    eyes(v, 0.075, 1.23, 0.582, 0.026, [206, 160, 64]);
+    r(v, [0.0, 0.97, -0.5], [0.04, 0.07, 0.03], coat, [30.0, 0.0, 0.0]);
+    for (z, phase) in [(0.26, 1), (-0.36, -1)] {
+        legs(v, [0.14, 0.33, z], [0.06, 0.27, 0.06], coat, phase);
+        feet(v, [0.14, 0.04, z], [0.065, 0.04, 0.07], dark, phase, 0.6);
+    }
+}
+
+fn yagi_horn(v: &mut Vec<Raw>, side: f32) {
+    let horn = [168, 156, 138];
+    r(v, [0.06 * side, 1.36, 0.38], [0.026, 0.1, 0.026], horn, [-25.0, 0.0, 0.0]);
+    r(v, [0.065 * side, 1.45, 0.27], [0.022, 0.024, 0.075], [150, 138, 122], [-10.0, 0.0, 0.0]);
+}
+
+fn yagi(v: &mut Vec<Raw>) {
+    yagi_body(v);
+    yagi_horn(v, 1.0);
+    yagi_horn(v, -1.0);
+}
+
+/// Les pieces du modele du yagi : le corps, la corne gauche, la corne droite.
+pub fn yagi_parts() -> [std::ops::Range<usize>; 3] {
+    let mut v = Vec::new();
+    yagi_body(&mut v);
+    let body = v.len();
+    yagi_horn(&mut v, 1.0);
+    let left = v.len();
+    yagi_horn(&mut v, -1.0);
+    [0..body, body..left, left..v.len()]
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1284,6 +1328,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         NETTAIGYO => tropical(&mut v, 0),
         NETTAIGYO_LARGE => tropical(&mut v, 1),
         USAGI => usagi(&mut v),
+        YAGI => yagi(&mut v),
         _ => player(&mut v),
     }
     v

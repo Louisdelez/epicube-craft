@@ -181,7 +181,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 | `wooded_badlands` | plateau boisé de badlands | — | `absent` | « Plateau de Shigaraki boisé » |
 | `meadow` | alpage fleuri, abeilles, villages | — | `absent` | « Alpage de Kirigamine » |
 | `grove` | bosquet de sapins enneigés | — | `absent` | « Bosquet de Hakkōda » |
-| `snowy_slopes` | pentes enneigées, chèvres, neige poudreuse | — | `absent` | « Pentes de Hakuba » : neige poudreuse, kamoshika (au lieu des chèvres) |
+| `snowy_slopes` | pentes enneigées, chèvres, neige poudreuse | — (le yagi et l'usagi naissent dans les Alpes, D9d–D9e) | `absent` | « Pentes de Hakuba » : neige poudreuse, kamoshika (au lieu des chèvres) |
 | `frozen_peaks` | sommets gelés, glace tassée | Alpes (neige au-dessus de Y 200 = MC 136) — `shared/src/gen.rs:920-925` | `différent` : pas de glace tassée ; seuil de neige fixe | — |
 | `jagged_peaks` | pics acérés enneigés | Alpes | `différent` : pas de pics dentelés (cat. 2) | — |
 | `stony_peaks` | sommets de roche, calcite | Alpes (pierre nue sous Y 200) | `différent` : pas de calcite ni de strates | — |

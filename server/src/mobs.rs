@@ -13,6 +13,7 @@ pub(crate) mod laisse;
 pub(crate) mod mer;
 pub(crate) mod montures;
 pub(crate) mod usagi;
+pub(crate) mod yagi;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -107,6 +108,8 @@ pub struct Mob {
     pub(crate) swim: mer::Swim,
     /// Ce qui fait d'un usagi un lapin (voir `usagi`).
     pub(crate) usagi: usagi::Usagi,
+    /// Ce qui fait d'un yagi une chevre (voir `yagi`).
+    pub(crate) yagi: yagi::Yagi,
 }
 
 impl Mob {
@@ -196,6 +199,8 @@ enum Act {
     Charge(u32),
     /// Le piege du hone-uma se declenche.
     Trap(u32),
+    /// Coup de tete d'un yagi sur une creature : (victime, degats, recul, yagi).
+    Ram(u32, f64, Vec3, u32),
     /// Crachat de kamoshika : (d'ou, vitesse, kamoshika).
     Spit(Vec3, Vec3, u32),
 }
@@ -287,6 +292,7 @@ impl Server {
                     .or_else(|| montures::shown_state(m, &self.world))
                     .or_else(|| karakuri::shown_state(m))
                     .or_else(|| mer::shown_state(m))
+                    .or_else(|| yagi::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -336,6 +342,11 @@ impl Server {
         if kind == mk::USAGI {
             variant = usagi::birth_robe(self, pos);
         }
+        // Le yagi nait avec ses deux cornes, et parfois criard ; il ne charge ni ne saute tout de suite.
+        if kind == mk::YAGI {
+            variant = yagi::birth_state(&mut self.rng);
+        }
+        let goat = if kind == mk::YAGI { yagi::Yagi::new(self.rng.range(600, 6001), self.rng.range(600, 1201)) } else { yagi::Yagi::default() };
         let (steed, robe) = self.steed_birth(kind);
         let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
         if mk::equine(kind) {
@@ -403,6 +414,7 @@ impl Server {
             karakuri: karakuri::Karakuri::new(&mut self.rng),
             swim: mer::Swim::with_robe(fish_robe),
             usagi: usagi::Usagi::default(),
+            yagi: goat,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -439,6 +451,10 @@ impl Server {
             if s.kind == mk::NETTAIGYO && s.stats[0].is_finite() {
                 m.swim.robe = (s.stats[0].max(0.0) as u16) & 0x0FFF;
             }
+        }
+        // Les cornes et le cri d'un yagi.
+        if s.kind == mk::YAGI {
+            m.pet.variant = s.variant & 7;
         }
         // La robe d'un usagi, et son envie de daikon.
         if s.kind == mk::USAGI {
@@ -1143,7 +1159,10 @@ impl Server {
                 };
                 // L'usagi fuit ou va grignoter un daikon (voir `usagi`).
                 let bunny = if m.kind == mk::USAGI && partner.is_none() && lured.is_none() { self.usagi_step(m, &scene, &players, speed, &mut paths) } else { None };
+                // Le yagi charge ou saute (voir `yagi`) ; un partenaire ou la nourriture tenue arretent sa charge.
+                let goat = if m.kind == mk::YAGI { self.yagi_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
+                    _ if goat.is_some() => (want, face) = goat.unwrap_or_default(),
                     (None, None, _) if bunny.is_some() => (want, face) = bunny.unwrap_or_default(),
                     (Some(to), _, _) => {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
@@ -1414,7 +1433,7 @@ impl Server {
 
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1544,6 +1563,7 @@ impl Server {
                     self.pets_rally(id, compagnons::Foe::Mob(mob));
                 }
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
+                Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Explode(at) => {
                     self.blast = 2;
                     self.explode(at, 3.0);
@@ -2389,6 +2409,10 @@ impl Server {
         }
         // Un poisson : le seau d'eau le prend (voir `mer`).
         if self.fish_bucket_interact(id, mob_id) {
+            return;
+        }
+        // Le cerf, le yagi : le seau s'emplit de lait (voir `yagi`).
+        if self.milk_interact(id, mob_id) {
             return;
         }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).

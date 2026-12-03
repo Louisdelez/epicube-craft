@@ -379,7 +379,18 @@ pub const NETTAIGYO_BUCKET: Id = LATE_BASE + 27;
 pub const RAW_USAGI: Id = LATE_BASE + 28;
 pub const COOKED_USAGI: Id = LATE_BASE + 29;
 pub const USAGI_HIDE: Id = LATE_BASE + 30;
-pub const LATE_END: Id = LATE_BASE + 31;
+/// Le seau de lait (D9e) : on trait le cerf et le yagi au seau ; boire le lait chasse tous les effets.
+pub const MILK_BUCKET: Id = LATE_BASE + 31;
+/// Le horagai, la conque des yamabushi (la corne de chevre) : sa parure est son air (`HORAGAI_TUNES`) ; il sonne a
+/// 256 blocs, puis se tait sept secondes.
+pub const HORAGAI: Id = LATE_BASE + 32;
+pub const LATE_END: Id = LATE_BASE + 33;
+
+/// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
+/// ceux du yagi qui crie (admirer, appeler, languir, rever).
+pub const HORAGAI_TUNES: [&str; 8] = ["Mokusō", "Uta", "Tansaku", "Kanjiru", "Shōsan", "Yobigoe", "Akogare", "Yume"];
+/// Le temps de repos du horagai, en secondes (140 ticks).
+pub const HORAGAI_REST: f64 = 7.0;
 
 /// Un seau ou nage un poisson : son genre de creature.
 pub fn fish_bucket(id: Id) -> Option<u8> {
@@ -764,7 +775,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -820,6 +831,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         TAMAGOYAKI => (4.0, 4.8),
         BENTO => (12.0, 14.4),
         GREEN_TEA => (1.0, 1.2),
+        // Le lait ne nourrit pas : il se boit.
+        MILK_BUCKET => (0.0, 0.0),
         _ => return None,
     })
 }
@@ -843,7 +856,7 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
 pub fn always_edible(id: Id) -> bool {
-    matches!(id, GREEN_TEA | PEACH)
+    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET)
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
@@ -864,6 +877,8 @@ pub fn leftover(id: Id) -> Option<Id> {
         Some(BOWL)
     } else if id == HACHIMITSU {
         Some(TOKKURI)
+    } else if id == MILK_BUCKET {
+        Some(BUCKET)
     } else {
         None
     }
@@ -1821,6 +1836,8 @@ pub fn name(id: Id) -> String {
         RAW_USAGI => "Usagi cru",
         COOKED_USAGI => "Usagi grillé",
         USAGI_HIDE => "Peau d'usagi",
+        MILK_BUCKET => "Seau de lait",
+        HORAGAI => "Horagai",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",

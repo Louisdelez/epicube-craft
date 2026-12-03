@@ -4087,6 +4087,16 @@ impl App {
                     push_parts(&mut ents, &model.parts[spots], origin, m.yaw, k, walk, col, l);
                 }
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
+            } else if let Some(model) = models.get(mk::YAGI as usize).filter(|_| m.kind == mk::YAGI && own.is_none()) {
+                // Le yagi : ses cornes, s'il les a encore (un petit n'en a pas).
+                let s = m.state.max(0.0) as i16;
+                let [body, left, right] = models::yagi_parts();
+                push_parts(&mut ents, &model.parts[body], origin, m.yaw, k, walk, col, l);
+                for (horn, bit) in [(left, mk::yagi::LEFT_HORN), (right, mk::yagi::RIGHT_HORN)] {
+                    if s & bit != 0 && !m.baby {
+                        push_parts(&mut ents, &model.parts[horn], origin, m.yaw, k, walk, col, l);
+                    }
+                }
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();

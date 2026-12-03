@@ -576,6 +576,11 @@ impl App {
                             tip.push(items::label(&st));
                             tip.push(format!("  {}", shared::nettaigyo::describe((st.art - 1) as u16)));
                         }
+                        // Un horagai : son air.
+                        None if st.id == items::HORAGAI => {
+                            tip.push(items::label(&st));
+                            tip.push(format!("  {}", items::HORAGAI_TUNES[(st.art as usize).min(7)]));
+                        }
                         // Un soshi : son titre, son auteur et sa generation.
                         None if st.id == items::WRITTEN_BOOK => {
                             let key = shared::soshi::content(st.art);

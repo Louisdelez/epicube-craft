@@ -78,6 +78,9 @@ pub const NETTAIGYO_LARGE: u8 = 37;
 /// L'usagi (le lapin) : il va par bonds, fuit les joueurs, l'okami et les monstres, grignote les daikon murs ; six
 /// robes selon son pays (`USAGI_ROBES`).
 pub const USAGI: u8 = 38;
+/// Le yagi (la chevre) : des Alpes ; il charge tete baissee ce qui l'approche, fait de grands sauts, perd ses cornes
+/// contre la pierre et se trait ; deux sur cent crient (voir `yagi`).
+pub const YAGI: u8 = 39;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -169,6 +172,8 @@ pub fn sheet(kind: u8) -> Sheet {
         NETTAIGYO => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.25, 0.4)),
         // Le lapin : 3 PV, vitesse 0,3, 0,4 x 0,5.
         USAGI => sh(3.0, 3.2, 0.0, 0.0, 16.0, (0.2, 0.5)),
+        // La chevre : 10 PV, vitesse 0,2, 2 de charge, 0,9 x 1,3.
+        YAGI => sh(10.0, 1.7, 2.0, 0.0, 16.0, (0.45, 1.3)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -179,7 +184,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -221,6 +226,15 @@ pub fn tamable(kind: u8) -> bool {
 
 /// Les PV d'un okami apprivoise.
 pub const OKAMI_TAME_HP: f64 = 40.0;
+
+/// L'etat du yagi (`MobState`, gardee dans sa robe) : il crie, il a sa corne gauche, sa corne droite ; il baisse la
+/// tete pour charger.
+pub mod yagi {
+    pub const SCREAMING: i16 = 1;
+    pub const LEFT_HORN: i16 = 2;
+    pub const RIGHT_HORN: i16 = 4;
+    pub const RAM: i16 = 8;
+}
 
 /// Les robes de l'usagi (Rabbit.Variant) : chairo (brun), shiro (blanc), kuro (noir), buchi (blanc tache de noir),
 /// kin (dore), goma (sel et poivre).
@@ -616,7 +630,7 @@ pub fn armor(kind: u8) -> f64 {
 /// Aliment qui attire l'animal et le met en mode reproduction.
 pub fn lure(kind: u8) -> Option<Id> {
     match kind {
-        COW | SHEEP => Some(items::WHEAT_ITEM),
+        COW | SHEEP | YAGI => Some(items::WHEAT_ITEM),
         PIG => Some(items::CARROT_ITEM),
         CHICKEN => Some(items::SEEDS),
         USAGI => Some(items::CARROT_ITEM),
@@ -628,7 +642,7 @@ pub fn lure(kind: u8) -> Option<Id> {
 /// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
 pub fn food(kind: u8, id: Id) -> bool {
     match kind {
-        COW | SHEEP => id == items::WHEAT_ITEM,
+        COW | SHEEP | YAGI => id == items::WHEAT_ITEM,
         // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
         PIG => matches!(id, items::CARROT_ITEM | items::SOY_BEANS | items::KABU_ITEM),
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS | items::KABU_SEEDS | items::SUIKA_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
@@ -673,7 +687,7 @@ pub fn tempt_speed(kind: u8) -> f64 {
         SHEEP => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,
-        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | KUSARE_UMA => 1.25,
+        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | KUSARE_UMA | YAGI => 1.25,
         _ => 1.0,
     }
 }
