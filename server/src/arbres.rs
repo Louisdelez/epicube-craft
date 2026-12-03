@@ -431,6 +431,29 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=hotaru) : a minuit, devant le joueur, un pre semé de hotarubukuro au bord d'une
+    /// mare, pour voir leurs lucioles.
+    pub(crate) fn demo_hotaru(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let mut rng = shared::util::Rng::new(8);
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                let pond = (x * x + (z - 9) * (z - 9)) < 12;
+                self.world.set(p, if pond { WATER } else { GRASS }, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+                if !pond && z > 0 && rng.range(0, 4) == 0 {
+                    self.world.set([p[0], o[1], p[2]], if rng.range(0, 3) == 0 { TALLGRASS } else { HOTARUBUKURO }, 0);
+                }
+            }
+        }
+        self.time = 0.75;
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
     /// tournee au hasard, autour de deux troncs de kaede.
     pub(crate) fn demo_ochiba(&mut self) {

@@ -222,6 +222,44 @@ pub fn near_water(veg: Veg) -> bool {
     matches!(veg, Veg::FireflyNearWater | Veg::FireflyNearWaterSwamp)
 }
 
+/// L'assombrissement du ciel, de 0 (plein jour) a 11 (nuit) (Level.getSkyDarken) : `time` de 0 a 1 (0 : le lever,
+/// 0,25 : midi), la pluie et l'orage de 0 a 1 en retirent chacun jusqu'a 5/16 du jour.
+pub fn sky_darken(time: f32, rain: f32, thunder: f32) -> u8 {
+    let day = ((time * std::f32::consts::TAU).sin() * 2.0 + 0.5).clamp(0.0, 1.0);
+    let light = day * (1.0 - rain * 5.0 / 16.0) * (1.0 - rain * thunder * 5.0 / 16.0);
+    ((1.0 - light) * 11.0).round() as u8
+}
+
+/// Les lucioles d'un hotarubukuro sortent-elles (FireflyBushBlock.animateTick) : quand la lumiere la plus forte de
+/// sa case, celle du ciel moins son assombrissement ou celle des blocs, ne depasse pas 13 ; sept fois sur dix par
+/// tick, alors.
+pub fn fireflies_out(sky: u8, block: u8, darken: u8) -> bool {
+    sky.saturating_sub(darken).max(block) <= 13
+}
+
+/// Ou nait une luciole autour du hotarubukuro en `p`, d'apres trois tirages de 0 a 1 : dans un pave de 10 x 5 x 10
+/// cases, a partir de sa case et au-dessus.
+pub fn firefly_spot(p: P3, r: [f32; 3]) -> [f32; 3] {
+    [p[0] as f32 + r[0] * 10.0 - 5.0, p[1] as f32 + r[1] * 5.0, p[2] as f32 + r[2] * 10.0 - 5.0]
+}
+
+/// Une luciole vit de 200 a 300 ticks (de 10 a 15 secondes) ; a chaque tick, une fois sur vingt, elle repart dans
+/// une direction tiree au hasard, jusqu'a un vingtieme de bloc par tick sur chaque axe, freinee de 4 % par tick ;
+/// elle meurt dans un bloc qui n'est pas de l'air.
+pub const FIREFLY_LIFE: (f32, f32) = (10.0, 15.0);
+
+/// Son eclat a la fraction `t` de sa vie (getFadeAmount) : elle s'allume sur le premier tiers de sa vie (0,3) et
+/// s'eteint sur la derniere moitie (0,5).
+pub fn firefly_glow(t: f32) -> f32 {
+    if t < 0.3 {
+        t / 0.3
+    } else if t > 0.5 {
+        ((1.0 - t) / 0.5).max(0.0)
+    } else {
+        1.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +290,18 @@ mod tests {
         }
         assert_eq!(fern, 800);
         assert_eq!((spread(Veg::Bush), tries(Veg::TallGrass, 1, 0, 0)), ((24, 5, 3), (1, 5)));
+    }
+
+    #[test]
+    fn fireflies_come_out_in_the_dark() {
+        // Midi au soleil : non ; minuit ou sous un couvert : oui ; une lanterne tout pres les chasse.
+        let (noon, midnight) = (sky_darken(0.25, 0.0, 0.0), sky_darken(0.75, 0.0, 0.0));
+        assert_eq!((noon, midnight), (0, 11));
+        assert!(!fireflies_out(15, 0, noon) && fireflies_out(15, 0, midnight) && fireflies_out(12, 0, noon));
+        assert!(!fireflies_out(15, 14, midnight));
+        // La pluie assombrit le jour.
+        assert!(sky_darken(0.25, 1.0, 0.0) > 2 && sky_darken(0.25, 1.0, 1.0) > sky_darken(0.25, 1.0, 0.0));
+        assert_eq!(firefly_spot([10, 64, 10], [0.0, 1.0, 1.0]), [5.0, 69.0, 15.0]);
+        assert_eq!((firefly_glow(0.0), firefly_glow(0.15), firefly_glow(0.4), firefly_glow(0.75), firefly_glow(1.0)), (0.0, 0.5, 1.0, 0.5, 0.0));
     }
 }

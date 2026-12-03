@@ -366,6 +366,14 @@ struct Particle {
     grav: f32,
 }
 
+/// Une luciole d'un hotarubukuro (FireflyParticle) : voir `shared::kusa::FIREFLY_LIFE`.
+struct Firefly {
+    pos: Vec3,
+    vel: Vec3,
+    age: f32,
+    life: f32,
+}
+
 /// Distance a laquelle le rayon entre dans la boite, s'il la touche.
 fn ray_box(o: Vec3, d: Vec3, min: Vec3, max: Vec3) -> Option<f32> {
     let inv = Vec3::ONE / d;
@@ -1159,6 +1167,9 @@ pub struct App {
     tanas: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les kusudama de chaque chunk : ils laissent tomber leurs spores.
     spores: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les hotarubukuro de chaque chunk, et leurs lucioles.
+    bushes: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    fireflies: Vec<Firefly>,
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
     cont: Vec<Slot>,
@@ -1350,6 +1361,8 @@ impl App {
             signs: HashMap::new(),
             tanas: HashMap::new(),
             spores: HashMap::new(),
+            bushes: HashMap::new(),
+            fireflies: Vec::new(),
             sign_edit: None,
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -1477,7 +1490,7 @@ impl App {
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
                         let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
-                        let (mut list, mut signs, mut tanas, mut spores) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                        let (mut list, mut signs, mut tanas, mut spores, mut bushes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
                             if (lo..=hi).contains(b) {
                                 list.push(cell(i));
@@ -1487,7 +1500,14 @@ impl App {
                                 tanas.push(cell(i));
                             } else if *b == shared::flowers::KUSUDAMA {
                                 spores.push(cell(i));
+                            } else if *b == blocks::HOTARUBUKURO {
+                                bushes.push(cell(i));
                             }
+                        }
+                        if bushes.is_empty() {
+                            self.bushes.remove(&(cx, cz));
+                        } else {
+                            self.bushes.insert((cx, cz), bushes);
                         }
                         if spores.is_empty() {
                             self.spores.remove(&(cx, cz));
@@ -1525,6 +1545,7 @@ impl App {
                     self.signs.remove(&(cx, cz));
                     self.tanas.remove(&(cx, cz));
                     self.spores.remove(&(cx, cz));
+                    self.bushes.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -1904,6 +1925,8 @@ impl App {
                     self.signs.clear();
                     self.tanas.clear();
                     self.spores.clear();
+                    self.bushes.clear();
+                    self.fireflies.clear();
                     self.sign_edit = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
@@ -2078,6 +2101,13 @@ impl App {
             let list = self.tanas.entry(key).or_default();
             list.retain(|p| *p != pos);
             if shared::woods::is_shelf(b) {
+                list.push(pos);
+            }
+        }
+        if (old == blocks::HOTARUBUKURO) != (b == blocks::HOTARUBUKURO) {
+            let list = self.bushes.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if b == blocks::HOTARUBUKURO {
                 list.push(pos);
             }
         }
@@ -3434,6 +3464,30 @@ impl App {
                 self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, -0.15, 0.0), life: 2.5, tile: t::FLORA0 + 11, grav: 0.0 });
             }
         }
+        // Les lucioles des hotarubukuro proches (FireflyBushBlock.animateTick) : quand la lumiere de leur case ne
+        // depasse pas 13, sept fois sur dix par tick, une luciole nait dans le pave de 10 x 5 x 10 autour d'eux.
+        let darken = if self.dim == 0 { shared::kusa::sky_darken(self.time, self.rain, self.thunder) } else { 0 };
+        let bushes: Vec<[i32; 3]> = self.bushes.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 32.0).collect();
+        for (k, p) in bushes.into_iter().enumerate() {
+            let r = |j: i32| (hash(p[0] ^ k as i32, p[1] + j, p[2], seed ^ 0xF1) & 0xFFFF) as f32 / 65535.0;
+            let l = self.light_at(IVec3::from(p).as_vec3() + Vec3::splat(0.5));
+            if self.fireflies.len() < 600 && r(0) < dt * 20.0 * 0.7 && shared::kusa::fireflies_out(l[0] / 17, l[1] / 17, darken) {
+                let at = shared::kusa::firefly_spot(p, [r(1), r(2), r(3)]);
+                let (lo, hi) = shared::kusa::FIREFLY_LIFE;
+                self.fireflies.push(Firefly { pos: Vec3::from(at), vel: Vec3::ZERO, age: 0.0, life: lo + r(4) * (hi - lo) });
+            }
+        }
+        for (k, f) in self.fireflies.iter_mut().enumerate() {
+            let r = |j: i32| (hash(k as i32, j, (f.age * 1000.0) as i32, seed ^ 0xF2) & 0xFFFF) as f32 / 65535.0;
+            if f.age == 0.0 || r(0) < dt * 20.0 * 0.05 {
+                f.vel = Vec3::new(r(1) - 0.5, r(2) - 0.5, r(3) - 0.5) * 0.1 * 20.0;
+            }
+            f.vel *= 0.96f32.powf(dt * 20.0);
+            f.pos += f.vel * dt;
+            f.age += dt;
+        }
+        let world = &self.world;
+        self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
         for p in self.projs.values_mut() {
             if p.kind != 1 && p.kind != 4 {
                 // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
@@ -4052,6 +4106,13 @@ impl App {
         for p in &self.particles {
             let l = self.light_at(p.pos);
             push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(0.045), [255; 4], Tex::Tile(p.tile), l);
+        }
+        // Les lucioles : un point jaune-vert qui luit de lui-meme, plus gros a mesure qu'il s'allume.
+        for f in &self.fireflies {
+            let glow = shared::kusa::firefly_glow(f.age / f.life);
+            if glow > 0.02 {
+                push_box(&mut ents, f.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.035 * glow), [214, 255, 110, 255], Tex::Flat, [0, 255, 0, 0]);
+            }
         }
         // Les brumes de remede : des volutes de leur couleur qui montent doucement dans leur cercle.
         for c in self.clouds.values() {
