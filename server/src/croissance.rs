@@ -27,7 +27,7 @@ fn up(p: [i32; 3], dy: i32) -> [i32; 3] {
 
 /// Les cultures que la terre labouree garde (la terre ne redevient pas terre sous elles).
 pub(crate) fn keeps_farmland(b: B) -> bool {
-    matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM)
+    matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE | UTSUBO_NAE)
 }
 
 impl Server {
@@ -494,6 +494,46 @@ impl Server {
         (y0..=y1).any(|y| (z0..=z1).any(|z| (x0..=x1).any(|x| self.block_at([x, y, z]).0 == b)))
     }
 
+    /// Une culture ancienne grandit d'un age (TorchflowerCropBlock, PitcherCropBlock.grow) : la pousse de kagaribibana
+    /// s'ouvre en kagaribibana a l'age 2 ; la pousse d'utsubokazura (son bas en `p`) monte sur deux blocs a l'age 3,
+    /// s'il y a de l'air au-dessus, et ne grandit qu'avec 8 de lumiere. Faux si elle ne peut pas.
+    pub(crate) fn grow_ancient(&mut self, p: [i32; 3]) -> bool {
+        let (b, m) = self.block_at(p);
+        match b {
+            KAGARI_NAE if m >= 1 => {
+                self.world.set(p, shared::flowers::KAGARIBIBANA, 0);
+            }
+            KAGARI_NAE => {
+                self.world.set(p, KAGARI_NAE, m + 1);
+            }
+            UTSUBO_NAE if m & DOOR_UPPER == 0 && m & 7 < UTSUBO_RIPE && self.bright(p, 8) => {
+                let age = (m & 7) + 1;
+                let top = up(p, 1);
+                if age >= UTSUBO_DOUBLE {
+                    match self.block_at(top) {
+                        (AIR, _) => {}
+                        (UTSUBO_NAE, tm) if tm & DOOR_UPPER != 0 => {}
+                        _ => return false,
+                    }
+                    self.world.set(top, UTSUBO_NAE, age | DOOR_UPPER);
+                }
+                self.world.set(p, UTSUBO_NAE, age);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// La pousse d'utsubokazura tient-elle (PitcherCropBlock.canSurvive, DoublePlantBlock) : le bas sur la terre
+    /// labouree, avec 8 de lumiere, et coiffe de son haut des l'age 3 ; le haut sur son bas.
+    pub(crate) fn utsubo_holds(&self, p: [i32; 3], m: u8) -> bool {
+        if m & DOOR_UPPER != 0 {
+            return matches!(self.block_at(up(p, -1)), (UTSUBO_NAE, bm) if bm & DOOR_UPPER == 0);
+        }
+        let top_ok = m & 7 < UTSUBO_DOUBLE || matches!(self.block_at(up(p, 1)), (UTSUBO_NAE, tm) if tm & DOOR_UPPER != 0);
+        self.crop_ok(p) && top_ok
+    }
+
     /// La boite (`pos` aux pieds, demi-largeur `hw`, hauteur `h`) est-elle dans un buisson de kokemomo qui pique
     /// (d'age 1 au moins, SweetBerryBushBlock.entityInside) ?
     pub(crate) fn in_thorns(&self, pos: Vec3, hw: f64, h: f64) -> bool {
@@ -543,7 +583,7 @@ impl Server {
             CACTUS => self.cactus_ok(p),
             SATOKIBI => self.cane_ok(p),
             SHIITAKE | BENITENGU => self.mushroom_ok(p),
-            WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => self.crop_ok(p),
+            WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE => self.crop_ok(p),
             KOKEMOMO => items::support_ok(b, self.block_at(up(p, -1)).0),
             _ => return None,
         };

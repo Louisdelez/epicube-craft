@@ -219,6 +219,17 @@ impl Server {
         for age in 0..4 {
             self.world.set([o[0] - 1 + age, o[1], o[2] + 2], KOKEMOMO, age as u8);
         }
+        // Plus loin, les cultures anciennes, a tous leurs ages.
+        for (dx, b, m) in [(-4, KAGARI_NAE, 0), (-3, KAGARI_NAE, 1), (-2, UTSUBO_NAE, 0), (-1, UTSUBO_NAE, 1), (0, UTSUBO_NAE, 2), (1, UTSUBO_NAE, 3), (2, UTSUBO_NAE, 4)] {
+            let p = [o[0] + dx, o[1], o[2] + 8];
+            self.world.set([p[0], p[1] - 1, p[2]], FARMLAND, 7);
+            self.world.set(p, b, m);
+            if b == UTSUBO_NAE && m >= UTSUBO_DOUBLE {
+                self.world.set([p[0], p[1] + 1, p[2]], b, m | DOOR_UPPER);
+            }
+        }
+        self.world.set([o[0] - 5, o[1], o[2] + 8], shared::flowers::KAGARIBIBANA, 0);
+        self.world.set([o[0] - 5, o[1] - 1, o[2] + 8], FARMLAND, 7);
         // Devant, des tiges de suika et de kabocha : jeunes, mures, accrochees a leur fruit.
         for (k, stem) in [SUIKA_STEM, STEM].into_iter().enumerate() {
             let x = o[0] - 5 + 6 * k as i32;
@@ -251,6 +262,9 @@ impl Server {
             TEA | KOKEMOMO if m < 3 => {
                 self.world.set(pos, b, m + 1);
             }
+            // Les cultures anciennes : un age par dose ; on peut viser le haut de la pousse d'utsubokazura.
+            KAGARI_NAE => return self.grow_ancient(pos),
+            UTSUBO_NAE => return self.grow_ancient(if m & DOOR_UPPER != 0 { add(pos, [0, -1, 0]) } else { pos }),
             // Un champignon devient geant 4 fois sur 10 (MushroomBlock.isBonemealSuccess) ; la poudre part toujours.
             SHIITAKE | BENITENGU => {
                 if self.rng.f() < 0.4 {
@@ -805,6 +819,52 @@ mod tests {
         assert!(srv.plant_holds(c, KABU) == Some(true));
         srv.world.set([c[0], c[1] - 1, c[2]], DIRT, 0);
         assert!(srv.plant_holds(c, KABU) == Some(false));
+    }
+
+    /// D6g : la pousse de kagaribibana s'ouvre en kagaribibana a sa troisieme etape ; la pousse d'utsubokazura monte
+    /// sur deux blocs a l'age 3, s'il y a de l'air, et rend la plante mure ; casser son haut abat son bas.
+    #[test]
+    fn ancient_crops_grow_into_their_flowers() {
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 7);
+        srv.world.set([c[0] + 2, c[1] - 1, c[2]], WATER, 0);
+        srv.world.set(c, KAGARI_NAE, 0);
+        for _ in 0..800 {
+            srv.random_tick(c);
+        }
+        assert_eq!(srv.world.get(c), Some((shared::flowers::KAGARIBIBANA, 0)));
+        srv.react(c);
+        assert_eq!(srv.world.get(c).map(|x| x.0), Some(shared::flowers::KAGARIBIBANA), "la fleur tient sur la terre labouree");
+        // L'engrais : un age par dose.
+        srv.world.set(c, KAGARI_NAE, 0);
+        assert!(srv.fertilize(c, KAGARI_NAE, 0));
+        assert_eq!(srv.world.get(c), Some((KAGARI_NAE, 1)));
+        // La pousse d'utsubokazura : sous un plafond, elle s'arrete a l'age 2.
+        let u = [c[0] - 3, c[1], c[2]];
+        srv.world.set([u[0], u[1] - 1, u[2]], FARMLAND, 7);
+        srv.world.set(u, UTSUBO_NAE, 0);
+        srv.world.set([u[0], u[1] + 1, u[2]], STONE, 0);
+        for _ in 0..800 {
+            srv.random_tick(u);
+        }
+        assert_eq!(srv.world.get(u), Some((UTSUBO_NAE, 2)));
+        assert!(!srv.fertilize(u, UTSUBO_NAE, 2));
+        srv.world.set([u[0], u[1] + 1, u[2]], AIR, 0);
+        for _ in 0..800 {
+            srv.random_tick(u);
+        }
+        assert_eq!(srv.world.get(u), Some((UTSUBO_NAE, UTSUBO_RIPE)));
+        assert_eq!(srv.world.get([u[0], u[1] + 1, u[2]]), Some((UTSUBO_NAE, UTSUBO_RIPE | DOOR_UPPER)));
+        // Son haut casse : le bas tombe et rend la plante.
+        srv.drops.clear();
+        srv.world.set([u[0], u[1] + 1, u[2]], AIR, 0);
+        srv.react(u);
+        assert_eq!(srv.world.get(u).map(|x| x.0), Some(AIR));
+        assert!(srv.drops.iter().any(|d| d.stack.id == shared::flowers::UTSUBOKAZURA as u16));
+        // Le haut seul ne tient pas.
+        srv.world.set([u[0], u[1] + 1, u[2]], UTSUBO_NAE, 3 | DOOR_UPPER);
+        srv.react([u[0], u[1] + 1, u[2]]);
+        assert_eq!(srv.world.get([u[0], u[1] + 1, u[2]]).map(|x| x.0), Some(AIR));
     }
 
     /// D6g : la tige de suika fait naitre la suika a cote, s'y accroche et n'en fait plus d'autre ; la suika cueillie,

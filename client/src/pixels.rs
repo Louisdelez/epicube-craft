@@ -2864,7 +2864,77 @@ fn satsuki_tiles(img: &mut Img) {
         let (sink, pal) = [(8, KOKEMOMO_YOUNG), (4, KOKEMOMO_YOUNG), (0, KOKEMOMO_GREEN), (0, KOKEMOMO_RED)][age as usize];
         Canvas::cutout(&lowered(&KOKEMOMO_BUSH, sink), pal).blit(img, t::FLORA2 + 38 + age, 255);
     }
+    // Les cultures anciennes : la pousse de kagaribibana (FLORA2 + 42, 43), petite puis en bouton ; la pousse
+    // d'utsubokazura (+ 44 a 47 pour son bas, d'age 0 a 3 ; + 48 pour son haut a l'age 3).
+    Canvas::cutout(&lowered(&KAGARI_SPROUT, 5), KAGARI_SPROUT_PAL).blit(img, t::FLORA2 + 42, 255);
+    Canvas::cutout(&KAGARI_SPROUT, KAGARI_SPROUT_PAL).blit(img, t::FLORA2 + 43, 255);
+    for age in 0..4u16 {
+        let sink = [9, 5, 1, 0][age as usize];
+        Canvas::cutout(&lowered(&UTSUBO_SPROUT, sink), F_UTSUBO_LOW_PAL).blit(img, t::FLORA2 + 44 + age, 255);
+    }
+    Canvas::cutout(&UTSUBO_BUD, F_UTSUBO_TOP_PAL).blit(img, t::FLORA2 + 48, 255);
 }
+
+/// La pousse de kagaribibana : une tige et ses feuilles, un bouton orange ferme.
+const KAGARI_SPROUT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".......oo.......",
+    "......oOOo......",
+    "......oOOo......",
+    ".......gg.......",
+    ".......g..ll....",
+    "..ll...g.lgl....",
+    "...lgl.g.g......",
+    ".....l.gg.......",
+    ".......g........",
+    "......gg........",
+    ".......g........",
+];
+const KAGARI_SPROUT_PAL: &Pal = &[('o', 0xC8502A), ('O', 0xE0783A), ('g', 0x4E8A3A), ('l', 0x3E7A32)];
+
+/// Le bas de la pousse d'utsubokazura : une rosette de feuilles larges autour d'une tige.
+const UTSUBO_SPROUT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".......gg.......",
+    "......lggl......",
+    ".....lLggLl.....",
+    "..l..lLggLl..l..",
+    ".lLl.lLggLl.lLl.",
+    ".lLLl.LggL.lLLl.",
+    "..lLLl.gg.lLLl..",
+    "...lLLlgglLLl...",
+    "....lLLggLLl....",
+    ".....llggll.....",
+    ".......gg.......",
+];
+
+/// Le haut de la pousse d'utsubokazura a l'age 3 : la jeune urne fermee, teintee de vert d'eau.
+const UTSUBO_BUD: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".......cc.......",
+    "......cCCc......",
+    "......CttC......",
+    "......cCCc......",
+    ".......gg.......",
+    "....l..gg..l....",
+    ".....lLggLl.....",
+    "......lggl......",
+    ".......gg.......",
+    ".......gg.......",
+];
 
 /// Le kokemomo : un buisson bas de petites feuilles luisantes, ses baies rondes en grappes.
 const KOKEMOMO_BUSH: Map = [

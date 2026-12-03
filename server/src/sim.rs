@@ -164,7 +164,18 @@ impl Server {
                 }
             }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
-            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KOKEMOMO => {
+            // La pousse d'utsubokazura : son haut part sans son bas, son bas casse (et rend sa cosse) sans son haut ou
+            // sans terre labouree.
+            UTSUBO_NAE => {
+                if !self.utsubo_holds(p, m) {
+                    if m & blocks::DOOR_UPPER != 0 {
+                        self.world.set(p, AIR, 0);
+                    } else {
+                        self.break_block(p, true);
+                    }
+                }
+            }
+            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KOKEMOMO | KAGARI_NAE => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
                 } else if let Some(d) = blocks::stem_dir(m).filter(|_| blocks::is_stem(b)) {
@@ -617,7 +628,7 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | TEA | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
@@ -631,6 +642,18 @@ impl Server {
             KABU if crop_stage(m) < KABU_RIPE => {
                 if self.rng.range(0, 3) != 0 && self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
                     self.world.set(p, b, crop_meta(crop_stage(m) + 1));
+                }
+            }
+            // La pousse de kagaribibana ne tente sa chance que deux fois sur trois, comme le kabu ; celle d'utsubokazura,
+            // a chaque fois, avec 8 de lumiere (voir `grow_ancient`).
+            KAGARI_NAE => {
+                if self.rng.range(0, 3) != 0 && self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
+                    self.grow_ancient(p);
+                }
+            }
+            UTSUBO_NAE if m & blocks::DOOR_UPPER == 0 && m & 7 < blocks::UTSUBO_RIPE => {
+                if self.rng.chance(self.growth_chance(p, b)) {
+                    self.grow_ancient(p);
                 }
             }
             // Accrochee a son fruit, la tige attend qu'on le cueille.

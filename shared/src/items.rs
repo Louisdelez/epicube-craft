@@ -353,7 +353,11 @@ pub const SUIKA_SEEDS: Id = LATE_BASE + 12;
 pub const KABOCHA_PAI: Id = LATE_BASE + 13;
 /// Les baies de kokemomo (les baies sucrees) : elles se mangent et plantent le buisson.
 pub const KOKEMOMO_MI: Id = LATE_BASE + 14;
-pub const LATE_END: Id = LATE_BASE + 15;
+/// Les graines de kagaribibana et la cosse d'utsubokazura (les graines de torchflower et la cosse de pitcher) : elles
+/// plantent les cultures anciennes.
+pub const KAGARI_TANE: Id = LATE_BASE + 15;
+pub const UTSUBO_SAYA: Id = LATE_BASE + 16;
+pub const LATE_END: Id = LATE_BASE + 17;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -838,7 +842,7 @@ pub fn served_in_bowl(id: Id) -> bool {
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
     match id {
-        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | KOKEMOMO_MI | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
+        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | KOKEMOMO_MI | KAGARI_TANE | UTSUBO_SAYA | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE | SUIKA_SLICE => 0.5,
         WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | KABU_ITEM | APPLE | KAKAO_MAME => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
@@ -972,6 +976,8 @@ pub fn place_block(id: Id) -> Option<B> {
         KABU_SEEDS => Some(KABU),
         SUIKA_SEEDS => Some(SUIKA_STEM),
         KOKEMOMO_MI => Some(KOKEMOMO),
+        KAGARI_TANE => Some(KAGARI_NAE),
+        UTSUBO_SAYA => Some(UTSUBO_NAE),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
@@ -990,7 +996,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
         _ if id == HIRUGI_TSURI as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | STEM | SUIKA_STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1033,7 +1039,9 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 /// Le bloc `b` peut-il tenir sur `below` ?
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
-        WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM => below == FARMLAND,
+        WHEAT | CARROT | SOY | KABU | STEM | SUIKA_STEM | KAGARI_NAE => below == FARMLAND,
+        // Le haut de la pousse d'utsubokazura tient sur son bas.
+        UTSUBO_NAE => below == FARMLAND || below == UTSUBO_NAE,
         // Le buisson de kokemomo : sur la terre et ce qui en tient lieu, ou la terre labouree (BushBlock.mayPlaceOn).
         KOKEMOMO => crate::blocks::is_dirt(below) || below == FARMLAND,
         FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
@@ -1042,7 +1050,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
         // Le lycoris noir tient aussi sur les sols de Yomi (WitherRoseBlock.mayPlaceOn).
         crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
-        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
+        // Les fleurs tiennent aussi sur la terre labouree (BushBlock.mayPlaceOn), ou s'ouvre le kagaribibana.
+        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | FARMLAND),
         // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
         crate::flowers::KUSUDAMA => center_support(below),
         HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
@@ -1067,7 +1076,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
-        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS) || below == b,
+        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | FARMLAND) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
@@ -1397,6 +1406,11 @@ pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>
         // rien plus jeune.
         KOKEMOMO if m >= 2 => vec![Stack::new(KOKEMOMO_MI, (rng.range(m as i32 - 1, m as i32 + 1) + rng.range(0, fortune.max(0) + 1)) as u8)],
         KOKEMOMO => vec![],
+        // Les cultures anciennes : leur graine ; la pousse d'utsubokazura mure rend la plante, son haut rien.
+        KAGARI_NAE => vec![Stack::new(KAGARI_TANE, 1)],
+        UTSUBO_NAE if m & DOOR_UPPER != 0 => vec![],
+        UTSUBO_NAE if m & 7 >= UTSUBO_RIPE => vec![Stack::new(crate::flowers::UTSUBOKAZURA as Id, 1)],
+        UTSUBO_NAE => vec![Stack::new(UTSUBO_SAYA, 1)],
         _ => return None,
     })
 }
@@ -1697,6 +1711,8 @@ pub fn name(id: Id) -> String {
         SUIKA_SEEDS => "Graines de suika",
         KABOCHA_PAI => "Tarte au kabocha",
         KOKEMOMO_MI => "Baies de kokemomo",
+        KAGARI_TANE => "Graines de kagaribibana",
+        UTSUBO_SAYA => "Cosse d'utsubokazura",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
@@ -1930,6 +1946,8 @@ pub fn name(id: Id) -> String {
             KABOCHA => "Kabocha",
             SUIKA => "Suika",
             KOKEMOMO => "Buisson de kokemomo",
+            KAGARI_NAE => "Pousse de kagaribibana",
+            UTSUBO_NAE => "Pousse d'utsubokazura",
             SUIKA_STEM => "Tige de suika",
             KABU => "Kabu",
             BAMBOO => "Bambou",
@@ -2313,6 +2331,14 @@ mod tests {
         }
         assert!(place_block(KOKEMOMO_MI) == Some(KOKEMOMO) && support_ok(KOKEMOMO, GRASS) && support_ok(KOKEMOMO, FARMLAND) && !support_ok(KOKEMOMO, STONE));
         assert!(meal(KOKEMOMO_MI) == Some((2.0, 0.4)) && compost_chance(KOKEMOMO_MI) == 0.3);
+        // Les cultures anciennes : leur graine ; mure, la plante ; le haut, rien.
+        use crate::blocks::{KAGARI_NAE, UTSUBO_NAE, UTSUBO_RIPE};
+        assert_eq!(drops(KAGARI_NAE, 1, &mut rng), vec![Stack::new(KAGARI_TANE, 1)]);
+        assert_eq!(drops(UTSUBO_NAE, 3, &mut rng), vec![Stack::new(UTSUBO_SAYA, 1)]);
+        assert_eq!(drops(UTSUBO_NAE, UTSUBO_RIPE, &mut rng), vec![Stack::new(crate::flowers::UTSUBOKAZURA as Id, 1)]);
+        assert!(drops(UTSUBO_NAE, UTSUBO_RIPE | DOOR_UPPER, &mut rng).is_empty());
+        assert!(place_block(KAGARI_TANE) == Some(KAGARI_NAE) && place_block(UTSUBO_SAYA) == Some(UTSUBO_NAE) && compost_chance(UTSUBO_SAYA) == 0.3);
+        assert!(support_ok(crate::flowers::KAGARIBIBANA, FARMLAND) && support_ok(UTSUBO_NAE, FARMLAND) && !support_ok(KAGARI_NAE, GRASS));
     }
 
     #[test]

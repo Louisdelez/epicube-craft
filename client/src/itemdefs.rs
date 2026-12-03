@@ -1434,6 +1434,14 @@ pub fn design(id: Id) -> Kit {
             }
         }
         SUIKA_SEEDS => grains(k, [1.6, 0.6, 1.1], m(0x1E1A18)),
+        // Les graines de kagaribibana : des grains allonges, bruns, a pointe orange.
+        KAGARI_TANE => grains(k, [1.0, 0.9, 2.2], ma(0x6A3A1E, 0xE0783A, Pat::Bands)),
+        UTSUBO_SAYA => {
+            // La cosse d'utsubokazura : une gousse renflee vert d'eau, striee, sa queue brune.
+            k.r([0.0, 2.2, 0.0], [4.4, 4.0, 9.0], ma(0x3AA0B0, 0x2A7A8A, Pat::Bands), [0.0, 30.0, 0.0]);
+            k.r([0.0, 4.0, 0.0], [2.0, 0.6, 7.0], m(0x9AE4E8), [0.0, 30.0, 0.0]);
+            k.seg([2.0, 2.0], [4.2, 4.8], 0.7, 0.5, m(0x6A4A2A));
+        }
         KOKEMOMO_MI => {
             // Une grappe de baies de kokemomo, rouges et luisantes, sur un brin aux petites feuilles.
             k.seg([0.0, 1.0], [0.0, 9.6], 0.6, 0.5, m(0x5E3A26));
