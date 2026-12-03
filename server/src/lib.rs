@@ -748,6 +748,7 @@ impl Server {
             Ok("haigoke") => srv.demo_haigoke(),
             Ok("hotaru") => srv.demo_hotaru(),
             Ok("kodama") => srv.demo_kodama(),
+            Ok("hirugi") => srv.demo_hirugi(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2946,6 +2947,12 @@ impl Server {
                 st.id
             }
             items::TOKKURI => return self.fill_tokkuri(id, b),
+            // Une fiole d'eau versee sur la terre, par-dessus ou par un cote, la change en boue et rend le tokkuri vide
+            // (PotionItem.useOn).
+            items::POTION if place[1] >= pos[1] && shared::hirugi::to_mud(b) && shared::potion::of(&st) == Some(shared::potion::WATER) => {
+                self.world.set(pos, blocks::DORO, 0);
+                items::TOKKURI
+            }
             items::BUCKET => {
                 if !matches!(b, WATER | LAVA) || m != 0 {
                     return false;
@@ -3228,7 +3235,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE => shared::woods::axis_meta(normal),
             // Le coeur de kodama se pose comme une buche ; il dort ou s'eveille s'il est entre deux buches de yanagi.
             blocks::KODAMA => {
                 let m = shared::woods::axis_meta(normal);

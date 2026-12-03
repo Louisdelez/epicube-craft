@@ -2808,7 +2808,60 @@ fn satsuki_tiles(img: &mut Img) {
     // L'amas d'urushi : des gouttes de laque ; le bloc : la laque prise en masse.
     Canvas::cutout(&HOTARU_LICHEN, URUSHI_DRIP_PAL).blit(img, t::FLORA2 + 13, 255);
     Canvas::tiled(&GRASS, URUSHI_PAL).sprinkle(&["d"], URUSHI_PAL, 10, 783).sprinkle(&["a"], URUSHI_PAL, 12, 784).blit(img, t::FLORA2 + 14, 255);
+    // La mangrove de hirugi : la boue luisante, la boue tassee piquee de paille, les racines ajourees (cote, dessus),
+    // les racines boueuses (cote, dessus), la pousse pendue a ses cinq ages.
+    let mud = Canvas::tiled(&DIRT, MUD_PAL).sprinkle(&["a"], MUD_PAL, 30, 791).sprinkle(&["gd"], MUD_PAL, 9, 792);
+    mud.blit(img, t::FLORA2 + 15, 255);
+    Canvas::tiled(&DIRT, PACKED_MUD_PAL).sprinkle(&["ss"], PACKED_MUD_PAL, 14, 793).sprinkle(&["s", ".s"], PACKED_MUD_PAL, 12, 794).sprinkle(&["a"], PACKED_MUD_PAL, 16, 795).blit(img, t::FLORA2 + 16, 255);
+    let roots = Canvas::cutout(&HIRUGI_ROOTS, HIRUGI_ROOTS_PAL);
+    roots.blit(img, t::FLORA2 + 17, 255);
+    roots.turned().blit(img, t::FLORA2 + 18, 255);
+    mud.clone().over(&roots).blit(img, t::FLORA2 + 19, 255);
+    mud.clone().sprinkle(&[".R.", "RhR", ".R."], HIRUGI_ROOTS_PAL, 7, 796).blit(img, t::FLORA2 + 20, 255);
+    for age in 0..=shared::hirugi::RIPE as usize {
+        let len = 3 + 2 * age;
+        let rows: Vec<String> = (0..16)
+            .map(|y: usize| {
+                (0..16)
+                    .map(|x: usize| match (y, x) {
+                        (0, 5..=10) | (1, 6..=9) => 'l',
+                        (1, 5) | (1, 10) | (2, 7..=8) => 'L',
+                        (y, 7 | 8) if (3..3 + len).contains(&y) && y == 2 + len => 'k',
+                        (y, 7) if (3..3 + len).contains(&y) => 'p',
+                        (y, 8) if (3..3 + len).contains(&y) => 'P',
+                        _ => '.',
+                    })
+                    .collect()
+            })
+            .collect();
+        Canvas::cutout(&rows, if age as u8 == shared::hirugi::RIPE { PROPAGULE_RIPE_PAL } else { PROPAGULE_PAL }).blit(img, t::FLORA2 + 21 + age as u16, 255);
+    }
 }
+
+/// Les racines du hirugi : des arceaux qui s'entrecroisent, du jour entre eux.
+const HIRUGI_ROOTS: Map = [
+    "..rR.....Rr...rR",
+    "..rR....rR....rR",
+    ".rR....rR....rR.",
+    ".rR...rRh...rR..",
+    "rR...rR.rR.rR...",
+    "rR..rR...rRR....",
+    "Rr.rR.....rR....",
+    ".rRR.....rRrR...",
+    "..rR....rR..rR..",
+    "..rRr..rR....rR.",
+    ".rR.rRrR......rR",
+    ".rR..rRR.......r",
+    "rR...rR.rR....rR",
+    "R...rR...rR..rR.",
+    "...rR.....rRrR..",
+    "..rR.......rR...",
+];
+const HIRUGI_ROOTS_PAL: &Pal = &[('r', 0x7A4E34), ('R', 0x52321F), ('h', 0x9E6E4A)];
+const MUD_PAL: &Pal = &[('a', 0x332A30), ('b', 0x463A40), ('c', 0x55474C), ('d', 0x67585C), ('g', 0x8C7E86)];
+const PACKED_MUD_PAL: &Pal = &[('a', 0x7A5840), ('b', 0x936C50), ('c', 0xA57E5E), ('d', 0xB89270), ('s', 0xDCC484)];
+const PROPAGULE_PAL: &Pal = &[('l', 0x6AAE44), ('L', 0x3E7A2C), ('p', 0x86B850), ('P', 0x5E8E36), ('k', 0x8E6A34)];
+const PROPAGULE_RIPE_PAL: &Pal = &[('l', 0x6AAE44), ('L', 0x3E7A2C), ('p', 0x9AA048), ('P', 0x6E7A30), ('k', 0x7A4A26)];
 
 /// Le pan bas d'un tapis de haigoke, qui monte a mi-hauteur du mur.
 const HAIGOKE_LOW: Map = [

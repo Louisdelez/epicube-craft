@@ -579,6 +579,13 @@ impl Server {
         if b == blocks::KODAMA {
             return self.kodama_state(p, m);
         }
+        // La pousse pendue grandit d'un age a chaque tic jusqu'a etre mure (MangrovePropaguleBlock.randomTick).
+        if b == blocks::HIRUGI_TSURI {
+            if m < shared::hirugi::RIPE {
+                self.world.set(p, b, m + 1);
+            }
+            return;
+        }
         // Le minerai de reiseki allume s'eteint de lui-meme.
         if b == blocks::VOLT_ORE_LIT {
             self.world.set(p, blocks::VOLT_ORE, m);

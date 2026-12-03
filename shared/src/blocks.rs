@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KODAMA + 1;
+pub const HIGH_END: B = HIRUGI_TSURI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -93,6 +93,13 @@ pub const HAIGOKE_TARE: B = TSUTA + 28;
 pub const URUSHI_KAI: B = TSUTA + 29;
 pub const URUSHI: B = TSUTA + 30;
 pub const KODAMA: B = TSUTA + 31;
+/// La mangrove de hirugi (voir `hirugi`) : la boue, la boue tassee, les racines du hirugi, les racines boueuses, et
+/// la pousse pendue sous un feuillage de hirugi (meta : son age, de 0 a 4).
+pub const DORO: B = TSUTA + 32;
+pub const DORO_KATAME: B = TSUTA + 33;
+pub const HIRUGI_NE: B = TSUTA + 34;
+pub const DORO_NE: B = TSUTA + 35;
+pub const HIRUGI_TSURI: B = TSUTA + 36;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -974,7 +981,7 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
-        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE => Shape::Cross,
+        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
@@ -1302,6 +1309,10 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         let h = if collide { layers - 1.0 } else { layers } / 8.0;
         return if h > 0.0 { vec![[0.0, 0.0, 0.0, 1.0, h, 1.0]] } else { vec![] };
     }
+    // La boue : on s'y enfonce de deux seiziemes (MudBlock.SHAPE), mais elle se voit et se vise pleine.
+    if b == DORO && collide {
+        return vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]];
+    }
     // Kama : un fond et quatre parois de deux seiziemes ; on peut y entrer.
     if b == KAMA {
         if !collide {
@@ -1620,7 +1631,9 @@ pub fn full_block(b: B, m: u8) -> bool {
 /// Le dessus du bloc est-il plein, de quoi porter une porte ou un feu (isFaceSturdy vers le haut) ? Un bloc plein,
 /// un demi-bloc du haut, une marche renversee, une trappe fermee en haut ; pas une palissade ni une chaine.
 pub fn sturdy_up(b: B, m: u8) -> bool {
-    solid(b, m) && b != CACTUS && boxes(b, m, true, |_, _| AIR).iter().any(|x| x[0] == 0.0 && x[2] == 0.0 && x[3] == 1.0 && x[4] == 1.0 && x[5] == 1.0)
+    // La boue porte ce qu'on pose dessus comme un bloc plein (son support reste plein).
+    b == DORO
+        || solid(b, m) && b != CACTUS && boxes(b, m, true, |_, _| AIR).iter().any(|x| x[0] == 0.0 && x[2] == 0.0 && x[3] == 1.0 && x[4] == 1.0 && x[5] == 1.0)
 }
 
 /// Le bloc est-il massif, de quoi porter une banniere (BlockState.isSolid de Minecraft) ? Ce qui arrete les corps
@@ -1683,7 +1696,7 @@ pub fn opaque(b: B) -> bool {
         return false;
     }
     shape(b) == Shape::Cube
-        && !matches!(b, GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+        && !matches!(b, GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA | HIRUGI_NE)
         && !foliage(b)
         && !crate::copper::is_grate(b)
         && crate::dyes::glass_color(b).is_none()
@@ -1694,6 +1707,8 @@ pub fn opacity(b: B) -> u8 {
     match b {
         WATER => 2,
         _ if foliage(b) => 1,
+        // Les racines du hirugi, ajourees, comme un feuillage.
+        HIRUGI_NE => 1,
         LAVA => 15,
         // Un toit de demi-tuiles fait de l'ombre ; le bloc prend alors la lumiere de ses voisins.
         _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => 15,
@@ -1932,6 +1947,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         KODAMA => t::FLORA2 + 7 + crate::kodama::state(m).min(2) as u16 + if crate::woods::log_end(m, f) { 3 } else { 0 },
         URUSHI_KAI => t::FLORA2 + 13,
         URUSHI => t::FLORA2 + 14,
+        DORO => t::FLORA2 + 15,
+        DORO_KATAME => t::FLORA2 + 16,
+        HIRUGI_NE => t::FLORA2 + 17 + matches!(f, 2 | 3) as u16,
+        // Les racines boueuses se couchent comme une buche : leurs bouts dans leur axe.
+        DORO_NE => t::FLORA2 + 19 + crate::woods::log_end(m, f) as u16,
+        HIRUGI_TSURI => t::FLORA2 + 21 + m.min(4) as u16,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

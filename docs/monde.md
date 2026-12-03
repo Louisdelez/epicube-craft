@@ -35,7 +35,7 @@ Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a
 | **Kusu** (le camphrier) | l'arbre de la jungle | écorce olive, bois fauve, feuillage lustré | le kusu (4 à 12), le buisson de kusu (1), le kusu géant à tronc de quatre (10 à 31) |
 | **Matsu** (le pin rouge) | l'acacia | écorce grise en plaques, bois orangé, tronc tordu | le matsu (5 à 9), sa cime plate au bout d'un tronc qui dévie |
 | **Keyaki** (le zelkova) | le chêne noir | écorce et bois très sombres | le keyaki à tronc de quatre (6 à 9), aux branches basses |
-| **Hirugi** (le palétuvier) | le palétuvier | écorce brune, bois rouge | le hirugi (2 à 7) et le grand hirugi (4 à 14), dressés sur un pied de 1 à 3 et de 3 à 7 cases |
+| **Hirugi** (le palétuvier) | le palétuvier | écorce brune, bois rouge | le hirugi (2 à 7) et le grand hirugi (4 à 14), dressés sur leurs racines, de 1 à 3 et de 3 à 7 cases du sol |
 | **Sakura** (le cerisier) | le cerisier | écorce sombre, bois rose, feuillage tout en fleurs | le sakura (7 ou 8), une ou deux grosses branches |
 | **Yanagi** (le saule blafard) | le chêne pâle | écorce grise, bois presque blanc, feuillage gris | le yanagi à tronc de quatre (6 à 9) |
 | **Kaede** (l'érable) | le peuplier de la 26.3 | écorce lisse et brune, bois gris-beige | le kaede (7 à 11), à feuillage rouge, orange ou doré |
@@ -78,7 +78,7 @@ Un monde déjà visité garde ses chunks modifiés tels quels ; les autres, que 
 
 **Le feuillage** (dureté 0,2) laisse en tombant, comme dans Minecraft : la pousse de son essence une fois sur 20 (une sur 40 pour le kusu, jamais pour le hirugi), un ou deux bâtons une fois sur 50, et une pomme une fois sur 200 pour le hinoki et le keyaki ; la Fortune améliore ces chances. Les **ciseaux** le coupent net (ils s'usent d'un point par bloc coupé, quel qu'il soit) et le rendent tel quel. Un feuillage **venu d'un arbre** tient tant qu'un tronc se trouve à six feuillages de lui au plus ; plus loin, il se désagrège au fil des ticks au hasard et laisse ce qu'il aurait laissé à la main. Un feuillage **posé par un joueur** ne tombe jamais.
 
-**La pousse** se plante sur l'herbe, la terre, la terre labourée ou la mousse (celle du hirugi aussi sur l'argile nendo). Avec au moins 9 de lumière au-dessus d'elle, elle grandit en deux étapes, une chance sur 7 à chaque tick au hasard (l'engrais : 45 % par dose) ; puis l'arbre pousse s'il a la place, sinon la pousse attend. Les règles sont celles de Minecraft :
+**La pousse** se plante sur l'herbe, la terre, la terre labourée, la mousse ou la boue (celle du hirugi aussi sur l'argile nendo). Avec au moins 9 de lumière au-dessus d'elle, elle grandit en deux étapes, une chance sur 7 à chaque tick au hasard (l'engrais : 45 % par dose) ; puis l'arbre pousse s'il a la place, sinon la pousse attend. Les règles sont celles de Minecraft :
 
 - **une pousse seule** donne l'arbre de son essence : un hinoki (un grand hinoki une fois sur dix), un sugi, un shirakaba, un kusu, un matsu, un sakura, un hirugi (grand 85 fois sur 100), un kaede d'une des trois couleurs ;
 - **quatre pousses pareilles en carré** donnent un géant : un sugi géant (élancé une fois sur deux), un kusu géant ; le **keyaki** et le **yanagi** ne poussent qu'ainsi ;
@@ -197,6 +197,16 @@ Le **cœur de kodama** est le cœur de grinceur de Minecraft (creaking_heart), l
 - **Dans le monde** : un yanagi sur dix du jardin pâle cache un cœur endormi, à la place d'une bûche entourée de bûches sur ses six faces.
 - L'**amas d'urushi** se colle à une à six faces pleines, comme le lichen hotaru : la première qui tient dans l'ordre du regard, ajoutée à l'amas déjà là ; une face sans appui tombe. Il se casse d'un coup et rend une pièce par face. Neuf amas font un **bloc d'urushi** (qui se casse d'un coup et les rend) ; cuit au four, un amas donne une **brique d'urushi** (0,1 d'expérience).
 - Le kodama lui-même (le grinceur), la résine qu'il fait couler quand on le frappe, et les briques d'urushi, leurs marches, dalles et murets viennent plus tard, avec les monstres (D10) et les murets (D7).
+
+## La mangrove de hirugi
+
+La **mangrove de hirugi** est la mangrove de Minecraft, dans les contrées chaudes du marais de lotus :
+
+- Son sol est de **boue** (doro), quatre cases sous la surface, sous l'eau comme au sec. On s'y enfonce de deux seizièmes, mais elle porte ce qu'on y pose comme un bloc plein ; elle se casse à la pelle (0,5). Une **fiole d'eau** versée sur la terre ou la terre nebari (par-dessus ou par un côté) la change en boue et rend le tokkuri vide. Avec une gerbe de riz, la boue fait la **boue tassée** (1, 3 ; à la pioche, mais elle se rend à la main).
+- Le hirugi se dresse sur ses **racines** : son tronc part de 1 à 3 cases du sol (3 à 7 pour le grand hirugi). Sous le tronc, une racine ; de chaque côté, une racine qui avance ou descend au hasard, plonge dès qu'elle s'éloigne de plus de cinq cases (en penchant une fois sur cinq), jusqu'à huit cases au plus, et perce la boue, où elle devient **racine boueuse**, jusqu'à ce qu'elle bute sur autre chose. Une racine qui n'a rien trouvé en quinze couches, ou qui se ramifie au-delà de quinze blocs, et l'arbre ne pousse pas. Une fois sur deux, un **tapis de mousse** coiffe une racine à l'air libre. Ainsi poussent aussi les hirugi nés d'une pousse.
+- Les **racines du hirugi** sont ajourées et laissent passer le jour (comme un feuillage) ; elles se cassent à la hache (0,7), brûlent (5, 20) et chauffent un four 15 secondes ; au compost, 30 %. Avec de la boue, elles font les **racines boueuses** (0,7, à la pelle), qui se couchent comme une bûche.
+- Sous ses feuillages pend la **pousse pendue** : une fois sur sept sous chaque feuillage du monde qui a deux cases d'air dessous (jamais deux côte à côte), d'un âge de 0 à 4. Elle grandit d'un âge à chaque tick au hasard, ou par la poudre d'os ; mûre, elle se rend en pousse de hirugi, sinon rien. La poudre d'os sur un feuillage de hirugi qui a de l'air dessous en fait pendre une nouvelle. Sans son feuillage, elle tombe.
+- Démo : `EPICUBE_DEMO=hirugi`.
 
 ## Les champignons géants
 
@@ -754,7 +764,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Les lianes tsuta : les créatures n'y grimpent pas encore, et elles gardent le même vert partout (Minecraft les teint de la couleur du feuillage du biome) ; les lianes des jungles ne s'accrochent qu'aux parois d'un même chunk.
 - La liane hozuki : la cueillette n'a pas encore de son, et les grottes moussues n'ont pas encore les plafonds de mousse d'où pendent aussi des lianes dans Minecraft.
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
-- Les arbres : pas encore de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
+- Les arbres : pas encore de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Les racines du hirugi et ses pousses pendues ne retiennent pas l'eau (aucun bloc ne la retient encore) ; dans Roblox, la boue est un cube plein. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
 - Les blocs ne tiennent pas l'eau : dans une mare, un akita-buki prend la place de l'eau au lieu d'y baigner, et le fuki ne pousse que sur l'argile et la mousse (dans Minecraft, il pousse aussi sur la terre sous l'eau).
 - Les lucioles ne s'envolent pas dans l'expérience Roblox (comme les spores du kusudama). Les racines higene ne se gorgent pas d'eau (elles ne tiennent pas l'eau comme dans Minecraft) ; les racines de l'arbre-satsuki des grottes s'arrêtent au bord d'un chunk voisin déjà généré.

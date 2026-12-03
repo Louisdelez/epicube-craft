@@ -75,6 +75,12 @@ pub enum Cell {
     Water,
     /// Un tronc.
     Log,
+    /// De la boue (ou des racines boueuses) : les racines du hirugi la percent et y deviennent boueuses ; rien
+    /// d'autre de l'arbre n'y entre.
+    Mud,
+    /// Ce que les racines du hirugi traversent sans en faire de la boue (`mangrove_roots_can_grow_through`) : ses
+    /// racines, un tapis de mousse, une pousse pendue, une couche de neige. Rien d'autre de l'arbre n'y entre.
+    Roots,
     /// Tout le reste : l'arbre bute dessus.
     Hard,
 }
@@ -91,7 +97,7 @@ pub struct Tree {
     pub leaves: Vec<[i32; 3]>,
     /// Les cases sous son tronc, qui deviennent de la terre.
     pub soil: Vec<[i32; 3]>,
-    /// Les autres blocs, et leur meta : ceux d'un champignon geant.
+    /// Les autres blocs, et leur meta : ceux d'un champignon geant, les racines du hirugi et leurs tapis de mousse.
     pub extra: Vec<([i32; 3], B, u8)>,
 }
 
@@ -169,9 +175,10 @@ pub fn reach(kind: u8) -> i32 {
     match kind {
         HINOKI | SHIRAKABA | TALL_SHIRAKABA | KUSU | KUSU_BUSH | HUGE_BENITENGU => 2,
         MARSH_HINOKI | SUGI | SLIM_SUGI | HUGE_SHIITAKE => 3,
-        GIANT_SUGI | GIANT_SLIM_SUGI | HIRUGI | SATSUKI => 6,
+        GIANT_SUGI | GIANT_SLIM_SUGI | SATSUKI => 6,
         MATSU | KEYAKI | YANAGI => 7,
-        TALL_HIRUGI | SAKURA | KAEDE | KAEDE_ORANGE | KAEDE_GOLD => 8,
+        // Le hirugi : ses racines s'eloignent jusqu'a huit cases.
+        HIRUGI | TALL_HIRUGI | SAKURA | KAEDE | KAEDE_ORANGE | KAEDE_GOLD => 8,
         _ => 10,
     }
 }
@@ -373,6 +380,8 @@ struct Work<'a> {
     at: &'a dyn Fn([i32; 3]) -> Cell,
     /// Ce que l'arbre a deja pose : vrai pour une buche, faux pour un feuillage.
     set: HashMap<[i32; 3], bool>,
+    /// Les racines du hirugi et leurs tapis, poses avant tout le reste : rien de l'arbre n'y entre.
+    roots: HashMap<[i32; 3], B>,
     tree: Tree,
     /// La hauteur du pied dans le monde (le houppier des geants depend de la parite des etages).
     y0: i32,
@@ -383,18 +392,19 @@ impl Work<'_> {
         match self.set.get(&p) {
             Some(true) => Cell::Log,
             Some(false) => Cell::Leaves,
+            None if self.roots.contains_key(&p) => Cell::Roots,
             None => (self.at)(p),
         }
     }
 
     /// Un tronc peut-il se poser ici (TreeFeature.validTreePos) ?
     fn valid(&self, p: [i32; 3]) -> bool {
-        !matches!(self.cell(p), Cell::Log | Cell::Hard)
+        !matches!(self.cell(p), Cell::Log | Cell::Hard | Cell::Mud | Cell::Roots)
     }
 
     /// La case laisse-t-elle passer l'arbre (TrunkPlacer.isFree) ?
     fn free(&self, p: [i32; 3]) -> bool {
-        self.cell(p) != Cell::Hard
+        !matches!(self.cell(p), Cell::Hard | Cell::Mud | Cell::Roots)
     }
 
     fn log(&mut self, p: [i32; 3], axis: u8) -> bool {
@@ -1085,8 +1095,7 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
         KAEDE | KAEDE_ORANGE | KAEDE_GOLD => [5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 7, 8][rng.range(0, 12) as usize],
         _ => 2,
     };
-    // Le hirugi se dresse sur ses racines, a quelques cases du sol (RootPlacer.getTrunkOrigin) : en attendant
-    // qu'elles existent, son tronc descend tout droit jusqu'au sol.
+    // Le hirugi se dresse sur ses racines, a quelques cases du sol (RootPlacer.getTrunkOrigin).
     let lift = match kind {
         HIRUGI => uni(rng, 1, 3),
         TALL_HIRUGI => uni(rng, 3, 7),
@@ -1095,7 +1104,7 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
     if y0 < 1 || y0 + lift + h + 1 > world_top {
         return None;
     }
-    let mut w = Work { at, set: HashMap::new(), tree: Tree { kind, ..Tree::default() }, y0 };
+    let mut w = Work { at, set: HashMap::new(), roots: HashMap::new(), tree: Tree { kind, ..Tree::default() }, y0 };
     // La place : a chaque hauteur, un carre libre autour du tronc. Un obstacle rabaisse l'arbre sous lui, ce que
     // seul le grand hinoki accepte (jusqu'a 4 de haut).
     let mut clipped = h;
@@ -1115,12 +1124,12 @@ pub fn build(kind: u8, rng: &mut Rng, y0: i32, world_top: i32, at: &dyn Fn([i32;
     }
     let h = clipped;
     w.tree.height = h;
-    // Le pied du hirugi : rien ne doit le gener jusqu'au depart du tronc.
-    if (0..lift).any(|y| !w.valid([0, y, 0])) {
-        return None;
-    }
-    for y in 0..lift {
-        w.log([0, y, 0], 0);
+    // Ses racines, avant son tronc (TreeFeature.doPlace) : sans elles, pas d'arbre.
+    if lift > 0 {
+        for (p, b) in crate::hirugi::roots(rng, lift, at)? {
+            w.roots.insert(p, b);
+            w.tree.extra.push((p, b, 0));
+        }
     }
     let knots = match kind {
         GREAT_HINOKI => w.fancy(rng, h),
@@ -1202,10 +1211,12 @@ pub fn grows_by_four(essence: u8) -> bool {
 mod tests {
     use super::*;
 
-    /// Un arbre pousse sur un sol plat, a l'air libre (le houppier d'un geant descend jusqu'au sol, pas dessous).
+    /// Un arbre pousse sur un sol plat, a l'air libre (le houppier d'un geant descend jusqu'au sol, pas dessous). Le
+    /// hirugi, dont les racines n'atteignent pas toujours le sol, essaie d'autres graines.
     fn open(kind: u8, seed: u64) -> Tree {
         let flat = |p: [i32; 3]| if p[1] < 0 { Cell::Hard } else { Cell::Air };
-        build(kind, &mut Rng::new(seed), 100, 384, &flat).unwrap_or_else(|| panic!("l'arbre {kind} ne pousse pas en plein air"))
+        let tries = if matches!(kind, HIRUGI | TALL_HIRUGI) { 20 } else { 1 };
+        (0..tries).find_map(|k| build(kind, &mut Rng::new(seed + 100_000 * k), 100, 384, &flat)).unwrap_or_else(|| panic!("l'arbre {kind} ne pousse pas en plein air"))
     }
 
     fn span(t: &Tree) -> (i32, i32, i32) {
@@ -1231,7 +1242,9 @@ mod tests {
                 // Le hirugi ne change pas le sol sous lui (ses racines s'en chargeront).
                 let soil = if wide(kind) { 4 } else if matches!(kind, HIRUGI | TALL_HIRUGI) { 0 } else { 1 };
                 assert_eq!(t.soil.len(), soil, "arbre {kind}");
-                assert!(t.logs.iter().any(|l| l.0 == [0, 0, 0]), "arbre {kind} : une buche au pied");
+                // Une buche au pied ; le hirugi, lui, se dresse sur une racine.
+                let foot = if matches!(kind, HIRUGI | TALL_HIRUGI) { t.extra.iter().any(|x| x.0[0] == 0 && x.0[2] == 0 && x.1 == crate::blocks::HIRUGI_NE) } else { t.logs.iter().any(|l| l.0 == [0, 0, 0]) };
+                assert!(foot, "arbre {kind} : une buche au pied");
                 // Le grand hirugi porte son feuillage haut : son tronc part de trois a sept cases du sol, et son
                 // feuillage ne descend qu'une case plus bas. (Un tout petit grand hinoki, lui, est une boule de
                 // feuillage posee par terre.)

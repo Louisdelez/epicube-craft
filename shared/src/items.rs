@@ -828,7 +828,7 @@ pub fn compost_chance(id: Id) -> f64 {
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS | HAIGOKE => 0.65,
-            HAIGOKE_SHIKI | HAIGOKE_TARE => 0.3,
+            HAIGOKE_SHIKI | HAIGOKE_TARE | HIRUGI_NE => 0.3,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
             crate::flowers::KAGARIBIBANA | crate::flowers::UTSUBOKAZURA => 0.85,
@@ -959,6 +959,8 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if id == KAKAO as Id => None,
         // Le haut d'un tapis de haigoke vient de lui-meme ; on pose le tapis.
         _ if id == HAIGOKE_SHIKI_UE as Id => None,
+        // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
+        _ if id == HIRUGI_TSURI as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
         _ => None,
@@ -986,7 +988,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
-        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE => [0, 1, 0],
+        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
         // Le tsuri-doro pendu tient au bloc du dessus.
@@ -1004,20 +1006,20 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
-        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS),
+        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
-        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
+        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
         // Le lycoris noir tient aussi sur les sols de Yomi (WitherRoseBlock.mayPlaceOn).
-        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
-        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS),
+        crate::flowers::KURO_HIGANBANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS | SOUL_SAND | ABYSS_ROCK),
+        _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS),
         // Le kusudama pend sous un appui en son milieu (SporeBlossomBlock.canSurvive).
         crate::flowers::KUSUDAMA => center_support(below),
         HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // Les racines higene pendent sous une face pleine (HangingRootsBlock.canSurvive).
         HIGENE => crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // Le satsuki : sur la terre et ce qui en tient lieu, un champ laboure ou l'argile (AzaleaBlock.mayPlaceOn).
-        SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | SNOW | FARMLAND | NENDO),
+        SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | SNOW | FARMLAND | NENDO),
         // Le fuki sur l'argile ou la mousse (sa moitie haute sur la basse) ; l'akita-buki sur son sol ou sur sa tige
         // (le serveur verifie aussi que la tige porte quelque chose).
         FUKI => crate::fuki::small_placeable(below) || below == FUKI,
@@ -1030,10 +1032,12 @@ pub fn support_ok(b: B, below: B) -> bool {
         HAIGOKE_SHIKI => below != AIR,
         HAIGOKE_SHIKI_UE => below == HAIGOKE_SHIKI,
         HAIGOKE_TARE => crate::haigoke::hangs_under(below),
+        // La pousse pendue sous un feuillage de hirugi (MangrovePropaguleBlock.canSurvive, hanging).
+        HIRUGI_TSURI => below == crate::woods::leaves(crate::woods::HIRUGI),
         // La cabosse contre un tronc de kusu (CocoaBlock.canSurvive).
         KAKAO => crate::kakao::holds(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
-        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS) || below == b,
+        _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | CRIMSON_MOSS) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
@@ -1461,6 +1465,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         KAKAO => one(KAKAO_MAME, crate::kakao::beans(m) as i32),
         // Le haut d'un tapis de haigoke ne rend rien ; la pendante, qu'aux ciseaux (`drops_by`).
         HAIGOKE_SHIKI_UE | HAIGOKE_TARE => vec![],
+        // La pousse pendue ne rend sa pousse que mure (age 4).
+        HIRUGI_TSURI if m < crate::hirugi::RIPE => vec![],
+        HIRUGI_TSURI => one(crate::woods::sapling(crate::woods::HIRUGI) as Id, 1),
         // L'amas d'urushi : une piece par face ; le coeur de kodama, sa resine.
         URUSHI_KAI => one(URUSHI_KAI as Id, crate::hotaru::count(m).max(1) as i32),
         KODAMA => one(URUSHI_KAI as Id, crate::kodama::resin(rng, 0) as i32),
@@ -1839,6 +1846,11 @@ pub fn name(id: Id) -> String {
             HAIGOKE_TARE => "Haigoke pendante",
             URUSHI_KAI => "Amas d'urushi",
             URUSHI => "Bloc d'urushi",
+            DORO => "Boue",
+            DORO_KATAME => "Boue tassee",
+            HIRUGI_NE => "Racines de hirugi",
+            DORO_NE => "Racines boueuses",
+            HIRUGI_TSURI => "Pousse pendue de hirugi",
             KODAMA => "Cœur de kodama",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",

@@ -256,7 +256,7 @@ pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
             }
         }
         Biome::Swamp => {
-            if warm() > 0.06 {
+            if mangrove_warmth(seed, x, z) {
                 &HIRUGI_MANGROVE
             } else {
                 &MARSH
@@ -271,6 +271,11 @@ pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
         }
         Biome::Desert | Biome::Mountain | Biome::Volcano => return None,
     })
+}
+
+/// Les marais assez chauds pour la mangrove de hirugi (et sa boue).
+fn mangrove_warmth(seed: u32, x: i32, z: i32) -> bool {
+    fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
 }
 
 /// Un essai d'arbre sur cette colonne : (hauteur du sol, forme, bois, tirage). Reste a voir s'il est a l'ombre
@@ -494,9 +499,14 @@ impl Grounds {
 /// chez lui, dans l'air. Comme dans Minecraft, il ne pousse pas la ou le terrain ne lui laisse pas sa place.
 fn grow(seed: u32, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
     let mut rng = Rng::new((hash(x, 13, z, seed) as u64) << 32 | hash(x, 17, z, seed) as u64);
+    // Les racines du hirugi voient la boue de la mangrove, ses quatre cases sous le sol.
+    let rooted = matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI);
     let land = |p: [i32; 3]| {
         let y = h + 1 + p[1];
-        if y <= grounds.at(x + p[0], z + p[2]) {
+        let g = grounds.at(x + p[0], z + p[2]);
+        if rooted && y <= g && y > g - 4 {
+            tr::Cell::Mud
+        } else if y <= g {
             tr::Cell::Hard
         } else if y <= SEA {
             tr::Cell::Water
@@ -1492,7 +1502,10 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             biomes[lz][lx] = biome;
             let ent = entrance(seed, x, z);
             let shore = h <= SEA + 1;
+            // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.
+            let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
             let top = match biome {
+                Biome::Swamp if mud => DORO,
                 Biome::Swamp => {
                     if h >= SEA {
                         GRASS
@@ -1520,6 +1533,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 _ => GRASS,
             };
             let filler = match biome {
+                Biome::Swamp if mud => DORO,
                 Biome::Swamp => DIRT,
                 _ if shore => SAND,
                 Biome::Desert => SAND,
@@ -2061,11 +2075,17 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
-            // Les blocs d'un champignon geant.
+            // Les blocs d'un champignon geant, les racines du hirugi (boueuses dans la boue) et leurs tapis de mousse
+            // (a l'air libre).
             for (p, b, m) in &tree.extra {
                 if let Some((ux, uy, uz)) = spot(*p) {
                     let cur = c.get(ux, uy, uz);
-                    if soft(cur) || foliage(cur) || cur == WATER {
+                    let fits = match *b {
+                        DORO_NE => matches!(cur, DORO | DORO_NE),
+                        MOSS_CARPET => cur == AIR,
+                        _ => soft(cur) || foliage(cur) || cur == WATER,
+                    };
+                    if fits {
                         set_m(&mut c, ux, uy, uz, *b, *m);
                     }
                 }
@@ -2092,10 +2112,23 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
-            for (q, face) in tr::vines(&tree, &mut rng, false, &air) {
+            let vines = tr::vines(&tree, &mut rng, false, &air);
+            for &(q, face) in &vines {
                 if let Some((ux, uy, uz)) = spot(q) {
                     if c.get(ux, uy, uz) == AIR {
                         set_m(&mut c, ux, uy, uz, TSUTA, face);
+                    }
+                }
+            }
+            // Ses pousses pendues, apres ses lianes, la ou ni le relief ni l'arbre n'occupent la place.
+            if matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI) {
+                let own: std::collections::HashSet<[i32; 3]> =
+                    tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).chain(tree.extra.iter().map(|e| e.0)).chain(vines.iter().map(|v| v.0)).collect();
+                for (q, age) in crate::hirugi::hanging(&tree.leaves, &mut rng, &|q| air(q) && !own.contains(&q)) {
+                    if let Some((ux, uy, uz)) = spot(q) {
+                        if c.get(ux, uy, uz) == AIR && uy + 1 < H && c.get(ux, uy + 1, uz) == crate::hirugi::leaves() {
+                            set_m(&mut c, ux, uy, uz, HIRUGI_TSURI, age);
+                        }
                     }
                 }
             }
@@ -2667,6 +2700,29 @@ mod tests {
         (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect()
     }
 
+    /// D6 : la mangrove de hirugi : un sol de boue, des racines qui y plongent (boueuses dedans), des tapis de mousse
+    /// sur les racines, des pousses pendues sous les feuillages de hirugi.
+    #[test]
+    fn mangroves_stand_on_roots_in_the_mud() {
+        let (x, z) = spot(&HIRUGI_MANGROVE).expect("une mangrove");
+        let chunks: Vec<Chunk> = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect();
+        let n = |b: B| chunks.iter().map(|c| count(c, b)).sum::<usize>();
+        let (mud, roots, muddy, carpets, hanging) = (n(DORO), n(HIRUGI_NE), n(DORO_NE), n(MOSS_CARPET), n(HIRUGI_TSURI));
+        assert!(mud > 3000 && roots > 100 && muddy > 20 && carpets > 20 && hanging > 5, "{mud} {roots} {muddy} {carpets} {hanging}");
+        for c in &chunks {
+            for i in 0..c.b.len() {
+                match c.b[i] {
+                    // Mure ou non, elle pend sous un feuillage de hirugi.
+                    HIRUGI_TSURI => assert!(c.b[i + 16 * 16] == crate::hirugi::leaves() && c.m[i] <= crate::hirugi::RIPE),
+                    // Un tapis de mousse ne flotte pas.
+                    MOSS_CARPET => assert!(c.b[i - 16 * 16] != AIR && c.b[i - 16 * 16] != WATER),
+                    _ => {}
+                }
+            }
+        }
+        println!("boue {mud}, racines {roots}, boueuses {muddy}, tapis {carpets}, pousses pendues {hanging}");
+    }
+
     /// D6 : les arbres tombes des forets de sugi : une souche debout, et souvent, a deux ou trois cases, un tronc
     /// couche de 6 a 10 buches sur le sol, le meme vu de chaque chunk.
     #[test]
@@ -2939,8 +2995,10 @@ mod tests {
         use crate::woods as w;
         for wood in [&SAKURA_GROVE, &MIXED_FOREST, &KEYAKI_WOOD, &OLD_SUGI_FOREST, &OLD_SLIM_FOREST, &KAEDE_WOOD, &MATSU_SAVANNA, &HIRUGI_MANGROVE, &KUSU_JUNGLE, &MARSH] {
             let (x, z) = spot(wood).unwrap_or_else(|| panic!("aucun coin de {}", wood.name));
-            // Au pied d'un arbre de ce bois (la savane est clairsemee).
-            let (x, z) = (0..40).flat_map(|d| (-d..=d).flat_map(move |i| [(i, -d), (i, d), (-d, i), (d, i)])).map(|(i, j)| (x + i, z + j)).find(|&(tx, tz)| tree_at(SEED, tx, tz).is_some()).expect("un arbre");
+            // Au pied d'un arbre de ce bois qui a pousse (la savane est clairsemee ; le hirugi ne pousse que si ses
+            // racines trouvent le fond).
+            let grows = |tx: i32, tz: i32| tree_at(SEED, tx, tz).is_some_and(|(h, kind, _)| grow(SEED, tx, tz, h, kind, &Grounds::new(SEED, tx.div_euclid(16) * 16, tz.div_euclid(16) * 16)).is_some());
+            let (x, z) = (0..40).flat_map(|d| (-d..=d).flat_map(move |i| [(i, -d), (i, d), (-d, i), (d, i)])).map(|(i, j)| (x + i, z + j)).find(|&(tx, tz)| grows(tx, tz)).expect("un arbre");
             let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
             let (logs, lying, leaves, lost) = foliage_of(cx, cz);
             assert!(logs > 0 && leaves > 0, "{} : {logs} buches, {leaves} feuilles", wood.name);

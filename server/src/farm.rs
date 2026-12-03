@@ -289,6 +289,18 @@ impl Server {
                 self.world.set(head, AKITABUKI_E, d);
                 self.world.set(above, AKITABUKI, d);
             }
+            // La pousse pendue grandit d'un age ; le feuillage de hirugi en fait pendre une, si l'air est libre dessous
+            // (MangrovePropaguleBlock et MangroveLeavesBlock.performBonemeal).
+            HIRUGI_TSURI if m < shared::hirugi::RIPE => {
+                self.world.set(pos, b, m + 1);
+            }
+            _ if b == shared::hirugi::leaves() => {
+                let below = add(pos, [0, -1, 0]);
+                if !self.world.get(below).is_some_and(|x| x.0 == AIR) {
+                    return false;
+                }
+                self.world.set(below, HIRUGI_TSURI, 0);
+            }
             // La terre nebari fait pendre des racines dessous, dans l'air (RootedDirtBlock.performBonemeal).
             NE_TSUCHI => {
                 let below = add(pos, [0, -1, 0]);
@@ -1040,6 +1052,80 @@ mod tests {
 
     /// D6f : le coeur de kodama dort entre deux buches de yanagi le jour, s'eveille la nuit, se deracine sans elles ;
     /// il rend de l'urushi ; l'amas d'urushi se colle aux faces pleines et donne une piece par face.
+    #[test]
+    fn mangroves_root_in_the_mud_and_hang_their_propagules() {
+        let (mut srv, c) = lab();
+        let ground = [c[0], c[1] - 1, c[2]];
+        // Une fiole d'eau versee sur la terre : de la boue, et le tokkuri vide.
+        let _rx = player(&mut srv, [c[0] + 2, c[1], c[2]], Some(shared::potion::stack(items::POTION, shared::potion::WATER)));
+        assert!(!srv.use_tool(1, ground, [c[0], c[1] - 2, c[2]]));
+        assert!(srv.use_tool(1, ground, c));
+        assert_eq!((srv.world.get(ground).map(|x| x.0), srv.clients[&1].inv[0].map(|s| s.id)), (Some(DORO), Some(items::TOKKURI)));
+        // On s'y enfonce de deux seiziemes, mais elle porte ce qu'on y pose ; une pousse y prend racine.
+        assert_eq!(shared::blocks::boxes(DORO, 0, true, |_, _| AIR), vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]]);
+        assert!(shared::blocks::sturdy_up(DORO, 0) && items::support_ok(shared::woods::sapling(shared::woods::HIRUGI), DORO));
+        assert!(!shared::blocks::opaque(HIRUGI_NE) && shared::blocks::opaque(DORO_NE));
+        // Un sol de boue sur la pierre, assez large pour les racines : un hirugi y pousse sur ses racines.
+        for dz in -10..=10 {
+            for dx in -10..=10 {
+                srv.world.set([8 + dx, 299, 8 + dz], STONE, 0);
+                srv.world.set([8 + dx, 300, 8 + dz], DORO, 0);
+                for dy in 1..=30 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        let sapling = shared::woods::sapling(shared::woods::HIRUGI);
+        let grown = (0..40).any(|_| {
+            srv.world.set(c, sapling, 0);
+            srv.grow_tree(c)
+        });
+        assert!(grown, "le hirugi ne pousse pas");
+        let (mut roots, mut muddy) = (0, 0);
+        for dz in -10..=10 {
+            for dx in -10..=10 {
+                for y in 299..=310 {
+                    match srv.world.get([8 + dx, y, 8 + dz]).map(|x| x.0) {
+                        Some(HIRUGI_NE) => roots += 1,
+                        Some(DORO_NE) => muddy += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(roots >= 5 && muddy >= 1, "{roots} {muddy}");
+        // La poudre d'os sous un feuillage de hirugi fait pendre une pousse, qu'elle fait murir.
+        let leaf = [c[0] + 6, c[1] + 40, c[2] + 6];
+        let hang = [leaf[0], leaf[1] - 1, leaf[2]];
+        srv.world.set(leaf, shared::hirugi::leaves(), shared::woods::LEAF_WILD);
+        assert!(srv.fertilize(leaf, shared::hirugi::leaves(), shared::woods::LEAF_WILD));
+        assert_eq!(srv.world.get(hang), Some((HIRUGI_TSURI, 0)));
+        assert!(!srv.fertilize(leaf, shared::hirugi::leaves(), shared::woods::LEAF_WILD));
+        let mut rng = shared::util::Rng::new(3);
+        assert!(items::drops(HIRUGI_TSURI, 0, &mut rng).is_empty());
+        assert!(srv.fertilize(hang, HIRUGI_TSURI, 0));
+        srv.random_tick(hang);
+        srv.random_tick(hang);
+        srv.random_tick(hang);
+        assert_eq!(meta(&srv, hang), shared::hirugi::RIPE);
+        assert!(!srv.fertilize(hang, HIRUGI_TSURI, shared::hirugi::RIPE));
+        assert_eq!(items::drops(HIRUGI_TSURI, shared::hirugi::RIPE, &mut rng), vec![Stack::new(sapling, 1)]);
+        assert_eq!(items::place_block(HIRUGI_TSURI as items::Id), None);
+        // Sans son feuillage, elle tombe.
+        srv.world.set(leaf, AIR, 0);
+        srv.run_updates(3);
+        assert_eq!(srv.world.get(hang).map(|x| x.0), Some(AIR));
+        // Les recettes : la boue tassee, les racines boueuses ; les racines brulent comme le bois.
+        let made = |want: &[items::Id]| {
+            let mut want = want.to_vec();
+            want.sort();
+            shared::craft::recipes().iter().find(|r| r.shapeless && { let mut a = r.cells.clone(); a.sort(); a == want }).map(|r| (r.out, r.n))
+        };
+        assert_eq!(made(&[DORO as items::Id, items::WHEAT_ITEM]), Some((DORO_KATAME as items::Id, 1)));
+        assert_eq!(made(&[DORO as items::Id, HIRUGI_NE as items::Id]), Some((DORO_NE as items::Id, 1)));
+        assert_eq!((shared::craft::fuel(HIRUGI_NE as items::Id), items::compost_chance(HIRUGI_NE as items::Id)), (15.0, 0.3));
+    }
+
     #[test]
     fn kodama_wakes_at_night_and_gives_resin() {
         use shared::kodama::{state, AWAKE, DORMANT, UPROOTED};

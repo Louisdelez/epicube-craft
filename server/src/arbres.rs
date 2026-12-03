@@ -16,6 +16,10 @@ pub(crate) fn cell(b: B, m: u8) -> Cell {
         Cell::Kept
     } else if woods::is_log(b) {
         Cell::Log
+    } else if matches!(b, DORO | DORO_NE) {
+        Cell::Mud
+    } else if matches!(b, HIRUGI_NE | MOSS_CARPET | HIRUGI_TSURI | SNOW_LAYER) {
+        Cell::Roots
     } else if b == WATER && !is_kelp(b, m) {
         Cell::Water
     } else if matches!(b, TALLGRASS | HIGENE) || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) {
@@ -85,11 +89,23 @@ impl Server {
                 self.world.hives.insert(w, bees);
             }
         }
+        // Les racines du hirugi, boueuses dans la boue, et leurs tapis de mousse.
+        for (q, b, m) in &tree.extra {
+            self.set_tree_block(place(*q), *b, *m);
+        }
         // Ses lianes tsuta (le kusu geant et le hirugi ; pas le kusu ne d'une pousse seule).
         let world = &self.world;
         let vines = trees::vines(&tree, &mut self.rng, true, &|q| world.get(place(q)).is_some_and(|x| x.0 == AIR));
         for (q, face) in vines {
             self.world.set(place(q), TSUTA, face);
+        }
+        // Ses pousses pendues, apres ses lianes.
+        if essence == woods::HIRUGI {
+            let world = &self.world;
+            let hanging = shared::hirugi::hanging(&tree.leaves, &mut self.rng, &|q| world.get(place(q)).is_some_and(|x| x.0 == AIR));
+            for (q, age) in hanging {
+                self.world.set(place(q), HIRUGI_TSURI, age);
+            }
         }
         true
     }
@@ -487,6 +503,48 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=hirugi) : devant le joueur, un sol de boue ou pousse un hirugi sur ses racines ;
+    /// a gauche, la boue, la boue tassee, les racines et les racines boueuses ; a droite, sous une rangee de feuillage,
+    /// les cinq ages de la pousse pendue.
+    pub(crate) fn demo_hirugi(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=18 {
+            for x in -12..=12 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set([p[0], p[1] - 1, p[2]], STONE, 0);
+                self.world.set(p, DORO, 0);
+                for dy in 0..30 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let foot = [o[0], o[1], o[2] + 9];
+        let sapling = woods::sapling(woods::HIRUGI);
+        for _ in 0..60 {
+            self.world.set(foot, sapling, 0);
+            if self.grow_tree(foot) {
+                break;
+            }
+        }
+        for (k, b) in [DORO, DORO_KATAME, HIRUGI_NE, DORO_NE].into_iter().enumerate() {
+            self.world.set([o[0] - 8 + k as i32, o[1], o[2] + 2], b, 0);
+        }
+        let leaves = woods::leaves(woods::HIRUGI);
+        for k in 0..5 {
+            let p = [o[0] + 4 + k, o[1] + 4, o[2] + 2];
+            self.world.set(p, leaves, woods::LEAF_WILD);
+            self.world.set([p[0], p[1] - 1, p[2]], HIRUGI_TSURI, k as u8);
+        }
+        for k in [-1, 5] {
+            for dy in 0..5 {
+                self.world.set([o[0] + 4 + k, o[1] + dy, o[2] + 2], woods::log(woods::HIRUGI), 0);
+            }
+        }
+        self.time = 0.3;
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
     /// tournee au hasard, autour de deux troncs de kaede.
     pub(crate) fn demo_ochiba(&mut self) {
@@ -810,7 +868,12 @@ mod tests {
             let (mut srv, c) = lab();
             srv.world.set(c, w::sapling(essence), 8);
             assert!(srv.grow_tree(c), "la pousse de {} grandit", w::NAMES[essence as usize]);
-            assert_eq!(srv.world.get(c).unwrap().0, w::log(essence), "{}", w::NAMES[essence as usize]);
+            // Un tronc au pied ; le hirugi, lui, se dresse sur ses racines.
+            if essence == w::HIRUGI {
+                assert!(count(&srv, |b, _| b == HIRUGI_NE) >= 5, "le hirugi a ses racines");
+            } else {
+                assert_eq!(srv.world.get(c).unwrap().0, w::log(essence), "{}", w::NAMES[essence as usize]);
+            }
             let logs = count(&srv, |b, _| b == w::log(essence));
             let wild = count(&srv, |b, m| w::is_leaves(b) && m == w::LEAF_WILD);
             assert!(logs >= 4 && wild >= 20, "{} : {logs} buches, {wild} feuilles", w::NAMES[essence as usize]);

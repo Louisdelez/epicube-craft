@@ -12,6 +12,7 @@ pub mod gamerules;
 pub mod gen;
 pub mod fuki;
 pub mod haigoke;
+pub mod hirugi;
 pub mod kodama;
 pub mod kakao;
 pub mod hotaru;

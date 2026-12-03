@@ -91,7 +91,7 @@ pub fn hangs_under(above: B) -> bool {
 /// Ce que mange une tache de mousse (l'etiquette `moss_replaceable`) : la pierre, l'ardoise, la terre et ce qui en
 /// tient lieu, les deux mousses.
 pub fn replaceable(b: B) -> bool {
-    matches!(b, STONE | SLATE | DIRT | GRASS | SNOW | MOSS | HAIGOKE | NE_TSUCHI | HOZUKI | HOZUKI_PLANT)
+    matches!(b, STONE | SLATE | DIRT | GRASS | SNOW | MOSS | HAIGOKE | NE_TSUCHI | DORO | DORO_NE | HOZUKI | HOZUKI_PLANT)
 }
 
 /// Une tache de mousse au sol (VegetationPatchFeature, sol `floor`, profondeur 1, hauteur 5) autour de `origin` :
@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(updated(&yard, [1, 0, 0], HAIGOKE_SHIKI, 0, false), 0);
         assert!(hangs_under(STONE) && hangs_under(HAIGOKE_TARE) && !hangs_under(AIR));
         // Ses tuiles suivent les icones des objets de la troisieme page, sans les toucher.
-        assert!(t::ITEM_EXTRA + (crate::items::EXTRA_END - crate::items::EXTRA_BASE) <= t::FLORA2 && t::FLORA2 + 15 <= t::PAGE3 + 256);
+        assert!(t::ITEM_EXTRA + (crate::items::EXTRA_END - crate::items::EXTRA_BASE) <= t::FLORA2 && t::FLORA2 + 26 <= t::PAGE3 + 256);
     }
 
     #[test]

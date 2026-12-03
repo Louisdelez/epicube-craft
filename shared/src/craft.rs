@@ -314,6 +314,9 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["UUU", "UUU", "UUU"], &[('U', URUSHI_KAI as Id)], URUSHI as Id, 1);
         add_any(&mut v, &[URUSHI as Id], URUSHI_KAI as Id, 9);
         add(&mut v, &["L", "U", "L"], &[('L', crate::woods::log(crate::woods::YANAGI) as Id), ('U', URUSHI as Id)], KODAMA as Id, 1);
+        // La boue et une gerbe de riz font la boue tassee ; la boue et les racines du hirugi, les racines boueuses.
+        add_any(&mut v, &[crate::blocks::DORO as Id, WHEAT_ITEM], crate::blocks::DORO_KATAME as Id, 1);
+        add_any(&mut v, &[crate::blocks::DORO as Id, crate::blocks::HIRUGI_NE as Id], crate::blocks::DORO_NE as Id, 1);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
@@ -815,6 +818,8 @@ pub fn fuel(id: Id) -> f64 {
         x if x == crate::blocks::KAREKI as Id => 5.0,
         // La litiere ochiba : 100 ticks.
         x if x == crate::blocks::OCHIBA as Id => 5.0,
+        // Les racines du hirugi : 300 ticks.
+        x if x == crate::blocks::HIRUGI_NE as Id => 15.0,
         // Les pousses : 100 ticks.
         x if crate::woods::is_sapling(x as B) => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.
