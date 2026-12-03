@@ -3246,7 +3246,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA => shared::woods::axis_meta(normal),
             // Le coeur de kodama se pose comme une buche ; il dort ou s'eveille s'il est entre deux buches de yanagi.
             blocks::KODAMA => {
                 let m = shared::woods::axis_meta(normal);

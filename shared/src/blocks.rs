@@ -2069,8 +2069,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         WAX_BLOCK => t::WAX_BLOCK,
         SNOW_BLOCK => t::SNOW,
+        // La botte de wara se couche comme un tronc (la botte de foin, RotatedPillarBlock).
         WARA => {
-            if f == 2 || f == 3 {
+            if crate::woods::log_end(m, f) {
                 t::WARA_TOP
             } else {
                 t::WARA_SIDE

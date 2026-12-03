@@ -1663,6 +1663,10 @@ mod tests {
         assert_eq!(mob(&srv, v).hp, (1.0 + 20.0f64).min(max));
         assert_eq!(fall_modifier(WARA), 0.2);
         assert_eq!(shared::craft::recipes().iter().filter(|r| r.out == WARA as u16).count(), 1);
+        // Elle se couche comme un tronc : ses bouts vers l'axe.
+        use shared::blocks::{t, tile};
+        let x = shared::woods::axis_meta([1, 0, 0]);
+        assert_eq!((tile(WARA, x, 0), tile(WARA, x, 2), tile(WARA, 0, 2)), (t::WARA_TOP, t::WARA_SIDE, t::WARA_TOP));
     }
 
     /// Les montures mortes-vivantes aux chiffres de Minecraft : vie, vitesse, saut ; ni petits ni amour ; Chatiment.
