@@ -84,6 +84,12 @@ pub const YAGI: u8 = 39;
 /// L'umigame (la tortue de mer) : elle nage, revient pondre sur sa plage natale, et son petit laisse une ecaille en
 /// grandissant (voir `umigame`).
 pub const UMIGAME: u8 = 40;
+/// Le panda, des forets de bambou : sept caracteres herites de ses parents (voir `panda`) ; il mange le bambou
+/// assis, eternue petit, se roule, se couche, et riposte quand on le frappe. Ses modeles : debout (41), assis (42),
+/// couche sur le dos (43).
+pub const PANDA: u8 = 41;
+pub const PANDA_SITTING: u8 = 42;
+pub const PANDA_LYING: u8 = 43;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -179,6 +185,9 @@ pub fn sheet(kind: u8) -> Sheet {
         YAGI => sh(10.0, 1.7, 2.0, 0.0, 16.0, (0.45, 1.3)),
         // La tortue : 30 PV, 1,2 x 0,4 ; lente a terre, vive dans l'eau (voir `server::mobs::umigame`).
         UMIGAME => sh(30.0, 1.0, 0.0, 0.0, 16.0, (0.6, 0.4)),
+        // Le panda : 20 PV (10 pour le faible), vitesse 0,15 (0,07 pour le paresseux), 2 de degats (6 pour le
+        // bagarreur), 1,3 x 1,25.
+        PANDA => sh(20.0, 1.56, 2.0, 0.0, 16.0, (0.65, 1.25)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -189,7 +198,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -474,6 +483,10 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         KARAKURI + karakuri::age(state.max(0))
     } else if kind == FUGU && state > 0 {
         FUGU_PUFFED
+    } else if kind == PANDA && state > 0 && state & crate::panda::LIE != 0 {
+        PANDA_LYING
+    } else if kind == PANDA && state > 0 && state & (crate::panda::SIT | crate::panda::SCARED) != 0 {
+        PANDA_SITTING
     } else if kind == NETTAIGYO {
         NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
     } else {
@@ -646,6 +659,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         CHICKEN => Some(items::SEEDS),
         USAGI => Some(items::CARROT_ITEM),
         UMIGAME => Some(crate::blocks::AMAMO as Id),
+        PANDA => Some(crate::blocks::BAMBOO as Id),
         _ => None,
     }
 }
@@ -664,6 +678,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         BEE => crate::flowers::bee_food(id),
         // La tortue : l'amamo.
         UMIGAME => id == crate::blocks::AMAMO as Id,
+        // Le panda : le bambou.
+        PANDA => id == crate::blocks::BAMBOO as Id,
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),

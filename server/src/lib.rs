@@ -768,6 +768,7 @@ impl Server {
             Ok("usagi") => srv.demo_usagi(),
             Ok("yagi") => srv.demo_yagi(),
             Ok("umigame") => srv.demo_umigame(),
+            Ok("panda") => srv.demo_panda(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),

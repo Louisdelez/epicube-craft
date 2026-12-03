@@ -4118,6 +4118,22 @@ impl App {
                 if m.state.max(0.0) as i16 & mk::umigame::EGG != 0 {
                     push_parts(&mut ents, &model.parts[egg], origin, m.yaw, k, walk, col, l);
                 }
+            } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::PANDA && own.is_none()) {
+                // Le panda : ses parties sombres et son blanc a la teinte de son caractere (brun pour le chairo).
+                let s = m.state.max(0.0) as i16;
+                let pose = (models::model_index(m.kind, s) - mk::PANDA as usize) as u8;
+                let (dark, pale) = models::panda_tints((s & 7) as u8);
+                let tint = |t: [u8; 3]| {
+                    let mut c = col;
+                    for i in 0..3 {
+                        c[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                    }
+                    c
+                };
+                let [white, black, face] = models::panda_parts(pose);
+                push_parts(&mut ents, &model.parts[white], origin, m.yaw, k, walk, tint(pale), l);
+                push_parts(&mut ents, &model.parts[black], origin, m.yaw, k, walk, tint(dark), l);
+                push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
@@ -4126,6 +4142,15 @@ impl App {
             }
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
             // Le karakuri porte ce qu'il range a deux mains, devant lui.
+            // Le panda, sa tige de bambou a la gueule, ou dans ses pattes quand il s'assied pour la manger.
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::PANDA) {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let sit = m.state.max(0.0) as i16 & shared::panda::SIT != 0;
+                let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(if sit { 0.3 } else { 1.4 });
+                let hand = if sit { Vec3::new(0.0, 1.18, 0.42) } else { Vec3::new(0.0, 0.7, 1.1) };
+                push_item(&mut ents, parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.55 * k, l);
+            }
             if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && matches!(m.kind, mk::ZOMBIE | mk::KARAKURI)) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;

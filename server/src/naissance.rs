@@ -77,6 +77,8 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
             list.push(Entry { kind: mk::YAGI, weight: 5, min: 1, max: 3 });
         }
         Biome::Desert => list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 }),
+        // Le panda de la jungle de bambous (80 sur 172 de ses animaux : ici 35 sur 75, la meme part), par 1 ou 2.
+        Biome::Bamboo => list.push(Entry { kind: mk::PANDA, weight: 35, min: 1, max: 2 }),
         _ => {}
     }
     let rabbits = match biome {
@@ -188,7 +190,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA)
 }
 
 impl Server {
@@ -345,8 +347,8 @@ impl Server {
                     continue;
                 }
                 let id = self.next_drop;
-                // Une umigame sur vingt nait petite.
-                let age = if kind == mk::UMIGAME && self.rng.range(0, 20) == 0 { -mk::BABY_TIME } else { 0.0 };
+                // Une umigame, un panda sur vingt nait petit.
+                let age = if matches!(kind, mk::UMIGAME | mk::PANDA) && self.rng.range(0, 20) == 0 { -mk::BABY_TIME } else { 0.0 };
                 self.spawn_mob(kind, pos, age, mk::max_hp(kind));
                 self.herd_robe(id, &mut robe);
                 if kind == mk::KUSARE_UMA {

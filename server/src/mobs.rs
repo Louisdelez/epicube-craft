@@ -15,6 +15,7 @@ pub(crate) mod montures;
 pub(crate) mod usagi;
 pub(crate) mod yagi;
 pub(crate) mod umigame;
+pub(crate) mod panda;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -113,6 +114,8 @@ pub struct Mob {
     pub(crate) yagi: yagi::Yagi,
     /// Ce qui fait d'une umigame une tortue (voir `umigame`).
     pub(crate) umigame: umigame::Umigame,
+    /// Ce qui fait d'un panda un panda (voir `panda`).
+    pub(crate) panda: panda::Panda,
 }
 
 impl Mob {
@@ -206,6 +209,8 @@ enum Act {
     Ram(u32, f64, Vec3, u32),
     /// Crachat de kamoshika : (d'ou, vitesse, kamoshika).
     Spit(Vec3, Vec3, u32),
+    /// Un petit panda eternue la : les adultes alentour sursautent.
+    Startle(Vec3),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -296,6 +301,8 @@ impl Server {
                     .or_else(|| karakuri::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
+                    .or_else(|| umigame::shown_state(m))
+                    .or_else(|| panda::shown_state(m, self.panda_scared(m)))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -349,6 +356,12 @@ impl Server {
         if kind == mk::YAGI {
             variant = yagi::birth_state(&mut self.rng);
         }
+        // Le panda nait de deux genes tires au sort.
+        if kind == mk::PANDA {
+            variant = panda::birth_genes(&mut self.rng);
+        }
+        // Le faible n'a que 10 PV.
+        let hp = if kind == mk::PANDA && shared::panda::shown(shared::panda::main(variant), shared::panda::hidden(variant)) == shared::panda::WEAK { hp.min(10.0) } else { hp };
         let goat = if kind == mk::YAGI { yagi::Yagi::new(self.rng.range(600, 6001), self.rng.range(600, 1201)) } else { yagi::Yagi::default() };
         let (steed, robe) = self.steed_birth(kind);
         let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
@@ -419,6 +432,7 @@ impl Server {
             usagi: usagi::Usagi::default(),
             yagi: goat,
             umigame: umigame::Umigame::at_home(pos),
+            panda: panda::Panda::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -462,6 +476,11 @@ impl Server {
                 m.umigame.home = Vec3::from(s.stats);
             }
             m.umigame.egg = s.fuel == 1;
+        }
+        // Les genes d'un panda, et ce qu'il tient en gueule.
+        if s.kind == mk::PANDA {
+            m.pet.variant = s.variant & 63;
+            m.hand = s.gear.first().copied().flatten();
         }
         // Les cornes et le cri d'un yagi.
         if s.kind == mk::YAGI {
@@ -589,7 +608,7 @@ impl Server {
                     mk::UMIGAME => m.umigame.home.to_array(),
                     _ => m.steed.stats,
                 },
-                gear: if m.kind == mk::KARAKURI { vec![m.hand] } else { Vec::new() },
+                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA) { vec![m.hand] } else { Vec::new() },
                 ..Default::default()
             })
             .map(|mut s| {
@@ -1178,7 +1197,11 @@ impl Server {
                 let goat = if m.kind == mk::YAGI { self.yagi_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || lured.is_some()) } else { None };
                 // L'umigame rentre pondre, cherche l'eau ou y file (voir `umigame`).
                 let turtle = if m.kind == mk::UMIGAME { self.umigame_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
+                // Le panda mange, se couche, roule, eternue, fuit ou riposte (voir `panda`) ; le paresseux couche
+                // ne suit pas le bambou tenu.
+                let bear = if m.kind == mk::PANDA { self.panda_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || (lured.is_some() && !m.panda_lying())) } else { None };
                 match (partner, lured, parent) {
+                    _ if bear.is_some() => (want, face) = bear.unwrap_or_default(),
                     _ if goat.is_some() => (want, face) = goat.unwrap_or_default(),
                     _ if turtle.is_some() => (want, face) = turtle.unwrap_or_default(),
                     (None, None, _) if bunny.is_some() => (want, face) = bunny.unwrap_or_default(),
@@ -1465,8 +1488,9 @@ impl Server {
             }
 
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
+            let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1507,6 +1531,8 @@ impl Server {
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
+                    // Le panda : un bambou, et ce qu'il tenait en gueule.
+                    None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
@@ -1610,6 +1636,7 @@ impl Server {
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
                     self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: None });
                 }
+                Act::Startle(at) => self.panda_startle(at),
                 Act::Spit(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -2365,8 +2392,8 @@ impl Server {
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
         m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * 5.0) * w.knock;
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
-        // L'okami ne fuit pas : il se fache (voir `compagnons`).
-        if m.kind != mk::OKAMI {
+        // L'okami ne fuit pas : il se fache (voir `compagnons`) ; le panda non plus : il riposte (voir `panda`).
+        if m.kind != mk::OKAMI && m.kind != mk::PANDA {
             m.panic = 4.0;
             m.flee_from = from;
         }
@@ -2422,6 +2449,7 @@ impl Server {
         self.pet_struck(mob_id, compagnons::Foe::Player(id));
         self.pets_rally(id, compagnons::Foe::Mob(mob_id));
         self.steed_struck(mob_id, compagnons::Foe::Player(id));
+        self.panda_struck(mob_id, id);
     }
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
@@ -2542,7 +2570,9 @@ impl Server {
             }
             for j in i + 1..self.mobs.len() {
                 let (a, b) = (&self.mobs[i], &self.mobs[j]);
-                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && mk::mates(a.kind, b.kind) && a.pos.distance(b.pos) < mk::MATE_CLOSE {
+                // Les pandas ne s'accouplent qu'avec du bambou alentour (PandaBreedGoal.canFindBamboo).
+                let bamboo = a.kind != mk::PANDA || (self.panda_has_bamboo(a.pos) && self.panda_has_bamboo(b.pos));
+                if b.love > 0.0 && b.age >= 0.0 && b.can_mate() && mk::mates(a.kind, b.kind) && a.pos.distance(b.pos) < mk::MATE_CLOSE && bamboo {
                     close[i] = true;
                     close[j] = true;
                     self.mobs[i].mate += 1.0;
@@ -2594,6 +2624,15 @@ impl Server {
             }
             if let (Some(color), Some(m)) = (fleece, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet.variant = color;
+            }
+            // Le petit panda prend un gene de chaque parent.
+            if kind == mk::PANDA {
+                let (a, b) = (self.mobs[i].pet.variant, self.mobs[j].pet.variant);
+                let genes = shared::panda::child(a, b, |n| self.rng.range(0, n as i32) as u32);
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.pet.variant = genes;
+                    m.hp = m.max_hp();
+                }
             }
             // Le petit usagi prend la robe de l'un de ses parents, une fois sur vingt celle de son pays.
             if kind == mk::USAGI && self.rng.range(0, 20) != 0 {

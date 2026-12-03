@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 41] = [
+pub const NAMES: [&str; 44] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -55,6 +55,9 @@ pub const NAMES: [&str; 41] = [
     "usagi",
     "yagi",
     "umigame",
+    "panda",
+    "panda_assis",
+    "panda_couche",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1331,6 +1334,104 @@ pub fn umigame_parts() -> [std::ops::Range<usize>; 2] {
     [0..body, body..v.len()]
 }
 
+/// Le panda, en trois poses (debout, assis, couche sur le dos) : son pelage blanc, ses parties sombres (oreilles,
+/// tour des yeux, epaules, pattes), peintes claires et teintees au dessin selon son caractere (noires, ou brunes
+/// pour le chairo), puis ses yeux et son nez.
+const PANDA_PALE: Col = [250, 250, 250];
+const PANDA_DARK: Col = [236, 236, 236];
+
+fn panda_pale(v: &mut Vec<Raw>, pose: u8) {
+    let w = PANDA_PALE;
+    match pose {
+        0 => {
+            b(v, [0.0, 0.72, -0.08], [0.4, 0.34, 0.58], w);
+            b(v, [0.0, 0.86, 0.76], [0.3, 0.26, 0.24], w);
+            b(v, [0.0, 0.74, 1.02], [0.13, 0.09, 0.04], w);
+            b(v, [0.0, 0.92, -0.68], [0.07, 0.06, 0.04], w);
+        }
+        1 => {
+            b(v, [0.0, 0.62, -0.12], [0.4, 0.38, 0.34], w);
+            b(v, [0.0, 1.42, 0.04], [0.3, 0.26, 0.24], w);
+            b(v, [0.0, 1.3, 0.3], [0.13, 0.09, 0.04], w);
+        }
+        _ => {
+            b(v, [0.0, 0.36, -0.08], [0.4, 0.32, 0.58], w);
+            b(v, [0.0, 0.36, 0.76], [0.3, 0.24, 0.26], w);
+            b(v, [0.0, 0.62, 0.9], [0.13, 0.04, 0.09], w);
+        }
+    }
+}
+
+fn panda_dark(v: &mut Vec<Raw>, pose: u8) {
+    let d = PANDA_DARK;
+    match pose {
+        0 => {
+            b(v, [0.0, 0.73, 0.32], [0.41, 0.35, 0.16], d);
+            pair(v, [0.24, 1.15, 0.7], [0.08, 0.07, 0.05], d);
+            pair(v, [0.12, 0.9, 1.0], [0.075, 0.085, 0.004], d);
+            b(v, [0.0, 0.79, 1.065], [0.045, 0.028, 0.01], d);
+            for (z, phase) in [(0.36, 1), (-0.44, -1)] {
+                legs(v, [0.25, 0.2, z], [0.13, 0.2, 0.13], d, phase);
+            }
+        }
+        1 => {
+            b(v, [0.0, 1.04, -0.08], [0.41, 0.15, 0.31], d);
+            pair(v, [0.24, 1.71, 0.0], [0.08, 0.07, 0.05], d);
+            pair(v, [0.12, 1.46, 0.284], [0.075, 0.085, 0.004], d);
+            b(v, [0.0, 1.35, 0.345], [0.045, 0.028, 0.01], d);
+            pair_r(v, [0.36, 0.86, 0.2], [0.1, 0.26, 0.1], d, [-40.0, 0.0, 0.0]);
+            pair(v, [0.25, 0.14, 0.34], [0.13, 0.13, 0.22], d);
+        }
+        _ => {
+            b(v, [0.0, 0.37, 0.32], [0.41, 0.33, 0.16], d);
+            pair(v, [0.24, 0.36, 1.06], [0.08, 0.05, 0.07], d);
+            pair(v, [0.12, 0.604, 0.82], [0.075, 0.004, 0.085], d);
+            b(v, [0.0, 0.67, 0.92], [0.045, 0.01, 0.028], d);
+            for z in [0.36, -0.44] {
+                pair(v, [0.25, 0.84, z], [0.12, 0.17, 0.12], d);
+            }
+        }
+    }
+}
+
+fn panda_face(v: &mut Vec<Raw>, pose: u8) {
+    match pose {
+        0 => eyes(v, 0.12, 0.9, 1.006, 0.032, [40, 34, 32]),
+        1 => eyes(v, 0.12, 1.46, 0.29, 0.032, [40, 34, 32]),
+        _ => {
+            pair(v, [0.12, 0.61, 0.82], [0.03, 0.004, 0.034], WHITE);
+            pair(v, [0.12, 0.614, 0.82], [0.018, 0.004, 0.022], BLACK);
+        }
+    }
+}
+
+fn panda(v: &mut Vec<Raw>, pose: u8) {
+    panda_pale(v, pose);
+    panda_dark(v, pose);
+    panda_face(v, pose);
+}
+
+/// Les pieces du modele du panda dans une pose : le pelage blanc, les parties sombres, le visage.
+pub fn panda_parts(pose: u8) -> [std::ops::Range<usize>; 3] {
+    let mut v = Vec::new();
+    panda_pale(&mut v, pose);
+    let pale = v.len();
+    panda_dark(&mut v, pose);
+    let dark = v.len();
+    panda_face(&mut v, pose);
+    [0..pale, pale..dark, dark..v.len()]
+}
+
+/// Les teintes du panda selon le caractere qui se montre (`shared::panda`) : ses parties sombres, son blanc. Le
+/// chairo est brun et creme, les autres noir et blanc.
+pub fn panda_tints(gene: u8) -> ([u8; 3], [u8; 3]) {
+    if gene == shared::panda::BROWN {
+        ([142, 96, 62], [238, 220, 194])
+    } else {
+        ([50, 46, 54], [255, 255, 255])
+    }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1371,6 +1472,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
         USAGI => usagi(&mut v),
         YAGI => yagi(&mut v),
         UMIGAME => umigame(&mut v),
+        PANDA => panda(&mut v, 0),
+        PANDA_SITTING => panda(&mut v, 1),
+        PANDA_LYING => panda(&mut v, 2),
         _ => player(&mut v),
     }
     v

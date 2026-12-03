@@ -128,6 +128,8 @@ pub mod sound {
     pub const HORN: u8 = 52;
     /// L'umigame et ses oeufs : `pitch` 0 elle pond, 1 un oeuf se fend, 2 il eclot, 3 il s'ecrase, 4 elle creuse.
     pub const UMIGAME: u8 = 53;
+    /// Le panda : `pitch` 0 il mange, 1 il eternue, 2 il gemit dans l'orage, 3 il mord.
+    pub const PANDA: u8 = 54;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

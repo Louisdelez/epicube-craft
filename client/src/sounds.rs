@@ -120,6 +120,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::YAGI => ("cerf", 1.45),
         // L'umigame : un souffle grave, comme un remous.
         mk::UMIGAME => ("plouf", 0.7),
+        // Le panda : un grognement doux, la voix du tanuki plus grave.
+        mk::PANDA => ("tanuki", 0.7),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -281,6 +283,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("casse_pierre", Some(at), 0.8, 1.6, audio::RANGE),
             3 => audio::play_tuned("frappe", Some(at), 0.7, 1.8, audio::RANGE),
             _ => audio::play_tuned("pas_sable", Some(at), 0.5, 1.2, audio::RANGE),
+        },
+        // Le panda : il mache son bambou, il eternue, il gemit de peur, il mord.
+        kind::PANDA => match pitch {
+            0 => audio::play_tuned("mange", Some(at), 0.6, 0.8, audio::RANGE),
+            1 => audio::play_tuned("tanuki", Some(at), 1.0, 1.6, audio::RANGE),
+            2 => audio::play_tuned("tanuki", Some(at), 0.6, 1.3, audio::RANGE),
+            _ => audio::play_tuned("frappe", Some(at), 0.9, 0.9, audio::RANGE),
         },
         // Le horagai : son air, entendu de tres loin.
         kind::HORN => audio::play_tuned("yurei", Some(at), 1.0, [0.62, 0.7, 0.78, 0.86, 0.95, 1.05, 1.15, 1.3][(pitch & 7) as usize], 256.0),

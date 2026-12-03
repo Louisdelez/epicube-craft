@@ -150,6 +150,8 @@ impl Mob {
             mk::OKAMI_TAME_HP
         } else if mk::equine(self.kind) && self.steed.stats[0] > 0.0 {
             self.steed.stats[0]
+        } else if self.kind == mk::PANDA && super::panda::temper(self) == shared::panda::WEAK {
+            10.0
         } else {
             mk::max_hp(self.kind)
         }
@@ -163,6 +165,11 @@ impl Mob {
     /// Il peut s'accoupler : un animal, ou un compagnon apprivoise qui n'est pas assis.
     /// Un equide ne s'accouple qu'apprivoise, en pleine sante et sans cavalier (AbstractHorse.canParent) ; le
     /// raba jamais.
+    /// Un panda paresseux couche sur le dos : il ne suit pas le bambou tenu.
+    pub(crate) fn panda_lying(&self) -> bool {
+        self.kind == mk::PANDA && self.panda.shown & shared::panda::LIE != 0
+    }
+
     pub(crate) fn can_mate(&self) -> bool {
         if mk::equine(self.kind) {
             return self.kind != mk::RABA && super::montures::tamed(self) && self.ride.seats.is_empty() && self.hp >= self.max_hp();

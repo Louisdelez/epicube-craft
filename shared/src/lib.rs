@@ -2,6 +2,7 @@
 pub mod account;
 pub mod blocks;
 pub mod nettaigyo;
+pub mod panda;
 pub mod chunk;
 pub mod commands;
 pub mod copper;

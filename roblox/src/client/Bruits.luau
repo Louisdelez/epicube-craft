@@ -111,7 +111,10 @@ local VOIX: { [number]: { any } } = {
 	[38] = { "tanuki", 2.1 },
 	-- Le yagi : un belement, la voix du cerf plus aigue.
 	[39] = { "cerf", 1.45 },
+	-- L'umigame : un souffle grave, comme un remous.
 	[40] = { "plouf", 0.7 },
+	-- Le panda : un grognement doux, la voix du tanuki plus grave.
+	[41] = { "tanuki", 0.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -223,6 +226,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 54 then
+		-- Le panda : il mache son bambou (0), il eternue (1), il gemit de peur (2), il mord (3).
+		local sons = {
+			{ "mange", 0.6, 0.8 },
+			{ "tanuki", 1.0, 1.6 },
+			{ "tanuki", 0.6, 1.3 },
+			{ "frappe", 0.9, 0.9 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 3) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 52 then
 		-- Le horagai : son air (0 a 7).
