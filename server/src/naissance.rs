@@ -13,6 +13,11 @@
 //!   et la lumiere de l'instant ne pas depasser un tirage de 0 a 7 ; sur un bloc plein (pas la roche-mere) ;
 //! - un animal nait sur l'herbe (l'okami aussi sur la neige), a plus de 8 de lumiere ;
 //! - dans les villages, des neko errants (voir `compagnons`) ;
+//! - les creatures de l'eau naissent a chaque tick, dans l'eau, cinq au plus pour 289 chunks : l'ika (le calmar)
+//!   par 1 a 4 dans les eaux de surface (rivieres et mers, pas les marais), a douze blocs au plus sous la surface,
+//!   de l'eau dessus et dessous ; la hotaru-ika (le calmar luisant) par 4 a 6, dans les eaux souterraines, 32 blocs
+//!   au moins sous la mer, dans le noir complet ; apres le premier d'un groupe, chacun a une chance sur vingt d'etre
+//!   un petit ; elles s'en vont comme les monstres, mais restent en paisible ;
 //! - un chunk neuf a une chance sur dix de naitre avec un troupeau ;
 //! - un monstre a plus de 128 blocs de tout joueur disparait ; au-dela de 32, une fois reste 600 ticks sans
 //!   joueur proche, une chance sur 800 par tick ; les animaux restent. En paisible, les monstres s'en vont.
@@ -111,12 +116,27 @@ fn monsters_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
     monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
+/// Les creatures de l'eau de surface (WATER_CREATURE) et des eaux souterraines (UNDERGROUND_WATER_CREATURE), et
+/// leurs plafonds pour 289 chunks.
+const WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }];
+const DEEP_LIFE: &[Entry] = &[Entry { kind: mk::HOTARU_IKA, weight: 10, min: 4, max: 6 }];
+const WATER_CAP: usize = 5;
+const DEEP_CAP: usize = 5;
+
+/// La vie des eaux de surface du chunk : aucune dans les marais (le marais de Minecraft n'a pas de calmars).
+fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
+    match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
+        shared::gen::Biome::Swamp => &[],
+        _ => WATER_LIFE,
+    }
+}
+
 /// Mesures de lumiere par tick au plus (le reste attend le tick suivant).
 const LIGHT_BUDGET: usize = 24;
 
 /// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin).
 pub(crate) fn despawns(kind: u8) -> bool {
-    mk::hostile(kind) && kind != mk::WYRM
+    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind)
 }
 
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
@@ -164,6 +184,9 @@ impl Server {
         let creature_cap = CREATURE_CAP * n / MAGIC;
         let mut monsters = self.mobs.iter().filter(|m| is_monster(m.kind)).count();
         let mut creatures = self.mobs.iter().filter(|m| is_creature(m.kind)).count();
+        let mut swimmers = self.mobs.iter().filter(|m| m.kind == mk::IKA).count();
+        let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
+        let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
         let hostile_on = self.game.on(shared::gamerules::SPAWN_MONSTERS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let friendly = self.tick % 400 == 0;
         // Les chunks dans un ordre tire au hasard.
@@ -180,6 +203,13 @@ impl Server {
             if friendly && creatures < creature_cap {
                 let list = creatures_of(self.world.seed, key);
                 creatures += self.spawn_in_chunk(key, &list, false, &players, &mut budget);
+            }
+            if swimmers < water_cap {
+                let list = water_life_of(self.world.seed, key);
+                swimmers += self.spawn_in_water(key, list, &players, &mut budget);
+            }
+            if deep < deep_cap {
+                deep += self.spawn_in_water(key, DEEP_LIFE, &players, &mut budget);
             }
         }
     }
@@ -274,6 +304,88 @@ impl Server {
             }
         }
         born
+    }
+
+    /// Les essais de naissance d'un chunk pour une categorie de l'eau (SpawnPlacementTypes.IN_WATER : de l'eau, et
+    /// dessus rien de plein). Renvoie le nombre de nes.
+    fn spawn_in_water(&mut self, key: (i32, i32), list: &[Entry], players: &[Vec3], budget: &mut usize) -> usize {
+        if list.is_empty() {
+            return 0;
+        }
+        let x = key.0 * 16 + self.rng.range(0, 16);
+        let z = key.1 * 16 + self.rng.range(0, 16);
+        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let y = self.rng.range(1, top + 2);
+        if self.world.get([x, y, z]).is_none_or(|(b, _)| b != WATER) {
+            return 0;
+        }
+        let mut born = 0;
+        for _ in 0..3 {
+            let (mut px, mut pz) = (x, z);
+            let mut entry: Option<usize> = None;
+            let mut size = (self.rng.d() * 4.0).ceil().max(1.0) as u32;
+            let mut tries = 0;
+            // Le premier du groupe est un adulte ; les suivants, une fois sur vingt, des petits (AgeableMobGroupData).
+            let mut first = true;
+            while tries < size {
+                tries += 1;
+                px += self.rng.range(0, 6) - self.rng.range(0, 6);
+                pz += self.rng.range(0, 6) - self.rng.range(0, 6);
+                let pos = Vec3::new(px as f64 + 0.5, y as f64, pz as f64 + 0.5);
+                let near = players.iter().map(|p| p.distance(pos)).fold(f64::MAX, f64::min);
+                if near <= 24.0 || near > 128.0 {
+                    continue;
+                }
+                let e = match entry {
+                    Some(e) => e,
+                    None => {
+                        let e = self.pick(list);
+                        size = list[e].min + self.rng.range(0, (list[e].max - list[e].min + 1) as i32) as u32;
+                        entry = Some(e);
+                        e
+                    }
+                };
+                let kind = list[e].kind;
+                if !self.water_fits(kind, [px, y, pz], pos) || !self.water_rule(kind, [px, y, pz], budget) {
+                    continue;
+                }
+                let age = if !first && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
+                first = false;
+                self.spawn_mob(kind, pos, age, mk::max_hp(kind));
+                born += 1;
+                if born >= CLUSTER {
+                    return born;
+                }
+            }
+        }
+        born
+    }
+
+    /// De l'eau ou nager, rien de plein dessus, et la place pour le corps.
+    fn water_fits(&self, kind: u8, p: [i32; 3], pos: Vec3) -> bool {
+        let (hw, h) = mk::size(kind);
+        self.world.get(p).is_some_and(|(b, _)| b == WATER)
+            && self.world.get([p[0], p[1] + 1, p[2]]).is_some_and(|(b, _)| !opaque(b))
+            && !shared::physics::d::overlaps(&self.world, pos, hw, h)
+    }
+
+    /// La regle de naissance d'une creature de l'eau : l'ika entre douze blocs sous la surface et la surface, de
+    /// l'eau dessous et dessus (WaterAnimal.checkSurfaceWaterAnimalSpawnRules : la mer de Minecraft monte a 62, son
+    /// niveau est 63) ; la hotaru-ika 32 blocs au moins sous la mer, ou ne vient aucune lumiere
+    /// (GlowSquid.checkGlowSquidSpawnRules).
+    fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
+        let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
+        match kind {
+            mk::IKA => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
+            mk::HOTARU_IKA => {
+                if p[1] > shared::chunk::SEA - 32 || *budget == 0 {
+                    return false;
+                }
+                *budget -= 1;
+                !self.bright(p, 1)
+            }
+            _ => false,
+        }
     }
 
     /// Monster.isDarkEnoughToSpawn : le ciel au plus un tirage de 0 a 31, aucune lumiere de bloc, et la lumiere de
@@ -424,5 +536,43 @@ mod tests {
         let forest = monsters(Biome::Forest);
         assert_eq!((weight(&forest, mk::ZOMBIE), weight(&forest, mk::KUSARE_UMA)), (100, 0));
         assert!(is_monster(mk::KUSARE_UMA) && is_creature(mk::HONE_UMA));
+    }
+
+    /// D9a : l'ika nait dans les eaux de surface, la hotaru-ika dans les eaux noires des profondeurs, jamais a
+    /// l'air ni trop pres d'un joueur.
+    #[test]
+    fn squids_are_born_in_their_waters() {
+        let mut srv = Server::new(7, None);
+        let at = crate::mobs::mer::tests::pool(&mut srv);
+        let sea = shared::chunk::SEA;
+        let mut budget = usize::MAX;
+        assert!(srv.water_rule(mk::IKA, [8, sea - 4, 8], &mut budget));
+        assert!(!srv.water_rule(mk::IKA, [8, sea, 8], &mut budget), "sous la surface, de l'eau dessus");
+        assert!(!srv.water_rule(mk::HOTARU_IKA, [8, sea - 4, 8], &mut budget), "trop haut pour elle");
+        assert!(srv.water_fits(mk::IKA, [8, sea - 4, 8], at) && !srv.water_fits(mk::IKA, [8, sea + 2, 8], at + Vec3::Y * 6.0));
+        // Une poche d'eau noire, 40 blocs sous la mer.
+        let deep = [8, sea - 40, 8];
+        for y in -2i32..=2 {
+            for z in -2i32..=2 {
+                for x in -2i32..=2 {
+                    let inside = x.abs() < 2 && z.abs() < 2 && y.abs() < 2;
+                    srv.world.set([deep[0] + x, deep[1] + y, deep[2] + z], if inside { WATER } else { STONE }, 0);
+                }
+            }
+        }
+        assert!(srv.water_rule(mk::HOTARU_IKA, deep, &mut budget));
+        // Des groupes naissent dans le bassin, loin du joueur ; jamais pres de lui.
+        let far = [Vec3::new(8.5, sea as f64, 60.0)];
+        let mut born = 0;
+        for _ in 0..3000 {
+            born += srv.spawn_in_water((0, 0), WATER_LIFE, &far, &mut budget);
+        }
+        assert!(born > 0 && srv.mobs.iter().all(|m| m.kind == mk::IKA && srv.world.get([m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]).is_some_and(|(b, _)| b == WATER)));
+        srv.mobs.clear();
+        let near = [at];
+        for _ in 0..200 {
+            srv.spawn_in_water((0, 0), WATER_LIFE, &near, &mut budget);
+        }
+        assert!(srv.mobs.is_empty());
     }
 }

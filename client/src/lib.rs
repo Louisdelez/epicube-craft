@@ -3976,6 +3976,10 @@ impl App {
             if m.kind == mk::BOMBYX {
                 l[1] = l[1].max(180);
             }
+            // La hotaru-ika luit, sauf frappee depuis peu (son etat, `mer::DARK`).
+            if m.kind == mk::HOTARU_IKA && m.state <= 0.0 {
+                l[1] = 255;
+            }
             let mut k = if m.baby { 0.55 } else { 1.0 };
             // Une creature de mod : la silhouette de sa creature de base, a sa taille et a sa teinte.
             let look = shared::mods::with_mob(m.skin, |d| (d.scale, d.color));

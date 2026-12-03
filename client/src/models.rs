@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 30] = [
+pub const NAMES: [&str; 32] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -44,6 +44,8 @@ pub const NAMES: [&str; 30] = [
     "karakuri_patine",
     "karakuri_rokusho",
     "ikada",
+    "ika",
+    "hotaru_ika",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -957,6 +959,35 @@ fn karakuri(v: &mut Vec<Raw>, age: usize) {
     b(v, [0.0, 0.985, 0.0], [0.03, 0.006, 0.03], dark);
 }
 
+/// L'ika (le calmar) et la hotaru-ika (le calmar luisant) : un manteau dresse, deux nageoires en haut, de grands
+/// yeux, huit bras qui battent dessous. L'ika est indigo, mouchete de rose ; la hotaru-ika turquoise, semee de
+/// points qui luisent, un fanal au bout de chaque bras.
+fn ika(v: &mut Vec<Raw>, glow: bool) {
+    let (body, belly, fin, spot, arm) = if glow {
+        ([52, 150, 170], [150, 226, 226], [40, 118, 140], [190, 255, 246], [64, 168, 184])
+    } else {
+        ([70, 78, 158], [168, 176, 226], [52, 58, 128], [236, 150, 186], [86, 94, 170])
+    };
+    b(v, [0.0, 0.56, 0.0], [0.17, 0.22, 0.17], body);
+    b(v, [0.0, 0.56, 0.172], [0.1, 0.16, 0.003], belly);
+    b(v, [0.0, 0.8, 0.0], [0.1, 0.03, 0.1], fin);
+    pair_r(v, [0.2, 0.72, 0.0], [0.08, 0.06, 0.02], fin, [0.0, 0.0, 28.0]);
+    for (x, y) in [(0.11, 0.66), (-0.12, 0.6), (0.05, 0.74), (-0.04, 0.5)] {
+        b(v, [x, y, 0.175], [0.022, 0.022, 0.003], spot);
+    }
+    for (z, y) in [(0.08, 0.62), (-0.06, 0.7), (0.0, 0.48)] {
+        pair(v, [0.172, y, z], [0.003, 0.02, 0.02], spot);
+    }
+    eyes(v, 0.085, 0.42, 0.172, 0.06, if glow { [40, 200, 170] } else { [60, 64, 120] });
+    b(v, [0.0, 0.3, 0.0], [0.14, 0.05, 0.14], belly);
+    for (x, z, phase) in [(0.11, 0.0, 1), (0.078, 0.078, -1), (0.078, -0.078, -1), (0.03, 0.11, 1)] {
+        legs(v, [x, 0.13, z], [0.026, 0.12, 0.026], arm, phase);
+        if glow {
+            legs(v, [x, 0.02, z], [0.02, 0.02, 0.02], spot, phase);
+        }
+    }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -986,6 +1017,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         HONE_UMA => hone_uma(&mut v),
         KUSARE_UMA => kusare_uma(&mut v),
         k if (KARAKURI..KARAKURI + 4).contains(&k) => karakuri(&mut v, (k - KARAKURI) as usize),
+        IKA => ika(&mut v, false),
+        HOTARU_IKA => ika(&mut v, true),
         _ => player(&mut v),
     }
     v

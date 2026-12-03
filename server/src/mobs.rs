@@ -10,6 +10,7 @@ pub(crate) mod compagnons;
 pub(crate) mod hoko;
 pub(crate) mod karakuri;
 pub(crate) mod laisse;
+pub(crate) mod mer;
 pub(crate) mod montures;
 
 pub struct Mob {
@@ -101,6 +102,8 @@ pub struct Mob {
     pub(crate) leash: laisse::Leash,
     /// Ce qui fait d'un karakuri un rangeur d'akagane (voir `karakuri`).
     pub(crate) karakuri: karakuri::Karakuri,
+    /// Ce qui fait nager un calmar (voir `mer`).
+    pub(crate) swim: mer::Swim,
 }
 
 impl Mob {
@@ -250,6 +253,9 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::BRAISIER => vec![some(items::EMBER_CRYSTAL, 0, 2, rng)],
         mk::KARAKURI => vec![some(items::COPPER_INGOT, 1, 3, rng)],
+        // L'ika laisse son encre sumi, la hotaru-ika son encre qui luit.
+        mk::IKA => vec![some(items::INK_SAC, 1, 3, rng)],
+        mk::HOTARU_IKA => vec![some(items::GLOW_INK, 1, 3, rng)],
         _ => vec![],
     };
     list.into_iter().flatten().collect()
@@ -270,6 +276,7 @@ impl Server {
                     .or_else(|| compagnons::shown_state(m))
                     .or_else(|| montures::shown_state(m, &self.world))
                     .or_else(|| karakuri::shown_state(m))
+                    .or_else(|| mer::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -374,6 +381,7 @@ impl Server {
             shown_charge: false,
             leash: Default::default(),
             karakuri: karakuri::Karakuri::new(&mut self.rng),
+            swim: Default::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -706,7 +714,8 @@ impl Server {
                 .map(|p| (p, p.1.distance(m.pos)))
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE);
+            // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE) || mk::aquatic(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -719,7 +728,7 @@ impl Server {
             // qui doit rester (les cavaliers du piege, setPersistenceRequired) ne part qu'en paisible.
             let passing = montures::fleeting(m) && m.steed.trap.is_none();
             let monster = crate::naissance::despawns(m.kind);
-            if monster && difficulty == shared::rules::PEACEFUL {
+            if monster && hostile && difficulty == shared::rules::PEACEFUL {
                 m.dead = true;
                 continue;
             }
@@ -800,6 +809,8 @@ impl Server {
                 }
             } else if m.kind == mk::BEE {
                 self.bee_step(m, &players, &lovers, &mut acts);
+            } else if mk::aquatic(m.kind) {
+                self.squid_step(m, &players, &mut acts);
             } else if m.kind == mk::BRAISIER {
                 // Plane a distance du joueur et lui lance des boules de feu.
                 m.timer -= DT;
@@ -1340,7 +1351,7 @@ impl Server {
 
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));

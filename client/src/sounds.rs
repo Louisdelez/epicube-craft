@@ -109,6 +109,9 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KUSARE_UMA => ("oni", 0.6),
         // Le karakuri tinte : de l'akagane qui cliquette.
         mk::KARAKURI => ("coup_metal", 1.7),
+        // Les calmars : un remous, plus clair pour la hotaru-ika.
+        mk::IKA => ("plouf", 1.5),
+        mk::HOTARU_IKA => ("plouf", 1.8),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -244,6 +247,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             audio::play_tuned(name, Some(at), vol, tune, audio::RANGE);
         }
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
+        // Le jet d'encre d'un calmar.
+        kind::INK => audio::play_tuned("plouf", Some(at), 0.8, if pitch == 1 { 1.25 } else { 0.7 }, audio::RANGE),
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),
         kind::PISTON => audio::play_tuned("piston", Some(at), 0.9, if pitch == 0 { 1.0 } else { 0.8 }, audio::RANGE),

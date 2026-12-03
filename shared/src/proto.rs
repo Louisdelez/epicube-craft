@@ -113,6 +113,8 @@ pub mod sound {
     pub const SMITH: u8 = 26;
     /// Un livre pose sur le kendai.
     pub const BOOK: u8 = 27;
+    /// Un calmar crache son encre : `pitch` 0 l'ika, 1 la hotaru-ika.
+    pub const INK: u8 = 28;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }

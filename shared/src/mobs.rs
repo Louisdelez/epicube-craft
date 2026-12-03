@@ -3,7 +3,8 @@
 //! COW = cerf sika, PIG = sanglier, SHEEP = tanuki, CHICKEN = grue, ZOMBIE = oni,
 //! SKELETON = samourai squelette, SPIDER = tsuchigumo, BOMBYX = lanterne hantee,
 //! SHADE = yurei, BRAISIER = wanyudo, WYRM = Ryujin ; les montures : UMA = cheval, ROBA = ane, RABA = mulet,
-//! KAMOSHIKA = lama, RAKUDA = chameau, HONE_UMA = cheval squelette, KUSARE_UMA = cheval zombie.
+//! KAMOSHIKA = lama, RAKUDA = chameau, HONE_UMA = cheval squelette, KUSARE_UMA = cheval zombie ; la mer : IKA = calmar,
+//! HOTARU_IKA = calmar luisant.
 use crate::items::{self, Id};
 
 pub const COW: u8 = 0;
@@ -59,6 +60,12 @@ pub const KUSARE_UMA: u8 = 24;
 /// bloc d'akagane. Il porte ce qu'il trouve dans les tansu d'akagane jusqu'aux tansu de bois, verdit avec les
 /// annees et, rokusho, finit en statue. Ses modeles suivants (25 a 28) sont ceux de ses quatre patines.
 pub const KARAKURI: u8 = 25;
+/// L'ika, le calmar (Squid) : il nage au hasard a coups de bras, fuit qui le frappe en crachant son encre sumi, et
+/// etouffe hors de l'eau. (29 est le modele du radeau de bambou.)
+pub const IKA: u8 = 30;
+/// La hotaru-ika, le calmar luisant (GlowSquid) : l'ika des eaux noires des profondeurs. Elle luit, sauf cent ticks
+/// apres un coup, et laisse son encre qui luit.
+pub const HOTARU_IKA: u8 = 31;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -137,6 +144,8 @@ pub fn sheet(kind: u8) -> Sheet {
         KUSARE_UMA => sh(25.0, 2.43, 0.0, 0.0, 16.0, (0.7, 1.6)),
         // Le golem de cuivre : 12 PV, 0,2 de vitesse (1,76 bloc par seconde), 0,49 x 0,98.
         KARAKURI => sh(12.0, 1.76, 0.0, 0.0, 16.0, (0.245, 0.98)),
+        // Le calmar et le calmar luisant : 10 PV, 0,8 x 0,8 ; ils nagent a leur rythme (voir `server::mobs::mer`).
+        IKA | HOTARU_IKA => sh(10.0, 0.0, 0.0, 0.0, 16.0, (0.4, 0.8)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -147,7 +156,12 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA)
+}
+
+/// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
+pub fn aquatic(kind: u8) -> bool {
+    matches!(kind, IKA | HOTARU_IKA)
 }
 
 /// Un compagnon : il s'apprivoise, suit son maitre et s'assied sur ordre (TamableAnimal).

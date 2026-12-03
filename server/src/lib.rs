@@ -762,6 +762,7 @@ impl Server {
             Ok("pierres") => srv.demo_stones(0),
             Ok("pierres2") => srv.demo_stones(1),
             Ok("rangement") => srv.demo_storage(),
+            Ok("mer") => srv.demo_mer(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
