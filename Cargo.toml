@@ -13,6 +13,14 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 
+# Profil de verification : les memes optimisations que la version publiee, sans l'optimisation du programme
+# entier, pour que les tests et les essais se compilent vite (`cargo test --profile verif`). Le jeu publie garde
+# le profil release.
+[profile.verif]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+
 # Bibliotheques retouchees, gardees dans vendor/ :
 # - winit : sur Android, les manches d'une manette ; l'Apple TV reconnue comme un systeme Apple.
 # - wgpu, wgpu-core, wgpu-hal : l'Apple TV reconnue comme un systeme Apple (rendu Metal).

@@ -159,7 +159,9 @@ fn miner_ranger_poser_sauvegarder() {
     assert_eq!(back, last, "le joueur revient ou il etait");
     bot.wait_chunk((under[0] >> 4, under[2] >> 4));
     bot.wait_chunk((side[0] >> 4, side[2] >> 4));
-    assert_eq!(bot.block(under), placed, "le bloc pose est toujours la");
+    // La terre posee au milieu de l'herbe a pu verdir entre-temps (l'herbe gagne la terre voisine au hasard).
+    let kept = bot.block(under);
+    assert!(kept == placed || (placed as u16 == shared::blocks::DIRT && kept as u16 == shared::blocks::GRASS), "le bloc pose est toujours la : {kept} pour {placed}");
     assert_eq!(bot.block(side), 0, "le trou est toujours la");
     drop(bot);
     srv.stop();

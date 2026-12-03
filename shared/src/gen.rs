@@ -1924,6 +1924,25 @@ mod tests {
         assert!(wisteria > 50, "glycines : {wisteria}");
     }
 
+    /// Le temps que prend un chunk a se generer, par monde, sur les 81 chunks autour de l'origine. A lancer pour
+    /// mesurer : `cargo test --profile verif -p shared -- --ignored chrono --nocapture`.
+    #[test]
+    #[ignore]
+    fn chrono() {
+        for dim in 0..3u8 {
+            let began = std::time::Instant::now();
+            let mut worst = std::time::Duration::ZERO;
+            for cz in -4..=4 {
+                for cx in -4..=4 {
+                    let one = std::time::Instant::now();
+                    std::hint::black_box(generate(dim, 7, cx, cz));
+                    worst = worst.max(one.elapsed());
+                }
+            }
+            println!("monde {dim} : {:.1} ms par chunk, {:.1} ms au pire", began.elapsed().as_secs_f64() * 1000.0 / 81.0, worst.as_secs_f64() * 1000.0);
+        }
+    }
+
     /// Les bois : la place de chacun parmi les terres boisees, et ses arbres par chunk (les essais gardes, puis ceux
     /// qui tiennent debout sur le relief). A lancer pour mesurer :
     /// `cargo test --release -p shared -- --ignored census --nocapture`.

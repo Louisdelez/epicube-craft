@@ -482,6 +482,12 @@ pub fn item_by_key(key: &str) -> Option<u16> {
 #[cfg(not(target_arch = "wasm32"))]
 pub use lua::*;
 
+/// Sur le web, le navigateur compte lui-meme le temps des scripts : rien a leur rendre.
+#[cfg(target_arch = "wasm32")]
+pub fn hosted<R>(f: impl FnOnce() -> R) -> R {
+    f()
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod lua {
     use super::*;
@@ -491,6 +497,25 @@ mod lua {
 
     /// Heure limite de l'appel en cours : au-dela, le script est interrompu.
     struct Deadline(Cell<Instant>);
+
+    thread_local! {
+        /// Le temps que le jeu a pris pour repondre au script pendant l'appel en cours (voir `hosted`).
+        static HOST: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+    }
+
+    /// Le plus de temps du jeu qu'un appel peut se voir rendre : un script ne retient jamais le serveur plus
+    /// longtemps que son temps a lui plus celui-ci.
+    const HOST_MAX: Duration = Duration::from_secs(2);
+
+    /// Execute ce que le jeu fait pour repondre a un script (generer un morceau de monde, garnir un coffre) sans
+    /// le compter dans le temps accorde au script : la limite arrete les scripts qui tournent en rond, pas ceux
+    /// qui demandent au jeu un travail long.
+    pub fn hosted<R>(f: impl FnOnce() -> R) -> R {
+        let began = Instant::now();
+        let out = f();
+        HOST.with(|h| h.set(h.get() + began.elapsed()));
+        out
+    }
 
     /// Un interprete Lua ferme : ni fichiers, ni reseau, ni systeme, memoire et temps bornes.
     /// Un mod recu d'un serveur ne peut agir que par les fonctions que le jeu lui donne.
@@ -507,7 +532,7 @@ mod lua {
         lua.set_app_data(Deadline(Cell::new(Instant::now() + Duration::from_secs(3600))));
         lua.set_hook(HookTriggers::new().every_nth_instruction(1000), |lua, _| {
             match lua.app_data_ref::<Deadline>() {
-                Some(d) if Instant::now() > d.0.get() => Err(mlua::Error::runtime("le script a mis trop de temps : interrompu")),
+                Some(d) if Instant::now() > d.0.get() + HOST.with(|h| h.get()).min(HOST_MAX) => Err(mlua::Error::runtime("le script a mis trop de temps : interrompu")),
                 _ => Ok(VmState::Continue),
             }
         });
@@ -516,6 +541,7 @@ mod lua {
 
     /// Donne `ms` millisecondes au prochain appel du script.
     pub fn allow(lua: &Lua, ms: u64) {
+        HOST.with(|h| h.set(Duration::ZERO));
         if let Some(d) = lua.app_data_ref::<Deadline>() {
             d.0.set(Instant::now() + Duration::from_millis(ms));
         }

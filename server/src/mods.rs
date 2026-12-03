@@ -34,7 +34,8 @@ fn srv<R>(f: impl FnOnce(&mut Server) -> Result<R, String>) -> Result<R, String>
     }
     // SAFETY : le pointeur n'est pose que par `Lend`, pendant que l'hote des mods detient le serveur en
     // exclusivite sans s'en servir ; l'hote est sorti du serveur, aucun appel ne s'imbrique.
-    f(unsafe { &mut *p })
+    // Ce que le jeu fait la (generer un morceau de monde, garnir un coffre) n'entame pas le temps du script.
+    shared::mods::hosted(|| f(unsafe { &mut *p }))
 }
 
 /// Pose le serveur pour la duree d'un appel, et le retire quoi qu'il arrive.
@@ -154,8 +155,7 @@ fn block_from(word: &str) -> Option<B> {
     if let Some(b) = sm::block_by_key(word) {
         return Some(b);
     }
-    let word = cmd::plain(word);
-    shared::blocks::base_ids().find(|b| cmd::item_word(*b) == word).or_else(|| cmd::old_word(&word).map(|id| id as B))
+    cmd::block_from(word)
 }
 
 /// Objet designe par un mot : un bloc de mod, ou ce que `/donner` comprend.
@@ -1301,10 +1301,7 @@ impl Host {
         // Un mot designe un bloc ou un objet : « mod:nom », un nom du meme mod, ou un mot de /donner.
         let find = |content: &sm::Content, mod_id: &str, word: &str| -> Option<u16> {
             let full = if word.contains(':') { word.to_string() } else { format!("{mod_id}:{word}") };
-            content.items.iter().find(|d| d.key == full).map(|d| d.id).or_else(|| content.blocks.iter().find(|d| d.key == full).map(|d| d.id as u16)).or_else(|| {
-                let plain = cmd::plain(word);
-                cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| shared::blocks::base_ids().find(|b| cmd::item_word(*b) == plain))
-            })
+            content.items.iter().find(|d| d.key == full).map(|d| d.id).or_else(|| content.blocks.iter().find(|d| d.key == full).map(|d| d.id as u16)).or_else(|| cmd::item_from(word).filter(|id| *id < sm::FIRST_ITEM).or_else(|| cmd::block_from(word)))
         };
         for (i, word, mod_id) in drops {
             content.blocks[i].drop = if word.is_empty() {

@@ -208,11 +208,9 @@ pub fn item_word(id: Id) -> String {
     out.trim_end_matches('_').to_string()
 }
 
-/// Tous les objets que l'on peut tenir : blocs posables, puis objets, outils, armes et armures.
-pub fn all_items() -> Vec<Id> {
-    crate::blocks::all_ids()
-        .filter(|id| items::place_block(*id) == Some(*id))
-        .chain(256..items::ITEM_END)
+/// Les objets du jeu, sans les blocs : objets, outils, armes et armures.
+fn plain_items() -> impl Iterator<Item = Id> {
+    (256..items::ITEM_END)
         .chain(items::TOOL_BASE..items::TOOL_BASE + 20)
         .chain(items::COOKED_RICE..items::MORE_END)
         .chain(items::TOOL4_BASE..=items::SHIELD)
@@ -222,8 +220,16 @@ pub fn all_items() -> Vec<Id> {
         .chain(items::ARMOR_BASE..items::ARMOR_END)
         // Le verrou de l'artisan karakuri n'est pas un objet a donner.
         .chain((items::EXTRA_BASE..items::EXTRA_END).filter(|id| *id != items::LOCKED_SLOT))
-        .chain(crate::mods::content().items.iter().map(|d| d.id))
-        .collect()
+}
+
+/// Ce que le jeu lui-meme donne a tenir, sans les mods : ses blocs posables, puis ses objets.
+fn game_items() -> impl Iterator<Item = Id> {
+    crate::blocks::base_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(plain_items())
+}
+
+/// Tous les objets que l'on peut tenir : blocs posables, puis objets, outils, armes et armures.
+pub fn all_items() -> Vec<Id> {
+    crate::blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(plain_items()).chain(crate::mods::content().items.iter().map(|d| d.id)).collect()
 }
 
 /// Objet designe par ce mot (son nom, ou son numero).
@@ -239,11 +245,39 @@ pub fn ench_from(word: &str) -> Option<u8> {
 
 pub fn item_from(word: &str) -> Option<Id> {
     let word = plain(word);
-    let all = all_items();
     if let Ok(n) = word.parse::<Id>() {
-        return all.contains(&n).then_some(n);
+        return all_items().contains(&n).then_some(n);
     }
-    all.into_iter().find(|id| item_word(*id) == word).or_else(|| old_word(&word))
+    if let Some(id) = game_words().0.get(&word) {
+        return Some(*id);
+    }
+    // Les blocs et les objets des mods vont et viennent avec eux : on les relit a chaque fois.
+    let content = crate::mods::content();
+    let mut mods = (crate::mods::FIRST_BLOCK..=crate::mods::LAST_BLOCK).filter(|id| items::place_block(*id) == Some(*id)).chain(content.items.iter().map(|d| d.id));
+    mods.find(|id| item_word(*id) == word).or_else(|| old_word(&word))
+}
+
+/// Le bloc du jeu designe par ce mot, posable ou non (l'eau, le feu) ; pas ceux des mods.
+pub fn block_from(word: &str) -> Option<crate::blocks::B> {
+    let word = plain(word);
+    game_words().1.get(&word).copied().or_else(|| old_word(&word))
+}
+
+/// Le mot de chaque objet et de chaque bloc du jeu, calcule une fois : chercher par son nom ne relit pas tout le
+/// catalogue a chaque fois (une ligne de commande, un coffre que garnit un mode). Quand deux objets portent le
+/// meme mot, le premier de la liste le garde, comme avant.
+fn game_words() -> &'static (std::collections::HashMap<String, Id>, std::collections::HashMap<String, crate::blocks::B>) {
+    static WORDS: std::sync::OnceLock<(std::collections::HashMap<String, Id>, std::collections::HashMap<String, crate::blocks::B>)> = std::sync::OnceLock::new();
+    WORDS.get_or_init(|| {
+        let (mut held, mut blocks) = (std::collections::HashMap::new(), std::collections::HashMap::new());
+        for id in game_items() {
+            held.entry(item_word(id)).or_insert(id);
+        }
+        for b in crate::blocks::base_ids() {
+            blocks.entry(item_word(b)).or_insert(b);
+        }
+        (held, blocks)
+    })
 }
 
 /// Les anciens mots, que les modes et les scripts deja ecrits gardent : la fourrure etait toute blanche, le futon
