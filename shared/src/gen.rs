@@ -941,7 +941,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         // Comme le tresor de la cite de l'End : le hoko de diamant.
         (items::HOKO_DIAMOND, 1, 1, 0.1),
     ];
-    let house: [(u16, i32, i32, f32); 14] = [
+    let house: [(u16, i32, i32, f32); 15] = [
         (items::BREAD, 1, 4, 0.7),
         (items::SEEDS, 2, 6, 0.5),
         (items::WHEAT_ITEM, 2, 6, 0.5),
@@ -950,6 +950,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::KOBAN, 1, 3, 0.4),
         (items::COAL, 2, 5, 0.3),
         (items::SOY_BEANS, 2, 5, 0.3),
+        (items::KABU_SEEDS, 2, 5, 0.25),
         (items::DRIED_TEA, 1, 3, 0.3),
         (items::BOWL, 1, 3, 0.3),
         (items::IRON_INGOT, 1, 2, 0.15),

@@ -339,7 +339,14 @@ pub const KAKAO_MAME: Id = LATE_BASE + 4;
 pub const KUKKI: Id = LATE_BASE + 5;
 /// La brique d'urushi (la brique de resine) : un amas d'urushi cuit au four.
 pub const URUSHI_RENGA: Id = LATE_BASE + 6;
-pub const LATE_END: Id = LATE_BASE + 7;
+/// Le soja noirci (la pomme de terre empoisonnee) : deux fois sur cent, en plus, d'un soja mur ; il empoisonne
+/// six fois sur dix.
+pub const SOJA_NOIRCI: Id = LATE_BASE + 7;
+/// Le kabu (la betterave), ses graines, et le kabu-jiru (la soupe de betteraves) : six kabu et un bol.
+pub const KABU_ITEM: Id = LATE_BASE + 8;
+pub const KABU_SEEDS: Id = LATE_BASE + 9;
+pub const KABU_JIRU: Id = LATE_BASE + 10;
+pub const LATE_END: Id = LATE_BASE + 11;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -702,7 +709,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -723,6 +730,10 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         HOZUKI_MI => (2.0, 0.4),
         // Le biscuit au kakao, comme le cookie : 2 points, 0,4 de satiete.
         KUKKI => (2.0, 0.4),
+        // Le soja noirci, comme la pomme de terre empoisonnee : 2 points, 1,2 de satiete ; le kabu, comme la
+        // betterave : 1 point, 1,2.
+        SOJA_NOIRCI => (2.0, 1.2),
+        KABU_ITEM => (1.0, 1.2),
         // Le miel, comme la fiole de miel : 6 points, 1,2 de satiete.
         HACHIMITSU => (6.0, 1.2),
         BREAD => (5.0, 6.0),
@@ -734,7 +745,7 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         SOY_BEANS => (1.0, 0.6),
         EDAMAME => (5.0, 6.0),
         TOFU => (4.0, 4.8),
-        MISO_SOUP | KINOKO_JIRU => (6.0, 7.2),
+        MISO_SOUP | KINOKO_JIRU | KABU_JIRU => (6.0, 7.2),
         NABE => (10.0, 12.0),
         RAW_BIRD => (2.0, 1.2),
         YAKITORI => (6.0, 7.2),
@@ -763,6 +774,8 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         ROTTEN => (vec![Effect::new(fx::HUNGER, 0, 600)], 0.8),
         RAW_BIRD => (vec![Effect::new(fx::HUNGER, 0, 600)], 0.3),
         FUGU => (vec![Effect::new(fx::POISON, 1, 1200), Effect::new(fx::HUNGER, 2, 300), Effect::new(fx::NAUSEA, 0, 300)], 1.0),
+        // Le soja noirci : poison I pendant 5 secondes, six fois sur dix.
+        SOJA_NOIRCI => (vec![Effect::new(fx::POISON, 0, 100)], 0.6),
         _ => (Vec::new(), 0.0),
     }
 }
@@ -808,14 +821,14 @@ pub fn smash_bonus(fall: f64) -> f64 {
 }
 /// Les soupes et le the se servent dans un bol, qu'on recupere.
 pub fn served_in_bowl(id: Id) -> bool {
-    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU)
+    matches!(id, MISO_SOUP | NABE | GREEN_TEA | KINOKO_JIRU | KABU_JIRU)
 }
 /// Chance qu'un dechet vegetal fasse monter le compost d'un cran (0 = ne se composte pas).
 pub fn compost_chance(id: Id) -> f64 {
     match id {
-        SEEDS | KABOCHA_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
+        SEEDS | KABOCHA_SEEDS | KABU_SEEDS | NORI | DRIED_TEA | HOZUKI_MI => 0.3,
         TEA_LEAF | KABOCHA_SLICE => 0.5,
-        WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | APPLE | KAKAO_MAME => 0.65,
+        WHEAT_ITEM | CARROT_ITEM | SOY_BEANS | KABU_ITEM | APPLE | KAKAO_MAME => 0.65,
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA | KUKKI => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
@@ -944,6 +957,7 @@ pub fn place_block(id: Id) -> Option<B> {
         STRING => Some(TRIPWIRE),
         SOY_BEANS => Some(SOY),
         KABOCHA_SEEDS => Some(STEM),
+        KABU_SEEDS => Some(KABU),
         // Les numeros reserves aux mods n'existent que si un mod de la partie les a pris.
         _ if crate::mods::is_mod_block(id) && crate::mods::with(id as B, |_| ()).is_none() => None,
         // La banniere accrochee a un mur n'est pas un objet : c'est la banniere debout qui s'y pose.
@@ -962,7 +976,7 @@ pub fn place_block(id: Id) -> Option<B> {
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
         _ if id == HIRUGI_TSURI as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
-        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | STEM | FIRE) => Some(id as B),
+        _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | STEM | FIRE) => Some(id as B),
         _ => None,
     }
 }
@@ -1005,7 +1019,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 /// Le bloc `b` peut-il tenir sur `below` ?
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
-        WHEAT | CARROT | SOY | STEM => below == FARMLAND,
+        WHEAT | CARROT | SOY | KABU | STEM => below == FARMLAND,
         FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS),
         // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
         // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
@@ -1237,6 +1251,11 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if let Some(essence) = crate::woods::leaves_of(b) {
         return leaf_drops(b, essence, rng, fortune as usize);
     }
+    if crate::mods::with(b, |_| ()).is_none() {
+        if let Some(v) = crop_drops(b, m, rng, fortune) {
+            return v;
+        }
+    }
     let mut out = drops(b, m, rng);
     if fortune > 0 {
         // Les boules de neige et d'argile gardent leur compte (leurs tables n'ont pas de prime de Fortune).
@@ -1325,16 +1344,51 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
     }
 }
 
+/// Ce que rend une culture cassee, a la Fortune `fortune` (les tables `blocks/wheat`, `carrots`, `potatoes`,
+/// `beetroots`, `pumpkin_stem` de Minecraft) ; None pour ce qui n'en est pas une. Mure, elle rend :
+/// - le riz : une gerbe, et 1 graine plus 3 essais a 4 chances sur 7 ;
+/// - le daikon et le soja : 2, plus ces 3 essais ; le soja, deux fois sur cent, un soja noirci en plus ;
+/// - le kabu : un kabu, et ses graines comme le riz.
+/// La Fortune ajoute un essai par niveau, aux graines seulement. Pas mure, elle rend sa graine (ou son daikon, son
+/// soja). La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune), sans Fortune.
+pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>> {
+    let tries = |rng: &mut Rng| (0..3 + fortune.max(0)).filter(|_| rng.chance(0.5714286)).count() as u8;
+    let ripe = crop_stage(m) == CROP_RIPE;
+    Some(match b {
+        WHEAT if ripe => vec![Stack::new(WHEAT_ITEM, 1), Stack::new(SEEDS, 1 + tries(rng))],
+        WHEAT => vec![Stack::new(SEEDS, 1)],
+        CARROT => vec![Stack::new(CARROT_ITEM, if ripe { 2 + tries(rng) } else { 1 })],
+        SOY => {
+            let mut v = vec![Stack::new(SOY_BEANS, if ripe { 2 + tries(rng) } else { 1 })];
+            if ripe && rng.chance(0.02) {
+                v.push(Stack::new(SOJA_NOIRCI, 1));
+            }
+            v
+        }
+        KABU if crop_stage(m) >= KABU_RIPE => vec![Stack::new(KABU_ITEM, 1), Stack::new(KABU_SEEDS, 1 + tries(rng))],
+        KABU => vec![Stack::new(KABU_SEEDS, 1)],
+        STEM => {
+            let age = crop_stage(m) as f64;
+            match (0..3).filter(|_| rng.chance((age + 1.0) / 15.0)).count() as u8 {
+                0 => vec![],
+                n => vec![Stack::new(KABOCHA_SEEDS, n)],
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// Objets laisses par un bloc casse.
 pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     let one = |id: Id, n: i32| vec![Stack::new(id, n as u8)];
-    // Le tirage des recoltes de Minecraft : 1, plus 3 essais a 4 chances sur 7.
-    let crop = |rng: &mut Rng| 1 + (0..3).filter(|_| rng.chance(0.5714286)).count() as i32;
     // Bloc de mod : lui-meme, l'objet que le mod a choisi, ou rien.
     match crate::mods::with(b, |d| d.drop) {
         Some(crate::mods::DROP_NOTHING) => return vec![],
         Some(0) | None => {}
         Some(id) => return one(id, 1),
+    }
+    if let Some(v) = crop_drops(b, m, rng, 0) {
+        return v;
     }
     match b {
         AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE => vec![],
@@ -1417,24 +1471,12 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
                 vec![]
             }
         }
-        SOY => one(SOY_BEANS, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         TEA => {
             let mut v = one(TEA as Id, 1);
             if m >= 3 {
                 v.push(Stack::new(TEA_LEAF, rng.range(2, 4) as u8));
             }
             v
-        }
-        // La tige rend 0 a 3 graines, d'autant plus qu'elle est vieille ((age + 1) / 15 chacune, comme la tige
-        // de citrouille de Minecraft, ou l'age va de 0 a 7).
-        STEM => {
-            let age = crop_stage(m) as f64;
-            let n = (0..3).filter(|_| rng.chance((age + 1.0) / 15.0)).count() as i32;
-            if n > 0 {
-                one(KABOCHA_SEEDS, n)
-            } else {
-                vec![]
-            }
         }
         GRAVEL => {
             if rng.chance(0.125) {
@@ -1443,14 +1485,6 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
                 one(GRAVEL as Id, 1)
             }
         }
-        WHEAT => {
-            if crop_stage(m) == CROP_RIPE {
-                vec![Stack::new(WHEAT_ITEM, 1), Stack::new(SEEDS, crop(rng) as u8)]
-            } else {
-                one(SEEDS, 1)
-            }
-        }
-        CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         // La porte et la grande fleur se ramassent par leur moitie basse.
         _ if (shape(b) == Shape::Door || crate::kusa::double(b)) && m & DOOR_UPPER != 0 => vec![],
         // Le futon et la natte goza se ramassent par leur chevet (ou par leur seule case, pour un futon d'avant).
@@ -1632,6 +1666,10 @@ pub fn name(id: Id) -> String {
         KAKAO_MAME => "Fève de kakao",
         KUKKI => "Biscuit au kakao",
         URUSHI_RENGA => "Brique d'urushi",
+        SOJA_NOIRCI => "Soja noirci",
+        KABU_ITEM => "Kabu",
+        KABU_SEEDS => "Graines de kabu",
+        KABU_JIRU => "Kabu-jiru",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
@@ -2173,6 +2211,49 @@ mod tests {
         assert_eq!((name(carpet(dyes::RED) as Id).as_str(), name(glass(dyes::WHITE) as Id).as_str()), ("Mōsen rouge", "Paroi shoji blanche"));
         assert_eq!(crate::commands::item_word(carpet(dyes::LIGHT_BLUE) as Id), "mosen_bleu_clair");
         assert!(support_ok(TORCH, glass(dyes::RED)) && support_ok(TORCH, GLASS) && !support_ok(TORCH, pane(dyes::RED)));
+    }
+
+    #[test]
+    /// D6g : les recoltes comptent comme celles de Minecraft (le daikon et le soja murs : 2 a 5 ; le riz et le kabu :
+    /// une gerbe ou un kabu et 1 a 4 graines), la Fortune ajoute un essai aux graines seulement ; le soja mur rend un
+    /// soja noirci deux fois sur cent, qui empoisonne six fois sur dix ; le kabu ne se pose que sur la terre labouree.
+    fn crops_count_like_minecraft() {
+        use crate::blocks::{crop_meta, CROP_RIPE, KABU, KABU_RIPE};
+        let mut rng = Rng::new(11);
+        let ripe = crop_meta(CROP_RIPE);
+        let count = |v: &[Stack], id: Id| v.iter().filter(|s| s.id == id).map(|s| s.n as u32).sum::<u32>();
+        let fortune = Ench::NONE.with(crate::ench::FORTUNE, 3);
+        let (mut lo, mut hi, mut black, mut seeds, mut seeds_f) = (99, 0, 0, 0, 0);
+        let n = 20000;
+        for _ in 0..n {
+            let v = drops(SOY, ripe, &mut rng);
+            let c = count(&v, SOY_BEANS);
+            (lo, hi) = (lo.min(c), hi.max(c));
+            black += count(&v, SOJA_NOIRCI);
+            let k = drops(KABU, crop_meta(KABU_RIPE), &mut rng);
+            assert_eq!(count(&k, KABU_ITEM), 1);
+            seeds += count(&k, KABU_SEEDS);
+            let f = drops_with(KABU, crop_meta(KABU_RIPE), &mut rng, fortune);
+            assert_eq!(count(&f, KABU_ITEM), 1, "la Fortune ne double pas le kabu");
+            seeds_f += count(&f, KABU_SEEDS);
+            let s = drops_with(SOY, ripe, &mut rng, fortune);
+            assert!(count(&s, SOJA_NOIRCI) <= 1 && (2..=8).contains(&count(&s, SOY_BEANS)));
+        }
+        assert_eq!((lo, hi), (2, 5));
+        assert!(black > n / 50 - 80 && black < n / 50 + 80, "{black}");
+        // 1 + 3 x 4/7 = 2,71 graines ; avec Fortune III, 1 + 6 x 4/7 = 4,43.
+        let (avg, avg_f) = (seeds as f64 / n as f64, seeds_f as f64 / n as f64);
+        assert!((avg - 2.714).abs() < 0.05 && (avg_f - 4.429).abs() < 0.05, "{avg} {avg_f}");
+        // Pas mures : une graine, un daikon, un soja.
+        assert_eq!(drops(KABU, crop_meta(2), &mut rng), vec![Stack::new(KABU_SEEDS, 1)]);
+        assert_eq!(drops(CARROT, crop_meta(5), &mut rng), vec![Stack::new(CARROT_ITEM, 1)]);
+        assert_eq!(drops_with(WHEAT, crop_meta(3), &mut rng, fortune), vec![Stack::new(SEEDS, 1)]);
+        assert_eq!((meal(SOJA_NOIRCI), meal(KABU_ITEM), meal(KABU_JIRU)), (Some((2.0, 1.2)), Some((1.0, 1.2)), Some((6.0, 7.2))));
+        let (fx, chance) = food_effects(SOJA_NOIRCI);
+        assert!(chance == 0.6 && fx.len() == 1 && fx[0].kind == crate::effects::POISON && fx[0].amp == 0 && fx[0].ticks == 100);
+        assert!(compost_chance(SOJA_NOIRCI) == 0.0 && compost_chance(KABU_SEEDS) == 0.3 && compost_chance(KABU_ITEM) == 0.65);
+        assert!(place_block(SOJA_NOIRCI).is_none() && place_block(KABU_SEEDS) == Some(KABU) && served_in_bowl(KABU_JIRU));
+        assert!(support_ok(KABU, FARMLAND) && !support_ok(KABU, DIRT));
     }
 
     #[test]

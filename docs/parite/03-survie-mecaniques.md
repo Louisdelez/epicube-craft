@@ -420,10 +420,10 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | rien | `absent` | œil d'araignée |
 | Ragoût de champignons 6 / 7,2 (bol rendu) | soupe | soupe miso 6 / 7,2, bol rendu (`shared/src/items.rs:402`) | `identique` | — |
 | Ragoût de lapin 10 / 12 | gros repas | nabe 10 / 12 | `identique` | — |
-| Soupe de betterave 6 / 7,2 | soupe | rien (la miso tient le rôle) | `absent` | « Oden » |
+| Soupe de betterave 6 / 7,2 | soupe | kabu-jiru 6 / 7,2, bol rendu (D6g) | `identique` | — |
 | Ragoût suspect (effet selon la fleur) | effet choisi | rien | `absent` | « Yakuzen » (soupe médicinale selon la fleur) |
-| Betterave 1 / 1,2 | légume | rien | `absent` | « Daikon » |
-| Pomme de terre 1 / 0,6 ; cuite 5 / 6 ; empoisonnée 2 / 1,2 (Poison 60 %) | légume | rien (edamame 5/6 cuit au four tient le rôle) | `absent` | « Satsumaimo » / « Yaki-imo » |
+| Betterave 1 / 1,2 | légume | kabu 1 / 1,2 (D6g) | `identique` | — |
+| Pomme de terre 1 / 0,6 ; cuite 5 / 6 ; empoisonnée 2 / 1,2 (Poison 60 %) | légume | soja 1 / 0,6, edamame 5 / 6, soja noirci 2 / 1,2 (Poison I 5 s, 60 %, D6g) | `identique` | — |
 | Carotte dorée 6 / 14,4 | meilleure saturation | rien | `absent` | carotte dorée |
 | Tranche de pastèque 2 / 1,2 | fruit | tranche de kabocha 2 / 1,2 | `identique` | — |
 | Tarte à la citrouille 8 / 4,8 | gâteau | rien (kabocha rôtie 5/6) | `absent` | « Kabocha pudding » |

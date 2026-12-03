@@ -168,7 +168,7 @@ impl Server {
                 for dy in 1..=2 {
                     let q = cell(m.pos - Vec3::Y * dy as f64);
                     if let Some((b, cm)) = self.world.get(q) {
-                        if matches!(b, WHEAT | CARROT | SOY | STEM) && crop_stage(cm) < CROP_RIPE {
+                        if matches!(b, WHEAT | CARROT | SOY | STEM) && crop_stage(cm) < CROP_RIPE || b == KABU && crop_stage(cm) < KABU_RIPE {
                             self.world.set(q, b, crop_meta(crop_stage(cm) + 1));
                             m.bee.crops += 1;
                             break;

@@ -267,10 +267,10 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Terre labourée : humidité 0–7, eau à 4 blocs sur y et y+1 | irrigation | eau à 4 blocs au même niveau, sans humidité `sim.rs:214` | `différent` | — |
 | Terre sèche : humidité −1 par tick, puis terre | entretien | 30 % de chance de redevenir terre `sim.rs:316-320` | `différent` | — |
 | Piétinement (chance = chute − 0,5) | entretien | `server/src/lib.rs:1555` | `identique` | — |
-| Blé | culture de base | blé `sim.rs:258` | `identique` (aux stades près) | — |
-| Carotte | culture | carotte | `identique` (aux stades près) | — |
-| Pomme de terre | culture | — (soja en plus) | `absent` | Satsumaimo (patate douce) |
-| Betterave (4 stades) | culture | — | `absent` | Daikon |
+| Blé | culture de base | riz `sim.rs` | `identique` (8 stades) | — |
+| Carotte | culture | daikon | `identique` (8 stades) | — |
+| Pomme de terre | culture | soja (D6g : 2–5, 2 % de soja noirci) | `identique` | — |
+| Betterave (4 stades) | culture | kabu `KABU` (D6g : pousse 2 fois sur 3, engrais +1 trois fois sur quatre) | `identique` | — |
 | Citrouille sur tige (case voisine sur terre, une à la fois) | culture | tige de kabocha `sim.rs:263-281` | `identique` | — |
 | Pastèque sur tige | culture | — | `absent` | Suika |
 | Poudre d'os sur culture (+2 à 5 stades sur 7) | accélérer | engrais +1 à 2 sur 3 `server/src/farm.rs:139-143` | `identique` (même proportion) | — |
@@ -300,7 +300,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Animaux tentés par la nourriture tenue (10 blocs) | rassembler | 8 blocs `server/src/mobs.rs:416` | `différent` | 10 blocs |
-| Aliments : blé (vache, mouton), carotte/patate/betterave (cochon), graines (poule) | élevage | blé, carotte, graines `shared/src/mobs.rs:80-87` | `différent` (pas de patate ni betterave) | — |
+| Aliments : blé (vache, mouton), carotte/patate/betterave (cochon), graines (poule) | élevage | riz, daikon/soja/kabu (sanglier), graines dont celles du kabu (grue) `shared/src/mobs.rs` | `identique` | — |
 | Mode amour 30 s | accoupler | `mobs.rs:916` | `identique` | — |
 | Recherche du partenaire à 8 blocs, accouplement à < 3 blocs après 3 s | élevage pratique | doivent déjà être à < 3,5 blocs `mobs.rs:931` | `différent` | Faire marcher l'un vers l'autre |
 | Recharge des parents : 6 000 ticks (300 s) | rythme | 120 s `mobs.rs:935` | `différent` | 300 s |

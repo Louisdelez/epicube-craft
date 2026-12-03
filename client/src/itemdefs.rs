@@ -83,7 +83,7 @@ pub fn pose(id: Id) -> Pose {
 pub fn fill(id: Id) -> f32 {
     match id {
         TANTO | KUNAI => 0.8,
-        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
+        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | KABU_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
         _ => 1.0,
     }
 }
@@ -1413,6 +1413,39 @@ pub fn design(id: Id) -> Kit {
             for (x, z) in [(-2.0, -1.2), (1.6, -2.2), (0.4, 1.6), (-2.6, 2.0), (2.8, 1.2)] {
                 k.b([x, 1.7, z], [1.2, 0.4, 1.2], m(0x4A2814));
             }
+        }
+        KABU_ITEM => {
+            // Le kabu rouge : une racine ronde, pourpre, effilee en bas, coiffee d'une touffe de feuilles.
+            let (root, tip) = (ma(0x9A1E3E, 0xC8506A, Pat::Bands), m(0x7A1430));
+            for (y, w) in [(2.4, 6.2), (4.4, 7.4), (6.4, 6.8), (7.9, 4.6)] {
+                k.b([0.0, y, 0.0], [w, 2.2, w], root);
+            }
+            k.b([0.0, 0.9, 0.0], [2.4, 1.2, 2.4], tip);
+            k.seg([0.0, -0.4], [0.0, 1.0], 0.6, 0.5, tip);
+            k.seg([0.0, 8.6], [-2.8, 14.6], 1.6, 0.7, LEAF);
+            k.seg([0.0, 8.6], [0.4, 15.6], 1.6, 0.7, LEAF);
+            k.seg([0.0, 8.6], [3.0, 14.2], 1.6, 0.7, LEAF);
+            k.seg([0.0, 8.6], [0.0, 12.0], 0.5, 0.4, m(0xA8324A));
+        }
+        KABU_SEEDS => grains(k, [1.6, 1.2, 1.6], mp(0x7A4A3A, Pat::Speck)),
+        KABU_JIRU => {
+            // Un bol laque, un bouillon rouge sombre, des des de kabu et une pointe de creme.
+            let y = bowl(k, m(0x5E3A26), m(0x2C2A36));
+            k.disc([0.0, y, 0.0], 8.8, 0.6, ma(0x8A1A34, 0xA8324A, Pat::Dots));
+            for (x, z) in [(-1.8, -1.0), (1.6, 1.4), (1.0, -2.0), (-1.0, 2.0)] {
+                k.b([x, y + 0.5, z], [1.4, 0.8, 1.4], m(0xC8506A));
+            }
+            k.b([0.2, y + 0.4, 0.0], [1.8, 0.4, 1.6], m(0xF2EEE4));
+        }
+        SOJA_NOIRCI => {
+            // Le soja noirci : une gousse vert-de-gris, tachee de noir, ses graines gonflees et livides.
+            let (pod, rot) = (ma(0x6A7A4A, 0x2A2E22, Pat::Speck), m(0x1E2018));
+            k.r([0.0, 1.6, 0.0], [10.4, 3.0, 3.6], pod, [0.0, 25.0, 0.0]);
+            for (x, z) in [(-3.0, 1.4), (0.0, 0.0), (3.0, -1.4)] {
+                k.r([x, 3.2, z], [2.4, 1.0, 2.6], m(0x8A9A5A), [0.0, 25.0, 0.0]);
+            }
+            k.b([-1.4, 3.3, 0.8], [1.2, 0.5, 1.0], rot);
+            k.b([2.0, 3.3, -0.6], [1.0, 0.5, 1.2], rot);
         }
         URUSHI_RENGA => {
             // Une brique de laque ambree, luisante, ses aretes plus sombres.

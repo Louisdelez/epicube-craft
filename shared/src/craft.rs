@@ -139,6 +139,8 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     add_any(v, &[INK_SAC], dye(dyes::BLACK), 1);
     // La feve de kakao donne la teinture brune.
     add_any(v, &[KAKAO_MAME], dye(dyes::BROWN), 1);
+    // Le kabu donne la teinture rouge.
+    add_any(v, &[KABU_ITEM], dye(dyes::RED), 1);
     // Les melanges.
     let d = dye;
     add_any(v, &[d(dyes::RED), d(dyes::YELLOW)], d(dyes::ORANGE), 2);
@@ -305,6 +307,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["TN", "SB"], &[('T', TOFU), ('N', NORI), ('S', SOY_BEANS), ('B', BOWL)], MISO_SOUP, 1);
         // Le kinoko-jiru (mushroom_stew) : sans forme.
         add_any(&mut v, &[BOWL, crate::blocks::SHIITAKE as Id, crate::blocks::BENITENGU as Id], KINOKO_JIRU, 1);
+        // Le kabu-jiru, comme la soupe de betteraves : six kabu sur un bol.
+        add(&mut v, &["KKK", "KKK", " B "], &[('K', KABU_ITEM), ('B', BOWL)], KABU_JIRU, 1);
         // Le biscuit au kakao : une feve entre deux gerbes de riz, huit biscuits (le cookie).
         add(&mut v, &["RKR"], &[('R', WHEAT_ITEM), ('K', KAKAO_MAME)], KUKKI, 8);
         // Deux mousses, trois tapis de mousse.
@@ -1201,6 +1205,11 @@ mod tests {
         assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
         // Le kinoko-jiru : un bol et les deux champignons, ou qu'ils soient.
         assert_eq!(out([0, crate::blocks::BENITENGU as Id, 0, 0, 0, BOWL, crate::blocks::SHIITAKE as Id, 0, 0]), Some((KINOKO_JIRU, 1)));
+        // Le kabu-jiru : six kabu sur un bol ; un kabu, la teinture rouge.
+        let k = KABU_ITEM;
+        assert_eq!(out([k, k, k, k, k, k, 0, BOWL, 0]), Some((KABU_JIRU, 1)));
+        assert!(out([k, k, k, k, k, 0, 0, BOWL, 0]).is_none());
+        assert_eq!(out([0, 0, 0, 0, k, 0, 0, 0, 0]), Some((dyes::dye(dyes::RED), 1)));
         assert_eq!(out([0, 0, 0, 0, crate::blocks::MOSS as Id, crate::blocks::MOSS as Id, 0, 0, 0]), Some((crate::blocks::MOSS_CARPET as Id, 3)));
         // Une banniere a motifs et une banniere nue de la meme couleur : la copie, et la premiere reste dans la grille.
         let art = nobori::pack(&[(nobori::BORDER, dyes::BLACK), (nobori::CIRCLE, red)]);

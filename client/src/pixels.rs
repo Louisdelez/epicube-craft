@@ -2848,7 +2848,35 @@ fn satsuki_tiles(img: &mut Img) {
     dirt.clone().over(&Canvas::cutout(&CAP, CAP_FUYODO)).blit(img, t::FLORA2 + 28, 255);
     Canvas::tiled(&GRASS, KINSHI_PAL).sprinkle(&["c", "b", "a"], KINSHI_PAL, 30, 804).sprinkle(&["w.", ".w"], KINSHI_PAL, 12, 805).sprinkle(&["w"], KINSHI_PAL, 18, 806).blit(img, t::FLORA2 + 29, 255);
     dirt.clone().over(&Canvas::cutout(&CAP, CAP_KINSHI)).blit(img, t::FLORA2 + 30, 255);
+    // Le kabu (FLORA2 + 31 a 34) : des feuilles nervurees de rouge qui montent d'un age a l'autre ; mur, le haut de
+    // sa racine rouge pointe hors de terre.
+    for age in 0..4u16 {
+        let drop = (3 - age as usize) * 4;
+        Canvas::cutout(&lowered(&KABU_PLANT, drop), if age == 3 { KABU_RIPE_PAL } else { KABU_LEAF }).blit(img, t::FLORA2 + 31 + age, 255);
+    }
 }
+
+/// Le kabu : quatre touffes de feuilles larges, aux nervures rouges, et le haut des racines rondes.
+const KABU_PLANT: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    ".gg..gg...gg..gg",
+    "ggrg.grg.grg.grg",
+    "grgg.ggg.gggggrg",
+    ".grg..rg..rg.gr.",
+    "..r...r....r..r.",
+    ".gr..gr...gr..r.",
+    "ggr..rgg.ggr.gr.",
+    ".rr...r...rr..r.",
+    "..r...r....r..r.",
+    ".bbb..bbb..bbb.b",
+    "bBbbbbBbbbbBbbbb",
+    ".bb....bb...bb..",
+];
+const KABU_LEAF: &Pal = &[('g', 0x4E9A3E), ('r', 0xA8324A), ('b', 0x4E9A3E), ('B', 0x3E7E34)];
+const KABU_RIPE_PAL: &Pal = &[('g', 0x4E9A3E), ('r', 0xA8324A), ('b', 0x9A1E3E), ('B', 0xC8506A)];
 
 const PEBBLE_PAL: &Pal = &[('p', 0x8C8478), ('q', 0x6A6258)];
 const FUYODO_PAL: &Pal = &[('a', 0x4A2E1C), ('b', 0x5E3C24), ('c', 0x6E4A2C), ('d', 0x80583A), ('n', 0xA8642C), ('o', 0x8A4E22)];

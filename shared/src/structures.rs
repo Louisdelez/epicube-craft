@@ -116,7 +116,7 @@ pub fn lots(seed: u32, s: &Site) -> Vec<(Lot, i32, i32, i32)> {
             let lot = if k < 3 || roll < 0.5 {
                 Lot::House(variant)
             } else if roll < 0.8 {
-                Lot::Farm(variant % 3)
+                Lot::Farm(variant % 4)
             } else {
                 k += 1;
                 continue;
@@ -194,7 +194,11 @@ fn farm(dx: i32, dy: i32, dz: i32, crop: u8, r: u32) -> Cell {
         0 if m == 3 => some(LOG),
         0 if dx == 0 && m < 3 => some(WATER),
         0 if m < 3 => some(FARMLAND),
-        1 if m < 3 && dx != 0 => Some(([WHEAT, CARROT, SOY][crop as usize % 3], (r % 4) as u8)),
+        1 if m < 3 && dx != 0 => match [WHEAT, CARROT, SOY, KABU][crop as usize % 4] {
+            // Le kabu a quatre ages ; les autres, quatre des huit stades.
+            KABU => Some((KABU, crop_meta((r % 4) as u8))),
+            b => Some((b, (r % 4) as u8)),
+        },
         1..=3 if m <= 3 => some(AIR),
         _ => None,
     }
@@ -514,7 +518,7 @@ mod tests {
                 Lot::Farm(_) => {
                     assert_eq!(at(0, 0, 0).0, WATER);
                     assert_eq!(at(1, 0, 1).0, FARMLAND);
-                    assert!(matches!(at(1, 1, 1).0, WHEAT | CARROT | SOY));
+                    assert!(matches!(at(1, 1, 1).0, WHEAT | CARROT | SOY | KABU));
                 }
             }
         }

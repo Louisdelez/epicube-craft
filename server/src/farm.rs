@@ -180,6 +180,37 @@ impl Server {
         self.spawn = [o[0] as f64 + 8.5, o[1] as f64, o[2] as f64 - 2.5];
     }
 
+    /// Pour les photos (EPICUBE_DEMO=cultures) : devant le joueur, un champ irrigue ; au premier rang, le kabu a ses
+    /// quatre ages ; au second, le riz, le daikon et le soja murs.
+    pub(crate) fn demo_cultures(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=12 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for x in -5..=5 {
+            for (z, row) in [(3, 0), (5, 1)] {
+                let p = [o[0] + x, o[1], o[2] + z];
+                self.world.set([p[0], p[1] - 1, p[2]], FARMLAND, 7);
+                let (b, m) = if row == 0 {
+                    (KABU, crop_meta(((x + 5) / 3).min(3) as u8))
+                } else {
+                    ([WHEAT, CARROT, SOY][((x + 5) / 4) as usize], crop_meta(CROP_RIPE))
+                };
+                self.world.set(p, b, m);
+            }
+            self.world.set([o[0] + x, o[1] - 1, o[2] + 4], WATER, 0);
+        }
+        self.time = 0.3;
+        self.world.updates.clear();
+    }
+
     /// L'engrais fait pousser d'un coup ce qui prendrait des minutes.
     pub(crate) fn fertilize(&mut self, pos: [i32; 3], b: B, m: u8) -> bool {
         match b {
@@ -187,6 +218,11 @@ impl Server {
             WHEAT | CARROT | SOY | STEM if crop_stage(m) < CROP_RIPE => {
                 let gain = self.rng.range(2, 6) as u8;
                 self.world.set(pos, b, crop_meta(crop_stage(m) + gain));
+            }
+            // Le kabu : 2 a 5 divise par 3, soit un age de plus trois fois sur quatre (BeetrootBlock).
+            KABU if crop_stage(m) < KABU_RIPE => {
+                let gain = self.rng.range(2, 6) as u8 / 3;
+                self.world.set(pos, b, crop_meta((crop_stage(m) + gain).min(KABU_RIPE)));
             }
             TEA if m < 3 => {
                 self.world.set(pos, b, m + 1);
@@ -694,6 +730,43 @@ mod tests {
             srv.random_tick(c);
         }
         assert_eq!(crop_stage(meta(&srv, c)), CROP_RIPE);
+    }
+
+    /// D6g : le kabu (la betterave) a quatre ages ; il ne tente sa chance que deux fois sur trois, et l'engrais ne
+    /// le fait avancer que d'un age, trois fois sur quatre.
+    #[test]
+    fn kabu_grows_in_four_ages() {
+        let (mut srv, c) = lab();
+        srv.world.set([c[0], c[1] - 1, c[2]], FARMLAND, 7);
+        srv.world.set([c[0] + 3, c[1] - 1, c[2]], WATER, 0);
+        let chance = srv.growth_chance(c, KABU);
+        let (mut grew, n) = (0, 6000);
+        for _ in 0..n {
+            srv.world.set(c, KABU, crop_meta(0));
+            srv.random_tick(c);
+            grew += (crop_stage(meta(&srv, c)) == 1) as u32;
+        }
+        let rate = grew as f64 / n as f64;
+        assert!((rate - chance * 2.0 / 3.0).abs() < 0.03, "{rate} pour {chance}");
+        // Il ne depasse jamais son age 3.
+        for _ in 0..600 {
+            srv.random_tick(c);
+        }
+        assert_eq!(crop_stage(meta(&srv, c)), KABU_RIPE);
+        let mut plus = 0;
+        for _ in 0..2000 {
+            srv.world.set(c, KABU, crop_meta(1));
+            assert!(srv.fertilize(c, KABU, crop_meta(1)));
+            let st = crop_stage(meta(&srv, c));
+            assert!(st == 1 || st == 2, "{st}");
+            plus += (st == 2) as u32;
+        }
+        assert!((1420..1580).contains(&plus), "{plus}");
+        // Mur, il n'en veut plus ; sans terre labouree, il tombe.
+        assert!(!srv.fertilize(c, KABU, crop_meta(KABU_RIPE)));
+        assert!(srv.plant_holds(c, KABU) == Some(true));
+        srv.world.set([c[0], c[1] - 1, c[2]], DIRT, 0);
+        assert!(srv.plant_holds(c, KABU) == Some(false));
     }
 
     #[test]

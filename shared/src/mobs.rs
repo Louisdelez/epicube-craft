@@ -544,8 +544,9 @@ pub fn lure(kind: u8) -> Option<Id> {
 pub fn food(kind: u8, id: Id) -> bool {
     match kind {
         COW | SHEEP => id == items::WHEAT_ITEM,
-        PIG => id == items::CARROT_ITEM,
-        CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS),
+        // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
+        PIG => matches!(id, items::CARROT_ITEM | items::SOY_BEANS | items::KABU_ITEM),
+        CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS | items::KABU_SEEDS),
         // L'abeille, les fleurs.
         BEE => crate::flowers::bee_food(id),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).

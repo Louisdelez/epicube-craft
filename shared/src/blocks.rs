@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KINSHI + 1;
+pub const HIGH_END: B = KABU + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -105,6 +105,10 @@ pub const HIRUGI_TSURI: B = TSUTA + 36;
 pub const ARETSUCHI: B = TSUTA + 37;
 pub const FUYODO: B = TSUTA + 38;
 pub const KINSHI: B = TSUTA + 39;
+/// Le kabu (la betterave de Minecraft) : une culture de quatre ages, sur la terre labouree.
+pub const KABU: B = TSUTA + 40;
+/// L'age d'un kabu mur (BeetrootBlock.MAX_AGE).
+pub const KABU_RIPE: u8 = 3;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -985,7 +989,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
@@ -1734,7 +1738,7 @@ pub fn is_dirt(b: B) -> bool {
 pub fn washed_away(b: B) -> bool {
     matches!(
         b,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
@@ -1910,6 +1914,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         WHEAT => t::WHEAT0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         CARROT => t::CARROT0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         SOY => t::SOY0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
+        // Le kabu : un age par image.
+        KABU => t::FLORA2 + 31 + crop_stage(m).min(KABU_RIPE) as u16,
         TEA => t::TEA0 + m.min(3) as u16,
         STEM => t::STEM0 + [0, 0, 1, 1, 2, 2, 2, 3][crop_stage(m) as usize],
         KABOCHA => {

@@ -164,7 +164,7 @@ impl Server {
                 }
             }
             // Cactus, satokibi, champignons et cultures : leurs propres conditions (voir `croissance`).
-            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | STEM => {
+            CACTUS | SATOKIBI | SHIITAKE | BENITENGU | WHEAT | CARROT | SOY | KABU | STEM => {
                 if self.plant_holds(p, b) == Some(false) {
                     self.break_block(p, true);
                 }
@@ -612,13 +612,19 @@ impl Server {
         if matches!(b, shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI) {
             return self.tick_blossom(p, b);
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
+        if !matches!(b, WHEAT | CARROT | SOY | KABU | STEM | TEA | BAMBOO | TAKENOKO | TSUTA | HOZUKI | GRASS | KINSHI | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU | KAKAO) {
             return;
         }
         match b {
             // Huit stades, comme dans Minecraft, avec au moins 9 de lumiere brute sur la culture.
             WHEAT | CARROT | SOY if crop_stage(m) < CROP_RIPE => {
                 if self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
+                    self.world.set(p, b, crop_meta(crop_stage(m) + 1));
+                }
+            }
+            // Le kabu ne tente sa chance que deux fois sur trois (BeetrootBlock.randomTick).
+            KABU if crop_stage(m) < KABU_RIPE => {
+                if self.rng.range(0, 3) != 0 && self.bright(p, 9) && self.rng.chance(self.growth_chance(p, b)) {
                     self.world.set(p, b, crop_meta(crop_stage(m) + 1));
                 }
             }

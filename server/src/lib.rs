@@ -750,6 +750,7 @@ impl Server {
             Ok("kodama") => srv.demo_kodama(),
             Ok("hirugi") => srv.demo_hirugi(),
             Ok("terres") => srv.demo_terres(),
+            Ok("cultures") => srv.demo_cultures(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
