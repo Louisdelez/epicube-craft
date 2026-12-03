@@ -747,6 +747,7 @@ impl Server {
             Ok("ochiba") => srv.demo_ochiba(),
             Ok("haigoke") => srv.demo_haigoke(),
             Ok("hotaru") => srv.demo_hotaru(),
+            Ok("kodama") => srv.demo_kodama(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3054,7 +3055,7 @@ impl Server {
         // Une liane visee avec une liane s'y ajoute tant qu'il lui reste une face (VineBlock.canBeReplaced).
         let full_vine = target == blocks::TSUTA && nb == blocks::TSUTA && !shared::tsuta::room(tm);
         // Un lichen vise avec un lichen s'y ajoute tant qu'il lui reste une face (MultifaceBlock.canBeReplaced).
-        let full_vine = full_vine || (target == blocks::HOTARU && nb == blocks::HOTARU && tm & shared::hotaru::ALL == shared::hotaru::ALL);
+        let full_vine = full_vine || (matches!(target, blocks::HOTARU | blocks::URUSHI_KAI) && nb == target && tm & shared::hotaru::ALL == shared::hotaru::ALL);
         // Une litiere pleine visee avec une litiere ne se remplace pas : la nouvelle va a cote (canBeReplaced).
         let full_vine = full_vine || (target == blocks::OCHIBA && nb == blocks::OCHIBA);
         let cell = if items::replaceable(target) && !full_vine { pos } else { place };
@@ -3133,9 +3134,9 @@ impl Server {
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
             // Le lichen : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
-            blocks::HOTARU => {
+            blocks::HOTARU | blocks::URUSHI_KAI => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
-                match shared::hotaru::placement(&get, cell, look) {
+                match shared::hotaru::placement_of(&get, cell, look, nb) {
                     Some(m) => m,
                     None => return false,
                 }
@@ -3228,6 +3229,12 @@ impl Server {
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
             b if shared::woods::is_pillar(b) => shared::woods::axis_meta(normal),
+            // Le coeur de kodama se pose comme une buche ; il dort ou s'eveille s'il est entre deux buches de yanagi.
+            blocks::KODAMA => {
+                let m = shared::woods::axis_meta(normal);
+                let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
+                shared::kodama::with_state(m, shared::kodama::wanted(shared::kodama::rooted(&get, cell, m), shared::kodama::night(self.time)))
+            }
             b if blocks::is_chain(b) => match normal {
                 [_, 0, 0] => 1,
                 [0, 0, _] => 2,

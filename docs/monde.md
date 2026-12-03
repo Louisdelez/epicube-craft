@@ -186,6 +186,16 @@ La **haigoke** (« mousse cendrée ») est la mousse pâle de Minecraft, celle d
 - La **haigoke pendante** pend sous une face pleine ou sous une autre pendante, son bout à part ; elle tombe sans plafond, ne se récolte qu'aux **ciseaux** (ou au toucher de soie), et l'engrais l'allonge d'un bloc par le bas. Elle ne pousse pas seule.
 - **Dans le monde** : au pied de chaque yanagi du jardin pâle, une tache de haigoke huit fois sur dix (2 à 4 cases de rayon, de la végétation trois fois sur dix, ses tapis contre les murs et coiffés une fois sur deux) ; sous chaque bûche qui surplombe l'air, une pendante quatre fois sur dix, et sous chaque feuillage, quinze fois sur cent, longue d'un bloc de plus une fois sur deux tant que l'air continue.
 
+## Le cœur de kodama et l'urushi
+
+Le **cœur de kodama** est le cœur de grinceur de Minecraft (creaking_heart), l'esprit caché dans les yanagi ; l'**urushi**, la laque brute, est sa résine :
+
+- Le cœur se pose comme une bûche, dans l'axe de la face visée. Entre deux bûches (ou bois) de yanagi dans son axe, il **dort le jour et s'éveille la nuit** (de 12 600 à 23 400 ticks d'un jour de 24 000) ; sans elles, il est **déraciné**. Il se revoit chaque seconde, et à chaque changement de ses voisins.
+- Il se casse à la hache (10, 10), un poussoir bute dessus. Il rend **1 à 3 amas d'urushi**, un de plus au plus par niveau de Fortune, ou lui-même au toucher de soie ; né dans un arbre, il laisse **20 à 24 points d'expérience**. Deux bûches de yanagi autour d'un bloc d'urushi (en colonne) en font un.
+- **Dans le monde** : un yanagi sur dix du jardin pâle cache un cœur endormi, à la place d'une bûche entourée de bûches sur ses six faces.
+- L'**amas d'urushi** se colle à une à six faces pleines, comme le lichen hotaru : la première qui tient dans l'ordre du regard, ajoutée à l'amas déjà là ; une face sans appui tombe. Il se casse d'un coup et rend une pièce par face. Neuf amas font un **bloc d'urushi** (qui se casse d'un coup et les rend) ; cuit au four, un amas donne une **brique d'urushi** (0,1 d'expérience).
+- Le kodama lui-même (le grinceur), la résine qu'il fait couler quand on le frappe, et les briques d'urushi, leurs marches, dalles et murets viennent plus tard, avec les monstres (D10) et les murets (D7).
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :

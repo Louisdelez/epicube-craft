@@ -286,6 +286,20 @@ impl Server {
         }
     }
 
+    /// L'etat du coeur de kodama en `p` : deracine sans ses deux buches de yanagi, endormi le jour, eveille la nuit
+    /// (CreakingHeartBlock et son entite, qui le revoit a chaque tick ; ici, chaque seconde).
+    pub(crate) fn kodama_state(&mut self, p: [i32; 3], m: u8) {
+        let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
+        let rooted = shared::kodama::rooted(&get, p, m);
+        let want = shared::kodama::wanted(rooted, self.dim == 0 && shared::kodama::night(self.time));
+        if want != shared::kodama::state(m) {
+            self.world.set(p, KODAMA, shared::kodama::with_state(m, want));
+        }
+        if rooted {
+            self.world.schedule(p, KODAMA, 20, 0);
+        }
+    }
+
     /// Le tapis du haut sur le tapis de haigoke en `p` (createTopperWithSideChance) : chaque pan possible, une fois
     /// sur deux, ou tous si `all` (l'engrais) ; le tapis du bas devient haut de ces cotes.
     pub(crate) fn haigoke_topper(&mut self, p: [i32; 3], m: u8, all: bool) -> bool {

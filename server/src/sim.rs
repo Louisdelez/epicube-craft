@@ -241,12 +241,12 @@ impl Server {
                 }
             }
             // Le lichen perd les faces qui ne tiennent plus, et disparait sans elles (MultifaceBlock.updateShape).
-            HOTARU => {
+            HOTARU | URUSHI_KAI => {
                 if (0..6).all(|k| self.world.get(add(p, shared::signal::DIRS6[k])).is_some()) {
                     let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                     let n = shared::hotaru::pruned(&get, p, m);
                     if n != m & shared::hotaru::ALL {
-                        self.world.set(p, if n == 0 { AIR } else { HOTARU }, n);
+                        self.world.set(p, if n == 0 { AIR } else { b }, n);
                     }
                 }
             }
@@ -282,6 +282,9 @@ impl Server {
                 }
             }
             // La pendante tombe sans plafond ; son bout se pose ou s'efface selon ce qui pend dessous.
+            // Le coeur de kodama : deracine sans ses deux buches de yanagi, endormi ou eveille sinon
+            // (CreakingHeartBlock.updateShape).
+            KODAMA => self.kodama_state(p, m),
             HAIGOKE_TARE => {
                 if self.world.get(add(p, [0, 1, 0])).is_some_and(|(u, _)| !shared::haigoke::hangs_under(u)) {
                     self.break_block(p, true);
@@ -318,6 +321,7 @@ impl Server {
             KAMA => self.kama_drip(p),
             shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
             AKITABUKI => self.tilt_leaf(p, m),
+            KODAMA => self.kodama_state(p, m),
             _ => {}
         }
     }
@@ -570,6 +574,10 @@ impl Server {
         // L'akagane non cire verdit peu a peu (voir shared::copper).
         if let Some(next) = shared::copper::next(b) {
             return self.tick_copper(p, b, m, next);
+        }
+        // Le coeur de kodama, s'il a manque l'heure (son tick planifie ne survit pas a un rechargement).
+        if b == blocks::KODAMA {
+            return self.kodama_state(p, m);
         }
         // Le minerai de reiseki allume s'eteint de lui-meme.
         if b == blocks::VOLT_ORE_LIT {

@@ -310,6 +310,10 @@ fn builtin() -> &'static [Recipe] {
         // Deux mousses, trois tapis de mousse.
         add(&mut v, &["MM"], &[('M', crate::blocks::MOSS as Id)], crate::blocks::MOSS_CARPET as Id, 3);
         add(&mut v, &["MM"], &[('M', crate::blocks::HAIGOKE as Id)], crate::blocks::HAIGOKE_SHIKI as Id, 3);
+        // Neuf amas d'urushi font un bloc, qui les rend ; un bloc d'urushi entre deux buches de yanagi fait un coeur.
+        add(&mut v, &["UUU", "UUU", "UUU"], &[('U', URUSHI_KAI as Id)], URUSHI as Id, 1);
+        add_any(&mut v, &[URUSHI as Id], URUSHI_KAI as Id, 9);
+        add(&mut v, &["L", "U", "L"], &[('L', crate::woods::log(crate::woods::YANAGI) as Id), ('U', URUSHI as Id)], KODAMA as Id, 1);
         add(&mut v, &["MD", "TB"], &[('M', COOKED_MEAT), ('D', CARROT_ITEM), ('T', TOFU), ('B', BOWL)], NABE, 1);
         add(&mut v, &["D", "B"], &[('D', DRIED_TEA), ('B', BOWL)], GREEN_TEA, 1);
         add(&mut v, &["OY", "FD"], &[('O', BREAD), ('Y', TAMAGOYAKI), ('F', COOKED_FISH), ('D', CARROT_ITEM)], BENTO, 1);
@@ -735,6 +739,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         TEA_LEAF => DRIED_TEA,
         // Un feuillage, de n'importe quelle essence, seche en litiere ochiba.
         x if crate::woods::is_leaves(x as B) => crate::blocks::OCHIBA as Id,
+        // L'amas d'urushi durcit en brique.
+        x if x == URUSHI_KAI as Id => URUSHI_RENGA,
         x if x == KOMBU as Id => NORI,
         // Le saboten cuit donne la teinture verte.
         x if x == CACTUS as Id => crate::dyes::dye(crate::dyes::GREEN),

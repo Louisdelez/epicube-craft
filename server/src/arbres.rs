@@ -454,6 +454,39 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=kodama) : l'apres-midi, devant le joueur, trois troncs de yanagi : un coeur
+    /// endormi, un coeur eveille, un coeur deracine pose seul ; des amas d'urushi sur les troncs, un bloc d'urushi.
+    pub(crate) fn demo_kodama(&mut self) {
+        use shared::kodama::{with_state, AWAKE, DORMANT, UPROOTED};
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=14 {
+            for x in -10..=10 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, HAIGOKE, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let log = shared::woods::log(shared::woods::YANAGI);
+        for (x, state) in [(-4, DORMANT), (0, AWAKE)] {
+            for dy in 0..5 {
+                self.world.set([o[0] + x, o[1] + dy, o[2] + 5], log, 0);
+            }
+            self.world.set([o[0] + x, o[1] + 2, o[2] + 5], KODAMA, with_state(0, state));
+        }
+        self.world.set([o[0] + 4, o[1], o[2] + 5], KODAMA, with_state(0, UPROOTED));
+        let face = shared::hotaru::bit([0, 0, 1]);
+        for (x, y) in [(-4, 0), (-4, 3), (0, 1), (0, 4)] {
+            self.world.set([o[0] + x, o[1] + y, o[2] + 4], URUSHI_KAI, face);
+        }
+        self.world.set([o[0] + 2, o[1], o[2] + 3], URUSHI_KAI, shared::hotaru::DOWN);
+        self.world.set([o[0] - 7, o[1], o[2] + 5], URUSHI, 0);
+        self.time = 0.4;
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=ochiba) : devant le joueur, de la litiere ochiba d'une a quatre feuilles,
     /// tournee au hasard, autour de deux troncs de kaede.
     pub(crate) fn demo_ochiba(&mut self) {

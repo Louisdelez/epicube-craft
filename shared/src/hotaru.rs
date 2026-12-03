@@ -42,8 +42,13 @@ pub fn pruned(get: Get, p: P3, m: u8) -> u8 {
 /// Le lichen pose en `p` par qui regarde selon `look` (MultifaceBlock.getStateForPlacement) : la premiere face qui
 /// tient, dans l'ordre ou le regard les trouve, ajoutee au lichen deja la. None : rien ne tient.
 pub fn placement(get: Get, p: P3, look: [f64; 3]) -> Option<u8> {
+    placement_of(get, p, look, HOTARU)
+}
+
+/// De meme pour tout bloc a faces (le lichen, l'amas d'urushi) : `kind` est le bloc pose.
+pub fn placement_of(get: Get, p: P3, look: [f64; 3], kind: B) -> Option<u8> {
     let (b, m) = get(p);
-    let base = if b == HOTARU { m & ALL } else { 0 };
+    let base = if b == kind { m & ALL } else { 0 };
     let mut dirs = DIRS6;
     dirs.sort_by(|a, c| {
         let dot = |d: &P3| d[0] as f64 * look[0] + d[1] as f64 * look[1] + d[2] as f64 * look[2];

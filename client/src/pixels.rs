@@ -2797,6 +2797,17 @@ fn satsuki_tiles(img: &mut Img) {
     for (k, map) in [&HAIGOKE_LOW, &HAIGOKE_TALL, &HAIGOKE_UPPER, &HAIGOKE_HANG, &HAIGOKE_TIP].into_iter().enumerate() {
         Canvas::cutout(map, HAIGOKE_PAL).blit(img, t::FLORA2 + 2 + k as u16, 255);
     }
+    // Le coeur de kodama : l'ecorce du yanagi et son visage, ses cernes et son coeur, deracine, endormi, eveille.
+    let look = &WOOD_LOOKS[shared::woods::YANAGI as usize];
+    let (map, pal, _) = look.bark;
+    let bark = Canvas::tiled(map, pal).fibers(color(pal, 'a'), 30, 4, 10, true, 781).fibers(color(pal, 'd'), 22, 3, 8, true, 782);
+    for (k, face) in [KODAMA_UPROOTED, KODAMA_DORMANT, KODAMA_AWAKE].into_iter().enumerate() {
+        bark.clone().over(&Canvas::cutout(&KODAMA_FACE, face)).blit(img, t::FLORA2 + 7 + k as u16, 255);
+        Canvas::tiled(&LOG_TOP, look.rings).over(&Canvas::cutout(&KODAMA_CORE, face)).blit(img, t::FLORA2 + 10 + k as u16, 255);
+    }
+    // L'amas d'urushi : des gouttes de laque ; le bloc : la laque prise en masse.
+    Canvas::cutout(&HOTARU_LICHEN, URUSHI_DRIP_PAL).blit(img, t::FLORA2 + 13, 255);
+    Canvas::tiled(&GRASS, URUSHI_PAL).sprinkle(&["d"], URUSHI_PAL, 10, 783).sprinkle(&["a"], URUSHI_PAL, 12, 784).blit(img, t::FLORA2 + 14, 255);
 }
 
 /// Le pan bas d'un tapis de haigoke, qui monte a mi-hauteur du mur.
@@ -2896,6 +2907,52 @@ const HAIGOKE_TIP: Map = [
 ];
 /// Le gris-vert cendre de la haigoke.
 const HAIGOKE_PAL: &Pal = &[('a', 0x5E6A5C), ('b', 0x7A8878), ('c', 0x98A494), ('d', 0xB8C0B0)];
+
+/// Le visage du coeur de kodama, sur l'ecorce : deux yeux et une fente.
+const KODAMA_FACE: Map = [
+    "................",
+    "................",
+    "................",
+    "...kkkk..kkkk...",
+    "..koOOokkoOOok..",
+    "..koOOokkoOOok..",
+    "...kkkk..kkkk...",
+    "................",
+    "........k.......",
+    ".......k........",
+    ".......kk.......",
+    "........k.......",
+    "........kk......",
+    "........k.......",
+    ".......k........",
+    "................",
+];
+/// Son coeur au milieu des cernes.
+const KODAMA_CORE: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    ".....kkkkkk.....",
+    ".....kooook.....",
+    ".....koOOok.....",
+    ".....koOOok.....",
+    ".....kooook.....",
+    ".....kkkkkk.....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+/// Deracine : des yeux eteints ; endormi : des yeux clos, bruns ; eveille : des yeux de braise.
+const KODAMA_UPROOTED: &Pal = &[('k', 0x3A332E), ('o', 0x4E4640), ('O', 0x5A5048)];
+const KODAMA_DORMANT: &Pal = &[('k', 0x2A2420), ('o', 0x5A3A22), ('O', 0x7A4A26)];
+const KODAMA_AWAKE: &Pal = &[('k', 0x2A2420), ('o', 0xE0701A), ('O', 0xFFD060)];
+/// L'urushi, la laque brute : un ambre sombre et brillant.
+const URUSHI_PAL: &Pal = &[('a', 0x7A3A0A), ('b', 0xA8520E), ('c', 0xD07A1C), ('d', 0xF0B048)];
+const URUSHI_DRIP_PAL: &Pal = &[('m', 0xC8661A), ('l', 0xE89030), ('d', 0x9A4A10), ('G', 0xFFD878), ('k', 0x5A2A08)];
 
 /// La litiere : une, deux, trois ou quatre feuilles d'erable mortes, une par quart, en etoile a cinq pointes.
 const OCHIBA1: Map = [

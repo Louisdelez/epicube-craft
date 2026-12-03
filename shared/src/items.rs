@@ -337,7 +337,9 @@ pub const KINOKO_JIRU: Id = LATE_BASE + 3;
 /// biscuit au kakao (le cookie).
 pub const KAKAO_MAME: Id = LATE_BASE + 4;
 pub const KUKKI: Id = LATE_BASE + 5;
-pub const LATE_END: Id = LATE_BASE + 6;
+/// La brique d'urushi (la brique de resine) : un amas d'urushi cuit au four.
+pub const URUSHI_RENGA: Id = LATE_BASE + 6;
+pub const LATE_END: Id = LATE_BASE + 7;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -1213,7 +1215,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1223,6 +1225,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
+    // Le coeur de kodama : 1 a 3 amas d'urushi, un de plus au plus par niveau de Fortune.
+    if b == KODAMA {
+        return vec![Stack::new(URUSHI_KAI as Id, crate::kodama::resin(rng, fortune))];
+    }
     // Les feuillages d'arbre : la Fortune y change les chances, pas les comptes.
     if let Some(essence) = crate::woods::leaves_of(b) {
         return leaf_drops(b, essence, rng, fortune as usize);
@@ -1309,6 +1315,8 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
         // Le gunjo, comme le lapis-lazuli : 2 a 5.
         GUNJO_ORE => rng.range(2, 6) as u32,
         SPAWNER => rng.range(15, 44) as u32,
+        // Le coeur de kodama ne dans un arbre : 20 a 24.
+        KODAMA if m & crate::kodama::NATURAL != 0 => rng.range(20, 25) as u32,
         _ => 0,
     }
 }
@@ -1453,6 +1461,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         KAKAO => one(KAKAO_MAME, crate::kakao::beans(m) as i32),
         // Le haut d'un tapis de haigoke ne rend rien ; la pendante, qu'aux ciseaux (`drops_by`).
         HAIGOKE_SHIKI_UE | HAIGOKE_TARE => vec![],
+        // L'amas d'urushi : une piece par face ; le coeur de kodama, sa resine.
+        URUSHI_KAI => one(URUSHI_KAI as Id, crate::hotaru::count(m).max(1) as i32),
+        KODAMA => one(URUSHI_KAI as Id, crate::kodama::resin(rng, 0) as i32),
         // Un chapeau de champignon geant : un tirage de -6 a 2 champignons, rien sous 1 (sept fois sur neuf) ; le
         // pied ne rend rien sans le Toucher de soie.
         ONI_SHIITAKE | ONI_BENITENGU => match rng.range(-6, 3) {
@@ -1612,6 +1623,7 @@ pub fn name(id: Id) -> String {
         HOZUKI_MI => "Fruit de hozuki",
         KAKAO_MAME => "Fève de kakao",
         KUKKI => "Biscuit au kakao",
+        URUSHI_RENGA => "Brique d'urushi",
         KINOKO_JIRU => "Kinoko-jiru",
         GLOW_INK => "Encre de hotaru-ika",
         _ if crate::nobori::katagami(id).is_some() => crate::nobori::KATAGAMI_NAMES[(id - KATAGAMI) as usize],
@@ -1825,6 +1837,9 @@ pub fn name(id: Id) -> String {
             HAIGOKE_SHIKI => "Tapis de haigoke",
             HAIGOKE_SHIKI_UE => "Haut de tapis de haigoke",
             HAIGOKE_TARE => "Haigoke pendante",
+            URUSHI_KAI => "Amas d'urushi",
+            URUSHI => "Bloc d'urushi",
+            KODAMA => "Cœur de kodama",
             AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",

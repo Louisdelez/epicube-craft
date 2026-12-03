@@ -2027,6 +2027,15 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             // 0,8 au sol) : une tache au pied du tronc, des pendantes sous ce qui surplombe l'air. Le terrain vu par
             // la tache et les pendantes est celui du relief et de l'arbre, le meme d'un chunk a l'autre.
             if kind == tr::YANAGI && std::ptr::eq(wood, &YANAGI_GARDEN) {
+                // Un yanagi sur dix porte un coeur de kodama, endormi (CreakingHeartDecorator).
+                if rng.f() < 0.1 {
+                    let logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
+                    if let Some((ux, uy, uz)) = crate::kodama::spot(&logs, &mut rng).and_then(spot) {
+                        if crate::kodama::yanagi_log(c.get(ux, uy, uz)) {
+                            set_m(&mut c, ux, uy, uz, KODAMA, crate::kodama::with_state(crate::kodama::NATURAL, crate::kodama::DORMANT));
+                        }
+                    }
+                }
                 let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
                 let relief = |q: [i32; 3]| {
                     let (y, g) = (h + 1 + q[1], grounds.at(x + q[0], z + q[2]));
@@ -2562,6 +2571,28 @@ mod tests {
     /// Les neuf chunks autour d'une colonne.
     fn around(x: i32, z: i32) -> Vec<Chunk> {
         (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect()
+    }
+
+    /// D6f : un yanagi sur dix du jardin pale cache un coeur de kodama endormi, ne dans l'arbre, entre ses buches.
+    #[test]
+    fn pale_gardens_hide_kodama_hearts() {
+        let (x, z) = spot(&YANAGI_GARDEN).expect("un jardin pale");
+        let (mut hearts, mut trees) = (0, 0);
+        for dz in -3..=3 {
+            for dx in -3..=3 {
+                let c = surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz);
+                trees += count(&c, crate::woods::log(crate::woods::YANAGI)) / 20;
+                for i in 0..c.b.len() {
+                    if c.b[i] == KODAMA {
+                        hearts += 1;
+                        assert_eq!(c.m[i], crate::kodama::with_state(crate::kodama::NATURAL, crate::kodama::DORMANT));
+                        let (lx, y, lz) = (i % 16, i / 256, i / 16 % 16);
+                        assert!(crate::kodama::yanagi_log(c.get(lx, y + 1, lz)) && crate::kodama::yanagi_log(c.get(lx, y - 1, lz)));
+                    }
+                }
+            }
+        }
+        assert!(hearts > 0 && hearts < trees, "{hearts} coeurs pour environ {trees} yanagi");
     }
 
     /// D6a : chaque bois porte ses arbres, tronc et feuillage de la bonne essence.

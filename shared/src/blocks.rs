@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HAIGOKE_TARE + 1;
+pub const HIGH_END: B = KODAMA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -88,6 +88,11 @@ pub const HAIGOKE: B = TSUTA + 25;
 pub const HAIGOKE_SHIKI: B = TSUTA + 26;
 pub const HAIGOKE_SHIKI_UE: B = TSUTA + 27;
 pub const HAIGOKE_TARE: B = TSUTA + 28;
+/// La resine et le coeur de kodama (voir `kodama`) : l'amas d'urushi (meta : ses faces, comme le lichen), le bloc
+/// d'urushi, le coeur (meta : son axe, son etat, ne dans un arbre).
+pub const URUSHI_KAI: B = TSUTA + 29;
+pub const URUSHI: B = TSUTA + 30;
+pub const KODAMA: B = TSUTA + 31;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -972,7 +977,7 @@ pub fn shape(b: B) -> Shape {
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
-        TSUTA | HOTARU => Shape::Vine,
+        TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
         KAKAO => Shape::Pod,
@@ -1923,6 +1928,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         HAIGOKE => t::FLORA2,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => t::FLORA2 + 1,
         HAIGOKE_TARE => t::FLORA2 + 5 + (m & 1) as u16,
+        // Le coeur : ses bouts dans son axe, sa face ailleurs, selon qu'il est deracine, endormi ou eveille.
+        KODAMA => t::FLORA2 + 7 + crate::kodama::state(m).min(2) as u16 + if crate::woods::log_end(m, f) { 3 } else { 0 },
+        URUSHI_KAI => t::FLORA2 + 13,
+        URUSHI => t::FLORA2 + 14,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

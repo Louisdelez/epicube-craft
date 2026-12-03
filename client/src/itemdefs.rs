@@ -1414,6 +1414,13 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, 1.7, z], [1.2, 0.4, 1.2], m(0x4A2814));
             }
         }
+        URUSHI_RENGA => {
+            // Une brique de laque ambree, luisante, ses aretes plus sombres.
+            let (lac, edge, shine) = (ma(0xC86A1A, 0xA8520E, Pat::Dots), m(0x7A3A0A), m(0xF0B048));
+            k.b([0.0, 2.0, 0.0], [10.0, 3.6, 5.0], lac);
+            k.b([0.0, 0.4, 0.0], [10.4, 0.6, 5.4], edge);
+            k.b([-2.2, 3.9, -1.0], [3.0, 0.3, 1.2], shine);
+        }
         HOZUKI_MI => {
             // Le fruit de hozuki : sa lanterne de papier orange, cotelee, pointue en bas, sur une queue verte.
             let (skin, rib, glow, stalk) = (m(0xF08A24), m(0xC8501A), m(0xFFE08A), m(0x4A7A2E));

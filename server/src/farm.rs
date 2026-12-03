@@ -1038,6 +1038,56 @@ mod tests {
         assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
     }
 
+    /// D6f : le coeur de kodama dort entre deux buches de yanagi le jour, s'eveille la nuit, se deracine sans elles ;
+    /// il rend de l'urushi ; l'amas d'urushi se colle aux faces pleines et donne une piece par face.
+    #[test]
+    fn kodama_wakes_at_night_and_gives_resin() {
+        use shared::kodama::{state, AWAKE, DORMANT, UPROOTED};
+        let (mut srv, c) = lab();
+        let log = shared::woods::log(shared::woods::YANAGI);
+        let (below, heart, above) = ([c[0], c[1], c[2]], [c[0], c[1] + 1, c[2]], [c[0], c[1] + 2, c[2]]);
+        srv.world.set(below, log, 0);
+        srv.world.set(above, log, 0);
+        srv.time = 0.25;
+        let _rx = player(&mut srv, [c[0] + 3, c[1], c[2]], Some(Stack::new(KODAMA, 2)));
+        // Pose contre le cote du tronc : couche dans l'axe x, donc deracine.
+        assert!(srv.place(1, below, [c[0] + 1, c[1], c[2]]));
+        assert_eq!(state(meta(&srv, [c[0] + 1, c[1], c[2]])), UPROOTED);
+        srv.world.set([c[0] + 1, c[1], c[2]], AIR, 0);
+        // Debout entre les deux buches : il dort a midi.
+        srv.world.set(heart, KODAMA, 0);
+        srv.kodama_state(heart, 0);
+        assert_eq!(state(meta(&srv, heart)), DORMANT);
+        // La nuit tombe : au plus une seconde plus tard, il s'eveille.
+        srv.time = 0.75;
+        srv.run_updates(25);
+        assert_eq!(state(meta(&srv, heart)), AWAKE);
+        // Sans la buche du dessus, il se deracine.
+        srv.world.set(above, AIR, 0);
+        srv.run_updates(3);
+        assert_eq!(state(meta(&srv, heart)), UPROOTED);
+        let mut rng = shared::util::Rng::new(4);
+        let d = items::drops(KODAMA, 0, &mut rng);
+        assert!(d.len() == 1 && d[0].id == URUSHI_KAI as items::Id && (1..=3).contains(&d[0].n));
+        let silk = shared::ench::Ench::NONE.with(shared::ench::SILK_TOUCH, 1);
+        assert_eq!(items::drops_with(KODAMA, 0, &mut rng, silk), vec![Stack::new(KODAMA, 1)]);
+        assert_eq!((items::block_xp(KODAMA, shared::kodama::NATURAL, &mut rng) >= 20, items::block_xp(KODAMA, 0, &mut rng)), (true, 0));
+        // L'amas d'urushi : au sol, puis contre la buche ; une piece par face.
+        let spot = [c[0] - 1, c[1], c[2]];
+        if let Some(cl) = srv.clients.get_mut(&1) {
+            cl.inv[cl.sel] = Some(Stack::new(URUSHI_KAI, 4));
+        }
+        assert!(srv.place(1, [spot[0], spot[1] - 1, spot[2]], spot));
+        assert_eq!(srv.world.get(spot).map(|x| (x.0, shared::hotaru::count(x.1))), Some((URUSHI_KAI, 1)));
+        srv.world.set(spot, URUSHI_KAI, shared::hotaru::DOWN | shared::hotaru::bit([1, 0, 0]));
+        assert_eq!(items::drops(URUSHI_KAI, meta(&srv, spot), &mut rng), vec![Stack::new(URUSHI_KAI, 2)]);
+        // Le tronc s'en va : la face qui y tenait tombe.
+        srv.world.set(below, AIR, 0);
+        srv.run_updates(3);
+        assert_eq!(meta(&srv, spot), shared::hotaru::DOWN);
+        assert_eq!(shared::craft::smelt(URUSHI_KAI as items::Id), Some(items::URUSHI_RENGA));
+    }
+
     /// D6f : la feve se pose contre un kusu, la cabosse murit au hasard ou a l'engrais, rend une ou trois feves, et
     /// tombe sans son tronc.
     #[test]
