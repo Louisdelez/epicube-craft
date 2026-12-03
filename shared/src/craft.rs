@@ -22,11 +22,29 @@ pub struct Recipe {
 /// accepte n'importe lequel de ses membres, que l'on peut meler. Ces numeros sont au-dela de tous les objets.
 /// Les planches de toutes les essences (`#planks`).
 pub const ANY_PLANKS: Id = 60000;
-/// Les troncs de toutes les essences (`#logs`).
+/// Les troncs de toutes les essences, sous leurs quatre formes (`#logs`).
 pub const ANY_LOG: Id = 60001;
 /// Les demi-blocs de bois (`#wooden_slabs`).
 pub const ANY_WOOD_SLAB: Id = 60002;
-const FAMILIES: [Id; 3] = [ANY_PLANKS, ANY_LOG, ANY_WOOD_SLAB];
+/// Le tronc d'une essence sous l'une de ses quatre formes, ecorce ou non, tronc ou bois (`#oak_logs` et les
+/// autres) : `LOGS_OF` + l'essence.
+pub const LOGS_OF: Id = 60016;
+const FAMILIES: [Id; 13] = {
+    let mut all = [ANY_PLANKS; 13];
+    all[1] = ANY_LOG;
+    all[2] = ANY_WOOD_SLAB;
+    let mut e = 0;
+    while e < crate::woods::COUNT as usize {
+        all[3 + e] = LOGS_OF + e as Id;
+        e += 1;
+    }
+    all
+};
+
+/// L'essence d'une famille `LOGS_OF`.
+fn logs_essence(need: Id) -> Option<u8> {
+    (LOGS_OF..LOGS_OF + crate::woods::COUNT as Id).contains(&need).then(|| (need - LOGS_OF) as u8)
+}
 
 /// Le numero est-il celui d'une famille ?
 pub fn is_family(id: Id) -> bool {
@@ -43,9 +61,12 @@ pub fn members(need: Id) -> Vec<Id> {
     use crate::woods;
     match need {
         ANY_PLANKS => (0..woods::COUNT).map(|e| woods::planks(e) as Id).collect(),
-        ANY_LOG => (0..woods::COUNT).map(|e| woods::log(e) as Id).collect(),
+        ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
         ANY_WOOD_SLAB => vec![PLANK_SLAB as Id],
-        _ => vec![need],
+        _ => match logs_essence(need) {
+            Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
+            None => vec![need],
+        },
     }
 }
 
@@ -56,7 +77,7 @@ pub fn fits(need: Id, have: Id) -> bool {
             ANY_PLANKS => crate::woods::is_planks(have as B),
             ANY_LOG => crate::woods::is_log(have as B),
             ANY_WOOD_SLAB => have == PLANK_SLAB as Id,
-            _ => false,
+            _ => logs_essence(need).is_some_and(|e| crate::woods::log_of(have as B) == Some(e)),
         }
 }
 
@@ -64,9 +85,12 @@ pub fn fits(need: Id, have: Id) -> bool {
 pub fn need_name(need: Id) -> String {
     match need {
         ANY_PLANKS => "Planches (toutes essences)".to_string(),
-        ANY_LOG => "Tronc (toutes essences)".to_string(),
+        ANY_LOG => "Tronc ou bois (toutes essences)".to_string(),
         ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
-        _ => name(need),
+        _ => match logs_essence(need) {
+            Some(e) => format!("Tronc ou bois de {}", crate::woods::NAMES[e as usize]),
+            None => name(need),
+        },
     }
 }
 
@@ -219,9 +243,13 @@ fn builtin() -> &'static [Recipe] {
         let mut v = Vec::new();
         // Les planches de n'importe quelle essence font l'affaire partout ou Minecraft demande `#planks`.
         let (p, c, s) = (ANY_PLANKS, COBBLE as Id, STICK);
-        // Un tronc donne quatre planches de son essence.
+        // Un tronc donne quatre planches de son essence, ecorce ou non, tronc ou bois. Quatre troncs en carre
+        // donnent trois bois, a l'ecorce sur six faces ; quatre troncs ecorces, trois bois ecorces.
         for e in 0..crate::woods::COUNT {
-            add(&mut v, &["L"], &[('L', crate::woods::log(e) as Id)], crate::woods::planks(e) as Id, 4);
+            use crate::woods as w;
+            add(&mut v, &["L"], &[('L', LOGS_OF + e as Id)], w::planks(e) as Id, 4);
+            add(&mut v, &["LL", "LL"], &[('L', w::log(e) as Id)], w::wood(e) as Id, 3);
+            add(&mut v, &["LL", "LL"], &[('L', w::stripped_log(e) as Id)], w::stripped_wood(e) as Id, 3);
         }
         add(&mut v, &["P", "P"], &[('P', p)], STICK, 4);
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
@@ -1034,5 +1062,43 @@ mod tests {
         g[8] = Some(Stack { dur: 10, ..adorned });
         g[3] = Some(Stack { dur: 20, ..Stack::new(SHIELD, 1) });
         assert_eq!(result(&g).map(|s| (s.id, s.art)), Some((SHIELD, 0)));
+    }
+
+    /// D6 : les familles d'ingredients et les recettes du bois. Un tronc donne quatre planches de son essence sous
+    /// ses quatre formes (tronc, tronc ecorce, bois, bois ecorce) ; quatre troncs en carre, trois bois ; quatre
+    /// troncs ecorces, trois bois ecorces ; les quatre formes chauffent le four et s'y carbonisent pareil.
+    #[test]
+    fn wood_families_and_recipes() {
+        use crate::woods as w;
+        let out = |cells: [Id; 9]| match_grid(&grid(cells)).map(|r| (r.out, r.n));
+        for e in 0..w::COUNT {
+            let forms = w::log_forms(e).map(|b| b as Id);
+            let [log, bare, wood, bare_wood] = forms;
+            let (own, other) = (LOGS_OF + e as Id, LOGS_OF + ((e + 1) % w::COUNT) as Id);
+            for form in forms {
+                assert_eq!(out([0, 0, 0, 0, form, 0, 0, 0, 0]), Some((w::planks(e) as Id, 4)), "{}", name(form));
+                assert_eq!((fuel(form), smelt(form), smelt_xp(form)), (15.0, Some(COAL), 0.15), "{}", name(form));
+                assert!(fits(ANY_LOG, form) && fits(own, form) && !fits(other, form) && !fits(ANY_PLANKS, form), "{}", name(form));
+            }
+            assert_eq!(out([log, log, 0, log, log, 0, 0, 0, 0]), Some((wood, 3)));
+            assert_eq!(out([0, 0, 0, 0, bare, bare, 0, bare, bare]), Some((bare_wood, 3)));
+            assert!(out([wood, wood, 0, wood, wood, 0, 0, 0, 0]).is_none(), "le bois ne se remet pas en carre");
+            assert!(out([log, bare, 0, log, log, 0, 0, 0, 0]).is_none(), "ecorce et non ecorce ne se melent pas");
+            assert!(!fits(own, w::planks(e) as Id) && !fits(ANY_LOG, w::leaves(e) as Id));
+            assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
+        }
+        // Treize familles ; celle des troncs a quarante membres, le tronc de hinoki en tete.
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (13, 40, LOG as Id, 10));
+        assert!(families().iter().all(|f| is_family(*f)) && !is_family(LOGS_OF + w::COUNT as Id) && !is_family(LOG as Id));
+        assert_eq!(members(STICK), [STICK]);
+        // Des planches melees font un etabli ; l'inventaire paie une recette avec les membres de la famille, et
+        // eux seuls.
+        let (a, b) = (w::planks(w::SUGI) as Id, w::planks(w::SAKURA) as Id);
+        assert_eq!(out([a, b, 0, b, a, 0, 0, 0, 0]), Some((CRAFT as Id, 1)));
+        let planks = recipes().iter().find(|r| r.out == a).unwrap();
+        let mut inv: Vec<Slot> = vec![Some(Stack::new(w::stripped_wood(w::KUSU) as Id, 5)), Some(Stack::new(w::stripped_wood(w::SUGI) as Id, 2)), None];
+        assert_eq!((have(&inv, LOGS_OF + w::SUGI as Id), have(&inv, ANY_LOG)), (2, 7));
+        assert!(can_craft(planks, &inv) && take(planks, &mut inv));
+        assert_eq!((inv[0].map(|s| s.n), inv[1].map(|s| s.n)), (Some(5), Some(1)), "le kusu ne paie pas pour le sugi");
     }
 }

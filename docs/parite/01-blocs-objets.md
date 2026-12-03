@@ -459,18 +459,21 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 Minecraft a 10 essences d'arbres (chêne, épicéa, bouleau, jungle, acacia, chêne noir, chêne pâle, palétuvier, cerisier,
 peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a depuis D6a les dix essences d'arbres
 (hinoki, sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura, kaede : `woods.rs`), chacune avec son tronc, ses
-planches, son feuillage et sa pousse ; leurs autres ouvrages viennent lot par lot (D6b à D6e), et le bois laqué vermillon
-reste propre à Epicube.
+planches, son feuillage et sa pousse, et depuis D6b son tronc écorcé, son bois et son bois écorcé ; leurs autres ouvrages
+viennent lot par lot (D6c à D6e), et le bois laqué vermillon reste propre à Epicube.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:oak_log` | 2/2 ; hache ; 4 planches ; orientable sur 3 axes | Tronc de hinoki `LOG` (D6a) | identique : 2/2, hache, quatre planches, couché ou debout selon la face visée (l'axe dans la meta, `woods::AXIS_X`) | — |
-| `minecraft:stripped_*` (×25) | bûches et bois écorcés (hache), 26 | — | absent | bois pelé « shiraki » |
-| `minecraft:*_wood` `minecraft:*_hyphae` (×12) | bois à 6 faces d'écorce | — | absent | poutre à écorce |
+| `minecraft:stripped_oak_log` `minecraft:stripped_spruce_log` `minecraft:stripped_birch_log` `minecraft:stripped_jungle_log` `minecraft:stripped_acacia_log` `minecraft:stripped_dark_oak_log` `minecraft:stripped_pale_oak_log` `minecraft:stripped_mangrove_log` `minecraft:stripped_cherry_log` `minecraft:stripped_poplar_log` (×10) | bûches écorcées : la hache, clic droit sur une bûche ; 2/2 ; l'axe gardé | Troncs écorcés des dix essences (`woods::stripped_log`, D6b) | identique : la hache écorce d'un clic droit (`Server::strip_log`, le `block_transformer` de la hache), l'axe est gardé, la hache s'use d'un point, rien avec un bouclier levé ; 2/2, hache ; quatre planches, charbon de bois, 15 s au four | — |
+| `minecraft:stripped_oak_wood` `minecraft:stripped_spruce_wood` `minecraft:stripped_birch_wood` `minecraft:stripped_jungle_wood` `minecraft:stripped_acacia_wood` `minecraft:stripped_dark_oak_wood` `minecraft:stripped_pale_oak_wood` `minecraft:stripped_mangrove_wood` `minecraft:stripped_cherry_wood` `minecraft:stripped_poplar_wood` (×10) | bois écorcés : la hache sur un bois, ou 4 bûches écorcées → 3 | Bois écorcés des dix essences (`woods::stripped_wood`, D6b) | identique : les deux voies, le bois nu sur six faces | — |
+| `minecraft:stripped_crimson_stem` `minecraft:stripped_warped_stem` `minecraft:stripped_crimson_hyphae` `minecraft:stripped_warped_hyphae` `minecraft:stripped_bamboo_block` (×5) | tiges et hyphes écorcées de Yomi, bloc de bambou écorcé | — | absent (les tiges de Yomi et le bloc de bambou n'existent pas encore) | tige pelée de higanbana géant ; botte de bambou fendu |
+| `minecraft:oak_wood` `minecraft:spruce_wood` `minecraft:birch_wood` `minecraft:jungle_wood` `minecraft:acacia_wood` `minecraft:dark_oak_wood` `minecraft:pale_oak_wood` `minecraft:mangrove_wood` `minecraft:cherry_wood` `minecraft:poplar_wood` (×10) | bois à 6 faces d'écorce : 4 bûches en carré → 3 ; 2/2 | Bois des dix essences (`woods::wood`, D6b) | identique : quatre troncs en carré → 3, l'écorce sur six faces, orientable, 2/2, hache ; il retient le feuillage comme un tronc (`#logs`) | — |
+| `minecraft:crimson_hyphae` `minecraft:warped_hyphae` (×2) | hyphes de Yomi (6 faces d'écorce) | — | absent | écorce de higanbana géant |
 | `minecraft:spruce_log` `minecraft:birch_log` `minecraft:jungle_log` `minecraft:acacia_log` `minecraft:dark_oak_log` `minecraft:pale_oak_log` `minecraft:mangrove_log` `minecraft:cherry_log` `minecraft:poplar_log` (×9) | 9 autres bûches | Troncs de sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura et kaede (`woods.rs`, D6a) | identique : 2/2, hache, trois axes, quatre planches de leur essence, charbon de bois au four, 15 s de combustible | — |
 | `minecraft:crimson_stem` `minecraft:warped_stem` `minecraft:bamboo_block` (×3) | 2 tiges de Yomi, bloc de bambou | — | absent | tige de higanbana géant à Yomi ; botte de bambou |
 | `minecraft:mangrove_roots` `minecraft:muddy_mangrove_roots` (×2) | racines de palétuvier | — | absent | racines de cyprès chauve des marais |
-| `minecraft:oak_planks` | 2/3 ; combustible 15 s | Planches de hinoki `PLANKS` blocks.rs:11 | identique (quatre par tronc de hinoki ; les recettes de planches acceptent toutes les essences, `ANY_PLANKS` de craft.rs) | — |
+| `minecraft:oak_planks` | 2/3 ; combustible 15 s | Planches de hinoki `PLANKS` blocks.rs:11 | identique (quatre par tronc de hinoki, sous ses quatre formes : la famille `LOGS_OF` de craft.rs, le `#oak_logs` de Minecraft ; les recettes de planches acceptent toutes les essences, `ANY_PLANKS`) | — |
 | `minecraft:spruce_planks` `minecraft:birch_planks` `minecraft:jungle_planks` `minecraft:acacia_planks` `minecraft:dark_oak_planks` `minecraft:pale_oak_planks` `minecraft:mangrove_planks` `minecraft:cherry_planks` `minecraft:poplar_planks` (×9) | 9 autres planches | Planches de sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura et kaede (`woods.rs`, D6a) | identique : 2/3, hache, 15 s de combustible, quatre par tronc ; elles se mêlent dans les recettes | — |
 | `minecraft:bamboo_planks` `minecraft:crimson_planks` `minecraft:warped_planks` `minecraft:bamboo_mosaic` (×4) | planches de bambou et des 2 tiges, mosaïque de bambou | — (le bois laqué `VERMILION` tient le rôle d'une planche de plus) | absent | planches de bambou ; tressage de bambou « ajiro » |
 | `minecraft:oak_slab` | 3 → 6 ; haut, bas, double | Demi-plancher `PLANK_SLAB` blocks.rs:147 | identique (craft.rs:162) | — |
@@ -555,9 +558,9 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:goat_horn` | 8 sons de corne | — | absent | conque « horagai » des yamabushi |
 | `minecraft:debug_stick` | bâton de débogage (créatif) | — | absent (technique) | — |
 
-Comportements d'outils (non comptés à part) : la hache d'Epicube n'écorce pas, ne gratte pas le cuivre et ne désarme
-pas le bouclier ; la pelle ne trace pas de chemin ; la houe n'est le bon outil d'aucun bloc (Minecraft : feuilles,
-mousse, sculk, paille), `items.rs:546-567`.
+Comportements d'outils (non comptés à part) : la hache d'Epicube écorce les troncs et les bois (D6b,
+`Server::strip_log`), gratte la cire et la patine de l'akagane (D4d) et abat le bouclier cinq secondes ; la houe est
+le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de chemin (pas de `dirt_path`).
 
 ### 19. Armes
 

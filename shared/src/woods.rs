@@ -32,7 +32,9 @@ pub const COUNT: u8 = 10;
 /// Les formes ; celles qui n'existent pas encore gardent leur place.
 /// Le tronc (la buche) : couche ou debout, son axe dans la meta (voir `AXIS_X`).
 pub const LOG: u8 = 0;
+/// Le tronc ecorce a la hache : le bois nu sur ses cotes, les cernes a ses bouts.
 pub const STRIPPED_LOG: u8 = 1;
+/// Le bois (quatre troncs en carre en donnent trois) : l'ecorce sur ses six faces. Et le bois ecorce.
 pub const WOOD: u8 = 2;
 pub const STRIPPED_WOOD: u8 = 3;
 pub const PLANKS: u8 = 4;
@@ -87,7 +89,9 @@ pub fn id(form: u8, essence: u8) -> B {
 }
 
 /// Les formes qui existent deja pour chaque essence.
-const MADE: [u8; 4] = [LOG, PLANKS, LEAVES, SAPLING];
+const MADE: [u8; 7] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING];
+/// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
+const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
 /// La forme et l'essence d'un bloc de bois (les feuillages de plus du kaede sont des `LEAVES` de kaede).
 pub fn of(b: B) -> Option<(u8, u8)> {
@@ -123,6 +127,33 @@ pub fn log(essence: u8) -> B {
     id(LOG, essence)
 }
 
+/// Le tronc ecorce, le bois et le bois ecorce d'une essence.
+pub fn stripped_log(essence: u8) -> B {
+    id(STRIPPED_LOG, essence)
+}
+
+pub fn wood(essence: u8) -> B {
+    id(WOOD, essence)
+}
+
+pub fn stripped_wood(essence: u8) -> B {
+    id(STRIPPED_WOOD, essence)
+}
+
+/// Les quatre formes du tronc d'une essence : le tronc, le tronc ecorce, le bois, le bois ecorce.
+pub fn log_forms(essence: u8) -> [B; 4] {
+    LOG_FORMS.map(|form| id(form, essence))
+}
+
+/// Ce que devient un tronc ou un bois ecorce a la hache ; rien pour les autres blocs.
+pub fn stripped(b: B) -> Option<B> {
+    match of(b)? {
+        (LOG, e) => Some(stripped_log(e)),
+        (WOOD, e) => Some(stripped_wood(e)),
+        _ => None,
+    }
+}
+
 pub fn planks(essence: u8) -> B {
     id(PLANKS, essence)
 }
@@ -135,9 +166,10 @@ pub fn sapling(essence: u8) -> B {
     id(SAPLING, essence)
 }
 
-/// L'essence d'un tronc, de planches, d'un feuillage ou d'une pousse.
+/// L'essence d'un tronc, sous l'une de ses quatre formes (les etiquettes `*_logs`), de planches, d'un feuillage
+/// ou d'une pousse.
 pub fn log_of(b: B) -> Option<u8> {
-    of_form(b, LOG)
+    of(b).filter(|(form, _)| LOG_FORMS.contains(form)).map(|(_, e)| e)
 }
 
 pub fn planks_of(b: B) -> Option<u8> {
@@ -152,7 +184,8 @@ pub fn sapling_of(b: B) -> Option<u8> {
     of_form(b, SAPLING)
 }
 
-/// Un tronc de n'importe quelle essence (l'etiquette `logs` de Minecraft).
+/// Un tronc de n'importe quelle essence, ecorce ou non, ou un bois (l'etiquette `logs` de Minecraft) : il donne
+/// des planches et du charbon de bois, retient les feuillages et se pose selon la face visee.
 pub fn is_log(b: B) -> bool {
     log_of(b).is_some()
 }
@@ -234,8 +267,12 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
     let (form, essence) = of(b)?;
     Some(match form {
         LOG if log_end(m, face) => tile_of(essence, T_RINGS),
-        LOG if log_lying(m, face) => tile_of(essence, T_BARK_LYING),
-        LOG => tile_of(essence, T_BARK),
+        STRIPPED_LOG if log_end(m, face) => tile_of(essence, T_STRIPPED_RINGS),
+        // Le bois porte son ecorce (ou son bois nu) jusque sur ses bouts.
+        LOG | WOOD if log_lying(m, face) => tile_of(essence, T_BARK_LYING),
+        LOG | WOOD => tile_of(essence, T_BARK),
+        STRIPPED_LOG | STRIPPED_WOOD if log_lying(m, face) => tile_of(essence, T_STRIPPED_LYING),
+        STRIPPED_LOG | STRIPPED_WOOD => tile_of(essence, T_STRIPPED),
         PLANKS => tile_of(essence, T_PLANKS),
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
@@ -263,6 +300,9 @@ pub fn name(b: B) -> Option<String> {
     let wood = NAMES[essence as usize];
     Some(match form {
         LOG => format!("Tronc de {wood}"),
+        STRIPPED_LOG => format!("Tronc écorcé de {wood}"),
+        WOOD => format!("Bois de {wood}"),
+        STRIPPED_WOOD => format!("Bois écorcé de {wood}"),
         PLANKS => format!("Planches de {wood}"),
         LEAVES => match b {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
@@ -279,7 +319,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_wood_has_its_four_blocks() {
+    fn every_wood_has_its_blocks() {
         let mut seen = std::collections::HashSet::new();
         for e in 0..COUNT {
             for form in MADE {
@@ -298,9 +338,15 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 4 formes, moins les 6 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 4 - 6 + 2);
+        // 10 essences x 7 formes, moins les 6 blocs d'avant, plus les 2 feuillages de plus.
+        assert_eq!(range_ids().count(), 10 * 7 - 6 + 2);
         assert!(!is_leaves(blocks::WISTERIA) && is_leaves(KAEDE_ORANGE) && is_log(blocks::LOG) && !is_log(blocks::PLANKS));
+        // Les quatre formes du tronc sont des troncs de leur essence ; la hache ecorce les deux qui ont leur ecorce.
+        assert_eq!(log_forms(HINOKI)[0], blocks::LOG);
+        assert!(log_forms(KUSU).iter().all(|b| log_of(*b) == Some(KUSU) && is_log(*b)));
+        assert_eq!((stripped(log(KUSU)), stripped(wood(KUSU))), (Some(stripped_log(KUSU)), Some(stripped_wood(KUSU))));
+        assert_eq!((stripped(stripped_log(KUSU)), stripped(planks(KUSU)), stripped(blocks::STONE)), (None, None, None));
+        assert_eq!(name(stripped_wood(SAKURA)).as_deref(), Some("Bois écorcé de sakura"));
     }
 
     #[test]
@@ -319,5 +365,14 @@ mod tests {
         assert_eq!(tile(log(SUGI), AXIS_Z, 4), Some(blocks::t::WOOD0 + 16 + T_RINGS));
         assert_eq!((tile(KAEDE_GOLD, 0, 0), tile(blocks::STONE, 0, 0)), (Some(blocks::t::WOOD0 + 9 * 16 + T_GOLD), None));
         assert_eq!((axis_meta([1, 0, 0]), axis_meta([0, -1, 0]), axis_meta([0, 0, -1])), (AXIS_X, 0, AXIS_Z));
+        // Le tronc ecorce montre ses cernes clairs a ses bouts ; le bois, son ecorce partout ; le bois ecorce, son
+        // bois nu partout. Couches, leurs fibres suivent leur axe.
+        let at = |k: u16| Some(blocks::t::WOOD0 + 16 + k);
+        let faces = |b: B, m: u8| [tile(b, m, 2), tile(b, m, 0), tile(b, m, 4)];
+        assert_eq!(faces(stripped_log(SUGI), 0), [at(T_STRIPPED_RINGS), at(T_STRIPPED), at(T_STRIPPED)]);
+        assert_eq!(faces(stripped_log(SUGI), AXIS_X), [at(T_STRIPPED_LYING), at(T_STRIPPED_RINGS), at(T_STRIPPED_LYING)]);
+        assert_eq!(faces(wood(SUGI), 0), [at(T_BARK), at(T_BARK), at(T_BARK)]);
+        assert_eq!(faces(wood(SUGI), AXIS_Z), [at(T_BARK), at(T_BARK_LYING), at(T_BARK)]);
+        assert_eq!(faces(stripped_wood(SUGI), AXIS_X), [at(T_STRIPPED_LYING), at(T_STRIPPED), at(T_STRIPPED_LYING)]);
     }
 }

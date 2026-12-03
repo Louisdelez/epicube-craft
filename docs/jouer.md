@@ -52,6 +52,8 @@ Toutes ces touches se changent dans **Paramètres → Contrôles** : on clique s
 
 **L'akagane.** Un clic droit avec un rayon de miel (mitsuro) sur un bloc d'akagane le cire : il ne verdira plus. Un clic droit à la hache retire la cire, puis gratte une patine à chaque coup ; avec un bouclier dans la main gauche, accroupissez-vous (`Maj`) pour gratter plutôt que parer. Un tsuri-doro se pend sous un plafond si vous regardez en haut en le posant ; une chaîne suit la face que vous visez.
 
+**Écorcer.** Un clic droit à la hache sur un tronc ou un bois lui retire son écorce : il devient un tronc écorcé ou un bois écorcé, sans changer de sens, et la hache s'use d'un point. Avec un bouclier dans la main gauche, accroupissez-vous (`Maj`) pour écorcer plutôt que parer.
+
 **Portes et trappes.** Un clic droit ouvre ou ferme une fusuma, une porte d'akagane ou une trappe de bois ou d'akagane ; celles de fer (kura) ne s'ouvrent qu'au ki. La porte se tourne comme vous regardez ; visez la moitié gauche ou droite de la case pour choisir le côté de sa charnière (un mur ou une porte voisine décident avant). Contre le côté d'un bloc, une trappe, un demi-bloc ou une marche se posent en haut si vous visez au-dessus du milieu, en bas sinon. Accroupi (`Maj`) avec un objet en main, le clic droit sert l'objet et n'ouvre rien : ainsi le rayon de miel cire une porte ou un tansu d'akagane, et la hache les gratte.
 
 **Kabocha sculptée.** Un clic droit aux cisailles sur une kabocha y sculpte un visage, tourné vers la face visée (ou vers vous si vous visez le dessus) ; quatre graines en tombent. Posée sur une torche à l'établi, elle donne la kabocha-chochin, qui éclaire.

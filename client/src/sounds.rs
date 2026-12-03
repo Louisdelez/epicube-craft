@@ -169,6 +169,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
                 audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE)
             }
         }
+        // Un tronc ecorce a la hache : le fer mord le bois, l'ecorce se dechire.
+        kind::STRIP => {
+            audio::play_tuned("coup_bois", Some(at), 0.8, 0.8, audio::RANGE);
+            audio::play_tuned("coup_tissu", Some(at), 0.5, 0.7, audio::RANGE);
+        }
         // Le metier hataori : le peigne bat la trame, la navette file (un coup de bois, un froissement d'etoffe).
         kind::LOOM => {
             audio::play_tuned("coup_bois", Some(at), 0.7, 1.25, audio::RANGE);

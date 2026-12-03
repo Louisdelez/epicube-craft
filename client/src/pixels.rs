@@ -620,6 +620,26 @@ const BARK_PLATES: Map = [
     "abbbbabbbbabbbba",
 ];
 
+/// Bois nu d'un tronc ecorce : un fil clair et des veines qui courent le long du tronc.
+const BARE: Map = [
+    "bbcbbbdbbbcbbbbd",
+    "bbcbbbdbbbcbbbbd",
+    "bbcbbbdbbbbbbbbd",
+    "bbbbbbdbbbbbcbbb",
+    "dbbbbbbbbcbbcbbb",
+    "dbbcbbbbbcbbcbbb",
+    "dbbcbbbbbcbbbbdb",
+    "bbbcbbdbbbbbbbdb",
+    "bbbbbbdbbbbbbbdb",
+    "bbbbbbdbbbcbbbbb",
+    "bcbbbbbbbbcbbbbb",
+    "bcbbbbbbbbcbbdbb",
+    "bcbbdbbbbbbbbdbb",
+    "bbbbdbbbcbbbbdbb",
+    "bbbbdbbbcbbbbbbb",
+    "bbcbbbbbcbbbbbbd",
+];
+
 /// Jeune feuillu : deux rameaux sur une tige.
 const SPROUT: Map = [
     "................",
@@ -779,8 +799,8 @@ const WOOD_LOOKS: [WoodLook; 10] = [
 const KAEDE_ORANGE_PAL: &Pal = &[('a', 0x9A3E10), ('b', 0xC45A18), ('c', 0xE07A28), ('p', 0xF0A030), ('q', 0xFFD070)];
 const KAEDE_GOLD_PAL: &Pal = &[('a', 0xB06A18), ('b', 0xD88A28), ('c', 0xF0AA3C), ('p', 0xFFD070), ('q', 0xFFE9A0)];
 
-/// Les dix essences de bois : pour chacune l'ecorce (debout et couchee), les cernes, les planches, le feuillage
-/// et la pousse, a leur place dans l'atlas (`woods::tile_of` : le hinoki, le feuillage du sugi et celui du
+/// Les dix essences de bois : pour chacune l'ecorce (debout et couchee), les cernes, le bois nu du tronc ecorce
+/// (debout, couche, et ses cernes), les planches, le feuillage et la pousse, a leur place dans l'atlas (`woods::tile_of` : le hinoki, le feuillage du sugi et celui du
 /// sakura gardent les tuiles de toujours).
 fn woods(img: &mut Img) {
     use shared::woods as w;
@@ -798,6 +818,14 @@ fn woods(img: &mut Img) {
         bark.blit(img, w::tile_of(e, w::T_BARK), 255);
         bark.turned().blit(img, w::tile_of(e, w::T_BARK_LYING), 255);
         Canvas::tiled(&LOG_TOP, look.rings).blit(img, w::tile_of(e, w::T_RINGS), 255);
+        // Le tronc ecorce : le bois nu, de la couleur des planches, son fil le long du tronc ; a ses bouts, les
+        // memes cernes, cercles de ce bois nu au lieu de l'ecorce.
+        let wood = look.planks;
+        let bare = Canvas::tiled(&BARE, wood).fibers(color(wood, 'd'), 20, 5, 12, true, seed + 6).fibers(color(wood, 'c'), 14, 4, 9, true, seed + 7);
+        bare.blit(img, w::tile_of(e, w::T_STRIPPED), 255);
+        bare.turned().blit(img, w::tile_of(e, w::T_STRIPPED_LYING), 255);
+        let pale = [('a', color(wood, 'd')), ('b', color(wood, 'b')), ('c', color(look.rings, 'c')), ('d', color(look.rings, 'd'))];
+        Canvas::tiled(&LOG_TOP, &pale).blit(img, w::tile_of(e, w::T_STRIPPED_RINGS), 255);
         let boards = if e == w::HINOKI { 86 } else { seed + 2 };
         Canvas::tiled(&PLANKS, look.planks)
             .lock(look.planks, "a")

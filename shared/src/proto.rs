@@ -99,6 +99,8 @@ pub mod sound {
     pub const CANDLE: u8 = 20;
     /// Le metier hataori : une banniere tissee.
     pub const LOOM: u8 = 21;
+    /// Un tronc ou un bois ecorce a la hache.
+    pub const STRIP: u8 = 22;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }

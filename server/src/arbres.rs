@@ -131,6 +131,25 @@ impl Server {
         false
     }
 
+    /// La hache ecorce d'un clic droit un tronc ou un bois (le `block_transformer` de la hache de Minecraft) : il
+    /// garde son axe, la hache s'use d'un cran (rien en creatif). Il faut pouvoir batir ; avec un bouclier dans
+    /// l'autre main, la hache n'ecorce qu'accroupi, pour laisser le bouclier se lever. Vrai si la hache a servi.
+    pub(crate) fn strip_log(&mut self, id: u32, pos: [i32; 3]) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        let Some((b, m)) = self.world.get(pos) else { return false };
+        let Some(bare) = woods::stripped(b) else { return false };
+        let axe = c.inv[c.sel].is_some_and(|st| matches!(shared::items::tool(st.id), Some((shared::items::AXE, _))));
+        if !axe || !shared::rules::builds(c.mode) || (c.offhand.is_some_and(|o| o.id == shared::items::SHIELD) && !c.sneaking) {
+            return false;
+        }
+        if !self.world.set(pos, bare, m) {
+            return false;
+        }
+        self.sound(pos, shared::proto::sound::STRIP, 0);
+        self.wear_held(id);
+        true
+    }
+
     /// Aide au developpement. EPICUBE_DEMO=bois : la vitrine des dix essences ; pour chacune, de bas en haut, son
     /// tronc debout, couche de travers puis de face (ses cernes), et son feuillage ; devant, ses planches et sa
     /// pousse. EPICUBE_DEMO=arbres : une rangee d'arbres, ceux d'EPICUBE_ARBRES (leurs numeros
@@ -138,7 +157,7 @@ impl Server {
     pub(crate) fn demo_woods(&mut self, kinds: Option<Vec<u8>>) {
         let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
         let (wide, deep, high) = if kinds.is_some() { (50, 44, 44) } else { (10, 12, 9) };
-        for z in -8..=deep {
+        for z in -12..=deep {
             for x in 6 - wide..=6 + wide {
                 let p = [o[0] + x, o[1] - 1, o[2] + z];
                 self.world.ensure((p[0] >> 4, p[2] >> 4));
@@ -158,6 +177,11 @@ impl Server {
                     }
                     self.world.set([x, o[1], o[2] + 3], woods::planks(e), 0);
                     self.world.set([x, o[1], o[2] + 1], woods::sapling(e), 0);
+                    // Derriere le joueur : le tronc ecorce debout, couche de travers puis de face, et les deux bois.
+                    let bare = [(woods::stripped_log(e), 0), (woods::stripped_log(e), woods::AXIS_X), (woods::stripped_log(e), woods::AXIS_Z), (woods::wood(e), 0), (woods::stripped_wood(e), 0)];
+                    for (dy, (b, m)) in bare.into_iter().enumerate() {
+                        self.world.set([x, o[1] + dy as i32, o[2] - 9], b, m);
+                    }
                 }
                 for (k, b) in [woods::KAEDE_ORANGE, woods::KAEDE_GOLD].into_iter().enumerate() {
                     self.world.set([o[0] + 11 + k as i32, o[1] + 3, o[2] + 5], b, 0);
@@ -447,5 +471,88 @@ mod tests {
             srv.break_block([c[0] + k % 8, c[1] + 2, c[2] + k / 8], true);
         }
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == leaf).count(), 20, "rien de plus a la main");
+    }
+
+    fn player(srv: &mut Server, pos: [f64; 3]) -> (u32, std::sync::mpsc::Receiver<ServerMsg>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, pos);
+        c.ready = true;
+        c.name = "Test".into();
+        srv.clients.insert(1, c);
+        (1, rx)
+    }
+
+    /// La hache ecorce d'un clic droit un tronc ou un bois : il garde son axe, la hache s'use d'un cran et l'on
+    /// entend l'ecorce partir. Rien sur un tronc deja ecorce, rien sans hache, rien en aventure ; en creatif la
+    /// hache ne s'use pas ; avec un bouclier dans l'autre main, il faut s'accroupir. Ecorce, le tronc retient
+    /// toujours son feuillage.
+    #[test]
+    fn an_axe_strips_logs_and_wood() {
+        let (mut srv, c) = lab();
+        let (id, rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64, c[2] as f64 + 0.5]);
+        let p = [c[0] + 1, c[1], c[2]];
+        let up = [p[0], p[1] + 1, p[2]];
+        let axe = items::tool_id(items::AXE, 1);
+        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(axe, 1));
+        let mut dur = items::max_dur(axe);
+        let state = |srv: &Server| (srv.world.get(p), srv.clients[&id].inv[0].map(|st| st.dur));
+        for e in 0..w::COUNT {
+            for (from, to) in [(w::log(e), w::stripped_log(e)), (w::wood(e), w::stripped_wood(e))] {
+                for axis in [0, w::AXIS_X, w::AXIS_Z] {
+                    srv.world.set(p, from, axis);
+                    srv.use_item(id, Some((p, up)));
+                    dur -= 1;
+                    assert_eq!(state(&srv), (Some((to, axis)), Some(dur)), "{}", items::name(from));
+                    // Deja ecorce : la hache n'a plus rien a faire.
+                    srv.use_item(id, Some((p, up)));
+                    assert_eq!(state(&srv), (Some((to, axis)), Some(dur)), "{}", items::name(to));
+                }
+            }
+        }
+        // Le tronc ecorce retient toujours son feuillage.
+        let leaf = [p[0], p[1], p[2] + 1];
+        srv.world.set(leaf, w::leaves(w::KAEDE), w::LEAF_WILD);
+        assert!(srv.leaf_holds(leaf));
+        srv.world.set(p, PLANKS, 0);
+        assert!(!srv.leaf_holds(leaf));
+        // Des planches ne s'ecorcent pas ; une pioche n'ecorce rien.
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((PLANKS, 0)), Some(dur)));
+        let log = w::log(w::MATSU);
+        srv.world.set(p, log, w::AXIS_X);
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.inv[1] = Some(Stack::new(items::tool_id(items::PICK, 1), 1));
+            cl.sel = 1;
+        }
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((log, w::AXIS_X)), Some(dur)));
+        // Un bouclier dans l'autre main : la hache n'ecorce qu'accroupi.
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.sel = 0;
+            cl.offhand = Some(Stack::new(items::SHIELD, 1));
+        }
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((log, w::AXIS_X)), Some(dur)), "le bouclier se leve, la hache attend");
+        srv.clients.get_mut(&id).unwrap().sneaking = true;
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((w::stripped_log(w::MATSU), w::AXIS_X)), Some(dur - 1)));
+        // En creatif, la hache ne s'use pas ; en aventure, on ne touche a rien.
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.offhand = None;
+            cl.sneaking = false;
+            cl.mode = shared::rules::CREATIVE;
+        }
+        srv.world.set(p, w::wood(w::YANAGI), 0);
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((w::stripped_wood(w::YANAGI), 0)), Some(dur - 1)));
+        srv.clients.get_mut(&id).unwrap().mode = shared::rules::ADVENTURE;
+        srv.world.set(p, w::log(w::YANAGI), 0);
+        srv.use_item(id, Some((p, up)));
+        assert_eq!(state(&srv), (Some((w::log(w::YANAGI), 0)), Some(dur - 1)));
+        let heard = rx.try_iter().filter(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::STRIP, .. })).count();
+        assert_eq!(heard, 60 + 2, "un bruit d'ecorce par tronc ecorce");
     }
 }

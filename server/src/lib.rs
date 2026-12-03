@@ -2882,7 +2882,7 @@ impl Server {
 
     /// Houe et seaux. Renvoie vrai si l'objet tenu a servi.
     fn use_tool(&mut self, id: u32, pos: [i32; 3], place: [i32; 3]) -> bool {
-        if self.work_copper(id, pos) {
+        if self.work_copper(id, pos) || self.strip_log(id, pos) {
             return true;
         }
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };

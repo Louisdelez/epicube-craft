@@ -25,7 +25,7 @@ Sous terre : grottes en galeries et en grandes salles (nues, moussues ou à conc
 
 ## Les arbres et leurs bois
 
-Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc**, ses **planches**, son **feuillage** et sa **pousse** ; leurs autres ouvrages (bois écorcé, demi-blocs, marches, portes…) ne se font encore qu'en hinoki.
+Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc** et son **tronc écorcé**, son **bois** et son **bois écorcé**, ses **planches**, son **feuillage** et sa **pousse** ; leurs autres ouvrages (demi-blocs, marches, portes…) ne se font encore qu'en hinoki.
 
 | Essence | Celle de Minecraft | À quoi on la reconnaît | Ses arbres (hauteur du tronc) |
 |---|---|---|---|
@@ -63,7 +63,16 @@ Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a
 
 Un monde déjà visité garde ses chunks modifiés tels quels ; les autres, que la partie n'enregistre pas, se régénèrent avec ces arbres.
 
-**Le tronc** (dureté 2, à la hache) se pose **couché ou debout**, selon la face visée : debout sur un sol ou sous un plafond, couché contre un mur, dans l'axe du mur. Un tronc donne quatre planches de son essence, et un charbon de bois au four ; tronc et planches brûlent 15 secondes au four. Les **planches** (dureté 2, résistance 3) gardent la couleur de leur essence : les recettes qui demandent des planches ou un tronc acceptent n'importe quelle essence, même mêlées (le livre de recettes le dit : « Planches (toutes essences) »).
+**Le tronc** (dureté 2, à la hache) se pose **couché ou debout**, selon la face visée : debout sur un sol ou sous un plafond, couché contre un mur, dans l'axe du mur. Il a quatre formes, comme dans Minecraft :
+
+| Forme | Comment on l'obtient | À quoi on la reconnaît |
+|---|---|---|
+| **Tronc** | on abat un arbre | l'écorce sur ses côtés, les cernes à ses deux bouts |
+| **Bois** | quatre troncs en carré → 3 | l'écorce sur ses six faces |
+| **Tronc écorcé** | la hache, clic droit sur un tronc | le bois nu sur ses côtés, des cernes clairs à ses bouts |
+| **Bois écorcé** | la hache, clic droit sur un bois ; ou quatre troncs écorcés en carré → 3 | le bois nu sur ses six faces |
+
+**La hache écorce** d'un clic droit : le bloc garde son axe, la hache s'use d'un point (rien en créatif), l'écorce est perdue et ne se remet pas. Avec un bouclier dans l'autre main, il faut être accroupi, sinon c'est le bouclier qui se lève ; en aventure, on n'écorce rien. Les quatre formes se valent pour le reste : chacune donne quatre planches de son essence, un charbon de bois au four (0,15 point d'expérience), brûle 15 secondes, retient le feuillage de l'arbre et compte pour un tronc dans les recettes qui en demandent un (le fumoir, l'irori). Les **planches** (dureté 2, résistance 3, 15 secondes au four elles aussi) gardent la couleur de leur essence : les recettes qui demandent des planches ou un tronc acceptent n'importe quelle essence, même mêlées (le livre de recettes le dit : « Planches (toutes essences) »).
 
 **Le feuillage** (dureté 0,2) laisse en tombant, comme dans Minecraft : la pousse de son essence une fois sur 20 (une sur 40 pour le kusu, jamais pour le hirugi), un ou deux bâtons une fois sur 50, et une pomme une fois sur 200 pour le hinoki et le keyaki ; la Fortune améliore ces chances. Les **ciseaux** le coupent net (ils s'usent d'un point par bloc coupé, quel qu'il soit) et le rendent tel quel. Un feuillage **venu d'un arbre** tient tant qu'un tronc se trouve à six feuillages de lui au plus ; plus loin, il se désagrège au fil des ticks au hasard et laisse ce qu'il aurait laissé à la main. Un feuillage **posé par un joueur** ne tombe jamais.
 

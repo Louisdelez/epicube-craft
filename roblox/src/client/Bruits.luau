@@ -161,6 +161,10 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			local metal = if matiere == 1 then 0.6 else 0.8
 			Bruits.jouer("coup_metal", ou, 0.7, ton * metal * (if ouverte then 1 else 0.9))
 		end
+	elseif genre == 22 then
+		-- Un tronc ecorce a la hache : le fer mord le bois, l'ecorce se dechire.
+		Bruits.jouer("coup_bois", ou, 0.8, 0.8)
+		Bruits.jouer("coup_tissu", ou, 0.5, 0.7)
 	elseif genre == 20 then
 		-- La bougie : le briquet qui claque (1), ou la flamme que l'on mouche (0).
 		if hauteur == 1 then
