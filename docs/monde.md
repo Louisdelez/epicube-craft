@@ -638,7 +638,7 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 | Échelle de corde | ficelle et bâtons → 3 | s'accroche à un mur ; on y grimpe en avançant ou en sautant, accroupi on s'y arrête ; elle évite les chutes |
 | Tatami | 6 gerbes de riz → 2 | natte posée au sol, tournée selon le regard |
 
-Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sans la recette qui rend le bloc). Les tuiles kawara elles-mêmes se font avec de la pierre et du charbon. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
+Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sans la recette qui rend le bloc). Les tuiles kawara elles-mêmes se font de quatre tuiles cuites : une boule d'argile passée au four donne une tuile kawara. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
 
 ## La maçonnerie
 
@@ -646,19 +646,21 @@ Trente-huit familles de pierre, chacune avec jusqu'à quatre formes : le bloc, l
 
 | Famille | Formes | Comment l'obtenir |
 |---|---|---|
-| Pierre de muraille, tuiles kawara | gagnent leur muret | — |
+| Pierre de muraille, tuiles kawara | gagnent leur muret | les tuiles kawara : 4 tuiles cuites (la boule d'argile au four) en carré |
 | Pierre de muraille moussue | les quatre | muraille + mousse ou liane tsuta |
 | Pierres d'ishigaki (les murs des châteaux) | les quatre | 4 pierres en carré → 4 ; moussues (+ mousse ou tsuta), fendues (au four), sculptées (deux demi-blocs l'un sur l'autre) |
 | Pierre lisse | bloc, demi-bloc | la pierre au four |
 | Mikage-ishi (granite), senryoku-gan (diorite), anzan-gan (andésite) | les quatre ; polis sans muret | 4 en carré → 4 polis ; un senryoku-gan et une muraille → 2 anzan-gan |
 | Ōya-ishi (tuf) | les quatre, poli et briques aussi | 4 en carré → 4 polis → 4 briques ; sculptés (deux demi-blocs) |
-| Hōkai-seki (calcite) | bloc | — (0,75) |
+| Hōkai-seki (calcite) | bloc | dans la paroi des géodes, entre le basalte et le cristal (0,75) |
 | Sagan et akasagan (grès, grès rouge) | les quatre ; taillé (bloc et demi-bloc), sculpté, lisse (sans muret) | 4 sables en carré → 1 ; 4 sagan → 4 taillés ; sculpté (deux demi-blocs) ; lisse au four. Le grès est tendre (0,8) mais ses demi-blocs durs (2) |
 | Briques de doro | les quatre | 4 boues tassées en carré → 4 |
 | Briques d'urushi | les quatre ; sculptées | 4 briques d'urushi en carré → 1 |
-| Ardoise de muraille, polie, briques, carreaux, sculptée | les quatre (fendues et sculptée : bloc) | 4 en carré → 4, de la muraille aux carreaux ; briques et carreaux fendus au four ; l'ardoise de muraille cuit en ardoise |
+| Ardoise de muraille, polie, briques, carreaux, sculptée | les quatre (fendues et sculptée : bloc) | l'ardoise minée la rend (l'ardoise elle-même au Toucher de soie) ; 4 en carré → 4, de la muraille aux carreaux ; briques et carreaux fendus au four ; l'ardoise de muraille cuit en ardoise |
 
 Le **sable rouge** (akasuna) tombe comme le sable, cuit en verre et porte le cactus et le satokibi.
+
+Dans le monde, la pierre cache des **amas** d'une quinzaine de blocs de long : mikage-ishi, senryoku-gan et anzan-gan sous la cote 124 (deux amas par chunk et par roche, plus un chunk sur six de 128 à 192), ōya-ishi dans l'ardoise (deux par chunk). Les minerais s'y logent comme dans la pierre ; dans l'ōya-ishi, ce sont ceux de l'ardoise. Sous le sable des plages, jusqu'à six blocs de **sagan** ; sous celui du désert, jusqu'à trente.
 
 ## L'eau et la lave
 

@@ -518,8 +518,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", "IKI", " I "], &[('I', iron), ('K', CHEST as Id)], HOPPER as Id, 1);
         add(&mut v, &["LLL", "PVP", "PPP"], &[('L', LEATHER), ('P', p), ('V', d)], NOTE as Id, 1);
         // Menuiserie et maconnerie : trois blocs en ligne font six demi-blocs, six en escalier quatre marches.
-        // Tuiles kawara : de la pierre noircie au charbon.
-        add(&mut v, &["SC", "CS"], &[('S', st), ('C', COAL)], BRICK as Id, 4);
+        // Tuiles kawara : quatre tuiles cuites (des boules d'argile passees au four).
+        add(&mut v, &["KK", "KK"], &[('K', KAWARA_HEN)], BRICK as Id, 1);
         for (mat, slab, stairs) in [(STONE, STONE_SLAB, STONE_STAIRS), (COBBLE, COBBLE_SLAB, COBBLE_STAIRS), (BRICK, KAWARA_SLAB, KAWARA_STAIRS), (VERMILION, VERMILION_SLAB, VERMILION_STAIRS)] {
             let m = [('M', mat as Id)];
             add(&mut v, &["MMM"], &m, slab as Id, 6);
@@ -802,12 +802,12 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == GUNJO_ORE as Id => GUNJO,
         // L'argile nendo cuit en terre cuite suyaki ; un raku cuit en carreau d'Arita de sa couleur.
         x if x == NENDO as Id => SUYAKI as Id,
+        NENDO_BALL => KAWARA_HEN,
         x if crate::dyes::terracotta_color(x as B).is_some() => crate::dyes::glazed(crate::dyes::terracotta_color(x as B).unwrap_or(0)) as Id,
         x if x == SAND as Id || x == AKASUNA as Id => GLASS as Id,
         // La maconnerie qui se fend ou se lisse au four (voir `ishi::smelt`).
         x if crate::ishi::smelt(x as B).is_some() => crate::ishi::smelt(x as B).unwrap_or(0) as Id,
         x if x == COBBLE as Id => STONE as Id,
-        x if x == SLATE as Id => STONE as Id,
         x if x == SATETSU as Id => TAMA_SHARD,
         // Un tronc de n'importe quelle essence donne du charbon de bois (`#logs_that_burn`).
         x if crate::woods::is_log(x as B) => COAL,
@@ -853,6 +853,7 @@ pub fn smelt_xp(input: Id) -> f64 {
         x if x == GUNJO_ORE as Id => 0.2,
         // La terre cuite : 0,35 ; l'emaillage d'un raku : 0,1.
         x if x == NENDO as Id => 0.35,
+        NENDO_BALL => 0.3,
         x if crate::woods::is_log(x as B) => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,

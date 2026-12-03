@@ -1477,6 +1477,14 @@ pub fn design(id: Id) -> Kit {
             k.b([-1.4, 3.3, 0.8], [1.2, 0.5, 1.0], rot);
             k.b([2.0, 3.3, -0.6], [1.0, 0.5, 1.2], rot);
         }
+        KAWARA_HEN => {
+            // Une tuile kawara cuite : gris argent, bombee comme une tuile de toit, son bord roule plus sombre.
+            let (clay, edge, shine) = (ma(0x6E7480, 0x5A6070, Pat::Dots), m(0x3E4450), m(0xA8B0BE));
+            k.b([0.0, 2.0, 0.0], [10.0, 3.0, 5.4], clay);
+            k.b([0.0, 3.8, 0.0], [10.0, 0.8, 3.0], clay);
+            k.b([4.6, 2.2, 0.0], [1.2, 3.6, 5.8], edge);
+            k.b([-1.6, 4.3, -0.4], [4.0, 0.3, 1.0], shine);
+        }
         URUSHI_RENGA => {
             // Une brique de laque ambree, luisante, ses aretes plus sombres.
             let (lac, edge, shine) = (ma(0xC86A1A, 0xA8520E, Pat::Dots), m(0x7A3A0A), m(0xF0B048));

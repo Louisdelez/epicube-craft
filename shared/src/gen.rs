@@ -874,7 +874,7 @@ fn veins(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, lay
             if (0..16).contains(&x) && (1..H as i32 - 1).contains(&y) && (0..16).contains(&z) {
                 let (ux, uy, uz) = (x as usize, y as usize, z as usize);
                 let cur = c.get(ux, uy, uz);
-                if cur == STONE || cur == SLATE {
+                if cur == STONE || cur == SLATE || crate::ishi::natural(cur) {
                     let open = shy > 0.0
                         && (c.get(ux, uy + 1, uz) == AIR
                             || c.get(ux, uy - 1, uz) == AIR
@@ -883,8 +883,8 @@ fn veins(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, lay
                             || (uz > 0 && c.get(ux, uy, uz - 1) == AIR)
                             || (uz < 15 && c.get(ux, uy, uz + 1) == AIR));
                     if !(open && rng.chance(shy)) {
-                        // Dans l'ardoise, le minerai garde la roche sombre autour de lui.
-                        set_m(c, ux, uy, uz, ore, (cur == SLATE) as u8);
+                        // Dans l'ardoise et l'oya-ishi, le minerai garde la roche sombre autour de lui.
+                        set_m(c, ux, uy, uz, ore, (cur == SLATE || cur == crate::ishi::block(crate::ishi::OYA)) as u8);
                     }
                 }
             }
@@ -895,6 +895,71 @@ fn veins(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, lay
                 3 => y -= 1,
                 4 => z += 1,
                 _ => z -= 1,
+            }
+        }
+    }
+}
+
+/// Un amas de roche de `size` blocs (la forme des filons de Minecraft, OreFeature) : un segment couche, long de
+/// `size` / 4, tourne au hasard et un peu penche ; le long de lui, `size` boules dont le rayon gonfle au milieu.
+/// Rend les cases prises, autour de (0, 0, 0).
+pub fn rock_blob(rng: &mut Rng, size: i32) -> Vec<[i32; 3]> {
+    let turn = rng.f() * std::f32::consts::PI;
+    let reach = size as f32 / 8.0;
+    let (sx, sz) = (turn.sin() * reach, turn.cos() * reach);
+    let (ya, yb) = ((rng.range(0, 3) - 2) as f32, (rng.range(0, 3) - 2) as f32);
+    let mut out = std::collections::HashSet::new();
+    for i in 0..size {
+        let t = i as f32 / size as f32;
+        let c = [sx - 2.0 * sx * t, ya + (yb - ya) * t, sz - 2.0 * sz * t];
+        let r = (((std::f32::consts::PI * t).sin() + 1.0) * rng.f() * size as f32 / 16.0 + 1.0) / 2.0;
+        let lo = c.map(|v| (v - r).floor() as i32);
+        let hi = c.map(|v| (v + r).floor() as i32);
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    let d = [x as f32 + 0.5 - c[0], y as f32 + 0.5 - c[1], z as f32 + 0.5 - c[2]];
+                    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < r * r {
+                        out.insert([x, y, z]);
+                    }
+                }
+            }
+        }
+    }
+    let mut v: Vec<[i32; 3]> = out.into_iter().collect();
+    v.sort();
+    v
+}
+
+/// Les amas de roche de la pierre (ore_granite, ore_diorite, ore_andesite, ore_tuff de Minecraft), amas de 64 :
+/// - mikage-ishi, senryoku-gan, anzan-gan : deux amas par chunk de 64 a 124 (de 0 a 60 dans Minecraft), et un
+///   chunk sur six un amas de 128 a 192 (de 64 a 128) ;
+/// - oya-ishi : deux amas par chunk de 0 a 64 (sous 0 dans Minecraft), dans l'ardoise.
+///
+/// Ils prennent la place de la pierre, de l'ardoise et des autres amas. On rejoue les amas des huit chunks voisins :
+/// un amas deborde de son chunk.
+fn rock_blobs(c: &mut Chunk, seed: u32, cx: i32, cz: i32) {
+    use crate::ishi::{block, natural, ANZAN, MIKAGE, OYA, SENRYOKU};
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 60, ncz, seed.wrapping_add(60)) as u64);
+            for (fam, count, lo, hi) in [(MIKAGE, -6, 128, 192), (MIKAGE, 2, 64, 124), (SENRYOKU, -6, 128, 192), (SENRYOKU, 2, 64, 124), (ANZAN, -6, 128, 192), (ANZAN, 2, 64, 124), (OYA, 2, 0, 64)] {
+                // Un nombre negatif : un amas, une fois sur autant de chunks.
+                let n = if count < 0 { rng.chance(1.0 / -count as f64) as i32 } else { count };
+                let rock = block(fam);
+                for _ in 0..n {
+                    let at = [ncx * 16 + rng.range(0, 16), rng.range(lo, hi + 1), ncz * 16 + rng.range(0, 16)];
+                    for d in rock_blob(&mut rng, 64) {
+                        let (x, y, z) = (at[0] + d[0] - cx * 16, at[1] + d[1], at[2] + d[2] - cz * 16);
+                        if !(0..16).contains(&x) || !(0..16).contains(&z) || !(1..H as i32 - 1).contains(&y) {
+                            continue;
+                        }
+                        let cur = c.get(x as usize, y as usize, z as usize);
+                        if cur == STONE || cur == SLATE || natural(cur) {
+                            set_m(c, x as usize, y as usize, z as usize, rock, 0);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1605,6 +1670,15 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 Biome::Volcano => BASALT,
                 _ => DIRT,
             };
+            // Sous le sable des plages et du desert, du sagan (le gres) : jusqu'a 6 blocs sous les plages, 30 sous le
+            // desert, selon un bruit (la profondeur secondaire des regles de surface de Minecraft).
+            let sandstone = match (filler, biome) {
+                (SAND, Biome::Desert) => 30,
+                (SAND, _) => 6,
+                _ => 0,
+            };
+            let sandstone = ((noise2(x as f64 * 0.07, z as f64 * 0.07, seed.wrapping_add(61)) * 0.5 + 0.5).clamp(0.0, 1.0) * sandstone as f32) as i32;
+            let sagan = crate::ishi::block(crate::ishi::SAGAN);
             let table = water_table(seed, x, z);
             for y in 0..=h.max(SEA) {
                 // Roche-mere : un plancher plein, puis de plus en plus trouee sur trois blocs.
@@ -1623,6 +1697,8 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     filler
                 } else if y < SLATE_Y + (hash(x, y, z, seed.wrapping_add(31)) % 8) as i32 {
                     SLATE
+                } else if y > h - 4 - sandstone {
+                    sagan
                 } else {
                     STONE
                 };
@@ -1736,7 +1812,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     hozuki_columns(&mut c, seed, cx, cz, &hs);
     hotaru_lichen(&mut c, seed, cx, cz, &hs);
 
-    // Geode : coquille de basalte, paroi de cristal, coeur vide.
+    // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide.
     if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
         for lz in 0..16usize {
             for lx in 0..16usize {
@@ -1749,7 +1825,8 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     let b = match radius - d {
                         i32::MIN..=-1 => continue,
                         0 => BASALT,
-                        1 => CRYSTAL,
+                        1 => crate::ishi::block(crate::ishi::HOKAI),
+                        2 => CRYSTAL,
                         _ => AIR,
                     };
                     c.set(lx, y as usize, lz, b);
@@ -1837,6 +1914,9 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         c.set(5, floor, 7, CHEST);
         c.set(9, floor, 7 - (den >> 4) as usize % 2 * 2 + 1, CHEST);
     }
+
+    // Les amas de roche, avant les minerais (qui s'y logent comme dans la pierre).
+    rock_blobs(&mut c, seed, cx, cz);
 
     // Minerais : chacun a son etage. Le charbon partout, le fer au milieu, l'or et le reiseki en bas,
     // le diamant tout au fond, et plus rare encore s'il affleure dans une grotte.
@@ -2418,6 +2498,65 @@ mod tests {
         }
         assert!(seen.len() >= 9, "biomes rencontres : {seen:?}");
         assert!(rivers > 20, "les rivieres creusent leur lit : {rivers}");
+    }
+
+    #[test]
+    fn rocks_lie_in_blobs_and_sagan_under_the_sand() {
+        use crate::ishi::{block, ANZAN, HOKAI, MIKAGE, OYA, SAGAN, SENRYOKU};
+        // Un amas de 64 : un boudin d'une quinzaine de blocs de long et de quelques centaines de blocs, qui ne
+        // deborde jamais d'un chunk voisin.
+        let (mut total, mut seeds) = (0, 0);
+        for s in 0..200 {
+            let b = rock_blob(&mut Rng::new(s), 64);
+            assert!(b.iter().all(|p| p[0].abs() <= 13 && p[2].abs() <= 13 && p[1].abs() <= 7), "{b:?}");
+            total += b.len();
+            seeds += 1;
+        }
+        let mean = total / seeds;
+        assert!((300..1000).contains(&mean), "{mean}");
+        // Les amas : granite, diorite, andesite dans la pierre, l'oya-ishi dans l'ardoise.
+        let mut n = [0; 4];
+        let mut ore_in_rock = 0;
+        for cz in 0..4 {
+            for cx in 0..4 {
+                let c = surface(SEED, cx, cz);
+                for y in 0..H {
+                    for z in 0..16 {
+                        for x in 0..16 {
+                            let b = c.get(x, y, z);
+                            if let Some(k) = [MIKAGE, SENRYOKU, ANZAN, OYA].iter().position(|f| block(*f) == b) {
+                                n[k] += 1;
+                                if k == 3 {
+                                    assert!(y < 70, "oya-ishi a y = {y}");
+                                } else {
+                                    assert!((57..200).contains(&y), "roche a y = {y}");
+                                }
+                            }
+                        }
+                    }
+                }
+                ore_in_rock += count(&c, COAL_ORE);
+            }
+        }
+        assert!(n.iter().all(|k| *k > 16 * 40), "{n:?}");
+        assert!(ore_in_rock > 0);
+        // Sous le sable du desert, du sagan ; la geode a sa couche de hokai-seki.
+        let (dx, dz) = (-200..200).flat_map(|x| (-200..200).map(move |z| (x * 16, z * 16))).find(|(x, z)| column(SEED, *x, *z).1 == Biome::Desert && (0..16).all(|k| column(SEED, x + k, z + k).1 == Biome::Desert)).expect("un desert");
+        let c = surface(SEED, dx.div_euclid(16), dz.div_euclid(16));
+        assert!(count(&c, block(SAGAN)) > 100, "sagan {}", count(&c, block(SAGAN)));
+        for z in 0..16 {
+            for x in 0..16 {
+                for y in 1..H - 1 {
+                    if c.get(x, y, z) == block(SAGAN) {
+                        let up = c.get(x, y + 1, z);
+                        assert!(matches!(up, SAND | AIR | WATER | CACTUS) || up == block(SAGAN), "au-dessus du sagan : {up}");
+                    }
+                }
+            }
+        }
+        let (gx, gz) = (-20..20).flat_map(|rx| (-20..20).map(move |rz| (rx, rz))).find(|(rx, rz)| geode(SEED, *rx, *rz).is_some_and(|(g, r)| column(SEED, g[0], g[2]).0 > g[1] + r + 14)).unwrap();
+        let (g, _) = geode(SEED, gx, gz).unwrap();
+        assert!(count(&surface(SEED, g[0].div_euclid(16), g[2].div_euclid(16)), block(HOKAI)) > 10);
     }
 
     #[test]

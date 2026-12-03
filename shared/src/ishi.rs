@@ -172,6 +172,12 @@ pub fn of(b: B) -> Option<(usize, u8)> {
     (FAMS[fam].forms & (1 << form) != 0 && FAMS[fam].legacy[form as usize] == 0).then_some((fam, form))
 }
 
+/// Les roches que le monde dispose en amas dans la pierre (l'etiquette `base_stone_overworld`, moins la pierre et
+/// l'ardoise) : le mikage-ishi, le senryoku-gan, l'anzan-gan et l'oya-ishi.
+pub fn natural(b: B) -> bool {
+    [MIKAGE, SENRYOKU, ANZAN, OYA].iter().any(|f| block(*f) == b)
+}
+
 pub fn is_wall(b: B) -> bool {
     of(b).is_some_and(|(_, f)| f == WALL)
 }
@@ -320,6 +326,17 @@ mod tests {
         assert_eq!(smelt(st), Some(block(LISSE)));
         assert_eq!(smelt(block(ARDOISE_MURAILLE)), Some(crate::blocks::SLATE));
         assert_eq!(crate::craft::smelt(crate::blocks::AKASUNA as Id), Some(crate::blocks::GLASS as Id));
+        // Les tuiles kawara : la boule d'argile cuit en tuile, quatre tuiles font le bloc ; l'ardoise rend sa muraille
+        // (elle-meme au Toucher de soie) et ne cuit plus.
+        use crate::items::{KAWARA_HEN, NENDO_BALL};
+        assert_eq!((crate::craft::smelt(NENDO_BALL), crate::craft::smelt_xp(NENDO_BALL)), (Some(KAWARA_HEN), 0.3));
+        let k = KAWARA_HEN;
+        assert_eq!(out([k as B, k as B, 0, k as B, k as B, 0, 0, 0, 0]), Some((crate::blocks::BRICK as Id, 1)));
+        assert_eq!(crate::craft::smelt(crate::blocks::SLATE as Id), None);
+        let mut rng = crate::util::Rng::new(1);
+        assert_eq!(crate::items::drops(crate::blocks::SLATE, 0, &mut rng), vec![crate::items::Stack::new(block(ARDOISE_MURAILLE) as Id, 1)]);
+        let silk = crate::ench::Ench::NONE.with(crate::ench::SILK_TOUCH, 1);
+        assert_eq!(crate::items::drops_with(crate::blocks::SLATE, 0, &mut rng, silk), vec![crate::items::Stack::new(crate::blocks::SLATE as Id, 1)]);
         // Chaque forme a sa fiche : a la pioche, qui la demande.
         for k in 0..FAMS.len() {
             for f in 0..FORMS {

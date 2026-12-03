@@ -357,7 +357,9 @@ pub const KOKEMOMO_MI: Id = LATE_BASE + 14;
 /// plantent les cultures anciennes.
 pub const KAGARI_TANE: Id = LATE_BASE + 15;
 pub const UTSUBO_SAYA: Id = LATE_BASE + 16;
-pub const LATE_END: Id = LATE_BASE + 17;
+/// La tuile kawara (la brique de Minecraft) : une boule d'argile cuite ; quatre font un bloc de tuiles kawara.
+pub const KAWARA_HEN: Id = LATE_BASE + 17;
+pub const LATE_END: Id = LATE_BASE + 18;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -1265,7 +1267,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1459,6 +1461,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // Les feuillages d'arbre laissent parfois une pousse, une branche ou une pomme.
         _ if crate::woods::is_leaves(b) => leaf_drops(b, crate::woods::leaves_of(b).unwrap_or(0), rng, 0),
         STONE => one(COBBLE as Id, 1),
+        // L'ardoise rend son ardoise de muraille, sauf au Toucher de soie.
+        SLATE => one(crate::ishi::block(crate::ishi::ARDOISE_MURAILLE) as Id, 1),
         // L'herbe, l'humus fuyodo et le kinshi rendent de la terre, sauf au Toucher de soie.
         GRASS | FARMLAND | SNOW | FUYODO | KINSHI => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
@@ -1715,6 +1719,7 @@ pub fn name(id: Id) -> String {
         KAKAO_MAME => "Fève de kakao",
         KUKKI => "Biscuit au kakao",
         URUSHI_RENGA => "Brique d'urushi",
+        KAWARA_HEN => "Tuile kawara",
         SOJA_NOIRCI => "Soja noirci",
         KABU_ITEM => "Kabu",
         KABU_SEEDS => "Graines de kabu",

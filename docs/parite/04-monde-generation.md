@@ -60,7 +60,7 @@ monde).
 7. **≈ 30 biomes de surface manquants** dont les familles entières savane, jungle, badlands,
    bouleaux, forêt sombre, champignons, pics enneigés distincts.
 8. **Répartition des minerais** : émeraude, quartz absents (cuivre : D4a, lapis : D5d) ; diamant ~6 fois plus rare
-   que chez Minecraft ; pas de veines géantes, pas de blobs de granite/diorite/andésite/tuf.
+   que chez Minecraft ; pas de veines géantes (les amas de granite, diorite, andésite et tuf sont là depuis D7b).
 9. **Bastions** du Nether (et 5ᵉ biome du Nether, la forêt distordue).
 10. **Variantes de villages** (désert, savane, neige, taïga) et **avant-postes de pillards**.
 11. **Placement des structures par « sets »** (espacement / séparation / sel / exclusion propres à chaque
@@ -117,7 +117,7 @@ monde).
 | Lave globale sous Y −54 (`createFluidPicker`) | danger du fond | lave dans les vides sous Y 12 (MC −52) — `shared/src/gen.rs:968` | `différent` : 2 blocs plus haut | — |
 | Lave d'aquifère (bruit `lava`, cellules 64 × 40 × 64, sous Y −10) | poches de lave éparses | — | `absent` | « Poches de magma » sous la cote MC −10 |
 | Veines géantes `OreVeinRule` (cuivre Y 0..50 + granite, fer Y −60..−8 + tuf, 70 % plein, richesse 10–30 %, 2 % de blocs bruts) | gros filons rentables | — | `absent` | « Filons de dragon » (ryūmyaku) : longs rubans de fer dans la roche sombre, de cuivre dans le granite |
-| Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | — | `absent` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
+| Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | amas de 64 (segment de 16, boules qui gonflent au milieu), mêmes nombres et cotes décalées de 64 ; les minerais s'y logent — `shared/src/gen.rs` `rock_blobs` (D7b) | `identique` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
 | 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | ordre fixe codé à la main — `shared/src/gen.rs:1133-1279` | `absent` | (technique) |
 | Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
 | `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | comble de pierre taillée sous les pièces — `shared/src/structures.rs:342-346` | `différent` : colonnes de pierre au lieu d'un talus de terre | — |
@@ -302,7 +302,7 @@ aléatoire, timidité).
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `shared/src/gen.rs:1107-1131` | `différent` : posée même loin de toute grotte, toujours 2 coffres | — |
-| `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte + cristal + vide, rayon 5–7, 1 région de 16 chunks sur 3,3 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `shared/src/gen.rs:312-320`, `:1031-1051` | `différent` : 2× plus rare, pas de calcite, pas de cristal qui pousse, pas de fissure | — |
+| `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte + cristal + vide, rayon 5–7, 1 région de 16 chunks sur 3,3 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `shared/src/gen.rs:312-320`, `:1031-1051` | `différent` : 2× plus rare, pas de cristal qui pousse, pas de fissure ; la couche de calcite (hōkai-seki) y est depuis D7b | — |
 | `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | — | `absent` | « Os de dragon » (ryūkotsu) enfouis |
 | `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | — | `absent` | « Puits des dunes » (ido de pierre) |
 | `iceberg_packed` (1/16) / `iceberg_blue` (1/200), `blue_ice` | glace, navigation | — | `absent` | « Ryūhyō » (glaces dérivantes) |
