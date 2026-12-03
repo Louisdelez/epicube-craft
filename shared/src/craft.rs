@@ -211,6 +211,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     add(v, &["SS", "PP"], &[('S', STRING), ('P', ANY_PLANKS)], LOOM as Id, 1);
     // Les katagami (les motifs de banniere) : une feuille de washi et ce qui donne son dessin. Ceux dont
     // l'ingredient n'existe pas encore ne se fabriquent pas.
+    add_any(v, &[WASHI, crate::blocks::TSUTA as Id], crate::nobori::katagami_of(crate::nobori::YAMAGATA).unwrap_or(KATAGAMI), 1);
     add_any(v, &[WASHI, BRICK as Id], crate::nobori::katagami_of(crate::nobori::ISHIGAKI).unwrap_or(KATAGAMI), 1);
     add_any(v, &[WASHI, crate::flowers::NOJIGIKU as Id], crate::nobori::katagami_of(crate::nobori::KIKU).unwrap_or(KATAGAMI), 1);
 }
@@ -1168,7 +1169,8 @@ mod tests {
         use crate::nobori;
         assert_eq!(out([0, 0, 0, 0, WASHI, BRICK as Id, 0, 0, 0]), nobori::katagami_of(nobori::ISHIGAKI).map(|k| (k, 1)));
         assert_eq!(out([crate::flowers::NOJIGIKU as Id, 0, 0, 0, 0, 0, 0, 0, WASHI]), nobori::katagami_of(nobori::KIKU).map(|k| (k, 1)));
-        assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI + 1, KATAGAMI + 4]), "les autres katagami attendent leur ingredient");
+        assert!((KATAGAMI..EXTRA_END).filter(|k| recipes().iter().any(|r| r.out == *k)).eq([KATAGAMI, KATAGAMI + 1, KATAGAMI + 4]), "les autres katagami attendent leur ingredient");
+        assert_eq!(out([0, crate::blocks::TSUTA as Id, 0, 0, WASHI, 0, 0, 0, 0]), nobori::katagami_of(nobori::YAMAGATA).map(|k| (k, 1)));
         // Une banniere a motifs et une banniere nue de la meme couleur : la copie, et la premiere reste dans la grille.
         let art = nobori::pack(&[(nobori::BORDER, dyes::BLACK), (nobori::CIRCLE, red)]);
         let white = dyes::banner(dyes::WHITE) as Id;

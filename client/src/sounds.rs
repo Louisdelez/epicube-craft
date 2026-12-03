@@ -28,7 +28,8 @@ use shared::proto::sound as kind;
 pub fn material(b: B) -> (&'static str, &'static str) {
     match b {
         GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
-        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA => ("herbe", "terre"),
+        | TALLGRASS | FLOWER | CACTUS | SOY | TEA | STEM | KABOCHA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | NORI_BLOCK | WARA
+        | TAKENOKO | TSUTA => ("herbe", "terre"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | GRAVEL | SOUL_SAND => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),

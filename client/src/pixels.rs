@@ -2544,6 +2544,27 @@ const F_KUSUDAMA: Map = [
     "................",
 ];
 const F_KUSUDAMA_PAL: &Pal = &[('l', 0x3E7A32), ('L', 0x5E9E3E), ('g', 0x4E8A3A), ('p', 0xD86A9A), ('P', 0xEC92B8), ('q', 0xF6BCD4), ('Q', 0xFFE4F0), ('r', 0xC8385A)];
+/// La liane tsuta (le lierre du Japon) : deux tiges qui serpentent sous des feuilles en coeur, cernees d'encre,
+/// eclairees en haut a gauche ; elle se raccorde d'une case a l'autre, en haut comme sur les cotes.
+const TSUTA_VINE: Map = [
+    ".dLsdLdLllllmd..",
+    "dLlLLlLdLllms...",
+    "dLllllmddLmdsd..",
+    ".dLllmd..dLdsLd.",
+    "..dLmd..dLlLLlLd",
+    "d..sd...dLllllmd",
+    "LddLd....dLllmdd",
+    "lLLlLd....sLmddL",
+    "llllmd...dLddLdL",
+    "Lllmd...dLlLLlLd",
+    "dLms..d.dLllllmd",
+    ".ddLddLd.dLllmd.",
+    ".dLlLLlLd.dLmd..",
+    ".dLllllmd..ds...",
+    "..dLllmdLddLd...",
+    "..dsLmdLlLLlLd..",
+];
+const TSUTA_PAL: &Pal = &[('s', 0x6B5A2E), ('d', 0x24502A), ('m', 0x3D8434), ('l', 0x4F9C3C), ('L', 0x86C95A)];
 const NOBANA_PAL: &Pal = &[('p', 0xF2C832), ('P', 0xFFF6D8), ('g', 0x5E9E3E)];
 /// Les spores du kusudama : un vert tendre, grene.
 const SPORE: Map = [
@@ -2584,6 +2605,7 @@ fn flora_tiles(img: &mut Img) {
     }
     Canvas::cutout(&F_KUSUDAMA, F_KUSUDAMA_PAL).blit(img, t::FLORA0 + 10, 255);
     Canvas::tiled(&SPORE, &[('a', 0x9CCB62), ('b', 0xC8E89A)]).blit(img, t::FLORA0 + 11, 255);
+    Canvas::cutout(&TSUTA_VINE, TSUTA_PAL).blit(img, t::FLORA0 + 12, 255);
 }
 
 /// Une matiere unie, a peine mouchetee : trois tons ecartes de `spread`, des grains de chacun.

@@ -393,6 +393,35 @@ fn cave(seed: u32, x: i32, y: i32, z: i32) -> bool {
     false
 }
 
+/// Les lianes des jungles (VinesFeature) : 127 essais par chunk, entre 1 et 37 blocs au-dessus de la mer (64 a 100
+/// dans Minecraft, dont la mer est a 63) ; une case d'air y prend la premiere face qui la porte, le dessus d'abord,
+/// puis le nord, le sud, l'ouest et l'est. Les voisins hors du chunk ne comptent pas.
+fn jungle_vines(c: &mut Chunk, seed: u32, cx: i32, cz: i32, biomes: &[[Biome; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 41, cz, seed) as u64) << 32 | hash(cz, 43, cx, seed) as u64);
+    for _ in 0..127 {
+        let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
+        let y = SEA + 1 + rng.range(0, 37);
+        if biomes[lz as usize][lx as usize] != Biome::Bamboo || y < 1 || y + 1 >= H as i32 {
+            continue;
+        }
+        let (ux, uy, uz) = (lx as usize, y as usize, lz as usize);
+        if c.get(ux, uy, uz) != AIR {
+            continue;
+        }
+        for d in [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]] {
+            let (nx, ny, nz) = (lx + d[0], y + d[1], lz + d[2]);
+            if !(0..16).contains(&nx) || !(0..16).contains(&nz) {
+                continue;
+            }
+            let (nb, nm) = (c.get(nx as usize, ny as usize, nz as usize), c.m[crate::chunk::idx(nx as usize, ny as usize, nz as usize)]);
+            if crate::tsuta::full_face(nb, nm, [-d[0], -d[1], -d[2]]) {
+                set_m(c, ux, uy, uz, TSUTA, crate::tsuta::bit(d));
+                break;
+            }
+        }
+    }
+}
+
 /// Ravin : longue entaille etroite, large en haut, qui se resserre vers le fond.
 fn ravine(seed: u32, x: i32, y: i32, z: i32, h: i32) -> bool {
     let top = (h - 7).min(114);
@@ -1619,7 +1648,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             }
             // Le feuillage ne prend que la place de l'air, des herbes et des fleurs ; une buche prend aussi celle
             // d'un feuillage, de l'eau et de ce qui pousse dessus.
-            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(b) || crate::flowers::petals(b);
+            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA) || crate::flowers::small(b) || crate::flowers::petals(b);
             for p in &tree.leaves {
                 if let Some((ux, uy, uz)) = spot(*p) {
                     if soft(c.get(ux, uy, uz)) {
@@ -1644,8 +1673,21 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     }
                 }
             }
+            // Ses lianes tsuta, la ou il n'y a que de l'air (ni le sol, ni l'eau).
+            let air = |q: [i32; 3]| {
+                let y = h + 1 + q[1];
+                y > SEA && y > grounds.at(x + q[0], z + q[2])
+            };
+            for (q, face) in tr::vines(&tree, &mut rng, false, &air) {
+                if let Some((ux, uy, uz)) = spot(q) {
+                    if c.get(ux, uy, uz) == AIR {
+                        set_m(&mut c, ux, uy, uz, TSUTA, face);
+                    }
+                }
+            }
         }
     }
+    jungle_vines(&mut c, seed, cx, cz, &biomes);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
     c

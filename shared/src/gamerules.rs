@@ -87,7 +87,8 @@ pub const TNT_EXPLOSION_DROP_DECAY: usize = 55;
 pub const UNIVERSAL_ANGER: usize = 56;
 pub const WATER_SOURCE_CONVERSION: usize = 57;
 pub const SPAWN_CHUNK_RADIUS: usize = 58;
-pub const COUNT: usize = 59;
+pub const SPREAD_VINES: usize = 59;
+pub const COUNT: usize = 60;
 
 pub const DEFS: [Def; COUNT] = [
     b("cycle_du_jour", "advance_time", true, "Le soleil avance"),
@@ -149,6 +150,7 @@ pub const DEFS: [Def; COUNT] = [
     b("colere_universelle", "universal_anger", false, "Une creature provoquee s'en prend a tous les joueurs"),
     b("sources_d_eau", "water_source_conversion", true, "Deux sources d'eau en font une troisieme"),
     n("rayon_des_chunks_d_apparition", "spawn_chunk_radius", 2, 0, 32, "Chunks gardes charges autour du point d'apparition"),
+    b("pousse_lianes", "spread_vines", true, "Les lianes tsuta s'etendent d'elles-memes"),
 ];
 
 /// Une regle par son nom francais, son nom de Minecraft, ou l'ancien nom de Minecraft en chameau.
@@ -228,8 +230,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fifty_nine_rules_with_minecraft_defaults() {
-        assert_eq!(DEFS.len(), 59);
+    fn sixty_rules_with_minecraft_defaults() {
+        assert_eq!(DEFS.len(), 60);
+        assert!(GameRules::default().on(SPREAD_VINES) && find("spread_vines") == Some(SPREAD_VINES));
         let r = GameRules::default();
         assert!(r.on(ADVANCE_TIME) && !r.on(KEEP_INVENTORY) && r.on(PVP));
         assert_eq!((r.get(RANDOM_TICK_SPEED), r.get(SLEEPING_PERCENTAGE), r.get(RESPAWN_RADIUS), r.get(FIRE_SPREAD_RADIUS)), (3, 100, 10, 128));

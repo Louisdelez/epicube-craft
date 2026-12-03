@@ -207,6 +207,17 @@ impl Server {
                     self.break_block(p, true);
                 }
             }
+            // La liane perd les faces qui ne tiennent plus, et disparait sans elles (VineBlock.updateShape) ; pres
+            // d'un chunk qui n'est pas charge, on ne sait pas : elle reste.
+            TSUTA => {
+                if (0..6).all(|k| self.world.get(add(p, shared::signal::DIRS6[k])).is_some()) {
+                    let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                    let n = shared::tsuta::pruned(&get, p, m);
+                    if n != m & shared::tsuta::ALL {
+                        self.world.set(p, if n == 0 { AIR } else { TSUTA }, n);
+                    }
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m)));
@@ -548,6 +559,7 @@ impl Server {
             }
             BAMBOO => self.tick_bamboo(p, m),
             TAKENOKO => self.tick_takenoko(p),
+            TSUTA => self.tick_vine(p, m),
             GRASS => self.tick_grass(p),
             FARMLAND => self.tick_farmland(p, m),
             CACTUS => self.tick_cactus(p, m),

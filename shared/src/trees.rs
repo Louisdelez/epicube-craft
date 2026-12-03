@@ -176,6 +176,66 @@ pub fn nest(tree: &Tree, rng: &mut Rng, air: &dyn Fn([i32; 3]) -> bool) -> Optio
     spots.into_iter().find(|p| air(*p) && air([p[0], p[1], p[2] + 1]))
 }
 
+/// Les lianes tsuta d'un arbre (TrunkVineDecorator, LeaveVineDecorator) : la case et la face (meta de
+/// `crate::tsuta`), depuis son pied. Le kusu de la jungle et le kusu geant en couvrent leur tronc (chaque cote de
+/// chaque buche, deux fois sur trois) et en laissent pendre de leurs feuilles (une fois sur quatre par cote libre,
+/// jusqu'a cinq cases de long) ; le hinoki des marais aussi de ses feuilles, le hirugi une fois sur huit. Le kusu
+/// ne en pousse (`grown`) n'en a pas, le kusu geant si. `air` dit ou il y a de l'air autour de l'arbre.
+pub fn vines(tree: &Tree, rng: &mut Rng, grown: bool, air: &dyn Fn([i32; 3]) -> bool) -> Vec<([i32; 3], u8)> {
+    let (trunk, leaves) = match tree.kind {
+        KUSU if !grown => (true, 0.25),
+        GIANT_KUSU => (true, 0.25),
+        MARSH_HINOKI => (false, 0.25),
+        HIRUGI | TALL_HIRUGI => (false, 0.125),
+        _ => return vec![],
+    };
+    let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
+    let mut out: Vec<([i32; 3], u8)> = Vec::new();
+    let mut taken = std::collections::HashSet::new();
+    let free = |q: [i32; 3], taken: &std::collections::HashSet<[i32; 3]>| !own.contains(&q) && !taken.contains(&q) && air(q);
+    // De l'ouest, de l'est, du nord, du sud : la face tournee vers la buche ou la feuille.
+    let sides = [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]];
+    let mut logs: Vec<[i32; 3]> = tree.logs.iter().map(|l| l.0).collect();
+    logs.sort_by_key(|p| p[1]);
+    if trunk {
+        for p in &logs {
+            for d in sides {
+                if rng.range(0, 3) > 0 {
+                    let q = [p[0] + d[0], p[1], p[2] + d[2]];
+                    if free(q, &taken) {
+                        taken.insert(q);
+                        out.push((q, crate::tsuta::bit([-d[0], 0, -d[2]])));
+                    }
+                }
+            }
+        }
+    }
+    let mut leaf: Vec<[i32; 3]> = tree.leaves.clone();
+    leaf.sort_by_key(|p| p[1]);
+    for p in &leaf {
+        for d in sides {
+            if rng.f() < leaves {
+                let mut q = [p[0] + d[0], p[1], p[2] + d[2]];
+                if !free(q, &taken) {
+                    continue;
+                }
+                let face = crate::tsuta::bit([-d[0], 0, -d[2]]);
+                taken.insert(q);
+                out.push((q, face));
+                for _ in 0..4 {
+                    q[1] -= 1;
+                    if !free(q, &taken) {
+                        break;
+                    }
+                    taken.insert(q);
+                    out.push((q, face));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// La hauteur d'un arbre : sa base, plus deux tirages (TrunkPlacer.getTreeHeight).
 fn heights(kind: u8) -> (i32, i32, i32) {
     match kind {

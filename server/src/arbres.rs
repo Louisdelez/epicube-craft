@@ -85,6 +85,12 @@ impl Server {
                 self.world.hives.insert(w, bees);
             }
         }
+        // Ses lianes tsuta (le kusu geant et le hirugi ; pas le kusu ne d'une pousse seule).
+        let world = &self.world;
+        let vines = trees::vines(&tree, &mut self.rng, true, &|q| world.get(place(q)).is_some_and(|x| x.0 == AIR));
+        for (q, face) in vines {
+            self.world.set(place(q), TSUTA, face);
+        }
         true
     }
 
@@ -204,6 +210,69 @@ impl Server {
         }
         self.world.updates.clear();
         self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
+    }
+
+    /// EPICUBE_DEMO=tsuta : un mur de pierre ou une liane s'est etendue, un auvent de feuillage d'ou elle pend, un
+    /// kusu geant et un hirugi pousses avec leurs lianes.
+    pub(crate) fn demo_vines(&mut self) {
+        let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=24 {
+            for x in -10..=26 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..34 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        // Le mur, face au joueur (vers -z), et une liane en son milieu qu'on laisse s'etendre.
+        for x in 0..12 {
+            for y in 0..7 {
+                self.world.set([o[0] + x, o[1] + y, o[2] + 8], STONE, 0);
+            }
+        }
+        self.world.set([o[0] + 5, o[1] + 4, o[2] + 7], TSUTA, shared::tsuta::bit([0, 0, 1]));
+        for _ in 0..240 {
+            let mut changes = Vec::new();
+            {
+                let world = &self.world;
+                let get = |q: [i32; 3]| world.get(q).unwrap_or((AIR, 0));
+                for x in -2..14 {
+                    for y in -1..9 {
+                        for z in 5..8 {
+                            let p = [o[0] + x, o[1] + y, o[2] + z];
+                            if let (TSUTA, m) = get(p) {
+                                changes.extend(shared::tsuta::spread(&get, p, m, &mut self.rng, 0, H as i32));
+                            }
+                        }
+                    }
+                }
+            }
+            for (q, n) in changes {
+                if q[1] >= o[1] {
+                    self.world.set(q, TSUTA, n);
+                }
+            }
+        }
+        // L'auvent : un rang de feuillage de hinoki a quatre de haut, des lianes qui en pendent, une au plafond.
+        for x in -8..-2 {
+            self.world.set([o[0] + x, o[1] + 4, o[2] + 4], woods::leaves(woods::HINOKI), woods::LEAF_WILD);
+        }
+        for (x, len) in [(-8, 4), (-6, 2), (-4, 3)] {
+            for dy in 0..len {
+                self.world.set([o[0] + x, o[1] + 4 - dy, o[2] + 3], TSUTA, shared::tsuta::bit([0, 0, 1]));
+            }
+        }
+        self.world.set([o[0] - 5, o[1] + 3, o[2] + 4], TSUTA, shared::tsuta::UP);
+        // Un kusu geant de quatre pousses, et un hirugi.
+        let k = woods::sapling(woods::KUSU);
+        for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            self.world.set([o[0] + 18 + dx, o[1], o[2] + 14 + dz], k, 0);
+        }
+        self.grow_tree([o[0] + 18, o[1], o[2] + 14]);
+        self.world.set([o[0] - 6, o[1], o[2] + 16], woods::sapling(woods::HIRUGI), 0);
+        self.grow_tree([o[0] - 6, o[1], o[2] + 16]);
     }
 
     /// EPICUBE_DEMO=bambou : un bosquet, de la pousse au bambou de seize ; devant, la botte (debout, couchee de

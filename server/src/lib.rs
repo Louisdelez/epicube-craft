@@ -738,6 +738,7 @@ impl Server {
             Ok("etageres") => srv.demo_shelves(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
+            Ok("tsuta") => srv.demo_vines(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -1939,7 +1940,7 @@ impl Server {
         // L'eau et la lave freinent la chute : on n'y prend pas de degats en tombant dedans.
         let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
         // Une echelle retient : on n'y prend pas de vitesse de chute.
-        let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| b == blocks::ROPE_LADDER));
+        let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b)));
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.
         let fall = self.clients.get(&id).filter(|c| on_ground && !c.on_ground && !c.fly && !c.dead).map(|c| c.fall_peak - pos[1]);
         if let Some(fall) = fall {
@@ -3035,7 +3036,9 @@ impl Server {
             }
             return true;
         }
-        let cell = if items::replaceable(target) { pos } else { place };
+        // Une liane visee avec une liane s'y ajoute tant qu'il lui reste une face (VineBlock.canBeReplaced).
+        let full_vine = target == blocks::TSUTA && nb == blocks::TSUTA && !shared::tsuta::room(tm);
+        let cell = if items::replaceable(target) && !full_vine { pos } else { place };
         let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
         if dist > 1 {
             return false;
@@ -3094,6 +3097,14 @@ impl Server {
             // L'echelle de corde ne pend qu'a un mur.
             blocks::ROPE_LADDER if attach == 0 || attach == 5 => return false,
             blocks::ROPE_LADDER => attach << 1,
+            // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
+            blocks::TSUTA => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                match shared::tsuta::placement(&get, cell, look) {
+                    Some(m) => m,
+                    None => return false,
+                }
+            }
             // Sous un plafond, ou contre le haut d'un cote, le demi-bloc et la marche se posent en haut, renverses.
             b if blocks::shape(b) == blocks::Shape::Slab => upper as u8,
             b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if upper { 4 } else { 0 },
@@ -4907,6 +4918,75 @@ mod sim_tests {
         srv.world.set(wall, STONE, 0);
         assert!(srv.place(id, wall, spot));
         assert_eq!(srv.world.get(spot).map(|x| x.0), Some(ROPE_LADDER));
+    }
+
+    #[test]
+    fn vines_hang_merge_fall_and_spread() {
+        let (mut srv, c) = lab();
+        let (id, _rx) = player(&mut srv, [c[0] as f64 + 0.5, c[1] as f64 + 1.0, c[2] as f64 + 0.5]);
+        srv.clients.get_mut(&id).unwrap().inv[0] = Some(Stack::new(blocks::TSUTA, 8));
+        // Un mur de pierre a l'est d'une case libre, sous un plafond.
+        let spot = [c[0] - 2, c[1] + 3, c[2]];
+        let wall = [spot[0] + 1, spot[1], spot[2]];
+        let roof = [spot[0], spot[1] + 1, spot[2]];
+        srv.world.set(wall, STONE, 0);
+        srv.world.set(roof, STONE, 0);
+        // Viser le mur en regardant vers l'est : la face est (bit 0).
+        {
+            let cl = srv.clients.get_mut(&id).unwrap();
+            cl.yaw = std::f64::consts::FRAC_PI_2;
+            cl.pitch = 0.0;
+        }
+        assert!(srv.place(id, wall, spot));
+        assert_eq!(srv.world.get(spot), Some((blocks::TSUTA, 1)));
+        // Viser la liane elle-meme en regardant en l'air : le plafond s'y ajoute.
+        srv.clients.get_mut(&id).unwrap().pitch = 1.4;
+        assert!(srv.place(id, spot, spot));
+        assert_eq!(srv.world.get(spot), Some((blocks::TSUTA, 1 | shared::tsuta::UP)));
+        // Rien d'autre ne tient : la liane ne prend plus rien.
+        assert!(!srv.place(id, spot, spot));
+        // Une liane pendue dessous, a l'est, sans mur.
+        let low = [spot[0], spot[1] - 1, spot[2]];
+        srv.world.set(low, blocks::TSUTA, 1);
+        srv.world.updates.clear();
+        // Le plafond retire, la liane garde l'est ; le mur retire, elle tombe, et celle du dessous avec elle.
+        srv.world.set(roof, AIR, 0);
+        srv.run_updates(3);
+        assert_eq!(srv.world.get(spot), Some((blocks::TSUTA, 1)));
+        srv.world.set(wall, AIR, 0);
+        srv.run_updates(3);
+        assert_eq!((srv.world.get(spot).map(|x| x.0), srv.world.get(low).map(|x| x.0)), (Some(AIR), Some(AIR)));
+        // Elle ne se recolte qu'aux ciseaux, et l'on y grimpe.
+        let mut rng = shared::util::Rng::new(3);
+        assert!(items::drops_by(blocks::TSUTA, 1, &mut rng, Default::default(), None).is_empty());
+        assert_eq!(items::drops_by(blocks::TSUTA, 1, &mut rng, Default::default(), Some(items::SHEARS)).len(), 1);
+        assert!(blocks::climbable(blocks::TSUTA) && items::replaceable(blocks::TSUTA));
+        // Au tick aleatoire, contre un grand mur, elle s'etend ; pas si la regle l'interdit.
+        for y in 0..6 {
+            for z in -4..=4 {
+                srv.world.set([c[0] + 3, c[1] + 1 + y, c[2] + z], STONE, 0);
+            }
+        }
+        let seed = [c[0] + 2, c[1] + 3, c[2]];
+        srv.world.set(seed, blocks::TSUTA, 1);
+        let count = |srv: &Server| (-1..=8).flat_map(|y| (-5..=5).map(move |z| (y, z))).filter(|(y, z)| srv.world.get([c[0] + 2, c[1] + y, c[2] + z]).is_some_and(|x| x.0 == blocks::TSUTA)).count();
+        srv.game.0[shared::gamerules::SPREAD_VINES] = 0;
+        for _ in 0..200 {
+            srv.tick_vine(seed, 1);
+        }
+        assert_eq!(count(&srv), 1);
+        srv.game.0[shared::gamerules::SPREAD_VINES] = 1;
+        for _ in 0..400 {
+            for y in 0..8 {
+                for z in -4..=4 {
+                    let p = [c[0] + 2, c[1] + y, c[2] + z];
+                    if let Some((blocks::TSUTA, m)) = srv.world.get(p) {
+                        srv.tick_vine(p, m);
+                    }
+                }
+            }
+        }
+        assert!(count(&srv) > 3, "{}", count(&srv));
     }
 
     #[test]

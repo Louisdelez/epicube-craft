@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = TAKENOKO + 1;
+pub const HIGH_END: B = TSUTA + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -33,6 +33,9 @@ pub const LOOM: B = GOZA + 1;
 /// Takenoko (la pousse de bambou de Minecraft) : ce que donne une tige de bambou plantee en terre ; elle devient
 /// bambou en poussant. Ce n'est pas un objet : on plante le bambou.
 pub const TAKENOKO: B = crate::woods::END;
+/// Liane tsuta (le lierre du Japon : la vigne de Minecraft) : elle couvre les faces des blocs qui la portent, pend
+/// des feuillages, s'etend et se grimpe (voir `tsuta`).
+pub const TSUTA: B = TAKENOKO + 1;
 
 /// Meta du bambou (BambooStalkBlock) : bit 0 la tige epaisse (`age`), bits 1 et 2 ses feuilles (0 aucune,
 /// `BAMBOO_SMALL`, `BAMBOO_LARGE`), bit 3 le sommet arrete (`stage`).
@@ -812,7 +815,7 @@ pub mod t {
     /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
     pub const TAKE0: u16 = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
-    /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama.
+    /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta.
     pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -875,6 +878,8 @@ pub enum Shape {
     /// Tige de bambou : une colonne fine ou epaisse et, vers le sommet, ses feuilles en croix (BambooStalkBlock) ;
     /// elle arrete les corps sur trois seiziemes de large.
     Bamboo,
+    /// Liane tsuta : un plan mince contre chaque face qu'elle couvre (voir `tsuta`) ; on la traverse, on y grimpe.
+    Vine,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -884,6 +889,7 @@ pub fn shape(b: B) -> Shape {
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
+        TSUTA => Shape::Vine,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1260,6 +1266,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Trapdoor if m & DOOR_OPEN != 0 => vec![panel(facing_of(m))],
         Shape::Trapdoor if m & DOOR_HINGE != 0 => vec![[0.0, 0.8125, 0.0, 1.0, 1.0, 1.0]],
         Shape::Trapdoor => vec![[0.0, 0.0, 0.0, 1.0, 0.1875, 1.0]],
+        Shape::Vine if !collide => crate::tsuta::boxes(m),
         Shape::Ladder if !collide => {
             let a = crate::signal::attach_of(m);
             vec![match a {
@@ -1505,6 +1512,11 @@ pub fn foliage(b: B) -> bool {
     b == WISTERIA || crate::woods::is_leaves(b)
 }
 
+/// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde et la liane tsuta.
+pub fn climbable(b: B) -> bool {
+    matches!(b, ROPE_LADDER | TSUTA)
+}
+
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
 pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
@@ -1538,7 +1550,7 @@ pub fn washed_away(b: B) -> bool {
         b,
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
-            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
+            | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA
     ) || is_button(b)
         || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
@@ -1732,6 +1744,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         },
         BAMBOO => t::BAMBOO,
         TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
+        TSUTA => t::FLORA0 + 12,
         SATOKIBI => t::SATOKIBI,
         SHIITAKE => t::SHIITAKE,
         BENITENGU => t::BENITENGU,

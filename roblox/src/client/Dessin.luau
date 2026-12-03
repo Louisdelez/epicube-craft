@@ -476,6 +476,23 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		if feuilles > 0 then
 			croix(groupe, coin, if feuilles == 1 then S.bambouPetites else S.bambouGrandes, info.couleur, bloc, m)
 		end
+	elseif info.forme == 22 then
+		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
+		-- a 3 : +x, -x, +z, -z) et le dessus (bit 4). On la traverse.
+		local e = 1 / 16
+		local faces = {
+			{ { 1 - e, 0, 0 }, { 1, 1, 1 } },
+			{ { 0, 0, 0 }, { e, 1, 1 } },
+			{ { 0, 0, 1 - e }, { 1, 1, 1 } },
+			{ { 0, 0, 0 }, { 1, 1, e } },
+			{ { 0, 1 - e, 0 }, { 1, 1, 1 } },
+		}
+		local peau = table.create(6, tuiles[1])
+		for k, f in faces do
+			if bit32.btest(m, bit32.lshift(1, k - 1)) then
+				pave(groupe, coin, f[1], f[2], peau, bloc)
+			end
+		end
 	elseif info.forme == 15 then
 		-- Futons et nattes goza (blocks::parts) : dessines le chevet vers +z, puis tournes dans leur sens (bits 0-1) ;
 		-- bit 2 le chevet, bit 3 un futon en deux moities (sinon l'ancien, d'une seule case).

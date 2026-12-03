@@ -387,7 +387,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             }
                         }
                     }
-                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Mat | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Gate => {
+                    Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Ladder | Shape::Vine | Shape::Mat | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Gate => {
                         // Demi-blocs et marches font de l'ombre a ce qui est dessous : leur case est sombre,
                         // ils prennent la lumiere la plus forte de leurs voisins.
                         let lit = if matches!(sh, Shape::Slab | Shape::Stairs) {

@@ -124,7 +124,7 @@ impl Server {
         let sol = sol_annonce && overlaps(world, dest - Vec3::Y * 0.1, DEMI_LARGEUR, HAUTEUR);
         let porte = [0.1, 1.2].into_iter().any(|dy| {
             let p = [to[0].floor() as i32, (to[1] + dy).floor() as i32, to[2].floor() as i32];
-            world.get(p).is_some_and(|(b, _)| matches!(b, WATER | LAVA | blocks::ROPE_LADDER))
+            world.get(p).is_some_and(|(b, _)| matches!(b, WATER | LAVA) || blocks::climbable(b))
         });
 
         // L'air : en vol, a l'eau, a l'echelle ou au sol, rien a dire ; sinon il faut redescendre.

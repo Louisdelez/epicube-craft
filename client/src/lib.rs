@@ -2947,7 +2947,7 @@ impl App {
             }
             // Echelle de corde : on monte en sautant ou en avancant contre le mur, on reste accroche
             // accroupi, et sinon on descend doucement, sans prendre de vitesse.
-            let ladder = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::blocks::ROPE_LADDER);
+            let ladder = [0.1, 1.2].into_iter().any(|dy| shared::blocks::climbable(self.world.block_at(self.pos + Vec3::Y * dy)));
             if ladder && !in_fluid {
                 let climb = jump || (self.hit_wall && wish.length() > 0.1);
                 let vy = if climb { 3.0 } else if self.sneaking { 0.0 } else { self.vel.y.max(-3.0) };

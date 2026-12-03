@@ -642,7 +642,7 @@ proposition est le nom français de la règle.
 | `spawn_wandering_traders` (oui) | marchand ambulant | pas de marchand | `absent` | `colporteur` |
 | `spawn_wardens` (oui) | gardien des profondeurs | pas de gardien | `absent` | `gardien_profondeurs` |
 | `spectators_generate_chunks` (oui) | spectateurs chargent le monde | à vérifier | `absent` | `spectateurs_generent` |
-| `spread_vines` (oui) | lianes qui poussent | pas de liane | `absent` | `pousse_lianes` |
+| `spread_vines` (oui) | lianes qui poussent | la liane tsuta s'étend au tick aléatoire tant que la règle est vraie (`server/src/croissance.rs`, D6f) | `identique` | `pousse_lianes` |
 | `tnt_explodes` (oui) | TNT active | explosif toujours actif | `différent` | `explosifs_actifs` |
 | `tnt_explosion_drop_decay` (non) | butin des explosions de TNT | à vérifier | `absent` | `perte_explosion_explosifs` |
 | `universal_anger` (non) | colère contre tous | — | `absent` | `colere_universelle` |

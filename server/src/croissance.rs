@@ -14,6 +14,7 @@
 //! - champignons : un tick sur 25 ils s'etendent (5 au plus dans 9 x 3 x 9), a moins de 13 de lumiere, sur un
 //!   bloc plein ;
 //! - bambou : un tick sur 3, 16 de haut au plus, s'arrete parfois des 11 ;
+//! - liane tsuta : un tick sur 4, elle s'etend de cote, vers le haut ou vers le bas (voir `shared::tsuta`) ;
 //! - theier : un tick sur 5, avec 9 de lumiere au-dessus.
 use super::*;
 use shared::blocks::*;
@@ -225,6 +226,21 @@ impl Server {
         let tall = self.bamboo_below(p) + 1;
         if tall < 16 {
             self.grow_bamboo(p, tall);
+        }
+    }
+
+    /// La liane tsuta au tick aleatoire : une fois sur quatre, si la regle le permet, elle s'etend (voir
+    /// `shared::tsuta::spread`).
+    pub(crate) fn tick_vine(&mut self, p: [i32; 3], m: u8) {
+        if !self.game.on(shared::gamerules::SPREAD_VINES) || self.rng.range(0, 4) != 0 {
+            return;
+        }
+        let world = &self.world;
+        let get = |q: [i32; 3]| world.get(q).unwrap_or((AIR, 0));
+        if let Some((q, n)) = shared::tsuta::spread(&get, p, m, &mut self.rng, 0, H as i32) {
+            if self.world.get(q).is_some() {
+                self.world.set(q, TSUTA, n);
+            }
         }
     }
 
