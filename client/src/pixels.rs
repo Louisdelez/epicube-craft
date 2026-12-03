@@ -2725,6 +2725,25 @@ fn door_tiles(img: &mut Img) {
     Canvas::item(&door_icon(&KURA_TOP, &KURA), STEEL_PAL).blit(img, t::DOOR_ICONS + 1, 255);
     Canvas::tiled(&AGEBUTA, AGEBUTA_PAL).blit(img, t::TRAPDOOR, 255);
     Canvas::tiled(&KURA_TRAP, STEEL_PAL).blit(img, t::IRON_TRAPDOOR, 255);
+    // Les fusuma et les age-buta des autres essences (le hinoki garde les siens) : le meme paysage a l'encre, le
+    // cadre dans le bois de l'essence, le papier a peine teinte par lui ; la trappe, dans ses planches.
+    for (e, look) in WOOD_LOOKS.iter().enumerate().skip(1) {
+        use shared::woods as w;
+        let e = e as u8;
+        let wood = |ch: char| color(look.planks, ch) & 0x00FF_FFFF;
+        let pal: Vec<(char, u32)> = vec![
+            ('w', mix(wood('a'), 0x000000, 0.25) & 0x00FF_FFFF),
+            ('p', mix(0xF2E9D8, wood('c'), 0.18) & 0x00FF_FFFF),
+            ('q', mix(0xDDD2BE, wood('c'), 0.25) & 0x00FF_FFFF),
+            ('k', 0x6B727E),
+            ('r', 0xC8382A),
+            ('h', mix(wood('a'), 0x000000, 0.5) & 0x00FF_FFFF),
+        ];
+        Canvas::tiled(&FUSUMA_TOP, &pal).blit(img, w::tile_of(e, w::T_DOOR_HIGH), 255);
+        Canvas::tiled(&FUSUMA, &pal).blit(img, w::tile_of(e, w::T_DOOR_LOW), 255);
+        Canvas::item(&door_icon(&FUSUMA_TOP, &FUSUMA), &pal).blit(img, w::tile_of(e, w::T_DOOR_ICON), 255);
+        Canvas::tiled(&AGEBUTA, look.planks).blit(img, w::tile_of(e, w::T_TRAPDOOR), 255);
+    }
     for age in 0..4usize {
         let [a, b, c, d, s, _] = COPPER_AGES[age];
         let pal: Vec<(char, u32)> = vec![('a', a), ('b', b), ('c', c), ('d', d), ('s', s)];

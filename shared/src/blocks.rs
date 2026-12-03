@@ -843,6 +843,9 @@ pub fn shape(b: B) -> Shape {
             Some(crate::woods::STAIRS) => Shape::Stairs,
             Some(crate::woods::FENCE) => Shape::Fence,
             Some(crate::woods::GATE) => Shape::Gate,
+            Some(crate::woods::DOOR) => Shape::Door,
+            Some(crate::woods::TRAPDOOR) => Shape::Trapdoor,
+            Some(crate::woods::PLATE | crate::woods::BUTTON) => Shape::Thin,
             _ => Shape::Cube,
         },
         crate::flowers::HANABIRA => Shape::Flat,
@@ -875,6 +878,22 @@ pub fn shape(b: B) -> Shape {
     }
 }
 
+/// Un sceau (le bouton) : le hanko de pierre, ou le sceau de bois de n'importe quelle essence.
+pub fn is_button(b: B) -> bool {
+    b == BUTTON || crate::woods::is_button(b)
+}
+
+/// Un plancher rossignol, la dalle de pression de bois de n'importe quelle essence : tout ce qui la touche
+/// l'enfonce.
+pub fn is_wood_plate(b: B) -> bool {
+    crate::woods::is_plate(b)
+}
+
+/// Une dalle de pression, de bois, de pierre ou de metal.
+pub fn is_plate(b: B) -> bool {
+    is_wood_plate(b) || matches!(b, STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE)
+}
+
 /// Blocs qui participent aux circuits.
 pub fn is_signal(b: B) -> bool {
     matches!(
@@ -884,6 +903,8 @@ pub fn is_signal(b: B) -> bool {
     ) || crate::copper::is_bulb(b)
         || crate::copper::is_rod(b)
         || matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate)
+        || is_button(b)
+        || is_plate(b)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -1343,7 +1364,7 @@ pub fn sturdy_up(b: B, m: u8) -> bool {
 /// case : une palissade, une cloison, une chaine dressee) ; les bannieres et les dalles de pression aussi, qui ne
 /// retiennent pourtant rien ; jamais l'echelle de corde.
 pub fn massive(b: B, m: u8) -> bool {
-    if is_banner(b) || matches!(b, PLATE | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE) {
+    if is_banner(b) || is_plate(b) {
         return true;
     }
     if b == ROPE_LADDER || !solid(b, m) {
@@ -1416,7 +1437,8 @@ pub fn washed_away(b: B) -> bool {
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
-    ) || crate::flowers::any(b)
+    ) || is_button(b)
+        || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
         || crate::woods::is_sapling(b)
 }

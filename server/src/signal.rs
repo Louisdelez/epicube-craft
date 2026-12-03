@@ -80,9 +80,9 @@ const BURN_COUNT: usize = 8;
 const BURN_WINDOW: u64 = 30;
 const BURN_REST: u64 = 80;
 
-/// Duree d'appui d'un sceau, en battements : 10 pour le hanko de pierre, 15 pour le sceau de kiri.
+/// Duree d'appui d'un sceau, en battements : 10 pour le hanko de pierre, 15 pour un sceau de bois.
 fn button_beats(b: B) -> u64 {
-    if b == WOOD_BUTTON {
+    if shared::woods::is_button(b) {
         15
     } else {
         BUTTON_BEATS
@@ -170,8 +170,8 @@ impl Server {
             }
             return;
         }
-        // Une fleche enfonce le sceau de kiri.
-        if let Some((WOOD_BUTTON, m)) = self.world.get(cell) {
+        // Une fleche enfonce un sceau de bois.
+        if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| shared::woods::is_button(*b)) {
             self.press_button(cell, m);
             return;
         }
@@ -371,11 +371,11 @@ impl Server {
         self.world.pending.push(Pending { due, pos, kind, val });
     }
 
-    /// Appui sur un sceau : le hanko de pierre reste enfonce 20 ticks, le sceau de kiri 30 (comme les boutons
+    /// Appui sur un sceau : le hanko de pierre reste enfonce 20 ticks, un sceau de bois 30 (comme les boutons
     /// de pierre et de bois de Minecraft).
     pub(crate) fn press_button(&mut self, pos: [i32; 3], m: u8) {
         let b = self.world.get(pos).map_or(BUTTON, |x| x.0);
-        if m & 1 == 0 && matches!(b, BUTTON | WOOD_BUTTON) {
+        if m & 1 == 0 && is_button(b) {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
             self.world.set(pos, b, m | 1);
             let due = self.world.rt + button_beats(b);
@@ -443,7 +443,9 @@ impl Server {
             }
             let Some((b, m)) = self.world.get(c) else { continue };
             let bit = match b {
-                PLATE | TRIPWIRE => 1,
+                TRIPWIRE => 1,
+                // Le plancher rossignol, de n'importe quelle essence : tout ce qui le touche l'enfonce.
+                _ if is_wood_plate(b) => 1,
                 // La dalle de sanctuaire ne sent que les etres vivants.
                 STONE_PLATE if living => 1,
                 LIGHT_PLATE | HEAVY_PLATE => {
@@ -474,7 +476,8 @@ impl Server {
         for p in old {
             self.world.plates.remove(&p);
             match self.world.get(p) {
-                Some((b @ (PLATE | TRIPWIRE | STONE_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
+                Some((b, m)) if is_wood_plate(b) => self.world.set(p, b, m & !1),
+                Some((b @ (TRIPWIRE | STONE_PLATE | HOOK), m)) => self.world.set(p, b, m & !1),
                 Some((b @ (LIGHT_PLATE | HEAVY_PLATE), m)) => self.world.set(p, b, m & !15),
                 Some((DETECTOR_RAIL, m)) => self.world.set(p, DETECTOR_RAIL, m & !8),
                 _ => false,
@@ -774,9 +777,10 @@ impl Server {
                     }
                     TARGET if m & 15 != 0 && free => plan.push(Pending { due: rt + 10, pos: p, kind: K_TARGET_OFF, val: 0 }),
                     // Etats restes actifs dans une sauvegarde : on leur redonne une echeance.
-                    PLATE | TRIPWIRE | STONE_PLATE if m & 1 == 1 => held.push(p),
+                    TRIPWIRE | STONE_PLATE if m & 1 == 1 => held.push(p),
+                    _ if is_wood_plate(b) && m & 1 == 1 => held.push(p),
                     DETECTOR_RAIL if m & 8 != 0 => held.push(p),
-                    BUTTON | WOOD_BUTTON if m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
+                    _ if is_button(b) && m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
                     OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
                     _ if m & 1 == 1 && shared::copper::is_rod(b) && free => plan.push(Pending { due: rt + ROD_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
@@ -879,7 +883,7 @@ impl Server {
                     self.world.set(e.pos, b, m & !1);
                 }
             }
-            (K_BUTTON_OFF, BUTTON | WOOD_BUTTON) => {
+            (K_BUTTON_OFF, _) if is_button(b) => {
                 self.world.set(e.pos, b, m & !1);
             }
             (K_BUTTON_OFF, _) if shared::copper::is_rod(b) => {
@@ -1794,6 +1798,33 @@ mod tests {
         assert_eq!(meta(&srv, wood_b) & 1, 1, "la fleche l'enfonce");
         srv.hit_target(stone_b, mid(stone_b));
         assert_eq!(meta(&srv, stone_b) & 1, 0, "pas le hanko de pierre");
+
+        // Le sceau et le plancher rossignol de chaque essence : 15 battements d'appui, la fleche qui enfonce le
+        // sceau, et le plancher que tout enfonce, un simple objet compris ; ils allument la lampe voisine.
+        for e in 0..shared::woods::COUNT {
+            let (mut srv, c) = lab();
+            let (button, plate) = (shared::woods::button(e), shared::woods::plate(e));
+            let (b_at, lamp_b, p_at, lamp_p) = (at(c, -3, 0), at(c, -2, 0), at(c, 2, 0), at(c, 3, 0));
+            srv.world.set(b_at, button, 0);
+            srv.world.set(lamp_b, LAMP, 0);
+            srv.world.set(p_at, plate, 0);
+            srv.world.set(lamp_p, LAMP, 0);
+            srv.press_button(b_at, 0);
+            beats(&mut srv, 2);
+            assert_eq!((meta(&srv, b_at) & 1, meta(&srv, lamp_b) & 1), (1, 1), "{} allume la lampe", shared::items::name(button));
+            beats(&mut srv, 9);
+            assert_eq!(meta(&srv, b_at) & 1, 1, "{} tient plus de 10 battements", shared::items::name(button));
+            beats(&mut srv, 6);
+            assert_eq!(meta(&srv, b_at) & 1, 0, "{} remonte apres 15", shared::items::name(button));
+            srv.hit_target(b_at, mid(b_at));
+            assert_eq!(meta(&srv, b_at) & 1, 1, "la fleche l'enfonce");
+            srv.spawn_drop(mid(p_at), Vec3::new(0.0, 0.0, 0.0), Stack::new(DIRT as u16, 1), 10.0);
+            beats(&mut srv, 2);
+            assert_eq!((meta(&srv, p_at) & 1, meta(&srv, lamp_p) & 1), (1, 1), "{} sent un objet", shared::items::name(plate));
+            srv.drops.clear();
+            beats(&mut srv, PLATE_BEATS as usize + 2);
+            assert_eq!(meta(&srv, p_at) & 1, 0, "{} remonte", shared::items::name(plate));
+        }
 
         // Tansu a clochette : un cran par joueur qui l'a ouvert, et la lampe a cote s'allume.
         let (mut srv, c) = lab();

@@ -796,8 +796,11 @@ pub fn icon(id: Id) -> u16 {
     if let Some(t) = crate::copper::icon(id as B) {
         return t;
     }
+    // La porte fusuma de chaque essence se tient en main sous sa petite image.
+    if let Some((crate::woods::DOOR, e)) = crate::woods::of(id as B) {
+        return crate::woods::tile_of(e, crate::woods::T_DOOR_ICON);
+    }
     match id as B {
-        DOOR => return t::DOOR_ICONS,
         IRON_DOOR => return t::DOOR_ICONS + 1,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
         GOZA => return t::GOZA_ICON,
@@ -876,7 +879,8 @@ pub fn needs_support(b: B) -> bool {
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
     match b {
-        LEVER | BUTTON | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
+        LEVER | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
+        _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
         // Le tsuri-doro pendu tient au bloc du dessus.
@@ -915,9 +919,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         TATAMI => solid(below, 0),
         // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
         _ if crate::dyes::carpet_color(b).is_some() => below != AIR,
-        TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
-            opaque(below) || crate::dyes::is_glass(below)
-        }
+        TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
+        _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).
         _ if crate::blocks::is_lantern(b) || crate::blocks::is_candle(b) => {

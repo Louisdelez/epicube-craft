@@ -49,8 +49,10 @@ pub const STAIRS: u8 = 8;
 pub const FENCE: u8 = 9;
 /// Le kido (le portillon) : il s'ouvre a la main ou au ki, dans le sens ou l'on regarde (meta : celle des portes).
 pub const GATE: u8 = 10;
+/// La porte fusuma (deux blocs de haut) et la trappe age-buta : la meta des portes (`blocks::DOOR_OPEN`...).
 pub const DOOR: u8 = 11;
 pub const TRAPDOOR: u8 = 12;
+/// Le plancher rossignol (la dalle de pression de bois) et le sceau de bois (le bouton, presse 30 ticks).
 pub const PLATE: u8 = 13;
 pub const BUTTON: u8 = 14;
 /// Les feuillages de plus : l'orange et le dore du kaede (places 0 et 1).
@@ -89,12 +91,16 @@ pub fn id(form: u8, essence: u8) -> B {
         (SAPLING, SAKURA) => blocks::SAPLING,
         (SLAB, HINOKI) => blocks::PLANK_SLAB,
         (STAIRS, HINOKI) => blocks::PLANK_STAIRS,
+        (DOOR, HINOKI) => blocks::DOOR,
+        (TRAPDOOR, HINOKI) => blocks::TRAPDOOR,
+        (PLATE, HINOKI) => blocks::PLATE,
+        (BUTTON, HINOKI) => blocks::WOOD_BUTTON,
         _ => START + form as B * 16 + (essence & 15) as B,
     }
 }
 
 /// Les formes qui existent deja pour chaque essence.
-const MADE: [u8; 11] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE];
+const MADE: [u8; 15] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD, PLANKS, LEAVES, SAPLING, SLAB, STAIRS, FENCE, GATE, DOOR, TRAPDOOR, PLATE, BUTTON];
 /// Les quatre formes du tronc (les etiquettes `*_logs` de Minecraft).
 const LOG_FORMS: [u8; 4] = [LOG, STRIPPED_LOG, WOOD, STRIPPED_WOOD];
 
@@ -109,6 +115,10 @@ pub fn of(b: B) -> Option<(u8, u8)> {
         blocks::SAPLING => Some((SAPLING, SAKURA)),
         blocks::PLANK_SLAB => Some((SLAB, HINOKI)),
         blocks::PLANK_STAIRS => Some((STAIRS, HINOKI)),
+        blocks::DOOR => Some((DOOR, HINOKI)),
+        blocks::TRAPDOOR => Some((TRAPDOOR, HINOKI)),
+        blocks::PLATE => Some((PLATE, HINOKI)),
+        blocks::WOOD_BUTTON => Some((BUTTON, HINOKI)),
         KAEDE_ORANGE | KAEDE_GOLD => Some((LEAVES, KAEDE)),
         _ if (START..END).contains(&b) => {
             let k = b - START;
@@ -190,6 +200,23 @@ pub fn gate(essence: u8) -> B {
     id(GATE, essence)
 }
 
+/// La porte fusuma, la trappe age-buta, le plancher rossignol et le sceau d'une essence.
+pub fn door(essence: u8) -> B {
+    id(DOOR, essence)
+}
+
+pub fn trapdoor(essence: u8) -> B {
+    id(TRAPDOOR, essence)
+}
+
+pub fn plate(essence: u8) -> B {
+    id(PLATE, essence)
+}
+
+pub fn button(essence: u8) -> B {
+    id(BUTTON, essence)
+}
+
 /// La forme d'un bloc de bois (`LOG`, `PLANKS`, `SLAB`...) ; rien pour les autres blocs.
 pub fn form(b: B) -> Option<u8> {
     of(b).map(|(form, _)| form)
@@ -252,6 +279,25 @@ pub fn is_gate(b: B) -> bool {
     form(b) == Some(GATE)
 }
 
+/// Une porte de bois de n'importe quelle essence (l'etiquette `wooden_doors`), une trappe (`wooden_trapdoors`).
+pub fn is_door(b: B) -> bool {
+    form(b) == Some(DOOR)
+}
+
+pub fn is_trapdoor(b: B) -> bool {
+    form(b) == Some(TRAPDOOR)
+}
+
+/// Un plancher rossignol de n'importe quelle essence (`wooden_pressure_plates`), un sceau de bois
+/// (`wooden_buttons`).
+pub fn is_plate(b: B) -> bool {
+    form(b) == Some(PLATE)
+}
+
+pub fn is_button(b: B) -> bool {
+    form(b) == Some(BUTTON)
+}
+
 /// Les trois feuillages du kaede, dans l'ordre : rouge, orange, dore.
 pub fn kaede_leaves(color: u8) -> B {
     [blocks::MAPLE_LEAVES, KAEDE_ORANGE, KAEDE_GOLD][(color % 3) as usize]
@@ -293,6 +339,8 @@ pub const T_DOOR_HIGH: u16 = 8;
 pub const T_TRAPDOOR: u16 = 9;
 pub const T_BARK_LYING: u16 = 10;
 pub const T_STRIPPED_LYING: u16 = 11;
+/// La porte telle qu'on la tient en main.
+pub const T_DOOR_ICON: u16 = 12;
 pub const T_ORANGE: u16 = 14;
 pub const T_GOLD: u16 = 15;
 
@@ -303,6 +351,10 @@ pub fn tile_of(essence: u8, k: u16) -> u16 {
         (HINOKI, T_BARK) => t::LOG_SIDE,
         (HINOKI, T_RINGS) => t::LOG_TOP,
         (HINOKI, T_PLANKS) => t::PLANKS,
+        (HINOKI, T_DOOR_LOW) => t::DOOR,
+        (HINOKI, T_DOOR_HIGH) => t::DOOR_TOP,
+        (HINOKI, T_TRAPDOOR) => t::TRAPDOOR,
+        (HINOKI, T_DOOR_ICON) => t::DOOR_ICONS,
         (SAKURA, T_LEAVES) => t::LEAVES,
         (SAKURA, T_SAPLING) => t::SAPLING,
         (SUGI, T_LEAVES) => t::CEDAR_LEAVES,
@@ -322,8 +374,13 @@ pub fn tile(b: B, m: u8, face: usize) -> Option<u16> {
         LOG | WOOD => tile_of(essence, T_BARK),
         STRIPPED_LOG | STRIPPED_WOOD if log_lying(m, face) => tile_of(essence, T_STRIPPED_LYING),
         STRIPPED_LOG | STRIPPED_WOOD => tile_of(essence, T_STRIPPED),
+        DOOR if m & blocks::DOOR_UPPER != 0 => tile_of(essence, T_DOOR_HIGH),
+        DOOR => tile_of(essence, T_DOOR_LOW),
+        TRAPDOOR => tile_of(essence, T_TRAPDOOR),
+        // Le plancher rossignol de hinoki garde ses lattes de toujours.
+        PLATE if essence == HINOKI => blocks::t::PLATE,
         // La menuiserie montre les planches de son essence.
-        PLANKS | SLAB | STAIRS | FENCE | GATE => tile_of(essence, T_PLANKS),
+        PLANKS | SLAB | STAIRS | FENCE | GATE | PLATE | BUTTON => tile_of(essence, T_PLANKS),
         LEAVES => match b {
             KAEDE_ORANGE => tile_of(KAEDE, T_ORANGE),
             KAEDE_GOLD => tile_of(KAEDE, T_GOLD),
@@ -358,6 +415,10 @@ pub fn name(b: B) -> Option<String> {
         STAIRS => format!("Marches de {wood}"),
         FENCE => format!("Kakine de {wood}"),
         GATE => format!("Kido de {wood}"),
+        DOOR => format!("Fusuma de {wood}"),
+        TRAPDOOR => format!("Age-buta de {wood}"),
+        PLATE => format!("Plancher rossignol de {wood}"),
+        BUTTON => format!("Sceau de {wood}"),
         LEAVES => match b {
             blocks::MAPLE_LEAVES => "Feuillage rouge de kaede".to_string(),
             KAEDE_ORANGE => "Feuillage orange de kaede".to_string(),
@@ -392,8 +453,25 @@ mod tests {
         assert_eq!((0..3).map(kaede_leaves).map(leaves_of).collect::<Vec<_>>(), vec![Some(KAEDE); 3]);
         assert_eq!(name(KAEDE_GOLD).as_deref(), Some("Feuillage doré de kaede"));
         assert_eq!(name(log(SUGI)).as_deref(), Some("Tronc de sugi"));
-        // 10 essences x 11 formes, moins les 8 blocs d'avant, plus les 2 feuillages de plus.
-        assert_eq!(range_ids().count(), 10 * 11 - 8 + 2);
+        // 10 essences x 15 formes, moins les 12 blocs d'avant, plus les 2 feuillages de plus.
+        assert_eq!(range_ids().count(), 10 * 15 - 12 + 2);
+        // Portes, trappes, planchers rossignols et sceaux : ceux de hinoki gardent leur numero d'avant.
+        assert_eq!((door(HINOKI), trapdoor(HINOKI), plate(HINOKI), button(HINOKI)), (blocks::DOOR, blocks::TRAPDOOR, blocks::PLATE, blocks::WOOD_BUTTON));
+        assert_eq!((of(blocks::DOOR), of(blocks::WOOD_BUTTON)), (Some((DOOR, HINOKI)), Some((BUTTON, HINOKI))));
+        assert_eq!((door(SUGI), trapdoor(KAEDE), plate(SAKURA), button(YANAGI)), (START + 11 * 16 + 1, START + 12 * 16 + 9, START + 13 * 16 + 7, START + 14 * 16 + 8));
+        assert!(is_door(door(MATSU)) && is_trapdoor(blocks::TRAPDOOR) && is_plate(plate(KUSU)) && is_button(blocks::WOOD_BUTTON));
+        assert!(!is_door(blocks::IRON_DOOR) && !is_plate(blocks::STONE_PLATE) && !is_button(blocks::BUTTON));
+        {
+            use blocks::{shape, Shape, DOOR_UPPER};
+            assert_eq!((shape(door(SUGI)), shape(trapdoor(SUGI)), shape(plate(SUGI)), shape(button(SUGI))), (Shape::Door, Shape::Trapdoor, Shape::Thin, Shape::Thin));
+            // La porte a ses deux moities ; plancher et sceau montrent les planches de leur essence.
+            assert_eq!((tile(door(SUGI), 0, 0), tile(door(SUGI), DOOR_UPPER, 0)), (Some(tile_of(SUGI, T_DOOR_LOW)), Some(tile_of(SUGI, T_DOOR_HIGH))));
+            assert_eq!((tile(blocks::DOOR, DOOR_UPPER, 0), tile(blocks::TRAPDOOR, 0, 0), tile(blocks::PLATE, 0, 0)), (Some(blocks::t::DOOR_TOP), Some(blocks::t::TRAPDOOR), Some(blocks::t::PLATE)));
+            assert_eq!((tile(plate(SUGI), 0, 0), tile(button(SUGI), 0, 0)), (Some(tile_of(SUGI, T_PLANKS)), Some(tile_of(SUGI, T_PLANKS))));
+            assert!(blocks::opens_by_hand(door(KAEDE)) && blocks::opens_by_hand(trapdoor(KAEDE)) && blocks::is_signal(plate(KAEDE)) && blocks::is_signal(button(KAEDE)));
+            assert!(blocks::is_button(button(KAEDE)) && blocks::is_button(blocks::BUTTON) && blocks::is_wood_plate(blocks::PLATE) && blocks::is_plate(blocks::HEAVY_PLATE));
+        }
+        assert_eq!((name(door(SUGI)).as_deref(), name(blocks::WOOD_BUTTON).as_deref()), (Some("Fusuma de sugi"), Some("Sceau de hinoki")));
         // La menuiserie : le demi-plancher et les marches de hinoki gardent leur numero d'avant.
         assert_eq!((slab(HINOKI), stairs(HINOKI)), (blocks::PLANK_SLAB, blocks::PLANK_STAIRS));
         assert_eq!((of(blocks::PLANK_SLAB), of(blocks::PLANK_STAIRS)), (Some((SLAB, HINOKI)), Some((STAIRS, HINOKI))));

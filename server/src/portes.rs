@@ -317,6 +317,31 @@ mod tests {
             srv.tick_updates();
             assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![fence]);
             srv.drops.clear();
+            // La fusuma de l'essence : deux moities, la main l'ouvre, et cassee par le haut elle se rend une fois.
+            let (door, trap) = (woods::door(e), woods::trapdoor(e));
+            let high = [at[0], at[1] + 1, at[2]];
+            give(&mut srv, id, door);
+            srv.clients.get_mut(&id).unwrap().hit = [0.2, 1.0, 0.5];
+            srv.use_item(id, Some((floor, at)));
+            let f = 3 << DOOR_FACING;
+            assert_eq!((srv.world.get(at), srv.world.get(high)), (Some((door, f)), Some((door, f | DOOR_UPPER))), "{}", shared::items::name(door));
+            srv.use_item(id, Some((high, [high[0], high[1], high[2] + 1])));
+            assert_eq!((srv.world.get(at), srv.world.get(high)), (Some((door, f | DOOR_OPEN)), Some((door, f | DOOR_OPEN | DOOR_UPPER))));
+            srv.break_block(high, true);
+            srv.tick_updates();
+            assert_eq!(srv.world.get(at).map(|x| x.0), Some(AIR));
+            assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<u16>>(), vec![door]);
+            srv.drops.clear();
+            // Son age-buta : posee sur le sol, en bas de la case ; la main la dresse, le ki aussi.
+            give(&mut srv, id, trap);
+            srv.clients.get_mut(&id).unwrap().hit = [0.5, 1.0, 0.5];
+            srv.use_item(id, Some((floor, at)));
+            let shut = srv.world.get(at).expect("la trappe est posee");
+            assert_eq!((shut.0, shut.1 & (DOOR_OPEN | DOOR_HINGE)), (trap, 0), "{}", shared::items::name(trap));
+            srv.use_item(id, Some((at, [at[0], at[1] + 1, at[2]])));
+            assert_eq!(srv.world.get(at), Some((trap, shut.1 | DOOR_OPEN)));
+            srv.world.set(at, AIR, 0);
+            srv.drops.clear();
         }
     }
 

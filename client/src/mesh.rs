@@ -362,7 +362,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                     cuboid(&mut out.ov, &mut out.oi, o, mn, mx, [t::BEDROCK; 6], 0, own);
                                 }
                             }
-                            PLATE | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => {
+                            _ if is_plate(b) => {
                                 let down = if matches!(b, LIGHT_PLATE | HEAVY_PLATE) { m & 15 != 0 } else { m & 1 == 1 };
                                 let h = if down { 0.03 } else { 0.0625 };
                                 cuboid(&mut out.ov, &mut out.oi, o, [0.0625, 0.0, 0.0625], [0.9375, h, 0.9375], [tile(b, m, 0); 6], 0, own);
@@ -379,7 +379,8 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                 (mn[axis], mx[axis]) = if a[axis] > 0 { (1.0 - depth, 1.0) } else { (0.0, depth) };
                                 let skin = match b {
                                     HOOK => t::HOOK,
-                                    WOOD_BUTTON => t::PLANKS,
+                                    // Le sceau de bois, dans les planches de son essence.
+                                    _ if shared::woods::is_button(b) => tile(b, m, 0),
                                     _ => t::BUTTON,
                                 };
                                 cuboid(&mut out.ov, &mut out.oi, o, mn, mx, [skin; 6], 0, own);

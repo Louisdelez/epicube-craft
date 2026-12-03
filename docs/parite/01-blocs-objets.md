@@ -359,9 +359,9 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:repeater` | relais 1–4 ticks, verrouillable ; aucune lumière | Relais ofuda `REPEATER` blocks.rs:55 | différent : émet 5 de lumière allumé (blocks.rs:526) | — |
 | `minecraft:comparator` | compare, soustrait, lit les conteneurs ; aucune lumière | Balance onmyō `COMPARATOR` blocks.rs:57 | différent : émet 5 de lumière (blocks.rs:527) | — |
 | `minecraft:lever` | 0,5 ; levier | Levier de bambou `LEVER` blocks.rs:37 | différent : dureté 0 (items.rs:524) | — |
-| `minecraft:stone_button` | 0,5 ; impulsion 20 ticks (1 s) | Sceau hanko `BUTTON` blocks.rs:59 | différent : dureté 0 (items.rs:524) | — |
-| `minecraft:stone_pressure_plate` | plaque de pierre : joueurs et créatures seulement | — | absent | dalle de pierre qui grince |
-| `minecraft:light_weighted_pressure_plate` `minecraft:heavy_weighted_pressure_plate` (×2) | plaques pondérées : signal selon le nombre d'entités | — | absent | plateaux de balance « tenbin » d'or et de fer |
+| `minecraft:stone_button` | 0,5 ; impulsion 20 ticks (1 s) | Sceau hanko `BUTTON` | identique : 0,5/0,5, 20 ticks (`props.rs`, `server/src/signal.rs`) | — |
+| `minecraft:stone_pressure_plate` | plaque de pierre : joueurs et créatures seulement | Dalle de sanctuaire `STONE_PLATE` | identique : 0,5, ne sent que les êtres vivants | — |
+| `minecraft:light_weighted_pressure_plate` `minecraft:heavy_weighted_pressure_plate` (×2) | plaques pondérées : signal selon le nombre d'entités | Plateaux de balance léger et lourd `LIGHT_PLATE`, `HEAVY_PLATE` | identique : un cran par entité, un cran par dix | — |
 | `minecraft:piston` `minecraft:sticky_piston` `minecraft:piston_head` (×3) | poussoir (12 blocs), gluant ; tête 1,5 | Poussoirs karakuri `PISTON` `STICKY_PISTON` `PISTON_HEAD` blocks.rs:63-66 | identique (recette gluante : un onigiri en guise de boule de slime, craft.rs:142) | — |
 | `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | — | absent (technique) | — |
 | `minecraft:observer` | 3/3 ; pioche requise ; impulsion au changement | Daruma guetteur `OBSERVER` blocks.rs:68 | différent : récoltable à la main | — |
@@ -385,7 +385,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 |---|---|---|---|---|
 | `minecraft:rail` | 0,7 ; 6 fers + bâton → 16 ; virages | Rail `RAIL` blocks.rs:79 | différent : dureté 0,3 (items.rs:526) | — |
 | `minecraft:powered_rail` | 0,7 ; propulse | Rail de reiseki `POWERED_RAIL` blocks.rs:81 | différent : dureté 0,3 | — |
-| `minecraft:detector_rail` | 0,7 ; signal au passage | Rail guetteur `DETECTOR_RAIL` blocks.rs:83 | différent : dureté 0,3 | — |
+| `minecraft:detector_rail` | 0,7 ; signal au passage | Rail guetteur `DETECTOR_RAIL` | identique : 0,7 (`props.rs`) ; six lingots de fer, une dalle de sanctuaire, une poudre de reiseki → 6 (D6d) | — |
 | `minecraft:activator_rail` | 0,7 ; éjecte, amorce la TNT du wagonnet | — | absent | rail à sceau « fūin » |
 | `minecraft:minecart` | wagonnet (5 fers), pile de 1 | Chariot daihachi `CART` items.rs:98 | identique (craft.rs:176) | — |
 | `minecraft:chest_minecart` `minecraft:furnace_minecart` `minecraft:tnt_minecart` `minecraft:hopper_minecart` (×4) | wagonnets à coffre, à moteur, explosif, à trémie | — | absent | daihachi à tansu, à fourneau, à feux d'artifice, à trémie masu |
@@ -460,8 +460,9 @@ Minecraft a 10 essences d'arbres (chêne, épicéa, bouleau, jungle, acacia, ch�
 peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a depuis D6a les dix essences d'arbres
 (hinoki, sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura, kaede : `woods.rs`), chacune avec son tronc, ses
 planches, son feuillage et sa pousse, depuis D6b son tronc écorcé, son bois et son bois écorcé, et depuis D6c son
-demi-plancher, ses marches, son kakine (barrière) et son kido (portillon) ; leurs autres ouvrages viennent lot par lot
-(D6d et D6e), et le bois laqué vermillon reste propre à Epicube.
+demi-plancher, ses marches, son kakine (barrière) et son kido (portillon), et depuis D6d sa fusuma (porte), son age-buta
+(trappe), son plancher rossignol (dalle de pression) et son sceau (bouton) ; pancartes, étagères et barques viennent en D6e,
+et le bois laqué vermillon reste propre à Epicube.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
@@ -485,12 +486,12 @@ demi-plancher, ses marches, son kakine (barrière) et son kido (portillon) ; leu
 | `minecraft:*_fence_gate` (×13) | portillons (s'ouvrent, au signal aussi) | Kido, un par essence d'arbre (D6c, `woods::gate`, `Server::toggle_gate`) | différent : dix sur treize (manquent bambou et tiges du Nether) ; 2/3, hache, 4 bâtons et 2 planches → 1, posé en travers du regard, ouvert s'il reçoit du ki, s'ouvre à la main du côté opposé au joueur, obéit au ki, arrête sur un bloc et demi fermé ; pas d'abaissement entre murets, pas d'ouverture à la bourrasque | portillon « kido » |
 | `minecraft:iron_door` `minecraft:iron_trapdoor` (×2) | porte et trappe de fer : seulement au signal | Porte de kura `IRON_DOOR` (plaques rivetées, judas) et trappe de kura `IRON_TRAPDOOR` (D4e) | identique (5/5 ; la porte se ramasse à la main, la trappe veut une pioche) | — |
 | `minecraft:oak_door` | 3/3 ; 2 blocs de haut, 3/16 d'épaisseur ; 6 planches → 3 | Porte fusuma `DOOR` (paysage à l'encre, hikite), `server/src/portes.rs` (D4e) | identique (deux moitiés, charnière de getHinge, panneau qui tourne, ki par l'une ou l'autre moitié, appui plein, butin de la moitié basse) | — |
-| `minecraft:*_door` (×12) | 12 autres portes de bois | — | absent | portes coulissantes « shōji-do », « amado » |
+| `minecraft:*_door` (×12) | 12 autres portes de bois | Fusuma de chacune des neuf autres essences d'arbres (D6d, `woods::door`) | différent : 3/3, hache, six planches de l'essence → 3, mêmes règles que la fusuma de hinoki, combustible 10 s ; un même paysage à l'encre, seul le cadre change de bois ; manquent bambou et tiges du Nether | portes coulissantes « shōji-do », « amado » |
 | `minecraft:oak_trapdoor` | 3/3 ; 6 planches → 2 ; haut ou bas, s'ouvre à la main et au signal | Age-buta `TRAPDOOR` (D4e) | identique | — |
-| `minecraft:*_trapdoor` (×12) | 12 autres trappes de bois | — | absent | (avec chaque essence) |
-| `minecraft:oak_pressure_plate` | plaque de bois 0,5 : toute entité | Plancher rossignol `PLATE` blocks.rs:61 | identique | — |
-| `minecraft:*_pressure_plate` (×12) | 12 autres plaques de bois | — | absent | (avec chaque essence) |
-| `minecraft:*_button` (×13) | boutons de bois (impulsion 30 ticks, flèches) | — | absent | sceau de bois « ki-in » |
+| `minecraft:*_trapdoor` (×12) | 12 autres trappes de bois | Age-buta de chacune des neuf autres essences (D6d, `woods::trapdoor`) | différent : 3/3, hache, six planches → 2, main et ki, combustible 15 s ; manquent bambou et tiges du Nether | (avec chaque essence) |
+| `minecraft:oak_pressure_plate` | plaque de bois 0,5 : toute entité | Plancher rossignol de hinoki `PLATE` | identique : 0,5, deux planches de hinoki → 1, tout ce qui le touche l'enfonce | — |
+| `minecraft:*_pressure_plate` (×12) | 12 autres plaques de bois | Plancher rossignol de chacune des neuf autres essences (D6d, `woods::plate`) | différent : 0,5, hache, deux planches → 1, toute entité, combustible 15 s ; manquent bambou et tiges du Nether | (avec chaque essence) |
+| `minecraft:*_button` (×13) | boutons de bois (impulsion 30 ticks, flèches) | Sceau de bois de chacune des dix essences (D6d, `woods::button` ; celui de hinoki est l'ancien sceau de kiri) | différent : dix sur treize (manquent bambou et tiges du Nether) ; 0,5, hache, une planche → 1, 30 ticks, la flèche l'enfonce, sol, mur ou plafond, combustible 5 s | sceau de bois « ki-in » |
 | `minecraft:*_sign` (×52) | panneaux, muraux, suspendus (13 essences × 4) : texte, teinture, cire | — | absent | panneau « kanban », plaque votive « ema » suspendue |
 | `minecraft:*_shelf` (×13) | étagères (13 essences) : 3 objets exposés, échange avec la barre d'action | — | absent | étagère « tana » |
 

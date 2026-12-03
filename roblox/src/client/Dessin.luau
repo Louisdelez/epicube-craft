@@ -96,6 +96,18 @@ local function tourner(px: { number }, dir: number): ({ number }, { number })
 	end
 	return { x0, y0, z0 }, { x1, y1, z1 }
 end
+-- Une dalle de pression : le plancher rossignol de chaque essence, la dalle de pierre, d'or ou de fer.
+local function estDalle(bloc: number): boolean
+	return bloc == B.plaque
+		or bloc == B.dallePierre
+		or bloc == B.dalleOr
+		or bloc == B.dalleFer
+		or (bloc >= B.plaquesBois and bloc < B.plaquesBois + 16)
+end
+-- Un sceau de bois, de n'importe quelle essence.
+local function estSceauDeBois(bloc: number): boolean
+	return bloc == B.boutonBois or (bloc >= B.boutonsBois and bloc < B.boutonsBois + 16)
+end
 -- Les pieces d'un kido dessine le sens vers +z, en seiziemes (blocks::gate_parts) : ses deux montants, puis ses
 -- battants fermes ou rabattus.
 local MONTANTS = { { 0, 5, 7, 2, 16, 9 }, { 14, 5, 7, 16, 16, 9 } }
@@ -545,10 +557,14 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			end
 			pave(groupe, coin, mn, mx, table.create(6, S.verrou), bloc)
 		end
-	elseif bloc == B.plaque then
-		local h = if bit32.band(m, 1) == 1 then 0.03 else 0.0625
-		pave(groupe, coin, { 0.0625, 0, 0.0625 }, { 0.9375, h, 0.9375 }, table.create(6, S.plaque), bloc)
-	elseif bloc == B.bouton or bloc == B.crochet then
+	elseif estDalle(bloc) then
+		-- Enfoncee, la dalle s'abaisse : celles d'or et de fer comptent ce qui pese sur elles (quatre bits).
+		local pesee = bloc == B.dalleOr or bloc == B.dalleFer
+		local enfoncee = bit32.band(m, if pesee then 15 else 1) ~= 0
+		local h = if enfoncee then 0.03 else 0.0625
+		local t = table.create(6, if tuiles then tuiles[1] else S.plaque)
+		pave(groupe, coin, { 0.0625, 0, 0.0625 }, { 0.9375, h, 0.9375 }, t, bloc)
+	elseif bloc == B.bouton or bloc == B.crochet or estSceauDeBois(bloc) then
 		-- Sceau hanko : petit pave colle a son support, enfonce quand il est presse.
 		local a = accroche(m)
 		local axe = if a[1] ~= 0 then 1 elseif a[2] ~= 0 then 2 else 3
@@ -562,7 +578,12 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		else
 			mn[axe], mx[axe] = 0, profond
 		end
-		pave(groupe, coin, mn, mx, table.create(6, if bloc == B.crochet then S.crochet else S.bouton), bloc)
+		-- Le sceau de bois est taille dans les planches de son essence.
+		local peau = if bloc == B.crochet
+			then S.crochet
+			elseif bloc == B.bouton or not tuiles then S.bouton
+			else tuiles[1]
+		pave(groupe, coin, mn, mx, table.create(6, peau), bloc)
 	elseif info.forme == 2 then
 		croix(groupe, coin, tuiles[1], info.couleur, bloc, m)
 	elseif bloc == B.fil then

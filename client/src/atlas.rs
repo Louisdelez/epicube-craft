@@ -1202,6 +1202,14 @@ mod palette_pont {
             ("cadran", bk::SUNDIAL),
             ("porte", bk::DOOR),
             ("palissade", bk::PALISADE),
+            // Les dalles de pression et les sceaux que le dessin reconnait a leur numero ; ceux de bois des autres
+            // essences se suivent, seize par forme, a partir de `plaquesBois` et de `boutonsBois`.
+            ("dallePierre", bk::STONE_PLATE),
+            ("dalleOr", bk::LIGHT_PLATE),
+            ("dalleFer", bk::HEAVY_PLATE),
+            ("boutonBois", bk::WOOD_BUTTON),
+            ("plaquesBois", shared::woods::START + shared::woods::PLATE as u16 * 16),
+            ("boutonsBois", shared::woods::START + shared::woods::BUTTON as u16 * 16),
             ("teteDePoussoir", bk::PISTON_HEAD),
             ("torii", bk::ABYSS_PORTAL),
             ("relais", bk::REPEATER),

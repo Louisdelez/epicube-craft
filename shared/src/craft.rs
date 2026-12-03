@@ -371,7 +371,6 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', tool_id(kind, 3))], tool_id(kind, 4), 1);
         }
         add(&mut v, &["T", "X"], &[('T', TAMAHAGANE), ('X', HOKO_DIAMOND)], HOKO_TAMAHAGANE, 1);
-        add(&mut v, &["PP", "PP", "PP"], &[('P', p)], DOOR as Id, 3);
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
@@ -429,9 +428,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', TORCH as Id)], LANTERN as Id, 1);
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', COPPER_NUGGET), ('T', COPPER_TORCH as Id)], COPPER_LANTERN as Id, 1);
         add(&mut v, &["I", "I", "I"], &[('I', COPPER_INGOT)], LIGHTNING_ROD as Id, 1);
-        // Trappes et porte d'akagane : six planches en deux rangees, deux age-buta ; quatre lingots de fer ou
-        // d'akagane en carre, une trappe ; six lingots d'akagane, trois portes.
-        add(&mut v, &["PPP", "PPP"], &[('P', p)], TRAPDOOR as Id, 2);
+        // Trappes et porte de metal : quatre lingots de fer ou d'akagane en carre, une trappe ; six lingots
+        // d'akagane, trois portes. Celles de bois sont plus bas, avec la menuiserie de chaque essence.
         add(&mut v, &["II", "II"], &[('I', IRON_INGOT)], IRON_TRAPDOOR as Id, 1);
         add(&mut v, &["II", "II"], &[('I', COPPER_INGOT)], COPPER_TRAPDOOR as Id, 1);
         add(&mut v, &["II", "II", "II"], &[('I', COPPER_INGOT)], COPPER_DOOR as Id, 3);
@@ -448,9 +446,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["TVT", "SSS"], &[('T', torch), ('V', d), ('S', st)], REPEATER as Id, 1);
         add(&mut v, &[" T ", "TET", "SSS"], &[('T', torch), ('E', EMBER_CRYSTAL), ('S', st)], COMPARATOR as Id, 1);
         add(&mut v, &["S"], &[('S', st)], BUTTON as Id, 1);
-        add(&mut v, &["PP"], &[('P', p)], PLATE as Id, 1);
-        // Les autres sceaux et dalles de Minecraft : bois, pierre, or et fer.
-        add(&mut v, &["P"], &[('P', p)], WOOD_BUTTON as Id, 1);
+        // Les dalles de pierre, d'or et de fer ; le plancher rossignol et le sceau de bois sont avec la menuiserie.
         add(&mut v, &["SS"], &[('S', STONE as Id)], STONE_PLATE as Id, 1);
         add(&mut v, &["GG"], &[('G', GOLD_INGOT)], LIGHT_PLATE as Id, 1);
         add(&mut v, &["II"], &[('I', IRON_INGOT)], HEAVY_PLATE as Id, 1);
@@ -498,6 +494,12 @@ fn builtin() -> &'static [Recipe] {
             add(&mut v, &["W#W", "W#W"], &m, w::fence(e) as Id, 3);
             add(&mut v, &["#W#", "#W#"], &m, w::gate(e) as Id, 1);
             add(&mut v, &["H", "H"], &[('H', w::slab(e) as Id)], w::planks(e) as Id, 1);
+            // Six planches debout, trois fusuma ; six couchees, deux age-buta ; deux cote a cote, un plancher
+            // rossignol ; une seule, un sceau.
+            add(&mut v, &["WW", "WW", "WW"], &m, w::door(e) as Id, 3);
+            add(&mut v, &["WWW", "WWW"], &m, w::trapdoor(e) as Id, 2);
+            add(&mut v, &["WW"], &m, w::plate(e) as Id, 1);
+            add(&mut v, &["W"], &m, w::button(e) as Id, 1);
         }
         add(&mut v, &["BSB", "BSB"], &[('B', BAMBOO as Id), ('S', s)], PALISADE as Id, 3);
         add(&mut v, &["GGG", "GGG"], &[('G', GLASS as Id)], SHOJI as Id, 16);
@@ -505,7 +507,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["WWW", "WWW"], &[('W', WHEAT_ITEM)], TATAMI as Id, 2);
         add(&mut v, &["I I", "ISI", "I I"], &[('I', iron), ('S', s)], RAIL as Id, 16);
         add(&mut v, &["G G", "GSG", "GVG"], &[('G', gold), ('S', s), ('V', d)], POWERED_RAIL as Id, 6);
-        add(&mut v, &["I I", "IDI", "IVI"], &[('I', iron), ('D', PLATE as Id), ('V', d)], DETECTOR_RAIL as Id, 6);
+        add(&mut v, &["I I", "IDI", "IVI"], &[('I', iron), ('D', STONE_PLATE as Id), ('V', d)], DETECTOR_RAIL as Id, 6);
         // Le rail d'eveil : six lingots de fer, deux batons, une lanterne hitodama.
         add(&mut v, &["ISI", "ILI", "ISI"], &[('I', iron), ('S', s), ('L', SIGTORCH as Id)], ACTIVATOR_RAIL as Id, 6);
         add(&mut v, &["I", "S", "P"], &[('I', iron), ('S', s), ('P', p)], HOOK as Id, 2);
@@ -753,13 +755,13 @@ pub fn fuel(id: Id) -> f64 {
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
-        x if [CRAFT, CHEST, TRAPPED_CHEST, TRAPDOOR, PLATE, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
-        // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine et le kido, 150 pour le
-        // demi-plancher.
-        x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE)) => 15.0,
+        x if [CRAFT, CHEST, TRAPPED_CHEST, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine, le kido, la trappe et le
+        // plancher rossignol, 200 pour la porte, 150 pour le demi-plancher, 100 pour le sceau.
+        x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,
         x if crate::woods::is_slab(x as B) => 7.5,
-        x if x == DOOR as Id => 10.0,
-        x if x == WOOD_BUTTON as Id => 5.0,
+        x if crate::woods::is_door(x as B) => 10.0,
+        x if crate::woods::is_button(x as B) => 5.0,
         // Les outils de bois : 200 ticks ; l'arc yumi et la canne a peche : 300.
         x if tool(x).is_some_and(|t| t.1 == 0) => 10.0,
         YUMI | FISHING_ROD => 15.0,
@@ -852,6 +854,14 @@ mod tests {
             assert!(out([0, 0, 0, p, other, p, 0, 0, 0]).is_none() && out([p, s, other, p, s, p, 0, 0, 0]).is_none() && out([0, 0, 0, s, p, s, s, other, s]).is_none());
             assert!(out([p, 0, 0, p, other, 0, p, p, p]).is_none());
             assert_eq!((fuel(slab), fuel(stairs), fuel(fence), fuel(gate)), (7.5, 15.0, 15.0, 15.0));
+            // La porte, la trappe, le plancher rossignol et le sceau, dans les planches de l'essence seulement.
+            let (door, trap, plate, button) = (w::door(e) as Id, w::trapdoor(e) as Id, w::plate(e) as Id, w::button(e) as Id);
+            assert_eq!(out([p, p, 0, p, p, 0, p, p, 0]), Some((door, 3)), "{}", name(door));
+            assert_eq!(out([p, p, p, p, p, p, 0, 0, 0]), Some((trap, 2)), "{}", name(trap));
+            assert_eq!(out([0, 0, 0, p, p, 0, 0, 0, 0]), Some((plate, 1)), "{}", name(plate));
+            assert_eq!(out([0, 0, 0, 0, p, 0, 0, 0, 0]), Some((button, 1)), "{}", name(button));
+            assert!(out([p, p, 0, p, other, 0, p, p, 0]).is_none() && out([p, p, p, p, other, p, 0, 0, 0]).is_none() && out([0, 0, 0, p, other, 0, 0, 0, 0]).is_none());
+            assert_eq!((fuel(door), fuel(trap), fuel(plate), fuel(button)), (10.0, 15.0, 15.0, 5.0));
             assert!(fits(ANY_WOOD_SLAB, slab) && !fits(ANY_WOOD_SLAB, stairs) && !fits(ANY_WOOD_SLAB, p));
         }
         // Les demi-planchers de toutes les essences font le cadran ; ceux de pierre, non.

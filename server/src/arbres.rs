@@ -206,8 +206,9 @@ impl Server {
         self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
     }
 
-    /// EPICUBE_DEMO=menuiserie : devant le joueur, pour chaque essence, son demi-plancher, ses marches, son kakine et
-    /// son kido (un rang ferme, un rang ouvert) ; a droite, un tour de marches dont les coins tournent tout seuls.
+    /// EPICUBE_DEMO=menuiserie : devant le joueur, pour chaque essence, son plancher rossignol, son sceau, son
+    /// demi-plancher, ses marches, son kakine, son kido (un rang ferme, un rang ouvert), son age-buta et sa fusuma ;
+    /// a cote, un tour de marches dont les coins tournent tout seuls.
     pub(crate) fn demo_joinery(&mut self) {
         use shared::blocks::{DOOR_FACING, DOOR_OPEN};
         let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
@@ -230,6 +231,16 @@ impl Server {
             for (dz, open) in [(7, 0), (9, DOOR_OPEN)] {
                 let (b, m) = if e % 2 == 1 { (woods::gate(e), 2 << DOOR_FACING | open) } else { (woods::fence(e), 0) };
                 self.world.set([x, o[1], o[2] + dz], b, m);
+            }
+        }
+        // Devant, le plancher rossignol et le sceau de chaque essence ; au fond, son age-buta puis sa fusuma.
+        for e in 0..woods::COUNT {
+            let x = o[0] + 1 + e as i32;
+            self.world.set([x, o[1], o[2] - 1], woods::plate(e), 0);
+            self.world.set([x, o[1], o[2]], woods::button(e), 0);
+            self.world.set([x, o[1], o[2] + 11], woods::trapdoor(e), 2 << DOOR_FACING);
+            for (dy, half) in [(0, 0), (1, shared::blocks::DOOR_UPPER)] {
+                self.world.set([x, o[1] + dy, o[2] + 12], woods::door(e), 2 << DOOR_FACING | half);
             }
         }
         // Le tour de marches : chaque cote monte vers le milieu, les quatre coins se forment d'eux-memes.

@@ -2517,6 +2517,7 @@ impl Server {
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
             matches!(b, CRAFT | FURNACE | SMOKER | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+                || is_button(b)
                 || opens_by_hand(b)
                 || is_chest(b)
                 || is_bed(b)
@@ -2609,7 +2610,7 @@ impl Server {
                 }
                 // La statue de karakuri : une autre pose, ou la hache qui la ranime (voir `mobs::karakuri`).
                 _ if shared::copper::form(b) == Some(shared::copper::STATUE) && self.statue_use(id, pos, b, bm) => return true,
-                blocks::BUTTON | blocks::WOOD_BUTTON => {
+                _ if blocks::is_button(b) => {
                     self.press_button(pos, bm);
                     return true;
                 }
@@ -3049,7 +3050,9 @@ impl Server {
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
-            blocks::LEVER | blocks::BUTTON => attach << 1,
+            blocks::LEVER => attach << 1,
+            // Un sceau, de pierre ou de bois, se colle au sol, au mur ou au plafond.
+            _ if blocks::is_button(nb) => attach << 1,
             // Un piquet de shimenawa ne se plante que dans un mur.
             blocks::HOOK if attach == 0 || attach == 5 => return false,
             blocks::HOOK => attach << 1,

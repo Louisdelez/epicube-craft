@@ -173,7 +173,7 @@ const ROWS: &[Row] = &[
     (REISHI, "reishi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (MOCHI_BLOCK, "bloc_de_mochi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     (MIZUAME_BLOCK, "bloc_de_mizuame", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
-    (WOOD_BUTTON, "sceau_de_kiri", 0.5, 0.5, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (WOOD_BUTTON, "sceau_de_kiri", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (STONE_PLATE, "dalle_de_sanctuaire", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
     (LIGHT_PLATE, "plateau_leger", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
     (HEAVY_PLATE, "plateau_lourd", 0.5, 0.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_DETRUIT),
@@ -705,6 +705,44 @@ const ROWS: &[Row] = &[
     (crate::woods::START + 167, "kido_sakura", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (crate::woods::START + 168, "kido_yanagi", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (crate::woods::START + 169, "kido_kaede", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    // Portes fusuma, trappes age-buta, planchers rossignols et sceaux des autres essences : ceux de hinoki ont
+    // leur fiche plus haut. Ils ne brulent pas.
+    (crate::woods::START + 177, "porte_sugi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 178, "porte_shirakaba", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 179, "porte_kusu", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 180, "porte_matsu", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 181, "porte_keyaki", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 182, "porte_hirugi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 183, "porte_sakura", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 184, "porte_yanagi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 185, "porte_kaede", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 193, "age_buta_sugi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 194, "age_buta_shirakaba", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 195, "age_buta_kusu", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 196, "age_buta_matsu", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 197, "age_buta_keyaki", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 198, "age_buta_hirugi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 199, "age_buta_sakura", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 200, "age_buta_yanagi", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 201, "age_buta_kaede", 3.0, 3.0, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::woods::START + 209, "plancher_rossignol_sugi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 210, "plancher_rossignol_shirakaba", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 211, "plancher_rossignol_kusu", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 212, "plancher_rossignol_matsu", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 213, "plancher_rossignol_keyaki", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 214, "plancher_rossignol_hirugi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 215, "plancher_rossignol_sakura", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 216, "plancher_rossignol_yanagi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 217, "plancher_rossignol_kaede", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 225, "sceau_sugi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 226, "sceau_shirakaba", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 227, "sceau_kusu", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 228, "sceau_matsu", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 229, "sceau_keyaki", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 230, "sceau_hirugi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 231, "sceau_sakura", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 232, "sceau_yanagi", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 233, "sceau_kaede", 0.5, 0.5, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::woods::KAEDE_ORANGE, "feuillage_kaede_orange", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
     (crate::woods::KAEDE_GOLD, "feuillage_kaede_dore", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
 ];
@@ -750,6 +788,10 @@ pub fn by_key(key: &str) -> Option<B> {
         "planches_hinoki" => Some(PLANKS),
         "demi_plancher_hinoki" => Some(PLANK_SLAB),
         "marches_hinoki" => Some(PLANK_STAIRS),
+        "porte_hinoki" => Some(DOOR),
+        "age_buta_hinoki" => Some(TRAPDOOR),
+        "plancher_rossignol_hinoki" => Some(PLATE),
+        "sceau_hinoki" => Some(WOOD_BUTTON),
         "feuillage_sakura" => Some(LEAVES),
         "pousse_sakura" => Some(SAPLING),
         "feuillage_sugi" => Some(CEDAR_LEAVES),
@@ -805,6 +847,12 @@ mod tests {
         assert_eq!(wood(crate::woods::gate(crate::woods::YANAGI)), Some(("kido_yanagi", 2.0, T_HACHE, (5, 20))));
         assert_eq!((by_key("demi_plancher_hinoki"), by_key("demi_planches"), by_key("marches_hinoki")), (Some(PLANK_SLAB), Some(PLANK_SLAB), Some(PLANK_STAIRS)));
         assert!((0..crate::woods::COUNT).all(|e| props(crate::woods::gate(e)).is_some_and(|p| p.resistance == 3.0)));
+        // Portes et trappes (3, hache), planchers rossignols et sceaux (0,5) de chaque essence : aucun ne brule.
+        assert_eq!(wood(crate::woods::door(crate::woods::SUGI)), Some(("porte_sugi", 3.0, T_HACHE, (0, 0))));
+        assert_eq!(wood(crate::woods::trapdoor(crate::woods::KAEDE)), Some(("age_buta_kaede", 3.0, T_HACHE, (0, 0))));
+        assert_eq!(wood(crate::woods::plate(crate::woods::SAKURA)), Some(("plancher_rossignol_sakura", 0.5, T_HACHE, (0, 0))));
+        assert_eq!(wood(crate::woods::button(crate::woods::YANAGI)), Some(("sceau_yanagi", 0.5, T_HACHE, (0, 0))));
+        assert_eq!((by_key("porte_hinoki"), by_key("porte_fusuma"), by_key("sceau_hinoki")), (Some(DOOR), Some(DOOR), Some(WOOD_BUTTON)));
         // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
         assert_eq!(hard(crate::dyes::banner(crate::dyes::RED)), Some(("nobori_rouge", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
         assert_eq!(hard(crate::dyes::wall_banner(crate::dyes::WHITE)), Some(("nobori_mural_blanc", 1.0, T_HACHE, (0, 0), P_BLOQUE)));

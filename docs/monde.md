@@ -25,7 +25,7 @@ Sous terre : grottes en galeries et en grandes salles (nues, moussues ou à conc
 
 ## Les arbres et leurs bois
 
-Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc** et son **tronc écorcé**, son **bois** et son **bois écorcé**, ses **planches**, son **feuillage** et sa **pousse** ; chacune a aussi son **demi-plancher**, ses **marches**, son **kakine** (la barrière) et son **kido** (le portillon), décrits au chapitre Construction ; les portes, trappes, plaques et boutons ne se font encore qu'en hinoki.
+Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc** et son **tronc écorcé**, son **bois** et son **bois écorcé**, ses **planches**, son **feuillage** et sa **pousse** ; chacune a aussi son **demi-plancher**, ses **marches**, son **kakine** (la barrière) et son **kido** (le portillon), décrits au chapitre Construction ; et sa **fusuma** (la porte), son **age-buta** (la trappe), son **plancher rossignol** (la dalle de pression) et son **sceau** (le bouton de bois), taillés dans ses planches : six planches debout en deux colonnes donnent trois fusuma, six couchées en deux rangées deux age-buta, deux côte à côte un plancher rossignol, une seule un sceau. Ces quatre-là ne brûlent pas ; au four, une fusuma tient 10 secondes, une age-buta ou un plancher rossignol 15, un sceau 5.
 
 | Essence | Celle de Minecraft | À quoi on la reconnaît | Ses arbres (hauteur du tronc) |
 |---|---|---|---|
@@ -256,10 +256,10 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 | Bloc | Recette | Ce qu'il fait |
 |---|---|---|
-| **Fusuma** (porte de bois) | six planches en deux colonnes → 3 | deux blocs de haut ; s'ouvre à la main et au ki ; 3 de dureté, hache |
+| **Fusuma** (porte de bois, une par essence) | six planches d'une même essence en deux colonnes → 3 | deux blocs de haut ; s'ouvre à la main et au ki ; 3 de dureté, hache |
 | **Porte de kura** (porte de fer) | six lingots de fer en deux colonnes → 3 | ne s'ouvre qu'au ki ; 5 de dureté, pioche (mais se ramasse même à la main) |
 | **Porte d'akagane** | six lingots d'akagane en deux colonnes → 3 | s'ouvre à la main et au ki ; verdit, se cire, se gratte ; 3 de dureté, se ramasse à la main |
-| **Age-buta** (trappe de bois) | six planches en deux rangées → 2 | s'ouvre à la main et au ki ; 3 de dureté, hache |
+| **Age-buta** (trappe de bois, une par essence) | six planches d'une même essence en deux rangées → 2 | s'ouvre à la main et au ki ; 3 de dureté, hache |
 | **Trappe de kura** (fer) | quatre lingots de fer en carré | ne s'ouvre qu'au ki ; 5 de dureté, pioche de bois |
 | **Trappe d'akagane** | quatre lingots d'akagane en carré | s'ouvre à la main et au ki ; 3 de dureté, pioche de pierre |
 
@@ -508,7 +508,7 @@ Le reiseki est un minerai dont la poudre conduit un signal de force 0 à 15, qui
 | Élément | Rôle |
 |---|---|
 | Fil de reiseki | transporte le signal |
-| Levier de bambou, hanko (bouton de pierre), sceau de kiri (bouton de bois), plaque, dalle de sanctuaire, corde tendue et crochet | sources commandées par le joueur |
+| Levier de bambou, hanko (bouton de pierre), sceau de bois (un par essence), plancher rossignol (la dalle de pression de bois, une par essence), dalle de sanctuaire, corde tendue et crochet | sources commandées par le joueur |
 | Plateaux de balance léger (or) et lourd (fer) | signal selon le nombre de choses posées dessus |
 | Tansu à clochette (coffre piégé) | signal selon le nombre de joueurs qui l'ont ouvert |
 | Portes et trappes | s'ouvrent au signal ; celles de fer (kura) ne s'ouvrent qu'ainsi |
@@ -538,7 +538,7 @@ Comme dans Minecraft :
 - un piston déplace douze blocs au plus ; un bloc de **mochi** ou de **mizuame** entraîne ses voisins sur les côtés (le mizuame ne colle pas au mochi), et un piston collant ramène toute la structure ;
 - une balance compare avec tout ce qui émet sur ses côtés (fil, relais, levier, lanterne, sceau…), et lit à travers un bloc plein le conteneur qui est derrière (coffre, four, alambic, bac à compost…) ;
 - une flèche plantée dans une cible donne 15 × (0,5 − e) / 0,5, arrondi au-dessus, où e est l'écart au centre sur la face touchée.
-- le hanko de pierre reste enfoncé 1 s, le sceau de kiri 1,5 s, et une flèche enfonce le sceau de kiri ;
+- le hanko de pierre reste enfoncé 1 s, un sceau de bois 1,5 s, et une flèche enfonce le sceau de bois ; tout ce qui touche un plancher rossignol l'enfonce, un objet tombé compris, alors que la dalle de sanctuaire ne sent que les êtres vivants ; un sceau se colle au sol, à un mur ou au plafond ;
 - la plaque de bois sent tout (joueurs, créatures, objets), la dalle de sanctuaire seulement les êtres vivants ; le plateau léger donne un cran par chose posée, le plateau lourd un cran par dix (15 au plus) ;
 - le tansu à clochette donne un cran par joueur qui l'a ouvert, et alimente fortement le bloc qui le porte ;
 - le tambour joue l'instrument du bloc qui le porte (pierre : taiko ; sable : kakko ; verre : hyoshigi ; bois : shamisen grave ; bambou : shakuhachi ; cristal : kane ; laine : shamisen ; glace : fūrin ; os : mokkin ; fer : tekkin ; sable des âmes : clochette ; kabocha : horagai ; bloc de reiseki : puce de console ; tatami : biwa ; mousse lumineuse : tintement ; autre : koto), et se tait si un bloc le couvre ;
