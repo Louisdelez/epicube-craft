@@ -322,7 +322,15 @@ impl Server {
         let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.75;
         let into = self.world.get(to).map(|x| x.0);
-        if let Some(b) = into.filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER | ARTISAN)) {
+        if into.is_some_and(blocks::is_store) {
+            // Un tansu (double ou non) ou un taru : l'objet y entre directement ; s'il est plein, rien ne bouge.
+            for q in crate::rangement::chest_parts(&self.world, to) {
+                self.world.chests.entry(q).or_insert_with(|| vec![None; 27]);
+            }
+            if self.store_add(to, one).is_some() {
+                return;
+            }
+        } else if let Some(b) = into.filter(|b| matches!(*b, DROPPER | DISPENSER | HOPPER | ARTISAN)) {
             // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
             self.fit_container(to, b);
             let dst = self.world.chests.get_mut(&to).expect("conteneur");
@@ -398,7 +406,12 @@ impl Server {
         let spare = shared::craft::kept(&grid).and_then(|k| grid[k]).map(|st| Stack { n: 1, ..st });
         for out in std::iter::once(out).chain(spare) {
             let mut left = Some(out);
-            if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| blocks::is_chest(*b) || matches!(*b, DROPPER | DISPENSER | HOPPER)) {
+            if self.world.get(to).is_some_and(|x| blocks::is_store(x.0)) {
+                for q in crate::rangement::chest_parts(&self.world, to) {
+                    self.world.chests.entry(q).or_insert_with(|| vec![None; 27]);
+                }
+                left = self.store_add(to, out);
+            } else if let Some(b) = self.world.get(to).map(|x| x.0).filter(|b| matches!(*b, DROPPER | DISPENSER | HOPPER)) {
                 self.fit_container(to, b);
                 left = add_to(self.world.chests.get_mut(&to).expect("conteneur"), out);
                 self.cont_dirty.insert(to);

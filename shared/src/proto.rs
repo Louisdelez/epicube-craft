@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 42;
+pub const PROTOCOL_VERSION: u32 = 43;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -205,6 +205,8 @@ pub enum WindowKind {
     /// Metier hataori : la banniere (case d'artisanat 0), la teinture (1), le katagami (2), la banniere tissee en
     /// sortie.
     Loom,
+    /// Tansu double : cinquante-quatre cases, la moitie de gauche puis celle de droite (vues de face).
+    BigChest,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

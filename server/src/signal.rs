@@ -257,7 +257,13 @@ impl Server {
     pub(crate) fn hopper_source(&mut self, src: [i32; 3]) -> Option<Option<Stack>> {
         let top = self.world.get(src);
         match top.map(|x| x.0) {
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b) if is_store(b) => {
+                for q in crate::rangement::chest_parts(&self.world, src) {
+                    self.world.chests.entry(q).or_insert_with(|| vec![None; 27]);
+                }
+                Some(crate::rangement::all_slots(&self.world, src).iter().flatten().next().copied())
+            }
+            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(src, b);
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
@@ -279,7 +285,18 @@ impl Server {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
                 }
             }
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b) if is_store(b) => {
+                for q in crate::rangement::chest_parts(&self.world, src) {
+                    if self.world.chests.get(&q).is_some_and(|s| s.iter().flatten().any(|x| x.id == st.id)) {
+                        if let Some(from) = self.world.chests.get_mut(&q) {
+                            items::remove(from, st.id, 1);
+                        }
+                        self.cont_dirty.insert(q);
+                        break;
+                    }
+                }
+            }
+            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 if let Some(from) = self.world.chests.get_mut(&src) {
                     items::remove(from, st.id, 1);
                 }
@@ -301,7 +318,13 @@ impl Server {
     pub(crate) fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
         let target = self.world.get(to);
         let done = match target.map(|x| x.0) {
-            Some(b) if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
+            Some(b) if is_store(b) => {
+                for q in crate::rangement::chest_parts(&self.world, to) {
+                    self.world.chests.entry(q).or_insert_with(|| vec![None; 27]);
+                }
+                self.store_add(to, st).is_none()
+            }
+            Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
             }
@@ -416,13 +439,17 @@ impl Server {
     }
 
     /// Le tansu a clochette donne autant de ki que de joueurs (et de karakuri) qui l'ont ouvert (15 au plus).
+    /// Le taru ouvre ou ferme son couvercle ; les deux moities d'un tansu double comptent ensemble.
     pub(crate) fn trapped_viewers(&mut self, p: [i32; 3]) {
-        if let Some((TRAPPED_CHEST, m)) = self.world.get(p) {
-            // Et les karakuri qui y puisent ou y rangent.
-            let golems = self.mobs.iter().filter(|m| m.karakuri.opened == Some(p)).count();
-            let n = (self.clients.values().filter(|c| c.window == Win::Chest(p)).count() + golems).min(15) as u8;
-            if m & 15 != n {
-                self.world.set(p, TRAPPED_CHEST, (m & !15) | n);
+        self.barrel_lid(p);
+        for q in crate::rangement::chest_parts(&self.world, p) {
+            if let Some((TRAPPED_CHEST, m)) = self.world.get(q) {
+                // Et les karakuri qui y puisent ou y rangent.
+                let golems = self.mobs.iter().filter(|m| m.karakuri.opened == Some(q)).count();
+                let n = (self.store_viewers(q) + golems).min(15) as u8;
+                if m & 15 != n {
+                    self.world.set(q, TRAPPED_CHEST, (m & !15) | n);
+                }
             }
         }
     }
@@ -523,7 +550,8 @@ impl Server {
         let back = add(p, neg(f));
         let read = |q: [i32; 3]| -> Option<u8> {
             Some(match get(q).0 {
-                b if is_chest(b) || matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
+                b if is_store(b) => sg::fullness(&crate::rangement::all_slots(&self.world, q)),
+                b if matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.

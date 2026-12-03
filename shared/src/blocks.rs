@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ishi::END2;
+pub const HIGH_END: B = TARU + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -124,6 +124,8 @@ pub const UTSUBO_NAE: B = TSUTA + 45;
 pub const SARU: B = TSUTA + 46;
 /// Apres les familles de pierre (`ishi`) : le sable rouge (red_sand).
 pub const AKASUNA: B = crate::ishi::END;
+/// Apres la seconde plage des familles de pierre : le taru, le tonneau (voir `kura`).
+pub const TARU: B = crate::ishi::END2;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -960,6 +962,10 @@ pub mod t {
     /// Les pierres des familles `ishi` : au bas de la troisieme page, sous les icones des objets (rangees 23 a 31,
     /// 288 places).
     pub const ISHI0: u16 = PAGE5;
+    /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
+    /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
+    /// ouvert, flanc, dessous).
+    pub const KURA0: u16 = PAGE5 + 256;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1695,6 +1701,11 @@ pub fn is_chest(b: B) -> bool {
     matches!(b, CHEST | TRAPPED_CHEST) || crate::copper::form(b) == Some(crate::copper::CHEST)
 }
 
+/// Un rangement de 27 cases : un tansu, ou le taru.
+pub fn is_store(b: B) -> bool {
+    is_chest(b) || b == TARU
+}
+
 /// Une porte fermee : on ne passe pas (les chemins la contournent).
 pub fn closed_door(b: B, m: u8) -> bool {
     shape(b) == Shape::Door && m & DOOR_OPEN == 0
@@ -1969,7 +1980,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::FURNACE_SIDE
             }
         }
-        CHEST => t::CHEST,
+        CHEST | TRAPPED_CHEST => {
+            let k = if b == CHEST { 0 } else { 4 };
+            let front = [0usize, 1, 4, 5][crate::kura::facing(m)];
+            t::KURA0 + k + if f == front { [0, 2, 1, 0][crate::kura::half(m) as usize] } else { 3 }
+        }
+        TARU => {
+            let face = crate::kura::barrel_face(m);
+            t::KURA0 + if f == face { 8 + (m & crate::kura::OPEN != 0) as u16 } else if f == face ^ 1 { 11 } else { 10 }
+        }
         OBSIDIAN => t::OBSIDIAN,
         // Humide (meta 1 a 7), la terre labouree fonce.
         FARMLAND => {
@@ -2170,7 +2189,6 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         STONE_PLATE => t::STONE,
         LIGHT_PLATE => t::LIGHT_PLATE,
         HEAVY_PLATE => t::IRON_BLOCK,
-        TRAPPED_CHEST => t::TRAPPED_CHEST,
         IRON_DOOR if m & DOOR_UPPER != 0 => t::IRON_DOOR_TOP,
         IRON_DOOR => t::IRON_DOOR,
         VOLT_ORE_LIT => {

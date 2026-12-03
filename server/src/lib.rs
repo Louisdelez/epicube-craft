@@ -22,6 +22,7 @@ mod kanban;
 mod lanceur;
 mod lumiere;
 mod maconnerie;
+mod rangement;
 mod meteo;
 mod naissance;
 mod peche;
@@ -42,7 +43,7 @@ mod world;
 
 use glam::DVec3 as Vec3;
 use serde::{Deserialize, Serialize};
-use shared::blocks::{self, AIR, CHEST, CRAFT, FURNACE, LAVA, WATER};
+use shared::blocks::{self, AIR, CRAFT, FURNACE, LAVA, WATER};
 use shared::chunk::H;
 use shared::craft;
 use shared::items::{self, add_to, Slot, Stack};
@@ -739,6 +740,7 @@ impl Server {
             Ok("etageres") => srv.demo_shelves(),
             Ok("pierres") => srv.demo_stones(0),
             Ok("pierres2") => srv.demo_stones(1),
+            Ok("rangement") => srv.demo_storage(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
@@ -1174,7 +1176,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
                 2 => Some(&mut f.output),
                 _ => None,
             }),
-            Win::Chest(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)),
+            Win::Chest(p) => rangement::part_slot(world, p, i as usize),
             Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
             Win::Cart(v) | Win::Mount(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
             _ => None,
@@ -2655,10 +2657,10 @@ impl Server {
                 // Un tana : la place visee s'echange avec la main, ou, charge, sa rangee avec la barre d'objets.
                 _ if shared::woods::is_shelf(b) && self.shelf_use(id, pos, b, bm) => return true,
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
-                _ if blocks::is_chest(b) && self.chest_blocked(pos) => return true,
-                blocks::TRAPPED_CHEST => {
-                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
-                    self.open_window(id, Win::Chest(pos));
+                _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
+                // Les tansu (doubles ou non) et le taru.
+                _ if blocks::is_store(b) => {
+                    self.open_store(id, pos);
                     return true;
                 }
                 // Un fil isole passe de la croix au point (et inversement) d'un clic de la main vide ou d'un outil.
@@ -2730,17 +2732,6 @@ impl Server {
                 FURNACE => {
                     self.world.furnaces.entry(pos).or_default();
                     self.open_window(id, Win::Furnace(pos));
-                    return true;
-                }
-                CHEST => {
-                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
-                    self.open_window(id, Win::Chest(pos));
-                    return true;
-                }
-                // Le tansu d'akagane s'ouvre comme un tansu.
-                _ if blocks::is_chest(b) => {
-                    self.world.chests.entry(pos).or_insert_with(|| vec![None; 27]);
-                    self.open_window(id, Win::Chest(pos));
                     return true;
                 }
                 _ if blocks::is_bed(b) => {
@@ -3145,6 +3136,15 @@ impl Server {
                 None => return false,
             },
             // Le tapis de haigoke monte contre les murs qu'il touche (MossyCarpetBlock.getStateForPlacement).
+            // Le tansu regarde le joueur et se joint a un tansu seul voisin (ChestBlock.getStateForPlacement) ; le taru
+            // regarde vers lui, de face, d'en haut ou d'en bas (BarrelBlock).
+            b if blocks::is_chest(b) => {
+                let sneaking = self.clients.get(&id).is_some_and(|c| c.sneaking);
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                let n = if cell != pos { normal } else { [0, 1, 0] };
+                shared::kura::placement(b, cell, shared::signal::index4(back) as usize, n, sneaking, &get)
+            }
+            blocks::TARU => shared::signal::index6(back),
             // Le muret prend ses cotes hauts et son poteau du bloc du dessus (WallBlock.getStateForPlacement).
             b if shared::ishi::is_wall(b) => {
                 let (a, am) = self.world.get([cell[0], cell[1] + 1, cell[2]]).unwrap_or((AIR, 0));
@@ -3413,6 +3413,7 @@ impl Server {
                 Some(blocks::DROPPER | blocks::DISPENSER) => WindowKind::Dispenser,
                 Some(blocks::HOPPER) => WindowKind::Hopper,
                 Some(blocks::ARTISAN) => WindowKind::Crafter,
+                _ if rangement::chest_parts(&self.world, p).len() == 2 => WindowKind::BigChest,
                 _ => WindowKind::Chest,
             },
             Win::Cart(v) if self.mobs.iter().any(|m| m.id == v && m.kind == shared::mobs::HOPPER_CART) => WindowKind::Hopper,
@@ -3729,10 +3730,8 @@ impl Server {
             // Deplacement rapide vers l'autre zone.
             let Some(st) = slot_mut(c, &mut self.world, slot).and_then(|s| s.take()) else { return };
             let left = match (slot, win) {
-                (SlotRef::Inv(_), Win::Chest(p)) => match self.world.chests.get_mut(&p) {
-                    Some(ch) => add_to(ch, st),
-                    None => Some(st),
-                },
+                (SlotRef::Inv(_), Win::Chest(p)) if self.world.chests.contains_key(&p) => rangement::add_parts(&mut self.world, p, st),
+                (SlotRef::Inv(_), Win::Chest(_)) => Some(st),
                 (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
@@ -4572,9 +4571,9 @@ impl Server {
                         });
                     }
                 }
-                Win::Chest(p) if dirty.contains(&p) => {
-                    if let Some(ch) = self.world.chests.get(&p) {
-                        c.send(ServerMsg::Container { slots: ch.clone(), progress: [0.0; 2] });
+                Win::Chest(p) if rangement::chest_parts(&self.world, p).iter().any(|q| dirty.contains(q)) => {
+                    if self.world.chests.contains_key(&p) {
+                        c.send(ServerMsg::Container { slots: rangement::all_slots(&self.world, p), progress: [0.0; 2] });
                     }
                 }
                 Win::Cart(v) | Win::Mount(v) if dirty.contains(&wagons::cargo_key(v)) => {

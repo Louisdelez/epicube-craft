@@ -429,6 +429,16 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 **Le point visé.** Le jeu envoie au serveur l'endroit exact du bloc que l'on vise : un demi-bloc ou une marche posés contre le haut d'un côté se mettent en haut, renversés ; un demi-bloc posé contre un bloc, dans la case d'un demi-bloc pareil, le complète.
 
+## Le tansu et le taru
+
+| Bloc | Recette | Particularités |
+|---|---|---|
+| **Tansu** (coffre) | 8 planches en anneau | 27 cases ; tourné vers qui le pose ; 2,5 de dureté, hache |
+| **Tansu à clochette** (coffre piégé) | un tansu et un fil-piège | comme le tansu ; donne un cran de reiseki par joueur qui le regarde |
+| **Taru** (le tonneau de saké) | planches autour, deux demi-blocs de bois en haut et en bas (PHP, P P, PHP) | 27 cases ; tourné vers le joueur, de face, d'en haut ou d'en bas ; s'ouvre **même sous un bloc** ; son couvercle reste ouvert tant que quelqu'un y regarde ; brûle 15 secondes au four |
+
+Deux tansu de la même sorte, posés côte à côte et tournés du même côté, font un **tansu double** de 54 cases : le nouveau tansu se joint à un tansu seul tourné comme lui, à sa gauche ou à sa droite. Accroupi, on le pose seul, sauf en visant le flanc d'un tansu seul : il s'y joint alors en prenant son sens. Ouvert, le tansu double montre d'abord les cases de la moitié de gauche (vue de face), puis celles de droite ; chaque moitié garde les siennes, et casser l'une laisse l'autre seule, avec son contenu. Il ne s'ouvre pas si l'une de ses moitiés est sous un bloc plein ou sous un neko ; la trémie, le lanceur et le geste rapide remplissent la première moitié puis la seconde ; la balance compte les deux. Le tansu à clochette double compte ceux qui regardent l'une ou l'autre moitié. Le tansu d'akagane se double avec un tansu de la même patine.
+
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |
@@ -797,7 +807,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
-- Le tansu d'akagane, comme le tansu, ne se double pas encore ; la kabocha sculptée ne se porte pas encore sur la tête (elle cachera du yūrei, en D10).
+- Le tansu d'akagane double garde deux façades entières, et ses moitiés verdissent chacune de leur côté (le tansu double se sépare alors) ; la kabocha sculptée ne se porte pas encore sur la tête (elle cachera du yūrei, en D10).
 - Le karakuri n'ouvre pas encore les portes (comme les villageois) ; il ne porte pas de fleur sur son antenne (les cisailles n'ont rien à couper) ; une kabocha posée par un lanceur ou un poussoir ne l'éveille pas. Sur Roblox, il garde l'éclat de l'akagane neuf, quelle que soit sa patine.
 - Les villageois n'ouvrent pas encore les portes de bois (comme l'oni ne les enfonce pas encore) : une porte fermée les arrête. La porte ne se retourne pas en miroir selon sa charnière, et le vent d'une charge de vent (qui n'existe pas encore) ne l'ouvre pas.
 - Les créatures n'ont pas encore d'effets durables (les remèdes ne leur font que soin, dégâts et lenteur).

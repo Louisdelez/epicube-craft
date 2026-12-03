@@ -271,6 +271,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["N", "C", "S"], &[('N', COPPER_NUGGET), ('C', COAL), ('S', s)], COPPER_TORCH as Id, 4);
         add(&mut v, &["CCC", "C C", "CCC"], &[('C', c)], FURNACE as Id, 1);
         add(&mut v, &["PPP", "P P", "PPP"], &[('P', p)], CHEST as Id, 1);
+        // Le taru : six planches et deux demi-blocs de bois.
+        add(&mut v, &["PHP", "P P", "PHP"], &[('P', p), ('H', ANY_WOOD_SLAB)], TARU as Id, 1);
         for (tier, mat) in [(0, p), (1, c), (2, IRON_INGOT), (3, DIAMOND), (5, COPPER_INGOT), (6, GOLD_INGOT)] {
             let m = [('X', mat), ('S', s)];
             add(&mut v, &["XXX", " S ", " S "], &m, tool_id(PICK, tier), 1);
@@ -884,7 +886,7 @@ pub fn fuel(id: Id) -> f64 {
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
-        x if [CRAFT, CHEST, TRAPPED_CHEST, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        x if [CRAFT, CHEST, TRAPPED_CHEST, TARU, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
         // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine, le kido, la trappe et le
         // plancher rossignol, 200 pour la porte, 150 pour le demi-plancher, 100 pour le sceau.
         x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,

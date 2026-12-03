@@ -832,6 +832,7 @@ end
 
 local RCOLS = 7
 local TITRES = { "Inventaire", "Établi", "Four", "Coffre", "Marchand", "Autel d'enchantement", "Enclume" }
+TITRES[11] = "Grand tansu"
 -- Ce qui paie l'autel d'enchantement : le gunjo (le lapis-lazuli de Minecraft).
 local GUNJO = Objets.cles["gunjo"] or 0
 
@@ -883,7 +884,7 @@ local function dessinerFenetre()
 			end
 		end
 	end
-	local rangs = if fenetre == 1 then 4 else 3
+	local rangs = if fenetre == 1 then 4 elseif fenetre == 11 then 6 else 3
 	local pw, ph = 9 * cellule + 16 * s, (4 + rangs) * cellule + 38 * s
 	local rw = if #liste == 0 and not creatif then 0 else RCOLS * cellule + 12 * s + 4 * s
 	local px, py = math.floor((w - pw - rw) / 2), math.floor((h - ph) / 2)
@@ -987,8 +988,9 @@ local function dessinerFenetre()
 		local bx2, by2 = x0 + 4 * cellule, yt + cellule + 7 * s
 		Ecran.rect(calqueFenetre, bx2, by2, 1.6 * cellule, 4 * s, Ecran.PANNEAU_SOMBRE)
 		Ecran.rect(calqueFenetre, bx2, by2, 1.6 * cellule * math.clamp(cuisson, 0, 1), 4 * s, { 0.92, 0.92, 0.92, 1 })
-	elseif fenetre == 4 then
-		for i = 0, 26 do
+	elseif fenetre == 4 or fenetre == 11 then
+		-- Le coffre, et le tansu double (onze) : six rangees.
+		for i = 0, if fenetre == 11 then 53 else 26 do
 			caseDe("contenu", i, x0 + (i % 9) * cellule, yt + (i // 9) * cellule, contenu[i + 1])
 		end
 	elseif fenetre == 5 then

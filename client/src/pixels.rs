@@ -1221,6 +1221,139 @@ const TANSU: Map = [
     "ibbbbbbiibbbbbbi",
     "iiaaaaaassaaaaii",
 ];
+/// La face de la moitie de gauche d'un tansu double (vue de face) : ses tiroirs filent vers la droite.
+const TANSU_L: Map = [
+    "iiaaaaaaaaaaaaaa",
+    "iccccccccccccccc",
+    "abbbbbbbbbbbbbbb",
+    "abbbbbbbbbbbbbbi",
+    "abbbbbbbbbbbbbbs",
+    "abbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "accccccccccccccc",
+    "abbbbbbbbbbbbbbb",
+    "abbbbbbbbbbbbbbi",
+    "abbbbbbbbbbbbbbs",
+    "abbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "accccccccccccccc",
+    "ibbbbbbiibbbbbbb",
+    "iiaaaaaassaaaaaa",
+];
+/// La face de la moitie de droite : le reflet de la gauche.
+const TANSU_R: Map = [
+    "aaaaaaaaaaaaaaii",
+    "ccccccccccccccci",
+    "bbbbbbbbbbbbbbba",
+    "ibbbbbbbbbbbbbba",
+    "sbbbbbbbbbbbbbba",
+    "bbbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "ccccccccccccccca",
+    "bbbbbbbbbbbbbbba",
+    "ibbbbbbbbbbbbbba",
+    "sbbbbbbbbbbbbbba",
+    "bbbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "ccccccccccccccca",
+    "bbbbbbbiibbbbbbi",
+    "aaaaaassaaaaaaii",
+];
+/// Le flanc, le dessus et le dessous du tansu : un panneau de bois aux coins ferres.
+const TANSU_SIDE: Map = [
+    "iiaaaaaaaaaaaaii",
+    "icccccccccccccci",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "acbbbbbbbbbbbbba",
+    "iaaaaaaaaaaaaaai",
+    "iiaaaaaaaaaaaaii",
+];
+/// Le couvercle du taru : des planches cerclees de fer, sa poignee.
+const TARU_TOP: Map = [
+    "iiiiiiiiiiiiiiii",
+    "iaaaaaaaaaaaaaai",
+    "iabbbbbbbbbbbbai",
+    "iabbbbsssbbbbbai",
+    "iaaaaaaaaaaaaaai",
+    "iabbbbbbbbbbbbai",
+    "iabbbbbbbbbbbbai",
+    "iaaaaaaaaaaaaaai",
+    "iabbbbbbbbbbbbai",
+    "iabbbbbbbbbbbbai",
+    "iaaaaaaaaaaaaaai",
+    "iabbbbbbbbbbbbai",
+    "iabbbbbbbbbbbbai",
+    "iaaaaaaaaaaaaaai",
+    "iaaaaaaaaaaaaaai",
+    "iiiiiiiiiiiiiiii",
+];
+/// Le taru ouvert : son bord, et le noir dedans.
+const TARU_OPEN: Map = [
+    "iiiiiiiiiiiiiiii",
+    "iaaaaaaaaaaaaaai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iajjjjjjjjjjjjai",
+    "iaaaaaaaaaaaaaai",
+    "iiiiiiiiiiiiiiii",
+];
+/// Le flanc du taru : des douelles et deux cercles de fer cloutes.
+const TARU_SIDE: Map = [
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "iiiiiiiiiiiiiiii",
+    "isiiiiisiiiiiisi",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+    "isiiiiisiiiiiisi",
+    "iiiiiiiiiiiiiiii",
+    "cbbacbbacbbacbba",
+    "cbbacbbacbbacbba",
+];
+/// Le fond du taru : des planches.
+const TARU_BOTTOM: Map = [
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "acccccccccccccca",
+    "acccccccccccccca",
+    "aaaaaaaaaaaaaaaa",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "abbbbbbbbbbbbbba",
+    "aaaaaaaaaaaaaaaa",
+    "acccccccccccccca",
+    "acccccccccccccca",
+    "aaaaaaaaaaaaaaaa",
+];
 const TANSU_PAL: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0x8E96A4)];
 
 /// Lanterne andon : cadre de bois, papier eclaire de l'interieur.
@@ -7223,6 +7356,18 @@ pub fn paint(img: &mut Img) {
     clay.clone().over(&Canvas::cutout(&HEARTH, HEARTH_OFF)).blit(img, t::FURNACE_FRONT, 255);
     clay.clone().over(&Canvas::cutout(&HEARTH, HEARTH_ON)).blit(img, t::FURNACE_ON, 255);
     Canvas::tiled(&TANSU, TANSU_PAL).lock(TANSU_PAL, "ais").fibers(color(TANSU_PAL, 'c'), 16, 3, 7, false, 97).blit(img, t::CHEST, 255);
+    // Le rangement (`kura`) : face, moities de gauche et de droite, flanc ; pour le tansu, puis le tansu a clochette.
+    let trapped_pal: &Pal = &[('a', 0x3E2A20), ('b', 0x5A3E2E), ('c', 0x74523C), ('i', 0x2A2C33), ('s', 0xC8382A)];
+    for (k, pal, seed) in [(0u16, TANSU_PAL, 97u32), (4, trapped_pal, 167)] {
+        for (j, map) in [&TANSU, &TANSU_L, &TANSU_R, &TANSU_SIDE].into_iter().enumerate() {
+            Canvas::tiled(map, pal).lock(pal, "ais").fibers(color(pal, 'c'), 16, 3, 7, false, seed + j as u32).blit(img, t::KURA0 + k + j as u16, 255);
+        }
+    }
+    // Le taru : couvercle ferme, ouvert, flanc, fond.
+    let taru: &Pal = &[('a', 0x5A3C24), ('b', 0x8A6038), ('c', 0x9E7044), ('i', 0x3A3C44), ('s', 0x9EA6B4), ('j', 0x1A120C)];
+    for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
+        Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
+    }
     Canvas::tiled(&ANDON, ANDON_OFF).lock(ANDON_OFF, "w").sprinkle(&["q"], ANDON_OFF, 16, 98).blit(img, t::LAMP_OFF, 255);
     Canvas::tiled(&ANDON, ANDON_ON).blit(img, t::LAMP_ON, 255);
     Canvas::tiled(&HANABI, HANABI_PAL).blit(img, t::EXPLOSIVE, 255);

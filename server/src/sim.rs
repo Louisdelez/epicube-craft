@@ -82,7 +82,7 @@ impl Server {
     }
 
     /// Previent les voisins des blocs qui viennent de changer, en cascade, dans la limite de `budget`.
-    fn drain_updates(&mut self, budget: &mut usize) {
+    pub(crate) fn drain_updates(&mut self, budget: &mut usize) {
         while let Some(p) = self.world.updates.pop_front() {
             if *budget == 0 {
                 self.world.updates.push_front(p);
@@ -279,6 +279,16 @@ impl Server {
                         let age = self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8;
                         self.world.set(p, HOZUKI, lit | age);
                     }
+                }
+            }
+            // Le tansu se joint a l'autre moitie ou redevient seul (ChestBlock.updateShape).
+            _ if blocks::is_chest(b) => {
+                let n = {
+                    let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                    shared::kura::update(b, m, p, &get)
+                };
+                if n != m {
+                    self.world.set(p, b, n);
                 }
             }
             // Le muret suit le bloc du dessus : cotes hauts sous un dessous plein, poteau force (WallBlock.updateShape).

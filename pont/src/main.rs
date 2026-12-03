@@ -505,7 +505,8 @@ impl Session {
                 p.out.push(json!(["i", bag, cell(&cursor), armor, craft, cell(&craft_out), forge]));
             }
             // Une fenetre s'ouvre ou se ferme : 0 aucune, 1 le sac, 2 l'etabli, 3 le four, 4 un coffre, 5 un
-            // marchand, 6 l'autel d'enchantement, 7 l'enclume, 8 la meule, 9 l'alambic, 10 le metier a tisser.
+            // marchand, 6 l'autel d'enchantement, 7 l'enclume, 8 la meule, 9 l'alambic, 10 le metier a tisser, 11 le
+            // tansu double.
             ServerMsg::Window { kind } => {
                 use shared::proto::WindowKind as W;
                 let n = match kind {
@@ -522,12 +523,13 @@ impl Session {
                     W::Grindstone => 8,
                     W::Brewing => 9,
                     W::Loom => 10,
+                    W::BigChest => 11,
                 };
                 p.out.push(json!(["f", n]));
             }
             // Le conteneur ouvert (four, coffre) et, pour le four, la flamme et la cuisson.
             ServerMsg::Container { slots, progress } => {
-                let slots: Vec<Value> = slots.iter().take(27).map(cell).collect();
+                let slots: Vec<Value> = slots.iter().take(54).map(cell).collect();
                 p.out.push(json!(["ct", slots, round(progress[0]), round(progress[1])]));
             }
             // Les offres d'un marchand. Son titre est un texte de la partie : il reste ici.

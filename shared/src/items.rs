@@ -1895,6 +1895,7 @@ pub fn name(id: Id) -> String {
             LIGHT_PLATE => "Plateau de balance leger",
             HEAVY_PLATE => "Plateau de balance lourd",
             TRAPPED_CHEST => "Tansu a clochette",
+            TARU => "Taru",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

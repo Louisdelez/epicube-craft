@@ -71,7 +71,12 @@ impl App {
         let creative = self.window == WindowKind::Inventory && self.mode == shared::rules::CREATIVE;
         let recipes = if creative { Vec::new() } else { self.recipe_list() };
         // L'inventaire a une rangee de plus en haut : quatre cases d'equipement et le personnage.
-        let rows = if self.window == WindowKind::Inventory { 4.0 } else { 3.0 };
+        // Le tansu double : six rangees.
+        let rows = match self.window {
+            WindowKind::Inventory => 4.0,
+            WindowKind::BigChest => 6.0,
+            _ => 3.0,
+        };
         let (pw, ph) = (9.0 * cell + 16.0 * s, (4.0 + rows) * cell + 38.0 * s);
         let rw = if recipes.is_empty() && !creative { 0.0 } else { RCOLS as f32 * cell + 12.0 * s + 4.0 * s };
         let (px, py) = (((w - pw - rw) / 2.0).floor(), ((h - ph) / 2.0).floor());
@@ -103,8 +108,9 @@ impl App {
                 slots.push((SlotRef::Cont(1), x0 + 2.5 * cell, yt + 2.0 * cell));
                 slots.push((SlotRef::Cont(2), x0 + 6.0 * cell, yt + cell));
             }
-            WindowKind::Chest => {
-                for i in 0..27u8 {
+            WindowKind::Chest | WindowKind::BigChest => {
+                let n = if self.window == WindowKind::BigChest { 54 } else { 27 };
+                for i in 0..n {
                     slots.push((SlotRef::Cont(i), x0 + (i % 9) as f32 * cell, yt + (i / 9) as f32 * cell));
                 }
             }
@@ -473,6 +479,7 @@ impl App {
             WindowKind::Table => "Établi",
             WindowKind::Furnace => "Four",
             WindowKind::Chest => "Coffre",
+            WindowKind::BigChest => "Grand tansu",
             WindowKind::Dispenser => "Karakuri",
             WindowKind::Hopper => "Trémie",
             WindowKind::Crafter => "Artisan karakuri",
