@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 36] = [
+pub const NAMES: [&str; 38] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -50,6 +50,8 @@ pub const NAMES: [&str; 36] = [
     "sake",
     "fugu",
     "fugu_gonfle",
+    "nettaigyo",
+    "nettaigyo_grand",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1060,6 +1062,137 @@ fn fugu_puffed(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.17, -0.175], [0.008, 0.05, 0.03], fin);
 }
 
+/// Les demi-tailles du nettaigyo, selon sa forme : la petite, fuselee ; la grande, haute comme un disque.
+fn tropical_half(shape: u8) -> [f32; 3] {
+    if shape == 0 {
+        [0.045, 0.085, 0.17]
+    } else {
+        [0.045, 0.16, 0.15]
+    }
+}
+
+/// Le corps blanc du nettaigyo (sa couleur de fond le teint) : corps, tete, queue, dorsale.
+fn tropical_base(v: &mut Vec<Raw>, shape: u8) {
+    let [w, h, l] = tropical_half(shape);
+    let y = h + 0.02;
+    let c = [236, 236, 236];
+    b(v, [0.0, y, 0.0], [w, h, l], c);
+    b(v, [0.0, y - h * 0.1, l + 0.03], [w * 0.8, h * 0.6, 0.03], c);
+    r(v, [0.0, y + h * 0.35, -l - 0.05], [0.006, h * 0.45, 0.06], c, [-28.0, 0.0, 0.0]);
+    r(v, [0.0, y - h * 0.35, -l - 0.05], [0.006, h * 0.45, 0.06], c, [28.0, 0.0, 0.0]);
+    b(v, [0.0, y + h + 0.03, -l * 0.1], [0.006, 0.03, l * 0.6], c);
+}
+
+/// Ses yeux, que rien ne teint.
+fn tropical_eyes(v: &mut Vec<Raw>, shape: u8) {
+    let [w, h, l] = tropical_half(shape);
+    let (y, z) = (h + 0.02 + h * 0.3, l * 0.72);
+    pair(v, [w + 0.004, y, z], [0.003, 0.026, 0.026], WHITE);
+    pair(v, [w + 0.008, y - 0.004, z + 0.005], [0.003, 0.015, 0.015], BLACK);
+}
+
+/// Un motif du nettaigyo (sa couleur de motif le teint), peint sur ses flancs.
+fn tropical_pattern(v: &mut Vec<Raw>, shape: u8, pattern: u8) {
+    let [w, h, l] = tropical_half(shape);
+    let y = h + 0.02;
+    let c = [236, 236, 236];
+    let fx = w + 0.003;
+    let band = |v: &mut Vec<Raw>, z: f32, dz: f32| pair(v, [fx, y, z], [0.003, h * 0.92, dz], c);
+    let stripe = |v: &mut Vec<Raw>, dy: f32, hh: f32| pair(v, [fx, y + dy, 0.0], [0.003, hh, l * 0.92], c);
+    let spot = |v: &mut Vec<Raw>, dy: f32, z: f32, s: f32| pair(v, [fx, y + dy, z], [0.003, s, s], c);
+    match (shape, pattern) {
+        // Mon : une large bande derriere la tete, une autre avant la queue.
+        (0, 0) => {
+            band(v, l * 0.35, 0.035);
+            band(v, -l * 0.45, 0.03);
+        }
+        // Nami : une raie le long du flanc.
+        (0, 1) => stripe(v, 0.0, h * 0.22),
+        // Kasuri : la tete masquee, et la dorsale.
+        (0, 2) => {
+            pair(v, [fx, y, l * 0.7], [0.003, h * 0.92, l * 0.3], c);
+            b(v, [0.0, y + h + 0.032, -l * 0.1], [0.008, 0.032, l * 0.62], c);
+        }
+        // Shima : trois bandes etroites.
+        (0, 3) => {
+            for z in [l * 0.4, 0.0, -l * 0.4] {
+                band(v, z, 0.018);
+            }
+        }
+        // Hikari : le dos.
+        (0, 4) => b(v, [0.0, y + h * 0.6, 0.0], [fx, h * 0.42, l * 0.98], c),
+        // Mizutama : des points.
+        (0, _) => {
+            for (dy, z) in [(0.03, 0.08), (-0.03, 0.0), (0.04, -0.06), (-0.02, -0.12), (0.0, 0.13)] {
+                spot(v, dy, z, 0.016);
+            }
+        }
+        // Hire : les nageoires.
+        (_, 0) => {
+            r(v, [0.0, y + h * 0.35, -l - 0.05], [0.008, h * 0.46, 0.062], c, [-28.0, 0.0, 0.0]);
+            r(v, [0.0, y - h * 0.35, -l - 0.05], [0.008, h * 0.46, 0.062], c, [28.0, 0.0, 0.0]);
+            b(v, [0.0, y + h + 0.032, -l * 0.1], [0.008, 0.032, l * 0.62], c);
+        }
+        // Tatejima : trois bandes hautes.
+        (_, 1) => {
+            for z in [l * 0.45, 0.0, -l * 0.45] {
+                band(v, z, 0.025);
+            }
+        }
+        // Kirameki : des paillettes.
+        (_, 2) => {
+            for (dy, z) in [(0.1, 0.05), (-0.08, 0.08), (0.04, -0.06), (-0.11, -0.04), (0.0, 0.0), (0.09, -0.1), (-0.04, 0.11)] {
+                spot(v, dy, z, 0.012);
+            }
+        }
+        // Ichimatsu : deux carres en damier.
+        (_, 3) => {
+            pair(v, [fx, y + h * 0.45, l * 0.45], [0.003, h * 0.45, l * 0.45], c);
+            pair(v, [fx, y - h * 0.45, -l * 0.45], [0.003, h * 0.45, l * 0.45], c);
+        }
+        // Yokojima : deux raies.
+        (_, 4) => {
+            stripe(v, h * 0.45, h * 0.12);
+            stripe(v, -h * 0.35, h * 0.12);
+        }
+        // Tsuchi : l'avant du corps.
+        _ => pair(v, [fx, y, l * 0.5], [0.003, h * 0.92, l * 0.5], c),
+    }
+}
+
+/// Le modele d'une forme de nettaigyo : le corps, les yeux, puis ses six motifs a la suite.
+fn tropical(v: &mut Vec<Raw>, shape: u8) {
+    tropical_base(v, shape);
+    tropical_eyes(v, shape);
+    for p in 0..6 {
+        tropical_pattern(v, shape, p);
+    }
+}
+
+/// Ou se trouvent, parmi les pieces d'une forme de nettaigyo, son corps, ses yeux et chacun de ses motifs.
+pub struct TropicalParts {
+    pub body: std::ops::Range<usize>,
+    pub eyes: std::ops::Range<usize>,
+    pub patterns: [std::ops::Range<usize>; 6],
+}
+
+pub fn tropical_parts(shape: u8) -> TropicalParts {
+    let count = |f: &dyn Fn(&mut Vec<Raw>)| {
+        let mut v = Vec::new();
+        f(&mut v);
+        v.len()
+    };
+    let body = count(&|v| tropical_base(v, shape));
+    let eyes = body + count(&|v| tropical_eyes(v, shape));
+    let mut at = eyes;
+    let patterns = std::array::from_fn(|p| {
+        let n = count(&|v| tropical_pattern(v, shape, p as u8));
+        at += n;
+        at - n..at
+    });
+    TropicalParts { body: 0..body, eyes: body..eyes, patterns }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1095,6 +1228,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         SAKE => sake(&mut v),
         FUGU => fugu(&mut v),
         FUGU_PUFFED => fugu_puffed(&mut v),
+        NETTAIGYO => tropical(&mut v, 0),
+        NETTAIGYO_LARGE => tropical(&mut v, 1),
         _ => player(&mut v),
     }
     v

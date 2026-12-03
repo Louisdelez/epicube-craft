@@ -21,9 +21,11 @@ pub(crate) fn fishing_loot(rng: &mut Rng, luck: u8) -> Stack {
     let (k, r) = (rng.d() * (fish + junk + treasure), rng.d());
     let kind = if k < fish { 0.0 } else if k < fish + junk { 0.9 } else { 1.0 };
     let id = if kind < 0.85 {
-        // Les poissons : saba 60 (62, faute de nettaigyo), sake 25, fugu 13.
-        if r < 0.62 {
+        // Les poissons : saba 60, sake 25, nettaigyo 2, fugu 13.
+        if r < 0.60 {
             items::RAW_FISH
+        } else if r < 0.62 {
+            items::NETTAIGYO
         } else if r < 0.87 {
             items::RAW_SAKE
         } else {
@@ -2041,7 +2043,7 @@ mod tests {
         let mut fish = 0;
         for _ in 0..2000 {
             let st = fishing_loot(&mut rng, 0);
-            fish += matches!(st.id, items::RAW_FISH | items::RAW_SAKE | items::FUGU) as u32;
+            fish += matches!(st.id, items::RAW_FISH | items::RAW_SAKE | items::NETTAIGYO | items::FUGU) as u32;
         }
         assert!((1600..1800).contains(&fish), "environ 85 % de poisson : {fish} sur 2000");
     }

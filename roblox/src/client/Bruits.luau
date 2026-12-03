@@ -106,6 +106,7 @@ local VOIX: { [number]: { any } } = {
 	[32] = { "plouf", 2.2 },
 	[33] = { "plouf", 2.2 },
 	[34] = { "plouf", 2.2 },
+	[36] = { "plouf", 2.2 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)

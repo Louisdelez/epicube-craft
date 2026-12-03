@@ -571,6 +571,11 @@ impl App {
                                 tip.push("  Sans effet".to_string());
                             }
                         }
+                        // Un seau de nettaigyo : sa robe.
+                        None if st.id == items::NETTAIGYO_BUCKET && st.art > 0 => {
+                            tip.push(items::label(&st));
+                            tip.push(format!("  {}", shared::nettaigyo::describe((st.art - 1) as u16)));
+                        }
                         // Un soshi : son titre, son auteur et sa generation.
                         None if st.id == items::WRITTEN_BOOK => {
                             let key = shared::soshi::content(st.art);

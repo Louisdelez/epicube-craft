@@ -20,7 +20,7 @@
 //!   un petit ; elles s'en vont comme les monstres, mais restent en paisible ;
 //! - les poissons de meme, vingt au plus pour 289 chunks, dans les eaux de surface : dans les eaux froides (neiges et
 //!   Alpes) le saba (15, par 3 a 6) et le sake (15, par 1 a 5) ; dans les eaux chaudes (dunes, bambouseraies, terres
-//!   volcaniques) le saba (15) et le fugu (5, par 1 a 3) ; ailleurs le saba (10) et le sake (5) ; aucun dans les
+//!   volcaniques) le saba (15), le fugu (5, par 1 a 3) et le nettaigyo (25, par 8, d'une meme robe) ; ailleurs le saba (10) et le sake (5) ; aucun dans les
 //!   marais ; ils s'en vont des 64 blocs, sauf ceux qu'un seau a relaches ;
 //! - un chunk neuf a une chance sur dix de naitre avec un troupeau ;
 //! - un monstre a plus de 128 blocs de tout joueur disparait ; au-dela de 32, une fois reste 600 ticks sans
@@ -137,7 +137,7 @@ fn fish_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         Biome::Swamp => vec![],
         Biome::Snow | Biome::Mountain => vec![e(mk::SABA, 15, 3, 6), e(mk::SAKE, 15, 1, 5)],
-        Biome::Desert | Biome::Bamboo | Biome::Volcano => vec![e(mk::SABA, 15, 3, 6), e(mk::FUGU, 5, 1, 3)],
+        Biome::Desert | Biome::Bamboo | Biome::Volcano => vec![e(mk::SABA, 15, 3, 6), e(mk::FUGU, 5, 1, 3), e(mk::NETTAIGYO, 25, 8, 8)],
         _ => vec![e(mk::SABA, 10, 3, 6), e(mk::SAKE, 5, 1, 5)],
     }
 }
@@ -352,6 +352,8 @@ impl Server {
             let mut tries = 0;
             // Le premier du groupe est un adulte ; les suivants, une fois sur vingt, des petits (AgeableMobGroupData).
             let mut first = true;
+            // Un banc de nettaigyo partage sa robe (TropicalFishGroupData).
+            let mut robe: Option<u16> = None;
             while tries < size {
                 tries += 1;
                 px += self.rng.range(0, 6) - self.rng.range(0, 6);
@@ -378,7 +380,11 @@ impl Server {
                 }
                 let age = if !first && !mk::is_fish(kind) && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
                 first = false;
+                let id = self.next_drop;
                 self.spawn_mob(kind, pos, age, mk::max_hp(kind));
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::NETTAIGYO) {
+                    m.swim.robe = *robe.get_or_insert(m.swim.robe);
+                }
                 born += 1;
                 if born >= CLUSTER {
                     return born;

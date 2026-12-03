@@ -324,6 +324,8 @@ impl Server {
         if kind == mk::SAKE {
             variant = mer::salmon_size(&mut self.rng);
         }
+        // Le nettaigyo nait d'une robe commune ou tiree au hasard (son banc la lui donne ensuite).
+        let fish_robe = if kind == mk::NETTAIGYO { shared::nettaigyo::spawn_robe(|n| self.rng.range(0, n as i32) as u32) } else { 0 };
         let (steed, robe) = self.steed_birth(kind);
         let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
         if mk::equine(kind) {
@@ -389,7 +391,7 @@ impl Server {
             shown_charge: false,
             leash: Default::default(),
             karakuri: karakuri::Karakuri::new(&mut self.rng),
-            swim: Default::default(),
+            swim: mer::Swim::with_robe(fish_robe),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -423,6 +425,9 @@ impl Server {
         if mk::is_fish(s.kind) {
             m.pet.variant = s.variant.min(2);
             m.pet.kept = s.fuel == 1;
+            if s.kind == mk::NETTAIGYO && s.stats[0].is_finite() {
+                m.swim.robe = (s.stats[0].max(0.0) as u16) & 0x0FFF;
+            }
         }
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
@@ -529,7 +534,12 @@ impl Server {
                 // qu'il porte dans `gear`.
                 variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
                 temper: m.steed.temper,
-                stats: if m.kind == mk::KARAKURI { [m.karakuri.weather as f64, 0.0, 0.0] } else { m.steed.stats },
+                // Le nettaigyo garde sa robe dans `stats`.
+                stats: match m.kind {
+                    mk::KARAKURI => [m.karakuri.weather as f64, 0.0, 0.0],
+                    mk::NETTAIGYO => [m.swim.robe as f64, 0.0, 0.0],
+                    _ => m.steed.stats,
+                },
                 gear: if m.kind == mk::KARAKURI { vec![m.hand] } else { Vec::new() },
                 ..Default::default()
             })

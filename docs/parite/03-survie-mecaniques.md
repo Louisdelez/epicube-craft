@@ -414,7 +414,7 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Lapin cru 3 / 1,8 ; cuit 5 / 6 | viande | rien | `absent` | « Usagi » (lièvre) |
 | Morue crue 2 / 0,4 ; cuite 5 / 6 | poisson | saba cru 2 / 0,4 ; saba grillé 5 / 6 (D9b) | `identique` | — |
 | Saumon cru 2 / 0,4 ; cuit 6 / 9,6 | poisson | sake cru / sake grillé (D9b) | `identique` | — |
-| Poisson tropical 1 / 0,2 | pêche | rien | `absent` | « Kingyo » |
+| Poisson tropical 1 / 0,2 | pêche | Nettaigyo `NETTAIGYO` 1 / 0,2 (D9c) | `identique` | — |
 | Poisson-globe 1 / 0,2 : Poison II 60 s, Faim III 15 s, Nausée 15 s | piège | fugu : poison 60 s sans niveau + « nausée » 15 s (`shared/src/items.rs:393-399`, `server/src/farm.rs:273-275`) | `différent` | niveaux d'effet |
 | Chair putréfiée 4 / 0,8 (Faim 30 s, 80 %) | dernier recours | chair putréfiée, même chance et durée (`shared/src/items.rs:395`) | `identique` | — (la force de l'effet diffère, § 8) |
 | Œil d'araignée 2 / 3,2 (Poison 5 s) | ingrédient | rien | `absent` | œil d'araignée |

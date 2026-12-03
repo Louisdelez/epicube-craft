@@ -372,7 +372,10 @@ pub const RAW_SAKE: Id = LATE_BASE + 22;
 pub const SABA_BUCKET: Id = LATE_BASE + 23;
 pub const SAKE_BUCKET: Id = LATE_BASE + 24;
 pub const FUGU_BUCKET: Id = LATE_BASE + 25;
-pub const LATE_END: Id = LATE_BASE + 26;
+/// Le nettaigyo (le poisson tropical, 1 / 0,2 ; il ne se cuit pas) et son seau, qui garde sa robe.
+pub const NETTAIGYO: Id = LATE_BASE + 26;
+pub const NETTAIGYO_BUCKET: Id = LATE_BASE + 27;
+pub const LATE_END: Id = LATE_BASE + 28;
 
 /// Un seau ou nage un poisson : son genre de creature.
 pub fn fish_bucket(id: Id) -> Option<u8> {
@@ -380,6 +383,7 @@ pub fn fish_bucket(id: Id) -> Option<u8> {
         SABA_BUCKET => Some(crate::mobs::SABA),
         SAKE_BUCKET => Some(crate::mobs::SAKE),
         FUGU_BUCKET => Some(crate::mobs::FUGU),
+        NETTAIGYO_BUCKET => Some(crate::mobs::NETTAIGYO),
         _ => None,
     }
 }
@@ -390,6 +394,7 @@ pub fn bucket_of(kind: u8) -> Option<Id> {
         crate::mobs::SABA => Some(SABA_BUCKET),
         crate::mobs::SAKE => Some(SAKE_BUCKET),
         crate::mobs::FUGU => Some(FUGU_BUCKET),
+        crate::mobs::NETTAIGYO => Some(NETTAIGYO_BUCKET),
         _ => None,
     }
 }
@@ -755,7 +760,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -803,7 +808,7 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         RAW_FISH | RAW_SAKE => (2.0, 0.4),
         COOKED_FISH => (6.0, 9.6),
         COOKED_SABA => (5.0, 6.0),
-        FUGU => (1.0, 0.2),
+        FUGU | NETTAIGYO => (1.0, 0.2),
         SUSHI => (5.0, 6.0),
         KABOCHA_SLICE => (2.0, 1.2),
         ROAST_KABOCHA => (5.0, 6.0),
@@ -1806,6 +1811,8 @@ pub fn name(id: Id) -> String {
         SABA_BUCKET => "Seau de saba",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
+        NETTAIGYO => "Nettaigyo",
+        NETTAIGYO_BUCKET => "Seau de nettaigyo",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",

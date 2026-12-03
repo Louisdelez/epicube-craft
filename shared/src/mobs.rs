@@ -71,6 +71,10 @@ pub const HOTARU_IKA: u8 = 31;
 pub const SABA: u8 = 32;
 pub const SAKE: u8 = 33;
 pub const FUGU: u8 = 34;
+/// Le nettaigyo (le poisson tropical) : en bancs de sept, dans les eaux chaudes, a l'une des 3 072 robes de
+/// `nettaigyo` ; son modele suit sa forme (36 la petite, 37 la grande).
+pub const NETTAIGYO: u8 = 36;
+pub const NETTAIGYO_LARGE: u8 = 37;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -158,6 +162,8 @@ pub fn sheet(kind: u8) -> Sheet {
         SABA => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.25, 0.3)),
         SAKE => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.35, 0.4)),
         FUGU => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.175, 0.35)),
+        // Le poisson tropical : 0,5 x 0,4.
+        NETTAIGYO => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.25, 0.4)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -178,7 +184,7 @@ pub fn aquatic(kind: u8) -> bool {
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
 pub fn is_fish(kind: u8) -> bool {
-    matches!(kind, SABA | SAKE | FUGU)
+    matches!(kind, SABA | SAKE | FUGU | NETTAIGYO)
 }
 
 /// Un poisson de banc (AbstractSchoolingFish) et la taille de son banc au plus (le saba neuf, le sake sept).
@@ -186,6 +192,7 @@ pub fn school(kind: u8) -> Option<usize> {
     match kind {
         SABA => Some(9),
         SAKE => Some(7),
+        NETTAIGYO => Some(7),
         _ => None,
     }
 }
@@ -421,6 +428,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         KARAKURI + karakuri::age(state.max(0))
     } else if kind == FUGU && state > 0 {
         FUGU_PUFFED
+    } else if kind == NETTAIGYO {
+        NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
     } else {
         model(kind)
     }
@@ -604,7 +613,7 @@ pub fn food(kind: u8, id: Id) -> bool {
         // L'abeille, les fleurs.
         BEE => crate::flowers::bee_food(id),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
-        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU),
+        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la botte de wara, la pomme, le daikon et le
         // daikon dore ; la kamoshika, le riz et la wara ; le rakuda, le cactus.

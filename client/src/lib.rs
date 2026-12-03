@@ -4056,8 +4056,24 @@ impl App {
                     col[i] = (col[i] as u32 * tint[i] as u32 / 255) as u8;
                 }
             }
-            // Le karakuri a un modele par patine.
-            if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
+            // Le nettaigyo : son corps a sa couleur de fond, ses yeux tels quels, son seul motif a sa couleur.
+            let robe = (m.kind == mk::NETTAIGYO && own.is_none()).then(|| m.state.max(0.0) as u16);
+            if let Some(model) = robe.and_then(|r| models.get(models::model_index(m.kind, r as i16))) {
+                let r = robe.unwrap_or(0);
+                let parts = models::tropical_parts(shared::nettaigyo::shape(r));
+                let tint = |c: u8| {
+                    let rgb = shared::dyes::RGB[c as usize];
+                    let mut out = col;
+                    for (i, s) in [16, 8, 0].into_iter().enumerate() {
+                        out[i] = (col[i] as u32 * ((rgb >> s) & 255) / 255) as u8;
+                    }
+                    out
+                };
+                let pattern = parts.patterns[shared::nettaigyo::pattern(r) as usize].clone();
+                push_parts(&mut ents, &model.parts[parts.body], origin, m.yaw, k, walk, tint(shared::nettaigyo::base(r)), l);
+                push_parts(&mut ents, &model.parts[parts.eyes], origin, m.yaw, k, walk, col, l);
+                push_parts(&mut ents, &model.parts[pattern], origin, m.yaw, k, walk, tint(shared::nettaigyo::color(r)), l);
+            } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
                 let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };

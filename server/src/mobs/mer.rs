@@ -74,6 +74,8 @@ pub(crate) struct Swim {
     deflate: i32,
     /// L'etat de poisson montre aux joueurs (-1 : rien encore).
     shown: i16,
+    /// La robe d'un nettaigyo (voir `shared::nettaigyo`).
+    pub(crate) robe: u16,
 }
 
 impl Default for Swim {
@@ -95,7 +97,15 @@ impl Default for Swim {
             inflate: 0,
             deflate: 0,
             shown: -1,
+            robe: 0,
         }
+    }
+}
+
+impl Swim {
+    /// La nage d'une creature qui nait, avec la robe d'un nettaigyo.
+    pub(crate) fn with_robe(robe: u16) -> Self {
+        Swim { robe, ..Default::default() }
     }
 }
 
@@ -109,6 +119,7 @@ fn fish_state(m: &Mob) -> Option<i16> {
     match m.kind {
         mk::SAKE => Some(m.pet.variant.min(2) as i16 + 1),
         mk::FUGU => Some(m.swim.puff as i16),
+        mk::NETTAIGYO => Some(m.swim.robe as i16),
         _ => None,
     }
 }
@@ -164,6 +175,7 @@ pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
         (mk::SABA, true) => items::COOKED_SABA,
         (mk::SAKE, false) => items::RAW_SAKE,
         (mk::SAKE, true) => items::COOKED_FISH,
+        (mk::NETTAIGYO, _) => items::NETTAIGYO,
         _ => items::FUGU,
     };
     let mut list = vec![Stack::new(body, 1)];
@@ -425,7 +437,11 @@ impl Server {
         if eye.distance(m.pos) > 6.0 {
             return false;
         }
-        let art = if m.kind == mk::SAKE { m.pet.variant.min(2) as u64 + 1 } else { 0 };
+        let art = match m.kind {
+            mk::SAKE => m.pet.variant.min(2) as u64 + 1,
+            mk::NETTAIGYO => m.swim.robe as u64 + 1,
+            _ => 0,
+        };
         let pos = m.pos;
         let filled = Stack { art, ..Stack::new(bucket, 1) };
         self.mobs.retain(|m| m.id != mob_id);
@@ -453,6 +469,10 @@ impl Server {
             m.pet.kept = true;
             if kind == mk::SAKE {
                 m.pet.variant = if bucket.art == 0 { 1 } else { (bucket.art - 1).min(2) as u8 };
+            }
+            // Un seau sans robe (pris en creatif) donne une robe commune au hasard.
+            if kind == mk::NETTAIGYO {
+                m.swim.robe = if bucket.art == 0 { shared::nettaigyo::common(self.rng.range(0, 22) as usize) } else { (bucket.art - 1) as u16 & 0x0FFF };
             }
         }
     }
@@ -484,6 +504,14 @@ impl Server {
         // Et des poissons : un banc de saba, deux sake, un fugu.
         for (kind, x, z) in [(mk::SABA, 3.0, 5.0), (mk::SABA, 3.5, 5.5), (mk::SABA, 2.5, 5.8), (mk::SAKE, -3.5, 4.5), (mk::SAKE, -1.0, 9.0), (mk::FUGU, 1.5, 4.0)] {
             self.spawn_mob(kind, Vec3::new(o[0] as f64 + x, o[1] as f64 - 2.0, o[2] as f64 + z), 0.0, 3.0);
+        }
+        // Un banc de nettaigyo, une meme robe.
+        let robe = shared::nettaigyo::common(5);
+        for (x, z) in [(-1.0, 6.0), (-0.5, 6.5), (0.0, 6.2), (-1.4, 6.8)] {
+            self.spawn_mob(mk::NETTAIGYO, Vec3::new(o[0] as f64 + x, o[1] as f64 - 2.5, o[2] as f64 + z), 0.0, 3.0);
+            if let Some(m) = self.mobs.last_mut() {
+                m.swim.robe = robe;
+            }
         }
     }
 }
@@ -706,5 +734,30 @@ pub(crate) mod tests {
         srv.clients.get_mut(&1).unwrap().pos = [500.0, sea as f64, 500.0];
         srv.tick_mobs();
         assert_eq!(srv.mobs.len(), 1);
+    }
+
+    /// D9c : un banc de nettaigyo nait d'une meme robe ; le seau la garde et la rend.
+    #[test]
+    fn tropical_fish_keep_their_robe() {
+        let mut srv = Server::new(7, None);
+        let at = pool(&mut srv);
+        srv.spawn_mob(mk::NETTAIGYO, at, 0.0, 3.0);
+        let robe = shared::nettaigyo::pack(1, 3, shared::dyes::PURPLE, shared::dyes::YELLOW);
+        srv.mobs[0].swim.robe = robe;
+        srv.tick_mobs();
+        assert_eq!(shown_state(&srv.mobs[0]), Some(robe as i16));
+        let _rx = player(&mut srv, at + Vec3::new(2.0, 0.0, 0.0));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+        let id = srv.mobs[0].id;
+        srv.interact(1, id);
+        let st = srv.clients[&1].inv[0].unwrap();
+        assert_eq!((st.id, st.art), (items::NETTAIGYO_BUCKET, robe as u64 + 1));
+        srv.release_fish(st, [8, shared::chunk::SEA - 2, 8]);
+        assert_eq!(srv.mobs[0].swim.robe, robe);
+        // Sauve puis relu.
+        let saved = srv.mob_saves();
+        srv.mobs.clear();
+        srv.restore_mob(saved[0].clone());
+        assert_eq!((srv.mobs[0].swim.robe, srv.mobs[0].pet.kept), (robe, true));
     }
 }

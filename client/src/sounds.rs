@@ -113,7 +113,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
         // Les poissons : un petit remous, tres clair.
-        mk::SABA | mk::SAKE | mk::FUGU => ("plouf", 2.2),
+        mk::SABA | mk::SAKE | mk::FUGU | mk::NETTAIGYO => ("plouf", 2.2),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
