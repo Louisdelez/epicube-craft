@@ -171,7 +171,7 @@ impl Server {
             }
             // Une grande fleur : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
             // sans sol pour la porter (DoublePlantBlock.updateShape).
-            _ if shared::flowers::tall(b) => {
+            _ if shared::kusa::double(b) => {
                 if m & blocks::DOOR_UPPER != 0 {
                     if self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, um)| u != b || um & blocks::DOOR_UPPER != 0) {
                         self.world.set(p, AIR, 0);

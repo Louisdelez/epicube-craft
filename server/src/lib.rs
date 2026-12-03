@@ -740,6 +740,7 @@ impl Server {
             Ok("fleurs") => srv.demo_flowers(),
             Ok("tsuta") => srv.demo_vines(),
             Ok("kinoko") => srv.demo_mushrooms(),
+            Ok("kusa") => srv.demo_grasses(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -2459,7 +2460,7 @@ impl Server {
             }
             // Les deux moities d'une porte (ou d'une grande fleur) partent ensemble : la basse seule donne la porte,
             // qu'on ait casse le haut ou le bas ; en creatif (ou sans pouvoir la ramasser), rien ne tombe.
-            _ if blocks::shape(b) == blocks::Shape::Door || shared::flowers::tall(b) => {
+            _ if blocks::shape(b) == blocks::Shape::Door || shared::kusa::double(b) => {
                 let upper = m & blocks::DOOR_UPPER != 0;
                 let other = [pos[0], pos[1] + if upper { -1 } else { 1 }, pos[2]];
                 if self.world.get(other).is_some_and(|(ob, om)| ob == b && (om & blocks::DOOR_UPPER != 0) != upper) {
@@ -3124,7 +3125,7 @@ impl Server {
             b if blocks::shape(b) == blocks::Shape::Slab => upper as u8,
             b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if upper { 4 } else { 0 },
             // La grande fleur : deux cases libres (DoublePlantBlock.getStateForPlacement).
-            b if shared::flowers::tall(b) => {
+            b if shared::kusa::double(b) => {
                 if !self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, _)| items::replaceable(a)) {
                     return false;
                 }
@@ -3301,7 +3302,7 @@ impl Server {
             self.open_sign(id, cell, false);
         }
         // La moitie haute de la porte (DoorBlock.setPlacedBy) et de la grande fleur (DoublePlantBlock.setPlacedBy).
-        if blocks::shape(nb) == blocks::Shape::Door || shared::flowers::tall(nb) {
+        if blocks::shape(nb) == blocks::Shape::Door || shared::kusa::double(nb) {
             self.world.set([cell[0], cell[1] + 1, cell[2]], nb, meta | blocks::DOOR_UPPER);
         }
         // Le chevet du futon, dans la case suivante (AbstractBedBlock.setPlacedBy).

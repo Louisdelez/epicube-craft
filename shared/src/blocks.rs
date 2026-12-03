@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HOTARU + 1;
+pub const HIGH_END: B = HOTARUBUKURO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -52,6 +52,18 @@ pub const KINOKO_E: B = TSUTA + 5;
 pub const MOSS_CARPET: B = TSUTA + 6;
 /// Lichen hotaru (glow_lichen) : il couvre une a six faces de sa case et eclaire a 7 (voir `hotaru`).
 pub const HOTARU: B = TSUTA + 7;
+/// Les herbes (voir `kusa`) : fougere warabi (fern), hautes herbes kaya et grande fougere zenmai (tall_grass,
+/// large_fern : deux blocs, la moitie haute porte `DOOR_UPPER`), buisson mort kareki (dead_bush), buisson sasa
+/// (bush), herbe seche kareshiba et haute herbe seche (short_dry_grass, tall_dry_grass), buisson hotarubukuro
+/// (firefly_bush, lumiere 2).
+pub const WARABI: B = TSUTA + 8;
+pub const KAYA: B = TSUTA + 9;
+pub const ZENMAI: B = TSUTA + 10;
+pub const KAREKI: B = TSUTA + 11;
+pub const SASA: B = TSUTA + 12;
+pub const KARESHIBA: B = TSUTA + 13;
+pub const KARE_SUSUKI: B = TSUTA + 14;
+pub const HOTARUBUKURO: B = TSUTA + 15;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -838,7 +850,8 @@ pub mod t {
     pub const TAKE0: u16 = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
     /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta, le bout de
-    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair, le lichen hotaru.
+    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair, le lichen hotaru, les herbes de `kusa` (warabi, kaya bas et haut, zenmai bas et haut, kareki, sasa,
+    /// kareshiba, kare-susuki, hotarubukuro).
     pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -910,6 +923,7 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU => Shape::Vine,
@@ -1574,6 +1588,7 @@ pub fn washed_away(b: B) -> bool {
         TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET
+            | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
     ) || is_button(b)
         || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
@@ -1771,6 +1786,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
         TSUTA => t::FLORA0 + 12,
         HOTARU => t::FLORA0 + 21,
+        WARABI => t::FLORA0 + 22,
+        KAYA => t::FLORA0 + 23 + (m & DOOR_UPPER != 0) as u16,
+        ZENMAI => t::FLORA0 + 25 + (m & DOOR_UPPER != 0) as u16,
+        KAREKI => t::FLORA0 + 27,
+        SASA => t::FLORA0 + 28,
+        KARESHIBA => t::FLORA0 + 29,
+        KARE_SUSUKI => t::FLORA0 + 30,
+        HOTARUBUKURO => t::FLORA0 + 31,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

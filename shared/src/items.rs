@@ -811,7 +811,9 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU => 0.3,
+            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI => 0.3,
+            KAYA => 0.5,
+            WARABI | ZENMAI => 0.65,
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
@@ -885,7 +887,7 @@ pub fn icon(id: Id) -> u16 {
             SIGTORCH => 1,
             TEA => 2,
             // La grande fleur par sa fleur, les petales par quatre.
-            b if crate::flowers::tall(b) => crate::flowers::UPPER,
+            b if crate::kusa::double(b) => crate::flowers::UPPER,
             b if crate::flowers::petals(b) => 3,
             _ => 0,
         };
@@ -996,6 +998,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         HOZUKI | HOZUKI_PLANT => crate::blocks::is_hozuki(below) || crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
+        _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
@@ -1046,7 +1049,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU)
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI)
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1176,7 +1179,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
@@ -1207,6 +1210,13 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
 pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec<Stack> {
     if held == Some(SHEARS) && (foliage(b) || b == TSUTA) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Les herbes aux ciseaux : elles-memes, deux pieces pour les hautes herbes et la grande fougere.
+    if held == Some(SHEARS) && matches!(b, TALLGRASS | WARABI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI) {
+        return vec![Stack::new(b as Id, 1)];
+    }
+    if held == Some(SHEARS) && matches!(b, KAYA | ZENMAI) && m & DOOR_UPPER == 0 {
+        return vec![Stack::new(if b == KAYA { TALLGRASS } else { WARABI } as Id, 2)];
     }
     // Le lichen hotaru : une piece par face, aux ciseaux seulement.
     if held == Some(SHEARS) && b == HOTARU {
@@ -1315,6 +1325,21 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
+        // La fougere et les hautes herbes : une graine de riz une fois sur huit (les ciseaux les rendent, `drops_by`).
+        WARABI | KAYA | ZENMAI => {
+            if rng.f() < 0.125 {
+                one(SEEDS, 1)
+            } else {
+                vec![]
+            }
+        }
+        // Le buisson mort : de 0 a 2 batons ; le sasa et les herbes seches ne se ramassent qu'aux ciseaux ou au
+        // Toucher de soie ; le hotarubukuro se rend lui-meme.
+        KAREKI => match rng.range(0, 3) {
+            0 => vec![],
+            n => one(STICK, n),
+        },
+        SASA | KARESHIBA | KARE_SUSUKI => vec![],
         TALLGRASS => {
             // Les herbes folles cachent des graines de riz une fois sur huit, comme les graines de ble de
             // Minecraft. Epicube y cache aussi soja, daikon et kabocha, qui n'ont pas encore les sources de
@@ -1367,7 +1392,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         }
         CARROT => one(CARROT_ITEM, if crop_stage(m) == CROP_RIPE { crop(rng) } else { 1 }),
         // La porte et la grande fleur se ramassent par leur moitie basse.
-        _ if (shape(b) == Shape::Door || crate::flowers::tall(b)) && m & DOOR_UPPER != 0 => vec![],
+        _ if (shape(b) == Shape::Door || crate::kusa::double(b)) && m & DOOR_UPPER != 0 => vec![],
         // Le futon et la natte goza se ramassent par leur chevet (ou par leur seule case, pour un futon d'avant).
         _ if crate::blocks::is_bed(b) && m & (BED_PAIR | BED_HEAD) == BED_PAIR => vec![],
         // Autant de bougies que la case en portait.
@@ -1725,6 +1750,14 @@ pub fn name(id: Id) -> String {
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",
             HOTARU => "Lichen hotaru",
+            WARABI => "Fougère warabi",
+            KAYA => "Hautes herbes kaya",
+            ZENMAI => "Grande fougère zenmai",
+            KAREKI => "Buisson mort kareki",
+            SASA => "Buisson sasa",
+            KARESHIBA => "Herbe sèche kareshiba",
+            KARE_SUSUKI => "Haute herbe sèche",
+            HOTARUBUKURO => "Buisson hotarubukuro",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",
             KINOKO_E => "Pied de champignon",

@@ -798,6 +798,8 @@ pub fn fuel(id: Id) -> f64 {
         YUMI | FISHING_ROD => 15.0,
         // Le metier hataori et les bannieres nobori, comme les blocs de bois : 300 ticks.
         x if x == LOOM as Id || crate::nobori::banner(x).is_some() => 15.0,
+        // Le buisson mort : 100 ticks.
+        x if x == crate::blocks::KAREKI as Id => 5.0,
         // Les pousses : 100 ticks.
         x if crate::woods::is_sapling(x as B) => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.

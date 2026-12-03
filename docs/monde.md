@@ -130,6 +130,15 @@ Le **lichen hotaru** (le lichen lumineux de Minecraft) tapisse les grottes de pl
 
 La **mousse lumineuse** reste un bloc à part, qui joue le rôle de la pierre lumineuse (glowstone) pour les potions et le tambour.
 
+## Les herbes
+
+Les herbes de Minecraft, aux noms du Japon : les **herbes susuki** (short_grass), la **fougère warabi** (fern), les **hautes herbes kaya** et la **grande fougère zenmai** (tall_grass, large_fern : deux blocs de haut), le **buisson mort kareki** (dead_bush), le **buisson sasa** (bush, le bambou nain), l'**herbe sèche kareshiba** et la **haute herbe sèche** (short_dry_grass, tall_dry_grass, d'un bloc), le **buisson hotarubukuro** (firefly_bush, aux clochettes mauves, qui éclaire à 2).
+
+- **Où elles tiennent** : sur la terre, l'herbe, la mousse et la terre labourée ; le buisson mort et les herbes sèches aussi sur le sable et la terre cuite. Elles se cassent d'un coup, brûlent (60, 100), l'eau les emporte ; toutes, sauf le hotarubukuro, cèdent la place au bloc qu'on pose.
+- **L'engrais** : les herbes et la fougère deviennent hautes herbes et grande fougère s'il y a de l'air au-dessus ; l'herbe sèche devient haute herbe sèche ; le sasa, le hotarubukuro et la haute herbe sèche sèment, sur l'une des quatre cases voisines libres et sur le bon sol, un sasa, un hotarubukuro, une herbe sèche. Sur l'herbe, l'engrais fait aussi grandir, une fois sur dix, les herbes qu'il rencontre.
+- **Ce qu'elles laissent** : les herbes et la fougère, une graine de riz une fois sur huit (et, pour les susuki, les graines d'Epicube) ; aux **ciseaux**, elles-mêmes (deux pour les hautes herbes et la grande fougère). Le buisson mort, de 0 à 2 bâtons ; le sasa et les herbes sèches, rien sans ciseaux ni Toucher de soie ; le hotarubukuro, lui-même. Au compost : 30 % (susuki, sasa, hotarubukuro, herbes sèches), 50 % (kaya), 65 % (warabi, zenmai) ; le buisson mort ne se composte pas mais brûle 5 secondes au four.
+- **Dans le monde**, par touffes comme les fleurs (les `patch_*` de Minecraft : tant d'essais par chunk, puis 4 à 96 plantes autour, en trapèze) : la plaine a ses susuki (5 ou 10 touffes selon le bruit des fleurs), ses kaya et ses sasa ; la savane de matsu, beaucoup de susuki (20 touffes) et des kaya ; les bois de la forêt et l'érablière, des susuki et des sasa (pas le bois sombre) ; la forêt de sugi et les neiges, des warabi (quatre pour une susuki) et des zenmai, les vieilles forêts de sugi aussi leurs buissons morts ; la bambouseraie, beaucoup de susuki (25 touffes, une warabi pour trois) ; les dunes, leurs herbes sèches et leurs buissons morts ; le marais, des susuki, des buissons morts et des hotarubukuro ; partout ailleurs, des hotarubukuro au bord de l'eau.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :
@@ -688,5 +697,5 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
 - Les arbres : pas encore d'arbres couchés, ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. L'azalée manque. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
-- Les grandes herbes et l'azalée, qui poussent aussi sur la mousse dans Minecraft (21 fois sur 96), manquent encore.
+- L'azalée, qui pousse aussi sur la mousse dans Minecraft (11 fois sur 96), manque encore ; la litière de feuilles (leaf_litter) aussi, et les lucioles du hotarubukuro ne volent pas encore.
 - Les champignons ne poussent pas encore à la surface (les touffes des forêts et des marais), et la plaine aux champignons (mushroom_fields) n'existe pas.

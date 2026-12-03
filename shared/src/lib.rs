@@ -14,6 +14,7 @@ pub mod hotaru;
 pub mod ench;
 pub mod items;
 pub mod kinoko;
+pub mod kusa;
 pub mod kanban;
 pub mod mobs;
 pub mod mods;

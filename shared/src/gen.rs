@@ -1370,12 +1370,16 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 match kind {
                     Cavern::Mossy => {
                         // Sur la mousse, huit fois sur dix, ce qui y pousse (moss_vegetation) : un tapis de mousse 25
-                        // fois sur 96, des herbes 50 fois (les grandes herbes et l'azalee manquent encore).
+                        // fois sur 96, des herbes 50 fois, des hautes herbes 10 fois (l'azalee manque encore).
                         if rock(below) && r % 10 < 7 {
                             c.set(lx, y - 1, lz, MOSS);
                             match (r >> 12) % 120 {
                                 0..25 => c.set(lx, y, lz, MOSS_CARPET),
                                 25..75 => c.set(lx, y, lz, TALLGRASS),
+                                75..85 if c.get(lx, y + 1, lz) == AIR => {
+                                    c.set(lx, y, lz, KAYA);
+                                    set_m(&mut c, lx, y + 1, lz, KAYA, crate::flowers::UPPER);
+                                }
                                 _ => {}
                             }
                         }
@@ -1608,6 +1612,56 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         }
     }
 
+    // Herbes, fougeres et buissons, par touffes comme les fleurs (les `patch_*` de Minecraft : voir `kusa`).
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            let mut rng = Rng::new(hash(ncx, 13, ncz, seed.wrapping_add(6789)) as u64);
+            let (bx, bz) = (ncx * 16, ncz * 16);
+            for veg in crate::kusa::VEGS {
+                let (count, rarity) = crate::kusa::tries(veg, seed, bx, bz);
+                for _ in 0..count {
+                    let (roll, ox, oz) = (rng.next(), rng.range(0, 16), rng.range(0, 16));
+                    if roll % rarity != 0 {
+                        continue;
+                    }
+                    let (px, pz) = (bx + ox, bz + oz);
+                    let (ph, biome) = column(seed, px, pz);
+                    if !crate::kusa::vegs(biome, wood(seed, px, pz, biome)).contains(&veg) {
+                        continue;
+                    }
+                    let (tries, wide, high) = crate::kusa::spread(veg);
+                    for _ in 0..tries {
+                        let (a, b, d, e, f, g, k) = (rng.next(), rng.next(), rng.next(), rng.next(), rng.next(), rng.next(), rng.next());
+                        let (fx, fy, fz) = (px + crate::flowers::trapezoid(wide, a, b), ph + 1 + crate::flowers::trapezoid(high, d, e), pz + crate::flowers::trapezoid(wide, f, g));
+                        let (lx, lz) = (fx - x0, fz - z0);
+                        if !(0..16).contains(&lx) || !(0..16).contains(&lz) || !(1..H as i32 - 2).contains(&fy) {
+                            continue;
+                        }
+                        let (ux, uy, uz) = (lx as usize, fy as usize, lz as usize);
+                        let plant = crate::kusa::pick(veg, k);
+                        let tall = crate::kusa::double(plant);
+                        if c.get(ux, uy, uz) != AIR || !crate::kusa::holds(plant, c.get(ux, uy - 1, uz)) || (tall && c.get(ux, uy + 1, uz) != AIR) {
+                            continue;
+                        }
+                        // Au bord de l'eau : l'eau touche le sol qui le porte.
+                        if crate::kusa::near_water(veg)
+                            && !crate::signal::DIRS4.iter().any(|d| {
+                                let (nx, nz) = (lx + d[0], lz + d[2]);
+                                (0..16).contains(&nx) && (0..16).contains(&nz) && c.get(nx as usize, uy - 1, nz as usize) == WATER
+                            })
+                        {
+                            continue;
+                        }
+                        c.set(ux, uy, uz, plant);
+                        if tall {
+                            set_m(&mut c, ux, uy + 1, uz, plant, crate::flowers::UPPER);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Plantes, selon le biome.
     for lz in 0..16usize {
         for lx in 0..16usize {
@@ -1669,20 +1723,11 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                     Biome::Bamboo => {
                         if r % 5 == 0 {
                             bamboo(&mut c, 5 + (r / 5) as usize % 12);
-                        } else if r % 9 == 1 {
-                            c.set(lx, hu + 1, lz, TALLGRASS);
                         }
                     }
-                    Biome::Swamp => {
-                        if r % 5 == 0 {
-                            c.set(lx, hu + 1, lz, TALLGRASS);
-                        }
-                    }
+                    Biome::Swamp => {}
                     _ => {
-                        let grass = if biome == Biome::Plains { 5 } else { 8 };
-                        if r % grass == 0 {
-                            c.set(lx, hu + 1, lz, TALLGRASS);
-                        } else if r % 233 == 0 && biome != Biome::Cedar {
+                        if r % 233 == 0 && biome != Biome::Cedar {
                             // Theier sauvage.
                             c.set(lx, hu + 1, lz, TEA);
                         } else if r % 307 == 0 {
@@ -1732,7 +1777,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             }
             // Le feuillage ne prend que la place de l'air, des herbes et des fleurs ; une buche prend aussi celle
             // d'un feuillage, de l'eau et de ce qui pousse dessus.
-            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA) || crate::flowers::small(b) || crate::flowers::petals(b);
+            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO | TSUTA | WARABI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO) || crate::flowers::small(b) || crate::flowers::petals(b);
             for p in &tree.leaves {
                 if let Some((ux, uy, uz)) = spot(*p) {
                     if soft(c.get(ux, uy, uz)) {
@@ -1743,7 +1788,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             for (p, axis) in &tree.logs {
                 if let Some((ux, uy, uz)) = spot(*p) {
                     let cur = c.get(ux, uy, uz);
-                    if soft(cur) || foliage(cur) || crate::flowers::tall(cur) || matches!(cur, WATER | LOTUS) {
+                    if soft(cur) || foliage(cur) || crate::kusa::double(cur) || matches!(cur, WATER | LOTUS) {
                         set_m(&mut c, ux, uy, uz, tree.log(), *axis);
                     }
                 }
@@ -2329,6 +2374,38 @@ mod tests {
         for (name, (chunks, leaves, lost)) in by {
             println!("{name} : {chunks} chunks, {leaves} feuilles, {lost} perdues");
         }
+    }
+
+    /// D6f : chaque biome a ses herbes, par touffes (les `patch_*` de Minecraft).
+    #[test]
+    fn each_biome_grows_its_grasses() {
+        let near = |x: i32, z: i32, r: i32| -> Vec<Chunk> { (-r..=r).flat_map(|dz| (-r..=r).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect() };
+        let n = |chunks: &[Chunk], b: B| chunks.iter().map(|c| count(c, b)).sum::<usize>();
+        let biome_spot = |want: Biome| (0..1500).flat_map(|r| (-r..=r).flat_map(move |i| [(i, -r), (i, r), (-r, i), (r, i)])).map(|(i, j)| (i * 16 + 8, j * 16 + 8)).find(|&(x, z)| [(0, 0), (16, 16), (-16, -16), (16, -16), (-16, 16)].iter().all(|(dx, dz)| column(SEED, x + dx, z + dz).1 == want) && column(SEED, x, z).0 > SEA - 3).expect("un coin du biome");
+        let mut report = Vec::new();
+        for (name, (x, z)) in [("sugi", spot(&OLD_SUGI_FOREST).unwrap()), ("sakura", spot(&SAKURA_GROVE).unwrap()), ("savane", spot(&MATSU_SAVANNA).unwrap()), ("dunes", biome_spot(Biome::Desert)), ("marais", biome_spot(Biome::Swamp)), ("bambous", biome_spot(Biome::Bamboo))] {
+            let c = near(x, z, 2);
+            let counts: Vec<usize> = [TALLGRASS, WARABI, KAYA, ZENMAI, KAREKI, SASA, KARESHIBA, KARE_SUSUKI, HOTARUBUKURO].iter().map(|b| n(&c, *b)).collect();
+            report.push((name, counts.clone()));
+            // Chaque plante de deux blocs est entiere.
+            for ch in &c {
+                for i in 0..ch.b.len() {
+                    if crate::kusa::double(ch.b[i]) && ch.m[i] & crate::flowers::UPPER == 0 {
+                        assert_eq!(ch.b[i + 16 * 16], ch.b[i], "{name} : plante de deux blocs sans sa moitie haute");
+                    }
+                }
+            }
+        }
+        let get = |name: &str| report.iter().find(|r| r.0 == name).unwrap().1.clone();
+        let (sugi, sakura, savane, dunes, marais, bambous) = (get("sugi"), get("sakura"), get("savane"), get("dunes"), get("marais"), get("bambous"));
+        // Les touffes debordent d'un biome sur l'autre : on ne compte que ce que chacun apporte.
+        assert!(sugi[1] > sugi[0] && sugi[3] > 0 && sugi[4] > 0, "{report:?}");
+        assert!(sakura[0] > 20 && sakura[5] > 0, "{report:?}");
+        assert!(savane[2] > 0 && savane[0] > 50, "{report:?}");
+        assert!(dunes[4] > 0 && dunes[6] + dunes[7] > 0, "{report:?}");
+        assert!(marais[0] > 0 && marais[8] > 0, "{report:?}");
+        assert!(bambous[0] > bambous[1] && bambous[1] > 0, "{report:?}");
+        println!("{report:?}");
     }
 
     /// D6a : un arbre est entier d'un chunk a l'autre, et son feuillage tient : chaque feuille est a six cases au

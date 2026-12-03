@@ -18,7 +18,7 @@ pub(crate) fn cell(b: B, m: u8) -> Cell {
         Cell::Log
     } else if b == WATER && !is_kelp(b, m) {
         Cell::Water
-    } else if b == TALLGRASS || shared::flowers::any(b) {
+    } else if b == TALLGRASS || shared::flowers::any(b) || (shared::kusa::any(b) && b != HOTARUBUKURO) {
         Cell::Soft
     } else {
         Cell::Hard
@@ -114,7 +114,7 @@ impl Server {
 
     /// Pose un bloc d'arbre. Une grande fleur dont une moitie cede la place perd l'autre.
     fn set_tree_block(&mut self, w: [i32; 3], b: B, m: u8) {
-        if let Some((old, om)) = self.world.get(w).filter(|x| shared::flowers::tall(x.0)) {
+        if let Some((old, om)) = self.world.get(w).filter(|x| shared::kusa::double(x.0)) {
             let other = [w[0], w[1] + if om & shared::flowers::UPPER != 0 { -1 } else { 1 }, w[2]];
             if self.world.get(other).is_some_and(|x| x.0 == old) {
                 self.world.set(other, AIR, 0);
@@ -232,6 +232,33 @@ impl Server {
 
     /// EPICUBE_DEMO=tsuta : un mur de pierre ou une liane s'est etendue, un auvent de feuillage d'ou elle pend, un
     /// auvent de pierre aux lianes hozuki, un kusu geant et un hirugi pousses avec leurs lianes.
+    /// Pour les photos (EPICUBE_DEMO=kusa) : devant le joueur, des rangees de chaque herbe, sur l'herbe ou le sable.
+    pub(crate) fn demo_grasses(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let rows = [TALLGRASS, WARABI, KAYA, ZENMAI, SASA, HOTARUBUKURO, KAREKI, KARESHIBA, KARE_SUSUKI];
+        for z in -6..=14 {
+            for x in -14..=14 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                let k = (x + 9).div_euclid(2);
+                let dry = (0..rows.len() as i32).contains(&k) && matches!(rows[k as usize], KAREKI | KARESHIBA | KARE_SUSUKI);
+                self.world.set(p, if dry { SAND } else { GRASS }, 0);
+                for dy in 0..12 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        for (k, b) in rows.into_iter().enumerate() {
+            for z in 2..10 {
+                let p = [o[0] - 9 + 2 * k as i32, o[1], o[2] + z];
+                self.world.set(p, b, 0);
+                if shared::kusa::double(b) {
+                    self.world.set([p[0], p[1] + 1, p[2]], b, shared::flowers::UPPER);
+                }
+            }
+        }
+    }
+
     /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un
     /// shiitake et un beni-tengu a leur pied, et un muret de blocs de champignon poses a la main.
     pub(crate) fn demo_mushrooms(&mut self) {

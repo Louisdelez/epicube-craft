@@ -197,6 +197,28 @@ impl Server {
                     self.grow_mushroom(pos, b);
                 }
             }
+            // Les herbes, la fougere et l'herbe seche grandissent : en deux blocs s'il y a de l'air au-dessus
+            // (TallGrassBlock.performBonemeal), d'un coup pour l'herbe seche (ShortDryGrassBlock).
+            _ if shared::kusa::grown(b).is_some() => {
+                let Some(big) = shared::kusa::grown(b) else { return false };
+                if shared::kusa::double(big) {
+                    let below = self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0);
+                    if !self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) || !shared::kusa::holds(big, below) {
+                        return false;
+                    }
+                    self.world.set(pos, big, 0);
+                    self.world.set(add(pos, [0, 1, 0]), big, shared::flowers::UPPER);
+                } else {
+                    self.world.set(pos, big, 0);
+                }
+            }
+            // Le sasa, le hotarubukuro et la haute herbe seche essaiment a cote (findSpreadableNeighbourPos).
+            _ if shared::kusa::spreads(b).is_some() => {
+                let Some(seed) = shared::kusa::spreads(b) else { return false };
+                let world = &self.world;
+                let Some(q) = shared::kusa::neighbour(&|q| world.get(q).map_or(STONE, |x| x.0), pos, seed, &mut self.rng) else { return false };
+                self.world.set(q, seed, 0);
+            }
             // Le lichen gagne une face, dans sa case ou a cote (GlowLichenBlock.performBonemeal).
             HOTARU => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((STONE, 0));
@@ -277,6 +299,10 @@ impl Server {
                         if under != GRASS || blocks::solid(here, 0) {
                             continue 'walk;
                         }
+                    }
+                    // Des herbes deja la grandissent une fois sur dix (GrassBlock.performBonemeal).
+                    if self.world.get(q).is_some_and(|x| x.0 == TALLGRASS) && self.rng.range(0, 10) == 0 {
+                        self.fertilize(q, TALLGRASS, 0);
                     }
                     if self.world.get(q).is_some_and(|x| x.0 == AIR) {
                         let (plant, meta) = if self.rng.range(0, 8) == 0 {
@@ -691,6 +717,58 @@ mod tests {
         let mut rng = shared::util::Rng::new(1);
         assert_eq!(items::drops_by(HOTARU, DOWN | 1 | 16, &mut rng, shared::ench::Ench::NONE, Some(items::SHEARS))[0].n, 3);
         assert!(items::drops_by(HOTARU, DOWN, &mut rng, shared::ench::Ench::NONE, None).is_empty());
+    }
+
+    #[test]
+    fn grasses_grow_tall_and_bushes_spread() {
+        let (mut srv, c) = lab();
+        let up = |p: [i32; 3]| [p[0], p[1] + 1, p[2]];
+        // Les herbes et la fougere grandissent en deux blocs ; couvertes, l'engrais ne part pas.
+        for (small, big) in [(TALLGRASS, KAYA), (WARABI, ZENMAI)] {
+            srv.world.set(c, small, 0);
+            srv.world.set(up(c), STONE, 0);
+            srv.world.updates.clear();
+            assert!(!srv.fertilize(c, small, 0));
+            srv.world.set(up(c), AIR, 0);
+            assert!(srv.fertilize(c, small, 0));
+            assert_eq!((srv.world.get(c), srv.world.get(up(c))), (Some((big, 0)), Some((big, shared::flowers::UPPER))));
+            // Le haut s'en va : le bas aussi.
+            srv.world.updates.clear();
+            srv.world.set(up(c), AIR, 0);
+            srv.run_updates(2);
+            assert_eq!(srv.world.get(c).unwrap().0, AIR, "{big}");
+        }
+        // L'herbe seche, sur le sable, devient haute herbe seche, qui seme de l'herbe seche a cote.
+        let sand = [c[0] + 3, c[1] - 1, c[2]];
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                srv.world.set([sand[0] + dx, sand[1], sand[2] + dz], SAND, 0);
+            }
+        }
+        let p = up(sand);
+        srv.world.set(p, KARESHIBA, 0);
+        srv.world.updates.clear();
+        assert!(srv.fertilize(p, KARESHIBA, 0));
+        assert_eq!(srv.world.get(p).unwrap().0, KARE_SUSUKI);
+        assert!(srv.fertilize(p, KARE_SUSUKI, 0));
+        let n = shared::signal::DIRS4.iter().filter(|d| srv.world.get([p[0] + d[0], p[1], p[2] + d[2]]).is_some_and(|x| x.0 == KARESHIBA)).count();
+        assert_eq!(n, 1);
+        // Le sasa essaime sur la terre, jusqu'a ce qu'il n'ait plus de place.
+        let q = [c[0] - 3, c[1], c[2] - 3];
+        srv.world.set(q, SASA, 0);
+        srv.world.updates.clear();
+        let grown = (0..6).filter(|_| srv.fertilize(q, SASA, 0)).count();
+        assert_eq!(grown, 4);
+        // Les ciseaux : deux herbes des hautes herbes ; le buisson mort donne de 0 a 2 batons a la main.
+        let mut rng = shared::util::Rng::new(3);
+        let shears = Some(items::SHEARS);
+        assert_eq!(items::drops_by(KAYA, 0, &mut rng, shared::ench::Ench::NONE, shears), vec![Stack::new(TALLGRASS, 2)]);
+        assert!(items::drops_by(KAYA, shared::flowers::UPPER, &mut rng, shared::ench::Ench::NONE, shears).is_empty());
+        let sticks: Vec<u8> = (0..300).map(|_| items::drops(KAREKI, 0, &mut rng).first().map_or(0, |s| s.n)).collect();
+        assert!(sticks.iter().all(|n| *n <= 2) && sticks.contains(&0) && sticks.contains(&2));
+        assert!(items::drops(SASA, 0, &mut rng).is_empty() && items::drops_by(SASA, 0, &mut rng, shared::ench::Ench::NONE, shears) == vec![Stack::new(SASA, 1)]);
+        assert_eq!(items::drops(HOTARUBUKURO, 0, &mut rng), vec![Stack::new(HOTARUBUKURO, 1)]);
+        assert_eq!(shared::blocks::emit(HOTARUBUKURO, 0), 2);
     }
 
     #[test]

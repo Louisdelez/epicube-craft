@@ -2685,6 +2685,21 @@ fn flora_tiles(img: &mut Img) {
         Canvas::cutout(map, HOZUKI_PAL).blit(img, t::FLORA0 + 13 + k as u16, 255);
     }
     Canvas::cutout(&HOTARU_LICHEN, HOTARU_PAL).blit(img, t::FLORA0 + 21, 255);
+    // Les herbes de `kusa` : FLORA0 + 22 a 31.
+    for (k, map, pal) in [
+        (22, &K_WARABI, K_FERN_PAL),
+        (23, &K_KAYA_LOW, K_GRASS_PAL),
+        (24, &K_KAYA_UP, K_GRASS_PAL),
+        (25, &K_ZENMAI_LOW, K_FERN_PAL),
+        (26, &K_ZENMAI_UP, K_FERN_PAL),
+        (27, &K_KAREKI, K_DEAD_PAL),
+        (28, &K_SASA, K_SASA_PAL),
+        (29, &K_KARESHIBA, K_DRY_PAL),
+        (30, &K_KARE_SUSUKI, K_DRY_PAL),
+        (31, &K_HOTARUBUKURO, K_HOTARU_PAL),
+    ] {
+        Canvas::cutout(map, pal).blit(img, t::FLORA0 + k, 255);
+    }
     // Les champignons geants : la peau des deux chapeaux, le pied, la chair.
     for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
         Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
@@ -2787,6 +2802,202 @@ const HOTARU_LICHEN: Map = [
     ".........lk.....",
 ];
 const HOTARU_PAL: &Pal = &[('m', 0x6E8F6A), ('l', 0x8DB08A), ('d', 0x4F6B52), ('G', 0xC8F7E6), ('k', 0x2E3E34)];
+/// La fougere warabi : trois crosses, folioles alternees, bouts enroules.
+const K_WARABI: Map = [
+    "................",
+    "................",
+    "........dF......",
+    "..Fd....FF......",
+    "..FF..Ffd.f.dF..",
+    "...fdff.df..FF..",
+    "....fd.fd.fd....",
+    "....fdfFdfFdfF..",
+    ".....fdfdff.f...",
+    "......dfdfdf....",
+    "....FfFfdfff....",
+    ".....fffdff.....",
+    "......ffdd......",
+    ".......ddfFF....",
+    ".......ddd......",
+    ".......ddd......",
+];
+/// Les hautes herbes kaya, moitie haute.
+const K_KAYA_UP: Map = [
+    "................",
+    ".......t........",
+    ".......t........",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+    ".......g........",
+    ".......g.......g",
+    "......tg.......g",
+    ".......t......g.",
+    "......th......gg",
+    "h...t.th......g.",
+    "hh...tggh....g..",
+    "h.h..g.gh...gg..",
+    "h.h..ggg.h.g.g..",
+    ".h.hg..g.h.gg...",
+];
+/// Les hautes herbes kaya, moitie basse.
+const K_KAYA_LOW: Map = [
+    ".h..h..gghg.g...",
+    ".h.gh..g.gh.g...",
+    ".h.g.h.g.gg.g...",
+    "h.hg.h.gg.gg....",
+    ".hhg..hgg..g....",
+    "..h...hg...g...g",
+    "..h...hg...hg.g.",
+    "..hh..gh...hg.g.",
+    "..ghh.gh..gh.g..",
+    ".g.hh.gh..g.gg..",
+    ".g.h.hggh.g.gg..",
+    ".g.h.h.gh.g.g.g.",
+    ".g.h.ghgh.ggh.g.",
+    ".g.h.ghgh.ggh.g.",
+    ".g.h.ghgh.ggh.g.",
+    ".g.h.ghgh.ggh.g.",
+];
+/// La grande fougere zenmai, moitie haute.
+const K_ZENMAI_UP: Map = [
+    "................",
+    "......Fd........",
+    ".......d........",
+    "......FdF.......",
+    ".......d........",
+    "d.....FdF.......",
+    ".d...F.d.F......",
+    "FdF...fdf.....Fd",
+    ".d...F.d.F.....d",
+    ".FdF..fdf.....Fd",
+    "F.d.F.Fd..F.F.d.",
+    ".fdf...fdf...fdf",
+    ".F.d.FF.d.FF..dF",
+    "..fdf..fdf..fdfd",
+    ".F.d.FF.d.FF.d.d",
+    "..fdf..fdf..fddF",
+];
+/// La grande fougere zenmai, moitie basse.
+const K_ZENMAI_LOW: Map = [
+    "..F.d.F.d.F.ddF.",
+    "...fdf.fdf.fddF.",
+    "..F.d.F.dFF.dFF.",
+    "...fdf.fdffddf..",
+    "...F.dFFdFFddF..",
+    "....fdffdfddf...",
+    "...F.dFFdFdd.F..",
+    "....fdffddfdf...",
+    ".....d..dd.d....",
+    "....FdFFdFFdF...",
+    "......d.d.d.....",
+    ".....FdFdFdF....",
+    "......ddd.d.....",
+    "......ddd.d.....",
+    "......ddd.d.....",
+    "......ddd.d.....",
+];
+/// Le buisson mort kareki : brindilles brunes.
+const K_KAREKI: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "......d..d......",
+    ".......b.d......",
+    ".......db.......",
+    ".....b..b..b....",
+    "...d.b..b..d.d..",
+    "....db..b..bb...",
+    "......d.b.b.....",
+    "......b.b.b.....",
+    ".......dbb......",
+];
+/// Le buisson sasa : longues feuilles de bambou nain en eventail.
+const K_SASA: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "......L..L......",
+    "......l..dL.....",
+    "....L.l.Lgg.....",
+    ".LL..ll.gggL.L.l",
+    "..lgLll.ggd.g.l.",
+    "...ldgllggdd.l..",
+    "....lllldgg.Ll.g",
+    "dgg..glldddgl.dL",
+    "..dgggdlggglgg..",
+    ".....ggdggg.....",
+];
+/// L'herbe seche kareshiba : brins blonds, courts.
+const K_KARESHIBA: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "........w.......",
+    "..w.....w.....w.",
+    "..w.w...o....w..",
+    "..o...w.o.w..y..",
+    "...ow.y.ow.wy...",
+    "w..o...yo...w...",
+    "..woo..oy..yy..w",
+    "..oyo..oy..y.yo.",
+    "..o.y.o.oy.y.o..",
+    "..o.oyo.oy.yoy..",
+    "..o.oyo.oy.yoy..",
+];
+/// La haute herbe seche (kare-susuki) : brins blonds et plumets.
+const K_KARE_SUSUKI: Map = [
+    "...........wW...",
+    "...........yWw..",
+    "y......wW..wW...",
+    "y.......WwWyWw..",
+    ".y....wWW.yw....",
+    "..y....Wwwy.....",
+    "...y..wW.oWw....",
+    "....y.oWwyo.....",
+    "....yo...yoo....",
+    ".....y...yoo....",
+    "....oy..y.o.o...",
+    "....oy..y..oo...",
+    "...o..y.y..o.o..",
+    "...o..y.y..o.o..",
+    "...o..y.y..o.o..",
+    "...o..y.y..o.o..",
+];
+/// Le buisson hotarubukuro : clochettes mauves, et ses lucioles.
+const K_HOTARUBUKURO: Map = [
+    "................",
+    ".....y...y......",
+    ".y..............",
+    "..............y.",
+    ".......p........",
+    "......PPP..p....",
+    ".......P.dPPP...",
+    "....p....d.P....",
+    "...PPP.g.d......",
+    "...dPgdg.d.dgp..",
+    "..p.dgd.gdggPPP.",
+    ".PPP.dgdggd..P..",
+    "ggPdd.dgdgddyg.d",
+    "..gg.dg.gddg.dd.",
+    "....ggdddggdd...",
+    "......gggd......",
+];
+const K_FERN_PAL: &Pal = &[('d', 0x2F6A2C), ('f', 0x4E9A3C), ('F', 0x86C95A)];
+const K_GRASS_PAL: &Pal = &[('g', 0x5E9A3E), ('h', 0x7DB24E), ('t', 0x9CCB66)];
+const K_DEAD_PAL: &Pal = &[('b', 0x8A6A3E), ('d', 0x5E4426), ('l', 0xA8864E)];
+const K_SASA_PAL: &Pal = &[('g', 0x3E7E34), ('l', 0x5FA044), ('L', 0x8CCB5E), ('d', 0x26562A)];
+const K_DRY_PAL: &Pal = &[('y', 0xD2BA78), ('o', 0xA88E54), ('w', 0xEDE2C4), ('W', 0xF8F2E2)];
+const K_HOTARU_PAL: &Pal = &[('g', 0x3E7E34), ('d', 0x2A5A2C), ('p', 0xA884C8), ('P', 0xCDB0E6), ('y', 0xF8EC70)];
 const KINOKO_BROWN_PAL: &Pal = &[('b', 0x9A6238), ('d', 0x7C4A2A), ('l', 0xB07644), ('c', 0xCFA87A), ('w', 0xEED9B4)];
 const KINOKO_RED_PAL: &Pal = &[('r', 0xD8322A), ('d', 0xB0241E), ('h', 0xEA5044), ('w', 0xF8F2E8), ('s', 0xF0C4BC)];
 const KINOKO_STEM_PAL: &Pal = &[('w', 0xEDE4CF), ('f', 0xD8CBAE), ('g', 0xC4B596)];
