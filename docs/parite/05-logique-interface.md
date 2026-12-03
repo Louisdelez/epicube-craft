@@ -478,7 +478,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Table d'enchantement (3 offres) | enchanter | autel `hud.rs:157-178` | `identique` | — |
 | Marchand | commerce | `proto.rs:123` | `identique` | — |
 | Alambic | potions | — | `absent` | (hors domaine) |
-| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; pas encore de tailleur de pierre, de cartographie ni de table de forgeron | `différent` | tailleur de pierre, table de cartographe |
+| Meule, métier à tisser, tailleur de pierre, cartographie, table de forgeron | ateliers | fenêtres de la meule toishi (C8) et du métier hataori (D5h : trois cases, les motifs proposés, l'aperçu de la bannière, `client/src/hud.rs`) ; ishikiri-dai (D8c : la pierre, ses coupes sur six colonnes avec leur nombre, la recette dorée, Maj-clic qui taille tout) ; pas encore de cartographie ni de table de forgeron | `différent` | tailleur de pierre, table de cartographe |
 | Balise | effets de zone | — | `absent` | — |
 | Lutrin, livre et plume, panneau | écrire, lire | le panneau s'écrit sur ses deux faces, quatre lignes chacune (`client/src/kanban.rs`, `Editor` ; D6e) ; ni lutrin ni livre et plume | `différent` | Makimono (rouleau) à écrire et son lutrin |
 | Crafter (écran 3×3 + cases bloquées) | automatisation | — | `absent` | — |

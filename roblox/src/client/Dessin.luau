@@ -505,6 +505,16 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			local mn, mx = tourner(feuille, dir)
 			pave(groupe, coin, mn, mx, t, bloc, nil, penche < 3)
 		end
+	elseif info.forme == 25 and bloc == B.ishikiri then
+		-- Ishikiri-dai (shared::ishikiri) : un socle de neuf seiziemes, et la lame de sa scie dans le sens de son regard
+		-- (bits 0-1, l'indice de DIRS4).
+		pave(groupe, coin, { 0, 0, 0 }, { 1, 9 / 16, 1 }, tuiles, bloc, nil, true)
+		local lame = table.create(6, S.ishikiriLame)
+		if bit32.band(m, 3) < 2 then
+			pave(groupe, coin, { 1 / 16, 9 / 16, 0.5 }, { 15 / 16, 1, 0.5 }, lame, bloc)
+		else
+			pave(groupe, coin, { 0.5, 9 / 16, 1 / 16 }, { 0.5, 1, 15 / 16 }, lame, bloc)
+		end
 	elseif info.forme == 25 and bloc == B.saru then
 		-- Saru-no-koshikake (shared::saru) : une console collee a son appui (bits 0-1), grande au bit 2, avec alors un
 		-- second chapeau au-dessus.

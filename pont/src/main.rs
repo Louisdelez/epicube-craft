@@ -506,7 +506,7 @@ impl Session {
             }
             // Une fenetre s'ouvre ou se ferme : 0 aucune, 1 le sac, 2 l'etabli, 3 le four, 4 un coffre, 5 un
             // marchand, 6 l'autel d'enchantement, 7 l'enclume, 8 la meule, 9 l'alambic, 10 le metier a tisser, 11 le
-            // tansu double.
+            // tansu double, 12 l'ishikiri-dai.
             ServerMsg::Window { kind } => {
                 use shared::proto::WindowKind as W;
                 let n = match kind {
@@ -524,6 +524,8 @@ impl Session {
                     W::Brewing => 9,
                     W::Loom => 10,
                     W::BigChest => 11,
+                    // La tailleuse : Roblox ne la montre pas encore (comme le metier et la meule).
+                    W::Stonecutter => 12,
                 };
                 p.out.push(json!(["f", n]));
             }

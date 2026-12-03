@@ -1232,6 +1232,8 @@ mod palette_pont {
             ("haigokeBas", blocks::t::FLORA2 + 2),
             ("haigokeHaut", blocks::t::FLORA2 + 3),
             ("haigokeDessus", blocks::t::FLORA2 + 4),
+            // La lame de l'ishikiri-dai.
+            ("ishikiriLame", blocks::t::KURA0 + 19),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
@@ -1283,6 +1285,7 @@ mod palette_pont {
             ("four", bk::FURNACE),
             ("fumoir", bk::SMOKER),
             ("tatara", bk::TATARA),
+            ("ishikiri", bk::ISHIKIRI),
         ];
         out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
         for (name, b) in speciaux_ids {

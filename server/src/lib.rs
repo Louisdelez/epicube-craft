@@ -23,6 +23,7 @@ mod lanceur;
 mod lumiere;
 mod maconnerie;
 mod rangement;
+mod ishikiri;
 mod meteo;
 mod naissance;
 mod peche;
@@ -95,6 +96,8 @@ enum Win {
     Mount(u32),
     /// Metier hataori pose a cet endroit : la banniere, la teinture et le katagami dans les cases d'artisanat 0 a 2.
     Loom([i32; 3]),
+    /// Ishikiri-dai pose a cet endroit : la pierre dans la case d'artisanat 0.
+    Ishikiri([i32; 3]),
 }
 
 impl Win {
@@ -113,6 +116,7 @@ impl Win {
             Win::Cart(_) => WindowKind::Chest,
             Win::Mount(_) => WindowKind::Mount,
             Win::Loom(_) => WindowKind::Loom,
+            Win::Ishikiri(_) => WindowKind::Stonecutter,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -353,6 +357,9 @@ struct Client {
     window: Win,
     /// Le motif choisi au metier hataori (voir `nobori::selection`).
     loom: Option<u8>,
+    /// La recette choisie a l'ishikiri-dai, et la pierre pour laquelle elle l'a ete (voir `ishikiri`).
+    cut: Option<u8>,
+    cut_from: items::Id,
     /// Le panneau que le joueur est en train d'ecrire (voir `kanban`) : lui seul peut en changer le texte.
     editing: Option<[i32; 3]>,
     sel: usize,
@@ -872,6 +879,8 @@ impl Client {
                         craft: [None; 9],
                         window: Win::None,
                         loom: None,
+                        cut: None,
+                        cut_from: 0,
                         editing: None,
                         sel: 0,
                         hp: 20.0,
@@ -1162,7 +1171,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_)) && i == 0);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -1444,6 +1453,7 @@ impl Server {
                 | ClientMsg::OpenInventory
                 | ClientMsg::Pick { .. }
                 | ClientMsg::Loom { .. }
+                | ClientMsg::Cut { .. }
                 | ClientMsg::SignText { .. }
         );
         if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
@@ -1562,8 +1572,10 @@ impl Server {
                     }
                 }
                 self.loom_settle(id, None);
+                self.cut_settle(id, None);
             }
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
+            ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
@@ -2723,6 +2735,10 @@ impl Server {
                     self.open_window(id, Win::Loom(pos));
                     return true;
                 }
+                blocks::ISHIKIRI => {
+                    self.open_window(id, Win::Ishikiri(pos));
+                    return true;
+                }
                 blocks::YAKUEN => {
                     self.world.chests.entry(pos).or_insert_with(|| vec![None; 5]).resize(5, None);
                     self.world.brewers.entry(pos).or_insert((0, 0));
@@ -3145,6 +3161,7 @@ impl Server {
                 shared::kura::placement(b, cell, shared::signal::index4(back) as usize, n, sneaking, &get)
             }
             blocks::TARU => shared::signal::index6(back),
+            blocks::ISHIKIRI => shared::signal::index4(back),
             // Les fours regardent le joueur (AbstractFurnaceBlock.getStateForPlacement).
             b if shared::ro::is_oven(b) => shared::ro::meta(shared::signal::index4(back) as usize, false),
             // Le muret prend ses cotes hauts et son poteau du bloc du dessus (WallBlock.getStateForPlacement).
@@ -3408,6 +3425,7 @@ impl Server {
         }
         c.window = win;
         c.loom = None;
+        (c.cut, c.cut_from) = (None, 0);
         c.inv_dirty = true;
         // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
         let kind = match win {
@@ -3551,6 +3569,38 @@ impl Server {
                 }
                 if woven {
                     self.sound(at, shared::proto::sound::LOOM, 0);
+                }
+                return;
+            }
+            // L'ishikiri-dai : on prend la pierre taillee, une pierre s'en va. Maj : autant que possible, vers
+            // l'inventaire (StonecutterMenu.quickMoveStack).
+            if let Win::Ishikiri(at) = win {
+                let mut cut = false;
+                loop {
+                    let Some(out) = shared::ishikiri::result(c.craft[0], c.cut) else { break };
+                    if shift {
+                        let mut test = c.inv;
+                        if add_to(&mut test, out).is_some() {
+                            break;
+                        }
+                        c.inv = test;
+                    } else {
+                        match c.cursor {
+                            None => c.cursor = Some(out),
+                            Some(cur) if items::same(&cur, &out) && cur.n + out.n <= items::max_stack(out.id) => {
+                                c.cursor = Some(Stack { n: cur.n + out.n, ..cur });
+                            }
+                            _ => break,
+                        }
+                    }
+                    c.craft[0] = c.craft[0].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                    cut = true;
+                    if !shift {
+                        break;
+                    }
+                }
+                if cut {
+                    self.sound(at, shared::proto::sound::SAW, 0);
                 }
                 return;
             }
@@ -3720,6 +3770,12 @@ impl Server {
                 return;
             }
         }
+        // L'ishikiri-dai : sa case n'accepte que la pierre qu'il sait tailler.
+        if let (Win::Ishikiri(_), SlotRef::Craft(_), false) = (win, slot, shift) {
+            if c.cursor.is_some_and(|cur| !shared::ishikiri::accepts(cur.id)) {
+                return;
+            }
+        }
         // Le harnachement : la selle en 0, le bajo en 1 (l'uma seul), le reste dans la malle.
         let mount = if let Win::Mount(v) = win { self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) } else { None };
         if let (Some(kind), SlotRef::Cont(k), false) = (mount, slot, shift) {
@@ -3792,6 +3848,8 @@ impl Server {
                     None if matches!(slot, SlotRef::Inv(i) if i < 9) => add_to(&mut c.inv[9..], st),
                     None => add_to(&mut c.inv[..9], st),
                 },
+                // Vers la tailleuse : la pierre dans sa case.
+                (SlotRef::Inv(_), Win::Ishikiri(_)) if shared::ishikiri::accepts(st.id) => add_to(&mut c.craft[0..1], st),
                 (SlotRef::Inv(_), Win::Furnace(p)) => match self.world.furnaces.get_mut(&p) {
                     Some(f) if craft::smelt(st.id).is_some() => add_to(std::slice::from_mut(&mut f.input), st),
                     Some(f) if craft::fuel(st.id) > 0.0 => add_to(std::slice::from_mut(&mut f.fuel), st),
@@ -4382,6 +4440,7 @@ impl Server {
                         Win::Anvil(p) => (p, blocks::ANVIL),
                         Win::Grindstone(p) => (p, blocks::TOISHI),
                         Win::Loom(p) => (p, blocks::LOOM),
+                        Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
                         _ => return false,
                     };
                     let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
@@ -4533,6 +4592,7 @@ impl Server {
                         Win::Enchant(_) | Win::Anvil(_) => None,
                         Win::Grindstone(_) => shared::ench::grind(c.craft[0], c.craft[1]).map(|g| g.0),
                         Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
+                        Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         _ => craft::result(&c.craft),
                     },
                     offhand: c.offhand,

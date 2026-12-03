@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 43;
+pub const PROTOCOL_VERSION: u32 = 44;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -107,6 +107,8 @@ pub mod sound {
     /// Un tana : `pitch` 0 un objet pose, 1 repris, 2 echange, 3 une rangee echangee avec la barre, 4 le ki arrive,
     /// 5 il s'en va.
     pub const SHELF: u8 = 24;
+    /// L'ishikiri-dai : une pierre taillee (la scie qui mord la pierre).
+    pub const SAW: u8 = 25;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -207,6 +209,8 @@ pub enum WindowKind {
     Loom,
     /// Tansu double : cinquante-quatre cases, la moitie de gauche puis celle de droite (vues de face).
     BigChest,
+    /// Ishikiri-dai : la pierre (case d'artisanat 0), et ce que donne la recette choisie en sortie.
+    Stonecutter,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -312,6 +316,8 @@ pub enum ClientMsg {
     /// Le joueur a fini d'ecrire la face d'un panneau que le serveur lui a ouverte (`ServerMsg::EditSign`) : ses
     /// quatre lignes.
     SignText { pos: [i32; 3], back: bool, lines: [String; 4] },
+    /// La recette choisie a l'ishikiri-dai (son rang dans `ishikiri::cuts`).
+    Cut { recipe: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -449,6 +455,8 @@ pub enum ServerMsg {
     Text { pos: [i32; 3], text: String },
     /// Le joueur peut ecrire ce panneau : sa face de devant, ou celle de derriere (`back`).
     EditSign { pos: [i32; 3], back: bool },
+    /// La recette que l'ishikiri-dai tient pour choisie (None : aucune).
+    CutPick { recipe: Option<u8> },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

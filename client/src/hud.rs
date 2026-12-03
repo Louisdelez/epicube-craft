@@ -158,6 +158,12 @@ impl App {
                 slots.push((SlotRef::Craft(2), x0 + 0.5 * cell, yt + 1.6 * cell));
                 slots.push((SlotRef::CraftOut, x0 + 8.0 * cell, yt + 1.9 * cell));
             }
+            // L'ishikiri-dai : la pierre a gauche, les coupes proposees au milieu (voir `cut_box`), la piece taillee
+            // a droite.
+            WindowKind::Stonecutter => {
+                slots.push((SlotRef::Craft(0), x0 + 0.4 * cell, yt + cell));
+                slots.push((SlotRef::CraftOut, x0 + 7.8 * cell, yt + cell));
+            }
             WindowKind::Grindstone => {
                 // Deux cases l'une sur l'autre, la meule, puis le resultat.
                 slots.push((SlotRef::Craft(0), x0 + 2.0 * cell, yt + 0.3 * cell));
@@ -256,6 +262,26 @@ impl App {
     fn loom_box(l: &Layout, s: f32) -> [f32; 4] {
         let [px, py, _, _] = l.panel;
         [px + 8.0 * s + 2.35 * l.cell, py + 19.0 * s, 10.0 * s, 13.0 * s]
+    }
+
+    /// Les coupes de la tailleuse : x, y de la premiere, largeur et hauteur de chacune (six par rangee).
+    fn cut_box(l: &Layout, s: f32) -> [f32; 4] {
+        let [px, py, _, _] = l.panel;
+        [px + 8.0 * s + 1.7 * l.cell, py + 19.0 * s, 0.95 * l.cell, 0.95 * l.cell]
+    }
+
+    /// Les coupes que propose la tailleuse pour la pierre posee.
+    fn cuts(&self) -> Vec<(items::Id, u8)> {
+        self.craft.first().copied().flatten().map(|st| shared::ishikiri::cuts(st.id)).unwrap_or_default()
+    }
+
+    /// La coupe sous la souris (son rang).
+    fn cut_hover(&self, inp: &Input, l: &Layout, s: f32) -> Option<u8> {
+        let [x, y, bw, bh] = Self::cut_box(l, s);
+        (0..self.cuts().len()).find(|k| {
+            let (bx, by) = (x + (k % 6) as f32 * bw, y + (k / 6) as f32 * bh);
+            inp.mouse.0 >= bx && inp.mouse.0 < bx + bw && inp.mouse.1 >= by && inp.mouse.1 < by + bh
+        }).map(|k| k as u8)
     }
 
     /// Les motifs que le metier propose, tant qu'il a une banniere (qui n'en porte pas deja six) et une teinture.
@@ -365,6 +391,12 @@ impl App {
             if let Some(pattern) = self.loom_hover(inp, &l, s) {
                 crate::audio::play("case", 0.5);
                 self.net.send(ClientMsg::Loom { pattern });
+            }
+        } else if self.window == WindowKind::Stonecutter {
+            // Une coupe de la tailleuse : le serveur la retient, et montre la piece taillee.
+            if let Some(recipe) = self.cut_hover(inp, &l, s) {
+                crate::audio::play("case", 0.5);
+                self.net.send(ClientMsg::Cut { recipe });
             }
         }
     }
@@ -488,6 +520,7 @@ impl App {
             WindowKind::Anvil => "Enclume",
             WindowKind::Grindstone => "Meule toishi",
             WindowKind::Loom => "Métier hataori",
+            WindowKind::Stonecutter => "Ishikiri-dai",
             WindowKind::Brewing => "Alambic yakuen",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
@@ -705,6 +738,33 @@ impl App {
                     if let Some(color) = shared::nobori::banner(out.id) {
                         ui.cloth(vx, vy, 16.0 * s, color, out.art);
                     }
+                }
+            }
+            WindowKind::Stonecutter => {
+                // Les coupes proposees, chacune avec sa piece et son nombre ; celle que le serveur a retenue est
+                // enfoncee et doree.
+                let [x, y, bw, bh] = Self::cut_box(&l, s);
+                let hover = self.cut_hover(inp, &l, s);
+                for (k, (id, n)) in self.cuts().into_iter().enumerate() {
+                    let (bx, by) = (x + (k % 6) as f32 * bw, y + (k / 6) as f32 * bh);
+                    let picked = self.cut_sel == Some(k as u8);
+                    let bg = match (picked, hover == Some(k as u8)) {
+                        (true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (false, true) => SLOT_HOT,
+                        (false, false) => [0.2, 0.25, 0.42, 1.0],
+                    };
+                    if picked {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_DARK, PANEL_LIGHT);
+                    } else {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
+                    }
+                    ui.item(bx + s, by + s, bw - 2.0 * s, &items::Stack::new(id, n));
+                    if hover == Some(k as u8) {
+                        tip.push(items::name(id));
+                    }
+                }
+                if self.cuts().is_empty() {
+                    ui.text(x + 4.0 * s, y + 20.0 * s, s, "Une pierre à tailler", [0.7, 0.72, 0.8, 1.0]);
                 }
             }
             WindowKind::Grindstone => {

@@ -152,6 +152,7 @@ impl Server {
             Win::Table => v.extend((0..9).map(SlotRef::Craft)),
             Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
+            Win::Ishikiri(_) => v.push(SlotRef::Craft(0)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
@@ -177,6 +178,7 @@ impl Server {
             SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,
             // Le metier hataori : la banniere, la teinture, le katagami, chacun dans sa case.
             SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
+            SlotRef::Craft(_) if matches!(c.window, Win::Ishikiri(_)) => shared::ishikiri::accepts(st.id),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)),
             _ => true,
         }

@@ -181,6 +181,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             audio::play_tuned("coup_bois", Some(at), 0.8, 0.8, audio::RANGE);
             audio::play_tuned("coup_tissu", Some(at), 0.5, 0.7, audio::RANGE);
         }
+        // L'ishikiri-dai : la scie mord la pierre (une lame, un tintement de fer).
+        kind::SAW => {
+            audio::play_tuned("lame", Some(at), 0.7, 0.75, audio::RANGE);
+            audio::play_tuned("coup_metal", Some(at), 0.4, 1.6, audio::RANGE);
+        }
         // Le metier hataori : le peigne bat la trame, la navette file (un coup de bois, un froissement d'etoffe).
         kind::LOOM => {
             audio::play_tuned("coup_bois", Some(at), 0.7, 1.25, audio::RANGE);

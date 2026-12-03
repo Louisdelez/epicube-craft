@@ -1158,6 +1158,8 @@ pub struct App {
     shelves: u8,
     /// Le motif choisi au metier hataori ouvert, tel que le serveur le tient.
     loom_sel: Option<u8>,
+    /// La coupe que l'ishikiri-dai tient pour choisie.
+    cut_sel: Option<u8>,
     /// Les bannieres nobori de chaque chunk charge (leur case, en coordonnees locales) : elles se dessinent a
     /// chaque image, hors du maillage.
     banners: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -1357,6 +1359,7 @@ impl App {
             offers: Vec::new(),
             shelves: 0,
             loom_sel: None,
+            cut_sel: None,
             banners: HashMap::new(),
             signs: HashMap::new(),
             tanas: HashMap::new(),
@@ -1581,6 +1584,7 @@ impl App {
                     }
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
+                ServerMsg::CutPick { recipe } => self.cut_sel = recipe,
                 ServerMsg::PlayerJoin { id, name, platform, .. } => {
                     self.info = Some((format!("{name} est dans la partie"), 4.0));
                     // Une case de skin libre pour lui ; a defaut, il porte le skin de depart.
@@ -1720,6 +1724,7 @@ impl App {
                     }
                     self.window = kind;
                     self.loom_sel = None;
+                    self.cut_sel = None;
                     self.cont.clear();
                     self.cont_prog = [0.0; 2];
                 }
@@ -3248,6 +3253,18 @@ impl App {
                     self.craft_out = n::woven(self.craft[0], self.craft[1], self.loom_sel);
                     self.inv[0] = self.craft[0];
                     self.inv[1] = n::katagami_of(n::KIKU).map(|id| items::Stack::new(id, 1));
+                    self.mode = shared::rules::SURVIVAL;
+                }
+                // La fenetre de l'ishikiri-dai : de l'ardoise de muraille, ses seize coupes, les marches de carreaux
+                // choisies.
+                Some("tailleuse") => {
+                    use shared::ishi;
+                    self.craft = vec![None; 9];
+                    self.window = WindowKind::Stonecutter;
+                    self.craft[0] = Some(items::Stack::new(ishi::block(ishi::ARDOISE_MURAILLE), 12));
+                    self.cut_sel = Some(12);
+                    self.craft_out = shared::ishikiri::result(self.craft[0], self.cut_sel);
+                    self.inv[0] = Some(items::Stack::new(shared::blocks::STONE, 30));
                     self.mode = shared::rules::SURVIVAL;
                 }
                 // Chat ouvert sur une commande en cours de frappe, avec quelques lignes deja recues.

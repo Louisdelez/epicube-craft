@@ -73,6 +73,8 @@ impl Server {
         for (x, b, lit) in [(-2, shared::blocks::FURNACE, false), (0, shared::blocks::SMOKER, true), (2, shared::blocks::TATARA, true)] {
             self.world.set([o[0] + x, o[1], o[2] - 2], b, shared::ro::meta(3, lit));
         }
+        // Et l'ishikiri-dai, tourne vers le joueur.
+        self.world.set([o[0] + 4, o[1], o[2] - 2], shared::blocks::ISHIKIRI, 3);
         self.world.updates.clear();
     }
 

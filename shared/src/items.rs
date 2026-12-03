@@ -1897,6 +1897,7 @@ pub fn name(id: Id) -> String {
             TRAPPED_CHEST => "Tansu a clochette",
             TARU => "Taru",
             TATARA => "Tatara",
+            ISHIKIRI => "Ishikiri-dai",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

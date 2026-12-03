@@ -512,7 +512,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Tailleur de pierre (351 recettes, un bloc → une variante, sans perte) | tailler la pierre | rien (demi-blocs et marches à l'établi) | `absent` | « Établi d'ishiku » (tailleur de pierre) |
+| Tailleur de pierre (351 recettes, un bloc → une variante, sans perte) | tailler la pierre | ishikiri-dai (D8c, `shared::ishikiri`) : toutes les familles de pierre de la maçonnerie et l'akagane ouvragé, sans perte | `identique` (pour les pierres qui existent) | ishikiri-dai |
 | Table de forge : amélioration netherite (gabarit + lingot), **garde enchantements et usure** | dernier palier | tamahagane posé sur l'objet de diamant à l'établi (`shared/src/craft.rs:79-81`, `:122-124`) : l'objet sort neuf et **sans enchantement** (`shared/src/items.rs:23-24`) | `différent` | « Kajiba » (forge) qui garde tout |
 | Gabarit d'amélioration (trouvé, copié avec 7 diamants) | rareté du palier | rien | `absent` | « Kata » (gabarit) des Abîmes |
 | Garnitures d'armure (18 motifs × 10 matières) | personnaliser l'armure | rien | `absent` | « Kamon » gravés |

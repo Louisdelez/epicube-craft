@@ -348,6 +348,8 @@ fn builtin() -> &'static [Recipe] {
         // quelle essence (`#logs`).
         add(&mut v, &["H H", "H H", "HHH"], &[('H', ANY_WOOD_SLAB)], COMPOSTER as Id, 1);
         add(&mut v, &[" L ", "LFL", " L "], &[('L', ANY_LOG), ('F', FURNACE as Id)], SMOKER as Id, 1);
+        // L'ishikiri-dai : un lingot de fer sur trois pierres.
+        add(&mut v, &[" I ", "SSS"], &[('I', IRON_INGOT), ('S', STONE as Id)], crate::blocks::ISHIKIRI as Id, 1);
         // Le tatara : cinq lingots de fer, un kamado, trois pierres lisses.
         add(&mut v, &["III", "IFI", "SSS"], &[('I', IRON_INGOT), ('F', FURNACE as Id), ('S', crate::ishi::block(crate::ishi::LISSE) as Id)], crate::blocks::TATARA as Id, 1);
         add(&mut v, &[" S ", "SCS", "LLL"], &[('S', s), ('C', COAL), ('L', ANY_LOG)], IRORI as Id, 1);

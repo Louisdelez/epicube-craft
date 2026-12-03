@@ -1279,6 +1279,64 @@ const TANSU_SIDE: Map = [
     "iiaaaaaaaaaaaaii",
 ];
 /// Le couvercle du taru : des planches cerclees de fer, sa poignee.
+/// L'ishikiri-dai : le dessus, une dalle de pierre cerclee de hinoki, fendue au milieu pour la lame.
+const ISHIKIRI_TOP: Map = [
+    "wwwwwwwwwwwwwwww",
+    "wbbbbbbbbbbbbbbw",
+    "wbaabaabbaabaabw",
+    "wbaaaaaaaaaaaabw",
+    "wbbaaaaaaaaaabbw",
+    "wbaaaaaaaaaaaabw",
+    "wbaaaaaaaaaaaabw",
+    "wbaaakkkkkkaaabw",
+    "wbaaakkkkkkaaabw",
+    "wbaaaaaaaaaaaabw",
+    "wbaaaaaaaaaaaabw",
+    "wbbaaaaaaaaaabbw",
+    "wbaaaaaaaaaaaabw",
+    "wbaabaabbaabaabw",
+    "wbbbbbbbbbbbbbbw",
+    "wwwwwwwwwwwwwwww",
+];
+/// Le flanc : le rebord de pierre en haut, le bati de hinoki dessous, aux coins ferres.
+const ISHIKIRI_SIDE: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "bbbbbbbbbbbbbbbb",
+    "aaaaaaaaaaaaaaaa",
+    "iiwwwwwwwwwwwwii",
+    "iwwdwwwwwwwwdwwi",
+    "wwwdwwwwwwwwdwww",
+    "wwwdwwwwwwwwdwww",
+    "wwwdwwwwwwwwdwww",
+    "iwwdwwwwwwwwdwwi",
+    "iiddddddddddddii",
+];
+/// La lame de la scie, qui sort de la fente : la moitie haute d'un disque d'acier dente, son moyeu au ras de la
+/// pierre ; dessinee deux fois plus haute que large, comme le plan qui la montre (quatorze seiziemes sur sept).
+const ISHIKIRI_SAW: Map = [
+    "................",
+    ".....t.ss.t.....",
+    "....tsssssst....",
+    "....ssssssss....",
+    "...ssssssssss...",
+    "..tsssssssssst..",
+    "..sssssllsssss..",
+    ".tsssllllllssst.",
+    "..sssllllllsss..",
+    ".sssllllllllsss.",
+    ".sssllllllllsss.",
+    ".ssslllhhlllsss.",
+    "tsslllhhhhlllsst",
+    "tsslllhhhhlllsst",
+    "tsslllhhhhlllsst",
+    "tsslllhhhhlllsst",
+];
 /// Le tatara : la bouche du foyer et, en bas, les trois tuyeres des soufflets.
 const TATARA_FRONT: Map = [
     "................",
@@ -7406,6 +7464,13 @@ pub fn paint(img: &mut Img) {
     for (j, map) in [&TARU_TOP, &TARU_OPEN, &TARU_SIDE, &TARU_BOTTOM].into_iter().enumerate() {
         Canvas::tiled(map, taru).lock(taru, "aisj").fibers(color(taru, 'c'), 10, 2, 6, j == 2, 401 + j as u32).blit(img, t::KURA0 + 8 + j as u16, 255);
     }
+    // L'ishikiri-dai : dessus, flanc, dessous, lame.
+    let ishi_pal: &Pal = &[('a', 0x858C98), ('b', 0x6B727E), ('k', 0x1A1A20), ('w', 0xC9A56C), ('d', 0x9C7A4A), ('i', 0x3A3C44)];
+    Canvas::tiled(&ISHIKIRI_TOP, ishi_pal).lock(ishi_pal, "kw").sprinkle(&["b"], ishi_pal, 14, 405).blit(img, t::KURA0 + 16, 255);
+    Canvas::cutout(&ISHIKIRI_SIDE, ishi_pal).blit(img, t::KURA0 + 17, 255);
+    boards(HINOKI_PAL, 407).blit(img, t::KURA0 + 18, 255);
+    let saw: &Pal = &[('s', 0xB8BEC8), ('l', 0xDDE2EA), ('h', 0x4A4E58), ('t', 0x8A909A)];
+    Canvas::cutout(&ISHIKIRI_SAW, saw).blit(img, t::KURA0 + 19, 255);
     // Le tatara : une argile sombre cerclee de fer ; sa bouche, eteinte puis rougeoyante ; son dessus de fer.
     let tatara_pal: &Pal = &[('j', 0x3A2A22), ('a', 0x5A3E30), ('b', 0x6E4C3A), ('c', 0x86604A)];
     let iron_bands: &Pal = &[('i', 0x2E2C30), ('I', 0x8A8E96)];

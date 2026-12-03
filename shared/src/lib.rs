@@ -19,6 +19,7 @@ pub mod saru;
 pub mod ishi;
 pub mod kura;
 pub mod ro;
+pub mod ishikiri;
 pub mod hotaru;
 pub mod ench;
 pub mod items;

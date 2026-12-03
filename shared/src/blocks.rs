@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = TATARA + 1;
+pub const HIGH_END: B = ISHIKIRI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -128,6 +128,8 @@ pub const AKASUNA: B = crate::ishi::END;
 pub const TARU: B = crate::ishi::END2;
 /// Le tatara, le haut fourneau (voir `ro`).
 pub const TATARA: B = TARU + 1;
+/// L'ishikiri-dai, la tailleuse de pierre (voir `ishikiri`) : meta, l'indice de `signal::DIRS4` vers lequel il regarde.
+pub const ISHIKIRI: B = TATARA + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -1057,7 +1059,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1448,6 +1450,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Pod if b == SARU => crate::saru::boxes(m),
+        Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1585,6 +1588,12 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         return v;
     }
     // Le saru-no-koshikake : ses consoles, le chapeau dessus.
+    // L'ishikiri-dai : son socle de neuf seiziemes, et la lame de sa scie, dans le sens de son regard.
+    if b == ISHIKIRI {
+        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let blade = if m & 3 < 2 { [1.0, 9.0, 8.0, 15.0, 16.0, 8.0] } else { [8.0, 9.0, 1.0, 8.0, 16.0, 15.0] };
+        return vec![([0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0], tiles, false), (blade.map(|v| v / 16.0), [t::KURA0 + 19; 6], true)];
+    }
     if b == SARU {
         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
         return crate::saru::boxes(m).into_iter().map(|bx| (bx, tiles, false)).collect();
@@ -1996,6 +2005,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             let front = [0usize, 1, 4, 5][crate::kura::facing(m)];
             t::KURA0 + k + if f == front { [0, 2, 1, 0][crate::kura::half(m) as usize] } else { 3 }
         }
+        ISHIKIRI => t::KURA0
+            + match f {
+                2 => 16,
+                3 => 18,
+                _ => 17,
+            },
         TARU => {
             let face = crate::kura::barrel_face(m);
             t::KURA0 + if f == face { 8 + (m & crate::kura::OPEN != 0) as u16 } else if f == face ^ 1 { 11 } else { 10 }

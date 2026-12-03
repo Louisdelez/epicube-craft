@@ -648,6 +648,8 @@ Charpente et maçonnerie japonaises, pour bâtir maisons, temples et remparts :
 | Échelle de corde | ficelle et bâtons → 3 | s'accroche à un mur ; on y grimpe en avançant ou en sautant, accroupi on s'y arrête ; elle évite les chutes |
 | Tatami | 6 gerbes de riz → 2 | natte posée au sol, tournée selon le regard |
 
+L'**ishikiri-dai** (la tailleuse de pierre : un lingot de fer sur trois pierres) est un établi bas, à la scie qui sort de sa dalle. On pose une pierre dans sa case : il propose tout ce qu'on en tire d'un coup de scie, sans perte (deux demi-blocs, une marche ou un muret par bloc), et aussi les familles qui en descendent : la pierre donne les pierres d'ishigaki et la pierre d'ishigaki sculptée, le mikage-ishi son poli, l'ōya-ishi son poli, ses briques et ses sculptés, l'ardoise de muraille la polie, les briques, les carreaux et la sculptée... Un bloc d'akagane donne quatre blocs coupés, huit demi-blocs coupés, quatre marches, quatre blocs sculptés ou quatre grilles, de sa patine et de sa cire. La recette choisie reste tant que l'on y pose la même pierre ; Maj-clic sur le résultat taille tout le tas.
+
 Le shikkui des seize couleurs se taille de même en demi-blocs et en marches (sans la recette qui rend le bloc). Les tuiles kawara elles-mêmes se font de quatre tuiles cuites : une boule d'argile passée au four donne une tuile kawara. On marche sans sauter sur un demi-bloc ou une marche (jusqu'à un peu plus d'un demi-bloc).
 
 ## La maçonnerie
