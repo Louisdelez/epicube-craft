@@ -97,7 +97,7 @@ pub fn links(get: Get, p: P3) -> [u8; 4] {
         let q = add(p, *d);
         let (b, m) = get(q);
         let side = match b {
-            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST => true,
+            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI => true,
             _ if is_button(b) || is_plate(b) => true,
             REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
             // Le daruma ne se relie que par son dos, d'ou sort le signal.
@@ -159,6 +159,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         _ if (is_button(b) || is_wood_plate(b)) && m & 1 == 1 => 15,
         LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST => m & 15,
         DETECTOR_RAIL if m & 8 != 0 => 15,
+        // Le kendai bat quand on tourne sa page.
+        KENDAI if m & crate::kendai::POWERED != 0 => 15,
         TARGET => m & 15,
         // La lanterne ne charge jamais le bloc qui la porte.
         SIGTORCH if m & 1 == 1 && attach_of(m) != d => 15,
@@ -179,7 +181,7 @@ pub fn strong_to(get: Get, q: P3, d: P3) -> bool {
     match b {
         LEVER | HOOK => attach_of(m) == d,
         _ if is_button(b) => attach_of(m) == d,
-        DETECTOR_RAIL | TRAPPED_CHEST => d == DOWN,
+        DETECTOR_RAIL | TRAPPED_CHEST | KENDAI => d == DOWN,
         _ if is_plate(b) => d == DOWN,
         SIGTORCH => d == UP,
         REPEATER | COMPARATOR | OBSERVER => true,

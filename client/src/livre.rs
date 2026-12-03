@@ -56,6 +56,11 @@ pub struct BookScreen {
     pub lectern: Option<[i32; 3]>,
 }
 
+/// Le froissement d'une page qu'on tourne (BookViewScreen : SoundEvents.BOOK_PAGE_TURN).
+pub fn page_sound() {
+    crate::audio::play_tuned("coup_tissu", None, 0.45, 1.8, crate::audio::RANGE);
+}
+
 /// Les lignes d'une page : coupees a ses retours, puis entre les mots quand elles depassent la largeur (un mot
 /// trop long se coupe ou il deborde).
 pub fn wrap(text: &str) -> Vec<String> {

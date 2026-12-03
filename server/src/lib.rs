@@ -24,6 +24,7 @@ mod lumiere;
 mod maconnerie;
 mod rangement;
 mod ishikiri;
+mod kendai;
 mod shodana;
 mod soshi;
 mod meteo;
@@ -370,6 +371,8 @@ struct Client {
     /// Le cahier que le joueur a ouvert (sa parure), et les soshi dont il connait le titre (voir `soshi`).
     reading: Option<u64>,
     titles: HashSet<u64>,
+    /// Le kendai dont le joueur lit le livre.
+    lectern: Option<[i32; 3]>,
     sel: usize,
     hp: f64,
     hunger: f64,
@@ -895,6 +898,7 @@ impl Client {
                         editing: None,
                         reading: None,
                         titles: HashSet::new(),
+                        lectern: None,
                         sel: 0,
                         hp: 20.0,
                         hunger: 20.0,
@@ -1469,6 +1473,8 @@ impl Server {
                 | ClientMsg::Cut { .. }
                 | ClientMsg::SignText { .. }
                 | ClientMsg::BookEdit { .. }
+                | ClientMsg::LecternPage { .. }
+                | ClientMsg::LecternTake
         );
         if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
             return;
@@ -1592,6 +1598,8 @@ impl Server {
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::BookEdit { pages, title } => self.book_edit(id, pages, title),
+            ClientMsg::LecternPage { page } => self.kendai_page(id, page),
+            ClientMsg::LecternTake => self.kendai_take(id),
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
@@ -2579,7 +2587,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || shared::woods::is_sign(b)
                 || shared::woods::is_shelf(b)
@@ -2689,6 +2697,8 @@ impl Server {
                 _ if shared::woods::is_shelf(b) && self.shelf_use(id, pos, b, bm) => return true,
                 // Un shodana : un livre dans la case visee, ou le livre de la case visee rendu.
                 blocks::SHODANA if self.shodana_use(id, pos, bm) => return true,
+                // Un kendai : le livre tenu s'y pose, ou son livre s'ouvre.
+                blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
                 // Les tansu (doubles ou non) et le taru.
@@ -3154,6 +3164,7 @@ impl Server {
             _ if shared::woods::is_shelf(nb) => shared::signal::index4(back),
             // Le shodana aussi.
             blocks::SHODANA => shared::shodana::meta(shared::signal::index4(back) as usize, 0),
+            blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,

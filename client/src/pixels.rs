@@ -1378,6 +1378,44 @@ const YUMISHI_FRONT: Map = [
     "...bb...........",
     "................",
 ];
+/// Le livre ouvert sur le kendai : deux pages de washi, leurs lignes d'encre, la couture au milieu.
+const KENDAI_BOOK: Map = [
+    "cccccccccccccccc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiiiwbwiiiiiwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiiwwbwiiiwwwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiiiwbwiiiiwwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiwwwbwiiiiiwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiiiwbwiiwwwwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwiiiwwbwiiiiwwc",
+    "cwwwwwwbwwwwwwwc",
+    "cwwwwwwbwwwwwwwc",
+    "cccccccccccccccc",
+];
+/// La tablette du kendai, vue de dessus : un cadre de bois sombre, la planche claire.
+const KENDAI_TOP: Map = [
+    "dddddddddddddddd",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "d..............d",
+    "dddddddddddddddd",
+];
 /// La kajiba : le dessus, une plaque d'acier (l'enclume) dans un cadre de bois sombre, ses rivets aux coins.
 const KAJIBA_TOP: Map = [
     "wwwwwwwwwwwwwwww",
@@ -7609,6 +7647,13 @@ pub fn paint(img: &mut Img) {
     }
     boards(CEDAR_PAL, 411).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 28, 255);
     boards(CEDAR_PAL, 412).over(&Canvas::cutout(&SHODANA_RIM, shelf_pal)).blit(img, t::KURA0 + 29, 255);
+    // Le kendai : la tablette cerclee de bois sombre, ses flancs et son socle de sugi, son pied, le livre ouvert.
+    let rim: &Pal = &[('d', 0x4A3020)];
+    boards(CEDAR_PAL, 417).over(&Canvas::cutout(&KENDAI_TOP, rim)).blit(img, t::KURA0 + 30, 255);
+    boards(CEDAR_PAL, 418).over(&Canvas::cutout(&SHODANA_RIM, &[('f', 0x4A3020)])).blit(img, t::KURA0 + 31, 255);
+    boards(CEDAR_PAL, 419).blit(img, t::KURA0 + 56, 255);
+    boards(CEDAR_PAL, 420).over(&Canvas::cutout(&BANDS, &[('i', 0x4A3020), ('I', 0x6A4A30)])).blit(img, t::KURA0 + 58, 255);
+    Canvas::tiled(&KENDAI_BOOK, &[('c', 0xA8322A), ('w', 0xF2EEE4), ('i', 0x6A6060), ('b', 0xC8B89A)]).blit(img, t::KURA0 + 57, 255);
     // La table du yumi-shi : du hinoki clair, des fleches dessus, un arc devant, des fleches debout sur les flancs.
     let fletch: &Pal = &[('w', 0xF2EEE4), ('s', 0x6A4A2A), ('t', 0x8A8E96), ('b', 0x3A2418), ('g', 0xC8A040)];
     boards(HINOKI_PAL, 413).over(&Canvas::cutout(&YUMISHI_TOP, fletch)).blit(img, t::KURA0 + 24, 255);

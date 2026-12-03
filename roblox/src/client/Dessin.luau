@@ -515,6 +515,39 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		else
 			pave(groupe, coin, { 0.5, 9 / 16, 1 / 16 }, { 0.5, 1, 15 / 16 }, lame, bloc)
 		end
+	elseif info.forme == 25 and bloc == B.kendai then
+		-- Kendai (shared::kendai) : son socle, son pied, sa tablette, et le livre ouvert dessus (bit 2), plus large
+		-- qu'haut pour qui le lit (bits 0-1, l'indice de DIRS4).
+		local flanc, socle = S.kendaiFlanc, S.kendaiSocle
+		pave(groupe, coin, { 0, 0, 0 }, { 1, 2 / 16, 1 }, { flanc, flanc, socle, socle, flanc, flanc }, bloc, nil, true)
+		pave(
+			groupe,
+			coin,
+			{ 4 / 16, 2 / 16, 4 / 16 },
+			{ 12 / 16, 13 / 16, 12 / 16 },
+			table.create(6, S.kendaiPied),
+			bloc,
+			nil,
+			true
+		)
+		pave(
+			groupe,
+			coin,
+			{ 0, 13 / 16, 0 },
+			{ 1, 15 / 16, 1 },
+			{ flanc, flanc, S.kendaiDessus, socle, flanc, flanc },
+			bloc,
+			nil,
+			true
+		)
+		if bit32.band(m, 4) ~= 0 then
+			local livre = table.create(6, S.kendaiLivre)
+			if bit32.band(m, 3) < 2 then
+				pave(groupe, coin, { 4 / 16, 15 / 16, 1 / 16 }, { 12 / 16, 1, 15 / 16 }, livre, bloc)
+			else
+				pave(groupe, coin, { 1 / 16, 15 / 16, 4 / 16 }, { 15 / 16, 1, 12 / 16 }, livre, bloc)
+			end
+		end
 	elseif info.forme == 25 and bloc == B.saru then
 		-- Saru-no-koshikake (shared::saru) : une console collee a son appui (bits 0-1), grande au bit 2, avec alors un
 		-- second chapeau au-dessus.

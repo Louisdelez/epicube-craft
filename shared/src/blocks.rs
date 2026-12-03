@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = YUMISHI + 1;
+pub const HIGH_END: B = KENDAI + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -136,6 +136,8 @@ pub const KAJIBA: B = ISHIKIRI + 1;
 pub const SHODANA: B = KAJIBA + 1;
 /// La table du yumi-shi (la table d'archerie) : le poste du facteur d'arcs, sans fenetre.
 pub const YUMISHI: B = SHODANA + 1;
+/// Le kendai, le pupitre (voir `kendai`).
+pub const KENDAI: B = YUMISHI + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -581,6 +583,7 @@ pub fn container_slots(b: B) -> usize {
         HOPPER | YAKUEN => 5,
         _ if crate::woods::is_shelf(b) => crate::tana::SLOTS,
         SHODANA => crate::shodana::SLOTS,
+        KENDAI => 1,
         _ => 27,
     }
 }
@@ -977,8 +980,8 @@ pub mod t {
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
     pub const KURA0: u16 = PAGE5 + 256;
-    /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : trente-deux places, au
-    /// rangement, entre la table du yumi-shi et les facades du shodana.
+    /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : vingt-quatre places, au
+    /// rangement, entre le kendai et les facades du shodana (le kendai reprend `KURA0` + 56 a 58).
     pub const ITEM_LATE2: u16 = KURA0 + 32;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -1069,7 +1072,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1461,6 +1464,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
         Shape::Pod if b == SARU => crate::saru::boxes(m),
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
+        Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1603,6 +1607,16 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
         let blade = if m & 3 < 2 { [1.0, 9.0, 8.0, 15.0, 16.0, 8.0] } else { [8.0, 9.0, 1.0, 8.0, 16.0, 15.0] };
         return vec![([0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0], tiles, false), (blade.map(|v| v / 16.0), [t::KURA0 + 19; 6], true)];
+    }
+    // Le kendai : son socle, son pied, sa tablette, et le livre ouvert dessus.
+    if b == KENDAI {
+        let (top, side, base, post) = (t::KURA0 + 30, t::KURA0 + 31, t::KURA0 + 56, t::KURA0 + 58);
+        let [socle, pied, tablette] = crate::kendai::BOXES.map(|bx| bx.map(|v| v / 16.0));
+        let mut v = vec![(socle, [side, side, base, base, side, side], false), (pied, [post; 6], false), (tablette, [side, side, top, base, side, side], false)];
+        if crate::kendai::has_book(m) {
+            v.push((crate::kendai::book_box(m).map(|x| x / 16.0), [t::KURA0 + 57; 6], false));
+        }
+        return v;
     }
     if b == SARU {
         let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
@@ -2025,6 +2039,13 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::KURA0 + 29
             }
         }
+        // Le kendai : sa tablette dessus, son socle dessous, le bois sur les flancs.
+        KENDAI => t::KURA0
+            + match f {
+                2 => 30,
+                3 => 56,
+                _ => 31,
+            },
         // La table du yumi-shi : plumes et fleches dessus, arcs en facade, carquois sur les flancs.
         YUMISHI => t::KURA0
             + match f {

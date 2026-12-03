@@ -1434,7 +1434,11 @@ impl App {
                 self.book = None;
                 self.net.send(ClientMsg::BookEdit { pages, title });
             }
-            livre::Outcome::Turn(_) | livre::Outcome::Take => {}
+            livre::Outcome::Turn(page) => self.net.send(ClientMsg::LecternPage { page }),
+            livre::Outcome::Take => {
+                self.book = None;
+                self.net.send(ClientMsg::LecternTake);
+            }
         }
     }
 
@@ -2407,7 +2411,11 @@ impl App {
         }
         // Un livre ouvert : le clavier y ecrit, ou tourne ses pages.
         if let Some(b) = self.book.as_mut() {
+            let before = b.page;
             let out = b.keys(inp);
+            if b.page != before {
+                livre::page_sound();
+            }
             self.book_outcome(out);
             return false;
         }
@@ -3356,6 +3364,14 @@ impl App {
                 self.sign_done();
             }
         }
+        // Le kendai dont on lit le livre n'est plus garni, ou l'on s'en est eloigne : l'ecran se ferme (LecternMenu.stillValid).
+        if let Some(p) = self.book.as_ref().and_then(|b| b.lectern) {
+            let (b, m) = self.world.block(p[0], p[1], p[2]);
+            let far = (self.pos + Vec3::Y * self.eye_h()).distance(IVec3::from(p).as_vec3() + Vec3::splat(0.5)) > 8.0;
+            if far || b != shared::blocks::KENDAI || !shared::kendai::has_book(m) {
+                self.book = None;
+            }
+        }
         // Mort, le livre se referme (ce qu'on y avait ecrit part quand meme).
         if self.dead() {
             if let Some(b) = self.book.as_mut() {
@@ -3372,7 +3388,11 @@ impl App {
             // Les boutons du livre.
             if inp.lmb_click {
                 if let Some(b) = self.book.as_mut() {
+                    let before = b.page;
                     let out = b.click(inp.mouse, w, h, s);
+                    if b.page != before {
+                        livre::page_sound();
+                    }
                     self.book_outcome(out);
                 }
             }

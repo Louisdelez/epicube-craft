@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 46;
+pub const PROTOCOL_VERSION: u32 = 47;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -111,6 +111,8 @@ pub mod sound {
     pub const SAW: u8 = 25;
     /// La kajiba : une piece forgee (le marteau sur l'enclume).
     pub const SMITH: u8 = 26;
+    /// Un livre pose sur le kendai.
+    pub const BOOK: u8 = 27;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }
@@ -325,6 +327,9 @@ pub enum ClientMsg {
     /// Le joueur referme le cahier et fude qu'il tient (`ServerMsg::OpenBook`) : ses pages, et le titre s'il le
     /// signe (voir `soshi`).
     BookEdit { pages: Vec<String>, title: Option<String> },
+    /// Au kendai ouvert (`ServerMsg::OpenBook` avec son pupitre) : la page tournee, ou le livre pris.
+    LecternPage { page: u16 },
+    LecternTake,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -1916,6 +1916,7 @@ pub fn name(id: Id) -> String {
             KAJIBA => "Kajiba",
             SHODANA => "Shodana",
             YUMISHI => "Yumi-shi dai",
+            KENDAI => "Kendai",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

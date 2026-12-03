@@ -1234,6 +1234,12 @@ mod palette_pont {
             ("haigokeDessus", blocks::t::FLORA2 + 4),
             // La lame de l'ishikiri-dai.
             ("ishikiriLame", blocks::t::KURA0 + 19),
+            // Le kendai : sa tablette, ses flancs, son socle, son pied, le livre ouvert.
+            ("kendaiDessus", blocks::t::KURA0 + 30),
+            ("kendaiFlanc", blocks::t::KURA0 + 31),
+            ("kendaiSocle", blocks::t::KURA0 + 56),
+            ("kendaiLivre", blocks::t::KURA0 + 57),
+            ("kendaiPied", blocks::t::KURA0 + 58),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
@@ -1286,6 +1292,7 @@ mod palette_pont {
             ("fumoir", bk::SMOKER),
             ("tatara", bk::TATARA),
             ("ishikiri", bk::ISHIKIRI),
+            ("kendai", bk::KENDAI),
         ];
         out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
         for (name, b) in speciaux_ids {

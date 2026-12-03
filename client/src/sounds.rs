@@ -181,6 +181,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             audio::play_tuned("coup_bois", Some(at), 0.8, 0.8, audio::RANGE);
             audio::play_tuned("coup_tissu", Some(at), 0.5, 0.7, audio::RANGE);
         }
+        // Le kendai : un livre pose (le bois, puis le papier), un livre repris.
+        kind::BOOK => {
+            audio::play_tuned("coup_bois", Some(at), 0.5, if pitch == 0 { 1.2 } else { 1.4 }, audio::RANGE);
+            audio::play_tuned("coup_tissu", Some(at), 0.5, 1.5, audio::RANGE);
+        }
         // La kajiba : le marteau frappe le metal sur l'enclume, deux coups clairs.
         kind::SMITH => {
             audio::play_tuned("coup_metal", Some(at), 0.8, 1.1, audio::RANGE);

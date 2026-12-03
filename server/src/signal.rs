@@ -48,7 +48,7 @@ pub(crate) fn instrument(below: B) -> u8 {
         SAND | AKASUNA | GRAVEL => 2,
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
-        CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,
+        CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM | SHODANA | YUMISHI | KENDAI | KAJIBA => 4,
         // Les troncs, les planches et la menuiserie de toutes les essences.
         x if shared::woods::form(x).is_some_and(|f| !matches!(f, shared::woods::LEAVES | shared::woods::SAPLING)) => 4,
         // Les bannieres nobori sonnent le bois, comme le metier hataori.
@@ -414,6 +414,13 @@ impl Server {
         }
     }
 
+    /// Le kendai dont on tourne la page bat deux ticks (LecternBlock.signalPageChange).
+    pub(crate) fn lectern_pulse(&mut self, pos: [i32; 3], m: u8) {
+        self.world.set(pos, KENDAI, m | shared::kendai::POWERED);
+        let due = self.world.rt + shared::kendai::PULSE;
+        self.schedule(due, pos, K_BUTTON_OFF, 0);
+    }
+
     /// Les deux piquets d'une corde que l'on coupe sans cisailles : ils sonnent un instant.
     pub(crate) fn trip_hooks(&mut self, string: [i32; 3]) {
         let rt = self.world.rt;
@@ -556,6 +563,8 @@ impl Server {
                 b if matches!(b, DROPPER | DISPENSER | HOPPER | YAKUEN) => self.world.chests.get(&q).map(|s| sg::fullness(s)).unwrap_or(0),
                 // Shodana : la derniere case touchee, de 1 a 6.
                 SHODANA => self.world.art(q).min(6) as u8,
+                // Kendai : la page ouverte de son livre.
+                KENDAI => self.kendai_signal(q),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.
@@ -860,6 +869,7 @@ impl Server {
                     _ if is_button(b) && m & 1 == 1 && free => plan.push(Pending { due: rt + button_beats(b), pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     LIGHT_PLATE | HEAVY_PLATE if m & 15 != 0 => held.push(p),
                     OBSERVER if m & 8 != 0 && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_OBS_OFF, val: 0 }),
+                    KENDAI if m & shared::kendai::POWERED != 0 && free => plan.push(Pending { due: rt + shared::kendai::PULSE, pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     _ if m & 1 == 1 && shared::copper::is_rod(b) && free => plan.push(Pending { due: rt + ROD_BEATS, pos: p, kind: K_BUTTON_OFF, val: 0 }),
                     // L'ampoule d'akagane bascule a chaque front montant du ki (CopperBulbBlock) ; le bit 1 retient
                     // qu'elle est alimentee, le bit 0 qu'elle est allumee.
@@ -975,6 +985,9 @@ impl Server {
             }
             (K_BUTTON_OFF, _) if is_button(b) => {
                 self.world.set(e.pos, b, m & !1);
+            }
+            (K_BUTTON_OFF, KENDAI) => {
+                self.world.set(e.pos, b, m & !shared::kendai::POWERED);
             }
             (K_BUTTON_OFF, _) if shared::copper::is_rod(b) => {
                 self.world.set(e.pos, b, m & !1);

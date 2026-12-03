@@ -20,6 +20,7 @@ pub mod ishi;
 pub mod kura;
 pub mod ro;
 pub mod ishikiri;
+pub mod kendai;
 pub mod kajiba;
 pub mod shodana;
 pub mod soshi;

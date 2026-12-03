@@ -84,6 +84,11 @@ impl Server {
         let slots = (0..6).map(|k| (books & (1 << k) != 0).then(|| Stack::new(items::BOOK, 1))).collect();
         self.world.chests.insert(at, slots);
         self.world.set([o[0] + 1, o[1], o[2] - 3], shared::blocks::YUMISHI, 0);
+        // Le kendai, un livre ouvert dessus, et un autre nu.
+        let at = [o[0] + 3, o[1], o[2] - 3];
+        self.world.set(at, shared::blocks::KENDAI, shared::kendai::meta(3, true, false));
+        self.world.chests.insert(at, vec![Some(Stack::new(items::WRITTEN_BOOK, 1))]);
+        self.world.set([o[0] - 3, o[1], o[2] - 3], shared::blocks::KENDAI, shared::kendai::meta(3, false, false));
         self.world.updates.clear();
     }
 
