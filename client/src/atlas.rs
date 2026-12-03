@@ -1191,6 +1191,9 @@ mod palette_pont {
             ("bambouGrandes", shared::woods::tile_of(shared::woods::TAKE, shared::woods::T_LEAVES)),
             // Les tiges du buisson satsuki.
             ("satsukiTige", blocks::t::FLORA1 + 4),
+            // La tige et la tranche de la feuille de l'akita-buki.
+            ("akitabukiTige", blocks::t::FLORA1 + 13),
+            ("akitabukiTranche", blocks::t::FLORA1 + 12),
         ];
         out += "}\n\n-- Les tuiles des formes particulieres des blocs.\nTextures.speciaux = {";
         for (name, t) in speciaux {
@@ -1220,6 +1223,7 @@ mod palette_pont {
             // pendu, a sa potence).
             ("panneaux", shared::woods::START + shared::woods::SIGN as u16 * 16),
             ("teteDePoussoir", bk::PISTON_HEAD),
+            ("tigeAkitabuki", bk::AKITABUKI_E),
             ("torii", bk::ABYSS_PORTAL),
             ("relais", bk::REPEATER),
             ("balance", bk::COMPARATOR),

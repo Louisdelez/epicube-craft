@@ -811,9 +811,9 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE => 0.3,
+            TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU | SASA | HOTARUBUKURO | KARESHIBA | KARE_SUSUKI | HIGENE | FUKI => 0.3,
             KAYA | crate::woods::SATSUKI_HANA_LEAVES => 0.5,
-            SATSUKI => 0.65,
+            SATSUKI | AKITABUKI => 0.65,
             SATSUKI_HANA => 0.85,
             WARABI | ZENMAI => 0.65,
             // Les feuillages et les pousses de toutes les essences.
@@ -955,7 +955,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA)
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1002,6 +1002,11 @@ pub fn support_ok(b: B, below: B) -> bool {
         HIGENE => crate::tsuta::full_face(below, 0, [0, -1, 0]),
         // Le satsuki : sur la terre et ce qui en tient lieu, un champ laboure ou l'argile (AzaleaBlock.mayPlaceOn).
         SATSUKI | SATSUKI_HANA => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | SNOW | FARMLAND | NENDO),
+        // Le fuki sur l'argile ou la mousse (sa moitie haute sur la basse) ; l'akita-buki sur son sol ou sur sa tige
+        // (le serveur verifie aussi que la tige porte quelque chose).
+        FUKI => crate::fuki::small_placeable(below) || below == FUKI,
+        AKITABUKI => crate::fuki::head_holds(below),
+        AKITABUKI_E => below == AKITABUKI_E || crate::fuki::placeable(below),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | CRIMSON_MOSS) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
@@ -1225,6 +1230,9 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
         return vec![Stack::new(if b == KAYA { TALLGRASS } else { WARABI } as Id, 2)];
     }
     // Les racines higene ne se recoltent qu'aux ciseaux.
+    if held == Some(SHEARS) && b == FUKI {
+        return if m & DOOR_UPPER == 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
+    }
     if held == Some(SHEARS) && b == HIGENE {
         return vec![Stack::new(b as Id, 1)];
     }
@@ -1427,6 +1435,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         },
         KINOKO_E => vec![],
         HOZUKI | HOZUKI_PLANT => vec![],
+        // Le fuki ne se ramasse qu'aux ciseaux (`drops_by`) ; chaque piece de l'akita-buki rend un akita-buki.
+        FUKI => vec![],
+        AKITABUKI_E => one(AKITABUKI as Id, 1),
         // Le kanban plaque rend le kanban, l'ema a sa potence rend l'ema.
         _ if crate::woods::sign_item(b).is_some() => one(crate::woods::sign_item(b).unwrap_or(b) as Id, 1),
         // Autant de petales que le bloc en portait.
@@ -1778,6 +1789,9 @@ pub fn name(id: Id) -> String {
             SATSUKI_HANA => "Satsuki en fleurs",
             NE_TSUCHI => "Terre nebari",
             HIGENE => "Racines higene",
+            FUKI => "Fuki",
+            AKITABUKI => "Akita-buki",
+            AKITABUKI_E => "Tige d'akita-buki",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",
             KINOKO_E => "Pied de champignon",

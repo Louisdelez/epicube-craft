@@ -742,6 +742,7 @@ impl Server {
             Ok("kinoko") => srv.demo_mushrooms(),
             Ok("kusa") => srv.demo_grasses(),
             Ok("satsuki") => srv.demo_satsuki(),
+            Ok("fuki") => srv.demo_fuki(),
             Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
             _ => {}
         }
@@ -3132,6 +3133,15 @@ impl Server {
             // Sous un plafond, ou contre le haut d'un cote, le demi-bloc et la marche se posent en haut, renverses.
             b if blocks::shape(b) == blocks::Shape::Slab => upper as u8,
             b if blocks::shape(b) == blocks::Shape::Stairs => shared::signal::index4(look) | if upper { 4 } else { 0 },
+            // Le fuki : deux cases libres, tourne vers celui qui le pose (SmallDripleafBlock.getStateForPlacement).
+            blocks::FUKI => {
+                if !self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, _)| items::replaceable(a)) {
+                    return false;
+                }
+                shared::signal::index4([-look[0], -look[1], -look[2]])
+            }
+            // L'akita-buki regarde celui qui le pose (BigDripleafBlock.getStateForPlacement).
+            blocks::AKITABUKI => shared::signal::index4([-look[0], -look[1], -look[2]]),
             // La grande fleur : deux cases libres (DoublePlantBlock.getStateForPlacement).
             b if shared::kusa::double(b) => {
                 if !self.world.get([cell[0], cell[1] + 1, cell[2]]).is_some_and(|(a, _)| items::replaceable(a)) {

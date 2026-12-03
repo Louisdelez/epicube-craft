@@ -19,10 +19,10 @@ use crate::gen::Biome;
 use crate::signal::{add, P3, DIRS4};
 use crate::util::Rng;
 
-/// Les plantes de deux blocs : les grandes fleurs, les hautes herbes et la grande fougere. La moitie haute porte
+/// Les plantes de deux blocs : les grandes fleurs, les hautes herbes, la grande fougere et le fuki. La moitie haute porte
 /// `DOOR_UPPER`, comme une porte.
 pub fn double(b: B) -> bool {
-    crate::flowers::tall(b) || matches!(b, KAYA | ZENMAI)
+    crate::flowers::tall(b) || matches!(b, KAYA | ZENMAI | FUKI)
 }
 
 /// Les herbes de ce module (pas les susuki).

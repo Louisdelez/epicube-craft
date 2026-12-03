@@ -482,6 +482,29 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		local tige = table.create(6, S.satsukiTige)
 		pave(groupe, coin, { 0, 0, 0.49 }, { 1, 0.5, 0.51 }, tige, bloc)
 		pave(groupe, coin, { 0.49, 0, 0 }, { 0.51, 0.5, 1 }, tige, bloc)
+	elseif info.forme == 24 then
+		-- Akita-buki (shared::fuki) : sa tige, deux plans en croix derriere la feuille qui regarde vers son sens
+		-- (bits 0-1) ; la feuille, un plan d'un seizieme, plus basse quand elle penche, pendante quand elle bascule
+		-- (bits 2-3).
+		local dir = bit32.band(m, 3)
+		local tige = table.create(6, S.akitabukiTige)
+		local haut = if bloc == B.tigeAkitabuki then 16 else 14
+		for _, plan in { { 7.8, 0, 2, 8.2, haut, 8 }, { 5, 0, 4.8, 11, haut, 5.2 } } do
+			local mn, mx = tourner(plan, dir)
+			pave(groupe, coin, mn, mx, tige, bloc)
+		end
+		if bloc ~= B.tigeAkitabuki then
+			local penche = bit32.band(bit32.rshift(m, 2), 3)
+			local feuille = if penche <= 1
+				then { 0, 14, 0, 16, 15, 16 }
+				elseif penche == 2 then { 0, 12, 0, 16, 13, 14 }
+				else { 0, 1, 8, 16, 15, 9 }
+			local t = table.create(6, if penche == 3 then tuiles[3] else S.akitabukiTranche)
+			t[3] = tuiles[3]
+			t[4] = tuiles[3]
+			local mn, mx = tourner(feuille, dir)
+			pave(groupe, coin, mn, mx, t, bloc, nil, penche < 3)
+		end
 	elseif info.forme == 22 then
 		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
 		-- a 3 : +x, -x, +z, -z), le dessus (bit 4) et, pour le lichen hotaru, le dessous (bit 5). On la traverse.

@@ -184,6 +184,21 @@ impl Server {
                     }
                 }
             }
+            // L'akita-buki : sans son sol (ou sa tige), il casse ; une tige sans akita-buki au-dessus aussi ; une
+            // feuille couverte d'un autre akita-buki devient tige ; le ki redresse une feuille qui penche
+            // (BigDripleafBlock.updateShape et neighborChanged, BigDripleafStemBlock.canSurvive).
+            AKITABUKI | AKITABUKI_E => {
+                let above = self.world.get(add(p, [0, 1, 0])).map_or(AIR, |x| x.0);
+                let below = self.world.get(add(p, [0, -1, 0])).map(|x| x.0);
+                let holds = |u: B| if b == AKITABUKI { shared::fuki::head_holds(u) } else { shared::fuki::stem_holds(u, above) };
+                if below.is_some_and(|u| !holds(u)) {
+                    self.break_block(p, true);
+                } else if b == AKITABUKI && shared::fuki::is_big(above) {
+                    self.world.set(p, AKITABUKI_E, shared::fuki::dir(m));
+                } else if b == AKITABUKI && shared::fuki::tilt(m) != shared::fuki::NONE && self.has_signal(p) {
+                    self.world.set(p, b, shared::fuki::with_tilt(m, shared::fuki::NONE));
+                }
+            }
             // Une porte : la moitie haute suit la basse ; la basse casse (et se ramasse) sans sa moitie haute ou
             // sans un dessus plein pour la porter (DoorBlock.updateShape).
             _ if blocks::shape(b) == blocks::Shape::Door => {
@@ -275,6 +290,7 @@ impl Server {
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),
             shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
+            AKITABUKI => self.tilt_leaf(p, m),
             _ => {}
         }
     }

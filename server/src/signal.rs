@@ -170,6 +170,12 @@ impl Server {
             }
             return;
         }
+        // Une fleche fait basculer une feuille d'akita-buki d'un coup (BigDripleafBlock.onProjectileHit).
+        if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| *b == AKITABUKI) {
+            self.world.set(cell, AKITABUKI, shared::fuki::with_tilt(m, shared::fuki::FULL));
+            self.world.schedule(cell, AKITABUKI, shared::fuki::delay(shared::fuki::FULL), 0);
+            return;
+        }
         // Une fleche enfonce un sceau de bois.
         if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| shared::woods::is_button(*b)) {
             self.press_button(cell, m);
@@ -425,23 +431,30 @@ impl Server {
     /// se tendent a leur passage ; les rails guetteurs ne sentent que les chariots.
     fn press_plates(&mut self, rt: u64) {
         let dim = self.dim;
-        // (case, chariot ?, vivant ?)
-        let mut cells: Vec<([i32; 3], bool, bool)> = self
+        // (case, chariot ?, vivant ?, hauteur des pieds)
+        let mut cells: Vec<([i32; 3], bool, bool, f64)> = self
             .clients
             .values()
             .filter(|c| c.ready && !c.dead && c.dim == dim && c.mode != shared::rules::SPECTATOR)
-            .map(|c| (cell_of(Vec3::from(c.pos)), false, true))
+            .map(|c| (cell_of(Vec3::from(c.pos)), false, true, c.pos[1]))
             .collect();
-        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), shared::mobs::is_cart(m.kind), !shared::mobs::vehicle(m.kind))));
-        cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false, false)));
-        cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false)));
+        cells.extend(self.mobs.iter().map(|m| (cell_of(m.pos), shared::mobs::is_cart(m.kind), !shared::mobs::vehicle(m.kind), m.pos.y)));
+        cells.extend(self.drops.iter().map(|d| (cell_of(d.pos), false, false, d.pos.y)));
+        cells.extend(self.world.orbs.iter().map(|o| (cell_of(o.pos), false, false, o.pos.y)));
         let mut weighed: HashMap<[i32; 3], u32> = HashMap::new();
-        for (c, cart, living) in cells {
+        for (c, cart, living, feet) in cells {
             // Le minerai de reiseki s'allume sous les pas.
             if living {
                 self.light_ore([c[0], c[1] - 1, c[2]]);
             }
             let Some((b, m)) = self.world.get(c) else { continue };
+            // Ce qui se pose sur une feuille d'akita-buki droite la fait pencher, sauf si le ki la tient
+            // (BigDripleafBlock.entityInside, canEntityTilt : au-dessus de 11 seiziemes).
+            if b == AKITABUKI && shared::fuki::tilt(m) == shared::fuki::NONE && feet - c[1] as f64 > 0.6875 && !self.has_signal(c) {
+                self.world.set(c, AKITABUKI, shared::fuki::with_tilt(m, shared::fuki::UNSTABLE));
+                self.world.schedule(c, AKITABUKI, shared::fuki::delay(shared::fuki::UNSTABLE), 0);
+                continue;
+            }
             let bit = match b {
                 TRIPWIRE => 1,
                 // Le plancher rossignol, de n'importe quelle essence : tout ce qui le touche l'enfonce.
@@ -587,6 +600,30 @@ impl Server {
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let f = sg::facing6(m);
         DIRS6.iter().any(|e| *e != f && sg::input(&get, p, *e) > 0) || self.powered_above(p)
+    }
+
+    /// La case `p` recoit-elle du ki par l'une de ses six faces (Level.hasNeighborSignal) ?
+    pub(crate) fn has_signal(&self, p: [i32; 3]) -> bool {
+        let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+        DIRS6.iter().any(|e| sg::input(&get, p, *e) > 0)
+    }
+
+    /// La feuille de l'akita-buki a son tick : elle penche, bascule, puis se redresse (BigDripleafBlock.tick) ;
+    /// le ki la redresse aussitot.
+    pub(crate) fn tilt_leaf(&mut self, p: [i32; 3], m: u8) {
+        use shared::fuki::{tilt, with_tilt, FULL, NONE, PARTIAL, UNSTABLE};
+        let next = match tilt(m) {
+            _ if self.has_signal(p) => NONE,
+            UNSTABLE => PARTIAL,
+            PARTIAL => FULL,
+            _ => NONE,
+        };
+        if next != tilt(m) {
+            self.world.set(p, AKITABUKI, with_tilt(m, next));
+        }
+        if next != NONE {
+            self.world.schedule(p, AKITABUKI, shared::fuki::delay(next), 0);
+        }
     }
 
     /// Le ki qui arrive a la case au-dessus de `p` (par ses cotes et son dessus).

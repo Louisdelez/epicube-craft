@@ -210,6 +210,20 @@ impl Server {
         }
     }
 
+    /// Un akita-buki de 2 a 5 de haut au pied `base`, tourne vers `dir` (BigDripleafBlock.placeWithRandomHeight) :
+    /// il prend la place de l'air, de l'eau et du fuki, et raccourcit sous un plafond.
+    pub(crate) fn grow_akitabuki(&mut self, base: [i32; 3], dir: u8) {
+        let world = &self.world;
+        let h = shared::fuki::grown_height(&mut self.rng, |k| base[1] + k < H as i32 && world.get(up(base, k)).is_some_and(|x| shared::fuki::room(x.0)));
+        for k in 0..h {
+            self.world.set(up(base, k), if k + 1 < h { AKITABUKI_E } else { AKITABUKI }, dir);
+        }
+        // La moitie haute du fuki, au-dessus d'un akita-buki d'un seul bloc.
+        if self.world.get(up(base, h)).is_some_and(|x| x.0 == FUKI) {
+            self.world.set(up(base, h), AIR, 0);
+        }
+    }
+
     /// Une tache de mousse autour de `origin`, l'air au-dessus d'une mousse (la tache `moss_patch_bonemeal` de
     /// Minecraft, VegetationPatchFeature) : un rectangle de 2 ou 3 cases de rayon de chaque cote, sans ses coins,
     /// ses bords une fois sur quatre de moins ; dans chaque colonne, le sol sous l'air le plus proche (cinq cases au

@@ -2776,7 +2776,110 @@ fn satsuki_tiles(img: &mut Img) {
         .sprinkle(&["R", "r"], ROOTS_PAL, 8, 763)
         .blit(img, t::FLORA1 + 7, 255);
     Canvas::cutout(&HIGENE_ROOTS, ROOTS_PAL).blit(img, t::FLORA1 + 8, 255);
+    Canvas::cutout(&FUKI_LOW, FUKI_PAL).blit(img, t::FLORA1 + 9, 255);
+    Canvas::cutout(&FUKI_UP, FUKI_PAL).blit(img, t::FLORA1 + 10, 255);
+    Canvas::cutout(&AKITABUKI_LEAF, FUKI_PAL).blit(img, t::FLORA1 + 11, 255);
+    Canvas::tiled(&AKITABUKI_EDGE, FUKI_PAL).blit(img, t::FLORA1 + 12, 255);
+    Canvas::cutout(&AKITABUKI_STEM, FUKI_PAL).blit(img, t::FLORA1 + 13, 255);
 }
+
+/// Les fuki et les akita-buki : un vert tendre, des nervures claires, des tiges vert pale.
+const FUKI_PAL: &Pal = &[('a', 0x2E6B2A), ('b', 0x4C9A3A), ('c', 0x6FBF4E), ('v', 0xB6E07A), ('s', 0x8DB85A), ('S', 0x6A9440)];
+/// Le bas du fuki : deux tiges et deux petites feuilles rondes.
+const FUKI_LOW: Map = [
+    "................",
+    "................",
+    "................",
+    "..bbb......ccc..",
+    ".bcvcb....cbvbc.",
+    ".bcvcbb..bbbvbc.",
+    "..bvb.s..s.bvb..",
+    "....s.s..s.s....",
+    ".....ss..ss.....",
+    "......s..s......",
+    "......s..s......",
+    "......ss.s......",
+    ".......s.s......",
+    ".......sss......",
+    ".......SS.......",
+    ".......SS.......",
+];
+/// Le haut du fuki : deux grandes feuilles rondes en eventail sur leurs tiges.
+const FUKI_UP: Map = [
+    "..aabba...abbaa.",
+    ".abccvba.abvccba",
+    "abccvccbabcvcccb",
+    "bccvcvcbbcvcvccb",
+    "bcvcccvbbvcccvcb",
+    "abcccccbbcccccba",
+    ".abcccba.abcccba",
+    "..aabba...abbaa.",
+    ".....s.....s....",
+    ".....s.....s....",
+    "......s...s.....",
+    "......s...s.....",
+    ".......s.s......",
+    ".......s.s......",
+    ".......sss......",
+    ".......sS.......",
+];
+/// La feuille de l'akita-buki vue de dessus : une large feuille ronde a nervures rayonnantes.
+const AKITABUKI_LEAF: Map = [
+    "....aabbbbaa....",
+    "..abbccvccbbba..",
+    ".abccvcvcvccbba.",
+    ".bcvcccvcccvcba.",
+    "abccvccvccvccbba",
+    "abcccvcvcvcccbba",
+    "bccccvvvvvccccbb",
+    "bvvvvvvsvvvvvvvb",
+    "bccccvvvvvccccbb",
+    "abcccvcvcvcccbba",
+    "abccvccvccvccbba",
+    ".bcvcccvcccvcba.",
+    ".abccvcvcvccbba.",
+    "..abbccvccbbba..",
+    "....aabbbbaa....",
+    "................",
+];
+/// La tranche de la feuille.
+const AKITABUKI_EDGE: Map = [
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+    "bbcbbbcbbbbcbbcb",
+    "aabaaaabaabaaaba",
+];
+/// La tige de l'akita-buki : verte et pale, striee en long (vue sur deux plans en croix).
+const AKITABUKI_STEM: Map = [
+    "....sSvsSSsS....",
+    "....sSvsSSsS....",
+    "....sSssSvsS....",
+    "....sSssSvsS....",
+    "....sSvsSssS....",
+    "....sSvsSssS....",
+    "....sSssSSvS....",
+    "....sSssSSvS....",
+    "....sSvsSssS....",
+    "....sSvsSssS....",
+    "....sSssSvsS....",
+    "....sSssSvsS....",
+    "....sSvsSSsS....",
+    "....sSvsSSsS....",
+    "....SSssSSSS....",
+    "....SSssSSSS....",
+];
 
 /// La peau d'un chapeau de shiitake geant : brune, craquelee de clair.
 const KINOKO_BROWN: Map = [

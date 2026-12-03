@@ -322,6 +322,41 @@ impl Server {
         self.world.updates.clear();
     }
 
+    /// Pour les photos (EPICUBE_DEMO=fuki) : devant le joueur, une mare d'argile bordee de mousse ; des fuki, des
+    /// akita-buki de toutes les hauteurs, leurs feuilles tournees vers lui, droites, penchees ou basculees.
+    pub(crate) fn demo_fuki(&mut self) {
+        use shared::fuki::{with_tilt, FULL, NONE, PARTIAL};
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        for z in -6..=20 {
+            for x in -12..=12 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                let pool = (x * x) as f32 / 30.0 + ((z - 11) * (z - 11)) as f32 / 12.0 < 1.0;
+                self.world.set([p[0], p[1] - 1, p[2]], NENDO, 0);
+                self.world.set(p, if pool { WATER } else if (x + z).rem_euclid(3) == 0 { NENDO } else { MOSS }, 0);
+                for dy in 0..20 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        // Face au joueur : la feuille regarde vers -z (indice 3).
+        let d = 3;
+        for (x, z, h, t) in [(-4, 6, 1, NONE), (-2, 6, 2, PARTIAL), (0, 6, 1, FULL), (2, 6, 2, NONE), (4, 6, 1, NONE), (-7, 12, 4, NONE), (7, 12, 5, NONE)] {
+            let p = [o[0] + x, o[1], o[2] + z];
+            for k in 0..h - 1 {
+                self.world.set([p[0], p[1] + k, p[2]], AKITABUKI_E, d);
+            }
+            self.world.set([p[0], p[1] + h - 1, p[2]], AKITABUKI, with_tilt(d, t));
+        }
+        for x in [-5, -1, 1, 5] {
+            let p = [o[0] + x, o[1], o[2] + 3];
+            self.world.set([p[0], p[1] - 1, p[2]], NENDO, 0);
+            self.world.set(p, FUKI, d);
+            self.world.set([p[0], p[1] + 1, p[2]], FUKI, d | shared::blocks::DOOR_UPPER);
+        }
+        self.world.updates.clear();
+    }
+
     /// Pour les photos (EPICUBE_DEMO=kinoko) : devant le joueur, des champignons geants nes de la poudre d'os, un
     /// shiitake et un beni-tengu a leur pied, et un muret de blocs de champignon poses a la main.
     pub(crate) fn demo_mushrooms(&mut self) {

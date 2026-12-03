@@ -150,6 +150,15 @@ Le **satsuki** est l'azalée de Minecraft (azalea), en buisson simple ou **en fl
 - **Les racines higene** (hanging_roots) pendent sous une face pleine et tombent sans elle ; elles se cassent d'un coup, brûlent (30, 60), cèdent la place au bloc qu'on pose et ne se ramassent qu'aux ciseaux (ou au Toucher de soie) ; au compost, 30 %.
 - **Dans le monde** : sur la mousse des grottes moussues, un satsuki en fleurs 4 fois sur 96 et un satsuki 7 fois. Au-dessus de ces grottes, une colonne sur 400 porte un arbre-satsuki en surface, si une grotte s'ouvre à moins de cent cases sous lui (rooted_azalea_tree) : à chaque hauteur entre la grotte et son pied, vingt essais à deux cases au plus de son axe changent la pierre et la terre en terre nebari, et sous le plafond de la grotte vingt essais posent des racines higene. Il signale la grotte moussue en dessous.
 
+## Les fuki et les akita-buki
+
+Les grandes feuilles des grottes moussues sont celles de Minecraft (small_dripleaf, big_dripleaf), habillées en pétasites du Japon :
+
+- Le **fuki** (la petite feuille) a deux blocs de haut. Il se pose sur l'argile nendo ou la mousse, sa feuille tournée vers celui qui le pose. Il se casse d'un coup et ne se récolte qu'aux **ciseaux**. Il brûle (60, 100), un poussoir le détruit, et il se composte à 30 %. L'**engrais** en fait un **akita-buki** de 2 à 5 blocs, moins sous un plafond.
+- L'**akita-buki** (la grande feuille, le pétasite géant d'Akita) est une large feuille ronde au bout d'une **tige**. Il se pose sur l'argile, la mousse, la terre, l'herbe, la terre nebari ou la terre labourée, ou sur un autre akita-buki, qui devient alors une tige. Il se casse à 0,1, plus vite à la hache. Toute la plante tombe quand une pièce perd son appui, et chaque pièce rend un akita-buki. Il brûle (60, 100), un poussoir le détruit, et il se composte à 65 %. L'**engrais**, sur la feuille comme sur la tige, l'allonge d'un bloc s'il y a de l'air ou de l'eau au-dessus.
+- **La feuille bascule.** On tient debout sur elle, mais un corps posé dessus la fait d'abord **pencher**, 10 ticks plus tard, puis **basculer** 10 ticks après. Basculée, elle ne porte plus rien. Elle se **redresse** 100 ticks plus tard. Une **flèche** la fait basculer d'un coup. Le **ki** (un courant de redstone) la redresse aussitôt et la tient droite.
+- **Dans le monde** : un quart des grottes moussues s'étale sur des taches d'**argile**, avec trois blocs d'argile sous la surface. Au cœur de ces taches, l'eau remplit les creux murés en **mares**. Sur l'argile, une feuille pousse 5 fois sur 100, et 10 fois sur 100 dans une mare : une fois sur cinq un fuki, sinon un akita-buki à la tige de 0 à 4 blocs.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :
@@ -708,5 +717,6 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Le bambou : sa tige reste au milieu de sa case (Minecraft la décale un peu au hasard) ; dans Roblox, ses feuilles se croisent en diagonale.
 - Les arbres : pas encore d'arbres couchés, ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
+- Les blocs ne tiennent pas l'eau : dans une mare, un akita-buki prend la place de l'eau au lieu d'y baigner, et le fuki ne pousse que sur l'argile et la mousse (dans Minecraft, il pousse aussi sur la terre sous l'eau).
 - La litière de feuilles (leaf_litter) manque encore, et les lucioles du hotarubukuro ne volent pas encore. Les racines higene ne se gorgent pas d'eau (elles ne tiennent pas l'eau comme dans Minecraft) ; les racines de l'arbre-satsuki des grottes s'arrêtent au bord d'un chunk voisin déjà généré.
 - Les champignons ne poussent pas encore à la surface (les touffes des forêts et des marais), et la plaine aux champignons (mushroom_fields) n'existe pas.

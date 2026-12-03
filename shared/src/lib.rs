@@ -10,6 +10,7 @@ pub mod flowers;
 pub mod effects;
 pub mod gamerules;
 pub mod gen;
+pub mod fuki;
 pub mod hotaru;
 pub mod ench;
 pub mod items;

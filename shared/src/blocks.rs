@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = HIGENE + 1;
+pub const HIGH_END: B = AKITABUKI_E + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -71,6 +71,12 @@ pub const SATSUKI: B = TSUTA + 16;
 pub const SATSUKI_HANA: B = TSUTA + 17;
 pub const NE_TSUCHI: B = TSUTA + 18;
 pub const HIGENE: B = TSUTA + 19;
+/// Les grandes feuilles des grottes moussues (voir `fuki`) : le fuki (small_dripleaf, deux blocs, la moitie haute
+/// porte `DOOR_UPPER`), la feuille de l'akita-buki (big_dripleaf, meta : son sens et sa bascule) et sa tige
+/// (big_dripleaf_stem, meta : son sens).
+pub const FUKI: B = TSUTA + 20;
+pub const AKITABUKI: B = TSUTA + 21;
+pub const AKITABUKI_E: B = TSUTA + 22;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -862,7 +868,8 @@ pub mod t {
     pub const FLORA0: u16 = PAGE4 + 480;
     /// La suite des plantes, au bout des nouveaux blocs de la troisieme page (18 places) : le satsuki (dessus,
     /// cotes), le satsuki en fleurs (dessus, cotes), leurs tiges, leurs feuillages (simple, en fleurs), la terre a
-    /// racines et les racines pendantes.
+    /// racines et les racines pendantes ; le fuki (bas, haut), la feuille de l'akita-buki (dessus, dessous et
+    /// tranche), sa tige.
     pub const FLORA1: u16 = PAGE3 + 110;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -930,6 +937,9 @@ pub enum Shape {
     /// Buisson satsuki (AzaleaBlock) : un pave de feuilles sur la moitie haute, sur deux plans de tiges en croix ;
     /// il arrete les corps (le pave, et une tige de quatre seiziemes).
     Bush,
+    /// Akita-buki (BigDripleafBlock) : sa tige derriere, et, pour la feuille, un plan qui penche et bascule (voir
+    /// `fuki`) ; la feuille arrete les corps tant qu'elle n'a pas bascule, la tige seule les laisse passer.
+    Leaf,
 }
 
 pub fn shape(b: B) -> Shape {
@@ -937,11 +947,12 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
-        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE => Shape::Cross,
+        WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
+        AKITABUKI | AKITABUKI_E => Shape::Leaf,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1026,6 +1037,8 @@ pub fn solid(b: B, m: u8) -> bool {
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush => true,
+        // La feuille de l'akita-buki, tant qu'elle n'a pas bascule ; pas sa tige.
+        Shape::Leaf => b == AKITABUKI && crate::fuki::tilt(m) != crate::fuki::FULL,
         // Le kido ouvert se traverse.
         Shape::Gate => m & DOOR_OPEN == 0,
         // Des panneaux, seule la potence de l'ema d'un mur arrete les corps.
@@ -1314,6 +1327,10 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Bamboo => vec![[5.0, 0.0, 5.0, 11.0, 16.0, 11.0].map(|v| v / 16.0)],
         // Le satsuki : son pave de feuilles, et sa tige au milieu (AzaleaBlock.SHAPE).
         Shape::Bush => vec![[0.0, 0.5, 0.0, 1.0, 1.0, 1.0], [6.0, 0.0, 6.0, 10.0, 8.0, 10.0].map(|v| v / 16.0)],
+        // L'akita-buki : la feuille et le haut de sa tige ; sa tige seule se traverse, on la vise quand meme.
+        Shape::Leaf if b == AKITABUKI => crate::fuki::head_boxes(m),
+        Shape::Leaf if collide => vec![],
+        Shape::Leaf => vec![crate::fuki::stem_box(m, 16.0)],
         Shape::Banner if !collide && crate::dyes::wall_banner_color(b).is_some() => vec![crate::copper::facing([0.0, 0.0, 0.0, 1.0, 0.78125, 0.125], m & 3)],
         Shape::Banner if !collide => vec![[0.25, 0.0, 0.25, 0.75, 1.0, 0.75]],
         Shape::Door => vec![panel(door_side(m))],
@@ -1404,6 +1421,17 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         if let Some(leaf) = leaf {
             v.push(([0.0, 0.0, 0.5, 1.0, 1.0, 0.5], [leaf; 6], true));
             v.push(([0.5, 0.0, 0.0, 0.5, 1.0, 1.0], [leaf; 6], true));
+        }
+        return v;
+    }
+    // L'akita-buki : sa tige, deux plans a plat en croix au milieu de sa boite, et sa feuille au bout.
+    if shape(b) == Shape::Leaf {
+        let stem = [t::FLORA1 + 13; 6];
+        let top = if b == AKITABUKI_E { 16.0 } else { 14.0 };
+        let planes = [[8.0, 0.0, 2.0, 8.0, top, 8.0], [5.0, 0.0, 5.0, 11.0, top, 5.0]];
+        let mut v: Vec<Piece> = planes.iter().map(|p| (crate::copper::facing(p.map(|k| k / 16.0), dir), stem, true)).collect();
+        if b == AKITABUKI {
+            v.push((crate::fuki::leaf_box(m), std::array::from_fn(|f| tile(b, m, f)), false));
         }
         return v;
     }
@@ -1824,6 +1852,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         SATSUKI | SATSUKI_HANA => t::FLORA1 + 2 * (b == SATSUKI_HANA) as u16 + (f != 2) as u16,
         NE_TSUCHI => t::FLORA1 + 7,
         HIGENE => t::FLORA1 + 8,
+        FUKI => t::FLORA1 + 9 + (m & DOOR_UPPER != 0) as u16,
+        // La feuille : son dessus en haut ; pendante, partout.
+        AKITABUKI => t::FLORA1 + 11 + (f != 2 && crate::fuki::tilt(m) != crate::fuki::FULL) as u16,
+        AKITABUKI_E => t::FLORA1 + 13,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

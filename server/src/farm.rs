@@ -242,6 +242,27 @@ impl Server {
                     self.grow_satsuki(pos);
                 }
             }
+            // Le fuki devient un akita-buki de 2 a 5 de haut (SmallDripleafBlock.performBonemeal).
+            FUKI => {
+                let base = if m & DOOR_UPPER != 0 { add(pos, [0, -1, 0]) } else { pos };
+                self.grow_akitabuki(base, shared::fuki::dir(m));
+            }
+            // L'akita-buki s'allonge d'un bloc s'il y a de l'air ou de l'eau sur sa feuille (BigDripleafBlock et
+            // BigDripleafStemBlock.performBonemeal).
+            AKITABUKI | AKITABUKI_E => {
+                let mut head = pos;
+                while self.world.get(head).is_some_and(|x| x.0 == AKITABUKI_E) {
+                    head = add(head, [0, 1, 0]);
+                }
+                let Some((AKITABUKI, hm)) = self.world.get(head) else { return false };
+                let above = add(head, [0, 1, 0]);
+                if above[1] >= H as i32 || !self.world.get(above).is_some_and(|x| shared::fuki::room(x.0) && x.0 != FUKI) {
+                    return false;
+                }
+                let d = shared::fuki::dir(hm);
+                self.world.set(head, AKITABUKI_E, d);
+                self.world.set(above, AKITABUKI, d);
+            }
             // La terre nebari fait pendre des racines dessous, dans l'air (RootedDirtBlock.performBonemeal).
             NE_TSUCHI => {
                 let below = add(pos, [0, -1, 0]);
@@ -905,6 +926,73 @@ mod tests {
         srv.world.set(roof, AIR, 0);
         srv.run_updates(2);
         assert_eq!(srv.world.get(below).unwrap().0, AIR);
+    }
+
+    /// D6f : le fuki devient akita-buki ; la feuille penche sous les pas, bascule, se redresse ; le ki la tient ;
+    /// une fleche la fait basculer ; l'engrais l'allonge ; casser la tige abat la plante.
+    #[test]
+    fn fuki_grows_and_akitabuki_tilts() {
+        use shared::fuki::{tilt, FULL, NONE, PARTIAL, UNSTABLE};
+        let (mut srv, c) = lab();
+        let up = |k: i32| [c[0], c[1] + k, c[2]];
+        srv.world.set(up(-1), NENDO, 0);
+        srv.world.set(c, FUKI, 2);
+        srv.world.set(up(1), FUKI, 2 | DOOR_UPPER);
+        srv.world.updates.clear();
+        srv.run_updates(2);
+        assert_eq!(srv.world.get(up(1)).unwrap().0, FUKI);
+        assert!(srv.fertilize(up(1), FUKI, 2 | DOOR_UPPER));
+        srv.run_updates(2);
+        let h = (0..8).take_while(|k| srv.world.get(up(*k)).is_some_and(|x| shared::fuki::is_big(x.0))).count() as i32;
+        assert!((2..=5).contains(&h), "{h}");
+        let head = up(h - 1);
+        assert_eq!(srv.world.get(head).unwrap(), (AKITABUKI, 2));
+        assert!((0..h - 1).all(|k| srv.world.get(up(k)).unwrap() == (AKITABUKI_E, 2)));
+        assert_eq!(srv.world.get(up(h)).unwrap().0, AIR);
+        // L'engrais l'allonge d'un bloc, par sa tige comme par sa feuille.
+        assert!(srv.fertilize(c, AKITABUKI_E, 2));
+        srv.run_updates(2);
+        let head = up(h);
+        assert_eq!((srv.world.get(up(h - 1)).unwrap().0, srv.world.get(head).unwrap().0), (AKITABUKI_E, AKITABUKI));
+        // Quelqu'un se pose sur la feuille : 10 ticks, elle penche ; 10 de plus, elle bascule ; 100, elle se redresse.
+        let _rx = player(&mut srv, head, None);
+        srv.clients.get_mut(&1).unwrap().pos[1] = head[1] as f64 + 15.0 / 16.0;
+        srv.tick_signal();
+        assert_eq!(tilt(meta(&srv, head)), UNSTABLE);
+        srv.clients.remove(&1);
+        srv.run_updates(10);
+        assert_eq!(tilt(meta(&srv, head)), PARTIAL);
+        srv.run_updates(10);
+        assert_eq!(tilt(meta(&srv, head)), FULL);
+        assert_eq!(blocks::boxes(AKITABUKI, meta(&srv, head), true, |_, _| AIR).len(), 1);
+        srv.run_updates(99);
+        assert_eq!(tilt(meta(&srv, head)), FULL);
+        srv.run_updates(1);
+        assert_eq!(tilt(meta(&srv, head)), NONE);
+        // Une fleche : basculee d'un coup.
+        srv.hit_target(head, Vec3::new(head[0] as f64 + 0.5, head[1] as f64 + 0.9, head[2] as f64 + 0.5));
+        assert_eq!(tilt(meta(&srv, head)), FULL);
+        // Le ki la redresse et la tient droite.
+        let lever = [head[0] + 1, head[1], head[2]];
+        srv.world.set(lever, VOLT_BLOCK, 0);
+        srv.run_updates(2);
+        assert_eq!(tilt(meta(&srv, head)), NONE);
+        let _rx = player(&mut srv, head, None);
+        srv.clients.get_mut(&1).unwrap().pos[1] = head[1] as f64 + 15.0 / 16.0;
+        srv.tick_signal();
+        assert_eq!(tilt(meta(&srv, head)), NONE);
+        srv.clients.remove(&1);
+        // Casser la tige du bas abat toute la plante, et chaque piece rend un akita-buki.
+        srv.drops.clear();
+        srv.break_block(c, true);
+        srv.run_updates(4);
+        assert!((0..=h).all(|k| srv.world.get(up(k)).unwrap().0 == AIR));
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == AKITABUKI as u16).map(|d| d.stack.n as i32).sum::<i32>(), h + 1);
+        // Pose sur un akita-buki, un akita-buki fait de l'autre une tige.
+        srv.world.set(c, AKITABUKI, 1);
+        srv.world.set(up(1), AKITABUKI, 1);
+        srv.run_updates(2);
+        assert_eq!((srv.world.get(c).unwrap(), srv.world.get(up(1)).unwrap()), ((AKITABUKI_E, 1), (AKITABUKI, 1)));
     }
 
     #[test]

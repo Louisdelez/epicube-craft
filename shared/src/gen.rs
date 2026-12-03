@@ -548,6 +548,37 @@ fn hozuki_columns(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 1
     }
 }
 
+/// Les tapis d'argile des grottes moussues : positif la ou le sol est d'argile, au-dessus de 0,4 au coeur des mares.
+fn clay_patch(seed: u32, x: i32, z: i32) -> f32 {
+    noise2(x as f64 * 0.08, z as f64 * 0.08, seed.wrapping_add(79)) - 0.35
+}
+
+/// Les grandes feuilles d'une grotte moussue (le `dripleaf` de Minecraft) depuis la case `y` : un fuki une fois sur
+/// cinq, sinon un akita-buki tourne vers l'un des quatre cotes, d'une feuille sur 0 a 4 tiges (deux fois sur trois)
+/// ou sur aucune ; il ne pousse que dans l'air (ou l'eau de sa mare, a son pied), et faute de place sa tige
+/// raccourcit.
+fn dripleaf(c: &mut Chunk, lx: usize, y: usize, lz: usize, r: u32) {
+    let free = |c: &Chunk, y: usize| y < H && (c.get(lx, y, lz) == AIR || c.get(lx, y, lz) == WATER);
+    if !free(c, y) {
+        return;
+    }
+    let dir = (r % 4) as u8;
+    if (r >> 2) % 5 == 0 {
+        if y + 1 < H && c.get(lx, y + 1, lz) == AIR {
+            set_m(c, lx, y, lz, FUKI, dir);
+            set_m(c, lx, y + 1, lz, FUKI, dir | DOOR_UPPER);
+        }
+        return;
+    }
+    let stems = if (r >> 5) % 3 == 0 { 0 } else { ((r >> 7) % 5) as usize };
+    let room = (1..=stems + 1).take_while(|k| y + k < H && c.get(lx, y + k, lz) == AIR).count();
+    let stems = stems.min(room);
+    for k in 0..stems {
+        set_m(c, lx, y + k, lz, AKITABUKI_E, dir);
+    }
+    set_m(c, lx, y + stems, lz, AKITABUKI, dir);
+}
+
 /// Ravin : longue entaille etroite, large en haut, qui se resserre vers le fond.
 fn ravine(seed: u32, x: i32, y: i32, z: i32, h: i32) -> bool {
     let top = (h - 7).min(114);
@@ -1417,6 +1448,27 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
                 let r = hash(x, y as i32, z, seed.wrapping_add(33));
                 match kind {
+                    Cavern::Mossy if rock(below) && clay_patch(seed, x, z) > 0.0 => {
+                        // Les tapis d'argile (lush_caves_clay) : trois cases d'argile sous le sol ; au coeur, une
+                        // mare (une case d'eau sur l'argile, ses bords pleins) ; des fuki et des akita-buki y poussent
+                        // (une fois sur vingt sur l'argile, une sur dix dans la mare).
+                        for k in 1..=3 {
+                            if y > k && rock(c.get(lx, y - k, lz)) {
+                                c.set(lx, y - k, lz, NENDO);
+                            }
+                        }
+                        let walled = |c: &Chunk| {
+                            (1..15).contains(&lx) && (1..15).contains(&lz) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dz)| c.get((lx as i32 + dx) as usize, y - 1, (lz as i32 + dz) as usize) != AIR)
+                        };
+                        let pool = clay_patch(seed, x, z) > 0.4 && walled(&c);
+                        if pool {
+                            c.set(lx, y - 1, lz, WATER);
+                        }
+                        let base = if pool { y - 1 } else { y };
+                        if (r >> 12) % 100 < if pool { 10 } else { 5 } {
+                            dripleaf(&mut c, lx, base, lz, r >> 20);
+                        }
+                    }
                     Cavern::Mossy => {
                         // Sur la mousse, sept fois sur dix, ce qui y pousse (moss_vegetation, 96 fois sur 120) : un
                         // satsuki en fleurs 4 fois sur 96, un satsuki 7 fois, un tapis de mousse 25 fois, des herbes
@@ -2007,6 +2059,7 @@ mod tests {
         let (mut tips, mut vines, mut lit) = (0usize, 0usize, 0usize);
         let (mut lichen, mut held) = (0usize, 0usize);
         let (mut bushes, mut blooming) = (0usize, 0usize);
+        let (mut clay, mut small, mut heads, mut stems) = (0usize, 0usize, 0usize, 0usize);
         for cz in -8..8 {
             for cx in -8..8 {
                 let c = surface(SEED, cx, cz);
@@ -2023,6 +2076,7 @@ mod tests {
                 }
                 moss += count(&c, MOSS);
                 bushes += count(&c, SATSUKI);
+                clay += count(&c, NENDO);
                 blooming += count(&c, SATSUKI_HANA);
                 glow += count(&c, GLOW_MOSS);
                 drip += count(&c, STALACTITE);
@@ -2040,6 +2094,19 @@ mod tests {
                                 let p = [x as i32, y as i32, z as i32];
                                 held += (m != 0 && crate::hotaru::pruned(&get, p, m) == m) as usize;
                                 assert!(y + 13 <= 330, "lichen trop haut");
+                            }
+                            // Les grandes feuilles : la tige porte une tige ou sa feuille, le fuki a sa moitie haute.
+                            match b {
+                                FUKI if c.m[idx(x, y, z)] & DOOR_UPPER == 0 => {
+                                    small += 1;
+                                    assert_eq!(c.get(x, y + 1, z), FUKI);
+                                }
+                                AKITABUKI => heads += 1,
+                                AKITABUKI_E => {
+                                    stems += 1;
+                                    assert!(crate::fuki::is_big(c.get(x, y + 1, z)));
+                                }
+                                _ => {}
                             }
                             if !is_hozuki(b) {
                                 continue;
@@ -2067,6 +2134,8 @@ mod tests {
         assert!((0.04..0.3).contains(&open), "part de vide sous terre : {open}");
         assert!(lakes > 200, "lacs souterrains : {lakes}");
         assert!(moss > 100 && glow > 20 && drip > 100, "mousse {moss}, mousse lumineuse {glow}, concretions {drip}");
+        // Les tapis d'argile, leurs fuki et leurs akita-buki (quatre pour un fuki).
+        assert!(clay > 2000 && small > 3 && heads > small * 2 && stems * 2 > heads, "argile {clay}, fuki {small}, akita-buki {heads} sur {stems} tiges");
         // Sur la mousse, des satsuki : sept simples pour quatre en fleurs.
         assert!(blooming > 5 && bushes > blooming && bushes < blooming * 4, "satsuki {bushes}, en fleurs {blooming}");
     }
@@ -2586,11 +2655,12 @@ mod tests {
                 for lz in 0..16usize {
                     for lx in 0..16usize {
                         for y in 1..H - 1 {
-                            if c.get(lx, y, lz) != NENDO {
+                            // L'argile des grottes moussues, plus bas, est celle des mares (lush_caves_clay).
+                            if c.get(lx, y, lz) != NENDO || (y as i32) <= SEA - 7 {
                                 continue;
                             }
                             here += 1;
-                            assert!((y as i32) < SEA && y as i32 > SEA - 7, "argile a {y}");
+                            assert!((y as i32) < SEA, "argile a {y}");
                             // Au bord d'un disque, un fond plus haut que lui garde son sable par-dessus l'argile.
                             assert!(matches!(c.get(lx, y + 1, lz), WATER | NENDO | SAND | DIRT), "au-dessus de l'argile : {}", c.get(lx, y + 1, lz));
                             if lx == 0 || lz == 0 || lx == 15 || lz == 15 {
