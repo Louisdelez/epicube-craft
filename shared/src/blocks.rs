@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = MOSS_CARPET + 1;
+pub const HIGH_END: B = HOTARU + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -50,6 +50,8 @@ pub const ONI_BENITENGU: B = TSUTA + 4;
 pub const KINOKO_E: B = TSUTA + 5;
 /// Tapis de mousse (moss_carpet) : une mince couche de mousse, sur tout ce qui n'est pas de l'air.
 pub const MOSS_CARPET: B = TSUTA + 6;
+/// Lichen hotaru (glow_lichen) : il couvre une a six faces de sa case et eclaire a 7 (voir `hotaru`).
+pub const HOTARU: B = TSUTA + 7;
 pub const HOZUKI_AGE_MAX: u8 = 25;
 
 /// Une liane hozuki, son bout ou le reste.
@@ -836,7 +838,7 @@ pub mod t {
     pub const TAKE0: u16 = PAGE4 + 464;
     /// Les plantes venues ensuite (rangee 15 de la page) : kuro-higanbana, kagaribibana, gekka bijin eclos et
     /// ferme, l'utsubokazura (bas, haut), les nobana (un a quatre), le kusudama, ses spores, la liane tsuta, le bout de
-    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair.
+    /// la liane hozuki (nu, mur), la liane hozuki (nue, mure), la peau des chapeaux de shiitake et de beni-tengu geants, celle du pied, leur chair, le lichen hotaru.
     pub const FLORA0: u16 = PAGE4 + 480;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
@@ -910,7 +912,7 @@ pub fn shape(b: B) -> Shape {
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
-        TSUTA => Shape::Vine,
+        TSUTA | HOTARU => Shape::Vine,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
             Some(crate::woods::SAPLING) => Shape::Cross,
@@ -1768,6 +1770,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BAMBOO => t::BAMBOO,
         TAKENOKO => t::TAKE0 + crate::woods::T_SAPLING,
         TSUTA => t::FLORA0 + 12,
+        HOTARU => t::FLORA0 + 21,
         ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E if m >> f & 1 != 0 => t::FLORA0 + 20,
         ONI_SHIITAKE => t::FLORA0 + 17,
         ONI_BENITENGU => t::FLORA0 + 18,

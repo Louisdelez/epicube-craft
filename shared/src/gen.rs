@@ -428,6 +428,35 @@ fn jungle_vines(c: &mut Chunk, seed: u32, cx: i32, cz: i32, biomes: &[[Biome; 16
 /// tant qu'il y a de l'air : une liane de 0 a 19 cases (deux fois sur quinze), de 0 a 2 (trois fois) ou de 0 a 6
 /// (dix fois), et son bout, d'age 23 a 25 ; une case sur cinq porte ses lanternes. Faute de place, le bout reste et
 /// la liane raccourcit.
+/// Le lichen hotaru des grottes (le `glow_lichen` de Minecraft) : de 104 a 156 essais par chunk, a toute hauteur
+/// jusqu'a 320, a 13 cases au moins sous le sol ; voir `hotaru::growth`. Les voisins hors du chunk ne comptent pas.
+fn hotaru_lichen(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new((hash(cx, 59, cz, seed) as u64) << 32 | hash(cz, 61, cx, seed) as u64);
+    let stone = |b: B| matches!(b, STONE | SLATE);
+    for _ in 0..rng.range(104, 157) {
+        let (lx, lz) = (rng.range(0, 16), rng.range(0, 16));
+        let y = rng.range(1, 321);
+        if y > hs[lz as usize][lx as usize] - 13 || y + 1 >= H as i32 {
+            continue;
+        }
+        let placed = {
+            let cc = &*c;
+            let get = |q: [i32; 3]| {
+                if (0..16).contains(&q[0]) && (0..16).contains(&q[2]) && (0..H as i32).contains(&q[1]) {
+                    let (x, y, z) = (q[0] as usize, q[1] as usize, q[2] as usize);
+                    (cc.get(x, y, z), cc.m[idx(x, y, z)])
+                } else {
+                    (AIR, 0)
+                }
+            };
+            crate::hotaru::growth(&get, [lx, y, lz], &mut rng, &stone)
+        };
+        for (q, m) in placed {
+            set_m(c, q[0] as usize, q[1] as usize, q[2] as usize, HOTARU, m);
+        }
+    }
+}
+
 fn hozuki_columns(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let mut rng = Rng::new((hash(cx, 47, cz, seed) as u64) << 32 | hash(cz, 53, cx, seed) as u64);
     for _ in 0..188 {
@@ -1375,6 +1404,7 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     }
 
     hozuki_columns(&mut c, seed, cx, cz, &hs);
+    hotaru_lichen(&mut c, seed, cx, cz, &hs);
 
     // Geode : coquille de basalte, paroi de cristal, coeur vide.
     if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
@@ -1862,6 +1892,7 @@ mod tests {
     fn caves_water_and_decor() {
         let (mut air, mut rock, mut lakes, mut moss, mut drip, mut glow) = (0usize, 0usize, 0, 0, 0, 0);
         let (mut tips, mut vines, mut lit) = (0usize, 0usize, 0usize);
+        let (mut lichen, mut held) = (0usize, 0usize);
         for cz in -8..8 {
             for cx in -8..8 {
                 let c = surface(SEED, cx, cz);
@@ -1885,6 +1916,15 @@ mod tests {
                     for z in 0..16 {
                         for x in 0..16 {
                             let b = c.get(x, y, z);
+                            // Le lichen tient par chacune de ses faces (au bord du chunk, on ne sait pas).
+                            if b == HOTARU {
+                                lichen += 1;
+                                let m = c.m[idx(x, y, z)];
+                                let get = |q: [i32; 3]| if (0..16).contains(&q[0]) && (0..16).contains(&q[2]) { (c.get(q[0] as usize, q[1] as usize, q[2] as usize), c.m[idx(q[0] as usize, q[1] as usize, q[2] as usize)]) } else { (STONE, 0) };
+                                let p = [x as i32, y as i32, z as i32];
+                                held += (m != 0 && crate::hotaru::pruned(&get, p, m) == m) as usize;
+                                assert!(y + 13 <= 330, "lichen trop haut");
+                            }
                             if !is_hozuki(b) {
                                 continue;
                             }
@@ -1904,6 +1944,8 @@ mod tests {
                 }
             }
         }
+        // De 104 a 156 essais par chunk, la plupart dans la pierre pleine : quelques cases par chunk.
+        assert!(lichen > 256 && held * 20 >= lichen * 19, "lichen {lichen}, dont {held} accroches");
         assert!(tips > 20 && vines > tips && lit * 8 > tips + vines && lit * 3 < tips + vines, "bouts {tips}, lianes {vines}, mures {lit}");
         let open = air as f32 / (air + rock) as f32;
         assert!((0.04..0.3).contains(&open), "part de vide sous terre : {open}");

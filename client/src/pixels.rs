@@ -2684,6 +2684,7 @@ fn flora_tiles(img: &mut Img) {
     for (k, map) in [&HZ_TIP, &HZ_TIP_LIT, &HZ_PLANT, &HZ_PLANT_LIT].into_iter().enumerate() {
         Canvas::cutout(map, HOZUKI_PAL).blit(img, t::FLORA0 + 13 + k as u16, 255);
     }
+    Canvas::cutout(&HOTARU_LICHEN, HOTARU_PAL).blit(img, t::FLORA0 + 21, 255);
     // Les champignons geants : la peau des deux chapeaux, le pied, la chair.
     for (k, (map, pal)) in [(&KINOKO_BROWN, KINOKO_BROWN_PAL), (&KINOKO_RED, KINOKO_RED_PAL), (&KINOKO_STEM, KINOKO_STEM_PAL), (&KINOKO_FLESH, KINOKO_FLESH_PAL)].into_iter().enumerate() {
         Canvas::tiled(map, pal).blit(img, t::FLORA0 + 17 + k as u16, 255);
@@ -2766,6 +2767,26 @@ const KINOKO_FLESH: Map = [
     "qpppoppqqpppoppp",
     "ppopppppppopppop",
 ];
+/// Le lichen hotaru : des plaques gris-vert piquees de points qui luisent.
+const HOTARU_LICHEN: Map = [
+    ".........kmmlk..",
+    "..mmlk...mmkmGk.",
+    ".dmmmmk..mmklmk.",
+    ".lGmmmk..llGlmk.",
+    ".mGmmlk..kGGdk..",
+    ".kkGmk....kkk.Gk",
+    "k..kk........dmm",
+    ".......mlk...kGk",
+    ".....mmdmmk...k.",
+    ".....mmklGk..mmk",
+    "k....lGmkmkGmmml",
+    "..mk.kmmmk.mdGmk",
+    "kGmk..kkk..mmmmm",
+    ".klk.......kmmdk",
+    "..k......mmkkkk.",
+    ".........lk.....",
+];
+const HOTARU_PAL: &Pal = &[('m', 0x6E8F6A), ('l', 0x8DB08A), ('d', 0x4F6B52), ('G', 0xC8F7E6), ('k', 0x2E3E34)];
 const KINOKO_BROWN_PAL: &Pal = &[('b', 0x9A6238), ('d', 0x7C4A2A), ('l', 0xB07644), ('c', 0xCFA87A), ('w', 0xEED9B4)];
 const KINOKO_RED_PAL: &Pal = &[('r', 0xD8322A), ('d', 0xB0241E), ('h', 0xEA5044), ('w', 0xF8F2E8), ('s', 0xF0C4BC)];
 const KINOKO_STEM_PAL: &Pal = &[('w', 0xEDE4CF), ('f', 0xD8CBAE), ('g', 0xC4B596)];

@@ -197,6 +197,16 @@ impl Server {
                     self.grow_mushroom(pos, b);
                 }
             }
+            // Le lichen gagne une face, dans sa case ou a cote (GlowLichenBlock.performBonemeal).
+            HOTARU => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((STONE, 0));
+                if !shared::hotaru::can_spread(&get, pos, m) {
+                    return false;
+                }
+                if let Some((q, n)) = shared::hotaru::spread(&get, pos, m, &mut self.rng) {
+                    self.world.set(q, HOTARU, n);
+                }
+            }
             // La mousse s'etend autour d'elle, si l'air est libre au-dessus (MossBlock.performBonemeal).
             MOSS if self.world.get(add(pos, [0, 1, 0])).is_some_and(|x| x.0 == AIR) => {
                 self.moss_patch(add(pos, [0, 1, 0]));
@@ -647,6 +657,40 @@ mod tests {
         assert!(srv.farm_use(1, tea, tea, TEA, 3));
         assert_eq!(meta(&srv, tea), 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::TEA_LEAF));
+    }
+
+    #[test]
+    fn hotaru_lichen_clings_spreads_and_falls() {
+        use shared::hotaru::DOWN;
+        let (mut srv, c) = lab();
+        // Pose au sol (on regarde vers le bas) : la face du dessous ; il eclaire a 7.
+        let _rx = player(&mut srv, [c[0] + 3, c[1], c[2]], Some(Stack::new(HOTARU as u16, 8)));
+        srv.clients.get_mut(&1).unwrap().pitch = -1.4;
+        assert!(srv.place(1, [c[0], c[1] - 1, c[2]], c));
+        assert_eq!(srv.world.get(c), Some((HOTARU, DOWN)));
+        assert_eq!(shared::blocks::emit(HOTARU, DOWN), 7);
+        // Visee avec un lichen, la case gagne une face (un mur a cote) ; couverte partout, elle ne prend plus rien.
+        let wall = [c[0] + 1, c[1], c[2]];
+        srv.world.set(wall, STONE, 0);
+        srv.world.updates.clear();
+        srv.clients.get_mut(&1).unwrap().yaw = std::f64::consts::FRAC_PI_2 as _;
+        srv.clients.get_mut(&1).unwrap().pitch = 0.0;
+        assert!(srv.place(1, c, c));
+        assert_eq!(meta(&srv, c), DOWN | 1);
+        // L'engrais l'etend d'une face.
+        let before: usize = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).filter(|(dx, dz)| srv.world.get([c[0] + dx, c[1], c[2] + dz]).is_some_and(|x| x.0 == HOTARU)).count();
+        assert!(srv.fertilize(c, HOTARU, DOWN | 1));
+        let after: usize = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).filter(|(dx, dz)| srv.world.get([c[0] + dx, c[1], c[2] + dz]).is_some_and(|x| x.0 == HOTARU)).count();
+        assert!(after == before + 1 || meta(&srv, c).count_ones() == 3, "{before} {after} {}", meta(&srv, c));
+        // Le mur s'en va : sa face tombe. Le sol s'en va : le lichen disparait, sans rien laisser.
+        srv.world.updates.clear();
+        srv.world.set(wall, AIR, 0);
+        srv.run_updates(2);
+        assert_eq!(meta(&srv, c) & 1, 0);
+        // Aux ciseaux, une piece par face ; a la main, rien.
+        let mut rng = shared::util::Rng::new(1);
+        assert_eq!(items::drops_by(HOTARU, DOWN | 1 | 16, &mut rng, shared::ench::Ench::NONE, Some(items::SHEARS))[0].n, 3);
+        assert!(items::drops_by(HOTARU, DOWN, &mut rng, shared::ench::Ench::NONE, None).is_empty());
     }
 
     #[test]

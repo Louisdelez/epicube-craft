@@ -55,6 +55,10 @@ pub fn boxes(m: u8) -> Vec<Box6> {
     if m & UP != 0 {
         v.push([0.0, 1.0 - E, 0.0, 1.0, 1.0, 1.0]);
     }
+    // Le dessous : le lichen hotaru seulement (`hotaru::DOWN`).
+    if m & 32 != 0 {
+        v.push([0.0, 0.0, 0.0, 1.0, E, 1.0]);
+    }
     v
 }
 

@@ -225,6 +225,16 @@ impl Server {
                     self.world.set(p, b, n);
                 }
             }
+            // Le lichen perd les faces qui ne tiennent plus, et disparait sans elles (MultifaceBlock.updateShape).
+            HOTARU => {
+                if (0..6).all(|k| self.world.get(add(p, shared::signal::DIRS6[k])).is_some()) {
+                    let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                    let n = shared::hotaru::pruned(&get, p, m);
+                    if n != m & shared::hotaru::ALL {
+                        self.world.set(p, if n == 0 { AIR } else { HOTARU }, n);
+                    }
+                }
+            }
             // La liane hozuki : sans appui au-dessus, elle casse ; son bout devient liane quand elle pousse dessous,
             // et la liane redevient bout, d'un age au hasard, quand plus rien ne pend sous elle (GrowingPlantBlock).
             HOZUKI | HOZUKI_PLANT => {

@@ -814,7 +814,7 @@ pub fn compost_chance(id: Id) -> f64 {
             TALLGRASS | MOSS_CARPET | CACTUS_FLOWER | KOMBU => 0.3,
             // Les feuillages et les pousses de toutes les essences.
             b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
-            CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA => 0.5,
+            CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK | TSUTA | HOTARU => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU | KINOKO_E | MOSS => 0.65,
             ONI_SHIITAKE | ONI_BENITENGU => 0.85,
             // Le kagaribibana et l'utsubokazura, venus de graines anciennes : 85 %.
@@ -1046,7 +1046,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA)
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU)
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1161,7 +1161,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
         _ if held == Some(SHEARS) && (foliage(b) || b == COBWEB) => 15.0,
         _ if held == Some(SHEARS) && crate::dyes::wool_color(b).is_some() => 5.0,
         // La liane, deux fois plus vite aux ciseaux (la regle `vine` de leur outil).
-        _ if held == Some(SHEARS) && b == TSUTA => 2.0,
+        _ if held == Some(SHEARS) && matches!(b, TSUTA | HOTARU) => 2.0,
         (Some((SWORD, _)), _) if b == COBWEB => 15.0,
         (Some((k, tier)), Some(best)) if k == best => tool_speed(tier),
         (Some((SWORD, _)), _) if foliage(b) || b == KABOCHA => 1.5,
@@ -1182,7 +1182,7 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         return vec![Stack::new(b as Id, 1)];
     }
     // La liane tsuta ne se recolte qu'aux ciseaux, Toucher de soie ou non (`drops_by`).
-    if b == TSUTA {
+    if matches!(b, TSUTA | HOTARU) {
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
@@ -1207,6 +1207,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
 pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec<Stack> {
     if held == Some(SHEARS) && (foliage(b) || b == TSUTA) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Le lichen hotaru : une piece par face, aux ciseaux seulement.
+    if held == Some(SHEARS) && b == HOTARU {
+        return vec![Stack::new(b as Id, crate::hotaru::count(m).max(1) as u8)];
     }
     drops_with(b, m, rng, ench)
 }
@@ -1720,6 +1724,7 @@ pub fn name(id: Id) -> String {
             SHOJI => "Cloison shoji",
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",
+            HOTARU => "Lichen hotaru",
             ONI_SHIITAKE => "Chapeau de shiitake géant",
             ONI_BENITENGU => "Chapeau de beni-tengu-take géant",
             KINOKO_E => "Pied de champignon",

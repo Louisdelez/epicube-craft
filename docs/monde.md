@@ -120,6 +120,16 @@ La **liane tsuta** (le lierre du Japon) est la vigne de Minecraft :
 
 Dans les **grottes moussues**, 188 essais par chunk : d'une case d'air, on monte jusqu'à douze cases vers un plafond plein, d'où pend une colonne (une liane de 0 à 19 cases deux fois sur quinze, de 0 à 2 trois fois, de 0 à 6 dix fois, puis son bout, d'âge 23 à 25) ; une case sur cinq est mûre.
 
+Le **lichen hotaru** (le lichen lumineux de Minecraft) tapisse les grottes de plaques gris-vert piquées de points qui luisent :
+
+- il couvre une à six faces de sa case, le dessous compris, chacune contre une **face pleine** ; une face qui ne tient plus tombe, et le lichen sans face disparaît ;
+- posé, il prend la première face qui tient dans l'ordre du regard ; visé avec un lichen, il s'en ajoute une tant qu'il lui en reste ;
+- il éclaire à **7** ; l'**engrais** l'étend d'une face, tirée au hasard : dans sa case, sur la case voisine du même plan, ou autour du coin (l'engrais ne part que s'il a de la place) ;
+- dureté 0,2 à la hache (deux fois plus vite aux ciseaux, seuls à le **récolter** : une pièce par face) ; il brûle (15, 100), un bloc posé le remplace, un poussoir le détruit, il se composte à 50 % ;
+- **dans le monde**, de 104 à 156 essais par chunk, à toute hauteur jusqu'à 320 mais 13 cases au moins sous le sol : d'une case d'air, il se pose contre la pierre ou l'ardoise qui la borde, ou va la chercher jusqu'à 20 cases dans une direction ; une fois sur deux, il s'étend aussitôt d'une face.
+
+La **mousse lumineuse** reste un bloc à part, qui joue le rôle de la pierre lumineuse (glowstone) pour les potions et le tambour.
+
 ## Les champignons géants
 
 Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et le beni-tengu-take pour le rouge :

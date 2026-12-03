@@ -478,7 +478,7 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		end
 	elseif info.forme == 22 then
 		-- Liane tsuta (shared::tsuta) : un seizieme d'epaisseur contre chaque face couverte, les quatre cotes (bits 0
-		-- a 3 : +x, -x, +z, -z) et le dessus (bit 4). On la traverse.
+		-- a 3 : +x, -x, +z, -z), le dessus (bit 4) et, pour le lichen hotaru, le dessous (bit 5). On la traverse.
 		local e = 1 / 16
 		local faces = {
 			{ { 1 - e, 0, 0 }, { 1, 1, 1 } },
@@ -486,6 +486,7 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 			{ { 0, 0, 1 - e }, { 1, 1, 1 } },
 			{ { 0, 0, 0 }, { 1, 1, e } },
 			{ { 0, 1 - e, 0 }, { 1, 1, 1 } },
+			{ { 0, 0, 0 }, { 1, e, 1 } },
 		}
 		local peau = table.create(6, tuiles[1])
 		for k, f in faces do

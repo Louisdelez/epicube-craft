@@ -3039,6 +3039,8 @@ impl Server {
         }
         // Une liane visee avec une liane s'y ajoute tant qu'il lui reste une face (VineBlock.canBeReplaced).
         let full_vine = target == blocks::TSUTA && nb == blocks::TSUTA && !shared::tsuta::room(tm);
+        // Un lichen vise avec un lichen s'y ajoute tant qu'il lui reste une face (MultifaceBlock.canBeReplaced).
+        let full_vine = full_vine || (target == blocks::HOTARU && nb == blocks::HOTARU && tm & shared::hotaru::ALL == shared::hotaru::ALL);
         let cell = if items::replaceable(target) && !full_vine { pos } else { place };
         let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
         if dist > 1 {
@@ -3103,6 +3105,14 @@ impl Server {
             // Le bout d'une liane hozuki prend un age au hasard (GrowingPlantHeadBlock.getStateForPlacement).
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
+            // Le lichen : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
+            blocks::HOTARU => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                match shared::hotaru::placement(&get, cell, look) {
+                    Some(m) => m,
+                    None => return false,
+                }
+            }
             blocks::TSUTA => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 match shared::tsuta::placement(&get, cell, look) {

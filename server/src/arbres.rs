@@ -262,6 +262,32 @@ impl Server {
             let m = shared::kinoko::joined(|q| self.world.get(q).map_or(AIR, |x| x.0), p, b, 0);
             self.world.set(p, b, m);
         }
+        // Un mur de pierre a droite, couvert de lichen hotaru par l'engrais.
+        for z in 2..12 {
+            for y in 0..5 {
+                self.world.set([o[0] + 9, o[1] + y, o[2] + z], STONE, 0);
+            }
+        }
+        self.world.set([o[0] + 8, o[1] + 2, o[2] + 6], HOTARU, shared::hotaru::bit([1, 0, 0]));
+        for _ in 0..60 {
+            let world = &self.world;
+            let get = |q: [i32; 3]| world.get(q).unwrap_or((STONE, 0));
+            let mut spots = Vec::new();
+            for z in 1..13 {
+                for y in -1..6 {
+                    for x in 6..9 {
+                        let p = [o[0] + x, o[1] + y, o[2] + z];
+                        if let (HOTARU, m) = get(p) {
+                            spots.push((p, m));
+                        }
+                    }
+                }
+            }
+            let (p, m) = spots[self.rng.range(0, spots.len() as i32) as usize];
+            if let Some((q, n)) = shared::hotaru::spread(&get, p, m, &mut self.rng) {
+                self.world.set(q, HOTARU, n);
+            }
+        }
     }
 
     pub(crate) fn demo_vines(&mut self) {
