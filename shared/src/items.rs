@@ -362,7 +362,10 @@ pub const KAWARA_HEN: Id = LATE_BASE + 17;
 /// Le gabarit du tamahagane (le gabarit d'amelioration en netherite) : a la kajiba, il porte une piece de diamant
 /// au tamahagane.
 pub const TAMA_GABARIT: Id = LATE_BASE + 18;
-pub const LATE_END: Id = LATE_BASE + 19;
+/// Le cahier et fude (le livre et la plume) et le soshi (le livre signe) : voir `soshi`.
+pub const WRITABLE_BOOK: Id = LATE_BASE + 19;
+pub const WRITTEN_BOOK: Id = LATE_BASE + 20;
+pub const LATE_END: Id = LATE_BASE + 21;
 
 /// La fune d'une essence, et sa fune a malle.
 pub fn fune(essence: u8) -> Id {
@@ -722,10 +725,10 @@ pub fn max_stack(id: Id) -> u8 {
         return n;
     }
     // Par seize, comme dans Minecraft : kunai, oeufs, perles, seaux vides.
-    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
+    if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -961,7 +964,13 @@ pub fn icon(id: Id) -> u16 {
     } else if (EXTRA_BASE..EXTRA_END).contains(&id) {
         t::ITEM_EXTRA + (id - EXTRA_BASE)
     } else if (LATE_BASE..LATE_END).contains(&id) {
-        t::ITEM_LATE + (id - LATE_BASE)
+        // Seize places sur la quatrieme page, la suite au rangement de la cinquieme.
+        let k = id - LATE_BASE;
+        if k < 16 {
+            t::ITEM_LATE + k
+        } else {
+            t::ITEM_LATE2 + (k - 16)
+        }
     } else if (YUMI..=SHIELD).contains(&id) {
         t::ITEM_TOOLS + 25 + (id - YUMI)
     } else {
@@ -1724,6 +1733,8 @@ pub fn name(id: Id) -> String {
         URUSHI_RENGA => "Brique d'urushi",
         KAWARA_HEN => "Tuile kawara",
         TAMA_GABARIT => "Gabarit du tamahagane",
+        WRITABLE_BOOK => "Cahier et fude",
+        WRITTEN_BOOK => "Soshi",
         SOJA_NOIRCI => "Soja noirci",
         KABU_ITEM => "Kabu",
         KABU_SEEDS => "Graines de kabu",

@@ -19,6 +19,7 @@ mod hud;
 mod itemdefs;
 mod items3d;
 mod kanban;
+mod livre;
 mod library;
 mod menu;
 mod mesh;
@@ -1174,6 +1175,9 @@ pub struct App {
     fireflies: Vec<Firefly>,
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
+    /// Le livre ouvert (voir `livre`), et les titres et auteurs des soshi que le serveur nous a nommes.
+    book: Option<livre::BookScreen>,
+    book_titles: HashMap<u64, (String, String)>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
     hp: f32,
@@ -1367,6 +1371,8 @@ impl App {
             bushes: HashMap::new(),
             fireflies: Vec::new(),
             sign_edit: None,
+            book: None,
+            book_titles: HashMap::new(),
             cont: Vec::new(),
             cont_prog: [0.0; 2],
             hp: 20.0,
@@ -1416,7 +1422,20 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some()
+    }
+
+    /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
+    fn book_outcome(&mut self, out: livre::Outcome) {
+        match out {
+            livre::Outcome::Stay => {}
+            livre::Outcome::Close => self.book = None,
+            livre::Outcome::Save { pages, title } => {
+                self.book = None;
+                self.net.send(ClientMsg::BookEdit { pages, title });
+            }
+            livre::Outcome::Turn(_) | livre::Outcome::Take => {}
+        }
     }
 
     /// Le joueur a fini d'ecrire son panneau : ses quatre lignes partent au serveur, qui decide de les garder.
@@ -1585,6 +1604,17 @@ impl App {
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
                 ServerMsg::CutPick { recipe } => self.cut_sel = recipe,
+                ServerMsg::OpenBook { book, written, lectern, page, .. } => {
+                    if self.window == WindowKind::None && !self.dead() {
+                        let at = lectern.map(|p| self.loc_cell(p));
+                        self.book = Some(livre::BookScreen::open(book, written, at, page));
+                        self.sign_edit = None;
+                        self.chat.open = false;
+                    }
+                }
+                ServerMsg::BookTitle { key, title, author } => {
+                    self.book_titles.insert(key, (title, author));
+                }
                 ServerMsg::PlayerJoin { id, name, platform, .. } => {
                     self.info = Some((format!("{name} est dans la partie"), 4.0));
                     // Une case de skin libre pour lui ; a defaut, il porte le skin de depart.
@@ -1933,6 +1963,7 @@ impl App {
                     self.bushes.clear();
                     self.fireflies.clear();
                     self.sign_edit = None;
+                    self.book = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
                     self.urgent.clear();
@@ -2372,6 +2403,12 @@ impl App {
             if ed.keys(inp) {
                 self.sign_done();
             }
+            return false;
+        }
+        // Un livre ouvert : le clavier y ecrit, ou tourne ses pages.
+        if let Some(b) = self.book.as_mut() {
+            let out = b.keys(inp);
+            self.book_outcome(out);
             return false;
         }
         // T ouvre le chat ; « / » l'ouvre sur une commande (quelle que soit la disposition du clavier).
@@ -3279,6 +3316,17 @@ impl App {
                     self.inv[0] = Some(items::Stack::new(items::TAMA_GABARIT, 1));
                     self.mode = shared::rules::SURVIVAL;
                 }
+                // Un cahier ouvert sur sa deuxieme page, et un autre en cours de signature ; des livres dans la main.
+                Some(w @ ("livre" | "signature")) => {
+                    let pages = vec!["Premier jour.\nLe village dort sous la neige.".into(), "Au matin, les grues sont revenues sur la riviere ; je les ai suivies jusqu'au torii du col, ou le vent sentait le cedre et la fumee des forges.\n\nDemain, la montagne.".into()];
+                    let mut b = livre::BookScreen::open(shared::soshi::Book { author: "Ren".into(), pages, ..Default::default() }, false, None, 1);
+                    b.signing = w == "signature";
+                    b.sign_title = if b.signing { "Carnet du col".into() } else { String::new() };
+                    self.book = Some(b);
+                    self.inv[0] = Some(items::Stack::new(items::WRITABLE_BOOK, 1));
+                    self.inv[1] = Some(items::Stack::new(items::WRITTEN_BOOK, 3));
+                    self.mode = shared::rules::SURVIVAL;
+                }
                 // Chat ouvert sur une commande en cours de frappe, avec quelques lignes deja recues.
                 Some("chat") => {
                     self.rules.cheats = true;
@@ -3308,11 +3356,25 @@ impl App {
                 self.sign_done();
             }
         }
+        // Mort, le livre se referme (ce qu'on y avait ecrit part quand meme).
+        if self.dead() {
+            if let Some(b) = self.book.as_mut() {
+                let out = b.keys(&Input { pressed: vec![KeyCode::Escape], ..Default::default() });
+                self.book_outcome(out);
+            }
+        }
         if active {
             pause = self.handle_keys(inp, grabbed);
             // Le bouton « Terminé » de l'ecran d'ecriture.
             if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
                 self.sign_done();
+            }
+            // Les boutons du livre.
+            if inp.lmb_click {
+                if let Some(b) = self.book.as_mut() {
+                    let out = b.click(inp.mouse, w, h, s);
+                    self.book_outcome(out);
+                }
             }
             if grabbed {
                 let before = self.swing;
@@ -4329,7 +4391,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }

@@ -25,6 +25,7 @@ mod maconnerie;
 mod rangement;
 mod ishikiri;
 mod shodana;
+mod soshi;
 mod meteo;
 mod naissance;
 mod peche;
@@ -366,6 +367,9 @@ struct Client {
     cut_from: items::Id,
     /// Le panneau que le joueur est en train d'ecrire (voir `kanban`) : lui seul peut en changer le texte.
     editing: Option<[i32; 3]>,
+    /// Le cahier que le joueur a ouvert (sa parure), et les soshi dont il connait le titre (voir `soshi`).
+    reading: Option<u64>,
+    titles: HashSet<u64>,
     sel: usize,
     hp: f64,
     hunger: f64,
@@ -523,6 +527,8 @@ struct Server {
     /// Regles que les modes de jeu peuvent changer : combat entre joueurs, vie qui remonte toute
     /// seule, naissance naturelle des creatures.
     pvp: bool,
+    /// Les contenus des livres ecrits, sous leur cle (voir `soshi`).
+    books: HashMap<u64, shared::soshi::Book>,
     regen: bool,
     spawning: bool,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
@@ -648,6 +654,7 @@ impl Server {
             dig_tool: None,
             digger: None,
             pvp: true,
+            books: soshi::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
             private: false,
@@ -886,6 +893,8 @@ impl Client {
                         cut: None,
                         cut_from: 0,
                         editing: None,
+                        reading: None,
+                        titles: HashSet::new(),
                         sel: 0,
                         hp: 20.0,
                         hunger: 20.0,
@@ -1459,6 +1468,7 @@ impl Server {
                 | ClientMsg::Loom { .. }
                 | ClientMsg::Cut { .. }
                 | ClientMsg::SignText { .. }
+                | ClientMsg::BookEdit { .. }
         );
         if (acts && !shared::rules::touches(mode)) || (matches!(msg, ClientMsg::Dig { .. }) && !shared::rules::builds(mode)) {
             return;
@@ -1581,6 +1591,7 @@ impl Server {
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
+            ClientMsg::BookEdit { pages, title } => self.book_edit(id, pages, title),
             ClientMsg::SwapHands => self.swap_hands(id),
             ClientMsg::LeaveBed => self.wake(id),
             ClientMsg::CloneSlot { slot } => self.clone_slot(id, slot),
@@ -2603,6 +2614,10 @@ impl Server {
         // La fune se pose la ou l'on vise, sur l'eau comme sur un bloc.
         if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(|h| items::fune_of(h).is_some())) {
             self.place_boat(id);
+            return true;
+        }
+        // Un livre ecrit s'ouvre, pour y ecrire ou le lire.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(shared::soshi::is_writing)) && self.book_open(id) {
             return true;
         }
         if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::FISHING_ROD)) {
@@ -4628,6 +4643,8 @@ impl Server {
         for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
                 c.inv_dirty = false;
+                let stacks: Vec<Slot> = c.inv.iter().chain(&c.craft).chain([&c.cursor, &c.offhand]).copied().collect();
+                soshi::tell_titles(&self.books, c, stacks.iter());
                 c.send(ServerMsg::Inventory {
                     inv: c.inv.to_vec(),
                     armor: c.armor.to_vec(),
@@ -4682,7 +4699,9 @@ impl Server {
                 }
                 Win::Chest(p) if rangement::chest_parts(&self.world, p).iter().any(|q| dirty.contains(q)) => {
                     if self.world.chests.contains_key(&p) {
-                        c.send(ServerMsg::Container { slots: rangement::all_slots(&self.world, p), progress: [0.0; 2] });
+                        let slots = rangement::all_slots(&self.world, p);
+                        soshi::tell_titles(&self.books, c, slots.iter());
+                        c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
                     }
                 }
                 Win::Cart(v) | Win::Mount(v) if dirty.contains(&wagons::cargo_key(v)) => {
@@ -4763,6 +4782,7 @@ impl Server {
             self.world.save(mobs);
         }
         self.enter(back);
+        self.save_books();
         if let (Some(host), Some(dir)) = (&self.mods, &self.save_dir) {
             host.save(dir);
         }

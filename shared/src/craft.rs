@@ -382,6 +382,7 @@ fn builtin() -> &'static [Recipe] {
         // et un cuir un livre, trois livres et six planches une bibliotheque.
         add(&mut v, &["BBB"], &[('B', SATOKIBI as Id)], WASHI, 3);
         add_any(&mut v, &[WASHI, WASHI, WASHI, LEATHER], BOOK, 1);
+        add_any(&mut v, &[BOOK, INK_SAC, FEATHER], WRITABLE_BOOK, 1);
         // Le shodana : planches, demi-blocs de bois, planches ; la table du yumi-shi : deux silex sur quatre planches.
         add(&mut v, &["PPP", "SSS", "PPP"], &[('P', p), ('S', ANY_WOOD_SLAB)], crate::blocks::SHODANA as Id, 1);
         add(&mut v, &["FF", "PP", "PP"], &[('F', FLINT), ('P', p)], crate::blocks::YUMISHI as Id, 1);
@@ -669,6 +670,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     if let Some((copy, _)) = crate::nobori::duplicate(grid) {
         return Some(copy);
     }
+    // Un soshi et des cahiers : ses copies.
+    if let Some((copy, _)) = crate::soshi::copy(grid) {
+        return Some(copy);
+    }
     // Un bouclier et une banniere : le bouclier pare.
     if let Some(shield) = crate::nobori::decorate(grid) {
         return Some(shield);
@@ -683,10 +688,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     })
 }
 
-/// La case de la grille que la fabrication ne vide pas : la banniere a motifs que l'on copie reste a sa place
-/// (BannerDuplicateRecipe.getRemainingItems).
+/// La case de la grille que la fabrication ne vide pas : la banniere a motifs ou le soshi que l'on copie reste a
+/// sa place (BannerDuplicateRecipe.getRemainingItems, BookCloningRecipe.getRemainingItems).
 pub fn kept(grid: &[Slot]) -> Option<usize> {
-    crate::nobori::duplicate(grid).map(|(_, at)| at)
+    crate::nobori::duplicate(grid).or_else(|| crate::soshi::copy(grid)).map(|(_, at)| at)
 }
 
 /// Ingredients regroupes par objet.

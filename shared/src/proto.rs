@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 45;
+pub const PROTOCOL_VERSION: u32 = 46;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -322,6 +322,9 @@ pub enum ClientMsg {
     SignText { pos: [i32; 3], back: bool, lines: [String; 4] },
     /// La recette choisie a l'ishikiri-dai (son rang dans `ishikiri::cuts`).
     Cut { recipe: u8 },
+    /// Le joueur referme le cahier et fude qu'il tient (`ServerMsg::OpenBook`) : ses pages, et le titre s'il le
+    /// signe (voir `soshi`).
+    BookEdit { pages: Vec<String>, title: Option<String> },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -461,6 +464,11 @@ pub enum ServerMsg {
     EditSign { pos: [i32; 3], back: bool },
     /// La recette que l'ishikiri-dai tient pour choisie (None : aucune).
     CutPick { recipe: Option<u8> },
+    /// Ouvre un livre (voir `soshi`) : celui qu'on tient (cahier a ecrire, ou soshi a lire), ou celui d'un pupitre
+    /// (`lectern`), a sa page `page`.
+    OpenBook { book: crate::soshi::Book, written: bool, generation: u8, lectern: Option<[i32; 3]>, page: u16 },
+    /// Le titre et l'auteur du soshi de cle `key`, pour nommer les objets qui le portent.
+    BookTitle { key: u64, title: String, author: String },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

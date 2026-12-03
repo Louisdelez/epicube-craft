@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -1028,6 +1028,30 @@ pub fn design(id: Id) -> Kit {
                 k.b([-4.3, y, 1.52], [1.8, 0.5, 0.1], m(0xE2B84A));
             }
             k.b([2.2, 10.4, 1.54], [2.6, 5.2, 0.1], m(0xF2EEE4));
+        }
+        WRITABLE_BOOK | WRITTEN_BOOK => {
+            // Le cahier : la reliure ecrue a couture noire, un fude pose en travers, son manche de bambou, sa
+            // pointe trempee d'encre. Le soshi : la reliure vermillon, cousue d'or, son etiquette de titre ecrite.
+            let written = id == WRITTEN_BOOK;
+            let (cover, thread) = if written { (m(0xA8322A), m(0xE2B84A)) } else { (m(0xD8C8A0), m(0x2A2420)) };
+            k.b([0.0, 8.0, 0.0], [10.0, 13.2, 2.2], m(0xF2EEE4));
+            for z in [-1.25f32, 1.25] {
+                k.b([-0.2, 8.0, z], [10.8, 13.6, 0.5], cover);
+            }
+            k.b([-5.3, 8.0, 0.0], [0.6, 13.6, 2.6], cover);
+            for y in [3.0, 6.0, 9.0, 12.0] {
+                k.b([-4.3, y, 1.52], [1.8, 0.5, 0.1], thread);
+            }
+            k.b([2.2, 10.4, 1.54], [2.6, 5.2, 0.1], m(0xF2EEE4));
+            if written {
+                for y in [12.0, 10.6, 9.2] {
+                    k.b([2.2, y, 1.62], [1.6, 0.4, 0.06], m(0x2A2420));
+                }
+            } else {
+                k.r([1.0, 6.0, 2.2], [1.0, 12.0, 1.0], m(0xB8A060), [0.0, 0.0, -35.0]);
+                k.r([4.4, 1.2, 2.2], [1.2, 2.2, 1.2], m(0x1A1614), [0.0, 0.0, -35.0]);
+                k.r([-2.4, 10.9, 2.2], [1.2, 0.6, 1.2], m(0x6A5A30), [0.0, 0.0, -35.0]);
+            }
         }
         MAKIMONO => {
             // Deux baguettes de bois, la soie violette tendue entre elles, des signes d'or.

@@ -952,7 +952,7 @@ pub mod t {
     pub const ITEM_FUNE_WOODS: u16 = PAGE4 + 384;
     /// Les images des panneaux : seize kanban, puis seize ema, par essence.
     pub const SIGN_ICONS: u16 = PAGE4 + 416;
-    /// Les images des objets ajoutes apres les barques (`items::LATE_BASE`) : seize places.
+    /// Les images des objets ajoutes apres les barques (`items::LATE_BASE`) : seize places (la suite a `ITEM_LATE2`).
     pub const ITEM_LATE: u16 = PAGE4 + 448;
     /// Les seize tuiles du bambou (`woods::tile_of`) : sa botte, ses planches, sa mosaique, ses portes.
     pub const TAKE0: u16 = PAGE4 + 464;
@@ -977,6 +977,9 @@ pub mod t {
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
     pub const KURA0: u16 = PAGE5 + 256;
+    /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : trente-deux places, au
+    /// rangement, entre la table du yumi-shi et les facades du shodana.
+    pub const ITEM_LATE2: u16 = KURA0 + 32;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

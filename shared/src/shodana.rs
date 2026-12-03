@@ -3,7 +3,7 @@
 //! - tournee vers qui la pose ; six cases en facade, trois en haut et trois en bas, de gauche a droite pour qui la
 //!   regarde (larges de six, cinq et cinq seiziemes) ;
 //! - viser une case vide avec un livre l'y range (un seul) ; viser une case pleine, la main vide ou non, rend son
-//!   livre ; les livres sont le livre, le makimono (le livre enchante) et, quand ils viendront, les livres ecrits ;
+//!   livre ; les livres sont le livre, le makimono (le livre enchante), le cahier et fude et le soshi ;
 //! - les tremies y rangent un livre dans la premiere case vide et en tirent ;
 //! - une balance lit la derniere case touchee (de 1 a 6 ; 0 tant qu'on n'en a touche aucune) ;
 //! - elle ne compte pas pour l'autel d'enchantement.
@@ -29,7 +29,7 @@ pub fn filled(m: u8) -> u8 {
 
 /// Un livre qu'elle accepte (l'etiquette `bookshelf_books`).
 pub fn is_book(id: Id) -> bool {
-    matches!(id, items::BOOK | items::MAKIMONO)
+    matches!(id, items::BOOK | items::MAKIMONO | items::WRITABLE_BOOK | items::WRITTEN_BOOK)
 }
 
 /// La case visee en `local` (le point touche, en blocs depuis le coin de la case) sur sa facade
