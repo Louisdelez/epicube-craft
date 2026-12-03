@@ -115,6 +115,8 @@ pub mod sound {
     pub const BOOK: u8 = 27;
     /// Un calmar crache son encre : `pitch` 0 l'ika, 1 la hotaru-ika.
     pub const INK: u8 = 28;
+    /// Un poisson : `pitch` 0 il fretille, 1 le fugu se gonfle, 2 il se degonfle, 3 pris au seau.
+    pub const FISH: u8 = 29;
     /// Le tambour taiko joue un autre instrument selon le bloc qui le porte : NOTE + instrument (0 a 19).
     pub const NOTE: u8 = 32;
 }

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 32] = [
+pub const NAMES: [&str; 36] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -46,6 +46,10 @@ pub const NAMES: [&str; 32] = [
     "ikada",
     "ika",
     "hotaru_ika",
+    "saba",
+    "sake",
+    "fugu",
+    "fugu_gonfle",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -988,6 +992,74 @@ fn ika(v: &mut Vec<Raw>, glow: bool) {
     }
 }
 
+/// Un poisson couche dans l'eau, tete vers l'avant : `half` ses demi-tailles (largeur, hauteur, longueur), son dos,
+/// son ventre, ses nageoires. Les yeux sur les flancs.
+fn fish_body(v: &mut Vec<Raw>, half: [f32; 3], back: Col, belly: Col, fin: Col) {
+    let [w, h, l] = half;
+    let y = h + 0.01;
+    b(v, [0.0, y + h * 0.15, 0.0], [w, h * 0.85, l], back);
+    b(v, [0.0, y - h * 0.55, l * 0.05], [w * 1.02, h * 0.4, l * 0.9], belly);
+    b(v, [0.0, y, l + l * 0.12], [w * 0.8, h * 0.75, l * 0.14], back);
+    b(v, [0.0, y, -l - l * 0.1], [w * 0.45, h * 0.5, l * 0.12], back);
+    // La queue fourchue, la dorsale, les pectorales.
+    r(v, [0.0, y + h * 0.45, -l - l * 0.35], [0.008, h * 0.5, l * 0.16], fin, [-30.0, 0.0, 0.0]);
+    r(v, [0.0, y - h * 0.45, -l - l * 0.35], [0.008, h * 0.5, l * 0.16], fin, [30.0, 0.0, 0.0]);
+    b(v, [0.0, y + h + h * 0.18, -l * 0.1], [0.008, h * 0.22, l * 0.4], fin);
+    pair_r(v, [w + 0.01, y - h * 0.35, l * 0.45], [0.006, h * 0.25, l * 0.16], fin, [0.0, 25.0, 0.0]);
+    // Les yeux, sur les flancs.
+    let ey = y + h * 0.25;
+    let ez = l * 0.82;
+    pair(v, [w + 0.004, ey, ez], [0.003, h * 0.3, h * 0.3], WHITE);
+    pair(v, [w + 0.008, ey - h * 0.05, ez + h * 0.04], [0.003, h * 0.18, h * 0.18], BLACK);
+}
+
+/// Le saba (la morue) : dos bleu-vert raye de vagues sombres, ventre d'argent.
+fn saba(v: &mut Vec<Raw>) {
+    let (back, belly, fin, wave) = ([62, 132, 150], [226, 234, 240], [44, 98, 116], [28, 58, 78]);
+    fish_body(v, [0.07, 0.09, 0.2], back, belly, fin);
+    for z in [-0.13, -0.05, 0.03, 0.11] {
+        pair(v, [0.0725, 0.17, z], [0.003, 0.035, 0.014], wave);
+        b(v, [0.0, 0.2, z + 0.02], [0.05, 0.003, 0.012], wave);
+    }
+}
+
+/// Le sake (le saumon) : dos gris-bleu tachete, flancs roses, ventre clair ; sa taille vient de son etat.
+fn sake(v: &mut Vec<Raw>) {
+    let (back, belly, fin, spot, flank) = ([96, 110, 136], [244, 226, 214], [214, 106, 88], [40, 44, 60], [238, 132, 112]);
+    fish_body(v, [0.09, 0.12, 0.3], back, belly, fin);
+    pair(v, [0.0915, 0.11, 0.0], [0.003, 0.04, 0.24], flank);
+    for (y, z) in [(0.2, -0.18), (0.22, -0.06), (0.19, 0.06), (0.23, 0.16), (0.18, 0.22)] {
+        pair(v, [0.0918, y, z], [0.003, 0.014, 0.014], spot);
+    }
+}
+
+/// Le fugu degonfle : un petit poisson rond, dos jaune tachete, ventre blanc, grands yeux.
+fn fugu(v: &mut Vec<Raw>) {
+    let (back, belly, fin, spot) = ([226, 180, 74], [248, 244, 228], [196, 140, 52], [100, 72, 34]);
+    fish_body(v, [0.075, 0.08, 0.1], back, belly, fin);
+    for (x, z) in [(0.03, 0.0), (-0.04, 0.05), (0.0, -0.06)] {
+        b(v, [x, 0.17 + 0.012, z], [0.012, 0.003, 0.012], spot);
+    }
+}
+
+/// Le fugu gonfle : une boule herissee de piquants, la bouche en o. Dessine a la taille degonflee : son etat le
+/// grossit (1,4 a demi, 2 tout gonfle).
+fn fugu_puffed(v: &mut Vec<Raw>) {
+    let (back, belly, fin, spike, spot) = ([230, 186, 80], [250, 246, 232], [196, 140, 52], [252, 240, 200], [100, 72, 34]);
+    b(v, [0.0, 0.17, 0.0], [0.16, 0.16, 0.16], back);
+    b(v, [0.0, 0.08, 0.0], [0.162, 0.07, 0.15], belly);
+    for (x, y, z) in [(0.06, 0.33, 0.0), (-0.07, 0.33, 0.05), (0.0, 0.33, -0.08), (0.163, 0.22, 0.06), (-0.163, 0.2, -0.05), (0.163, 0.12, -0.08), (-0.163, 0.1, 0.08), (0.08, 0.17, -0.163), (-0.06, 0.25, -0.163)] {
+        b(v, [x, y, z], [0.012, 0.012, 0.012], spike);
+    }
+    for (x, z) in [(0.05, 0.02), (-0.05, -0.04), (0.0, 0.08), (0.09, -0.07)] {
+        b(v, [x, 0.33, z], [0.014, 0.003, 0.014], spot);
+    }
+    eyes(v, 0.075, 0.22, 0.162, 0.045, [40, 40, 60]);
+    b(v, [0.0, 0.13, 0.163], [0.025, 0.025, 0.004], [210, 120, 110]);
+    pair_r(v, [0.17, 0.15, 0.04], [0.006, 0.04, 0.03], fin, [0.0, 30.0, 0.0]);
+    b(v, [0.0, 0.17, -0.175], [0.008, 0.05, 0.03], fin);
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1019,6 +1091,10 @@ pub fn raw(index: usize) -> Vec<Raw> {
         k if (KARAKURI..KARAKURI + 4).contains(&k) => karakuri(&mut v, (k - KARAKURI) as usize),
         IKA => ika(&mut v, false),
         HOTARU_IKA => ika(&mut v, true),
+        SABA => saba(&mut v),
+        SAKE => sake(&mut v),
+        FUGU => fugu(&mut v),
+        FUGU_PUFFED => fugu_puffed(&mut v),
         _ => player(&mut v),
     }
     v

@@ -62,6 +62,7 @@ local function planche(n: any): Planche?
 		if n == "modeles"
 			then Images.modeles
 			elseif n == "modeles2" then Images.modeles2
+			elseif n == "modeles3" then Images.modeles3
 			elseif n == "objets" then Images.objets
 			elseif n == "objets2" then Images.objets2
 			elseif n == "objets3" then Images.objets3

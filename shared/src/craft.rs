@@ -831,7 +831,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         WHEAT_ITEM => COOKED_RICE,
         SOY_BEANS => EDAMAME,
         RAW_BIRD => YAKITORI,
-        RAW_FISH => COOKED_FISH,
+        RAW_FISH => COOKED_SABA,
+        RAW_SAKE => COOKED_FISH,
         TEA_LEAF => DRIED_TEA,
         // Un feuillage, de n'importe quelle essence, seche en litiere ochiba.
         x if crate::woods::is_leaves(x as B) => crate::blocks::OCHIBA as Id,

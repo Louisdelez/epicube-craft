@@ -10,6 +10,23 @@
 //! - la hotaru-ika luit, sauf pendant cent ticks apres un coup ;
 //! - mort, l'ika laisse 1 a 3 poches d'encre sumi, la hotaru-ika 1 a 3 encres qui luisent (un de plus par niveau
 //!   de Butin) ; comme un animal, 1 a 3 points d'experience.
+//!
+//! Et les poissons (AbstractFish, AbstractSchoolingFish, Cod, Salmon, Pufferfish) :
+//! - ils nagent vers un point d'eau tire a 10 blocs alentour et 7 de haut (une chance sur quarante par tick quand
+//!   ils n'ont nulle part ou aller), a 1,4 bloc par seconde (0,007 bloc par tick de poussee, 0,9 d'elan) ; sans
+//!   but, ils coulent doucement ;
+//! - le saba et le sake vont en bancs (neuf saba, sept sake au plus) : toutes les dix secondes environ, un poisson
+//!   seul cherche a 8 blocs un banc qui a de la place, ou en fonde un, et recrute ceux qui sont seuls ; il suit son
+//!   chef tant qu'il est a 11 blocs ;
+//! - ils fuient les joueurs a 8 blocs (1,6 fois leur pas, 1,4 a moins de 7) ; pas le fugu ;
+//! - hors de l'eau, ils fretillent : un bond de 0,4 bloc par tick a chaque fois qu'ils touchent le sol ; comme le
+//!   calmar, ils tiennent 300 ticks puis perdent 2 points par seconde ;
+//! - le fugu se gonfle quand un joueur (en survie ou en aventure) ou une creature de la terre passe a 2 blocs : a
+//!   demi d'un coup, tout a fait apres 40 ticks ; seul, il se degonfle a demi apres 60 ticks, tout a fait apres
+//!   100 ; gonfle, il pique qui le touche : 1 point de plus que son gonflement, et le poison 3 s par cran ;
+//! - morts, 1 saba cru, 1 sake cru ou 1 fugu (grilles s'ils brulaient), une fois sur vingt une poudre d'os ; 1 a
+//!   3 points d'experience ; le seau d'eau les prend vivants, et le seau les relache avec son eau ; ils ne s'en
+//!   vont plus.
 use super::*;
 use std::f64::consts::{PI, TAU};
 
@@ -21,6 +38,11 @@ pub const DARK_TICKS: i32 = 100;
 const FLEE_RANGE: f64 = 10.0;
 /// L'etat visible d'une hotaru-ika qui ne luit pas.
 pub const DARK: i16 = 1;
+/// Les bruits des poissons (`sound::FISH`) : il fretille, se gonfle, se degonfle, est pris au seau.
+pub const FLOP: u8 = 0;
+pub const PUFF_UP: u8 = 1;
+pub const PUFF_DOWN: u8 = 2;
+pub const BUCKETED: u8 = 3;
 
 /// Ce qui fait nager un calmar.
 #[derive(Clone, Debug)]
@@ -42,11 +64,38 @@ pub(crate) struct Swim {
     was_wet: bool,
     /// Ce que les joueurs voient : eteinte ou non.
     shown_dark: bool,
+    /// Le poisson : le chef de son banc, ou il nage, son prochain essai de banc.
+    pub(crate) leader: Option<u32>,
+    goal: Option<Vec3>,
+    school_cd: i32,
+    /// Le fugu : son gonflement (0 a 2), et depuis quand il gonfle ou degonfle.
+    pub(crate) puff: u8,
+    inflate: i32,
+    deflate: i32,
+    /// L'etat de poisson montre aux joueurs (-1 : rien encore).
+    shown: i16,
 }
 
 impl Default for Swim {
     fn default() -> Self {
-        Swim { want: Vec3::ZERO, phase: 0.0, rate: 0.15, speed: 0.0, air: MAX_AIR, dark: 0, seen_hp: -1.0, was_wet: false, shown_dark: false }
+        Swim {
+            want: Vec3::ZERO,
+            phase: 0.0,
+            rate: 0.15,
+            speed: 0.0,
+            air: MAX_AIR,
+            dark: 0,
+            seen_hp: -1.0,
+            was_wet: false,
+            shown_dark: false,
+            leader: None,
+            goal: None,
+            school_cd: 20,
+            puff: 0,
+            inflate: 0,
+            deflate: 0,
+            shown: -1,
+        }
     }
 }
 
@@ -55,8 +104,33 @@ fn water(world: &World, p: Vec3) -> bool {
     world.get(cell(p)).is_some_and(|(b, _)| b == WATER)
 }
 
-/// L'etat visible d'une hotaru-ika, quand il change : eteinte (`DARK`) ou luisante (0).
+/// L'etat visible d'un poisson : la taille du sake (1 petit, 2 moyen, 3 grand), le gonflement du fugu.
+fn fish_state(m: &Mob) -> Option<i16> {
+    match m.kind {
+        mk::SAKE => Some(m.pet.variant.min(2) as i16 + 1),
+        mk::FUGU => Some(m.swim.puff as i16),
+        _ => None,
+    }
+}
+
+/// Le sake nait petit (6 sur 19), moyen (10 sur 19) ou grand (3 sur 19) ; il le reste.
+pub(crate) fn salmon_size(rng: &mut Rng) -> u8 {
+    match rng.range(0, 19) {
+        0..=5 => 0,
+        6..=15 => 1,
+        _ => 2,
+    }
+}
+
+/// L'etat visible d'une hotaru-ika, quand il change : eteinte (`DARK`) ou luisante (0) ; d'un poisson, sa taille
+/// ou son gonflement.
 pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
+    if let Some(st) = fish_state(m) {
+        return (st != m.swim.shown).then(|| {
+            m.swim.shown = st;
+            st
+        });
+    }
     if m.kind != mk::HOTARU_IKA {
         return None;
     }
@@ -71,9 +145,32 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
     })
 }
 
-/// L'etat visible d'une hotaru-ika pour un nouveau venu.
+/// L'etat visible d'une hotaru-ika ou d'un poisson pour un nouveau venu.
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
-    (m.kind == mk::HOTARU_IKA && m.swim.shown_dark).then_some(DARK)
+    fish_state(m).or_else(|| (m.kind == mk::HOTARU_IKA && m.swim.shown_dark).then_some(DARK))
+}
+
+/// Ce que les poissons savent les uns des autres, au debut du tick : (id, genre, position, chef).
+pub(super) type Shoal = Vec<(u32, u8, Vec3, Option<u32>)>;
+
+pub(super) fn shoal(mobs: &[Mob]) -> Shoal {
+    mobs.iter().filter(|m| mk::is_fish(m.kind) && m.hp > 0.0).map(|m| (m.id, m.kind, m.pos, m.swim.leader)).collect()
+}
+
+/// Le butin d'un poisson : lui-meme, grille s'il brulait, et une fois sur vingt une poudre d'os.
+pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
+    let body = match (kind, burning) {
+        (mk::SABA, false) => items::RAW_FISH,
+        (mk::SABA, true) => items::COOKED_SABA,
+        (mk::SAKE, false) => items::RAW_SAKE,
+        (mk::SAKE, true) => items::COOKED_FISH,
+        _ => items::FUGU,
+    };
+    let mut list = vec![Stack::new(body, 1)];
+    if rng.range(0, 20) == 0 {
+        list.push(Stack::new(items::FERTILIZER, 1));
+    }
+    list
 }
 
 impl Server {
@@ -154,6 +251,212 @@ impl Server {
         m.on_ground = r.on_ground;
     }
 
+    /// Un tick de poisson : sa nage, son banc, sa fuite ; dehors, il fretille et etouffe ; le fugu se gonfle et pique.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], acts: &mut Vec<Act>) {
+        let state = fish_state(m).unwrap_or(0);
+        let k = mk::fish_scale(m.kind, state);
+        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = (hw * k, h * k);
+        let center = m.pos + Vec3::Y * (h * 0.5);
+        let wet = water(&self.world, center);
+        let mut v = m.vel / 20.0;
+        if m.kind == mk::FUGU {
+            self.puff_step(m, players, bodies, hw, h, acts);
+        }
+        if wet {
+            m.swim.air = MAX_AIR;
+            // Le chef : encore la, et a 11 blocs au plus.
+            if let Some(l) = m.swim.leader {
+                if !shoal.iter().any(|f| f.0 == l && f.2.distance(m.pos) <= 11.0) {
+                    m.swim.leader = None;
+                }
+            }
+            if let Some(max) = mk::school(m.kind) {
+                self.join_school(m, shoal, max, acts);
+            }
+            // Ou aller, et a quel pas.
+            let threat = (m.kind != mk::FUGU).then(|| players.iter().map(|p| (p.1, p.1.distance(m.pos))).filter(|p| p.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1))).flatten();
+            let leader = m.swim.leader.and_then(|l| shoal.iter().find(|f| f.0 == l)).map(|f| f.2);
+            let mut aim: Option<(Vec3, f64)> = None;
+            if let Some((p, d)) = threat {
+                m.swim.goal = None;
+                aim = Some(((m.pos - p).normalize_or_zero(), if d < 7.0 { 1.4 } else { 1.6 }));
+            } else if let Some(l) = leader {
+                m.swim.goal = None;
+                if l.distance(m.pos) > 1.5 {
+                    aim = Some(((l - m.pos).normalize_or_zero(), 1.0));
+                }
+            } else {
+                if m.swim.goal.is_some_and(|g| g.distance(m.pos) < 1.0) {
+                    m.swim.goal = None;
+                }
+                if m.swim.goal.is_none() && self.rng.range(0, 40) == 0 {
+                    m.swim.goal = self.swim_goal(m.pos);
+                }
+                aim = m.swim.goal.map(|g| ((g - m.pos).normalize_or_zero(), 1.0));
+            }
+            match aim {
+                Some((dir, pace)) => v += dir * 0.007 * pace,
+                None => v.y -= 0.005,
+            }
+            v *= 0.9;
+            if v.x.abs() + v.z.abs() > 1e-4 {
+                let goal = v.x.atan2(v.z);
+                let turn = (goal - m.yaw + PI).rem_euclid(TAU) - PI;
+                m.yaw += turn * 0.3;
+            }
+        } else {
+            // Dehors : il tombe ; au sol, il fretille.
+            if m.on_ground {
+                v += Vec3::new((self.rng.d() * 2.0 - 1.0) * 0.05, 0.4, (self.rng.d() * 2.0 - 1.0) * 0.05);
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch: FLOP }));
+            }
+            v.y -= 0.08;
+            v *= 0.98;
+            m.swim.air -= 1;
+            if m.swim.air <= -20 {
+                m.swim.air = 0;
+                m.hp -= 2.0;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
+        }
+        m.vel = v * 20.0;
+        let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.0, DT);
+        m.on_ground = r.on_ground;
+    }
+
+    /// Un point d'eau ou nager (RandomSwimmingGoal : 10 blocs alentour, 7 de haut), s'il en trouve un en dix essais.
+    fn swim_goal(&mut self, from: Vec3) -> Option<Vec3> {
+        for _ in 0..10 {
+            let p = from + Vec3::new(self.rng.range(-10, 11) as f64, self.rng.range(-7, 8) as f64, self.rng.range(-10, 11) as f64);
+            let c = cell(p);
+            if water(&self.world, p) {
+                return Some(Vec3::new(c[0] as f64 + 0.5, c[1] as f64 + 0.3, c[2] as f64 + 0.5));
+            }
+        }
+        None
+    }
+
+    /// Le banc (FollowFlockLeaderGoal) : un poisson seul, sans suiveurs, cherche de temps en temps a 8 blocs un chef
+    /// qui a de la place, ou le devient, et recrute les poissons seuls alentour.
+    fn join_school(&mut self, m: &mut Mob, shoal: &Shoal, max: usize, acts: &mut Vec<Act>) {
+        let followers = |id: u32| shoal.iter().filter(|f| f.3 == Some(id)).count();
+        if m.swim.leader.is_some() || followers(m.id) > 0 {
+            return;
+        }
+        m.swim.school_cd -= 1;
+        if m.swim.school_cd > 0 {
+            return;
+        }
+        m.swim.school_cd = 200 + self.rng.range(0, 20);
+        let near: Vec<&(u32, u8, Vec3, Option<u32>)> = shoal.iter().filter(|f| f.0 != m.id && f.1 == m.kind && (f.2 - m.pos).abs().max_element() <= 8.0).collect();
+        let chief = near.iter().find(|f| f.3.is_none() && (1..max - 1).contains(&followers(f.0))).map(|f| f.0).unwrap_or(m.id);
+        let mut size = followers(chief) + 1;
+        for f in near.iter().filter(|f| f.3.is_none() && f.0 != chief && followers(f.0) == 0) {
+            if size >= max {
+                break;
+            }
+            acts.push(Act::School(f.0, chief));
+            size += 1;
+        }
+        if chief != m.id {
+            m.swim.leader = Some(chief);
+        }
+    }
+
+    /// Le fugu (Pufferfish.tick, PufferfishPuffGoal, Pufferfish.aiStep) : il se gonfle a l'approche, se degonfle
+    /// seul, et pique ce qui le touche.
+    fn puff_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], bodies: &[(u8, Vec3)], hw: f64, h: f64, acts: &mut Vec<Act>) {
+        let reach = |p: Vec3, r: f64| {
+            let d = p - m.pos;
+            d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r
+        };
+        let near = players.iter().any(|p| !p.3 && reach(p.1, 2.0)) || bodies.iter().any(|b| !mk::aquatic(b.0) && reach(b.1, 2.0));
+        let s = &mut m.swim;
+        if near {
+            if s.inflate == 0 {
+                s.deflate = 0;
+                s.inflate = 1;
+            }
+        } else {
+            s.inflate = 0;
+        }
+        let before = s.puff;
+        if s.inflate > 0 {
+            if s.puff == 0 {
+                s.puff = 1;
+            } else if s.inflate > 40 && s.puff == 1 {
+                s.puff = 2;
+            }
+            s.inflate += 1;
+        } else if s.puff != 0 {
+            if s.deflate > 60 && s.puff == 2 {
+                s.puff = 1;
+            } else if s.deflate > 100 && s.puff == 1 {
+                s.puff = 0;
+            }
+            s.deflate += 1;
+        }
+        if s.puff != before {
+            let pitch = if s.puff > before { PUFF_UP } else { PUFF_DOWN };
+            acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::FISH, pitch }));
+        }
+        // Gonfle, il pique les joueurs qui le touchent (sa boite grandie de 0,3).
+        if s.puff > 0 {
+            let puff = s.puff;
+            for p in players.iter().filter(|p| !p.3 && reach(p.1, 0.0)) {
+                acts.push(Act::Puff(p.0, 1.0 + puff as f64, 60 * puff as i32));
+            }
+        }
+    }
+
+    /// Le seau d'eau sur un poisson vivant : il le prend dans le seau (Bucketable.bucketMobPickup) ; en creatif, le
+    /// seau d'eau reste en main et le seau de poisson s'ajoute au sac.
+    pub(crate) fn fish_bucket_interact(&mut self, id: u32, mob_id: u32) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        if c.inv[c.sel].map(|s| s.id) != Some(items::WATER_BUCKET) || c.dead {
+            return false;
+        }
+        let eye = c.eye();
+        let creative = c.mode == shared::rules::CREATIVE;
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0 && !m.dead) else { return false };
+        let Some(bucket) = items::bucket_of(m.kind) else { return false };
+        if eye.distance(m.pos) > 6.0 {
+            return false;
+        }
+        let art = if m.kind == mk::SAKE { m.pet.variant.min(2) as u64 + 1 } else { 0 };
+        let pos = m.pos;
+        let filled = Stack { art, ..Stack::new(bucket, 1) };
+        self.mobs.retain(|m| m.id != mob_id);
+        self.broadcast(ServerMsg::MobRemove { id: mob_id }, None);
+        if let Some(c) = self.clients.get_mut(&id) {
+            if creative {
+                if !c.inv.iter().flatten().any(|s| *s == filled) {
+                    let _ = items::add_to(&mut c.inv, filled);
+                }
+            } else {
+                c.inv[c.sel] = Some(filled);
+            }
+            c.inv_dirty = true;
+        }
+        self.sound(cell(pos), shared::proto::sound::FISH, BUCKETED);
+        true
+    }
+
+    /// Le poisson qu'un seau relache en `cell` : il ne s'en ira plus.
+    pub(crate) fn release_fish(&mut self, bucket: Stack, at: [i32; 3]) {
+        let Some(kind) = items::fish_bucket(bucket.id) else { return };
+        let id = self.next_drop;
+        self.spawn_mob(kind, Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.1, at[2] as f64 + 0.5), 0.0, mk::max_hp(kind));
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            m.pet.kept = true;
+            if kind == mk::SAKE {
+                m.pet.variant = if bucket.art == 0 { 1 } else { (bucket.art - 1).min(2) as u8 };
+            }
+        }
+    }
+
     /// Vitrine (EPICUBE_DEMO=mer) : un bassin creuse devant le joueur, deux ika et deux hotaru-ika dedans.
     pub(crate) fn demo_mer(&mut self) {
         let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
@@ -177,6 +480,10 @@ impl Server {
         self.world.updates.clear();
         for (kind, x, z) in [(mk::IKA, -2.0, 6.0), (mk::IKA, 2.5, 8.5), (mk::HOTARU_IKA, 0.5, 5.0), (mk::HOTARU_IKA, -3.0, 8.5)] {
             self.spawn_mob(kind, Vec3::new(o[0] as f64 + x, o[1] as f64 - 3.5, o[2] as f64 + z), 0.0, 10.0);
+        }
+        // Et des poissons : un banc de saba, deux sake, un fugu.
+        for (kind, x, z) in [(mk::SABA, 3.0, 5.0), (mk::SABA, 3.5, 5.5), (mk::SABA, 2.5, 5.8), (mk::SAKE, -3.5, 4.5), (mk::SAKE, -1.0, 9.0), (mk::FUGU, 1.5, 4.0)] {
+            self.spawn_mob(kind, Vec3::new(o[0] as f64 + x, o[1] as f64 - 2.0, o[2] as f64 + z), 0.0, 3.0);
         }
     }
 }
@@ -270,5 +577,134 @@ pub(crate) mod tests {
             srv.tick_mobs();
         }
         assert_eq!(shown_state(ika(&srv)), None);
+    }
+
+    fn fish<'a>(srv: &'a Server, kind: u8) -> Vec<&'a Mob> {
+        srv.mobs.iter().filter(|m| m.kind == kind).collect()
+    }
+
+    fn player(srv: &mut Server, at: Vec3) -> mpsc::Receiver<ServerMsg> {
+        let (tx, rx) = mpsc::channel();
+        let mut cl = Client::new(tx, at.to_array());
+        cl.ready = true;
+        srv.clients.insert(1, cl);
+        rx
+    }
+
+    /// D9b : les saba nagent dans l'eau, en banc, et fuient le joueur ; au sec, ils fretillent puis meurent et
+    /// laissent un saba cru ; tues en brulant, un saba grille.
+    #[test]
+    fn fish_school_flee_and_flop() {
+        let mut srv = Server::new(7, None);
+        let at = pool(&mut srv);
+        for k in 0..5 {
+            srv.spawn_mob(mk::SABA, at + Vec3::new(k as f64 * 0.6 - 1.2, 0.0, 0.0), 0.0, 3.0);
+        }
+        for _ in 0..500 {
+            srv.tick_mobs();
+            assert!(fish(&srv, mk::SABA).iter().all(|m| water(&srv.world, m.pos + Vec3::Y * 0.15)), "ils restent dans l'eau");
+        }
+        let chiefs: HashSet<u32> = fish(&srv, mk::SABA).iter().filter_map(|m| m.swim.leader).collect();
+        let led = fish(&srv, mk::SABA).iter().filter(|m| m.swim.leader.is_some()).count();
+        assert!(led >= 3 && chiefs.len() == 1, "un banc : {led} suiveurs, {} chefs", chiefs.len());
+        // Un joueur plonge au milieu : ils s'ecartent.
+        let center = fish(&srv, mk::SABA).iter().map(|m| m.pos).sum::<Vec3>() / 5.0;
+        let _rx = player(&mut srv, center);
+        for _ in 0..60 {
+            srv.tick_mobs();
+        }
+        let gap = fish(&srv, mk::SABA).iter().map(|m| m.pos.distance(center)).sum::<f64>() / 5.0;
+        assert!(gap > 2.5, "ils fuient : {gap}");
+        // Au sec : ils fretillent, tiennent 15 s, puis meurent ; l'un d'eux brulait.
+        srv.clients.clear();
+        // Un creux de pierre au sec, d'ou ils ne sautent pas jusqu'a l'eau.
+        let sea = shared::chunk::SEA;
+        for (x, z) in [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)] {
+            for y in 1..=3 {
+                srv.world.set([x, sea + y, z], STONE, 0);
+            }
+        }
+        let dry = Vec3::new(1.5, (sea + 1) as f64, 1.5);
+        srv.mobs.iter_mut().for_each(|m| m.pos = dry);
+        srv.mobs[0].fire = 2000;
+        let mut hops = 0;
+        for _ in 0..315 {
+            srv.tick_mobs();
+            hops += srv.mobs.iter().filter(|m| m.vel.y > 4.0).count();
+        }
+        assert!(hops > 10, "ils fretillent");
+        assert!(fish(&srv, mk::SABA).len() >= 4, "ils tiennent sur leur air");
+        for _ in 0..200 {
+            srv.tick_mobs();
+        }
+        assert!(fish(&srv, mk::SABA).is_empty());
+        let caught = |id| srv.drops.iter().filter(|d| d.stack.id == id).map(|d| d.stack.n as u32).sum::<u32>();
+        assert!(caught(items::RAW_FISH) >= 1 && caught(items::RAW_FISH) + caught(items::COOKED_SABA) == 5);
+    }
+
+    /// D9b : le fugu se gonfle a l'approche (a demi, puis tout a fait apres 40 ticks), pique qui le touche et
+    /// l'empoisonne, puis se degonfle seul (60, puis 100 ticks).
+    #[test]
+    fn the_fugu_puffs_and_stings() {
+        let mut srv = Server::new(7, None);
+        let at = pool(&mut srv);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.spawn_mob(mk::FUGU, at, 0.0, 3.0);
+        srv.tick_mobs();
+        assert_eq!(fish(&srv, mk::FUGU)[0].swim.puff, 0);
+        let p = fish(&srv, mk::FUGU)[0].pos;
+        let _rx = player(&mut srv, p + Vec3::new(1.5, 0.0, 0.0));
+        srv.tick_mobs();
+        assert_eq!(fish(&srv, mk::FUGU)[0].swim.puff, 1);
+        for _ in 0..41 {
+            srv.tick_mobs();
+        }
+        assert_eq!(fish(&srv, mk::FUGU)[0].swim.puff, 2);
+        assert_eq!(shown_state(fish(&srv, mk::FUGU)[0]), Some(2));
+        // Au contact : il pique, et le poison suit.
+        let p = fish(&srv, mk::FUGU)[0].pos;
+        srv.clients.get_mut(&1).unwrap().pos = p.to_array();
+        let hp = srv.clients[&1].hp;
+        srv.tick_mobs();
+        assert!(srv.clients[&1].hp < hp);
+        assert!(srv.clients[&1].effects.has(shared::effects::POISON));
+        // Seul : a demi apres 60 ticks, degonfle apres 100 de plus.
+        srv.clients.clear();
+        for _ in 0..62 {
+            srv.tick_mobs();
+        }
+        assert_eq!(fish(&srv, mk::FUGU)[0].swim.puff, 1);
+        for _ in 0..41 {
+            srv.tick_mobs();
+        }
+        assert_eq!(fish(&srv, mk::FUGU)[0].swim.puff, 0);
+    }
+
+    /// D9b : le seau d'eau prend un sake vivant, avec sa taille ; le seau le relache avec son eau, et il reste.
+    #[test]
+    fn a_bucket_takes_and_releases_a_fish() {
+        let mut srv = Server::new(7, None);
+        let at = pool(&mut srv);
+        srv.spawn_mob(mk::SAKE, at, 0.0, 3.0);
+        srv.mobs[0].pet.variant = 2;
+        let _rx = player(&mut srv, at + Vec3::new(2.0, 0.0, 0.0));
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::WATER_BUCKET, 1));
+        let id = srv.mobs[0].id;
+        srv.interact(1, id);
+        assert!(srv.mobs.is_empty());
+        let st = srv.clients[&1].inv[0].unwrap();
+        assert_eq!((st.id, st.art), (items::SAKE_BUCKET, 3));
+        // Relache sur le bord, au sec : de l'eau, le sake grand, et le seau vide.
+        let sea = shared::chunk::SEA;
+        srv.clients.get_mut(&1).unwrap().pos = [8.5, (sea + 1) as f64, 1.5];
+        srv.use_item(1, Some(([8, sea, 2], [8, sea + 1, 2])));
+        assert_eq!(srv.world.get([8, sea + 1, 2]).map(|x| x.0), Some(WATER));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| (s.id, s.art)), Some((items::BUCKET, 0)));
+        let m = &srv.mobs[0];
+        assert!(m.kind == mk::SAKE && m.pet.variant == 2 && m.pet.kept);
+        // Un poisson relache ne s'en va pas, meme loin de tout joueur.
+        srv.clients.get_mut(&1).unwrap().pos = [500.0, sea as f64, 500.0];
+        srv.tick_mobs();
+        assert_eq!(srv.mobs.len(), 1);
     }
 }

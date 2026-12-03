@@ -103,6 +103,9 @@ local VOIX: { [number]: { any } } = {
 	-- Les calmars : un remous, plus clair pour la hotaru-ika.
 	[30] = { "plouf", 1.5 },
 	[31] = { "plouf", 1.8 },
+	[32] = { "plouf", 2.2 },
+	[33] = { "plouf", 2.2 },
+	[34] = { "plouf", 2.2 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -193,6 +196,11 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 28 then
 		-- Le jet d'encre d'un calmar : l'ika (0), la hotaru-ika (1).
 		Bruits.jouer("plouf", ou, 0.8, if hauteur == 1 then 1.25 else 0.7)
+	elseif genre == 29 then
+		-- Un poisson : il fretille (0), le fugu se gonfle (1) ou se degonfle (2), pris au seau (3).
+		local sons = { { "plouf", 0.35, 1.9 }, { "ouvre", 0.6, 1.5 }, { "ferme", 0.6, 1.3 }, { "plouf", 0.8, 1.3 } }
+		local s = sons[math.clamp(math.floor(hauteur), 0, 3) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 20 then
 		-- La bougie : le briquet qui claque (1), ou la flamme que l'on mouche (0).
 		if hauteur == 1 then

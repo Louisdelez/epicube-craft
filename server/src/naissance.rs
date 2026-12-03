@@ -18,6 +18,10 @@
 //!   de l'eau dessus et dessous ; la hotaru-ika (le calmar luisant) par 4 a 6, dans les eaux souterraines, 32 blocs
 //!   au moins sous la mer, dans le noir complet ; apres le premier d'un groupe, chacun a une chance sur vingt d'etre
 //!   un petit ; elles s'en vont comme les monstres, mais restent en paisible ;
+//! - les poissons de meme, vingt au plus pour 289 chunks, dans les eaux de surface : dans les eaux froides (neiges et
+//!   Alpes) le saba (15, par 3 a 6) et le sake (15, par 1 a 5) ; dans les eaux chaudes (dunes, bambouseraies, terres
+//!   volcaniques) le saba (15) et le fugu (5, par 1 a 3) ; ailleurs le saba (10) et le sake (5) ; aucun dans les
+//!   marais ; ils s'en vont des 64 blocs, sauf ceux qu'un seau a relaches ;
 //! - un chunk neuf a une chance sur dix de naitre avec un troupeau ;
 //! - un monstre a plus de 128 blocs de tout joueur disparait ; au-dela de 32, une fois reste 600 ticks sans
 //!   joueur proche, une chance sur 800 par tick ; les animaux restent. En paisible, les monstres s'en vont.
@@ -122,6 +126,21 @@ const WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 
 const DEEP_LIFE: &[Entry] = &[Entry { kind: mk::HOTARU_IKA, weight: 10, min: 4, max: 6 }];
 const WATER_CAP: usize = 5;
 const DEEP_CAP: usize = 5;
+/// Les poissons (WATER_AMBIENT), et leur plafond.
+const FISH_CAP: usize = 20;
+
+/// Les poissons des eaux de surface du chunk : ceux des mers froides, des mers tiedes, ou de la mer et des
+/// rivieres (cold_ocean, lukewarm_ocean, ocean et river).
+fn fish_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
+    use shared::gen::Biome;
+    let e = |kind, weight, min, max| Entry { kind, weight, min, max };
+    match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
+        Biome::Swamp => vec![],
+        Biome::Snow | Biome::Mountain => vec![e(mk::SABA, 15, 3, 6), e(mk::SAKE, 15, 1, 5)],
+        Biome::Desert | Biome::Bamboo | Biome::Volcano => vec![e(mk::SABA, 15, 3, 6), e(mk::FUGU, 5, 1, 3)],
+        _ => vec![e(mk::SABA, 10, 3, 6), e(mk::SAKE, 5, 1, 5)],
+    }
+}
 
 /// La vie des eaux de surface du chunk : aucune dans les marais (le marais de Minecraft n'a pas de calmars).
 fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
@@ -187,6 +206,8 @@ impl Server {
         let mut swimmers = self.mobs.iter().filter(|m| m.kind == mk::IKA).count();
         let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
+        let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && !m.pet.kept).count();
+        let fish_cap = FISH_CAP * n / MAGIC;
         let hostile_on = self.game.on(shared::gamerules::SPAWN_MONSTERS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let friendly = self.tick % 400 == 0;
         // Les chunks dans un ordre tire au hasard.
@@ -207,6 +228,10 @@ impl Server {
             if swimmers < water_cap {
                 let list = water_life_of(self.world.seed, key);
                 swimmers += self.spawn_in_water(key, list, &players, &mut budget);
+            }
+            if fish < fish_cap {
+                let list = fish_of(self.world.seed, key);
+                fish += self.spawn_in_water(key, &list, &players, &mut budget);
             }
             if deep < deep_cap {
                 deep += self.spawn_in_water(key, DEEP_LIFE, &players, &mut budget);
@@ -333,7 +358,9 @@ impl Server {
                 pz += self.rng.range(0, 6) - self.rng.range(0, 6);
                 let pos = Vec3::new(px as f64 + 0.5, y as f64, pz as f64 + 0.5);
                 let near = players.iter().map(|p| p.distance(pos)).fold(f64::MAX, f64::min);
-                if near <= 24.0 || near > 128.0 {
+                // Un poisson ne nait pas la ou il s'en irait aussitot (64 blocs).
+                let gone = if list.iter().any(|e| mk::is_fish(e.kind)) { 64.0 } else { 128.0 };
+                if near <= 24.0 || near > gone {
                     continue;
                 }
                 let e = match entry {
@@ -349,7 +376,7 @@ impl Server {
                 if !self.water_fits(kind, [px, y, pz], pos) || !self.water_rule(kind, [px, y, pz], budget) {
                     continue;
                 }
-                let age = if !first && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
+                let age = if !first && !mk::is_fish(kind) && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
                 first = false;
                 self.spawn_mob(kind, pos, age, mk::max_hp(kind));
                 born += 1;
@@ -376,7 +403,7 @@ impl Server {
     fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
-            mk::IKA => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
+            k if k == mk::IKA || mk::is_fish(k) => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             mk::HOTARU_IKA => {
                 if p[1] > shared::chunk::SEA - 32 || *budget == 0 {
                     return false;

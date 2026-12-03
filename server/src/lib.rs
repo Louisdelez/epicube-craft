@@ -3028,6 +3028,21 @@ impl Server {
                 wear = true;
                 st.id
             }
+            // Un seau ou nage un poisson : son eau, puis le poisson relache (MobBucketItem).
+            x if items::fish_bucket(x).is_some() => {
+                let cell = if items::replaceable(b) { pos } else { place };
+                let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
+                if dist > 1 || !self.world.get(cell).is_some_and(|(cb, cm)| items::replaceable(cb) && !blocks::is_kelp(cb, cm)) {
+                    return false;
+                }
+                if self.dim == 1 {
+                    self.info(id, "L'eau s'evapore dans un sifflement");
+                } else {
+                    self.world.set(cell, WATER, 0);
+                }
+                self.release_fish(st, cell);
+                items::BUCKET
+            }
             items::WATER_BUCKET | items::LAVA_BUCKET => {
                 let cell = if items::replaceable(b) { pos } else { place };
                 let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
@@ -3056,6 +3071,7 @@ impl Server {
             let mut held = Stack { id: new_item, ..st };
             if new_item != st.id {
                 held.dur = items::max_dur(new_item);
+                held.art = 0;
             }
             if wear {
                 held.dur = held.dur.saturating_sub(1);

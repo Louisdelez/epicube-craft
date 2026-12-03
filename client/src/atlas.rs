@@ -1463,10 +1463,11 @@ mod palette_pont {
         use crate::models::{cell_origin, CELL, NAMES};
         const W: usize = 1024;
         // Roblox ne lit pas d'image de plus de 1024 x 1024 : seize modeles par planche, la premiere
-        // (planche-modeles.png) pour les modeles 0 a 15, la suivante (planche-modeles2.png) pour 16 a 31.
+        // (planche-modeles.png) pour les modeles 0 a 15, la suivante (planche-modeles2.png) pour 16 a 31, la
+        // troisieme (planche-modeles3.png) pour 32 a 47.
         const PER: usize = 16;
         let sheets_n = NAMES.len().div_ceil(PER);
-        assert!(sheets_n <= 2, "plus de 32 modeles : il faut une troisieme planche");
+        assert!(sheets_n <= 3, "plus de 48 modeles : il faut une quatrieme planche");
         let mut sheets = vec![vec![0u8; W * W * 4]; sheets_n];
         let place = |i: usize| ((i % 4) * CELL, ((i % PER) / 4) * CELL);
         for i in 0..NAMES.len() {

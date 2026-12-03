@@ -3981,6 +3981,10 @@ impl App {
                 l[1] = 255;
             }
             let mut k = if m.baby { 0.55 } else { 1.0 };
+            // La taille du sake, le gonflement du fugu.
+            if mk::is_fish(m.kind) {
+                k *= mk::fish_scale(m.kind, m.state.max(0.0) as i16) as f32;
+            }
             // Une creature de mod : la silhouette de sa creature de base, a sa taille et a sa teinte.
             let look = shared::mods::with_mob(m.skin, |d| (d.scale, d.color));
             if let Some((scale, _)) = look {

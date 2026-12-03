@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | TANUKI_FOOT | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -1250,6 +1250,23 @@ pub fn design(id: Id) -> Kit {
         COOKED_FISH => {
             fish(k, ma(0xB8824A, 0x5E3420, Pat::Bands), m(0xE8C890), m(0x8A5A30));
             k.b([0.0, 5.0, 0.0], [17.0, 0.5, 0.5], m(0xD8C48A));
+        }
+        COOKED_SABA => {
+            fish(k, ma(0xA8783E, 0x4E2E1A, Pat::Bands), m(0xE6CC98), m(0x7A5028));
+            k.b([0.0, 5.0, 0.0], [17.0, 0.5, 0.5], m(0xD8C48A));
+        }
+        RAW_SAKE => fish(k, ma(0x7E8AA4, 0x2E3244, Pat::Dots), m(0xF2C4B0), m(0xD86A58)),
+        // Les seaux ou nage un poisson : l'eau, et le poisson qui y tourne.
+        SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET => {
+            pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));
+            let (body, fin) = match id {
+                SABA_BUCKET => (m(0x3E84A0), m(0x2C6274)),
+                SAKE_BUCKET => (m(0xEE8C74), m(0xC85E48)),
+                _ => (m(0xE2B44A), m(0x8E6424)),
+            };
+            k.b([0.0, 8.6, 0.0], [3.6, 1.3, 1.6], body);
+            k.r([4.2, 8.9, 0.0], [1.2, 1.0, 0.4], fin, [0.0, 0.0, 30.0]);
+            k.b([-2.2, 9.4, 1.0], [0.5, 0.5, 0.4], INK);
         }
         FUGU => {
             // Poisson-globe : dos tachete, ventre blanc, piquants et petites nageoires.

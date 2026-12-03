@@ -112,6 +112,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
+        // Les poissons : un petit remous, tres clair.
+        mk::SABA | mk::SAKE | mk::FUGU => ("plouf", 2.2),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -249,6 +251,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::EXPLOSION => audio::play_tuned("explosion", Some(at), 1.0, 1.0, 72.0),
         // Le jet d'encre d'un calmar.
         kind::INK => audio::play_tuned("plouf", Some(at), 0.8, if pitch == 1 { 1.25 } else { 0.7 }, audio::RANGE),
+        // Un poisson : il fretille, le fugu se gonfle ou se degonfle, on le prend au seau.
+        kind::FISH => match pitch {
+            0 => audio::play_tuned("plouf", Some(at), 0.35, 1.9, audio::RANGE),
+            1 => audio::play_tuned("ouvre", Some(at), 0.6, 1.5, audio::RANGE),
+            2 => audio::play_tuned("ferme", Some(at), 0.6, 1.3, audio::RANGE),
+            _ => audio::play_tuned("plouf", Some(at), 0.8, 1.3, audio::RANGE),
+        },
         kind::LEVER => audio::play_at("levier", at, 0.8),
         kind::BUTTON => audio::play_at("bouton", at, 0.8),
         kind::PISTON => audio::play_tuned("piston", Some(at), 0.9, if pitch == 0 { 1.0 } else { 0.8 }, audio::RANGE),

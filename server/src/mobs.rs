@@ -166,6 +166,10 @@ enum Act {
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
     Sting(u32, u32),
+    /// Un poisson en rejoint un autre, son chef de banc : (poisson, chef).
+    School(u32, u32),
+    /// Le fugu gonfle pique un joueur : (joueur, degats, ticks de poison).
+    Puff(u32, f64, i32),
     /// Le vehicule fait descendre ses passagers.
     Eject(u32),
     /// Les passagers de la barque encaissent une chute : (barque, degats).
@@ -316,6 +320,10 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         let mut variant = self.pet_variant(kind, pos);
+        // Le sake nait petit, moyen ou grand.
+        if kind == mk::SAKE {
+            variant = mer::salmon_size(&mut self.rng);
+        }
         let (steed, robe) = self.steed_birth(kind);
         let hp = if mk::equine(kind) { steed.stats[0] } else { hp };
         if mk::equine(kind) {
@@ -411,6 +419,11 @@ impl Server {
         if s.kind == mk::SHEEP {
             m.pet.variant = s.variant & 15;
         }
+        // Un poisson : la taille du sake, et s'il vient d'un seau.
+        if mk::is_fish(s.kind) {
+            m.pet.variant = s.variant.min(2);
+            m.pet.kept = s.fuel == 1;
+        }
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
             m.pet.variant = s.variant.min(shared::woods::TAKE);
@@ -498,7 +511,14 @@ impl Server {
                 age: if m.age_lock { -mk::BABY_TIME - 1.0 } else { m.age },
                 yaw: m.yaw,
                 cargo: self.world.cargo.get(&m.id).cloned().unwrap_or_default(),
-                fuel: if m.kind == mk::KAMOSHIKA { m.steed.strength as i32 } else { m.ride.fuel },
+                // Un poisson relache d'un seau ne s'en va plus : `fuel` le dit.
+                fuel: if m.kind == mk::KAMOSHIKA {
+                    m.steed.strength as i32
+                } else if mk::is_fish(m.kind) {
+                    m.pet.kept as i32
+                } else {
+                    m.ride.fuel
+                },
                 push: [m.ride.push.x, m.ride.push.z],
                 fuse: m.ride.fuse,
                 off: m.ride.off,
@@ -636,6 +656,9 @@ impl Server {
         let scene = self.pet_scene();
         // Les coffres que tiennent ouverts les karakuri : un autre y fait la queue.
         let golem_busy: Vec<(u32, [i32; 3])> = self.mobs.iter().filter_map(|m| m.karakuri.opened.map(|t| (m.id, t))).collect();
+        // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
+        let shoal = mer::shoal(&self.mobs);
+        let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -734,8 +757,10 @@ impl Server {
             }
             // Une creature en laisse reste (requiresCustomPersistence).
             if m.leash.to.is_none() && ((monster && !m.pet.kept) || stray || passing) {
+                // Un poisson s'en va des 64 blocs (WATER_AMBIENT).
+                let gone = if mk::is_fish(m.kind) { 64.0 } else { 128.0 };
                 if let Some((_, d)) = near {
-                    if d > 128.0 {
+                    if d > gone {
                         m.dead = true;
                         continue;
                     }
@@ -809,6 +834,8 @@ impl Server {
                 }
             } else if m.kind == mk::BEE {
                 self.bee_step(m, &players, &lovers, &mut acts);
+            } else if mk::is_fish(m.kind) {
+                self.fish_step(m, &players, &shoal, &bodies, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
             } else if m.kind == mk::BRAISIER {
@@ -1389,6 +1416,7 @@ impl Server {
                         let n = self.rng.range(lo as i32, hi.max(lo) as i32 + 1);
                         (n > 0).then(|| Stack::new(item, n.min(64) as u8))
                     }).collect(),
+                    None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
@@ -1418,7 +1446,9 @@ impl Server {
                 }
                 // Butin : jusqu'a un objet de plus par niveau, pour chaque sorte de butin.
                 // La fourrure du tanuki n'en profite pas : elle est d'une piece, a sa couleur.
+                // Le poisson non plus : il tombe seul (pas de Butin dans sa table).
                 let fleece = m.kind == mk::SHEEP;
+                let looting = if mk::is_fish(m.kind) { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
                     .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st } })
@@ -1543,6 +1573,23 @@ impl Server {
                         if dmg > 0.0 {
                             self.fall_hurt(p, dmg);
                         }
+                    }
+                }
+                // Deux bancs fondes au meme tick ne se suivent pas l'un l'autre : un chef ne suit personne, un
+                // poisson suivi ne rejoint personne.
+                Act::School(fish, chief) => {
+                    let chief_free = self.mobs.iter().any(|f| f.id == chief && f.swim.leader.is_none());
+                    let followed = self.mobs.iter().any(|f| f.swim.leader == Some(fish));
+                    if let Some(f) = self.mobs.iter_mut().find(|f| f.id == fish && f.swim.leader.is_none()).filter(|_| chief_free && !followed && fish != chief) {
+                        f.swim.leader = Some(chief);
+                    }
+                }
+                // La piqure du fugu : ses degats, et le poison s'ils portent (pas en paisible).
+                Act::Puff(id, dmg, ticks) => {
+                    self.blame = Some(crate::sommeil::mob_label(mk::FUGU));
+                    let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
+                    if dmg > 0.0 && matches!(self.hurt(id, dmg, crate::blessure::Dmg::Attack, Vec3::ZERO, false, shared::proto::blow::PLAIN), Struck::Hurt) {
+                        self.give_effect(id, shared::effects::Effect::new(shared::effects::POISON, 0, ticks));
                     }
                 }
                 // La piqure : 2 points, et le poison 10 s en normal, 18 s en difficile.
@@ -2300,6 +2347,10 @@ impl Server {
         }
         // Un equide, un sanglier : l'apprivoiser, le nourrir, le harnacher, le monter (voir `montures`).
         if self.steed_interact(id, mob_id) {
+            return;
+        }
+        // Un poisson : le seau d'eau le prend (voir `mer`).
+        if self.fish_bucket_interact(id, mob_id) {
             return;
         }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).

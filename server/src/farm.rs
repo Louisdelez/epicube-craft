@@ -21,8 +21,11 @@ pub(crate) fn fishing_loot(rng: &mut Rng, luck: u8) -> Stack {
     let (k, r) = (rng.d() * (fish + junk + treasure), rng.d());
     let kind = if k < fish { 0.0 } else if k < fish + junk { 0.9 } else { 1.0 };
     let id = if kind < 0.85 {
-        if r < 0.87 {
+        // Les poissons : saba 60 (62, faute de nettaigyo), sake 25, fugu 13.
+        if r < 0.62 {
             items::RAW_FISH
+        } else if r < 0.87 {
+            items::RAW_SAKE
         } else {
             items::FUGU
         }
@@ -1983,7 +1986,7 @@ mod tests {
         for _ in 0..half {
             srv.tick_furnaces();
         }
-        assert_eq!(srv.world.furnaces[&grill].output.map(|s| s.id), Some(items::COOKED_FISH));
+        assert_eq!(srv.world.furnaces[&grill].output.map(|s| s.id), Some(items::COOKED_SABA));
         assert!(srv.world.furnaces[&furnace].output.is_none());
         assert_eq!(meta(&srv, grill) & 1, 1);
         // Le gril refuse ce qui n'est pas de la cuisine.
@@ -2038,7 +2041,7 @@ mod tests {
         let mut fish = 0;
         for _ in 0..2000 {
             let st = fishing_loot(&mut rng, 0);
-            fish += matches!(st.id, items::RAW_FISH | items::FUGU) as u32;
+            fish += matches!(st.id, items::RAW_FISH | items::RAW_SAKE | items::FUGU) as u32;
         }
         assert!((1600..1800).contains(&fish), "environ 85 % de poisson : {fish} sur 2000");
     }

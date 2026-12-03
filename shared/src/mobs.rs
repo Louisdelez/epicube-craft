@@ -66,6 +66,13 @@ pub const IKA: u8 = 30;
 /// La hotaru-ika, le calmar luisant (GlowSquid) : l'ika des eaux noires des profondeurs. Elle luit, sauf cent ticks
 /// apres un coup, et laisse son encre qui luit.
 pub const HOTARU_IKA: u8 = 31;
+/// Les poissons (AbstractFish) : le saba (la morue) et le sake (le saumon, en trois tailles) nagent en bancs et
+/// fuient les joueurs ; le fugu (le poisson-globe) se gonfle quand on l'approche et pique.
+pub const SABA: u8 = 32;
+pub const SAKE: u8 = 33;
+pub const FUGU: u8 = 34;
+/// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
+pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
 /// 27 cases), le daihachi-entonnoir (tremie de 5 cases qui avale ce qui passe au-dessus), le daihachi a poudre
 /// (explosif) et le kikansha, la locomotive a charbon. Aucun ne prend de passager. Les vehicules derives sont
@@ -146,6 +153,11 @@ pub fn sheet(kind: u8) -> Sheet {
         KARAKURI => sh(12.0, 1.76, 0.0, 0.0, 16.0, (0.245, 0.98)),
         // Le calmar et le calmar luisant : 10 PV, 0,8 x 0,8 ; ils nagent a leur rythme (voir `server::mobs::mer`).
         IKA | HOTARU_IKA => sh(10.0, 0.0, 0.0, 0.0, 16.0, (0.4, 0.8)),
+        // Les poissons : 3 PV ; la morue 0,5 x 0,3, le saumon moyen 0,7 x 0,4, le poisson-globe degonfle
+        // 0,35 x 0,35 (voir `fish_scale`).
+        SABA => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.25, 0.3)),
+        SAKE => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.35, 0.4)),
+        FUGU => sh(3.0, 0.0, 0.0, 0.0, 16.0, (0.175, 0.35)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -161,7 +173,33 @@ pub fn age_lockable(kind: u8) -> bool {
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
 pub fn aquatic(kind: u8) -> bool {
-    matches!(kind, IKA | HOTARU_IKA)
+    matches!(kind, IKA | HOTARU_IKA) || is_fish(kind)
+}
+
+/// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
+pub fn is_fish(kind: u8) -> bool {
+    matches!(kind, SABA | SAKE | FUGU)
+}
+
+/// Un poisson de banc (AbstractSchoolingFish) et la taille de son banc au plus (le saba neuf, le sake sept).
+pub fn school(kind: u8) -> Option<usize> {
+    match kind {
+        SABA => Some(9),
+        SAKE => Some(7),
+        _ => None,
+    }
+}
+
+/// La taille d'un poisson selon son etat : le sake petit, moyen ou grand (0,5, 1, 1,5), le fugu degonfle, a demi
+/// ou tout gonfle (1, 1,4, 2 fois sa taille degonflee).
+pub fn fish_scale(kind: u8, state: i16) -> f64 {
+    match (kind, state) {
+        (SAKE, 0) => 0.5,
+        (SAKE, 2) => 1.5,
+        (FUGU, 1) => 1.4,
+        (FUGU, 2) => 2.0,
+        _ => 1.0,
+    }
 }
 
 /// Un compagnon : il s'apprivoise, suit son maitre et s'assied sur ordre (TamableAnimal).
@@ -381,6 +419,8 @@ pub mod karakuri {
 pub fn model_of(kind: u8, state: i16) -> u8 {
     if kind == KARAKURI {
         KARAKURI + karakuri::age(state.max(0))
+    } else if kind == FUGU && state > 0 {
+        FUGU_PUFFED
     } else {
         model(kind)
     }
@@ -564,8 +604,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         // L'abeille, les fleurs.
         BEE => crate::flowers::bee_food(id),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
-        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::FUGU),
-        NEKO => id == items::RAW_FISH,
+        OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU),
+        NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         // Les equides (HORSE_FOOD) : le riz, le kuromitsu (le sucre), la botte de wara, la pomme, le daikon et le
         // daikon dore ; la kamoshika, le riz et la wara ; le rakuda, le cactus.
         UMA | ROBA | RABA | HONE_UMA => matches!(id, items::WHEAT_ITEM | items::KUROMITSU | items::APPLE | items::CARROT_ITEM | items::GOLDEN_DAIKON) || id == crate::blocks::WARA as Id,

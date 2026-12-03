@@ -557,7 +557,7 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:bucket` | seau vide, pile de 16 | Seau en bois `BUCKET` items.rs:90 | différent : pile de 1 (items.rs:340) | — |
 | `minecraft:water_bucket` `minecraft:lava_bucket` (×2) | seaux d'eau (s'évapore au Nether) et de lave (1 000 s de combustible) | `WATER_BUCKET` `LAVA_BUCKET` items.rs:91-92 | identique (`server/src/lib.rs:2319-2329`, craft.rs:286) | — |
 | `minecraft:milk_bucket` | retire tous les effets | — (le thé vert retire poison et nausée, `server/src/farm.rs:280`) | absent | lait de vache « gyūnyū » en seau |
-| `minecraft:powder_snow_bucket` `minecraft:*_bucket` (×8) | seau de neige poudreuse ; seaux à poisson, axolotl, têtard, cube de soufre (**26.3**) | — | absent | seau à poisson rouge « kingyo » |
+| `minecraft:powder_snow_bucket` `minecraft:*_bucket` (×8) | seau de neige poudreuse ; seaux à poisson, axolotl, têtard, cube de soufre (**26.3**) | Seaux de saba, de sake, de fugu `SABA_BUCKET` `SAKE_BUCKET` `FUGU_BUCKET` (D9b) | différent : les trois seaux à poisson sont là (le sake garde sa taille) ; les autres attendent leurs créatures | seau à poisson rouge « kingyo » |
 | `minecraft:compass` `minecraft:recovery_compass` `minecraft:clock` `minecraft:spyglass` (×4) | boussole, boussole de récupération (lieu de la mort), horloge, longue-vue | — | absent | boussole « hōi-ban », boussole des âmes, horloge « wadokei », lunette « tōmegane » |
 | `minecraft:map` `minecraft:filled_map` (×2) | carte vierge et carte remplie (zoom 0–4) | — | absent | carte « ezu » |
 | `minecraft:*_map` (×16) | 16 cartes d'explorateur (trésor, monument, manoir, villages…) | — | absent | cartes au trésor des pirates « wakō » |
@@ -628,8 +628,9 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:
 | `minecraft:rabbit_stew` | 10 / 12 ; bol | Marmite nabe `NABE` items.rs:109 | identique | — |
 | `minecraft:mushroom_stew` | 6 / 7,2 ; bol ; pile de 1 | Kinoko-jiru `items::KINOKO_JIRU` (D6f) | identique : un bol et deux champignons (shiitake, beni-tengu-take, saru-no-koshikake), sans forme ; 6 / 7,2, pile de 1, le bol revient | ragoût de champignons japonais |
 | `minecraft:suspicious_stew` | 6 / 7,2 + effet de la fleur | — | absent | soupe de l'herboriste |
-| `minecraft:cod` `minecraft:salmon` (×2) | 2 / 0,4 | Poisson cru `RAW_FISH` items.rs:112 | identique (fusion) | — |
-| `minecraft:cooked_salmon` | 6 / 9,6 | Poisson grillé `COOKED_FISH` items.rs:113 | identique | — |
+| `minecraft:cod` `minecraft:salmon` (×2) | 2 / 0,4 | Saba cru `RAW_FISH`, sake cru `RAW_SAKE` (D9b) | identique | — |
+| `minecraft:cooked_cod` | 5 / 6 | Saba grillé `COOKED_SABA` (D9b) | identique | — |
+| `minecraft:cooked_salmon` | 6 / 9,6 | Sake grillé `COOKED_FISH` | identique | — |
 | `minecraft:cooked_cod` | 5 / 6 | même poisson grillé | différent : 6 / 9,6 (fusion avec le saumon) | — |
 | `minecraft:tropical_fish` | 1 / 0,2 | — | absent | poisson-clown d'Okinawa |
 | `minecraft:pufferfish` | 1 / 0,2 ; faim III, nausée, poison II 60 s | Fugu `FUGU` items.rs:114 | identique (durées des effets non vérifiées) | — |
