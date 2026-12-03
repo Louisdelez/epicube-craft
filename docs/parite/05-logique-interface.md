@@ -20,9 +20,9 @@ Conventions :
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 214 | 72 (34 %) | 54 (25 %) | 88 (41 %) |
+| A — Logique des blocs | 214 | 75 (35 %) | 52 (24 %) | 87 (41 %) |
 | B — Interface et contrôle | 231 | 64 (28 %) | 48 (21 %) | 119 (52 %) |
-| **Total** | **445** | **136 (31 %)** | **102 (23 %)** | **207 (47 %)** |
+| **Total** | **445** | **139 (31 %)** | **100 (22 %)** | **206 (46 %)** |
 
 Lecture rapide : le **cœur des circuits** (force 0–15, charges fortes/faibles, délais de lanterne, relais,
 balance, daruma, lampe, grillage, sceau, limite de 12 blocs) est déjà calqué sur Minecraft au tick près.
@@ -274,10 +274,10 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Citrouille sur tige (case voisine sur terre, une à la fois) | culture | tige de kabocha `sim.rs:263-281` | `identique` | — |
 | Pastèque sur tige | culture | — | `absent` | Suika |
 | Poudre d'os sur culture (+2 à 5 stades sur 7) | accélérer | engrais +1 à 2 sur 3 `server/src/farm.rs:139-143` | `identique` (même proportion) | — |
-| Pousse d'arbre : 2 étapes à 1/7, lumière ≥ 9 | reboisement | arbre direct à 0,15, sans lumière `sim.rs:299-303` | `différent` | 2 étapes |
-| Poudre d'os sur pousse : 45 % par étape | accélérer | 45 % → arbre direct `farm.rs:148` | `différent` | — |
-| Chêne : tronc 4–6 | forme | 4 + 0..2 `sim.rs:327` | `identique` | — |
-| Arbres 2×2 (épicéa géant, chêne noir…) | gros arbres | — | `absent` | Grand cèdre (sugi) de 2×2 |
+| Pousse d'arbre : 2 étapes à 1/7, lumière ≥ 9 | reboisement | deux étapes à 1/7, lumière ≥ 9 au-dessus de la pousse, une pousse par essence ; l'arbre vient de `shared/src/trees.rs`, le même que celui du monde, et la pousse attend s'il n'a pas la place (`grow_tree` de `server/src/arbres.rs`, D6a) | `identique` | — |
+| Poudre d'os sur pousse : 45 % par étape | accélérer | 45 % par dose, une étape à la fois (`server/src/farm.rs`, `advance_tree`) | `identique` | — |
+| Chêne : tronc 4–6 | forme | hinoki : 4 + 0..2, et le grand hinoki une fois sur dix (`heights` et `grown` de `shared/src/trees.rs`, D6a) | `identique` | — |
+| Arbres 2×2 (épicéa géant, chêne noir…) | gros arbres | quatre pousses pareilles en carré : sugi géant (élancé une fois sur deux), kusu géant, keyaki et yanagi (qui ne poussent qu'ainsi) ; le carré se cherche dans l'ordre de `TreeGrower` (D6a) | `identique` | — |
 | Herbe qui s'étend (lumière ≥ 9, cible lumière ≥ 4, y −3..+1, 4 essais) | verdir | 1 essai, ±1 partout, sans lumière `sim.rs:304-315` | `différent` | — |
 | Herbe qui meurt sous un bloc opaque | entretien | `sim.rs:305-306` | `identique` | — |
 | Poudre d'os sur herbe (jusqu'à 128 essais en marche aléatoire) | fleurs | 10 essais dans ±3 `farm.rs:167` | `différent` | — |

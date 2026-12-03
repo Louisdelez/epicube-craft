@@ -110,10 +110,10 @@ pub fn any(b: B) -> bool {
     index(b).is_some() || tall(b) || petals(b)
 }
 
-/// Ce que butine la mitsubachi et ce qui l'attire en main (`bee_food`, `flowers`) : les fleurs, petites et grandes,
-/// les petales de sakura et la fleur de saboten.
+/// Ce que butine la mitsubachi et ce qui l'attire en main (`bee_attractive`, `flowers`) : les fleurs, petites et
+/// grandes, les petales de sakura, la fleur de saboten, le feuillage du sakura et la pousse du hirugi.
 pub fn bee_food(b: B) -> bool {
-    small(b) || tall(b) || petals(b) || b == CACTUS_FLOWER
+    small(b) || tall(b) || petals(b) || b == CACTUS_FLOWER || b == crate::blocks::LEAVES || b == crate::woods::sapling(crate::woods::HIRUGI)
 }
 
 /// La teinture qu'une fleur donne a l'etabli.

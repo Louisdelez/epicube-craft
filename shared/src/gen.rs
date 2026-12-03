@@ -11,6 +11,7 @@
 use crate::blocks::*;
 use crate::chunk::{idx, Chunk, H, SEA};
 use crate::items::{self, Slot, Stack};
+use crate::trees as tr;
 use crate::util::{fbm2, hash, noise2, noise3, Rng};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -136,37 +137,235 @@ fn entrance(seed: u32, x: i32, z: i32) -> bool {
     noise2(x as f64 * 0.03, z as f64 * 0.03, seed.wrapping_add(9)) > 0.5
 }
 
-/// Essences d'arbres.
-const SAKURA: u8 = 0;
-const SUGI: u8 = 1;
-const MOMIJI: u8 = 2;
+/// Un bois : ce qui y pousse, et a quel point il est serre.
+pub struct Wood {
+    pub name: &'static str,
+    /// Les essais d'arbre pour 10 000 colonnes : les `count` de Minecraft, donnes pour un chunk de 256 colonnes.
+    pub tries: u32,
+    /// La part des arbres qui portent un nid de mitsubachi, pour mille.
+    pub bees: u32,
+    /// Les formes d'arbre et leur poids ; `BARE` : l'essai ne donne rien.
+    pub mix: &'static [(u8, u32)],
+}
 
-/// (hauteur du sol, hauteur du tronc, essence) si un arbre pousse sur cette colonne.
-fn tree_at(seed: u32, x: i32, z: i32) -> Option<(i32, i32, u8)> {
-    let (h, biome) = column(seed, x, z);
-    if h <= SEA + 1 {
-        return None;
+/// Un essai qui ne donne pas d'arbre (les champignons geants et les arbres tombes de Minecraft, a venir).
+const BARE: u8 = 255;
+/// Le bois le plus serre : la jungle de kusu et ses 50 essais par chunk (51 une fois sur dix).
+const DENSEST: u32 = 1957;
+
+/// Le bois de sakura (cherry_grove) : 10 essais par chunk (11 une fois sur dix), un nid sur vingt arbres.
+pub static SAKURA_GROVE: Wood = Wood { name: "Bois de sakura", tries: 394, bees: 50, mix: &[(tr::SAKURA, 1)] };
+/// La foret melee (forest) : des hinoki, un shirakaba sur cinq, un grand hinoki sur douze.
+pub static MIXED_FOREST: Wood = Wood { name: "Forêt mêlée", tries: 394, bees: 2, mix: &[(tr::SHIRAKABA, 200), (tr::GREAT_HINOKI, 80), (tr::HINOKI, 720)] };
+/// Le bois de shirakaba (birch_forest), et le vieux bois ou un arbre sur deux est grand (old_growth_birch_forest).
+pub static SHIRAKABA_GROVE: Wood = Wood { name: "Bois de shirakaba", tries: 394, bees: 2, mix: &[(tr::SHIRAKABA, 1)] };
+pub static OLD_SHIRAKABA_GROVE: Wood = Wood { name: "Vieux bois de shirakaba", tries: 394, bees: 2, mix: &[(tr::TALL_SHIRAKABA, 1), (tr::SHIRAKABA, 1)] };
+/// Le bois sombre de keyaki (dark_forest) : 16 essais par chunk, deux keyaki sur trois arbres.
+pub static KEYAKI_WOOD: Wood = Wood { name: "Bois sombre de keyaki", tries: 625, bees: 0, mix: &[(BARE, 74), (tr::KEYAKI, 617), (tr::SHIRAKABA, 62), (tr::GREAT_HINOKI, 25), (tr::HINOKI, 222)] };
+/// Le jardin pale de yanagi (pale_garden), au coeur des bois sombres.
+pub static YANAGI_GARDEN: Wood = Wood { name: "Jardin pâle de yanagi", tries: 625, bees: 0, mix: &[(tr::YANAGI, 1)] };
+/// La foret de sugi (taiga) : un sugi elance sur trois.
+pub static SUGI_FOREST: Wood = Wood { name: "Forêt de sugi", tries: 394, bees: 0, mix: &[(tr::SLIM_SUGI, 1), (tr::SUGI, 2)] };
+/// La vieille foret de sugi (old_growth_spruce_taiga) : un geant sur trois.
+pub static OLD_SUGI_FOREST: Wood = Wood { name: "Vieille forêt de sugi", tries: 394, bees: 0, mix: &[(tr::GIANT_SUGI, 3), (tr::SLIM_SUGI, 2), (tr::SUGI, 4)] };
+/// La vieille foret de sugi elances (old_growth_pine_taiga) : trois geants elances sur dix.
+pub static OLD_SLIM_FOREST: Wood = Wood { name: "Vieille forêt de sugi élancés", tries: 394, bees: 0, mix: &[(tr::GIANT_SUGI, 26), (tr::GIANT_SLIM_SUGI, 300), (tr::SLIM_SUGI, 225), (tr::SUGI, 449)] };
+/// Le pays de neige : la foret de sugi sous la neige (snowy_taiga), et les champs (snowy_plains) ou un sugi se
+/// dresse de loin en loin.
+pub static SNOWY_SUGI_FOREST: Wood = Wood { name: "Forêt de sugi enneigée", tries: 394, bees: 0, mix: &[(tr::SLIM_SUGI, 1), (tr::SUGI, 2)] };
+pub static SNOW_FIELD: Wood = Wood { name: "Champs de neige", tries: 4, bees: 0, mix: &[(tr::SUGI, 1)] };
+/// L'erabliere (la foret tachetee de la 26.3, ses peupliers) : 6 essais par chunk, le rouge d'abord, pour le theme.
+pub static KAEDE_WOOD: Wood = Wood { name: "Érablière", tries: 234, bees: 0, mix: &[(tr::KAEDE, 300), (tr::KAEDE_ORANGE, 140), (tr::KAEDE_GOLD, 90), (tr::SUGI, 27), (BARE, 120)] };
+/// La plaine (plains) : un arbre tous les vingt chunks, un grand hinoki sur trois.
+pub static OPEN_PLAIN: Wood = Wood { name: "Plaine", tries: 2, bees: 50, mix: &[(tr::GREAT_HINOKI, 1), (tr::HINOKI, 2)] };
+/// La savane de matsu (savanna), du cote chaud des plaines.
+pub static MATSU_SAVANNA: Wood = Wood { name: "Savane de matsu", tries: 43, bees: 0, mix: &[(tr::MATSU, 4), (tr::HINOKI, 1)] };
+/// Le marais (swamp) et, du cote chaud, la mangrove de hirugi (mangrove_swamp : 25 essais par chunk).
+pub static MARSH: Wood = Wood { name: "Marais", tries: 82, bees: 0, mix: &[(tr::MARSH_HINOKI, 1)] };
+pub static HIRUGI_MANGROVE: Wood = Wood { name: "Mangrove de hirugi", tries: 977, bees: 0, mix: &[(tr::TALL_HIRUGI, 85), (tr::HIRUGI, 15)] };
+/// La bambouseraie, qui reste claire entre ses bambous : les arbres de la lisiere de jungle (sparse_jungle, 2 essais
+/// par chunk, 3 une fois sur dix) plutot que les geants serres de bamboo_jungle ; et, par endroits, la jungle de
+/// kusu (jungle) et ses geants.
+pub static BAMBOO_GROVE: Wood = Wood { name: "Bambouseraie", tries: 82, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::KUSU, 450)] };
+pub static KUSU_JUNGLE: Wood = Wood { name: "Jungle de kusu", tries: DENSEST, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::GIANT_KUSU, 150), (tr::KUSU, 300)] };
+
+impl Wood {
+    /// La forme d'arbre que donne un tirage.
+    fn pick(&self, r: u32) -> Option<u8> {
+        let total: u32 = self.mix.iter().map(|m| m.1).sum();
+        let mut k = (r / 10000) % total;
+        for &(kind, weight) in self.mix {
+            if k < weight {
+                return (kind != BARE).then_some(kind);
+            }
+            k -= weight;
+        }
+        None
     }
-    let (rarity, kind) = match biome {
-        Biome::Forest => (28, SAKURA),
-        Biome::Cedar => (20, SUGI),
-        Biome::Maple => (26, MOMIJI),
-        Biome::Plains => (350, SAKURA),
-        Biome::Snow => (130, SUGI),
-        Biome::Swamp => (110, SAKURA),
-        Biome::Bamboo => (260, SAKURA),
-        _ => return None,
-    };
+}
+
+/// Le bois d'une colonne : chaque biome boise se partage en bois, par grandes taches (deux bruits lents), comme
+/// les forets de Minecraft se partagent en biomes voisins.
+pub fn wood(seed: u32, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
+    let (fx, fz) = (x as f64, z as f64);
+    let patch = |k: u32, scale: f64| noise2(fx * scale, fz * scale, seed.wrapping_add(k));
+    let warm = || fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2);
+    Some(match biome {
+        Biome::Forest => {
+            let (dark, grove) = (patch(41, 0.007), patch(40, 0.011));
+            // La moitie de la foret est de sakura ; un cinquieme, melee ; un autre, de shirakaba ; le reste, des bois
+            // sombres, avec un jardin pale au coeur des plus grands.
+            if dark > 0.8 {
+                &YANAGI_GARDEN
+            } else if dark > 0.5 {
+                &KEYAKI_WOOD
+            } else if grove < -0.7 {
+                &OLD_SHIRAKABA_GROVE
+            } else if grove < -0.4 {
+                &SHIRAKABA_GROVE
+            } else if grove < -0.05 {
+                &MIXED_FOREST
+            } else {
+                &SAKURA_GROVE
+            }
+        }
+        Biome::Cedar => {
+            let old = patch(40, 0.011);
+            if old > 0.5 {
+                &OLD_SUGI_FOREST
+            } else if old < -0.5 {
+                &OLD_SLIM_FOREST
+            } else {
+                &SUGI_FOREST
+            }
+        }
+        Biome::Snow => {
+            if patch(40, 0.011) > 0.15 {
+                &SNOWY_SUGI_FOREST
+            } else {
+                &SNOW_FIELD
+            }
+        }
+        Biome::Maple => &KAEDE_WOOD,
+        Biome::Plains => {
+            if warm() > 0.09 {
+                &MATSU_SAVANNA
+            } else {
+                &OPEN_PLAIN
+            }
+        }
+        Biome::Swamp => {
+            if warm() > 0.06 {
+                &HIRUGI_MANGROVE
+            } else {
+                &MARSH
+            }
+        }
+        Biome::Bamboo => {
+            if patch(40, 0.011) > 0.2 {
+                &KUSU_JUNGLE
+            } else {
+                &BAMBOO_GROVE
+            }
+        }
+        Biome::Desert | Biome::Mountain | Biome::Volcano => return None,
+    })
+}
+
+/// Un essai d'arbre sur cette colonne : (hauteur du sol, forme, bois, tirage). Reste a voir s'il est a l'ombre
+/// d'un autre (`shaded`).
+fn sprout(seed: u32, x: i32, z: i32) -> Option<(i32, u8, &'static Wood, u32)> {
+    // Le tirage d'abord, qui ecarte quatre colonnes sur cinq sans rien calculer du terrain.
     let r = hash(x, 7, z, seed);
-    if r % rarity != 0 || entrance(seed, x, z) {
+    if r % 10000 >= DENSEST {
         return None;
     }
-    let trunk = match kind {
-        SUGI => 7 + ((r >> 8) % 4) as i32,
-        MOMIJI => 4 + ((r >> 8) % 2) as i32,
-        _ => 4 + ((r >> 8) % 3) as i32,
+    let (h, biome) = column(seed, x, z);
+    let wood = wood(seed, x, z, biome)?;
+    if r % 10000 >= wood.tries {
+        return None;
+    }
+    let kind = wood.pick(r)?;
+    // Le pied au sec (dans les marais, sous deux cases d'eau au plus), loin des entrees de grottes.
+    let dry = if biome == Biome::Swamp { h >= SEA - 2 } else { h > SEA + 1 };
+    (dry && !entrance(seed, x, z)).then_some((h, kind, wood, r))
+}
+
+/// Un arbre ne pousse pas sous le houppier d'un autre, plante avant lui : les essais se font du plus petit tirage
+/// au plus grand, et l'on tient les voisins pour des arbres du meme bois (c'est vrai partout, sauf aux lisieres).
+fn shaded(seed: u32, x: i32, z: i32, wood: &Wood, r: u32) -> bool {
+    let far = tr::WIDEST_CROWN;
+    for dz in -far..=far {
+        for dx in -far..=far {
+            let o = hash(x + dx, 7, z + dz, seed);
+            if o % 10000 < wood.tries && (o, dx, dz) < (r, 0, 0) && wood.pick(o).is_some_and(|k| dx.abs().max(dz.abs()) <= tr::crown(k)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// (hauteur du sol, forme, nid de mitsubachi) si un arbre pousse sur cette colonne.
+pub fn tree_at(seed: u32, x: i32, z: i32) -> Option<(i32, u8, bool)> {
+    let (h, kind, wood, r) = sprout(seed, x, z)?;
+    (!shaded(seed, x, z, wood, r)).then(|| (h, kind, nested(seed, x, z, kind, wood)))
+}
+
+fn nested(seed: u32, x: i32, z: i32, kind: u8, wood: &Wood) -> bool {
+    tr::bees(kind) && hash(x, 11, z, seed) % 1000 < wood.bees
+}
+
+/// Jusqu'ou chercher les arbres qui debordent sur un chunk : le plus large (10 cases, 11 pour un tronc de quatre).
+const FAR: i32 = 11;
+
+/// Les hauteurs du sol autour d'un chunk, calculees a la demande et retenues : les arbres voisins s'y reportent tous.
+struct Grounds {
+    seed: u32,
+    /// Le coin de la fenetre, et son cote.
+    corner: [i32; 2],
+    side: i32,
+    known: std::cell::RefCell<Vec<i32>>,
+}
+
+impl Grounds {
+    fn new(seed: u32, x0: i32, z0: i32) -> Grounds {
+        let margin = 2 * FAR;
+        let side = 16 + 2 * margin;
+        Grounds { seed, corner: [x0 - margin, z0 - margin], side, known: std::cell::RefCell::new(vec![i32::MIN; (side * side) as usize]) }
+    }
+
+    fn at(&self, x: i32, z: i32) -> i32 {
+        let (i, j) = (x - self.corner[0], z - self.corner[1]);
+        if !(0..self.side).contains(&i) || !(0..self.side).contains(&j) {
+            return column(self.seed, x, z).0;
+        }
+        let k = (j * self.side + i) as usize;
+        let mut known = self.known.borrow_mut();
+        if known[k] == i32::MIN {
+            known[k] = column(self.seed, x, z).0;
+        }
+        known[k]
+    }
+}
+
+/// L'arbre d'une colonne, construit : ses blocs autour de son pied, pose une case au-dessus du sol. Il pousse sur
+/// le relief tel que le dessine `column` (le sol, et l'eau jusqu'au niveau de la mer, que son tronc traverse),
+/// sans rien d'autre autour de lui : chaque chunk le retrouve ainsi tout pareil, et n'en garde que ce qui tombe
+/// chez lui, dans l'air. Comme dans Minecraft, il ne pousse pas la ou le terrain ne lui laisse pas sa place.
+fn grow(seed: u32, x: i32, z: i32, h: i32, kind: u8, grounds: &Grounds) -> Option<(tr::Tree, Rng)> {
+    let mut rng = Rng::new((hash(x, 13, z, seed) as u64) << 32 | hash(x, 17, z, seed) as u64);
+    let land = |p: [i32; 3]| {
+        let y = h + 1 + p[1];
+        if y <= grounds.at(x + p[0], z + p[2]) {
+            tr::Cell::Hard
+        } else if y <= SEA {
+            tr::Cell::Water
+        } else {
+            tr::Cell::Air
+        }
     };
-    Some((h, trunk, kind))
+    tr::build(kind, &mut rng, h + 1, H as i32, &land).map(|t| (t, rng))
 }
 
 /// Grotte ? Trois familles, comme autant de bruits :
@@ -1379,86 +1578,53 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
         }
     }
 
-    // Arbres : on parcourt aussi les colonnes voisines pour les feuillages qui debordent.
-    for z in z0 - 3..z0 + 19 {
-        for x in x0 - 3..x0 + 19 {
-            let Some((h, trunk, kind)) = tree_at(seed, x, z) else { continue };
-            let mut put = |px: i32, py: i32, pz: i32, b: B| {
-                let (lx, lz) = (px - x0, pz - z0);
-                if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&py) {
-                    let (ux, uy, uz) = (lx as usize, py as usize, lz as usize);
-                    let cur = c.get(ux, uy, uz);
-                    if matches!(cur, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(cur) || crate::flowers::petals(cur) || (b == LOG && matches!(cur, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES)) {
-                        c.set(ux, uy, uz, b);
-                    }
-                }
+    // Arbres : on parcourt aussi les colonnes voisines, aussi loin que le plus large des arbres peut s'etendre.
+    let grounds = Grounds::new(seed, x0, z0);
+    for z in z0 - FAR..z0 + 16 + FAR {
+        for x in x0 - FAR..x0 + 16 + FAR {
+            let Some((h, kind, wood, r)) = sprout(seed, x, z) else { continue };
+            // Trop loin pour deborder sur ce chunk ? (Un tronc de quatre buches s'etend d'une case de plus.)
+            let (west, east) = (tr::reach(kind), tr::reach(kind) + tr::wide(kind) as i32);
+            if x + east < x0 || x - west > x0 + 15 || z + east < z0 || z - west > z0 + 15 || shaded(seed, x, z, wood, r) {
+                continue;
+            }
+            let Some((tree, mut rng)) = grow(seed, x, z, h, kind, &grounds) else { continue };
+            let spot = |p: [i32; 3]| {
+                let (lx, y, lz) = (x + p[0] - x0, h + 1 + p[1], z + p[2] - z0);
+                ((0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&y)).then_some((lx as usize, y as usize, lz as usize))
             };
-            let top = h + trunk;
-            match kind {
-                // Cedre : fut elance, branches en etages qui s'elargissent vers le bas.
-                SUGI => {
-                    put(x, top + 1, z, CEDAR_LEAVES);
-                    for i in 0..trunk - 2 {
-                        let r: i32 = if i % 2 == 0 { 1 } else if i > 4 { 3 } else { 2 };
-                        for dz in -r..=r {
-                            for dx in -r..=r {
-                                if dx.abs() + dz.abs() <= r + (r > 1) as i32 {
-                                    put(x + dx, top - i, z + dz, CEDAR_LEAVES);
-                                }
-                            }
-                        }
-                    }
-                    for y in h + 1..=top {
-                        put(x, y, z, LOG);
+            // Sous le tronc, le sol devient de la terre.
+            for s in &tree.soil {
+                if let Some((ux, uy, uz)) = spot(*s) {
+                    if !matches!(c.get(ux, uy, uz), DIRT | MOSS | BEDROCK) {
+                        c.set(ux, uy, uz, DIRT);
                     }
                 }
-                // Erable : tronc court, large couronne aplatie.
-                MOMIJI => {
-                    for (dy, r) in [(-2, 2), (-1, 3), (0, 3), (1, 2)] {
-                        for dz in -r..=r {
-                            for dx in -r..=r {
-                                let far = dx * dx + dz * dz;
-                                if far <= r * r + 1 && !(far > r * r - 2 && hash(x + dx, top + dy, z + dz, seed) % 3 == 0) {
-                                    put(x + dx, top + dy, z + dz, MAPLE_LEAVES);
-                                }
-                            }
-                        }
-                    }
-                    for y in h + 1..=top - 1 {
-                        put(x, y, z, LOG);
+            }
+            // Le feuillage ne prend que la place de l'air, des herbes et des fleurs ; une buche prend aussi celle
+            // d'un feuillage, de l'eau et de ce qui pousse dessus.
+            let soft = |b: B| matches!(b, AIR | TALLGRASS | BAMBOO) || crate::flowers::small(b) || crate::flowers::petals(b);
+            for p in &tree.leaves {
+                if let Some((ux, uy, uz)) = spot(*p) {
+                    if soft(c.get(ux, uy, uz)) {
+                        set_m(&mut c, ux, uy, uz, tree.leaf(), crate::woods::LEAF_WILD);
                     }
                 }
-                // Cerisier : boule de feuillage.
-                _ => {
-                    for dy in -2..=1 {
-                        let r: i32 = if dy >= 0 { 1 } else { 2 };
-                        for dz in -r..=r {
-                            for dx in -r..=r {
-                                let corner = dx.abs() == r && dz.abs() == r;
-                                if corner && (dy == 1 || hash(x + dx, top + dy, z + dz, seed) % 2 == 0) {
-                                    continue;
-                                }
-                                put(x + dx, top + dy, z + dz, LEAVES);
-                            }
-                        }
+            }
+            for (p, axis) in &tree.logs {
+                if let Some((ux, uy, uz)) = spot(*p) {
+                    let cur = c.get(ux, uy, uz);
+                    if soft(cur) || foliage(cur) || crate::flowers::tall(cur) || matches!(cur, WATER | LOTUS) {
+                        set_m(&mut c, ux, uy, uz, tree.log(), *axis);
                     }
-                    for y in h + 1..=top - 1 {
-                        put(x, y, z, LOG);
-                    }
-                    // Un cerisier sur vingt, dans la foret ou la plaine, porte un nid de mitsubachi contre son
-                    // tronc, sous le feuillage, tourne vers l'est, l'ouest ou le sud (jamais le nord).
-                    let nr = hash(x, 11, z, seed);
-                    if nr % 20 == 0 && matches!(column(seed, x, z).1, Biome::Forest | Biome::Plains) {
-                        let ny = top - 3;
-                        for k in 0..3u32 {
-                            let face = [2u8, 0, 1][((nr >> 5) + k) as usize % 3];
-                            let d = crate::signal::DIRS4[face as usize];
-                            let (lx, lz) = (x + d[0] - x0, z + d[2] - z0);
-                            if (0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32).contains(&ny) && c.get(lx as usize, ny as usize, lz as usize) == AIR {
-                                set_m(&mut c, lx as usize, ny as usize, lz as usize, BEE_NEST, face);
-                                break;
-                            }
-                        }
+                }
+            }
+            // Le nid de mitsubachi, contre le tronc, tourne vers le sud.
+            if nested(seed, x, z, kind, wood) {
+                let own: std::collections::HashSet<[i32; 3]> = tree.logs.iter().map(|l| l.0).chain(tree.leaves.iter().copied()).collect();
+                if let Some((ux, uy, uz)) = tr::nest(&tree, &mut rng, &|q| q[1] >= 0 && !own.contains(&q)).and_then(spot) {
+                    if c.get(ux, uy, uz) == AIR {
+                        set_m(&mut c, ux, uy, uz, BEE_NEST, 2);
                     }
                 }
             }
@@ -1758,25 +1924,230 @@ mod tests {
         assert!(wisteria > 50, "glycines : {wisteria}");
     }
 
+    /// Les bois : la place de chacun parmi les terres boisees, et ses arbres par chunk (les essais gardes, puis ceux
+    /// qui tiennent debout sur le relief). A lancer pour mesurer :
+    /// `cargo test --release -p shared -- --ignored census --nocapture`.
     #[test]
-    fn each_forest_has_its_trees() {
-        let mut leaves = HashSet::new();
-        for (biome, leaf) in [(Biome::Forest, LEAVES), (Biome::Cedar, CEDAR_LEAVES), (Biome::Maple, MAPLE_LEAVES)] {
-            let spot = (-200..200).flat_map(|i| (-200..200).map(move |j| (i * 16 + 8, j * 16 + 8))).find(|(x, z)| {
-                let (h, b) = column(SEED, *x, *z);
-                b == biome && h > SEA + 3 && [(8, 8), (-8, -8), (8, -8), (-8, 8)].iter().all(|(dx, dz)| column(SEED, x + dx, z + dz).1 == biome)
-            });
-            let (x, z) = spot.unwrap_or_else(|| panic!("aucun {biome:?} trouve"));
-            let mut n = 0;
-            for dz in -1..=1 {
-                for dx in -1..=1 {
-                    n += count(&surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz), leaf);
+    #[ignore]
+    fn census() {
+        use std::collections::BTreeMap;
+        let mut area: BTreeMap<&str, (u32, u32, BTreeMap<u8, (u32, u32)>)> = BTreeMap::new();
+        for cz in -150..150 {
+            for cx in -150..150 {
+                let (x, z) = (cx * 16 * 3, cz * 16 * 3);
+                // Les terres seulement : un chunk dont le centre et les coins sont au sec, dans le meme bois.
+                let land = |dx: i32, dz: i32| {
+                    let (h, biome) = column(SEED, x + dx, z + dz);
+                    (h > SEA + 1 || biome == Biome::Swamp).then(|| wood(SEED, x + dx, z + dz, biome).map(|w| w.name)).flatten()
+                };
+                if land(8, 8).is_none() || [(0, 0), (15, 0), (0, 15), (15, 15)].iter().any(|&(dx, dz)| land(dx, dz) != land(8, 8)) {
+                    continue;
+                }
+                let Some(w) = wood(SEED, x + 8, z + 8, column(SEED, x + 8, z + 8).1) else { continue };
+                let e = area.entry(w.name).or_default();
+                e.0 += 1;
+                if e.1 >= 40 {
+                    continue;
+                }
+                e.1 += 1;
+                let c = surface(SEED, cx * 3, cz * 3);
+                for dz in 0..16 {
+                    for dx in 0..16 {
+                        if let Some((h, kind, _)) = tree_at(SEED, x + dx, z + dz) {
+                            let k = e.2.entry(kind).or_default();
+                            k.0 += 1;
+                            k.1 += crate::woods::is_log(c.get(dx as usize, h as usize + 1, dz as usize)) as u32;
+                        }
+                    }
                 }
             }
-            assert!(n > 30, "{biome:?} : {n} blocs de feuillage");
-            leaves.insert(leaf);
         }
-        assert_eq!(leaves.len(), 3);
+        let all: u32 = area.values().map(|a| a.0).sum();
+        for (name, (chunks, seen, kinds)) in &area {
+            let (tried, stand): (u32, u32) = kinds.values().fold((0, 0), |n, k| (n.0 + k.0, n.1 + k.1));
+            println!("{name} : {:.1} % des terres boisees ; par chunk, {:.2} essais, {:.2} arbres debout {kinds:?}", *chunks as f32 * 100.0 / all as f32, tried as f32 / *seen as f32, stand as f32 / *seen as f32);
+        }
+    }
+
+    /// Un coin du monde tout entier dans ce bois : le centre d'un chunk dont les voisins y sont aussi.
+    fn spot(wanted: &Wood) -> Option<(i32, i32)> {
+        let here = |x: i32, z: i32| wood(SEED, x, z, column(SEED, x, z).1).is_some_and(|w| w.name == wanted.name);
+        (0..500).flat_map(|r| (-r..=r).flat_map(move |i| [(i, -r), (i, r), (-r, i), (r, i)])).map(|(i, j)| (i * 16 + 8, j * 16 + 8)).find(|&(x, z)| {
+            column(SEED, x, z).0 > SEA - 2 && [(0, 0), (20, 20), (-20, -20), (20, -20), (-20, 20)].iter().all(|(dx, dz)| here(x + dx, z + dz))
+        })
+    }
+
+    /// Les neuf chunks autour d'une colonne.
+    fn around(x: i32, z: i32) -> Vec<Chunk> {
+        (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz)).collect()
+    }
+
+    /// D6a : chaque bois porte ses arbres, tronc et feuillage de la bonne essence.
+    #[test]
+    fn each_wood_has_its_trees() {
+        use crate::woods as w;
+        let sugi = (w::log(w::SUGI), CEDAR_LEAVES);
+        let woods: [(&Wood, (B, B)); 13] = [
+            (&SAKURA_GROVE, (w::log(w::SAKURA), LEAVES)),
+            (&MIXED_FOREST, (LOG, w::leaves(w::HINOKI))),
+            (&SHIRAKABA_GROVE, (w::log(w::SHIRAKABA), w::leaves(w::SHIRAKABA))),
+            (&KEYAKI_WOOD, (w::log(w::KEYAKI), w::leaves(w::KEYAKI))),
+            (&YANAGI_GARDEN, (w::log(w::YANAGI), w::leaves(w::YANAGI))),
+            (&SUGI_FOREST, sugi),
+            (&OLD_SUGI_FOREST, sugi),
+            (&OLD_SLIM_FOREST, sugi),
+            (&KAEDE_WOOD, (w::log(w::KAEDE), MAPLE_LEAVES)),
+            (&MATSU_SAVANNA, (w::log(w::MATSU), w::leaves(w::MATSU))),
+            (&MARSH, (LOG, w::leaves(w::HINOKI))),
+            (&HIRUGI_MANGROVE, (w::log(w::HIRUGI), w::leaves(w::HIRUGI))),
+            (&KUSU_JUNGLE, (w::log(w::KUSU), w::leaves(w::KUSU))),
+        ];
+        for (wood, (log, leaf)) in woods {
+            let (x, z) = spot(wood).unwrap_or_else(|| panic!("aucun coin de {}", wood.name));
+            let chunks = around(x, z);
+            let (logs, leaves): (usize, usize) = chunks.iter().fold((0, 0), |n, c| (n.0 + count(c, log), n.1 + count(c, leaf)));
+            // La savane est clairsemee : un arbre par chunk a peine.
+            let few = if wood.tries < 100 { 4 } else { 30 };
+            assert!(logs >= few && leaves >= few * 4, "{} : {logs} buches, {leaves} feuilles", wood.name);
+        }
+        // Les geants des vieilles forets, et les trois couleurs de l'erabliere.
+        let (x, z) = spot(&OLD_SUGI_FOREST).unwrap();
+        assert!((-40..40).any(|d| (-40..40).any(|e| tree_at(SEED, x + d, z + e).is_some_and(|t| t.1 == tr::GIANT_SUGI))));
+        let (x, z) = spot(&KAEDE_WOOD).unwrap();
+        for leaf in [MAPLE_LEAVES, w::KAEDE_ORANGE, w::KAEDE_GOLD] {
+            let n: usize = (-2..=2).flat_map(|dz| (-2..=2).map(move |dx| (dx, dz))).map(|(dx, dz)| count(&surface(SEED, x.div_euclid(16) + dx, z.div_euclid(16) + dz), leaf)).sum();
+            assert!(n > 20, "feuillage {leaf} de l'erabliere : {n}");
+        }
+        // Rien ne pousse dans les dunes, ni sous le houppier d'un voisin.
+        assert!(wood(SEED, 0, 0, Biome::Desert).is_none() && wood(SEED, 0, 0, Biome::Volcano).is_none());
+        let (x, z) = spot(&SAKURA_GROVE).unwrap();
+        let sakura = |tx: i32, tz: i32| wood(SEED, tx, tz, column(SEED, tx, tz).1).is_some_and(|w| w.name == SAKURA_GROVE.name) && tree_at(SEED, tx, tz).is_some();
+        let trees: Vec<(i32, i32)> = (-48..48).flat_map(|dz| (-48..48).map(move |dx| (x + dx, z + dz))).filter(|&(tx, tz)| sakura(tx, tz)).collect();
+        assert!(trees.len() > 10, "{} sakura", trees.len());
+        for (i, a) in trees.iter().enumerate() {
+            for b in &trees[i + 1..] {
+                assert!((a.0 - b.0).abs().max((a.1 - b.1).abs()) > tr::crown(tr::SAKURA), "deux sakura trop pres : {a:?} et {b:?}");
+            }
+        }
+    }
+
+    /// Le feuillage du chunk (cx, cz), une fois ses voisins engendres : (buches des neuf chunks, buches couchees,
+    /// feuilles du chunk, feuilles du chunk a plus de six cases de toute buche, de feuille en feuille).
+    fn foliage_of(cx: i32, cz: i32) -> (u32, u32, u32, u32) {
+        use crate::woods as w;
+        use std::collections::{HashSet, VecDeque};
+        let chunks: Vec<Chunk> = (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (dx, dz))).map(|(dx, dz)| surface(SEED, cx + dx, cz + dz)).collect();
+        let at = |p: [i32; 3]| -> (B, u8) {
+            let (dx, dz) = (p[0].div_euclid(16) - cx + 1, p[2].div_euclid(16) - cz + 1);
+            if !(0..3).contains(&dx) || !(0..3).contains(&dz) || !(0..H as i32).contains(&p[1]) {
+                return (AIR, 0);
+            }
+            let c = &chunks[(dz * 3 + dx) as usize];
+            let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+            (c.b[i], c.m[i])
+        };
+        let mut held: HashSet<[i32; 3]> = HashSet::new();
+        let mut queue = VecDeque::new();
+        let (mut logs, mut lying) = (0, 0);
+        for y in SEA - 4..H as i32 {
+            for pz in (cz - 1) * 16..(cz + 2) * 16 {
+                for px in (cx - 1) * 16..(cx + 2) * 16 {
+                    let (b, m) = at([px, y, pz]);
+                    if w::is_log(b) {
+                        queue.push_back(([px, y, pz], 0u8));
+                        logs += 1;
+                        lying += (m != 0) as u32;
+                        assert!(m <= w::AXIS_Z, "axe {m}");
+                    }
+                }
+            }
+        }
+        while let Some((p, d)) = queue.pop_front() {
+            for n in crate::signal::DIRS6 {
+                let q = [p[0] + n[0], p[1] + n[1], p[2] + n[2]];
+                if d < w::LEAF_REACH && w::is_leaves(at(q).0) && held.insert(q) {
+                    queue.push_back((q, d + 1));
+                }
+            }
+        }
+        let (mut leaves, mut lost) = (0, 0);
+        for y in SEA - 4..H as i32 {
+            for pz in cz * 16..cz * 16 + 16 {
+                for px in cx * 16..cx * 16 + 16 {
+                    let (b, m) = at([px, y, pz]);
+                    if w::is_leaves(b) {
+                        assert_eq!(m, w::LEAF_WILD, "un feuillage sauvage");
+                        leaves += 1;
+                        lost += !held.contains(&[px, y, pz]) as u32;
+                    }
+                }
+            }
+        }
+        (logs, lying, leaves, lost)
+    }
+
+    /// Le feuillage qui ne tient a aucun tronc, bois par bois, sur des chunks pris au hasard (terrain en pente,
+    /// lisieres, rivages) : `cargo test --release -p shared -- --ignored loose_leaves --nocapture`.
+    #[test]
+    #[ignore]
+    fn loose_leaves() {
+        use std::collections::BTreeMap;
+        let mut by: BTreeMap<&str, (u32, u32, u32)> = BTreeMap::new();
+        for k in 0..6000 {
+            let (cx, cz) = ((hash(k, 1, 0, 99) % 600) as i32 - 300, (hash(k, 2, 0, 99) % 600) as i32 - 300);
+            let (h, biome) = column(SEED, cx * 16 + 8, cz * 16 + 8);
+            let Some(w) = wood(SEED, cx * 16 + 8, cz * 16 + 8, biome) else { continue };
+            let e = by.entry(w.name).or_default();
+            if (h <= SEA + 1 && biome != Biome::Swamp) || e.0 >= 60 {
+                continue;
+            }
+            let (_, _, leaves, lost) = foliage_of(cx, cz);
+            *e = (e.0 + 1, e.1 + leaves, e.2 + lost);
+            if lost > 0 && w.name != HIRUGI_MANGROVE.name {
+                println!("  {} : chunk {cx}, {cz} : {lost} feuilles sur {leaves}", w.name);
+            }
+        }
+        for (name, (chunks, leaves, lost)) in by {
+            println!("{name} : {chunks} chunks, {leaves} feuilles, {lost} perdues");
+        }
+    }
+
+    /// D6a : un arbre est entier d'un chunk a l'autre, et son feuillage tient : chaque feuille est a six cases au
+    /// plus d'une buche, de feuille en feuille. Les buches gardent leur axe, le sol devient de la terre sous le tronc.
+    #[test]
+    fn trees_are_whole_and_their_leaves_hold() {
+        use crate::woods as w;
+        for wood in [&SAKURA_GROVE, &MIXED_FOREST, &KEYAKI_WOOD, &OLD_SUGI_FOREST, &OLD_SLIM_FOREST, &KAEDE_WOOD, &MATSU_SAVANNA, &HIRUGI_MANGROVE, &KUSU_JUNGLE, &MARSH] {
+            let (x, z) = spot(wood).unwrap_or_else(|| panic!("aucun coin de {}", wood.name));
+            // Au pied d'un arbre de ce bois (la savane est clairsemee).
+            let (x, z) = (0..40).flat_map(|d| (-d..=d).flat_map(move |i| [(i, -d), (i, d), (-d, i), (d, i)])).map(|(i, j)| (x + i, z + j)).find(|&(tx, tz)| tree_at(SEED, tx, tz).is_some()).expect("un arbre");
+            let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+            let (logs, lying, leaves, lost) = foliage_of(cx, cz);
+            assert!(logs > 0 && leaves > 0, "{} : {logs} buches, {leaves} feuilles", wood.name);
+            // Le hirugi seme son feuillage au hasard autour de ses branches : quelques feuilles restent isolees,
+            // et tomberont, comme celles du paletuvier de Minecraft. Partout ailleurs, tout tient.
+            let loose = if wood.name == HIRUGI_MANGROVE.name { leaves / 50 } else { 0 };
+            assert!(lost <= loose, "{} : {lost} feuilles sur {leaves} loin de toute buche", wood.name);
+            if matches!(wood.name, "Bois de sakura" | "Érablière") {
+                assert!(lying > 0, "{} : des buches couchees", wood.name);
+            }
+            // Sous chaque tronc qui touche le sol, de la terre.
+            let chunks = around(x, z);
+            let at = |p: [i32; 3]| -> B {
+                let (dx, dz) = (p[0].div_euclid(16) - cx + 1, p[2].div_euclid(16) - cz + 1);
+                chunks[(dz * 3 + dx) as usize].get(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize)
+            };
+            for dz in -16..32 {
+                for dx in -16..32 {
+                    let (tx, tz) = (cx * 16 + dx, cz * 16 + dz);
+                    if let Some((h, kind, _)) = tree_at(SEED, tx, tz) {
+                        if !matches!(kind, tr::HIRUGI | tr::TALL_HIRUGI) && w::is_log(at([tx, h + 1, tz])) {
+                            assert!(matches!(at([tx, h, tz]), DIRT | MOSS), "sous l'arbre {kind} en {tx}, {tz} : {}", at([tx, h, tz]));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

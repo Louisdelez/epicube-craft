@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = LOOM + 1;
+pub const HIGH_END: B = crate::woods::END;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -770,6 +770,9 @@ pub mod t {
     pub const CANDLE_ICONS: u16 = PAGE4 + 192;
     /// Les icones des bannieres nobori, une par couleur.
     pub const BANNER_ICONS: u16 = PAGE4 + 208;
+    /// Les essences de bois : seize tuiles par essence, a la suite (rangees 7 a 15 de la page ; voir
+    /// `woods::tile_of`).
+    pub const WOOD0: u16 = PAGE4 + 224;
     /// Les etoffes des bannieres a motifs, que le client peint a mesure qu'il en voit : `DESIGN_SLOTS` cases d'une
     /// tuile de large et deux de haut, en quatre bandes de trente-deux (rangees de tuiles 22 a 29 de la page, sous
     /// les modeles d'objets).
@@ -829,6 +832,7 @@ pub fn shape(b: B) -> Shape {
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | TEA | STEM | BAMBOO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
+        _ if crate::woods::is_sapling(b) => Shape::Cross,
         crate::flowers::HANABIRA => Shape::Flat,
         WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
@@ -1208,13 +1212,20 @@ pub fn is_lantern(b: B) -> bool {
     shape(b) == Shape::Model && model_kind(b) == crate::copper::LANTERN
 }
 
+/// Un feuillage : celui d'un arbre de n'importe quelle essence, ou la glycine celeste. Il laisse passer un peu de
+/// lumiere, ne cache pas ses voisins, se coupe a la cisaille et porte la neige.
+pub fn foliage(b: B) -> bool {
+    b == WISTERIA || crate::woods::is_leaves(b)
+}
+
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
 pub fn opaque(b: B) -> bool {
     if crate::mods::is_mod_block(b) && crate::mods::with(b, |d| d.clear) == Some(true) {
         return false;
     }
     shape(b) == Shape::Cube
-        && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+        && !matches!(b, GLASS | DOOR | IRON_DOOR | PISTON_HEAD | SUNDIAL | ABYSS_PORTAL | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | KAMA)
+        && !foliage(b)
         && !crate::copper::is_grate(b)
         && crate::dyes::glass_color(b).is_none()
 }
@@ -1223,7 +1234,7 @@ pub fn opaque(b: B) -> bool {
 pub fn opacity(b: B) -> u8 {
     match b {
         WATER => 2,
-        LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA => 1,
+        _ if foliage(b) => 1,
         LAVA => 15,
         // Un toit de demi-tuiles fait de l'ombre ; le bloc prend alors la lumiere de ses voisins.
         _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => 15,
@@ -1243,6 +1254,7 @@ pub fn washed_away(b: B) -> bool {
             | SHIITAKE | BENITENGU | CACTUS_FLOWER | SNOW_LAYER
     ) || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
+        || crate::woods::is_sapling(b)
 }
 
 /// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
@@ -1313,6 +1325,10 @@ pub fn look_meta(b: B, m: u8) -> u8 {
 
 /// Tuile de l'atlas pour une face. Faces : 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
 pub fn tile(b: B, m: u8, f: usize) -> u16 {
+    // Les bois : troncs (debout ou couches), planches, feuillages et pousses de chaque essence.
+    if let Some(tile) = crate::woods::tile(b, m, f) {
+        return tile;
+    }
     match b {
         STONE => t::STONE,
         GRASS => match f {
@@ -1322,8 +1338,6 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         },
         DIRT => t::DIRT,
         COBBLE => t::COBBLE,
-        PLANKS => t::PLANKS,
-        SAPLING => t::SAPLING,
         BEDROCK => t::BEDROCK,
         WATER => t::WATER,
         LAVA => t::LAVA,
@@ -1352,14 +1366,6 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::COAL_ORE
             }
         }
-        LOG => {
-            if f == 2 || f == 3 {
-                t::LOG_TOP
-            } else {
-                t::LOG_SIDE
-            }
-        }
-        LEAVES => t::LEAVES,
         GLASS => t::GLASS,
         DIAMOND_ORE => {
             if m & 1 == 1 {
@@ -1485,8 +1491,6 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::KAMA_SIDE
             }
         }
-        CEDAR_LEAVES => t::CEDAR_LEAVES,
-        MAPLE_LEAVES => t::MAPLE_LEAVES,
         MOSS => t::MOSS,
         GLOW_MOSS => t::GLOW_MOSS,
         STALACTITE => {

@@ -544,7 +544,7 @@ impl Server {
     }
 
     pub(crate) fn top_solid(&self, x: i32, z: i32) -> Option<i32> {
-        (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| b == LEAVES || blocks::solid(b, m)))
+        (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| blocks::foliage(b) || blocks::solid(b, m)))
     }
 
     pub(crate) fn fits(&self, kind: u8, pos: Vec3) -> bool {

@@ -555,7 +555,7 @@ pub fn anvil(left: Option<items::Stack>, right: Option<items::Stack>, creative: 
     let mut used = 1u8;
     let base = left.ench.repair_cost() + right.ench.repair_cost();
     let book = right.id == items::MAKIMONO && !right.ench.is_empty();
-    if max > 0 && items::repair_item(left.id) == Some(right.id) {
+    if max > 0 && items::repair_item(left.id).is_some_and(|need| crate::craft::fits(need, right.id)) {
         // Reparer avec sa matiere : un quart de l'usure maximale par unite.
         let mut fix = (max - left.dur).min(max / 4);
         if fix == 0 {

@@ -52,6 +52,9 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         NENDO => ("sable", "terre"),
         _ if shared::dyes::powder_color(b).is_some() => ("sable", "terre"),
         _ if shared::flowers::any(b) => ("herbe", "terre"),
+        // Les essences de bois : le feuillage et la pousse bruissent, le tronc et les planches sonnent le bois.
+        _ if shared::woods::is_leaves(b) || shared::woods::is_sapling(b) => ("herbe", "terre"),
+        _ if shared::woods::of(b).is_some() => ("bois", "bois"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
         _ => ("pierre", "pierre"),

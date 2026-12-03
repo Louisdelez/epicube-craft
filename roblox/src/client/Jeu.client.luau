@@ -812,6 +812,24 @@ local function compter(): { [number]: number }
 	return total
 end
 
+-- Ce que l'on a d'un ingredient de recette : un objet, ou tous ceux de sa famille (n'importe quelles planches,
+-- n'importe quel tronc...).
+local function possede(total: { [number]: number }, besoin: number): number
+	local famille = Objets.familles[besoin]
+	if not famille then
+		return total[besoin] or 0
+	end
+	local n = 0
+	for _, membre in famille.membres do
+		n += total[membre] or 0
+	end
+	return n
+end
+local function nomDuBesoin(besoin: number): string
+	local famille = Objets.familles[besoin]
+	return if famille then famille.nom else nomDe(besoin)
+end
+
 local RCOLS = 7
 local TITRES = { "Inventaire", "Établi", "Four", "Coffre", "Marchand", "Autel d'enchantement", "Enclume" }
 -- Ce qui paie l'autel d'enchantement : le gunjo (le lapis-lazuli de Minecraft).
@@ -1227,7 +1245,7 @@ local function dessinerFenetre()
 		local x, y = ((k - 1) % RCOLS) * cellule, ((k - 1) // RCOLS) * cellule
 		local ok = true
 		for _, besoin in r.faut do
-			if (total[besoin[1]] or 0) < besoin[2] then
+			if possede(total, besoin[1]) < besoin[2] then
 				ok = false
 			end
 		end
@@ -1262,7 +1280,7 @@ local function dessinerFenetre()
 			dessin = peindre(true)
 			local lignes = { nomDe(r.sortie) .. (if r.nombre > 1 then " x" .. r.nombre else "") }
 			for _, besoin in r.faut do
-				table.insert(lignes, `  {besoin[2]} {nomDe(besoin[1])} ({total[besoin[1]] or 0})`)
+				table.insert(lignes, `  {besoin[2]} {nomDuBesoin(besoin[1])} ({possede(total, besoin[1])})`)
 			end
 			if r.grand then
 				table.insert(lignes, "  (établi)")

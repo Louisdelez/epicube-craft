@@ -56,7 +56,7 @@ impl Server {
             ICE => false,
             SOUL_SAND => true,
             SNOW_LAYER => m & 7 == 7,
-            _ => shape(b) == Shape::Cube && blocks::solid(b, m) || matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA),
+            _ => shape(b) == Shape::Cube && blocks::solid(b, m) || blocks::foliage(b),
         }
     }
 

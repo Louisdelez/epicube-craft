@@ -115,8 +115,9 @@ impl Server {
 
     /// Une pousse avance d'une etape (bit 3 de la meta) ; a la seconde, c'est un arbre.
     pub(crate) fn advance_tree(&mut self, p: [i32; 3], m: u8) {
+        let Some((b, _)) = self.world.get(p) else { return };
         if m & 8 == 0 {
-            self.world.set(p, SAPLING, m | 8);
+            self.world.set(p, b, m | 8);
         } else {
             self.grow_tree(p);
         }
@@ -416,7 +417,7 @@ mod tests {
         srv.advance_tree(c, 0);
         assert_eq!(get(&srv, c), (SAPLING, 8), "premiere etape");
         srv.advance_tree(c, 8);
-        assert_eq!(get(&srv, c).0, LOG, "puis l'arbre");
+        assert_eq!(get(&srv, c).0, shared::woods::log(shared::woods::SAKURA), "puis l'arbre");
         // La nuit, sans lanterne, une pousse n'avance pas ; le jour, si.
         let p = [c[0] - 4, c[1], c[2] - 4];
         srv.world.set([p[0], p[1] - 1, p[2]], DIRT, 0);
@@ -430,7 +431,7 @@ mod tests {
         for _ in 0..300 {
             srv.random_tick(p);
         }
-        assert_eq!(get(&srv, p).0, LOG);
+        assert_eq!(get(&srv, p).0, shared::woods::log(shared::woods::SAKURA));
     }
 
     #[test]

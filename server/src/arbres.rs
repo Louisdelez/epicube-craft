@@ -1,0 +1,451 @@
+//! Les arbres : la pousse qui devient un arbre (TreeGrower), et le feuillage qui tombe loin de tout tronc
+//! (LeavesBlock). La forme de chaque arbre vient de `shared::trees`, la meme que celle du monde qui se genere.
+use super::*;
+use shared::blocks::*;
+use shared::trees::{self, Cell};
+use shared::woods;
+
+/// Ce qu'un arbre trouve dans une case du monde (voir `trees::Cell`) : il remplace l'air, les herbes, les fleurs
+/// et les feuillages venus d'un arbre ; son tronc traverse aussi l'eau et les feuillages poses a la main.
+pub(crate) fn cell(b: B, m: u8) -> Cell {
+    if b == AIR {
+        Cell::Air
+    } else if woods::is_leaves(b) && m & woods::LEAF_WILD != 0 {
+        Cell::Leaves
+    } else if foliage(b) {
+        Cell::Kept
+    } else if woods::is_log(b) {
+        Cell::Log
+    } else if b == WATER && !is_kelp(b, m) {
+        Cell::Water
+    } else if b == TALLGRASS || shared::flowers::any(b) {
+        Cell::Soft
+    } else {
+        Cell::Hard
+    }
+}
+
+impl Server {
+    /// Transforme une pousse en arbre s'il y a la place (TreeGrower.growTree). Quatre pousses pareilles en carre
+    /// donnent un geant, pour les essences qui en ont un ; le keyaki et le yanagi ne poussent qu'ainsi. Une pousse
+    /// seule donne l'arbre de son essence, avec un nid de mitsubachi une fois sur vingt s'il y a des fleurs tout
+    /// pres. Rend vrai si l'arbre a pousse ; sinon les pousses restent.
+    pub(crate) fn grow_tree(&mut self, p: [i32; 3]) -> bool {
+        let Some((sapling, _)) = self.world.get(p) else { return false };
+        let Some(essence) = woods::sapling_of(sapling) else { return false };
+        // Le carre de quatre pousses dont celle-ci est un coin, repere par son coin nord-ouest.
+        let square = |o: [i32; 3]| [o, [o[0] + 1, o[1], o[2]], [o[0], o[1], o[2] + 1], [o[0] + 1, o[1], o[2] + 1]];
+        let four = if trees::grows_by_four(essence) {
+            [[0, 0], [0, -1], [-1, 0], [-1, -1]].into_iter().map(|d| [p[0] + d[0], p[1], p[2] + d[1]]).find(|o| square(*o).iter().all(|q| self.world.get(*q).is_some_and(|x| x.0 == sapling)))
+        } else {
+            None
+        };
+        let Some(kind) = trees::grown(essence, four.is_some(), &mut self.rng) else { return false };
+        // Des fleurs a deux cases autour de la pousse, une au-dessus ou au-dessous (TreeGrower.hasFlowers) ?
+        let flowers = four.is_none()
+            && trees::bees(kind)
+            && (-2..=2).any(|dx| (-2..=2).any(|dz| (-1..=1).any(|dy| self.world.get([p[0] + dx, p[1] + dy, p[2] + dz]).is_some_and(|x| shared::flowers::bee_food(x.0)))));
+        let origin = four.unwrap_or(p);
+        let own: Vec<[i32; 3]> = if four.is_some() { square(origin).to_vec() } else { vec![p] };
+        let place = |q: [i32; 3]| [origin[0] + q[0], origin[1] + q[1], origin[2] + q[2]];
+        let world = &self.world;
+        // Les pousses cedent la place a l'arbre ; un chunk qui n'est pas charge l'arrete.
+        let at = |q: [i32; 3]| {
+            let w = place(q);
+            if own.contains(&w) {
+                return Cell::Air;
+            }
+            world.get(w).map_or(Cell::Hard, |(b, m)| cell(b, m))
+        };
+        let Some(tree) = trees::build(kind, &mut self.rng, origin[1], H as i32, &at) else { return false };
+        for q in &own {
+            self.world.set(*q, AIR, 0);
+        }
+        // Sous le tronc, le sol devient de la terre (l'herbe, la terre labouree).
+        for s in &tree.soil {
+            let w = place(*s);
+            if self.world.get(w).is_some_and(|(b, _)| !matches!(b, DIRT | MOSS)) {
+                self.world.set(w, DIRT, 0);
+            }
+        }
+        for q in &tree.leaves {
+            self.set_tree_block(place(*q), tree.leaf(), woods::LEAF_WILD);
+        }
+        for (q, axis) in &tree.logs {
+            self.set_tree_block(place(*q), tree.log(), *axis);
+        }
+        // Le nid, contre le tronc, tourne vers le sud, avec deux ou trois mitsubachi.
+        if flowers && self.rng.f() < 0.05 {
+            let world = &self.world;
+            let spot = trees::nest(&tree, &mut self.rng, &|q| world.get(place(q)).is_some_and(|x| x.0 == AIR));
+            if let Some(w) = spot.map(place) {
+                self.world.set(w, BEE_NEST, 2);
+                let n = 2 + self.rng.range(0, 2) as usize;
+                let bees = (0..n).map(|k| crate::mobs::abeilles::Occupant { nectar: false, ticks: 300 * k as u32, min: 600, hp: shared::mobs::max_hp(shared::mobs::BEE) }).collect();
+                self.world.hives.insert(w, bees);
+            }
+        }
+        true
+    }
+
+    /// Pose un bloc d'arbre. Une grande fleur dont une moitie cede la place perd l'autre.
+    fn set_tree_block(&mut self, w: [i32; 3], b: B, m: u8) {
+        if let Some((old, om)) = self.world.get(w).filter(|x| shared::flowers::tall(x.0)) {
+            let other = [w[0], w[1] + if om & shared::flowers::UPPER != 0 { -1 } else { 1 }, w[2]];
+            if self.world.get(other).is_some_and(|x| x.0 == old) {
+                self.world.set(other, AIR, 0);
+            }
+        }
+        self.world.set(w, b, m);
+    }
+
+    /// Un feuillage tient-il encore a un tronc ? De feuille en feuille, a six cases au plus (la `distance` de
+    /// LeavesBlock : a 7, il tombe). Pres d'un chunk qui n'est pas charge, on ne sait pas : il reste.
+    pub(crate) fn leaf_holds(&self, p: [i32; 3]) -> bool {
+        const R: i32 = woods::LEAF_REACH as i32;
+        const SIDE: usize = 2 * woods::LEAF_REACH as usize + 1;
+        let mut seen = [false; SIDE * SIDE * SIDE];
+        let slot = |q: [i32; 3]| ((q[0] - p[0] + R) as usize * SIDE + (q[1] - p[1] + R) as usize) * SIDE + (q[2] - p[2] + R) as usize;
+        seen[slot(p)] = true;
+        let mut ring = vec![p];
+        for _ in 0..R {
+            let mut next = Vec::new();
+            for q in ring {
+                for d in shared::signal::DIRS6 {
+                    let n = [q[0] + d[0], q[1] + d[1], q[2] + d[2]];
+                    let Some((b, _)) = self.world.get(n) else { return true };
+                    if woods::is_log(b) {
+                        return true;
+                    }
+                    if woods::is_leaves(b) && !seen[slot(n)] {
+                        seen[slot(n)] = true;
+                        next.push(n);
+                    }
+                }
+            }
+            if next.is_empty() {
+                return false;
+            }
+            ring = next;
+        }
+        false
+    }
+
+    /// Aide au developpement. EPICUBE_DEMO=bois : la vitrine des dix essences ; pour chacune, de bas en haut, son
+    /// tronc debout, couche de travers puis de face (ses cernes), et son feuillage ; devant, ses planches et sa
+    /// pousse. EPICUBE_DEMO=arbres : une rangee d'arbres, ceux d'EPICUBE_ARBRES (leurs numeros
+    /// dans `shared::trees`, separes par des virgules).
+    pub(crate) fn demo_woods(&mut self, kinds: Option<Vec<u8>>) {
+        let o = [self.spawn[0].floor() as i32 - 6, self.spawn[1].floor() as i32 - 2, self.spawn[2].floor() as i32 + 3];
+        let (wide, deep, high) = if kinds.is_some() { (50, 44, 44) } else { (10, 12, 9) };
+        for z in -8..=deep {
+            for x in 6 - wide..=6 + wide {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, GRASS, 0);
+                for dy in 0..high {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        match kinds {
+            None => {
+                for e in 0..woods::COUNT {
+                    let x = o[0] + 1 + e as i32;
+                    let column = [(woods::log(e), 0), (woods::log(e), woods::AXIS_X), (woods::log(e), woods::AXIS_Z), (woods::leaves(e), 0)];
+                    for (dy, (b, m)) in column.into_iter().enumerate() {
+                        self.world.set([x, o[1] + dy as i32, o[2] + 5], b, m);
+                    }
+                    self.world.set([x, o[1], o[2] + 3], woods::planks(e), 0);
+                    self.world.set([x, o[1], o[2] + 1], woods::sapling(e), 0);
+                }
+                for (k, b) in [woods::KAEDE_ORANGE, woods::KAEDE_GOLD].into_iter().enumerate() {
+                    self.world.set([o[0] + 11 + k as i32, o[1] + 3, o[2] + 5], b, 0);
+                }
+            }
+            Some(kinds) => {
+                for (i, kind) in kinds.iter().copied().enumerate() {
+                    let foot = [o[0] + 6 + (2 * i as i32 + 1 - kinds.len() as i32) * 6, o[1], o[2] + 28];
+                    let world = &self.world;
+                    let at = |q: [i32; 3]| world.get([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]]).map_or(Cell::Hard, |(b, m)| cell(b, m));
+                    let Some(tree) = trees::build(kind, &mut self.rng, foot[1], H as i32, &at) else { continue };
+                    for q in &tree.leaves {
+                        self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.leaf(), woods::LEAF_WILD);
+                    }
+                    for (q, axis) in &tree.logs {
+                        self.world.set([foot[0] + q[0], foot[1] + q[1], foot[2] + q[2]], tree.log(), *axis);
+                    }
+                }
+            }
+        }
+        self.world.updates.clear();
+        self.spawn = [o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 - 3.5];
+    }
+
+    /// Le feuillage au tick aleatoire (LeavesBlock.randomTick) : venu d'un arbre et loin de tout tronc, il tombe,
+    /// et laisse ce que laisse un feuillage casse a la main. Pose par un joueur, il ne tombe jamais.
+    pub(crate) fn tick_leaves(&mut self, p: [i32; 3], m: u8) {
+        if m & woods::LEAF_WILD != 0 && !self.leaf_holds(p) {
+            self.break_block(p, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use shared::woods as w;
+
+    /// Un sol d'herbe a l'air libre, 31 x 31, en altitude ; les chunks voisins sont charges.
+    fn lab() -> (Server, [i32; 3]) {
+        let mut srv = Server::new(7, None);
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -15..=15 {
+            for dx in -15..=15 {
+                srv.world.set([8 + dx, 300, 8 + dz], GRASS, 0);
+                for dy in 1..=60 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        srv.time = 0.25;
+        srv.weather = crate::meteo::Weather::default();
+        srv.world.updates.clear();
+        (srv, [8, 301, 8])
+    }
+
+    fn count(srv: &Server, what: impl Fn(B, u8) -> bool) -> usize {
+        let mut n = 0;
+        for y in 300..372 {
+            for z in -8..24 {
+                for x in -8..24 {
+                    n += srv.world.get([x, y, z]).is_some_and(|(b, m)| what(b, m)) as usize;
+                }
+            }
+        }
+        n
+    }
+
+    /// Chaque essence qui pousse seule donne son arbre : son tronc a la place de la pousse, son feuillage venu
+    /// d'un arbre, de la terre sous le pied.
+    #[test]
+    fn every_sapling_grows_its_tree() {
+        for essence in [w::HINOKI, w::SUGI, w::SHIRAKABA, w::KUSU, w::MATSU, w::HIRUGI, w::SAKURA, w::KAEDE] {
+            let (mut srv, c) = lab();
+            srv.world.set(c, w::sapling(essence), 8);
+            assert!(srv.grow_tree(c), "la pousse de {} grandit", w::NAMES[essence as usize]);
+            assert_eq!(srv.world.get(c).unwrap().0, w::log(essence), "{}", w::NAMES[essence as usize]);
+            let logs = count(&srv, |b, _| b == w::log(essence));
+            let wild = count(&srv, |b, m| w::is_leaves(b) && m == w::LEAF_WILD);
+            assert!(logs >= 4 && wild >= 20, "{} : {logs} buches, {wild} feuilles", w::NAMES[essence as usize]);
+            assert_eq!(count(&srv, |b, m| w::is_leaves(b) && m != w::LEAF_WILD), 0);
+            assert_eq!(count(&srv, |b, _| w::is_sapling(b)), 0);
+            // Le hirugi garde son sol (ses racines s'en chargeront).
+            let soil = if essence == w::HIRUGI { GRASS } else { DIRT };
+            assert_eq!(srv.world.get([c[0], c[1] - 1, c[2]]).unwrap().0, soil, "{}", w::NAMES[essence as usize]);
+            // Le feuillage est celui de l'essence : rose pour le sakura, l'un des trois kaede...
+            let own = count(&srv, |b, _| match essence {
+                w::KAEDE => matches!(b, MAPLE_LEAVES | w::KAEDE_ORANGE | w::KAEDE_GOLD),
+                _ => b == w::leaves(essence),
+            });
+            assert_eq!(own, wild, "{}", w::NAMES[essence as usize]);
+            // Tout le feuillage tient a son tronc.
+            for y in 300..372 {
+                for z in -8..24 {
+                    for x in -8..24 {
+                        if srv.world.get([x, y, z]).is_some_and(|(b, _)| w::is_leaves(b)) && essence != w::HIRUGI {
+                            assert!(srv.leaf_holds([x, y, z]), "{} : une feuille en l'air", w::NAMES[essence as usize]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Le keyaki et le yanagi ne poussent qu'a quatre ; le sugi et le kusu donnent alors leur geant. On peut partir
+    /// de n'importe laquelle des quatre pousses.
+    #[test]
+    fn four_saplings_grow_a_giant() {
+        for essence in [w::KEYAKI, w::YANAGI, w::SUGI, w::KUSU] {
+            for corner in 0..4 {
+                let (mut srv, c) = lab();
+                let four = [c, [c[0] + 1, c[1], c[2]], [c[0], c[1], c[2] + 1], [c[0] + 1, c[1], c[2] + 1]];
+                // Seule, la pousse du keyaki ou du yanagi ne donne rien.
+                srv.world.set(four[corner], w::sapling(essence), 8);
+                if matches!(essence, w::KEYAKI | w::YANAGI) {
+                    assert!(!srv.grow_tree(four[corner]));
+                    assert_eq!(srv.world.get(four[corner]), Some((w::sapling(essence), 8)));
+                }
+                for q in four {
+                    srv.world.set(q, w::sapling(essence), 8);
+                }
+                assert!(srv.grow_tree(four[corner]), "{} depuis le coin {corner}", w::NAMES[essence as usize]);
+                for q in four {
+                    assert_eq!(srv.world.get(q).unwrap().0, w::log(essence), "un tronc de quatre buches");
+                    assert_eq!(srv.world.get([q[0], q[1] - 1, q[2]]).unwrap().0, DIRT);
+                }
+                let logs = count(&srv, |b, _| b == w::log(essence));
+                assert!(logs >= 24, "{} : {logs} buches", w::NAMES[essence as usize]);
+            }
+        }
+        // Trois pousses ne font pas un carre : le sugi pousse seul, les deux autres restent.
+        let (mut srv, c) = lab();
+        for q in [c, [c[0] + 1, c[1], c[2]], [c[0], c[1], c[2] + 1]] {
+            srv.world.set(q, w::sapling(w::SUGI), 8);
+        }
+        assert!(srv.grow_tree(c));
+        assert_eq!(count(&srv, |b, _| b == w::sapling(w::SUGI)), 2);
+    }
+
+    /// Sans la place, la pousse reste une pousse ; un toit trop bas arrete l'arbre.
+    #[test]
+    fn a_tree_needs_room() {
+        let (mut srv, c) = lab();
+        srv.world.set(c, SAPLING, 8);
+        srv.world.set([c[0], c[1] + 3, c[2]], STONE, 0);
+        for _ in 0..20 {
+            assert!(!srv.grow_tree(c));
+        }
+        assert_eq!(srv.world.get(c), Some((SAPLING, 8)));
+        srv.world.set([c[0], c[1] + 3, c[2]], AIR, 0);
+        assert!(srv.grow_tree(c));
+        // L'arbre remplace les herbes et les fleurs, pas la pierre : une grande fleur part tout entiere.
+        let (mut srv, c) = lab();
+        let flower = shared::flowers::HIMAWARI;
+        srv.world.set([c[0] + 1, c[1] + 3, c[2]], flower, 0);
+        srv.world.set([c[0] + 1, c[1] + 4, c[2]], flower, shared::flowers::UPPER);
+        srv.world.set([c[0] - 2, c[1] + 4, c[2]], STONE, 0);
+        srv.world.set(c, w::sapling(w::SHIRAKABA), 8);
+        assert!(srv.grow_tree(c));
+        assert_eq!(count(&srv, |b, _| b == flower), 0, "pas de demi-fleur");
+        assert_eq!(srv.world.get([c[0] - 2, c[1] + 4, c[2]]).unwrap().0, STONE);
+        // Une pierre contre le tronc, plus haut que le pied, et le shirakaba n'a plus sa place.
+        let (mut srv, c) = lab();
+        srv.world.set([c[0] - 1, c[1] + 4, c[2]], STONE, 0);
+        srv.world.set(c, w::sapling(w::SHIRAKABA), 8);
+        assert!((0..20).all(|_| !srv.grow_tree(c)));
+    }
+
+    /// Un nid de mitsubachi vient parfois avec l'arbre, s'il y a des fleurs pres de la pousse ; jamais sans.
+    #[test]
+    fn flowers_bring_a_nest() {
+        let mut nests = 0;
+        for with in [false, true] {
+            let (mut srv, c) = lab();
+            for k in 0..300 {
+                // Une table rase a chaque essai.
+                for y in 301..330 {
+                    for z in 0..17 {
+                        for x in 0..17 {
+                            srv.world.set([x, y, z], AIR, 0);
+                        }
+                    }
+                }
+                srv.world.hives.clear();
+                if with {
+                    srv.world.set([c[0] + 2, c[1], c[2] - 2], shared::flowers::TANPOPO, 0);
+                }
+                srv.world.set(c, w::sapling(if k % 2 == 0 { w::HINOKI } else { w::SHIRAKABA }), 8);
+                assert!(srv.grow_tree(c));
+                let found = count(&srv, |b, _| b == BEE_NEST);
+                assert!(found <= 1);
+                if found == 1 {
+                    nests += 1;
+                    assert!(with, "pas de nid sans fleurs");
+                    let (at, bees) = srv.world.hives.iter().next().expect("le nid a ses mitsubachi");
+                    assert!((2..=3).contains(&bees.len()));
+                    assert_eq!(srv.world.get(*at), Some((BEE_NEST, 2)), "tourne vers le sud");
+                    // Contre le tronc, a l'est, a l'ouest ou au sud.
+                    assert!([[1, 0], [-1, 0], [0, 1]].contains(&[at[0] - c[0], at[2] - c[2]]), "{at:?}");
+                }
+            }
+        }
+        assert!((3..40).contains(&nests), "{nests} nids pour 300 arbres pres de fleurs");
+    }
+
+    /// Le feuillage venu d'un arbre tombe quand il ne tient plus a un tronc, a six cases au plus de feuille en
+    /// feuille ; celui qu'un joueur a pose ne tombe jamais.
+    #[test]
+    fn leaves_fall_far_from_a_trunk() {
+        let (mut srv, c) = lab();
+        let leaf = w::leaves(w::HINOKI);
+        // Une rangee de feuilles au bout d'une buche : six tiennent, la septieme tombe.
+        srv.world.set(c, LOG, 0);
+        for k in 1..=7 {
+            srv.world.set([c[0] + k, c[1], c[2]], leaf, w::LEAF_WILD);
+        }
+        assert!(srv.leaf_holds([c[0] + 6, c[1], c[2]]) && !srv.leaf_holds([c[0] + 7, c[1], c[2]]));
+        for k in 1..=7 {
+            srv.random_tick([c[0] + k, c[1], c[2]]);
+        }
+        assert_eq!(count(&srv, |b, _| b == leaf), 6);
+        // Le tronc coupe, tout tombe, de proche en proche ou non.
+        srv.world.set(c, AIR, 0);
+        for k in 1..=6 {
+            srv.random_tick([c[0] + k, c[1], c[2]]);
+        }
+        assert_eq!(count(&srv, |b, _| b == leaf), 0);
+        // Un feuillage pose a la main reste, meme seul ; un feuillage d'une autre essence fait le pont.
+        srv.world.set([c[0], c[1] + 5, c[2]], leaf, 0);
+        for _ in 0..50 {
+            srv.random_tick([c[0], c[1] + 5, c[2]]);
+        }
+        assert_eq!(srv.world.get([c[0], c[1] + 5, c[2]]), Some((leaf, 0)));
+        srv.world.set(c, w::log(w::KUSU), w::AXIS_X);
+        srv.world.set([c[0] + 1, c[1], c[2]], LEAVES, 0);
+        srv.world.set([c[0] + 2, c[1], c[2]], leaf, w::LEAF_WILD);
+        srv.random_tick([c[0] + 2, c[1], c[2]]);
+        assert_eq!(srv.world.get([c[0] + 2, c[1], c[2]]).unwrap().0, leaf);
+        // Un arbre abattu perd tout son feuillage, qui laisse parfois une pousse ou des batons.
+        let (mut srv, c) = lab();
+        srv.world.set(c, SAPLING, 8);
+        assert!(srv.grow_tree(c));
+        let leaves = count(&srv, |b, _| b == LEAVES);
+        assert!(leaves > 40, "{leaves} feuilles de sakura");
+        for y in 300..372 {
+            for z in -8..24 {
+                for x in -8..24 {
+                    if srv.world.get([x, y, z]).is_some_and(|(b, _)| w::is_log(b)) {
+                        srv.world.set([x, y, z], AIR, 0);
+                    }
+                }
+            }
+        }
+        for _ in 0..3 {
+            for y in 300..372 {
+                for z in -8..24 {
+                    for x in -8..24 {
+                        srv.random_tick([x, y, z]);
+                    }
+                }
+            }
+        }
+        assert_eq!(count(&srv, |b, _| b == LEAVES), 0);
+        let saplings: u32 = srv.drops.iter().filter(|d| d.stack.id == SAPLING as u16).map(|d| d.stack.n as u32).sum();
+        assert!((1..=leaves as u32 / 5).contains(&saplings), "{saplings} pousses pour {leaves} feuilles");
+    }
+
+    /// Les ciseaux rendent le feuillage tel quel ; a la main, il ne laisse que ses miettes.
+    #[test]
+    fn shears_keep_the_leaves() {
+        let (mut srv, c) = lab();
+        let leaf = w::leaves(w::KEYAKI);
+        for k in 0..40 {
+            srv.world.set([c[0] + k % 8, c[1] + 2, c[2] + k / 8], leaf, w::LEAF_WILD);
+        }
+        srv.dig_tool = Some(items::SHEARS);
+        for k in 0..20 {
+            srv.break_block([c[0] + k % 8, c[1] + 2, c[2] + k / 8], true);
+        }
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == leaf).count(), 20);
+        srv.dig_tool = None;
+        for k in 20..40 {
+            srv.break_block([c[0] + k % 8, c[1] + 2, c[2] + k / 8], true);
+        }
+        assert_eq!(srv.drops.iter().filter(|d| d.stack.id == leaf).count(), 20, "rien de plus a la main");
+    }
+}

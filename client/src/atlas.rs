@@ -1750,9 +1750,16 @@ mod palette_pont {
         out += &format!(
             " }}\n\n-- Ce que coupent net les ciseaux, et ce que tranche une lame.\nObjets.ciseaux = {{ id = {}, blocs = {{ {} }} }}\nObjets.lame = {{ {} }}\n",
             items::SHEARS,
-            [blocks::LEAVES, blocks::CEDAR_LEAVES, blocks::MAPLE_LEAVES, blocks::WISTERIA, blocks::TALLGRASS, blocks::COBWEB].into_iter().chain((0..16).map(shared::dyes::wool)).map(|b| format!("[{b}] = true")).collect::<Vec<_>>().join(", "),
+            (1..blocks::HIGH_END).filter(|b| blocks::foliage(*b)).chain([blocks::TALLGRASS, blocks::COBWEB]).chain((0..16).map(shared::dyes::wool)).map(|b| format!("[{b}] = true")).collect::<Vec<_>>().join(", "),
             [blocks::BAMBOO, blocks::COBWEB].map(|b| format!("[{b}] = true")).join(", ")
         );
+        // Les familles d'ingredients : n'importe quelles planches, n'importe quel tronc...
+        out += "\n-- Les familles d'ingredients d'une recette : leur nom, et les objets qui en font partie.\nObjets.familles = {\n";
+        for &need in craft::families() {
+            let members: Vec<String> = craft::members(need).iter().map(|id| id.to_string()).collect();
+            out += &format!("\t[{need}] = {{ nom = \"{}\", membres = {{ {} }} }},\n", craft::need_name(need), members.join(", "));
+        }
+        out += "}\n";
         out += "\n-- grand : la recette demande un etabli (plus de 2 x 2 cases).\nObjets.recettes = {\n";
         for r in craft::recipes() {
             let need: Vec<String> = craft::ingredients(r).iter().map(|(id, n)| format!("{{ {id}, {n} }}")).collect();

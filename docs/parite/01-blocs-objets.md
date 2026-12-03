@@ -208,14 +208,16 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:flower_pot` `minecraft:potted_*` (×40) | pot de fleurs et ses états garnis (une plante par état) | — | absent | pot de bonsaï « hachi » |
-| `minecraft:cherry_leaves` | 0,2 ; cisailles ; donne des pousses (5 %) et des bâtons ; se désagrège sans tronc à ≤ 6 | Feuilles de cerisier `LEAVES` blocks.rs:22 | différent : pousse 8 % et pomme 6 % (items.rs:685-692), ne se désagrège jamais (aucune règle trouvée dans `server/`) | — |
-| `minecraft:oak_leaves` | idem, plus 0,5 % de pomme | même bloc `LEAVES` (fusion chêne + cerisier) | différent : 6 % de pomme au lieu de 0,5 % ; pas de désagrégation | — |
-| `minecraft:spruce_leaves` | 0,2 ; pousse 5 %, bâtons 2 % | Feuillage de cèdre `CEDAR_LEAVES` blocks.rs:104 | différent : pousse 6 %, bâton 8 % (items.rs:668-676) ; pas de désagrégation | — |
-| `minecraft:red_poplar_leaves` | **26.3** : feuillage rouge du peuplier (automne) | Feuillage d'érable `MAPLE_LEAVES` blocks.rs:106 | différent : mêmes écarts de butin, pas de tronc propre | — |
-| `minecraft:*_leaves` (×10) | les 10 autres feuillages (bouleau, jungle, acacia, chêne noir, pâle, palétuvier, azalée, azalée fleurie, peuplier orange et jaune) | — | absent | ginkgo « ichō » (or), momiji orange, pin « matsu », kiri violet |
+| `minecraft:cherry_leaves` | 0,2 ; cisailles ; donne des pousses (5 %) et des bâtons ; se désagrège sans tronc à ≤ 6 | Feuillage de sakura `LEAVES` (essences de `woods.rs`, D6a) | identique : pousse 5 %, un ou deux bâtons 2 %, chances de la Fortune (`leaf_drops`, items.rs) ; venu d'un arbre, il tombe à plus de six feuillages d'un tronc (`server/src/arbres.rs`) ; posé à la main, il reste ; les ciseaux le rendent tel quel | — |
+| `minecraft:oak_leaves` | idem, plus 0,5 % de pomme | Feuillage de hinoki (D6a) | identique : comme le feuillage de sakura, plus 0,5 % de pomme | — |
+| `minecraft:spruce_leaves` | 0,2 ; pousse 5 %, bâtons 2 % | Feuillage de sugi `CEDAR_LEAVES` (D6a) | identique : pousse 5 %, bâtons 2 %, se désagrège loin d'un tronc | — |
+| `minecraft:red_poplar_leaves` | **26.3** : feuillage rouge du peuplier (automne) | Feuillage rouge de kaede `MAPLE_LEAVES` (D6a) | identique : butin et désagrégation des feuillages ; le kaede a son tronc | — |
+| `minecraft:birch_leaves` `minecraft:jungle_leaves` `minecraft:acacia_leaves` `minecraft:dark_oak_leaves` `minecraft:pale_oak_leaves` `minecraft:mangrove_leaves` `minecraft:orange_poplar_leaves` `minecraft:yellow_poplar_leaves` (×8) | les 8 autres feuillages d'arbres (bouleau, jungle, acacia, chêne noir, pâle, palétuvier, peuplier orange et jaune) | Feuillages de shirakaba, kusu, matsu, keyaki, yanagi et hirugi ; feuillages orange et doré du kaede (`woods.rs`, D6a) | identique : butin de chaque table (pousse 2,5 % pour le kusu, aucune pour le hirugi, pomme 0,5 % pour le keyaki), désagrégation, ciseaux ; le feuillage de hirugi ne porte pas encore de pousse pendue | — |
+| `minecraft:azalea_leaves` `minecraft:flowering_azalea_leaves` (×2) | feuillages d'azalée | — | absent | azalée « tsutsuji » |
 | `minecraft:bamboo` `minecraft:bamboo_sapling` (×2) | 1,0 ; cassé d'un coup à l'épée ; pousse jusqu'à 12–16 ; combustible 2,5 s | Bambou `BAMBOO` blocks.rs:97 (pousse `server/src/farm.rs:152`) | différent : dureté 0,3 (items.rs:526) | — |
-| `minecraft:cherry_sapling` | pousse : 0 ; se plante sur terre ; 45 % par engrais | Jeune cerisier `SAPLING` blocks.rs:12 (engrais `server/src/farm.rs:148`) | identique | — |
-| `minecraft:*_sapling` `minecraft:mangrove_propagule` (×9) | 9 autres pousses | — | absent | une pousse par essence japonaise |
+| `minecraft:cherry_sapling` | pousse : 0 ; se plante sur terre ; 45 % par engrais | Pousse de sakura `SAPLING` (`server/src/arbres.rs`, engrais `server/src/farm.rs`) | identique : deux étapes à 1/7 sous 9 de lumière, 45 % par engrais, nid de mitsubachi 5 % près des fleurs | — |
+| `minecraft:oak_sapling` `minecraft:spruce_sapling` `minecraft:birch_sapling` `minecraft:jungle_sapling` `minecraft:acacia_sapling` `minecraft:dark_oak_sapling` `minecraft:pale_oak_sapling` `minecraft:poplar_sapling` (×8) | 8 autres pousses ; géants à quatre pousses (épicéa, jungle), chêne noir et chêne pâle à quatre seulement | Pousses de hinoki, sugi, shirakaba, kusu, matsu, keyaki, yanagi et kaede (`woods.rs`, `grown` de `trees.rs`, D6a) | identique : mêmes arbres (un grand hinoki sur dix, un kaede de l'une des trois couleurs), mêmes géants, même place demandée | — |
+| `minecraft:mangrove_propagule` | pousse de palétuvier : pend aux feuilles (engrais), se plante aussi sous l'eau | Pousse de hirugi (D6a) | différent : se plante (aussi sur l'argile nendo) et pousse comme les autres, mais ne pend pas encore aux branches, ne vit pas sous l'eau et ne s'obtient pas en survie | — |
 | `minecraft:short_grass` | herbe haute ; 0 ; remplaçable ; 12,5 % de graines de blé | Herbes susuki `TALLGRASS` blocks.rs:43 | différent : donne aussi soja 5 %, daikon 4 %, graines de kabocha 3 % (items.rs:694-707) | — |
 | `minecraft:tall_grass` `minecraft:fern` `minecraft:large_fern` `minecraft:bush` `minecraft:short_dry_grass` `minecraft:tall_dry_grass` `minecraft:dead_bush` `minecraft:red_shrub` (×8) | herbes de 2 blocs, fougères, buisson, herbes sèches, buisson mort, arbuste rouge (**26.3**) | — | absent | fougères « warabi », herbes « obana » sèches, buisson de bambou nain « sasa » |
 | `minecraft:poppy` | fleur ; 0 ; teinture rouge ; compost 65 % | Lycoris rouge `FLOWER` blocks.rs:44 | identique (teinture rouge depuis D5a) | — |
@@ -427,7 +429,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:spawner` | 5/5 ; 15–43 XP ; fait apparaître des monstres autour | Stèle maudite `SPAWNER` blocks.rs:121 | identique (items.rs:640) | — |
 | `minecraft:trial_spawner` `minecraft:vault` `minecraft:heavy_core` (×3) | générateur et coffre des salles d'épreuves ; cœur lourd (masse) | — | absent | « salle des épreuves du dōjō », coffre scellé, cœur de fer du tetsubō |
 | `minecraft:sculk` `minecraft:sculk_vein` `minecraft:sculk_catalyst` `minecraft:sculk_shrieker` (×4) | sculk qui se répand à la mort des créatures ; hurleur qui appelle le gardien | — | absent | « Encre des abysses » qui gagne les pierres ; gong qui réveille l'oni aveugle |
-| `minecraft:bee_nest` `minecraft:beehive` `minecraft:honeycomb_block` (×3) | nid et ruche (miel, rayons), bloc de rayons | — | absent | ruche de paille « su-bako », bloc de cire |
+| `minecraft:bee_nest` `minecraft:beehive` `minecraft:honeycomb_block` (×3) | nid et ruche (miel, rayons), bloc de rayons | Nid de mitsubachi `BEE_NEST`, su-bako `BEEHIVE`, bloc de cire `WAX_BLOCK` (`server/src/mobs/abeilles.rs`) | identique : 0,3 et 0,6 de dureté, trois abeilles, cinq miels, ciseaux (trois rayons) ou tokkuri, fumée de l'irori ; depuis D6a le nid pend sous le feuillage des sakura, des hinoki et des shirakaba comme le pose `BeehiveDecorator` (monde : 5 % des sakura des bois et des hinoki de la plaine, 0,2 % en forêt ; pousse entourée de fleurs : 5 %) | — |
 | `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | — | absent | échafaudage de bambou « ashiba » |
 | `minecraft:ladder` | 0,4 ; hache ; 7 bâtons → 3 | Échelle de corde `ROPE_LADDER` blocks.rs:166 | différent : 2 bâtons + 4 cordes → 3 (craft.rs:169), soit 6 objets au lieu de 7 bâtons ; dureté et usage identiques | — |
 | `minecraft:glass` | 0,3 ; ne rend rien ; sable cuit | Paroi shoji `GLASS` blocks.rs:23 | identique | — |
@@ -455,18 +457,22 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 ### 16. Bois et menuiserie
 
 Minecraft a 10 essences d'arbres (chêne, épicéa, bouleau, jungle, acacia, chêne noir, chêne pâle, palétuvier, cerisier,
-peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a une bûche (cèdre), une planche
-(hinoki) et le bois laqué vermillon.
+peuplier **nouveau en 26.3**), plus le bambou et 2 « tiges » du Nether. Epicube a depuis D6a les dix essences d'arbres
+(hinoki, sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura, kaede : `woods.rs`), chacune avec son tronc, ses
+planches, son feuillage et sa pousse ; leurs autres ouvrages viennent lot par lot (D6b à D6e), et le bois laqué vermillon
+reste propre à Epicube.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:oak_log` | 2/2 ; hache ; 4 planches ; orientable sur 3 axes | Tronc de cèdre `LOG` blocks.rs:21 | différent : toujours debout, pas d'axe (blocks.rs:601-607) | — |
+| `minecraft:oak_log` | 2/2 ; hache ; 4 planches ; orientable sur 3 axes | Tronc de hinoki `LOG` (D6a) | identique : 2/2, hache, quatre planches, couché ou debout selon la face visée (l'axe dans la meta, `woods::AXIS_X`) | — |
 | `minecraft:stripped_*` (×25) | bûches et bois écorcés (hache), 26 | — | absent | bois pelé « shiraki » |
 | `minecraft:*_wood` `minecraft:*_hyphae` (×12) | bois à 6 faces d'écorce | — | absent | poutre à écorce |
-| `minecraft:*_log` `minecraft:crimson_stem` `minecraft:warped_stem` `minecraft:bamboo_block` (×12) | 9 autres bûches, 2 tiges de Yomi, bloc de bambou | — | absent | hinoki, pin « matsu », paulownia « kiri », camphrier « kusu », orme « keyaki », ginkgo « ichō », sakura ; tige de higanbana géant à Yomi |
+| `minecraft:spruce_log` `minecraft:birch_log` `minecraft:jungle_log` `minecraft:acacia_log` `minecraft:dark_oak_log` `minecraft:pale_oak_log` `minecraft:mangrove_log` `minecraft:cherry_log` `minecraft:poplar_log` (×9) | 9 autres bûches | Troncs de sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura et kaede (`woods.rs`, D6a) | identique : 2/2, hache, trois axes, quatre planches de leur essence, charbon de bois au four, 15 s de combustible | — |
+| `minecraft:crimson_stem` `minecraft:warped_stem` `minecraft:bamboo_block` (×3) | 2 tiges de Yomi, bloc de bambou | — | absent | tige de higanbana géant à Yomi ; botte de bambou |
 | `minecraft:mangrove_roots` `minecraft:muddy_mangrove_roots` (×2) | racines de palétuvier | — | absent | racines de cyprès chauve des marais |
-| `minecraft:oak_planks` | 2/3 ; combustible 15 s | Planches de hinoki `PLANKS` blocks.rs:11 | identique (craft.rs:289) | — |
-| `minecraft:*_planks` `minecraft:bamboo_mosaic` (×13) | 12 autres planches et la mosaïque de bambou | — (le bois laqué `VERMILION` blocks.rs:136 tient le rôle d'une seconde planche) | absent | une planche par essence ; tressage de bambou « ajiro » |
+| `minecraft:oak_planks` | 2/3 ; combustible 15 s | Planches de hinoki `PLANKS` blocks.rs:11 | identique (quatre par tronc de hinoki ; les recettes de planches acceptent toutes les essences, `ANY_PLANKS` de craft.rs) | — |
+| `minecraft:spruce_planks` `minecraft:birch_planks` `minecraft:jungle_planks` `minecraft:acacia_planks` `minecraft:dark_oak_planks` `minecraft:pale_oak_planks` `minecraft:mangrove_planks` `minecraft:cherry_planks` `minecraft:poplar_planks` (×9) | 9 autres planches | Planches de sugi, shirakaba, kusu, matsu, keyaki, yanagi, hirugi, sakura et kaede (`woods.rs`, D6a) | identique : 2/3, hache, 15 s de combustible, quatre par tronc ; elles se mêlent dans les recettes | — |
+| `minecraft:bamboo_planks` `minecraft:crimson_planks` `minecraft:warped_planks` `minecraft:bamboo_mosaic` (×4) | planches de bambou et des 2 tiges, mosaïque de bambou | — (le bois laqué `VERMILION` tient le rôle d'une planche de plus) | absent | planches de bambou ; tressage de bambou « ajiro » |
 | `minecraft:oak_slab` | 3 → 6 ; haut, bas, double | Demi-plancher `PLANK_SLAB` blocks.rs:147 | identique (craft.rs:162) | — |
 | `minecraft:oak_stairs` | 6 → 4 ; coins intérieurs et extérieurs | Marches de hinoki `PLANK_STAIRS` blocks.rs:154 | différent : pas de coins | — |
 | `minecraft:*_slab` `minecraft:*_stairs` (×26) | demi-blocs et marches des 12 autres bois | — | absent | (avec chaque essence) |
@@ -534,7 +540,7 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:netherite_pickaxe` `minecraft:netherite_axe` `minecraft:netherite_shovel` `minecraft:netherite_hoe` (×4) | 2 031, vitesse 9 ; ne brûlent pas ; amélioration à la table de forge avec un gabarit | outils de tamahagane `TOOL4_BASE` items.rs:139 | différent : 2 032 usages, amélioration à l'établi sans gabarit (craft.rs:122-124) | — |
 | `minecraft:copper_pickaxe` `minecraft:copper_axe` `minecraft:copper_shovel` `minecraft:copper_hoe` (×4) | 190 usages, vitesse 5, dégâts +1 | Pioche, hache ono, pelle et houe kuwa d'akagane (D4b) | identique (minent comme la pierre) | — |
 | `minecraft:golden_pickaxe` `minecraft:golden_axe` `minecraft:golden_shovel` `minecraft:golden_hoe` (×4) | 32 usages, vitesse 12, enchantabilité 22 | Pioche, hache ono, pelle et houe kuwa en or (D4b) | identique (minent comme le bois) | — |
-| `minecraft:shears` | 238 ; × 15 feuilles et toiles, × 5 laine, × 2 lianes ; tond | Ciseaux `SHEARS` items.rs:127 | différent : × 15 sur tout (laine comprise, items.rs:605) | — |
+| `minecraft:shears` | 238 ; × 15 feuilles et toiles, × 5 laine, × 2 lianes ; tond | Ciseaux `SHEARS` items.rs:127 | identique : × 15 sur les feuillages et les toiles, × 5 sur la fourrure (`break_time_at`, items.rs) ; depuis D6a ils rendent le feuillage tel quel et s'usent d'un point par bloc coupé, quel qu'il soit (`ShearsItem.mineBlock`) ; les lianes (× 2) viendront en D6f | — |
 | `minecraft:flint_and_steel` | 64 ; allume le feu, la TNT, le portail | Briquet `LIGHTER` items.rs:93 (`server/src/lib.rs:2309`) | différent : n'allume ni feu ni bois (le feu n'existe pas) | — |
 | `minecraft:fishing_rod` | 64 ; pêche, accroche les créatures | Canne à pêche `FISHING_ROD` items.rs:128 | identique (butin de pêche dans une autre note) | — |
 | `minecraft:brush` | 64 ; brosse le sable suspect | — | absent | pinceau d'archéologue « hake » |

@@ -145,7 +145,7 @@ impl Server {
                 self.world.set(pos, b, m + 1);
             }
             // Une chance sur 0,45 de faire avancer la pousse d'une etape (deux avant l'arbre).
-            SAPLING => {
+            _ if shared::woods::is_sapling(b) => {
                 if self.rng.d() < 0.45 {
                     self.advance_tree(pos, m);
                 }

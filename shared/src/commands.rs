@@ -247,11 +247,17 @@ pub fn item_from(word: &str) -> Option<Id> {
 }
 
 /// Les anciens mots, que les modes et les scripts deja ecrits gardent : la fourrure etait toute blanche, le futon
-/// aussi.
+/// aussi ; les bois n'avaient pas encore leurs essences.
 pub fn old_word(word: &str) -> Option<Id> {
     match plain(word).as_str() {
         "fourrure" => Some(crate::blocks::WOOL as Id),
         "futon" => Some(crate::blocks::BED as Id),
+        // Les bois d'avant les essences.
+        "tronc_de_cedre" => Some(crate::blocks::LOG as Id),
+        "feuilles" => Some(crate::blocks::LEAVES as Id),
+        "jeune_cerisier" => Some(crate::blocks::SAPLING as Id),
+        "feuillage_de_cedre" => Some(crate::blocks::CEDAR_LEAVES as Id),
+        "feuillage_d_erable" => Some(crate::blocks::MAPLE_LEAVES as Id),
         _ => None,
     }
 }

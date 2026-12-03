@@ -496,10 +496,20 @@ impl Server {
             }
             return;
         }
-        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | SAPLING | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
-            return;
+        // Le feuillage venu d'un arbre tombe loin de tout tronc ; la pousse grandit a la lumiere, une fois sur sept.
+        if shared::woods::is_leaves(b) {
+            return self.tick_leaves(p, m);
         }
         let above = add(p, [0, 1, 0]);
+        if shared::woods::is_sapling(b) {
+            if self.bright_now(above, 9) && self.rng.range(0, 7) == 0 {
+                self.advance_tree(p, m);
+            }
+            return;
+        }
+        if !matches!(b, WHEAT | CARROT | SOY | STEM | TEA | BAMBOO | GRASS | FARMLAND | CACTUS | SATOKIBI | SHIITAKE | BENITENGU) {
+            return;
+        }
         match b {
             // Huit stades, comme dans Minecraft, avec au moins 9 de lumiere brute sur la culture.
             WHEAT | CARROT | SOY if crop_stage(m) < CROP_RIPE => {
@@ -533,48 +543,12 @@ impl Server {
                 }
             }
             BAMBOO => self.tick_bamboo(p, m),
-            SAPLING => {
-                if self.bright_now(above, 9) && self.rng.range(0, 7) == 0 {
-                    self.advance_tree(p, m);
-                }
-            }
             GRASS => self.tick_grass(p),
             FARMLAND => self.tick_farmland(p, m),
             CACTUS => self.tick_cactus(p, m),
             SATOKIBI => self.tick_cane(p, m),
             SHIITAKE | BENITENGU => self.tick_mushroom(p, b),
             _ => {}
-        }
-    }
-
-    /// Transforme une pousse en arbre s'il y a la place.
-    pub(crate) fn grow_tree(&mut self, p: [i32; 3]) {
-        let trunk = 4 + self.rng.range(0, 3);
-        let top = p[1] + trunk;
-        if top + 2 >= H as i32 {
-            return;
-        }
-        let free = (1..=trunk).all(|dy| self.world.get(add(p, [0, dy, 0])).is_some_and(|(b, _)| matches!(b, AIR | LEAVES)));
-        if !free {
-            return;
-        }
-        for dy in -2..=1 {
-            let r: i32 = if dy >= 0 { 1 } else { 2 };
-            for dz in -r..=r {
-                for dx in -r..=r {
-                    let corner = dx.abs() == r && dz.abs() == r;
-                    if corner && (dy == 1 || self.rng.chance(0.5)) {
-                        continue;
-                    }
-                    let q = [p[0] + dx, top + dy, p[2] + dz];
-                    if self.world.get(q).is_some_and(|(b, _)| b == AIR) {
-                        self.world.set(q, LEAVES, 0);
-                    }
-                }
-            }
-        }
-        for y in p[1]..top {
-            self.world.set([p[0], y, p[2]], LOG, 0);
         }
     }
 }

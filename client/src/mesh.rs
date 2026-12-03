@@ -484,7 +484,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                 // 255 : le dessus de l'eau ondule ; 128 : les feuilles fremissent.
                                 let wave = if b == WATER && c[1] > 0.5 && hgt < 1.0 {
                                     255
-                                } else if matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA) {
+                                } else if foliage(b) {
                                     128
                                 } else {
                                     0

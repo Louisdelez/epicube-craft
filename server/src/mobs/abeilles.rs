@@ -479,16 +479,19 @@ mod tests {
     fn generated_nests_hold_bees() {
         let mut srv = Server::new(7, None);
         let seed = srv.world.seed;
-        let mut found = None;
-        'search: for r in 0..80 {
-            for (cx, cz) in [(r, 0), (0, r), (-r, 0), (0, -r), (r, r), (-r, -r), (r, -r), (-r, r)] {
-                let c = shared::gen::generate(0, seed, cx, cz);
-                if c.b.iter().any(|b| *b == BEE_NEST) {
-                    found = Some((cx, cz));
-                    break 'search;
-                }
-            }
-        }
+        // Les chunks des bois de sakura, de proche en proche autour de l'origine (la graine peut ouvrir sur un
+        // desert) ; chez eux, les arbres que le generateur dote d'un nid (un sakura sur vingt) : le premier dont le
+        // nid tient dans le chunk de son tronc.
+        let rings = |far: i32| (0..far).flat_map(|r| (-r..=r).flat_map(move |i| [(i, -r), (i, r), (-r, i), (r, i)]));
+        let grove = |x: i32, z: i32| {
+            let (h, biome) = shared::gen::column(seed, x, z);
+            h > shared::chunk::SEA + 1 && shared::gen::wood(seed, x, z, biome).is_some_and(|w| w.name == shared::gen::SAKURA_GROVE.name)
+        };
+        let nested = rings(400)
+            .filter(|&(cx, cz)| grove(cx * 16 + 8, cz * 16 + 8))
+            .flat_map(|(cx, cz)| (0..256).map(move |k| (cx * 16 + k % 16, cz * 16 + k / 16)))
+            .filter(|&(x, z)| shared::gen::tree_at(seed, x, z).is_some_and(|t| t.2));
+        let found = nested.take(60).map(|(x, z)| (x >> 4, z >> 4)).find(|&(cx, cz)| shared::gen::generate(0, seed, cx, cz).b.iter().any(|b| *b == BEE_NEST));
         let (cx, cz) = found.expect("un nid dans les cerisiers");
         srv.world.ensure((cx, cz));
         let nests: Vec<_> = srv.world.hives.iter().filter(|(p, _)| (p[0] >> 4, p[2] >> 4) == (cx, cz)).collect();

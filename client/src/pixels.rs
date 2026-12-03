@@ -172,6 +172,17 @@ impl Canvas {
         self
     }
 
+    /// Le dessin couche : ses lignes deviennent ses colonnes (l'ecorce d'une buche couchee).
+    fn turned(&self) -> Canvas {
+        let mut px = vec![0u32; N * N];
+        for y in 0..N {
+            for x in 0..N {
+                px[y * N + x] = self.px[x * N + y];
+            }
+        }
+        Canvas { px, wrap: self.wrap, locked: Vec::new() }
+    }
+
     /// Copie le dessin dans une tuile de l'atlas.
     fn blit(&self, img: &mut Img, tile: u16, alpha: u8) {
         let k = TILE / N;
@@ -568,6 +579,252 @@ const PLANKS: Map = [
 const HINOKI_PAL: &Pal = &[('a', 0x9C7A4A), ('b', 0xC9A56C), ('c', 0xDDBB82), ('d', 0xB8935B)];
 /// Cedre fonce, pour les meubles.
 const CEDAR_PAL: &Pal = &[('a', 0x3E2A20), ('b', 0x6B4433), ('c', 0x86583F), ('d', 0x5A3A28)];
+
+/// Ecorce lisse, barree de lenticelles : le shirakaba (blanc, marque de noir), le sakura et le kaede.
+const BARK_BANDS: Map = [
+    "bbbcbbbbbbbbcbbb",
+    "bbbbbbbaabbbbbbb",
+    "cbbbbbbbbbbbbbdb",
+    "bbaaabbbbbbcbbbb",
+    "bbbbbbbbdbbbbbbb",
+    "bbbbbcbbbbbaaabb",
+    "bdbbbbbbbbbbbbbb",
+    "bbbbbbbaabbbbbcb",
+    "bbcbbbbbbbbdbbbb",
+    "aabbbbbbbbbbbbba",
+    "bbbbbdbbcbbbbbbb",
+    "bbbbbbbbbbaaabbb",
+    "bbbaabbbbbbbbbbb",
+    "bcbbbbbbbdbbbcbb",
+    "bbbbbbbaaaabbbbb",
+    "bbdbbbbbbbbbbbbb",
+];
+
+/// Ecorce en plaques, craquelee : le matsu.
+const BARK_PLATES: Map = [
+    "abbbcabbbbabbcba",
+    "abccbabbcbabbbba",
+    "abbbbabcbbadbbba",
+    "aabbdaabbbaabbda",
+    "cbaaabbbaadbaaab",
+    "bbbabbcbbabbbabb",
+    "bcbabbbbbabcbabb",
+    "bbbabdbbbabbbabc",
+    "dbbaabbbdaabbaab",
+    "aaabbaaaabbaaabb",
+    "bbabbbcbabbbbabb",
+    "bcabbbbbabcbbabc",
+    "bbabbdbbabbbbabb",
+    "bbaabbbdaabbdaab",
+    "aabbaaaabbaaabba",
+    "abbbbabbbbabbbba",
+];
+
+/// Jeune feuillu : deux rameaux sur une tige.
+const SPROUT: Map = [
+    "................",
+    "................",
+    "................",
+    "......pp........",
+    ".....pqqp.......",
+    ".....pqqp..pp...",
+    "......pp..pqqp..",
+    ".......t..pqqp..",
+    "..pp...t...pp...",
+    ".pqqp..t..t.....",
+    ".pqqp..t.t......",
+    "..pp.t.tt.......",
+    "......ttt.......",
+    ".......t........",
+    ".......t........",
+    "......ttt.......",
+];
+
+/// Jeune conifere : un petit cone d'aiguilles.
+const CONE: Map = [
+    "................",
+    ".......q........",
+    "......pqp.......",
+    "......pqp.......",
+    ".....pqqqp......",
+    ".....ppqpp......",
+    "....pqqqqqp.....",
+    "....ppqqqpp.....",
+    "...pqqqqqqqp....",
+    "...pppqqqppp....",
+    "..pqqqqqqqqqp...",
+    "..ppppqtqpppp...",
+    ".......t........",
+    ".......t........",
+    ".......t........",
+    "......ttt.......",
+];
+
+/// Pousse de hirugi : une longue graine verte, deux feuilles au bout.
+const PROPAGULE: Map = [
+    "................",
+    "................",
+    "....pp....pp....",
+    "...pqqp..pqqp...",
+    "...pqqqppqqqp...",
+    "....pqqqqqqp....",
+    ".....ppqqpp.....",
+    ".......tt.......",
+    ".......tt.......",
+    ".......tt.......",
+    ".......tt.......",
+    ".......tt.......",
+    ".......tt.......",
+    ".......tt.......",
+    ".......t........",
+    ".......t........",
+];
+
+/// L'allure d'une essence de bois (voir `shared::woods`) : le motif et les couleurs de son ecorce, les couleurs de
+/// ses cernes, de ses planches et de son feuillage, le dessin de sa pousse.
+struct WoodLook {
+    /// Le motif de l'ecorce, ses couleurs, et si elle est lisse (barree de lenticelles) plutot que fibreuse.
+    bark: (&'static Map, &'static Pal, bool),
+    rings: &'static Pal,
+    planks: &'static Pal,
+    leaves: &'static Pal,
+    sapling: (&'static Map, &'static Pal),
+}
+
+/// Les dix essences, dans l'ordre de `shared::woods` : hinoki, sugi, shirakaba, kusu, matsu, keyaki, hirugi,
+/// sakura, yanagi, kaede.
+const WOOD_LOOKS: [WoodLook; 10] = [
+    // Hinoki : l'ecorce rousse et le parquet clair de toujours, un feuillage vert franc.
+    WoodLook {
+        bark: (&BARK, BARK_PAL, false),
+        rings: LOG_TOP_PAL,
+        planks: HINOKI_PAL,
+        leaves: &[('a', 0x2C5A28), ('b', 0x3C7634), ('c', 0x529246), ('p', 0x3C7634), ('q', 0x62A254)],
+        sapling: (&SPROUT, &[('p', 0x3C7634), ('q', 0x62A254), ('t', 0x6B4433)]),
+    },
+    // Sugi : une ecorce brune et sombre, un bois brun, des aiguilles d'un vert profond.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x2A170E), ('b', 0x44281A), ('c', 0x5A3824), ('d', 0x6C4630)], false),
+        rings: &[('a', 0x2A170E), ('b', 0x5A3824), ('c', 0x8A6238), ('d', 0xA67C4C)],
+        planks: &[('a', 0x4E3820), ('b', 0x725430), ('c', 0x84643C), ('d', 0x624828)],
+        leaves: CEDAR_LEAF_PAL,
+        sapling: (&CONE, &[('p', 0x1F4A34), ('q', 0x2E6442), ('t', 0x44281A)]),
+    },
+    // Shirakaba : l'ecorce blanche marquee de noir, un bois blond, un feuillage tendre.
+    WoodLook {
+        bark: (&BARK_BANDS, &[('a', 0x3A3836), ('b', 0xDAD8D0), ('c', 0xF0EEE8), ('d', 0xB9B6AC)], true),
+        rings: &[('a', 0xC9C6BC), ('b', 0x9E9A8E), ('c', 0xC8B780), ('d', 0xDCCB96)],
+        planks: &[('a', 0x968656), ('b', 0xC0AF79), ('c', 0xD2C28E), ('d', 0xAC9C68)],
+        leaves: &[('a', 0x4E7A30), ('b', 0x68983E), ('c', 0x86B454), ('p', 0x68983E), ('q', 0x9CC466)],
+        sapling: (&SPROUT, &[('p', 0x68983E), ('q', 0x9CC466), ('t', 0xD0CEC6)]),
+    },
+    // Kusu : une ecorce olive, un bois fauve, un feuillage lustre aux jeunes feuilles claires.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x3A2D10), ('b', 0x554319), ('c', 0x6A5524), ('d', 0x7C6630)], false),
+        rings: &[('a', 0x3A2D10), ('b', 0x6A5524), ('c', 0x9A6E4C), ('d', 0xB4855C)],
+        planks: &[('a', 0x765238), ('b', 0xA07350), ('c', 0xB28662), ('d', 0x8C6444)],
+        leaves: &[('a', 0x1E5226), ('b', 0x2A6C30), ('c', 0x3E8A3E), ('p', 0x74B04A), ('q', 0x9CCB62)],
+        sapling: (&SPROUT, &[('p', 0x2A6C30), ('q', 0x74B04A), ('t', 0x554319)]),
+    },
+    // Matsu : une ecorce grise en plaques, un coeur orange, des aiguilles bleutees.
+    WoodLook {
+        bark: (&BARK_PLATES, &[('a', 0x3E3530), ('b', 0x6E6058), ('c', 0x85766A), ('d', 0x5A4E46)], false),
+        rings: &[('a', 0x3E3530), ('b', 0x6E6058), ('c', 0xB0603A), ('d', 0xC87848)],
+        planks: &[('a', 0x7C4022), ('b', 0xA85A32), ('c', 0xBC6E42), ('d', 0x944E2A)],
+        leaves: &[('a', 0x1E4634), ('b', 0x2A5C42), ('c', 0x3C7652), ('p', 0x2A5C42), ('q', 0x4C8A62)],
+        sapling: (&CONE, &[('p', 0x2A5C42), ('q', 0x4C8A62), ('t', 0x6E6058)]),
+    },
+    // Keyaki : tout en brun sombre, un feuillage epais.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x241A0E), ('b', 0x3C2E1A), ('c', 0x4C3B24), ('d', 0x5A472C)], false),
+        rings: &[('a', 0x241A0E), ('b', 0x4C3B24), ('c', 0x4A311A), ('d', 0x5E4022)],
+        planks: &[('a', 0x2A1A0A), ('b', 0x422B14), ('c', 0x52381E), ('d', 0x36220E)],
+        leaves: &[('a', 0x1C4020), ('b', 0x28562A), ('c', 0x386E38), ('p', 0x28562A), ('q', 0x467E44)],
+        sapling: (&SPROUT, &[('p', 0x28562A), ('q', 0x467E44), ('t', 0x3C2E1A)]),
+    },
+    // Hirugi : une ecorce brune, un bois rouge, un feuillage vif piquete de jaune.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x3A2C1A), ('b', 0x54432A), ('c', 0x675336), ('d', 0x77603F)], false),
+        rings: &[('a', 0x3A2C1A), ('b', 0x675336), ('c', 0x7A3A34), ('d', 0x8E4A40)],
+        planks: &[('a', 0x54241F), ('b', 0x753630), ('c', 0x884640), ('d', 0x642C27)],
+        leaves: &[('a', 0x2E5E22), ('b', 0x3F7A2C), ('c', 0x58963C), ('p', 0x8FB04A), ('q', 0xB4CC66)],
+        sapling: (&PROPAGULE, &[('p', 0x3F7A2C), ('q', 0x58963C), ('t', 0x6E8A3A)]),
+    },
+    // Sakura : une ecorce sombre aux reflets pourpres, un bois rose, un feuillage tout en fleurs.
+    WoodLook {
+        bark: (&BARK_BANDS, &[('a', 0x24141C), ('b', 0x3A2430), ('c', 0x51343F), ('d', 0x2E1B25)], true),
+        rings: &[('a', 0x24141C), ('b', 0x51343F), ('c', 0xDDA8A4), ('d', 0xECC2BC)],
+        planks: &[('a', 0xBC8A86), ('b', 0xE2B2AC), ('c', 0xEEC8C2), ('d', 0xD0A09A)],
+        leaves: &[('a', 0xD482A4), ('b', 0xE8A6C0), ('c', 0xF4C2D6), ('p', 0xFBDCE8), ('q', 0xFFF4F8)],
+        sapling: (&SAKURA, SAKURA_PAL),
+    },
+    // Yanagi : une ecorce grise, un bois presque blanc, un feuillage gris-vert.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x3F3735), ('b', 0x574D4B), ('c', 0x6B6160), ('d', 0x7B7170)], false),
+        rings: &[('a', 0x3F3735), ('b', 0x6B6160), ('c', 0xD9CFCE), ('d', 0xECE4E2)],
+        planks: &[('a', 0xBDB1B0), ('b', 0xE3D9D8), ('c', 0xF1EAE9), ('d', 0xD1C6C5)],
+        leaves: &[('a', 0x5A625A), ('b', 0x747972), ('c', 0x8E9488), ('p', 0x747972), ('q', 0xA8AE9E)],
+        sapling: (&SPROUT, &[('p', 0x747972), ('q', 0xA8AE9E), ('t', 0x574D4B)]),
+    },
+    // Kaede : une ecorce lisse et brune, un bois gris-beige, un feuillage rouge (et ses deux autres couleurs).
+    WoodLook {
+        bark: (&BARK_BANDS, &[('a', 0x3A2A1C), ('b', 0x554230), ('c', 0x6A5440), ('d', 0x47362A)], true),
+        rings: &[('a', 0x3A2A1C), ('b', 0x6A5440), ('c', 0x968A80), ('d', 0xADA196)],
+        planks: &[('a', 0x716659), ('b', 0x95897F), ('c', 0xA89C92), ('d', 0x857970)],
+        leaves: MAPLE_LEAF_PAL,
+        sapling: (&SAKURA, &[('p', 0xB8382A), ('q', 0xD9562E), ('t', 0x554230)]),
+    },
+];
+/// Les feuillages orange et dore du kaede.
+const KAEDE_ORANGE_PAL: &Pal = &[('a', 0x9A3E10), ('b', 0xC45A18), ('c', 0xE07A28), ('p', 0xF0A030), ('q', 0xFFD070)];
+const KAEDE_GOLD_PAL: &Pal = &[('a', 0xB06A18), ('b', 0xD88A28), ('c', 0xF0AA3C), ('p', 0xFFD070), ('q', 0xFFE9A0)];
+
+/// Les dix essences de bois : pour chacune l'ecorce (debout et couchee), les cernes, les planches, le feuillage
+/// et la pousse, a leur place dans l'atlas (`woods::tile_of` : le hinoki, le feuillage du sugi et celui du
+/// sakura gardent les tuiles de toujours).
+fn woods(img: &mut Img) {
+    use shared::woods as w;
+    for (e, look) in WOOD_LOOKS.iter().enumerate() {
+        let (e, seed) = (e as u8, 700 + e as u32 * 16);
+        let (map, pal, smooth) = look.bark;
+        // Le hinoki garde le grain qu'il a toujours eu. Une ecorce lisse n'a pas de fibres : ses lenticelles la
+        // barrent en travers.
+        let grain = if e == w::HINOKI { 81 } else { seed };
+        let bark = if smooth {
+            Canvas::tiled(map, pal).fibers(color(pal, 'a'), 14, 2, 5, false, grain).fibers(color(pal, 'd'), 12, 2, 4, false, grain + 1)
+        } else {
+            Canvas::tiled(map, pal).fibers(color(pal, 'a'), 30, 4, 10, true, grain).fibers(color(pal, 'd'), 22, 3, 8, true, grain + 1)
+        };
+        bark.blit(img, w::tile_of(e, w::T_BARK), 255);
+        bark.turned().blit(img, w::tile_of(e, w::T_BARK_LYING), 255);
+        Canvas::tiled(&LOG_TOP, look.rings).blit(img, w::tile_of(e, w::T_RINGS), 255);
+        let boards = if e == w::HINOKI { 86 } else { seed + 2 };
+        Canvas::tiled(&PLANKS, look.planks)
+            .lock(look.planks, "a")
+            .fibers(color(look.planks, 'd'), 28, 3, 9, false, boards)
+            .fibers(color(look.planks, 'c'), 12, 2, 6, false, boards + 1)
+            .blit(img, w::tile_of(e, w::T_PLANKS), 255);
+        foliage(look.leaves, e, seed + 4).blit(img, w::tile_of(e, w::T_LEAVES), 255);
+        Canvas::cutout(look.sapling.0, look.sapling.1).blit(img, w::tile_of(e, w::T_SAPLING), 255);
+    }
+    foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870).blit(img, w::tile_of(w::KAEDE, w::T_ORANGE), 255);
+    foliage(KAEDE_GOLD_PAL, w::KAEDE, 880).blit(img, w::tile_of(w::KAEDE, w::T_GOLD), 255);
+}
+
+/// Le feuillage d'une essence : des touffes claires, des creux sombres, et ce qui la distingue (les fleurs du
+/// sakura, les jeunes feuilles du kusu, les feuilles dorees du kaede).
+fn foliage(pal: &Pal, essence: u8, seed: u32) -> Canvas {
+    use shared::woods as w;
+    let leaves = Canvas::tiled(&LEAVES, pal).sprinkle(&["cc.", "bcc", ".bb"], pal, 10, seed).sprinkle(&["a"], pal, 26, seed + 1);
+    match essence {
+        // Des fleurs ouvertes, le coeur clair.
+        w::SAKURA => leaves.sprinkle(&[".p.", "pqp", ".p."], pal, 9, seed + 2).sprinkle(&["p"], pal, 14, seed + 3),
+        w::KUSU | w::HIRUGI => leaves.sprinkle(&["pq", ".p"], pal, 6, seed + 2),
+        w::KAEDE => leaves.sprinkle(&["p"], pal, 18, seed + 2),
+        w::SHIRAKABA | w::YANAGI => leaves.sprinkle(&["q"], pal, 14, seed + 2),
+        _ => leaves,
+    }
+}
 
 // ---------------------------------------------------------------- constructions japonaises
 
@@ -4958,24 +5215,14 @@ pub fn paint(img: &mut Img) {
         stone.clone().over(&Canvas::cutout(&ORE, pal)).blit(img, tile, 255);
     }
 
-    // ---- Bois et feuillage.
-    Canvas::tiled(&BARK, BARK_PAL)
-        .fibers(color(BARK_PAL, 'a'), 30, 4, 10, true, 81)
-        .fibers(color(BARK_PAL, 'd'), 22, 3, 8, true, 82)
-        .blit(img, t::LOG_SIDE, 255);
-    Canvas::tiled(&LOG_TOP, LOG_TOP_PAL).blit(img, t::LOG_TOP, 255);
-    Canvas::tiled(&LEAVES, LEAVES_PAL)
-        .sprinkle(&["cc.", "bcc", ".bb"], LEAVES_PAL, 10, 83)
-        .sprinkle(&["a"], LEAVES_PAL, 24, 84)
-        .sprinkle(&[".p.", "pqp", ".p."], LEAVES_PAL, 3, 85)
-        .blit(img, t::LEAVES, 255);
+    // ---- Bois et feuillage : les dix essences.
+    woods(img);
     let boards = |pal: &Pal, seed: u32| {
         Canvas::tiled(&PLANKS, pal)
             .lock(pal, "a")
             .fibers(color(pal, 'd'), 28, 3, 9, false, seed)
             .fibers(color(pal, 'c'), 12, 2, 6, false, seed + 1)
     };
-    boards(HINOKI_PAL, 86).blit(img, t::PLANKS, 255);
 
     // ---- Constructions.
     Canvas::tiled(&SHOJI, SHOJI_PAL).lock(SHOJI_PAL, "w").sprinkle(&["q"], SHOJI_PAL, 26, 91).blit(img, t::GLASS, 255);
@@ -5106,8 +5353,6 @@ pub fn paint(img: &mut Img) {
     boards(CEDAR_PAL, 135).blit(img, t::IRORI_SIDE, 255);
 
     // ---- Biomes et souterrains.
-    Canvas::tiled(&LEAVES, CEDAR_LEAF_PAL).sprinkle(&["cc.", "bcc", ".bb"], CEDAR_LEAF_PAL, 10, 141).sprinkle(&["a"], CEDAR_LEAF_PAL, 30, 142).blit(img, t::CEDAR_LEAVES, 255);
-    Canvas::tiled(&LEAVES, MAPLE_LEAF_PAL).sprinkle(&["cc.", "bcc", ".bb"], MAPLE_LEAF_PAL, 10, 143).sprinkle(&["p"], MAPLE_LEAF_PAL, 18, 144).blit(img, t::MAPLE_LEAVES, 255);
     let moss = Canvas::tiled(&GRASS, MOSS_PAL).sprinkle(&["c", "b", "a"], MOSS_PAL, 30, 145).sprinkle(&["d"], MOSS_PAL, 12, 146);
     moss.blit(img, t::MOSS, 255);
     let glow: &Pal = &[('g', 0xB8F06A), ('h', 0xECFFB0)];
@@ -5219,7 +5464,6 @@ pub fn paint(img: &mut Img) {
         Canvas::cutout(&lowered(&DAIKON, drop), daikon).blit(img, t::CARROT0 + stage, 255);
     }
     for (tile, map, pal) in [
-        (t::SAPLING, &SAKURA, SAKURA_PAL),
         (t::TORCH, &BONBORI, BONBORI_PAL),
         (t::SIGTORCH_ON, &BONBORI, SIGNAL_ON),
         (t::SIGTORCH_OFF, &BONBORI, SIGNAL_OFF),

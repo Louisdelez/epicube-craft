@@ -766,7 +766,7 @@ impl App {
                     let n = if r.n > 1 { format!(" x{}", r.n) } else { String::new() };
                     tip.push(format!("{}{n}", items::name(r.out)));
                     for (id, need) in craft::ingredients(r) {
-                        tip.push(format!("  {need} {} ({})", items::name(id), items::count(&self.inv, id)));
+                        tip.push(format!("  {need} {} ({})", craft::need_name(id), craft::have(&self.inv, id)));
                     }
                     if r.w > 2 || r.h > 2 {
                         tip.push("  (établi)".to_string());

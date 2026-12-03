@@ -210,7 +210,7 @@ fn walkable(world: &World, kind: u8, pos: Vec3) -> bool {
     let below = world.get([c[0], c[1] - 1, c[2]]);
     let (hw, h) = mk::size(kind);
     feet.is_some_and(|(b, m)| !blocks::solid(b, m) && !matches!(b, WATER | LAVA | FIRE))
-        && below.is_some_and(|(b, m)| blocks::solid(b, m) && !matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA))
+        && below.is_some_and(|(b, m)| blocks::solid(b, m) && !blocks::foliage(b))
         && !overlaps(world, pos, hw, h)
 }
 

@@ -18,6 +18,63 @@ pub struct Recipe {
     pub group: u16,
 }
 
+/// Les familles d'ingredients (les etiquettes d'objets de Minecraft) : dans une recette, le numero d'une famille
+/// accepte n'importe lequel de ses membres, que l'on peut meler. Ces numeros sont au-dela de tous les objets.
+/// Les planches de toutes les essences (`#planks`).
+pub const ANY_PLANKS: Id = 60000;
+/// Les troncs de toutes les essences (`#logs`).
+pub const ANY_LOG: Id = 60001;
+/// Les demi-blocs de bois (`#wooden_slabs`).
+pub const ANY_WOOD_SLAB: Id = 60002;
+const FAMILIES: [Id; 3] = [ANY_PLANKS, ANY_LOG, ANY_WOOD_SLAB];
+
+/// Le numero est-il celui d'une famille ?
+pub fn is_family(id: Id) -> bool {
+    FAMILIES.contains(&id)
+}
+
+/// Toutes les familles, pour qui doit les connaitre d'avance (le client Roblox).
+pub fn families() -> &'static [Id] {
+    &FAMILIES
+}
+
+/// Les membres d'une famille, celui que l'on montre en tete ; un objet seul est sa propre famille.
+pub fn members(need: Id) -> Vec<Id> {
+    use crate::woods;
+    match need {
+        ANY_PLANKS => (0..woods::COUNT).map(|e| woods::planks(e) as Id).collect(),
+        ANY_LOG => (0..woods::COUNT).map(|e| woods::log(e) as Id).collect(),
+        ANY_WOOD_SLAB => vec![PLANK_SLAB as Id],
+        _ => vec![need],
+    }
+}
+
+/// L'objet `have` convient-il la ou une recette demande `need` ?
+pub fn fits(need: Id, have: Id) -> bool {
+    need == have
+        || match need {
+            ANY_PLANKS => crate::woods::is_planks(have as B),
+            ANY_LOG => crate::woods::is_log(have as B),
+            ANY_WOOD_SLAB => have == PLANK_SLAB as Id,
+            _ => false,
+        }
+}
+
+/// Le nom d'un ingredient : celui de l'objet, ou celui de sa famille.
+pub fn need_name(need: Id) -> String {
+    match need {
+        ANY_PLANKS => "Planches (toutes essences)".to_string(),
+        ANY_LOG => "Tronc (toutes essences)".to_string(),
+        ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
+        _ => name(need),
+    }
+}
+
+/// Ce que l'inventaire a de l'ingredient `need` (tous les membres d'une famille comptent).
+pub fn have(inv: &[Slot], need: Id) -> u32 {
+    inv.iter().flatten().filter(|s| fits(need, s.id)).map(|s| s.n as u32).sum()
+}
+
 fn add(v: &mut Vec<Recipe>, rows: &[&str], map: &[(char, Id)], out: Id, n: u8) {
     let w = rows[0].len();
     let cells = rows
@@ -125,7 +182,7 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     for c in 0..dyes::COUNT {
         add(v, &["WWW", "WWW", " S "], &[('W', wool(c) as Id), ('S', STICK)], dyes::banner(c) as Id, 1);
     }
-    add(v, &["SS", "PP"], &[('S', STRING), ('P', PLANKS as Id)], LOOM as Id, 1);
+    add(v, &["SS", "PP"], &[('S', STRING), ('P', ANY_PLANKS)], LOOM as Id, 1);
     // Les katagami (les motifs de banniere) : une feuille de washi et ce qui donne son dessin. Ceux dont
     // l'ingredient n'existe pas encore ne se fabriquent pas.
     add_any(v, &[WASHI, BRICK as Id], crate::nobori::katagami_of(crate::nobori::ISHIGAKI).unwrap_or(KATAGAMI), 1);
@@ -160,8 +217,12 @@ fn builtin() -> &'static [Recipe] {
     static R: OnceLock<Vec<Recipe>> = OnceLock::new();
     R.get_or_init(|| {
         let mut v = Vec::new();
-        let (p, c, s) = (PLANKS as Id, COBBLE as Id, STICK);
-        add(&mut v, &["L"], &[('L', LOG as Id)], p, 4);
+        // Les planches de n'importe quelle essence font l'affaire partout ou Minecraft demande `#planks`.
+        let (p, c, s) = (ANY_PLANKS, COBBLE as Id, STICK);
+        // Un tronc donne quatre planches de son essence.
+        for e in 0..crate::woods::COUNT {
+            add(&mut v, &["L"], &[('L', crate::woods::log(e) as Id)], crate::woods::planks(e) as Id, 4);
+        }
         add(&mut v, &["P", "P"], &[('P', p)], STICK, 4);
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
         add(&mut v, &["C", "S"], &[('C', COAL), ('S', s)], TORCH as Id, 4);
@@ -209,9 +270,11 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["L"], &[('L', KABOCHA_SLICE)], KABOCHA_SEEDS, 1);
         // Ferme.
         add(&mut v, &["B"], &[('B', BONE)], FERTILIZER, 3);
-        add(&mut v, &["P P", "P P", "PPP"], &[('P', p)], COMPOSTER as Id, 1);
-        add(&mut v, &[" L ", "LFL", " L "], &[('L', LOG as Id), ('F', FURNACE as Id)], SMOKER as Id, 1);
-        add(&mut v, &[" S ", "SCS", "LLL"], &[('S', s), ('C', COAL), ('L', LOG as Id)], IRORI as Id, 1);
+        // Le composteur : sept demi-blocs de bois (`#wooden_slabs`). Le gril et le foyer : des troncs de n'importe
+        // quelle essence (`#logs`).
+        add(&mut v, &["H H", "H H", "HHH"], &[('H', ANY_WOOD_SLAB)], COMPOSTER as Id, 1);
+        add(&mut v, &[" L ", "LFL", " L "], &[('L', ANY_LOG), ('F', FURNACE as Id)], SMOKER as Id, 1);
+        add(&mut v, &[" S ", "SCS", "LLL"], &[('S', s), ('C', COAL), ('L', ANY_LOG)], IRORI as Id, 1);
         add(&mut v, &[" I", "I "], &[('I', IRON_INGOT)], SHEARS, 1);
         add(&mut v, &["  S", " ST", "S T"], &[('S', s), ('T', STRING)], FISHING_ROD, 1);
         add(&mut v, &["B", "B"], &[('B', BAMBOO as Id)], STICK, 1);
@@ -376,7 +439,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["CCC", "VVE", "CCC"], &[('C', c), ('V', d), ('E', EMBER_CRYSTAL)], OBSERVER as Id, 1);
         add(&mut v, &["VVV", "VVV", "VVV"], &[('V', d)], VOLT_BLOCK as Id, 1);
         add(&mut v, &["B"], &[('B', VOLT_BLOCK as Id)], d, 9);
-        add(&mut v, &["GGG", "EEE", "PPP"], &[('G', GLASS as Id), ('E', EMBER_CRYSTAL), ('P', p)], SUNDIAL as Id, 1);
+        // Le cadran : trois parois, trois cristaux de braise, trois demi-blocs de bois (`#wooden_slabs`).
+        add(&mut v, &["GGG", "EEE", "HHH"], &[('G', GLASS as Id), ('E', EMBER_CRYSTAL), ('H', ANY_WOOD_SLAB)], SUNDIAL as Id, 1);
         add(&mut v, &["CCC", "C C", "CVC"], &[('C', c), ('V', d)], DROPPER as Id, 1);
         // Le lanceur : le distributeur, un yumi au milieu.
         add(&mut v, &["CCC", "CYC", "CVC"], &[('C', c), ('Y', YUMI), ('V', d)], DISPENSER as Id, 1);
@@ -395,7 +459,8 @@ fn builtin() -> &'static [Recipe] {
             (BRICK, KAWARA_SLAB, KAWARA_STAIRS),
             (VERMILION, VERMILION_SLAB, VERMILION_STAIRS),
         ] {
-            let m = [('M', mat as Id)];
+            // La menuiserie n'a pas encore ses essences : toutes les planches donnent celle de hinoki.
+            let m = [('M', if mat == PLANKS { p } else { mat as Id })];
             add(&mut v, &["MMM"], &m, slab as Id, 6);
             add(&mut v, &["M  ", "MM ", "MMM"], &m, stairs as Id, 4);
             // Deux demi-blocs l'un sur l'autre redonnent le bloc plein.
@@ -415,7 +480,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" V ", "VWV", " V "], &[('V', d), ('W', WHEAT_ITEM)], TARGET as Id, 1);
         add(&mut v, &["I I", "III"], &[('I', iron)], CART, 1);
         // La fune : cinq planches en creux, comme la barque de Minecraft.
-        add(&mut v, &["P P", "PPP"], &[('P', PLANKS as Id)], FUNE, 1);
+        add(&mut v, &["P P", "PPP"], &[('P', p)], FUNE, 1);
         // Les chariots qui portent un bloc, et la fune a malle : le bloc et le vehicule, n'importe ou.
         add_any(&mut v, &[CHEST as Id, CART], CHEST_CART, 1);
         add_any(&mut v, &[HOPPER as Id, CART], HOPPER_CART, 1);
@@ -451,13 +516,10 @@ pub fn match_grid(grid: &[Slot]) -> Option<&'static Recipe> {
         return None;
     }
     let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
-    let mut laid: Vec<Id> = grid.iter().flatten().map(|s| s.id).collect();
-    laid.sort_unstable();
+    let laid: Vec<Id> = grid.iter().flatten().map(|s| s.id).collect();
     recipes().iter().find(|r| {
         if r.shapeless {
-            let mut need = r.cells.clone();
-            need.sort_unstable();
-            return need == laid;
+            return same_set(&r.cells, &laid);
         }
         r.w == w
             && r.h == h
@@ -465,10 +527,28 @@ pub fn match_grid(grid: &[Slot]) -> Option<&'static Recipe> {
                 (0..h).all(|y| {
                     (0..w).all(|x| {
                         let rx = if mirror { w - 1 - x } else { x };
-                        r.cells[y * w + rx] == id(x0 + x, y0 + y)
+                        fits(r.cells[y * w + rx], id(x0 + x, y0 + y))
                     })
                 })
             })
+    })
+}
+
+/// Les objets poses sont-ils exactement les ingredients d'une recette sans forme ? Ceux qu'elle nomme d'abord,
+/// puis ses familles, qui prennent n'importe lequel de leurs membres parmi ce qui reste.
+fn same_set(need: &[Id], laid: &[Id]) -> bool {
+    if need.len() != laid.len() {
+        return false;
+    }
+    let mut left = laid.to_vec();
+    let mut needs = need.to_vec();
+    needs.sort_by_key(|n| is_family(*n));
+    needs.iter().all(|n| match left.iter().position(|have| fits(*n, *have)) {
+        Some(k) => {
+            left.swap_remove(k);
+            true
+        }
+        None => false,
     })
 }
 
@@ -520,7 +600,30 @@ pub fn ingredients(r: &Recipe) -> Vec<(Id, u32)> {
 }
 
 pub fn can_craft(r: &Recipe, inv: &[Slot]) -> bool {
-    ingredients(r).iter().all(|&(id, n)| count(inv, id) >= n)
+    take(r, &mut inv.to_vec())
+}
+
+/// Retire de `inv` les ingredients de la recette : d'abord ceux qu'elle nomme, puis ceux de ses familles, pris
+/// parmi leurs membres dans l'ordre des cases. Faux s'il en manque (et `inv` est alors a moitie vide : on
+/// verifie d'abord avec `can_craft`).
+pub fn take(r: &Recipe, inv: &mut [Slot]) -> bool {
+    let mut needs = ingredients(r);
+    needs.sort_by_key(|(id, _)| is_family(*id));
+    for (id, mut n) in needs {
+        for slot in inv.iter_mut() {
+            let Some(st) = slot.as_mut().filter(|st| n > 0 && fits(id, st.id)) else { continue };
+            let moved = (st.n as u32).min(n);
+            st.n -= moved as u8;
+            n -= moved;
+            if st.n == 0 {
+                *slot = None;
+            }
+        }
+        if n > 0 {
+            return false;
+        }
+    }
+    true
 }
 
 /// Resultat de la cuisson d'un objet au four.
@@ -551,7 +654,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == COBBLE as Id => STONE as Id,
         x if x == SLATE as Id => STONE as Id,
         x if x == SATETSU as Id => TAMA_SHARD,
-        x if x == LOG as Id => COAL,
+        // Un tronc de n'importe quelle essence donne du charbon de bois (`#logs_that_burn`).
+        x if crate::woods::is_log(x as B) => COAL,
         RAW_MEAT => COOKED_MEAT,
         WHEAT_ITEM => COOKED_RICE,
         SOY_BEANS => EDAMAME,
@@ -590,7 +694,7 @@ pub fn smelt_xp(input: Id) -> f64 {
         x if x == GUNJO_ORE as Id => 0.2,
         // La terre cuite : 0,35 ; l'emaillage d'un raku : 0,1.
         x if x == NENDO as Id => 0.35,
-        x if x == LOG as Id => 0.15,
+        x if crate::woods::is_log(x as B) => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
         _ => 0.1,
@@ -611,10 +715,22 @@ pub fn fuel(id: Id) -> f64 {
         LAVA_BUCKET => 1000.0,
         STICK | BOWL => 5.0,
         x if x == BAMBOO as Id => 2.5,
-        x if x == PLANKS as Id || x == LOG as Id || x == CRAFT as Id || x == CHEST as Id => 15.0,
+        // Les troncs et les planches de toutes les essences : 300 ticks.
+        x if crate::woods::is_planks(x as B) || crate::woods::is_log(x as B) => 15.0,
+        // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
+        // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
+        // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
+        x if [CRAFT, CHEST, TRAPPED_CHEST, PLANK_STAIRS, TRAPDOOR, PLATE, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        x if x == PLANK_SLAB as Id => 7.5,
+        x if x == DOOR as Id => 10.0,
+        x if x == WOOD_BUTTON as Id => 5.0,
+        // Les outils de bois : 200 ticks ; l'arc yumi et la canne a peche : 300.
+        x if tool(x).is_some_and(|t| t.1 == 0) => 10.0,
+        YUMI | FISHING_ROD => 15.0,
         // Le metier hataori et les bannieres nobori, comme les blocs de bois : 300 ticks.
         x if x == LOOM as Id || crate::nobori::banner(x).is_some() => 15.0,
-        x if x == SAPLING as Id => 5.0,
+        // Les pousses : 100 ticks.
+        x if crate::woods::is_sapling(x as B) => 5.0,
         // La fourrure, comme la laine : 100 ticks ; le mosen, comme les tapis : 67 ticks.
         x if crate::dyes::wool_color(x as B).is_some() => 5.0,
         x if crate::dyes::carpet_color(x as B).is_some() => 3.35,

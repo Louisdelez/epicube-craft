@@ -596,6 +596,46 @@ const ROWS: &[Row] = &[
     (GOZA, "natte_goza", 0.2, 0.2, 0, T_AUCUN, 0, false, (30, 60), false, P_DETRUIT),
     // Le metier hataori (le metier a tisser) : 2,5, a la hache ; il ne prend pas feu.
     (LOOM, "metier_hataori", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_NORMAL),
+    // Les essences de bois (`woods`) : les troncs (2 et 2, a la hache ; ils brulent lentement, 5 et 5), les planches
+    // (2 et 3 ; 5 et 20), les feuillages (0,2, a la houe ; 30 et 60 ; un poussoir les defait) et les pousses (cassees
+    // d'un coup). Le tronc et les planches de hinoki, le feuillage et la pousse de sakura, le feuillage de sugi et le
+    // feuillage rouge de kaede sont plus haut, sous leur nom d'avant.
+    (crate::woods::START + 1, "tronc_sugi", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 2, "tronc_shirakaba", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 3, "tronc_kusu", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 4, "tronc_matsu", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 5, "tronc_keyaki", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 6, "tronc_hirugi", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 7, "tronc_sakura", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 8, "tronc_yanagi", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 9, "tronc_kaede", 2.0, 2.0, 0, T_HACHE, 0, false, (5, 5), false, P_NORMAL),
+    (crate::woods::START + 65, "planches_sugi", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 66, "planches_shirakaba", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 67, "planches_kusu", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 68, "planches_matsu", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 69, "planches_keyaki", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 70, "planches_hirugi", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 71, "planches_sakura", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 72, "planches_yanagi", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 73, "planches_kaede", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
+    (crate::woods::START + 80, "feuillage_hinoki", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 82, "feuillage_shirakaba", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 83, "feuillage_kusu", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 84, "feuillage_matsu", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 85, "feuillage_keyaki", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 86, "feuillage_hirugi", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 88, "feuillage_yanagi", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::START + 96, "pousse_hinoki", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 97, "pousse_sugi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 98, "pousse_shirakaba", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 99, "pousse_kusu", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 100, "pousse_matsu", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 101, "pousse_keyaki", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 102, "pousse_hirugi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 104, "pousse_yanagi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::START + 105, "pousse_kaede", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::woods::KAEDE_ORANGE, "feuillage_kaede_orange", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (crate::woods::KAEDE_GOLD, "feuillage_kaede_dore", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
 ];
 
 fn table() -> &'static Vec<Option<Props>> {
@@ -631,9 +671,18 @@ pub fn key(b: B) -> Option<&'static str> {
     props(b).map(|p| p.key)
 }
 
-/// Le bloc du jeu qui porte ce nom stable.
+/// Le bloc du jeu qui porte ce nom stable. Les six blocs de bois d'avant les essences repondent aussi au nom de
+/// leur essence, comme les autres.
 pub fn by_key(key: &str) -> Option<B> {
-    ROWS.iter().find(|r| r.1 == key).map(|r| r.0)
+    ROWS.iter().find(|r| r.1 == key).map(|r| r.0).or(match key {
+        "tronc_hinoki" => Some(LOG),
+        "planches_hinoki" => Some(PLANKS),
+        "feuillage_sakura" => Some(LEAVES),
+        "pousse_sakura" => Some(SAPLING),
+        "feuillage_sugi" => Some(CEDAR_LEAVES),
+        "feuillage_kaede" | "feuillage_kaede_rouge" => Some(MAPLE_LEAVES),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
@@ -665,9 +714,17 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!(HIGH_END, LOOM + 1);
-        // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
+        assert_eq!((crate::woods::START, HIGH_END), (LOOM + 1, crate::woods::END));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
+        // Les essences de bois : chaque bloc de leur plage a sa fiche, les places gardees n'en ont pas.
+        assert!((crate::woods::START..crate::woods::END).all(|b| props(b).is_some() == crate::woods::of(b).is_some()));
+        assert_eq!(hard(crate::woods::log(crate::woods::SUGI)), Some(("tronc_sugi", 2.0, T_HACHE, (5, 5), P_NORMAL)));
+        assert_eq!(hard(crate::woods::planks(crate::woods::KEYAKI)), Some(("planches_keyaki", 2.0, T_HACHE, (5, 20), P_NORMAL)));
+        assert_eq!(hard(crate::woods::leaves(crate::woods::HINOKI)), Some(("feuillage_hinoki", 0.2, T_HOUE, (30, 60), P_DETRUIT)));
+        assert_eq!(hard(crate::woods::KAEDE_GOLD), Some(("feuillage_kaede_dore", 0.2, T_HOUE, (30, 60), P_DETRUIT)));
+        assert_eq!(hard(crate::woods::sapling(crate::woods::KAEDE)), Some(("pousse_kaede", 0.0, T_AUCUN, (0, 0), P_DETRUIT)));
+        assert_eq!((by_key("tronc_hinoki"), by_key("tronc_cedre"), by_key("pousse_sakura")), (Some(LOG), Some(LOG), Some(SAPLING)));
+        // Les bannieres nobori (1, a la hache, qu'un poussoir ne bouge pas) et le metier hataori (2,5).
         assert_eq!(hard(crate::dyes::banner(crate::dyes::RED)), Some(("nobori_rouge", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
         assert_eq!(hard(crate::dyes::wall_banner(crate::dyes::WHITE)), Some(("nobori_mural_blanc", 1.0, T_HACHE, (0, 0), P_BLOQUE)));
         assert_eq!(hard(LOOM), Some(("metier_hataori", 2.5, T_HACHE, (0, 0), P_NORMAL)));

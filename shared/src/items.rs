@@ -756,7 +756,9 @@ pub fn compost_chance(id: Id) -> f64 {
         BREAD | EDAMAME | COOKED_RICE | TOFU | ROAST_KABOCHA => 0.85,
         BENTO => 1.0,
         _ if crate::blocks::is_block_item(id) => match id as B {
-            SAPLING | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
+            TALLGRASS | MOSS | CACTUS_FLOWER | KOMBU => 0.3,
+            // Les feuillages et les pousses de toutes les essences.
+            b if crate::woods::is_leaves(b) || crate::woods::is_sapling(b) => 0.3,
             CACTUS | BAMBOO | SATOKIBI | NORI_BLOCK => 0.5,
             FLOWER | KABOCHA | TEA | LOTUS | SHIITAKE | BENITENGU => 0.65,
             b if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => 0.65,
@@ -769,17 +771,18 @@ pub fn compost_chance(id: Id) -> f64 {
 }
 /// La matiere qui repare l'objet a l'enclume (Item.isValidRepairItem) : planches, pierre, fer, diamant,
 /// tamahagane, akagane, or pour les outils ; cuir, bambou, fer, or, diamant, tamahagane, akagane pour les
-/// armures ; fer pour les armes forgees, planches pour le bouclier, plumes pour la robe hagoromo.
+/// armures ; fer pour les armes forgees, planches pour le bouclier, plumes pour la robe hagoromo. Les planches
+/// sont celles de toutes les essences (la famille `craft::ANY_PLANKS` : on compare avec `craft::fits`).
 pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
         return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT].get(tier as usize).copied();
     }
     if let Some((_, tier)) = tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
-        return [PLANKS as Id, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, GOLD_INGOT].get(tier as usize).copied();
+        return [crate::craft::ANY_PLANKS, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, GOLD_INGOT].get(tier as usize).copied();
     }
     match id {
         TANTO | NAGINATA | TETSUBO => Some(IRON_INGOT),
-        SHIELD => Some(PLANKS as Id),
+        SHIELD => Some(crate::craft::ANY_PLANKS),
         HAGOROMO => Some(FEATHER),
         _ => None,
     }
@@ -888,7 +891,10 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
 pub fn support_ok(b: B, below: B) -> bool {
     match b {
         WHEAT | CARROT | SOY | STEM => below == FARMLAND,
-        SAPLING | FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        FLOWER | TALLGRASS | TEA => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
+        // Les pousses : sur la terre, l'herbe, la mousse ou un champ laboure (BushBlock.mayPlaceOn) ; celle du hirugi
+        // aussi sur l'argile (MangrovePropaguleBlock.mayPlaceOn).
+        _ if crate::woods::is_sapling(b) => matches!(below, GRASS | DIRT | MOSS | FARMLAND) || (below == NENDO && crate::woods::sapling_of(b) == Some(crate::woods::HIRUGI)),
         _ if crate::flowers::index(b).is_some() || crate::flowers::petals(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS),
         // La moitie haute d'une grande fleur tient sur la basse (verifie par le serveur).
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | CRIMSON_MOSS) || below == b,
@@ -904,7 +910,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         // Une couche pleine sous la neige, verifiee par le serveur ; jamais sur la glace.
         // Le kombu se pose dans une source d'eau, sur un bloc plein ou un autre kombu (verifie par le serveur).
         KOMBU => opaque(below) || below == WATER,
-        SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)),
+        SNOW_LAYER => below != ICE && (opaque(below) || matches!(below, SOUL_SAND | SNOW_LAYER) || crate::blocks::foliage(below)),
         ROPE_LADDER => opaque(below),
         TATAMI => solid(below, 0),
         // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
@@ -1022,7 +1028,7 @@ pub fn dig_factor(effects: f64, on_ground: bool, eye_in_water: bool) -> f64 {
 
 /// Les feuillages, que la cisaille coupe net et que le sabre tranche un peu plus vite.
 fn foliage(b: B) -> bool {
-    matches!(b, LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA)
+    crate::blocks::foliage(b)
 }
 
 /// Temps de minage avec un outil enchante d'Efficacite au niveau `efficiency`. Comme dans Minecraft : la
@@ -1061,13 +1067,17 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || matches!(b, STONE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO)
         || crate::mods::with(b, |_| ()).is_some();
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
     }
-    let mut out = drops(b, m, rng);
     let fortune = ench.level(e::FORTUNE) as i32;
+    // Les feuillages d'arbre : la Fortune y change les chances, pas les comptes.
+    if let Some(essence) = crate::woods::leaves_of(b) {
+        return leaf_drops(essence, rng, fortune as usize);
+    }
+    let mut out = drops(b, m, rng);
     if fortune > 0 {
         // Les boules de neige et d'argile gardent leur compte (leurs tables n'ont pas de prime de Fortune).
         for st in out.iter_mut().filter(|st| !crate::blocks::is_block_item(st.id) && max_stack(st.id) > 1 && !matches!(st.id, SNOWBALL | NENDO_BALL)) {
@@ -1077,6 +1087,40 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         }
     }
     out
+}
+
+/// Ce que laisse le bloc casse avec l'objet `held` : la cisaille rend les feuillages tels quels (les tables de
+/// butin de Minecraft : `shears` ou Toucher de soie) ; pour le reste, `drops_with`.
+pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec<Stack> {
+    if held == Some(SHEARS) && foliage(b) {
+        return vec![Stack::new(b as Id, 1)];
+    }
+    drops_with(b, m, rng, ench)
+}
+
+/// Ce que laisse le feuillage d'un arbre (les tables `blocks/*_leaves` de Minecraft), a la Fortune `fortune` : la
+/// pousse de son essence, 1 fois sur 20 (puis sur 16, 12 et 10) ; celle du kusu 1 fois sur 40 (puis sur 36, 32, 24
+/// et 10) ; jamais celle du hirugi, qui pend a ses branches. Un ou deux batons, 1 fois sur 50 (puis sur 45, 40, 30
+/// et 10). Une pomme pour le hinoki et le keyaki, 1 fois sur 200 (puis sur 180, 160, 120 et 40).
+pub fn leaf_drops(essence: u8, rng: &mut Rng, fortune: usize) -> Vec<Stack> {
+    use crate::woods as w;
+    let at = |table: &[f64]| table[fortune.min(table.len() - 1)];
+    let mut v = Vec::new();
+    let sapling = match essence {
+        w::HIRUGI => 0.0,
+        w::KUSU => at(&[0.025, 0.027777778, 0.03125, 0.041666668, 0.1]),
+        _ => at(&[0.05, 0.0625, 0.083333336, 0.1]),
+    };
+    if rng.chance(sapling) {
+        v.push(Stack::new(w::sapling(essence) as Id, 1));
+    }
+    if rng.chance(at(&[0.02, 0.022222223, 0.025, 0.033333335, 0.1])) {
+        v.push(Stack::new(STICK, rng.range(1, 3) as u8));
+    }
+    if matches!(essence, w::HINOKI | w::KEYAKI) && rng.chance(at(&[0.005, 0.0055555557, 0.00625, 0.008333334, 0.025])) {
+        v.push(Stack::new(APPLE, 1));
+    }
+    v
 }
 
 /// Experience que donne un bloc mine (les minerais qui lachent leur gemme ; ceux qui rendent un minerai brut
@@ -1100,21 +1144,6 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     let one = |id: Id, n: i32| vec![Stack::new(id, n as u8)];
     // Le tirage des recoltes de Minecraft : 1, plus 3 essais a 4 chances sur 7.
     let crop = |rng: &mut Rng| 1 + (0..3).filter(|_| rng.chance(0.5714286)).count() as i32;
-    // Feuillages, comme les feuilles de Minecraft : une pousse 1 fois sur 20, un ou deux batons 1 fois sur 50.
-    let foliage = |rng: &mut Rng, apple: bool| {
-        let mut v = Vec::new();
-        if rng.chance(0.05) {
-            v.push(Stack::new(SAPLING as Id, 1));
-        }
-        if rng.chance(0.02) {
-            v.push(Stack::new(STICK, rng.range(1, 3) as u8));
-        }
-        // La pomme : 1 fois sur 200 (le chene de Minecraft).
-        if apple && rng.chance(0.005) {
-            v.push(Stack::new(APPLE, 1));
-        }
-        v
-    };
     // Bloc de mod : lui-meme, l'objet que le mod a choisi, ou rien.
     match crate::mods::with(b, |d| d.drop) {
         Some(crate::mods::DROP_NOTHING) => return vec![],
@@ -1143,8 +1172,8 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         REISHI => one(REISHI as Id, if m >= 3 { rng.range(2, 5) } else { 1 }),
         // Comme Minecraft : une bibliotheque rend trois livres (elle-meme au Toucher de soie).
         BOOKSHELF => one(BOOK, 3),
-        // Les autres feuillages laissent parfois une pousse ou une branche.
-        CEDAR_LEAVES | MAPLE_LEAVES => foliage(rng, false),
+        // Les feuillages d'arbre laissent parfois une pousse, une branche ou une pomme.
+        _ if crate::woods::is_leaves(b) => leaf_drops(crate::woods::leaves_of(b).unwrap_or(0), rng, 0),
         STONE => one(COBBLE as Id, 1),
         GRASS | FARMLAND | SNOW => one(DIRT as Id, 1),
         COAL_ORE => one(COAL, 1),
@@ -1169,7 +1198,6 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         EMBER => one(EMBER_CRYSTAL, rng.range(2, 5)),
         WIRE => one(VOLT_DUST, 1),
         TRIPWIRE => one(STRING, 1),
-        LEAVES => foliage(rng, true),
         TALLGRASS => {
             // Les herbes folles cachent des graines de riz une fois sur huit, comme les graines de ble de
             // Minecraft. Epicube y cache aussi soja, daikon et kabocha, qui n'ont pas encore les sources de
@@ -1255,6 +1283,9 @@ pub fn name(id: Id) -> String {
         }
     }
     if let Some(n) = crate::copper::name(id) {
+        return n;
+    }
+    if let Some(n) = crate::woods::name(id as B) {
         return n;
     }
     if let Some((kind, tier)) = tool(id) {
@@ -1406,16 +1437,12 @@ pub fn name(id: Id) -> String {
             GRASS => "Herbe",
             DIRT => "Terre",
             COBBLE => "Pierre de muraille",
-            PLANKS => "Planches de hinoki",
-            SAPLING => "Jeune cerisier",
             BEDROCK => "Roche-mere",
             SAND => "Sable",
             GRAVEL => "Gravier",
             GOLD_ORE => "Minerai d'or",
             IRON_ORE => "Minerai de fer",
             COAL_ORE => "Minerai de charbon",
-            LOG => "Tronc de cedre",
-            LEAVES => "Feuilles",
             GLASS => "Paroi shoji",
             DIAMOND_ORE => "Minerai de diamant",
             VOLT_ORE => "Minerai de reiseki",
@@ -1493,8 +1520,6 @@ pub fn name(id: Id) -> String {
             HOOK => "Piquet de shimenawa",
             TARGET => "Cible de kyudo",
             TEA => "Theier",
-            CEDAR_LEAVES => "Feuillage de cedre",
-            MAPLE_LEAVES => "Feuillage d'erable",
             MOSS => "Mousse",
             GLOW_MOSS => "Mousse lumineuse",
             STALACTITE => "Concretion",

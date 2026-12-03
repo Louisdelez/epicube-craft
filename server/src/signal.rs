@@ -48,7 +48,9 @@ pub(crate) fn instrument(below: B) -> u8 {
         SAND | GRAVEL => 2,
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
-        PLANKS | LOG | CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,
+        CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM => 4,
+        // Les troncs et les planches de toutes les essences.
+        x if shared::woods::is_log(x) || shared::woods::is_planks(x) => 4,
         // Les bannieres nobori sonnent le bois, comme le metier hataori.
         x if shared::blocks::is_banner(x) => 4,
         BAMBOO | PALISADE => 5,

@@ -10,18 +10,71 @@
 
 | Biome | Ce qu'on y trouve |
 |---|---|
-| Plaine de susuki | hautes herbes |
-| Forêt de cerisiers | cerisiers en fleurs |
-| Forêt de cèdres | grands cèdres |
-| Érablière rouge | érables d'automne |
-| Bambouseraie | bambous |
-| Marais de lotus | eaux basses, lotus |
+| Plaine de susuki | hautes herbes, un hinoki de loin en loin ; dans ses contrées chaudes, la savane de matsu |
+| Forêt de cerisiers | bois de sakura en fleurs, forêt mêlée de hinoki, bois de shirakaba, bois sombres de keyaki et jardins pâles de yanagi |
+| Forêt de cèdres | forêt de sugi, vieilles forêts aux sugi géants |
+| Érablière rouge | kaede d'automne, rouges, orange et dorés |
+| Bambouseraie | bambous, kusu ; par endroits, la jungle de kusu et ses géants |
+| Marais de lotus | eaux basses, lotus, hinoki des marais ; dans ses contrées chaudes, la mangrove de hirugi |
 | Dunes | sable, cactus |
-| Pays de neige | neige et glace |
+| Pays de neige | neige et glace, forêts de sugi enneigées |
 | Alpes | hauts reliefs |
 | Terres volcaniques | basalte, lave |
 
 Sous terre : grottes en galeries et en grandes salles (nues, moussues ou à concrétions), ravins, nappes d'eau, mines abandonnées avec leurs coffres, géodes de cristal. Sous la cote 64, la pierre laisse place à l'ardoise, où les minerais changent d'aspect.
+
+## Les arbres et leurs bois
+
+Dix essences, celles de Minecraft, chacune au nom d'un arbre du Japon. Chacune a son **tronc**, ses **planches**, son **feuillage** et sa **pousse** ; leurs autres ouvrages (bois écorcé, demi-blocs, marches, portes…) ne se font encore qu'en hinoki.
+
+| Essence | Celle de Minecraft | À quoi on la reconnaît | Ses arbres (hauteur du tronc) |
+|---|---|---|---|
+| **Hinoki** (le cyprès des charpentes) | le chêne | écorce rousse, bois clair, feuillage vert franc | le hinoki (4 à 6), le grand hinoki aux branches couchées (3 à 14), le hinoki des marais (5 à 8) |
+| **Sugi** (le cèdre) | l'épicéa | écorce et bois bruns, aiguilles sombres | le sugi (5 à 8), le sugi élancé (6 à 10), les sugi géants à tronc de quatre (13 à 29) |
+| **Shirakaba** (le bouleau blanc) | le bouleau | écorce blanche marquée de noir, bois blond | le shirakaba (5 à 7), le grand shirakaba des vieux bois (5 à 13) |
+| **Kusu** (le camphrier) | l'arbre de la jungle | écorce olive, bois fauve, feuillage lustré | le kusu (4 à 12), le buisson de kusu (1), le kusu géant à tronc de quatre (10 à 31) |
+| **Matsu** (le pin rouge) | l'acacia | écorce grise en plaques, bois orangé, tronc tordu | le matsu (5 à 9), sa cime plate au bout d'un tronc qui dévie |
+| **Keyaki** (le zelkova) | le chêne noir | écorce et bois très sombres | le keyaki à tronc de quatre (6 à 9), aux branches basses |
+| **Hirugi** (le palétuvier) | le palétuvier | écorce brune, bois rouge | le hirugi (2 à 7) et le grand hirugi (4 à 14), dressés sur un pied de 1 à 3 et de 3 à 7 cases |
+| **Sakura** (le cerisier) | le cerisier | écorce sombre, bois rose, feuillage tout en fleurs | le sakura (7 ou 8), une ou deux grosses branches |
+| **Yanagi** (le saule blafard) | le chêne pâle | écorce grise, bois presque blanc, feuillage gris | le yanagi à tronc de quatre (6 à 9) |
+| **Kaede** (l'érable) | le peuplier de la 26.3 | écorce lisse et brune, bois gris-beige | le kaede (7 à 11), à feuillage rouge, orange ou doré |
+
+**Les bois.** Chaque biome boisé se partage en bois, de grandes taches que dessinent deux bruits lents. Les arbres y sont semés comme dans Minecraft : tant d'essais par chunk, et un arbre ne pousse ni sous le houppier d'un arbre déjà planté, ni là où le relief ne lui laisse pas sa place.
+
+| Bois | Où | Ce qui y pousse | Arbres par chunk |
+|---|---|---|---|
+| Bois de sakura | près de la moitié de la forêt de cerisiers | des sakura | 2,5 |
+| Forêt mêlée | un cinquième de la forêt | hinoki (72 %), shirakaba (20 %), grands hinoki (8 %) | 4,5 |
+| Bois de shirakaba | un sixième de la forêt | des shirakaba ; en leur cœur, le vieux bois et ses grands shirakaba | 5 |
+| Bois sombre de keyaki | un huitième de la forêt | keyaki (62 %), hinoki, shirakaba, grands hinoki | 3,6 |
+| Jardin pâle de yanagi | au cœur des plus grands bois sombres | des yanagi | 2,3 |
+| Forêt de sugi | la forêt de cèdres | sugi (deux sur trois) et sugi élancés | 4,7 |
+| Vieilles forêts de sugi | par taches dans la forêt de cèdres | sugi géants (un tiers) ou sugi géants élancés (trois sur dix), parmi les sugi | 3 à 4,7 |
+| Forêt de sugi enneigée | quatre dixièmes du pays de neige | sugi et sugi élancés | 5,5 |
+| Champs de neige | le reste du pays de neige | un sugi de loin en loin | 0,2 |
+| Érablière | l'érablière rouge | kaede rouges (44 %), orange (21 %), dorés (13 %), quelques sugi | 1,9 |
+| Plaine | la plaine de susuki | hinoki, un grand hinoki sur trois | 0,08 |
+| Savane de matsu | les contrées chaudes de la plaine | matsu (quatre sur cinq), hinoki | 0,7 |
+| Marais | le marais de lotus | hinoki des marais, jusque dans deux cases d'eau | 1,4 |
+| Mangrove de hirugi | les contrées chaudes du marais | grands hirugi (85 %) et hirugi | 3,1 |
+| Bambouseraie | la bambouseraie | kusu et buissons de kusu (45 % chacun), grands hinoki | 1,5 |
+| Jungle de kusu | un tiers de la bambouseraie | kusu, buissons, kusu géants (15 %), grands hinoki | 4,2 |
+
+Un monde déjà visité garde ses chunks modifiés tels quels ; les autres, que la partie n'enregistre pas, se régénèrent avec ces arbres.
+
+**Le tronc** (dureté 2, à la hache) se pose **couché ou debout**, selon la face visée : debout sur un sol ou sous un plafond, couché contre un mur, dans l'axe du mur. Un tronc donne quatre planches de son essence, et un charbon de bois au four ; tronc et planches brûlent 15 secondes au four. Les **planches** (dureté 2, résistance 3) gardent la couleur de leur essence : les recettes qui demandent des planches ou un tronc acceptent n'importe quelle essence, même mêlées (le livre de recettes le dit : « Planches (toutes essences) »).
+
+**Le feuillage** (dureté 0,2) laisse en tombant, comme dans Minecraft : la pousse de son essence une fois sur 20 (une sur 40 pour le kusu, jamais pour le hirugi), un ou deux bâtons une fois sur 50, et une pomme une fois sur 200 pour le hinoki et le keyaki ; la Fortune améliore ces chances. Les **ciseaux** le coupent net (ils s'usent d'un point par bloc coupé, quel qu'il soit) et le rendent tel quel. Un feuillage **venu d'un arbre** tient tant qu'un tronc se trouve à six feuillages de lui au plus ; plus loin, il se désagrège au fil des ticks au hasard et laisse ce qu'il aurait laissé à la main. Un feuillage **posé par un joueur** ne tombe jamais.
+
+**La pousse** se plante sur l'herbe, la terre, la terre labourée ou la mousse (celle du hirugi aussi sur l'argile nendo). Avec au moins 9 de lumière au-dessus d'elle, elle grandit en deux étapes, une chance sur 7 à chaque tick au hasard (l'engrais : 45 % par dose) ; puis l'arbre pousse s'il a la place, sinon la pousse attend. Les règles sont celles de Minecraft :
+
+- **une pousse seule** donne l'arbre de son essence : un hinoki (un grand hinoki une fois sur dix), un sugi, un shirakaba, un kusu, un matsu, un sakura, un hirugi (grand 85 fois sur 100), un kaede d'une des trois couleurs ;
+- **quatre pousses pareilles en carré** donnent un géant : un sugi géant (élancé une fois sur deux), un kusu géant ; le **keyaki** et le **yanagi** ne poussent qu'ainsi ;
+- l'arbre remplace l'air, les herbes, les fleurs et les feuillages venus d'un arbre ; son tronc traverse l'eau ; un bloc dur dans son tronc ou sous son houppier l'arrête ; sous le tronc, le sol redevient de la terre ;
+- s'il y a des **fleurs** à deux cases de la pousse (les pétales, le feuillage de sakura et la pousse de hirugi comptent), un hinoki, un shirakaba ou un sakura porte une fois sur vingt un **nid de mitsubachi**, avec deux ou trois abeilles.
+
+**Les nids** pendent contre le tronc, juste sous le feuillage, à l'est, à l'ouest ou au sud, l'entrée au sud. Dans le monde, un sakura sur vingt des bois de sakura et un hinoki sur vingt de la plaine en portent un, un arbre sur 500 dans la forêt mêlée et les bois de shirakaba.
 
 ## Les trois mondes
 
@@ -60,7 +113,7 @@ Chaque villageois a un métier (paysan, pêcheur, forgeron...) et propose six é
 | Créature | Nature |
 |---|---|
 | Cerf sika, sanglier, tanuki, grue | animaux ; ils se nourrissent, se reproduisent et donnent viande, cuir, plumes, œufs |
-| Mitsubachi | abeille ; vit dans les nids des cerisiers et les su-bako, butine, fait le miel ; pique qui la frappe |
+| Mitsubachi | abeille ; vit dans les nids des sakura, des hinoki et des shirakaba, et dans les su-bako, butine, fait le miel ; pique qui la frappe |
 | Oni | démon au corps à corps (20 PV, 3 points, 2 d'armure) ; brûle au soleil |
 | Samouraï squelette | tire une flèche toutes les trois secondes (deux en difficile) en tournant autour de sa cible à 15 blocs ; brûle au soleil |
 | Tsuchigumo | araignée géante (16 PV) qui grimpe aux murs et bondit ; ne chasse pas à la lumière |
@@ -415,11 +468,11 @@ La lune a huit phases, une par jour : pleine, gibbeuse, dernier quartier, croiss
 - **Cultures** : riz, daikon, soja, thé, kabocha, bambou, satokibi (la canne à sucre), cactus, champignons (shiitake et beni-tengu-take). L'engrais (os broyé) fait grandir les cultures, les pousses, le bambou et l'herbe.
 - **Lumière** : comme dans Minecraft, chaque case a une lumière du ciel et une lumière des blocs, de 0 à 15. Les cultures, les tiges de kabocha, le théier et le bambou poussent avec au moins 9 de lumière, le jour comme la nuit ; une culture tombe sous 8. Les pousses et l'herbe qui s'étend comptent le ciel assombri par l'heure et la pluie : la nuit, il leur faut une lanterne.
 - **Terre labourée** : son humidité va de 0 à 7. L'eau à 4 blocs autour (au même niveau ou un au-dessus) ou la pluie la remet à 7 ; sinon elle sèche d'un cran par tick au hasard et redevient terre, une fois sèche, si rien n'y pousse. Une terre humide (plus sombre) fait pousser plus vite ; planter en rangs alternés évite de se gêner.
-- **Pousses** : deux étapes avant l'arbre, une chance sur 7 par tick au hasard (l'engrais : 45 % par dose).
+- **Pousses** : deux étapes avant l'arbre, une chance sur 7 par tick au hasard (l'engrais : 45 % par dose) ; chaque essence a la sienne, et quatre pousses en carré donnent un géant (voir Les arbres et leurs bois).
 - **Herbe** : elle meurt sous un bloc plein ou sous l'eau pleine, et gagne la terre voisine à la lumière.
 - **Cactus** : il pousse d'un bloc tous les 16 ticks au hasard, trois de haut au plus ; une fleur de saboten peut éclore au sommet. Il tombe si un bloc solide ou de la lave le touche sur un côté, et pique (1 point) ce qui le touche ; les objets qui le touchent sont détruits.
 - **Satokibi** : sur la terre, l'herbe ou le sable qui touche l'eau, trois de haut au plus, tous les 16 ticks au hasard. Il donne le kuromitsu (le sucre) et le washi (le papier). On en trouve sur les rives.
-- **Mitsubachi** (les abeilles) : elles nichent dans les cerisiers (un sur vingt, en forêt et en plaine) ou dans une su-bako (six planches, trois mitsuro). Une ruche en loge trois ; elles en sortent le jour, sans pluie, butinent une fleur 20 s, puis rentrent ; une abeille qui rapporte du nectar reste deux minutes dedans et dépose un miel en sortant (cinq au plus). Chargées de nectar, elles font pousser les cultures qu'elles survolent. Une ruche pleine se récolte : aux cisailles, trois mitsuro (rayons de cire) ; au tokkuri, un hachimitsu (le miel : 6 points de faim, guérit le poison). Sans un irori jusqu'à 5 blocs dessous pour les enfumer, les abeilles sortent furieuses, comme quand on casse la ruche. Une abeille en colère pique (2 points, et le poison 10 s en normal, 18 s en difficile) puis meurt dans la minute. Quatre hachimitsu font un bloc de mizuame, un hachimitsu trois kuromitsu ; quatre mitsuro, un bloc de cire. Une fleur dans la main les attire ; deux abeilles nourries de fleurs font une petite.
+- **Mitsubachi** (les abeilles) : elles nichent dans les arbres (un sakura sur vingt des bois de sakura, un hinoki sur vingt de la plaine ; voir Les arbres et leurs bois) ou dans une su-bako (six planches, trois mitsuro). Une ruche en loge trois ; elles en sortent le jour, sans pluie, butinent une fleur 20 s, puis rentrent ; une abeille qui rapporte du nectar reste deux minutes dedans et dépose un miel en sortant (cinq au plus). Chargées de nectar, elles font pousser les cultures qu'elles survolent. Une ruche pleine se récolte : aux cisailles, trois mitsuro (rayons de cire) ; au tokkuri, un hachimitsu (le miel : 6 points de faim, guérit le poison). Sans un irori jusqu'à 5 blocs dessous pour les enfumer, les abeilles sortent furieuses, comme quand on casse la ruche. Une abeille en colère pique (2 points, et le poison 10 s en normal, 18 s en difficile) puis meurt dans la minute. Quatre hachimitsu font un bloc de mizuame, un hachimitsu trois kuromitsu ; quatre mitsuro, un bloc de cire. Une fleur dans la main les attire ; deux abeilles nourries de fleurs font une petite.
 - **Kombu** (le varech) : il pousse au fond des mers, dans les sources d'eau, par le sommet (14 % des ticks au hasard) jusqu'à l'âge 25 ; couper une tige fait tomber celles du dessus, l'eau reste. Il se pose sur un bloc plein ou un autre kombu, dans l'eau. Cuit, il donne le nori (un point de faim, mangé en 0,8 s) ; neuf nori font un bloc de nori, un combustible (200 s).
 - **Champignons** : ils tiennent sur un bloc plein, à l'ombre (moins de 13 de lumière), et s'étendent lentement, cinq au plus dans un voisinage de 9 × 3 × 9. Le shiitake entre dans l'œil de tsuchigumo fermenté. On en trouve dans les grottes.
 - **Élevage** : comme dans Minecraft. Le cerf et le tanuki mangent du riz, le sanglier du daikon, la grue toutes les graines (riz, kabocha, soja). Un animal suit le joueur qui tient sa nourriture dans l'une ou l'autre main, à 10 blocs. Nourri, un adulte est prêt pendant 30 s : il cherche un partenaire prêt à 8 blocs, et après 3 s à moins de 3 blocs l'un de l'autre naît un petit (1 à 7 points d'expérience). Les parents se reposent 5 minutes ; le petit grandit en 20 minutes (chaque repas lui en retire un dixième) et suit ses parents. Le tanuki tondu broute pour que sa fourrure repousse (l'herbe redevient terre) ; sa couleur et celle de ses petits sont décrites dans Les couleurs. La grue pond un œuf toutes les 5 à 10 minutes ; un œuf sur huit donne un petit, et parfois quatre.
@@ -516,5 +569,6 @@ La **fune à malle** (malle + fune) n'a qu'une place, un peu en avant, et une ma
 - Les chariots ne se poussent pas encore entre eux et ne ralentissent pas dans l'eau ; sur un rail de reiseki, le daihachi accélère de 8 blocs par seconde à chaque seconde (Minecraft : 0,06 bloc par tick à chaque tick). Dans Roblox, le kikansha ne fume pas et la poudre ne clignote pas.
 - Le cuir ne se teint pas. Les teintures brune et noire n'ont pas encore de source (la fève en D6, l'encre de l'ika en D9) ; se teignent la fourrure, le mōsen, les parois et les cloisons shoji, la terre cuite (raku), la poudre de shikkui, les futons, les bougies et les bannières. La bougie ne se gorge pas d'eau (l'eau la contourne sans l'éteindre), ne se plante pas sur un gâteau (il n'y en a pas encore), et le souffle d'une charge de vent (qui n'existe pas encore) ne la mouche pas ; sa flamme ne crépite pas et ne fume pas. Dans Roblox, le dormeur ne s'allonge pas dans le sens du futon, et futons, nattes et bougies n'ont pas encore leurs images. L'argile nendo ne se trouve que sous l'eau peu profonde : pas encore dans les grottes moussues, ni de terre cuite dans un pays de canyons (E2), ni chez un maçon de village (D11) ; le shikkui ne se découpe pas encore au tailleur de pierre (D8) ; la brique d'argile attend la maçonnerie (D7). Les carreaux d'Arita se partagent quatre motifs pour seize couleurs ; dans Roblox, ils ne tournent pas et les nouveaux blocs n'ont pas encore leurs images. Les parois teintes sont opaques à l'œil (du papier, pas du verre) ; le tatami, natte de paille propre à Epicube, reste à côté du mōsen. Le gunjō ne se trouve pas encore chez les villageois (le prêtre de Minecraft en vend) ni dans les coffres autres que ceux des mines ; le cristal de roche des géodes, qui tenait sa place à l'autel, ne paie plus et ne donne plus d'expérience. La toison du tanuki est une couche d'une couleur unie, sans les mèches de la laine. Dans Roblox, les fourrures de couleur et les fleurs n'ont pas encore leurs images. Les fleurs ne donnent pas encore d'effet (pas de soupe suspecte) et ne se mettent pas en pot ; l'himawari ne se tourne pas vers l'est, et les fleurs ne sont pas décalées au hasard dans leur bloc ; la rose du wither, la fleur-torche, la fleur-œil, la plante-amphore, les fleurs sauvages et la fleur à spores attendent le wither, le renifleur, le jardin pâle et les grottes luxuriantes. La tanpopo dorée agit sans son ni particules.
 - Huit katagami sur dix n'ont pas encore de recette (la liane, les têtes de créature, la pomme d'or enchantée, le cartographe, les bastions et les salles d'épreuves manquent). Les bannières ne marquent pas de carte (il n'y en a pas encore), ne se vendent pas chez un berger, et aucune patrouille n'en porte ; le métier hataori n'est pas encore le poste de travail d'un villageois. La lave n'allume pas de flammes passagères près d'une bannière ou d'un métier (ils ne brûlent pas). Dans Roblox, la bannière se dresse et s'accroche, de sa couleur, sans ses motifs et sans se balancer ; le métier n'ouvre pas de fenêtre, et le bouclier paré s'y voit nu (mais garde sa parure).
+- Les arbres : pas encore d'arbres couchés ni de grands champignons dans les bois (leur part reste nue), ni de lianes sur les hinoki des marais et les kusu géants, ni de sol d'aiguilles sous les sugi géants, ni de neige sur les feuillages. Le hirugi se dresse sur un pied de troncs en attendant ses racines, sa vase et sa pousse pendue aux branches : ses feuilles ne rendant pas de pousse, comme dans Minecraft, on ne peut pas encore en replanter en survie. Le jardin pâle n'a ni mousse pâle ni cœur grinçant. L'azalée manque. Un arbre que le relief gêne ne pousse pas, mais fait encore de l'ombre à ses voisins. Aux lisières, deux bois peuvent mêler leurs arbres d'un peu plus près que dans Minecraft.
 
 - La soupe de champignons et les grands champignons viendront avec l'agrandissement de l'atlas des objets.

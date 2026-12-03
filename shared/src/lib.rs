@@ -27,8 +27,10 @@ pub mod seed;
 pub mod signal;
 pub mod structures;
 pub mod trade;
+pub mod trees;
 pub mod util;
 pub mod voice;
+pub mod woods;
 
 /// Port par defaut du serveur.
 pub const DEFAULT_PORT: u16 = 25600;

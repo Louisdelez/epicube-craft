@@ -1,6 +1,7 @@
 //! Serveur Epicube Craft : fait autorite sur le monde, les inventaires et la survie.
 pub mod accounts;
 mod akagane;
+mod arbres;
 mod banniere;
 mod bateau;
 mod blessure;
@@ -519,6 +520,8 @@ struct Server {
     xp_due: Vec<(Vec3, u32)>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
+    /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
+    dig_tool: Option<u16>,
     /// Le joueur qui casse le bloc en cours (une ruche cassee le designe a ses abeilles).
     digger: Option<u32>,
     /// Breche du coup en cours (voir `blessure`).
@@ -621,6 +624,7 @@ impl Server {
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
+            dig_tool: None,
             digger: None,
             pvp: true,
             regen: true,
@@ -717,6 +721,11 @@ impl Server {
         }
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
             srv.demo_banners();
+        }
+        match std::env::var("EPICUBE_DEMO").as_deref() {
+            Ok("bois") => srv.demo_woods(None),
+            Ok("arbres") => srv.demo_woods(Some(std::env::var("EPICUBE_ARBRES").unwrap_or_default().split(',').filter_map(|k| k.trim().parse().ok()).collect())),
+            _ => {}
         }
         // Aide au developpement : EPICUBE_DEMO=orage lance un orage qui dure ; EPICUBE_DEMO=neige, une averse
         // au pays de neige (le joueur y apparait).
@@ -2336,11 +2345,13 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.exhaustion += 0.005;
-        if time > 0.0 {
-            // Un outil s'use d'un cran par bloc ; une arme detournee en outil, de deux.
+        if time > 0.0 || held == Some(items::SHEARS) {
+            // Un outil s'use d'un cran par bloc ; une arme detournee en outil, de deux ; les ciseaux, d'un cran
+            // quel que soit le bloc, meme casse d'un coup (ShearsItem.mineBlock).
             let wear = match c.held().and_then(items::tool) {
                 Some((items::SWORD, _)) => 2,
                 Some(_) => 1,
+                None if held == Some(items::SHEARS) => 1,
                 None => items::weapon(c.held()).wear * 2,
             };
             let roll = self.rng.d();
@@ -2348,9 +2359,11 @@ impl Server {
         }
         let harvest = items::can_harvest_at(b, m, held);
         self.dig_ench = tool_ench;
+        self.dig_tool = held;
         self.digger = Some(id);
         self.break_block(pos, harvest);
         self.dig_ench = shared::ench::Ench::NONE;
+        self.dig_tool = None;
         self.digger = None;
         // Un minerai qui lache sa gemme donne un peu d'experience ; rendu tel quel par le Toucher de soie, non.
         if harvest && tool_ench.level(shared::ench::SILK_TOUCH) == 0 {
@@ -2454,7 +2467,7 @@ impl Server {
             _ => {}
         }
         if harvest && self.game.on(shared::gamerules::BLOCK_DROPS) {
-            let mut won = items::drops_with(b, m, &mut self.rng, self.dig_ench);
+            let mut won = items::drops_by(b, m, &mut self.rng, self.dig_ench, self.dig_tool);
             for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
                 st.art = art;
             }
@@ -3101,6 +3114,9 @@ impl Server {
             // L'entree d'une ruche regarde le joueur.
             blocks::BEE_NEST | blocks::BEEHIVE => shared::signal::index4(back),
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
+            // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
+            // (RotatedPillarBlock.getStateForPlacement).
+            b if shared::woods::is_log(b) => shared::woods::axis_meta(normal),
             b if blocks::is_chain(b) => match normal {
                 [_, 0, 0] => 1,
                 [0, 0, _] => 2,
@@ -3642,9 +3658,7 @@ impl Server {
         if c.dead || !allowed || !craft::can_craft(r, &c.inv) || r.out == items::TIPPED_ARROW {
             return;
         }
-        for (item, n) in craft::ingredients(r) {
-            items::remove(&mut c.inv, item, n);
-        }
+        craft::take(r, &mut c.inv);
         self.give(id, Stack::new(r.out, r.n));
     }
 
@@ -5165,11 +5179,14 @@ mod sim_tests {
         let base = [c[0] + 2, c[1] + 1, c[2] - 2];
         srv.world.set([base[0], base[1] - 1, base[2]], DIRT, 0);
         srv.world.set(base, SAPLING, 0);
-        srv.grow_tree(base);
-        assert_eq!(srv.world.get(base).unwrap().0, LOG);
-        // Le tronc fait 4 a 6 blocs ; juste au-dessus, le feuillage.
-        let above = (1..9).map(|dy| srv.world.get([base[0], base[1] + dy, base[2]]).unwrap().0).find(|b| *b != LOG);
-        assert_eq!(above, Some(LEAVES));
+        assert!(srv.grow_tree(base));
+        // La pousse du sakura donne un sakura : son tronc de 7 ou 8 buches, et son feuillage rose alentour.
+        let log = shared::woods::log(shared::woods::SAKURA);
+        assert_eq!(srv.world.get(base).unwrap().0, log);
+        let trunk = (0..12).take_while(|dy| srv.world.get([base[0], base[1] + dy, base[2]]).unwrap().0 == log).count();
+        assert!((4..=8).contains(&trunk), "un tronc de {trunk} buches");
+        let leaves = (-8..=8).flat_map(|dx| (-8..=8).flat_map(move |dz| (0..14).map(move |dy| [dx, dy, dz]))).filter(|d| srv.world.get([base[0] + d[0], base[1] + d[1], base[2] + d[2]]).is_some_and(|x| x.0 == LEAVES)).count();
+        assert!(leaves > 40, "{leaves} feuilles");
     }
 
     #[test]

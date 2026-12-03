@@ -91,8 +91,9 @@ fn miner_ranger_poser_sauvegarder() {
     std::thread::sleep(Duration::from_millis(1600));
     bot.send(ClientMsg::Dig { pos: under });
     bot.wait("bloc casse", |m| matches!(m, ServerMsg::BlockChange { pos, b: 0, .. } if *pos == under).then_some(()));
-    // L'objet est annonce avant le changement de bloc : il est deja note.
-    let drop_id = *bot.drops.first().expect("un objet est tombe du bloc");
+    // L'objet est annonce juste avant le changement de bloc : c'est le dernier note (un feuillage qui se desagrege
+    // pres de la peut en avoir laisse d'autres avant lui).
+    let drop_id = *bot.drops.last().expect("un objet est tombe du bloc");
 
     // On descend dans le trou pour ramasser l'objet.
     bot.moved([spawn[0], spawn[1] - 1.0, spawn[2]]);

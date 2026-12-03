@@ -19,8 +19,8 @@ Conventions :
 
 ## Résumé chiffré
 
-**231 éléments Minecraft** comparés : **27 identiques** (12 %), **85 différents** (37 %),
-**119 absents** (52 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
+**231 éléments Minecraft** comparés : **27 identiques** (12 %), **94 différents** (41 %),
+**110 absents** (48 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
 des quatre biomes des îles extérieures de l'End compte pour quatre).
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
@@ -28,7 +28,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 1. Hauteur, graine, types de monde, bordure | 20 | 8 | 5 | 7 |
 | 2. Générateur de terrain | 21 | 1 | 11 | 9 |
 | 3. Mécanique des biomes | 7 | 0 | 3 | 4 |
-| 4. Biomes de la surface | 52 | 0 | 18 | 34 |
+| 4. Biomes de la surface | 52 | 0 | 27 | 25 |
 | 5. Grottes et biomes souterrains | 13 | 2 | 6 | 5 |
 | 6. Minerais | 21 | 2 | 9 | 10 |
 | 7a. Placement des structures | 8 | 2 | 3 | 3 |
@@ -38,7 +38,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **27** | **85** | **119** |
+| **Total** | **231** | **27** | **94** | **110** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -119,7 +119,7 @@ monde).
 | Veines géantes `OreVeinRule` (cuivre Y 0..50 + granite, fer Y −60..−8 + tuf, 70 % plein, richesse 10–30 %, 2 % de blocs bruts) | gros filons rentables | — | `absent` | « Filons de dragon » (ryūmyaku) : longs rubans de fer dans la roche sombre, de cuivre dans le granite |
 | Blobs de roche : granite, diorite, andésite (taille 64, 2/chunk sous Y 60 + 1/6 entre 64 et 128), tuf (taille 64, 2/chunk sous Y 0) | pierres décoratives | — | `absent` | « Pierres de jardin » : granit de Mikage, andésite d'Izu, tuf d'Ōya (Ōya-ishi) |
 | 11 étapes de décoration + graine par élément (`GenerationStep.Decoration`, `FeatureSorter`) | stabilité du monde quand on ajoute du contenu | ordre fixe codé à la main — `shared/src/gen.rs:1133-1279` | `absent` | (technique) |
-| Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 3 blocs — `shared/src/gen.rs:1209` | `identique` | — |
+| Décoration qui déborde sur les voisins (rayon 1 chunk) | arbres sans couture | arbres des colonnes voisines relus sur 11 blocs (`FAR`, le plus large des houppiers), chacun reconstruit tout pareil sur le relief de `column` — `surface` de `shared/src/gen.rs` | `identique` | — |
 | `Beardifier` : le terrain épouse la structure | pas de bâtiments sur pilotis | comble de pierre taillée sous les pièces — `shared/src/structures.rs:342-346` | `différent` : colonnes de pierre au lieu d'un talus de terre | — |
 | Mélange des biomes (`BiomeManager` « fiddle ») | frontières dentelées | frontières nettes du bruit | `absent` | (technique) |
 | Sources `spring_water` (25/chunk, Y ≤ 192) et `spring_lava` (20/chunk, biaisé vers le bas) | cascades, coulées dans les parois | — | `absent` | « Wakimizu » : sources jaillissant des falaises ; « coulées de magma » |
@@ -140,39 +140,41 @@ monde).
 
 ## 4. Biomes de la surface
 
-Densités d'arbres Minecraft lues dans `placed_feature/trees_*.json` (moyenne par chunk) ; Epicube :
-`256 / rareté` de `tree_at` (`shared/src/gen.rs:139-148`).
+Densités d'arbres Minecraft lues dans `placed_feature/trees_*.json` (essais par chunk). Epicube, depuis D6a : chaque
+biome boisé se partage en **bois** (`wood` et les `Wood` de `shared/src/gen.rs`) qui reprennent ces essais (`tries`, pour
+10 000 colonnes) et ces mélanges d'arbres ; un arbre ne pousse ni sous le houppier d'un voisin planté avant lui, ni là
+où le relief ne lui laisse pas sa place (`shaded`, `grow`).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `plains` | plaine ouverte, villages, chevaux | Plaine de susuki — `shared/src/gen.rs:19`, `:118` | `différent` : 0,73 arbre/chunk contre 0,05 (×15) ; pas de chevaux | — |
+| `plains` | plaine ouverte, villages, chevaux | Plaine de susuki — bois « Plaine » (`OPEN_PLAIN`, D6a) : 0,05 essai par chunk, hinoki et grand hinoki (un sur trois), un nid de mitsubachi sur vingt arbres | `différent` : arbres, densité et nids de Minecraft ; pas de chevaux | — |
 | `sunflower_plains` | variante fleurie, tournesols | — | `absent` | « Plaine de himawari » : champs de tournesols de Hokuryū |
-| `snowy_plains` | plaine gelée, igloos, villages enneigés | Pays de neige — `shared/src/gen.rs:25`, `:109-110` | `différent` : bloc de neige plein (pas de couche), 2 arbres/chunk contre 0,1 | — |
+| `snowy_plains` | plaine gelée, igloos, villages enneigés | Pays de neige, bois « Champs de neige » (`SNOW_FIELD`, D6a) : 0,1 essai de sugi par chunk | `différent` : arbres et densité de Minecraft ; bloc de neige plein (pas de couche) | — |
 | `ice_spikes` | pics de glace tassée | — | `absent` | « Forêt de juhyō » : monstres de givre de Zaō, colonnes de glace |
 | `desert` | sable, cactus, pyramides, villages, puits | Dunes — `shared/src/gen.rs:23`, `:103-107` | `différent` : 3 blocs de sable sans grès dessous, 1,6 cactus/chunk, pas de buissons morts ni de lapins | — |
-| `swamp` | eaux basses, nénuphars, sorcières, slimes | Marais de lotus — `shared/src/gen.rs:34`, `:91-94`, lotus `:1153` | `différent` : 2,3 arbres/chunk (MC 2,1, proche), lotus 1 case sur 6 ; pas de lianes, de cabane, ni de couleur d'eau | — |
-| `mangrove_swamp` | mangrove, vase, racines | — | `absent` | « Mangrove d'Iriomote » : palétuviers hirugi, vase de lagune |
-| `forest` | forêt tempérée de base, loups | Forêt de cerisiers (`Biome::Forest`) — `shared/src/gen.rs:21`, `:113-114` | `différent` : 9,1 arbres/chunk contre 10,1 ; essence unique | — |
+| `swamp` | eaux basses, nénuphars, sorcières, slimes | Marais de lotus — bois « Marais » (`MARSH`, D6a) : hinoki des marais, 2,1 essais par chunk, jusque sous deux cases d'eau | `différent` : arbres et densité de Minecraft, sans leurs lianes ; lotus 1 case sur 6 ; pas de cabane ni de couleur d'eau | — |
+| `mangrove_swamp` | mangrove, vase, racines | Mangrove de hirugi (`HIRUGI_MANGROVE`, D6a), dans les contrées chaudes du marais de lotus : 25 essais par chunk, grand hirugi (85 %) et hirugi | `différent` : arbres et densité de Minecraft ; pas de biome propre, ni vase, ni racines (le hirugi se dresse sur un pied de troncs), ni pousses pendues, ni grenouilles | « Mangrove d'Iriomote » : palétuviers hirugi, vase de lagune |
+| `forest` | forêt tempérée de base, loups | Forêt mêlée (`MIXED_FOREST`, D6a), un cinquième de la forêt de cerisiers (`Biome::Forest`) : 10,1 essais par chunk, hinoki 72 %, shirakaba 20 %, grand hinoki 8 %, un nid sur 500 arbres | `différent` : arbres, proportions, densité et nids de Minecraft ; une tache de la forêt de cerisiers, sans arbres couchés ni litière de feuilles | — |
 | `flower_forest` | fleurs variées (teintures), abeilles | — | `absent` | « Jardin de Hitachi » : némophiles, azalées, pavots |
-| `birch_forest` | bouleaux | — | `absent` | « Forêt de shirakaba » (bouleaux blancs de Hokkaidō) |
-| `old_growth_birch_forest` | bouleaux géants | — | `absent` | « Vieille forêt de shirakaba » |
-| `dark_forest` | canopée fermée, champignons géants, manoirs | — | `absent` | « Aokigahara, mer d'arbres » : sous-bois obscur où rôdent les monstres de jour |
-| `pale_garden` | forêt pâle, créature « creaking » | — | `absent` | « Jardin des brumes » : érables pâles, mousse pendante, kodama qui grince |
-| `dappled_forest` (nouveau 26.x) | forêt d'automne orangée | Érablière rouge (momiji) — `shared/src/gen.rs:31`, `:115-116` | `différent` : 9,8 arbres/chunk contre 6 ; pas de teinte d'herbe orange ni de buissons rouges | — |
-| `cherry_grove` | cerisiers en altitude, pétales, abeilles | Forêt de cerisiers — `shared/src/gen.rs:21` | `différent` : en plaine (pas en pente d'altitude), pas de tapis de pétales | — |
-| `taiga` | conifères, loups, renards, baies | Forêt de cèdres (sugi) — `shared/src/gen.rs:29`, `:111-112` | `différent` : 12,8 arbres/chunk contre 10,1 ; pas de baies ni de renards | — |
-| `snowy_taiga` | conifères enneigés, igloos | Pays de neige (cèdres 1 colonne sur 130) — `shared/src/gen.rs:144` | `différent` : biome unique pour plaine et forêt enneigées | — |
-| `old_growth_pine_taiga` | grands pins 2 × 2, podzol, rochers moussus | — | `absent` | « Forêt de Yakusugi » : cèdres millénaires 2 × 2, sol d'aiguilles, rochers moussus |
-| `old_growth_spruce_taiga` | grands épicéas 2 × 2 | — | `absent` | « Futaie de Yakusugi » (variante plus dense) |
-| `savanna` | herbes sèches, acacias, chevaux, lamas | — | `absent` | « Prairies d'Aso » : herbes hautes, pins parasols, chevaux sauvages |
+| `birch_forest` | bouleaux | Bois de shirakaba (`SHIRAKABA_GROVE`, D6a), un sixième de la forêt de cerisiers : 10,1 essais par chunk, des shirakaba, un nid sur 500 arbres | `différent` : arbre, densité et nids de Minecraft ; une tache de la forêt, pas un biome | « Forêt de shirakaba » (bouleaux blancs de Hokkaidō) |
+| `old_growth_birch_forest` | bouleaux géants | Vieux bois de shirakaba (`OLD_SHIRAKABA_GROVE`, D6a), au cœur des bois de shirakaba : un arbre sur deux est un grand shirakaba (tronc de 5 à 13) | `différent` : arbres et densité de Minecraft ; une tache de la forêt, pas un biome | « Vieille forêt de shirakaba » |
+| `dark_forest` | canopée fermée, champignons géants, manoirs | Bois sombre de keyaki (`KEYAKI_WOOD`, D6a), un huitième de la forêt de cerisiers : 16 essais par chunk, keyaki à tronc de quatre 62 %, hinoki 22 %, shirakaba 6 %, grand hinoki 2,5 % | `différent` : arbres, proportions et densité de Minecraft ; la part des champignons géants (7 %) reste nue ; ni manoir, ni biome propre | « Aokigahara, mer d'arbres » : sous-bois obscur où rôdent les monstres de jour |
+| `pale_garden` | forêt pâle, créature « creaking » | Jardin pâle de yanagi (`YANAGI_GARDEN`, D6a), au cœur des plus grands bois sombres : 16 essais par chunk, des yanagi à tronc de quatre | `différent` : arbre et densité de Minecraft ; ni mousse pâle, ni cœur grinçant, ni créature | « Jardin des brumes » : érables pâles, mousse pendante, kodama qui grince |
+| `dappled_forest` (nouveau 26.x) | forêt d'automne orangée | Érablière rouge — bois « Érablière » (`KAEDE_WOOD`, D6a) : 6 essais par chunk, kaede rouges (44 %), orange (21 %) et dorés (13 %), quelques sugi | `différent` : arbres et densité de Minecraft, le rouge d'abord (Minecraft : l'orange) ; la part des arbres couchés reste nue ; pas de teinte d'herbe orange ni de buissons rouges | — |
+| `cherry_grove` | cerisiers en altitude, pétales, abeilles | Bois de sakura (`SAKURA_GROVE`, D6a), près de la moitié de la forêt de cerisiers : 10,1 essais par chunk, des sakura, un nid sur vingt arbres ; pétales de sakura en touffes (D5c) | `différent` : arbre, densité et nids de Minecraft ; en plaine (pas en pente d'altitude) | — |
+| `taiga` | conifères, loups, renards, baies | Forêt de cèdres — bois « Forêt de sugi » (`SUGI_FOREST`, D6a) : 10,1 essais par chunk, sugi (deux sur trois) et sugi élancé | `différent` : arbres, proportions et densité de Minecraft ; pas de baies ni de renards | — |
+| `snowy_taiga` | conifères enneigés, igloos | Pays de neige, bois « Forêt de sugi enneigée » (`SNOWY_SUGI_FOREST`, D6a), quatre dixièmes du pays : 10,1 essais par chunk, sugi et sugi élancé | `différent` : arbres et densité de Minecraft ; pas de neige sur les feuillages ; un seul biome pour la plaine et la forêt enneigées | — |
+| `old_growth_pine_taiga` | grands pins 2 × 2, podzol, rochers moussus | Vieille forêt de sugi élancés (`OLD_SLIM_FOREST`, D6a), par taches dans la forêt de cèdres : 10,1 essais par chunk, sugi géant élancé à tronc de quatre 30 %, sugi géant 2,6 %, sugi élancé 22,5 %, sugi 45 % | `différent` : arbres, proportions et densité de Minecraft ; ni podzol, ni rochers moussus, ni biome propre | « Forêt de Yakusugi » : cèdres millénaires 2 × 2, sol d'aiguilles, rochers moussus |
+| `old_growth_spruce_taiga` | grands épicéas 2 × 2 | Vieille forêt de sugi (`OLD_SUGI_FOREST`, D6a), par taches dans la forêt de cèdres : 10,1 essais par chunk, un sugi géant à tronc de quatre sur trois | `différent` : arbres, proportions et densité de Minecraft ; ni podzol, ni biome propre | « Futaie de Yakusugi » (variante plus dense) |
+| `savanna` | herbes sèches, acacias, chevaux, lamas | Savane de matsu (`MATSU_SAVANNA`, D6a), dans les contrées chaudes de la plaine de susuki : 1,1 essai par chunk, matsu (quatre sur cinq) et hinoki | `différent` : arbres, proportions et densité de Minecraft ; ni herbes sèches, ni biome propre, ni lamas | « Prairies d'Aso » : herbes hautes, pins parasols, chevaux sauvages |
 | `savanna_plateau` | plateau de savane | — | `absent` | « Caldera d'Aso » |
 | `windswept_savanna` | savane fracassée | — | `absent` | « Hautes terres d'Aso battues des vents » |
 | `windswept_hills` | collines rocheuses, émeraudes, lamas | Alpes — `shared/src/gen.rs:27`, `:95-100` | `différent` : massifs uniquement (masque > 0,55 et Y > 158), pas d'émeraude | — |
 | `windswept_gravelly_hills` | collines de gravier | — | `absent` | « Éboulis de Kamikōchi » |
 | `windswept_forest` | collines boisées | — | `absent` | « Crêtes de pins tordus » (matsu battus par le vent) |
-| `jungle` | jungle dense (50 arbres/chunk), ocelots, perroquets, temples | — (la bambouseraie occupe la case climatique « chaud et humide ») | `absent` | « Forêt de Yanbaru » : banians gajumaru, chat d'Iriomote, perroquets → ibis |
+| `jungle` | jungle dense (50 arbres/chunk), ocelots, perroquets, temples | Jungle de kusu (`KUSU_JUNGLE`, D6a), un tiers de la bambouseraie : 50,1 essais par chunk, kusu 30 %, buisson de kusu 45 %, kusu géant à tronc de quatre 15 %, grand hinoki 10 % | `différent` : arbres, proportions et densité de Minecraft ; ni lianes, ni cacaoyers, ni pastèques, ni ocelots, perroquets ou temples ; pas de biome propre | « Forêt de Yanbaru » : banians gajumaru, chat d'Iriomote, perroquets → ibis |
 | `sparse_jungle` | lisière de jungle | — | `absent` | « Lisière de Yanbaru » |
-| `bamboo_jungle` | bambous, pandas, temples de jungle | Bambouseraie — `shared/src/gen.rs:32`, `:1169-1175` | `différent` : bambou 1 colonne sur 5 (≈ 51 touffes/chunk), 1 arbre/chunk ; pas de pandas | — |
+| `bamboo_jungle` | bambous, pandas, temples de jungle | Bambouseraie — bois « Bambouseraie » (`BAMBOO_GROVE`, D6a) : bambou 1 colonne sur 5 (≈ 51 touffes/chunk) ; les arbres de la lisière de jungle, 2,1 essais par chunk (kusu, buisson de kusu, grand hinoki) | `différent` : Minecraft y serre 30 essais par chunk dont 70 % de géants ; la bambouseraie reste claire, pour le thème ; pas de pandas | — |
 | `badlands` | terre cuite en strates, or abondant, mines en surface | — | `absent` | « Canyon de Shigaraki » : strates de terre cuite colorée, or affleurant |
 | `eroded_badlands` | cheminées de fée | — | `absent` | « Canyon de Shigaraki érodé » |
 | `wooded_badlands` | plateau boisé de badlands | — | `absent` | « Plateau de Shigaraki boisé » |
