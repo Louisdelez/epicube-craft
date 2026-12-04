@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -1841,6 +1841,23 @@ pub fn design(id: Id) -> Kit {
                 k.b([0.0, 1.0, 6.0], [2.4, 1.0, 1.4], case);
             }
             k.b([0.0, 2.5, 0.0], [0.8, 0.4, 0.8], m(0x1C1820));
+        }
+        EZU | EZU_SHIRO => {
+            // L'ezu : une feuille de washi bordee de bois clair ; vierge, une rose des vents a peine tracee ; dessine,
+            // des terres vertes, une riviere bleue, un chemin, et la fleche de qui le tient.
+            k.b([0.0, 8.0, 0.0], [13.0, 13.0, 0.3], m(0xA88A5A));
+            k.b([0.0, 8.0, 0.1], [11.6, 11.6, 0.3], m(0xEDE2C4));
+            if id == EZU_SHIRO {
+                k.b([0.0, 8.0, 0.3], [0.5, 6.0, 0.06], m(0xC8B48C));
+                k.b([0.0, 8.0, 0.3], [6.0, 0.5, 0.06], m(0xC8B48C));
+                k.b([0.0, 10.6, 0.32], [0.9, 0.9, 0.06], m(0xB0303A));
+            } else {
+                for (x, y, w, h, c) in [(-2.8, 10.6, 5.0, 5.0, 0x7AA850), (2.6, 5.4, 5.6, 4.6, 0x8CB45C), (3.0, 11.0, 4.0, 3.2, 0x9C9C94), (-3.2, 4.8, 4.4, 4.0, 0xC8B878)] {
+                    k.b([x, y, 0.3], [w, h, 0.06], m(c));
+                }
+                k.b([0.2, 8.0, 0.34], [1.4, 11.0, 0.06], m(0x4A80C8));
+                k.b([0.0, 8.6, 0.38], [1.6, 1.6, 0.06], m(0xFFFFFF));
+            }
         }
         TOMEGANE => {
             // La tōmegane : un tube de laiton cercle d'akagane, l'oculaire etroit, l'objectif de suishō.

@@ -525,7 +525,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | rien | `absent` | « Ezu » (carte peinte) |
+| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b) | `partiel` : marques de bannière et cadre à venir (D14c) | « Ezu » (carte peinte) |
 | Cartes d'exploration (vendues par le cartographe) | chasse au trésor | rien | `absent` | « Ezu du trésor » |
 | Boussole (vers le point du monde) | retrouver le départ | rien | `absent` | « Hōi-ban » (cadran des directions) |
 | Magnétite (la boussole pointe vers elle) | balise personnelle | rien | `absent` | « Jiseki » |

@@ -35,6 +35,7 @@ mod hagoromo;
 mod hanabi;
 mod glycine;
 mod hoiban;
+mod ezu;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -580,6 +581,10 @@ struct Client {
     death: Option<[i32; 4]>,
     /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
     bearings: Option<([i32; 3], Option<[i32; 4]>)>,
+    /// Le compteur de ses pas de dessin des cartes ; la revision de chaque carte qu'il a recue, et ses marques.
+    ezu_step: u32,
+    ezu_seen: HashMap<u32, u32>,
+    ezu_marks: HashMap<u32, Vec<[u8; 4]>>,
     /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
     known: Vec3,
     pos_at: Instant,
@@ -685,6 +690,8 @@ struct Server {
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les fusees hanabi en vol (voir `hanabi`).
     rockets: Vec<hanabi::Rocket>,
+    /// Les cartes ezu de la partie, de tous les mondes (voir `ezu`).
+    maps: ezu::Maps,
     regen: bool,
     spawning: bool,
     /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
@@ -840,6 +847,7 @@ impl Server {
                 hanabi::load(&save_dir_for_rules);
                 Vec::new()
             },
+            maps: ezu::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
             kodama_rest: HashMap::new(),
@@ -999,6 +1007,7 @@ impl Server {
             Ok("hanabi") => srv.demo_hanabi(),
             Ok("glycine") => srv.demo_glycine(),
             Ok("hoiban") => srv.demo_hoiban(),
+            Ok("ezu") => srv.demo_ezu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1190,6 +1199,9 @@ impl Client {
                         hanabi_known: 0,
                         death: None,
                         bearings: None,
+                        ezu_step: 0,
+                        ezu_seen: HashMap::new(),
+                        ezu_marks: HashMap::new(),
                         known: Vec3::ZERO,
                         pos_at: now,
                         charge: None,
@@ -2190,6 +2202,13 @@ impl Server {
             c.inv[7] = Some(Stack::new(items::HIBIKI, 8));
             c.death = Some([stone[0] - 12, stone[1], stone[2] - 3, 0]);
         }
+        // EPICUBE_DEMO=ezu : la carte de la photo en main (la premiere), un ezu vierge, de quoi en faire d'autres.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "ezu") {
+            c.inv[0] = Some(Stack { art: 0, ..Stack::new(items::EZU, 1) });
+            c.inv[1] = Some(Stack::new(items::EZU_SHIRO, 3));
+            c.inv[2] = Some(Stack::new(items::WASHI, 8));
+            c.inv[3] = Some(Stack::new(items::HOIBAN, 1));
+        }
         // EPICUBE_DEMO=bannieres : une banniere a motifs en main, de quoi en tisser d'autres.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
             use shared::{dyes, nobori};
@@ -2995,6 +3014,10 @@ impl Server {
         }
         // Une fusee hanabi part, pousse la robe ; le hidama allume.
         if self.clients.get(&id).is_some_and(|c| c.held() == Some(items::HOIBAN)) && self.hoiban_use(id, target) {
+            return true;
+        }
+        // L'ezu vierge devient une carte.
+        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::EZU_SHIRO)) && self.ezu_use(id) {
             return true;
         }
         if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::HANABI | items::HIDAMA))) && self.hanabi_use(id, target) {
@@ -4994,6 +5017,7 @@ impl Server {
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
         }
+        self.tick_ezu();
         self.tick_furnaces();
         self.tick_brewers();
         self.tick_clouds();
@@ -5369,6 +5393,7 @@ impl Server {
         self.save_books();
         self.save_jubako();
         self.save_hanabi();
+        self.save_ezu();
         if let (Some(host), Some(dir)) = (&self.mods, &self.save_dir) {
             host.save(dir);
         }

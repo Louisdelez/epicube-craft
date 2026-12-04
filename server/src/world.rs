@@ -16,6 +16,13 @@ const FORMAT_MARK: &str = "format384";
 pub struct SChunk {
     pub c: Chunk,
     pub modified: bool,
+    /// Au moins aussi haut que le plus haut bloc non vide (pour les cartes ezu, voir `map_column`).
+    pub top: u16,
+}
+
+/// La plus haute couche non vide d'un chunk.
+fn top_of(c: &Chunk) -> u16 {
+    (0..H).rev().find(|y| c.b[y * 256..y * 256 + 256].iter().any(|b| *b != blocks::AIR)).unwrap_or(0) as u16
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -794,12 +801,21 @@ impl World {
                 self.new_guards.extend(sazae);
             }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
-            self.chunks.insert(key, SChunk { c, modified: settled });
+            let top = top_of(&c);
+            self.chunks.insert(key, SChunk { c, modified: settled, top });
             if !pois.is_empty() {
                 self.pois.insert(key, pois);
             }
         }
         &self.chunks[&key]
+    }
+
+    /// Le haut d'une colonne vu d'au-dessus, pour les cartes ezu (`shared::ezu::column`) : (bloc, hauteur, epaisseur
+    /// d'eau), ou None si elle n'est pas chargee.
+    pub fn map_column(&self, x: i32, z: i32) -> Option<(blocks::B, i32, i32)> {
+        let c = self.chunks.get(&key_of([x, 0, z]))?;
+        let (lx, lz) = ((x & 15) as usize, (z & 15) as usize);
+        Some(shared::ezu::column(|y| c.c.b[idx(lx, y as usize, lz)], c.top as i32))
     }
 
     /// (bloc, metadonnee), ou None si la zone n'est pas chargee.
@@ -822,6 +838,9 @@ impl World {
             return true;
         }
         let old = c.c.b[i];
+        if b != blocks::AIR && p[1] as u16 > c.top {
+            c.top = p[1] as u16;
+        }
         c.c.b[i] = b;
         c.c.m[i] = m;
         c.modified = true;

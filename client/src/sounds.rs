@@ -579,6 +579,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("ouvre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("ferme", Some(at), 0.4, 1.5, audio::RANGE),
         },
+        // Un ezu vierge devient une carte : le papier qu'on deplie et trace.
+        kind::EZU => audio::play_tuned("fabrique", Some(at), 0.7, 1.3, audio::RANGE),
         kind::GLYCINE => match pitch {
             0 => audio::play_tuned("pose", Some(at), 0.6, 1.4, audio::RANGE),
             _ => audio::play_tuned("casse_bois", Some(at), 0.6, 0.6, audio::RANGE),

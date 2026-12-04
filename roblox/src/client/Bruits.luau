@@ -417,6 +417,9 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("wanyudo", ou, 0.7, 1.2)
 		end
+	elseif genre == 112 then
+		-- Un ezu vierge devient une carte.
+		Bruits.jouer("fabrique", ou, 0.7, 1.3)
 	elseif genre == 111 then
 		-- Le hoi-ban s'aimante (0) ; la tomegane se leve (1) ou se baisse (2).
 		local h = math.floor(hauteur)

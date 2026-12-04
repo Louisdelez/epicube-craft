@@ -1,0 +1,412 @@
+//! Les cartes ezu (D14b) : l'ezu vierge et l'ezu dessine (empty_map, filled_map et MapItem, MapItemSavedData de
+//! Minecraft 26.3).
+//! - L'**ezu vierge** (huit washi autour d'un hōi-ban), utilise, devient un **ezu dessine** de 128 x 128 points, a
+//!   l'echelle 1:1, cale sur la grille des cartes autour de soi. Son numero est sa parure (`Stack::art`).
+//! - Tenu en main (ou dans l'autre main), dans son monde, il se dessine autour de soi : une colonne de points sur
+//!   seize a chaque tick, dans un rayon de 128 points (64 dans un monde a plafond). Chaque point prend le bloc le
+//!   plus courant du haut de sa zone ; son ombre dit la pente vers le nord, la profondeur sous l'eau.
+//! - Il montre ceux qui le portent sur eux (une fleche), au bord s'ils sont a moins de 320 points de la carte.
+//! - Copie : un ezu dessine et des ezu vierges dans la grille, autant d'ezu du meme numero. Agrandissement : un ezu
+//!   dessine entoure de huit washi, une echelle de plus (jusqu'a 1:16), un nouveau numero, vierge.
+use crate::blocks::{self, B};
+use serde::{Deserialize, Serialize};
+
+/// Cote de la carte, en points.
+pub const SIZE: usize = 128;
+/// L'echelle la plus grande : un point pour seize blocs.
+pub const MAX_SCALE: u8 = 4;
+/// Les ombres d'un point (MapColor.Brightness) : leur facteur sur 255.
+pub const SHADES: [u32; 4] = [180, 220, 255, 135];
+pub const LOW: u16 = 0;
+pub const NORMAL: u16 = 1;
+pub const HIGH: u16 = 2;
+
+/// La parure d'un ezu dessine a agrandir (MapPostProcessing.SCALE) : le serveur lui donne une nouvelle carte.
+pub const GROW: u64 = 1 << 32;
+
+/// Les marques que montre une carte (MapDecorationTypes) : le joueur, le joueur hors de la carte (pres du bord).
+pub const PLAYER: u8 = 0;
+pub const PLAYER_OFF_MAP: u8 = 1;
+pub const PLAYER_OFF_LIMITS: u8 = 2;
+
+/// Une carte : son centre, son echelle, son monde, si elle est figee, et ses points (bloc | ombre << 14, ligne par
+/// ligne du nord au sud ; 0 : pas encore vu).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapData {
+    pub center: [i32; 2],
+    pub scale: u8,
+    pub dim: u8,
+    pub locked: bool,
+    pub px: Vec<u16>,
+}
+
+/// Le centre de la carte d'echelle `scale` qui couvre `x` : les cartes forment une grille alignee sur -64.
+pub fn center(x: i32, scale: u8) -> i32 {
+    let i = 128 << scale;
+    (x + 64).div_euclid(i) * i + i / 2 - 64
+}
+
+impl MapData {
+    /// Une carte neuve autour de (`x`, `z`) (MapItemSavedData.createFresh).
+    pub fn fresh(x: i32, z: i32, scale: u8, dim: u8) -> MapData {
+        let scale = scale.min(MAX_SCALE);
+        MapData { center: [center(x, scale), center(z, scale)], scale, dim, locked: false, px: vec![0; SIZE * SIZE] }
+    }
+
+    /// La carte agrandie : une echelle de plus, vierge, calee sur la grille (MapItemSavedData.scaled).
+    pub fn scaled(&self) -> MapData {
+        MapData::fresh(self.center[0], self.center[1], self.scale + 1, self.dim)
+    }
+
+    /// Le point de la carte (colonne, ligne) ou tombe le bloc (`x`, `z`), s'il y est.
+    pub fn pixel(&self, x: i32, z: i32) -> Option<(usize, usize)> {
+        let i = 1 << self.scale;
+        let (o, p) = (x.div_euclid(i) - self.center[0] / i + 64, z.div_euclid(i) - self.center[1] / i + 64);
+        ((0..128).contains(&o) && (0..128).contains(&p)).then_some((o as usize, p as usize))
+    }
+}
+
+/// Un bloc se voit-il sur une carte (MapColor.NONE : l'air, le verre, ce qui n'a pas de forme) ?
+pub fn seen(b: B) -> bool {
+    b != blocks::AIR && b != blocks::GLASS && blocks::shape(b) != blocks::Shape::None
+}
+
+/// Le haut d'une colonne, vu d'au-dessus : (le bloc, sa hauteur, l'epaisseur d'eau). `get` donne le bloc d'une
+/// hauteur de la colonne ; `top` la plus haute case non vide.
+pub fn column(get: impl Fn(i32) -> B, top: i32) -> (B, i32, i32) {
+    let mut y = top;
+    while y > 0 && !seen(get(y)) {
+        y -= 1;
+    }
+    let b = get(y);
+    if y <= 0 {
+        return (blocks::BEDROCK, 0, 0);
+    }
+    let mut depth = 0;
+    if blocks::shape(b) == blocks::Shape::Fluid {
+        let mut k = y - 1;
+        loop {
+            depth += 1;
+            if k <= 0 || blocks::shape(get(k)) != blocks::Shape::Fluid {
+                break;
+            }
+            k -= 1;
+        }
+    }
+    (b, y, depth)
+}
+
+/// Ce que voit d'un monde l'explorateur : le haut de la colonne (`column`), ou rien si elle n'est pas chargee.
+pub trait Ground {
+    fn column(&self, x: i32, z: i32) -> Option<(B, i32, i32)>;
+}
+
+impl<F: Fn(i32, i32) -> Option<(B, i32, i32)>> Ground for F {
+    fn column(&self, x: i32, z: i32) -> Option<(B, i32, i32)> {
+        self(x, z)
+    }
+}
+
+/// Dessine la carte autour de qui la tient en (`x`, `z`), au pas `step` de son compteur (MapItem.update). Les
+/// mondes a plafond montrent un brouillage de terre et de pierre. Rend les colonnes qui ont change.
+pub fn explore(m: &mut MapData, x: f64, z: f64, step: u32, ceiling: bool, ground: &impl Ground) -> Vec<usize> {
+    let mut changed = Vec::new();
+    if m.locked {
+        return changed;
+    }
+    let i = 1i32 << m.scale;
+    let (j, k) = (m.center[0], m.center[1]);
+    let l = (x - j as f64).floor() as i32 / i + 64;
+    let mm = (z - k as f64).floor() as i32 / i + 64;
+    let mut n = 128 / i;
+    if ceiling {
+        n /= 2;
+    }
+    let mut forced = false;
+    for o in l - n + 1..l + n {
+        if (o & 15) != (step & 15) as i32 && !forced {
+            continue;
+        }
+        forced = false;
+        let mut d = 0.0;
+        for p in mm - n - 1..mm + n {
+            if !(o >= 0 && p >= -1 && o < 128 && p < 128) {
+                continue;
+            }
+            let q = (o - l) * (o - l) + (p - mm) * (p - mm);
+            let edge = q > (n - 2) * (n - 2);
+            let r = (j / i + o - 64) * i;
+            let s = (k / i + p - 64) * i;
+            let mut counts: Vec<(B, u32)> = Vec::new();
+            let (mut depth, mut e) = (0i32, 0.0f64);
+            let mut loaded = true;
+            if ceiling {
+                if ground.column(r, s).is_none() {
+                    continue;
+                }
+                let mut u = r.wrapping_add(s.wrapping_mul(231871));
+                u = u.wrapping_mul(u).wrapping_mul(31287121).wrapping_add(u.wrapping_mul(11));
+                counts.push(if (u >> 20) & 1 == 0 { (blocks::DIRT, 10) } else { (blocks::STONE, 100) });
+                e = 100.0;
+            } else {
+                for v in 0..i {
+                    for w in 0..i {
+                        let Some((b, y, dep)) = ground.column(r + v, s + w) else {
+                            loaded = false;
+                            continue;
+                        };
+                        depth += dep;
+                        e += y as f64 / (i * i) as f64;
+                        match counts.iter_mut().find(|c| c.0 == b) {
+                            Some(c) => c.1 += 1,
+                            None => counts.push((b, 1)),
+                        }
+                    }
+                }
+            }
+            if !loaded && counts.is_empty() {
+                continue;
+            }
+            depth /= i * i;
+            // Le plus courant ; a egalite, le premier vu (LinkedHashMultiset).
+            let mut best = (blocks::AIR, 0);
+            for c in &counts {
+                if c.1 > best.1 {
+                    best = *c;
+                }
+            }
+            let b = best.0;
+            let odd = ((o + p) & 1) as f64;
+            let shade = if b == blocks::WATER {
+                let f = depth as f64 * 0.1 + odd * 0.2;
+                if f < 0.5 {
+                    HIGH
+                } else if f > 0.9 {
+                    LOW
+                } else {
+                    NORMAL
+                }
+            } else {
+                let f = (e - d) * 4.0 / (i + 4) as f64 + (odd - 0.5) * 0.4;
+                if f > 0.6 {
+                    HIGH
+                } else if f < -0.6 {
+                    LOW
+                } else {
+                    NORMAL
+                }
+            };
+            d = e;
+            if p >= 0 && q < n * n && (!edge || (o + p) & 1 != 0) {
+                let v = if b == blocks::AIR { 0 } else { b | shade << 14 };
+                let at = p as usize * SIZE + o as usize;
+                if m.px[at] != v {
+                    m.px[at] = v;
+                    forced = true;
+                    if changed.last() != Some(&(o as usize)) {
+                        changed.push(o as usize);
+                    }
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// La marque d'un joueur en (`x`, `z`), qui regarde selon `yaw` (0 vers +z, positif vers +x) : (genre, x, z,
+/// rotation en seiziemes de tour), aux coordonnees de la carte (deux par point, de -128 a 127). Rien s'il est trop
+/// loin. `spin` : la rotation folle des mondes a plafond (MapItemSavedData.addDecoration).
+pub fn mark(m: &MapData, x: f64, z: f64, yaw: f64, spin: Option<u64>) -> Option<[u8; 4]> {
+    let i = (1 << m.scale) as f64;
+    let f = ((x - m.center[0] as f64) / i) as f32;
+    let g = ((z - m.center[1] as f64) / i) as f32;
+    let mut bx = (f * 2.0 + 0.5) as i32 as i8;
+    let mut bz = (g * 2.0 + 0.5) as i32 as i8;
+    if (-63.0..=63.0).contains(&f) && (-63.0..=63.0).contains(&g) {
+        let rot = match spin {
+            Some(t) => {
+                let k = (t / 10) as i32;
+                (k.wrapping_mul(k).wrapping_mul(34187121).wrapping_add(k.wrapping_mul(121)) >> 15 & 15) as u8
+            }
+            None => ((yaw / std::f64::consts::TAU * 16.0).round() as i32).rem_euclid(16) as u8,
+        };
+        return Some([PLAYER, bx as u8, bz as u8, rot]);
+    }
+    if f.abs() >= 320.0 || g.abs() >= 320.0 {
+        return None;
+    }
+    if f <= -63.0 {
+        bx = -128;
+    }
+    if g <= -63.0 {
+        bz = -128;
+    }
+    if f >= 63.0 {
+        bx = 127;
+    }
+    if g >= 63.0 {
+        bz = 127;
+    }
+    Some([PLAYER_OFF_MAP, bx as u8, bz as u8, 0])
+}
+
+/// Les points de quelques colonnes (`x0`, `w` de large, toutes les lignes), serres pour l'envoi : des paires
+/// (repetitions, valeur).
+pub fn pack(px: &[u16], x0: usize, w: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut run: Option<(u16, u16)> = None;
+    for x in x0..x0 + w {
+        for z in 0..SIZE {
+            let v = px[z * SIZE + x];
+            run = match run {
+                Some((n, u)) if u == v && n < u16::MAX => Some((n + 1, u)),
+                Some((n, u)) => {
+                    out.extend_from_slice(&n.to_le_bytes());
+                    out.extend_from_slice(&u.to_le_bytes());
+                    Some((1, v))
+                }
+                None => Some((1, v)),
+            };
+        }
+    }
+    if let Some((n, u)) = run {
+        out.extend_from_slice(&n.to_le_bytes());
+        out.extend_from_slice(&u.to_le_bytes());
+    }
+    out
+}
+
+/// L'inverse de `pack`, dans `px`. Faux si les donnees sont abimees.
+pub fn unpack(px: &mut [u16], x0: usize, w: usize, data: &[u8]) -> bool {
+    if x0 + w > SIZE || px.len() < SIZE * SIZE || data.len() % 4 != 0 {
+        return false;
+    }
+    let mut k = 0;
+    for c in data.chunks(4) {
+        let n = u16::from_le_bytes([c[0], c[1]]) as usize;
+        let v = u16::from_le_bytes([c[2], c[3]]);
+        for _ in 0..n {
+            if k >= w * SIZE {
+                return false;
+            }
+            px[(k % SIZE) * SIZE + x0 + k / SIZE] = v;
+            k += 1;
+        }
+    }
+    k == w * SIZE
+}
+
+/// Les recettes particulieres : la copie (un ezu dessine et des ezu vierges, sans forme) et l'agrandissement (un
+/// ezu dessine entoure de huit washi).
+pub fn craft(grid: &[Option<crate::items::Stack>]) -> Option<crate::items::Stack> {
+    use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
+    let used: Vec<(usize, Stack)> = grid.iter().enumerate().filter_map(|(k, s)| s.map(|s| (k, s))).collect();
+    let maps: Vec<&(usize, Stack)> = used.iter().filter(|(_, s)| s.id == EZU).collect();
+    if maps.len() != 1 {
+        return None;
+    }
+    let map = maps[0].1;
+    let blanks = used.iter().filter(|(_, s)| s.id == EZU_SHIRO).count();
+    if blanks > 0 && blanks + 1 == used.len() && map.art & GROW == 0 {
+        return Some(Stack { n: blanks as u8 + 1, art: map.art, ..Stack::new(EZU, 1) });
+    }
+    if grid.len() == 9 && maps[0].0 == 4 && used.len() == 9 && used.iter().all(|(k, s)| *k == 4 || s.id == WASHI) {
+        return Some(Stack { art: map.art | GROW, ..Stack::new(EZU, 1) });
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
+
+    /// D14b : la grille des cartes, le dessin (le bloc, l'ombre de la pente et de l'eau, le rayon), les marques,
+    /// l'envoi serre, les recettes.
+    #[test]
+    fn the_ezu_draws_the_land() {
+        // La grille : centres a 0, 128, -128 a l'echelle 0 ; 448 a l'echelle 2 pour x = 300.
+        assert_eq!((center(0, 0), center(63, 0), center(64, 0), center(-65, 0)), (0, 0, 128, -128));
+        assert_eq!(center(300, 2), 192);
+        let mut m = MapData::fresh(10, -10, 0, 0);
+        assert_eq!(m.center, [0, 0]);
+        assert_eq!(m.pixel(0, 0), Some((64, 64)));
+        assert_eq!(m.pixel(-64, 63), Some((0, 127)));
+        assert_eq!(m.pixel(64, 0), None);
+        assert_eq!(m.scaled().scale, 1);
+        // Un monde : de l'herbe a 100, une colline a 104 au nord-est (x >= 5, -30 <= z < 0), un lac de 3 de fond en x < -10.
+        let ground = |x: i32, z: i32| {
+            Some(if x < -10 {
+                (blocks::WATER, 99, 3)
+            } else if x >= 5 && (-30..0).contains(&z) {
+                (blocks::STONE, 104, 0)
+            } else {
+                (blocks::GRASS, 100, 0)
+            })
+        };
+        for step in 0..16 {
+            explore(&mut m, 0.5, 0.5, step, false, &ground);
+        }
+        let at = |m: &MapData, x: i32, z: i32| {
+            let (o, p) = m.pixel(x, z).unwrap();
+            m.px[p * SIZE + o]
+        };
+        assert_eq!(at(&m, 0, 0) & 0x3fff, blocks::GRASS);
+        assert_eq!(at(&m, 20, -20) & 0x3fff, blocks::STONE);
+        assert_eq!(at(&m, -20, 0) & 0x3fff, blocks::WATER);
+        // Au pied sud de la colline, l'herbe descend : ombre basse ; au nord, la pierre monte : haute ; a plat,
+        // normale.
+        assert_eq!(at(&m, 20, 0) >> 14, LOW);
+        assert_eq!(at(&m, 20, -30) >> 14, HIGH);
+        assert_eq!(at(&m, 20, -10) >> 14, NORMAL);
+        // Trois de fond : 0,3, et 0,5 un point sur deux : claire, normale.
+        assert_eq!(at(&m, -20, 2) >> 14, HIGH);
+        assert_eq!(at(&m, -20, 3) >> 14, NORMAL);
+        // Hors du rayon (128 points) : rien, ici la carte entiere est dans le rayon.
+        let far = MapData::fresh(1000, 1000, 0, 0);
+        let mut far2 = far.clone();
+        explore(&mut far2, 0.5, 0.5, 0, false, &ground);
+        assert_eq!(far, far2, "loin de la carte, rien ne se dessine");
+        // Dans un monde a plafond, un brouillage de terre et de pierre, dans un rayon moitie.
+        let mut y = MapData::fresh(0, 0, 0, 1);
+        for step in 0..16 {
+            explore(&mut y, 0.5, 0.5, step, true, &ground);
+        }
+        let kinds: std::collections::HashSet<u16> = y.px.iter().filter(|v| **v != 0).map(|v| v & 0x3fff).collect();
+        assert!(kinds.contains(&blocks::DIRT) && kinds.contains(&blocks::STONE) && kinds.len() == 2);
+        assert_eq!(at(&y, 60, 60), 0, "hors du demi-rayon");
+        // Une carte figee ne change plus.
+        let mut f = MapData::fresh(0, 0, 0, 0);
+        f.locked = true;
+        assert!(explore(&mut f, 0.5, 0.5, 0, false, &ground).is_empty());
+        // A l'echelle 1:16, un point resume seize blocs de cote.
+        let mut big = MapData::fresh(0, 0, 4, 0);
+        for step in 0..16 {
+            explore(&mut big, 0.5, 0.5, step, false, &ground);
+        }
+        assert_eq!(at(&big, 0, 0) & 0x3fff, blocks::GRASS);
+        // Les marques : le joueur, au bord quand il sort, plus rien au-dela de 320 points.
+        assert_eq!(mark(&m, 10.0, -20.0, 0.0, None), Some([PLAYER, 20, (-39i8) as u8, 0]));
+        assert_eq!(mark(&m, 0.0, 0.0, std::f64::consts::FRAC_PI_2, None).unwrap()[3], 4);
+        assert_eq!(mark(&m, 200.0, 0.0, 0.0, None), Some([PLAYER_OFF_MAP, 127, 0, 0]));
+        assert_eq!(mark(&m, 400.0, 0.0, 0.0, None), None);
+        // L'envoi serre.
+        let data = pack(&m.px, 3, 40);
+        let mut px = vec![0; SIZE * SIZE];
+        assert!(unpack(&mut px, 3, 40, &data));
+        assert!((0..SIZE).all(|z| (3..43).all(|x| px[z * SIZE + x] == m.px[z * SIZE + x])));
+        assert!(!unpack(&mut px, 3, 41, &data));
+        // Les recettes : la copie, l'agrandissement ; l'ezu vierge.
+        let full = Stack { art: 7, ..Stack::new(EZU, 1) };
+        let mut grid = vec![None; 9];
+        grid[0] = Some(full);
+        grid[5] = Some(Stack::new(EZU_SHIRO, 1));
+        grid[8] = Some(Stack::new(EZU_SHIRO, 1));
+        assert_eq!(crate::craft::result(&grid), Some(Stack { n: 3, art: 7, ..Stack::new(EZU, 1) }));
+        let mut grid = vec![Some(Stack::new(WASHI, 1)); 9];
+        grid[4] = Some(full);
+        assert_eq!(crate::craft::result(&grid), Some(Stack { art: 7 | GROW, ..Stack::new(EZU, 1) }));
+        grid[4] = Some(Stack::new(crate::items::HOIBAN, 1));
+        assert_eq!(crate::craft::result(&grid).map(|s| s.id), Some(EZU_SHIRO));
+    }
+}

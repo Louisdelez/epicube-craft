@@ -730,6 +730,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     if let Some(shield) = crate::nobori::decorate(grid) {
         return Some(shield);
     }
+    // L'ezu dessine : ses copies, son agrandissement.
+    if let Some(map) = crate::ezu::craft(grid) {
+        return Some(map);
+    }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
         // Le jūbako teint garde son contenu (ShulkerBoxColoring).
@@ -860,6 +864,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["S", "C", "C"], &[('S', SUISHO), ('C', COPPER_INGOT)], TOMEGANE, 1);
     add(v, &["EEE", "ECE", "EEE"], &[('E', HIBIKI), ('C', HOIBAN)], TAMASHII_HOIBAN, 1);
     add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
+    // L'ezu vierge : huit washi autour d'un hōi-ban.
+    add(v, &["PPP", "PCP", "PPP"], &[('P', WASHI), ('C', HOIBAN)], EZU_SHIRO, 1);
     // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.
     add_any(v, &[EMBER_CRYSTAL, COAL, SPORE], HIDAMA, 3);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.

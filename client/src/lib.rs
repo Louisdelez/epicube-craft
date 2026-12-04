@@ -10,6 +10,7 @@ mod atlas;
 mod audio;
 mod browser;
 mod chatbox;
+mod ezu;
 mod controls;
 mod font;
 mod friends;
@@ -1302,6 +1303,8 @@ pub struct App {
 
 impl App {
     fn new(net: Net, st: &Settings) -> App {
+        // Les cartes ezu d'une autre partie ne valent plus rien.
+        ezu::reset();
         // Etoiles : directions fixes tirees une fois pour toutes.
         let stars = (0..260)
             .map(|i| {
@@ -1707,6 +1710,8 @@ impl App {
                 ServerMsg::HanabiBoost { who, ticks } => {
                     self.boosts.insert(who, ticks as f32 / 20.0);
                 }
+                ServerMsg::Ezu { id, scale, locked, x0, w, data } => ezu::receive(id, scale, locked, x0, w, &data),
+                ServerMsg::EzuMarks { id, marks } => ezu::receive_marks(id, marks),
                 ServerMsg::HanabiDesigns { list } => {
                     for (k, v) in list {
                         shared::hanabi::insert(k, v);
@@ -3511,6 +3516,8 @@ impl App {
         self.clock += dt;
         // Les etoffes des bannieres demandees a l'image d'avant entrent dans l'atlas.
         nobori::flush(gfx);
+        // Les cartes ezu regardees qui ont change aussi.
+        ezu::flush(gfx);
         self.spin = if self.fx(shared::effects::NAUSEA).is_some() { (self.spin + dt / 7.5).min(1.0) } else { (self.spin - dt).max(0.0) };
         // La pluie et l'orage viennent et s'en vont en cinq secondes (0,01 par tick, comme Minecraft).
         let step = dt * 0.2;
@@ -5095,7 +5102,52 @@ impl App {
             let l = self.light_at(eye);
             // Legerement tourne vers l'interieur pour donner du volume.
             let (r2, f2) = ((right + dir * 0.45).normalize(), (dir - right * 0.45).normalize());
+            // L'ezu dessine tenu en main : sa carte, deja peinte (sinon l'objet, le temps qu'elle le soit).
+            let held_map = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == items::EZU && self.shown_held == Some(items::EZU) && st.art & shared::ezu::GROW == 0).and_then(|st| ezu::rect(st.art as u32).map(|r| (st.art as u32, r)));
             match self.shown_held {
+                Some(_) if held_map.is_some() => {
+                    // Comme ItemInHandRenderer.renderTwoHandedMap : la main gauche libre, on la tient des deux mains,
+                    // au milieu ; elle se couche quand on regarde devant soi, se dresse face a soi quand on baisse
+                    // les yeux. Sinon, plus petite, a droite.
+                    let (mid, rect) = held_map.unwrap_or_default();
+                    let down = (-self.pitch).to_degrees();
+                    let tilt = (1.0 - down / 45.0 + 0.1).clamp(0.0, 1.0);
+                    let k = -(tilt * pi).cos() * 0.5 + 0.5;
+                    let a = (85.0 * k).to_radians();
+                    let (mu, mn) = (up * a.cos() + dir * a.sin(), back * a.cos() + up * a.sin());
+                    let md = -mu;
+                    let lift = 0.1 * (p * pi).sin();
+                    let (half, at) = if self.offhand.is_none() {
+                        (0.38, eye + up * (0.04 - 0.5 * k - 1.2 * (1.0 - self.equip) - boby + lift) + dir * 0.72 + right * bobx)
+                    } else {
+                        (0.2, eye + right * (0.34 + bobx) + up * (-0.2 - 0.3 * k - 0.36 * (1.0 - self.equip) - boby + lift) + dir * 0.6)
+                    };
+                    let basis = [right, mn, md];
+                    push_box(&mut ents, at - mn * 0.004, basis, Vec3::ZERO, Vec3::new(half * 1.07, 0.002, half * 1.07), [190, 160, 112, 255], Tex::Flat, l);
+                    let faces = [rect; 6];
+                    push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::new(half, 0.001, half), [255; 4], Tex::Faces(&faces), l);
+                    // Les marques : la fleche de chacun de ceux qui portent la carte, un rond au bord pour qui en
+                    // sort.
+                    let s = half / 64.0;
+                    for [kind, x, z, rot] in ezu::marks(mid) {
+                        let c = at + right * (x as i8 as f32 / 128.0 * half) + md * (z as i8 as f32 / 128.0 * half) + mn * 0.003;
+                        let th = rot as f32 * std::f32::consts::TAU / 16.0;
+                        let (along, across) = (right * th.sin() + md * th.cos(), right * th.cos() - md * th.sin());
+                        let b = [across, mn, along];
+                        if kind == shared::ezu::PLAYER {
+                            // Une pointe de trois marches qui s'etrecissent, cernee de sombre.
+                            for (k, w) in [(-1.0f32, 2.2f32), (0.0, 1.5), (1.0, 0.8)] {
+                                let q = c + along * (k * 1.6 * s);
+                                push_box(&mut ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [44, 32, 30, 255], Tex::Flat, l);
+                                push_box(&mut ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [250, 248, 240, 255], Tex::Flat, l);
+                            }
+                        } else {
+                            let r = if kind == shared::ezu::PLAYER_OFF_MAP { 1.6 * s } else { 1.0 * s };
+                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(r + 0.6 * s, 0.001, r + 0.6 * s), [44, 32, 30, 255], Tex::Flat, l);
+                            push_box(&mut ents, c, basis, Vec3::ZERO, Vec3::new(r, 0.001, r), [250, 248, 240, 255], Tex::Flat, l);
+                        }
+                    }
+                }
                 Some(id) => match shapes.get(&id) {
                     Some(parts) => {
                         // Un vrai modele se tient comme il se doit : l'outil dresse, l'objet pose dans la paume.
@@ -5348,6 +5400,8 @@ fn build_assets() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
     log.extend(items3d::load(Path::new(assets::DIR), &mut img, &mut shapes));
     items3d::icons(&mut img, &shapes);
     nobori::set_shield_icon(&shapes);
+    // Les cartes ezu : la couleur de chaque bloc, tiree de sa texture.
+    ezu::set_palette(&img);
     // Le joueur a l'apparence de son skin.
     models[models::PLAYER] = skin::model(skin::OWN);
     (img, models, shapes, log)
@@ -5649,6 +5703,7 @@ impl Shell {
                 let (img, models, shapes, log) = build_assets();
                 gfx.set_atlas(&img.0);
                 nobori::repaint();
+                ezu::repaint();
                 self.atlas = img;
                 self.models = models;
                 self.shapes = shapes;

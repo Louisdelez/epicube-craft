@@ -727,9 +727,19 @@ impl Gfx {
     /// Ecrit l'etoffe d'une banniere (une tuile de large, deux de haut) dans l'atlas, a tous les niveaux de detail.
     /// `tile` : sa tuile du haut ; sa page est sa couche de la texture (voir `write_atlas`).
     pub fn write_design(&mut self, tile: u16, px: &[u8]) {
+        self.write_rect(tile, px, 1, 2);
+    }
+
+    /// Ecrit l'image d'une carte ezu (deux tuiles sur deux) dans l'atlas, a tous les niveaux de detail.
+    pub fn write_map(&mut self, tile: u16, px: &[u8]) {
+        self.write_rect(tile, px, 2, 2);
+    }
+
+    /// Ecrit une image de `wt` tuiles sur `ht` dans l'atlas, a partir de la tuile `tile` (son coin haut-gauche).
+    fn write_rect(&mut self, tile: u16, px: &[u8], wt: usize, ht: usize) {
         let tile = tile as usize;
         let (tx, ty) = ((tile % 32) * TILE, (tile % 1024 / 32) * TILE);
-        let (mut level, mut w, mut h) = (px.to_vec(), TILE, 2 * TILE);
+        let (mut level, mut w, mut h) = (px.to_vec(), wt * TILE, ht * TILE);
         for mip in 0..MIPS {
             if w == 0 || h == 0 {
                 break;

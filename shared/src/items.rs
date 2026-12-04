@@ -468,7 +468,11 @@ pub const TAMASHII_HOIBAN: Id = LATE_BASE + 70;
 pub const SUISHO: Id = LATE_BASE + 71;
 /// L'eclat de hibiki (echo_shard) : la resonance des profondeurs ; huit font la boussole des ames.
 pub const HIBIKI: Id = LATE_BASE + 72;
-pub const LATE_END: Id = LATE_BASE + 73;
+/// L'ezu vierge (empty_map) : utilise, il devient un ezu dessine (voir `ezu`).
+pub const EZU_SHIRO: Id = LATE_BASE + 73;
+/// L'ezu dessine (filled_map) : sa parure est le numero de sa carte.
+pub const EZU: Id = LATE_BASE + 74;
+pub const LATE_END: Id = LATE_BASE + 75;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1884,6 +1888,10 @@ pub fn label(st: &Stack) -> String {
     if st.id == HOIBAN && crate::hoiban::lodestone_of(st.art).is_some() {
         return "Hōi-ban aimanté".to_string();
     }
+    // L'ezu dessine dit son numero (« Map #3 »).
+    if st.id == EZU {
+        return format!("Ezu n° {}", st.art as u32);
+    }
     match crate::nobori::shield_base(st.art).filter(|_| st.id == SHIELD) {
         Some(color) => format!("{} {}", name(st.id), crate::dyes::MASC[color as usize]),
         None => name(st.id),
@@ -2043,6 +2051,8 @@ pub fn name(id: Id) -> String {
         TAMASHII_HOIBAN => "Boussole des âmes",
         SUISHO => "Éclat de suishō",
         HIBIKI => "Éclat de hibiki",
+        EZU_SHIRO => "Ezu vierge",
+        EZU => "Ezu",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",

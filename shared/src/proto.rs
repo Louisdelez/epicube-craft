@@ -253,6 +253,8 @@ pub mod sound {
     pub const GLYCINE: u8 = 110;
     /// Le hōi-ban s'aimante a la jishaku-ishi (0) ; la tōmegane se leve (1), se baisse (2).
     pub const HOIBAN: u8 = 111;
+    /// Un ezu vierge devient un ezu dessine.
+    pub const EZU: u8 = 112;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -634,6 +636,11 @@ pub enum ServerMsg {
     HanabiBoost { who: u32, ticks: u16 },
     /// Des motifs de fusees (cle, etoiles), pour les decrire.
     HanabiDesigns { list: Vec<(u64, Vec<u64>)> },
+    /// Des colonnes de la carte ezu `id` (`x0`, `w` de large, toutes les lignes ; voir `ezu::pack`), son echelle et si
+    /// elle est figee.
+    Ezu { id: u32, scale: u8, locked: bool, x0: u8, w: u8, data: Vec<u8> },
+    /// Les marques de la carte ezu `id` (genre, x, z, rotation ; voir `ezu::mark`).
+    EzuMarks { id: u32, marks: Vec<[u8; 4]> },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

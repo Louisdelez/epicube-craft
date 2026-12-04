@@ -692,6 +692,14 @@ Le **wadokei** (quatre lingots d'or autour d'une poudre de volt) a une seule aig
 
 La **tōmegane** (un éclat de suishō sur deux lingots d'akagane) se porte à l'œil d'un clic droit tenu : tout est grossi dix fois dans un cercle noir, le regard tourne huit fois moins vite et l'on n'avance qu'à petits pas. Le **cristal de roche** rend quatre éclats de suishō à la pioche (davantage avec Fortune), deux sinon, et lui-même au Toucher de soie.
 
+## Les cartes ezu
+
+L'**ezu vierge** se fait de huit papiers washi autour d'un hōi-ban. Utilisé d'un clic droit, il devient un **ezu dessiné** (un seul d'une pile ; le nouveau va dans le sac) : une carte de 128 × 128 points à l'échelle 1:1, calée sur la grille des cartes (des carrés de 128 blocs alignés sur −64), qui porte son numéro (« Ezu n° 3 »).
+
+Tenu en main ou dans l'autre main, dans son monde, l'ezu se **dessine** autour de soi : à chaque tick, une colonne de points sur seize, dans un rayon de 128 points (64 à Yomi, où la carte ne montre qu'un brouillage de terre et de pierre). Chaque point prend la couleur du bloc le plus courant au sommet de sa zone (l'air, le verre et ce qui n'a pas de forme ne se voient pas), assombrie ou éclaircie selon que le sol descend ou monte vers le nord ; l'eau est d'autant plus sombre qu'elle est profonde. Une carte montre ceux qui la **portent** sur eux, dans son monde : une flèche tournée où ils regardent, un rond au bord pour qui en est sorti de moins de 320 points.
+
+Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vierge d'une échelle de plus (1:2 jusqu'à 1:16), au numéro nouveau. Un ezu dessiné et des ezu vierges, sans forme, le **copient** : autant d'ezu du même numéro, qui se dessinent ensemble. Tenu des deux mains (l'autre main libre), l'ezu se couche quand on regarde devant soi et se dresse quand on baisse les yeux ; sinon, plus petit, à droite. Les cartes sont gardées dans `ezu.bin`, à côté du monde.
+
 ## La glycine céleste
 
 Sur les îlots lointains du Zénith pousse la **glycine céleste**, une liane mauve qui monte en arbre tordu. Sa **tige** se relie à chaque tige ou bouton voisin, et par en dessous à la pierre céleste ; elle se coupe à la hache (0,4) et donne une **pêche céleste** une fois sur deux. Elle ne tient que posée sur une tige ou sur la pierre céleste, ou accrochée de côté à une tige elle-même portée (sans rien alors à la fois dessus et dessous) : qu'on coupe le pied, et toute la liane s'effondre de proche en proche, en semant ses pêches.
@@ -1111,6 +1119,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les cartes ezu (D14b) : l'agrandissement d'une carte déjà à 1:16 se fabrique mais ne change rien ; pas encore de table d'Inō (D14c), ni de cadre, ni de marques de bannière ; les autres joueurs ne voient pas la carte qu'on tient ; dans l'expérience Roblox, l'ezu n'est qu'un objet, sans carte dessinée.
 - L'orientation (D14a) : l'aiguille ne se voit qu'à l'inventaire et en main (pas sur un hōi-ban posé au sol) ; les autres joueurs ne voient pas la tōmegane portée à l'œil ; les éclats de hibiki n'ont pas encore de source (les cités de Kurayami, E7) ; dans l'expérience Roblox, pas encore d'aiguille ni de grossissement.
 - La glycine céleste (D13p) : un arbre au plus par chunk (de zéro à quatre dans Minecraft), au milieu du chunk ; seules les flèches cassent les boutons (pas les autres projectiles) ; les grappes de glycine des mondes déjà créés deviennent des tiges, qui s'effondrent au premier voisin qui change.
 - Les fusées au dokyu (D13o) : comme dans Minecraft, seule une fusée tenue dans l'autre main se charge ; celles du sac, non.
