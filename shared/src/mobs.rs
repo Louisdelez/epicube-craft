@@ -128,6 +128,8 @@ pub const IRUKA: u8 = 61;
 /// L'osanshouo, la salamandre (l'axolotl) ; couche sur le flanc quand il fait le mort.
 pub const OSANSHOUO: u8 = 62;
 pub const OSANSHOUO_DEAD: u8 = 63;
+/// L'omugai, le nautile : une monture sous l'eau.
+pub const OMUGAI: u8 = 64;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -241,6 +243,7 @@ pub fn sheet(kind: u8) -> Sheet {
         YAMANEKO => sh(10.0, 1.8, 3.0, 0.0, 16.0, (0.3, 0.7)),
         IRUKA => sh(10.0, 7.2, 3.0, 0.0, 16.0, (0.45, 0.6)),
         OSANSHOUO => sh(14.0, 6.0, 2.0, 0.0, 16.0, (0.375, 0.42)),
+        OMUGAI => sh(15.0, 6.0, 3.0, 0.0, 16.0, (0.4375, 0.95)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -251,12 +254,12 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
 pub fn aquatic(kind: u8) -> bool {
-    matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO) || is_fish(kind)
+    matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO | OMUGAI) || is_fish(kind)
 }
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
@@ -468,7 +471,7 @@ pub fn chested(kind: u8) -> bool {
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
 pub fn saddleable(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA)
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
@@ -492,7 +495,7 @@ pub fn max_temper(kind: u8) -> i32 {
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
 pub fn rideable(kind: u8) -> bool {
-    vehicle(kind) || equine(kind) || kind == PIG
+    vehicle(kind) || equine(kind) || kind == PIG || kind == OMUGAI
 }
 
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
@@ -669,7 +672,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA => 1,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI => 1,
         _ => 0,
     }
 }
@@ -772,6 +775,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             [yaw.sin() * f, 1.4, yaw.cos() * f]
         }
         PIG => [0.0, 0.32, 0.0],
+        // Sur l'omugai : a cheval sur sa coquille.
+        OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
         _ => [0.0, 0.3, 0.0],
     }
 }
@@ -850,6 +855,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         // Le yamaneko : le saba et le sake crus (OCELOT_FOOD : la morue et le saumon crus).
         YAMANEKO | IRUKA => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         OSANSHOUO => id == items::NETTAIGYO_BUCKET,
+        // L'omugai : tout poisson, cru ou grille, et tout seau de poisson.
+        OMUGAI => matches!(id, items::RAW_FISH | items::RAW_SAKE | items::COOKED_FISH | items::COOKED_SABA | items::FUGU | items::NETTAIGYO) || items::fish_bucket(id).is_some_and(|k| k != OTAMA && k != OSANSHOUO),
         // Le mejiro : toutes les graines (PARROT_FOOD : ble, melon, citrouille, betterave, torche-fleur, sarracenie).
         MEJIRO => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SUIKA_SEEDS | items::KABU_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
@@ -879,7 +886,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
         // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
-        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO => false,
+        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI => false,
         _ => food(kind, id),
     }
 }

@@ -23,6 +23,7 @@ pub fn upgrade(id: Id) -> Option<Id> {
     match id {
         x if x == hoko_id(3) => Some(hoko_id(4)),
         items::BAJO_DIAMOND => Some(items::BAJO_TAMAHAGANE),
+        items::OMUGAI_YOROI_DIAMOND => Some(items::OMUGAI_YOROI_TAMAHAGANE),
         _ => None,
     }
 }

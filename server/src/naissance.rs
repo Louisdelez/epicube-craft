@@ -179,9 +179,10 @@ fn monsters_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 
 /// Les creatures de l'eau de surface (WATER_CREATURE) et des eaux souterraines (UNDERGROUND_WATER_CREATURE), et
 /// leurs plafonds pour 289 chunks.
-const WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }];
 /// Et l'iruka, comme le dauphin de l'ocean (1, par 1 ou 2), qui partage la place de l'ika.
-const WARM_WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }, Entry { kind: mk::IRUKA, weight: 1, min: 1, max: 2 }];
+const WARM_WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }, Entry { kind: mk::IRUKA, weight: 1, min: 1, max: 2 }, Entry { kind: mk::OMUGAI, weight: 1, min: 1, max: 3 }];
+/// Les mers des neiges : l'ika et l'omugai, a parts egales (cold_ocean, frozen_ocean).
+const COLD_WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }, Entry { kind: mk::OMUGAI, weight: 1, min: 1, max: 3 }];
 const DEEP_LIFE: &[Entry] = &[Entry { kind: mk::HOTARU_IKA, weight: 10, min: 4, max: 6 }];
 const WATER_CAP: usize = 5;
 const DEEP_CAP: usize = 5;
@@ -208,7 +209,7 @@ fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         shared::gen::Biome::Swamp => &[],
         // L'iruka ne vient pas dans les mers froides.
-        shared::gen::Biome::Snow => WATER_LIFE,
+        shared::gen::Biome::Snow => COLD_WATER_LIFE,
         _ => WARM_WATER_LIFE,
     }
 }
@@ -266,7 +267,7 @@ impl Server {
         let creature_cap = CREATURE_CAP * n / MAGIC;
         let mut monsters = self.mobs.iter().filter(|m| is_monster(m.kind)).count();
         let mut creatures = self.mobs.iter().filter(|m| is_creature(m.kind)).count();
-        let mut swimmers = self.mobs.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA)).count();
+        let mut swimmers = self.mobs.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA) || (m.kind == mk::OMUGAI && !m.pet.kept)).count();
         let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
         let mut axolotls = self.mobs.iter().filter(|m| m.kind == mk::OSANSHOUO && !m.pet.kept).count();
         let axolotl_cap = AXOLOTL_CAP * n / MAGIC;
@@ -571,6 +572,8 @@ impl Server {
     fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
+            // L'omugai, entre 5 et 25 blocs sous la surface (de 38 a 58 dans Minecraft).
+            mk::OMUGAI => (shared::chunk::SEA - 25..=shared::chunk::SEA - 5).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             k if k == mk::IKA || k == mk::IRUKA || mk::is_fish(k) => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             mk::HOTARU_IKA => {
                 if p[1] > shared::chunk::SEA - 32 || *budget == 0 {
@@ -757,16 +760,17 @@ mod tests {
         }
         assert!(srv.water_rule(mk::HOTARU_IKA, deep, &mut budget));
         // Des groupes naissent dans le bassin, loin du joueur ; jamais pres de lui.
+        const SQUIDS: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }];
         let far = [Vec3::new(8.5, sea as f64, 60.0)];
         let mut born = 0;
         for _ in 0..3000 {
-            born += srv.spawn_in_water((0, 0), WATER_LIFE, &far, &mut budget);
+            born += srv.spawn_in_water((0, 0), SQUIDS, &far, &mut budget);
         }
         assert!(born > 0 && srv.mobs.iter().all(|m| m.kind == mk::IKA && srv.world.get([m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]).is_some_and(|(b, _)| b == WATER)));
         srv.mobs.clear();
         let near = [at];
         for _ in 0..200 {
-            srv.spawn_in_water((0, 0), WATER_LIFE, &near, &mut budget);
+            srv.spawn_in_water((0, 0), SQUIDS, &near, &mut budget);
         }
         assert!(srv.mobs.is_empty());
     }

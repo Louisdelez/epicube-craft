@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 64] = [
+pub const NAMES: [&str; 65] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -78,6 +78,7 @@ pub const NAMES: [&str; 64] = [
     "iruka",
     "osanshouo",
     "osanshouo_mort",
+    "omugai",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -832,7 +833,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
         v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
         v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
-    } else if saddle && kind != RAKUDA {
+    } else if saddle && kind != RAKUDA && kind != OMUGAI {
         v.push((s([0.0, 1.31, 0.02]), s([0.33, 0.03, 0.26]), leather));
         v.push((s([0.0, 1.35, 0.02]), s([0.24, 0.02, 0.2]), red));
         v.push((s([0.0, 1.38, 0.22]), s([0.12, 0.04, 0.03]), leather));
@@ -853,6 +854,29 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
             v.push(([0.0, 1.98, z + 0.16], [0.12, 0.05, 0.03], leather));
         }
         v.push(([0.0, 2.03, 1.36], [0.13, 0.012, 0.012], leather));
+    }
+    // L'omugai : une selle sur sa coquille, et son armure en plaques sur ses flancs, son dos et son capuchon.
+    if saddle && kind == OMUGAI {
+        v.push(([0.0, 0.96, -0.08], [0.2, 0.03, 0.22], leather));
+        v.push(([0.0, 0.99, -0.08], [0.14, 0.02, 0.16], red));
+        v.push(([0.0, 1.01, 0.1], [0.1, 0.04, 0.03], leather));
+        for x in [0.31, -0.31] {
+            v.push(([x, 0.74, -0.08], [0.012, 0.2, 0.04], leather));
+        }
+    }
+    if armor > 0 && kind == OMUGAI {
+        let col = match armor {
+            2 => [206, 210, 214],
+            3 => [246, 204, 72],
+            4 => [96, 220, 214],
+            6 => [216, 120, 74],
+            _ => [92, 74, 104],
+        };
+        for x in [0.31, -0.31] {
+            v.push(([x, 0.42, -0.1], [0.012, 0.24, 0.26], col));
+        }
+        v.push(([0.0, 0.94, -0.3], [0.24, 0.02, 0.12], col));
+        v.push(([0.0, 0.69, 0.38], [0.27, 0.02, 0.14], col));
     }
     if armor > 0 && wears_bajo(kind) {
         let col = match armor {
@@ -1935,6 +1959,28 @@ fn osanshouo(v: &mut Vec<Raw>, dead: bool) {
     }
 }
 
+/// L'omugai, le nautile : une grande coquille enroulee, blanche rayee de brun roux, son ombilic sombre ; devant,
+/// son corps sous un capuchon brun, deux yeux ronds, et une couronne de tentacules.
+fn omugai(v: &mut Vec<Raw>) {
+    let (shell, stripe, navel, skin, hood, tent) = ([240, 232, 214], [170, 84, 52], [92, 60, 48], [214, 168, 138], [132, 82, 58], [226, 186, 156]);
+    b(v, [0.0, 0.52, -0.08], [0.3, 0.42, 0.38], shell);
+    for (y, z, a) in [(0.8, 0.12, 30.0), (0.86, -0.12, 0.0), (0.72, -0.34, -40.0), (0.4, -0.44, -80.0), (0.18, -0.26, 60.0)] {
+        r(v, [0.301, y, z], [0.004, 0.16, 0.05], stripe, [a, 0.0, 0.0]);
+        r(v, [-0.301, y, z], [0.004, 0.16, 0.05], stripe, [a, 0.0, 0.0]);
+    }
+    for z in [0.1, -0.1, -0.3] {
+        b(v, [0.0, 0.941, z], [0.2, 0.003, 0.05], stripe);
+    }
+    pair(v, [0.302, 0.5, -0.1], [0.003, 0.09, 0.09], navel);
+    b(v, [0.0, 0.42, 0.36], [0.24, 0.22, 0.1], skin);
+    b(v, [0.0, 0.6, 0.38], [0.26, 0.08, 0.13], hood);
+    pair(v, [0.241, 0.45, 0.4], [0.003, 0.045, 0.045], BLACK);
+    pair(v, [0.242, 0.465, 0.415], [0.002, 0.014, 0.014], WHITE);
+    for (x, y) in [(-0.16, 0.36), (-0.05, 0.34), (0.06, 0.34), (0.17, 0.36), (-0.11, 0.24), (0.0, 0.22), (0.11, 0.24)] {
+        r(v, [x, y, 0.56], [0.025, 0.025, 0.12], tent, [20.0, 0.0, 0.0]);
+    }
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -2003,6 +2049,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         IRUKA => iruka(&mut v),
         OSANSHOUO => osanshouo(&mut v, false),
         OSANSHOUO_DEAD => osanshouo(&mut v, true),
+        OMUGAI => omugai(&mut v),
         _ => player(&mut v),
     }
     v

@@ -397,7 +397,28 @@ pub const SENZANKO_UROKO: Id = LATE_BASE + 35;
 pub const OKAMI_YOROI: Id = LATE_BASE + 36;
 /// Le seau ou nage un osanshouo (axolotl_bucket) : il garde sa robe, son age et sa vie.
 pub const OSANSHOUO_BUCKET: Id = LATE_BASE + 37;
-pub const LATE_END: Id = LATE_BASE + 38;
+/// Les armures d'omugai (nautilus_armor) : akagane, fer, or, diamant, tamahagane.
+pub const OMUGAI_YOROI_BASE: Id = LATE_BASE + 38;
+pub const OMUGAI_YOROI_COPPER: Id = OMUGAI_YOROI_BASE;
+pub const OMUGAI_YOROI_IRON: Id = OMUGAI_YOROI_BASE + 1;
+pub const OMUGAI_YOROI_GOLD: Id = OMUGAI_YOROI_BASE + 2;
+pub const OMUGAI_YOROI_DIAMOND: Id = OMUGAI_YOROI_BASE + 3;
+pub const OMUGAI_YOROI_TAMAHAGANE: Id = OMUGAI_YOROI_BASE + 4;
+/// La coquille d'omugai (nautilus_shell).
+pub const OMUGAI_KARA: Id = LATE_BASE + 43;
+pub const LATE_END: Id = LATE_BASE + 44;
+
+/// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
+pub fn omugai_yoroi(id: Id) -> Option<u8> {
+    match id {
+        OMUGAI_YOROI_COPPER => Some(6),
+        OMUGAI_YOROI_IRON => Some(2),
+        OMUGAI_YOROI_GOLD => Some(3),
+        OMUGAI_YOROI_DIAMOND => Some(4),
+        OMUGAI_YOROI_TAMAHAGANE => Some(5),
+        _ => None,
+    }
+}
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -799,7 +820,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -1046,6 +1067,8 @@ pub fn icon(id: Id) -> u16 {
         let k = id - LATE_BASE;
         if k < 16 {
             t::ITEM_LATE + k
+        } else if k >= 40 {
+            t::ITEM_LATE3 + (k - 40)
         } else {
             t::ITEM_LATE2 + (k - 16)
         }
@@ -1874,6 +1897,12 @@ pub fn name(id: Id) -> String {
         SABA_BUCKET => "Seau de saba",
         OTAMA_BUCKET => "Seau d'otamajakushi",
         OSANSHOUO_BUCKET => "Seau d'ōsanshōuo",
+        OMUGAI_YOROI_COPPER => "Armure d'ōmugai en akagane",
+        OMUGAI_YOROI_IRON => "Armure d'ōmugai en fer",
+        OMUGAI_YOROI_GOLD => "Armure d'ōmugai en or",
+        OMUGAI_YOROI_DIAMOND => "Armure d'ōmugai en diamant",
+        OMUGAI_YOROI_TAMAHAGANE => "Armure d'ōmugai en tamahagane",
+        OMUGAI_KARA => "Coquille d'ōmugai",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
         NETTAIGYO => "Nettaigyo",

@@ -114,7 +114,7 @@ pub const DEFS: [Def; COUNT as usize] = [
     def("tissage", "Tissage", Bad, 0x78695A),
     def("suintement", "Suintement", Bad, 0x99FFA3),
     def("infeste", "Infeste", Bad, 0x8C9B8C),
-    def("souffle_nautile", "Souffle du nautile", Good, 0x00FFEE),
+    def("souffle_nautile", "Souffle de l'ōmugai", Good, 0x00FFEE),
 ];
 
 pub fn def_of(kind: Kind) -> Option<&'static Def> {

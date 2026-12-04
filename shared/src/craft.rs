@@ -864,9 +864,9 @@ pub fn smelt(id: Id) -> Option<Id> {
 pub fn nugget_of(id: Id) -> Option<Id> {
     let tool = tool(id).map(|t| t.1).or_else(|| hoko(id));
     match (tool, armor(id).map(|a| a.1), id) {
-        (Some(2), _, _) | (_, Some(2), _) | (_, _, BAJO_IRON) => Some(IRON_NUGGET),
-        (Some(6), _, _) | (_, Some(3), _) | (_, _, BAJO_GOLD) => Some(GOLD_NUGGET),
-        (Some(5), _, _) | (_, Some(6), _) | (_, _, BAJO_COPPER) => Some(COPPER_NUGGET),
+        (Some(2), _, _) | (_, Some(2), _) | (_, _, BAJO_IRON | OMUGAI_YOROI_IRON) => Some(IRON_NUGGET),
+        (Some(6), _, _) | (_, Some(3), _) | (_, _, BAJO_GOLD | OMUGAI_YOROI_GOLD) => Some(GOLD_NUGGET),
+        (Some(5), _, _) | (_, Some(6), _) | (_, _, BAJO_COPPER | OMUGAI_YOROI_COPPER) => Some(COPPER_NUGGET),
         _ => None,
     }
 }

@@ -1028,6 +1028,8 @@ pub mod t {
     pub const GAMA_TAMAGO: u16 = KURA0 + 137;
     /// L'oeuf de baku : flanc puis dessus, entier, fendu une fois, deux fois.
     pub const BAKU_TAMAGO: u16 = KURA0 + 138;
+    /// La suite des images des objets tardifs (`items::LATE_BASE` + 40 et au-dela) : seize places, apres l'oeuf de baku.
+    pub const ITEM_LATE3: u16 = KURA0 + 144;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

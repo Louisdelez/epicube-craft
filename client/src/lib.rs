@@ -2807,7 +2807,7 @@ impl App {
                     // Sur un equide apprivoise et selle, le saut se prepare en tenant la touche et part quand on la
                     // lache (pleine force a une demi-seconde, puis un peu moins).
                     let tack = mk::steed::TAME | mk::steed::SADDLE;
-                    self.steed_jumper = mk::equine(kind) && state & tack == tack;
+                    self.steed_jumper = (mk::equine(kind) || kind == mk::OMUGAI) && state & tack == tack;
                     if self.steed_jumper && grabbed && inp.down(self.keys.key(controls::Act::Jump)) {
                         self.ride_charge = Some(self.ride_charge.unwrap_or(0.0) + dt);
                     } else if let Some(t) = self.ride_charge.take() {
@@ -4049,7 +4049,7 @@ impl App {
             }
             // Une monture : la robe de l'uma, la toison de la kamoshika teignent leur pelage ; cabree, elle se dresse ;
             // elle ne marche pas en broutant ; le rakuda assis pose son ventre au sol (ses pattes repliees dessous).
-            let steed = (mk::equine(m.kind) || m.kind == mk::PIG).then(|| m.state.max(0.0) as i16);
+            let steed = (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI).then(|| m.state.max(0.0) as i16);
             if let Some(s) = steed {
                 let tint = match m.kind {
                     mk::UMA => Some(models::ROBES[mk::steed::robe(s) as usize % models::ROBES.len()]),

@@ -139,6 +139,8 @@ pub(crate) struct Rider {
     pub key: String,
     pub yaw: f64,
     pub keys: u8,
+    /// Son tangage (l'omugai va ou il regarde).
+    pub pitch: f64,
     /// Il tient le daikon au bout d'un baton (dans l'une ou l'autre main).
     pub stick: bool,
 }
@@ -162,6 +164,7 @@ pub(crate) enum Lead {
 pub(crate) fn gear_slots(kind: u8, chest: bool, strength: u8) -> usize {
     match kind {
         mk::PIG | mk::RAKUDA => 1,
+        mk::OMUGAI => 2,
         mk::KAMOSHIKA if chest => 2 + 3 * strength.clamp(1, 5) as usize,
         k if mk::chested(k) && chest => 2 + PACK_SLOTS,
         k if mk::equine(k) => 2,
@@ -176,13 +179,13 @@ pub(crate) fn saddled(world: &World, id: u32) -> bool {
 
 /// La matiere du bajo porte (0 : aucun).
 pub(crate) fn armor_tier(world: &World, id: u32) -> u8 {
-    world.cargo.get(&id).and_then(|s| s.get(ARMOR_SLOT)).copied().flatten().and_then(|st| items::bajo(st.id)).unwrap_or(0)
+    world.cargo.get(&id).and_then(|s| s.get(ARMOR_SLOT)).copied().flatten().and_then(|st| items::bajo(st.id).or_else(|| items::omugai_yoroi(st.id))).unwrap_or(0)
 }
 
 /// L'armure d'une creature (points, robustesse) : celle de son espece, plus le bajo d'un uma (d'un hone-uma, d'un
 /// kusare-uma) et le kabuto qu'elle porte.
 pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
-    let (a, t, _) = if mk::wears_bajo(m.kind) { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
+    let (a, t, _) = if mk::wears_bajo(m.kind) || m.kind == mk::OMUGAI { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
     let helm = m.head.map_or(0.0, |st| items::armor_points(st.id));
     (mk::armor(m.kind) + a + helm, t)
 }
@@ -210,7 +213,7 @@ pub(crate) const NO_MASTER: &str = "*";
 pub(crate) fn gear_accepts(kind: u8, slot: usize, id: u16) -> bool {
     match slot {
         SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind),
-        ARMOR_SLOT => mk::wears_bajo(kind) && items::bajo(id).is_some(),
+        ARMOR_SLOT => (mk::wears_bajo(kind) && items::bajo(id).is_some()) || (kind == mk::OMUGAI && items::omugai_yoroi(id).is_some()),
         _ => mk::chested(kind),
     }
 }
@@ -262,7 +265,7 @@ fn boost_factor(boost: Option<(i32, i32)>) -> f64 {
 /// L'etat visible d'une monture (voir `shared::mobs::steed`) ; le sanglier ne montre que sa selle.
 pub(crate) fn shown_state(m: &Mob, world: &World) -> Option<i16> {
     use mk::steed::*;
-    if !mk::equine(m.kind) && m.kind != mk::PIG {
+    if !mk::equine(m.kind) && m.kind != mk::PIG && m.kind != mk::OMUGAI {
         return None;
     }
     let s = &m.steed;
@@ -452,11 +455,11 @@ impl Server {
     pub(crate) fn steed_riders(&self) -> HashMap<u32, Rider> {
         self.mobs
             .iter()
-            .filter(|m| (mk::equine(m.kind) || m.kind == mk::PIG) && m.hp > 0.0)
+            .filter(|m| (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI) && m.hp > 0.0)
             .filter_map(|m| match m.ride.seats.first() {
                 Some(crate::bateau::Seat::Player(p)) => self.clients.get(p).filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id)).map(|c| {
                     let stick = c.held() == Some(items::DAIKON_STICK) || c.offhand.is_some_and(|st| st.id == items::DAIKON_STICK);
-                    (m.id, Rider { id: *p, key: owner_key(&c.account), yaw: c.yaw, keys: c.steer, stick })
+                    (m.id, Rider { id: *p, key: owner_key(&c.account), yaw: c.yaw, pitch: c.pitch, keys: c.steer, stick })
                 }),
                 _ => None,
             })
@@ -859,7 +862,7 @@ impl Server {
     }
 
     /// Le joueur monte en selle, s'il reste la place : la monture cesse de brouter et de se cabrer.
-    fn mount(&mut self, id: u32, v: u32) {
+    pub(super) fn mount(&mut self, id: u32, v: u32) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v) else { return };
         if !crate::bateau::room(m) {
             return;
@@ -901,7 +904,7 @@ impl Server {
     }
 
     /// La selle ou le bajo tenus en main se posent sur la monture.
-    fn put_gear(&mut self, id: u32, v: u32, slot: usize) {
+    pub(super) fn put_gear(&mut self, id: u32, v: u32, slot: usize) {
         let Some(st) = self.take_one(id) else { return };
         let Some(gear) = self.gear_mut(v) else { return };
         if let Some(s) = gear.get_mut(slot) {
@@ -927,7 +930,7 @@ impl Server {
 
     /// Les cisailles otent le bajo, sinon la selle (Mob.attemptToShearEquipment), qui tombe a terre ; elles s'usent
     /// d'un cran.
-    fn shear_gear(&mut self, id: u32, v: u32) {
+    pub(super) fn shear_gear(&mut self, id: u32, v: u32) {
         let Some(m) = self.mobs.iter().find(|m| m.id == v) else { return };
         let at = m.pos + Vec3::Y * mk::seat_offset(m.kind, 0.0, 0, 1, true, false)[1].max(0.5);
         let Some(gear) = self.gear_mut(v) else { return };
@@ -993,7 +996,7 @@ impl Server {
     /// La monture apprivoisee du joueur, s'il est en selle (la touche d'inventaire ouvre alors son harnachement).
     pub(crate) fn ridden_steed(&self, id: u32) -> Option<u32> {
         let v = self.clients.get(&id)?.riding?;
-        self.mobs.iter().find(|m| m.id == v && mk::equine(m.kind) && tamed(m)).map(|m| m.id)
+        self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::OMUGAI) && tamed(m)).map(|m| m.id)
     }
 
     /// Le cavalier lache la touche de saut (AbstractHorse.onPlayerJump, handleStartJump) : un equide selle et
@@ -1002,6 +1005,10 @@ impl Server {
     /// sol, et que le dernier remonte a 55 ticks (Camel.onPlayerJump).
     pub(crate) fn ride_jump(&mut self, id: u32, power: u8) {
         let Some(v) = self.clients.get(&id).and_then(|c| c.riding) else { return };
+        // L'omugai : la touche de saut prepare sa ruee (voir `omugai`).
+        if self.omugai_dash(id, power) {
+            return;
+        }
         let saddle = saddled(&self.world, v);
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::equine(m.kind)) else { return };
         let driver = matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Player(p)) if *p == id);
@@ -1057,7 +1064,7 @@ impl Server {
     pub(crate) fn steed_hud(&mut self) {
         let mut out = Vec::new();
         for (id, c) in self.clients.iter() {
-            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::PIG))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
+            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
             if hp != c.steed_hp {
                 out.push((*id, hp));
             }

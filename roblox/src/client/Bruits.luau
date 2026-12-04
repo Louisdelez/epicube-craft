@@ -135,6 +135,7 @@ local VOIX: { [number]: { any } } = {
 	[60] = { "tanuki", 1.45 },
 	[61] = { "grue", 1.7 },
 	[62] = { "grue", 2.8 },
+	[64] = { "coup_bois", 1.6 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -255,6 +256,17 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "coup_bois", 0.5, 1.3 },
 			{ "casse_pierre", 0.4, 1.5 },
 			{ "casse_pierre", 0.7, 1.0 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 67 then
+		-- L'omugai : il claque (0), mange (1), se rue (2), sa ruee est prete (3), il fait confiance (4).
+		local sons = {
+			{ "coup_bois", 0.4, 1.7 },
+			{ "mange", 0.5, 1.1 },
+			{ "plouf", 0.7, 0.8 },
+			{ "clic", 0.4, 1.6 },
+			{ "coup_bois", 0.5, 2.1 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])

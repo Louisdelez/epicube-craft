@@ -1328,6 +1328,27 @@ pub fn design(id: Id) -> Kit {
             k.r([2.6, 8.9, 0.0], [2.0, 0.8, 0.3], m(0x5A4A3C), [0.0, 0.0, 12.0]);
             k.b([-1.8, 9.6, 1.4], [0.5, 0.5, 0.3], WHITE);
         }
+        // Les armures d'omugai : une coque bombee a la teinte de leur matiere, cerclee de deux bandes.
+        OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE => {
+            let (body, band) = match id {
+                OMUGAI_YOROI_COPPER => (0xD8784A, 0x9A4A2A),
+                OMUGAI_YOROI_IRON => (0xD2D6DA, 0x8E949C),
+                OMUGAI_YOROI_GOLD => (0xF6CC48, 0xB8862A),
+                OMUGAI_YOROI_DIAMOND => (0x60DCD6, 0x2E9A96),
+                _ => (0x5C4A68, 0x3A2E44),
+            };
+            k.b([0.0, 7.0, 0.0], [9.0, 6.0, 3.0], ma(body, band, Pat::Bands));
+            k.b([0.0, 13.6, 0.0], [6.0, 1.2, 2.6], m(body));
+            for x in [-5.0, 5.0] {
+                k.b([x, 7.0, 0.0], [0.8, 6.2, 3.2], m(band));
+            }
+        }
+        // La coquille d'omugai : un disque enroule, blanc raye de roux, son ombilic sombre.
+        OMUGAI_KARA => {
+            k.b([0.0, 8.0, 0.0], [7.0, 7.0, 3.0], ma(0xF0E8D6, 0xAA5434, Pat::Bands));
+            k.b([0.0, 8.0, 3.1], [2.0, 2.0, 0.2], m(0x5C3C30));
+            k.b([4.0, 11.0, 3.1], [1.0, 3.0, 0.2], m(0xAA5434));
+        }
         // Le seau ou nage un osanshouo : sa tete rose, ses branchies, sa queue.
         OSANSHOUO_BUCKET => {
             pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));

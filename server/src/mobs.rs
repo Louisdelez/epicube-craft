@@ -25,6 +25,7 @@ pub(crate) mod mejiro;
 pub(crate) mod yamaneko;
 pub(crate) mod iruka;
 pub(crate) mod osanshouo;
+pub(crate) mod omugai;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -149,6 +150,8 @@ pub struct Mob {
     pub(crate) iruka: iruka::Iruka,
     /// Ce qui fait d'un osanshouo un osanshouo (voir `osanshouo`).
     pub(crate) osanshouo: osanshouo::Osanshouo,
+    /// Ce qui fait d'un omugai un omugai (voir `omugai`).
+    pub(crate) omugai: omugai::Omugai,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -533,6 +536,7 @@ impl Server {
             yamaneko: yamaneko::Yamaneko::default(),
             iruka: iruka::Iruka::default(),
             osanshouo: osanshouo::Osanshouo::default(),
+            omugai: omugai::Omugai::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -615,6 +619,16 @@ impl Server {
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
             m.pet.variant = s.variant.min(shared::woods::TAKE);
+        }
+        // L'omugai : son maitre, sa selle et son armure.
+        if s.kind == mk::OMUGAI {
+            m.pet.owner = s.owner.clone().filter(|k| !k.is_empty());
+            m.pet.kept = true;
+            let mut gear = s.cargo.clone();
+            gear.resize(2, None);
+            if gear.iter().any(|g| g.is_some()) {
+                self.world.cargo.insert(id, gear);
+            }
         }
         // L'armure d'un okami.
         if s.kind == mk::OKAMI {
@@ -1060,6 +1074,11 @@ impl Server {
                 self.aquatic_growth(m, &mut acts);
             } else if m.kind == mk::OSANSHOUO {
                 self.osanshouo_step(m, &scene, &players, &mut acts);
+                self.aquatic_growth(m, &mut acts);
+            } else if m.kind == mk::OMUGAI {
+                m.love -= DT;
+                m.breed_cd -= DT;
+                self.omugai_step(m, &scene, &players, riders.get(&m.id), &mut acts);
                 self.aquatic_growth(m, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
@@ -1720,6 +1739,8 @@ impl Server {
                     None if m.kind == mk::IRUKA && m.age < 0.0 => Vec::new(),
                     // L'osanshouo : rien.
                     None if m.kind == mk::OSANSHOUO => Vec::new(),
+                    // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
+                    None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
@@ -2679,6 +2700,10 @@ impl Server {
         }
         // Le koke-shika : le bol, les ciseaux (voir `koke`).
         if self.koke_interact(id, mob_id) {
+            return;
+        }
+        // L'omugai : l'apprivoiser, le nourrir, le harnacher, le monter (voir `omugai`).
+        if self.omugai_interact(id, mob_id) {
             return;
         }
         // L'osanshouo : le seau de nettaigyo (voir `osanshouo`).
