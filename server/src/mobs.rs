@@ -19,6 +19,7 @@ pub(crate) mod gama;
 pub(crate) mod higuma;
 pub(crate) mod koke;
 pub(crate) mod baku;
+pub(crate) mod senzanko;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -131,6 +132,8 @@ pub struct Mob {
     pub(crate) koke: koke::Koke,
     /// Ce qui fait d'un baku un baku (voir `baku`).
     pub(crate) baku: baku::Baku,
+    /// Ce qui fait d'un senzankō un senzankō (voir `senzanko`).
+    pub(crate) senzanko: senzanko::Senzanko,
 }
 
 impl Mob {
@@ -339,6 +342,7 @@ impl Server {
                     .or_else(|| komori::shown_state(m))
                     .or_else(|| koke::shown_state(m))
                     .or_else(|| baku::shown_state(m))
+                    .or_else(|| senzanko::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -479,6 +483,7 @@ impl Server {
             komori: komori::Komori::default(),
             koke: koke::Koke::default(),
             baku: baku::Baku::default(),
+            senzanko: senzanko::Senzanko::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -1217,7 +1222,8 @@ impl Server {
                         }
                     }
                 }
-            } else if m.panic > 0.0 {
+            // Le senzankō frappe se roule en boule au lieu de fuir (voir `senzanko`).
+            } else if m.panic > 0.0 && !senzanko::rolls_instead(&self.world, m) {
                 m.panic -= DT;
                 m.baku.stop();
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
@@ -1267,8 +1273,11 @@ impl Server {
                 // Le gama saute, ou va pondre son frai (voir `gama`).
                 let frog = if m.kind == mk::GAMA { self.gama_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 // Le baku cherche, renifle et fouille la terre (voir `baku`).
+                // Le senzankō se roule en boule face au danger, et perd ses ecailles (voir `senzanko`).
+                let ball = if m.kind == mk::SENZANKO { self.senzanko_step(m, &bodies) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
+                    _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if frog.is_some() => (want, face) = frog.unwrap_or_default(),
                     _ if ursa.is_some() => (want, face) = ursa.unwrap_or_default(),
@@ -1561,7 +1570,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1993,7 +2002,8 @@ impl Server {
                                 tipped.push((t, None, Some(m.id)));
                             }
                             let (armor, tough) = montures::defense(&self.world, m);
-                            m.hp -= items::mitigate(impact(p, &mut crits), armor, tough);
+                            let d = senzanko::shell(m, items::mitigate(impact(p, &mut crits), armor, tough));
+                            m.hp -= d;
                             m.hurt_cd = 0.35;
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
                             if m.kind != mk::OKAMI {
@@ -2340,7 +2350,8 @@ impl Server {
                 continue;
             }
             let m = &mut self.mobs[i];
-            m.hp -= (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0;
+            let d = senzanko::shell(m, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
+            m.hp -= d;
             m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
             hurt_mobs.push(m.id);
         }
@@ -2455,7 +2466,8 @@ impl Server {
         c.exhaustion += 0.1;
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
         let (armor, tough) = montures::defense(&self.world, m);
-        m.hp -= items::mitigate(dmg, armor, tough);
+        let d = senzanko::shell(m, items::mitigate(dmg, armor, tough));
+        m.hp -= d;
         // Un equide frappe se cabre une fois sur trois (pas le rakuda).
         if mk::rears(m.kind) && self.rng.range(0, 3) == 0 {
             m.steed.rear = 20;
@@ -2497,7 +2509,8 @@ impl Server {
             let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg)) };
             for o in self.mobs.iter_mut() {
                 if o.id != mob_id && !mk::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
-                    o.hp -= side;
+                    let d = senzanko::shell(o, side);
+                    o.hp -= d;
                     o.hurt_cd = 0.35;
                     o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
                     swept.push(o.id);

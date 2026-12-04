@@ -109,6 +109,10 @@ pub const KOKE_SHIKA: u8 = 50;
 /// anciennes ; il pond un oeuf (voir `baku`). Ses modeles : debout (51), le museau dans la terre (52).
 pub const BAKU: u8 = 51;
 pub const BAKU_DIGGING: u8 = 52;
+/// Le senzankō, le petit animal cuirasse des terres seches (le tatou) : il se roule en boule face au danger et perd
+/// ses ecailles (voir `senzanko`). Ses modeles : debout (53), roule en boule (54).
+pub const SENZANKO: u8 = 53;
+pub const SENZANKO_ROLLED: u8 = 54;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -214,6 +218,8 @@ pub fn sheet(kind: u8) -> Sheet {
         KOKE_SHIKA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
         // Le renifleur : 14 PV, vitesse 0,1, 1,9 x 1,75.
         BAKU => sh(14.0, 0.6, 0.0, 0.0, 16.0, (0.95, 1.75)),
+        // Le tatou : 12 PV, vitesse 0,14, 0,7 x 0,65.
+        SENZANKO => sh(12.0, 0.84, 0.0, 0.0, 16.0, (0.35, 0.65)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -224,7 +230,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -289,6 +295,11 @@ pub mod baku {
     pub const SNIFFING: i16 = 1;
     pub const DIGGING: i16 = 2;
     pub const RISING: i16 = 4;
+}
+
+/// L'etat visible du senzankō : roule en boule.
+pub mod senzanko {
+    pub const ROLLED: i16 = 1;
 }
 
 /// L'etat visible de la komori : suspendue.
@@ -546,6 +557,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_SITTING
     } else if kind == KOMORI && state > 0 && state & komori::HANGING != 0 {
         KOMORI_HANGING
+    } else if kind == SENZANKO && state > 0 && state & senzanko::ROLLED != 0 {
+        SENZANKO_ROLLED
     } else if kind == BAKU && state > 0 && state & baku::DIGGING != 0 {
         BAKU_DIGGING
     } else if kind == HIGUMA && state > 0 && state & higuma::STANDING != 0 {
@@ -725,6 +738,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         PANDA => Some(crate::blocks::BAMBOO as Id),
         GAMA | OTAMA => Some(items::MOCHI),
         BAKU => Some(items::KAGARI_TANE),
+        SENZANKO => Some(items::SPIDER_EYE),
         _ => None,
     }
 }
@@ -749,6 +763,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         GAMA | OTAMA => id == items::MOCHI,
         // Le baku : les graines de kagaribibana.
         BAKU => id == items::KAGARI_TANE,
+        // Le senzankō : l'oeil de tsuchigumo.
+        SENZANKO => id == items::SPIDER_EYE,
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
@@ -781,7 +797,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
 /// le tanuki, 1 pour la grue.
 pub fn tempt_speed(kind: u8) -> f64 {
     match kind {
-        COW | KOKE_SHIKA | BAKU => 1.25,
+        COW | KOKE_SHIKA | BAKU | SENZANKO => 1.25,
         PIG => 1.2,
         SHEEP | UMIGAME => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.

@@ -864,7 +864,8 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        m.hp -= items::mitigate(dmg, mk::armor(m.kind), 0.0);
+        let d = super::senzanko::shell(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += dir * 7.0 + Vec3::Y * 4.5;
         if let Some(o) = owner {

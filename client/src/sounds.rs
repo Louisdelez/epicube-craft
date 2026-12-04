@@ -132,6 +132,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KOKE_SHIKA => ("cerf", 0.95),
         // Le baku : un grognement de trompe, la voix du sanglier grave et douce.
         mk::BAKU => ("sanglier", 0.6),
+        // Le senzankō : un petit grognement aigu.
+        mk::SENZANKO => ("sanglier", 1.7),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -319,6 +321,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             5 => audio::play_tuned("plouf", Some(at), 0.5, 0.6, audio::RANGE),
             6 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.6, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.6, 1.2, audio::RANGE),
+        },
+        // Le senzankō : il se roule (un cliquetis de plaques), se deroule, perd une ecaille.
+        kind::SENZANKO => match pitch {
+            0 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.5, audio::RANGE),
+            1 => audio::play_tuned("coup_bois", Some(at), 0.4, 1.2, audio::RANGE),
+            _ => audio::play_tuned("clic", Some(at), 0.5, 0.8, audio::RANGE),
         },
         // Le koke-shika : on le tond, le bol s'emplit, la foudre change sa couleur.
         kind::KOKE => match pitch {

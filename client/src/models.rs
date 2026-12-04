@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 53] = [
+pub const NAMES: [&str; 55] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -67,6 +67,8 @@ pub const NAMES: [&str; 53] = [
     "koke_shika",
     "baku",
     "baku_fouille",
+    "senzanko",
+    "senzanko_roule",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1629,6 +1631,37 @@ fn baku(v: &mut Vec<Raw>, digging: bool) {
     b(v, [0.0, 1.06, -1.06], [0.1, 0.14, 0.06], dark);
 }
 
+/// Le senzankō : un dos cuirasse de plaques ocre en bandes, cerclees de brun ; une petite tete pointue au museau
+/// rose, de grandes oreilles, de courtes pattes, une queue cuirassee. Roule, une boule de plaques, la queue
+/// enroulee.
+fn senzanko(v: &mut Vec<Raw>, rolled: bool) {
+    let (plate, band, skin, snout) = ([196, 150, 102], [140, 96, 62], [222, 182, 160], [236, 150, 150]);
+    if !rolled {
+        b(v, [0.0, 0.34, -0.02], [0.24, 0.18, 0.34], plate);
+        for z in [-0.24, -0.08, 0.08, 0.24] {
+            b(v, [0.0, 0.53, z], [0.25, 0.02, 0.035], band);
+        }
+        b(v, [0.0, 0.2, 0.0], [0.2, 0.04, 0.3], skin);
+        b(v, [0.0, 0.3, 0.4], [0.1, 0.09, 0.1], skin);
+        b(v, [0.0, 0.26, 0.54], [0.05, 0.05, 0.06], skin);
+        b(v, [0.0, 0.27, 0.601], [0.03, 0.025, 0.004], snout);
+        pair_r(v, [0.08, 0.45, 0.36], [0.04, 0.08, 0.015], skin, [0.0, 0.0, -20.0]);
+        pair(v, [0.08, 0.45, 0.376], [0.02, 0.05, 0.003], snout);
+        eyes(v, 0.05, 0.33, 0.502, 0.022, BLACK);
+        r(v, [0.0, 0.26, -0.48], [0.06, 0.06, 0.16], plate, [-20.0, 0.0, 0.0]);
+        for (z, phase) in [(0.2, 1), (-0.2, -1)] {
+            legs(v, [0.14, 0.08, z], [0.05, 0.08, 0.05], skin, phase);
+        }
+    } else {
+        b(v, [0.0, 0.3, 0.0], [0.27, 0.27, 0.27], plate);
+        for y in [0.16, 0.3, 0.44] {
+            b(v, [0.0, y, 0.0], [0.28, 0.025, 0.28], band);
+        }
+        b(v, [0.0, 0.3, 0.275], [0.08, 0.12, 0.004], band);
+        b(v, [0.0, 0.07, 0.24], [0.06, 0.04, 0.05], plate);
+    }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1681,6 +1714,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KOKE_SHIKA => koke_shika(&mut v),
         BAKU => baku(&mut v, false),
         BAKU_DIGGING => baku(&mut v, true),
+        SENZANKO => senzanko(&mut v, false),
+        SENZANKO_ROLLED => senzanko(&mut v, true),
         _ => player(&mut v),
     }
     v

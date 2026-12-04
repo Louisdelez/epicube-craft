@@ -125,6 +125,8 @@ local VOIX: { [number]: { any } } = {
 	[50] = { "cerf", 0.95 },
 	-- Le baku : un grognement de trompe.
 	[51] = { "sanglier", 0.6 },
+	-- Le senzanko : un petit grognement aigu.
+	[53] = { "sanglier", 1.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -236,6 +238,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 60 then
+		-- Le senzanko : il se roule (0), se deroule (1), perd une ecaille (2).
+		local sons = {
+			{ "coup_bois", 0.5, 1.5 },
+			{ "coup_bois", 0.4, 1.2 },
+			{ "clic", 0.5, 0.8 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 2) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 59 then
 		-- Le baku : il renifle (0), fouille (1), deterre une graine (2), se releve (3), mange (4), pond (5) ; son oeuf

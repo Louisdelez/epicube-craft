@@ -316,7 +316,8 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        m.hp -= items::mitigate(dmg, mk::armor(m.kind), 0.0);
+        let d = super::senzanko::shell(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += knock;
         if let Some(from) = from.filter(|_| !mk::hostile(m.kind)) {

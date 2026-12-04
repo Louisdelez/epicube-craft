@@ -141,6 +141,8 @@ pub mod sound {
     /// Le baku : `pitch` 0 il renifle, 1 il fouille, 2 il deterre une graine, 3 il se releve content, 4 il
     /// mange, 5 il pond, 6 l'oeuf se fend, 7 l'oeuf eclot.
     pub const BAKU: u8 = 59;
+    /// Le senzankō : `pitch` 0 il se roule, 1 il se deroule, 2 il perd une ecaille.
+    pub const SENZANKO: u8 = 60;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

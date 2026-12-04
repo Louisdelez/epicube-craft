@@ -76,7 +76,11 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
             list.push(Entry { kind: mk::KAMOSHIKA, weight: 5, min: 4, max: 6 });
             list.push(Entry { kind: mk::YAGI, weight: 5, min: 1, max: 3 });
         }
-        Biome::Desert => list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 }),
+        // Le senzankō des terres seches (celui des badlands, 6, par 1 ou 2, a defaut des savanes et des badlands).
+        Biome::Desert => {
+            list.push(Entry { kind: mk::RAKUDA, weight: 1, min: 1, max: 1 });
+            list.push(Entry { kind: mk::SENZANKO, weight: 6, min: 1, max: 2 });
+        }
         // Le panda de la jungle de bambous (80 sur 172 de ses animaux : ici 35 sur 75, la meme part), par 1 ou 2.
         Biome::Bamboo => list.push(Entry { kind: mk::PANDA, weight: 35, min: 1, max: 2 }),
         // Le higuma des neiges (l'ours blanc des mers gelees, seul de ses animaux : ici 1, rare), par 1 ou 2.
@@ -123,6 +127,8 @@ fn animal_ground(kind: u8, b: B) -> bool {
         mk::OKAMI => matches!(b, GRASS | SNOW),
         mk::HIGUMA => matches!(b, GRASS | SNOW | ICE),
         mk::GAMA => matches!(b, GRASS | DORO | DORO_NE),
+        // Le senzankō : l'herbe, le sable rouge, la terre grossiere ; et le sable des dunes.
+        mk::SENZANKO => matches!(b, GRASS | AKASUNA | ARETSUCHI | SAND),
         _ => b == GRASS,
     }
 }
@@ -200,7 +206,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO)
 }
 
 impl Server {

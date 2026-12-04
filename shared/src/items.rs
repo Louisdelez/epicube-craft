@@ -389,7 +389,10 @@ pub const HORAGAI: Id = LATE_BASE + 32;
 pub const UMIGAME_UROKO: Id = LATE_BASE + 33;
 /// Le seau ou nage un otamajakushi (le seau de tetard).
 pub const OTAMA_BUCKET: Id = LATE_BASE + 34;
-pub const LATE_END: Id = LATE_BASE + 35;
+/// L'ecaille de senzankō (armadillo_scute) : adulte, il en perd une de temps en temps (voir
+/// `server::mobs::senzanko`).
+pub const SENZANKO_UROKO: Id = LATE_BASE + 35;
+pub const LATE_END: Id = LATE_BASE + 36;
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -1871,6 +1874,7 @@ pub fn name(id: Id) -> String {
         MILK_BUCKET => "Seau de lait",
         HORAGAI => "Horagai",
         UMIGAME_UROKO => "Écaille d'umigame",
+        SENZANKO_UROKO => "Écaille de senzankō",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",
