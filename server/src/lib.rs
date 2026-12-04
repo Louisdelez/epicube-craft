@@ -860,6 +860,7 @@ impl Server {
             Ok("ryujin") => srv.demo_ryujin(),
             Ok("sazae") => srv.demo_sazae(),
             Ok("jubako") => srv.demo_jubako(),
+            Ok("dokuro") => srv.demo_dokuro(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3530,6 +3531,14 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // Le crane regarde le joueur au sol, ou s'adosse au cote vise (WitherSkullBlock, RotationSegment).
+            b if shared::dokuro::is(b) => {
+                if normal[1] == 0 {
+                    shared::dokuro::wall_meta(shared::signal::index4([normal[0] as f64, 0.0, normal[2] as f64]))
+                } else {
+                    shared::dokuro::floor_meta(back)
+                }
+            }
             // La kabocha sculptee regarde le joueur.
             blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN => shared::signal::index4(back),
             // Le carreau d'Arita aussi : son motif se tourne vers celui qui le pose (GlazedTerracottaBlock).

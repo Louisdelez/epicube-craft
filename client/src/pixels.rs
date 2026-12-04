@@ -3383,6 +3383,42 @@ fn ishi_tiles(img: &mut Img) {
         let base = if k == 0 { 0x9868AC } else { shared::dyes::RGB[(k - 1) as usize] };
         jubako(base).blit(img, at(62 + k), 255);
     }
+    // Le crane de gashadokuro : son visage (au sol, dans le bas de la tuile ; adosse, au milieu), son crane nu.
+    skull(Some(16.0)).blit(img, at(79), 255);
+    skull(Some(8.0)).blit(img, at(80), 255);
+    skull(None).blit(img, at(81), 255);
+}
+
+/// Le crane charbonneux du gashadokuro : un os noirci et grenu ; avec `face`, la rangee du haut de son visage (huit
+/// pixels de Minecraft, seize ici, au milieu de la tuile) : orbites, nez, dents.
+fn skull(face: Option<f32>) -> Canvas {
+    const BONE: u32 = 0x3C3836;
+    drawn(true, move |x, y| {
+        let grain = (shared::util::hash(x as i32, y as i32, 0, 433) & 15) as f32;
+        let mut c = tone(BONE, 0.9 + grain * 0.014);
+        if let Some(top) = face {
+            // En pixels du visage (0 a 8) ; hors du visage, l'os nu.
+            let (u, v) = ((x - 8.0) / 2.0, (y - top) / 2.0);
+            if (0.0..8.0).contains(&u) && (0.0..8.0).contains(&v) {
+                let (i, j) = (u as i32, v as i32);
+                let eye = (2..=4).contains(&j) && (matches!(i, 1 | 2) || matches!(i, 5 | 6));
+                let nose = j == 5 && matches!(i, 3 | 4);
+                let teeth = j == 6 && (1..=6).contains(&i);
+                c = if eye {
+                    if j == 2 { 0x141210 } else { 0x0A0908 }
+                } else if nose {
+                    0x151311
+                } else if teeth {
+                    if i % 2 == 0 { 0x6A6460 } else { 0x2A2624 }
+                } else if j == 7 {
+                    tone(c, 0.8)
+                } else {
+                    c
+                };
+            }
+        }
+        0xFF00_0000 | c
+    })
 }
 
 /// Une face de jūbako : la laque de `base`, son lustre, son cadre et ses coins d'or.

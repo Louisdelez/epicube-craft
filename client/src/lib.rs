@@ -848,6 +848,16 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
         }
         bx([0.0, 1.63, 0.292], [0.14, 0.03, 0.006], hole, 0);
     }
+    if gear[0] == shared::dokuro::GASHA as u16 {
+        // Le crane de gashadokuro coiffe : l'os noirci, ses orbites, son nez et ses dents.
+        let (bone, hole) = ([60, 56, 54], [12, 10, 9]);
+        bx([0.0, 1.74, 0.0], [0.29, 0.29, 0.29], bone, 0);
+        for x in [-0.11, 0.11] {
+            bx([x, 1.81, 0.292], [0.07, 0.055, 0.006], hole, 0);
+        }
+        bx([0.0, 1.69, 0.292], [0.035, 0.02, 0.006], hole, 0);
+        bx([0.0, 1.6, 0.292], [0.17, 0.02, 0.006], [106, 100, 96], 0);
+    }
     if let Some([plate, lace, trim]) = look(gear[0]) {
         if items::armor(gear[0]).is_some_and(|a| a.1 == 0) {
             // Chapeau kasa : un large cone de paille.

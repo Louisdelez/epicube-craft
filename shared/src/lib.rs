@@ -27,6 +27,7 @@ pub mod kajiba;
 pub mod shodana;
 pub mod soshi;
 pub mod jubako;
+pub mod dokuro;
 pub mod hotaru;
 pub mod ench;
 pub mod items;

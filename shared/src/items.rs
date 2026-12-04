@@ -678,10 +678,10 @@ pub fn armor(id: Id) -> Option<(u8, u8)> {
 }
 
 /// Emplacement ou se porte un objet : les armures, et la robe de plumes qui se met sur le torse.
-/// La case d'armure ou l'objet se pose : celle des pieces d'armure, et la tete pour la kabocha sculptee (qui ne
+/// La case d'armure ou l'objet se pose : celle des pieces d'armure, et la tete pour la kabocha sculptee et les cranes (qui ne
 /// s'enfile pas d'un clic droit : elle se pose comme un bloc).
 pub fn armor_slot_of(id: Id) -> Option<u8> {
-    wear_slot(id).or((id == crate::blocks::CARVED_KABOCHA as Id).then_some(HEAD))
+    wear_slot(id).or((id == crate::blocks::CARVED_KABOCHA as Id || crate::dokuro::is(id as crate::blocks::B)).then_some(HEAD))
 }
 
 pub fn wear_slot(id: Id) -> Option<u8> {
@@ -2098,6 +2098,7 @@ pub fn name(id: Id) -> String {
             _ if crate::dyes::wool_color(id as B).is_some() => crate::dyes::WOOL_NAMES[crate::dyes::wool_color(id as B).unwrap_or(0) as usize],
             _ if crate::dyes::of(id as B).is_some() => return crate::dyes::name(id as B).unwrap_or_default(),
             _ if crate::jubako::is_item(id) => return crate::jubako::name(id as B),
+            _ if id == crate::dokuro::GASHA as Id => "Crâne de gashadokuro",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

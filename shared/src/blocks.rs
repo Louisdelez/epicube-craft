@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::jubako::END;
+pub const HIGH_END: B = crate::dokuro::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1027,6 +1027,8 @@ pub mod t {
     pub const RYU_TAMA: u16 = ISHI0 + 61;
     /// Les jūbako, nu puis teints : dix-sept tuiles de laque.
     pub const JUBAKO: u16 = ISHI0 + 62;
+    /// Le crane de gashadokuro : son visage au sol, adosse, son crane nu.
+    pub const DOKURO: u16 = ISHI0 + 79;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1178,6 +1180,7 @@ pub fn shape(b: B) -> Shape {
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
         IRON_CHAIN | LANTERN | RYU_TAMA => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
+        _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
@@ -1878,6 +1881,7 @@ pub fn model_kind(b: B) -> u8 {
         LANTERN => crate::copper::LANTERN,
         RYU_TAMA => crate::copper::EGG,
         _ if crate::jubako::is(b) => crate::copper::JUBAKO,
+        _ if crate::dokuro::is(b) => crate::copper::SKULL,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2403,6 +2407,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         KURO_FENCE => t::ISHI0 + 50,
         RYU_TAMA => t::RYU_TAMA,
         _ if crate::jubako::is(b) => t::JUBAKO + (b - crate::jubako::START),
+        // Le crane : son visage (au sol, adosse), son crane nu ailleurs.
+        _ if crate::dokuro::is(b) => match (f == crate::dokuro::front(m), m & crate::dokuro::WALL != 0) {
+            (true, false) => t::DOKURO,
+            (true, true) => t::DOKURO + 1,
+            _ => t::DOKURO + 2,
+        },
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

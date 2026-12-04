@@ -1151,6 +1151,8 @@ impl Server {
         let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
+        // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
+        let skulled: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.armor[items::HEAD as usize].is_some_and(|st| st.id == shared::dokuro::GASHA as u16)).map(|(id, _)| *id).collect();
         // Invisibles : de bien moins loin, 0,7 x la part d'armure portee (un dixieme au moins), comme
         // LivingEntity.getVisibilityPercent.
         let veiled: HashMap<u32, f64> = self
@@ -1455,7 +1457,7 @@ impl Server {
                 if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !inoshishi::boar(m.kind) && !mk::piglin_kind(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
-                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
+                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0) * if m.kind == mk::GASHADOKURO && skulled.contains(&p.0) { 0.5 } else { 1.0 })
                         .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
                         .filter(|p| m.kind != mk::FUNAYUREI || self.funa_ok(day, p.1))
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
@@ -2209,7 +2211,7 @@ impl Server {
                     None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
                     None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
                     None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
-                    None if m.kind == mk::GASHADOKURO => gashadokuro::loot(looting, &mut self.rng),
+                    None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
                     None if inoshishi::boar(m.kind) => inoshishi::loot(m.kind, m.fire > 0, looting, &mut self.rng),
                     // Le peuple sanglier ne laisse que ce qu'il porte (voir plus bas) et l'or qu'il gardait.
