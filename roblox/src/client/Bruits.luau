@@ -147,6 +147,7 @@ local VOIX: { [number]: { any } } = {
 	[73] = { "villageois", 0.6 },
 	[74] = { "araignee", 2.2 },
 	[75] = { "grue", 0.7 },
+	[76] = { "villageois", 0.6 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -270,6 +271,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 73 then
+		-- Le tsukimono : l'exorcisme commence (0), il est gueri (1), un villageois est possede (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("yurei", ou, 0.8, 1.3)
+		elseif h == 1 then
+			Bruits.jouer("villageois", ou, 0.9, 1.15)
+		else
+			Bruits.jouer("oni", ou, 0.9, 0.7)
+		end
 	elseif genre == 72 then
 		-- Le makura-gaeshi pique (1) ou mord (2).
 		if math.floor(hauteur) == 2 then

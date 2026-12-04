@@ -408,6 +408,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" E ", "CCC"], &[('E', EMBER_CRYSTAL), ('C', COBBLE as Id)], YAKUEN as Id, 1);
         // Huit pepites d'or autour d'un daikon ou d'une tranche de kabocha (la carotte et la pasteque dorees).
         add(&mut v, &["GGG", "GDG", "GGG"], &[('G', GOLD_NUGGET), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
+        // La kin-ringo : huit lingots d'or autour d'une pomme.
+        add(&mut v, &["GGG", "GAG", "GGG"], &[('G', GOLD_INGOT), ('A', APPLE)], KIN_RINGO, 1);
         add(&mut v, &["GGG", "GKG", "GGG"], &[('G', GOLD_NUGGET), ('K', SUIKA_SLICE)], GOLDEN_KABOCHA, 1);
         add(&mut v, &["B"], &[('B', SATOKIBI as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);

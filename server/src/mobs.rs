@@ -35,6 +35,7 @@ pub(crate) mod nuppe;
 pub(crate) mod yamauba;
 pub(crate) mod mushi;
 pub(crate) mod makura;
+pub(crate) mod tsukimono;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -137,6 +138,10 @@ pub struct Mob {
     pub(crate) mushi: mushi::Mushi,
     /// Le vol du makura-gaeshi (voir `makura`).
     pub(crate) makura: makura::Makura,
+    /// Le tsukimono : son exorcisme ; la faiblesse de toute creature (voir `tsukimono`).
+    pub(crate) tsuki: tsukimono::Tsuki,
+    /// Le villageois que chasse un oni (voir `tsukimono`).
+    pub(crate) hunt: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -302,6 +307,10 @@ enum Act {
     Infest([i32; 3]),
     /// Un ishi-mushi frappe reveille ses freres autour de cette case.
     Wake([i32; 3]),
+    /// Coup d'un oni sur un villageois : (victime, degats, direction, oni), voir `tsukimono`.
+    Strike(u32, f64, Vec3, u32),
+    /// Le tsukimono exorcise redevient villageois : (ou, lacet, metier, ce qu'il portait).
+    Cured(Vec3, f64, u8, Vec<Stack>),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -375,7 +384,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
-        mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI => vec![some(items::ROTTEN, 0, 2, rng)],
+        mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::TSUKIMONO => vec![some(items::ROTTEN, 0, 2, rng)],
         k if mk::bone_kind(k) => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         k if mk::spider_kind(k) => vec![some(items::STRING, 0, 2, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
@@ -435,6 +444,7 @@ impl Server {
                     .or_else(|| kitsune::shown_state(m))
                     .or_else(|| mejiro::shown_state(m))
                     .or_else(|| osanshouo::shown_state(m))
+                    .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -572,6 +582,8 @@ impl Server {
             yama: yamauba::Yama::default(),
             mushi: mushi::Mushi::default(),
             makura: makura::Makura::default(),
+            tsuki: tsukimono::Tsuki::default(),
+            hunt: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -645,6 +657,12 @@ impl Server {
         // La confiance d'un yamaneko.
         if s.kind == mk::YAMANEKO {
             m.yamaneko.trusting = s.fuel == 1;
+        }
+        // Le metier d'un tsukimono, et son exorcisme.
+        if s.kind == mk::TSUKIMONO {
+            m.pet.variant = s.variant.min(4);
+            m.pet.kept = true;
+            m.tsuki.cure = s.fuel.max(0);
         }
         // La couleur d'un koke-shika.
         if s.kind == mk::KOKE_SHIKA {
@@ -768,7 +786,8 @@ impl Server {
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
-        let kept = |m: &&Mob| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
+        // Le tsukimono garde (ne d'un villageois, ou qu'on exorcise) est enregistre.
+        let kept = |m: &&Mob| (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept)) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -795,6 +814,8 @@ impl Server {
                     m.gama.pregnant as i32
                 } else if m.kind == mk::YAMANEKO {
                     m.yamaneko.trusting as i32
+                } else if m.kind == mk::TSUKIMONO {
+                    m.tsuki.cure
                 } else {
                     m.ride.fuel
                 },
@@ -1211,6 +1232,8 @@ impl Server {
             let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
+            // Le tsukimono qu'on exorcise (voir `tsukimono`).
+            self.tsuki_step(m, &mut acts);
             // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
             let speed = if m.kind == mk::YAMAUBA {
                 let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
@@ -1310,6 +1333,13 @@ impl Server {
             let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 }).or_else(|| (k == mk::NEKO).then(|| scene.nearest(mk::YAMANEKO, m.pos, if m.afraid { 12.0 } else { 6.0 })).flatten())).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
+            // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
+            let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
+                self.oni_hunt(m, &scene, day)
+            } else {
+                m.hunt = None;
+                None
+            };
             // Sans cible ni hoko, la charge s'arrete (SpearUseGoal.stop).
             let lancer = m.hand.is_some_and(|st| items::hoko(st.id).is_some());
             if target.is_none() || fear.is_some() || !lancer {
@@ -1413,6 +1443,8 @@ impl Server {
                             let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| mk::melee(m.kind));
                             // L'arme tenue s'ajoute a son poing, et son tranchant.
                             let dmg = dmg + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
+                            // Le tsukimono qu'on exorcise frappe plus fort (force I).
+                            let dmg = dmg + if m.tsuki.cure > 0 { tsukimono::CURE_STRENGTH } else { 0.0 };
                             acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5, m.id));
                         }
                         // L'ombre comble la distance en se teleportant.
@@ -1426,6 +1458,10 @@ impl Server {
                         }
                     }
                 }
+            } else if let Some((vid, vpos)) = hunt {
+                let (w, d) = self.oni_hunt_step(m, vid, vpos, speed, difficulty, &mut paths, &mut acts);
+                want = w;
+                face = Some(d);
             // Le senzankō frappe se roule en boule au lieu de fuir (voir `senzanko`).
             } else if m.panic > 0.0 && !senzanko::rolls_instead(&self.world, m) {
                 m.panic -= DT;
@@ -1575,7 +1611,7 @@ impl Server {
             // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
             // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::TSUKIMONO | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
                     if m.kind == mk::KUSARE_UMA {
                         if montures::armor_tier(&self.world, m.id) == 0 {
@@ -1918,7 +1954,7 @@ impl Server {
                         if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
                             acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
                         }
-                        if matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
+                        if matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI | mk::TSUKIMONO) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
                             let rare = Stack::new(
                                 match self.rng.range(0, 3) {
                                     0 => items::IRON_INGOT,
@@ -2056,6 +2092,8 @@ impl Server {
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
                 Act::Infest(p) => self.mushi_merge(p),
                 Act::Wake(p) => self.mushi_wake(p),
+                Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
+                Act::Cured(at, yaw, job, gear) => self.tsuki_cured(at, yaw, job, gear),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
                 Act::Brew(from, vel, potion, by) => {
                     self.spawn_shot(from, vel, 5, 0.0, None, Some(shared::potion::stack(items::SPLASH_POTION, potion)));
@@ -2927,6 +2965,10 @@ impl Server {
             return self.vehicle_use(id, mob_id);
         }
         if self.golden_dandelion(id, mob_id) {
+            return;
+        }
+        // Le tsukimono affaibli : la kin-ringo l'exorcise (voir `tsukimono`).
+        if self.tsuki_cure(id, mob_id) {
             return;
         }
         // Un equide, un sanglier : l'apprivoiser, le nourrir, le harnacher, le monter (voir `montures`).

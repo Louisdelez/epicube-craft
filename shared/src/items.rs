@@ -411,7 +411,11 @@ pub const OMUGAI_KARA: Id = LATE_BASE + 43;
 pub const KUSARI_BASE: Id = LATE_BASE + 44;
 /// La matiere des mailles.
 pub const KUSARI_TIER: u8 = 8;
-pub const LATE_END: Id = LATE_BASE + 48;
+/// La kin-ringo, la pomme doree (golden_apple) : huit lingots d'or autour d'une pomme ; elle exorcise le tsukimono.
+pub const KIN_RINGO: Id = LATE_BASE + 48;
+/// La kin-ringo benie, la pomme doree enchantee (enchanted_golden_apple) : elle ne se fabrique pas, on la trouve.
+pub const KIN_RINGO_KAMI: Id = LATE_BASE + 49;
+pub const LATE_END: Id = LATE_BASE + 50;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -845,6 +849,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
     }
     Some(match id {
         APPLE | PEACH => (4.0, 2.4),
+        // La pomme doree, enchantee ou non : 4 points, 9,6 de satiete.
+        KIN_RINGO | KIN_RINGO_KAMI => (4.0, 9.6),
         // Le nori, comme le varech seche : un point, vite mange.
         NORI => (1.0, 0.6),
         // Le fruit de hozuki, comme la baie lumineuse : 2 points, 0,4 de satiete.
@@ -906,12 +912,16 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
         FUGU => (vec![Effect::new(fx::POISON, 1, 1200), Effect::new(fx::HUNGER, 2, 300), Effect::new(fx::NAUSEA, 0, 300)], 1.0),
         // Le soja noirci : poison I pendant 5 secondes, six fois sur dix.
         SOJA_NOIRCI => (vec![Effect::new(fx::POISON, 0, 100)], 0.6),
+        // La pomme doree : regeneration II 5 s, absorption I 2 min ; l'enchantee : regeneration II 20 s,
+        // absorption IV 2 min, resistance et resistance au feu 5 min.
+        KIN_RINGO => (vec![Effect::new(fx::REGENERATION, 1, 100), Effect::new(fx::ABSORPTION, 0, 2400)], 1.0),
+        KIN_RINGO_KAMI => (vec![Effect::new(fx::REGENERATION, 1, 400), Effect::new(fx::ABSORPTION, 3, 2400), Effect::new(fx::RESISTANCE, 0, 6000), Effect::new(fx::FIRE_RESISTANCE, 0, 6000)], 1.0),
         _ => (Vec::new(), 0.0),
     }
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
 pub fn always_edible(id: Id) -> bool {
-    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET)
+    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI)
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
@@ -1925,6 +1935,8 @@ pub fn name(id: Id) -> String {
         OMUGAI_YOROI_DIAMOND => "Armure d'ōmugai en diamant",
         OMUGAI_YOROI_TAMAHAGANE => "Armure d'ōmugai en tamahagane",
         OMUGAI_KARA => "Coquille d'ōmugai",
+        KIN_RINGO => "Kin-ringo",
+        KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
         NETTAIGYO => "Nettaigyo",

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 76] = [
+pub const NAMES: [&str; 77] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -90,6 +90,7 @@ pub const NAMES: [&str; 76] = [
     "yamauba",
     "ishi_mushi",
     "makura_gaeshi",
+    "tsukimono",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -607,6 +608,34 @@ fn makura_gaeshi(v: &mut Vec<Raw>) {
     eyes(v, 0.09, 0.3, 0.342, 0.034, glow);
     b(v, [0.0, 0.19, 0.342], [0.11, 0.018, 0.004], [36, 18, 40]);
     pair(v, [0.05, 0.2, 0.346], [0.015, 0.012, 0.003], WHITE);
+}
+
+fn tsukimono(v: &mut Vec<Raw>) {
+    // Tsukimono : le villageois possede, la peau blafarde et verdatre, le kimono indigo dechire et tache, le chapeau de
+    // paille creve ; une ofuda (le papier d'exorcisme) collee au front, les yeux rouges qui luisent.
+    let (skin, indigo, rag, obi, straw, hair) = ([150, 188, 140], [40, 52, 88], [30, 38, 64], [120, 58, 52], [176, 152, 98], [30, 30, 34]);
+    legs(v, [0.12, 0.4, 0.0], [0.12, 0.34, 0.13], indigo, 1);
+    feet(v, [0.12, 0.05, 0.03], [0.12, 0.05, 0.16], skin, 1, 0.74);
+    b(v, [0.0, 1.08, 0.0], [0.26, 0.34, 0.15], indigo);
+    b(v, [0.0, 0.84, 0.0], [0.265, 0.06, 0.155], obi);
+    // Les accrocs : des lambeaux qui pendent, une dechirure sur le ventre.
+    b(v, [0.0, 1.0, 0.152], [0.08, 0.06, 0.005], skin);
+    pair(v, [0.2, 0.7, 0.1], [0.04, 0.08, 0.02], rag);
+    b(v, [-0.05, 0.68, -0.13], [0.06, 0.1, 0.02], rag);
+    legs(v, [0.37, 1.12, 0.0], [0.1, 0.3, 0.11], indigo, -1);
+    feet(v, [0.37, 0.78, 0.0], [0.08, 0.06, 0.09], skin, -1, 1.42);
+    b(v, [0.0, 1.7, 0.0], [0.21, 0.22, 0.21], skin);
+    eyes(v, 0.095, 1.73, 0.212, 0.045, [255, 70, 60]);
+    b(v, [0.0, 1.59, 0.212], [0.09, 0.015, 0.004], [60, 30, 36]);
+    b(v, [0.0, 1.8, -0.12], [0.22, 0.14, 0.1], hair);
+    // L'ofuda : une bande de papier blanc pendue au front, ses traits rouges.
+    b(v, [0.0, 1.74, 0.218], [0.05, 0.15, 0.004], [246, 240, 220]);
+    for y in [1.82, 1.74, 1.66] {
+        b(v, [0.0, y, 0.223], [0.03, 0.012, 0.002], [196, 40, 36]);
+    }
+    // Le chapeau creve : le disque entame d'un cote, la calotte de travers.
+    b(v, [0.06, 1.95, 0.0], [0.36, 0.025, 0.42], straw);
+    r(v, [0.02, 2.02, 0.0], [0.24, 0.05, 0.24], straw, [0.0, 0.0, 9.0]);
 }
 
 fn lantern(v: &mut Vec<Raw>) {
@@ -2331,6 +2360,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         YAMAUBA => yamauba(&mut v),
         ISHI_MUSHI => ishi_mushi(&mut v),
         MAKURA => makura_gaeshi(&mut v),
+        TSUKIMONO => tsukimono(&mut v),
         _ => player(&mut v),
     }
     v

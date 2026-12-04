@@ -4055,6 +4055,11 @@ impl App {
                     origin -= Vec3::Y * k * if s & mk::pet::LYING != 0 { 0.24 } else { 0.12 };
                 }
             }
+            // Le tsukimono qu'on exorcise tremble (son etat).
+            if m.kind == mk::TSUKIMONO && m.state > 0.0 {
+                let t = self.clock as f32 * 47.0 + m.yaw * 13.0;
+                origin += Vec3::new(t.sin() * 0.035, 0.0, (t * 1.3).cos() * 0.035);
+            }
             // Une monture : la robe de l'uma, la toison de la kamoshika teignent leur pelage ; cabree, elle se dresse ;
             // elle ne marche pas en broutant ; le rakuda assis pose son ventre au sol (ses pattes repliees dessous).
             let steed = (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI).then(|| m.state.max(0.0) as i16);

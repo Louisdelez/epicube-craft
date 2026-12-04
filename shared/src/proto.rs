@@ -169,6 +169,8 @@ pub mod sound {
     pub const YAMAUBA: u8 = 71;
     /// Le makura-gaeshi : `pitch` 1 il pique, 2 il mord.
     pub const MAKURA: u8 = 72;
+    /// Le tsukimono : `pitch` 0 l'exorcisme commence, 1 il est gueri, 2 un villageois est possede.
+    pub const TSUKI: u8 = 73;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -40,7 +40,9 @@ struct Entry {
 
 const MONSTERS: &[Entry] = &[
     Entry { kind: mk::SPIDER, weight: 100, min: 4, max: 4 },
-    Entry { kind: mk::ZOMBIE, weight: 100, min: 4, max: 4 },
+    // L'oni (95, par quatre) et le tsukimono (5, seul), comme le zombie et le villageois zombie.
+    Entry { kind: mk::ZOMBIE, weight: 95, min: 4, max: 4 },
+    Entry { kind: mk::TSUKIMONO, weight: 5, min: 1, max: 1 },
     Entry { kind: mk::SKELETON, weight: 100, min: 4, max: 4 },
     Entry { kind: mk::BOMBYX, weight: 100, min: 4, max: 4 },
     Entry { kind: mk::SHADE, weight: 10, min: 1, max: 4 },
@@ -180,6 +182,9 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
     if biome == Biome::Desert {
         for e in list.iter_mut().filter(|e| e.kind == mk::ZOMBIE) {
             e.weight = 19;
+        }
+        for e in list.iter_mut().filter(|e| e.kind == mk::TSUKIMONO) {
+            e.weight = 1;
         }
         list.push(Entry { kind: mk::SUNA_ONI, weight: 80, min: 4, max: 4 });
     }
@@ -787,11 +792,11 @@ mod tests {
         assert_eq!((weight(&plains, mk::ZOMBIE), weight(&plains, mk::KUSARE_UMA)), (95, 5));
         assert_eq!(weight(&monsters(Biome::Snow), mk::KUSARE_UMA), 5);
         let forest = monsters(Biome::Forest);
-        assert_eq!((weight(&forest, mk::ZOMBIE), weight(&forest, mk::KUSARE_UMA)), (100, 0));
+        assert_eq!((weight(&forest, mk::ZOMBIE), weight(&forest, mk::TSUKIMONO), weight(&forest, mk::KUSARE_UMA)), (95, 5, 0));
         assert!(is_monster(mk::KUSARE_UMA) && is_creature(mk::HONE_UMA));
         // Les dunes : le suna-oni (80) et l'oni (19).
         let dunes = monsters(Biome::Desert);
-        assert_eq!((weight(&dunes, mk::ZOMBIE), weight(&dunes, mk::SUNA_ONI)), (19, 80));
+        assert_eq!((weight(&dunes, mk::ZOMBIE), weight(&dunes, mk::TSUKIMONO), weight(&dunes, mk::SUNA_ONI)), (19, 1, 80));
         assert!(is_monster(mk::SUNA_ONI) && despawns(mk::SUNA_ONI));
         // Les samourais des neiges, des marais et des dunes.
         assert_eq!((weight(&dunes, mk::SKELETON), weight(&dunes, mk::KARE_BUSHI)), (50, 50));

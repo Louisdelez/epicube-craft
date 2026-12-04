@@ -154,6 +154,9 @@ pub const YAMAUBA: u8 = 73;
 pub const ISHI_MUSHI: u8 = 74;
 /// Le makura-gaeshi, l'esprit des nuits sans sommeil (le fantome) : vole en cercle, pique sur qui ne dort pas.
 pub const MAKURA: u8 = 75;
+/// Le tsukimono, le villageois possede (le villageois zombie) : un oni qui garde son metier ; affaibli et nourri
+/// d'une kin-ringo, il redevient villageois.
+pub const TSUKIMONO: u8 = 76;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -169,7 +172,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -212,7 +215,7 @@ pub fn spider_kind(kind: u8) -> bool {
 
 /// Les oni (la classe Zombie de Minecraft) : l'oni, le suna-oni, le funayurei.
 pub fn oni_kind(kind: u8) -> bool {
-    matches!(kind, ZOMBIE | SUNA_ONI | FUNAYUREI)
+    matches!(kind, ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO)
 }
 
 /// La fiche d'une espece : ses chiffres, ceux de son modele dans Minecraft (createAttributes, EntityType).
@@ -248,7 +251,7 @@ pub fn sheet(kind: u8) -> Sheet {
         PIG => sh(10.0, 1.3, 0.0, 0.0, 16.0, (0.42, 0.95)),
         SHEEP => sh(8.0, 1.2, 0.0, 0.0, 16.0, (0.32, 0.95)),
         CHICKEN => sh(4.0, 1.0, 0.0, 0.0, 16.0, (0.22, 1.3)),
-        ZOMBIE | SUNA_ONI | FUNAYUREI => sh(20.0, 2.4, 3.0, 2.0, 35.0, (0.3, 1.95)),
+        ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO => sh(20.0, 2.4, 3.0, 2.0, 35.0, (0.3, 1.95)),
         SKELETON | YUKI_BUSHI => sh(20.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         DORO_BUSHI | KARE_BUSHI => sh(16.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         SPIDER => sh(16.0, 3.2, 2.0, 0.0, 16.0, (0.7, 0.9)),

@@ -83,7 +83,7 @@ pub fn pose(id: Id) -> Pose {
 pub fn fill(id: Id) -> f32 {
     match id {
         TANTO | KUNAI => 0.8,
-        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | FLINT | TAMA_SHARD | APPLE | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
+        EGG | SEEDS | SOY_BEANS | KABOCHA_SEEDS | KABU_SEEDS | SUIKA_SEEDS | FLINT | TAMA_SHARD | APPLE | KIN_RINGO | KIN_RINGO_KAMI | PEACH | PEARL | TOFU | GREEN_TEA => 0.84,
         _ => 1.0,
     }
 }
@@ -860,6 +860,19 @@ pub fn design(id: Id) -> Kit {
         APPLE => {
             fruit(k, mp(0xD03A30, Pat::Glow), 4.2);
             k.r([2.2, 9.4, 0.0], [2.8, 0.5, 1.7], LEAF, [0.0, 0.0, 22.0]);
+        }
+        KIN_RINGO => {
+            // La pomme doree : de l'or poli, une feuille d'or plus pale.
+            fruit(k, mp(0xF2C440, Pat::Glow), 4.2);
+            k.r([2.2, 9.4, 0.0], [2.8, 0.5, 1.7], m(0xE8D27A), [0.0, 0.0, 22.0]);
+        }
+        KIN_RINGO_KAMI => {
+            // La pomme doree benie : un or plus vif, ceinte d'une corde sacree rouge et blanche, un shide de papier.
+            fruit(k, mp(0xFFD84A, Pat::Glow), 4.2);
+            k.r([2.2, 9.4, 0.0], [2.8, 0.5, 1.7], m(0xFFF0A8), [0.0, 0.0, 22.0]);
+            k.b([0.0, 4.4, 0.0], [8.8, 0.7, 8.8], ma(0xF4F0E4, 0xC8302C, Pat::Bands));
+            k.b([2.6, 2.6, 4.4], [1.2, 2.4, 0.3], m(0xFAF8F0));
+            k.b([2.6, 0.9, 4.4], [1.2, 1.4, 0.3], m(0xFAF8F0));
         }
         PEACH => {
             let p = mp(0xF7A8A0, Pat::Glow);

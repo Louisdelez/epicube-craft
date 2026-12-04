@@ -1104,7 +1104,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::PEARL, 1, 1, 0.2),
         (items::MAKIMONO, 1, 1, 0.15),
     ];
-    let tomb: [(u16, i32, i32, f32); 13] = [
+    let tomb: [(u16, i32, i32, f32); 15] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
         (items::KOBAN, 3, 8, 0.7),
         (items::BONE, 2, 6, 0.6),
@@ -1119,8 +1119,11 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BAJO_GOLD, 1, 1, 0.1),
         (items::BAJO_DIAMOND, 1, 1, 0.05),
         (items::BAJO_COPPER, 1, 1, 0.12),
+        // Comme le donjon : la pomme doree, parfois l'enchantee.
+        (items::KIN_RINGO, 1, 1, 0.2),
+        (items::KIN_RINGO_KAMI, 1, 1, 0.03),
     ];
-    let temple: [(u16, i32, i32, f32); 14] = [
+    let temple: [(u16, i32, i32, f32); 16] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -1135,6 +1138,9 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BAJO_GOLD, 1, 1, 0.06),
         (items::BAJO_DIAMOND, 1, 1, 0.04),
         (items::BAJO_COPPER, 1, 1, 0.08),
+        // Comme la pyramide du desert : la pomme doree, parfois l'enchantee.
+        (items::KIN_RINGO, 1, 1, 0.2),
+        (items::KIN_RINGO_KAMI, 1, 1, 0.03),
     ];
     let ruin: [(u16, i32, i32, f32); 6] = [
         (OBSIDIAN as u16, 1, 3, 0.8),

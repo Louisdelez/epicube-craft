@@ -432,8 +432,8 @@ absents ; ils sont rappelés dans la dernière colonne quand ils conviennent.
 | Algue séchée 1 / 0,6 (mangée en 0,8 s) | en-cas rapide | nori (ingrédient, ne se mange pas) | `absent` | nori grignotée |
 | Baies sucrées 2 / 0,4 ; baies lumineuses 2 / 0,4 | cueillette | baies de kokemomo 2 / 0,4 (D6g), fruit de hozuki 2 / 0,4 (D6f) | `identique` | — |
 | Fruit de chorus 4 / 2,4, toujours comestible, téléporte (8 blocs, 16 essais) | fuite | pêche céleste 4 / 2,4, `blink` 16 essais ±8 (`server/src/realms.rs:212-224`) | `différent` | la rendre mangeable le ventre plein |
-| Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | rien | `absent` | « Kinmomo » (pêche d'or) |
-| Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | rien | `absent` | « Pêche de Seiōbo » (immortalité) |
+| Pomme dorée 4 / 9,6 : Régénération II 5 s, Absorption I 2 min | soin de combat | rien | `identique` (D10l : kin-ringo `KIN_RINGO`) | « Kinmomo » (pêche d'or) |
+| Pomme dorée enchantée : Régénération II 20 s, Absorption IV 2 min, Résistance et Résistance au feu 5 min | trésor | rien | `identique` (D10l : kin-ringo bénie `KIN_RINGO_KAMI`, tombeaux et temples) | « Pêche de Seiōbo » (immortalité) |
 | Fiole de miel 6 / 1,2, retire le Poison | soin du poison | thé vert 1 / 1,2 retire le poison (`server/src/farm.rs:279-284`) | `différent` | « Mizuame » 6 / 1,2 |
 | Seau de lait (efface les effets) | remède | seau de lait (D9e) | `identique` | — |
 | Aliments des animaux (blé, graines, carottes…) pour l'élevage | élever | élevage présent (`server/src/lib.rs:3652`) | `identique` | — (détail dans la note créatures) |

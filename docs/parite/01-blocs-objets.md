@@ -618,7 +618,7 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:apple` | 4 / 2,4 | Pomme `APPLE` items.rs:94 | identique | — |
-| `minecraft:golden_apple` `minecraft:enchanted_golden_apple` (×2) | 4 / 9,6 ; absorption, régénération (et résistances) | — | absent | pêche d'or de longévité, pêche des immortels |
+| `minecraft:golden_apple` `minecraft:enchanted_golden_apple` (×2) | 4 / 9,6 ; absorption, régénération (et résistances) | Kin-ringo `KIN_RINGO`, kin-ringo bénie `KIN_RINGO_KAMI` (D10l) | fait (recette, effets, coffres des tombeaux et des temples) | pêche d'or de longévité, pêche des immortels |
 | `minecraft:bread` | 5 / 6 ; 3 blés | Onigiri `BREAD` items.rs:77 | différent : 3 riz **cuits** (craft.rs:83), donc une cuisson de plus | — |
 | `minecraft:beef` `minecraft:porkchop` (×2) | 3 / 1,8 | Viande crue `RAW_MEAT` items.rs:79 (vache et sanglier, `server/src/mobs.rs:84-85`) | identique (bœuf et porc fusionnés, mêmes chiffres) | — |
 | `minecraft:cooked_beef` `minecraft:cooked_porkchop` (×2) | 8 / 12,8 | Viande cuite `COOKED_MEAT` items.rs:80 | identique | — |

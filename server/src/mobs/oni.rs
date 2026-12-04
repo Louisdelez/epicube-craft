@@ -213,6 +213,10 @@ impl Server {
     /// Mob.finalizeSpawn pour l'oni et le samourai squelette : armure, arme, ramassage, et le petit oni.
     pub(crate) fn monster_finalize(&mut self, id: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
+        // Le tsukimono : son metier (voir `tsukimono`), puis tout ce qu'a l'oni.
+        if kind == mk::TSUKIMONO {
+            self.tsuki_finalize(id);
+        }
         // La tsuchigumo : son jockey (voir `kumo`).
         if kind == mk::SPIDER {
             return self.spider_finalize(id);
@@ -729,6 +733,14 @@ impl Server {
             self.spawn_mob(mk::ISHI_MUSHI, Vec3::new(o[0] as f64 + x, o[1] as f64, o[2] as f64 + 1.6), 0.0, 8.0);
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 (m.yaw, m.pet.kept) = (std::f64::consts::PI * if x < 0.0 { 0.8 } else { 1.2 }, true);
+            }
+        }
+        // Deux tsukimono : l'un errant, l'autre qu'on exorcise (il tremble).
+        for (x, job, cure) in [(-2.5, 1u8, 0), (3.0, 3, 6000)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::TSUKIMONO, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 5.0), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept, m.pet.variant, m.tsuki.cure) = (std::f64::consts::PI, true, job, cure);
             }
         }
         // Un makura-gaeshi, haut dans le ciel.

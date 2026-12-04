@@ -163,6 +163,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::ISHI_MUSHI => ("araignee", 2.2),
         // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
         mk::MAKURA => ("grue", 0.7),
+        // Le tsukimono : la voix du villageois, rauque et grave.
+        mk::TSUKIMONO => ("villageois", 0.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -379,6 +381,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Le yamauba boit une fiole, ou en jette une.
         // Le makura-gaeshi pique (1) ou mord (2).
+        // Le tsukimono : l'exorcisme commence (un souffle de yurei), il est gueri (le villageois revient), un
+        // villageois est possede (le grondement de l'oni).
+        kind::TSUKI => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 0.8, 1.3, audio::RANGE),
+            1 => audio::play_tuned("villageois", Some(at), 0.9, 1.15, audio::RANGE),
+            _ => audio::play_tuned("oni", Some(at), 0.9, 0.7, audio::RANGE),
+        },
         kind::MAKURA => match pitch {
             2 => audio::play_tuned("mange", Some(at), 0.6, 0.8, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.7, 0.6, audio::RANGE),

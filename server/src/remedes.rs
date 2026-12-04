@@ -183,6 +183,8 @@ impl Server {
                 self.broadcast(ServerMsg::MobHurt { id: mid }, None);
             }
             (fx::SLOWNESS, _) => m.slow_t = m.slow_t.max(e.ticks as f64 / 20.0),
+            // La faiblesse : le tsukimono affaibli peut etre exorcise (voir `tsukimono`).
+            (fx::WEAKNESS, _) => m.tsuki.weak = m.tsuki.weak.max((e.ticks as f64 * scale) as i32),
             _ => {}
         }
     }
