@@ -24,6 +24,8 @@ pub(crate) struct Higuma {
     /// Le joueur qu'il poursuit, et les ticks de colere qui restent.
     pub(crate) anger: Option<u32>,
     pub(crate) anger_t: i32,
+    /// Le kitsune qu'il chasse (NearestAttackableTargetGoal<Fox>).
+    pub(crate) fox: Option<u32>,
     /// Dresse sur ses pattes arriere.
     pub(crate) standing: bool,
     pub(crate) shown: i16,
@@ -112,7 +114,7 @@ impl Server {
         }
         let Some(pid) = m.higuma.anger else {
             m.higuma.standing = false;
-            return None;
+            return self.higuma_hunt(m, scene, speed, paths, acts);
         };
         let Some(to) = players.iter().find(|q| q.0 == pid && !q.3).map(|q| q.1).filter(|q| q.distance(m.pos) < 20.0) else {
             m.higuma.anger = None;
@@ -140,6 +142,27 @@ impl Server {
             m.higuma.standing = false;
         }
         Some((steer(&self.world, m, to, speed * 1.25, self.rules.difficulty, &mut self.rng, paths), Some(dir)))
+    }
+
+    /// Sans joueur a poursuivre, l'adulte chasse le kitsune : une chance sur dix par tick de choisir le plus proche
+    /// a 20 blocs ; a portee, il le frappe une fois par seconde.
+    fn higuma_hunt(&mut self, m: &mut Mob, scene: &compagnons::Scene, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+        let range = mk::follow_range(m.kind);
+        if m.higuma.fox.is_some_and(|f| scene.body(f).is_none_or(|b| b.pos.distance(m.pos) > range)) {
+            m.higuma.fox = None;
+        }
+        if m.higuma.fox.is_none() && self.rng.range(0, 10) == 0 {
+            m.higuma.fox = scene.bodies.iter().filter(|b| b.kind == mk::KITSUNE && b.pos.distance(m.pos) <= range).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos))).map(|b| b.id);
+        }
+        let b = m.higuma.fox.and_then(|f| scene.body(f))?;
+        let flat = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
+        let dir = flat.normalize_or_zero();
+        let reach = mk::size(m.kind).0 + b.hw + 0.83;
+        if flat.length() < reach && (b.pos.y - m.pos.y).abs() < 2.0 && m.atk_cd <= 0.0 {
+            m.atk_cd = 1.0;
+            acts.push(Act::Bite(b.id, mk::melee(mk::HIGUMA), dir, m.id));
+        }
+        Some((steer(&self.world, m, b.pos, speed * 1.25, self.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 
     /// EPICUBE_DEMO=higuma : une plaine de neige devant le joueur, deux adultes (l'un fige, dresse) a plus de 10 blocs,

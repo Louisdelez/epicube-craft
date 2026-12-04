@@ -134,6 +134,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::BAKU => ("sanglier", 0.6),
         // Le senzankō : un petit grognement aigu.
         mk::SENZANKO => ("sanglier", 1.7),
+        // Le kitsune : un jappement, la voix du tanuki aigue.
+        mk::KITSUNE => ("tanuki", 1.25),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -329,6 +331,17 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
             3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
+        // Le kitsune : il jappe, ronfle, mord, mange, crache, cueille, crie la nuit, bondit.
+        kind::KITSUNE => match pitch {
+            0 => audio::play_tuned("tanuki", Some(at), 0.6, 1.25, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.25, 0.5, audio::RANGE),
+            2 => audio::play_tuned("frappe", Some(at), 0.6, 1.3, audio::RANGE),
+            3 => audio::play_tuned("mange", Some(at), 0.6, 1.3, audio::RANGE),
+            4 => audio::play_tuned("clic", Some(at), 0.5, 0.7, audio::RANGE),
+            5 => audio::play_tuned("pas_herbe", Some(at), 0.6, 1.4, audio::RANGE),
+            6 => audio::play_tuned("tanuki", Some(at), 0.8, 1.9, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.6, 1.5, audio::RANGE),
         },
         // Le senzankō : il se roule (un cliquetis de plaques), se deroule, perd une ecaille.
         kind::SENZANKO => match pitch {

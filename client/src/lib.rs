@@ -4139,6 +4139,18 @@ impl App {
                 let [body, face] = models::gama_parts();
                 push_parts(&mut ents, &model.parts[body], origin, m.yaw, k, walk, skin, l);
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
+            } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::KITSUNE && own.is_none()) {
+                // Le kitsune : son pelage a la teinte de sa robe (roux, blanc des neiges), ses marques telles quelles.
+                let s = m.state.max(0.0) as i16;
+                let pose = (models::model_index(m.kind, s) - mk::KITSUNE as usize) as u8;
+                let t = models::KITSUNE_TINTS[(s & mk::kitsune::WHITE != 0) as usize];
+                let mut fur = col;
+                for i in 0..3 {
+                    fur[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                }
+                let [coat, marks] = models::kitsune_parts(pose);
+                push_parts(&mut ents, &model.parts[coat], origin, m.yaw, k, walk, fur, l);
+                push_parts(&mut ents, &model.parts[marks], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::PANDA && own.is_none()) {
                 // Le panda : ses parties sombres et son blanc a la teinte de son caractere (brun pour le chairo).
                 let s = m.state.max(0.0) as i16;
@@ -4171,6 +4183,21 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(if sit { 0.3 } else { 1.4 });
                 let hand = if sit { Vec3::new(0.0, 1.18, 0.42) } else { Vec3::new(0.0, 0.7, 1.1) };
                 push_item(&mut ents, parts, origin + world(hand * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.55 * k, l);
+            }
+            // Le kitsune, ce qu'il tient a la gueule.
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KITSUNE) {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let s = m.state.max(0.0) as i16;
+                let mouth = if s & mk::kitsune::SLEEPING != 0 {
+                    Vec3::new(0.0, 0.08, 0.52)
+                } else if s & mk::kitsune::SITTING != 0 {
+                    Vec3::new(0.0, 0.58, 0.44)
+                } else {
+                    Vec3::new(0.0, 0.42, 0.58)
+                };
+                let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(1.4);
+                push_item(&mut ents, parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
             }
             if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && matches!(m.kind, mk::ZOMBIE | mk::KARAKURI)) {
                 let basis = yaw_basis(m.yaw);

@@ -127,6 +127,8 @@ local VOIX: { [number]: { any } } = {
 	[51] = { "sanglier", 0.6 },
 	-- Le senzanko : un petit grognement aigu.
 	[53] = { "sanglier", 1.7 },
+	-- Le kitsune : un jappement, la voix du tanuki aigue.
+	[55] = { "tanuki", 1.25 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -249,6 +251,21 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "casse_pierre", 0.7, 1.0 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 62 then
+		-- Le kitsune : il jappe (0), ronfle (1), mord (2), mange (3), crache (4), cueille (5), crie la nuit (6),
+		-- bondit (7).
+		local sons = {
+			{ "tanuki", 0.6, 1.25 },
+			{ "coup_tissu", 0.25, 0.5 },
+			{ "frappe", 0.6, 1.3 },
+			{ "mange", 0.6, 1.3 },
+			{ "clic", 0.5, 0.7 },
+			{ "pas_herbe", 0.6, 1.4 },
+			{ "tanuki", 0.8, 1.9 },
+			{ "coup_tissu", 0.6, 1.5 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 7) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 60 then
 		-- Le senzanko : il se roule (0), se deroule (1), perd une ecaille (2).

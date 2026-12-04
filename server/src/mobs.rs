@@ -20,6 +20,7 @@ pub(crate) mod higuma;
 pub(crate) mod koke;
 pub(crate) mod baku;
 pub(crate) mod senzanko;
+pub(crate) mod kitsune;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -134,6 +135,10 @@ pub struct Mob {
     pub(crate) baku: baku::Baku,
     /// Ce qui fait d'un senzankō un senzankō (voir `senzanko`).
     pub(crate) senzanko: senzanko::Senzanko,
+    /// Ce qui fait d'un kitsune un kitsune (voir `kitsune`).
+    pub(crate) kitsune: kitsune::Kitsune,
+    /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
+    pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
     pub(crate) yoroi_event: Option<u8>,
 }
@@ -356,6 +361,7 @@ impl Server {
                     .or_else(|| koke::shown_state(m))
                     .or_else(|| baku::shown_state(m))
                     .or_else(|| senzanko::shown_state(m))
+                    .or_else(|| kitsune::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -418,6 +424,8 @@ impl Server {
             let c = cell(pos);
             variant = gama::climate(self.world.seed, c[0], c[2]);
         }
+        // Un kitsune adulte sur cinq nait avec quelque chose en gueule.
+        let fox_item = if kind == mk::KITSUNE && age >= 0.0 { kitsune::birth_item(&mut self.rng) } else { None };
         // Le faible n'a que 10 PV.
         let hp = if kind == mk::PANDA && shared::panda::shown(shared::panda::main(variant), shared::panda::hidden(variant)) == shared::panda::WEAK { hp.min(10.0) } else { hp };
         let goat = if kind == mk::YAGI { yagi::Yagi::new(self.rng.range(600, 6001), self.rng.range(600, 1201)) } else { yagi::Yagi::default() };
@@ -478,7 +486,7 @@ impl Server {
             pet: compagnons::Pet { variant, ..Default::default() },
             afraid: false,
             steed,
-            hand: None,
+            hand: fox_item,
             head: None,
             shown_gear: (0, 0),
             spear: None,
@@ -497,6 +505,8 @@ impl Server {
             koke: koke::Koke::default(),
             baku: baku::Baku::default(),
             senzanko: senzanko::Senzanko::default(),
+            kitsune: kitsune::Kitsune::default(),
+            love_by: None,
             yoroi_event: None,
         };
         self.broadcast(Self::mob_msg(&m), None);
@@ -555,6 +565,12 @@ impl Server {
         if s.kind == mk::PANDA {
             m.pet.variant = s.variant & 63;
             m.hand = s.gear.first().copied().flatten();
+        }
+        // La robe d'un kitsune, ce qu'il tient en gueule, et ceux en qui il a confiance.
+        if s.kind == mk::KITSUNE {
+            m.pet.variant = s.variant.min(1);
+            m.hand = s.gear.first().copied().flatten();
+            m.kitsune.trusted = s.owner.as_deref().map(|o| o.split('\n').filter(|k| !k.is_empty()).take(2).map(str::to_string).collect()).unwrap_or_default();
         }
         // Les cornes et le cri d'un yagi.
         if s.kind == mk::YAGI {
@@ -673,7 +689,7 @@ impl Server {
                 push: [m.ride.push.x, m.ride.push.z],
                 fuse: m.ride.fuse,
                 off: m.ride.off,
-                owner: m.pet.owner.clone(),
+                owner: if m.kind == mk::KITSUNE { (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n")) } else { m.pet.owner.clone() },
                 sitting: m.pet.sitting || (m.kind == mk::RAKUDA && m.steed.sit),
                 collar: m.pet.collar,
                 // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
@@ -688,7 +704,7 @@ impl Server {
                     mk::UMIGAME => m.umigame.home.to_array(),
                     _ => m.steed.stats,
                 },
-                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA) {
+                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) {
                     vec![m.hand]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
@@ -1250,6 +1266,8 @@ impl Server {
             } else if m.panic > 0.0 && !senzanko::rolls_instead(&self.world, m) {
                 m.panic -= DT;
                 m.baku.stop();
+                m.kitsune.sleeping = false;
+                m.kitsune.sitting = 0;
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
                 // Le karakuri ne panique qu'a une fois et demie son pas (CopperGolemAi, PanicGoal 1.5).
                 want = away * speed * if m.kind == mk::KARAKURI { 1.5 } else { 2.2 };
@@ -1299,10 +1317,13 @@ impl Server {
                 // Le baku cherche, renifle et fouille la terre (voir `baku`).
                 // Le senzankō se roule en boule face au danger, et perd ses ecailles (voir `senzanko`).
                 let ball = if m.kind == mk::SENZANKO { self.senzanko_step(m, &bodies) } else { None };
+                // Le kitsune dort, fuit, chasse, cueille et ramasse (voir `kitsune`).
+                let fox = if m.kind == mk::KITSUNE { self.kitsune_step(m, &scene, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
+                    _ if fox.is_some() => (want, face) = fox.unwrap_or_default(),
                     _ if frog.is_some() => (want, face) = frog.unwrap_or_default(),
                     _ if ursa.is_some() => (want, face) = ursa.unwrap_or_default(),
                     _ if bear.is_some() => (want, face) = bear.unwrap_or_default(),
@@ -1599,7 +1620,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1642,6 +1663,8 @@ impl Server {
                     None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
                     // Le panda : un bambou, et ce qu'il tenait en gueule.
                     None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
+                    // Le kitsune : ce qu'il tenait en gueule.
+                    None if m.kind == mk::KITSUNE => m.hand.take().into_iter().collect(),
                     // Le higuma : du poisson ; l'ourson, rien.
                     None if m.kind == mk::HIGUMA && m.age < 0.0 => Vec::new(),
                     None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
@@ -1735,8 +1758,9 @@ impl Server {
                         m.hp -= back;
                         self.broadcast(ServerMsg::MobHurt { id: mob }, None);
                     }
-                    // Ses okami le defendent.
+                    // Ses okami le defendent, et les kitsune qui ont confiance en lui.
                     self.pets_rally(id, compagnons::Foe::Mob(mob));
+                    self.kitsune_defend(id, mob);
                 }
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
@@ -2657,6 +2681,7 @@ impl Server {
             return;
         }
         m.love = mk::LOVE_TIME;
+        m.love_by = Some(compagnons::owner_key(&c.account));
         c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
         c.inv_dirty = true;
         c.send(ServerMsg::Info { text: "L'animal est pret a se reproduire".to_string() });
@@ -2763,6 +2788,10 @@ impl Server {
             }
             if let (Some(color), Some(m)) = (fleece, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet.variant = color;
+            }
+            // Le petit kitsune prend la robe d'un parent, et la confiance de qui les a nourris.
+            if kind == mk::KITSUNE {
+                self.kitsune_born(id, i, j);
             }
             // Le petit koke-shika prend la couleur de l'un de ses parents (rarement l'autre).
             if kind == mk::KOKE_SHIKA {

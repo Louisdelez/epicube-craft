@@ -145,6 +145,9 @@ pub mod sound {
     pub const SENZANKO: u8 = 60;
     /// L'armure d'okami : `pitch` 0 posee, 1 otee, 2 reparee, 3 fendue un peu plus, 4 brisee.
     pub const YOROI: u8 = 61;
+    /// Le kitsune : `pitch` 0 il glapit, 1 il ronfle, 2 il mord, 3 il mange, 4 il crache ce qu'il tenait, 5 il
+    /// cueille des baies, 6 il crie dans la nuit, 7 il bondit.
+    pub const KITSUNE: u8 = 62;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

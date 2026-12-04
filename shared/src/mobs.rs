@@ -113,6 +113,11 @@ pub const BAKU_DIGGING: u8 = 52;
 /// ses ecailles (voir `senzanko`). Ses modeles : debout (53), roule en boule (54).
 pub const SENZANKO: u8 = 53;
 pub const SENZANKO_ROLLED: u8 = 54;
+/// Le kitsune, le renard roux ou blanc des forets et des neiges : il dort le jour, chasse la nuit, cueille les
+/// baies et garde un objet en gueule (voir `kitsune`). Ses modeles : debout (55), endormi en boule (56), assis (57).
+pub const KITSUNE: u8 = 55;
+pub const KITSUNE_SLEEPING: u8 = 56;
+pub const KITSUNE_SITTING: u8 = 57;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -220,6 +225,8 @@ pub fn sheet(kind: u8) -> Sheet {
         BAKU => sh(14.0, 0.6, 0.0, 0.0, 16.0, (0.95, 1.75)),
         // Le tatou : 12 PV, vitesse 0,14, 0,7 x 0,65.
         SENZANKO => sh(12.0, 0.84, 0.0, 0.0, 16.0, (0.35, 0.65)),
+        // Le renard : 10 PV, vitesse 0,3, 2 de morsure, 32 de suivi, 0,6 x 0,7.
+        KITSUNE => sh(10.0, 1.8, 2.0, 0.0, 32.0, (0.3, 0.7)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -230,7 +237,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -295,6 +302,16 @@ pub mod baku {
     pub const SNIFFING: i16 = 1;
     pub const DIGGING: i16 = 2;
     pub const RISING: i16 = 4;
+}
+
+/// L'etat visible du kitsune : sa robe (bit 0 : blanche), il dort, il est assis, il guette sa proie.
+pub mod kitsune {
+    pub const RED: u8 = 0;
+    pub const SNOW: u8 = 1;
+    pub const WHITE: i16 = 1;
+    pub const SLEEPING: i16 = 2;
+    pub const SITTING: i16 = 4;
+    pub const CROUCHING: i16 = 8;
 }
 
 /// L'etat visible du senzankō : roule en boule.
@@ -577,6 +594,10 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_SITTING
     } else if kind == KOMORI && state > 0 && state & komori::HANGING != 0 {
         KOMORI_HANGING
+    } else if kind == KITSUNE && state > 0 && state & kitsune::SLEEPING != 0 {
+        KITSUNE_SLEEPING
+    } else if kind == KITSUNE && state > 0 && state & kitsune::SITTING != 0 {
+        KITSUNE_SITTING
     } else if kind == SENZANKO && state > 0 && state & senzanko::ROLLED != 0 {
         SENZANKO_ROLLED
     } else if kind == BAKU && state > 0 && state & baku::DIGGING != 0 {
@@ -759,6 +780,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         GAMA | OTAMA => Some(items::MOCHI),
         BAKU => Some(items::KAGARI_TANE),
         SENZANKO => Some(items::SPIDER_EYE),
+        KITSUNE => Some(items::KOKEMOMO_MI),
         _ => None,
     }
 }
@@ -785,6 +807,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         BAKU => id == items::KAGARI_TANE,
         // Le senzankō : l'oeil de tsuchigumo.
         SENZANKO => id == items::SPIDER_EYE,
+        // Le kitsune : les baies de kokemomo et de hozuki (les baies sucrees et lumineuses).
+        KITSUNE => matches!(id, items::KOKEMOMO_MI | items::HOZUKI_MI),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
@@ -809,6 +833,8 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         HONE_UMA => false,
         KUSARE_UMA => id == crate::blocks::BENITENGU as Id,
         PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
+        // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
+        KITSUNE => false,
         _ => food(kind, id),
     }
 }

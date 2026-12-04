@@ -319,6 +319,8 @@ impl Server {
                 let (roll, pink) = (self.rng.next(), self.rng.next());
                 shared::dyes::tanuki_color(climate, roll, pink)
             }
+            // Le kitsune : blanc dans les neiges, roux ailleurs.
+            mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
             mk::NEKO => {
                 let full_moon = self.day % 8 == 0;
                 self.rng.range(0, if full_moon { mk::NEKO_VARIANTS } else { mk::NEKO_VARIANTS - 1 } as i32) as u8
@@ -391,7 +393,7 @@ impl Server {
         // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
         if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
             let wild = m.pet.owner.is_none();
-            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI)) || k == mk::SKELETON } else { wild && k == mk::USAGI };
+            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE)) || k == mk::SKELETON } else { wild && k == mk::USAGI };
             let prey = scene
                 .bodies
                 .iter()

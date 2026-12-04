@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 55] = [
+pub const NAMES: [&str; 58] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -69,6 +69,9 @@ pub const NAMES: [&str; 55] = [
     "baku_fouille",
     "senzanko",
     "senzanko_roule",
+    "kitsune",
+    "kitsune_endormi",
+    "kitsune_assis",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1684,6 +1687,93 @@ fn senzanko(v: &mut Vec<Raw>, rolled: bool) {
     }
 }
 
+/// Le kitsune, le renard des forets et des neiges, a la facon des renards d'Inari : un pelage clair (sa robe le
+/// teinte au dessin : roux, ou blanc des neiges), une grande queue en panache au bout blanc, la gorge et les joues
+/// blanches, de grandes oreilles pointues aux revers sombres, deux marques vermillon au front. Endormi, il se
+/// roule en boule, la queue sur le flanc, les yeux clos ; assis, il se dresse sur ses pattes avant.
+const KITSUNE_FUR: Col = [242, 238, 232];
+
+fn kitsune_fur(v: &mut Vec<Raw>, pose: u8) {
+    let fur = KITSUNE_FUR;
+    match pose {
+        0 => {
+            b(v, [0.0, 0.4, -0.04], [0.15, 0.12, 0.3], fur);
+            b(v, [0.0, 0.5, 0.34], [0.14, 0.12, 0.12], fur);
+            b(v, [0.0, 0.45, 0.5], [0.06, 0.05, 0.07], fur);
+            pair_r(v, [0.08, 0.68, 0.33], [0.045, 0.07, 0.02], fur, [0.0, 0.0, -10.0]);
+            r(v, [0.0, 0.42, -0.48], [0.09, 0.09, 0.2], fur, [-25.0, 0.0, 0.0]);
+            legs(v, [0.08, 0.14, 0.2], [0.04, 0.14, 0.04], fur, 1);
+            legs(v, [0.08, 0.14, -0.24], [0.04, 0.14, 0.04], fur, -1);
+        }
+        1 => {
+            b(v, [0.0, 0.14, -0.02], [0.17, 0.13, 0.27], fur);
+            b(v, [0.0, 0.12, 0.3], [0.12, 0.1, 0.1], fur);
+            b(v, [0.0, 0.09, 0.44], [0.055, 0.045, 0.05], fur);
+            pair_r(v, [0.07, 0.25, 0.26], [0.04, 0.05, 0.02], fur, [-30.0, 0.0, -14.0]);
+            r(v, [0.17, 0.1, 0.06], [0.09, 0.09, 0.24], fur, [0.0, -22.0, 0.0]);
+        }
+        _ => {
+            r(v, [0.0, 0.34, 0.0], [0.14, 0.12, 0.22], fur, [-45.0, 0.0, 0.0]);
+            b(v, [0.0, 0.66, 0.2], [0.14, 0.12, 0.12], fur);
+            b(v, [0.0, 0.61, 0.36], [0.06, 0.05, 0.07], fur);
+            pair_r(v, [0.08, 0.84, 0.19], [0.045, 0.07, 0.02], fur, [0.0, 0.0, -10.0]);
+            pair(v, [0.07, 0.16, 0.16], [0.04, 0.16, 0.04], fur);
+            pair(v, [0.1, 0.1, -0.12], [0.05, 0.1, 0.12], fur);
+            r(v, [0.14, 0.08, 0.02], [0.08, 0.08, 0.22], fur, [0.0, 14.0, 0.0]);
+        }
+    }
+}
+
+fn kitsune_marks(v: &mut Vec<Raw>, pose: u8) {
+    let (pale, dark, iris, shu) = ([250, 248, 244], [56, 40, 40], [48, 34, 30], [214, 44, 40]);
+    match pose {
+        0 => {
+            b(v, [0.0, 0.29, 0.06], [0.1, 0.02, 0.22], pale);
+            b(v, [0.0, 0.42, 0.32], [0.1, 0.06, 0.1], pale);
+            b(v, [0.0, 0.41, 0.505], [0.055, 0.02, 0.065], pale);
+            b(v, [0.0, 0.47, 0.572], [0.022, 0.016, 0.004], dark);
+            pair_r(v, [0.08, 0.68, 0.312], [0.03, 0.05, 0.004], dark, [0.0, 0.0, -10.0]);
+            r(v, [0.0, 0.35, -0.62], [0.095, 0.095, 0.06], pale, [-25.0, 0.0, 0.0]);
+            eyes(v, 0.06, 0.53, 0.462, 0.026, iris);
+            pair(v, [0.035, 0.6, 0.462], [0.012, 0.022, 0.004], shu);
+        }
+        1 => {
+            b(v, [0.0, 0.07, 0.31], [0.1, 0.05, 0.08], pale);
+            b(v, [0.0, 0.11, 0.492], [0.018, 0.014, 0.004], dark);
+            pair(v, [0.05, 0.15, 0.402], [0.03, 0.006, 0.004], dark);
+            pair(v, [0.03, 0.19, 0.402], [0.01, 0.018, 0.004], shu);
+            r(v, [0.25, 0.1, 0.27], [0.095, 0.095, 0.06], pale, [0.0, -22.0, 0.0]);
+        }
+        _ => {
+            r(v, [0.0, 0.44, 0.13], [0.09, 0.1, 0.04], pale, [-20.0, 0.0, 0.0]);
+            b(v, [0.0, 0.58, 0.18], [0.1, 0.06, 0.1], pale);
+            b(v, [0.0, 0.57, 0.365], [0.055, 0.02, 0.065], pale);
+            b(v, [0.0, 0.63, 0.432], [0.022, 0.016, 0.004], dark);
+            pair_r(v, [0.08, 0.84, 0.172], [0.03, 0.05, 0.004], dark, [0.0, 0.0, -10.0]);
+            r(v, [0.18, 0.08, 0.24], [0.085, 0.085, 0.05], pale, [0.0, 14.0, 0.0]);
+            eyes(v, 0.06, 0.69, 0.322, 0.026, iris);
+            pair(v, [0.035, 0.76, 0.322], [0.012, 0.022, 0.004], shu);
+        }
+    }
+}
+
+/// Les pieces du modele du kitsune (`pose` : 0 debout, 1 endormi, 2 assis) : le pelage, puis ses marques.
+pub fn kitsune_parts(pose: u8) -> [std::ops::Range<usize>; 2] {
+    let mut v = Vec::new();
+    kitsune_fur(&mut v, pose);
+    let fur = v.len();
+    kitsune_marks(&mut v, pose);
+    [0..fur, fur..v.len()]
+}
+
+/// La teinte du pelage du kitsune (`mobs::kitsune`) : roux, blanc des neiges.
+pub const KITSUNE_TINTS: [[u8; 3]; 2] = [[230, 122, 54], [236, 238, 244]];
+
+fn kitsune(v: &mut Vec<Raw>, pose: u8) {
+    kitsune_fur(v, pose);
+    kitsune_marks(v, pose);
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1738,6 +1828,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
         BAKU_DIGGING => baku(&mut v, true),
         SENZANKO => senzanko(&mut v, false),
         SENZANKO_ROLLED => senzanko(&mut v, true),
+        KITSUNE => kitsune(&mut v, 0),
+        KITSUNE_SLEEPING => kitsune(&mut v, 1),
+        KITSUNE_SITTING => kitsune(&mut v, 2),
         _ => player(&mut v),
     }
     v

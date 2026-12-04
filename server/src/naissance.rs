@@ -84,7 +84,13 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
         // Le panda de la jungle de bambous (80 sur 172 de ses animaux : ici 35 sur 75, la meme part), par 1 ou 2.
         Biome::Bamboo => list.push(Entry { kind: mk::PANDA, weight: 35, min: 1, max: 2 }),
         // Le higuma des neiges (l'ours blanc des mers gelees, seul de ses animaux : ici 1, rare), par 1 ou 2.
-        Biome::Snow => list.push(Entry { kind: mk::HIGUMA, weight: 1, min: 1, max: 2 }),
+        // Le kitsune blanc des neiges (le renard de la taiga enneigee, 8, par 2 a 4).
+        Biome::Snow => {
+            list.push(Entry { kind: mk::HIGUMA, weight: 1, min: 1, max: 2 });
+            list.push(Entry { kind: mk::KITSUNE, weight: 8, min: 2, max: 4 });
+        }
+        // Le kitsune roux des cedres (le renard de la taiga, 8, par 2 a 4).
+        Biome::Cedar => list.push(Entry { kind: mk::KITSUNE, weight: 8, min: 2, max: 4 }),
         // Le gama des marais (10 sur 50 : la part du marais de Minecraft), par 2 a 5.
         Biome::Swamp => list.push(Entry { kind: mk::GAMA, weight: 10, min: 2, max: 5 }),
         _ => {}
@@ -129,6 +135,8 @@ fn animal_ground(kind: u8, b: B) -> bool {
         mk::GAMA => matches!(b, GRASS | DORO | DORO_NE),
         // Le senzankō : l'herbe, le sable rouge, la terre grossiere ; et le sable des dunes.
         mk::SENZANKO => matches!(b, GRASS | AKASUNA | ARETSUCHI | SAND),
+        // Le kitsune : l'herbe, la terre grossiere, le podzol, la neige.
+        mk::KITSUNE => matches!(b, GRASS | ARETSUCHI | FUYODO | SNOW),
         _ => b == GRASS,
     }
 }
@@ -206,7 +214,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE)
 }
 
 impl Server {
