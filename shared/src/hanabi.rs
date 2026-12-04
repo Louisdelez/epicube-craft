@@ -1,0 +1,335 @@
+//! Les hanabi, les feux d'artifice (FireworkRocketItem, FireworkStarItem, FireworkRocketEntity et leurs recettes, de
+//! Minecraft 26.3) :
+//! - l'**etoile** (hanabi-boshi) : une poudre de lanterne, une a huit teintures, et au plus une forme (un hidama :
+//!   grosse boule ; une pepite d'or : etoile ; un crane : masque ; une plume : chrysanthème), un diamant (la traine),
+//!   un cristal de braise (le scintillement), dans n'importe quel ordre ; une etoile et des teintures lui donnent ses
+//!   couleurs de fondu ;
+//! - la **fusee** (hanabi) : un papier washi, une a trois poudres de lanterne (sa duree de vol) et jusqu'a sept
+//!   etoiles ; trois fusees ;
+//! - lancee, elle vit 10 x (vol + 1) ticks, plus 0 a 5 et 0 a 6 ; chaque tick, a l'horizontale sa vitesse croit de
+//!   15 %, en hauteur de 0,04 bloc par tick ; elle eclate au bout de sa vie, ou contre un bloc ;
+//! - eclatee, si elle porte des etoiles, elle blesse de 5 + 2 par etoile qui la tenait (la robe qu'elle pousse), et a
+//!   5 blocs ce qu'il en reste selon la racine de la distance ; chaque etoile eclate a sa forme et ses couleurs ;
+//! - tenue en vol a la robe de plumes, elle s'y attache et la pousse ou l'on regarde : a chaque tick, la vitesse
+//!   gagne un dixieme du regard et la moitie de l'ecart a une fois et demie le regard (en blocs par tick).
+//!
+//! La parure (`Stack::art`) d'une etoile la decrit toute (`Star::code`) : bits 0-2 la forme, 3 la traine, 4 le
+//! scintillement, 8-23 ses couleurs, 24-39 ses fondus (une teinture par bit). Celle d'une fusee : bits 0-1 sa duree
+//! de vol ; avec des etoiles, le reste est la cle de ses etoiles dans le registre (`register`), que le serveur garde
+//! a cote du monde et envoie aux clients.
+use crate::items::{self, Id, Slot, Stack};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+/// Les formes.
+pub const SMALL: u8 = 0;
+pub const LARGE: u8 = 1;
+pub const STAR: u8 = 2;
+pub const MASK: u8 = 3;
+pub const BURST: u8 = 4;
+pub const SHAPES: [&str; 5] = ["Petite boule", "Grosse boule", "Étoile", "Masque", "Chrysanthème"];
+/// Le plus d'etoiles sur une fusee, de teintures dans une etoile.
+pub const MAX_STARS: usize = 7;
+pub const MAX_DYES: usize = 8;
+
+/// Une etoile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Star {
+    pub shape: u8,
+    pub trail: bool,
+    pub twinkle: bool,
+    /// Les teintures, une par bit (`dyes`).
+    pub colors: u16,
+    pub fades: u16,
+}
+
+impl Star {
+    pub fn code(&self) -> u64 {
+        (self.shape.min(4) as u64) | (self.trail as u64) << 3 | (self.twinkle as u64) << 4 | (self.colors as u64) << 8 | (self.fades as u64) << 24
+    }
+
+    pub fn from_code(c: u64) -> Star {
+        Star { shape: ((c & 7) as u8).min(4), trail: c & 8 != 0, twinkle: c & 16 != 0, colors: (c >> 8) as u16, fades: (c >> 24) as u16 }
+    }
+
+    /// Ses couleurs, en RGB.
+    pub fn rgb(mask: u16) -> Vec<u32> {
+        (0..16).filter(|k| mask & (1 << k) != 0).map(|k| crate::dyes::RGB[k as usize]).collect()
+    }
+
+    /// Ses lignes de description.
+    pub fn lines(&self) -> Vec<String> {
+        let names = |m: u16| (0..16u8).filter(|k| m & (1 << k) != 0).map(|k| crate::dyes::FEM[k as usize]).collect::<Vec<_>>().join(", ");
+        let mut v = vec![SHAPES[self.shape.min(4) as usize].to_string()];
+        if self.colors != 0 {
+            v.push(format!("  {}", names(self.colors)));
+        }
+        if self.fades != 0 {
+            v.push(format!("  fondu en {}", names(self.fades)));
+        }
+        if self.trail {
+            v.push("  traîne".into());
+        }
+        if self.twinkle {
+            v.push("  scintillement".into());
+        }
+        v
+    }
+}
+
+/// Le registre des etoiles des fusees, par cle.
+fn registry() -> &'static Mutex<HashMap<u64, Vec<u64>>> {
+    static R: OnceLock<Mutex<HashMap<u64, Vec<u64>>>> = OnceLock::new();
+    R.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// La parure d'une fusee de cette duree et de ces etoiles ; ses etoiles entrent au registre.
+pub fn register(flight: u8, stars: &[u64]) -> u64 {
+    let flight = flight.clamp(1, 3) as u64;
+    if stars.is_empty() {
+        return flight;
+    }
+    let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+    for s in stars {
+        for b in s.to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01B3);
+        }
+    }
+    let key = (h & !3) | 4 | flight;
+    if let Ok(mut r) = registry().lock() {
+        r.entry(key & !3).or_insert_with(|| stars.to_vec());
+    }
+    key
+}
+
+/// Une cle venue d'ailleurs (la sauvegarde, le serveur).
+pub fn insert(key: u64, stars: Vec<u64>) {
+    if let Ok(mut r) = registry().lock() {
+        r.insert(key & !3, stars);
+    }
+}
+
+/// Tout le registre.
+pub fn all() -> Vec<(u64, Vec<u64>)> {
+    registry().lock().map(|r| r.iter().map(|(k, v)| (*k, v.clone())).collect()).unwrap_or_default()
+}
+
+/// La duree de vol d'une fusee (1 a 3 ; 1 sans parure).
+pub fn flight(art: u64) -> u8 {
+    ((art & 3) as u8).max(1)
+}
+
+/// Les etoiles d'une fusee (aucune si sa cle est inconnue).
+pub fn stars(art: u64) -> Vec<Star> {
+    if art < 4 {
+        return Vec::new();
+    }
+    registry().lock().ok().and_then(|r| r.get(&(art & !3)).cloned()).unwrap_or_default().into_iter().map(Star::from_code).collect()
+}
+
+/// Les ticks de vie d'une fusee : 10 x (vol + 1), plus `a` (0 a 5) et `b` (0 a 6).
+pub fn life(flight: u8, a: u32, b: u32) -> u32 {
+    10 * (flight as u32 + 1) + a.min(5) + b.min(6)
+}
+
+/// Un tick de vol libre, en blocs par tick.
+pub fn climb(v: [f64; 3]) -> [f64; 3] {
+    [v[0] * 1.15, v[1] + 0.04, v[2] * 1.15]
+}
+
+/// Un tick de poussee sur la robe, en blocs par tick (FireworkRocketEntity.tick, attachee).
+pub fn boost(v: [f64; 3], look: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|k| v[k] + look[k] * 0.1 + (look[k] * 1.5 - v[k]) * 0.5)
+}
+
+/// Le degat de l'eclat : 5 + 2 par etoile a qui la porte (`distance` None), et a moins de 5 blocs ce qu'il en reste.
+pub fn blast(n: usize, distance: Option<f64>) -> f64 {
+    if n == 0 {
+        return 0.0;
+    }
+    let f = 5.0 + 2.0 * n as f64;
+    match distance {
+        None => f,
+        Some(d) if d < 5.0 => f * ((5.0 - d) / 5.0).sqrt(),
+        _ => 0.0,
+    }
+}
+
+/// La forme que donne un objet a l'etoile.
+fn shape_of(id: Id) -> Option<u8> {
+    match id {
+        items::HIDAMA => Some(LARGE),
+        items::GOLD_NUGGET => Some(STAR),
+        items::FEATHER => Some(BURST),
+        _ if crate::dokuro::is(id as crate::blocks::B) => Some(MASK),
+        _ => None,
+    }
+}
+
+/// Une etoile, un fondu ou une fusee de la grille d'artisanat (sans forme : les objets s'y mettent n'importe ou).
+pub fn craft(grid: &[Slot]) -> Option<Stack> {
+    let used: Vec<Stack> = grid.iter().flatten().copied().collect();
+    let count = |f: &dyn Fn(&Stack) -> bool| used.iter().filter(|s| f(s)).count();
+    let dyes: u16 = used.iter().filter_map(|s| crate::dyes::dye_color(s.id)).fold(0, |m, c| m | 1 << c);
+    let n_dyes = count(&|s| crate::dyes::dye_color(s.id).is_some());
+    let powder = count(&|s| s.id == items::SPORE);
+    let stars = count(&|s| s.id == items::HANABI_BOSHI);
+    let paper = count(&|s| s.id == items::WASHI);
+    // La fusee : un papier, une a trois poudres, jusqu'a sept etoiles, rien d'autre.
+    if paper == 1 && (1..=3).contains(&powder) && stars <= MAX_STARS && used.len() == 1 + powder + stars {
+        let codes: Vec<u64> = used.iter().filter(|s| s.id == items::HANABI_BOSHI).map(|s| s.art).collect();
+        return Some(Stack { art: register(powder as u8, &codes), ..Stack::new(items::HANABI, 3) });
+    }
+    // Le fondu : une etoile et des teintures.
+    if stars == 1 && n_dyes >= 1 && n_dyes <= MAX_DYES && used.len() == 1 + n_dyes {
+        let base = used.iter().find(|s| s.id == items::HANABI_BOSHI)?;
+        let mut s = Star::from_code(base.art);
+        s.fades |= dyes;
+        return Some(Stack { art: s.code(), ..Stack::new(items::HANABI_BOSHI, 1) });
+    }
+    // L'etoile : une poudre, des teintures, une forme, un diamant, un cristal de braise au plus.
+    let shapes = count(&|s| shape_of(s.id).is_some());
+    let trail = count(&|s| s.id == items::DIAMOND);
+    let twinkle = count(&|s| s.id == items::EMBER_CRYSTAL);
+    if powder == 1 && (1..=MAX_DYES).contains(&n_dyes) && shapes <= 1 && trail <= 1 && twinkle <= 1 && used.len() == 1 + n_dyes + shapes + trail + twinkle {
+        let shape = used.iter().find_map(|s| shape_of(s.id)).unwrap_or(SMALL);
+        let s = Star { shape, trail: trail == 1, twinkle: twinkle == 1, colors: dyes, fades: 0 };
+        return Some(Stack { art: s.code(), ..Stack::new(items::HANABI_BOSHI, 1) });
+    }
+    None
+}
+
+/// Les lignes d'une fusee ou d'une etoile.
+pub fn lines(st: &Stack) -> Vec<String> {
+    match st.id {
+        items::HANABI => {
+            let mut v = vec![format!("Durée de vol : {}", flight(st.art))];
+            for s in stars(st.art) {
+                v.extend(s.lines());
+            }
+            v
+        }
+        items::HANABI_BOSHI if st.art != 0 => Star::from_code(st.art).lines(),
+        _ => Vec::new(),
+    }
+}
+
+/// Les points d'une gerbe, vus du centre, pour une forme : des directions (les vitesses initiales des eclats, en
+/// blocs par tick) ; `r` tire un nombre de 0 a 1.
+pub fn sparks(shape: u8, mut r: impl FnMut() -> f64) -> Vec<[f64; 3]> {
+    let mut v = Vec::new();
+    match shape {
+        LARGE | SMALL => {
+            // Une boule : des eclats sur une sphere (createParticleBall), 0,25 ou 0,5 de vitesse.
+            let (speed, size): (f64, i32) = if shape == LARGE { (0.5, 4) } else { (0.25, 2) };
+            for i in -size..=size {
+                for j in -size..=size {
+                    for k in -size..=size {
+                        if i.abs() != size && j.abs() != size && k.abs() != size {
+                            continue;
+                        }
+                        let d = [i as f64 + (r() - r()) * 0.5, j as f64 + (r() - r()) * 0.5, k as f64 + (r() - r()) * 0.5];
+                        let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+                        let s = speed / len + r() * 0.05;
+                        v.push([d[0] * s, d[1] * s, d[2] * s]);
+                    }
+                }
+            }
+        }
+        STAR | MASK => {
+            // Une forme plate, tournee : une etoile a cinq branches, ou un masque de kitsune (oreilles, yeux,
+            // museau), tracee par ses contours et repetee en profondeur.
+            let pts: Vec<[f64; 2]> = if shape == STAR {
+                (0..=10).map(|k| {
+                    let a = std::f64::consts::PI * k as f64 / 5.0;
+                    let rad = if k % 2 == 0 { 1.0 } else { 0.42 };
+                    [a.sin() * rad, a.cos() * rad]
+                })
+                .collect()
+            } else {
+                vec![[0.0, -0.9], [-0.55, -0.35], [-0.75, 0.2], [-0.8, 0.95], [-0.35, 0.45], [0.0, 0.5], [0.35, 0.45], [0.8, 0.95], [0.75, 0.2], [0.55, -0.35], [0.0, -0.9]]
+            };
+            let turn = r() * std::f64::consts::TAU;
+            let speed = 0.5;
+            for w in pts.windows(2) {
+                for t in 0..4 {
+                    let f = t as f64 / 4.0;
+                    let p = [w[0][0] + (w[1][0] - w[0][0]) * f, w[0][1] + (w[1][1] - w[0][1]) * f];
+                    let x = p[0] * turn.cos();
+                    let z = p[0] * turn.sin();
+                    v.push([x * speed, p[1] * speed, z * speed]);
+                }
+            }
+            if shape == MASK {
+                for eye in [[-0.3, 0.05], [0.3, 0.05]] {
+                    v.push([eye[0] * turn.cos() * speed, eye[1] * speed, eye[0] * turn.sin() * speed]);
+                }
+            }
+        }
+        _ => {
+            // Le chrysanthème : des eclats lances en tous sens, plus vite (createParticleBurst).
+            for _ in 0..70 {
+                let d = [r() * 2.0 - 1.0, r() * 2.0 - 1.0, r() * 2.0 - 1.0];
+                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-6);
+                let s = 0.2 + r() * 0.5;
+                v.push([d[0] / len * s, d[1] / len * s, d[2] / len * s]);
+            }
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(items: &[Stack]) -> Vec<Slot> {
+        let mut g: Vec<Slot> = items.iter().copied().map(Some).collect();
+        g.resize(9, None);
+        g
+    }
+
+    /// D13n : l'etoile, son fondu, la fusee et son registre ; la vie, la montee, la poussee, l'eclat.
+    #[test]
+    fn hanabi_are_crafted_and_flown() {
+        let d = |c: u8| Stack::new(crate::dyes::dye(c), 1);
+        let powder = Stack::new(items::SPORE, 1);
+        // Une grosse boule rouge et jaune a traine.
+        let st = craft(&grid(&[powder, d(crate::dyes::RED), d(crate::dyes::YELLOW), Stack::new(items::HIDAMA, 1), Stack::new(items::DIAMOND, 1)])).unwrap();
+        let s = Star::from_code(st.art);
+        assert_eq!((st.id, s.shape, s.trail, s.twinkle, s.colors), (items::HANABI_BOSHI, LARGE, true, false, 1 << crate::dyes::RED | 1 << crate::dyes::YELLOW));
+        // Deux formes : rien.
+        assert!(craft(&grid(&[powder, d(1), Stack::new(items::HIDAMA, 1), Stack::new(items::FEATHER, 1)])).is_none());
+        // Sans teinture : rien.
+        assert!(craft(&grid(&[powder, Stack::new(items::FEATHER, 1)])).is_none());
+        // Le fondu en bleu.
+        let faded = craft(&grid(&[st, d(crate::dyes::BLUE)])).unwrap();
+        assert_eq!(Star::from_code(faded.art).fades, 1 << crate::dyes::BLUE);
+        // La fusee : trois, duree 2, deux etoiles.
+        let paper = Stack::new(items::WASHI, 1);
+        let rocket = craft(&grid(&[paper, powder, powder, faded, st])).unwrap();
+        assert_eq!((rocket.id, rocket.n, flight(rocket.art)), (items::HANABI, 3, 2));
+        assert_eq!(stars(rocket.art), vec![Star::from_code(faded.art), s]);
+        assert_eq!(craft(&grid(&[paper, powder, powder, faded, st])).map(|r| r.art), Some(rocket.art), "le meme motif, la meme cle");
+        let plain = craft(&grid(&[paper, powder])).unwrap();
+        assert_eq!((plain.art, flight(plain.art), stars(plain.art)), (1, 1, vec![]));
+        assert!(craft(&grid(&[paper, powder, powder, powder, powder])).is_none(), "quatre poudres : rien");
+        assert!(lines(&rocket).iter().any(|l| l.contains("Grosse boule")) && lines(&rocket)[0] == "Durée de vol : 2");
+        // Le vol.
+        assert_eq!((life(1, 0, 0), life(3, 5, 6)), (20, 51));
+        let v = climb([0.01, 0.05, 0.0]);
+        assert!((v[0] - 0.0115).abs() < 1e-12 && (v[1] - 0.09).abs() < 1e-12);
+        let b = boost([0.0; 3], [1.0, 0.0, 0.0]);
+        assert!((b[0] - 0.85).abs() < 1e-12);
+        let mut v = [0.0; 3];
+        for _ in 0..40 {
+            v = boost(v, [0.0, 0.0, 1.0]);
+        }
+        assert!((v[2] - 1.7).abs() < 1e-6, "la poussee tend vers 1,7 bloc par tick");
+        // L'eclat.
+        assert_eq!((blast(0, None), blast(2, None), blast(2, Some(5.0))), (0.0, 9.0, 0.0));
+        assert!((blast(1, Some(1.25)) - 7.0 * 0.75f64.sqrt()).abs() < 1e-12);
+        assert!(sparks(SMALL, || 0.5).len() > 50 && sparks(MASK, || 0.5).len() > 30);
+    }
+}

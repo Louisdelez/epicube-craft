@@ -213,7 +213,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:llama_spit` | 1 dégât | — | absent | Crachat du yak |
 | `minecraft:wind_charge` | lancé par le joueur : rafale, grand saut | Kazedama `KAZEDAMA` (D10p) | fait : rayon 1,2, recul × 1,22, portes et leviers, chute comptée sous la rafale, lanceur | **Kaze-dama** (boule de vent) |
 | `minecraft:breeze_wind_charge` | rafale du breeze | Rafale du kamaitachi (projectile 12, D10p) | fait : rayon 3, recul × 0,6, un point de dégât | Rafale du kamaitachi |
-| `minecraft:firework_rocket` | feu d'artifice : propulsion d'élytres, arbalète, explosion colorée | — (le bloc `EXPLOSIVE` s'appelle « Feux d'artifice », `shared/src/items.rs:863`, mais c'est la TNT) | absent | Fusée **hanabi** (renommer le bloc explosif « tonneau de poudre » pour éviter la confusion) |
+| `minecraft:firework_rocket` | feu d'artifice : propulsion d'élytres, arbalète, explosion colorée | Fusée hanabi (`server/src/hanabi.rs`, D13n) : vol, éclat, dégâts, poussée de la robe, lanceur | différent : pas encore tirée au dokyu | Fusée **hanabi** (renommer le bloc explosif « tonneau de poudre » pour éviter la confusion) |
 | `minecraft:fishing_bobber` | flotteur : attente 5-30 s (100-600 ticks), accroche les créatures, ramène des objets | Ligne de pêche (`server/src/farm.rs:7`, `:183`) | différent : attente 5-30 s identique, fenêtre de 2 s ; **aucune entité** (une case d'eau visée), n'accroche ni créature ni objet ; butin propre (`farm.rs:19`) | Flotteur **uki** visible qui accroche les créatures |
 | `minecraft:evoker_fangs` | mâchoires sortant du sol, 6 dégâts | Kiba `KIBA` (D11i) | identique (les mâchoires ne s'ouvrent pas) | Mâchoires de shikigami |
 

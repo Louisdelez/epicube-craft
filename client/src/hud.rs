@@ -645,6 +645,8 @@ impl App {
                         None => tip.push(items::label(&st)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    // Une fusee ou une etoile de hanabi : sa duree de vol, ses etoiles.
+                    tip.extend(shared::hanabi::lines(&st).into_iter().map(|l| format!("  {l}")));
                     // Un dokyu bande : son trait.
                     if let Some((bolt, n)) = items::dokyu_loaded(&st) {
                         tip.push(format!("  Bandé : {}{}", items::label(&bolt).to_lowercase(), if n > 1 { " ×3" } else { "" }));

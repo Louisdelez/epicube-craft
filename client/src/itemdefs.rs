@@ -1800,6 +1800,32 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 1.0, 0.0], [5.0, 1.0, 5.0], crust);
             k.b([0.0, 8.6, 0.0], [2.0, 1.0, 2.0], crust);
         }
+        HANABI => {
+            // La fusee hanabi : un tube de washi rouge raye d'or, sa coiffe pointue, sa meche.
+            let (paper, band, cap, fuse) = (ma(0xC8283A, 0xA01C2C, Pat::Bands), m(0xE8C050), m(0xF4E6C8), m(0x5A4630));
+            k.b([0.0, 6.0, 0.0], [4.0, 9.0, 4.0], paper);
+            k.b([0.0, 4.0, 0.0], [4.4, 1.0, 4.4], band);
+            k.b([0.0, 8.4, 0.0], [4.4, 1.0, 4.4], band);
+            k.b([0.0, 11.4, 0.0], [3.0, 1.8, 3.0], cap);
+            k.b([0.0, 12.8, 0.0], [1.6, 1.2, 1.6], cap);
+            k.b([0.0, 1.0, 0.0], [0.8, 2.0, 0.8], fuse);
+        }
+        HANABI_BOSHI => {
+            // L'etoile de hanabi : une boule de poudre grise, piquetee d'eclats de couleur.
+            let (powder, dot) = (ma(0x5A5A62, 0x45454C, Pat::Dots), mp(0xF0C048, Pat::Glow));
+            k.ball([0.0, 4.6, 0.0], 4.2, powder);
+            for (x, y, z) in [(-2.6, 6.0, 2.6), (2.4, 3.2, 2.8), (0.4, 7.6, -2.6), (-2.8, 2.6, -1.4)] {
+                k.b([x, y, z], [1.4, 1.4, 1.4], dot);
+            }
+        }
+        HIDAMA => {
+            // Le hidama : une boule de braise noire fendue de feu.
+            let (coal, fire) = (ma(0x2A2020, 0x1C1414, Pat::Dots), mp(0xF07828, Pat::Glow));
+            k.ball([0.0, 4.6, 0.0], 4.2, coal);
+            k.b([0.0, 4.6, 0.0], [8.8, 1.0, 1.0], fire);
+            k.b([0.0, 4.6, 0.0], [1.0, 8.8, 1.0], fire);
+            k.b([0.0, 6.4, 0.0], [1.0, 1.0, 8.8], fire);
+        }
         SAZAE_GARA => {
             // La coquille de sazae : une valve mauve nacree en spirale, cernee d'epines, son interieur pale.
             let (shell, spine, inner, tip) = (ma(0x9868AC, 0x845898, Pat::Dots), m(0x6A4280), m(0xEADCF0), m(0xC8A0DA));

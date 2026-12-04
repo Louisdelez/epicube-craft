@@ -562,6 +562,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             6 => audio::play_tuned("clic", Some(at), 0.9, 0.6, audio::RANGE),
             _ => audio::play_tuned("gong", Some(at), 0.35, 0.3, audio::RANGE * 0.5),
         },
+        // Les hanabi : le depart (0), l'eclat (1), le gros eclat (2), le scintillement (3) ; le hidama qui allume (4).
+        kind::HANABI => match pitch {
+            0 => audio::play_tuned("tir", Some(at), 0.8, 0.55, audio::RANGE),
+            1 => audio::play_tuned("explosion", Some(at), 0.7, 1.5, audio::RANGE * 6.0),
+            2 => audio::play_tuned("explosion", Some(at), 1.0, 1.1, audio::RANGE * 6.0),
+            3 => audio::play_tuned("casse_verre", Some(at), 0.6, 1.8, audio::RANGE * 4.0),
+            _ => audio::play_tuned("wanyudo", Some(at), 0.7, 1.2, audio::RANGE),
+        },
         // Le mimi-goke s'eveille (0, un cliquetis de vrilles) ou se rendort (1).
         kind::MIMI => match pitch {
             0 => audio::play_tuned("clic", Some(at), 0.8, 0.7, audio::RANGE),

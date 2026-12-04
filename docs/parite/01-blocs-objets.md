@@ -587,9 +587,9 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache ; se pare d'une bannière | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) ; paré d'une bannière à l'établi (`nobori::decorate`, D5i) | — |
 | `minecraft:totem_of_undying` | évite la mort, régénère | Omamori d'immortalité `items::OMAMORI` (D11i) | identique | « Omamori d'immortalité » |
 | `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` (`server/src/hagoromo.rs`, D13m) | identique : portée sur le torse, inutilisable à un cran ; pas encore de fusées pour la propulser | — |
-| `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |
+| `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | Fusée hanabi `HANABI` et étoile `HANABI_BOSHI` (D13n, `shared/src/hanabi.rs`) | différent : couleurs en ensemble (une teinture comptée une fois), pas encore tirées au dokyu | — |
 | `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Œuf `EGG` items.rs:83 (se pose sur un bloc, 1/8, `server/src/farm.rs:125`) | différent : ne se lance pas, jamais 4 poussins ; pas de boule de neige ni d'œufs bleus/bruns | — |
-| `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; la boule de feu reste à faire | partiel : le kazedama est fait (lancé, lanceur, rafale) | ofuda de vent, ofuda de feu |
+| `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; hidama `HIDAMA` (D13n) | identique : le kazedama (lancé, lanceur, rafale) ; le hidama allume en se consumant, le lanceur le tire | ofuda de vent, ofuda de feu |
 | `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | Cristal reiseki `REISEKI` (`shared/src/items.rs`, pose `server/src/mobs/ryujin.rs`) | **identique** (D13b) : se fabrique (perle d'esprit à la place de l'œil de l'Ender), se pose sur obsidienne ou roche-mère, explose (6)  ; rappelle le Ryūjin à quatre sur l'autel (D13c) | — |
 
 ### 20. Armures

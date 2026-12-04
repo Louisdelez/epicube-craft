@@ -684,6 +684,14 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## Les hanabi
+
+Les **hanabi** sont les feux d'artifice. L'**étoile de hanabi** se fabrique sans forme : une **poudre de lanterne**, une à huit **teintures** (ses couleurs), et au plus une forme — un **hidama** pour une grosse boule, une **pépite d'or** pour une étoile, un **crâne** pour un masque de kitsune, une **plume** pour un chrysanthème (sans rien : une petite boule) — plus un **diamant** pour la traîne et un **cristal de braise** pour le scintillement. Une étoile et des teintures lui donnent ses couleurs de **fondu**. La **fusée hanabi** se fait d'un **papier washi**, d'une à trois poudres (sa durée de vol) et de jusqu'à sept étoiles : trois fusées.
+
+Posée d'un clic droit contre un bloc, la fusée part vers le ciel, vit 10 × (vol + 1) ticks et un peu plus, accélère et **éclate** : chaque étoile en gerbe de sa forme et de ses couleurs, avec ses fondus, sa traîne, son scintillement, et un bruit qu'on entend de loin. Une fusée chargée d'étoiles **blesse** à 5 blocs (5 + 2 par étoile, moins avec la distance, si l'éclat voit sa cible). Tenue en vol à la **robe hagoromo**, elle s'y attache et **pousse** où l'on regarde ; si elle porte des étoiles, elle blesse en éclatant celui qu'elle poussait. Le **lanceur** la tire droit devant, et elle éclate sur ce qu'elle touche.
+
+Le **hidama** (un cristal de braise, un charbon, une poudre de lanterne : trois) allume comme le briquet, en se consumant ; le lanceur le tire en petite boule de feu.
+
 ## La robe de plumes hagoromo
 
 La **robe de plumes hagoromo** est l'élytre du jeu (432 crans). Elle ne vole que **portée sur le torse** : en l'air, une pression sur Espace la déploie (pas dans l'eau, ni en selle, ni sous lévitation), et l'on file où l'on regarde ; piquer fait prendre de la vitesse, cabrer la rend en hauteur. En vol, elle perd **un cran par seconde** (la Solidité l'épargne une fois sur niveau + 1 ; rien en créatif). Quand il ne lui reste qu'**un cran**, elle ne casse pas : elle se replie et ne se déploie plus tant qu'on ne l'a pas réparée (à l'enclume avec un voile de makura-gaeshi, ou par le Raccommodage). Elle efface la chute, mais **heurter un mur** en plein vol blesse de toute la vitesse perdue (l'armure n'y peut rien) : dix fois ce qu'on perd en blocs par tick, moins trois.
@@ -1089,7 +1097,8 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
-- La robe hagoromo (D13m) : il n'y a pas encore de fusées hanabi pour la propulser.
+- Les hanabi (D13n) : les couleurs d'une étoile sont un ensemble (une teinture mise deux fois ne compte qu'une fois) ; le dokyu ne tire pas encore de fusées ; dans l'expérience Roblox, on entend les éclats sans voir les gerbes.
+- La robe hagoromo (D13m) : elle plane et se propulse aux fusées hanabi (D13n).
 - Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7), et la glycine céleste ne pousse toujours pas ; le shakujō ne lâche pas ses lueurs flottantes.
 - Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.
 - Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.

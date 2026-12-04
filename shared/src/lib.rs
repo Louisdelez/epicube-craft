@@ -30,6 +30,7 @@ pub mod jubako;
 pub mod dokuro;
 pub mod toro;
 pub mod sasayaki;
+pub mod hanabi;
 pub mod shakujo;
 pub mod shinbitsu;
 pub mod hotaru;

@@ -371,6 +371,19 @@ struct Particle {
     grav: f32,
 }
 
+/// Un eclat de hanabi (FireworkParticles.SparkParticle) : sa couleur, celle de son fondu, s'il scintille, s'il laisse
+/// une traine.
+struct Spark {
+    pos: Vec3,
+    vel: Vec3,
+    age: f32,
+    life: f32,
+    color: [u8; 3],
+    fade: Option<[u8; 3]>,
+    twinkle: bool,
+    trail: bool,
+}
+
 /// Une luciole d'un hotarubukuro (FireflyParticle) : voir `shared::kusa::FIREFLY_LIFE`.
 struct Firefly {
     pos: Vec3,
@@ -1093,6 +1106,10 @@ pub struct App {
     scan_t: f32,
     near: [f32; 3],
     projs: HashMap<u32, ProjView>,
+    /// Les eclats des hanabi ; les robes poussees par une fusee (secondes restantes) ; le tirage des eclats.
+    sparks: Vec<Spark>,
+    boosts: HashMap<u32, f32>,
+    spark_seed: u32,
     clouds: HashMap<u32, CloudView>,
     /// Les flotteurs des pecheurs : (position, touche), par joueur ; et notre propre numero.
     hooks: HashMap<u32, (Vec3, bool)>,
@@ -1348,6 +1365,9 @@ impl App {
             scan_t: 0.0,
             near: [0.0; 3],
             projs: HashMap::new(),
+            sparks: Vec::new(),
+            boosts: HashMap::new(),
+            spark_seed: 0x9E37_79B9,
             clouds: HashMap::new(),
             hooks: HashMap::new(),
             leashes: HashMap::new(),
@@ -1672,6 +1692,20 @@ impl App {
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
                 ServerMsg::CutPick { recipe } => self.cut_sel = recipe,
+                ServerMsg::Hanabi { pos, stars } => {
+                    let at = self.loc(pos);
+                    for code in stars {
+                        self.burst(at, shared::hanabi::Star::from_code(code));
+                    }
+                }
+                ServerMsg::HanabiBoost { who, ticks } => {
+                    self.boosts.insert(who, ticks as f32 / 20.0);
+                }
+                ServerMsg::HanabiDesigns { list } => {
+                    for (k, v) in list {
+                        shared::hanabi::insert(k, v);
+                    }
+                }
                 ServerMsg::ToroState { levels, meta } => {
                     self.toro = (levels, meta);
                     self.toro_pick = (shared::toro::primary(meta), shared::toro::secondary(meta));
@@ -1976,7 +2010,7 @@ impl App {
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
                     // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
-                    if kind == 4 || kind == 15 || kind == 16 || kind == 17 {
+                    if kind == 4 || kind == 15 || kind == 16 || kind == 17 || kind == 18 || kind == 19 {
                         if !self.projs.contains_key(&id) && kind == 4 {
                             audio::play_tuned("lame", Some(at), 0.6, 0.7, audio::RANGE);
                         }
@@ -2000,7 +2034,7 @@ impl App {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
                             // Le crachat s'eclate sans bruit ; la rafale et la balle de la sazae-oni ont leur propre bruit.
-                            10 | 11 | 12 | 15 | 16 | 17 => "",
+                            10 | 11 | 12 | 15 | 16 | 17 | 18 | 19 => "",
                             _ => "casse_terre",
                         };
                         if !sound.is_empty() {
@@ -2365,6 +2399,83 @@ impl App {
                     }
                 }
             }
+        }
+    }
+
+    /// Un tirage de 0 a 1 pour les eclats (xorshift).
+    fn spark_rand(&mut self) -> f64 {
+        let mut x = self.spark_seed;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.spark_seed = x;
+        (x >> 8) as f64 / (1u32 << 24) as f64
+    }
+
+    /// Une etoile eclate : ses eclats partent selon sa forme, chacun d'une de ses couleurs.
+    fn burst(&mut self, at: Vec3, star: shared::hanabi::Star) {
+        let rgb = |c: u32| [(c >> 16) as u8, (c >> 8) as u8, c as u8];
+        let mut colors: Vec<[u8; 3]> = shared::hanabi::Star::rgb(star.colors).into_iter().map(rgb).collect();
+        if colors.is_empty() {
+            colors.push([255, 255, 255]);
+        }
+        let fades: Vec<[u8; 3]> = shared::hanabi::Star::rgb(star.fades).into_iter().map(rgb).collect();
+        let mut seed = self.spark_seed;
+        let dirs = shared::hanabi::sparks(star.shape, || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed >> 8) as f64 / (1u32 << 24) as f64
+        });
+        self.spark_seed = seed | 1;
+        for d in dirs {
+            if self.sparks.len() >= 6000 {
+                break;
+            }
+            let pick = (self.spark_rand() * colors.len() as f64) as usize;
+            let fade = (!fades.is_empty()).then(|| fades[((self.spark_rand() * fades.len() as f64) as usize).min(fades.len() - 1)]);
+            let life = (48.0 + self.spark_rand() as f32 * 12.0) / 20.0;
+            self.sparks.push(Spark { pos: at, vel: Vec3::new(d[0] as f32, d[1] as f32, d[2] as f32) * 20.0, age: 0.0, life, color: colors[pick.min(colors.len() - 1)], fade, twinkle: star.twinkle, trail: star.trail });
+        }
+    }
+
+    /// Les eclats volent, freines (0,91 par tick), tombent un peu ; les traines laissent des points derriere elles ;
+    /// les fusees et les robes poussees crepitent.
+    fn tick_sparks(&mut self, dt: f32) {
+        let k = dt * 20.0;
+        let mut trail = Vec::new();
+        for sp in self.sparks.iter_mut() {
+            sp.vel *= 0.91f32.powf(k);
+            sp.vel.y -= 0.004 * 400.0 * dt;
+            sp.pos += sp.vel * dt;
+            sp.age += dt;
+            if sp.trail && sp.age < sp.life * 0.7 && ((sp.age * 20.0) as i32) % 2 == 0 {
+                trail.push(Spark { pos: sp.pos, vel: Vec3::ZERO, age: 0.0, life: 0.4, color: sp.color, fade: sp.fade, twinkle: false, trail: false });
+            }
+        }
+        self.sparks.retain(|s| s.age < s.life);
+        if self.sparks.len() < 6000 {
+            self.sparks.extend(trail);
+        }
+        // La meche des fusees en vol, et celle des fusees attachees aux robes.
+        let mut fuses: Vec<Vec3> = self.projs.values().filter(|p| p.kind == 18 || p.kind == 19).map(|p| p.pos - p.vel.normalize_or_zero() * 0.3).collect();
+        let me = self.me;
+        let mut done = Vec::new();
+        for (who, t) in self.boosts.iter_mut() {
+            *t -= dt;
+            if *t <= 0.0 {
+                done.push(*who);
+                continue;
+            }
+            let at = if *who == me { Some(self.pos) } else { self.others.get(who).map(|r| r.shown) };
+            fuses.extend(at.map(|p| p + Vec3::Y * 0.4));
+        }
+        for w in done {
+            self.boosts.remove(&w);
+        }
+        for f in fuses {
+            let j = Vec3::new(self.spark_rand() as f32 - 0.5, self.spark_rand() as f32 - 0.5, self.spark_rand() as f32 - 0.5);
+            self.sparks.push(Spark { pos: f, vel: j * 1.5, age: 0.0, life: 0.35, color: [255, 236, 190], fade: None, twinkle: false, trail: false });
         }
     }
 
@@ -3044,6 +3155,12 @@ impl App {
             let sink = 1.6 + (9.0 - speed).max(0.0) * 0.9;
             let want = look * speed - Vec3::Y * sink;
             self.vel += (want - self.vel) * (3.0 * dt).min(1.0);
+            // Une fusee hanabi attachee pousse ou l'on regarde : la vitesse tend vers 1,7 fois le regard par tick,
+            // de moitie a chaque tick (FireworkRocketEntity.tick).
+            if self.boosts.get(&self.me).is_some_and(|t| *t > 0.0) {
+                let target = look * 1.7 * 20.0;
+                self.vel = target + (self.vel - target) * 0.5f32.powf(dt * 20.0);
+            }
         } else {
             // Le corps bouge comme dans Minecraft : a chaque tick (un vingtieme de seconde) la vitesse est
             // multipliee par un frottement, puis recoit une poussee. On l'ecrit ici en continu, pour que le
@@ -3788,7 +3905,15 @@ impl App {
         self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
         for p in self.projs.values_mut() {
             // Les boules de feu du wanyudo, de l'okubi et du Ryujin prennent de l'elan, comme sur le serveur.
-            if p.kind == 1 || p.kind == 13 || p.kind == 14 {
+            if p.kind == 18 {
+                // La fusee hanabi monte : a l'horizontale +15 % par tick, en hauteur +0,04 bloc par tick.
+                let k = dt * 20.0;
+                p.vel.x *= 1.15f32.powf(k);
+                p.vel.z *= 1.15f32.powf(k);
+                p.vel.y += 0.04 * 20.0 * 20.0 * dt;
+            } else if p.kind == 19 {
+                // Tiree en biais : droit devant.
+            } else if p.kind == 1 || p.kind == 13 || p.kind == 14 {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
             } else if p.kind != 1 && p.kind != 4 && p.kind != 15 {
@@ -3804,6 +3929,7 @@ impl App {
             p.life -= dt;
         }
         self.particles.retain(|p| p.life > 0.0);
+        self.tick_sparks(dt);
 
         // Camera : balancement en marchant, champ elargi en courant.
         let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
@@ -4653,6 +4779,14 @@ impl App {
                 let spin = yaw_basis(self.clock * 6.0);
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.5), [236, 92, 30, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.36), [255, 214, 90, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 18 || p.kind == 19 {
+                // La fusee hanabi : un tube de papier rouge, sa coiffe doree, la meche qui crepite.
+                let d = p.vel.normalize_or(Vec3::Y);
+                let side = d.cross(Vec3::X).normalize_or(Vec3::Z);
+                let b = [side, side.cross(d), d];
+                push_box(&mut ents, p.pos, b, Vec3::ZERO, Vec3::new(0.06, 0.06, 0.2), [200, 40, 46, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos + d * 0.22, b, Vec3::ZERO, Vec3::new(0.05, 0.05, 0.04), [236, 190, 70, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos - d * 0.25, b, Vec3::ZERO, Vec3::splat(0.03), [255, 240, 200, 255], Tex::Flat, [0, 0, 255, 0]);
             } else if p.kind == 16 || p.kind == 17 {
                 // Le crane d'Orochi : une petite tete noire (bleue, le crane qui brise tout), ses orbites rouges.
                 let l = self.light_at(p.pos);
@@ -4816,6 +4950,23 @@ impl App {
             let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
             let upv = side.cross(fwd);
             push_box(&mut ents, start + d * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(half, half, len * 0.5), col, Tex::Flat, [0, 255, 0, 0]);
+        }
+        // Les eclats des hanabi : de petits points qui luisent de leur couleur, puis de celle de leur fondu, et qui
+        // scintillent.
+        for sp in &self.sparks {
+            let t = sp.age / sp.life;
+            if sp.twinkle && t > 0.3 && ((sp.age * 20.0) as i32 + (sp.life * 97.0) as i32) % 3 == 0 {
+                continue;
+            }
+            let c = match sp.fade {
+                Some(f) if t > 0.5 => {
+                    let k = ((t - 0.5) * 2.0).min(1.0);
+                    std::array::from_fn::<u8, 3, _>(|i| (sp.color[i] as f32 + (f[i] as f32 - sp.color[i] as f32) * k) as u8)
+                }
+                _ => sp.color,
+            };
+            let size = 0.1 * (1.0 - t * 0.5);
+            push_box(&mut ents, sp.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(size), [c[0], c[1], c[2], 255], Tex::Flat, [0, 0, 255, 0]);
         }
         for p in &self.particles {
             let l = self.light_at(p.pos);

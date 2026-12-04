@@ -156,6 +156,20 @@ impl Server {
                     (true, None)
                 }
             },
+            // La fusee part droit devant, en biais, a 0,5 bloc par tick (FireworkRocketEntity, shotAtAngle).
+            items::HANABI => {
+                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.0172;
+                let vel = (dv + jitter).normalize_or_zero() * 0.5;
+                self.launch_rocket(mouth, vel, st.art, None, None, true);
+                (true, None)
+            }
+            // Le hidama part en petite boule de feu (SmallFireball).
+            items::HIDAMA => {
+                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.1;
+                self.spawn_shot(mouth, (dv + jitter).normalize_or_zero() * 10.0, 1, 5.0, None, None);
+                self.sound(front, shared::proto::sound::HANABI, 4);
+                (true, None)
+            }
             items::LIGHTER => {
                 // Un feu devant lui, sinon la bougie eteinte qui s'y trouve, sinon l'explosif.
                 let lit = if self.world.get(front) == Some((EXPLOSIVE, 0)) {

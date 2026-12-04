@@ -403,6 +403,20 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("gong", ou, 0.35, 0.3)
 		end
+	elseif genre == 109 then
+		-- Les hanabi : le depart (0), l'eclat (1), le gros eclat (2), le scintillement (3) ; le hidama (4).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("tir", ou, 0.8, 0.55)
+		elseif h == 1 then
+			Bruits.jouer("explosion", ou, 0.7, 1.5, 96)
+		elseif h == 2 then
+			Bruits.jouer("explosion", ou, 1.0, 1.1, 96)
+		elseif h == 3 then
+			Bruits.jouer("casse_verre", ou, 0.6, 1.8, 64)
+		else
+			Bruits.jouer("wanyudo", ou, 0.7, 1.2)
+		end
 	elseif genre == 106 then
 		-- Le mimi-goke s'eveille (0) ou se rendort (1).
 		if math.floor(hauteur) == 0 then

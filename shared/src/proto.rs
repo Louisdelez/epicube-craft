@@ -247,6 +247,8 @@ pub mod sound {
     /// Kuraoni sort de terre (0), y rentre (1), rugit (2), flaire (3), charge son cri (4), crie (5), entend (6), son
     /// coeur bat (7).
     pub const KURAONI: u8 = 108;
+    /// Les hanabi (0 depart, 1 eclat, 2 gros eclat, 3 scintillement) ; 4 le hidama qui allume.
+    pub const HANABI: u8 = 109;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -620,6 +622,12 @@ pub enum ServerMsg {
     MobGlow { id: u32, ticks: u16 },
     /// Le phare tōrō ouvert : le niveau de sa pyramide et ses pouvoirs (sa meta, voir `toro`).
     ToroState { levels: u8, meta: u8 },
+    /// Une fusee hanabi eclate en `pos` : ses etoiles (`hanabi::Star::code`), une gerbe chacune.
+    Hanabi { pos: [f64; 3], stars: Vec<u64> },
+    /// Une fusee attachee a la robe de `who` la pousse encore tant de ticks.
+    HanabiBoost { who: u32, ticks: u16 },
+    /// Des motifs de fusees (cle, etoiles), pour les decrire.
+    HanabiDesigns { list: Vec<(u64, Vec<u64>)> },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

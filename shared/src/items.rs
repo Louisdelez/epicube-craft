@@ -449,7 +449,13 @@ pub const OROCHI_HOSHI: Id = LATE_BASE + 62;
 /// La peche grillee (le fruit de chorus eclate) : la peche celeste passee au four. Elle ne se mange pas ; quatre
 /// font le jade lilas, et le shakujo celeste en demande une.
 pub const YAKI_MOMO: Id = LATE_BASE + 63;
-pub const LATE_END: Id = LATE_BASE + 64;
+/// La fusee hanabi (firework_rocket) : sa duree de vol et ses etoiles dans sa parure (voir `hanabi`).
+pub const HANABI: Id = LATE_BASE + 64;
+/// L'etoile de hanabi (firework_star) : sa forme, ses couleurs, ses fondus dans sa parure.
+pub const HANABI_BOSHI: Id = LATE_BASE + 65;
+/// Le hidama, la boule de feu (fire_charge) : il allume comme le briquet, en se consumant ; le lanceur le tire.
+pub const HIDAMA: Id = LATE_BASE + 66;
+pub const LATE_END: Id = LATE_BASE + 67;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1992,6 +1998,9 @@ pub fn name(id: Id) -> String {
         SAZAE_GARA => "Coquille de sazae",
         OROCHI_HOSHI => "Étoile d'Orochi",
         YAKI_MOMO => "Pêche grillée",
+        HANABI => "Fusée hanabi",
+        HANABI_BOSHI => "Étoile de hanabi",
+        HIDAMA => "Hidama",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",

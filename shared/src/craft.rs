@@ -742,6 +742,8 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
         }
         st
     })
+    // Les hanabi : l'etoile, son fondu, la fusee (des recettes sans forme, a quantites libres).
+    .or_else(|| crate::hanabi::craft(grid))
 }
 
 /// La case de la grille que la fabrication ne vide pas : la banniere a motifs ou le soshi que l'on copie reste a
@@ -850,6 +852,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, ZENITH_STONE as Id, b(CELESTE), 4);
     square(v, YAKI_MOMO, b(JADE), 4);
     add(v, &["B", "P"], &[('B', EMBER_CRYSTAL), ('P', YAKI_MOMO)], crate::shakujo::SHAKUJO as Id, 4);
+    // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.
+    add_any(v, &[EMBER_CRYSTAL, COAL, SPORE], HIDAMA, 3);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
     for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE), (JADE, JADE_PILIER)] {
         if let Some(s) = ishi::id(from, SLAB) {

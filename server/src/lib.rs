@@ -32,6 +32,7 @@ mod toro;
 mod sasayaki;
 mod celeste;
 mod hagoromo;
+mod hanabi;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -542,6 +543,8 @@ struct Client {
     /// Les mejiro poses sur ses epaules (gauche, droite), refaits a chaque tick des creatures.
     shoulders: [Option<u32>; 2],
     glide_acc: f64,
+    /// Combien de motifs de fusees il connait (voir `hanabi::tell_hanabi`).
+    hanabi_known: usize,
     /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
     known: Vec3,
     pos_at: Instant,
@@ -645,6 +648,8 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
     jubako: HashMap<u64, Vec<Slot>>,
+    /// Les fusees hanabi en vol (voir `hanabi`).
+    rockets: Vec<hanabi::Rocket>,
     regen: bool,
     spawning: bool,
     /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
@@ -703,12 +708,13 @@ struct Realm {
     drops: Vec<Drop>,
     mobs: Vec<mobs::Mob>,
     projs: Vec<mobs::Proj>,
+    rockets: Vec<hanabi::Rocket>,
     cont_dirty: HashSet<[i32; 3]>,
 }
 
 impl Realm {
     fn new(world: World) -> Realm {
-        Realm { world, drops: Vec::new(), mobs: Vec::new(), projs: Vec::new(), cont_dirty: HashSet::new() }
+        Realm { world, drops: Vec::new(), mobs: Vec::new(), projs: Vec::new(), rockets: Vec::new(), cont_dirty: HashSet::new() }
     }
 }
 
@@ -795,6 +801,10 @@ impl Server {
             pvp: true,
             books: soshi::load(&save_dir_for_rules),
             jubako: jubako::load(&save_dir_for_rules),
+            rockets: {
+                hanabi::load(&save_dir_for_rules);
+                Vec::new()
+            },
             regen: true,
             spawning: true,
             kodama_rest: HashMap::new(),
@@ -951,6 +961,7 @@ impl Server {
             Ok("kuraoni") => srv.demo_kuraoni(),
             Ok("shinbitsu") => srv.demo_shinbitsu(),
             Ok("celeste") => srv.demo_celeste(),
+            Ok("hanabi") => srv.demo_hanabi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1139,6 +1150,7 @@ impl Client {
                         gliding: false,
                         shoulders: [None; 2],
                         glide_acc: 0.0,
+                        hanabi_known: 0,
                         known: Vec3::ZERO,
                         pos_at: now,
                         charge: None,
@@ -2345,6 +2357,7 @@ impl Server {
         std::mem::swap(&mut self.drops, &mut r.drops);
         std::mem::swap(&mut self.mobs, &mut r.mobs);
         std::mem::swap(&mut self.projs, &mut r.projs);
+        std::mem::swap(&mut self.rockets, &mut r.rockets);
         std::mem::swap(&mut self.cont_dirty, &mut r.cont_dirty);
         self.parked[self.dim as usize] = Some(r);
         self.dim = dim;
@@ -2925,6 +2938,10 @@ impl Server {
         }
         // Un livre ecrit s'ouvre, pour y ecrire ou le lire.
         if !busy && self.clients.get(&id).is_some_and(|c| c.held().is_some_and(shared::soshi::is_writing)) && self.book_open(id) {
+            return true;
+        }
+        // Une fusee hanabi part, pousse la robe ; le hidama allume.
+        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::HANABI | items::HIDAMA))) && self.hanabi_use(id, target) {
             return true;
         }
         // Le horagai sonne.
@@ -4878,6 +4895,9 @@ impl Server {
         }
         self.tick_hooks();
         self.tick_gliders();
+        if self.tick % TPS as u64 == 7 {
+            self.tell_hanabi();
+        }
         self.tick_veils();
         if self.mods.is_some() {
             for (dim, kind, skin, pos) in std::mem::take(&mut self.mod_deaths) {
@@ -4899,6 +4919,7 @@ impl Server {
 
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
+        self.tick_rockets();
         self.tick_furnaces();
         self.tick_brewers();
         self.tick_clouds();
@@ -5272,6 +5293,7 @@ impl Server {
         self.enter(back);
         self.save_books();
         self.save_jubako();
+        self.save_hanabi();
         if let (Some(host), Some(dir)) = (&self.mods, &self.save_dir) {
             host.save(dir);
         }
