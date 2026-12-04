@@ -43,6 +43,7 @@ mod awa;
 mod shonyu;
 mod suisho;
 mod goke;
+mod kanketsu;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -749,6 +750,8 @@ struct Server {
     shrieks: HashMap<[i32; 3], sasayaki::Shriek>,
     /// Les charges de sasayaki-goke en route, par haha-goke (dimension, case ; voir `goke`). Non sauvees.
     goke: HashMap<(u8, [i32; 3]), Vec<shared::goke::Cursor>>,
+    /// Les funki-ishi sous l'eau : le temps qui reste a leur somnolence ou a leur jet (voir `kanketsu`). Non sauvees.
+    funki: HashMap<(u8, [i32; 3]), u32>,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
@@ -847,6 +850,7 @@ impl Server {
             heard: HashMap::new(),
             shrieks: HashMap::new(),
             goke: HashMap::new(),
+            funki: HashMap::new(),
             spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
@@ -1029,6 +1033,7 @@ impl Server {
             Ok("shonyu") => srv.demo_shonyu(),
             Ok("suisho") => srv.demo_suisho(),
             Ok("goke") => srv.demo_goke(),
+            Ok("kanketsu") => srv.demo_kanketsu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2343,7 +2348,7 @@ impl Server {
         }
         let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
         // Une pointe de concretion dressee sous les pieds (PointedDripstoneBlock.fallOn).
-        let spike = self.world.get(feet).is_some_and(|s| shared::shonyu::pointed(s, false) && shared::shonyu::thickness(s.1) == shared::shonyu::TIP);
+        let spike = self.world.get(feet).is_some_and(|s| s.0 == blocks::STALACTITE && shared::shonyu::pointed(s, false) && shared::shonyu::thickness(s.1) == shared::shonyu::TIP);
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
             return;
@@ -3866,7 +3871,7 @@ impl Server {
             // La concretion pend si l'on regarde en haut et qu'elle le peut, sinon elle se dresse, et l'inverse ; son
             // epaisseur d'apres ses voisines, soudee a une pointe opposee sauf en se baissant
             // (PointedDripstoneBlock.getStateForPlacement).
-            blocks::STALACTITE => {
+            blocks::STALACTITE | shared::kanketsu::TOGE => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 let first = look[1] > 0.0;
                 let down = [first, !first].into_iter().find(|d| shared::shonyu::holds(*d, get([cell[0], cell[1] + if *d { 1 } else { -1 }, cell[2]]))).unwrap_or(first);
@@ -5181,6 +5186,7 @@ impl Server {
         self.tick_kanju();
         self.tick_vibrations();
         self.tick_goke();
+        self.tick_funki();
         self.tick_raids();
         self.tick_charges();
         self.tick_seats();

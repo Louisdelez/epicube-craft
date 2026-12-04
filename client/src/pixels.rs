@@ -3453,6 +3453,12 @@ fn ishi_tiles(img: &mut Img) {
     }
     // La sasayaki-suji, les veines de la mousse des murmures.
     suji().blit(img, at(228), 255);
+    // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
+    funki(false).blit(img, at(229), 255);
+    funki(true).blit(img, at(230), 255);
+    let upside: Vec<String> = DRIP.iter().rev().map(|r| r.to_string()).collect();
+    let toge: &Pal = &[('a', 0xA88A18), ('b', 0xD8B828), ('c', 0xF8E070)];
+    Canvas::cutout(&upside, toge).blit(img, at(231), 255);
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
@@ -3553,6 +3559,36 @@ fn suisho(k: u8) -> Canvas {
 /// dressees, de plus en plus hautes, claires a gauche, ombrees a droite, cernees de violet.
 /// La sasayaki-suji : des veines bleu nuit qui se ramifient sur un fond vide, avec des points d'un cyan pale ou
 /// elles se croisent (le motif se raccorde d'une case a l'autre).
+fn funki(top: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 7, 691) & 15) as f32 - 7.5) * 0.03;
+        // Une croute de soufre bosselee, des veines rouille, des trous ou fume le gaz.
+        let bump = ((x * 0.45).sin() + (y * 0.38 + (x * 0.2).cos() * 2.0).sin()) * 0.06;
+        let pit = shared::util::hash(xi / 3, yi / 3, 5, 692) % 23 == 0;
+        let rust = ((x * 0.31 + y * 0.17).sin() * (y * 0.23).cos()).abs() < 0.05;
+        let c = if top {
+            let d = ((x - 15.5).powi(2) + (y - 15.5).powi(2)).sqrt();
+            if d < 4.0 {
+                tone(0x2A2010, 1.0 + grain)
+            } else if d < 6.0 {
+                tone(0x8A5A18, 1.0 + grain)
+            } else if d < 7.0 {
+                tone(0xF8E890, 1.0 + grain)
+            } else {
+                tone(0xE0C030, 1.0 + bump + grain)
+            }
+        } else if pit {
+            tone(0x4A3A14, 1.0)
+        } else if rust {
+            tone(0xB06A20, 1.0 + grain)
+        } else {
+            tone(0xE0C030, 1.0 + bump + grain)
+        };
+        c
+    })
+}
+
 fn suji() -> Canvas {
     drawn(false, move |x, y| {
         let w = std::f32::consts::TAU / N as f32;

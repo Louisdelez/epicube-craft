@@ -263,6 +263,8 @@ pub mod sound {
     pub const SUISHO: u8 = 115;
     /// La sasayaki-goke s'etend (0) ; une haha-goke eclot (1) ; une pousse nait de la mousse (2).
     pub const GOKE: u8 = 116;
+    /// Une funki-ishi jaillit (0) ; le jet sans fin gronde (1).
+    pub const KANKETSU: u8 = 117;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -595,6 +595,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // La sasayaki-goke s'etend (0, un froissement mouille) ; la haha-goke eclot (1, un souffle grave) ; une
         // pousse nait (2).
+        // La funki-ishi jaillit (0, un grand jet d'eau) ; le jet sans fin gronde (1).
+        kind::KANKETSU => match pitch {
+            0 => audio::play_tuned("plouf", Some(at), 1.0, 0.5, audio::RANGE * 1.5),
+            _ => audio::play_tuned("plouf", Some(at), 0.5, 0.4, audio::RANGE),
+        },
         kind::GOKE => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 0.25, 0.7, audio::RANGE * 0.5),
             1 => audio::play_tuned("gong", Some(at), 0.5, 0.45, audio::RANGE),

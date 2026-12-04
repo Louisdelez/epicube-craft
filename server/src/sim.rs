@@ -173,7 +173,9 @@ impl Server {
             // Le kaimen boit l'eau qui le touche ; gorge d'eau, il seche a Yomi.
             shared::kaimen::KAIMEN | shared::kaimen::NURE => self.kaimen_react(p, b),
             // La concretion : son appui (elle tombe ou casse), son epaisseur (voir `shonyu`).
-            STALACTITE => self.shonyu_react(p, m),
+            STALACTITE | shared::kanketsu::TOGE => self.shonyu_react(p, m),
+            // La funki-ishi : son eau, sa chaleur (voir `kanketsu`).
+            shared::kanketsu::FUNKI => self.funki_wake(p),
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {
@@ -371,7 +373,7 @@ impl Server {
                 }
             }
             WATER | LAVA => self.fluid(p, b, m),
-            STALACTITE => self.shonyu_unsupported(p, m),
+            STALACTITE | shared::kanketsu::TOGE => self.shonyu_unsupported(p, m),
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),
@@ -654,6 +656,13 @@ impl Server {
         }
         if b == STALACTITE {
             return self.tick_stalactite(p, m);
+        }
+        // L'iō-toge pousse sous l'iō-ishi ; la funki-ishi s'eveille (voir `kanketsu`).
+        if b == shared::kanketsu::TOGE {
+            return self.toge_grow(p, m);
+        }
+        if b == shared::kanketsu::FUNKI {
+            return self.funki_wake(p);
         }
         // La roche-mere de suishō fait pousser ses pousses (voir `suisho`).
         if b == shared::suisho::BUDDING {

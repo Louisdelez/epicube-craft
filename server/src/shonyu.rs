@@ -10,16 +10,17 @@ impl Server {
     /// casse (celle qui se dresse, au tick suivant) ; sinon son epaisseur suit ses voisines.
     pub(crate) fn shonyu_react(&mut self, p: [i32; 3], m: u8) {
         let down = shonyu::down(m);
+        let kind = self.world.get(p).map_or(STALACTITE, |x| x.0);
         let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
         let Some(support) = self.world.get(add(p, [0, if down { 1 } else { -1 }, 0])) else { return };
         if !shonyu::holds(down, support) {
-            self.world.schedule(p, STALACTITE, if down { 2 } else { 1 }, 0);
+            self.world.schedule(p, kind, if down { 2 } else { 1 }, 0);
             return;
         }
         let merge = shonyu::thickness(m) == shonyu::TIP_MERGE;
         let th = shonyu::thickness_at(p, down, merge, get);
         if th != shonyu::thickness(m) {
-            self.world.set(p, STALACTITE, shonyu::meta(down, th));
+            self.world.set(p, kind, shonyu::meta(down, th));
         }
     }
 
@@ -41,7 +42,7 @@ impl Server {
             len += 1;
             let tip = shonyu::is_tip(s, true);
             let hurt = if tip { shonyu::hurt_per_block(len) } else { 0.0 };
-            self.start_fall_hurting(q, STALACTITE, s.1, hurt);
+            self.start_fall_hurting(q, s.0, s.1, hurt);
             if tip {
                 break;
             }

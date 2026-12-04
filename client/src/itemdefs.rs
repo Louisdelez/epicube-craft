@@ -1879,6 +1879,15 @@ pub fn design(id: Id) -> Kit {
             k.r([-3.3, 11.8, 0.0], [3.0, 0.4, 3.0], lens, [0.0, 0.0, 35.0]);
             k.r([3.0, 2.7, 0.0], [2.0, 2.4, 2.0], copper, [0.0, 0.0, 35.0]);
         }
+        // L'iō : une motte de soufre jaune, grumeleuse, aux cristaux pales.
+        IO => {
+            let (body, glint) = (ma(0xE8C82A, 0xC8A418, Pat::Dots), mp(0xFFF2A0, Pat::Glow));
+            k.b([0.0, 4.0, 0.0], [7.0, 5.0, 6.0], body);
+            k.b([1.6, 7.4, 0.4], [4.0, 3.0, 4.0], body);
+            k.b([-2.6, 6.2, -0.6], [2.4, 2.2, 2.6], body);
+            k.b([1.2, 9.2, 2.0], [1.2, 1.0, 0.4], glint);
+            k.b([-2.0, 5.0, 3.1], [1.4, 1.2, 0.2], glint);
+        }
         SUISHO | HIBIKI => {
             // Un eclat de cristal : le suishō lilas et clair, le hibiki sombre ou luit une onde bleu-vert.
             let (body, glint) = if id == SUISHO { (ma(0xB898E8, 0x9C78D8, Pat::Dots), mp(0xF0E6FF, Pat::Glow)) } else { (ma(0x1E3A48, 0x14303C, Pat::Dots), mp(0x40E8D0, Pat::Glow)) };

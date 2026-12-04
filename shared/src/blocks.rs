@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::goke::END;
+pub const HIGH_END: B = crate::kanketsu::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1069,6 +1069,9 @@ pub mod t {
     pub const BUD_ICONS: u16 = ISHI0 + 224;
     /// La sasayaki-suji, les veines de la mousse des murmures.
     pub const SUJI: u16 = ISHI0 + 228;
+    /// La funki-ishi : son flanc, son dessus ; l'iō-toge en main.
+    pub const FUNKI: u16 = ISHI0 + 229;
+    pub const TOGE_ICON: u16 = ISHI0 + 231;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1221,7 +1224,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1953,7 +1956,7 @@ pub fn model_kind(b: B) -> u8 {
         crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         crate::kanju::KANJU => crate::copper::KANJU,
         crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
-        STALACTITE => crate::copper::DRIPSTONE,
+        STALACTITE | crate::kanketsu::TOGE => crate::copper::DRIPSTONE,
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => crate::copper::BUD + crate::suisho::stage(b).unwrap_or(0),
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
@@ -2418,6 +2421,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::suisho::BUDDING => t::BUDDING,
         crate::suisho::KAGE_SHOJI => t::KAGE_SHOJI,
         crate::goke::SUJI => t::SUJI,
+        crate::kanketsu::TOGE => t::ISHI0 + 42,
+        crate::kanketsu::FUNKI if f == 2 => t::FUNKI + 1,
+        crate::kanketsu::FUNKI => t::FUNKI,
         BASALT => t::BASALT,
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,

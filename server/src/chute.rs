@@ -88,7 +88,7 @@ impl Server {
             let here = self.world.get(cell).map_or(blocks::STONE, |x| x.0);
             let below = self.world.get([cell[0], cell[1] - 1, cell[2]]).map_or(blocks::STONE, |x| x.0);
             // La concretion qui tombe ne se repose pas : elle se brise et se ramasse.
-            let lands = free(here) && !free(below) && f.b != blocks::STALACTITE;
+            let lands = free(here) && !free(below) && !shared::shonyu::is_spike(f.b);
             gone.push((f.id, f.pos, f.b, f.m, lands, f.top - f.pos.y, f.hurt));
         }
         let ids: HashSet<u32> = gone.iter().map(|g| g.0).collect();
@@ -123,7 +123,7 @@ impl Server {
             let per = if b == blocks::ANVIL { 2.0 } else { hurt };
             if per > 0.0 && blocks_fallen > 0.0 {
                 let dmg = (blocks_fallen * per).floor().min(40.0);
-                let kind = if b == blocks::STALACTITE { blessure::Dmg::Stalactite } else { blessure::Dmg::FallingBlock };
+                let kind = if shared::shonyu::is_spike(b) { blessure::Dmg::Stalactite } else { blessure::Dmg::FallingBlock };
                 let hit = |p: Vec3, hw: f64, h: f64| (p.x - pos.x).abs() < 0.49 + hw && (p.z - pos.z).abs() < 0.49 + hw && p.y < pos.y + 0.98 && p.y + h > pos.y;
                 let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && hit(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
                 for p in players {

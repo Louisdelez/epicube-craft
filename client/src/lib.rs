@@ -363,6 +363,9 @@ struct OrbView {
 }
 
 /// Eclat projete quand un bloc casse.
+/// La tuile d'une gouttelette de geyser (pas une vraie tuile : une perle blanche, qui vit hors de l'eau).
+const SPRAY: u16 = u16::MAX - 1;
+
 struct Particle {
     pos: Vec3,
     vel: Vec3,
@@ -1239,6 +1242,8 @@ pub struct App {
     bushes: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les cases des colonnes de bulles proches (et leur sens), relues chaque seconde.
     awa: Vec<(IVec3, bool)>,
+    /// Les funki-ishi proches, relues avec les colonnes de bulles (voir `shared::kanketsu`).
+    funki: Vec<IVec3>,
     awa_scan: f32,
     fireflies: Vec<Firefly>,
     /// Les phares tōrō de chaque chunk : ceux qui sont allumes lancent leur faisceau.
@@ -1455,6 +1460,7 @@ impl App {
             spores: HashMap::new(),
             bushes: HashMap::new(),
             awa: Vec::new(),
+            funki: Vec::new(),
             awa_scan: 0.0,
             fireflies: Vec::new(),
             toros: HashMap::new(),
@@ -2268,6 +2274,20 @@ impl App {
     }
 
     /// Les effets comme le serveur les compte (pour les facteurs de vitesse et de minage).
+    /// Est-on dans le jet d'une funki-ishi qui jaillit (sa colonne, de la pierre au sommet du jet) ?
+    fn in_geyser(&self) -> bool {
+        let (x, z) = (self.pos.x.floor() as i32, self.pos.z.floor() as i32);
+        let feet = (self.pos.y + 0.1).floor() as i32;
+        let reach = shared::kanketsu::MAX_DEPTH * 6 + 1;
+        (1..=reach).any(|k| {
+            let y = feet - k;
+            let (b, m) = self.world.block(x, y, z);
+            b == shared::kanketsu::FUNKI
+                && m & shared::kanketsu::ERUPTING != 0
+                && shared::kanketsu::depth([x, y, z], |p| self.world.block(p[0], p[1], p[2])).is_some_and(|h| feet < shared::kanketsu::jet_top([x, y, z], h))
+        })
+    }
+
     fn fx_all(&self) -> shared::effects::Effects {
         shared::effects::Effects { list: self.effects.iter().map(|e| shared::effects::Effect::new(e.0, e.1, e.2 as i32)).collect() }
     }
@@ -3300,6 +3320,8 @@ impl App {
                     shared::awa::column(b, m).map(|up| (up, self.world.block(x, y + 1, z).0 == shared::blocks::AIR))
                 });
                 let rise = match column {
+                    // Dans le jet d'une funki-ishi, on est porte vers le haut.
+                    _ if !in_lava && self.in_geyser() => shared::kanketsu::LIFT,
                     Some((up, top)) if !in_lava => shared::awa::push(up, top),
                     _ => (if in_lava { 0.8 } else { 1.6 }) * if jump { 1.0 } else { -1.0 },
                 };
@@ -3343,6 +3365,11 @@ impl App {
                     ease(self.vel.y, -78.4, 0.98f32.powf(ticks))
                 };
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
+                // Le jet d'une funki-ishi porte jusqu'a son sommet, cinq fois la hauteur de l'eau.
+                if self.in_geyser() {
+                    let lift = shared::kanketsu::LIFT;
+                    (self.vel.y, self.vel_end.y) = (self.vel.y.max(lift), self.vel_end.y.max(lift));
+                }
                 // Pose au sol, on appuie assez pour le toucher a chaque image. Sans cela, quand les images
                 // se suivent de pres, la gravite d'une seule ne suffit pas : le corps decolle une image sur
                 // deux, et tremble.
@@ -3919,6 +3946,7 @@ impl App {
             self.awa_scan = 1.0;
             let me = self.pos.floor().as_ivec3();
             self.awa.clear();
+            self.funki.clear();
             for y in -16..=16 {
                 for z in -16..=16 {
                     for x in -16..=16 {
@@ -3926,6 +3954,9 @@ impl App {
                         let (b, m) = self.world.block(q.x, q.y, q.z);
                         if let Some(up) = shared::awa::column(b, m) {
                             self.awa.push((q, up));
+                        }
+                        if b == shared::kanketsu::FUNKI {
+                            self.funki.push(q);
                         }
                     }
                 }
@@ -3938,6 +3969,28 @@ impl App {
                 let at = q.as_vec3() + Vec3::new(0.2 + f(3) * 0.6, f(4), 0.2 + f(5) * 0.6);
                 let vel = Vec3::new(0.0, if *up { 2.4 } else { -1.6 }, 0.0);
                 self.particles.push(Particle { pos: at, vel, life: 0.6 + f(6) * 0.4, tile: t::BUBBLE, grav: 0.0 });
+            }
+        }
+        // Les funki-ishi proches : le gaz jaune a la surface de l'eau, la gerbe blanche de leur jet.
+        for (k, q) in self.funki.iter().enumerate() {
+            let (b, m) = self.world.block(q.x, q.y, q.z);
+            let Some(h) = shared::kanketsu::depth([q.x, q.y, q.z], |p| self.world.block(p[0], p[1], p[2])).filter(|_| b == shared::kanketsu::FUNKI) else { continue };
+            let r = |j: i32| (hash(q.x ^ k as i32, q.y + j, q.z, seed ^ 0x10F) & 0xFFFF) as f32 / 65535.0;
+            let surface = (q.y + h + 1) as f32;
+            if r(0) < dt * 3.0 {
+                let (a, d) = (r(1) * std::f32::consts::TAU, r(2) * 3.0);
+                let at = Vec3::new(q.x as f32 + 0.5 + a.cos() * d, surface + 0.05, q.z as f32 + 0.5 + a.sin() * d);
+                self.particles.push(Particle { pos: at, vel: Vec3::new(0.0, 0.4, 0.0), life: 1.6, tile: t::ISHI0 + 42, grav: 0.0 });
+            }
+            if m & shared::kanketsu::ERUPTING != 0 {
+                let n = (dt * 90.0 + r(3)).floor() as i32;
+                for j in 0..n {
+                    let s = |i: i32| (hash(q.x ^ j, q.y + i, q.z ^ k as i32, seed ^ 0x1E7) & 0xFFFF) as f32 / 65535.0;
+                    let at = Vec3::new(q.x as f32 + 0.2 + s(1) * 0.6, q.y as f32 + 1.0, q.z as f32 + 0.2 + s(2) * 0.6);
+                    let speed = shared::kanketsu::LIFT * (0.9 + s(3) * 0.4);
+                    let life = (shared::kanketsu::jet_top([q.x, q.y, q.z], h) - q.y) as f32 / speed;
+                    self.particles.push(Particle { pos: at, vel: Vec3::new((s(4) - 0.5) * 0.6, speed, (s(5) - 0.5) * 0.6), life, tile: SPRAY, grav: 0.0 });
+                }
             }
         }
         // Les kusudama proches (SporeBlossomBlock.animateTick) : une spore tombe de dessous la fleur, et d'autres
@@ -5059,6 +5112,11 @@ impl App {
             // Une bulle : une petite perle claire.
             if p.tile == t::BUBBLE {
                 push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.05), [210, 240, 255, 255], Tex::Flat, [0, 255, 0, 0]);
+                continue;
+            }
+            // Une gouttelette de geyser : une perle blanche, un peu plus grosse.
+            if p.tile == SPRAY {
+                push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.06), [225, 240, 255, 255], Tex::Flat, [0, 0, 255, 0]);
                 continue;
             }
             push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(0.045), [255; 4], Tex::Tile(p.tile), l);

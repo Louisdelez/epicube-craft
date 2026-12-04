@@ -50,14 +50,19 @@ pub fn meta(down: bool, thick: u8) -> u8 {
     down as u8 | thick << 1
 }
 
+/// Une concretion ou une iō-toge (D15i, qui en suit les formes) ?
+pub fn is_spike(b: B) -> bool {
+    b == STALACTITE || b == crate::kanketsu::TOGE
+}
+
 /// Une concretion dans ce sens ?
 pub fn pointed(s: (B, u8), down: bool) -> bool {
-    s.0 == STALACTITE && self::down(s.1) == down
+    is_spike(s.0) && self::down(s.1) == down
 }
 
 /// Une pointe (soudee comprise si `merged`) ?
 pub fn is_tip(s: (B, u8), merged: bool) -> bool {
-    s.0 == STALACTITE && (thickness(s.1) == TIP || (merged && thickness(s.1) == TIP_MERGE))
+    is_spike(s.0) && (thickness(s.1) == TIP || (merged && thickness(s.1) == TIP_MERGE))
 }
 
 fn step(p: [i32; 3], dy: i32) -> [i32; 3] {
@@ -154,14 +159,14 @@ pub fn dripping(p: [i32; 3], yomi: bool, get: impl Fn([i32; 3]) -> (B, u8)) -> O
 }
 
 /// La pointe en `t` peut-elle s'allonger (canTipGrow) : devant elle, de l'air, ou une pointe opposee non soudee.
-fn tip_can_grow(t: [i32; 3], down: bool, get: &impl Fn([i32; 3]) -> (B, u8)) -> bool {
+pub(crate) fn tip_can_grow(t: [i32; 3], down: bool, get: &impl Fn([i32; 3]) -> (B, u8)) -> bool {
     let n = get(step(t, dir(down)));
     n.0 == AIR || (pointed(n, !down) && thickness(n.1) == TIP)
 }
 
 /// La pointe en `t` s'allonge d'une case (grow) : dans l'air ou l'eau, une nouvelle pointe ; contre une pointe
 /// opposee, les deux se soudent. Les cases a poser.
-fn grow_at(t: [i32; 3], down: bool, get: &impl Fn([i32; 3]) -> (B, u8)) -> Vec<([i32; 3], u8)> {
+pub(crate) fn grow_at(t: [i32; 3], down: bool, get: &impl Fn([i32; 3]) -> (B, u8)) -> Vec<([i32; 3], u8)> {
     let target = step(t, dir(down));
     let s = get(target);
     if pointed(s, !down) && thickness(s.1) == TIP {
@@ -177,7 +182,7 @@ fn grow_at(t: [i32; 3], down: bool, get: &impl Fn([i32; 3]) -> (B, u8)) -> Vec<(
 /// Une concretion pousse du sol sous la pointe en `t` (growStalagmiteBelow) : on descend dix cases au plus a
 /// travers ce qui laisse passer la goutte ; une pointe dressee s'y allonge, un dessus plein (hors de l'eau) en
 /// recoit une.
-fn below(t: [i32; 3], get: &impl Fn([i32; 3]) -> (B, u8)) -> Vec<([i32; 3], u8)> {
+pub(crate) fn below(t: [i32; 3], get: &impl Fn([i32; 3]) -> (B, u8)) -> Vec<([i32; 3], u8)> {
     let mut q = t;
     for _ in 0..MAX_BELOW {
         q = step(q, -1);

@@ -474,7 +474,9 @@ pub const EZU_SHIRO: Id = LATE_BASE + 73;
 pub const EZU: Id = LATE_BASE + 74;
 /// L'umi-no-kokoro, le coeur des mers (heart_of_the_sea) : avec huit coquilles d'omugai, il fait le kanju.
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
-pub const LATE_END: Id = LATE_BASE + 76;
+/// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
+pub const IO: Id = LATE_BASE + 76;
+pub const LATE_END: Id = LATE_BASE + 77;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1144,6 +1146,7 @@ pub fn icon(id: Id) -> u16 {
         IRON_DOOR => return t::DOOR_ICONS + 1,
         // La concretion se montre dressee.
         STALACTITE => return t::STALAGMITE,
+        crate::kanketsu::TOGE => return t::TOGE_ICON,
         // Le cristal de roche et les pousses de suishō, dresses.
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as u16,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
@@ -1275,7 +1278,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         LEVER | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
-        STALACTITE if m & 1 == 1 => [0, 1, 0],
+        STALACTITE | crate::kanketsu::TOGE if m & 1 == 1 => [0, 1, 0],
         // Les pousses de suishō et le cristal, a la face qu'ils touchent.
         _ if crate::suisho::is_crystal(b) => crate::suisho::support(m),
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
@@ -1341,6 +1344,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below) || below == STALACTITE,
+        crate::kanketsu::TOGE => opaque(below) || below == b,
         LOTUS => below == WATER,
         // Le frai de gama, sur une source d'eau (FrogspawnBlock.mayPlaceOn ; la source, verifiee par le serveur).
         GAMA_TAMAGO => below == WATER,
@@ -2159,6 +2163,7 @@ pub fn name(id: Id) -> String {
         RYUGU_KAKERA => "Éclat de Ryūgū",
         RYUGU_TAMA => "Perle de Ryūgū",
         UMI_KOKORO => "Umi-no-kokoro",
+        IO => "Iō",
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
@@ -2260,6 +2265,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::suisho::BUD_L as Id => "Grande pousse de suishō",
             _ if id == crate::suisho::KAGE_SHOJI as Id => "Kage-shōji",
             _ if id == crate::goke::SUJI as Id => "Sasayaki-suji",
+            _ if id == crate::kanketsu::TOGE as Id => "Iō-toge",
+            _ if id == crate::kanketsu::FUNKI as Id => "Funki-ishi",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
