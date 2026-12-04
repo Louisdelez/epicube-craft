@@ -558,6 +558,12 @@ impl Server {
         }
         self.world.set([o[0] + 2, o[1], o[2] + 3], URUSHI_KAI, shared::hotaru::DOWN);
         self.world.set([o[0] - 7, o[1], o[2] + 5], URUSHI, 0);
+        // Un kodama, ne sans coeur, devant le tronc eveille : sous le regard du joueur, il se fige.
+        let id = self.next_drop;
+        self.spawn_mob(shared::mobs::KODAMA_MOB, Vec3::new(o[0] as f64 + 2.5, o[1] as f64, o[2] as f64 + 7.5), 0.0, 1.0);
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            m.yaw = std::f64::consts::PI;
+        }
         self.time = 0.4;
         self.world.updates.clear();
     }

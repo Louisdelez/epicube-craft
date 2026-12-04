@@ -49,6 +49,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::SPIDER => "une tsuchigumo",
         mk::BOMBYX => "une lanterne hantée",
         mk::SHADE => "un yūrei",
+        mk::KODAMA_MOB => "un kodama",
         mk::BRAISIER => "un wanyūdō",
         mk::WYRM => "le Ryūjin",
         mk::VILLAGER => "un villageois",

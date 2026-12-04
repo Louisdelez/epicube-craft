@@ -567,6 +567,8 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     regen: bool,
     spawning: bool,
+    /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
+    kodama_rest: HashMap<[i32; 3], u64>,
     /// Les ticks avant que le makura-gaeshi ne cherche qui ne dort pas (voir `mobs::makura`).
     makura_tick: i32,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
@@ -695,6 +697,7 @@ impl Server {
             books: soshi::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
+            kodama_rest: HashMap::new(),
             makura_tick: 0,
             private: false,
             host_account: None,

@@ -165,6 +165,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::MAKURA => ("grue", 0.7),
         // Le tsukimono : la voix du villageois, rauque et grave.
         mk::TSUKIMONO => ("villageois", 0.6),
+        // Le kodama : un craquement de bois sec.
+        mk::KODAMA_MOB => ("coup_bois", 0.55),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -387,6 +389,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::CHOCHIN => match pitch {
             0 => audio::play_tuned("lame", Some(at), 0.8, 0.5, audio::RANGE),
             _ => audio::play_tuned("clic", Some(at), 0.8, 0.8, audio::RANGE),
+        },
+        // Le kodama : il nait d'un craquement, tressaille sous les coups, tombe en poussiere.
+        kind::KODAMA => match pitch {
+            0 => audio::play_tuned("casse_bois", Some(at), 0.9, 0.5, audio::RANGE),
+            1 => audio::play_tuned("coup_bois", Some(at), 0.9, 0.7, audio::RANGE),
+            _ => audio::play_tuned("casse_bois", Some(at), 1.0, 0.8, audio::RANGE),
         },
         kind::TSUKI => match pitch {
             0 => audio::play_tuned("yurei", Some(at), 0.8, 1.3, audio::RANGE),

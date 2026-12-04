@@ -4086,6 +4086,11 @@ impl App {
                 let t = self.clock as f32 * 47.0 + m.yaw * 13.0;
                 origin += Vec3::new(t.sin() * 0.035, 0.0, (t * 1.3).cos() * 0.035);
             }
+            // Le kodama frappe en vain tressaille (son etat, bit 2) ; fige sous un regard, il garde sa pose.
+            if m.kind == mk::KODAMA_MOB && m.state > 0.0 && (m.state as i16) & 2 != 0 {
+                let t = self.clock as f32 * 61.0 + m.yaw * 7.0;
+                origin += Vec3::new(t.sin() * 0.05, 0.0, (t * 1.7).cos() * 0.05);
+            }
             // Une monture : la robe de l'uma, la toison de la kamoshika teignent leur pelage ; cabree, elle se dresse ;
             // elle ne marche pas en broutant ; le rakuda assis pose son ventre au sol (ses pattes repliees dessous).
             let steed = (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI).then(|| m.state.max(0.0) as i16);

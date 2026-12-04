@@ -38,6 +38,7 @@ pub(crate) mod makura;
 pub(crate) mod tsukimono;
 pub(crate) mod chochin;
 pub(crate) mod yurei;
+pub(crate) mod kodama;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -148,6 +149,8 @@ pub struct Mob {
     pub(crate) chochin: chochin::Chochin,
     /// Ce que fait le yurei de sa proie (voir `yurei`).
     pub(crate) yurei: yurei::Yurei,
+    /// Le kodama et son coeur (voir `kodama`).
+    pub(crate) kodama: kodama::Kodama,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -367,6 +370,10 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     if m.mejiro.perch.is_some() {
         return 0.0;
     }
+    // Lie a son coeur, le kodama ne craint rien.
+    if kodama::invulnerable(m) {
+        return 0.0;
+    }
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
     if event.is_some() {
@@ -438,6 +445,7 @@ impl Server {
                     .or_else(|| compagnons::shown_state(m))
                     .or_else(|| montures::shown_state(m, &self.world))
                     .or_else(|| karakuri::shown_state(m))
+                    .or_else(|| kodama::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -594,6 +602,7 @@ impl Server {
             hunt: None,
             chochin: chochin::Chochin::default(),
             yurei: yurei::Yurei::default(),
+            kodama: kodama::Kodama::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1352,6 +1361,8 @@ impl Server {
             } else {
                 false
             };
+            // Le kodama regarde se fige ; loin de son coeur, il tombe en poussiere (voir `kodama`).
+            let frozen = self.kodama_step(m, &mut acts) || frozen;
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
             let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
                 self.oni_hunt(m, &scene, day)
@@ -1876,6 +1887,9 @@ impl Server {
                 m.shown_gear = gear;
                 acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
             }
+            if m.hp <= 0.0 && kodama::invulnerable(m) {
+                m.hp = mk::max_hp(m.kind);
+            }
             if m.hp <= 0.0 {
                 m.dead = true;
                 if m.tame() {
@@ -2242,6 +2256,8 @@ impl Server {
         let mut tipped: Vec<(u16, Option<u32>, Option<u32>)> = Vec::new();
         // Yurei qui esquivent un tir : (yurei, tireur).
         let mut blinks: Vec<(u32, Option<u32>)> = Vec::new();
+        // Kodama touches par le tir d'un joueur.
+        let mut creaks: Vec<u32> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
@@ -2409,6 +2425,14 @@ impl Server {
                                 blinks.push((m.id, p.owner));
                                 continue;
                             }
+                            // Le kodama lie a son coeur arrete le tir sans rien prendre ; tire par un joueur, il tressaille.
+                            if kodama::invulnerable(m) {
+                                if p.owner.is_some_and(|o| self.clients.contains_key(&o)) {
+                                    creaks.push(m.id);
+                                }
+                                done = true;
+                                break;
+                            }
                             if let Some(t) = p.tip {
                                 tipped.push((t, None, Some(m.id)));
                             }
@@ -2557,6 +2581,9 @@ impl Server {
                 }
                 _ => {}
             }
+        }
+        for id in creaks {
+            self.kodama_struck(id);
         }
         for (id, owner) in blinks {
             if let Some(i) = self.mobs.iter().position(|m| m.id == id) {
@@ -2872,6 +2899,12 @@ impl Server {
         let eye = c.eye();
         if eye.distance(m.pos + Vec3::Y * h * 0.5) > 5.5 + reach + w.reach || m.hurt_cd > 0.0 {
             return;
+        }
+        // Le kodama lie a son coeur tressaille, sans rien prendre ; l'urushi suinte (voir `kodama`).
+        if kodama::invulnerable(m) {
+            m.hurt_cd = 0.35;
+            c.last_hit = now;
+            return self.kodama_struck(mob_id);
         }
         let power = items::charge(elapsed, w.speed);
         let ready = power > 0.85;

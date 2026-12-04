@@ -173,6 +173,8 @@ pub mod sound {
     pub const TSUKI: u8 = 73;
     /// La lanterne hantee : `pitch` 0 sa meche s'allume, 1 le briquet l'allume.
     pub const CHOCHIN: u8 = 74;
+    /// Le kodama : `pitch` 0 il nait du coeur, 1 frappe, l'urushi suinte, 2 il tombe en poussiere.
+    pub const KODAMA: u8 = 75;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

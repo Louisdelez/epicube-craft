@@ -298,6 +298,10 @@ impl Server {
         if want != shared::kodama::state(m) {
             self.world.set(p, KODAMA, shared::kodama::with_state(m, want));
         }
+        // Eveille, il garde son kodama (voir `mobs::kodama`).
+        if want == shared::kodama::AWAKE {
+            self.kodama_guard(p);
+        }
         if rooted {
             self.world.schedule(p, KODAMA, 20, 0);
         }

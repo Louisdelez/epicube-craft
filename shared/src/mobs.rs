@@ -157,6 +157,9 @@ pub const MAKURA: u8 = 75;
 /// Le tsukimono, le villageois possede (le villageois zombie) : un oni qui garde son metier ; affaibli et nourri
 /// d'une kin-ringo, il redevient villageois.
 pub const TSUKIMONO: u8 = 76;
+/// Le kodama, l'esprit des yanagi (le creaking) : le gardien que reveille le coeur de kodama ; fige sous le regard,
+/// invulnerable tant que son coeur bat.
+pub const KODAMA_MOB: u8 = 77;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -172,7 +175,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -263,6 +266,8 @@ pub fn sheet(kind: u8) -> Sheet {
         ISHI_MUSHI => sh(8.0, 2.6, 1.0, 0.0, 16.0, (0.2, 0.3)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
+        // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.
+        KODAMA_MOB => sh(1.0, 4.2, 3.0, 0.0, 32.0, (0.45, 2.7)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
         SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
         BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),

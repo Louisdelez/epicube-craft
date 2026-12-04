@@ -7,7 +7,8 @@
 //! - il nait dans un yanagi sur dix du jardin pale, a la place d'une buche entouree de buches sur ses six faces ;
 //! - l'**amas d'urushi** se colle a une a six faces pleines, comme le lichen ; neuf font un **bloc d'urushi**, qui
 //!   les rend ; cuit au four, il donne une **brique d'urushi**.
-//! Le gardien que le coeur reveille, le kodama lui-meme, vient avec les monstres.
+//! - le gardien qu'il reveille, le kodama lui-meme, est une creature (voir le serveur, `mobs::kodama`) ; frappe, il
+//!   fait suinter de l'urushi sur les buches de yanagi autour du coeur (`spread_resin`).
 use crate::blocks::B;
 use crate::signal::{add, P3};
 
@@ -66,6 +67,49 @@ pub fn resin(rng: &mut crate::util::Rng, fortune: i32) -> u8 {
     (rng.range(1, 4) + rng.range(0, fortune.max(0) + 1)) as u8
 }
 
+/// Ou suinte l'urushi quand on frappe le kodama (CreakingHeartBlockEntity.spreadResin) : en largeur depuis le coeur, par
+/// les buches de yanagi, a deux pas au plus et 64 cases au plus, chaque buche essaie ses six faces dans un ordre tire au
+/// hasard ; la premiere case d'air, ou d'amas d'urushi sans cette face, recoit un amas colle a la buche. Renvoie la case
+/// et la meta de l'amas.
+pub fn spread_resin(get: crate::signal::Get, heart: P3, rng: &mut crate::util::Rng) -> Option<(P3, u8)> {
+    use crate::blocks::{AIR, URUSHI_KAI};
+    let mut shuffled = || {
+        let mut d = crate::signal::DIRS6;
+        for i in (1..6).rev() {
+            d.swap(i, rng.range(0, i as i32 + 1) as usize);
+        }
+        d
+    };
+    let mut seen = std::collections::HashSet::from([heart]);
+    let mut queue = std::collections::VecDeque::from([(heart, 0)]);
+    let mut visited = 0;
+    while let Some((p, depth)) = queue.pop_front() {
+        visited += 1;
+        if visited > 64 {
+            break;
+        }
+        if yanagi_log(get(p).0) {
+            for d in shuffled() {
+                let q = add(p, d);
+                let (b, m) = get(q);
+                let face = crate::hotaru::bit(crate::signal::neg(d));
+                if b == AIR || (b == URUSHI_KAI && m & face == 0) {
+                    return Some((q, if b == AIR { face } else { m | face }));
+                }
+            }
+        }
+        if depth < 2 {
+            for d in shuffled() {
+                let q = add(p, d);
+                if yanagi_log(get(q).0) && seen.insert(q) {
+                    queue.push_back((q, depth + 1));
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Ou nait le coeur dans un yanagi (CreakingHeartDecorator) : la premiere, dans un ordre tire au hasard, des buches
 /// dont les six voisines sont des buches de l'arbre.
 pub fn spot(logs: &[P3], rng: &mut crate::util::Rng) -> Option<P3> {
@@ -110,5 +154,39 @@ mod tests {
         }
         assert_eq!(spot(&logs, &mut Rng::new(1)), Some([0, 1, 0]));
         assert_eq!(spot(&[[0, 0, 0], [0, 1, 0]], &mut Rng::new(1)), None);
+    }
+
+    /// D10o : frappe le kodama, l'urushi suinte sur une buche de yanagi voisine du coeur, collee a elle.
+    #[test]
+    fn resin_seeps_onto_the_logs_around_the_heart() {
+        use crate::blocks::{AIR, URUSHI_KAI};
+        let log = crate::woods::log(crate::woods::YANAGI);
+        // Un tronc : le coeur en (0, 0, 0), des buches au-dessus et au-dessous.
+        let world = |q: P3| match q {
+            [0, 0, 0] => (crate::blocks::KODAMA, 0),
+            [0, y, 0] if y.abs() <= 3 => (log, 0),
+            _ => (AIR, 0),
+        };
+        let mut rng = Rng::new(5);
+        for _ in 0..20 {
+            let (q, m) = spread_resin(&world, [0, 0, 0], &mut rng).expect("une place");
+            // Une case d'air, collee par sa seule face a une buche a deux pas du coeur au plus.
+            assert_eq!((world(q).0, m.count_ones()), (AIR, 1));
+            let d = crate::signal::DIRS6.into_iter().find(|d| crate::hotaru::bit(*d) == m).unwrap();
+            let on = add(q, d);
+            assert!(yanagi_log(world(on).0) && on[1].abs() <= 2, "{q:?} {on:?}");
+        }
+        // Rien autour d'un coeur sans buche.
+        assert_eq!(spread_resin(&|_| (AIR, 0), [0, 0, 0], &mut rng), None);
+        // Un amas deja colle d'un cote recoit l'autre face.
+        let clump = crate::hotaru::bit([-1, 0, 0]);
+        let world2 = |q: P3| match q {
+            [0, 1, 0] => (log, 0),
+            [1, 1, 0] => (URUSHI_KAI, crate::hotaru::bit([0, -1, 0])),
+            _ if q[1] == 1 => (crate::blocks::STONE, 0),
+            [0, 2, 0] | [0, 0, 0] => (crate::blocks::STONE, 0),
+            _ => (AIR, 0),
+        };
+        assert_eq!(spread_resin(&world2, [0, 0, 0], &mut rng), Some(([1, 1, 0], clump | crate::hotaru::bit([0, -1, 0]))));
     }
 }

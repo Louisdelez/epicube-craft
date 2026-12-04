@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 77] = [
+pub const NAMES: [&str; 78] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -91,6 +91,7 @@ pub const NAMES: [&str; 77] = [
     "ishi_mushi",
     "makura_gaeshi",
     "tsukimono",
+    "kodama",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -636,6 +637,40 @@ fn tsukimono(v: &mut Vec<Raw>) {
     // Le chapeau creve : le disque entame d'un cote, la calotte de travers.
     b(v, [0.06, 1.95, 0.0], [0.36, 0.025, 0.42], straw);
     r(v, [0.02, 2.02, 0.0], [0.24, 0.05, 0.24], straw, [0.0, 0.0, 9.0]);
+}
+
+fn kodama(v: &mut Vec<Raw>) {
+    // Kodama : l'esprit des yanagi, grand et maigre comme un jeune tronc ; l'ecorce pale veinee de gris, les membres
+    // noueux, de longs bras qui pendent ; la tete ronde et lisse de l'esprit des bois, deux yeux vides et une bouche
+    // ronde ou luisent des braises orangees ; quelques rameaux de haigoke lui poussent sur le crane et les epaules.
+    let (bark, vein, knot, moss, glow) = ([214, 208, 196], [150, 144, 136], [118, 110, 104], [126, 136, 116], [255, 150, 50]);
+    legs(v, [0.13, 0.62, 0.0], [0.07, 0.6, 0.08], bark, 1);
+    feet(v, [0.13, 0.04, 0.05], [0.1, 0.04, 0.13], vein, 1, 1.22);
+    pair(v, [0.13, 0.66, 0.081], [0.03, 0.04, 0.004], knot);
+    b(v, [0.0, 1.62, 0.0], [0.2, 0.4, 0.13], bark);
+    b(v, [0.0, 1.34, 0.0], [0.15, 0.12, 0.11], vein);
+    // Les veines de l'ecorce, des noeuds sur le ventre.
+    for (x, y, h) in [(-0.1, 1.7, 0.26), (0.06, 1.55, 0.3), (0.13, 1.82, 0.14)] {
+        b(v, [x, y, 0.132], [0.012, h, 0.003], vein);
+    }
+    b(v, [-0.04, 1.45, 0.133], [0.04, 0.035, 0.004], knot);
+    // Les longs bras qui pendent jusqu'aux genoux, des doigts de brindilles.
+    legs(v, [0.27, 1.32, 0.0], [0.055, 0.66, 0.06], bark, -1);
+    feet(v, [0.27, 0.6, 0.0], [0.03, 0.07, 0.07], vein, -1, 1.98);
+    b(v, [0.0, 2.04, 0.0], [0.06, 0.04, 0.06], vein);
+    // La tete ronde et lisse : deux yeux vides, la bouche ronde, des braises au fond.
+    b(v, [0.0, 2.3, 0.0], [0.2, 0.22, 0.19], bark);
+    b(v, [0.0, 2.3, 0.0], [0.22, 0.17, 0.17], bark);
+    pair(v, [0.08, 2.35, 0.192], [0.045, 0.05, 0.004], BLACK);
+    pair(v, [0.08, 2.345, 0.197], [0.022, 0.024, 0.004], glow);
+    b(v, [0.0, 2.2, 0.192], [0.03, 0.035, 0.004], BLACK);
+    b(v, [0.0, 2.2, 0.197], [0.014, 0.016, 0.003], glow);
+    // Les rameaux de haigoke : sur le crane, sur une epaule.
+    r(v, [0.07, 2.58, -0.02], [0.02, 0.1, 0.02], knot, [0.0, 0.0, -22.0]);
+    r(v, [-0.09, 2.56, 0.02], [0.02, 0.08, 0.02], knot, [0.0, 0.0, 28.0]);
+    b(v, [0.12, 2.68, -0.02], [0.06, 0.03, 0.05], moss);
+    b(v, [-0.14, 2.64, 0.02], [0.05, 0.03, 0.05], moss);
+    b(v, [0.18, 2.03, -0.02], [0.08, 0.03, 0.08], moss);
 }
 
 fn lantern(v: &mut Vec<Raw>) {
@@ -2361,6 +2396,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         ISHI_MUSHI => ishi_mushi(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
+        KODAMA_MOB => kodama(&mut v),
         _ => player(&mut v),
     }
     v

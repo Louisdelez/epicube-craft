@@ -148,6 +148,7 @@ local VOIX: { [number]: { any } } = {
 	[74] = { "araignee", 2.2 },
 	[75] = { "grue", 0.7 },
 	[76] = { "villageois", 0.6 },
+	[77] = { "coup_bois", 0.55 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -271,6 +272,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 75 then
+		-- Le kodama : il nait (0), tressaille sous les coups (1), tombe en poussiere (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("casse_bois", ou, 0.9, 0.5)
+		elseif h == 1 then
+			Bruits.jouer("coup_bois", ou, 0.9, 0.7)
+		else
+			Bruits.jouer("casse_bois", ou, 1.0, 0.8)
+		end
 	elseif genre == 74 then
 		-- La lanterne hantee : sa meche siffle (0), le briquet l'allume (1).
 		if math.floor(hauteur) == 0 then
