@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 105] = [
+pub const NAMES: [&str; 107] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -119,6 +119,8 @@ pub const NAMES: [&str; 105] = [
     "wanyudo_lit",
     "yama_inoshishi",
     "tatarigami",
+    "inoshishi_bito",
+    "inoshishi_musha",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -325,6 +327,72 @@ fn tatarigami(v: &mut Vec<Raw>) {
     b(v, [-0.18, 0.95, -0.832], [0.14, 0.12, 0.004], miasma);
     b(v, [0.0, 1.02, 1.222], [0.07, 0.12, 0.004], [236, 226, 196]);
     b(v, [0.0, 1.0, 1.226], [0.015, 0.08, 0.003], [176, 40, 40]);
+}
+
+/// Le peuple sanglier de Yomi, debout comme un homme : la hure large au groin rose, les defenses, les oreilles
+/// pendantes, la criniere sur la nuque. L'inoshishi-bito (`musha` faux) : poil brun-roux, un haori sans manches
+/// ocre borde d'or, un hakama brun, des anneaux d'or au groin et aux oreilles, des waraji. L'inoshishi-musha : poil
+/// brun sombre et balafre, un do laque noir borde d'or, une ceinture cloutee d'or, un hachimaki rouge, des defenses
+/// gainees d'or.
+fn inoshishi_bito(v: &mut Vec<Raw>, musha: bool) {
+    let (fur, dark, snout, tusk, eye) = if musha { ([92, 62, 52], [52, 36, 34], [210, 150, 146], [246, 238, 214], [255, 96, 60]) } else { ([150, 92, 62], [86, 52, 40], [236, 160, 156], [246, 238, 214], [255, 200, 80]) };
+    let gold = [246, 200, 60];
+    let (coat, trim, cloth, straw) = if musha { ([30, 28, 34], gold, [64, 44, 40], [150, 120, 80]) } else { ([206, 136, 52], gold, [96, 64, 48], [196, 168, 104]) };
+    // Les jambes velues, les waraji.
+    legs(v, [0.13, 0.4, 0.0], [0.13, 0.34, 0.14], cloth, 1);
+    legs(v, [0.13, 0.16, 0.0], [0.12, 0.12, 0.13], fur, 1);
+    feet(v, [0.13, 0.04, 0.03], [0.12, 0.04, 0.16], straw, 1, 0.74);
+    // Le torse, sa veste ou son do, la ceinture.
+    b(v, [0.0, 1.1, 0.0], [0.28, 0.36, 0.17], fur);
+    if musha {
+        b(v, [0.0, 1.12, 0.0], [0.29, 0.3, 0.18], coat);
+        for y in [0.92f32, 1.04, 1.16, 1.28] {
+            b(v, [0.0, y, 0.182], [0.285, 0.01, 0.004], [70, 64, 76]);
+        }
+        b(v, [0.0, 1.42, 0.0], [0.295, 0.02, 0.185], trim);
+        b(v, [0.0, 0.8, 0.0], [0.295, 0.05, 0.185], [86, 54, 36]);
+        for x in [-0.2f32, -0.1, 0.0, 0.1, 0.2] {
+            b(v, [x, 0.8, 0.188], [0.02, 0.02, 0.004], gold);
+        }
+    } else {
+        pair(v, [0.2, 1.1, 0.0], [0.09, 0.34, 0.175], coat);
+        pair(v, [0.115, 1.1, 0.177], [0.006, 0.34, 0.004], trim);
+        b(v, [0.0, 0.8, 0.0], [0.285, 0.045, 0.175], [120, 52, 40]);
+        b(v, [0.1, 0.74, 0.178], [0.03, 0.07, 0.006], [120, 52, 40]);
+    }
+    // Les bras velus et leurs bracelets d'or.
+    legs(v, [0.4, 1.12, 0.0], [0.11, 0.32, 0.12], fur, -1);
+    legs(v, [0.4, 0.88, 0.0], [0.115, 0.03, 0.125], gold, -1);
+    feet(v, [0.4, 0.78, 0.0], [0.09, 0.06, 0.1], dark, -1, 1.44);
+    if musha {
+        pair(v, [0.512, 1.2, 0.02], [0.004, 0.012, 0.07], [150, 110, 100]);
+    }
+    // La hure : large, le groin rose en avant, les naseaux, les defenses qui remontent.
+    b(v, [0.0, 1.7, 0.0], [0.25, 0.22, 0.22], fur);
+    b(v, [0.0, 1.6, 0.27], [0.13, 0.09, 0.06], snout);
+    pair(v, [0.05, 1.6, 0.332], [0.025, 0.03, 0.004], dark);
+    pair_r(v, [0.15, 1.56, 0.24], [0.025, 0.08, 0.025], if musha { gold } else { tusk }, [-14.0, 0.0, -16.0]);
+    pair(v, [0.16, 1.645, 0.26], [0.028, 0.03, 0.028], tusk);
+    // Les yeux, le sourcil, les oreilles pendantes et leurs anneaux.
+    pair(v, [0.12, 1.76, 0.221], [0.05, 0.035, 0.004], BLACK);
+    pair(v, [0.12, 1.76, 0.225], [0.025, 0.02, 0.004], eye);
+    pair_r(v, [0.12, 1.81, 0.224], [0.06, 0.014, 0.004], dark, [0.0, 0.0, if musha { -18.0 } else { 10.0 }]);
+    pair_r(v, [0.29, 1.8, 0.0], [0.05, 0.12, 0.08], fur, [0.0, 0.0, -50.0]);
+    pair_r(v, [0.3, 1.8, 0.0], [0.03, 0.08, 0.05], snout, [0.0, 0.0, -50.0]);
+    pair(v, [0.36, 1.71, 0.0], [0.02, 0.03, 0.02], gold);
+    // La criniere de la nuque.
+    b(v, [0.0, 1.95, -0.06], [0.08, 0.05, 0.18], dark);
+    r(v, [0.0, 1.66, -0.24], [0.08, 0.18, 0.04], dark, [12.0, 0.0, 0.0]);
+    if musha {
+        // Le hachimaki rouge et ses pans, la balafre.
+        b(v, [0.0, 1.86, 0.0], [0.255, 0.03, 0.225], [196, 40, 40]);
+        r(v, [0.05, 1.82, -0.25], [0.03, 0.08, 0.012], [196, 40, 40], [0.0, 0.0, 20.0]);
+        r(v, [-0.05, 1.81, -0.25], [0.03, 0.08, 0.012], [196, 40, 40], [0.0, 0.0, -20.0]);
+        r(v, [-0.1, 1.72, 0.226], [0.012, 0.08, 0.004], [170, 120, 110], [0.0, 0.0, 24.0]);
+    } else {
+        // L'anneau d'or au groin.
+        b(v, [0.0, 1.535, 0.33], [0.035, 0.02, 0.012], gold);
+    }
 }
 
 fn tanuki(v: &mut Vec<Raw>) {
@@ -3208,6 +3276,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         GASHADOKURO => gashadokuro(&mut v),
         YAMA_INOSHISHI => yama_inoshishi(&mut v),
         TATARIGAMI => tatarigami(&mut v),
+        INOSHISHI_BITO => inoshishi_bito(&mut v, false),
+        INOSHISHI_MUSHA => inoshishi_bito(&mut v, true),
         WYRM => ryujin(&mut v),
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),

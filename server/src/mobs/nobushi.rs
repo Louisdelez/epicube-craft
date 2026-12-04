@@ -111,6 +111,40 @@ impl Server {
         self.top_solid_any(x.floor() as i32, z.floor() as i32).map_or(or, |y| (y + 1) as f64)
     }
 
+    /// Le dokyu d'une creature (CrossbowAttack, RangedCrossbowAttackGoal) : il bande quand la cible est a portee, attend
+    /// 20 a 39 ticks, puis tire la cible en vue.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn dokyu_tick(&mut self, m: &mut Mob, goal: Vec3, h: f64, flat: Vec3, sees: bool, far: bool, acts: &mut Vec<Act>) {
+        m.nob.bow = match m.nob.bow {
+            Bow::Empty if !far => {
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 0 }));
+                Bow::Charging(0)
+            }
+            Bow::Empty => Bow::Empty,
+            // Charge rapide : 5 ticks de moins par niveau (CrossbowItem.getChargeDuration).
+            Bow::Charging(t) if t + 1 >= CHARGE - 5 * m.hand.map_or(0, |st| st.ench.level(shared::ench::QUICK_CHARGE)) as i32 => {
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 1 }));
+                Bow::Charged(20 + self.rng.range(0, 20))
+            }
+            Bow::Charging(t) => Bow::Charging(t + 1),
+            Bow::Charged(d) if d <= 1 => Bow::Ready,
+            Bow::Charged(d) => Bow::Charged(d - 1),
+            Bow::Ready if sees => {
+                // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
+                let from = m.pos + Vec3::Y * 1.5;
+                let mut aim = goal + Vec3::Y * h / 3.0 - from;
+                aim.y += flat.length() * 0.2;
+                let difficulty = self.rules.difficulty;
+                let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
+                let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
+                acts.push(Act::Bolt(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * BOLT_SPEED, m.id));
+                acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 2 }));
+                Bow::Empty
+            }
+            Bow::Ready => Bow::Ready,
+        };
+    }
+
     /// Le nobushi : choisir sa cible, bander et tirer ; sinon marcher avec sa bande.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn nobushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
@@ -159,34 +193,7 @@ impl Server {
             } else {
                 Vec3::ZERO
             };
-            m.nob.bow = match m.nob.bow {
-                Bow::Empty if !far => {
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 0 }));
-                    Bow::Charging(0)
-                }
-                Bow::Empty => Bow::Empty,
-                // Charge rapide : 5 ticks de moins par niveau (CrossbowItem.getChargeDuration).
-                Bow::Charging(t) if t + 1 >= CHARGE - 5 * m.hand.map_or(0, |st| st.ench.level(shared::ench::QUICK_CHARGE)) as i32 => {
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 1 }));
-                    Bow::Charged(20 + self.rng.range(0, 20))
-                }
-                Bow::Charging(t) => Bow::Charging(t + 1),
-                Bow::Charged(d) if d <= 1 => Bow::Ready,
-                Bow::Charged(d) => Bow::Charged(d - 1),
-                Bow::Ready if sees => {
-                    // Vise le tiers de sa hauteur, releve de 0,2 par bloc.
-                    let from = m.pos + Vec3::Y * 1.5;
-                    let mut aim = goal + Vec3::Y * h / 3.0 - from;
-                    aim.y += flat.length() * 0.2;
-                    let difficulty = self.rules.difficulty;
-                    let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
-                    let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                    acts.push(Act::Bolt(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * BOLT_SPEED, m.id));
-                    acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 2 }));
-                    Bow::Empty
-                }
-                Bow::Ready => Bow::Ready,
-            };
+            self.dokyu_tick(m, goal, h, flat, sees, far, acts);
             return Some((want, Some(dir)));
         }
         // Sans cible, il ne bande plus ; un dokyu deja bande le reste.

@@ -204,7 +204,7 @@ impl Server {
     }
 
     /// Un objet enchante comme a l'autel, au niveau 5 a 22 selon le multiplicateur (enchantSpawnedWeapon).
-    fn spawn_enchant(&mut self, st: &mut Stack, special: f64) {
+    pub(crate) fn spawn_enchant(&mut self, st: &mut Stack, special: f64) {
         let levels = 5 + (special * self.rng.range(0, 18) as f64) as u32;
         let seed = self.seed64();
         st.ench = shared::ench::with_levels(st.id, levels, seed);
@@ -224,6 +224,10 @@ impl Server {
         // Le yama-inoshishi : un sur cinq nait petit (voir `inoshishi`).
         if kind == mk::YAMA_INOSHISHI {
             return self.boar_finalize(id);
+        }
+        // Le peuple sanglier : ses armes d'or, son armure d'or, un petit sur cinq (voir `inoshishibito`).
+        if mk::piglin_kind(kind) {
+            return self.hito_finalize(id);
         }
         // Le nuppeppo : sa taille (voir `nuppe`).
         if mk::nuppe_kind(kind) {
@@ -571,6 +575,10 @@ impl Server {
         // Les sangliers de Yomi chargent, ou s'enfuient petits (voir `inoshishi`).
         if self.mobs.iter().any(|m| m.id == mob_id && super::inoshishi::boar(m.kind)) {
             return self.boar_struck(mob_id, player);
+        }
+        // Le peuple sanglier se fache, et fache les siens (voir `inoshishibito`).
+        if self.mobs.iter().any(|m| m.id == mob_id && mk::piglin_kind(m.kind)) {
+            return self.hito_struck(mob_id, player);
         }
         // Le nobushi frappe appelle les siens (voir `nobushi`).
         if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider_friend(m.kind)) {

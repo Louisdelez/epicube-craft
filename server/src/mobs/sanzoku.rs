@@ -105,6 +105,7 @@ impl Server {
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
         self.nio_struck(victim, Foe::Mob(by));
         self.trader_struck(victim, Foe::Mob(by));
+        self.hito_feud(victim, by);
     }
 }
 

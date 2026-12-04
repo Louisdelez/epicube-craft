@@ -170,6 +170,8 @@ local VOIX: { [number]: { any } } = {
 	[101] = { "squelette", 0.6 },
 	[103] = { "sanglier", 0.5 },
 	[104] = { "sanglier", 0.4 },
+	[105] = { "sanglier", 1.05 },
+	[106] = { "sanglier", 0.75 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -339,6 +341,18 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			Bruits.jouer("sanglier", ou, 1.0, 0.42)
 		else
 			Bruits.jouer("yurei", ou, 0.9, 0.5)
+		end
+	elseif genre == 100 then
+		-- Le peuple sanglier admire l'or (0), jette ce qu'il troque (1), se fache (2), devient gaki (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("sanglier", ou, 0.8, 1.3)
+		elseif h == 1 then
+			Bruits.jouer("sanglier", ou, 0.9, 1.1)
+		elseif h == 2 then
+			Bruits.jouer("sanglier", ou, 1.0, 0.8)
+		else
+			Bruits.jouer("yurei", ou, 0.9, 0.7)
 		end
 	elseif genre == 97 then
 		-- Le wanyudo s'embrase (0), il crache (1).

@@ -235,6 +235,16 @@ pub const WANYUDO_LIT: u8 = 102;
 pub const YAMA_INOSHISHI: u8 = 103;
 /// Le tatari-gami, le sanglier maudit (le zoglin, Zoglin) : il s'en prend a tout ce qui vit ; un mort-vivant.
 pub const TATARIGAMI: u8 = 104;
+/// L'inoshishi-bito, le peuple sanglier de Yomi (le piglin, Piglin) : 16 PV, dokyu ou katana d'or ; il laisse en paix
+/// qui porte de l'or, troque un lingot d'or contre ce qu'il a, chasse le yama-inoshishi ; hors de Yomi il devient gaki.
+pub const INOSHISHI_BITO: u8 = 105;
+/// L'inoshishi-musha, le guerrier des bastions (la brute piglin, PiglinBrute) : 50 PV, hache d'or, toujours hostile.
+pub const INOSHISHI_MUSHA: u8 = 106;
+
+/// Le peuple sanglier de Yomi (AbstractPiglin) : l'inoshishi-bito et l'inoshishi-musha.
+pub fn piglin_kind(kind: u8) -> bool {
+    matches!(kind, INOSHISHI_BITO | INOSHISHI_MUSHA)
+}
 
 /// Les nuppeppo, a taille (la classe Slime) : le nuppeppo et le yogan-nuppeppo.
 pub fn nuppe_kind(kind: u8) -> bool {
@@ -290,7 +300,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
@@ -449,6 +459,9 @@ pub fn sheet(kind: u8) -> Sheet {
         YOGAN_NUPPE => sh(1.0, 3.1, 0.0, 0.0, 16.0, (0.26, 0.52)),
         GASHADOKURO => sh(20.0, 2.0, 4.0, 0.0, 16.0, (0.35, 2.4)),
         YAMA_INOSHISHI | TATARIGAMI => sh(40.0, 3.1, 6.0, 0.0, 16.0, (0.7, 1.4)),
+        // L'inoshishi-bito : 16 PV, 0,35 de vitesse, 5 d'attaque ; l'inoshishi-musha : 50 PV, 7 d'attaque.
+        INOSHISHI_BITO => sh(16.0, 3.1, 5.0, 0.0, 16.0, (0.3, 1.95)),
+        INOSHISHI_MUSHA => sh(50.0, 3.1, 7.0, 0.0, 16.0, (0.3, 1.95)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

@@ -4420,12 +4420,12 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
                 push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || mk::piglin_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
                 let golem = m.kind == mk::KARAKURI;
-                let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO);
+                let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO) && !mk::piglin_kind(m.kind);
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
                 let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else if m.kind == mk::GASHADOKURO { 0.85 } else { 0.6 };
                 // Le gaki, maigre, tient son tachi plus pres du corps.
@@ -4436,6 +4436,9 @@ impl App {
                 } else if m.kind == mk::GASHADOKURO {
                     // Le gashadokuro, plus grand, au bout de son long bras.
                     Vec3::new(0.38, 0.98, 0.14)
+                } else if mk::piglin_kind(m.kind) {
+                    // Le peuple sanglier, au bout de son bras velu.
+                    Vec3::new(0.4, 0.86, 0.14)
                 } else {
                     Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14)
                 };
@@ -4444,7 +4447,7 @@ impl App {
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
-            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind)) && own.is_none();
+            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind)) && own.is_none();
             if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;

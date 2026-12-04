@@ -849,6 +849,7 @@ impl Server {
             Ok("yogan") => srv.demo_yogan(),
             Ok("gashadokuro") => srv.demo_gashadokuro(),
             Ok("inoshishi") => srv.demo_inoshishi(),
+            Ok("inoshishibito") => srv.demo_inoshishibito(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2552,6 +2553,10 @@ impl Server {
             c.wear(wear, roll);
         }
         let harvest = items::can_harvest_at(b, m, held);
+        // Casser un rangement ou de l'or fache les inoshishi-bito alentour, qu'ils le voient ou non (guarded_by_piglins).
+        if blocks::is_store(b) || matches!(b, blocks::GOLD_ORE | blocks::GOLD_BLOCK | blocks::RAW_GOLD_BLOCK) {
+            self.hito_anger(id, false);
+        }
         self.dig_ench = tool_ench;
         self.dig_tool = held;
         self.digger = Some(id);
@@ -3631,6 +3636,13 @@ impl Server {
         }
         c.window = win;
         c.loom = None;
+        // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
+        let guarded = match win {
+            Win::Chest(p) => self.world.get(p).is_some_and(|(b, _)| blocks::is_store(b)),
+            Win::Cart(_) => true,
+            _ => false,
+        };
+        let Some(c) = self.clients.get_mut(&id) else { return };
         (c.cut, c.cut_from) = (None, 0);
         c.inv_dirty = true;
         // Distributeurs et tremie ont leurs propres fenetres (neuf et cinq cases), le daihachi-entonnoir aussi.
@@ -3664,6 +3676,9 @@ impl Server {
         if let Some(p) = self.chest_sound_at(win) {
             let tone = self.chest_tone(p);
             self.sound(p, shared::proto::sound::CHEST_OPEN, tone);
+        }
+        if guarded {
+            self.hito_anger(id, true);
         }
     }
 

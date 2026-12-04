@@ -227,6 +227,8 @@ pub mod sound {
     /// Les sangliers de Yomi : 0 le yama-inoshishi charge, 1 le tatari-gami charge, 2 le yama-inoshishi devient
     /// tatari-gami.
     pub const INOSHISHI: u8 = 99;
+    /// Le peuple sanglier : 0 il admire l'or, 1 il jette ce qu'il troque, 2 il se fache, 3 il devient gaki.
+    pub const HITO: u8 = 100;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

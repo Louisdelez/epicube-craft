@@ -55,6 +55,7 @@ pub(crate) mod okubi;
 pub(crate) mod gashadokuro;
 pub(crate) mod wanyudo;
 pub(crate) mod inoshishi;
+pub(crate) mod inoshishibito;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -194,6 +195,8 @@ pub struct Mob {
     pub(crate) wanyudo: wanyudo::Wanyudo,
     /// Les sangliers de Yomi : leur conversion, leur coup, le portail qu'ils fuient (voir `inoshishi`).
     pub(crate) ino: inoshishi::Inoshishi,
+    /// Le peuple sanglier : sa colere, l'or qu'il admire, sa chasse (voir `inoshishibito`).
+    pub(crate) hito: inoshishibito::Hito,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -403,6 +406,8 @@ enum Act {
     Crush([i32; 3]),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
     Snowball(Vec3, Vec3, u32),
+    /// Un inoshishi-bito lance une chasse : les siens alentour n'en lanceront plus de sitot (voir `inoshishibito`).
+    Hunted(Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -712,6 +717,7 @@ impl Server {
             okubi: okubi::Okubi::default(),
             wanyudo: wanyudo::Wanyudo::default(),
             ino: inoshishi::Inoshishi::default(),
+            hito: inoshishibito::Hito::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1370,7 +1376,7 @@ impl Server {
             // Lenteur IV : 60 % de vitesse en moins.
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else { 1.0 };
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 };
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
@@ -1445,7 +1451,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !inoshishi::boar(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !inoshishi::boar(m.kind) && !mk::piglin_kind(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -1491,6 +1497,8 @@ impl Server {
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { self.boar_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // Le peuple sanglier : l'or, la colere, la chasse, la fuite (voir `inoshishibito`).
+            let pet = if mk::piglin_kind(m.kind) && m.seat.is_none() { self.hito_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -2117,6 +2125,8 @@ impl Server {
                         k if (mk::oni_kind(k) || k == mk::GAKI) && m.age < 0.0 => 12,
                         // Les petits sangliers de Yomi : rien.
                         k if inoshishi::boar(k) && m.age < 0.0 => 0,
+                        // L'inoshishi-musha : 20.
+                        mk::INOSHISHI_MUSHA => 20,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -2174,6 +2184,8 @@ impl Server {
                     None if m.kind == mk::GASHADOKURO => gashadokuro::loot(looting, &mut self.rng),
                     None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
                     None if inoshishi::boar(m.kind) => inoshishi::loot(m.kind, m.fire > 0, looting, &mut self.rng),
+                    // Le peuple sanglier ne laisse que ce qu'il porte (voir plus bas) et l'or qu'il gardait.
+                    None if mk::piglin_kind(m.kind) => Vec::new(),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2228,6 +2240,12 @@ impl Server {
                 // Le bloc qu'emportait le yurei tombe toujours.
                 if m.kind == mk::SHADE && drops {
                     if let Some(st) = m.hand.take() {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
+                    }
+                }
+                // L'or que gardait un inoshishi-bito tombe toujours ; son arme reprend sa main s'il admirait.
+                if mk::piglin_kind(m.kind) {
+                    for st in inoshishibito::death_drops(m).into_iter().filter(|_| drops) {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                     }
                 }
@@ -2359,6 +2377,7 @@ impl Server {
                 Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
                 Act::Roar(mob) => self.ushi_roar(mob),
                 Act::GakiAlert(by, at, range, p) => self.gaki_alert(by, at, range, p),
+                Act::Hunted(at, by) => self.hito_hunted(at, by),
                 Act::Fireball(pos, vel, by) => self.okubi_fireball(pos, vel, by),
                 Act::Ember(pos, vel, by) => self.wanyudo_ember(pos, vel, by),
                 Act::Crush(p) => {
@@ -3443,6 +3462,10 @@ impl Server {
         }
         // Le koke-shika : le bol, les ciseaux (voir `koke`).
         if self.koke_interact(id, mob_id) {
+            return;
+        }
+        // L'inoshishi-bito : le lingot d'or qu'on lui tend (voir `inoshishibito`).
+        if self.hito_interact(id, mob_id) {
             return;
         }
         // Le kesaran : lui tendre un objet, le lui reprendre (voir `kesaran`).
