@@ -104,6 +104,36 @@ impl Server {
         }
         self.time = 5000.0 / 24000.0;
     }
+
+    /// EPICUBE_DEMO=ryugu : les pierres de Ryugu sous toutes leurs formes, en rang, et des lanternes de Ryugu, la
+    /// nuit.
+    pub(crate) fn demo_ryugu(&mut self) {
+        use shared::ishi::{self, RYUGU, RYUGU_BRIQUES, RYUGU_SOMBRE};
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -4..=10 {
+            for x in -8..=8 {
+                let p = [o[0] + x, o[1] - 1, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[2] >> 4));
+                self.world.set(p, ishi::block(RYUGU_SOMBRE), 0);
+                for dy in 0..8 {
+                    self.world.set([p[0], o[1] + dy, p[2]], AIR, 0);
+                }
+            }
+        }
+        let forms: Vec<B> = [RYUGU, RYUGU_BRIQUES, RYUGU_SOMBRE].iter().flat_map(|f| [ishi::BLOCK, ishi::SLAB, ishi::STAIRS, ishi::WALL].into_iter().filter_map(move |k| ishi::id(*f, k))).collect();
+        for (k, b) in forms.iter().enumerate() {
+            self.world.set([o[0] + 5 - k as i32, o[1], o[2] + 5], *b, 0);
+        }
+        for x in [-6, -2, 2, 6] {
+            self.world.set([o[0] + x, o[1], o[2] + 3], shared::ryugu::TORO, 0);
+        }
+        for x in -5..=5 {
+            self.world.set([o[0] + x, o[1] + 1, o[2] + 6], ishi::block(RYUGU_BRIQUES), 0);
+            self.world.set([o[0] + x, o[1], o[2] + 6], ishi::block(RYUGU), 0);
+        }
+        self.world.set([o[0], o[1] + 2, o[2] + 6], shared::ryugu::TORO, 0);
+        self.time = 0.62;
+    }
 }
 
 #[cfg(test)]

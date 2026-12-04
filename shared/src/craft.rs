@@ -866,6 +866,11 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["S", "C", "C"], &[('S', SUISHO), ('C', COPPER_INGOT)], TOMEGANE, 1);
     add(v, &["EEE", "ECE", "EEE"], &[('E', HIBIKI), ('C', HOIBAN)], TAMASHII_HOIBAN, 1);
     add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
+    // Le palais de Ryugu (D15b) : quatre eclats en carre, neuf, huit autour d'une teinture noire ; la lanterne.
+    square(v, RYUGU_KAKERA, b(RYUGU), 1);
+    add(v, &["KKK", "KKK", "KKK"], &[('K', RYUGU_KAKERA)], b(RYUGU_BRIQUES), 1);
+    add(v, &["KKK", "KDK", "KKK"], &[('K', RYUGU_KAKERA), ('D', crate::dyes::dye(crate::dyes::BLACK))], b(RYUGU_SOMBRE), 1);
+    add(v, &["KTK", "TTT", "KTK"], &[('K', RYUGU_KAKERA), ('T', RYUGU_TAMA)], crate::ryugu::TORO as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.
     add(v, &["PPP", "PCP", "PPP"], &[('P', WASHI), ('C', HOIBAN)], EZU_SHIRO, 1);
     // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.

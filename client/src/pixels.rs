@@ -3426,10 +3426,68 @@ fn ishi_tiles(img: &mut Img) {
     ezudai(0).blit(img, at(109), 255);
     ezudai(1).blit(img, at(110), 255);
     ezudai(2).blit(img, at(111), 255);
+    // Le palais de Ryugu : sa pierre, ses briques, sa pierre sombre, sa lanterne.
+    for k in 0..4u16 {
+        ryugu(k as u8).blit(img, at(112 + k), 255);
+    }
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
     }
+}
+
+/// Le palais de Ryugu, `k` : 0 la pierre (des plaques bleu-vert, comme d'ecailles usees par la mer), 1 les briques
+/// (des pierres taillees claires aux joints sombres), 2 la pierre sombre (un vert de fond de mer, des lignes en
+/// grecques), 3 la lanterne (un globe de nacre qui luit dans un cadre de pierre de Ryugu sombre).
+fn ryugu(k: u8) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, k as i32, 621) & 15) as f32 - 7.5) * 0.025;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let (u, v) = (x / n, y / n);
+        let c = match k {
+            0 => {
+                // Des plaques de tailles inegales, chacune de sa teinte entre le bleu-vert et le vert d'eau.
+                let cell = shared::util::hash(xi / 8 + (yi / 8) % 2 * 3, yi / 6, 0, 622);
+                let tint = [0x5FA89A, 0x6FB8A8, 0x4E9A8E, 0x7CC2B0][(cell % 4) as usize];
+                let seam = xi % 8 == 0 || yi % 6 == 0;
+                if seam { tone(0x3E7A72, 1.0) } else { tone(tint, 1.0 + grain) }
+            }
+            1 => {
+                // Des briques en quinconce, claires, aux joints sombres.
+                let row = yi / 8;
+                let off = if row % 2 == 0 { 0 } else { 8 };
+                let seam = yi % 8 == 0 || (xi + off) % 16 == 0;
+                if seam { tone(0x2E6A64, 1.0) } else { tone(0x78C4B4, 1.0 + grain - (y % 8.0) * 0.01) }
+            }
+            2 => {
+                // Le fond sombre, un cadre et une grecque claire au milieu.
+                let mut c = tone(0x284A3E, 1.0 + grain);
+                if edge < 2.0 {
+                    c = tone(0x3C6A5A, 1.0);
+                }
+                let (a, b) = ((u - 0.5).abs(), (v - 0.5).abs());
+                let ring = (a.max(b) - 0.28).abs() < 0.035 || ((a.max(b) - 0.14).abs() < 0.035 && !(u > 0.5 && b < 0.06));
+                if ring {
+                    c = tone(0x5C9480, 1.0);
+                }
+                c
+            }
+            _ => {
+                // Le globe de nacre dans son cadre : des coins sombres, des montants, la lueur au centre.
+                let r = ((u - 0.5).powi(2) + (v - 0.5).powi(2)).sqrt();
+                if edge < 2.5 || (u - 0.5).abs() < 0.03 || (v - 0.5).abs() < 0.03 {
+                    tone(0x30584C, 1.0 + grain)
+                } else if r < 0.42 {
+                    tone(0xD8F4F0, 1.0 + (0.42 - r) * 0.5 + grain * 0.5)
+                } else {
+                    tone(0x9AD8CC, 1.0 + grain)
+                }
+            }
+        };
+        0xFF00_0000 | c
+    })
 }
 
 /// Un corail sango, `k` dans l'ordre de ses blocs : le bloc (0-9), le corail (10-19), l'eventail (20-29), chacun

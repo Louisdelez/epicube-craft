@@ -704,6 +704,10 @@ Frotté d'un clic droit contre une **bannière** posée dans sa carte (debout ou
 
 Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vierge d'une échelle de plus (1:2 jusqu'à 1:16), au numéro nouveau. Un ezu dessiné et des ezu vierges, sans forme, le **copient** : autant d'ezu du même numéro, qui se dessinent ensemble. Tenu des deux mains (l'autre main libre), l'ezu se couche quand on regarde devant soi et se dresse quand on baisse les yeux ; sinon, plus petit, à droite. Les cartes sont gardées dans `ezu.bin`, à côté du monde.
 
+## Le palais de Ryūgū
+
+Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
+
 ## Les coraux sango
 
 Cinq coraux vivent dans les **mers chaudes** (au large des savanes et des déserts, à moins de douze blocs de fond) : le **kuda-sango** bleu, le **momo-sango** rose, l'**awa-sango** violet, l'**hi-sango** rouge et le **tsuno-sango** jaune. Chacun existe en **bloc**, en **corail** et en **éventail** (posé au sol ou accroché à un mur), vivant ou **blanchi**. Les récifs se forment par taches : des massifs d'un à trois blocs d'une même couleur, souvent coiffés d'un corail ou d'un éventail, des éventails accrochés à leurs flancs.
@@ -1129,6 +1133,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le palais de Ryūgū (D15b) : la pierre de Ryūgū ne change pas lentement de teinte comme la prismarine ; le palais englouti lui-même viendra avec les structures (E7).
 - Les coraux sango (D15a) : les récifs sont des massifs simples (pas encore les arbres, griffes et champignons de corail de Minecraft), sans mers chaudes à part entière tant que les océans n'ont pas leurs biomes (E2) ; sous l'eau, les coraux se voient à travers la surface, teintés comme le reste du fond ; les poissons tropicaux ne les fréquentent pas encore ; dans l'expérience Roblox, le corail porté par l'eau ne se voit pas (l'eau seule).
 - Les cartes ezu (D14b, D14c) : à l'établi, l'agrandissement d'une carte déjà à 1:16 se fabrique mais ne change rien (l'ezu-dai, lui, le refuse) ; les bannières n'ont pas de nom, leur marque n'en montre donc pas ; les cadres viendront avec la décoration (D16), les ezu d'explorateur de l'ezushi avec les structures qu'ils montrent (E) ; les autres joueurs ne voient pas la carte qu'on tient ; dans l'expérience Roblox, l'ezu n'est qu'un objet, sans carte dessinée.
 - L'orientation (D14a) : l'aiguille ne se voit qu'à l'inventaire et en main (pas sur un hōi-ban posé au sol) ; les autres joueurs ne voient pas la tōmegane portée à l'œil ; les éclats de hibiki n'ont pas encore de source (les cités de Kurayami, E7) ; dans l'expérience Roblox, pas encore d'aiguille ni de grossissement.

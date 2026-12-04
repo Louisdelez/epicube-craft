@@ -1013,6 +1013,7 @@ impl Server {
             Ok("hoiban") => srv.demo_hoiban(),
             Ok("ezu" | "ezudai") => srv.demo_ezu(),
             Ok("sango") => srv.demo_sango(),
+            Ok("ryugu") => srv.demo_ryugu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),

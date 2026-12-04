@@ -1599,6 +1599,10 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
     }
+    // La lanterne de Ryugu : deux ou trois perles (voir `crate::ryugu`).
+    if b == crate::ryugu::TORO && ench.level(crate::ench::SILK_TOUCH) == 0 {
+        return vec![Stack::new(RYUGU_TAMA, crate::ryugu::lantern_pearls(rng, ench.level(crate::ench::FORTUNE) as i32))];
+    }
     // Les coraux (voir `crate::sango::drops`) : le bloc a la pioche, blanchi sans Toucher de soie.
     if let Some(c) = crate::sango::of(b, m) {
         let pick = held.and_then(tool).is_some_and(|(k, _)| k == PICK);
@@ -2212,6 +2216,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::glycine::BUD as Id => "Bouton de glycine céleste",
             _ if id == crate::hoiban::JISHAKU as Id => "Jishaku-ishi",
             _ if id == crate::ezu::EZUDAI as Id => "Ezu-dai",
+            _ if id == crate::ryugu::TORO as Id => "Lanterne de Ryūgū",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

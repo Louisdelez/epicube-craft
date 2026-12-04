@@ -128,6 +128,11 @@ pub const FAMS: &[Fam] = &[
     one("briques_celestes", "Briques célestes", B4, 3.0, 9.0, 99),
     one("jade_lilas", "Jade lilas", B3, 1.5, 6.0, 100),
     fam("pilier_jade_lilas", "Pilier de jade lilas", B1, 1.5, 6.0, 101, 102, 101),
+    // 59 a 61 (numerotes apres les coraux sango) : la pierre de Ryugu, celle du palais englouti (la prismarine), ses
+    // briques et sa pierre sombre.
+    one("pierre_de_ryugu", "Pierre de Ryūgū", B4, 1.5, 6.0, 112),
+    one("briques_de_ryugu", "Briques de Ryūgū", B3, 1.5, 6.0, 113),
+    one("pierre_de_ryugu_sombre", "Pierre de Ryūgū sombre", B3, 1.5, 6.0, 114),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -190,6 +195,9 @@ pub const SUMI_DORE: usize = 55;
 pub const CELESTE: usize = 56;
 pub const JADE: usize = 57;
 pub const JADE_PILIER: usize = 58;
+pub const RYUGU: usize = 59;
+pub const RYUGU_BRIQUES: usize = 60;
+pub const RYUGU_SOMBRE: usize = 61;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -209,7 +217,11 @@ pub const END4: B = START4 + (FOURTH - THIRD) as B * FORMS as B;
 /// Les familles de la quatrieme plage s'arretent ici ; la cinquieme vient apres le shinbitsu.
 pub const FOURTH: usize = 56;
 pub const START5: B = crate::shinbitsu::END;
-pub const END5: B = START5 + (FAMS.len() - FOURTH) as B * FORMS as B;
+pub const END5: B = START5 + (FIFTH - FOURTH) as B * FORMS as B;
+/// Les familles de la cinquieme plage s'arretent ici ; la sixieme vient apres les coraux sango.
+pub const FIFTH: usize = 59;
+pub const START6: B = crate::sango::END;
+pub const END6: B = START6 + (FAMS.len() - FIFTH) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
@@ -221,8 +233,10 @@ fn base(fam: usize) -> B {
         START3 + (fam - SECOND) as B * FORMS as B
     } else if fam < FOURTH {
         START4 + (fam - THIRD) as B * FORMS as B
-    } else {
+    } else if fam < FIFTH {
         START5 + (fam - FOURTH) as B * FORMS as B
+    } else {
+        START6 + (fam - FIFTH) as B * FORMS as B
     }
 }
 
@@ -255,6 +269,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (THIRD + ((b - START4) / FORMS as B) as usize, ((b - START4) % FORMS as B) as u8)
     } else if (START5..END5).contains(&b) {
         (FOURTH + ((b - START5) / FORMS as B) as usize, ((b - START5) % FORMS as B) as u8)
+    } else if (START6..END6).contains(&b) {
+        (FIFTH + ((b - START6) / FORMS as B) as usize, ((b - START6) % FORMS as B) as u8)
     } else {
         return None;
     };
