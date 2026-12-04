@@ -3436,6 +3436,10 @@ fn ishi_tiles(img: &mut Img) {
     // Le kaimen, sec et gorge d'eau.
     kaimen(false).blit(img, at(116), 255);
     kaimen(true).blit(img, at(117), 255);
+    // Les umi-hotaru : leur flanc, leur dessus ; la roche ardente.
+    umihotaru(false).blit(img, at(120), 255);
+    umihotaru(true).blit(img, at(121), 255);
+    ardent().blit(img, at(122), 255);
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
@@ -3462,6 +3466,72 @@ fn kanju(awake: bool) -> Canvas {
             }
         } else {
             tone(0x30485A, 1.0 + grain)
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// Les umi-hotaru, les lucioles de mer : un flanc vert d'algue a bandes verticales plus sombres, pique de points
+/// clairs ; leur dessus, un bouton de lumiere vert-jaune au milieu d'une collerette verte.
+fn umihotaru(top: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, top as i32, 651) & 15) as f32 - 7.5) * 0.03;
+        let c = if top {
+            let (u, v) = (x / n - 0.5, y / n - 0.5);
+            let r = (u * u + v * v).sqrt();
+            if r < 0.16 {
+                tone(0xE8FF9A, 1.05 - r)
+            } else if r < 0.26 {
+                tone(0xA8E05A, 1.0 + grain)
+            } else {
+                tone(0x4E8A3A, 1.0 + grain)
+            }
+        } else {
+            let band = if (xi / 3) % 2 == 0 { 1.0 } else { 0.82 };
+            if shared::util::hash(xi, yi, 2, 652) % 23 == 0 {
+                tone(0xC8F08A, 1.0)
+            } else {
+                tone(0x5A9A40, band + grain - y / n * 0.15)
+            }
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// La roche ardente : une pierre noire et rouge de braise, fendue de veines orange vif qui luisent (les bords
+/// d'un pavage de plaques tirees au hasard), plus chaudes au creux des fentes.
+fn ardent() -> Canvas {
+    drawn(true, move |x, y| {
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 5, 661) & 15) as f32 - 7.5) * 0.04;
+        // La distance au bord de la plaque : les deux centres les plus proches d'une grille de 9.
+        let cell = 9i32;
+        let (cx, cy) = (xi.div_euclid(cell), yi.div_euclid(cell));
+        let mut d = [f32::MAX, f32::MAX];
+        for j in -1..=1 {
+            for i in -1..=1 {
+                let h = shared::util::hash((cx + i).rem_euclid(N as i32 / cell + 1), (cy + j).rem_euclid(N as i32 / cell + 1), 0, 662);
+                let px = ((cx + i) * cell) as f32 + 1.0 + (h % 7) as f32;
+                let py = ((cy + j) * cell) as f32 + 1.0 + ((h >> 4) % 7) as f32;
+                let r = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+                if r < d[0] {
+                    d = [r, d[0]];
+                } else if r < d[1] {
+                    d[1] = r;
+                }
+            }
+        }
+        let gap = d[1] - d[0];
+        let c = if gap < 0.9 {
+            tone(0xFFB040, 1.1)
+        } else if gap < 1.8 {
+            tone(0xE05A18, 1.0 + grain)
+        } else if gap < 2.8 {
+            tone(0x7A2412, 1.0 + grain)
+        } else {
+            tone(0x3A1A18, 1.0 + grain)
         };
         0xFF00_0000 | c
     })

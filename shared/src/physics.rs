@@ -81,7 +81,7 @@ pub fn fluid_flow(w: &impl BlockSource, x: i32, y: i32, z: i32) -> DVec3 {
         flow += DVec3::new(dx as f64, 0.0, dz as f64) * diff;
     }
     // Une chute pousse vers le bas contre un mur ; l'eau a kombu est une source.
-    if m >= 8 && !blocks::sea_plant(b, m) {
+    if m >= 8 && !blocks::fluid_source(b, m) {
         let wall = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dz)| {
             [y, y + 1].iter().any(|yy| w.cell(x + dx, *yy, z + dz).is_some_and(|(nb, nm)| blocks::solid(nb, nm)))
         });

@@ -48,6 +48,8 @@ pub const GLYCINE: u8 = 24;
 pub const GLYCINE_BUD: u8 = 25;
 /// Le kanju (voir `kanju`).
 pub const KANJU: u8 = 26;
+/// Les umi-hotaru (voir `umihotaru`).
+pub const PICKLE: u8 = 27;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -249,6 +251,14 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         GLYCINE_BUD => crate::glycine::boxes(true, m),
         // Le kanju : un cube de six seiziemes au milieu de sa case (ConduitBlock.SHAPE).
         KANJU => vec![px([5.0, 5.0, 5.0, 11.0, 11.0, 11.0])],
+        // Les umi-hotaru : une a quatre colonies ; pour les corps, le pave qui les tient (SeaPickleBlock.*_AABB).
+        PICKLE if collide => vec![px([[6.0, 0.0, 6.0, 10.0, 6.0, 10.0], [3.0, 0.0, 3.0, 13.0, 6.0, 13.0], [2.0, 0.0, 2.0, 14.0, 6.0, 14.0], [2.0, 0.0, 2.0, 14.0, 7.0, 14.0]][(m & 3) as usize])],
+        PICKLE => match m & 3 {
+            0 => vec![px([6.0, 0.0, 6.0, 10.0, 6.0, 10.0])],
+            1 => vec![px([3.0, 0.0, 3.0, 7.0, 6.0, 7.0]), px([9.0, 0.0, 8.0, 13.0, 4.0, 12.0])],
+            2 => vec![px([6.0, 0.0, 9.0, 10.0, 6.0, 13.0]), px([2.0, 0.0, 2.0, 6.0, 4.0, 6.0]), px([9.0, 0.0, 3.0, 13.0, 6.0, 7.0])],
+            _ => vec![px([2.0, 0.0, 2.0, 6.0, 6.0, 6.0]), px([10.0, 0.0, 2.0, 14.0, 4.0, 6.0]), px([2.0, 0.0, 10.0, 6.0, 7.0, 14.0]), px([9.0, 0.0, 9.0, 13.0, 5.0, 13.0])],
+        },
         EGG => [(6.0, 15.0, 16.0), (5.0, 14.0, 15.0), (4.0, 13.0, 14.0), (3.0, 11.0, 13.0), (2.0, 8.0, 11.0), (1.0, 3.0, 8.0), (2.0, 1.0, 3.0), (3.0, 0.0, 1.0)]
             .into_iter()
             .map(|(i, y0, y1)| px([i, y0, i, 16.0 - i, y1, 16.0 - i]))

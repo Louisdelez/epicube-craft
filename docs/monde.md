@@ -708,6 +708,14 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Les umi-hotaru, les colonnes de bulles et la roche ardente
+
+Les **umi-hotaru**, les lucioles de mer, sont de petites colonies vertes, une à quatre par case, posées sur un dessus plein. Dans l'eau, elles **luisent** : six pour une, puis trois de plus par colonie, jusqu'à quinze ; à sec, elles s'éteignent. Une de plus se pose sur les autres. La poudre d'os sur des umi-hotaru dans l'eau, au-dessus d'un bloc de corail, les porte à quatre et en sème d'autres (une à quatre) sur les blocs de corail voisins, dans un losange de cinq de large. Cassées, elles rendent leur nombre et laissent leur eau. Les récifs des mers chaudes en portent sur leurs massifs.
+
+Une source d'eau posée sur du **sable des âmes** bouillonne : la **colonne de bulles** monte de source en source jusqu'à la surface et porte vers le haut qui s'y trouve ; à son sommet, sous l'air, elle jette hors de l'eau. Sur de la **roche ardente**, la colonne tire au fond. Dans une colonne, on ne perd pas son souffle, on le reprend. Retirez son pied, la colonne s'éteint.
+
+La **roche ardente** (quatre crèmes de braise, ou dans la roche de Yomi) luit un peu et brûle d'un point qui marche dessus, sauf s'il se baisse, porte des bottes de givre ou résiste au feu.
+
 ## Le kanju
 
 Huit coquilles d'ōmugai autour d'un **umi-no-kokoro** (le cœur des mers) font le **kanju**, le joyau des marées du roi dragon, un petit bloc qui luit. Posé dans l'eau, il s'**éveille** si les vingt-six cases qui l'entourent sont de l'eau et si au moins seize pierres de Ryūgū (pierre, briques, pierre sombre ou lanterne) tiennent dans son **cadre** : trois anneaux de cinq sur cinq, un dans chacun des trois plans qui passent par lui (quarante-deux places en tout). Toutes les deux secondes, éveillé, il donne la **force de Ryūjin** (treize secondes : respirer sous l'eau, y voir clair et loin, miner plus vite) à qui est dans l'eau ou sous la pluie, jusqu'à seize blocs par tranche de sept pierres, et jusqu'en haut du monde. Son cadre complet, il **frappe** de quatre le monstre mouillé le plus proche à huit blocs. Cassé, il laisse son eau.
@@ -1141,6 +1149,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les umi-hotaru, les colonnes et la roche ardente (D15e) : la roche ardente ne brûle que les joueurs (pas les créatures) ; les colonnes ne portent ni les objets, ni les bateaux, ni les créatures ; pas de remous à la surface ni de bruit de bulles ; les bulles se voient à seize blocs.
 - Le kanju (D15d) : l'umi-no-kokoro n'a pas encore de source (les trésors enfouis viendront avec les structures, E) ; le kanju ne tourne pas et son œil ne suit personne ; dans sa case, l'eau ne se voit pas (une bulle d'air autour de lui) et elle ne coule pas de lui.
 - Le kaimen (D15c) : pas encore les gouttes qui tombent d'un kaimen gorgé d'eau ; l'eau des blocs qui en portent (au-delà du corail, du kombu et de l'amamo) n'existe pas encore ; le palais englouti et ses salles de kaimen viendront avec les structures (E7).
 - Le palais de Ryūgū (D15b) : la pierre de Ryūgū ne change pas lentement de teinte comme la prismarine ; le palais englouti lui-même viendra avec les structures (E7).

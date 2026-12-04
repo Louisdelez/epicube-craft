@@ -1481,6 +1481,8 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
     if yomi_biome(seed, cx * 16 + 8, cz * 16 + 8) == Yomi::Basalt {
         lode(&mut c, crate::ishi::block(crate::ishi::SUMI), 0, 12, 5, 116, 20, false);
     }
+    // La roche ardente, en amas autour de la mer de lave (ore_magma : quatre de 33, de 27 a 36).
+    lode(&mut c, crate::awa::ARDENT, 0, 4, 27, 37, 33, false);
     c
 }
 
@@ -2135,6 +2137,10 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                 if top < SEA as usize && (r >> 11) % 5 < 3 && c.get(lx, top, lz) == WATER {
                     let form = if (r >> 14) % 2 == 0 { crate::sango::Form::Plant } else { crate::sango::Form::Fan };
                     let (b, m) = crate::sango::place(crate::sango::Coral { form, color: ((r >> 16) % 5) as u8, dead: false, wall: None, wet: true });
+                    set_m(&mut c, lx, top, lz, b, m);
+                } else if top < SEA as usize && (r >> 19) % 4 == 0 && c.get(lx, top, lz) == WATER {
+                    // Des umi-hotaru sur le massif (sea_pickle) : une a quatre.
+                    let (b, m) = crate::umihotaru::place(1 + ((r >> 21) % 4) as u8, true);
                     set_m(&mut c, lx, top, lz, b, m);
                 }
             } else if h + 2 < SEA && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {

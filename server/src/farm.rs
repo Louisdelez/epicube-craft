@@ -141,6 +141,12 @@ impl Server {
             _ => {}
         }
         match held {
+            // Les umi-hotaru dans l'eau, sur un bloc de corail : quatre, et d'autres semees autour.
+            Some(items::FERTILIZER) if shared::umihotaru::of(b, m).is_some_and(|(_, wet)| shared::umihotaru::fertile(wet, self.world.get(add(pos, [0, -1, 0])).map_or(AIR, |x| x.0))) => {
+                self.umihotaru_bonemeal(pos);
+                self.consume_held(id);
+                true
+            }
             Some(items::FERTILIZER) => {
                 // Sur un amamo, il grandit ; sous l'eau, l'engrais fait pousser l'amamo alentour.
                 let done = if blocks::is_amamo(b, m) {

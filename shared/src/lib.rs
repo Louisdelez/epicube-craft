@@ -39,6 +39,8 @@ pub mod sango;
 pub mod ryugu;
 pub mod kaimen;
 pub mod kanju;
+pub mod umihotaru;
+pub mod awa;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

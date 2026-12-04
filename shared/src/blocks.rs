@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kanju::END;
+pub const HIGH_END: B = crate::awa::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -650,16 +650,16 @@ pub fn is_amamo(b: B, m: u8) -> bool {
     b == WATER && (AMAMO_SHORT..=AMAMO_HIGH).contains(&m)
 }
 
-/// Cette eau porte-t-elle une plante (kombu, amamo, corail sango) ?
+/// Cette eau porte-t-elle une plante (kombu, amamo, corail sango, umi-hotaru) ?
 #[inline]
 pub fn sea_plant(b: B, m: u8) -> bool {
-    is_kelp(b, m) || is_amamo(b, m) || crate::sango::is_wet(b, m)
+    is_kelp(b, m) || is_amamo(b, m) || crate::sango::is_wet(b, m) || crate::umihotaru::of(b, m).is_some_and(|x| x.1)
 }
 
-/// Une source de fluide : meta 0, ou de l'eau qui porte une plante (toujours pleine).
+/// Une source de fluide : meta 0, de l'eau qui porte une plante ou qui bouillonne (toujours pleine).
 #[inline]
 pub fn fluid_source(b: B, m: u8) -> bool {
-    m == 0 || sea_plant(b, m)
+    m == 0 || sea_plant(b, m) || crate::awa::column(b, m).is_some()
 }
 
 /// Indices des tuiles dans l'atlas (32 tuiles de 16 px par ligne).
@@ -1055,6 +1055,9 @@ pub mod t {
     pub const KAIMEN: u16 = ISHI0 + 116;
     /// Le kanju, endormi et eveille.
     pub const KANJU: u16 = ISHI0 + 118;
+    /// Les umi-hotaru : flanc, dessus ; la roche ardente.
+    pub const UMIHOTARU: u16 = ISHI0 + 120;
+    pub const ARDENT: u16 = ISHI0 + 122;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1207,7 +1210,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1938,6 +1941,7 @@ pub fn model_kind(b: B) -> u8 {
         WISTERIA => crate::copper::GLYCINE,
         crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         crate::kanju::KANJU => crate::copper::KANJU,
+        crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2054,6 +2058,8 @@ pub fn emit(b: B, m: u8) -> u8 {
         _ if is_candle(b) => if m & CANDLE_LIT != 0 { 3 * candle_count(m) } else { 0 },
         // Un kama de lave eclaire comme la lave.
         KAMA => if (m >> 2) & 3 == 1 && m & 3 > 0 { 15 } else { 0 },
+        // Les umi-hotaru luisent dans l'eau.
+        WATER => crate::umihotaru::of(b, m).map_or(0, |(n, wet)| crate::umihotaru::light(n, wet)),
         _ if crate::mods::is_mod_block(b) => crate::mods::with(b, |d| d.light.min(15)).unwrap_or(0),
         _ => crate::props::props(b).map_or(0, |p| p.light),
     }
@@ -2419,6 +2425,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::ryugu::TORO => t::RYUGU_TORO,
         crate::kaimen::KAIMEN | crate::kaimen::NURE => t::KAIMEN + (b - crate::kaimen::KAIMEN),
         crate::kanju::KANJU => t::KANJU + (m & crate::kanju::ACTIVE != 0) as u16,
+        crate::umihotaru::UMIHOTARU => t::UMIHOTARU + (f == 2) as u16,
+        crate::awa::ARDENT => t::ARDENT,
         crate::ezu::EZUDAI => {
             t::EZUDAI
                 + match f {

@@ -39,6 +39,7 @@ mod ezu;
 mod sango;
 mod kaimen;
 mod kanju;
+mod awa;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1018,6 +1019,7 @@ impl Server {
             Ok("ryugu") => srv.demo_ryugu(),
             Ok("kaimen") => srv.demo_kaimen(),
             Ok("kanju") => srv.demo_kanju(),
+            Ok("bulles") => srv.demo_bulles(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2751,6 +2753,8 @@ impl Server {
             blocks::AMAMO
         } else if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
             shared::sango::block(c.form, c.color, c.dead)
+        } else if shared::umihotaru::of(b, m).is_some() {
+            shared::umihotaru::UMIHOTARU
         } else {
             b
         };
@@ -2854,8 +2858,8 @@ impl Server {
         if blocks::is_amamo(b, m) {
             return self.cut_amamo(pos, harvest);
         }
-        // Le corail dans l'eau aussi.
-        if shared::sango::is_wet(b, m) {
+        // Le corail dans l'eau aussi, et les umi-hotaru.
+        if shared::sango::is_wet(b, m) || shared::umihotaru::of(b, m).is_some_and(|x| x.1) {
             return self.cut_sango(pos, harvest);
         }
         // Le jūbako tombe avec son contenu (voir `jubako`).
@@ -3578,10 +3582,14 @@ impl Server {
         // Des petales de sakura poses sur leurs pareils qui en ont moins de quatre : un de plus
         // (FlowerBedBlock.canBeReplaced) ; de meme une bougie sur ses pareilles (CandleBlock.canBeReplaced), qui
         // restent allumees si elles l'etaient.
-        let bed = |b: blocks::B, m: u8| b == nb && ((blocks::segmented(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4) || (b == blocks::UMIGAME_TAMAGO && shared::umigame::eggs(m) < 4));
-        let bed_at = if bed(target, tm) { Some((pos, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(_, m)| (place, m)) };
-        if let Some((at, m)) = bed_at {
-            if !self.mod_allows("place", id, at, nb) || !self.world.set(at, nb, m + 1) {
+        // Les umi-hotaru aussi, dans l'eau ou non (SeaPickleBlock.canBeReplaced).
+        let bed = |b: blocks::B, m: u8| {
+            (b == nb && ((blocks::segmented(b) && shared::flowers::petal_count(m) < 4) || (blocks::is_candle(b) && blocks::candle_count(m) < 4) || (b == blocks::UMIGAME_TAMAGO && shared::umigame::eggs(m) < 4)))
+                || (nb == shared::umihotaru::UMIHOTARU && shared::umihotaru::of(b, m).is_some_and(|(n, _)| n < 4))
+        };
+        let bed_at = if bed(target, tm) { Some((pos, target, tm)) } else { self.world.get(place).filter(|(b, m)| !items::replaceable(target) && bed(*b, *m)).map(|(b, m)| (place, b, m)) };
+        if let Some((at, bb, m)) = bed_at {
+            if !self.mod_allows("place", id, at, nb) || !self.world.set(at, bb, m + 1) {
                 return false;
             }
             if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {
@@ -3896,6 +3904,20 @@ impl Server {
             }
             let meta = if nb == blocks::KOMBU { blocks::KELP + self.rng.range(0, 25) as u8 } else { blocks::AMAMO_SHORT };
             self.world.set(cell, WATER, meta);
+            if let Some(c) = self.clients.get_mut(&id) {
+                if c.mode != shared::rules::CREATIVE {
+                    c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                }
+                c.inv_dirty = true;
+            }
+            return true;
+        }
+        // Une umi-hotaru posee dans une source d'eau : l'eau la porte, et elle luit.
+        if nb == shared::umihotaru::UMIHOTARU && self.world.get(cell) == Some((WATER, 0)) {
+            let (wb, wm) = shared::umihotaru::place(1, true);
+            if !self.mod_allows("place", id, cell, nb) || !self.world.set(cell, wb, wm) {
+                return false;
+            }
             if let Some(c) = self.clients.get_mut(&id) {
                 if c.mode != shared::rules::CREATIVE {
                     c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
@@ -4698,6 +4720,15 @@ impl Server {
             .filter(|(_, c)| self.touches_cactus(Vec3::from(c.pos), 0.3, 1.8))
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui marchent sur la roche ardente, sans se baisser ni bottes de givre (MagmaBlock.stepOn).
+        let hot: HashSet<u32> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode) && c.on_ground && !c.sneaking)
+            .filter(|(_, c)| c.wearing(3, shared::ench::FROST_WALKER) == 0)
+            .filter(|(_, c)| self.world.get([c.pos[0].floor() as i32, (c.pos[1] - 0.5).floor() as i32, c.pos[2].floor() as i32]).is_some_and(|(b, _)| b == shared::awa::ARDENT))
+            .map(|(id, _)| *id)
+            .collect();
         // Ceux qui sont dans un buisson de kokemomo epineux.
         let thorns: HashSet<u32> = self
             .clients
@@ -4826,8 +4857,8 @@ impl Server {
                 c.shield_off = (c.shield_off - DT).max(0.0);
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
-                // Sous l'eau sans souffle de kappa : le souffle s'use.
-                if self.world.get(head).is_some_and(|(b, _)| b == WATER) && !c.effects.breathes_water() {
+                // Sous l'eau sans souffle de kappa : le souffle s'use ; dans une colonne de bulles, il revient.
+                if self.world.get(head).is_some_and(|(b, m)| b == WATER && shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
                     c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
                     if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
@@ -4917,6 +4948,9 @@ impl Server {
             // Le cactus pique : 1 point (l'invulnerabilite n'en laisse passer qu'un par demi-seconde).
             if cactus.contains(id) {
                 hurts.push((*id, 1.0, blessure::Dmg::Cactus));
+            }
+            if hot.contains(id) {
+                hurts.push((*id, 1.0, blessure::Dmg::HotFloor));
             }
             // Les epines du kokemomo : 1 point a qui y bouge d'au moins 0,003 bloc en x ou en z dans le tick.
             if thorns.contains(id) && ((p.x - q.x).abs() >= 0.003 || (p.z - q.z).abs() >= 0.003) {

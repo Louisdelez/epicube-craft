@@ -497,6 +497,14 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
                             coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, own);
                         }
+                        // Les umi-hotaru dans leur eau : les memes petites colonies qu'a sec.
+                        if let Some((n, true)) = shared::umihotaru::of(b, m) {
+                            let pb = shared::umihotaru::UMIHOTARU;
+                            let tiles: [u16; 6] = std::array::from_fn(|f| tile(pb, n - 1, f));
+                            for bx in boxes_in(pb, n - 1, false, |_, _| (AIR, 0)) {
+                                cuboid(&mut out.ov, &mut out.oi, [wx, wy, wz], [bx[0], bx[1], bx[2]], [bx[3], bx[4], bx[5]], tiles, 0, own);
+                            }
+                        }
                         // L'amamo ondule aussi : le petit, ou les deux moities du grand.
                         if is_amamo(b, m) {
                             let tile = t::AMAMO + (m - AMAMO_SHORT) as u16;

@@ -44,6 +44,8 @@ pub(crate) enum Dmg {
     Cactus,
     /// Les epines du buisson de kokemomo.
     Kokemomo,
+    /// La roche ardente sous les pieds (hot_floor) : un feu, que la resistance au feu retient.
+    HotFloor,
     /// Le cri de Kuraoni (sonic_boom) : ni armure, ni bouclier, ni enchantement ne le retiennent.
     Sonic,
     /// Un mur heurte en volant a la robe de plumes (`fly_into_wall`) : l'armure ne le retient pas.
@@ -67,7 +69,7 @@ impl Dmg {
     }
 
     pub(crate) fn is_fire(self) -> bool {
-        matches!(self, Dmg::Lava | Dmg::InFire | Dmg::OnFire)
+        matches!(self, Dmg::Lava | Dmg::InFire | Dmg::OnFire | Dmg::HotFloor)
     }
 
     /// Ce qui repousse (les autres genres sont dans `no_knockback`).

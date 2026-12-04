@@ -1237,6 +1237,9 @@ pub struct App {
     spores: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les hotarubukuro de chaque chunk, et leurs lucioles.
     bushes: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les cases des colonnes de bulles proches (et leur sens), relues chaque seconde.
+    awa: Vec<(IVec3, bool)>,
+    awa_scan: f32,
     fireflies: Vec<Firefly>,
     /// Les phares tōrō de chaque chunk : ceux qui sont allumes lancent leur faisceau.
     toros: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -1451,6 +1454,8 @@ impl App {
             tanas: HashMap::new(),
             spores: HashMap::new(),
             bushes: HashMap::new(),
+            awa: Vec::new(),
+            awa_scan: 0.0,
             fireflies: Vec::new(),
             toros: HashMap::new(),
             toro: (0, 0),
@@ -2916,6 +2921,8 @@ impl App {
                     blocks::AMAMO
                 } else if let Some(c) = shared::sango::of(b, meta).filter(|c| c.wet) {
                     shared::sango::block(c.form, c.color, c.dead)
+                } else if shared::umihotaru::of(b, meta).is_some() {
+                    shared::umihotaru::UMIHOTARU
                 } else {
                     b
                 };
@@ -3285,7 +3292,17 @@ impl App {
             self.vel_end = Vec3::new(end_x, 0.0, end_z);
             if in_fluid {
                 // On coule doucement ; « sauter » fait remonter. La lave, plus epaisse, va deux fois moins vite.
-                let rise = if in_lava { 0.8 } else { 1.6 } * if jump { 1.0 } else { -1.0 };
+                // Dans une colonne de bulles, elles portent (ou tirent au fond), quoi qu'on fasse ; au sommet d'une
+                // colonne montante, sous l'air, elles jettent hors de l'eau (BubbleColumnBlock.entityInside).
+                let column = [1.2f32, 0.1].iter().find_map(|dy| {
+                    let (x, y, z) = (self.pos.x.floor() as i32, (self.pos.y + dy).floor() as i32, self.pos.z.floor() as i32);
+                    let (b, m) = self.world.block(x, y, z);
+                    shared::awa::column(b, m).map(|up| (up, self.world.block(x, y + 1, z).0 == shared::blocks::AIR))
+                });
+                let rise = match column {
+                    Some((up, top)) if !in_lava => shared::awa::push(up, top),
+                    _ => (if in_lava { 0.8 } else { 1.6 }) * if jump { 1.0 } else { -1.0 },
+                };
                 let (end_y, mid_y) = ease(self.vel.y, rise + drift.y, keep);
                 (self.vel.y, self.vel_end.y) = (mid_y, end_y);
                 // Contre une berge, un coup de rein permet de se hisser sur le bloc.
@@ -3895,6 +3912,34 @@ impl App {
             let drift = |k: i32| ((hash(id as i32, k, 2, seed) & 0xFFFF) as f32 / 65535.0 - 0.5) * 0.4;
             self.particles.push(Particle { pos: at, vel: Vec3::new(drift(0), 0.8, drift(1)), life: 1.4, tile: t::BASALT, grav: -0.4 });
         }
+        // Les colonnes de bulles proches (BubbleColumnBlock.animateTick) : relues chaque seconde a seize blocs ;
+        // dans chacune de leurs cases, quatre bulles par seconde montent, ou descendent.
+        self.awa_scan -= dt;
+        if self.awa_scan <= 0.0 {
+            self.awa_scan = 1.0;
+            let me = self.pos.floor().as_ivec3();
+            self.awa.clear();
+            for y in -16..=16 {
+                for z in -16..=16 {
+                    for x in -16..=16 {
+                        let q = me + IVec3::new(x, y, z);
+                        let (b, m) = self.world.block(q.x, q.y, q.z);
+                        if let Some(up) = shared::awa::column(b, m) {
+                            self.awa.push((q, up));
+                        }
+                    }
+                }
+            }
+        }
+        for (k, (q, up)) in self.awa.iter().enumerate() {
+            let r = |j: i32| hash(q.x ^ k as i32, q.y + j, q.z, seed ^ 0xB0B1);
+            let f = |j: i32| (r(j) & 0xFFFF) as f32 / 65535.0;
+            if f(0) < dt * 8.0 {
+                let at = q.as_vec3() + Vec3::new(0.2 + f(3) * 0.6, f(4), 0.2 + f(5) * 0.6);
+                let vel = Vec3::new(0.0, if *up { 2.4 } else { -1.6 }, 0.0);
+                self.particles.push(Particle { pos: at, vel, life: 0.6 + f(6) * 0.4, tile: t::BUBBLE, grav: 0.0 });
+            }
+        }
         // Les kusudama proches (SporeBlossomBlock.animateTick) : une spore tombe de dessous la fleur, et d'autres
         // flottent dans l'air au-dessous (21 x 12 x 21), environ une par tick et par fleur.
         let near: Vec<[i32; 3]> = self.spores.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 32.0).collect();
@@ -3957,6 +4002,10 @@ impl App {
             p.vel.y -= p.grav * dt;
             p.pos += p.vel * dt;
             p.life -= dt;
+            // Une bulle creve hors de l'eau.
+            if p.tile == t::BUBBLE && self.world.block_at(p.pos) != shared::blocks::WATER {
+                p.life = 0.0;
+            }
         }
         self.particles.retain(|p| p.life > 0.0);
         self.tick_sparks(dt);
@@ -5007,6 +5056,11 @@ impl App {
         }
         for p in &self.particles {
             let l = self.light_at(p.pos);
+            // Une bulle : une petite perle claire.
+            if p.tile == t::BUBBLE {
+                push_box(&mut ents, p.pos, yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.05), [210, 240, 255, 255], Tex::Flat, [0, 255, 0, 0]);
+                continue;
+            }
             push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(0.045), [255; 4], Tex::Tile(p.tile), l);
         }
         // Les faisceaux des phares tōrō allumes (BeaconRenderer) : une colonne de lumiere qui tourne lentement,

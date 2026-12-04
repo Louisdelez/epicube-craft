@@ -126,6 +126,8 @@ impl Server {
                 if shared::sango::is_wet(b, m) {
                     self.sango_react(p, b, m);
                 }
+                // Une source d'eau bouillonne, ou cesse, selon son pied (voir `awa`).
+                self.awa_react(p, m);
                 self.world.schedule(p, b, 5, 0);
             }
             // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
@@ -418,7 +420,7 @@ impl Server {
         }
 
         // L'eau qui porte du kombu est une source.
-        let mut d = if blocks::sea_plant(b, m) { 0 } else { m };
+        let mut d = if blocks::fluid_source(b, m) { 0 } else { m };
         if !blocks::fluid_source(b, m) {
             let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
             let sources = sides.iter().filter(|&&s| s == 0).count();

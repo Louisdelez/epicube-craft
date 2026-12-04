@@ -1254,7 +1254,7 @@ pub fn place_block(id: Id) -> Option<B> {
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
-        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE)
+        || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | crate::umihotaru::UMIHOTARU)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1382,6 +1382,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     // Le saru-no-koshikake tient a un flanc plein (le serveur regarde la face exacte a la pose).
     if b == SARU {
         return crate::blocks::massive(below, bm);
+    }
+    // Les umi-hotaru, sur un dessus qui les porte (SeaPickleBlock.mayPlaceOn).
+    if b == crate::umihotaru::UMIHOTARU {
+        return crate::blocks::solid(below, bm);
     }
     // Le corail et l'eventail tiennent sur une face pleine (BaseCoralPlantTypeBlock.canSurvive).
     if crate::sango::is(b) {
@@ -1600,6 +1604,10 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     }
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Les umi-hotaru : leur nombre.
+    if let Some((n, _)) = crate::umihotaru::of(b, m) {
+        return vec![Stack::new(crate::umihotaru::UMIHOTARU as Id, n)];
     }
     // La lanterne de Ryugu : deux ou trois perles (voir `crate::ryugu`).
     if b == crate::ryugu::TORO && ench.level(crate::ench::SILK_TOUCH) == 0 {
@@ -2222,6 +2230,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::ryugu::TORO as Id => "Lanterne de Ryūgū",
             _ if id == crate::kaimen::KAIMEN as Id => "Kaimen",
             _ if id == crate::kanju::KANJU as Id => "Kanju",
+            _ if id == crate::umihotaru::UMIHOTARU as Id => "Umi-hotaru",
+            _ if id == crate::awa::ARDENT as Id => "Roche ardente",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
