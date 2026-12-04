@@ -4147,6 +4147,12 @@ impl App {
                     push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
                 }
             }
+            // Le Nio : ses fissures, le lycoris qu'il tend (son etat).
+            if m.kind == mk::NIO && m.state > 0.0 {
+                for (c, h, col) in models::nio_boxes(m.state as i16) {
+                    push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
+                }
+            }
             // L'io-mochi plein : le bloc avale, dans sa peau ; sa meche allumee le fait clignoter (son etat).
             if m.kind == mk::IO_MOCHI && m.state > 0.0 {
                 let s = m.state as i16;

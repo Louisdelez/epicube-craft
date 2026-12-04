@@ -64,7 +64,7 @@ impl Server {
     }
 
     /// Retire un objet de la pile tenue.
-    fn consume_held(&mut self, id: u32) {
+    pub(crate) fn consume_held(&mut self, id: u32) {
         if let Some(c) = self.clients.get_mut(&id) {
             if let Some(st) = c.inv[c.sel] {
                 c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };

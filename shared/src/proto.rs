@@ -189,6 +189,8 @@ pub mod sound {
     pub const FOLK: u8 = 80;
     /// Le bonsho sonne.
     pub const BONSHO: u8 = 81;
+    /// Le Nio : 0 son coup, 1 sa reparation, 2 son eveil.
+    pub const NIO: u8 = 82;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

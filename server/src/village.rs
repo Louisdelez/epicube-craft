@@ -429,6 +429,10 @@ impl Server {
                 // WorkAtComposter : le pain, le compost, l'engrais.
                 self.farmer_compost(m, job);
             }
+            // Il a travaille : de quoi vouloir un Nio (voir `nio`).
+            if !claiming && self.tick % 20 == 0 {
+                m.folk.set_worked(self.tick);
+            }
             if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.tick > m.folk.last_restock + 2400)) {
                 // WorkAtPoi : le reassort.
                 for o in m.folk.offers.iter_mut() {
@@ -438,7 +442,7 @@ impl Server {
                 m.folk.last_restock = self.tick;
                 self.sound(job, shared::proto::sound::FOLK, 3);
             }
-            return Some((Vec3::ZERO, Some(site + Vec3::Y * 0.5)));
+            return Some((Vec3::ZERO, Some(Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z))));
         }
         let goal = site;
         Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
@@ -574,6 +578,9 @@ impl Server {
                 self.mobs[j].folk.last_gossip = now;
                 // Et ils se passent la nourriture, le ble et les graines (voir `nouka`).
                 self.folk_share(i, j);
+                // Puis ils appellent un Nio s'il en manque un (Villager.gossip, spawnGolemIfNeeded a 5).
+                let at = self.mobs[i].pos;
+                self.summon_nio(at, 5);
             }
         }
     }

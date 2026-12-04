@@ -494,6 +494,8 @@ pub struct World {
     pub observed: Vec<[i32; 3]>,
     /// Futons des maisons que la generation vient de poser : un villageois nait pres de chacun.
     pub new_homes: Vec<[i32; 3]>,
+    /// Bonsho des puits que la generation vient de poser : un Nio garde chaque village.
+    pub new_bells: Vec<[i32; 3]>,
     /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
     /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
     pub pois: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -552,6 +554,7 @@ impl World {
             toggles: HashMap::new(),
             observed: Vec::new(),
             new_homes: Vec::new(),
+            new_bells: Vec::new(),
             pois: HashMap::new(),
             new_chunks: Vec::new(),
             primed: Vec::new(),
@@ -697,6 +700,10 @@ impl World {
                     // Un foyer par futon : on le compte a son chevet.
                     blocks::BED if dim == 0 && c.m[i] & blocks::BED_HEAD != 0 => {
                         self.new_homes.push(p);
+                        settled = true;
+                    }
+                    blocks::BONSHO if dim == 0 => {
+                        self.new_bells.push(p);
                         settled = true;
                     }
                     // Un nid de la generation abrite deux ou trois mitsubachi.

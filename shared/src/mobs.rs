@@ -181,6 +181,9 @@ pub const O_SHACHIHOKO: u8 = 83;
 pub const IO_MOCHI: u8 = 84;
 /// Le modele de l'io-mochi qui a avale un bloc (son cadre, le bloc dedans).
 pub const IO_MOCHI_FULL: u8 = 85;
+/// Le Nio, gardien de fer des temples (l'iron golem) : il garde les villages, ecrase les monstres et lance en l'air
+/// qui fache les villageois ; quatre blocs de fer et une kabocha sculptee l'eveillent.
+pub const NIO: u8 = 86;
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
 pub fn shachi_kind(kind: u8) -> bool {
@@ -336,6 +339,9 @@ pub fn sheet(kind: u8) -> Sheet {
         O_SHACHIHOKO => sh(80.0, 5.4, 8.0, 0.0, 16.0, (0.99875, 1.9975)),
         // Le gros io-mochi : 8 PV, 0,98 de cote ; le petit, la moitie.
         IO_MOCHI => sh(8.0, 2.0, 0.0, 0.0, 16.0, (0.49, 0.98)),
+        // Le golem de fer : 100 PV, 0,25 de vitesse (2,2 blocs par seconde, comme le karakuri a 0,2 pour 1,76), 15 de
+        // base, 1,4 x 2,7.
+        NIO => sh(100.0, 2.2, 15.0, 0.0, 16.0, (0.7, 2.7)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

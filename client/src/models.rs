@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 86] = [
+pub const NAMES: [&str; 87] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -100,6 +100,7 @@ pub const NAMES: [&str; 86] = [
     "o_shachihoko",
     "io_mochi",
     "io_mochi_full",
+    "nio",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1558,6 +1559,82 @@ pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     out
 }
 
+/// Les couleurs du Nio : fer, fer sombre, fer clair, mousse, ceinture rouge, regard.
+const NIO_IRON: Col = [196, 190, 180];
+const NIO_DARK: Col = [128, 122, 116];
+const NIO_LIGHT: Col = [226, 222, 212];
+const NIO_MOSS: Col = [92, 146, 62];
+const NIO_SASH: Col = [200, 50, 42];
+
+/// Le Nio, gardien de fer des temples : un colosse aux bras qui pendent jusqu'aux genoux, le torse bombe, une tete
+/// petite au long nez, les sourcils fronces et les yeux d'ambre ; un chignon, une ceinture rouge nouee devant, une
+/// echarpe en travers de la poitrine, et de la mousse qui pousse sur ses epaules et ses bras.
+fn nio(v: &mut Vec<Raw>) {
+    let glare: Col = [255, 186, 72];
+    legs(v, [0.25, 0.43, 0.0], [0.16, 0.43, 0.16], NIO_IRON, 1);
+    feet(v, [0.25, 0.05, 0.04], [0.18, 0.05, 0.2], NIO_DARK, 1, 0.86);
+    feet(v, [0.25, 0.62, 0.0], [0.165, 0.035, 0.165], NIO_MOSS, 1, 0.86);
+    // Le pagne et la ceinture rouge, nouee devant ; ses pans pendent.
+    b(v, [0.0, 0.96, 0.0], [0.42, 0.13, 0.27], NIO_DARK);
+    b(v, [0.0, 1.08, 0.0], [0.45, 0.06, 0.29], NIO_SASH);
+    b(v, [0.0, 1.06, 0.3], [0.07, 0.07, 0.02], NIO_SASH);
+    pair_r(v, [0.07, 0.88, 0.305], [0.04, 0.14, 0.01], NIO_SASH, [0.0, 0.0, 12.0]);
+    // Le torse bombe, ses pectoraux et ses abdominaux.
+    b(v, [0.0, 1.46, 0.0], [0.58, 0.36, 0.31], NIO_IRON);
+    pair(v, [0.24, 1.58, 0.312], [0.19, 0.14, 0.004], NIO_LIGHT);
+    for y in [1.33, 1.21] {
+        b(v, [0.0, y, 0.312], [0.16, 0.004, 0.004], NIO_DARK);
+    }
+    b(v, [0.0, 1.27, 0.312], [0.004, 0.09, 0.004], NIO_DARK);
+    // Rivets aux epaules, mousse dessus ; l'echarpe rouge en travers.
+    pair(v, [0.46, 1.83, 0.0], [0.13, 0.025, 0.2], NIO_MOSS);
+    for x in [-0.4, -0.1, 0.2, 0.45] {
+        b(v, [x, 1.66, -0.312], [0.025, 0.025, 0.004], NIO_DARK);
+    }
+    r(v, [0.0, 1.5, 0.318], [0.62, 0.045, 0.006], NIO_SASH, [0.0, 0.0, 32.0]);
+    r(v, [0.0, 1.5, -0.318], [0.62, 0.045, 0.006], NIO_SASH, [0.0, 0.0, -32.0]);
+    // Les bras qui pendent jusqu'aux genoux, cercles de mousse ; les poings.
+    legs(v, [0.71, 1.07, 0.0], [0.13, 0.7, 0.15], NIO_IRON, -1);
+    feet(v, [0.71, 1.3, 0.0], [0.135, 0.035, 0.155], NIO_MOSS, -1, 1.77);
+    feet(v, [0.71, 0.92, 0.0], [0.135, 0.02, 0.155], NIO_DARK, -1, 1.77);
+    feet(v, [0.71, 0.29, 0.02], [0.155, 0.1, 0.17], NIO_DARK, -1, 1.77);
+    // Le cou, la tete, le chignon.
+    b(v, [0.0, 1.86, -0.02], [0.16, 0.06, 0.14], NIO_DARK);
+    b(v, [0.0, 2.17, -0.04], [0.25, 0.26, 0.22], NIO_IRON);
+    b(v, [0.0, 2.48, -0.08], [0.1, 0.07, 0.1], NIO_DARK);
+    b(v, [0.0, 2.57, -0.08], [0.06, 0.04, 0.06], NIO_DARK);
+    b(v, [0.0, 2.43, -0.08], [0.12, 0.02, 0.12], NIO_SASH);
+    // Le visage : yeux d'ambre, sourcils fronces, long nez, bouche ouverte qui montre les dents.
+    pair(v, [0.1, 2.24, 0.182], [0.055, 0.032, 0.004], glare);
+    pair(v, [0.09, 2.235, 0.186], [0.02, 0.022, 0.004], BLACK);
+    pair_r(v, [0.1, 2.31, 0.188], [0.08, 0.022, 0.008], BLACK, [0.0, 0.0, 16.0]);
+    b(v, [0.0, 2.13, 0.24], [0.045, 0.1, 0.06], NIO_IRON);
+    b(v, [0.0, 2.01, 0.182], [0.09, 0.032, 0.004], [110, 30, 30]);
+    b(v, [0.0, 2.03, 0.186], [0.08, 0.008, 0.004], WHITE);
+    pair(v, [0.2, 2.12, 0.182], [0.03, 0.06, 0.004], NIO_DARK);
+}
+
+/// Ce que montre l'etat d'un Nio : ses fissures, a 75, 50 et 25 % de sa vie ; le lycoris qu'il tend.
+pub fn nio_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let crack: [u8; 3] = [70, 64, 60];
+    let mut out = Vec::new();
+    let level = state & 3;
+    let lines: [&[([f32; 3], [f32; 3])]; 3] = [
+        &[([0.3, 1.38, 0.313], [0.004, 0.12, 0.004]), ([0.26, 1.28, 0.313], [0.06, 0.004, 0.004]), ([-0.12, 2.25, 0.183], [0.004, 0.06, 0.004])],
+        &[([-0.36, 1.6, 0.313], [0.004, 0.14, 0.004]), ([-0.3, 1.48, 0.313], [0.07, 0.004, 0.004]), ([0.25, 0.5, 0.163], [0.004, 0.14, 0.004]), ([0.582, 1.4, 0.1], [0.004, 0.16, 0.004])],
+        &[([0.08, 1.7, 0.313], [0.004, 0.1, 0.004]), ([0.0, 1.62, 0.313], [0.1, 0.004, 0.004]), ([-0.25, 0.45, 0.163], [0.004, 0.18, 0.004]), ([0.0, 2.3, -0.262], [0.12, 0.004, 0.004]), ([-0.582, 1.3, -0.1], [0.004, 0.2, 0.004])],
+    ];
+    for set in lines.iter().take(level as usize) {
+        out.extend(set.iter().map(|(c, h)| (*c, *h, crack)));
+    }
+    if state & 4 != 0 {
+        out.push(([0.71, 0.36, 0.2], [0.008, 0.08, 0.008], NIO_MOSS));
+        out.push(([0.71, 0.46, 0.2], [0.05, 0.02, 0.05], NIO_SASH));
+        out.push(([0.71, 0.49, 0.2], [0.02, 0.03, 0.02], [250, 210, 90]));
+    }
+    out
+}
+
 fn karakuri(v: &mut Vec<Raw>, age: usize) {
     // Karakuri : une poupee mecanique d'akagane, a la patine de son age ; une grosse tete, un nez de rivet, deux
     // grands yeux, et une petite lanterne au bout de son antenne.
@@ -2609,6 +2686,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         MIIRA_RAKUDA => miira_rakuda(&mut v),
         IO_MOCHI => io_mochi(&mut v),
         IO_MOCHI_FULL => io_mochi_full(&mut v),
+        NIO => nio(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

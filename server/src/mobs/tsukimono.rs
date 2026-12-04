@@ -42,17 +42,19 @@ impl Server {
         let (_, h) = m.dims();
         let eye = m.pos + Vec3::Y * h * 0.85;
         let funa = m.kind == mk::FUNAYUREI;
-        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| b.kind == mk::VILLAGER && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
+        // Ses proies : les villageois et leur Nio (Zombie : NearestAttackableTargetGoal sur AbstractVillager et IronGolem).
+        let prey = |k: u8| matches!(k, mk::VILLAGER | mk::NIO);
+        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| prey(b.kind) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
             return Some((v.id, v.pos));
         }
         m.hunt = None;
-        if !scene.bodies.iter().any(|b| b.kind == mk::VILLAGER) || self.rng.range(0, 10) != 0 {
+        if !scene.bodies.iter().any(|b| prey(b.kind)) || self.rng.range(0, 10) != 0 {
             return None;
         }
         let v = scene
             .bodies
             .iter()
-            .filter(|b| b.kind == mk::VILLAGER && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
+            .filter(|b| prey(b.kind) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos)))
             .filter(|b| shared::path::sees(&self.world, eye, b.pos + Vec3::Y * 1.62))
             .min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)))?;
         m.hunt = Some(v.id);
@@ -85,10 +87,12 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
         m.hp -= d;
         m.hurt_cd = 0.5;
-        m.vel += dir * 7.0 + Vec3::Y * 4.5;
+        m.vel += (dir * 7.0 + Vec3::Y * 4.5) * super::higuma::knock_taken(m.kind);
         (m.panic, m.flee_from) = (4.0, from);
         let (dead, kind) = (m.hp <= 0.0, m.kind);
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
+        // Le Nio frappe se retourne contre l'oni.
+        self.nio_struck(victim, compagnons::Foe::Mob(by));
         if dead && kind == mk::VILLAGER {
             let turns = match self.rules.difficulty {
                 shared::rules::HARD => true,

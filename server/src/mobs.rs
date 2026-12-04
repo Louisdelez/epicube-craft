@@ -43,6 +43,7 @@ pub(crate) mod kamaitachi;
 pub(crate) mod miira;
 pub(crate) mod shachihoko;
 pub(crate) mod iomochi;
+pub(crate) mod nio;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -161,6 +162,8 @@ pub struct Mob {
     pub(crate) shachi: shachihoko::Shachi,
     /// Ce que porte l'io-mochi (voir `iomochi`).
     pub(crate) io: iomochi::Io,
+    /// Ce que fait un Nio, gardien de fer (voir `nio`).
+    pub(crate) nio: nio::Nio,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -339,6 +342,8 @@ enum Act {
     Cured(Vec3, f64, Box<crate::village::Folk>, Vec<Stack>, Option<u32>),
     /// Un villageois tue par ce joueur : les temoins s'en souviennent (voir `village`).
     Murdered(Vec3, u32),
+    /// Le coup d'un Nio sur une creature : (victime, degats, recul, Nio), voir `nio`.
+    Smash(u32, f64, Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -474,6 +479,7 @@ impl Server {
                     .or_else(|| shachihoko::shown_state(m))
                     .or_else(|| iomochi::shown_state(m))
                     .or_else(|| crate::village::shown_state(m))
+                    .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -635,6 +641,7 @@ impl Server {
             kama: kamaitachi::Kama::default(),
             shachi: shachihoko::Shachi::default(),
             io: iomochi::Io::default(),
+            nio: nio::Nio::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -772,6 +779,11 @@ impl Server {
         // L'armure d'un okami.
         if s.kind == mk::OKAMI {
             m.pet.yoroi = s.gear.first().copied().flatten().filter(|st| st.id == items::OKAMI_YOROI);
+        }
+        // Le Nio, oeuvre d'un joueur ou gardien du village.
+        if s.kind == mk::NIO {
+            m.pet.variant = s.variant.min(1);
+            m.nio.made = m.pet.variant == 1;
         }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;
@@ -1043,6 +1055,8 @@ impl Server {
         self.folk_pickup();
         self.folk_love();
         let mut held = self.held();
+        self.folk_see_nio();
+        let grudges = self.grudges();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1388,6 +1402,8 @@ impl Server {
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
             let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths, &mut held) } else { pet };
+            // Le Nio garde le village, frappe les monstres et ceux que le village deteste (voir `nio`).
+            let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
@@ -1978,6 +1994,8 @@ impl Server {
                         mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
+                        // Le Nio non plus.
+                        mk::NIO => 0,
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
                         mk::CHICKEN if m.jockey => 10,
                         mk::NUPPEPPO => m.size.max(1) as u32,
@@ -2027,6 +2045,8 @@ impl Server {
                     // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
                     // L'io-mochi : son bloc, s'il n'a pas saute.
                     None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
+                    // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
+                    None if m.kind == mk::NIO => nio::loot(&mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2176,6 +2196,7 @@ impl Server {
                 }
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
+                Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
                 Act::Explode(at, r) => {
                     self.blast = 2;
                     self.explode(at, r);
@@ -3113,6 +3134,7 @@ impl Server {
         }
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
         self.villager_hurt(mob_id, id);
+        self.nio_struck(mob_id, compagnons::Foe::Player(id));
         // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe. La kamoshika lui crache dessus.
         self.pet_struck(mob_id, compagnons::Foe::Player(id));
         self.pets_rally(id, compagnons::Foe::Mob(mob_id));
@@ -3150,6 +3172,9 @@ impl Server {
             return;
         }
         // L'io-mochi : le seau, les cisailles, le briquet, le mochi, un bloc (voir `iomochi`).
+        if self.nio_repair(id, mob_id) {
+            return;
+        }
         if self.io_interact(id, mob_id) {
             return;
         }
@@ -3421,6 +3446,7 @@ impl Server {
             return;
         }
         self.settle_villagers();
+        self.settle_nio();
         if self.game.on(shared::gamerules::SPAWNER_BLOCKS_WORK) {
             self.spawn_from_steles();
         }
