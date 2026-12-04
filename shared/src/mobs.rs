@@ -215,6 +215,11 @@ pub const USHI_ONI: u8 = 96;
 /// Le gaki, l'affame de Yomi (le piglin zombifie, ZombifiedPiglin) : 20 PV, 2 d'armure, 5 de coup et un tachi d'or ;
 /// neutre, il ne s'en prend qu'a qui le frappe, et toute la bande avec lui ; le feu ne le blesse pas.
 pub const GAKI: u8 = 97;
+/// L'okubi, la tete geante qui flotte dans Yomi (le ghast, Ghast) : 10 PV, 4 x 4 x 4 ; il crache une grosse boule de
+/// feu qui explose, qu'un coup renvoie.
+pub const OKUBI: u8 = 98;
+/// Le modele de l'okubi qui va cracher (la bouche ouverte, les yeux rouges).
+pub const OKUBI_FIRE: u8 = 99;
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
@@ -265,12 +270,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI)
 }
 
-/// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo et le gaki.
+/// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
 pub fn fire_immune(kind: u8) -> bool {
-    matches!(kind, BRAISIER | GAKI)
+    matches!(kind, BRAISIER | GAKI | OKUBI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -411,6 +416,8 @@ pub fn sheet(kind: u8) -> Sheet {
         USHI_ONI => sh(100.0, 2.65, 12.0, 0.0, 32.0, (0.975, 2.2)),
         // Le piglin zombifie : 20 PV, 0,23 de vitesse, 5 de coup, 2 d'armure, 35 blocs de suivi, 0,6 x 1,95.
         GAKI => sh(20.0, 2.4, 5.0, 2.0, 35.0, (0.3, 1.95)),
+        // Le ghast : 10 PV, 100 blocs de suivi, 4 x 4 (il vole : sa vitesse vient de ses elans).
+        OKUBI => sh(10.0, 2.0, 0.0, 0.0, 100.0, (2.0, 4.0)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -864,6 +871,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         YUKI_DARUMA_BARE
     } else if kind == NOBUSHI && state > 0 && state & 1 != 0 {
         NOBUSHI_TAISHO
+    } else if kind == OKUBI && state > 0 {
+        OKUBI_FIRE
     } else {
         model(kind)
     }

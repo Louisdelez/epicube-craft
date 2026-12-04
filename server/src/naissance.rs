@@ -30,9 +30,10 @@ use shared::blocks::*;
 use shared::mobs as mk;
 
 /// Les monstres de Yomi, la ou l'on est (les biomes du Nether de Minecraft 26.3 ; dans une piece de forteresse, ceux de
-/// la forteresse) : dans les landes de braise, le gaki (100, par quatre) et le yurei (1, par quatre) ; dans la vallee
-/// des ames, le samourai squelette (20, par cinq) et le yurei (1, par quatre) ; dans le bois de higanbana, le gaki (1,
-/// par 2 a 4) ; dans la forteresse, le wanyudo (10, par 2 ou 3), le gaki (5, par quatre) et le samourai squelette
+/// la forteresse) : dans les landes de braise, l'okubi (50, par quatre), le gaki (100, par quatre) et le yurei (1, par
+/// quatre) ; dans la vallee des ames, le samourai squelette (20, par cinq), l'okubi (50, par quatre) et le yurei (1, par
+/// quatre) ; dans le bois de higanbana, le gaki (1, par 2 a 4) ; dans les coulees de basalte, l'okubi (40, seul) ; dans
+/// la forteresse, le wanyudo (10, par 2 ou 3), le gaki (5, par quatre) et le samourai squelette
 /// (2, par cinq). Les creatures de Yomi qui manquent encore viendront avec elles.
 fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
     use shared::gen::Yomi;
@@ -41,20 +42,20 @@ fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
         return vec![e(mk::BRAISIER, 10, 2, 3), e(mk::GAKI, 5, 4, 4), e(mk::SKELETON, 2, 5, 5)];
     }
     match shared::gen::yomi_biome(seed, p[0], p[2]) {
-        Yomi::Wastes => vec![e(mk::GAKI, 100, 4, 4), e(mk::SHADE, 1, 4, 4)],
-        Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::SHADE, 1, 4, 4)],
+        Yomi::Wastes => vec![e(mk::OKUBI, 50, 4, 4), e(mk::GAKI, 100, 4, 4), e(mk::SHADE, 1, 4, 4)],
+        Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::OKUBI, 50, 4, 4), e(mk::SHADE, 1, 4, 4)],
         Yomi::Crimson => vec![e(mk::GAKI, 1, 2, 4)],
-        Yomi::Basalt => Vec::new(),
+        Yomi::Basalt => vec![e(mk::OKUBI, 40, 1, 1)],
     }
 }
 
-/// La vallee des ames (MobSpawnCost) : le samourai squelette et le yurei y portent chacun une charge de 0,7 ; un
+/// La vallee des ames (MobSpawnCost) : le samourai squelette, l'okubi et le yurei y portent chacun une charge de 0,7 ; un
 /// nouveau n'y nait que si sa charge, fois la somme des charges divisees par leur distance, reste sous 0,15.
 const SOUL_CHARGE: f64 = 0.7;
 const SOUL_BUDGET: f64 = 0.15;
 
 fn soul_charged(kind: u8) -> bool {
-    matches!(kind, mk::SKELETON | mk::SHADE)
+    matches!(kind, mk::SKELETON | mk::SHADE | mk::OKUBI)
 }
 
 /// Un genre dans la liste d'un biome : poids, taille de groupe.
@@ -601,8 +602,8 @@ impl Server {
         born
     }
 
-    /// Les regles de naissance de Yomi : la charge de la vallee des ames ; le gaki et le wanyudo naissent a toute
-    /// lumiere (ZombifiedPiglin.checkZombifiedPiglinSpawnRules, Monster.checkAnyLightMonsterSpawnRules) ; les autres
+    /// Les regles de naissance de Yomi : la charge de la vallee des ames ; le gaki, le wanyudo et l'okubi (une fois
+    /// sur vingt) naissent a toute lumiere (ZombifiedPiglin.checkZombifiedPiglinSpawnRules, Monster.checkAnyLightMonsterSpawnRules) ; les autres
     /// dans le noir de Yomi, 7 au plus de lumiere des blocs (le Nether n'a pas de ciel).
     fn yomi_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
@@ -611,6 +612,10 @@ impl Server {
         }
         if matches!(kind, mk::GAKI | mk::BRAISIER) {
             return true;
+        }
+        // L'okubi, une fois sur vingt (Ghast.checkGhastSpawnRules).
+        if kind == mk::OKUBI {
+            return self.rng.range(0, 20) == 0;
         }
         if *budget == 0 {
             return false;
@@ -957,7 +962,7 @@ mod tests {
         assert!(!shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2] + 10]));
         assert_eq!(kinds(yomi_monsters(SEED, in_fort)), vec![(mk::BRAISIER, 10, 2, 3), (mk::GAKI, 5, 4, 4), (mk::SKELETON, 2, 5, 5)]);
         if !shared::gen::in_fortress(SEED, [w.0, 70, w.1]) {
-            assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::GAKI, 100, 4, 4), (mk::SHADE, 1, 4, 4)]);
+            assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::OKUBI, 50, 4, 4), (mk::GAKI, 100, 4, 4), (mk::SHADE, 1, 4, 4)]);
         }
         // La vallee des ames : un samourai squelette a 3 blocs en empeche un second (0,7 x 0,7 / 3 > 0,15), pas a 4.
         let mut srv = Server::new(SEED, None);
@@ -988,7 +993,7 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| m.kind == mk::GAKI), "{:?}", srv.mobs.iter().map(|m| m.kind).collect::<Vec<_>>());
         for m in &srv.mobs {
-            assert!(matches!(m.kind, mk::GAKI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::CHICKEN), "{}", m.kind);
+            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::CHICKEN), "{}", m.kind);
             let c = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
             assert!(m.kind != mk::BRAISIER || shared::gen::in_fortress(SEED, c));
         }

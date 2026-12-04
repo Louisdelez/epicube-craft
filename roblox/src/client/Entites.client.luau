@@ -127,9 +127,12 @@ local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
 		-- Le kazedama, la rafale du kamaitachi : une boule de vent pale.
 		local r = if genre == 11 then 0.14 else 0.2
 		taille, couleur = Vector3.new(r, r, r), Color3.fromRGB(200, 236, 248)
+	elseif genre == 13 then
+		-- La boule de feu de l'okubi : un gros brasier.
+		taille, couleur = Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(236, 92, 30)
 	end
 	local partie = boite(taille * 2 * T, nil, couleur, dossier)
-	if genre == 1 then
+	if genre == 1 or genre == 13 then
 		partie.Material = Enum.Material.Neon
 	end
 	tirs[id] = { partie = partie, pos = pos, vel = vel, genre = genre }
@@ -220,7 +223,13 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	for _, t in tirs do
-		if t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 then
+		if t.genre == 13 then
+			-- La boule de l'okubi prend de l'elan, comme dans le jeu.
+			local m = t.vel.Magnitude
+			if m > 0 then
+				t.vel = (t.vel + t.vel / m * 2 * T * dt * 20) * 0.95 ^ (dt * 20)
+			end
+		elseif t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 then
 			t.vel -= Vector3.new(0, 20 * T * dt, 0)
 		end
 		t.pos += t.vel * dt

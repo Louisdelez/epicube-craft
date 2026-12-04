@@ -3723,7 +3723,11 @@ impl App {
         let world = &self.world;
         self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
         for p in self.projs.values_mut() {
-            if p.kind != 1 && p.kind != 4 {
+            // La boule de feu de l'okubi prend de l'elan, comme sur le serveur.
+            if p.kind == 13 {
+                let u = p.vel.normalize_or_zero();
+                p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
+            } else if p.kind != 1 && p.kind != 4 {
                 // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
                 p.vel *= 0.99f32.powf(dt * 20.0);
                 p.vel.y -= items::proj_gravity(p.kind) as f32 * dt;
@@ -4523,6 +4527,11 @@ impl App {
             let basis = yaw_basis(p.vel.x.atan2(p.vel.z));
             if p.kind == 1 {
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.22), [255, 150, 40, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 13 {
+                // La boule de feu de l'okubi : un gros brasier qui tourne, son coeur plus clair.
+                let spin = yaw_basis(self.clock * 6.0);
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.5), [236, 92, 30, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.36), [255, 214, 90, 255], Tex::Flat, [0, 0, 255, 0]);
             } else if (6..=9).contains(&p.kind) {
                 // Boule de neige, oeuf, perle d'esprit, fiole d'experience : de petits objets qui tournent.
                 let l = self.light_at(p.pos);

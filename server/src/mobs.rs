@@ -51,6 +51,7 @@ pub(crate) mod onmyoji;
 pub(crate) mod sanzoku;
 pub(crate) mod ushioni;
 pub(crate) mod gaki;
+pub(crate) mod okubi;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -184,6 +185,8 @@ pub struct Mob {
     pub(crate) ushi: ushioni::Ushi,
     /// Le gaki : sa colere (voir `gaki`).
     pub(crate) gaki: gaki::Gaki,
+    /// L'okubi : sa charge, sa flanerie (voir `okubi`).
+    pub(crate) okubi: okubi::Okubi,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -385,6 +388,8 @@ enum Act {
     Roar(u32),
     /// Un gaki rappelle sa bande : (lui, ou, sa portee, sa proie).
     GakiAlert(u32, Vec3, f64, u32),
+    /// La boule de feu d'un okubi : (d'ou, vitesse, okubi).
+    Fireball(Vec3, Vec3, u32),
     /// Un feuillage que brise l'ushi-oni.
     Crush([i32; 3]),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
@@ -476,7 +481,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         k if mk::bone_kind(k) => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         k if mk::spider_kind(k) => vec![some(items::STRING, 0, 2, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
-        mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng)],
+        mk::SHADE => vec![some(items::PEARL, 0, 1, rng)],
         mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::BRAISIER => vec![some(items::EMBER_CRYSTAL, 0, 2, rng)],
         mk::KARAKURI => vec![some(items::COPPER_INGOT, 1, 3, rng)],
@@ -696,6 +701,7 @@ impl Server {
             ill: onmyoji::Ill::default(),
             ushi: ushioni::Ushi::default(),
             gaki: gaki::Gaki::default(),
+            okubi: okubi::Okubi::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1218,7 +1224,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1316,6 +1322,8 @@ impl Server {
                 }
             } else if m.kind == mk::MAKURA {
                 self.makura_step(m, &players, day, &mut acts);
+            } else if m.kind == mk::OKUBI {
+                self.okubi_step(m, &players, &mut acts);
             } else if m.kind == mk::SHIKIGAMI {
                 self.shikigami_step(m, &scene, &players, &ill_foes, &mut acts);
             } else if m.kind == mk::BEE {
@@ -2063,7 +2071,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2169,6 +2177,7 @@ impl Server {
                     // L'ushi-oni : sa selle.
                     None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
                     None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2352,6 +2361,7 @@ impl Server {
                 Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
                 Act::Roar(mob) => self.ushi_roar(mob),
                 Act::GakiAlert(by, at, range, p) => self.gaki_alert(by, at, range, p),
+                Act::Fireball(pos, vel, by) => self.okubi_fireball(pos, vel, by),
                 Act::Crush(p) => {
                     if self.world.get(p).is_some_and(|(b, _)| blocks::foliage(b)) {
                         self.break_block(p, true);
@@ -2538,6 +2548,8 @@ impl Server {
         let mut creaks: Vec<u32> = Vec::new();
         // Rafales qui eclatent : (ou, celle d'un kamaitachi).
         let mut bursts: Vec<(Vec3, bool)> = Vec::new();
+        // Boules de feu d'okubi qui explosent.
+        let mut blasts: Vec<Vec3> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
@@ -2592,7 +2604,12 @@ impl Server {
                 continue;
             }
             let mut wet = false;
-            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST) {
+            // La boule de feu de l'okubi prend de l'elan dans sa direction, et en perd 5 % par tick.
+            if p.kind == okubi::FIREBALL {
+                let u = p.vel.normalize_or_zero();
+                p.vel = (p.vel + u * okubi::ACCEL) * okubi::INERTIA;
+            }
+            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL) {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
@@ -2600,7 +2617,7 @@ impl Server {
                 p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
-            let mut done = p.age > 6.0 || (wet && p.kind == montures::SPIT);
+            let mut done = p.age > if p.kind == okubi::FIREBALL { 20.0 } else { 6.0 } || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
             for _ in 0..2 {
                 if done {
@@ -2623,9 +2640,12 @@ impl Server {
                     if (6..=9).contains(&p.kind) {
                         landed.push((p.kind, before, p.owner));
                     }
-                    // La rafale eclate contre le bloc.
+                    // La rafale eclate contre le bloc ; la boule de l'okubi y explose.
                     if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
                         bursts.push((before, p.kind == kamaitachi::GUST));
+                    }
+                    if p.kind == okubi::FIREBALL {
+                        blasts.push(before);
                     }
                     // Plante dans le bloc : l'objet retombe juste devant.
                     p.pos = before;
@@ -2666,6 +2686,9 @@ impl Server {
                             break;
                         }
                         hits.push((*id, dmg, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0 + punch, p.owner.is_none(), p.kind, p.owner));
+                        if p.kind == okubi::FIREBALL {
+                            blasts.push(p.pos);
+                        }
                         if let Some(t) = p.tip {
                             tipped.push((t, Some(*id), None));
                         }
@@ -2762,9 +2785,18 @@ impl Server {
                                 tipped.push((t, None, Some(m.id)));
                             }
                             let (armor, tough) = montures::defense(&self.world, m);
-                            let d = taken(m, items::mitigate(impact(p, &mut crits), armor, tough));
+                            // La boule renvoyee par un joueur tue l'okubi ; elle explose sur ce qu'elle touche.
+                            let raw = if p.kind == okubi::FIREBALL && m.kind == mk::OKUBI && p.owner.is_some() { okubi::RETURNED } else { impact(p, &mut crits) };
+                            let d = taken(m, items::mitigate(raw, armor, tough));
                             m.hp -= d;
                             m.hurt_cd = 0.35;
+                            if p.kind == okubi::FIREBALL {
+                                blasts.push(p.pos);
+                            }
+                            // Le tir d'un joueur : la creature lui revient s'il l'abat (lastHurtByPlayer).
+                            if let Some(o) = p.owner.filter(|o| self.clients.contains_key(o)) {
+                                m.slayer = Some((o, 0));
+                            }
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
                             if m.kind != mk::OKAMI && !mk::hostile(m.kind) {
                                 m.panic = 4.0;
@@ -2835,6 +2867,7 @@ impl Server {
             self.blame = match owner {
                 Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
                 None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
+                None if kind == okubi::FIREBALL => Some(crate::sommeil::mob_label(mk::OKUBI)),
                 None if kind == montures::SPIT => Some(crate::sommeil::mob_label(mk::KAMOSHIKA)),
                 None if kind == kamaitachi::GUST => Some(crate::sommeil::mob_label(mk::KAMAITACHI)),
                 None if kind == 2 => Some(crate::sommeil::mob_label(mk::FUNAYUREI)),
@@ -2859,6 +2892,12 @@ impl Server {
         }
         for (c, at) in struck {
             self.hit_target(c, at);
+        }
+        // L'explosion des boules d'okubi : puissance 1, du feu si les creatures touchent au monde (LargeFireball.onHit).
+        for at in blasts {
+            self.blast = 2;
+            let fire = self.game.on(shared::gamerules::MOB_GRIEFING);
+            self.explode_with(at, okubi::POWER, fire);
         }
         for f in fires {
             self.ignite(f);

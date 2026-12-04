@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 98] = [
+pub const NAMES: [&str; 100] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -112,6 +112,8 @@ pub const NAMES: [&str; 98] = [
     "kiba",
     "ushi_oni",
     "gaki",
+    "okubi",
+    "okubi_fire",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1869,6 +1871,47 @@ fn gaki(v: &mut Vec<Raw>) {
     pair_r(v, [0.08, 1.9, 0.12], [0.03, 0.035, 0.03], [208, 196, 170], [0.0, 0.0, 14.0]);
 }
 
+/// L'okubi, la tete geante qui flotte : un visage blafard aux joues roses, de longs cheveux noirs qui tombent en
+/// meches sous lui et flottent comme des voiles ; au repos les yeux clos qui pleurent, la bouche pincee ; pret a
+/// cracher (`fire`), les yeux grands ouverts et rouges, les sourcils furieux, la bouche beante aux dents pointues.
+fn okubi(v: &mut Vec<Raw>, fire: bool) {
+    let (skin, shade, hair, blush, tear) = ([238, 228, 216], [214, 200, 188], [24, 22, 30], [244, 178, 178], [168, 210, 244]);
+    // La tete et sa chevelure.
+    b(v, [0.0, 2.5, 0.0], [1.9, 1.9, 1.9], skin);
+    b(v, [0.0, 4.38, -0.1], [2.0, 0.12, 2.0], hair);
+    b(v, [0.0, 2.7, -1.96], [2.02, 1.8, 0.1], hair);
+    pair(v, [1.96, 2.9, -0.4], [0.1, 1.6, 1.6], hair);
+    for (x, len) in [(-1.4f32, 0.5f32), (-0.7, 0.75), (0.0, 0.4), (0.7, 0.7), (1.4, 0.45)] {
+        b(v, [x, 4.3 - len * 0.5, 1.93], [0.36, len * 0.5 + 0.08, 0.05], hair);
+    }
+    // Le nez, les joues.
+    b(v, [0.0, 2.45, 1.96], [0.14, 0.24, 0.08], shade);
+    pair(v, [1.15, 2.05, 1.91], [0.3, 0.14, 0.01], blush);
+    if fire {
+        // Les yeux grands ouverts, rouges ; les sourcils furieux ; la bouche beante.
+        pair(v, [0.72, 2.95, 1.91], [0.4, 0.32, 0.01], WHITE);
+        pair(v, [0.72, 2.92, 1.925], [0.22, 0.24, 0.01], [214, 36, 30]);
+        pair(v, [0.72, 2.92, 1.94], [0.1, 0.12, 0.01], BLACK);
+        pair_r(v, [0.75, 3.42, 1.93], [0.48, 0.08, 0.02], hair, [0.0, 0.0, -18.0]);
+        b(v, [0.0, 1.55, 1.91], [0.7, 0.42, 0.01], [58, 10, 22]);
+        b(v, [0.0, 1.32, 1.925], [0.42, 0.12, 0.01], [196, 70, 80]);
+        for x in [-0.55f32, -0.33, -0.11, 0.11, 0.33, 0.55] {
+            b(v, [x, 1.9, 1.925], [0.07, 0.09, 0.01], WHITE);
+        }
+    } else {
+        // Les yeux clos, les larmes, la bouche pincee.
+        pair_r(v, [0.72, 2.9, 1.91], [0.4, 0.05, 0.01], hair, [0.0, 0.0, 8.0]);
+        pair(v, [0.85, 2.4, 1.91], [0.06, 0.4, 0.01], tear);
+        pair_r(v, [0.75, 3.3, 1.91], [0.45, 0.06, 0.01], hair, [0.0, 0.0, 10.0]);
+        b(v, [0.0, 1.7, 1.91], [0.4, 0.05, 0.01], [160, 64, 74]);
+    }
+    // Les meches qui pendent sous lui, et ondulent.
+    for z in [-1.3f32, 0.0, 1.3] {
+        legs(v, [1.3, -0.3, z], [0.14, 0.9, 0.14], hair, if z == 0.0 { -1 } else { 1 });
+        legs(v, [0.45, -0.1, z * 0.9], [0.12, 0.7, 0.12], hair, if z == 0.0 { 1 } else { -1 });
+    }
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -3052,6 +3095,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KIBA => kiba(&mut v),
         USHI_ONI => ushi_oni(&mut v),
         GAKI => gaki(&mut v),
+        OKUBI => okubi(&mut v, false),
+        OKUBI_FIRE => okubi(&mut v, true),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

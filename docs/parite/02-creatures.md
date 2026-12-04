@@ -157,7 +157,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:blaze` | 20 PV, 6 dégâts au contact, flotte, salve de 3 petites boules de feu (5 dégâts, enflamment), portée 48, craint l'eau ; forteresses et générateurs ; bâton 0-1 | Wanyūdō `BRAISIER` (`shared/src/mobs.rs:20`, IA `server/src/mobs.rs:313`) | différent : une boule de feu (5 dégâts, sans feu) toutes les 3 s à < 20 blocs, plane à 8 blocs du joueur, cristal de braise 0-2 ; naît dans les pièces des forteresses (10, par 2 ou 3, D12a) ; immunisé au feu et à la lave | Salve de 3, 20 PV, apparition liée à une forteresse de Yomi |
-| `minecraft:ghast` | 10 PV, vole loin, boule de feu **explosive** (puissance 1) renvoyable ; larme | — | absent | **Ōkubi** (énorme tête flottante) qui crache des boules de feu |
+| `minecraft:ghast` | 10 PV, vole loin, boule de feu **explosive** (puissance 1) renvoyable ; larme | Ōkubi `OKUBI` (`server/src/mobs/okubi.rs`, D12b) | identique : 10 PV, 4 × 4, suivi 100, cible à ±4 de hauteur, flânerie à 16 blocs par élans de 0,1, charge 10/20 et repos 40, boule depuis 4 blocs devant, accélération 0,1 et inertie 0,95, 6 puis explosion 1 (feu selon la règle), renvoi au coup, 1 000 sur l'ōkubi, poudre 0-2 et larme 0-1, naissances 50/50/40 une fois sur vingt ; sauf le renvoi par flèche | **Ōkubi** (énorme tête flottante) qui crache des boules de feu |
 | `minecraft:magma_cube` | cube de lave qui se divise, armure = 3 × taille, crème de magma | — | absent | **Yōgan-nuppeppō** |
 | `minecraft:piglin` | 16 PV, 5 dégâts ; neutre si on porte de l'or ; **troc** d'un lingot d'or ; colère collective | — | absent | **Inoshishi-bito** de Yomi qui troquent contre l'or (koban) |
 | `minecraft:piglin_brute` | 50 PV, 7 dégâts, gardes des bastions, toujours hostiles | — | absent | Garde inoshishi du bastion |
@@ -205,7 +205,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:experience_bottle` | 3-11 XP en éclatant | — | absent | Fiole de saké d'expérience |
 | `minecraft:splash_potion` | effet de zone à l'impact | — | absent | Fiole jetable de **yakuyu** |
 | `minecraft:lingering_potion` | laisse un nuage d'effet | — | absent | Fiole à brume persistante |
-| `minecraft:fireball` | boule de feu du ghast, explosion puissance 1, renvoyable | — | absent | Boule de feu de l'Ōkubi, renvoyable au katana |
+| `minecraft:fireball` | boule de feu du ghast, explosion puissance 1, renvoyable | Boule de l'ōkubi (projectile 13, D12b) | identique (sauf le renvoi par flèche) | Boule de feu de l'Ōkubi, renvoyable au katana |
 | `minecraft:small_fireball` | blaze/distributeur : 5 dégâts, enflamme | Boule de feu, projectile 1 (`server/src/mobs.rs:555`) | différent : 5 dégâts et absence de gravité identiques ; **n'enflamme ni la cible ni les blocs** | Mettre le feu (cible 5 s, bloc touché) |
 | `minecraft:dragon_fireball` | nuage acide 6 dégâts/s au sol | Boule de feu du Ryūjin, projectile 1 (`server/src/mobs.rs:300`) | différent : même projectile que le wanyūdō, sans nuage | Brume acide du Ryūjin |
 | `minecraft:wither_skull` | explosion, effet wither ; crânes bleus | — | absent | Crâne maudit d'Orochi |

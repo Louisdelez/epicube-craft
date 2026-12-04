@@ -129,6 +129,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::USHI_ONI => ("cerf", 0.45),
         // Le gaki grogne, rauque et affame.
         mk::GAKI => ("sanglier", 0.6),
+        // L'okubi gemit, une plainte grave.
+        mk::OKUBI => ("yurei", 0.5),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -486,6 +488,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("cerf", Some(at), 0.8, 0.7, audio::RANGE),
         },
         // Le gaki se fache (0) ou grogne.
+        // L'okubi va cracher (0), il crache (1).
+        kind::OKUBI => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 1.0, 0.7, 48.0),
+            _ => audio::play_tuned("wanyudo", Some(at), 1.0, 0.6, 48.0),
+        },
         kind::GAKI => match pitch {
             0 => audio::play_tuned("sanglier", Some(at), 1.0, 0.45, audio::RANGE),
             _ => audio::play_tuned("sanglier", Some(at), 0.8, 0.6, audio::RANGE),

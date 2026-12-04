@@ -233,7 +233,7 @@ pub const GOLDEN_KABOCHA: Id = 420;
 /// Oeil de tsuchigumo (l'oeil d'araignee) : poison ; fermente, il inverse les remedes.
 pub const SPIDER_EYE: Id = 421;
 pub const FERMENTED_EYE: Id = 422;
-/// Larme de yurei (la larme de ghast) et voile de makura-gaeshi (la membrane de fantome) : regeneration, chute lente.
+/// Larme d'okubi (la larme de ghast) et voile de makura-gaeshi (la membrane de fantome) : regeneration, chute lente.
 pub const YUREI_TEAR: Id = 423;
 pub const YUREI_VEIL: Id = 424;
 /// Mochi (le bloc de slime, pour le suintement).
@@ -623,8 +623,9 @@ pub fn throwable(id: Id) -> bool {
 /// aucune pour la boule de feu (genre 1) et la lance qui revient (4).
 pub fn proj_gravity(kind: u8) -> f64 {
     match kind {
-        // La boule de feu, la lance qui revient, le kazedama (11) et la rafale du kamaitachi (12) vont droit.
-        1 | 4 | 11 | 12 => 0.0,
+        // La boule de feu, la lance qui revient, le kazedama (11), la rafale du kamaitachi (12) et la boule de feu de
+        // l'okubi (13) vont droit.
+        1 | 4 | 11 | 12 | 13 => 0.0,
         6..=8 => 12.0,
         9 => 28.0,
         // Le crachat de la kamoshika : 0,06 bloc par tick.
@@ -1966,7 +1967,7 @@ pub fn name(id: Id) -> String {
         GOLDEN_KABOCHA => "Suika dorée",
         SPIDER_EYE => "Oeil de tsuchigumo",
         FERMENTED_EYE => "Oeil de tsuchigumo fermente",
-        YUREI_TEAR => "Larme de yurei",
+        YUREI_TEAR => "Larme d'ōkubi",
         YUREI_VEIL => "Voile de makura-gaeshi",
         MOCHI => "Mochi",
         RYUJIN_BREATH => "Souffle de Ryujin",

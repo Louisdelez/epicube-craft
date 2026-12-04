@@ -165,6 +165,7 @@ local VOIX: { [number]: { any } } = {
 	[94] = { "coup_tissu", 1.8 },
 	[96] = { "cerf", 0.45 },
 	[97] = { "sanglier", 0.6 },
+	[98] = { "yurei", 0.5 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -325,6 +326,13 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 90 then
 		-- L'omamori sauve son porteur.
 		Bruits.jouer("gong", ou, 1.0, 1.25)
+	elseif genre == 95 then
+		-- L'okubi va cracher (0), il crache (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("yurei", ou, 1.0, 0.7)
+		else
+			Bruits.jouer("wanyudo", ou, 1.0, 0.6)
+		end
 	elseif genre == 94 then
 		-- Le gaki se fache (0) ou grogne.
 		if math.floor(hauteur) == 0 then

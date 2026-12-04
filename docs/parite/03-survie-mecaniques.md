@@ -387,7 +387,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Soin (pastèque scintillante) 4 PV, II 8 PV | soigner | rien | `absent` | « Iyashi » à la kabocha dorée |
 | Dégâts (soin/poison + œil fermenté) 6, II 12 | blesser | rien | `absent` | « Tatari » |
 | Poison (œil d'araignée) 45 s/1 min 30, II 21,6 s | empoisonner | rien | `absent` | œil d'araignée |
-| Régénération (larme de ghast) 45 s/1 min 30, II 22,5 s | soin lent | rien | `absent` | larme de yūrei |
+| Régénération (larme de ghast) 45 s/1 min 30, II 22,5 s | soin lent | rien | `absent` | larme d'ōkubi |
 | Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | rien | `absent` | « Oni-chikara » à la poudre de braise |
 | Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | rien | `absent` | — |
 | Chance (créatif seulement) 5 min | butin | rien | `absent` | « Maneki » |

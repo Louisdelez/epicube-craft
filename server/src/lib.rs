@@ -845,6 +845,7 @@ impl Server {
             Ok("onmyoji") => srv.demo_onmyoji(),
             Ok("ushi") => srv.demo_ushi(),
             Ok("gaki") => srv.demo_gaki(),
+            Ok("okubi") => srv.demo_okubi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1710,6 +1711,10 @@ impl Server {
                     c.last_hit = Instant::now();
                 }
                 self.act(id, act::SWING);
+                // Un coup dans le vide renvoie la boule de feu d'un okubi (voir `mobs::okubi`).
+                if miss {
+                    self.deflect_fireball(id);
+                }
             }
             ClientMsg::Aim(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
