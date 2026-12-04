@@ -109,6 +109,12 @@ pub const FAMS: &[Fam] = &[
     one("shinsha_poli", "Shinsha poli", B4, 1.5, 6.0, 47),
     one("briques_shinsha", "Briques de shinsha", B4, 1.5, 6.0, 48),
     one("shinsha_sculpte", "Shinsha sculpté", B1, 1.5, 6.0, 49),
+    // 46 a 49 (numerotes apres le bonsho) : les kuro-renga, les briques noires des forteresses de Yomi (les briques
+    // du Nether), fendues, sculptees, et les beni-renga, leurs soeurs rouges (les briques rouges du Nether).
+    one("kuro_renga", "Kuro-renga", B4, 2.0, 6.0, 50),
+    one("kuro_renga_fendues", "Kuro-renga fendues", B1, 2.0, 6.0, 51),
+    one("kuro_renga_sculptees", "Kuro-renga sculptées", B1, 2.0, 6.0, 52),
+    one("beni_renga", "Beni-renga", B4, 2.0, 6.0, 53),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -158,6 +164,10 @@ pub const SHINSHA: usize = 42;
 pub const SHINSHA_POLI: usize = 43;
 pub const SHINSHA_BRIQUES: usize = 44;
 pub const SHINSHA_SCULPTE: usize = 45;
+pub const KURO: usize = 46;
+pub const KURO_FENDU: usize = 47;
+pub const KURO_SCULPTE: usize = 48;
+pub const BENI: usize = 49;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -165,14 +175,20 @@ pub const FIRST: usize = 38;
 pub const START: B = crate::blocks::SARU + 1;
 pub const END: B = START + FIRST as B * FORMS as B;
 pub const START2: B = crate::blocks::AKASUNA + 1;
-pub const END2: B = START2 + (FAMS.len() - FIRST) as B * FORMS as B;
+pub const END2: B = START2 + (SECOND - FIRST) as B * FORMS as B;
+/// Les familles de la seconde plage s'arretent ici ; la troisieme vient apres le bonsho.
+pub const SECOND: usize = 46;
+pub const START3: B = crate::blocks::BONSHO + 1;
+pub const END3: B = START3 + (FAMS.len() - SECOND) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
     if fam < FIRST {
         START + fam as B * FORMS as B
-    } else {
+    } else if fam < SECOND {
         START2 + (fam - FIRST) as B * FORMS as B
+    } else {
+        START3 + (fam - SECOND) as B * FORMS as B
     }
 }
 
@@ -199,6 +215,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (((b - START) / FORMS as B) as usize, ((b - START) % FORMS as B) as u8)
     } else if (START2..END2).contains(&b) {
         (FIRST + ((b - START2) / FORMS as B) as usize, ((b - START2) % FORMS as B) as u8)
+    } else if (START3..END3).contains(&b) {
+        (SECOND + ((b - START3) / FORMS as B) as usize, ((b - START3) % FORMS as B) as u8)
     } else {
         return None;
     };
@@ -277,7 +295,7 @@ pub fn hardness(fam: usize, form: u8) -> (f32, f32) {
 /// Ce que le four fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent ; la pierre
 /// et les gres se lissent ; l'ardoise de muraille redevient de l'ardoise.
 pub fn smelt(b: B) -> Option<B> {
-    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS)];
+    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU)];
     if b == crate::blocks::STONE {
         return Some(block(LISSE));
     }
@@ -347,7 +365,9 @@ mod tests {
         assert_eq!(key(SAGAN, SLAB), "demi_sagan");
         assert_eq!(hardness(SAGAN, SLAB), (2.0, 6.0));
         assert_eq!(hardness(SAGAN, WALL), (0.8, 0.8));
-        assert_eq!((END, END2), (START + 4 * FIRST as B, START2 + 4 * (FAMS.len() - FIRST) as B));
+        assert_eq!((END, END2, END3), (START + 4 * FIRST as B, START2 + 4 * (SECOND - FIRST) as B, START3 + 4 * (FAMS.len() - SECOND) as B));
+        assert_eq!((of(block(BENI)), of(id(KURO, WALL).unwrap())), (Some((BENI, BLOCK)), Some((KURO, WALL))));
+        assert_eq!(block(KURO), crate::blocks::BONSHO + 1);
         assert_eq!(of(block(SHINSHA)), Some((SHINSHA, BLOCK)));
         assert_eq!(block(IO), crate::blocks::AKASUNA + 1);
     }

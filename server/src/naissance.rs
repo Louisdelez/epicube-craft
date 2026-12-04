@@ -959,10 +959,12 @@ mod tests {
         let find = |want: Yomi| (0..400).flat_map(|i| (0..400).map(move |j| (i * 8, j * 8))).find(|&(x, z)| yomi_biome(SEED, x, z) == want).unwrap();
         let kinds = |l: Vec<Entry>| l.iter().map(|e| (e.kind, e.weight, e.min, e.max)).collect::<Vec<_>>();
         let w = find(Yomi::Wastes);
-        let fort = (0..30).flat_map(|i| (0..30).map(move |j| (i, j))).find_map(|(i, j)| shared::gen::fortress(SEED, i, j)).unwrap();
-        let in_fort = [fort[0], fort[1] + 1, fort[2]];
-        assert!(shared::gen::in_fortress(SEED, in_fort) && shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2]]));
-        assert!(!shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2] + 10]));
+        // La forteresse : dans son carrefour de depart, et pas a cote de l'ouvrage.
+        let fort = (-6..6).flat_map(|i| (-6..6).map(move |j| (i, j))).find_map(|(i, j)| shared::toride::fortress(SEED, i, j)).unwrap();
+        let s = fort.pieces[0].bb;
+        let in_fort = [s.x0 + 9, s.y0 + 5, s.z0 + 9];
+        assert!(shared::gen::in_fortress(SEED, in_fort) && shared::gen::in_fortress(SEED, [s.x0 + 9, s.y0 + 5, s.z0 + 1]));
+        assert!(!shared::gen::in_fortress(SEED, [fort.bb.x1 + 30, s.y0 + 5, s.z0 + 9]));
         assert_eq!(kinds(yomi_monsters(SEED, in_fort)), vec![(mk::BRAISIER, 10, 2, 3), (mk::GAKI, 5, 4, 4), (mk::GASHADOKURO, 8, 5, 5), (mk::SKELETON, 2, 5, 5), (mk::YOGAN_NUPPE, 3, 4, 4)]);
         if !shared::gen::in_fortress(SEED, [w.0, 70, w.1]) {
             assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::OKUBI, 50, 4, 4), (mk::GAKI, 100, 4, 4), (mk::YOGAN_NUPPE, 2, 4, 4), (mk::SHADE, 1, 4, 4), (mk::INOSHISHI_BITO, 15, 4, 4)]);
@@ -1000,7 +1002,7 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| m.kind == mk::GAKI), "{:?}", srv.mobs.iter().map(|m| m.kind).collect::<Vec<_>>());
         for m in &srv.mobs {
-            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::YOGAN_NUPPE | mk::GASHADOKURO | mk::YAMA_INOSHISHI | mk::INOSHISHI_BITO | mk::CHICKEN), "{}", m.kind);
+            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::YOGAN_NUPPE | mk::GASHADOKURO | mk::YAMA_INOSHISHI | mk::INOSHISHI_BITO | mk::YOGAN_GANI | mk::CHICKEN), "{}", m.kind);
             let c = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
             assert!(m.kind != mk::BRAISIER || shared::gen::in_fortress(SEED, c));
         }

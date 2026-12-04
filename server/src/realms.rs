@@ -18,6 +18,40 @@ fn mul(d: [i32; 3], k: i32) -> [i32; 3] {
 }
 
 impl Server {
+    /// La demo de la forteresse de Yomi : une vraie forteresse (`shared::toride`), son carrefour de depart sous les
+    /// pieds, jetee au-dessus d'un lac de lave.
+    pub(crate) fn demo_toride(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        let mut f = shared::toride::plan(self.world.seed, [o[0].div_euclid(16), o[2].div_euclid(16)]);
+        let s = f.pieces[0].bb;
+        // Le carrefour seize blocs sous le joueur, qui la domine depuis une petite plate-forme.
+        f.shift([o[0] - (s.x0 + 9), o[1] - 21 - s.y0, o[2] - (s.z0 + 9) + 12]);
+        let r = 56;
+        for cz in (o[2] - r).div_euclid(16)..=(o[2] + r).div_euclid(16) {
+            for cx in (o[0] - r).div_euclid(16)..=(o[0] + r).div_euclid(16) {
+                self.world.ensure((cx, cz));
+                let Some(sc) = self.world.chunks.get_mut(&(cx, cz)) else { continue };
+                for lz in 0..16 {
+                    for lx in 0..16 {
+                        for y in (o[1] - 40).max(1)..o[1] + 30 {
+                            let i = shared::chunk::idx(lx, y as usize, lz);
+                            sc.c.b[i] = if y < o[1] - 30 { ABYSS_ROCK } else if y < o[1] - 27 { LAVA } else { AIR };
+                            sc.c.m[i] = 0;
+                        }
+                    }
+                }
+                shared::toride::paint(&mut sc.c, &f, cx, cz);
+            }
+        }
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                self.world.set([o[0] + dx, o[1] - 1, o[2] + dz], shared::ishi::block(shared::ishi::KURO), 0);
+            }
+        }
+        self.world.updates.clear();
+        self.time = 6000.0 / 24000.0;
+    }
+
     fn is_block(&self, p: [i32; 3], b: B) -> bool {
         self.world.get(p).is_some_and(|x| x.0 == b)
     }

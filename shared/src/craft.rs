@@ -801,8 +801,13 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, b(IO_POLI), b(IO_BRIQUES), 4);
     square(v, b(SHINSHA), b(SHINSHA_POLI), 4);
     square(v, b(SHINSHA_POLI), b(SHINSHA_BRIQUES), 4);
+    // Les kuro-renga : quatre briques noires (de la roche de Yomi cuite) ; la palissade (deux briques entre quatre
+    // blocs, six) ; les beni-renga (deux briques et deux reishi en croix).
+    square(v, KURO_HEN, b(KURO), 1);
+    add(v, &["M#M", "M#M"], &[('M', b(KURO)), ('#', KURO_HEN)], KURO_FENCE as Id, 6);
+    add(v, &["RK", "KR"], &[('R', REISHI as Id), ('K', KURO_HEN)], b(BENI), 1);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
-    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE)] {
+    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE)] {
         if let Some(s) = ishi::id(from, SLAB) {
             add(v, &["H", "H"], &[('H', s as Id)], b(to), 1);
         }
@@ -839,6 +844,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         // L'argile nendo cuit en terre cuite suyaki ; un raku cuit en carreau d'Arita de sa couleur.
         x if x == NENDO as Id => SUYAKI as Id,
         NENDO_BALL => KAWARA_HEN,
+        // La roche de Yomi cuit en kuro-renga.
+        x if x == ABYSS_ROCK as Id => KURO_HEN,
         x if crate::dyes::terracotta_color(x as B).is_some() => crate::dyes::glazed(crate::dyes::terracotta_color(x as B).unwrap_or(0)) as Id,
         x if x == SAND as Id || x == AKASUNA as Id => GLASS as Id,
         // La maconnerie qui se fend ou se lisse au four (voir `ishi::smelt`).

@@ -3715,16 +3715,18 @@ impl Server {
     }
 
     /// Une fois par seconde : monstres dans le noir, animaux sur l'herbe.
-    /// Steles maudites : tant qu'un joueur rode a moins de 16 blocs, des oni surgissent autour, quatre au plus.
+    /// Steles maudites : tant qu'un joueur rode a moins de 16 blocs, des oni surgissent autour, quatre au plus. La
+    /// meta d'une stele dit sa creature (celle du trone de la forteresse de Yomi : le wanyudo).
     fn spawn_from_steles(&mut self) {
-        let steles: Vec<[i32; 3]> = self.world.signal.iter().filter(|p| self.world.get(**p).is_some_and(|x| x.0 == SPAWNER)).copied().collect();
-        for p in steles {
+        let steles: Vec<([i32; 3], u8)> = self.world.signal.iter().filter_map(|p| self.world.get(*p).filter(|x| x.0 == SPAWNER).map(|x| (*p, x.1))).collect();
+        for (p, meta) in steles {
             let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
             let watched = self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && Vec3::from(c.pos).distance(at) < 16.0);
             // Des oni a la surface, des samourais squelettes a Yomi, des yurei a Takamagahara.
-            let kind = match self.dim {
-                1 => mk::SKELETON,
-                2 => mk::SHADE,
+            let kind = match (meta, self.dim) {
+                (k, _) if k != 0 && mk::hostile(k) => k,
+                (_, 1) => mk::SKELETON,
+                (_, 2) => mk::SHADE,
                 _ => mk::ZOMBIE,
             };
             let crowd = self.mobs.iter().filter(|m| m.kind == kind && m.pos.distance(at) < 9.0).count();

@@ -3358,7 +3358,36 @@ fn ishi_tiles(img: &mut Img) {
     polished(SHINSHA_PAL, 393).blit(img, at(47), 255);
     bricks(&SMALL_BRICKS, SHINSHA_PAL, 395).blit(img, at(48), 255);
     Canvas::tiled(&KUMO, SHINSHA_PAL).lock(SHINSHA_PAL, "j").sprinkle(&["a"], SHINSHA_PAL, 8, 397).blit(img, at(49), 255);
+    // Les kuro-renga des forteresses de Yomi, noirs aux joints rouge sombre : en briques, fendus, sculptes (un masque
+    // d'oni dans son cadre) ; les beni-renga, rouge sang.
+    let kuro = bricks(&SMALL_BRICKS, KURO_PAL, 399);
+    kuro.clone().blit(img, at(50), 255);
+    cracked(kuro, CRACK_LIGHT).blit(img, at(51), 255);
+    Canvas::tiled(&ONI_MASK, KURO_PAL).lock(KURO_PAL, "j").sprinkle(&["a"], KURO_PAL, 8, 401).blit(img, at(52), 255);
+    bricks(&SMALL_BRICKS, BENI_PAL, 403).blit(img, at(53), 255);
 }
+
+const KURO_PAL: &Pal = &[('j', 0x4A1A1E), ('a', 0x2A2228), ('b', 0x342A30), ('c', 0x40343A), ('d', 0x201A1E), ('m', 0x8A2A26)];
+const BENI_PAL: &Pal = &[('j', 0x24080A), ('a', 0x5E1014), ('b', 0x701A1C), ('c', 0x842628), ('d', 0x480C10), ('m', 0x9A3030)];
+/// Un masque d'oni sculpte dans un cadre : deux cornes, les yeux, la bouche aux crocs.
+const ONI_MASK: Map = [
+    "jjjjjjjjjjjjjjjj",
+    "jaaaaaaaaaaaaaaj",
+    "jabbbbbbbbbbbbaj",
+    "jabbjbbbbbbjbbaj",
+    "jabbjjbbbbjjbbaj",
+    "jabbbccccccbbbaj",
+    "jabbcjjccjjcbbaj",
+    "jabbcjmccmjcbbaj",
+    "jabbccccccccbbaj",
+    "jabbcccjjcccbbaj",
+    "jabbcjjjjjjcbbaj",
+    "jabbcjcjjcjcbbaj",
+    "jabbbccccccbbbaj",
+    "jabbbbbbbbbbbbaj",
+    "jaaaaaaaaaaaaaaj",
+    "jjjjjjjjjjjjjjjj",
+];
 
 const IO_PAL: &Pal = &[('j', 0x8A7212), ('a', 0xC8AA24), ('b', 0xDCC03A), ('c', 0xEED85C), ('d', 0xA88C1A), ('m', 0xF4E890)];
 const SHINSHA_PAL: &Pal = &[('j', 0x4E1210), ('a', 0x9E2A1E), ('b', 0xB83A28), ('c', 0xD05438), ('d', 0x7E2016), ('m', 0x5A1612)];

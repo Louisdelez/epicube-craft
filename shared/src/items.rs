@@ -437,7 +437,9 @@ pub const OMAMORI: Id = LATE_BASE + 56;
 pub const OMINOUS_BOTTLE: Id = LATE_BASE + 57;
 /// Le reishi au bout d'un baton (le champignon biscornu au bout d'un baton) : il mene le yōgan-gani selle.
 pub const REISHI_STICK: Id = LATE_BASE + 58;
-pub const LATE_END: Id = LATE_BASE + 59;
+/// Le kuro-renga, la brique noire de Yomi (la brique du Nether) : la roche de Yomi cuite. Quatre font le bloc.
+pub const KURO_HEN: Id = LATE_BASE + 59;
+pub const LATE_END: Id = LATE_BASE + 60;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1952,6 +1954,7 @@ pub fn name(id: Id) -> String {
         KUKKI => "Biscuit au kakao",
         URUSHI_RENGA => "Brique d'urushi",
         KAWARA_HEN => "Tuile kawara",
+        KURO_HEN => "Kuro-renga",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",
@@ -2200,6 +2203,7 @@ pub fn name(id: Id) -> String {
             KAWARA_STAIRS => "Pente de toit kawara",
             VERMILION_STAIRS => "Marches laquees vermillon",
             PALISADE => "Palissade de bambou",
+            KURO_FENCE => "Palissade de kuro-renga",
             SHOJI => "Cloison shoji",
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",

@@ -52,6 +52,7 @@ pub mod tana;
 pub mod trade;
 pub mod trees;
 pub mod bonsho;
+pub mod toride;
 pub mod tsuta;
 pub mod umigame;
 pub mod util;

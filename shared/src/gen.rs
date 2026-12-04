@@ -1044,6 +1044,37 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
+    // Les coffres de la forteresse de Yomi (la table nether_bridge) : deux a quatre tirages, au poids, sur 73.
+    if dim == ABYSS && table == crate::toride::LOOT {
+        let fort: [(u16, i32, i32, i32); 12] = [
+            (items::DIAMOND, 1, 3, 5),
+            (items::IRON_INGOT, 1, 5, 5),
+            (items::GOLD_INGOT, 1, 3, 15),
+            (items::tool_id(items::SWORD, 6), 1, 1, 5),
+            (items::armor_id(1, 3), 1, 1, 5),
+            (items::LIGHTER, 1, 1, 5),
+            (crate::blocks::REISHI as u16, 3, 7, 5),
+            (items::SADDLE, 1, 1, 10),
+            (items::BAJO_GOLD, 1, 1, 8),
+            (items::BAJO_IRON, 1, 1, 5),
+            (items::BAJO_DIAMOND, 1, 1, 3),
+            (OBSIDIAN as u16, 2, 4, 2),
+        ];
+        let total: i32 = fort.iter().map(|e| e.3).sum();
+        for _ in 0..rng.range(2, 5) {
+            let mut k = rng.range(0, total);
+            let Some((id, lo, hi, _)) = fort.iter().copied().find(|e| {
+                k -= e.3;
+                k < 0
+            }) else {
+                continue;
+            };
+            let n = rng.range(lo, hi + 1).min(items::max_stack(id) as i32) as u8;
+            let at = (0..8).map(|_| rng.range(0, 27) as usize).find(|i| slots[*i].is_none()).unwrap_or(13);
+            slots[at] = Some(Stack::new(id, n));
+        }
+        return slots;
+    }
     // (objet, minimum, maximum, chance)
     let yomi: [(u16, i32, i32, f32); 17] = [
         (crate::blocks::REISHI as u16, 2, 6, 0.5),
@@ -1308,60 +1339,10 @@ pub fn yomi_biome(seed: u32, x: i32, z: i32) -> Yomi {
     }
 }
 
-/// Cote d'une region de forteresse de Yomi, en blocs (8 chunks).
-const FORT_REGION: i32 = 128;
-
-/// Centre de la forteresse de la region (rx, rz), s'il y en a une.
-pub fn fortress(seed: u32, rx: i32, rz: i32) -> Option<[i32; 3]> {
-    let mut rng = Rng::new(hash(rx, 17, rz, seed.wrapping_add(95)) as u64);
-    if !rng.chance(0.5) {
-        return None;
-    }
-    Some([rx * FORT_REGION + rng.range(56, 73), rng.range(50, 62), rz * FORT_REGION + rng.range(56, 73)])
-}
-
-/// Ce bloc est-il dans une piece de forteresse (le donjon, ses ponts et leurs piles) ? La ou les monstres de la
-/// forteresse remplacent ceux de la contree (StructureSpawnOverride, PIECE).
+/// Ce bloc est-il dans une piece de forteresse ? La ou les monstres de la forteresse remplacent ceux de la contree
+/// (StructureSpawnOverride, PIECE ; voir `toride`).
 pub fn in_fortress(seed: u32, p: [i32; 3]) -> bool {
-    let Some(f) = fortress(seed, p[0].div_euclid(FORT_REGION), p[2].div_euclid(FORT_REGION)) else { return false };
-    let (dx, dy, dz) = (p[0] - f[0], p[1] - f[1], p[2] - f[2]);
-    let (ax, az) = (dx.abs(), dz.abs());
-    if ax <= 4 && az <= 4 {
-        return (0..=5).contains(&dy);
-    }
-    ((az <= 2 && ax <= 44) || (ax <= 2 && az <= 44)) && (-40..=5).contains(&dy)
-}
-
-/// Bloc de la forteresse a cette position relative a son centre, ou None hors de l'ouvrage :
-/// un donjon carre et quatre ponts en croix, portes par des piles.
-fn fortress_block(dx: i32, dy: i32, dz: i32) -> Option<B> {
-    let (ax, az) = (dx.abs(), dz.abs());
-    if ax <= 4 && az <= 4 {
-        // Donjon : sol, murs perces de quatre portes, toit ; la stele au centre, deux coffres.
-        if !(0..=5).contains(&dy) {
-            return None;
-        }
-        let wall = ax == 4 || az == 4;
-        let door = wall && ax.min(az) <= 1 && (1..=3).contains(&dy);
-        return Some(if dy == 0 || dy == 5 || (wall && !door) {
-            BRICK
-        } else if dy == 1 && dx == 0 && dz == 0 {
-            SPAWNER
-        } else if dy == 1 && ((dx, dz) == (3, 3) || (dx, dz) == (-3, -3)) {
-            CHEST
-        } else {
-            AIR
-        });
-    }
-    // Ponts : tablier de trois de large, parapets, piles tous les douze blocs.
-    let (along, across) = if az <= 2 && ax <= 44 { (ax, az) } else if ax <= 2 && az <= 44 { (az, ax) } else { return None };
-    match dy {
-        0 => Some(BRICK),
-        1 if across == 2 => Some(BRICK),
-        1..=4 => Some(AIR),
-        _ if dy < 0 && dy >= -40 && across == 0 && along % 12 == 8 => Some(BRICK),
-        _ => None,
-    }
+    crate::toride::inside(seed, p)
 }
 
 fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
@@ -1449,26 +1430,8 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
             }
         }
     }
-    // Forteresse : donjon et ponts de tuiles sombres jetes au-dessus de la lave.
-    let (x0, z0) = (cx * 16, cz * 16);
-    if let Some(f) = fortress(seed, x0.div_euclid(FORT_REGION), z0.div_euclid(FORT_REGION)) {
-        for lz in 0..16usize {
-            for lx in 0..16usize {
-                let (dx, dz) = (x0 + lx as i32 - f[0], z0 + lz as i32 - f[2]);
-                if dx.abs() > 44 || dz.abs() > 44 {
-                    continue;
-                }
-                for y in (f[1] - 40).max(1)..=f[1] + 5 {
-                    let Some(b) = fortress_block(dx, y - f[1], dz) else { continue };
-                    // Les piles s'arretent a la roche.
-                    if y < f[1] && c.get(lx, y as usize, lz) != AIR && c.get(lx, y as usize, lz) != LAVA {
-                        continue;
-                    }
-                    c.set(lx, y as usize, lz, b);
-                }
-            }
-        }
-    }
+    // Les forteresses de kuro-renga (voir `toride`).
+    crate::toride::build(&mut c, seed, cx, cz);
     // Minerais : l'or affleure partout, le sable de fer se cache tout en bas, jamais a l'air libre.
     let mut rng = Rng::new(hash(cx, 1, cz, seed.wrapping_add(78)) as u64);
     let mut lode = |c: &mut Chunk, ore: B, meta: u8, count: i32, lo: i32, hi: i32, size: i32, hidden: bool| {
@@ -2909,22 +2872,20 @@ mod tests {
         assert!(moss > 200 && sand > 200 && flames > 5 && basalt > 1000, "mousse {moss}, sable {sand}, onibi {flames}, basalte {basalt}");
         assert!(gold > 400 && (20..gold / 6).contains(&satetsu), "or {gold}, sable de fer {satetsu}");
 
-        // Forteresse : un donjon avec sa stele et ses deux coffres, des ponts de tuiles.
-        let (rx, rz) = (-9..9).flat_map(|rx| (-9..9).map(move |rz| (rx, rz))).find(|(rx, rz)| fortress(SEED, *rx, *rz).is_some()).unwrap();
-        let f = fortress(SEED, rx, rz).unwrap();
-        let keep = abyss(SEED, f[0].div_euclid(16), f[2].div_euclid(16));
-        assert_eq!(keep.get(f[0].rem_euclid(16) as usize, f[1] as usize + 1, f[2].rem_euclid(16) as usize), SPAWNER);
-        let mut bricks = 0;
-        let mut chests = 0;
-        for cz in rz * 8..rz * 8 + 8 {
-            for cx in rx * 8..rx * 8 + 8 {
-                let c = abyss(SEED, cx, cz);
-                bricks += count(&c, BRICK);
-                chests += count(&c, CHEST);
-            }
+        // Forteresse (voir `toride`) : ses coffres tirent deux a quatre lots de la table de la forteresse, l'or le plus
+        // souvent ; les anciens coffres de Yomi gardent leur table.
+        let mut gold_lots = 0;
+        let mut lots = 0;
+        for i in 0..2000 {
+            let l = chest_loot(ABYSS, SEED, [i, 60, 3], crate::toride::LOOT);
+            let n = l.iter().flatten().count();
+            assert!((1..=4).contains(&n), "{n}");
+            lots += n;
+            gold_lots += l.iter().flatten().filter(|s| s.id == items::GOLD_INGOT).count();
         }
-        assert!(bricks > 1500 && chests == 2, "tuiles {bricks}, coffres {chests}");
-        assert!(chest_loot(ABYSS, SEED, f, 0).iter().flatten().count() >= 1);
+        let share = gold_lots as f64 / lots as f64;
+        assert!((share - 15.0 / 73.0).abs() < 0.03, "{share}");
+        assert!(chest_loot(ABYSS, SEED, [0, 60, 0], 0).iter().flatten().count() >= 1);
     }
 
     #[test]

@@ -10,7 +10,11 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = BONSHO + 1;
+pub const HIGH_END: B = KURO_FENCE + 1;
+
+/// La palissade de kuro-renga (la barriere en briques du Nether), apres la troisieme plage des familles de pierre :
+/// une cloture qui ne se relie qu'a ses pareilles et aux faces pleines, pas aux kakine de bois.
+pub const KURO_FENCE: B = crate::ishi::END3;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -1149,7 +1153,7 @@ pub fn shape(b: B) -> Shape {
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
         CUT_COPPER_SLAB..CUT_COPPER_STAIRS => Shape::Slab,
         CUT_COPPER_STAIRS..COPPER_BULB => Shape::Stairs,
-        PALISADE => Shape::Fence,
+        PALISADE | KURO_FENCE => Shape::Fence,
         SHOJI | IRON_BARS => Shape::Pane,
         _ if crate::dyes::pane_color(b).is_some() => Shape::Pane,
         _ if crate::dyes::carpet_color(b).is_some() => Shape::Mat,
@@ -1296,7 +1300,8 @@ pub fn links(b: B, n: B, nm: u8, d: [i32; 3], near: Near) -> bool {
     match shape(b) {
         // Une cloture : a ses pareilles (les kakine de toutes les essences et la palissade de bambou), a un kido en
         // travers, et a toute face pleine (FenceBlock.connectsTo).
-        Shape::Fence => shape(n) == Shape::Fence || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
+        // La palissade de kuro-renga ne se relie qu'a ses pareilles parmi les clotures (FenceBlock.isSameFence).
+        Shape::Fence => (shape(n) == Shape::Fence && (b == KURO_FENCE) == (n == KURO_FENCE)) || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
         // Un muret : a ses pareils, aux cloisons, a un kido en travers, et a toute face pleine (WallBlock.connectsTo).
         Shape::Wall => matches!(shape(n), Shape::Wall | Shape::Pane) || (shape(n) == Shape::Gate && gate_across(nm, d)) || sturdy_side(n, nm, crate::signal::neg(d), near),
         // Une cloison s'attache aussi a une paroi shoji (une vitre a un bloc de verre), et aux murets.
@@ -1485,7 +1490,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Fence if collide => arms(0.125, 1.5),
         // Le kakine : un poteau de quatre seiziemes et, vers chaque voisin, deux traverses (les modeles fence_post et
         // fence_side). La palissade de bambou, elle, tend ses cannes sur toute sa hauteur.
-        Shape::Fence if crate::woods::is_fence(b) => {
+        Shape::Fence if crate::woods::is_fence(b) || b == KURO_FENCE => {
             let mut v = vec![[0.375, 0.0, 0.375, 0.625, 1.0, 0.625]];
             for (k, on) in arm_links(b, near).into_iter().enumerate() {
                 if on {
@@ -2383,6 +2388,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         TRAPDOOR => t::TRAPDOOR,
         IRON_TRAPDOOR => t::IRON_TRAPDOOR,
         PALISADE => t::PALISADE,
+        KURO_FENCE => t::ISHI0 + 50,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

@@ -1761,6 +1761,13 @@ pub fn design(id: Id) -> Kit {
             k.b([4.6, 2.2, 0.0], [1.2, 3.6, 5.8], edge);
             k.b([-1.6, 4.3, -0.4], [4.0, 0.3, 1.0], shine);
         }
+        KURO_HEN => {
+            // Un kuro-renga : une brique noire de Yomi, grenue, ses aretes rougeoyant encore de la cuisson.
+            let (brick, edge, glint) = (ma(0x2C2026, 0x1E161C, Pat::Dots), m(0x5A2024), m(0x6A5460));
+            k.b([0.0, 2.0, 0.0], [10.0, 3.6, 5.0], brick);
+            k.b([0.0, 0.4, 0.0], [10.4, 0.6, 5.4], edge);
+            k.b([-2.2, 3.9, -1.0], [3.0, 0.3, 1.2], glint);
+        }
         URUSHI_RENGA => {
             // Une brique de laque ambree, luisante, ses aretes plus sombres.
             let (lac, edge, shine) = (ma(0xC86A1A, 0xA8520E, Pat::Dots), m(0x7A3A0A), m(0xF0B048));

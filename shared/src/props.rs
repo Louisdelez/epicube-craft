@@ -202,6 +202,17 @@ const ROWS: &[Row] = &[
     (UMIGAME_TAMAGO, "oeufs_umigame", 0.5, 0.5, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (GAMA_TAMAGO, "frai_gama", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (BONSHO, "bonsho", 5.0, 5.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::ishi::START3 + 0, "kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 1, "demi_kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 2, "marches_kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 3, "muret_kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 4, "kuro_renga_fendues", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 8, "kuro_renga_sculptees", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 12, "beni_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 13, "demi_beni_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 14, "marches_beni_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::ishi::START3 + 15, "muret_beni_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (KURO_FENCE, "palissade_kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (BAKU_TAMAGO, "oeuf_baku", 0.5, 0.5, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     // Les pierres a ishi-mushi (InfestedBlock) : la moitie de la duree de leur hote, 0,75 aux explosions, la pioche
     // sans niveau exige.
@@ -1109,7 +1120,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, KURO_FENCE + 1, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

@@ -851,6 +851,7 @@ impl Server {
             Ok("inoshishi") => srv.demo_inoshishi(),
             Ok("inoshishibito") => srv.demo_inoshishibito(),
             Ok("yogangani") => srv.demo_yogangani(),
+            Ok("toride") => srv.demo_toride(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -6050,6 +6051,41 @@ mod dim_tests {
             srv.spawn_cycle();
         }
         assert!((1..=4).contains(&near(&srv)), "oni autour de la stele : {}", near(&srv));
+    }
+
+    /// D12h : la stele du trone de la forteresse de Yomi fait surgir des wanyudo ; ses coffres sont garnis.
+    #[test]
+    fn the_fortress_throne_summons_wanyudo() {
+        const SEED: u32 = 12345;
+        let mut srv = Server::new(SEED, None);
+        srv.enter(1);
+        let (throne, turn) = (-6..6)
+            .flat_map(|i| (-6..6).map(move |j| (i, j)))
+            .filter_map(|(i, j)| shared::toride::fortress(SEED, i, j))
+            .find_map(|f| {
+                let t = f.pieces.iter().find(|p| p.kind == shared::toride::Kind::Throne)?;
+                let c = f.pieces.iter().find(|p| p.chest)?;
+                Some((t.bb, c.bb))
+            })
+            .expect("une forteresse avec un trone et un coffre");
+        for bb in [throne, turn] {
+            for cz in bb.z0.div_euclid(16)..=bb.z1.div_euclid(16) {
+                for cx in bb.x0.div_euclid(16)..=bb.x1.div_euclid(16) {
+                    srv.world.ensure((cx, cz));
+                }
+            }
+        }
+        let chest = *srv.world.chests.keys().find(|p| turn.inside(**p)).expect("le coffre du tournant");
+        assert!((1..=4).contains(&srv.world.chests[&chest].iter().flatten().count()));
+        let stele = *srv.world.signal.iter().find(|p| srv.world.get(**p).is_some_and(|x| x.0 == SPAWNER && x.1 == mk::BRAISIER)).expect("stele du trone");
+        let at = Vec3::new(stele[0] as f64 + 0.5, stele[1] as f64, stele[2] as f64 + 0.5);
+        let _rx = player(&mut srv, [at.x + 1.0, at.y, at.z]);
+        srv.clients.get_mut(&1).unwrap().dim = 1;
+        for _ in 0..300 {
+            srv.spawn_cycle();
+        }
+        let near = srv.mobs.iter().filter(|m| m.kind == mk::BRAISIER && m.pos.distance(at) < 9.0).count();
+        assert!((1..=4).contains(&near), "{near}");
     }
 
     #[test]
