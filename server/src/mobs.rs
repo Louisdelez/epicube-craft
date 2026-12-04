@@ -54,6 +54,7 @@ pub(crate) mod gaki;
 pub(crate) mod okubi;
 pub(crate) mod gashadokuro;
 pub(crate) mod wanyudo;
+pub(crate) mod inoshishi;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -191,6 +192,8 @@ pub struct Mob {
     pub(crate) okubi: okubi::Okubi,
     /// Le wanyudo : sa salve, sa hauteur (voir `wanyudo`).
     pub(crate) wanyudo: wanyudo::Wanyudo,
+    /// Les sangliers de Yomi : leur conversion, leur coup, le portail qu'ils fuient (voir `inoshishi`).
+    pub(crate) ino: inoshishi::Inoshishi,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -708,6 +711,7 @@ impl Server {
             gaki: gaki::Gaki::default(),
             okubi: okubi::Okubi::default(),
             wanyudo: wanyudo::Wanyudo::default(),
+            ino: inoshishi::Inoshishi::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1108,9 +1112,9 @@ impl Server {
         let offhands: HashMap<u32, u16> = self.clients.iter().filter_map(|(id, c)| c.offhand.map(|st| (*id, st.id))).collect();
         // Les animaux prets a se reproduire : (id, genre, position).
         // Un compagnon ne s'accouple qu'apprivoise et debout.
-        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && !mk::hostile(m.kind) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
+        let lovers: Vec<(u32, u8, Vec3)> = self.mobs.iter().filter(|m| m.love > 0.0 && m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI) && m.can_mate()).map(|m| (m.id, m.kind, m.pos)).collect();
         // Les adultes, pour les petits qui suivent leurs parents.
-        let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && !mk::hostile(m.kind)).map(|m| (m.kind, m.pos)).collect();
+        let adults: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| m.age >= 0.0 && (!mk::hostile(m.kind) || m.kind == mk::YAMA_INOSHISHI)).map(|m| (m.kind, m.pos)).collect();
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Invisibles : de bien moins loin, 0,7 x la part d'armure portee (un dixieme au moins), comme
@@ -1441,7 +1445,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !inoshishi::boar(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -1485,6 +1489,8 @@ impl Server {
             let pet = if m.kind == mk::USHI_ONI && m.seat.is_none() { self.ushi_step(m, &scene, &players, rider_foe, speed, &mut paths, &mut acts) } else { pet };
             // Le yamauba d'un raid, sans cible, va au village (voir `raid`).
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
+            // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
+            let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { self.boar_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -1643,7 +1649,9 @@ impl Server {
                 // Comme Minecraft, par ordre : rejoindre un partenaire pret (a 8 blocs), suivre le joueur qui tient
                 // sa nourriture (a 10 blocs, dans l'une ou l'autre main), suivre un parent (un petit, qui cherche dans
                 // une boite de 8 blocs de cote et 4 de haut, et le suit entre 3 et 16 blocs), flaner.
-                let partner = if !hostile && m.love > 0.0 && m.age >= 0.0 && m.can_mate() {
+                // Le yama-inoshishi, un monstre, s'accouple pourtant (Hoglin est un Animal).
+                let tame_beast = !hostile || m.kind == mk::YAMA_INOSHISHI;
+                let partner = if tame_beast && m.love > 0.0 && m.age >= 0.0 && m.can_mate() {
                     lovers
                         .iter()
                         .filter(|(id, kind, pos)| *id != m.id && mk::mates(*kind, m.kind) && pos.distance(m.pos) < mk::MATE_RANGE)
@@ -1655,9 +1663,9 @@ impl Server {
                 let lured = near.filter(|((pid, _, held, _), d)| {
                     let eats = |h: Option<u16>| h.is_some_and(|h| mk::tempts(m.kind, h));
                     // Seul le neko sauvage se laisse tenter, et a sa facon (voir `compagnons`).
-                    !hostile && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
+                    tame_beast && *d < mk::TEMPT_RANGE && (eats(*held) || eats(offhands.get(pid).copied())) && (!mk::tamable(m.kind) || m.pet.tempted)
                 });
-                let parent = if !hostile && m.age < 0.0 && !mk::tamable(m.kind) {
+                let parent = if tame_beast && m.age < 0.0 && !mk::tamable(m.kind) {
                     adults
                         .iter()
                         .filter(|(kind, pos)| *kind == m.kind && (pos.x - m.pos.x).abs() <= 8.0 && (pos.z - m.pos.z).abs() <= 8.0 && (pos.y - m.pos.y).abs() <= 4.0)
@@ -2107,6 +2115,8 @@ impl Server {
                         mk::IO_MOCHI => self.rng.range(1, 3) as u32,
                         // Le petit oni : deux fois et demie l'adulte.
                         k if (mk::oni_kind(k) || k == mk::GAKI) && m.age < 0.0 => 12,
+                        // Les petits sangliers de Yomi : rien.
+                        k if inoshishi::boar(k) && m.age < 0.0 => 0,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -2162,6 +2172,8 @@ impl Server {
                     None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
                     None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::GASHADOKURO => gashadokuro::loot(looting, &mut self.rng),
+                    None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
+                    None if inoshishi::boar(m.kind) => inoshishi::loot(m.kind, m.fire > 0, looting, &mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),

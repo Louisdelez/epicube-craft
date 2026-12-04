@@ -230,6 +230,11 @@ pub const YOGAN_NUPPE: u8 = 100;
 pub const GASHADOKURO: u8 = 101;
 /// Le modele du wanyudo embrase, qui va cracher ses boules de feu.
 pub const WANYUDO_LIT: u8 = 102;
+/// Le yama-inoshishi, le grand sanglier du bois de higanbana (le hoglin, Hoglin) : 40 PV, il charge le joueur et le
+/// projette en l'air ; le lycoris rouge le fait s'accoupler ; hors de Yomi il devient tatari-gami.
+pub const YAMA_INOSHISHI: u8 = 103;
+/// Le tatari-gami, le sanglier maudit (le zoglin, Zoglin) : il s'en prend a tout ce qui vit ; un mort-vivant.
+pub const TATARIGAMI: u8 = 104;
 
 /// Les nuppeppo, a taille (la classe Slime) : le nuppeppo et le yogan-nuppeppo.
 pub fn nuppe_kind(kind: u8) -> bool {
@@ -285,7 +290,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
@@ -443,6 +448,7 @@ pub fn sheet(kind: u8) -> Sheet {
         OKUBI => sh(10.0, 2.0, 0.0, 0.0, 100.0, (2.0, 4.0)),
         YOGAN_NUPPE => sh(1.0, 3.1, 0.0, 0.0, 16.0, (0.26, 0.52)),
         GASHADOKURO => sh(20.0, 2.0, 4.0, 0.0, 16.0, (0.35, 2.4)),
+        YAMA_INOSHISHI | TATARIGAMI => sh(40.0, 3.1, 6.0, 0.0, 16.0, (0.7, 1.4)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -1106,6 +1112,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         PANDA => id == crate::blocks::BAMBOO as Id,
         // Le gama et l'otamajakushi : le mochi (la boule de slime).
         GAMA | OTAMA => id == items::MOCHI,
+        // Le yama-inoshishi : le lycoris rouge (le champignon carmin).
+        YAMA_INOSHISHI => id == crate::blocks::FLOWER as Id,
         // Le baku : les graines de kagaribibana.
         BAKU => id == items::KAGARI_TANE,
         // Le senzankō : l'oeil de tsuchigumo.

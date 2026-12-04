@@ -44,7 +44,7 @@ fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
     match shared::gen::yomi_biome(seed, p[0], p[2]) {
         Yomi::Wastes => vec![e(mk::OKUBI, 50, 4, 4), e(mk::GAKI, 100, 4, 4), e(mk::YOGAN_NUPPE, 2, 4, 4), e(mk::SHADE, 1, 4, 4)],
         Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::OKUBI, 50, 4, 4), e(mk::SHADE, 1, 4, 4)],
-        Yomi::Crimson => vec![e(mk::GAKI, 1, 2, 4)],
+        Yomi::Crimson => vec![e(mk::YAMA_INOSHISHI, 9, 3, 4), e(mk::GAKI, 1, 2, 4)],
         Yomi::Basalt => vec![e(mk::YOGAN_NUPPE, 100, 2, 5), e(mk::OKUBI, 40, 1, 1)],
     }
 }
@@ -610,7 +610,7 @@ impl Server {
         if !self.soul_room(kind, pos) {
             return false;
         }
-        if matches!(kind, mk::GAKI | mk::BRAISIER | mk::YOGAN_NUPPE) {
+        if matches!(kind, mk::GAKI | mk::BRAISIER | mk::YOGAN_NUPPE | mk::YAMA_INOSHISHI) {
             return true;
         }
         // L'okubi, une fois sur vingt (Ghast.checkGhastSpawnRules).
@@ -997,7 +997,7 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| m.kind == mk::GAKI), "{:?}", srv.mobs.iter().map(|m| m.kind).collect::<Vec<_>>());
         for m in &srv.mobs {
-            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::YOGAN_NUPPE | mk::GASHADOKURO | mk::CHICKEN), "{}", m.kind);
+            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::YOGAN_NUPPE | mk::GASHADOKURO | mk::YAMA_INOSHISHI | mk::CHICKEN), "{}", m.kind);
             let c = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
             assert!(m.kind != mk::BRAISIER || shared::gen::in_fortress(SEED, c));
         }

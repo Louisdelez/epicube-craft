@@ -224,6 +224,9 @@ pub mod sound {
     pub const WANYUDO: u8 = 97;
     /// Le gashadokuro : 0 il frappe, 1 il fait claquer ses os.
     pub const GASHADOKURO: u8 = 98;
+    /// Les sangliers de Yomi : 0 le yama-inoshishi charge, 1 le tatari-gami charge, 2 le yama-inoshishi devient
+    /// tatari-gami.
+    pub const INOSHISHI: u8 = 99;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

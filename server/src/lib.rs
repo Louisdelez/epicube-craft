@@ -848,6 +848,7 @@ impl Server {
             Ok("okubi") => srv.demo_okubi(),
             Ok("yogan") => srv.demo_yogan(),
             Ok("gashadokuro") => srv.demo_gashadokuro(),
+            Ok("inoshishi") => srv.demo_inoshishi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1128,7 +1129,7 @@ pub use shared::ench::anvil;
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
 pub(crate) fn undead(kind: u8) -> bool {
-    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA | shared::mobs::GAKI | shared::mobs::GASHADOKURO) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA | shared::mobs::GAKI | shared::mobs::GASHADOKURO | shared::mobs::TATARIGAMI) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).

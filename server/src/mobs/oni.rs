@@ -221,6 +221,10 @@ impl Server {
         if kind == mk::SPIDER {
             return self.spider_finalize(id);
         }
+        // Le yama-inoshishi : un sur cinq nait petit (voir `inoshishi`).
+        if kind == mk::YAMA_INOSHISHI {
+            return self.boar_finalize(id);
+        }
         // Le nuppeppo : sa taille (voir `nuppe`).
         if mk::nuppe_kind(kind) {
             return self.nuppe_finalize(id);
@@ -563,6 +567,10 @@ impl Server {
         // Le gaki frappe appelle sa bande (voir `gaki`).
         if self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::GAKI) {
             return self.gaki_struck(mob_id, player);
+        }
+        // Les sangliers de Yomi chargent, ou s'enfuient petits (voir `inoshishi`).
+        if self.mobs.iter().any(|m| m.id == mob_id && super::inoshishi::boar(m.kind)) {
+            return self.boar_struck(mob_id, player);
         }
         // Le nobushi frappe appelle les siens (voir `nobushi`).
         if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider_friend(m.kind)) {

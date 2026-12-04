@@ -68,6 +68,9 @@ pub(crate) fn knock_taken(kind: u8) -> f64 {
     } else if kind == mk::USHI_ONI {
         // L'ushi-oni ne recule qu'au quart (KNOCKBACK_RESISTANCE 0,75).
         0.25
+    } else if matches!(kind, mk::YAMA_INOSHISHI | mk::TATARIGAMI) {
+        // Les sangliers de Yomi : KNOCKBACK_RESISTANCE 0,6.
+        0.4
     } else if kind == mk::NIO {
         // Le Nio ne recule jamais (KNOCKBACK_RESISTANCE 1).
         0.0

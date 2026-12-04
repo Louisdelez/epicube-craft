@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 103] = [
+pub const NAMES: [&str; 105] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -117,6 +117,8 @@ pub const NAMES: [&str; 103] = [
     "yogan_nuppe",
     "gashadokuro",
     "wanyudo_lit",
+    "yama_inoshishi",
+    "tatarigami",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -268,6 +270,61 @@ fn boar(v: &mut Vec<Raw>) {
     for (z, phase) in [(0.34, 1), (-0.34, -1)] {
         legs(v, [0.22, 0.15, z], [0.08, 0.15, 0.08], dark, phase);
     }
+}
+
+/// Le corps des grands sangliers de Yomi (1,4 de large et de haut) : `hide` le cuir, `mane` la criniere, `tusk` les
+/// defenses, `eye` les yeux ; renvoie rien, les details suivent dans `yama_inoshishi` et `tatarigami`.
+fn great_boar(v: &mut Vec<Raw>, hide: Col, dark: Col, mane: Col, snout: Col, tusk: Col, eye: Col) {
+    // Le tronc massif, le garrot bossu.
+    b(v, [0.0, 0.86, -0.05], [0.56, 0.42, 0.78], hide);
+    b(v, [0.0, 1.22, 0.3], [0.5, 0.18, 0.36], hide);
+    // La criniere hirsute, de la nuque a la croupe.
+    for (k, z) in [0.62f32, 0.36, 0.1, -0.16, -0.42].iter().enumerate() {
+        let hgt = 0.16 - 0.02 * k as f32;
+        r(v, [0.0, 1.4 + hgt * 0.5, *z], [0.1, hgt, 0.12], mane, [-18.0, 0.0, 0.0]);
+    }
+    // La tete basse et large, le groin, les defenses qui remontent.
+    b(v, [0.0, 0.84, 0.96], [0.4, 0.34, 0.26], hide);
+    b(v, [0.0, 0.66, 1.26], [0.22, 0.16, 0.08], snout);
+    pair(v, [0.08, 0.66, 1.342], [0.04, 0.05, 0.004], dark);
+    pair_r(v, [0.3, 0.74, 1.22], [0.05, 0.2, 0.05], tusk, [-20.0, 0.0, -30.0]);
+    pair_r(v, [0.4, 0.94, 1.26], [0.04, 0.1, 0.04], tusk, [-40.0, 0.0, -55.0]);
+    // Les oreilles, les yeux.
+    pair_r(v, [0.38, 1.14, 0.84], [0.1, 0.14, 0.04], dark, [0.0, 0.0, -40.0]);
+    pair(v, [0.24, 0.96, 1.222], [0.07, 0.04, 0.004], BLACK);
+    pair(v, [0.24, 0.96, 1.226], [0.035, 0.025, 0.004], eye);
+    // La queue, les pattes et leurs sabots.
+    r(v, [0.0, 1.0, -0.86], [0.04, 0.04, 0.12], dark, [-40.0, 0.0, 0.0]);
+    for (z, phase) in [(0.5, 1), (-0.5, -1)] {
+        legs(v, [0.36, 0.22, z], [0.13, 0.22, 0.13], hide, phase);
+        feet(v, [0.36, 0.04, z + 0.02], [0.14, 0.04, 0.15], dark, phase, 0.44);
+    }
+}
+
+fn yama_inoshishi(v: &mut Vec<Raw>) {
+    // Yama-inoshishi : le grand sanglier sacre des bois de higanbana, poil brun-rouge, criniere ecarlate, defenses
+    // d'ivoire ; une shimenawa de paille a l'encolure, ses shide de papier blanc.
+    let (hide, dark, mane, rope) = ([112, 58, 46], [62, 32, 30], [196, 44, 40], [200, 170, 104]);
+    great_boar(v, hide, dark, mane, [196, 120, 110], [246, 238, 214], [255, 176, 60]);
+    b(v, [0.0, 0.96, 0.66], [0.48, 0.05, 0.05], rope);
+    for x in [-0.3f32, 0.0, 0.3] {
+        b(v, [x, 0.82, 0.715], [0.035, 0.09, 0.004], WHITE);
+    }
+}
+
+fn tatarigami(v: &mut Vec<Raw>) {
+    // Tatari-gami : le meme sanglier, maudit hors de Yomi ; cuir gris de cendre pele par plaques, cotes a nu, taches
+    // de miasme violet, une defense brisee, les yeux violets ; un ofuda dechire colle au front.
+    let (hide, dark, mane, bone, miasma) = ([128, 122, 120], [58, 52, 60], [70, 56, 84], [226, 220, 204], [104, 52, 140]);
+    great_boar(v, hide, dark, mane, [150, 120, 130], bone, [204, 110, 255]);
+    for z in [-0.3f32, -0.12, 0.06] {
+        pair(v, [0.562, 0.88, z], [0.004, 0.18, 0.035], bone);
+    }
+    pair(v, [0.565, 1.0, 0.36], [0.004, 0.12, 0.14], miasma);
+    b(v, [0.2, 1.282, -0.3], [0.16, 0.004, 0.2], miasma);
+    b(v, [-0.18, 0.95, -0.832], [0.14, 0.12, 0.004], miasma);
+    b(v, [0.0, 1.02, 1.222], [0.07, 0.12, 0.004], [236, 226, 196]);
+    b(v, [0.0, 1.0, 1.226], [0.015, 0.08, 0.003], [176, 40, 40]);
 }
 
 fn tanuki(v: &mut Vec<Raw>) {
@@ -3149,6 +3206,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         BRAISIER => wanyudo(&mut v, false),
         WANYUDO_LIT => wanyudo(&mut v, true),
         GASHADOKURO => gashadokuro(&mut v),
+        YAMA_INOSHISHI => yama_inoshishi(&mut v),
+        TATARIGAMI => tatarigami(&mut v),
         WYRM => ryujin(&mut v),
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),

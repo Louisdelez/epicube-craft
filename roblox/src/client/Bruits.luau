@@ -168,6 +168,8 @@ local VOIX: { [number]: { any } } = {
 	[98] = { "yurei", 0.5 },
 	[100] = { "plouf", 0.8 },
 	[101] = { "squelette", 0.6 },
+	[103] = { "sanglier", 0.5 },
+	[104] = { "sanglier", 0.4 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -328,6 +330,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 90 then
 		-- L'omamori sauve son porteur.
 		Bruits.jouer("gong", ou, 1.0, 1.25)
+	elseif genre == 99 then
+		-- Les sangliers de Yomi chargent (0, 1) ; le yama-inoshishi devient tatari-gami (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("sanglier", ou, 1.0, 0.55)
+		elseif h == 1 then
+			Bruits.jouer("sanglier", ou, 1.0, 0.42)
+		else
+			Bruits.jouer("yurei", ou, 0.9, 0.5)
+		end
 	elseif genre == 97 then
 		-- Le wanyudo s'embrase (0), il crache (1).
 		if math.floor(hauteur) == 0 then
