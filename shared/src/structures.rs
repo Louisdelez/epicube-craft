@@ -110,7 +110,7 @@ pub fn lots(seed: u32, s: &Site) -> Vec<(Lot, i32, i32, i32)> {
                 continue;
             }
             let roll = rng.f();
-            let variant = rng.range(0, 5) as u8;
+            let variant = rng.range(0, 60) as u8;
             let (x, z) = (s.x + gx * 14, s.z + gz * 14);
             let (y, _) = column(seed, x, z);
             let lot = if k < 3 || roll < 0.5 {
@@ -161,7 +161,8 @@ fn house(dx: i32, dy: i32, dz: i32, variant: u8, corner: B, loot: u8) -> Cell {
             (2, 1, 2) => Some((BED, bed_meta(2, true))),
             (-2, 1, 2) => Some((CHEST, loot)),
             (-2, 1, -2) => some(TORCH),
-            (2, 1, -2) => some([COMPOSTER, SMOKER, FURNACE, LAMP, CRAFT][variant as usize % 5]),
+            // Le poste de travail de l'habitant (voir `trade::job_site`).
+            (2, 1, -2) => some([COMPOSTER, SMOKER, TATARA, KENDAI, TARU, YUMISHI, LOOM, ISHIKIRI, KAJIBA, TOISHI, KAMA, YAKUEN][variant as usize % 12]),
             _ => some(AIR),
         },
         // L'avant-toit deborde d'un bloc : on degage dessous.

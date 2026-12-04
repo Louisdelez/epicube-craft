@@ -419,6 +419,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("plouf", Some(at), 0.6, 1.2, audio::RANGE),
             _ => audio::play_tuned("yurei", None, 1.0, 0.35, audio::RANGE),
         },
+        // Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), conclut
+        // un echange (4).
+        kind::FOLK => match pitch {
+            0 => audio::play_tuned("villageois", Some(at), 0.8, 0.7, audio::RANGE),
+            1 => audio::play_tuned("villageois", Some(at), 1.0, 1.4, audio::RANGE),
+            2 => audio::play_tuned("fabrique", Some(at), 0.8, 1.0, audio::RANGE),
+            3 => audio::play_tuned("coffre_ferme", Some(at), 0.6, 1.2, audio::RANGE),
+            _ => audio::play_tuned("villageois", Some(at), 0.8, 1.1, audio::RANGE),
+        },
         // L'io-mochi : il avale un bloc (0), le rend (1), saute ou part comme un ballon (2).
         kind::IO_MOCHI => match pitch {
             0 => audio::play_tuned("mange", Some(at), 0.7, 0.7, audio::RANGE),

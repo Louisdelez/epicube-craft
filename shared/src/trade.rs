@@ -1,79 +1,403 @@
-//! Commerce avec les villageois. La monnaie est le koban, piece d'or ovale : les villageois en
-//! donnent contre les produits de la terre et de la mine, et vendent contre lui ce que leur metier fabrique.
+//! Le commerce des villageois, comme celui de Minecraft 26.3 (VillagerProfession, VillagerTrades, MerchantOffer,
+//! Villager.restock) :
+//! - treize metiers, chacun lie a son poste de travail (un bloc) ; le sans-metier prend le premier poste libre a
+//!   48 blocs ; le bon-a-rien ne travaille jamais ;
+//! - cinq niveaux (minarai, deshi, shokunin, meijin, oyakata), atteints a 10, 70, 150 et 250 points ; chaque
+//!   niveau ajoute deux offres tirees parmi celles de son metier a ce niveau ;
+//! - chaque offre a ses usages (12 ou 16, 3 pour les objets enchantes), son experience et son multiplicateur de prix
+//!   (0,05, ou 0,2 pour les outils, les armes et les armures) ;
+//! - la demande monte quand l'offre s'epuise et redescend sinon ; le prix du premier article suit la demande, la
+//!   reputation (voir `price`) et le Heros du village ;
+//! - la monnaie est le koban.
 use crate::blocks::*;
 use crate::items::*;
+use serde::{Deserialize, Serialize};
 
-pub const FARMER: u8 = 0;
-pub const FISHER: u8 = 1;
-pub const SMITH: u8 = 2;
-pub const PRIEST: u8 = 3;
-pub const MERCHANT: u8 = 4;
+pub const NONE: u8 = 0;
+pub const ARMORER: u8 = 1;
+pub const BUTCHER: u8 = 2;
+pub const CARTOGRAPHER: u8 = 3;
+pub const CLERIC: u8 = 4;
+pub const FARMER: u8 = 5;
+pub const FISHERMAN: u8 = 6;
+pub const FLETCHER: u8 = 7;
+pub const LEATHERWORKER: u8 = 8;
+pub const LIBRARIAN: u8 = 9;
+pub const MASON: u8 = 10;
+pub const SHEPHERD: u8 = 11;
+pub const TOOLSMITH: u8 = 12;
+pub const WEAPONSMITH: u8 = 13;
+pub const NITWIT: u8 = 14;
+pub const PROFESSIONS: u8 = 15;
 
+/// Le nom d'un metier.
 pub fn profession_name(p: u8) -> &'static str {
-    match p % 5 {
-        FARMER => "Paysan",
-        FISHER => "Pêcheur",
-        SMITH => "Forgeron",
-        PRIEST => "Prêtre kannushi",
-        _ => "Marchand",
+    match p {
+        ARMORER => "Katchushi",
+        BUTCHER => "Hochonin",
+        CARTOGRAPHER => "Ezushi",
+        CLERIC => "Kannushi",
+        FARMER => "Hyakusho",
+        FISHERMAN => "Ryoshi",
+        FLETCHER => "Yumishi",
+        LEATHERWORKER => "Kawashi",
+        LIBRARIAN => "Shoshi",
+        MASON => "Ishiku",
+        SHEPHERD => "Hitsujikai",
+        TOOLSMITH => "Kajiya",
+        WEAPONSMITH => "Tosho",
+        NITWIT => "Bonkura",
+        _ => "Mushoku",
     }
 }
 
-/// Une offre : ce que le villageois demande, ce qu'il donne.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// L'allure d'un metier chez le tsukimono, qui n'en a que cinq : le paysan (paysan, berger, boucher), le pecheur
+/// (pecheur, tanneur), le forgeron (armurier, outilleur, armurier d'armes, tailleur de pierre), le kannushi
+/// (pretre, libraire, arpenteur), le marchand (les autres).
+pub fn look(p: u8) -> u8 {
+    match p {
+        FARMER | SHEPHERD | BUTCHER => 0,
+        FISHERMAN | LEATHERWORKER => 1,
+        ARMORER | TOOLSMITH | WEAPONSMITH | MASON => 2,
+        CLERIC | LIBRARIAN | CARTOGRAPHER => 3,
+        _ => 4,
+    }
+}
+
+/// Le poste de travail d'un metier (le bloc auquel il se lie). La table de l'arpenteur des ezushi viendra avec les
+/// cartes (D14) : en attendant, l'ezushi ne nait que d'une commande.
+pub fn job_site(p: u8) -> Option<B> {
+    Some(match p {
+        ARMORER => TATARA,
+        BUTCHER => SMOKER,
+        CLERIC => YAKUEN,
+        FARMER => COMPOSTER,
+        FISHERMAN => TARU,
+        FLETCHER => YUMISHI,
+        LEATHERWORKER => KAMA,
+        LIBRARIAN => KENDAI,
+        MASON => ISHIKIRI,
+        SHEPHERD => LOOM,
+        TOOLSMITH => KAJIBA,
+        WEAPONSMITH => TOISHI,
+        _ => return None,
+    })
+}
+
+/// Le metier qu'un bloc donne a qui le prend pour poste.
+pub fn profession_of_site(b: B) -> Option<u8> {
+    (ARMORER..=WEAPONSMITH).find(|p| job_site(*p) == Some(b))
+}
+
+/// Les points d'experience qu'il faut pour chaque niveau (VillagerData.NEXT_LEVEL_XP_THRESHOLDS).
+pub const LEVEL_XP: [u32; 5] = [0, 10, 70, 150, 250];
+pub const MAX_LEVEL: u8 = 5;
+
+/// Le nom d'un niveau (1 a 5).
+pub fn level_name(level: u8) -> &'static str {
+    ["Minarai", "Deshi", "Shokunin", "Meijin", "Oyakata"][(level.clamp(1, 5) - 1) as usize]
+}
+
+/// Le niveau atteint avec `xp` points.
+pub fn level_for(xp: u32) -> u8 {
+    LEVEL_XP.iter().rposition(|t| xp >= *t).unwrap_or(0) as u8 + 1
+}
+
+/// Une offre d'un villageois : ce qu'il demande (un ou deux articles), ce qu'il donne, et son etat.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Offer {
     pub cost: Stack,
+    pub cost2: Option<Stack>,
     pub out: Stack,
+    /// Fois ou elle a servi depuis le dernier reassort, et le plafond.
+    pub uses: u8,
+    pub max_uses: u8,
+    /// Ce qu'elle rapporte au villageois.
+    pub xp: u8,
+    pub mult: f32,
+    /// La demande (MerchantOffer.demand).
+    pub demand: i32,
 }
 
-/// Les six offres d'un metier : les trois premieres achetent, les trois suivantes vendent.
-pub fn offers(profession: u8) -> Vec<Offer> {
-    let o = |cost: Id, n: u8, out: Id, k: u8| Offer { cost: Stack::new(cost, n), out: Stack::new(out, k) };
-    match profession % 5 {
-        FARMER => vec![
-            o(WHEAT_ITEM, 20, KOBAN, 1),
-            o(CARROT_ITEM, 22, KOBAN, 1),
-            o(KABOCHA as Id, 6, KOBAN, 1),
-            o(KOBAN, 1, BREAD, 6),
-            o(KOBAN, 1, KABOCHA_SEEDS, 4),
-            o(KOBAN, 3, BENTO, 1),
-        ],
-        FISHER => vec![
-            o(STRING, 20, KOBAN, 1),
-            o(RAW_FISH, 15, KOBAN, 1),
-            o(COAL, 10, KOBAN, 1),
-            o(KOBAN, 1, COOKED_FISH, 6),
-            o(KOBAN, 1, NORI, 4),
-            o(KOBAN, 3, FISHING_ROD, 1),
-        ],
-        SMITH => vec![
-            o(COAL, 15, KOBAN, 1),
-            o(IRON_INGOT, 4, KOBAN, 1),
-            o(DIAMOND, 1, KOBAN, 1),
-            o(KOBAN, 3, tool_id(PICK, 2), 1),
-            o(KOBAN, 6, tool_id(SWORD, 2), 1),
-            o(KOBAN, 5, SHIELD, 1),
-        ],
-        // Le pretre garde aussi les ecrits du sanctuaire : il achete du washi et vend un makimono de
-        // Raccommodage (le bibliothecaire de Minecraft).
-        PRIEST => vec![
-            o(ROTTEN, 32, KOBAN, 1),
-            o(GOLD_INGOT, 3, KOBAN, 1),
-            o(WASHI, 24, KOBAN, 1),
-            // Comme le pretre de Minecraft : une fiole d'experience pour trois.
-            o(KOBAN, 3, XP_BOTTLE, 1),
-            Offer { cost: Stack::new(KOBAN, 24), out: Stack { ench: crate::ench::Ench::NONE.with(crate::ench::MENDING, 1), ..Stack::new(MAKIMONO, 1) } },
-            o(KOBAN, 5, PEARL, 1),
-        ],
-        _ => vec![
-            o(STICK, 32, KOBAN, 1),
-            o(FEATHER, 24, KOBAN, 1),
-            o(LEATHER, 6, KOBAN, 1),
-            o(KOBAN, 1, ARROW, 16),
-            o(KOBAN, 2, KUNAI, 4),
-            o(KOBAN, 6, YUMI, 1),
-        ],
+impl Offer {
+    pub fn sold_out(&self) -> bool {
+        self.uses >= self.max_uses
     }
+
+    /// Le prix du premier article (MerchantOffer.getCostA) : `rep` la reputation du joueur aupres du villageois,
+    /// `hero` le niveau de son Heros du village (0 : aucun).
+    pub fn price(&self, rep: i32, hero: u8) -> u8 {
+        let base = self.cost.n as i32;
+        let demand = ((base as f32 * self.demand as f32 * self.mult).floor() as i32).max(0);
+        let mut special = -((rep as f32 * self.mult).floor() as i32);
+        if hero > 0 {
+            let k = 0.3 + 0.0625 * (hero as f32 - 1.0);
+            special -= ((k * base as f32).floor() as i32).max(1);
+        }
+        (base + demand + special).clamp(1, max_stack(self.cost.id) as i32) as u8
+    }
+
+    /// Le reassort : la demande suit ce qui a ete pris, les usages repartent a zero (MerchantOffer.updateDemand,
+    /// resetUses).
+    pub fn restock(&mut self) {
+        self.demand += self.uses as i32 - (self.max_uses as i32 - self.uses as i32);
+        self.uses = 0;
+    }
+}
+
+/// Une offre telle que le joueur la voit : le prix du jour (et celui d'origine, barre s'il differe), epuisee ou
+/// non.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shown {
+    pub cost: Stack,
+    pub cost2: Option<Stack>,
+    pub out: Stack,
+    pub base: u8,
+    pub sold_out: bool,
+}
+
+/// Ce qu'une offre de la table donne, avant tirage.
+#[derive(Clone, Copy, Debug)]
+pub enum Gen {
+    /// `n` d'un article contre un koban.
+    Buy(Id, u8),
+    /// L'un de ces articles au hasard, `n` contre un koban.
+    BuyOne(Pick, u8),
+    /// `n` d'un article pour `price` koban.
+    Sell(u8, Id, u8),
+    /// L'un de ces articles au hasard, `n` pour `price` koban.
+    SellOne(u8, Pick, u8),
+    /// `price` koban et `n` d'un article, contre `k` d'un autre (cuire du poisson, tailler du silex...).
+    Swap(u8, Id, u8, Id, u8),
+    /// Un objet enchante (EnchantedItemForEmeralds) : son prix de base, plus le niveau de l'enchantement (5 a 19).
+    Enchanted(u8, Id),
+    /// Un makimono enchante, contre un livre et des koban (EnchantBookForEmeralds).
+    Book,
+    /// Des ya enduites : `price` koban et `n` ya, contre `n` ya enduites d'un remede au hasard.
+    Tipped(u8, u8),
+    /// Une piece de cuir teinte (DyedArmorForEmeralds) : le cuir ne se teint pas encore, elle est vendue nue.
+    Dyed(u8, Id),
+}
+
+/// Une ligne de la table : ce qu'elle donne, ses usages, son experience, son multiplicateur.
+#[derive(Clone, Copy, Debug)]
+pub struct Deal {
+    pub gen: Gen,
+    pub uses: u8,
+    pub xp: u8,
+    pub mult: f32,
+}
+
+const fn d(gen: Gen, uses: u8, xp: u8) -> Deal {
+    Deal { gen, uses, xp, mult: 0.05 }
+}
+const fn g(gen: Gen, uses: u8, xp: u8) -> Deal {
+    Deal { gen, uses, xp, mult: 0.2 }
+}
+
+/// Un choix au hasard parmi plusieurs articles.
+#[derive(Clone, Copy, Debug)]
+pub enum Pick {
+    /// Ces couleurs d'une forme teinte (`dyes`).
+    Colors(u8, &'static [u8]),
+    /// Toutes les couleurs d'une forme teinte.
+    AnyColor(u8),
+    /// Ces teintures.
+    Dyes(&'static [u8]),
+    /// Le bloc plein de ces familles de pierre (`ishi`).
+    Stones(&'static [usize]),
+}
+
+impl Pick {
+    fn list(self) -> Vec<Id> {
+        use crate::dyes;
+        match self {
+            Pick::Colors(form, cs) => cs.iter().map(|c| dyes::id(form, *c) as Id).collect(),
+            Pick::AnyColor(form) => (0..16).map(|c| dyes::id(form, c) as Id).collect(),
+            Pick::Dyes(cs) => cs.iter().map(|c| dyes::dye(*c)).collect(),
+            Pick::Stones(fams) => fams.iter().map(|f| crate::ishi::block(*f) as Id).collect(),
+        }
+    }
+}
+
+const WOOL_PICK: Pick = Pick::Colors(crate::dyes::WOOL_FORM, &[0, 12, 15, 7]);
+const DYES_A: Pick = Pick::Dyes(&[15, 7, 5, 3, 0]);
+const DYES_J: Pick = Pick::Dyes(&[4, 8, 1, 14, 6]);
+const DYES_E: Pick = Pick::Dyes(&[12, 10, 11, 13, 2, 9]);
+const ANY_WOOL: Pick = Pick::AnyColor(crate::dyes::WOOL_FORM);
+const ANY_CARPET: Pick = Pick::AnyColor(crate::dyes::CARPET_FORM);
+const ANY_FUTON: Pick = Pick::AnyColor(crate::dyes::FUTON_FORM);
+const ANY_BANNER: Pick = Pick::AnyColor(crate::dyes::BANNER_FORM);
+const ANY_TERRACOTTA: Pick = Pick::AnyColor(crate::dyes::TERRACOTTA_FORM);
+const ANY_GLAZED: Pick = Pick::AnyColor(crate::dyes::GLAZED_FORM);
+const STONES: Pick = Pick::Stones(&[crate::ishi::MIKAGE, crate::ishi::SENRYOKU, crate::ishi::ANZAN]);
+const POLISHED: Pick = Pick::Stones(&[crate::ishi::MIKAGE_POLI, crate::ishi::SENRYOKU_POLI, crate::ishi::ANZAN_POLI]);
+
+const fn tool(kind: u8, tier: u8) -> Id {
+    TOOL_BASE + kind as Id * 4 + tier as Id
+}
+const fn worn(slot: u8, tier: u8) -> Id {
+    ARMOR_BASE + tier as Id * 4 + slot as Id
+}
+const fn kusari(slot: u8) -> Id {
+    KUSARI_BASE + slot as Id
+}
+
+/// Les offres possibles d'un metier a un niveau (1 a 5), dans l'ordre de Minecraft. Les articles qui n'existent
+/// pas encore (la carte, la boussole, l'horloge, le gateau, le quartz, le tableau, l'etiquette, l'arbalete) sont
+/// laisses de cote : voir docs/monde.md.
+pub fn deals(p: u8, level: u8) -> Vec<Deal> {
+    use Gen::*;
+    match (p, level) {
+        (FARMER, 1) => vec![d(Buy(WHEAT_ITEM, 20), 16, 2), d(Buy(SOY_BEANS, 26), 16, 2), d(Buy(CARROT_ITEM, 22), 16, 2), d(Buy(KABU_ITEM, 15), 16, 2), d(Sell(1, BREAD, 6), 16, 1)],
+        (FARMER, 2) => vec![d(Buy(KABOCHA as Id, 6), 12, 10), d(Sell(1, KABOCHA_PAI, 4), 12, 5), d(Sell(1, APPLE, 4), 16, 5)],
+        (FARMER, 3) => vec![d(Sell(1, KUKKI, 18), 12, 10), d(Buy(SUIKA as Id, 4), 12, 20)],
+        (FARMER, 4) => vec![d(Sell(1, KINOKO_JIRU, 1), 12, 15)],
+        (FARMER, 5) => vec![d(Sell(3, GOLDEN_DAIKON, 3), 12, 30)],
+
+        (FISHERMAN, 1) => vec![d(Buy(STRING, 20), 16, 2), d(Buy(COAL, 10), 16, 2), d(Swap(1, RAW_FISH, 6, COOKED_SABA, 6), 16, 1), d(Sell(3, SABA_BUCKET, 1), 16, 1)],
+        (FISHERMAN, 2) => vec![d(Buy(RAW_FISH, 15), 16, 10), d(Swap(1, RAW_SAKE, 6, COOKED_FISH, 6), 16, 5), d(Sell(2, IRORI as Id, 1), 12, 5)],
+        (FISHERMAN, 3) => vec![d(Buy(RAW_SAKE, 13), 16, 20), g(Enchanted(3, FISHING_ROD), 3, 10)],
+        (FISHERMAN, 4) => vec![d(Buy(NETTAIGYO, 6), 12, 30)],
+        (FISHERMAN, 5) => vec![d(Buy(FUGU, 4), 12, 30), d(Buy(FUNE, 1), 12, 30)],
+
+        (SHEPHERD, 1) => vec![d(BuyOne(WOOL_PICK, 18), 16, 2), d(Sell(2, SHEARS, 1), 12, 1)],
+        (SHEPHERD, 2) => vec![d(BuyOne(DYES_A, 12), 16, 10), d(SellOne(1, ANY_WOOL, 1), 16, 5), d(SellOne(1, ANY_CARPET, 4), 16, 5)],
+        (SHEPHERD, 3) => vec![d(BuyOne(DYES_J, 12), 16, 20), d(SellOne(3, ANY_FUTON, 1), 12, 10)],
+        (SHEPHERD, 4) => vec![d(BuyOne(DYES_E, 12), 16, 30), d(SellOne(3, ANY_BANNER, 1), 12, 15)],
+        (SHEPHERD, 5) => vec![],
+
+        (FLETCHER, 1) => vec![d(Buy(STICK, 32), 16, 2), d(Sell(1, ARROW, 16), 12, 1), d(Swap(1, GRAVEL as Id, 10, FLINT, 10), 12, 1)],
+        (FLETCHER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Sell(2, YUMI, 1), 12, 5)],
+        (FLETCHER, 3) => vec![d(Buy(STRING, 14), 16, 20)],
+        (FLETCHER, 4) => vec![d(Buy(FEATHER, 24), 16, 30), g(Enchanted(2, YUMI), 3, 15)],
+        (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), d(Tipped(2, 5), 12, 30)],
+
+        (LIBRARIAN, 1) => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(9, BOOKSHELF as Id, 1), 12, 1)],
+        (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 4), 12, 5)],
+        (LIBRARIAN, 3) => vec![d(Buy(INK_SAC, 5), 12, 20), g(Book, 12, 10), d(Sell(1, GLASS as Id, 4), 12, 10)],
+        (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15)],
+        (LIBRARIAN, 5) => vec![],
+
+        (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2)],
+        (CARTOGRAPHER, 2) => vec![],
+        (CARTOGRAPHER, 3) => vec![],
+        (CARTOGRAPHER, 4) => vec![d(SellOne(3, ANY_BANNER, 1), 12, 15)],
+        (CARTOGRAPHER, 5) => vec![],
+
+        (CLERIC, 1) => vec![d(Buy(ROTTEN, 32), 16, 2), d(Sell(1, VOLT_DUST, 2), 12, 1)],
+        (CLERIC, 2) => vec![d(Buy(GOLD_INGOT, 3), 12, 10), d(Sell(1, GUNJO, 1), 12, 5)],
+        (CLERIC, 3) => vec![d(Buy(USAGI_FOOT, 2), 12, 20), d(Sell(4, ONIBI as Id, 1), 12, 10)],
+        (CLERIC, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), d(Buy(TOKKURI, 9), 12, 30), d(Sell(5, PEARL, 1), 12, 15)],
+        (CLERIC, 5) => vec![d(Buy(REISHI as Id, 22), 12, 30), d(Sell(3, XP_BOTTLE, 1), 12, 30)],
+
+        (ARMORER, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(5, worn(HEAD, 2), 1), 12, 1), g(Sell(9, worn(BODY, 2), 1), 12, 1), g(Sell(7, worn(LEGS, 2), 1), 12, 1), g(Sell(4, worn(FEET, 2), 1), 12, 1)],
+        (ARMORER, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(3, kusari(LEGS), 1), 12, 5), g(Sell(1, kusari(FEET), 1), 12, 5)],
+        (ARMORER, 3) => vec![d(Buy(LAVA_BUCKET, 1), 12, 20), d(Buy(DIAMOND, 1), 12, 20), g(Sell(1, kusari(HEAD), 1), 12, 10), g(Sell(4, kusari(BODY), 1), 12, 10), g(Sell(5, SHIELD, 1), 12, 10)],
+        (ARMORER, 4) => vec![g(Enchanted(14, worn(LEGS, 4)), 3, 15), g(Enchanted(8, worn(FEET, 4)), 3, 15)],
+        (ARMORER, 5) => vec![g(Enchanted(8, worn(HEAD, 4)), 3, 30), g(Enchanted(16, worn(BODY, 4)), 3, 30)],
+
+        (BUTCHER, 1) => vec![d(Buy(RAW_BIRD, 14), 16, 2), d(Buy(RAW_USAGI, 4), 16, 2), d(Buy(RAW_MEAT, 7), 16, 2)],
+        (BUTCHER, 2) => vec![d(Buy(COAL, 15), 16, 2), d(Sell(1, COOKED_MEAT, 5), 16, 5), d(Sell(1, YAKITORI, 8), 16, 5)],
+        (BUTCHER, 3) => vec![d(Buy(RAW_MEAT, 10), 16, 20)],
+        (BUTCHER, 4) => vec![d(Buy(NORI_BLOCK as Id, 10), 12, 30)],
+        (BUTCHER, 5) => vec![d(Buy(KOKEMOMO_MI, 10), 12, 30)],
+
+        (LEATHERWORKER, 1) => vec![d(Buy(LEATHER, 6), 16, 2), d(Dyed(3, worn(LEGS, 0)), 12, 1), d(Dyed(7, worn(BODY, 0)), 12, 1)],
+        (LEATHERWORKER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Dyed(5, worn(HEAD, 0)), 12, 5), d(Dyed(4, worn(FEET, 0)), 12, 5)],
+        (LEATHERWORKER, 3) => vec![d(Buy(USAGI_HIDE, 9), 12, 20), d(Dyed(7, worn(BODY, 0)), 12, 10)],
+        (LEATHERWORKER, 4) => vec![d(Buy(UMIGAME_UROKO, 4), 12, 30), d(Dyed(6, BAJO_LEATHER), 12, 15)],
+        (LEATHERWORKER, 5) => vec![d(Sell(6, SADDLE, 1), 12, 30), d(Dyed(5, worn(HEAD, 0)), 12, 30)],
+
+        (MASON, 1) => vec![d(Buy(NENDO_BALL, 10), 16, 2), d(Sell(1, KAWARA_HEN, 10), 16, 1)],
+        (MASON, 2) => vec![d(Buy(STONE as Id, 20), 16, 10), d(SellOne(1, Pick::Stones(&[crate::ishi::ISHIGAKI_SCULPTE]), 4), 16, 5)],
+        (MASON, 3) => vec![d(BuyOne(STONES, 16), 16, 20), d(SellOne(1, POLISHED, 4), 16, 10)],
+        (MASON, 4) => vec![d(SellOne(1, ANY_TERRACOTTA, 1), 12, 15), d(SellOne(1, ANY_GLAZED, 1), 12, 15)],
+        (MASON, 5) => vec![],
+
+        (TOOLSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(1, tool(AXE, 1), 1), 12, 1), g(Sell(1, tool(SHOVEL, 1), 1), 12, 1), g(Sell(1, tool(PICK, 1), 1), 12, 1), g(Sell(1, tool(HOE, 1), 1), 12, 1)],
+        (TOOLSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10)],
+        (TOOLSMITH, 3) => vec![d(Buy(FLINT, 30), 12, 20), g(Enchanted(1, tool(AXE, 2)), 3, 10), g(Enchanted(2, tool(SHOVEL, 2)), 3, 10), g(Enchanted(3, tool(PICK, 2)), 3, 10), g(Sell(4, tool(HOE, 3), 1), 3, 10)],
+        (TOOLSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15), g(Enchanted(5, tool(SHOVEL, 3)), 3, 15)],
+        (TOOLSMITH, 5) => vec![g(Enchanted(13, tool(PICK, 3)), 3, 30)],
+
+        (WEAPONSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(3, tool(AXE, 2), 1), 12, 1), g(Enchanted(2, tool(SWORD, 2)), 3, 1)],
+        (WEAPONSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10)],
+        (WEAPONSMITH, 3) => vec![d(Buy(FLINT, 24), 12, 20)],
+        (WEAPONSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15)],
+        (WEAPONSMITH, 5) => vec![g(Enchanted(8, tool(SWORD, 3)), 3, 30)],
+        _ => vec![],
+    }
+}
+
+/// Un petit generateur pour tirer les offres (le villageois garde la graine qu'on lui donne).
+struct Dice(u64);
+impl Dice {
+    fn below(&mut self, n: u32) -> u32 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as u32) % n.max(1)
+    }
+}
+
+/// Tire une offre concrete d'une ligne de la table.
+pub fn roll(deal: &Deal, seed: u64) -> Offer {
+    use Gen::*;
+    let mut dice = Dice(seed ^ 0x9E37_79B9_7F4A_7C15);
+    let st = |id: Id, n: u8| Stack::new(id, n.min(max_stack(id)));
+    let koban = |n: u8| Stack::new(KOBAN, n);
+    let (cost, cost2, out) = match deal.gen {
+        Buy(id, n) => (st(id, n), None, koban(1)),
+        BuyOne(pick, n) => {
+            let list = pick.list();
+            (st(list[dice.below(list.len() as u32) as usize], n), None, koban(1))
+        }
+        Sell(price, id, n) => (koban(price), None, st(id, n)),
+        SellOne(price, pick, n) => {
+            let list = pick.list();
+            (koban(price), None, st(list[dice.below(list.len() as u32) as usize], n))
+        }
+        Swap(price, id, n, out, k) => (koban(price), Some(st(id, n)), st(out, k)),
+        Enchanted(base, id) => {
+            let level = 5 + dice.below(15);
+            let ench = crate::ench::traded(id, level, dice.0);
+            let mut s = Stack::new(id, 1);
+            s.ench = ench;
+            (koban((base as u32 + level).min(64) as u8), None, s)
+        }
+        Book => {
+            let (e, level) = crate::ench::tradeable_book(dice.0);
+            let lvl = level as u32;
+            let mut price = 2 + dice.below(5 + lvl * 10) + 3 * lvl;
+            if crate::ench::is_treasure(e) {
+                price *= 2;
+            }
+            let mut s = Stack::new(MAKIMONO, 1);
+            s.ench = crate::ench::Ench::NONE.with(e, level);
+            (koban(price.min(64) as u8), Some(Stack::new(BOOK, 1)), s)
+        }
+        Tipped(price, n) => {
+            let pool: Vec<u16> = (crate::potion::NIGHT_VISION..crate::potion::COUNT).filter(|p| *p != crate::potion::LUCK).collect();
+            let potion = pool[dice.below(pool.len() as u32) as usize];
+            (koban(price), Some(Stack::new(ARROW, n)), Stack { n, ..crate::potion::stack(TIPPED_ARROW, potion) })
+        }
+        Dyed(price, id) => (koban(price), None, st(id, 1)),
+    };
+    let out = if max_dur(out.id) > 0 && out.dur == 0 { Stack { dur: max_dur(out.id), ..out } } else { out };
+    Offer { cost, cost2, out, uses: 0, max_uses: deal.uses, xp: deal.xp, mult: deal.mult, demand: 0 }
+}
+
+/// Les deux offres qu'un villageois de ce metier gagne en atteignant `level` (VillagerTrades : deux au hasard
+/// parmi celles du niveau, toutes s'il n'y en a pas plus).
+pub fn new_offers(p: u8, level: u8, seed: u64) -> Vec<Offer> {
+    let mut pool = deals(p, level);
+    let mut dice = Dice(seed.wrapping_add(level as u64 * 0x5851_F42D_4C95_7F2D));
+    let mut out = Vec::new();
+    while out.len() < 2 && !pool.is_empty() {
+        let k = dice.below(pool.len() as u32) as usize;
+        let deal = pool.remove(k);
+        out.push(roll(&deal, dice.0 ^ k as u64));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -81,15 +405,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_profession_buys_and_sells() {
-        for p in 0..5 {
-            let list = offers(p);
-            assert_eq!(list.len(), 6);
-            assert!(list[..3].iter().all(|o| o.out.id == KOBAN && o.cost.id != KOBAN), "{} achete", profession_name(p));
-            assert!(list[3..].iter().all(|o| o.cost.id == KOBAN && o.out.id != KOBAN), "{} vend", profession_name(p));
-            for o in &list {
-                assert!(o.cost.n <= max_stack(o.cost.id) && o.out.n <= max_stack(o.out.id));
+    fn every_profession_has_offers_and_a_site() {
+        for p in ARMORER..=WEAPONSMITH {
+            let first = new_offers(p, 1, 7);
+            assert!(!first.is_empty(), "{}", profession_name(p));
+            for level in 1..=5 {
+                for deal in deals(p, level) {
+                    let o = roll(&deal, 3);
+                    assert!(o.cost.n >= 1 && o.cost.n <= max_stack(o.cost.id), "{} {o:?}", profession_name(p));
+                    assert!(o.out.n >= 1 && o.out.n <= max_stack(o.out.id), "{} {o:?}", profession_name(p));
+                    assert!(o.max_uses >= 3 && o.xp >= 1);
+                }
+            }
+            if p != CARTOGRAPHER {
+                assert_eq!(profession_of_site(job_site(p).unwrap()), Some(p));
             }
         }
+        assert_eq!((level_for(0), level_for(9), level_for(10), level_for(249), level_for(250)), (1, 1, 2, 4, 5));
+    }
+
+    /// Le prix suit la demande, la reputation et le Heros du village, sans descendre sous 1.
+    #[test]
+    fn prices_follow_demand_and_reputation() {
+        let mut o = roll(&d(Gen::Sell(5, SHIELD, 1), 12, 10), 1);
+        o.mult = 0.2;
+        assert_eq!(o.price(0, 0), 5);
+        o.uses = 12;
+        o.restock();
+        assert_eq!((o.uses, o.demand), (0, 12));
+        assert_eq!(o.price(0, 0), 5 + 12);
+        o.demand = -12;
+        assert_eq!(o.price(0, 0), 5);
+        assert_eq!(o.price(10, 0), 3, "la reputation fait baisser");
+        assert_eq!(o.price(-10, 0), 7, "la mauvaise la fait monter");
+        assert_eq!(o.price(0, 1), 4, "le Heros : 30 %, un koban au moins");
+        assert_eq!(o.price(100, 5), 1);
     }
 }

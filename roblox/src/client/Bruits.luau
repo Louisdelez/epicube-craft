@@ -279,6 +279,20 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 80 then
+		-- Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), echange (4).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("villageois", ou, 0.8, 0.7)
+		elseif h == 1 then
+			Bruits.jouer("villageois", ou, 1.0, 1.4)
+		elseif h == 2 then
+			Bruits.jouer("fabrique", ou, 0.8, 1.0)
+		elseif h == 3 then
+			Bruits.jouer("coffre_ferme", ou, 0.6, 1.2)
+		else
+			Bruits.jouer("villageois", ou, 0.8, 1.1)
+		end
 	elseif genre == 79 then
 		-- L'io-mochi : il avale un bloc (0), le rend (1), saute ou part comme un ballon (2).
 		local h = math.floor(hauteur)

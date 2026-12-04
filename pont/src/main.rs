@@ -537,7 +537,8 @@ impl Session {
             }
             // Les offres d'un marchand. Son titre est un texte de la partie : il reste ici.
             ServerMsg::Trades { offers, .. } => {
-                let offers: Vec<Value> = offers.iter().take(6).map(|(cost, out)| json!([cell(&Some(*cost)), cell(&Some(*out))])).collect();
+                // Le prix du jour, ce qu'il donne, le second article demande, et si l'offre est epuisee.
+                let offers: Vec<Value> = offers.iter().take(10).map(|o| json!([cell(&Some(o.cost)), cell(&Some(o.out)), cell(&o.cost2), o.sold_out])).collect();
                 p.out.push(json!(["tr", offers]));
             }
             // Les trois offres de l'autel : leur prix en niveaux, et l'enchantement montre (numero, niveau).

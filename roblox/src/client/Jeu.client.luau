@@ -884,7 +884,7 @@ local function dessinerFenetre()
 			end
 		end
 	end
-	local rangs = if fenetre == 1 then 4 elseif fenetre == 11 then 6 else 3
+	local rangs = if fenetre == 1 then 4 elseif fenetre == 11 then 6 elseif fenetre == 5 then 5 else 3
 	local pw, ph = 9 * cellule + 16 * s, (4 + rangs) * cellule + 38 * s
 	local rw = if #liste == 0 and not creatif then 0 else RCOLS * cellule + 12 * s + 4 * s
 	local px, py = math.floor((w - pw - rw) / 2), math.floor((h - ph) / 2)
@@ -994,13 +994,17 @@ local function dessinerFenetre()
 			caseDe("contenu", i, x0 + (i % 9) * cellule, yt + (i // 9) * cellule, contenu[i + 1])
 		end
 	elseif fenetre == 5 then
-		-- Les offres du marchand : ce qu'il demande, une fleche, ce qu'il donne. Vert si l'on peut payer.
+		-- Les offres du marchand (deux colonnes de cinq) : ce qu'il demande, une fleche, ce qu'il donne. Vert si l'on
+		-- peut payer ; une croix rouge si l'offre est epuisee.
 		local total = compter()
 		for i, offre in marchand do
 			local k = i - 1
-			local x, y = x0 + (k // 3) * 4.5 * cellule, yt + (k % 3) * cellule
-			local prix, donne = offre[1], offre[2]
-			local ok = typeof(prix) == "table" and (total[prix[1]] or 0) >= prix[2]
+			local x, y = x0 + (k // 5) * 4.5 * cellule, yt + (k % 5) * cellule
+			local prix, donne, second, epuisee = offre[1], offre[2], offre[3], offre[4] == true
+			local ok = not epuisee
+				and typeof(prix) == "table"
+				and (total[prix[1]] or 0) >= prix[2]
+				and (typeof(second) ~= "table" or (total[second[1]] or 0) >= second[2])
 			local function peindre(survol: boolean): Frame
 				local f = Instance.new("Frame")
 				f.BackgroundTransparency = 1
@@ -1022,11 +1026,21 @@ local function dessinerFenetre()
 					Ecran.PANNEAU_CLAIR
 				)
 				if typeof(prix) == "table" then
-					Ecran.objet(f, x + 4 * s, y + s, cellule - 2 * s, prix)
+					Ecran.objet(f, x + 2 * s, y + s, cellule - 2 * s, prix)
 				end
-				Ecran.texte(f, x + 1.55 * cellule, y + 5 * s, s, "=>", B)
+				if typeof(second) == "table" then
+					Ecran.objet(f, x + 0.95 * cellule, y + s, cellule - 2 * s, second)
+				end
+				Ecran.texte(
+					f,
+					x + 1.95 * cellule,
+					y + 5 * s,
+					s,
+					if epuisee then "X" else "=>",
+					if epuisee then { 0.95, 0.2, 0.2, 1 } else B
+				)
 				if typeof(donne) == "table" then
-					Ecran.objet(f, x + 2.7 * cellule, y + s, cellule - 2 * s, donne)
+					Ecran.objet(f, x + 2.9 * cellule, y + s, cellule - 2 * s, donne)
 				end
 				return f
 			end

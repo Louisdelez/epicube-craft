@@ -826,6 +826,7 @@ impl Server {
             Ok("miira") => srv.demo_miira(),
             Ok("shachi") => srv.demo_shachi(),
             Ok("io") => srv.demo_io(),
+            Ok("folk") => srv.demo_folk(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),

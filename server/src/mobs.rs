@@ -65,7 +65,7 @@ pub struct Mob {
     atk_cd: f64,
     pub(crate) hurt_cd: f64,
     /// Fuite apres un coup (animaux).
-    panic: f64,
+    pub(crate) panic: f64,
     flee_from: Vec3,
     /// Envie de se reproduire, puis repos.
     love: f64,
@@ -207,6 +207,8 @@ pub struct Mob {
     pub(crate) omugai: omugai::Omugai,
     /// Ce qui fait d'un kesaran un kesaran (voir `kesaran`).
     pub(crate) kesaran: kesaran::Kesaran,
+    /// La vie d'un villageois, que garde le tsukimono (voir `village`).
+    pub(crate) folk: crate::village::Folk,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -334,7 +336,7 @@ enum Act {
     /// Coup d'un oni sur un villageois : (victime, degats, direction, oni), voir `tsukimono`.
     Strike(u32, f64, Vec3, u32),
     /// Le tsukimono exorcise redevient villageois : (ou, lacet, metier, ce qu'il portait).
-    Cured(Vec3, f64, u8, Vec<Stack>),
+    Cured(Vec3, f64, Box<crate::village::Folk>, Vec<Stack>),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -347,7 +349,7 @@ fn cell(p: Vec3) -> [i32; 3] {
 /// Calculs de chemin permis par tick, pour tout le serveur : les autres attendent le tick suivant.
 const PATHS_PER_TICK: u32 = 8;
 
-fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
+pub(crate) fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
     let (hw, h) = m.dims();
     let range = m.follow_range();
     m.path_cd -= 1;
@@ -469,6 +471,7 @@ impl Server {
                     .or_else(|| kamaitachi::shown_state(m))
                     .or_else(|| shachihoko::shown_state(m))
                     .or_else(|| iomochi::shown_state(m))
+                    .or_else(|| crate::village::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -654,6 +657,7 @@ impl Server {
             osanshouo: osanshouo::Osanshouo::default(),
             omugai: omugai::Omugai::default(),
             kesaran: kesaran::Kesaran::default(),
+            folk: crate::village::Folk::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -676,6 +680,10 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
+        // Le metier d'un villageois, que garde le tsukimono.
+        if let Some(f) = s.folk.clone() {
+            m.folk = f;
+        }
         // Un petit garde petit par la tanpopo doree.
         if s.age < -mk::BABY_TIME - 0.5 && mk::age_lockable(s.kind) {
             m.age_lock = true;
@@ -841,6 +849,7 @@ impl Server {
             .filter(kept)
             .map(|m| MobSave {
                 leash: self.leash_save(m, &rank),
+                folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()),
                 kind: m.kind,
                 pos: m.pos.to_array(),
                 hp: m.hp,
@@ -1370,6 +1379,8 @@ impl Server {
             let pet = if mk::tamable(m.kind) && m.seat.is_none() { self.pet_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
+            // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
+            let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
@@ -2175,7 +2186,7 @@ impl Server {
                 Act::Infest(p) => self.mushi_merge(p),
                 Act::Wake(p) => self.mushi_wake(p),
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
-                Act::Cured(at, yaw, job, gear) => self.tsuki_cured(at, yaw, job, gear),
+                Act::Cured(at, yaw, folk, gear) => self.tsuki_cured(at, yaw, folk, gear),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
                 Act::Bud(at) => self.io_split(at),
                 Act::Gust(from, vel, by) => {
@@ -3180,8 +3191,7 @@ impl Server {
             if c.dead || c.eye().distance(m.pos) > 6.0 {
                 return;
             }
-            let profession = m.age.max(0.0) as u8;
-            return self.open_trade(id, mob_id, profession);
+            return self.open_trade(id, mob_id);
         }
         let Some(st) = c.inv[c.sel] else { return };
         if c.dead || c.eye().distance(m.pos) > 6.0 {

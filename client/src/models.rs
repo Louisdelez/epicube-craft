@@ -1481,6 +1481,83 @@ fn villager(v: &mut Vec<Raw>) {
     b(v, [0.0, 2.1, 0.0], [0.1, 0.04, 0.1], straw);
 }
 
+/// Ce que porte un villageois de son metier (son etat : le metier, 4 bits ; le niveau, 3 bits) : le tablier, le
+/// ruban du chapeau, un accessoire, et l'insigne de son niveau sur l'obi (pierre, fer, or, jade, diamant), en boites
+/// (centre, demi-tailles, couleur) dans le repere de son modele.
+pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    use shared::trade as t;
+    let (prof, level) = ((state & 15) as u8, ((state >> 4) & 7) as u8);
+    let mut out = Vec::new();
+    let apron = |c: [u8; 3]| ([0.0, 1.02, 0.157], [0.2, 0.25, 0.006], c);
+    let ribbon = |c: [u8; 3]| ([0.0, 2.02, 0.0], [0.245, 0.02, 0.245], c);
+    match prof {
+        t::ARMORER => {
+            out.push(apron([70, 70, 76]));
+            out.push(([0.0, 1.73, 0.214], [0.17, 0.035, 0.006], [30, 30, 34]));
+        }
+        t::BUTCHER => {
+            out.push(apron([236, 232, 224]));
+            out.push(([0.0, 1.1, 0.165], [0.2, 0.02, 0.004], [190, 50, 50]));
+            out.push(ribbon([190, 50, 50]));
+        }
+        t::CARTOGRAPHER => {
+            out.push(apron([150, 112, 70]));
+            out.push(([0.095, 1.71, 0.218], [0.045, 0.045, 0.004], [230, 190, 70]));
+        }
+        t::CLERIC => {
+            out.push(apron([120, 60, 150]));
+            out.push(ribbon([236, 210, 120]));
+        }
+        t::FARMER => {
+            out.push(apron([130, 96, 60]));
+            out.push(ribbon([200, 60, 50]));
+        }
+        t::FISHERMAN => {
+            out.push(apron([60, 120, 130]));
+            out.push(ribbon([70, 140, 190]));
+        }
+        t::FLETCHER => {
+            out.push(apron([80, 120, 60]));
+            out.push(([0.2, 2.15, -0.1], [0.02, 0.12, 0.04], [220, 60, 50]));
+        }
+        t::LEATHERWORKER => {
+            out.push(apron([150, 92, 50]));
+            out.push(ribbon([110, 70, 40]));
+        }
+        t::LIBRARIAN => {
+            out.push(apron([170, 50, 50]));
+            for x in [-0.095, 0.095] {
+                out.push(([x, 1.71, 0.218], [0.05, 0.05, 0.004], [40, 36, 40]));
+            }
+        }
+        t::MASON => {
+            out.push(apron([150, 150, 150]));
+            for x in [-0.37, 0.37] {
+                out.push(([x, 0.8, 0.0], [0.09, 0.07, 0.1], [110, 110, 112]));
+            }
+        }
+        t::SHEPHERD => {
+            out.push(([0.0, 1.12, 0.0], [0.275, 0.24, 0.165], [240, 236, 226]));
+            out.push(ribbon([120, 160, 80]));
+        }
+        t::TOOLSMITH => {
+            out.push(apron([40, 40, 44]));
+            out.push(ribbon([60, 60, 64]));
+        }
+        t::WEAPONSMITH => {
+            out.push(apron([40, 40, 44]));
+            out.push(([-0.095, 1.71, 0.218], [0.055, 0.05, 0.004], [20, 20, 22]));
+        }
+        t::NITWIT => out.push(([0.0, 1.08, 0.0], [0.27, 0.345, 0.16], [80, 140, 70])),
+        _ => {}
+    }
+    if (t::ARMORER..=t::WEAPONSMITH).contains(&prof) {
+        let badge = [[140, 140, 140], [220, 220, 224], [240, 200, 60], [60, 200, 110], [100, 230, 230]][(level.clamp(1, 5) - 1) as usize];
+        out.push(([-0.16, 0.84, 0.16], [0.045, 0.045, 0.006], badge));
+    }
+    out
+}
+
 fn karakuri(v: &mut Vec<Raw>, age: usize) {
     // Karakuri : une poupee mecanique d'akagane, a la patine de son age ; une grosse tete, un nez de rivet, deux
     // grands yeux, et une petite lanterne au bout de son antenne.

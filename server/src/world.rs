@@ -55,6 +55,43 @@ pub struct MobSave {
     pub name: Option<String>,
     /// Depuis VX71 : sa laisse, s'il en porte une.
     pub leash: Option<LeashSave>,
+    /// Depuis VX72 : la vie d'un villageois (son metier, ses offres, son poste, voir `village`), que garde aussi le
+    /// tsukimono qu'il est devenu.
+    pub folk: Option<crate::village::Folk>,
+}
+
+/// Une creature des mondes VX71 (avant les metiers des villageois).
+#[derive(Deserialize)]
+struct MobSaveV71 {
+    kind: u8,
+    pos: [f64; 3],
+    hp: f64,
+    age: f64,
+    yaw: f64,
+    cargo: Vec<Slot>,
+    fuel: i32,
+    push: [f64; 2],
+    fuse: Option<i32>,
+    off: bool,
+    owner: Option<String>,
+    sitting: bool,
+    gear: Vec<Slot>,
+    variant: u8,
+    collar: u8,
+    temper: i32,
+    stats: [f64; 3],
+    name: Option<String>,
+    leash: Option<LeashSave>,
+}
+
+impl From<MobSaveV71> for MobSave {
+    fn from(m: MobSaveV71) -> MobSave {
+        // Le villageois d'avant les metiers tenait son metier (0 a 4) dans son age : il le garde, comme s'il avait
+        // deja commerce (voir `village::Folk::legacy`).
+        let folk = (m.kind == shared::mobs::VILLAGER).then(|| crate::village::Folk::legacy(m.age));
+        let age = if folk.is_some() { 0.0 } else { m.age };
+        MobSave { kind: m.kind, pos: m.pos, hp: m.hp, age, yaw: m.yaw, cargo: m.cargo, fuel: m.fuel, push: m.push, fuse: m.fuse, off: m.off, owner: m.owner, sitting: m.sitting, gear: m.gear, variant: m.variant, collar: m.collar, temper: m.temper, stats: m.stats, name: m.name, leash: m.leash, folk }
+    }
 }
 
 /// Ce qui tenait la laisse d'une creature enregistree (Leashable.LeashData : l'UUID de qui la tient, ou la position
@@ -112,6 +149,7 @@ impl From<MobSaveV70> for MobSave {
             stats: m.stats,
             name: m.name,
             leash: None,
+            folk: (m.kind == shared::mobs::VILLAGER).then(|| crate::village::Folk::legacy(m.age)),
         }
     }
 }
@@ -149,6 +187,21 @@ struct WorldSave {
     brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
     furnace_xp: Vec<([i32; 3], f64)>,
     /// Les abeilles dans leurs ruches (depuis VX69).
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+}
+
+/// Le monde d'avant les metiers des villageois (en-tete VX71).
+#[derive(Deserialize)]
+struct WorldSaveV11 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSaveV71>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
     hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
 }
 
@@ -218,9 +271,10 @@ struct WorldSaveV5 {
     mobs: Vec<MobSaveV1>,
 }
 
-/// En-tete des mondes : avec la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
+/// En-tete des mondes : avec les metiers des villageois depuis VX72, la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
 /// la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX71";
+const MAGIC: &[u8; 4] = b"VX72";
+const MAGIC_V11: &[u8; 4] = b"VX71";
 const MAGIC_V10: &[u8; 4] = b"VX70";
 const MAGIC_V9: &[u8; 4] = b"VX69";
 const MAGIC_V8: &[u8; 4] = b"VX68";
@@ -271,6 +325,11 @@ const MAGIC_V4: &[u8; 4] = b"VX64";
 fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V11) {
+        let v: WorldSaveV11 = bincode::deserialize(body).ok()?;
+        let mobs = v.mobs.into_iter().map(MobSave::from).collect();
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V10) {
         let v: WorldSaveV10 = bincode::deserialize(body).ok()?;
@@ -382,6 +441,9 @@ pub struct World {
     pub observed: Vec<[i32; 3]>,
     /// Futons des maisons que la generation vient de poser : un villageois nait pres de chacun.
     pub new_homes: Vec<[i32; 3]>,
+    /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
+    /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
+    pub pois: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Chunks neufs du monde d'en haut : ils peuvent naitre avec un troupeau.
     pub new_chunks: Vec<(i32, i32)>,
     /// Explosifs amorces : (position, secondes restantes).
@@ -437,6 +499,7 @@ impl World {
             toggles: HashMap::new(),
             observed: Vec::new(),
             new_homes: Vec::new(),
+            pois: HashMap::new(),
             new_chunks: Vec::new(),
             primed: Vec::new(),
             boss_dead: false,
@@ -546,12 +609,17 @@ impl World {
             // coffres (leur metadonnee dit quel butin), distributeurs des pieges, maisons a peupler.
             let (seed, dim) = (self.seed, self.dim);
             let mut settled = false;
+            let mut pois = Vec::new();
             for (i, &b) in c.b.iter().enumerate() {
-                if b == 0 || !(blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED))) {
+                let poi = is_poi(b, c.m[i]);
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
                 let p = [key.0 * 16 + x, y, key.1 * 16 + z];
+                if poi {
+                    pois.push(p);
+                }
                 if blocks::is_signal(b) {
                     self.signal.insert(p);
                     self.signal_dirty = true;
@@ -590,6 +658,9 @@ impl World {
             }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             self.chunks.insert(key, SChunk { c, modified: settled });
+            if !pois.is_empty() {
+                self.pois.insert(key, pois);
+            }
         }
         &self.chunks[&key]
     }
@@ -624,6 +695,13 @@ impl World {
         // De meme l'ecrit d'un panneau ; le kanban qui passe du pied au mur n'existe pas, tout autre bloc l'efface.
         if old != b && c.c.text.remove(&(i as u32)).is_some() {
             self.text_changes.push((p, String::new()));
+        }
+        if is_poi(old, 255) || is_poi(b, m) {
+            let list = self.pois.entry(key_of(p)).or_default();
+            list.retain(|q| *q != p);
+            if is_poi(b, m) {
+                list.push(p);
+            }
         }
         if blocks::is_signal(old) || blocks::is_signal(b) {
             if blocks::is_signal(b) {
@@ -702,6 +780,7 @@ impl World {
     pub fn unload_unused(&mut self, mut used: impl FnMut(&(i32, i32)) -> bool) {
         let drop: Vec<(i32, i32)> = self.chunks.keys().filter(|k| !used(k)).copied().collect();
         for key in drop {
+            self.pois.remove(&key);
             if let Some(c) = self.chunks.remove(&key) {
                 if c.modified {
                     self.write_chunk(key, &c);
@@ -833,4 +912,15 @@ mod tests {
         let m = &s.mobs[0];
         assert_eq!((m.kind, m.fuel, m.owner.as_deref(), m.variant, m.temper, m.stats, m.leash.clone()), (13, 3, Some("ab"), 2, 7, [20.0, 0.2, 0.7], None));
     }
+}
+
+/// Un lieu que les villageois recherchent : un poste de travail, la tete d'un futon (la meta de l'ancien bloc
+/// n'est plus connue quand il est remplace : 255 laisse passer tout futon).
+pub fn is_poi(b: blocks::B, m: u8) -> bool {
+    shared::trade::profession_of_site(b).is_some() || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0)
+}
+
+/// Un lieu de travail recense de ce bloc.
+pub fn is_job_site(b: blocks::B) -> bool {
+    shared::trade::profession_of_site(b).is_some()
 }

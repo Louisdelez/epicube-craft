@@ -75,6 +75,8 @@ impl App {
         let rows = match self.window {
             WindowKind::Inventory => 4.0,
             WindowKind::BigChest => 6.0,
+            // Les offres du villageois : deux colonnes de cinq.
+            WindowKind::Trade => 5.0,
             _ => 3.0,
         };
         let (pw, ph) = (9.0 * cell + 16.0 * s, (4.0 + rows) * cell + 38.0 * s);
@@ -200,9 +202,9 @@ impl App {
             }
             WindowKind::Trade | WindowKind::None => {}
         }
-        // Echanges : deux colonnes de trois offres, a la place de la grille.
+        // Echanges : deux colonnes de cinq offres, a la place de la grille.
         let trades = if self.window == WindowKind::Trade {
-            (0..self.trades.len().min(6)).map(|i| (i, x0 + (i / 3) as f32 * 4.5 * cell, yt + (i % 3) as f32 * cell)).collect()
+            (0..self.trades.len().min(10)).map(|i| (i, x0 + (i / 5) as f32 * 4.5 * cell, yt + (i % 5) as f32 * cell)).collect()
         } else {
             Vec::new()
         };
@@ -631,10 +633,12 @@ impl App {
             }
         }
 
-        // Offres du villageois : ce qu'il demande, une fleche, ce qu'il donne. Vert si l'on a de quoi payer.
+        // Offres du villageois : ce qu'il demande (un ou deux articles), une fleche, ce qu'il donne. Vert si l'on a
+        // de quoi payer ; le prix d'origine barre s'il a change ; une croix rouge si l'offre est epuisee.
         for (idx, x, y) in &l.trades {
-            let (cost, out) = self.trades[*idx];
-            let ok = items::count(&self.inv, cost.id) >= cost.n as u32;
+            let o = self.trades[*idx];
+            let (cost, out) = (o.cost, o.out);
+            let ok = !o.sold_out && items::count(&self.inv, cost.id) >= cost.n as u32 && o.cost2.is_none_or(|b| items::count(&self.inv, b.id) >= b.n as u32);
             let hover = inp.mouse.0 >= *x && inp.mouse.0 < x + 4.0 * cell && inp.mouse.1 >= *y && inp.mouse.1 < y + cell;
             let bg = match (ok, hover) {
                 (true, true) => [0.30, 0.66, 0.38, 1.0],
@@ -643,13 +647,40 @@ impl App {
                 (false, false) => SLOT,
             };
             ui.bevel(x + s, y + s, 4.0 * cell - 2.0 * s, cell - 2.0 * s, s, bg, PANEL_DARK, PANEL_LIGHT);
-            ui.item(x + 4.0 * s, y + s, cell - 2.0 * s, &cost);
-            ui.text(x + 1.55 * cell, y + 5.0 * s, s, "=>", WHITE);
-            ui.item(x + 2.7 * cell, y + s, cell - 2.0 * s, &out);
+            ui.item(x + 2.0 * s, y + s, cell - 2.0 * s, &cost);
+            if let Some(b) = o.cost2 {
+                ui.item(x + 0.95 * cell, y + s, cell - 2.0 * s, &b);
+            }
+            if o.base != cost.n {
+                // Le prix d'origine, barre de rouge, au coin de la case.
+                let t = format!("{}", o.base);
+                ui.text(x + 2.0 * s, y + 0.5 * s, s * 0.6, &t, [0.85, 0.85, 0.85, 1.0]);
+                ui.rect(x + 1.5 * s, y + 2.6 * s, t.len() as f32 * 4.0 * s, 0.8 * s, [0.9, 0.2, 0.2, 1.0]);
+            }
+            ui.text(x + 1.95 * cell, y + 5.0 * s, s, "=>", WHITE);
+            ui.item(x + 2.9 * cell, y + s, cell - 2.0 * s, &out);
+            if o.sold_out {
+                ui.text(x + 1.95 * cell, y + 5.0 * s, s, "X", [0.95, 0.2, 0.2, 1.0]);
+            }
             if hover {
                 tip.push(format!("{} x{}", items::name(out.id), out.n));
                 tip.push(format!("  contre {} {} ({})", cost.n, items::name(cost.id), items::count(&self.inv, cost.id)));
+                if let Some(b) = o.cost2 {
+                    tip.push(format!("  et {} {} ({})", b.n, items::name(b.id), items::count(&self.inv, b.id)));
+                }
+                if o.sold_out {
+                    tip.push("  Épuisée : il se réassortit à son poste".to_string());
+                }
             }
+        }
+        // Le niveau du villageois : sa barre d'experience, sous ses offres.
+        if self.window == WindowKind::Trade {
+            let (x0, yt) = l.top;
+            let [xp, lo, hi] = self.trade_xp;
+            let k = if hi > lo { ((xp.saturating_sub(lo)) as f32 / (hi - lo) as f32).clamp(0.0, 1.0) } else { 1.0 };
+            let by = yt + 5.0 * cell + 2.0 * s;
+            ui.rect(x0, by, 9.0 * cell - 2.0 * s, 3.0 * s, PANEL_DARK);
+            ui.rect(x0, by, (9.0 * cell - 2.0 * s) * k, 3.0 * s, [0.45, 0.85, 0.35, 1.0]);
         }
 
         let (x0, yt) = l.top;

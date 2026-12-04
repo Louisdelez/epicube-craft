@@ -445,6 +445,27 @@ pub fn with_levels(id: Id, levels: u32, seed: u64) -> Ench {
     select(&mut rng, id, levels, true).into_iter().fold(Ench::NONE, |acc, (e, l)| acc.with(e, l))
 }
 
+/// Un tresor (qui ne sort jamais de l'autel) : le Raccommodage, la Semelle de givre, les maledictions...
+pub fn is_treasure(e: u8) -> bool {
+    DEFS.get(e as usize).is_some_and(|d| d.treasure)
+}
+
+/// Enchante `id` comme un villageois l'objet qu'il vend (EnchantmentHelper.enchantItem, sans tresor) a `levels`
+/// niveaux (5 a 19).
+pub fn traded(id: Id, levels: u32, seed: u64) -> Ench {
+    let mut rng = Rng(seed ^ 0x3C6E_F372_FE94_F82B);
+    select(&mut rng, id, levels, false).into_iter().fold(Ench::NONE, |acc, (e, l)| acc.with(e, l))
+}
+
+/// L'enchantement d'un makimono de shoshi (l'etiquette « tradeable » : tout sauf l'Agilite des ames, le Pas
+/// furtif et la Rafale ; l'arbalete n'existe pas encore), a un niveau au hasard.
+pub fn tradeable_book(seed: u64) -> (u8, u8) {
+    let mut rng = Rng(seed ^ 0xA54F_F53A_5F1D_36F1);
+    let pool: Vec<u8> = (0..COUNT).filter(|e| !matches!(*e, SOUL_SPEED | SWIFT_SNEAK | WIND_BURST) && DEFS[*e as usize].kind != Kind::Crossbow).collect();
+    let e = pool[rng.below(pool.len() as u32) as usize];
+    (e, 1 + rng.below(DEFS[e as usize].max as u32) as u8)
+}
+
 /// Le tirage de l'autel pour un prix donne (EnchantmentHelper.selectEnchantment) ; `treasure` : les
 /// tresors aussi (butins).
 fn select(rng: &mut Rng, id: Id, cost: u32, treasure: bool) -> Vec<(u8, u8)> {

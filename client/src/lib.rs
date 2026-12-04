@@ -1173,8 +1173,11 @@ pub struct App {
     craft_out: Slot,
     window: WindowKind,
     /// Offres du villageois avec qui l'on commerce : (prix, marchandise).
-    trades: Vec<(items::Stack, items::Stack)>,
+    trades: Vec<shared::trade::Shown>,
     trade_title: String,
+    /// Le niveau du villageois, et son experience (points, seuil du niveau, seuil du suivant).
+    trade_level: u8,
+    trade_xp: [u32; 3],
     /// Experience : niveau, et part du suivant deja acquise.
     xp_level: u32,
     xp_progress: f32,
@@ -1383,6 +1386,8 @@ impl App {
             window: WindowKind::None,
             trades: Vec::new(),
             trade_title: String::new(),
+            trade_level: 1,
+            trade_xp: [0; 3],
             xp_level: 0,
             xp_progress: 0.0,
             offers: Vec::new(),
@@ -2074,9 +2079,10 @@ impl App {
                 ServerMsg::Offers { offers, shelves } => {
                     (self.offers, self.shelves) = (offers, shelves);
                 }
-                ServerMsg::Trades { title, offers } => {
+                ServerMsg::Trades { title, level, xp, offers } => {
                     self.trade_title = title;
                     self.trades = offers;
+                    (self.trade_level, self.trade_xp) = (level, xp);
                 }
                 ServerMsg::Sound { pos, kind, pitch } => {
                     sounds::server(kind, pitch, IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5));
@@ -4115,6 +4121,12 @@ impl App {
             // Le shachihoko immobile herisse ses epines (son etat).
             if mk::shachi_kind(m.kind) && m.state > 0.0 && (m.state as i16) & 1 != 0 {
                 for (c, h, col) in models::spike_boxes(m.kind) {
+                    push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
+                }
+            }
+            // Le villageois porte son metier : tablier, ruban, accessoire, insigne de son niveau (son etat).
+            if m.kind == mk::VILLAGER && m.state > 0.0 && !m.baby {
+                for (c, h, col) in models::folk_boxes(m.state as i16) {
                     push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
                 }
             }

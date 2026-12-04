@@ -1,60 +1,341 @@
-//! Villageois et commerce.
-//!
-//! Chaque maison de village abrite un villageois, ne avec le chunk ; son metier tient dans son age
-//! (0 a 4), ce qui le conserve d'une session a l'autre sans changer le format de sauvegarde.
-//! Un clic droit ouvre ses six offres ; la monnaie est le koban.
+//! Villageois et commerce, comme ceux de Minecraft 26.3 (Villager, VillagerData, AssignProfessionFromJobSite,
+//! ResetProfession, WorkAtPoi, Villager.restock, MerchantMenu) :
+//! - chaque maison de village abrite un villageois sans metier ; il prend le poste de travail libre le plus proche a
+//!   48 blocs (la liste des lieux `World::pois`), y va et en prend le metier (voir `shared::trade`) ;
+//! - le villageois de niveau 1 qui n'a jamais commerce perd son metier si son poste disparait ; l'autre cherche un
+//!   poste de son metier ; le bon-a-rien ne travaille jamais ;
+//! - de 2 000 a 9 000 ticks, il travaille a son poste : il s'y reassortit, deux fois par jour au plus (la seconde
+//!   deux minutes apres la premiere) s'il a vendu ; un jour sans reassort rattrape la demande ;
+//! - un echange lui donne l'experience de l'offre et au joueur 3 a 6 points (5 de plus s'il monte de niveau) ; a
+//!   10, 70, 150, 250 points, il monte de niveau deux secondes plus tard et gagne deux offres ;
+//! - le prix suit la demande, la reputation (D11b) et le Heros du village (D11k) ;
+//! - la monnaie est le koban.
 use super::*;
+use serde::{Deserialize, Serialize};
+use shared::blocks::{AIR, GRASS, STONE};
 use shared::mobs as mk;
-use shared::trade;
+use shared::trade::{self, Offer};
+
+fn cell(p: Vec3) -> [i32; 3] {
+    [p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32]
+}
 
 /// Distance au-dela de laquelle l'echange s'interrompt.
 const TRADE_REACH: f64 = 8.0;
+/// La recherche d'un poste (AcquirePoi : 48 blocs).
+const JOB_RANGE: f64 = 48.0;
+/// A cette distance du poste, il y est (WorkAtPoi : 1,73 bloc).
+const AT_WORK: f64 = 1.73;
+/// L'attente avant de monter de niveau (Villager.updateMerchantTimer).
+const LEVEL_DELAY: i32 = 40;
+
+/// La vie d'un villageois : son metier, son niveau, ses offres, son poste. Le tsukimono la garde.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Folk {
+    pub(crate) prof: u8,
+    pub(crate) level: u8,
+    pub(crate) xp: u32,
+    pub(crate) offers: Vec<Offer>,
+    /// Son poste de travail, et son futon.
+    pub(crate) job: Option<[i32; 3]>,
+    pub(crate) bed: Option<[i32; 3]>,
+    /// Les reassorts du jour, le tick du dernier, le jour ou on les a comptes.
+    pub(crate) restocks: u8,
+    pub(crate) last_restock: u64,
+    pub(crate) day: u64,
+    /// Sa graine (le tirage de ses offres).
+    pub(crate) seed: u64,
+    /// La montee de niveau attendue (ticks), 0 : aucune.
+    pub(crate) level_up: i32,
+    /// Ce qu'en voient les joueurs (metier et niveau).
+    #[serde(skip)]
+    pub(crate) shown: i16,
+}
+
+impl Folk {
+    /// Un villageois d'avant les metiers, dont l'age tenait le metier (paysan, pecheur, forgeron, kannushi,
+    /// marchand) : il le garde, comme s'il avait deja commerce.
+    pub(crate) fn legacy(age: f64) -> Folk {
+        let prof = [trade::FARMER, trade::FISHERMAN, trade::TOOLSMITH, trade::CLERIC, trade::FLETCHER][(age.max(0.0) as usize) % 5];
+        Folk { prof, level: 1, xp: 1, seed: age.to_bits() ^ 0x51ED, ..Default::default() }
+    }
+
+    /// Un villageois de ce metier, de niveau 1.
+    pub(crate) fn of(prof: u8, seed: u64) -> Folk {
+        Folk { prof, level: 1, seed, ..Default::default() }
+    }
+
+    /// Ce qu'en voient les joueurs : le metier (4 bits), le niveau (3 bits).
+    pub(crate) fn state(&self) -> i16 {
+        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4)
+    }
+
+    /// Un metier qui commerce.
+    pub(crate) fn works(&self) -> bool {
+        (trade::ARMORER..=trade::WEAPONSMITH).contains(&self.prof)
+    }
+
+    /// Ses offres, tirees a la premiere demande (Villager.getOffers) : deux par niveau atteint.
+    fn ensure_offers(&mut self) {
+        if self.offers.is_empty() && self.works() {
+            for level in 1..=self.level.max(1) {
+                self.offers.extend(trade::new_offers(self.prof, level, self.seed));
+            }
+        }
+    }
+}
+
+/// L'etat a montrer a qui arrive : le metier et le niveau d'un villageois.
+pub(crate) fn shown_state(m: &mobs::Mob) -> Option<i16> {
+    (m.kind == mk::VILLAGER).then(|| m.folk.state()).filter(|s| *s > 0)
+}
 
 impl Server {
-    /// Fait naitre les habitants des maisons que la generation vient de poser.
+    /// Fait naitre les habitants des maisons que la generation vient de poser : sans metier, ils prendront le poste
+    /// de leur maison ; une maison sur douze abrite un bon-a-rien.
     pub(crate) fn settle_villagers(&mut self) {
         for bed in std::mem::take(&mut self.world.new_homes) {
             // Le futon est dans un coin : le villageois apparait au milieu de la piece.
             let pos = Vec3::new(bed[0] as f64 - 1.5, bed[1] as f64, bed[2] as f64 - 1.5);
-            let profession = shared::util::hash(bed[0], bed[1], bed[2], self.world.seed) % 5;
-            self.spawn_mob(mk::VILLAGER, pos, profession as f64, mk::max_hp(mk::VILLAGER));
+            let h = shared::util::hash(bed[0], bed[1], bed[2], self.world.seed);
+            let id = self.next_drop;
+            self.spawn_mob(mk::VILLAGER, pos, 0.0, mk::max_hp(mk::VILLAGER));
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                let prof = if h % 12 == 11 { trade::NITWIT } else { trade::NONE };
+                m.folk = Folk { prof, seed: h as u64, ..Default::default() };
+                m.folk.bed = Some(bed);
+            }
         }
     }
 
-    /// Ouvre la fenetre d'echange avec un villageois.
-    pub(crate) fn open_trade(&mut self, id: u32, mob: u32, profession: u8) {
-        self.open_window(id, Win::Trade(mob));
-        if let Some(c) = self.clients.get(&id) {
-            let offers = trade::offers(profession).into_iter().map(|o| (o.cost, o.out)).collect();
-            c.send(ServerMsg::Trades { title: trade::profession_name(profession).to_string(), offers });
+    /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
+    /// aller (vers son poste aux heures de travail).
+    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let t = (self.time * 24000.0).rem_euclid(24000.0);
+        let adult = m.age >= 0.0;
+        // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
+        // (Villager.catchUpDemand).
+        if m.folk.day != self.day {
+            if m.folk.day != 0 && m.folk.works() {
+                let missed = 2u8.saturating_sub(m.folk.restocks);
+                for _ in 0..missed {
+                    for o in m.folk.offers.iter_mut() {
+                        o.restock();
+                    }
+                }
+            }
+            m.folk.day = self.day;
+            m.folk.restocks = 0;
         }
+        // La montee de niveau, deux secondes apres l'echange qui l'a value.
+        if m.folk.level_up > 0 {
+            m.folk.level_up -= 1;
+            if m.folk.level_up == 0 && m.folk.level < trade::MAX_LEVEL {
+                m.folk.level += 1;
+                let more = trade::new_offers(m.folk.prof, m.folk.level, m.folk.seed);
+                m.folk.ensure_offers();
+                m.folk.offers.extend(more);
+                m.hp = (m.hp + 4.0).min(m.max_hp());
+                self.sound(cell(m.pos), shared::proto::sound::FOLK, 1);
+            }
+        }
+        // Le poste tient-il toujours ? (une fois par seconde)
+        if (self.tick + m.id as u64) % 20 == 0 {
+            if let Some(j) = m.folk.job {
+                let here = self.world.get(j).map(|(b, _)| b);
+                let gone = here.is_some_and(|b| trade::profession_of_site(b) != Some(m.folk.prof) && !(m.folk.prof == trade::NONE && trade::profession_of_site(b).is_some()));
+                if gone {
+                    m.folk.job = None;
+                }
+            }
+            // ResetProfession : sans poste, le novice qui n'a jamais commerce redevient sans metier.
+            if m.folk.job.is_none() && m.folk.works() && m.folk.level <= 1 && m.folk.xp == 0 {
+                m.folk.prof = trade::NONE;
+                m.folk.offers.clear();
+            }
+            // Chercher un poste : n'importe lequel sans metier, le sien sinon.
+            if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
+                m.folk.job = self.free_job_site(m.pos, m.id, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) });
+            }
+        }
+        let state = m.folk.state();
+        if state != m.folk.shown {
+            m.folk.shown = state;
+            self.broadcast(ServerMsg::MobState { id: m.id, state }, None);
+        }
+        let job = m.folk.job?;
+        if !adult || m.panic > 0.0 {
+            return None;
+        }
+        let site = Vec3::new(job[0] as f64 + 0.5, job[1] as f64, job[2] as f64 + 0.5);
+        // Sans metier, il va prendre celui du poste qu'il a retenu ; puis il y travaille de 2 000 a 9 000.
+        let claiming = m.folk.prof == trade::NONE;
+        if !claiming && !(2000.0..9000.0).contains(&t) {
+            return None;
+        }
+        let d = Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z).length();
+        if d <= AT_WORK + 0.5 && (site.y - m.pos.y).abs() < 2.0 {
+            if claiming {
+                if let Some(p) = self.world.get(job).and_then(|(b, _)| trade::profession_of_site(b)) {
+                    m.folk.prof = p;
+                    m.folk.level = m.folk.level.max(1);
+                    m.folk.offers.clear();
+                    m.folk.ensure_offers();
+                    self.sound(cell(m.pos), shared::proto::sound::FOLK, 2);
+                }
+            } else if m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.tick > m.folk.last_restock + 2400)) {
+                // WorkAtPoi : le reassort.
+                for o in m.folk.offers.iter_mut() {
+                    o.restock();
+                }
+                m.folk.restocks += 1;
+                m.folk.last_restock = self.tick;
+                self.sound(job, shared::proto::sound::FOLK, 3);
+            }
+            return Some((Vec3::ZERO, Some(site + Vec3::Y * 0.5)));
+        }
+        let goal = site;
+        Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
+    }
+
+    /// Le poste libre le plus proche a 48 blocs (de ce metier si `prof`), qu'aucun autre villageois ne tient.
+    fn free_job_site(&self, at: Vec3, me: u32, prof: Option<u8>) -> Option<[i32; 3]> {
+        let taken: Vec<[i32; 3]> = self.mobs.iter().filter(|m| m.id != me && matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO)).filter_map(|m| m.folk.job).collect();
+        let r = (JOB_RANGE / 16.0).ceil() as i32 + 1;
+        let (cx, cz) = ((at.x.floor() as i32) >> 4, (at.z.floor() as i32) >> 4);
+        let mut best: Option<([i32; 3], f64)> = None;
+        for kz in cz - r..=cz + r {
+            for kx in cx - r..=cx + r {
+                let Some(list) = self.world.pois.get(&(kx, kz)) else { continue };
+                for p in list {
+                    let Some((b, _)) = self.world.get(*p) else { continue };
+                    let Some(site_prof) = trade::profession_of_site(b) else { continue };
+                    if prof.is_some_and(|q| q != site_prof) || taken.contains(p) {
+                        continue;
+                    }
+                    let d = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5).distance(at);
+                    if d <= JOB_RANGE && best.is_none_or(|b| d < b.1) {
+                        best = Some((*p, d));
+                    }
+                }
+            }
+        }
+        best.map(|b| b.0)
+    }
+
+    /// Ouvre la fenetre d'echange avec un villageois, s'il commerce (le petit, le sans-metier et le bon-a-rien
+    /// secouent la tete).
+    pub(crate) fn open_trade(&mut self, id: u32, mob: u32) {
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && m.kind == mk::VILLAGER) else { return };
+        m.folk.ensure_offers();
+        if m.age < 0.0 || !m.folk.works() || m.folk.offers.is_empty() {
+            let at = cell(m.pos);
+            self.sound(at, shared::proto::sound::FOLK, 0);
+            return;
+        }
+        self.open_window(id, Win::Trade(mob));
+        self.send_trades(id, mob);
+    }
+
+    /// Envoie au joueur les offres du villageois, a ses prix.
+    pub(crate) fn send_trades(&self, id: u32, mob: u32) {
+        let (Some(c), Some(m)) = (self.clients.get(&id), self.mobs.iter().find(|m| m.id == mob)) else { return };
+        let (rep, hero) = (self.reputation(m, id), self.hero_level(id));
+        let offers = m.folk.offers.iter().map(|o| trade::Shown { cost: Stack { n: o.price(rep, hero), ..o.cost }, cost2: o.cost2, out: o.out, base: o.cost.n, sold_out: o.sold_out() }).collect();
+        let lvl = m.folk.level.max(1);
+        let lo = trade::LEVEL_XP[(lvl - 1) as usize];
+        let hi = trade::LEVEL_XP.get(lvl as usize).copied().unwrap_or(lo);
+        let title = format!("{} - {}", trade::profession_name(m.folk.prof), trade::level_name(lvl));
+        c.send(ServerMsg::Trades { title, level: lvl, xp: [m.folk.xp, lo, hi], offers });
+    }
+
+    /// La reputation d'un joueur aupres d'un villageois (les ragots, D11b).
+    pub(crate) fn reputation(&self, _m: &mobs::Mob, _id: u32) -> i32 {
+        0
+    }
+
+    /// Le niveau du Heros du village de ce joueur (D11k).
+    pub(crate) fn hero_level(&self, id: u32) -> u8 {
+        self.clients.get(&id).and_then(|c| c.effects.get(shared::effects::HERO_OF_THE_VILLAGE)).map_or(0, |e| e.amp + 1)
     }
 
     /// Le villageois avec qui ce joueur commerce est-il toujours la, a portee ?
-    pub(crate) fn trade_partner(&self, c: &Client) -> Option<u8> {
+    pub(crate) fn trade_partner(&self, c: &Client) -> Option<u32> {
         let Win::Trade(mob) = c.window else { return None };
         let m = self.mobs.iter().find(|m| m.id == mob && m.kind == mk::VILLAGER && m.hp > 0.0)?;
-        (c.dim == self.dim && Vec3::from(c.pos).distance(m.pos) <= TRADE_REACH).then_some(m.age.max(0.0) as u8)
+        (c.dim == self.dim && Vec3::from(c.pos).distance(m.pos) <= TRADE_REACH).then_some(mob)
     }
 
-    /// Conclut l'offre numero `index` si le joueur a de quoi payer.
+    /// Conclut l'offre numero `index` si le joueur a de quoi payer et qu'elle n'est pas epuisee.
     pub(crate) fn trade(&mut self, id: u32, index: u8) {
         let Some(c) = self.clients.get(&id) else { return };
-        let Some(profession) = self.trade_partner(c) else { return };
-        let Some(offer) = trade::offers(profession).get(index as usize).copied() else { return };
-        let Some(c) = self.clients.get_mut(&id) else { return };
-        if items::count(&c.inv, offer.cost.id) < offer.cost.n as u32 {
+        let Some(mob) = self.trade_partner(c) else { return };
+        let Some(m) = self.mobs.iter().find(|m| m.id == mob) else { return };
+        let Some(offer) = m.folk.offers.get(index as usize).copied() else { return };
+        if offer.sold_out() {
             return;
         }
-        items::remove(&mut c.inv, offer.cost.id, offer.cost.n as u32);
+        let price = offer.price(self.reputation(m, id), self.hero_level(id));
+        let at = m.pos;
+        let Some(c) = self.clients.get_mut(&id) else { return };
+        if items::count(&c.inv, offer.cost.id) < price as u32 || offer.cost2.is_some_and(|b| items::count(&c.inv, b.id) < b.n as u32) {
+            return;
+        }
+        items::remove(&mut c.inv, offer.cost.id, price as u32);
+        if let Some(b) = offer.cost2 {
+            items::remove(&mut c.inv, b.id, b.n as u32);
+        }
         c.inv_dirty = true;
         self.give(id, offer.out);
-        // Comme Minecraft : un echange rapporte 3 a 6 points, en orbes aupres du villageois.
-        let at = self.clients.get(&id).and_then(|c| if let Win::Trade(mob) = c.window { self.mobs.iter().find(|m| m.id == mob).map(|m| m.pos) } else { None });
-        if let Some(at) = at {
-            let xp = self.rng.range(3, 7) as u32;
-            self.spawn_xp(at + Vec3::Y * 0.5, xp);
+        // L'offre sert, le villageois gagne son experience ; peut-etre monte-t-il de niveau.
+        let mut leveled = false;
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
+            if let Some(o) = m.folk.offers.get_mut(index as usize) {
+                o.uses += 1;
+            }
+            m.folk.xp += offer.xp as u32;
+            let lvl = m.folk.level.max(1);
+            if lvl < trade::MAX_LEVEL && m.folk.level_up == 0 && m.folk.xp >= trade::LEVEL_XP[lvl as usize] {
+                m.folk.level_up = LEVEL_DELAY;
+                leveled = true;
+            }
         }
+        // Comme Minecraft : un echange rapporte 3 a 6 points, 5 de plus s'il fait monter de niveau.
+        let xp = self.rng.range(3, 7) as u32 + if leveled { 5 } else { 0 };
+        self.spawn_xp(at + Vec3::Y * 0.5, xp);
+        self.sound(cell(at), shared::proto::sound::FOLK, 4);
+        self.send_trades(id, mob);
+    }
+
+    /// Vitrine : un villageois de chaque metier derriere son poste, au niveau 1 a 5.
+    pub(crate) fn demo_folk(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=14 {
+            for x in -12i32..=12 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
+                }
+            }
+        }
+        self.world.updates.clear();
+        self.time = 0.15;
+        for (k, prof) in (trade::ARMORER..=trade::WEAPONSMITH).filter(|p| *p != trade::CARTOGRAPHER).enumerate() {
+            let x = -11 + 2 * k as i32;
+            let site = [o[0] + x, o[1], o[2] + 8];
+            self.world.set(site, trade::job_site(prof).unwrap_or(STONE), 0);
+            let id = self.next_drop;
+            self.spawn_mob(mk::VILLAGER, Vec3::new(site[0] as f64 + 0.5, o[1] as f64, o[2] as f64 + 9.6), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.folk = Folk::of(prof, k as u64 * 977);
+                m.folk.level = 1 + (k % 5) as u8;
+                m.folk.xp = trade::LEVEL_XP[(m.folk.level - 1) as usize];
+                m.folk.job = Some(site);
+                m.yaw = std::f64::consts::PI;
+            }
+        }
+        self.world.updates.clear();
     }
 }
 
@@ -93,16 +374,20 @@ mod tests {
         rx
     }
 
+    /// Chaque maison a son habitant, sans metier (ou bon-a-rien), et son poste de travail.
     #[test]
-    fn villagers_are_born_once_and_trade() {
+    fn villagers_are_born_once_with_a_job_site() {
         let s = find(Kind::Village);
         let mut srv = around(&s);
         let houses = st::lots(SEED, &s).iter().filter(|l| matches!(l.0, st::Lot::House(_))).count();
         assert_eq!(srv.world.new_homes.len(), houses);
         srv.settle_villagers();
-        let folk: Vec<(u32, Vec3, u8)> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).map(|m| (m.id, m.pos, m.age as u8)).collect();
+        let folk: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).collect();
         assert_eq!(folk.len(), houses, "un habitant par maison");
-        assert!(folk.iter().all(|f| f.2 < 5));
+        assert!(folk.iter().all(|m| matches!(m.folk.prof, trade::NONE | trade::NITWIT) && m.folk.bed.is_some()));
+        // Les postes des maisons sont recenses.
+        let sites: usize = srv.world.pois.values().flatten().filter(|p| srv.world.get(**p).is_some_and(|(b, _)| crate::world::is_job_site(b))).count();
+        assert!(sites >= houses, "{sites} postes pour {houses} maisons");
         // Les coffres des maisons sont garnis du butin des maisons, pas de celui des mines.
         let home = st::lots(SEED, &s).into_iter().find(|l| matches!(l.0, st::Lot::House(_))).unwrap();
         let chest = [home.1 - 2, home.3 + 1, home.2 + 2];
@@ -110,42 +395,150 @@ mod tests {
         // Recharger le chunk ne fait pas renaitre les habitants : il est marque comme modifie.
         let key = ((home.1 + 2).div_euclid(16), (home.2 + 2).div_euclid(16));
         assert!(srv.world.chunks[&key].modified);
+    }
 
-        // Commerce : on arrive devant un villageois, on ouvre, on vend, on achete.
-        let (mob, at, profession) = folk[0];
+    /// Un pre plat, un poste pose : le sans-metier va le prendre ; on commerce, l'offre s'epuise, il se reassortit a
+    /// son poste, monte de niveau ; poste casse, le novice qui n'a jamais commerce perd son metier.
+    #[test]
+    fn a_villager_takes_a_job_trades_and_levels_up() {
+        let mut srv = Server::new(SEED, None);
+        srv.spawning = false;
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        let y = shared::chunk::SEA + 4;
+        for z in -4..=24 {
+            for x in -4..=24 {
+                for dy in -2..=8 {
+                    srv.world.set([x, y + dy, z], if dy < 0 { STONE } else { AIR }, 0);
+                }
+            }
+        }
+        let site = [10, y, 14];
+        srv.world.set(site, KAJIBA, 0);
+        srv.world.updates.clear();
+        srv.time = 0.15;
+        let v = srv.next_drop;
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(10.5, y as f64, 6.5), 0.0, 20.0);
+        let mut took = None;
+        for t in 0..400 {
+            srv.tick += 1;
+            srv.tick_mobs();
+            let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+            if m.folk.prof == trade::TOOLSMITH {
+                took = Some(t);
+                break;
+            }
+        }
+        assert!(took.is_some(), "il a pris le poste du kajiba");
+        let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+        assert_eq!((m.folk.job, m.folk.level, m.folk.offers.len()), (Some(site), 1, 2));
+
+        // Le commerce : on achete la premiere offre jusqu'a l'epuiser.
+        let at = m.pos;
         let rx = player(&mut srv, [at.x + 1.0, at.y, at.z]);
-        srv.interact(1, mob);
-        assert_eq!(srv.clients[&1].window, Win::Trade(mob));
-        let offers = rx
-            .try_iter()
-            .find_map(|m| match m {
-                ServerMsg::Trades { offers, .. } => Some(offers),
-                _ => None,
-            })
-            .expect("les offres sont envoyees");
-        assert_eq!(offers.len(), 6);
-        let list = trade::offers(profession);
-        let (buy, sell) = (list[0], list[3]);
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
+        srv.interact(1, v);
+        assert_eq!(srv.clients[&1].window, Win::Trade(v));
+        let shown = rx.try_iter().find_map(|m| match m {
+            ServerMsg::Trades { offers, level, .. } => Some((offers, level)),
+            _ => None,
+        });
+        let (shown, level) = shown.expect("les offres sont envoyees");
+        assert_eq!((shown.len(), level), (2, 1));
+        let offer = srv.mobs.iter().find(|m| m.id == v).unwrap().folk.offers[0];
+        let pay = |srv: &mut Server| {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.inv = [None; 36];
+            c.inv[0] = Some(Stack::new(offer.cost.id, items::max_stack(offer.cost.id)));
+            c.inv[1] = offer.cost2;
+        };
         // Pas assez : rien ne se passe.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(buy.cost.id, buy.cost.n - 1));
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.inv[0] = Some(Stack::new(offer.cost.id, offer.cost.n - 1));
+        }
         srv.trade(1, 0);
-        assert_eq!(items::count(&srv.clients[&1].inv, items::KOBAN), 0);
-        // Le compte y est : un koban.
-        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(buy.cost.id, buy.cost.n));
+        assert_eq!(srv.mobs.iter().find(|m| m.id == v).unwrap().folk.offers[0].uses, 0);
+        for k in 0..offer.max_uses {
+            pay(&mut srv);
+            srv.trade(1, 0);
+            assert_eq!(srv.mobs.iter().find(|m| m.id == v).unwrap().folk.offers[0].uses, k + 1);
+        }
+        pay(&mut srv);
         srv.trade(1, 0);
-        assert_eq!(items::count(&srv.clients[&1].inv, items::KOBAN), 1);
-        assert_eq!(items::count(&srv.clients[&1].inv, buy.cost.id), 0);
-        // Et ce koban achete la marchandise du metier (si elle ne coute qu'une piece).
-        srv.clients.get_mut(&1).unwrap().inv[1] = Some(Stack::new(items::KOBAN, sell.cost.n));
-        let before = items::count(&srv.clients[&1].inv, items::KOBAN);
-        srv.trade(1, 3);
-        assert_eq!(items::count(&srv.clients[&1].inv, items::KOBAN), before - sell.cost.n as u32);
-        assert_eq!(items::count(&srv.clients[&1].inv, sell.out.id), sell.out.n as u32);
-        // Trop loin, l'echange ne se fait plus.
-        srv.clients.get_mut(&1).unwrap().pos = [at.x + 30.0, at.y, at.z];
-        srv.clients.get_mut(&1).unwrap().inv[2] = Some(Stack::new(buy.cost.id, buy.cost.n));
-        srv.trade(1, 0);
-        assert_eq!(items::count(&srv.clients[&1].inv, buy.cost.id), buy.cost.n as u32);
+        let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
+        assert!(f.offers[0].sold_out(), "epuisee");
+        assert_eq!(f.xp, offer.xp as u32 * offer.max_uses as u32);
+
+        // Il se reassortit a son poste : la demande monte, le prix aussi.
+        for _ in 0..200 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
+        assert_eq!((f.offers[0].uses, f.restocks), (0, 1), "reassorti");
+        assert_eq!(f.offers[0].demand, offer.max_uses as i32);
+        assert!(f.offers[0].price(0, 0) >= offer.cost.n);
+        // Assez d'experience : deux secondes plus tard, il monte de niveau et gagne deux offres.
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == v) {
+            m.folk.xp = 9;
+        }
+        let f = srv.mobs.iter().find(|m| m.id == v).unwrap().folk.clone();
+        let o = f.offers[1];
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.inv = [None; 36];
+            c.inv[0] = Some(Stack::new(o.cost.id, items::max_stack(o.cost.id)));
+            c.inv[1] = o.cost2;
+        }
+        srv.trade(1, 1);
+        for _ in 0..41 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
+        // (la cloche, seconde offre du kajiya deshi, viendra avec D11c)
+        assert_eq!((f.level, f.offers.len()), (2, 3), "deshi");
+
+        // Un autre, novice et sans echange : son poste casse, il perd son metier.
+        srv.world.set([4, y, 20], TOISHI, 0);
+        let w = srv.next_drop;
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(4.5, y as f64, 18.5), 0.0, 20.0);
+        for _ in 0..200 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs.iter().find(|m| m.id == w).unwrap().folk.prof, trade::WEAPONSMITH);
+        srv.world.set([4, y, 20], AIR, 0);
+        for _ in 0..40 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        assert_eq!(srv.mobs.iter().find(|m| m.id == w).unwrap().folk.prof, trade::NONE, "sans poste, plus de metier");
+        // Le toolsmith, lui, a commerce : il garde le sien.
+        assert_eq!(srv.mobs.iter().find(|m| m.id == v).unwrap().folk.prof, trade::TOOLSMITH);
+    }
+
+    /// Un monde enregistre garde le metier, le niveau et les offres ; le villageois d'un monde VX71 garde son metier.
+    #[test]
+    fn villagers_keep_their_trade_across_saves() {
+        let mut srv = Server::new(SEED, None);
+        srv.world.ensure((0, 0));
+        let v = srv.next_drop;
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(4.5, 200.0, 4.5), 0.0, 20.0);
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == v) {
+            m.folk = Folk::of(trade::LIBRARIAN, 5);
+            m.folk.level = 3;
+            m.folk.xp = 80;
+            m.folk.ensure_offers();
+        }
+        let saves = srv.mob_saves();
+        let back = saves.iter().find(|s| s.kind == mk::VILLAGER).and_then(|s| s.folk.clone()).unwrap();
+        assert_eq!((back.prof, back.level, back.xp, back.offers.len()), (trade::LIBRARIAN, 3, 80, 6));
+        assert_eq!(Folk::legacy(1.0).prof, trade::FISHERMAN);
     }
 
     #[test]

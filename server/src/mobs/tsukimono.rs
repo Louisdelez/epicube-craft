@@ -25,7 +25,7 @@ pub(crate) struct Tsuki {
 /// Le bonus de force pendant l'exorcisme (force I : 3 points).
 pub(crate) const CURE_STRENGTH: f64 = 3.0;
 
-/// Le metier d'un tsukimono (celui d'un villageois tient dans son age).
+/// L'allure d'un tsukimono : celle du metier du villageois qu'il etait (voir `trade::look`).
 pub(crate) fn job(m: &Mob) -> u8 {
     m.pet.variant.min(4)
 }
@@ -110,7 +110,8 @@ impl Server {
         self.spawn_mob(mk::TSUKIMONO, v.pos, 0.0, mk::max_hp(mk::TSUKIMONO));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == t) {
             m.yaw = v.yaw;
-            m.pet.variant = v.age.max(0.0) as u8 % 5;
+            m.pet.variant = shared::trade::look(v.folk.prof);
+            m.folk = v.folk.clone();
             m.pet.kept = true;
         }
         self.sound(cell(v.pos), shared::proto::sound::TSUKI, 2);
@@ -118,9 +119,11 @@ impl Server {
 
     /// Un tsukimono ne naturellement : un metier au hasard.
     pub(super) fn tsuki_finalize(&mut self, id: u32) {
-        let job = self.rng.range(0, 5) as u8;
+        let prof = self.rng.range(0, shared::trade::PROFESSIONS as i32) as u8;
+        let seed = ((self.rng.next() as u64) << 32) | self.rng.next() as u64;
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::TSUKIMONO) {
-            m.pet.variant = job;
+            m.folk = crate::village::Folk::of(prof, seed);
+            m.pet.variant = shared::trade::look(prof);
         }
     }
 
@@ -187,16 +190,18 @@ impl Server {
             m.tsuki.cure = 0;
             m.dead = true;
             let gear: Vec<Stack> = (0..5).filter_map(|k| m.gear(k)).collect();
-            acts.push(Act::Cured(m.pos, m.yaw, job(m), gear));
+            acts.push(Act::Cured(m.pos, m.yaw, Box::new(m.folk.clone()), gear));
         }
     }
 
     /// L'exorcisme acheve : le villageois revient, ce que portait le tsukimono tombe.
-    pub(super) fn tsuki_cured(&mut self, at: Vec3, yaw: f64, job: u8, gear: Vec<Stack>) {
+    pub(super) fn tsuki_cured(&mut self, at: Vec3, yaw: f64, folk: Box<crate::village::Folk>, gear: Vec<Stack>) {
         let id = self.next_drop;
-        self.spawn_mob(mk::VILLAGER, at, job as f64, mk::max_hp(mk::VILLAGER));
+        self.spawn_mob(mk::VILLAGER, at, 0.0, mk::max_hp(mk::VILLAGER));
         if let Some(v) = self.mobs.iter_mut().find(|m| m.id == id) {
             (v.yaw, v.home) = (yaw, at);
+            v.folk = *folk;
+            v.folk.job = None;
         }
         if self.game.on(shared::gamerules::MOB_DROPS) {
             for st in gear {
@@ -240,9 +245,13 @@ mod tests {
         srv.rules.difficulty = shared::rules::HARD;
         let y = ground(&mut srv);
         srv.time = 0.75;
-        // Un villageois forgeron (metier 3), un oni a quelques pas, aucun joueur en vue.
+        // Un villageois kannushi de niveau 3, un oni a quelques pas, aucun joueur en vue.
         let v = srv.next_drop;
-        srv.spawn_mob(mk::VILLAGER, Vec3::new(4.5, y, 4.5), 3.0, 20.0);
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(4.5, y, 4.5), 0.0, 20.0);
+        if let Some(m) = srv.mobs.iter_mut().find(|m| m.id == v) {
+            m.folk = crate::village::Folk::of(shared::trade::CLERIC, 9);
+            (m.folk.level, m.folk.xp) = (3, 90);
+        }
         let o = srv.next_drop;
         srv.spawn_mob(mk::ZOMBIE, Vec3::new(8.5, y, 4.5), 0.0, 20.0);
         let (tx, _rx) = std::sync::mpsc::channel();
@@ -284,7 +293,7 @@ mod tests {
         }
         let back: Vec<_> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).collect();
         assert_eq!(back.len(), 1);
-        assert_eq!(back[0].age, 3.0, "le meme metier");
+        assert_eq!((back[0].folk.prof, back[0].folk.level, back[0].folk.xp), (shared::trade::CLERIC, 3, 90), "le meme metier");
         assert!(srv.mobs.iter().all(|m| m.kind != mk::TSUKIMONO));
     }
 

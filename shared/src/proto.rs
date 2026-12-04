@@ -184,6 +184,9 @@ pub mod sound {
     pub const SHACHI: u8 = 78;
     /// L'io-mochi : `pitch` 0 il avale un bloc, 1 il le rend (les cisailles, le seau), 2 il saute.
     pub const IO_MOCHI: u8 = 79;
+    /// Un villageois : `pitch` 0 il secoue la tete, 1 il monte de niveau, 2 il prend un metier, 3 il se
+    /// reassortit a son poste, 4 un echange conclu.
+    pub const FOLK: u8 = 80;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -480,8 +483,9 @@ pub enum ServerMsg {
     Seat { id: u32, vehicle: Option<u32>, seat: u8, of: u8 },
     /// Reponse a un Ping, avec la cadence reelle du serveur (ticks par seconde) et le temps moyen d'un tick (ms).
     Pong { t: u64, tps: f64, mspt: f64 },
-    /// Offres du villageois dont la fenetre vient de s'ouvrir : (prix, marchandise).
-    Trades { title: String, offers: Vec<(crate::items::Stack, crate::items::Stack)> },
+    /// Offres du villageois dont la fenetre vient de s'ouvrir (et a chaque echange) : son metier et son niveau,
+    /// son experience (points, seuil du niveau, seuil du suivant), et ses offres a leur prix.
+    Trades { title: String, level: u8, xp: [u32; 3], offers: Vec<crate::trade::Shown> },
     /// Son joue a cet endroit ; `kind` est l'une des constantes du module `sound`.
     Sound { pos: [i32; 3], kind: u8, pitch: u8 },    /// Mods de la partie, annonces avant l'entree du joueur : il telecharge ceux qu'il n'a pas,
     /// puis repond `ModsReady`. `content` : ce que les mods ajoutent au jeu ; `tiles` : leurs textures.
