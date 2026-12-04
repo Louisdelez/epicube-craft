@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 67] = [
+pub const NAMES: [&str; 68] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -81,6 +81,7 @@ pub const NAMES: [&str; 67] = [
     "omugai",
     "kesaran",
     "suna_oni",
+    "funayurei",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -302,6 +303,40 @@ fn suna_oni(v: &mut Vec<Raw>) {
     }
     b(v, [0.0, 1.5, 0.0], [0.33, 0.035, 0.19], wrap);
     v.extend(club);
+}
+
+fn funayurei(v: &mut Vec<Raw>) {
+    // Funayurei : le fantome d'un noye, la peau bleu-vert, le kimono blanc des morts noue d'une ceinture sombre et
+    // pris d'algues, les longs cheveux mouilles, le bandeau triangulaire au front ; il tient sa louche hishaku.
+    let (skin, kimono, obi, hair, weed, wood) = ([140, 186, 178], [226, 232, 234], [44, 62, 86], [22, 26, 34], [58, 112, 74], [128, 98, 70]);
+    legs(v, [0.15, 0.36, 0.0], [0.13, 0.36, 0.14], kimono, 1);
+    b(v, [0.0, 0.74, 0.0], [0.31, 0.1, 0.18], obi);
+    b(v, [0.0, 1.22, 0.0], [0.32, 0.36, 0.18], kimono);
+    // Le col croise, gauche sur droite.
+    r(v, [0.04, 1.36, 0.182], [0.03, 0.22, 0.004], [196, 204, 208], [0.0, 0.0, -30.0]);
+    r(v, [-0.04, 1.36, 0.184], [0.03, 0.22, 0.004], [196, 204, 208], [0.0, 0.0, 30.0]);
+    // Les algues accrochees.
+    b(v, [-0.2, 1.0, 0.184], [0.03, 0.14, 0.004], weed);
+    b(v, [0.22, 1.3, 0.184], [0.025, 0.1, 0.004], weed);
+    b(v, [0.1, 0.48, 0.145], [0.03, 0.12, 0.004], weed);
+    b(v, [0.0, 1.82, 0.0], [0.26, 0.24, 0.24], skin);
+    // Les cheveux : le dessus, les cotes, et une longue nappe dans le dos.
+    b(v, [0.0, 2.05, -0.03], [0.28, 0.06, 0.27], hair);
+    pair(v, [0.27, 1.8, -0.04], [0.03, 0.28, 0.2], hair);
+    b(v, [0.0, 1.55, -0.25], [0.28, 0.5, 0.05], hair);
+    pair(v, [0.17, 1.98, 0.245], [0.1, 0.06, 0.006], hair);
+    // Le bandeau triangulaire.
+    r(v, [0.0, 2.0, 0.25], [0.06, 0.06, 0.006], WHITE, [0.0, 0.0, 45.0]);
+    eyes(v, 0.11, 1.84, 0.242, 0.058, [206, 244, 236]);
+    b(v, [0.0, 1.68, 0.243], [0.07, 0.025, 0.005], [70, 96, 100]);
+    pair(v, [0.43, 1.2, 0.0], [0.11, 0.36, 0.12], skin);
+    pair(v, [0.43, 1.34, 0.0], [0.14, 0.24, 0.15], kimono);
+    // La louche hishaku, tenue vers l'avant : le manche et son bol (les dernieres pieces, comme la massue de l'oni).
+    r(v, [0.43, 0.98, 0.42], [0.03, 0.03, 0.42], wood, [-18.0, 0.0, 0.0]);
+    let bowl = [0.43, 0.98 + 0.42 * 0.32 + 0.06, 0.84];
+    r(v, bowl, [0.1, 0.02, 0.1], wood, [-18.0, 0.0, 0.0]);
+    r(v, [bowl[0] - 0.09, bowl[1] + 0.06, bowl[2]], [0.015, 0.07, 0.1], wood, [-18.0, 0.0, 0.0]);
+    r(v, [bowl[0] + 0.09, bowl[1] + 0.06, bowl[2]], [0.015, 0.07, 0.1], wood, [-18.0, 0.0, 0.0]);
 }
 
 /// Le corps d'un oni, a ses couleurs (peau, cornes, pagne, yeux) ; la massue en dernier (`ONI_CLUB_PARTS`).
@@ -782,7 +817,7 @@ pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
         _ => [206, 210, 214],
     };
     let (y, half) = match kind {
-        ZOMBIE | SUNA_ONI => (2.0, 0.28),
+        ZOMBIE | SUNA_ONI | FUNAYUREI => (2.0, 0.28),
         SKELETON => (1.98, 0.27),
         _ => (1.95, 0.25),
     };
@@ -2096,6 +2131,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         OMUGAI => omugai(&mut v),
         KESARAN => kesaran(&mut v),
         SUNA_ONI => suna_oni(&mut v),
+        FUNAYUREI => funayurei(&mut v),
         _ => player(&mut v),
     }
     v

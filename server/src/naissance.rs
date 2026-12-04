@@ -44,6 +44,8 @@ const MONSTERS: &[Entry] = &[
     Entry { kind: mk::SKELETON, weight: 100, min: 4, max: 4 },
     Entry { kind: mk::BOMBYX, weight: 100, min: 4, max: 4 },
     Entry { kind: mk::SHADE, weight: 10, min: 1, max: 4 },
+    // Le funayurei des eaux profondes (5, seul), comme le drowned des oceans ; il ne nait que dans l'eau.
+    Entry { kind: mk::FUNAYUREI, weight: 5, min: 1, max: 1 },
 ];
 
 const CREATURES: &[Entry] = &[
@@ -446,6 +448,21 @@ impl Server {
                     }
                 };
                 let kind = list[e].kind;
+                // Le funayurei nait dans l'eau profonde et noire, une fois sur quarante (voir `mobs::funayurei`).
+                if kind == mk::FUNAYUREI {
+                    if *budget == 0 || !self.funa_spawn_rule([px, y, pz]) {
+                        continue;
+                    }
+                    *budget -= 1;
+                    let id = self.next_drop;
+                    self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                    self.monster_finalize(id);
+                    born += 1;
+                    if born >= CLUSTER {
+                        return born;
+                    }
+                    continue;
+                }
                 if !self.fits(kind, pos) {
                     continue;
                 }

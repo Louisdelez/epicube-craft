@@ -161,7 +161,7 @@ pub mod sound {
     /// reprend, 4 il lance son sac.
     pub const KESARAN: u8 = 68;
     /// L'oni : `pitch` 0 il frappe une porte en bois, 1 la porte cede, 2 il pietine des oeufs d'umigame, 3 le suna-oni
-    /// noye devient oni.
+    /// noye devient oni, 4 l'oni noye devient funayurei.
     pub const ONI: u8 = 69;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).

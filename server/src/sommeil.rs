@@ -79,6 +79,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::OMUGAI => "un ōmugai",
         mk::KESARAN => "un kesaran-pasaran",
         mk::SUNA_ONI => "un suna-oni",
+        mk::FUNAYUREI => "un funayūrei",
         _ => "une créature",
     }
     .to_string()

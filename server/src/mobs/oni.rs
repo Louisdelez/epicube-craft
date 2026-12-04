@@ -220,7 +220,8 @@ impl Server {
         let hard = self.rules.difficulty == shared::rules::HARD;
         let mut gear: [Option<Stack>; 5] = [None; 5];
         // L'armure : le casque d'abord, puis chaque piece suivante, toutes d'une matiere.
-        if self.rng.d() < 0.15 * special {
+        // Le funayurei n'en porte jamais (Drowned.populateDefaultEquipmentSlots).
+        if kind != mk::FUNAYUREI && self.rng.d() < 0.15 * special {
             let tier = spawn_tier(self.rng.d());
             let stop = if hard { 0.1 } else { 0.25 };
             for slot in 0..4u8 {
@@ -231,7 +232,9 @@ impl Server {
             }
         }
         // L'arme de l'oni (Zombie.populateDefaultEquipmentSlots).
-        if mk::oni_kind(kind) && self.rng.d() < if hard { 0.05 } else { 0.01 } {
+        if kind == mk::FUNAYUREI {
+            gear[0] = self.funa_weapon();
+        } else if mk::oni_kind(kind) && self.rng.d() < if hard { 0.05 } else { 0.01 } {
             gear[0] = Some(Stack::new(
                 match self.rng.range(0, 6) {
                     0 => items::tool_id(items::SWORD, 2),
@@ -271,8 +274,11 @@ impl Server {
             horde.doors = self.rng.d() < 0.1 * special;
             self.roll_horde(&mut horde, kind, special);
         }
+        // La coquille d'omugai du funayurei, une fois sur trente-trois (Drowned.finalizeSpawn).
+        let shell = kind == mk::FUNAYUREI && self.rng.d() < 0.03;
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         m.horde = horde;
+        m.funa.shell |= shell;
         if horde.hp > 0.0 {
             m.hp = horde.hp;
         }
@@ -307,27 +313,34 @@ impl Server {
         }
     }
 
-    /// Zombie.tick : le suna-oni dont les yeux sont sous l'eau depuis 600 ticks se met a changer, et 300 ticks plus
-    /// tard devient un oni (Husk.doUnderWaterConversion), en pleine sante, avec ce qu'il portait ; plus rien ne
-    /// l'arrete une fois commence. Ses qualites de horde sont tirees de nouveau.
+    /// Zombie.tick : le suna-oni ou l'oni dont les yeux sont sous l'eau depuis 600 ticks se met a changer, et 300
+    /// ticks plus tard devient un oni (Husk.doUnderWaterConversion) ou un funayurei (Zombie.doUnderWaterConversion), en
+    /// pleine sante, avec ce qu'il portait ; plus rien ne l'arrete une fois commence. Ses qualites de horde sont tirees
+    /// de nouveau.
     pub(super) fn oni_drown_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
-        if m.kind != mk::SUNA_ONI || m.hp <= 0.0 {
+        // L'oni devient funayurei (Zombie.doUnderWaterConversion) ; le funayurei ne change plus.
+        let (into, sound) = match m.kind {
+            mk::SUNA_ONI => (mk::ZOMBIE, 3),
+            mk::ZOMBIE => (mk::FUNAYUREI, 4),
+            _ => return,
+        };
+        if m.hp <= 0.0 {
             return;
         }
         if let Some(t) = m.horde.convert {
             m.horde.convert = Some(t - 1);
             if t - 1 < 0 {
-                m.kind = mk::ZOMBIE;
+                m.kind = into;
                 let special = self.special_multiplier();
                 let mut horde = Horde { doors: m.horde.doors, range: m.horde.range, ..Horde::default() };
-                self.roll_horde(&mut horde, mk::ZOMBIE, special);
+                self.roll_horde(&mut horde, into, special);
                 m.horde = horde;
                 m.hp = m.max_hp();
                 (m.target, m.fire) = (None, 0);
                 acts.push(Act::Send(Self::mob_msg(m)));
                 // Les joueurs le voient de nouveau, avec ce qu'il porte.
                 m.shown_gear = (0, 0, [0; 3]);
-                self.sound(cell(m.pos), shared::proto::sound::ONI, 3);
+                self.sound(cell(m.pos), shared::proto::sound::ONI, sound);
             }
             return;
         }
@@ -487,7 +500,8 @@ impl Server {
             if slot == 0 && m.kind == mk::SKELETON {
                 continue;
             }
-            if better(&d.stack, m.gear(slot).as_ref()) {
+            let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, m.gear(slot).as_ref()) } else { None };
+            if prefers.unwrap_or_else(|| better(&d.stack, m.gear(slot).as_ref())) {
                 taken = Some((d.id, slot, d.stack));
                 break;
             }
@@ -565,6 +579,23 @@ impl Server {
                 *a += self.rng.range(7, 41) * self.rng.range(-1, 2);
             }
             let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+            // Le funayurei vient de l'eau profonde (Drowned.checkDrownedSpawnRules).
+            if kind == mk::FUNAYUREI {
+                if !self.funa_spawn_rule(p) || players.iter().any(|q| q.distance(pos) < 7.0) {
+                    continue;
+                }
+                let id = self.next_drop;
+                self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
+                self.monster_finalize(id);
+                if let Some(z) = self.mobs.iter_mut().find(|z| z.id == id) {
+                    (z.target, z.unseen, z.path_cd) = (Some(target), 0, 0);
+                    z.horde.reinforce -= 0.05;
+                }
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == caller) {
+                    m.horde.reinforce -= 0.05;
+                }
+                return;
+            }
             let Some((fb, fm)) = self.world.get([p[0], p[1] - 1, p[2]]) else { continue };
             let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && fb != BEDROCK && !blocks::foliage(fb) && !shared::dyes::is_glass(fb);
             let sky = kind != mk::SUNA_ONI || self.top_solid(p[0], p[2]).is_none_or(|top| top < p[1]);
@@ -670,6 +701,15 @@ impl Server {
                         m.set_gear(1 + slot as usize, Some(Stack::new(items::armor_id(slot, t), 1)));
                     }
                 }
+            }
+        }
+        // Deux funayurei : l'un a sa louche, l'autre a son yari.
+        for (x, weapon) in [(-7.5, 0), (7.5, items::YARI)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::FUNAYUREI, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 4.0), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
+                m.hand = (weapon != 0).then(|| Stack::new(weapon, 1));
             }
         }
     }

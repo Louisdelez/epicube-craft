@@ -28,6 +28,7 @@ pub(crate) mod osanshouo;
 pub(crate) mod omugai;
 pub(crate) mod kesaran;
 pub(crate) mod oni;
+pub(crate) mod funayurei;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -118,6 +119,8 @@ pub struct Mob {
     pub(crate) horde: oni::Horde,
     /// La poule d'un jockey (Chicken.isChickenJockey) : elle ne pond pas, s'en va comme un monstre, rapporte 10 points.
     pub(crate) jockey: bool,
+    /// Ce que porte et fait le funayurei (voir `funayurei`).
+    pub(crate) funa: funayurei::Funa,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -267,6 +270,8 @@ enum Act {
     Pod(Vec3, u32),
     /// Un joueur a tue cette creature : les osanshouo qui la combattaient le soignent (voir `osanshouo`).
     Support(u32, u32),
+    /// Le funayurei lance son yari : (d'ou, vitesse).
+    Lance(Vec3, Vec3),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -340,7 +345,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
-        mk::ZOMBIE | mk::SUNA_ONI => vec![some(items::ROTTEN, 0, 2, rng)],
+        mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
@@ -530,6 +535,7 @@ impl Server {
             loot: oni::Loot::default(),
             horde: oni::Horde::default(),
             jockey: false,
+            funa: funayurei::Funa::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1189,7 +1195,8 @@ impl Server {
                 let eye = m.pos + Vec3::Y * h * 0.85;
                 if let Some(t) = m.target {
                     match players.iter().find(|p| p.0 == t) {
-                        Some(p) if !p.3 && p.1.distance(m.pos) <= range => {
+                        // Le funayurei, de jour, lache qui sort de l'eau.
+                        Some(p) if !p.3 && p.1.distance(m.pos) <= range && (m.kind != mk::FUNAYUREI || self.funa_ok(day, p.1)) => {
                             if shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62) {
                                 m.unseen = 0;
                             } else {
@@ -1233,6 +1240,7 @@ impl Server {
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
                         .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
+                        .filter(|p| m.kind != mk::FUNAYUREI || self.funa_ok(day, p.1))
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
                         .map(|p| p.0);
                     (m.unseen, m.path_cd) = (0, 0);
@@ -1327,13 +1335,20 @@ impl Server {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                     }
+                    // Le funayurei arme d'un yari le lance (voir `funayurei`).
+                    mk::FUNAYUREI if m.hand.is_some_and(|st| st.id == items::YARI) => {
+                        want = self.funa_throw(m, *ppos, speed, difficulty, &mut paths, &mut acts);
+                    }
                     // L'oni arme d'un hoko charge au lieu de frapper (voir `hoko::spear_step`).
                     _ if lancer => {
                         let mount = mounts.get(&m.id).copied();
                         want = hoko::spear_step(&self.world, m, *ppos, speed, mount, difficulty, &mut self.rng, &mut paths);
                     }
                     _ => {
-                        if flat > 0.8 {
+                        // Le funayurei nage vers qui est dans l'eau.
+                        if m.kind == mk::FUNAYUREI {
+                            want = self.funa_move(m, *ppos, speed, &mut paths);
+                        } else if flat > 0.8 {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                         // La tsuchigumo et l'okami bondissent sur leur proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
@@ -1419,7 +1434,10 @@ impl Server {
                 // Le yamaneko chasse, approche qui tient du poisson sans bouger, fuit les autres (voir `yamaneko`).
                 let wildcat = if m.kind == mk::YAMANEKO { self.yamaneko_step(m, &scene, &players, &offhands, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
                 // L'oni va pietiner les oeufs d'umigame (voir `oni`).
-                let raid = if mk::oni_kind(m.kind) { self.oni_egg_step(m, speed, &mut paths) } else { None };
+                // Le funayurei retourne a l'eau de jour (avant les oeufs), va a la plage la nuit (apres) (voir `funayurei`).
+                let raid = if m.kind == mk::FUNAYUREI && day { self.funa_idle(m, speed, day, &mut paths) } else { None };
+                let raid = if raid.is_none() && mk::oni_kind(m.kind) { self.oni_egg_step(m, speed, &mut paths) } else { raid };
+                let raid = if raid.is_none() && m.kind == mk::FUNAYUREI && !day { self.funa_idle(m, speed, day, &mut paths) } else { raid };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if raid.is_some() => (want, face) = raid.unwrap_or_default(),
@@ -1505,7 +1523,7 @@ impl Server {
             // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
             // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && matches!(m.kind, mk::ZOMBIE | mk::SKELETON | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::SKELETON | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
                     if m.kind == mk::KUSARE_UMA {
                         if montures::armor_tier(&self.world, m.id) == 0 {
@@ -1563,13 +1581,24 @@ impl Server {
                 if m.on_ground && montures::settled(m) {
                     (m.vel.x, m.vel.z) = (0.0, 0.0);
                 }
-                if body == WATER && m.kind == mk::UMIGAME {
+                // Les pieds dans l'eau, le funayurei qui veut monter nage encore (il se hisse ainsi sur la rive).
+                let wading = self.world.get(cell(m.pos + Vec3::Y * 0.1)).is_some_and(|(b, _)| b == WATER);
+                if wading && m.kind == mk::FUNAYUREI && want.y > 1e-6 {
+                    m.vel.y += (want.y - m.vel.y) * k;
+                } else if body == WATER && m.kind == mk::UMIGAME {
                     // L'umigame nage ou elle veut : elle ne remonte pas, et coule doucement quand elle flane.
                     let goal = if want.y.abs() > 1e-6 { want.y } else { -0.4 };
                     m.vel.y += (goal - m.vel.y) * k;
                 } else if body == WATER && m.kind == mk::HONE_UMA {
                     // Le hone-uma n'a pas de quoi nager (aucun FloatGoal) : il coule et marche au fond.
                     m.vel.y = m.vel.y * 0.8 - 0.1;
+                } else if body == WATER && mk::oni_kind(m.kind) {
+                    // Les oni non plus (Zombie n'a pas de FloatGoal) : ils coulent ; le funayurei nage ou il veut.
+                    if m.kind == mk::FUNAYUREI && want.y.abs() > 1e-6 {
+                        m.vel.y += (want.y - m.vel.y) * k;
+                    } else {
+                        m.vel.y = m.vel.y * 0.8 - 0.1;
+                    }
                 } else if body == WATER {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
                 } else {
@@ -1656,6 +1685,10 @@ impl Server {
                 m.vel.y = 4.0;
             } else if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
                 m.vel.y = 8.2;
+            } else if (body == WATER || self.world.get(cell(m.pos + Vec3::Y * 0.1)).is_some_and(|(b, _)| b == WATER)) && r.hit_wall && want.length_squared() > 0.01 && !overlaps(&self.world, m.pos + Vec3::new(want.x, 0.0, want.z).normalize_or_zero() * 0.1 + Vec3::Y * 0.6, hw, h) {
+                // Dans l'eau, contre un bord qu'il peut franchir, il s'en hisse (LivingEntity.travelInFluid : 0,3 bloc
+                // par tick).
+                m.vel.y = 6.0;
             }
             // Coincee : elle veut avancer mais ne bouge pas.
             let moved = Vec3::new(m.pos.x - before.x, 0.0, m.pos.z - before.z).length();
@@ -1763,7 +1796,7 @@ impl Server {
                         // La poule d'un jockey : 10.
                         mk::CHICKEN if m.jockey => 10,
                         // Le petit oni : deux fois et demie l'adulte.
-                        mk::ZOMBIE | mk::SUNA_ONI if m.age < 0.0 => 12,
+                        k if mk::oni_kind(k) && m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -1805,7 +1838,14 @@ impl Server {
                         // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
                         // un daikon ou des graines de soja (des edamame s'il brulait).
                         // Elle tombe seule : le Butin n'en ajoute pas.
-                        if mk::oni_kind(m.kind) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
+                        // Le funayurei : un lingot d'akagane a 11 % (plus 2 % par niveau de Butin), et sa coquille toujours.
+                        if m.kind == mk::FUNAYUREI && m.slayer.is_some() && drops && self.rng.d() < 0.11 + 0.02 * looting as f64 {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::COPPER_INGOT, 1)));
+                        }
+                        if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
+                        }
+                        if matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
                             let rare = Stack::new(
                                 match self.rng.range(0, 3) {
                                     0 => items::IRON_INGOT,
@@ -1937,6 +1977,8 @@ impl Server {
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
+                // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
+                Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
                 Act::Spit(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -2112,7 +2154,8 @@ impl Server {
             if p.kind != 1 {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
-                p.vel *= if wet { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
+                // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
+                p.vel *= if wet && p.kind != 2 { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
                 p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
@@ -2294,6 +2337,7 @@ impl Server {
                 Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
                 None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
                 None if kind == montures::SPIT => Some(crate::sommeil::mob_label(mk::KAMOSHIKA)),
+                None if kind == 2 => Some(crate::sommeil::mob_label(mk::FUNAYUREI)),
                 None => Some(crate::sommeil::mob_label(mk::SKELETON)),
             };
             // La boule de feu met le feu cinq secondes.

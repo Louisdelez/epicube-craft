@@ -4247,7 +4247,7 @@ impl App {
                 let golem = m.kind == mk::KARAKURI;
                 let charge = m.state >= 1.0 && !golem;
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
-                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() { 0.95 } else { 0.6 };
+                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else { 0.6 };
                 let hand = if golem { Vec3::new(0.0, 0.3, 0.22) } else { Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14) };
                 let center = (hand + grip * Vec3::Y * size * 0.25) * k;
                 push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);

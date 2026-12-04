@@ -138,6 +138,7 @@ local VOIX: { [number]: { any } } = {
 	[64] = { "coup_bois", 1.6 },
 	[65] = { "grue", 3.2 },
 	[66] = { "oni", 0.65 },
+	[67] = { "plouf", 0.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -263,14 +264,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 69 then
 		-- L'oni : il frappe une porte en bois (0), la porte cede (1), il pietine des oeufs d'umigame (2) ; le suna-oni
-		-- noye devient oni (3).
+		-- noye devient oni (3), l'oni noye devient funayurei (4).
 		local sons = {
 			{ "coup_bois", 0.9, 0.7 },
 			{ "casse_bois", 1.0, 0.8 },
 			{ "coup_terre", 0.5, 1.4 },
 			{ "oni", 0.8, 1.1 },
+			{ "plouf", 0.9, 0.6 },
 		}
-		local s = sons[math.clamp(math.floor(hauteur), 0, 3) + 1]
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 68 then
 		-- Le kesaran-pasaran : il chante un objet en main (0), les mains vides (1), prend un objet (2), on le lui

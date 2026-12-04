@@ -134,6 +134,8 @@ pub const OMUGAI: u8 = 64;
 pub const KESARAN: u8 = 65;
 /// Le suna-oni, l'oni des sables (le husk) : ne brule pas au soleil, affame qui il frappe, redevient oni dans l'eau.
 pub const SUNA_ONI: u8 = 66;
+/// Le funayurei, le fantome des noyes (le drowned) : nage, lance son yari, brule au soleil ; l'oni noye le devient.
+pub const FUNAYUREI: u8 = 67;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -149,12 +151,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || kind == SUNA_ONI
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI)
 }
 
-/// Les oni, de toutes les sortes (la classe Zombie de Minecraft) : l'oni et le suna-oni.
+/// Les oni, de toutes les sortes (la classe Zombie de Minecraft) : l'oni, le suna-oni et le funayurei.
 pub fn oni_kind(kind: u8) -> bool {
-    matches!(kind, ZOMBIE | SUNA_ONI)
+    matches!(kind, ZOMBIE | SUNA_ONI | FUNAYUREI)
 }
 
 /// La fiche d'une espece : ses chiffres, ceux de son modele dans Minecraft (createAttributes, EntityType).
@@ -190,7 +192,7 @@ pub fn sheet(kind: u8) -> Sheet {
         PIG => sh(10.0, 1.3, 0.0, 0.0, 16.0, (0.42, 0.95)),
         SHEEP => sh(8.0, 1.2, 0.0, 0.0, 16.0, (0.32, 0.95)),
         CHICKEN => sh(4.0, 1.0, 0.0, 0.0, 16.0, (0.22, 1.3)),
-        ZOMBIE | SUNA_ONI => sh(20.0, 2.4, 3.0, 2.0, 35.0, (0.3, 1.95)),
+        ZOMBIE | SUNA_ONI | FUNAYUREI => sh(20.0, 2.4, 3.0, 2.0, 35.0, (0.3, 1.95)),
         SKELETON => sh(20.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         SPIDER => sh(16.0, 3.2, 2.0, 0.0, 16.0, (0.7, 0.9)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
