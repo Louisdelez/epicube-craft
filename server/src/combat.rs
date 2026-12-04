@@ -9,6 +9,8 @@ use super::*;
 const ARROW_SPEED: f64 = 60.0;
 /// Vitesse du trait du dokyu (CrossbowItem : 3,15 blocs par tick).
 const DOKYU_SPEED: f64 = 63.0;
+/// Une fusee tiree du dokyu, en blocs par tick.
+const DOKYU_ROCKET_SPEED: f64 = 1.6;
 
 impl Server {
     /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile) : 1,5 bloc
@@ -87,12 +89,18 @@ impl Server {
                 let Some((arrow, n)) = items::dokyu_loaded(&st) else {
                     // Bande assez longtemps : il prend une fleche (sans la depenser en creatif) et la garde.
                     let need = items::dokyu_charge(st.ench.level(shared::ench::QUICK_CHARGE));
-                    let arrow = c.next_arrow();
+                    // Une fusee tenue dans la main gauche passe avant les fleches (CrossbowItem : les hanabi ne se
+                    // prennent que dans une main ; tenu en main gauche, le
+                    // dokyu les prend dans l'autre, qui s'y trouve alors).
+                    let rocket = c.offhand.filter(|s| s.id == items::HANABI).map(|s| Stack { n: 1, ..s });
+                    let arrow = rocket.or_else(|| c.next_arrow());
                     if charge + 0.05 < need || (arrow.is_none() && !creative) {
                         return;
                     }
                     let arrow = arrow.unwrap_or(Stack::new(items::ARROW, 1));
-                    if !creative {
+                    if !creative && arrow.id == items::HANABI {
+                        c.offhand = c.offhand.filter(|s| s.n > 1).map(|s| Stack { n: s.n - 1, ..s });
+                    } else if !creative {
                         c.take_arrow(&arrow);
                     }
                     let n = if st.ench.level(shared::ench::MULTISHOT) > 0 { 3 } else { 1 };
@@ -109,10 +117,22 @@ impl Server {
                 c.inv_dirty = true;
                 let (yaw, pitch) = (c.yaw, c.pitch);
                 let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
-                let wear = if n > 1 { 3 } else { 1 };
+                // Chaque trait use le dokyu d'un point ; une fusee, de trois (CrossbowItem.getDurabilityUse).
+                let wear = n as u16 * if arrow.id == items::HANABI { 3 } else { 1 };
                 let roll = self.rng.d();
                 if let Some(c) = self.clients.get_mut(&id) {
                     c.wear(wear, roll);
+                }
+                // Une fusee part en biais a 1,6 bloc par tick, et eclate sur ce qu'elle touche.
+                if arrow.id == items::HANABI {
+                    for turn in [0.0f64, -10.0, 10.0].into_iter().take(n as usize) {
+                        let y = yaw + turn.to_radians();
+                        let dir = Vec3::new(y.sin() * pitch.cos(), pitch.sin(), y.cos() * pitch.cos());
+                        let jitter = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * 0.0172275;
+                        self.launch_rocket(from, (dir + jitter).normalize_or_zero() * DOKYU_ROCKET_SPEED, arrow.art, Some(id), None, true);
+                    }
+                    self.sound(at, shared::proto::sound::DOKYU, 2);
+                    return;
                 }
                 let pierce = st.ench.level(shared::ench::PIERCING);
                 for (i, turn) in [0.0f64, -10.0, 10.0].into_iter().take(n as usize).enumerate() {
@@ -434,6 +454,34 @@ mod tests {
             srv.tick_projs();
         }
         assert!(hp(&srv, a) < 100.0 && hp(&srv, b) < 100.0, "{} {}", hp(&srv, a), hp(&srv, b));
+        // D13o : une fusee tenue dans la main gauche passe avant les fleches ; elle part en biais, eclate sur le
+        // squelette qu'elle touche (5 + 2 par etoile, moins avec la distance) et use le dokyu de trois.
+        srv.mobs.clear();
+        let a = target(&mut srv, c, 0.0, 6.0, mk::SKELETON);
+        let star = shared::hanabi::Star { shape: shared::hanabi::SMALL, colors: 1, fades: 0, trail: false, twinkle: false }.code();
+        let art = shared::hanabi::register(1, &[star]);
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.inv[0] = Some(Stack::new(items::DOKYU, 1));
+            cl.offhand = Some(Stack { art, ..Stack::new(items::HANABI, 2) });
+        }
+        let arrows = items::count(&srv.clients[&1].inv, items::ARROW);
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.3);
+        assert_eq!(srv.clients[&1].offhand.map(|s| s.n), Some(1));
+        assert_eq!(items::count(&srv.clients[&1].inv, items::ARROW), arrows, "la fusee passe avant les fleches");
+        let held = srv.clients[&1].inv[0].unwrap();
+        assert_eq!(items::dokyu_loaded(&held).map(|(r, _)| (r.id, r.art)), Some((items::HANABI, art)));
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 0.0);
+        assert_eq!((srv.rockets.len(), srv.projs.len()), (1, 0));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| (s.art, s.dur)), Some((0, items::max_dur(items::DOKYU) - 3)));
+        for _ in 0..10 {
+            srv.tick_rockets();
+        }
+        assert!(srv.rockets.is_empty(), "elle a eclate sur le squelette");
+        let dmg = 100.0 - hp(&srv, a);
+        assert!(dmg > 3.0 && dmg <= 7.0, "{dmg}");
         // Le dokyu se pose sur l'autel : Tir multiple, Charge rapide, Perforation.
         assert!(shared::ench::fits(shared::ench::QUICK_CHARGE, items::DOKYU) && !shared::ench::fits(shared::ench::POWER, items::DOKYU));
     }

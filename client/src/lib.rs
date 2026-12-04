@@ -5091,9 +5091,10 @@ impl App {
                         let turn = |v: Vec3| spin(b[0] * v.x + b[1] * v.y + b[2] * v.z);
                         let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
                         push_item(&mut ents, parts, origin, axes, size, l);
-                        // Le dokyu bande montre son trait, couche le long de la crosse.
-                        let loaded = id == items::DOKYU && self.inv.get(self.sel).copied().flatten().is_some_and(|st| st.id == id && st.art != 0);
-                        if let Some(bolt) = shapes.get(&items::ARROW).filter(|_| loaded) {
+                        // Le dokyu bande montre son trait (fleche ou fusee), couche le long de la crosse.
+                        let loaded = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).and_then(|st| items::dokyu_loaded(&st));
+                        let bolt_id = if loaded.as_ref().is_some_and(|(b, _)| b.id == items::HANABI) { items::HANABI } else { items::ARROW };
+                        if let Some(bolt) = shapes.get(&bolt_id).filter(|_| loaded.is_some()) {
                             push_item(&mut ents, bolt, origin + axes[2] * size * 0.09, axes, size * 0.85, l);
                         }
                         // Une banniere tenue montre ses motifs (ceux de la case choisie, si c'est bien elle qu'on voit).

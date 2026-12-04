@@ -688,7 +688,7 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 Les **hanabi** sont les feux d'artifice. L'**étoile de hanabi** se fabrique sans forme : une **poudre de lanterne**, une à huit **teintures** (ses couleurs), et au plus une forme — un **hidama** pour une grosse boule, une **pépite d'or** pour une étoile, un **crâne** pour un masque de kitsune, une **plume** pour un chrysanthème (sans rien : une petite boule) — plus un **diamant** pour la traîne et un **cristal de braise** pour le scintillement. Une étoile et des teintures lui donnent ses couleurs de **fondu**. La **fusée hanabi** se fait d'un **papier washi**, d'une à trois poudres (sa durée de vol) et de jusqu'à sept étoiles : trois fusées.
 
-Posée d'un clic droit contre un bloc, la fusée part vers le ciel, vit 10 × (vol + 1) ticks et un peu plus, accélère et **éclate** : chaque étoile en gerbe de sa forme et de ses couleurs, avec ses fondus, sa traîne, son scintillement, et un bruit qu'on entend de loin. Une fusée chargée d'étoiles **blesse** à 5 blocs (5 + 2 par étoile, moins avec la distance, si l'éclat voit sa cible). Tenue en vol à la **robe hagoromo**, elle s'y attache et **pousse** où l'on regarde ; si elle porte des étoiles, elle blesse en éclatant celui qu'elle poussait. Le **lanceur** la tire droit devant, et elle éclate sur ce qu'elle touche.
+Posée d'un clic droit contre un bloc, la fusée part vers le ciel, vit 10 × (vol + 1) ticks et un peu plus, accélère et **éclate** : chaque étoile en gerbe de sa forme et de ses couleurs, avec ses fondus, sa traîne, son scintillement, et un bruit qu'on entend de loin. Une fusée chargée d'étoiles **blesse** à 5 blocs (5 + 2 par étoile, moins avec la distance, si l'éclat voit sa cible). Tenue en vol à la **robe hagoromo**, elle s'y attache et **pousse** où l'on regarde ; si elle porte des étoiles, elle blesse en éclatant celui qu'elle poussait. Le **lanceur** la tire droit devant, et elle éclate sur ce qu'elle touche. Le **dokyu** la prend dans l'autre main avant toute flèche : il la tire en biais à 1,6 bloc par tick (trois avec Tir multiple), s'use de trois par fusée, et elle éclate sur la créature ou le joueur qu'elle rencontre (sa course est suivie pas à pas, elle ne saute pas par-dessus).
 
 Le **hidama** (un cristal de braise, un charbon, une poudre de lanterne : trois) allume comme le briquet, en se consumant ; le lanceur le tire en petite boule de feu.
 
@@ -1097,7 +1097,8 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
-- Les hanabi (D13n) : les couleurs d'une étoile sont un ensemble (une teinture mise deux fois ne compte qu'une fois) ; le dokyu ne tire pas encore de fusées ; dans l'expérience Roblox, on entend les éclats sans voir les gerbes.
+- Les fusées au dokyu (D13o) : comme dans Minecraft, seule une fusée tenue dans l'autre main se charge ; celles du sac, non.
+- Les hanabi (D13n) : les couleurs d'une étoile sont un ensemble (une teinture mise deux fois ne compte qu'une fois)  ; dans l'expérience Roblox, on entend les éclats sans voir les gerbes.
 - La robe hagoromo (D13m) : elle plane et se propulse aux fusées hanabi (D13n).
 - Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7), et la glycine céleste ne pousse toujours pas ; le shakujō ne lâche pas ses lueurs flottantes.
 - Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.

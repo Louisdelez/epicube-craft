@@ -89,34 +89,52 @@ impl Server {
                 if !r.angled {
                     r.vel = Vec3::from(hanabi::climb(r.vel.to_array()));
                 }
-                let next = r.pos + r.vel;
-                let cell = [next.x.floor() as i32, next.y.floor() as i32, next.z.floor() as i32];
-                // Un bloc l'arrete ; hors des chunks charges, elle attend (sans voler) la fin de sa vie.
-                match self.world.get(cell) {
-                    Some((b, m)) if blocks::solid(b, m) => {
+                // Le trajet du tick, par petits pas (une fusee du dokyu fait 1,6 bloc par tick) : le premier bloc
+                // ou la premiere creature rencontres l'arretent.
+                let steps = (r.vel.length() / 0.25).ceil().max(1.0) as u32;
+                let mut next = r.pos;
+                let mut stop = None;
+                for k in 1..=steps {
+                    let p = r.pos + r.vel * (k as f64 / steps as f64);
+                    match self.world.get(cell_of(p)) {
+                        Some((b, m)) if blocks::solid(b, m) => {
+                            stop = Some(true);
+                            break;
+                        }
+                        // Hors des chunks charges, elle attend (sans voler) la fin de sa vie.
+                        None => {
+                            stop = Some(false);
+                            break;
+                        }
+                        _ => {}
+                    }
+                    next = p;
+                    // Tiree en biais, elle eclate sur la creature ou le joueur qu'elle touche.
+                    if r.angled {
+                        let hit_mob = self.mobs.iter().any(|m| m.hp > 0.0 && {
+                            let (hw, h) = shared::mobs::size(m.kind);
+                            (p.x - m.pos.x).abs() < hw + 0.125 && (p.z - m.pos.z).abs() < hw + 0.125 && p.y > m.pos.y - 0.125 && p.y < m.pos.y + h + 0.125
+                        });
+                        let hit_player = self.clients.iter().any(|(id, c)| Some(*id) != r.owner && !c.dead && c.ready && c.dim == self.dim && (p.x - c.pos[0]).abs() < 0.425 && (p.z - c.pos[2]).abs() < 0.425 && p.y > c.pos[1] - 0.125 && p.y < c.pos[1] + 1.925);
+                        if hit_mob || hit_player {
+                            stop = Some(true);
+                            break;
+                        }
+                    }
+                }
+                match stop {
+                    Some(true) => {
+                        r.pos = next;
                         burst.push(r.id);
                         continue;
                     }
-                    None => {
+                    Some(false) if next == r.pos => {
                         if r.age >= r.life {
                             burst.push(r.id);
                         }
                         continue;
                     }
                     _ => {}
-                }
-                // Tiree en biais, elle eclate sur la creature ou le joueur qu'elle touche.
-                if r.angled {
-                    let hit_mob = self.mobs.iter().any(|m| m.hp > 0.0 && {
-                        let (hw, h) = shared::mobs::size(m.kind);
-                        (next.x - m.pos.x).abs() < hw + 0.125 && (next.z - m.pos.z).abs() < hw + 0.125 && next.y > m.pos.y - 0.125 && next.y < m.pos.y + h + 0.125
-                    });
-                    let hit_player = self.clients.iter().any(|(id, c)| Some(*id) != r.owner && !c.dead && c.ready && (next.x - c.pos[0]).abs() < 0.425 && (next.z - c.pos[2]).abs() < 0.425 && next.y > c.pos[1] - 0.125 && next.y < c.pos[1] + 1.925);
-                    if hit_mob || hit_player {
-                        r.pos = next;
-                        burst.push(r.id);
-                        continue;
-                    }
                 }
                 r.pos = next;
             }

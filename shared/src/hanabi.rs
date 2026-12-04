@@ -115,6 +115,17 @@ pub fn all() -> Vec<(u64, Vec<u64>)> {
     registry().lock().map(|r| r.iter().map(|(k, v)| (*k, v.clone())).collect()).unwrap_or_default()
 }
 
+/// La parure d'une fusee dont on ne garde que le haut de la cle (le dokyu bande) : on la cherche au registre ;
+/// sans etoiles connues, la fusee nue.
+pub fn find(top: u32, flight: u8) -> u64 {
+    let flight = flight.clamp(1, 3) as u64;
+    if top == 0 {
+        return flight;
+    }
+    let key = registry().lock().ok().and_then(|r| r.keys().copied().filter(|k| (k >> 32) as u32 == top).min());
+    key.map_or(flight, |k| k | flight)
+}
+
 /// La duree de vol d'une fusee (1 a 3 ; 1 sans parure).
 pub fn flight(art: u64) -> u8 {
     ((art & 3) as u8).max(1)
@@ -331,5 +342,11 @@ mod tests {
         assert_eq!((blast(0, None), blast(2, None), blast(2, Some(5.0))), (0.0, 9.0, 0.0));
         assert!((blast(1, Some(1.25)) - 7.0 * 0.75f64.sqrt()).abs() < 1e-12);
         assert!(sparks(SMALL, || 0.5).len() > 50 && sparks(MASK, || 0.5).len() > 30);
+        // D13o : le dokyu bande garde la fusee et la retrouve, etoiles comprises.
+        let dokyu = Stack { art: items::dokyu_load(&rocket, 3), ..Stack::new(items::DOKYU, 1) };
+        let (back, n) = items::dokyu_loaded(&dokyu).unwrap();
+        assert_eq!((back.id, back.art, n), (items::HANABI, rocket.art, 3));
+        let dokyu = Stack { art: items::dokyu_load(&plain, 1), ..Stack::new(items::DOKYU, 1) };
+        assert_eq!(items::dokyu_loaded(&dokyu).map(|(r, n)| (r.id, r.art, n)), Some((items::HANABI, 1, 1)));
     }
 }

@@ -883,11 +883,17 @@ pub fn dokyu_charge(quick: u8) -> f64 {
     (25 - 5 * quick as i32).max(0) as f64 / 20.0
 }
 
-/// Le trait que garde un dokyu bande, dans `Stack::art` : 0 s'il est vide ; sinon la fleche (1 simple, 2 enduite),
-/// son remede (bits 8 a 23) et le nombre de traits (bits 24 a 31 : trois avec Tir multiple).
+/// Le trait que garde un dokyu bande, dans `Stack::art` : 0 s'il est vide ; sinon la fleche (1 simple, 2 enduite,
+/// 3 une fusee hanabi), son remede (bits 8 a 23) et le nombre de traits (bits 24 a 31 : trois avec Tir multiple).
+/// Une fusee y garde sa duree de vol (bits 8-9) et le haut de sa cle d'etoiles (bits 32 a 63), qui la retrouve au
+/// registre des hanabi.
 pub fn dokyu_load(arrow: &Stack, n: u8) -> u64 {
+    let count = (n.max(1) as u64) << 24;
+    if arrow.id == HANABI {
+        return 3 | (crate::hanabi::flight(arrow.art) as u64) << 8 | count | (arrow.art >> 32) << 32;
+    }
     let kind = if arrow.id == TIPPED_ARROW { 2 } else { 1 };
-    kind | (if arrow.id == TIPPED_ARROW { arrow.dur as u64 } else { 0 }) << 8 | (n.max(1) as u64) << 24
+    kind | (if arrow.id == TIPPED_ARROW { arrow.dur as u64 } else { 0 }) << 8 | count
 }
 
 /// Le trait d'un dokyu bande : la fleche (une seule, son remede compris) et le nombre de traits.
@@ -898,6 +904,7 @@ pub fn dokyu_loaded(st: &Stack) -> Option<(Stack, u8)> {
     let n = ((st.art >> 24) & 0xFF).max(1) as u8;
     let arrow = match st.art & 0xFF {
         2 => Stack { dur: ((st.art >> 8) & 0xFFFF) as u16, ..Stack::new(TIPPED_ARROW, 1) },
+        3 => Stack { art: crate::hanabi::find((st.art >> 32) as u32, ((st.art >> 8) & 3) as u8), ..Stack::new(HANABI, 1) },
         _ => Stack::new(ARROW, 1),
     };
     Some((arrow, n))
