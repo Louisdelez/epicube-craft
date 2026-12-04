@@ -40,6 +40,7 @@ pub(crate) mod chochin;
 pub(crate) mod yurei;
 pub(crate) mod kodama;
 pub(crate) mod kamaitachi;
+pub(crate) mod miira;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -354,10 +355,12 @@ fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng
         m.path_goal = goal;
         m.stuck = 0.0;
     }
-    // Les etapes atteintes tombent (a une demi-largeur pres, comme `maxDistanceToWaypoint`).
+    // Les etapes atteintes tombent (a une demi-largeur pres, comme `maxDistanceToWaypoint`) ; en selle, le cavalier
+    // est assis plus haut que les pieds de sa monture (sur le rakuda, 1,4 bloc) : c'est elle qui marche.
     let close = if 2.0 * hw > 0.75 { hw } else { 0.75 - hw };
+    let lift = if m.seat.is_some() { 2.5 } else { 1.0 };
     while let Some(p) = m.path.first() {
-        if Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).length() < close && (p.y - m.pos.y).abs() < 1.0 {
+        if Vec3::new(p.x - m.pos.x, 0.0, p.z - m.pos.z).length() < close && (p.y - m.pos.y).abs() < lift {
             m.path.remove(0);
         } else {
             break;
@@ -398,7 +401,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA => vec![some(items::LEATHER, 0, 2, rng)],
         // Le hone-uma laisse 0 a 2 os, le kusare-uma 2 a 3 chairs putrides.
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
-        mk::KUSARE_UMA => vec![some(items::ROTTEN, 2, 3, rng)],
+        mk::KUSARE_UMA | mk::MIIRA_RAKUDA => vec![some(items::ROTTEN, 2, 3, rng)],
         // Le tanuki : sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
         mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
@@ -778,7 +781,7 @@ impl Server {
                 if s.kind == mk::KAMOSHIKA {
                     m.steed.strength = s.fuel.clamp(1, 5) as u8;
                 }
-                if s.kind == mk::RAKUDA && s.sitting {
+                if mk::camel_kind(s.kind) && s.sitting {
                     m.steed.sit = true;
                     m.steed.pose = mk::SIT_DOWN;
                 }
@@ -855,7 +858,7 @@ impl Server {
                 } else {
                     m.pet.owner.clone()
                 },
-                sitting: m.pet.sitting || (m.kind == mk::RAKUDA && m.steed.sit),
+                sitting: m.pet.sitting || (mk::camel_kind(m.kind) && m.steed.sit),
                 collar: m.pet.collar,
                 // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
                 // qu'il porte dans `gear`.
@@ -1794,7 +1797,7 @@ impl Server {
             } else {
                 // L'equide gravit un bloc entier sans sauter, le rakuda un bloc et demi.
                 let step = match m.kind {
-                    mk::RAKUDA => 1.5,
+                    k if mk::camel_kind(k) => 1.5,
                     // Le karakuri aussi monte un bloc entier d'un pas.
                     k if mk::equine(k) || k == mk::KARAKURI => 1.0,
                     _ => shared::physics::STEP,

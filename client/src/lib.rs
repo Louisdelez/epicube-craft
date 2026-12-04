@@ -4119,7 +4119,7 @@ impl App {
                 if s & (mk::steed::REAR | mk::steed::EAT) != 0 {
                     walk = 0.0;
                 }
-                if m.kind == mk::RAKUDA {
+                if mk::camel_kind(m.kind) {
                     origin -= Vec3::Y * mk::seat_drop(m.kind, s) as f32 * k;
                 } else if s & mk::steed::REAR != 0 {
                     origin += Vec3::Y * 0.12 * k;

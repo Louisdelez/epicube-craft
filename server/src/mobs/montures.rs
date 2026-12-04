@@ -125,12 +125,12 @@ impl Steed {
 
 /// Le rakuda refuse de bouger (refuseToMove) : assis, ou en train de s'asseoir ou de se relever.
 pub(crate) fn settled(m: &Mob) -> bool {
-    m.kind == mk::RAKUDA && (m.steed.sit || m.steed.pose < mk::STAND_UP)
+    mk::camel_kind(m.kind) && (m.steed.sit || m.steed.pose < mk::STAND_UP)
 }
 
 /// Une monture apprivoisee : un maitre, ou un rakuda (qui l'est toujours).
 pub(crate) fn tamed(m: &Mob) -> bool {
-    m.pet.owner.is_some() || m.kind == mk::RAKUDA
+    m.pet.owner.is_some() || mk::camel_kind(m.kind)
 }
 
 /// Le cavalier d'une monture, vu au debut du tick.
@@ -163,7 +163,7 @@ pub(crate) enum Lead {
 /// plus pour la malle (trois par point de force pour la kamoshika).
 pub(crate) fn gear_slots(kind: u8, chest: bool, strength: u8) -> usize {
     match kind {
-        mk::PIG | mk::RAKUDA => 1,
+        mk::PIG | mk::RAKUDA | mk::MIIRA_RAKUDA => 1,
         k if mk::omugai_kind(k) => 2,
         mk::KAMOSHIKA if chest => 2 + 3 * strength.clamp(1, 5) as usize,
         k if mk::chested(k) && chest => 2 + PACK_SLOTS,
@@ -205,7 +205,7 @@ pub(crate) fn walk_speed(m: &Mob) -> f64 {
 /// Une monture de passage, qui s'en va comme un monstre (removeWhenFarAway) : le kusare-uma sauvage qu'on n'a pas
 /// touche, le hone-uma du piege.
 pub(crate) fn fleeting(m: &Mob) -> bool {
-    m.leash.to.is_none() && ((m.kind == mk::KUSARE_UMA && !tamed(m) && !m.pet.kept) || m.steed.trap.is_some())
+    m.leash.to.is_none() && ((matches!(m.kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) && !m.pet.kept && (m.kind == mk::MIIRA_RAKUDA || !tamed(m))) || m.steed.trap.is_some())
 }
 
 /// Le compte que porte une monture apprivoisee sans maitre (les hone-uma du piege, setTamed sans proprietaire).
@@ -246,7 +246,9 @@ fn ration(kind: u8, id: u16) -> (f64, f64, i32, bool) {
         mk::KAMOSHIKA if id == items::WHEAT_ITEM => (2.0, 10.0, 3, false),
         mk::KAMOSHIKA if wara => (10.0, 90.0, 6, true),
         mk::RAKUDA if id == CACTUS as u16 => (2.0, 10.0, 0, true),
-        mk::KAMOSHIKA | mk::RAKUDA => (0.0, 0.0, 0, false),
+        // La patte d'usagi soigne le miira-rakuda (il ne s'accouple pas).
+        mk::MIIRA_RAKUDA if id == items::USAGI_FOOT => (2.0, 10.0, 0, false),
+        mk::KAMOSHIKA | mk::RAKUDA | mk::MIIRA_RAKUDA => (0.0, 0.0, 0, false),
         _ if wara => (20.0, 180.0, 0, false),
         _ => match id {
             items::WHEAT_ITEM => (2.0, 20.0, 3, false),
@@ -282,7 +284,7 @@ pub(crate) fn shown_state(m: &Mob, world: &World) -> Option<i16> {
     if s.chest {
         flags |= CHEST;
     }
-    if s.rear > 0 || (m.kind == mk::RAKUDA && s.sit) {
+    if s.rear > 0 || (mk::camel_kind(m.kind) && s.sit) {
         flags |= REAR;
     }
     if s.eat > 0 {
@@ -309,7 +311,7 @@ pub(crate) fn state_change(m: &mut Mob, world: &World) -> Option<i16> {
 pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: bool) -> (bool, bool, Option<(f64, B)>) {
     use shared::proto::steer::*;
     let pig = m.kind == mk::PIG;
-    let camel = m.kind == mk::RAKUDA;
+    let camel = mk::camel_kind(m.kind);
     let still = settled(m);
     let (hw, h) = m.dims();
     if !still {
@@ -538,7 +540,7 @@ impl Server {
                 None => Lead::Still,
             };
         }
-        if m.kind == mk::RAKUDA {
+        if mk::camel_kind(m.kind) {
             self.camel_pose(m, rider.filter(|_| controlled));
         }
         let s = &mut m.steed;
@@ -756,7 +758,7 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
         match m.kind {
             mk::KAMOSHIKA if fair => m.steed.foe = Some((foe, true)),
-            mk::RAKUDA => {
+            k if mk::camel_kind(k) => {
                 m.steed.sit = false;
                 m.steed.pose = mk::STAND_UP;
             }
@@ -771,7 +773,7 @@ impl Server {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && (mk::equine(m.kind) || m.kind == mk::PIG) && m.hp > 0.0) else { return false };
         // Le kusare-uma qu'on touche ne s'en va plus (ZombieHorse.interact) ; le hone-uma sauvage ne se laisse pas
         // approcher (SkeletonHorse.mobInteract).
-        if m.kind == mk::KUSARE_UMA {
+        if matches!(m.kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) {
             m.pet.kept = true;
         }
         if m.kind == mk::HONE_UMA && !tamed(m) {
@@ -791,7 +793,7 @@ impl Server {
         let saddle = saddled(&self.world, mob_id);
         let armored = armor_tier(&self.world, mob_id) > 0;
         let food = item.is_some_and(|h| mk::food(kind, h));
-        if kind == mk::RAKUDA {
+        if mk::camel_kind(kind) {
             // Camel.mobInteract : Maj ouvre son harnachement ; la selle se pose, les cisailles l'otent ; le cactus le
             // nourrit ; sinon on monte, tant qu'il reste une des deux places.
             if sneaking && !baby {
@@ -1018,7 +1020,7 @@ impl Server {
         if !saddle || !tamed(m) || !driver {
             return;
         }
-        if m.kind == mk::RAKUDA && (m.steed.dash > 0 || !m.on_ground || settled(m)) {
+        if mk::camel_kind(m.kind) && (m.steed.dash > 0 || !m.on_ground || settled(m)) {
             return;
         }
         let power = power.min(100) as f64;
@@ -1086,7 +1088,7 @@ impl Server {
     pub(crate) fn foal(&mut self, a: usize, b: usize) -> (u8, Steed, u8) {
         let (ka, kb) = (self.mobs[a].kind, self.mobs[b].kind);
         let kind = mk::offspring(ka, kb);
-        if kind == mk::RAKUDA {
+        if mk::camel_kind(kind) {
             return (kind, Steed::new(mk::steed_stats(kind, || 0.0), 0), 0);
         }
         let (sa, sb) = (self.mobs[a].steed.stats, self.mobs[b].steed.stats);

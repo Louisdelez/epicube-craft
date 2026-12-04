@@ -823,6 +823,7 @@ impl Server {
             Ok("iruka") => srv.demo_iruka(),
             Ok("osanshouo") => srv.demo_osanshouo(),
             Ok("omugai") => srv.demo_omugai(),
+            Ok("miira") => srv.demo_miira(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),
@@ -3599,7 +3600,7 @@ impl Server {
             // sa selle.
             Win::Mount(v) => match self.mobs.iter().find(|m| m.id == v).map(|m| m.kind) {
                 Some(shared::mobs::KAMOSHIKA) => WindowKind::Llama,
-                Some(shared::mobs::RAKUDA) => WindowKind::Camel,
+                Some(k) if shared::mobs::camel_kind(k) => WindowKind::Camel,
                 Some(k) if shared::mobs::chested(k) => WindowKind::Pack,
                 _ => WindowKind::Mount,
             },

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 81] = [
+pub const NAMES: [&str; 82] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -95,6 +95,7 @@ pub const NAMES: [&str; 81] = [
     "kamaitachi",
     "kusare_omugai",
     "sango_omugai",
+    "miira_rakuda",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1014,7 +1015,35 @@ fn kamoshika(v: &mut Vec<Raw>) {
 /// Le rakuda : un chameau couleur de sable, haut sur pattes, une bosse au milieu du dos, long cou tendu en avant,
 /// tete aux lourdes paupieres.
 fn rakuda(v: &mut Vec<Raw>) {
-    let (sand, pale, dark, pad) = ([218, 180, 124], [238, 214, 170], [76, 58, 46], [150, 116, 84]);
+    camel(v, [218, 180, 124], [238, 214, 170], [76, 58, 46], [150, 116, 84], [60, 44, 34]);
+}
+
+/// Le miira-rakuda : un rakuda momifie, le poil gris de poussiere, serre de bandelettes de lin jaunies, une qui
+/// pend sous le ventre, les cotes a nu sur un flanc, une lueur bleue au fond des yeux.
+fn miira_rakuda(v: &mut Vec<Raw>) {
+    let (linen, shade, bone, dark) = ([226, 212, 172], [186, 170, 130], [232, 226, 204], [58, 48, 40]);
+    camel(v, [156, 138, 108], [196, 182, 148], [44, 36, 30], [104, 86, 66], [110, 214, 255]);
+    // Les bandelettes : trois tours sur le tronc, un sur la bosse, deux sur le cou, une sur chaque patte.
+    for z in [0.42, 0.05, -0.5] {
+        b(v, [0.0, 1.55, z], [0.43, 0.34, 0.05], linen);
+    }
+    b(v, [0.0, 2.02, -0.08], [0.31, 0.12, 0.05], shade);
+    r(v, [0.0, 1.8, 0.7], [0.16, 0.04, 0.16], linen, [-38.0, 0.0, 0.0]);
+    r(v, [0.0, 1.95, 0.89], [0.16, 0.04, 0.16], shade, [-38.0, 0.0, 0.0]);
+    b(v, [0.0, 2.14, 1.08], [0.17, 0.03, 0.23], linen);
+    // Une bandelette defaite pend sous le ventre ; les cotes a nu sur le flanc droit.
+    r(v, [0.2, 1.05, -0.2], [0.04, 0.2, 0.006], linen, [0.0, 0.0, 12.0]);
+    for k in 0..3 {
+        b(v, [-0.422, 1.55, 0.25 - k as f32 * 0.14], [0.004, 0.18, 0.025], bone);
+    }
+    b(v, [-0.421, 1.55, 0.11], [0.003, 0.2, 0.2], dark);
+    for (z, x) in [(0.5, 0.25), (0.5, -0.25), (-0.64, 0.25), (-0.64, -0.25)] {
+        b(v, [x, 0.9, z], [0.11, 0.04, 0.11], linen);
+    }
+}
+
+/// Le corps d'un rakuda, a ses couleurs : poil, ventre, sombre (bouche, queue), coussinets, yeux.
+fn camel(v: &mut Vec<Raw>, sand: [u8; 3], pale: [u8; 3], dark: [u8; 3], pad: [u8; 3], eye: [u8; 3]) {
     b(v, [0.0, 1.55, -0.1], [0.42, 0.33, 0.75], sand);
     b(v, [0.0, 1.23, -0.1], [0.36, 0.03, 0.62], pale);
     b(v, [0.0, 2.0, -0.15], [0.3, 0.13, 0.34], sand);
@@ -1025,7 +1054,7 @@ fn rakuda(v: &mut Vec<Raw>) {
     b(v, [0.0, 2.05, 1.34], [0.12, 0.1, 0.08], pale);
     pair(v, [0.05, 2.08, 1.422], [0.02, 0.014, 0.004], dark);
     b(v, [0.0, 1.98, 1.422], [0.06, 0.006, 0.004], dark);
-    eyes(v, 0.1, 2.18, 1.302, 0.034, [60, 44, 34]);
+    eyes(v, 0.1, 2.18, 1.302, 0.034, eye);
     pair(v, [0.1, 2.215, 1.306], [0.04, 0.012, 0.006], pad);
     pair_r(v, [0.13, 2.3, 0.96], [0.03, 0.05, 0.03], sand, [0.0, 0.0, -20.0]);
     r(v, [0.0, 1.5, -0.9], [0.04, 0.22, 0.04], dark, [-14.0, 0.0, 0.0]);
@@ -1177,7 +1206,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
         v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
         v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
-    } else if saddle && kind != RAKUDA && !omugai_kind(kind) {
+    } else if saddle && !camel_kind(kind) && !omugai_kind(kind) {
         v.push((s([0.0, 1.31, 0.02]), s([0.33, 0.03, 0.26]), leather));
         v.push((s([0.0, 1.35, 0.02]), s([0.24, 0.02, 0.2]), red));
         v.push((s([0.0, 1.38, 0.22]), s([0.12, 0.04, 0.03]), leather));
@@ -1188,7 +1217,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         }
         v.push((s([0.0, 1.72, 1.17]), s([0.11, 0.012, 0.012]), leather));
     }
-    if saddle && kind == RAKUDA {
+    if saddle && camel_kind(kind) {
         // Un tapis rouge borde d'or sur la bosse, et deux assises de cuir, devant et derriere elle.
         v.push(([0.0, 2.21, -0.15], [0.32, 0.04, 0.4], red));
         v.push(([0.0, 1.95, -0.15], [0.44, 0.2, 0.38], red));
@@ -2407,6 +2436,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         RABA => raba(&mut v),
         KAMOSHIKA => kamoshika(&mut v),
         RAKUDA => rakuda(&mut v),
+        MIIRA_RAKUDA => miira_rakuda(&mut v),
         HONE_UMA => hone_uma(&mut v),
         KUSARE_UMA => kusare_uma(&mut v),
         k if (KARAKURI..KARAKURI + 4).contains(&k) => karakuri(&mut v, (k - KARAKURI) as usize),

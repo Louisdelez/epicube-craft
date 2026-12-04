@@ -168,6 +168,14 @@ pub const KAMAITACHI: u8 = 78;
 pub const KUSARE_OMUGAI: u8 = 79;
 /// Le sango-omugai, le kusare-omugai des mers chaudes, couvert de corail (la variante corail du zombie nautilus).
 pub const SANGO_OMUGAI: u8 = 80;
+/// Le miira-rakuda, le rakuda momifie (camel husk) : le suna-oni des dunes le monte, un kare-bushi en croupe ; sans
+/// cavalier, il se selle et se mene comme le rakuda.
+pub const MIIRA_RAKUDA: u8 = 81;
+
+/// Le rakuda et sa momie (Camel, CamelHusk).
+pub fn camel_kind(kind: u8) -> bool {
+    matches!(kind, RAKUDA | MIIRA_RAKUDA)
+}
 
 /// L'omugai et ses morts-vivants (AbstractNautilus).
 pub fn omugai_kind(kind: u8) -> bool {
@@ -307,7 +315,7 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le lama : 0,9 x 1,87, 0,175 de vitesse, 40 blocs de suivi ; le chameau : 32 PV, 1,7 x 2,375, 0,09 de
         // vitesse (qu'il double en flanant).
         KAMOSHIKA => sh(22.0, 1.35, 0.0, 0.0, 40.0, (0.45, 1.87)),
-        RAKUDA => sh(32.0, 1.45, 0.0, 0.0, 16.0, (0.85, 2.375)),
+        RAKUDA | MIIRA_RAKUDA => sh(32.0, 1.45, 0.0, 0.0, 16.0, (0.85, 2.375)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -550,12 +558,13 @@ pub mod pet {
 
 /// Un equide : uma, roba, raba, kamoshika, rakuda, hone-uma, kusare-uma (AbstractHorse).
 pub fn equine(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | HONE_UMA | KUSARE_UMA)
+    matches!(kind, UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA)
 }
 
-/// Les montures mortes-vivantes : le hone-uma et le kusare-uma (SkeletonHorse, ZombieHorse).
+/// Les montures mortes-vivantes : le hone-uma, le kusare-uma et le miira-rakuda (SkeletonHorse, ZombieHorse,
+/// CamelHusk).
 pub fn undead_steed(kind: u8) -> bool {
-    matches!(kind, HONE_UMA | KUSARE_UMA)
+    matches!(kind, HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA)
 }
 
 /// Ce qui porte un bajo (canUseSlot(BODY)) : l'uma, le hone-uma et le kusare-uma.
@@ -579,12 +588,12 @@ pub fn chested(kind: u8) -> bool {
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
 pub fn saddleable(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA) || omugai_kind(kind)
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA) || omugai_kind(kind)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
 pub fn rears(kind: u8) -> bool {
-    equine(kind) && kind != RAKUDA
+    equine(kind) && !camel_kind(kind)
 }
 
 /// Un equide qui broute l'herbe (canEatGrass) : tous, sauf la kamoshika.
@@ -614,7 +623,7 @@ pub fn rideable(kind: u8) -> bool {
 /// a 0,5 + 3 tirages de 0,0667 (0,5 a 0,7). `d` tire un nombre de [0, 1).
 pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
     match kind {
-        RAKUDA => return [32.0, 0.09, 0.42],
+        RAKUDA | MIIRA_RAKUDA => return [32.0, 0.09, 0.42],
         HONE_UMA => return [15.0, 0.2, 0.4 + d() * 0.2 + d() * 0.2 + d() * 0.2],
         KUSARE_UMA => {
             let speed = (9.0 + d() + d() + d()) / 42.16;
@@ -638,7 +647,7 @@ pub fn steed_stats(kind: u8, mut d: impl FnMut() -> f64) -> [f64; 3] {
 pub fn mates(a: u8, b: u8) -> bool {
     match (a, b) {
         (UMA, ROBA) | (ROBA, UMA) => true,
-        _ => a == b && !matches!(a, RABA | HONE_UMA | KUSARE_UMA | MEJIRO | IRUKA),
+        _ => a == b && !matches!(a, RABA | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA | MEJIRO | IRUKA),
     }
 }
 
@@ -779,7 +788,7 @@ pub fn vehicle(kind: u8) -> bool {
 pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
-        RAKUDA => 2,
+        RAKUDA | MIIRA_RAKUDA => 2,
         CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
         _ => 0,
     }
@@ -875,7 +884,7 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         // Sur la kamoshika : 1,87 - 0,25, un peu en arriere ; sur le rakuda, a 2 blocs (2,375 - 0,375), 0,5 en
         // avant, le second 0,7 en arriere (un animal 0,2 plus en avant).
         KAMOSHIKA => [-yaw.sin() * 0.3, 1.02, -yaw.cos() * 0.3],
-        RAKUDA => {
+        RAKUDA | MIIRA_RAKUDA => {
             let mut f = if n > 1 && k > 0 { -0.7 } else { 0.5 };
             if n > 1 && animal {
                 f += 0.2;
@@ -896,7 +905,7 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
 /// De combien s'abaisse la place d'un passager selon l'etat de sa monture : le rakuda assis pose son ventre au sol
 /// (1,23 bloc plus bas).
 pub fn seat_drop(kind: u8, state: i16) -> f64 {
-    if kind == RAKUDA && state & steed::SIT != 0 {
+    if camel_kind(kind) && state & steed::SIT != 0 {
         1.23
     } else {
         0.0
@@ -981,6 +990,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         KUSARE_UMA => id == crate::blocks::BENITENGU as Id,
         KAMOSHIKA => id == items::WHEAT_ITEM || id == crate::blocks::WARA as Id,
         RAKUDA => id == crate::blocks::CACTUS as Id,
+        // Le miira-rakuda : la patte d'usagi (CAMEL_HUSK_FOOD).
+        MIIRA_RAKUDA => id == items::USAGI_FOOT,
         _ => false,
     }
 }
@@ -1012,7 +1023,7 @@ pub fn tempt_speed(kind: u8) -> f64 {
         SHEEP | UMIGAME => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,
-        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | KUSARE_UMA | YAGI => 1.25,
+        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | MIIRA_RAKUDA | KUSARE_UMA | YAGI => 1.25,
         _ => 1.0,
     }
 }

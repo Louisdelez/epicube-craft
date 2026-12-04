@@ -77,15 +77,15 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:horse` | 15-30 PV, vitesse et saut aléatoires, apprivoisé en le montant, selle, armure ; plaines/savane | — | absent | **Uma** (cheval de Kiso) ; selle et armure **bajō** |
-| `minecraft:donkey` | comme le cheval, coffre de 15 cases | — | absent | **Roba** (âne de bât) avec malle |
-| `minecraft:mule` | âne × cheval, coffre, stérile | — | absent | **Rabā** (mulet) |
-| `minecraft:llama` | 15-30 PV, coffre 3-15 cases, caravane en laisse, crache, tapis | — | absent | **Yak des cols** (caravane de montagne), crache ; tapis = furoshiki |
+| `minecraft:horse` | 15-30 PV, vitesse et saut aléatoires, apprivoisé en le montant, selle, armure ; plaines/savane | Uma `UMA` (D3d) | fait : vie, vitesse et saut tirés, apprivoisé en le montant, selle, bajo | **Uma** (cheval de Kiso) ; selle et armure **bajō** |
+| `minecraft:donkey` | comme le cheval, coffre de 15 cases | Roba `ROBA` (D3d) | fait : malle de 15 cases | **Roba** (âne de bât) avec malle |
+| `minecraft:mule` | âne × cheval, coffre, stérile | Raba `RABA` (D3d) | fait : né d'un uma et d'une roba, malle, stérile | **Rabā** (mulet) |
+| `minecraft:llama` | 15-30 PV, coffre 3-15 cases, caravane en laisse, crache, tapis | Kamoshika `KAMOSHIKA` (D3e) | fait : malle selon la force, caravane, crachat, parure | **Yak des cols** (caravane de montagne), crache ; tapis = furoshiki |
 | `minecraft:trader_llama` | lama du marchand ambulant, défend son maître | — | absent | Yak du colporteur |
-| `minecraft:camel` | 32 PV, 2 passagers, ruée, hauteur de tête au-dessus des zombies ; désert | — | absent | **Kirin des dunes** : deux cavaliers, élan |
-| `minecraft:camel_husk` | dromadaire mort-vivant monté par un desséché (déserts) | — | absent | Kirin momifié monté par un samouraï desséché |
-| `minecraft:skeleton_horse` | 15 PV ; « piège » d'orage (4 cavaliers squelettes) ; nage | — | absent | **Honeuma** (cheval d'os), piège de l'orage |
-| `minecraft:zombie_horse` | 25 PV ; naît avec un cavalier zombie à lance (plaines, poids 5) | — | absent | **Kubikire-uma** (cheval sans tête des légendes) |
+| `minecraft:camel` | 32 PV, 2 passagers, ruée, hauteur de tête au-dessus des zombies ; désert | Rakuda `RAKUDA` (D3e) | fait : deux cavaliers, bond, assis, cactus | **Kirin des dunes** : deux cavaliers, élan |
+| `minecraft:camel_husk` | dromadaire mort-vivant monté par un desséché (déserts) | Miira-rakuda `MIIRA_RAKUDA` (D10r) | fait : monté par un suna-oni au hoko et un kare-bushi, ne brûle pas, sellable sans cavalier, patte d'usagi ; pas de vitesse de charge propre | Kirin momifié monté par un samouraï desséché |
+| `minecraft:skeleton_horse` | 15 PV ; « piège » d'orage (4 cavaliers squelettes) ; nage | Hone-uma `HONE_UMA` (D3g) | fait : piège de foudre et ses quatre cavaliers, coule dans l'eau | **Honeuma** (cheval d'os), piège de l'orage |
+| `minecraft:zombie_horse` | 25 PV ; naît avec un cavalier zombie à lance (plaines, poids 5) | Kusare-uma `KUSARE_UMA` (D3g) | fait : monté par un oni au hoko qui charge, brûle au soleil, beni-tengu-take | **Kubikire-uma** (cheval sans tête des légendes) |
 | `minecraft:strider` | 20 PV, marche sur la lave, champignon tordu sur un bâton, grelotte hors lave | — | absent | **Yōgan-gani** (crabe de lave) monté à Yomi |
 | `minecraft:happy_ghast` | 20 PV, monture volante à 4 places, harnais ; né d'une « larme séchée » mouillée | — | absent | **Ittan-momen** (rouleau de tissu volant) à quatre places |
 

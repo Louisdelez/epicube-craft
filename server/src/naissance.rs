@@ -258,7 +258,7 @@ pub(crate) fn despawns(kind: u8) -> bool {
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
 /// ruches...).
 fn is_monster(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::WYRM) || kind == mk::KUSARE_UMA || mk::kusare_omugai(kind)
+    (mk::hostile(kind) && kind != mk::WYRM) || matches!(kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) || mk::kusare_omugai(kind)
 }
 
 fn is_creature(kind: u8) -> bool {
@@ -447,6 +447,8 @@ impl Server {
             let mut robe = None;
             // Le second higuma d'un groupe est un ourson.
             let mut cub = false;
+            // Un seul miira-rakuda par groupe de suna-oni.
+            let mut camel = false;
             let mut size = (self.rng.d() * 4.0).ceil().max(1.0) as u32;
             let mut tries = 0;
             while tries < size {
@@ -536,6 +538,10 @@ impl Server {
                 self.monster_finalize(id);
                 if kind == mk::KUSARE_UMA {
                     self.zombie_jockey(id);
+                }
+                // Le suna-oni monte parfois un miira-rakuda (voir `mobs::miira`).
+                if kind == mk::SUNA_ONI && !camel && self.rng.d() < crate::mobs::miira::JOCKEY_CHANCE {
+                    camel = self.camel_husk_jockey(id);
                 }
                 born += 1;
                 if born >= CLUSTER {
