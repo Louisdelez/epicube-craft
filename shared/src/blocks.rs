@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::suisho::END;
+pub const HIGH_END: B = crate::goke::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1067,6 +1067,8 @@ pub mod t {
     pub const KAGE_SHOJI: u16 = ISHI0 + 127;
     /// Les images des trois pousses et du cristal de roche (ISHI0 + 224 a 227).
     pub const BUD_ICONS: u16 = ISHI0 + 224;
+    /// La sasayaki-suji, les veines de la mousse des murmures.
+    pub const SUJI: u16 = ISHI0 + 228;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1178,7 +1180,7 @@ pub fn shape(b: B) -> Shape {
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
-        TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
+        TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
         KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI => Shape::Pod,
@@ -2415,6 +2417,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::suisho::SUISHO_BLOCK => t::SUISHO_BLOCK,
         crate::suisho::BUDDING => t::BUDDING,
         crate::suisho::KAGE_SHOJI => t::KAGE_SHOJI,
+        crate::goke::SUJI => t::SUJI,
         BASALT => t::BASALT,
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,

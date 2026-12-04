@@ -42,6 +42,7 @@ mod kanju;
 mod awa;
 mod shonyu;
 mod suisho;
+mod goke;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -746,6 +747,8 @@ struct Server {
     vibes: Vec<sasayaki::Vibe>,
     heard: HashMap<[i32; 3], sasayaki::Heard>,
     shrieks: HashMap<[i32; 3], sasayaki::Shriek>,
+    /// Les charges de sasayaki-goke en route, par haha-goke (dimension, case ; voir `goke`). Non sauvees.
+    goke: HashMap<(u8, [i32; 3]), Vec<shared::goke::Cursor>>,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
@@ -843,6 +846,7 @@ impl Server {
             vibes: Vec::new(),
             heard: HashMap::new(),
             shrieks: HashMap::new(),
+            goke: HashMap::new(),
             spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
@@ -1024,6 +1028,7 @@ impl Server {
             Ok("bulles") => srv.demo_bulles(),
             Ok("shonyu") => srv.demo_shonyu(),
             Ok("suisho") => srv.demo_suisho(),
+            Ok("goke") => srv.demo_goke(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3620,7 +3625,7 @@ impl Server {
         // Une liane visee avec une liane s'y ajoute tant qu'il lui reste une face (VineBlock.canBeReplaced).
         let full_vine = target == blocks::TSUTA && nb == blocks::TSUTA && !shared::tsuta::room(tm);
         // Un lichen vise avec un lichen s'y ajoute tant qu'il lui reste une face (MultifaceBlock.canBeReplaced).
-        let full_vine = full_vine || (matches!(target, blocks::HOTARU | blocks::URUSHI_KAI) && nb == target && tm & shared::hotaru::ALL == shared::hotaru::ALL);
+        let full_vine = full_vine || (matches!(target, blocks::HOTARU | blocks::URUSHI_KAI | shared::goke::SUJI) && nb == target && tm & shared::hotaru::ALL == shared::hotaru::ALL);
         // Une litiere pleine visee avec une litiere ne se remplace pas : la nouvelle va a cote (canBeReplaced).
         let full_vine = full_vine || (target == blocks::OCHIBA && nb == blocks::OCHIBA);
         // Les plantes que l'eau porte (kombu, amamo, corail) ne se remplacent pas.
@@ -3731,7 +3736,7 @@ impl Server {
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
             // Le lichen : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
-            blocks::HOTARU | blocks::URUSHI_KAI => {
+            blocks::HOTARU | blocks::URUSHI_KAI | shared::goke::SUJI => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 match shared::hotaru::placement_of(&get, cell, look, nb) {
                     Some(m) => m,
@@ -5175,6 +5180,7 @@ impl Server {
         self.tick_toro();
         self.tick_kanju();
         self.tick_vibrations();
+        self.tick_goke();
         self.tick_raids();
         self.tick_charges();
         self.tick_seats();
@@ -5373,7 +5379,10 @@ impl Server {
             self.broadcast_all(msg, None);
         }
         for (at, points) in std::mem::take(&mut self.xp_due) {
-            self.spawn_xp(at, points);
+            // Une haha-goke proche recueille l'experience des morts (D15h).
+            if !self.goke_bloom(at, points) {
+                self.spawn_xp(at, points);
+            }
         }
         // Devant un autel, ce qui change dans les cases change ce qu'il propose.
         let altars: Vec<(u32, [i32; 3])> = self.clients.iter().filter(|(_, c)| c.inv_dirty).filter_map(|(id, c)| if let Win::Enchant(at) = c.window { Some((*id, at)) } else { None }).collect();

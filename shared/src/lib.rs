@@ -43,6 +43,7 @@ pub mod umihotaru;
 pub mod awa;
 pub mod shonyu;
 pub mod suisho;
+pub mod goke;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

@@ -1410,7 +1410,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA)
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA) || b == crate::goke::SUJI
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1549,6 +1549,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     // La famille de la sasayaki-goke : elle-meme au Toucher de soie, rien sinon (de l'experience, `block_xp`).
     if crate::sasayaki::is(b) {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
+    }
+    // La sasayaki-suji : une piece par face, au Toucher de soie seulement.
+    if b == crate::goke::SUJI {
+        return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, crate::hotaru::count(m).max(1) as u8)] } else { vec![] };
     }
     // Le shinbitsu : lui-meme au Toucher de soie, huit obsidiennes sinon.
     if b == crate::shinbitsu::SHINBITSU && ench.level(e::SILK_TOUCH) > 0 {
@@ -2255,6 +2259,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::suisho::BUD_M as Id => "Pousse de suishō",
             _ if id == crate::suisho::BUD_L as Id => "Grande pousse de suishō",
             _ if id == crate::suisho::KAGE_SHOJI as Id => "Kage-shōji",
+            _ if id == crate::goke::SUJI as Id => "Sasayaki-suji",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

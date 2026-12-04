@@ -274,7 +274,7 @@ impl Server {
                 }
             }
             // Le lichen perd les faces qui ne tiennent plus, et disparait sans elles (MultifaceBlock.updateShape).
-            HOTARU | URUSHI_KAI => {
+            HOTARU | URUSHI_KAI | shared::goke::SUJI => {
                 if (0..6).all(|k| self.world.get(add(p, shared::signal::DIRS6[k])).is_some()) {
                     let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                     let n = shared::hotaru::pruned(&get, p, m);

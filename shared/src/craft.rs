@@ -877,6 +877,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // Le suishō (D15g) : quatre eclats en bloc ; quatre eclats autour d'une paroi shōji, deux kage-shōji.
     square(v, SUISHO, crate::suisho::SUISHO_BLOCK as Id, 1);
     add(v, &[" S ", "SGS", " S "], &[('S', SUISHO), ('G', GLASS as Id)], crate::suisho::KAGE_SHOJI as Id, 2);
+    // Le mimi-goke accorde (D15h) : trois eclats de suishō autour d'un mimi-goke.
+    add(v, &[" S ", "SMS"], &[('S', SUISHO), ('M', crate::sasayaki::MIMI as Id)], crate::sasayaki::MIMI_CHOSEI as Id, 1);
     // Le kanju : huit coquilles d'omugai autour d'un umi-no-kokoro.
     add(v, &["SSS", "SHS", "SSS"], &[('S', OMUGAI_KARA), ('H', UMI_KOKORO)], crate::kanju::KANJU as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.

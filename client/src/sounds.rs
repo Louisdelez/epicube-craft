@@ -593,6 +593,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("gong", Some(at), 0.5, 2.8, audio::RANGE),
             _ => audio::play_tuned("gong", Some(at), 0.2, 3.2, audio::RANGE * 0.5),
         },
+        // La sasayaki-goke s'etend (0, un froissement mouille) ; la haha-goke eclot (1, un souffle grave) ; une
+        // pousse nait (2).
+        kind::GOKE => match pitch {
+            0 => audio::play_tuned("plouf", Some(at), 0.25, 0.7, audio::RANGE * 0.5),
+            1 => audio::play_tuned("gong", Some(at), 0.5, 0.45, audio::RANGE),
+            _ => audio::play_tuned("plouf", Some(at), 0.4, 1.1, audio::RANGE),
+        },
         // Le kaimen boit l'eau (0, un gargouillis grave) ; gorge d'eau, il seche a Yomi (1, un sifflement).
         kind::KAIMEN => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),

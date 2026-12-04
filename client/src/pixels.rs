@@ -3451,6 +3451,8 @@ fn ishi_tiles(img: &mut Img) {
     for k in 0..4u8 {
         bud_icon(k).blit(img, at(224 + k as u16), 255);
     }
+    // La sasayaki-suji, les veines de la mousse des murmures.
+    suji().blit(img, at(228), 255);
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
@@ -3549,6 +3551,33 @@ fn suisho(k: u8) -> Canvas {
 
 /// L'image en main d'une pousse de suishō (`k` 0 a 2) ou du cristal de roche (3) : une a cinq aiguilles de cristal
 /// dressees, de plus en plus hautes, claires a gauche, ombrees a droite, cernees de violet.
+/// La sasayaki-suji : des veines bleu nuit qui se ramifient sur un fond vide, avec des points d'un cyan pale ou
+/// elles se croisent (le motif se raccorde d'une case a l'autre).
+fn suji() -> Canvas {
+    drawn(false, move |x, y| {
+        let w = std::f32::consts::TAU / N as f32;
+        let a = (2.0 * w * x + 1.6 * (w * y).sin()).sin();
+        let b = (3.0 * w * y + 1.4 * (2.0 * w * x).sin()).sin();
+        let c = (w * (x + y) + 1.2 * (3.0 * w * y).cos()).sin();
+        let (xi, yi) = (x as i32, y as i32);
+        let near = [a.abs() < 0.16, b.abs() < 0.14, c.abs() < 0.12];
+        let n = near.iter().filter(|v| **v).count();
+        if n >= 2 {
+            0xFF9C_F0F0
+        } else if n == 1 {
+            if shared::util::hash(xi, yi, 5, 681) % 9 == 0 {
+                0xFF2A_7C88
+            } else if a.abs() < 0.07 || b.abs() < 0.06 {
+                0xFF0C_2E3A
+            } else {
+                0xFF14_4652
+            }
+        } else {
+            0
+        }
+    })
+}
+
 fn bud_icon(k: u8) -> Canvas {
     let spikes: &[(f32, f32, f32)] = match k {
         0 => &[(16.0, 4.0, 10.0), (21.0, 2.5, 6.0)],
