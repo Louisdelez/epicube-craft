@@ -8,11 +8,12 @@ use std::sync::OnceLock;
 
 /// Cote d'une page de l'atlas en pixels.
 pub const AT: usize = 2048;
-/// Pages de l'atlas, l'une sous l'autre dans les coordonnees de texture (v de 0 a 4) : les textures du jeu,
+/// Pages de l'atlas, l'une sous l'autre dans les coordonnees de texture (v de 0 a 5) : les textures du jeu,
 /// celles des mods (peintes a part, voir `mods::paint`), la suite des textures du jeu (tuiles 2048 a 3071,
-/// nouveaux objets et leurs modeles), puis les blocs teints (tuiles 3072 a 4095). L'image du jeu garde les
-/// quatre pages ; la deuxieme y reste vide.
-pub const PAGES: usize = 5;
+/// nouveaux objets et leurs modeles), les blocs teints (tuiles 3072 a 4095), les pierres et le rangement (4096 a
+/// 5119, et des modeles), puis les modeles venus ensuite (`models::cell_origin`). L'image du jeu garde toutes les
+/// pages ; la deuxieme y reste vide.
+pub const PAGES: usize = 6;
 /// Cote d'une tuile en pixels.
 pub const TILE: usize = 64;
 /// Zone de la police : cases de 64 px a partir de cette ligne.

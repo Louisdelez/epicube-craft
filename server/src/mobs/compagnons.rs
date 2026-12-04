@@ -399,7 +399,7 @@ impl Server {
         // okami ; l'usagi pour le neko sauvage (NonTameRandomTargetGoal).
         if m.pet.prey.is_none() && self.rng.range(0, 10) == 0 {
             let wild = m.pet.owner.is_none();
-            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE)) || k == mk::SKELETON } else { wild && k == mk::USAGI };
+            let hunts = |k: u8| if okami { (wild && matches!(k, mk::SHEEP | mk::USAGI | mk::KITSUNE)) || mk::bone_kind(k) } else { wild && k == mk::USAGI };
             let prey = scene
                 .bodies
                 .iter()

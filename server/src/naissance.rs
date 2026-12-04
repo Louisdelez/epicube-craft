@@ -179,6 +179,21 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
         }
         list.push(Entry { kind: mk::SUNA_ONI, weight: 80, min: 4, max: 4 });
     }
+    // Le samourai squelette partage sa place : avec le yuki-bushi dans les neiges (20 contre 80, comme le stray des
+    // plaines enneigees), le doro-bushi dans les marais (70 contre 30, le bogged), le kare-bushi dans les dunes
+    // (50 contre 50, le parched) ; tous par quatre.
+    let bushi = match biome {
+        Biome::Snow => Some((20, mk::YUKI_BUSHI, 80)),
+        Biome::Swamp => Some((70, mk::DORO_BUSHI, 30)),
+        Biome::Desert => Some((50, mk::KARE_BUSHI, 50)),
+        _ => None,
+    };
+    if let Some((left, kind, weight)) = bushi {
+        for e in list.iter_mut().filter(|e| e.kind == mk::SKELETON) {
+            e.weight = left;
+        }
+        list.push(Entry { kind, weight, min: 4, max: 4 });
+    }
     list
 }
 
@@ -474,7 +489,8 @@ impl Server {
                 let ok = if monster {
                     let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && fb != BEDROCK && !blocks::foliage(fb) && !shared::dyes::is_glass(fb);
                     // Le suna-oni ne nait qu'a ciel ouvert (Husk.checkHuskSpawnRules : canSeeSky).
-                    let sky = kind != mk::SUNA_ONI || self.top_solid(px, pz).is_none_or(|top| top < y);
+                    // Le yuki-bushi et le kare-bushi aussi (Stray, Parched : canSeeSky).
+                    let sky = !matches!(kind, mk::SUNA_ONI | mk::YUKI_BUSHI | mk::KARE_BUSHI) || self.top_solid(px, pz).is_none_or(|top| top < y);
                     if !ground || !sky || *budget == 0 {
                         false
                     } else {
@@ -766,6 +782,14 @@ mod tests {
         let dunes = monsters(Biome::Desert);
         assert_eq!((weight(&dunes, mk::ZOMBIE), weight(&dunes, mk::SUNA_ONI)), (19, 80));
         assert!(is_monster(mk::SUNA_ONI) && despawns(mk::SUNA_ONI));
+        // Les samourais des neiges, des marais et des dunes.
+        assert_eq!((weight(&dunes, mk::SKELETON), weight(&dunes, mk::KARE_BUSHI)), (50, 50));
+        let snow = monsters(shared::gen::Biome::Snow);
+        assert_eq!((weight(&snow, mk::SKELETON), weight(&snow, mk::YUKI_BUSHI)), (20, 80));
+        let swamp = monsters(shared::gen::Biome::Swamp);
+        assert_eq!((weight(&swamp, mk::SKELETON), weight(&swamp, mk::DORO_BUSHI)), (70, 30));
+        assert_eq!(weight(&monsters(shared::gen::Biome::Plains), mk::SKELETON), 100);
+        assert!(is_monster(mk::DORO_BUSHI) && despawns(mk::YUKI_BUSHI));
     }
 
     /// D9a : l'ika nait dans les eaux de surface, la hotaru-ika dans les eaux noires des profondeurs, jamais a

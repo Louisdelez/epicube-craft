@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 68] = [
+pub const NAMES: [&str; 71] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -82,6 +82,9 @@ pub const NAMES: [&str; 68] = [
     "kesaran",
     "suna_oni",
     "funayurei",
+    "yuki_bushi",
+    "doro_bushi",
+    "kare_bushi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -367,7 +370,72 @@ fn oni_body(v: &mut Vec<Raw>, skin: Col, horn: Col, tiger: Col, eye: Col) {
 
 fn samurai(v: &mut Vec<Raw>) {
     // Samourai squelette : armure laquee rouge, casque kabuto a cornes dorees, arc.
-    let (bone, armor, navy, gold) = ([232, 230, 218], [180, 42, 52], [42, 48, 92], [252, 208, 72]);
+    samurai_body(v, [232, 230, 218], [180, 42, 52], [42, 48, 92], [252, 208, 72], [255, 60, 60]);
+    samurai_bow(v, [140, 96, 60]);
+}
+
+/// Les champignons du doro-bushi : les dernieres pieces de son modele, qu'il perd quand on le tond.
+pub const DORO_MUSHROOM_PARTS: usize = 6;
+
+fn yuki_bushi(v: &mut Vec<Raw>) {
+    // Yuki-bushi : le samourai des neiges, les os bleuis de givre, l'armure blanche et bleu glace, un manteau de
+    // paille mino poudre de neige sur les epaules, des glacons au bord du casque, les yeux d'un bleu pale.
+    let (frost, ice, deep, silver, straw, snow) = ([206, 222, 236], [224, 238, 248], [74, 104, 150], [196, 214, 232], [196, 178, 128], [246, 250, 255]);
+    samurai_body(v, frost, ice, deep, silver, [120, 220, 255]);
+    // Le mino : des brins de paille sur le dos et les epaules, la neige par-dessus.
+    b(v, [0.0, 1.16, -0.15], [0.26, 0.3, 0.03], straw);
+    pair(v, [0.25, 1.38, -0.02], [0.08, 0.05, 0.16], straw);
+    b(v, [0.0, 1.44, -0.15], [0.26, 0.04, 0.035], snow);
+    pair(v, [0.25, 1.44, -0.02], [0.08, 0.015, 0.16], snow);
+    for x in [-0.18, -0.06, 0.06, 0.18] {
+        b(v, [x, 0.86, -0.155], [0.02, 0.06, 0.02], straw);
+    }
+    // Les glacons au bord du casque.
+    for x in [-0.18, -0.06, 0.06, 0.18] {
+        b(v, [x, 1.78, 0.3], [0.015, 0.05, 0.015], [214, 240, 252]);
+    }
+    samurai_bow(v, [120, 110, 104]);
+}
+
+fn doro_bushi(v: &mut Vec<Raw>) {
+    // Doro-bushi : le samourai des marais, les os verdis de vase, l'armure de mousse et de bois pourri, des algues
+    // pendantes, les yeux verts ; des champignons poussent sur son casque (on les tond).
+    let (moss_bone, moss, rot, copper, weed) = ([184, 196, 152], [74, 98, 58], [78, 62, 44], [166, 132, 76], [58, 112, 74]);
+    samurai_body(v, moss_bone, moss, rot, copper, [150, 255, 120]);
+    b(v, [-0.12, 1.0, 0.124], [0.025, 0.16, 0.004], weed);
+    b(v, [0.15, 1.18, 0.124], [0.02, 0.1, 0.004], weed);
+    pair(v, [0.32, 1.12, 0.06], [0.02, 0.12, 0.004], weed);
+    b(v, [0.0, 1.62, -0.225], [0.12, 0.12, 0.006], weed);
+    samurai_bow(v, [96, 82, 52]);
+    // Les champignons (DORO_MUSHROOM_PARTS) : un beni-tengu-take rouge a pois et un shiitake brun.
+    b(v, [-0.12, 2.0, 0.04], [0.02, 0.05, 0.02], [236, 228, 208]);
+    b(v, [-0.12, 2.07, 0.04], [0.07, 0.03, 0.07], [214, 44, 40]);
+    b(v, [-0.1, 2.1, 0.06], [0.015, 0.004, 0.015], WHITE);
+    b(v, [0.14, 1.98, -0.08], [0.02, 0.04, 0.02], [228, 214, 186]);
+    b(v, [0.14, 2.04, -0.08], [0.06, 0.025, 0.06], [140, 96, 60]);
+    b(v, [0.09, 2.0, 0.2], [0.012, 0.03, 0.012], [214, 44, 40]);
+}
+
+fn kare_bushi(v: &mut Vec<Raw>) {
+    // Kare-bushi : le samourai desseche des dunes, les os jaunis de soleil, l'armure ocre passee, un voile de toile
+    // sur la nuque et le bas du visage, des bandes sur les bras ; les yeux d'ambre.
+    let (dry, ochre, dusk, bronze, cloth) = ([228, 208, 162], [178, 128, 72], [118, 88, 58], [196, 150, 84], [222, 206, 170]);
+    samurai_body(v, dry, ochre, dusk, bronze, [255, 176, 60]);
+    b(v, [0.0, 1.6, -0.225], [0.22, 0.14, 0.01], cloth);
+    b(v, [0.0, 1.54, 0.226], [0.2, 0.06, 0.005], cloth);
+    pair(v, [0.32, 0.9, 0.0], [0.055, 0.025, 0.055], cloth);
+    pair(v, [0.32, 1.06, 0.0], [0.055, 0.025, 0.055], cloth);
+    samurai_bow(v, [150, 112, 70]);
+}
+
+/// L'arc des samourais, les dernieres pieces avant leurs ornements.
+fn samurai_bow(v: &mut Vec<Raw>, wood: Col) {
+    b(v, [0.34, 1.02, 0.2], [0.02, 0.42, 0.02], wood);
+    b(v, [0.34, 1.02, 0.14], [0.005, 0.4, 0.005], WHITE);
+}
+
+/// Le corps d'un samourai squelette, a ses couleurs (os, armure, sous-vetement et casque, ornements, yeux).
+fn samurai_body(v: &mut Vec<Raw>, bone: Col, armor: Col, navy: Col, gold: Col, eye: Col) {
     legs(v, [0.1, 0.36, 0.0], [0.06, 0.36, 0.06], bone, 1);
     b(v, [0.0, 0.8, 0.0], [0.24, 0.1, 0.13], armor);
     b(v, [0.0, 1.12, 0.0], [0.22, 0.26, 0.12], armor);
@@ -378,7 +446,7 @@ fn samurai(v: &mut Vec<Raw>) {
     pair(v, [0.32, 0.98, 0.0], [0.05, 0.24, 0.05], bone);
     b(v, [0.0, 1.66, 0.0], [0.22, 0.2, 0.22], bone);
     pair(v, [0.09, 1.69, 0.222], [0.058, 0.058, 0.005], BLACK);
-    pair(v, [0.09, 1.69, 0.228], [0.022, 0.022, 0.004], [255, 60, 60]);
+    pair(v, [0.09, 1.69, 0.228], [0.022, 0.022, 0.004], eye);
     b(v, [0.0, 1.6, 0.222], [0.025, 0.03, 0.005], BLACK);
     b(v, [0.0, 1.52, 0.222], [0.11, 0.03, 0.005], [196, 194, 184]);
     for x in [-0.055, 0.0, 0.055] {
@@ -390,9 +458,6 @@ fn samurai(v: &mut Vec<Raw>) {
     pair_r(v, [0.28, 1.76, -0.02], [0.03, 0.1, 0.2], navy, [0.0, 0.0, -14.0]);
     pair_r(v, [0.13, 2.1, 0.2], [0.03, 0.15, 0.015], gold, [0.0, 0.0, -26.0]);
     b(v, [0.0, 1.99, 0.24], [0.04, 0.04, 0.015], gold);
-    // Arc.
-    b(v, [0.34, 1.02, 0.2], [0.02, 0.42, 0.02], [140, 96, 60]);
-    b(v, [0.34, 1.02, 0.14], [0.005, 0.4, 0.005], WHITE);
 }
 
 fn tsuchigumo(v: &mut Vec<Raw>) {
@@ -818,7 +883,7 @@ pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     };
     let (y, half) = match kind {
         ZOMBIE | SUNA_ONI | FUNAYUREI => (2.0, 0.28),
-        SKELETON => (1.98, 0.27),
+        SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI => (1.98, 0.27),
         _ => (1.95, 0.25),
     };
     vec![
@@ -2132,6 +2197,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KESARAN => kesaran(&mut v),
         SUNA_ONI => suna_oni(&mut v),
         FUNAYUREI => funayurei(&mut v),
+        YUKI_BUSHI => yuki_bushi(&mut v),
+        DORO_BUSHI => doro_bushi(&mut v),
+        KARE_BUSHI => kare_bushi(&mut v),
         _ => player(&mut v),
     }
     v
@@ -2154,6 +2222,8 @@ pub fn cell_origin(index: usize) -> (usize, usize) {
         // plus bas.
         // La troisieme page est pleine : le modele 52 et les suivants vont sur la cinquieme, sous les cases
         // d'objets (`items3d::PAGE5_Y`), deux rangees de huit.
+        // La cinquieme page est pleine a son tour : le modele 68 et les suivants vont sur la sixieme, huit par rangee.
+        i if i >= 68 => ((i - 68) % 8 * CELL, 5 * AT + (i - 68) / 8 * CELL),
         i if i >= 52 => ((i - 52) % 8 * CELL, PAGE5_MODEL_Y + (i - 52) / 8 * CELL),
         i if i >= 20 => page3(i - 4),
         i if i >= 14 => page3(i - 12),

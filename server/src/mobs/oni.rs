@@ -213,7 +213,7 @@ impl Server {
     /// Mob.finalizeSpawn pour l'oni et le samourai squelette : armure, arme, ramassage, et le petit oni.
     pub(crate) fn monster_finalize(&mut self, id: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
-        if !mk::oni_kind(kind) && kind != mk::SKELETON {
+        if !mk::oni_kind(kind) && !mk::bone_kind(kind) {
             return;
         }
         let special = self.special_multiplier();
@@ -497,7 +497,7 @@ impl Server {
             }
             // Le samourai squelette ne prend pas d'arme a la main : il a son arc.
             let slot = slot_for(d.stack.id);
-            if slot == 0 && m.kind == mk::SKELETON {
+            if slot == 0 && mk::bone_kind(m.kind) {
                 continue;
             }
             let prefers = if m.kind == mk::FUNAYUREI { super::funayurei::better_for_funa(&d.stack, m.gear(slot).as_ref()) } else { None };
@@ -535,7 +535,7 @@ impl Server {
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
-        if !matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI | mk::SKELETON | mk::SPIDER | mk::BOMBYX) {
+        if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::BOMBYX)) {
             return;
         }
         // La cible qu'il avait deja, sinon qui l'a frappe.
@@ -701,6 +701,14 @@ impl Server {
                         m.set_gear(1 + slot as usize, Some(Stack::new(items::armor_id(slot, t), 1)));
                     }
                 }
+            }
+        }
+        // Les trois samourais : des neiges, des marais, des dunes.
+        for (x, kind) in [(-3.0, mk::YUKI_BUSHI), (0.0, mk::DORO_BUSHI), (3.0, mk::KARE_BUSHI)] {
+            let id = self.next_drop;
+            self.spawn_mob(kind, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 11.5), 0.0, mk::max_hp(kind));
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
             }
         }
         // Deux funayurei : l'un a sa louche, l'autre a son yari.

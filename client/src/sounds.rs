@@ -149,6 +149,10 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::SUNA_ONI => ("oni", 0.65),
         // Le funayurei : un gargouillis, la voix de l'oni noyee.
         mk::FUNAYUREI => ("plouf", 0.7),
+        // Les samourais des neiges, des marais, des dunes : la voix du samourai squelette, plus grave ou plus seche.
+        mk::YUKI_BUSHI => ("squelette", 0.85),
+        mk::DORO_BUSHI => ("squelette", 0.75),
+        mk::KARE_BUSHI => ("squelette", 1.15),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

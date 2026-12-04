@@ -111,7 +111,7 @@ pub const DIFFICULTIES: [&str; 4] = ["paisible", "facile", "normale", "difficile
 /// Moments de la journee et l'heure correspondante.
 pub const TIMES: [(&str, f64); 6] = [("aube", 6.0), ("jour", 8.0), ("midi", 12.0), ("crepuscule", 18.0), ("nuit", 20.0), ("minuit", 0.0)];
 /// Creatures que l'on peut invoquer.
-pub const MOBS: [(&str, u8); 56] = [
+pub const MOBS: [(&str, u8); 59] = [
     ("cerf", mk::COW),
     ("sanglier", mk::PIG),
     ("tanuki", mk::SHEEP),
@@ -168,6 +168,9 @@ pub const MOBS: [(&str, u8); 56] = [
     ("kesaran", mk::KESARAN),
     ("suna-oni", mk::SUNA_ONI),
     ("funayurei", mk::FUNAYUREI),
+    ("yuki-bushi", mk::YUKI_BUSHI),
+    ("doro-bushi", mk::DORO_BUSHI),
+    ("kare-bushi", mk::KARE_BUSHI),
 ];
 
 /// Longueur maximale d'un message.

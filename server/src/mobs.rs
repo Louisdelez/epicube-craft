@@ -29,6 +29,7 @@ pub(crate) mod omugai;
 pub(crate) mod kesaran;
 pub(crate) mod oni;
 pub(crate) mod funayurei;
+pub(crate) mod bushi;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -199,6 +200,10 @@ impl Mob {
         if self.kind == mk::USAGI {
             return Some(self.pet.variant as i16);
         }
+        // Le doro-bushi tondu a perdu ses champignons (bit 4).
+        if self.kind == mk::DORO_BUSHI {
+            return Some(if self.shorn > 0.0 { 16 } else { 0 });
+        }
         (self.kind == mk::SHEEP).then(|| (self.pet.variant & 15) as i16 | if self.shorn > 0.0 { 16 } else { 0 })
     }
 }
@@ -233,6 +238,8 @@ enum Act {
     Hurt(u32, f64, Vec3, u32),
     Explode(Vec3),
     Shoot(Vec3, Vec3, u8),
+    /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
+    Arrow(Vec3, Vec3, f64, Option<u16>),
     Drop(Vec3, Stack),
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
@@ -346,7 +353,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
         mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI => vec![some(items::ROTTEN, 0, 2, rng)],
-        mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
+        k if mk::bone_kind(k) => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
         mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng), some(items::YUREI_VEIL, 0, 1, rng)],
@@ -1256,7 +1263,7 @@ impl Server {
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
-                mk::SKELETON => Some(mk::OKAMI),
+                k if mk::bone_kind(k) => Some(mk::OKAMI),
                 mk::BOMBYX => Some(mk::NEKO),
                 _ => None,
             };
@@ -1272,7 +1279,7 @@ impl Server {
                 let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
                 want = away * speed * if from.distance(m.pos) < 7.0 { 1.2 } else { 1.0 };
                 face = Some(away);
-                if m.kind == mk::SKELETON {
+                if mk::bone_kind(m.kind) {
                     m.fuse = 0.0;
                 }
             } else if let Some(((pid, ppos, _, _), dist)) = target {
@@ -1281,7 +1288,7 @@ impl Server {
                 let dir = to.normalize_or_zero();
                 face = Some(dir);
                 match m.kind {
-                    mk::SKELETON => {
+                    k if mk::bone_kind(k) => {
                         // Comme RangedBowAttackGoal : a 15 blocs, il tourne autour de sa cible (il change de sens trois
                         // fois sur dix par seconde), recule sous 11,25 blocs ; il bande l'arc une seconde, tire, puis
                         // attend une seconde en difficile, deux sinon.
@@ -1305,14 +1312,15 @@ impl Server {
                             m.fuse += DT;
                             if m.fuse >= 1.0 && m.atk_cd <= 0.0 {
                                 m.fuse = 0.0;
-                                m.atk_cd = if difficulty >= shared::rules::HARD { 1.0 } else { 2.0 };
+                                m.atk_cd = bushi::interval(m.kind, difficulty >= shared::rules::HARD);
                                 // Vise le tiers de la hauteur, releve de 0,2 par bloc, avec un jeu de 14 - 4 x difficulte.
                                 let from = m.pos + Vec3::Y * 1.5;
                                 let mut aim = *ppos + Vec3::Y * 0.6 - from;
                                 aim.y += flat * 0.2;
                                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
-                                acts.push(Act::Shoot(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, 0));
+                                let base = bushi::arrow_base(&mut self.rng, difficulty);
+                                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind)));
                             }
                         } else {
                             m.fuse = 0.0;
@@ -1523,7 +1531,7 @@ impl Server {
             // l'eau et de la pluie, une chance de (1 - 0,4) x 2 sur 30 par tick de prendre feu pour 8 s. Un kabuto les
             // abrite (et s'use de 0 ou 1 cran) ; le bajo abrite le kusare-uma (sunProtectionSlot).
             let head = [c[0], (m.pos.y + h * 0.85).floor() as i32, c[2]];
-            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::SKELETON | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
+            if day && matches!(m.kind, mk::ZOMBIE | mk::FUNAYUREI | mk::SKELETON | mk::YUKI_BUSHI | mk::DORO_BUSHI | mk::KUSARE_UMA) && self.precip_at(c) != crate::meteo::Precip::Rain && self.world.get(head).is_none_or(|(b, _)| b != WATER) {
                 if self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 {
                     if m.kind == mk::KUSARE_UMA {
                         if montures::armor_tier(&self.world, m.id) == 0 {
@@ -1842,6 +1850,10 @@ impl Server {
                         if m.kind == mk::FUNAYUREI && m.slayer.is_some() && drops && self.rng.d() < 0.11 + 0.02 * looting as f64 {
                             acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::COPPER_INGOT, 1)));
                         }
+                        // Les ya enduites du yuki-bushi, du doro-bushi, du kare-bushi (voir `bushi`).
+                        if m.slayer.is_some() && drops {
+                            list.extend(bushi::tipped_loot(m.kind, looting, &mut self.rng));
+                        }
                         if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
                             acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
                         }
@@ -1979,6 +1991,12 @@ impl Server {
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
+                Act::Arrow(from, vel, base, tip) => {
+                    self.spawn_shot(from, vel, 0, base, None, None);
+                    if let Some(t) = tip {
+                        self.tip_last_proj(t);
+                    }
+                }
                 Act::Spit(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -2427,6 +2445,16 @@ impl Server {
             self.shatter(at, st, direct);
         }
         for (potion, player, mob) in tipped {
+            // L'effet entier d'une fleche de samourai.
+            if let Some(e) = bushi::own_effect(potion) {
+                if let Some(id) = player {
+                    self.apply_effect(id, e.clone(), 1.0);
+                }
+                if let Some(id) = mob {
+                    self.mob_effect(id, e, 1.0);
+                }
+                continue;
+            }
             let st = shared::potion::stack(items::TIPPED_ARROW, potion);
             self.tipped_hit(&st, player, mob);
         }
@@ -2870,6 +2898,10 @@ impl Server {
         }
         // Un karakuri : lui reprendre ce qu'il tient, le cirer, le gratter (voir `karakuri`).
         if self.karakuri_interact(id, mob_id) {
+            return;
+        }
+        // Des ciseaux sur un doro-bushi (voir `bushi`).
+        if self.doro_shear(id, mob_id) {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };

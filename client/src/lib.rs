@@ -4204,7 +4204,15 @@ impl App {
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
                 let bare = mk::oni_kind(m.kind) && m.gear.0 != 0 && own.is_none();
-                let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };
+                // Le doro-bushi tondu a perdu ses champignons (bit 4 de son etat).
+                let shorn = m.kind == mk::DORO_BUSHI && (m.state.max(0.0) as i16) & 16 != 0;
+                let n = if bare {
+                    model.parts.len().saturating_sub(models::ONI_CLUB_PARTS)
+                } else if shorn {
+                    model.parts.len().saturating_sub(models::DORO_MUSHROOM_PARTS)
+                } else {
+                    model.parts.len()
+                };
                 push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
             }
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
@@ -4254,7 +4262,7 @@ impl App {
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
-            let suited = (mk::oni_kind(m.kind) || m.kind == mk::SKELETON) && own.is_none();
+            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind)) && own.is_none();
             if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
