@@ -230,7 +230,7 @@ impl Server {
                 }
                 (true, None)
             }
-            _ if items::wear_slot(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
+            _ if items::armor_slot_of(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
             _ => {
                 self.drop_front(mouth, dv, st);
                 (true, None)
@@ -293,7 +293,7 @@ impl Server {
 
     /// Une piece d'armure enfilee par le joueur qui se tient devant le lanceur, si sa place est libre.
     fn dress_in_front(&mut self, front: [i32; 3], st: Stack) -> bool {
-        let Some(slot) = items::wear_slot(st.id) else { return false };
+        let Some(slot) = items::armor_slot_of(st.id) else { return false };
         let dim = self.dim;
         for c in self.clients.values_mut() {
             let p = c.pos;

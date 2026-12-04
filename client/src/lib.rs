@@ -834,6 +834,16 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
         bx([0.0, 1.85, -0.01], [0.3, 0.02, 0.3], rim, 0);
         bx([0.0, 1.9, 0.29], [0.08, 0.03, 0.03], [226, 186, 72], 0);
     }
+    if gear[0] == shared::blocks::CARVED_KABOCHA as u16 {
+        // La kabocha sculptee coiffee : la courge orangee, sa queue, ses yeux et sa bouche creuses.
+        let (rind, hole) = ([226, 132, 40], [58, 30, 12]);
+        bx([0.0, 1.74, 0.0], [0.29, 0.29, 0.29], rind, 0);
+        bx([0.0, 2.06, 0.0], [0.04, 0.04, 0.04], [92, 120, 48], 0);
+        for x in [-0.11, 0.11] {
+            bx([x, 1.8, 0.292], [0.055, 0.045, 0.006], hole, 0);
+        }
+        bx([0.0, 1.63, 0.292], [0.14, 0.03, 0.006], hole, 0);
+    }
     if let Some([plate, lace, trim]) = look(gear[0]) {
         if items::armor(gear[0]).is_some_and(|a| a.1 == 0) {
             // Chapeau kasa : un large cone de paille.
@@ -4265,6 +4275,16 @@ impl App {
                 };
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(1.4);
                 push_item(&mut ents, parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
+            }
+            // Le yurei, le bloc qu'il emporte, tenu devant lui.
+            if m.kind == mk::SHADE && m.gear.0 != 0 && own.is_none() {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let at = origin + world(Vec3::new(0.0, 1.5, 0.42) * k);
+                match shapes.get(&m.gear.0) {
+                    Some(parts) => push_item(&mut ents, parts, at, basis, 0.5 * k, l),
+                    None => push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::splat(0.25 * k), [255; 4], Tex::Tile(items::icon(m.gear.0)), l),
+                }
             }
             // Le kesaran-pasaran, ce qu'on lui a confie, serre dans ses pattes.
             if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KESARAN) {

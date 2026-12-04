@@ -173,7 +173,7 @@ impl Server {
         let Some(c) = self.clients.get(&id) else { return false };
         match slot {
             SlotRef::CraftOut => false,
-            SlotRef::Armor(i) => items::wear_slot(st.id) == Some(i),
+            SlotRef::Armor(i) => items::armor_slot_of(st.id) == Some(i),
             SlotRef::Cont(k) if matches!(c.window, Win::Brewing(_)) => Server::brewer_accepts(k, st),
             // L'autel : sa seconde case ne prend que du gunjo.
             SlotRef::Craft(1) if matches!(c.window, Win::Enchant(_)) => st.id == items::GUNJO,

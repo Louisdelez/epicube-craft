@@ -37,6 +37,7 @@ pub(crate) mod mushi;
 pub(crate) mod makura;
 pub(crate) mod tsukimono;
 pub(crate) mod chochin;
+pub(crate) mod yurei;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -145,6 +146,8 @@ pub struct Mob {
     pub(crate) hunt: Option<u32>,
     /// La meche de la lanterne hantee (voir `chochin`).
     pub(crate) chochin: chochin::Chochin,
+    /// Ce que fait le yurei de sa proie (voir `yurei`).
+    pub(crate) yurei: yurei::Yurei,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -590,6 +593,7 @@ impl Server {
             tsuki: tsukimono::Tsuki::default(),
             hunt: None,
             chochin: chochin::Chochin::default(),
+            yurei: yurei::Yurei::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -929,7 +933,7 @@ impl Server {
         let gazes: HashMap<u32, (Vec3, Vec3)> = self
             .clients
             .iter()
-            .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim)
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && !yurei::masked(c))
             .map(|(id, c)| (*id, (c.eye(), Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos()))))
             .collect();
         // Le conducteur de chaque vehicule (son premier passager, s'il est un joueur) : son regard et ses touches.
@@ -1247,6 +1251,9 @@ impl Server {
             } else {
                 speed
             };
+            // Le yurei fache va une fois et demie plus vite ; il emporte et repose des blocs (voir `yurei`).
+            let speed = if m.kind == mk::SHADE && m.target.is_some() { speed * yurei::ANGRY_SPEED } else { speed };
+            self.yurei_blocks(m);
             let mut want = Vec3::ZERO;
             let mut face: Option<Vec3> = None;
 
@@ -1300,11 +1307,7 @@ impl Server {
                     m.target = gazes
                         .iter()
                         .filter(|(id, _)| players.iter().any(|p| p.0 == **id && !p.3))
-                        .filter(|(_, (eye, look))| {
-                            let to = head - *eye;
-                            let d = to.length();
-                            d < 64.0 && look.dot(to / d) > 1.0 - 0.025 / d && shared::path::sees(&self.world, *eye, head)
-                        })
+                        .filter(|(_, (eye, look))| eye.distance(head) < 64.0 && yurei::stares(&self.world, *eye, *look, head))
                         .map(|(id, _)| *id)
                         .next();
                     if m.target.is_some() {
@@ -1341,6 +1344,14 @@ impl Server {
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
             // La meche de la lanterne hantee (voir `chochin`) : tant qu'elle brule, elle ne bouge plus.
             let burning = self.chochin_step(m, target.map(|(p, d)| (p.1, d)), &mut acts);
+            // Le yurei fixe se fige, ou s'eclipse de trop pres ; loin de sa proie, il s'en rapproche (voir `yurei`).
+            let frozen = if m.kind == mk::SHADE {
+                let head = m.pos + Vec3::Y * (h - 0.35);
+                let prey = target.map(|(p, _)| (p.1, gazes.get(&p.0).is_some_and(|(eye, look)| yurei::stares(&self.world, *eye, *look, head))));
+                self.yurei_step(m, prey)
+            } else {
+                false
+            };
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
             let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
                 self.oni_hunt(m, &scene, day)
@@ -1443,15 +1454,6 @@ impl Server {
                             // Le tsukimono qu'on exorcise frappe plus fort (force I).
                             let dmg = dmg + if m.tsuki.cure > 0 { tsukimono::CURE_STRENGTH } else { 0.0 };
                             acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5, m.id));
-                        }
-                        // L'ombre comble la distance en se teleportant.
-                        if m.kind == mk::SHADE && dist > 16.0 && m.tp_cd <= 0.0 {
-                            m.tp_cd = 5.0;
-                            let a = self.rng.d() * std::f64::consts::TAU;
-                            let dest = *ppos + Vec3::new(a.sin() * 3.0, 0.0, a.cos() * 3.0);
-                            if !overlaps(&self.world, dest, hw, h) {
-                                m.pos = dest;
-                            }
                         }
                     }
                 }
@@ -1645,7 +1647,7 @@ impl Server {
                     m.hurt_cd = 0.5;
                     acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
                     self.shade_blink(m);
-                } else if day && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && m.tp_cd <= 0.0 {
+                } else if day && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && m.tp_cd <= 0.0 && m.yurei.held >= 600 {
                     m.target = None;
                     self.shade_blink(m);
                 }
@@ -1661,8 +1663,8 @@ impl Server {
                 let panic = m.panic > 0.0;
                 self.usagi_hop(m, &mut want, panic);
             }
-            // La lanterne hantee qui brule ne bouge plus.
-            if burning {
+            // La lanterne hantee qui brule, le yurei qu'on fixe ne bougent plus.
+            if burning || frozen {
                 want = Vec3::ZERO;
             }
             // Physique.
@@ -1728,6 +1730,10 @@ impl Server {
             let feet = self.world.get(c).map_or(AIR, |x| x.0);
             if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {
                 m.hp -= 2.0 * DT;
+                // Le yurei s'en echappe neuf fois sur dix.
+                if m.kind == mk::SHADE && m.hp > 0.0 && m.tp_cd <= 0.0 && self.rng.range(0, 10) != 0 {
+                    self.shade_blink(m);
+                }
             }
             // En feu (Aura de feu, Flamme) : un point par seconde ; l'eau et la pluie l'eteignent.
             if m.fire > 0 {
@@ -1738,6 +1744,10 @@ impl Server {
                     let d = taken(m, 1.0);
                     m.hp -= d;
                     acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+                    // Le yurei que le feu blesse s'eclipse neuf fois sur dix.
+                    if m.kind == mk::SHADE && m.hp > 0.0 && self.rng.range(0, 10) != 0 {
+                        self.shade_blink(m);
+                    }
                 }
             }
             let before = m.pos;
@@ -1978,6 +1988,12 @@ impl Server {
                 // 1 % par niveau de Butin), bien use (Mob.dropCustomDeathLoot).
                 // Ce qu'un karakuri porte tombe toujours, intact.
                 if m.kind == mk::KARAKURI && drops {
+                    if let Some(st) = m.hand.take() {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
+                    }
+                }
+                // Le bloc qu'emportait le yurei tombe toujours.
+                if m.kind == mk::SHADE && drops {
                     if let Some(st) = m.hand.take() {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                     }
@@ -2935,15 +2951,8 @@ impl Server {
             self.broadcast(ServerMsg::MobHurt { id }, None);
         }
         self.after_blow(id, held, ench, smash > 0.0, ready);
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
-        // L'ombre s'echappe quand on la frappe.
-        if m.kind == mk::SHADE && m.hp > 0.0 {
-            let a = self.rng.d() * std::f64::consts::TAU;
-            let dest = m.pos + Vec3::new(a.sin() * 8.0, 0.5, a.cos() * 8.0);
-            let (hw, h) = m.dims();
-            if !overlaps(&self.world, dest, hw, h) {
-                m.pos = dest;
-            }
+        if !self.mobs.iter().any(|m| m.id == mob_id) {
+            return;
         }
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
         // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe. La kamoshika lui crache dessus.

@@ -3819,7 +3819,7 @@ impl Server {
                 if let Some(st) = c.armor[i].take() {
                     c.armor[i] = add_to(&mut c.inv, st);
                 }
-            } else if c.cursor.is_none_or(|st| items::wear_slot(st.id) == Some(i as u8)) {
+            } else if c.cursor.is_none_or(|st| items::armor_slot_of(st.id) == Some(i as u8)) {
                 std::mem::swap(&mut c.cursor, &mut c.armor[i]);
             }
             return;
@@ -3844,7 +3844,7 @@ impl Server {
             // Maj-clic sur une piece d'armure : elle s'enfile si sa place est libre ; sur un bouclier, il
             // passe dans la main gauche si elle est libre (comme l'emplacement d'equipement de Minecraft).
             let i = i as usize;
-            if let Some(w) = c.inv.get(i).copied().flatten().and_then(|st| items::wear_slot(st.id)) {
+            if let Some(w) = c.inv.get(i).copied().flatten().and_then(|st| items::armor_slot_of(st.id)) {
                 if c.armor[w as usize].is_none() {
                     c.armor[w as usize] = c.inv[i].take();
                     return;

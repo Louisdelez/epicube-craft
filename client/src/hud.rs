@@ -1041,6 +1041,20 @@ impl App {
         ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
         ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
         ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
+        // La kabocha sculptee sur la tete : on voit par ses yeux, le reste est d'une ecorce orangee.
+        let masked = self.armor.first().copied().flatten().is_some_and(|st| st.id == shared::blocks::CARVED_KABOCHA as u16);
+        if masked && self.cam == 0 {
+            let (rind, soft) = ([0.78, 0.4, 0.06, 0.94], [0.78, 0.4, 0.06, 0.0]);
+            let (bx, by) = (w * 0.16, h * 0.26);
+            ui.rect(0.0, 0.0, w, by, rind);
+            ui.rect(0.0, h - by, w, by, rind);
+            ui.rect(0.0, by, bx, h - 2.0 * by, rind);
+            ui.rect(w - bx, by, bx, h - 2.0 * by, rind);
+            // Le nez, entre les deux yeux.
+            ui.rect(w * 0.47, by, w * 0.06, h * 0.24, rind);
+            ui.gradient(bx, by, w * 0.08, h - 2.0 * by, [rind, soft, soft, rind]);
+            ui.gradient(w - bx - w * 0.08, by, w * 0.08, h - 2.0 * by, [soft, rind, rind, soft]);
+        }
         if self.hurt_t > 0.0 {
             let a = (self.hurt_t / 0.4).min(1.0) * 0.38;
             ui.rect(0.0, 0.0, w, h, [0.85, 0.05, 0.05, a]);

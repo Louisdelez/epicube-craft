@@ -647,6 +647,12 @@ pub fn armor(id: Id) -> Option<(u8, u8)> {
 }
 
 /// Emplacement ou se porte un objet : les armures, et la robe de plumes qui se met sur le torse.
+/// La case d'armure ou l'objet se pose : celle des pieces d'armure, et la tete pour la kabocha sculptee (qui ne
+/// s'enfile pas d'un clic droit : elle se pose comme un bloc).
+pub fn armor_slot_of(id: Id) -> Option<u8> {
+    wear_slot(id).or((id == crate::blocks::CARVED_KABOCHA as Id).then_some(HEAD))
+}
+
 pub fn wear_slot(id: Id) -> Option<u8> {
     if id == HAGOROMO {
         Some(BODY)
