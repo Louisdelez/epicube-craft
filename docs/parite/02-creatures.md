@@ -146,11 +146,11 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, bannière → présage (raid) | Nobushi `NOBUSHI` (D11h, `server/src/mobs/nobushi.rs`) | différent : PV, cibles, tir au dōkyū (bander, attendre, tirer), chef et hata, butin, bandes et leur marche identiques ; ni avant-poste (E6), ni fiole de présage, ni raid (D11k) | **Nobushi** (bandits à l'arbalète) et leur tour de guet |
-| `minecraft:vindicator` | 24 PV, hache (≈13 dégâts), manoirs, raids | — | absent | **Sanzoku** à la hache des forêts sombres |
-| `minecraft:evoker` | 24 PV, mâchoires et vex, totem d'immortalité | — | absent | **Onmyōji renégat** ; totem → **omamori** de résurrection |
+| `minecraft:vindicator` | 24 PV, hache (≈13 dégâts), manoirs, raids | Sanzoku `SANZOKU` (D11i, `server/src/mobs/sanzoku.rs`) | différent : PV, cibles, course et coup à la hache, bouclier abattu, butin identiques ; ni manoir (E6), ni portes enfoncées, ni Johnny, ni raid (D11k) | **Sanzoku** à la hache des forêts sombres |
+| `minecraft:evoker` | 24 PV, mâchoires et vex, totem d'immortalité | Onmyōji `ONMYOJI` (D11i, `server/src/mobs/onmyoji.rs`) | différent : PV, fuite, trois sorts et leurs temps, omamori, butin identiques ; ni manoir (E6), ni raid (D11k), pas de geste de sort | **Onmyōji renégat** ; totem → **omamori** de résurrection |
 | `minecraft:illusioner` | 32 PV, cécité et doubles ; inutilisé en survie | — | absent | Illusionniste **kitsune-tsuki** (commandes) |
 | `minecraft:ravager` | 100 PV, 12 dégâts, charge, rugissement, casse les feuilles/cultures ; raids | — | absent | **Ushi-oni** (bœuf-démon) |
-| `minecraft:vex` | 14 PV, 4 dégâts, traverse les murs, meurt en 30-119 s | — | absent | **Shikigami** de papier volant |
+| `minecraft:vex` | 14 PV, 4 dégâts, traverse les murs, meurt en 30-119 s | Shikigami `SHIKIGAMI` (D11i) | identique (sans pose de charge) | **Shikigami** de papier volant |
 
 ## 8. Abîme (équivalent du Nether)
 
@@ -215,7 +215,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:breeze_wind_charge` | rafale du breeze | Rafale du kamaitachi (projectile 12, D10p) | fait : rayon 3, recul × 0,6, un point de dégât | Rafale du kamaitachi |
 | `minecraft:firework_rocket` | feu d'artifice : propulsion d'élytres, arbalète, explosion colorée | — (le bloc `EXPLOSIVE` s'appelle « Feux d'artifice », `shared/src/items.rs:863`, mais c'est la TNT) | absent | Fusée **hanabi** (renommer le bloc explosif « tonneau de poudre » pour éviter la confusion) |
 | `minecraft:fishing_bobber` | flotteur : attente 5-30 s (100-600 ticks), accroche les créatures, ramène des objets | Ligne de pêche (`server/src/farm.rs:7`, `:183`) | différent : attente 5-30 s identique, fenêtre de 2 s ; **aucune entité** (une case d'eau visée), n'accroche ni créature ni objet ; butin propre (`farm.rs:19`) | Flotteur **uki** visible qui accroche les créatures |
-| `minecraft:evoker_fangs` | mâchoires sortant du sol, 6 dégâts | — | absent | Mâchoires de shikigami |
+| `minecraft:evoker_fangs` | mâchoires sortant du sol, 6 dégâts | Kiba `KIBA` (D11i) | identique (les mâchoires ne s'ouvrent pas) | Mâchoires de shikigami |
 
 Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré une fois sur deux,
 `server/src/combat.rs:47`, `server/src/mobs.rs:648`) n'a pas d'équivalent Minecraft.

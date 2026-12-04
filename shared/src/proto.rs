@@ -199,6 +199,16 @@ pub mod sound {
     pub const DOKYU: u8 = 85;
     /// Le nobushi : 0 il grogne en bandant son dokyu, 1 il se rejouit.
     pub const NOBUSHI: u8 = 86;
+    /// L'onmyoji : 0 il prepare un sort, 1 il appelle les shikigami, 2 les kiba, 3 le tanuki rougit, 4 il grogne.
+    pub const ONMYOJI: u8 = 87;
+    /// Le shikigami : 0 il fond sur sa proie, 1 il se defait.
+    pub const SHIKIGAMI: u8 = 88;
+    /// Les kiba mordent.
+    pub const KIBA: u8 = 89;
+    /// L'omamori d'immortalite sauve son porteur.
+    pub const OMAMORI: u8 = 90;
+    /// Le sanzoku : 0 il grogne, 1 il frappe.
+    pub const SANZOKU: u8 = 91;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

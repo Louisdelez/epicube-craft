@@ -277,7 +277,13 @@ impl Server {
             return Some((dir * speed * 1.43, Some(dir)));
         }
         // AvoidEntityGoal : un oni a 8 blocs, un nobushi a 15, il s'en eloigne.
-        let dread = |k: u8| if mk::oni_kind(k) { AVOID } else if k == mk::NOBUSHI { 15.0 } else { 0.0 };
+        let dread = |k: u8| match k {
+            _ if mk::oni_kind(k) => AVOID,
+            mk::NOBUSHI => 15.0,
+            mk::ONMYOJI => 12.0,
+            mk::SANZOKU | mk::SHIKIGAMI => 8.0,
+            _ => 0.0,
+        };
         let oni = scene.bodies.iter().filter(|b| b.pos.distance(m.pos) < dread(b.kind)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
         if let Some(o) = oni {
             let dir = away(o.pos);

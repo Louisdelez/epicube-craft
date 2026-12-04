@@ -47,6 +47,8 @@ pub(crate) mod nio;
 pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
 pub(crate) mod nobushi;
+pub(crate) mod onmyoji;
+pub(crate) mod sanzoku;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -173,6 +175,8 @@ pub struct Mob {
     pub(crate) peddle: gyoshonin::Peddler,
     /// Ce que fait un nobushi (voir `nobushi`).
     pub(crate) nob: nobushi::Nobushi,
+    /// Le sanzoku, l'onmyoji, ses shikigami et ses kiba (voir `onmyoji`).
+    pub(crate) ill: onmyoji::Ill,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -362,6 +366,12 @@ enum Act {
     Smash(u32, f64, Vec3, u32),
     /// Le trait d'un nobushi : depart, vitesse, qui le tire (il blesse aussi les creatures).
     Bolt(Vec3, Vec3, u32),
+    /// Le coup d'un sanzoku ou d'un shikigami sur une creature : (victime, degats, recul, qui frappe).
+    Hack(u32, f64, Vec3, u32),
+    /// La morsure des kiba : (qui, onmyoji).
+    Fang(compagnons::Foe, u32),
+    /// Le tanuki bleu que l'onmyoji fait rouge.
+    Wololo(u32),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
     Snowball(Vec3, Vec3, u32),
 }
@@ -668,6 +678,7 @@ impl Server {
             daruma: yukidaruma::Daruma::default(),
             peddle: gyoshonin::Peddler::default(),
             nob: nobushi::Nobushi::default(),
+            ill: onmyoji::Ill::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -699,6 +710,9 @@ impl Server {
         let mut m = m;
         if kind == mk::NOBUSHI {
             nobushi::arm(&mut m, &mut self.rng);
+        }
+        if kind == mk::SANZOKU {
+            sanzoku::arm(&mut m);
         }
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -892,7 +906,7 @@ impl Server {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
         // Le tsukimono garde (ne d'un villageois, ou qu'on exorcise) est enregistre.
-        let kept = |m: &&Mob| (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept)) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
+        let kept = |m: &&Mob| !mk::spectral(m.kind) && (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept)) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -1086,7 +1100,7 @@ impl Server {
         let golem_busy: Vec<(u32, [i32; 3])> = self.mobs.iter().filter_map(|m| m.karakuri.opened.map(|t| (m.id, t))).collect();
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
-        let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
+        let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
         // Les postes des villageois, leurs bavardages, ce qu'ils ramassent, leurs petits (voir `village`, `nouka`).
         self.folk_chat();
         self.folk_pickup();
@@ -1100,6 +1114,8 @@ impl Server {
         self.patrol_spawner();
         let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
+        // La cible de chaque onmyoji, que prennent ses shikigami.
+        let ill_foes: HashMap<u32, compagnons::Foe> = self.mobs.iter().filter(|m| m.kind == mk::ONMYOJI && m.hp > 0.0).filter_map(|m| m.nob.foe.map(|f| (m.id, f))).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1112,6 +1128,11 @@ impl Server {
             }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
+                continue;
+            }
+            // Les kiba sortent, mordent, rentrent (voir `onmyoji`).
+            if m.kind == mk::KIBA {
+                self.kiba_step(m, &players, &scene, &mut acts);
                 continue;
             }
             if mk::is_cart(m.kind) {
@@ -1179,7 +1200,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1276,6 +1297,8 @@ impl Server {
                 }
             } else if m.kind == mk::MAKURA {
                 self.makura_step(m, &players, day, &mut acts);
+            } else if m.kind == mk::SHIKIGAMI {
+                self.shikigami_step(m, &scene, &players, &ill_foes, &mut acts);
             } else if m.kind == mk::BEE {
                 self.bee_step(m, &players, &lovers, &mut acts);
             } else if m.kind == mk::KOMORI {
@@ -1428,7 +1451,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && m.kind != mk::SHADE && m.kind != mk::NOBUSHI && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && m.kind != mk::SHADE && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -1454,6 +1477,9 @@ impl Server {
             self.trader_llama_step(m, &peddlers);
             // Le nobushi bande son dokyu et tire, ou marche avec sa bande (voir `nobushi`).
             let pet = if m.kind == mk::NOBUSHI && m.seat.is_none() { self.nobushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // Le sanzoku court frapper de sa hache ; l'onmyoji jette ses sorts et fuit (voir `sanzoku`, `onmyoji`).
+            let pet = if m.kind == mk::SANZOKU && m.seat.is_none() { self.sanzoku_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            let pet = if m.kind == mk::ONMYOJI && m.seat.is_none() { self.onmyoji_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -2042,7 +2068,9 @@ impl Server {
                     let xp = match m.kind {
                         mk::WYRM if self.world.boss_dead => 500,
                         mk::WYRM => 12_000,
-                        mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO => 10,
+                        mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO | mk::ONMYOJI => 10,
+                        // Le shikigami : 3, et son tanto (1 a 3).
+                        mk::SHIKIGAMI => 3 + self.rng.range(1, 4) as u32,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // Le Nio non plus.
@@ -2100,6 +2128,9 @@ impl Server {
                     None if m.kind == mk::NIO => nio::loot(&mut self.rng),
                     None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(&mut self.rng),
                     None if m.kind == mk::NOBUSHI => nobushi::loot(m, if m.slayer.is_some() { looting } else { 0 }, &mut self.rng),
+                    None if m.kind == mk::SANZOKU => sanzoku::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::ONMYOJI => onmyoji::loot(m.slayer.is_some(), looting, &mut self.rng),
+                    None if m.kind == mk::SHIKIGAMI => Vec::new(),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2239,7 +2270,16 @@ impl Server {
             match act {
                 Act::Hurt(id, dmg, knock, mob) => {
                     self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
-                    self.hurt_player(id, dmg, knock);
+                    // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
+                    let axe = self.mobs.iter().find(|m| m.id == mob).and_then(|m| m.hand).is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _))));
+                    if axe {
+                        let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
+                        if dmg > 0.0 {
+                            self.strike(id, dmg, knock, true, shared::proto::blow::PLAIN);
+                        }
+                    } else {
+                        self.hurt_player(id, dmg, knock);
+                    }
                     // L'oni en feu, les mains vides, met le feu a qui il frappe ; le suna-oni l'affame.
                     self.oni_touch(mob, id);
                     // La jorogumo empoisonne (voir `kumo`).
@@ -2257,6 +2297,13 @@ impl Server {
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
+                Act::Hack(victim, dmg, knock, by) => self.raider_hack(victim, dmg, knock, by),
+                Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
+                Act::Wololo(sheep) => {
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == sheep && m.kind == mk::SHEEP && m.hp > 0.0) {
+                        m.pet.variant = (m.pet.variant & !15) | shared::dyes::RED;
+                    }
+                }
                 Act::Bolt(from, vel, by) => {
                     self.spawn_shot(from, vel, 0, 2.0, None, None);
                     if let Some(p) = self.projs.last_mut() {
@@ -2583,7 +2630,7 @@ impl Server {
                 }
                 // Les tirs d'un joueur blessent les creatures ; le crachat d'une kamoshika aussi, sauf elle.
                 if !done && (p.owner.is_some() || p.by.is_some()) {
-                    for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0 && Some(m.id) != p.by) {
+                    for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0 && Some(m.id) != p.by) {
                         let (hw, h) = m.dims();
                         let d = p.pos - m.pos;
                         // Sa boite, elargie de 0,3 de chaque cote (ProjectileUtil.getEntityHitResult).
@@ -3103,6 +3150,10 @@ impl Server {
         if c.dead || c.blocking || elapsed < 0.1 {
             return;
         }
+        // Les kiba ne se frappent pas.
+        if self.mobs.iter().any(|m| m.id == mob_id && mk::spectral(m.kind)) {
+            return;
+        }
         // Un vehicule s'use sous les coups (dix fois leurs degats) et se brise au-dela de 40 : il redevient un objet.
         if let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && mk::vehicle(m.kind) && m.hp > 0.0) {
             if c.eye().distance(m.pos) > 6.5 {
@@ -3213,7 +3264,7 @@ impl Server {
             // Fauchage : le katana effleure les voisins de la cible, la naginata les frappe a mi-force sur un large arc.
             let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg)) };
             for o in self.mobs.iter_mut() {
-                if o.id != mob_id && !mk::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
+                if o.id != mob_id && !mk::vehicle(o.kind) && !mk::spectral(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
                     let d = taken(o, side);
                     o.hp -= d;
                     o.hurt_cd = 0.35;

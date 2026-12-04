@@ -429,7 +429,10 @@ pub const IO_MOCHI_BUCKET: Id = LATE_BASE + 54;
 /// Le dokyu, l'arbalete (crossbow) : 465 d'usure ; on le bande en maintenant le clic (1,25 s, un quart de seconde de
 /// moins par niveau de Charge rapide), il garde son trait (`dokyu_loaded`), et un clic le tire.
 pub const DOKYU: Id = LATE_BASE + 55;
-pub const LATE_END: Id = LATE_BASE + 56;
+/// L'omamori d'immortalite (totem_of_undying) : tenu en main a l'instant de mourir, il se consume et garde son
+/// porteur en vie (un coeur, regeneration II, absorption II, resistance au feu). L'onmyoji le laisse toujours.
+pub const OMAMORI: Id = LATE_BASE + 56;
+pub const LATE_END: Id = LATE_BASE + 57;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -882,7 +885,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -1136,6 +1139,8 @@ pub fn icon(id: Id) -> u16 {
         let k = id - LATE_BASE;
         if k < 16 {
             t::ITEM_LATE + k
+        } else if k >= 56 {
+            t::ITEM_LATE4 + (k - 56)
         } else if k >= 40 {
             t::ITEM_LATE3 + (k - 40)
         } else {
@@ -1993,6 +1998,7 @@ pub fn name(id: Id) -> String {
         RYUGU_TAMA => "Perle de Ryūgū",
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         DOKYU => "Arbalète dōkyū",
+        OMAMORI => "Omamori d'immortalité",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",

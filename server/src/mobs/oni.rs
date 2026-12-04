@@ -547,7 +547,7 @@ impl Server {
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         // Le nobushi frappe appelle les siens (voir `nobushi`).
-        if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider(m.kind)) {
+        if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider_friend(m.kind)) {
             self.nobushi_struck(mob_id, compagnons::Foe::Player(player));
             return;
         }

@@ -197,10 +197,32 @@ pub const GYOSHONIN: u8 = 89;
 pub const NOBUSHI: u8 = 90;
 /// Le modele du chef de bande, la hata des nobushi plantee dans le dos (son etat, bit 1).
 pub const NOBUSHI_TAISHO: u8 = 91;
+/// Le sanzoku, brigand a la hache (le vindicateur, Vindicator) : 24 PV, il fond sur les joueurs, les villageois et
+/// le Nio et frappe de sa masakari de fer, qui abat les boucliers.
+pub const SANZOKU: u8 = 92;
+/// L'onmyoji renegat (l'evocateur, Evoker) : 24 PV, il fuit les joueurs a 8 blocs et jette ses sorts : trois
+/// shikigami, les kiba qui sortent du sol, et le tanuki bleu qu'il fait rouge.
+pub const ONMYOJI: u8 = 93;
+/// Le shikigami, l'esprit de papier qu'appelle l'onmyoji (le vex) : 14 PV, il vole a travers les murs, un tanto a
+/// la main, et se defait de lui-meme passe son temps.
+pub const SHIKIGAMI: u8 = 94;
+/// Les kiba, les crocs de l'onmyoji (les crocs d'evocateur, EvokerFangs) : ils sortent du sol, mordent de 6 et
+/// rentrent. Ce n'est pas une creature : on ne la frappe pas, elle ne se sauve pas.
+pub const KIBA: u8 = 95;
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
-    matches!(kind, NOBUSHI)
+    matches!(kind, NOBUSHI | SANZOKU | ONMYOJI)
+}
+
+/// Les amis des assaillants (le tag illager_friends) : les crocs les epargnent.
+pub fn raider_friend(kind: u8) -> bool {
+    raider(kind) || kind == SHIKIGAMI
+}
+
+/// Ce qui n'est qu'un effet, pas une creature : ni frappe, ni visee, ni sauvee.
+pub fn spectral(kind: u8) -> bool {
+    kind == KIBA
 }
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
@@ -237,7 +259,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -366,6 +388,14 @@ pub fn sheet(kind: u8) -> Sheet {
         GYOSHONIN => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.3, 1.95)),
         // Le pillard : 24 PV, 0,35 de vitesse, 5 de coup, 32 blocs de suivi, 0,6 x 1,95.
         NOBUSHI => sh(24.0, 3.1, 5.0, 0.0, 32.0, (0.3, 1.95)),
+        // Le vindicateur : 24 PV, 0,35 de vitesse, 5 de coup (plus sa hache), 12 blocs de suivi.
+        SANZOKU => sh(24.0, 3.1, 5.0, 0.0, 12.0, (0.3, 1.95)),
+        // L'evocateur : 24 PV, 0,5 de vitesse, 12 blocs de suivi.
+        ONMYOJI => sh(24.0, 4.4, 0.0, 0.0, 12.0, (0.3, 1.95)),
+        // Le vex : 14 PV, 4 de coup et son epee de fer (9), 0,4 x 0,8 ; il vole.
+        SHIKIGAMI => sh(14.0, 4.4, 9.0, 0.0, 16.0, (0.2, 0.8)),
+        // Les crocs : 0,5 x 0,8.
+        KIBA => sh(1.0, 0.0, 6.0, 0.0, 0.0, (0.25, 0.8)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

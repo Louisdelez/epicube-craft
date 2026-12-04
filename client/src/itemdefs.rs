@@ -1190,6 +1190,22 @@ pub fn design(id: Id) -> Kit {
                 k.b([p[0], p[1], 0.0], [1.2, 0.8, 1.2], GOLD);
             }
         }
+        // L'omamori d'immortalite : une bourse de brocart rouge semee d'or, au sommet arrondi, nouee d'un cordon
+        // violet ; une bande blanche brodee au milieu, et deux glands d'or qui pendent.
+        OMAMORI => {
+            k.b([0.0, 6.0, 0.0], [7.0, 9.0, 2.2], ma(0xC8283A, 0xE8C050, Pat::Dots));
+            k.b([0.0, 11.0, 0.0], [5.6, 1.2, 2.1], ma(0xC8283A, 0xE8C050, Pat::Dots));
+            k.b([0.0, 11.9, 0.0], [3.6, 0.8, 2.0], m(0xB02234));
+            k.b([0.0, 6.6, 1.15], [3.0, 5.2, 0.2], m(0xF4F0E4));
+            k.b([0.0, 7.6, 1.3], [1.6, 0.4, 0.2], m(0x8A1C28));
+            k.b([0.0, 6.4, 1.3], [0.4, 2.4, 0.2], m(0x8A1C28));
+            k.b([0.0, 12.8, 0.0], [1.6, 1.4, 1.6], m(0x7A4AA8));
+            k.seg([-0.4, 13.2], [-2.6, 15.4], 0.45, 0.45, m(0x7A4AA8));
+            k.seg([0.4, 13.2], [2.6, 15.4], 0.45, 0.45, m(0x7A4AA8));
+            for x in [-2.0, 2.0] {
+                k.b([x, 0.6, 0.0], [0.9, 2.0, 0.9], m(0xE8C050));
+            }
+        }
         // Le dokyu : une crosse de bois cerclee d'or, un arc laque noir aux bouts rouges, sa corde, la noix de fer.
         DOKYU => {
             k.b([0.0, 6.6, 0.0], [1.7, 11.4, 1.5], DARKWOOD);

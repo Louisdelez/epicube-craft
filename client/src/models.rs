@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 92] = [
+pub const NAMES: [&str; 96] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -106,6 +106,10 @@ pub const NAMES: [&str; 92] = [
     "gyoshonin",
     "nobushi",
     "nobushi_taisho",
+    "sanzoku",
+    "onmyoji",
+    "shikigami",
+    "kiba",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1659,6 +1663,117 @@ fn nobushi(v: &mut Vec<Raw>, captain: bool) {
     }
 }
 
+/// Le sanzoku, brigand des cols : une veste de peau sans manches au col de fourrure sur un kimono brun sombre, un
+/// hakama vert-de-gris serre aux mollets, des waraji ; le teint gris, des sourcils noirs qui se rejoignent, un
+/// bandeau noir noue sur le front ; sa masakari de fer tenue haute a la main droite.
+fn sanzoku(v: &mut Vec<Raw>) {
+    let (skin, kimono, vest, fur, hakama, straw) = ([168, 150, 132], [84, 58, 44], [112, 86, 60], [214, 202, 178], [76, 90, 78], [196, 168, 104]);
+    let (ink, iron, edge, wood) = ([36, 32, 34], [150, 154, 162], [214, 218, 224], [118, 80, 46]);
+    legs(v, [0.12, 0.4, 0.0], [0.13, 0.34, 0.14], hakama, 1);
+    legs(v, [0.12, 0.2, 0.0], [0.136, 0.1, 0.146], ink, 1);
+    feet(v, [0.12, 0.05, 0.03], [0.12, 0.05, 0.16], straw, 1, 0.74);
+    b(v, [0.0, 1.08, 0.0], [0.27, 0.34, 0.16], kimono);
+    // La veste de peau, son col de fourrure, la ceinture.
+    pair(v, [0.17, 1.1, 0.0], [0.11, 0.32, 0.17], vest);
+    b(v, [0.0, 1.1, -0.0], [0.28, 0.32, 0.165], vest);
+    b(v, [0.0, 1.1, 0.162], [0.06, 0.3, 0.006], kimono);
+    b(v, [0.0, 1.42, 0.0], [0.29, 0.05, 0.18], fur);
+    pair(v, [0.1, 1.38, 0.17], [0.06, 0.05, 0.02], fur);
+    b(v, [0.0, 0.84, 0.0], [0.275, 0.045, 0.168], ink);
+    legs(v, [0.38, 1.12, 0.0], [0.1, 0.3, 0.11], kimono, -1);
+    feet(v, [0.38, 0.78, 0.0], [0.08, 0.06, 0.09], skin, -1, 1.42);
+    // La masakari : un manche de chene, une lame de fer large au fil clair.
+    let hold = |v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: [u8; 3]| v.push(Raw { c: Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot: Vec3::new(0.38, 1.42, 0.0), leg: -1 });
+    hold(v, [0.38, 0.86, 0.16], [0.03, 0.03, 0.34], wood);
+    hold(v, [0.38, 0.94, 0.44], [0.025, 0.14, 0.1], iron);
+    hold(v, [0.38, 0.94, 0.55], [0.027, 0.16, 0.02], edge);
+    hold(v, [0.38, 0.86, -0.17], [0.035, 0.035, 0.03], ink);
+    // La tete, le front bas, les sourcils qui se rejoignent, le bandeau.
+    b(v, [0.0, 1.7, 0.0], [0.21, 0.22, 0.21], skin);
+    eyes(v, 0.09, 1.7, 0.212, 0.038, [52, 40, 34]);
+    r(v, [0.0, 1.765, 0.215], [0.17, 0.024, 0.006], ink, [0.0, 0.0, 0.0]);
+    pair_r(v, [0.11, 1.76, 0.217], [0.06, 0.018, 0.004], ink, [0.0, 0.0, -18.0]);
+    b(v, [0.0, 1.62, 0.216], [0.03, 0.06, 0.02], [150, 128, 112]);
+    b(v, [0.0, 1.55, 0.214], [0.08, 0.012, 0.004], [96, 52, 48]);
+    b(v, [0.0, 1.93, 0.0], [0.215, 0.04, 0.215], ink);
+    b(v, [0.0, 1.82, 0.0], [0.217, 0.028, 0.217], ink);
+    r(v, [0.05, 1.79, -0.24], [0.025, 0.07, 0.01], ink, [0.0, 0.0, 20.0]);
+    r(v, [-0.05, 1.78, -0.24], [0.025, 0.07, 0.01], ink, [0.0, 0.0, -20.0]);
+}
+
+/// L'onmyoji renegat : un kariginu blanc aux larges manches, bordees de noir, sur un hakama violet ; le eboshi noir
+/// dresse sur la tete ; le visage blafard, les yeux etires d'un rouge pale ; les bras croises dans ses manches, des
+/// ofuda passes dans la ceinture.
+fn onmyoji(v: &mut Vec<Raw>) {
+    let (skin, robe, trim, hakama, hat) = ([226, 216, 206], [236, 234, 226], [40, 36, 44], [98, 60, 128], [30, 28, 32]);
+    let (paper, seal) = ([246, 240, 214], [196, 40, 44]);
+    legs(v, [0.12, 0.4, 0.0], [0.14, 0.34, 0.15], hakama, 1);
+    feet(v, [0.12, 0.05, 0.03], [0.12, 0.05, 0.16], [236, 232, 222], 1, 0.74);
+    // Le kariginu tombe jusqu'aux genoux, ses pans s'ouvrent devant.
+    b(v, [0.0, 1.0, 0.0], [0.28, 0.42, 0.17], robe);
+    pair(v, [0.2, 0.62, 0.0], [0.08, 0.06, 0.16], robe);
+    b(v, [0.0, 1.38, 0.172], [0.12, 0.03, 0.004], trim);
+    pair_r(v, [0.06, 1.2, 0.173], [0.012, 0.2, 0.004], trim, [0.0, 0.0, 12.0]);
+    b(v, [0.0, 0.86, 0.0], [0.285, 0.035, 0.175], hakama);
+    // Les ofuda glisses dans la ceinture.
+    for (x, h) in [(-0.16, 0.0), (-0.11, 0.02)] {
+        b(v, [x, 0.84 - h, 0.18], [0.022, 0.06, 0.004], paper);
+        b(v, [x, 0.84 - h, 0.185], [0.012, 0.03, 0.003], seal);
+    }
+    // Les bras croises dans les grandes manches.
+    b(v, [0.0, 1.12, 0.24], [0.33, 0.1, 0.09], robe);
+    b(v, [0.0, 1.12, 0.33], [0.33, 0.1, 0.004], trim);
+    b(v, [0.0, 1.12, 0.335], [0.09, 0.07, 0.004], skin);
+    // La tete, les yeux etires, le eboshi.
+    b(v, [0.0, 1.7, 0.0], [0.2, 0.22, 0.2], skin);
+    pair_r(v, [0.085, 1.71, 0.202], [0.05, 0.016, 0.004], [176, 64, 72], [0.0, 0.0, -10.0]);
+    pair_r(v, [0.085, 1.711, 0.206], [0.016, 0.014, 0.004], BLACK, [0.0, 0.0, 0.0]);
+    pair_r(v, [0.085, 1.755, 0.203], [0.055, 0.01, 0.004], trim, [0.0, 0.0, -14.0]);
+    b(v, [0.0, 1.6, 0.203], [0.04, 0.008, 0.004], [150, 108, 112]);
+    b(v, [0.0, 1.91, 0.0], [0.205, 0.03, 0.205], hat);
+    b(v, [0.0, 2.08, -0.03], [0.13, 0.15, 0.14], hat);
+    r(v, [0.0, 2.24, -0.08], [0.11, 0.06, 0.1], hat, [-20.0, 0.0, 0.0]);
+    b(v, [0.0, 1.88, 0.0], [0.206, 0.012, 0.206], [64, 58, 70]);
+}
+
+/// Le shikigami : une poupee de papier decoupee (un hitogata), blanche, plate, le sceau rouge sur la poitrine ; deux
+/// bandes de papier en guise d'ailes, et un petit tanto a la main droite.
+fn shikigami(v: &mut Vec<Raw>) {
+    let (paper, shade, seal, ink, steel) = ([248, 246, 236], [214, 210, 196], [204, 38, 46], [36, 32, 40], [200, 206, 214]);
+    // Le corps plat : la tete ronde, les epaules, la jupe en trapeze.
+    b(v, [0.0, 0.66, 0.0], [0.11, 0.11, 0.025], paper);
+    b(v, [0.0, 0.47, 0.0], [0.13, 0.09, 0.025], paper);
+    b(v, [0.0, 0.3, 0.0], [0.15, 0.09, 0.025], paper);
+    b(v, [0.0, 0.16, 0.0], [0.17, 0.06, 0.024], shade);
+    legs(v, [0.08, 0.08, 0.0], [0.04, 0.06, 0.02], paper, 1);
+    // Le sceau rouge, les yeux d'encre.
+    b(v, [0.0, 0.42, 0.027], [0.045, 0.045, 0.003], seal);
+    b(v, [0.0, 0.42, 0.031], [0.022, 0.022, 0.003], paper);
+    pair(v, [0.04, 0.68, 0.027], [0.016, 0.022, 0.003], ink);
+    // Les bras, le tanto a droite.
+    pair_r(v, [0.17, 0.48, 0.0], [0.035, 0.1, 0.02], paper, [0.0, 0.0, 30.0]);
+    b(v, [0.22, 0.4, 0.08], [0.012, 0.012, 0.1], steel);
+    b(v, [0.22, 0.4, -0.02], [0.016, 0.016, 0.03], ink);
+    // Les ailes de papier.
+    pair_r(v, [0.14, 0.52, -0.06], [0.16, 0.05, 0.006], paper, [0.0, -30.0, 18.0]);
+    pair_r(v, [0.12, 0.42, -0.06], [0.12, 0.035, 0.006], shade, [0.0, -30.0, 6.0]);
+}
+
+/// Les kiba : deux machoires d'os jaillies du sol, crocs serres, sur des gencives d'un violet sombre.
+fn kiba(v: &mut Vec<Raw>) {
+    let (bone, gum, dark) = ([232, 226, 204], [92, 58, 96], [52, 40, 58]);
+    for side in [-1.0f32, 1.0] {
+        let x = 0.1 * side;
+        r(v, [x, 0.36, 0.0], [0.07, 0.36, 0.2], gum, [0.0, 0.0, -12.0 * side]);
+        r(v, [x * 1.4, 0.04, 0.0], [0.09, 0.04, 0.22], dark, [0.0, 0.0, 0.0]);
+        for k in 0..4 {
+            let z = -0.15 + 0.1 * k as f32;
+            r(v, [x * 0.35, 0.56 - 0.06 * (k % 2) as f32, z], [0.03, 0.09, 0.025], bone, [0.0, 0.0, -14.0 * side]);
+        }
+        r(v, [x * 0.8, 0.72, 0.0], [0.045, 0.06, 0.18], bone, [0.0, 0.0, -18.0 * side]);
+    }
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -2836,6 +2951,10 @@ pub fn raw(index: usize) -> Vec<Raw> {
         GYOSHONIN => gyoshonin(&mut v),
         NOBUSHI => nobushi(&mut v, false),
         NOBUSHI_TAISHO => nobushi(&mut v, true),
+        SANZOKU => sanzoku(&mut v),
+        ONMYOJI => onmyoji(&mut v),
+        SHIKIGAMI => shikigami(&mut v),
+        KIBA => kiba(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

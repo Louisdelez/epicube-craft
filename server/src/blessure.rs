@@ -164,6 +164,11 @@ impl Server {
         }
         // Sous Mushi-tsuki, une blessure fait parfois sortir des ishi-mushi.
         self.mushi_infested_hurt(id);
+        // L'omamori d'immortalite tenu en main garde en vie (LivingEntity.checkTotemDeathProtection) ; rien ne
+        // sauve du vide.
+        if !kind.bypasses_invulnerability() && self.clients.get(&id).is_some_and(|c| c.hp <= 0.0) {
+            self.omamori_saves(id);
+        }
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Hurt };
         if !fresh {
             return Struck::Hurt;
@@ -227,6 +232,31 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// L'omamori d'immortalite, dans la main principale d'abord, puis dans l'autre : il se consume ; son porteur
+    /// garde un coeur, perd ses effets, et gagne regeneration II (45 s), absorption II (5 s) et resistance au feu
+    /// (40 s).
+    pub(crate) fn omamori_saves(&mut self, id: u32) -> bool {
+        let Some(c) = self.clients.get_mut(&id) else { return false };
+        let sel = c.sel;
+        if c.inv[sel].is_some_and(|st| st.id == items::OMAMORI) {
+            c.inv[sel] = None;
+        } else if c.offhand.is_some_and(|st| st.id == items::OMAMORI) {
+            c.offhand = None;
+        } else {
+            return false;
+        }
+        c.inv_dirty = true;
+        c.hp = 1.0;
+        c.stats_dirty = true;
+        let at = c.pos;
+        self.clear_effects(id, None);
+        self.give_effect(id, fx::Effect::new(fx::REGENERATION, 1, 900));
+        self.give_effect(id, fx::Effect::new(fx::ABSORPTION, 1, 100));
+        self.give_effect(id, fx::Effect::new(fx::FIRE_RESISTANCE, 0, 800));
+        self.sound([at[0].floor() as i32, at[1].floor() as i32 + 1, at[2].floor() as i32], shared::proto::sound::OMAMORI, 0);
+        true
     }
 
     /// Retire un effet (ou tous, `None`), comme le lait de Minecraft.

@@ -160,6 +160,9 @@ local VOIX: { [number]: { any } } = {
 	[87] = { "pas_neige", 1.1 },
 	[89] = { "villageois", 0.85 },
 	[90] = { "villageois", 0.62 },
+	[92] = { "villageois", 0.55 },
+	[93] = { "villageois", 0.75 },
+	[94] = { "coup_tissu", 1.8 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -299,6 +302,34 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 86 then
 		-- Le nobushi : il grogne (0), il se rejouit (1).
 		Bruits.jouer("villageois", ou, 0.9, if math.floor(hauteur) == 0 then 0.6 else 0.8)
+	elseif genre == 87 then
+		-- L'onmyoji : il prepare (0), appelle les shikigami (1), les kiba (2), le tanuki rougit (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("yurei", ou, 0.6, 1.4)
+		elseif h == 1 then
+			Bruits.jouer("gong", ou, 0.7, 1.6)
+		elseif h == 2 then
+			Bruits.jouer("yurei", ou, 0.8, 0.8)
+		else
+			Bruits.jouer("villageois", ou, 0.9, 1.3)
+		end
+	elseif genre == 88 then
+		-- Le shikigami fond sur sa proie.
+		Bruits.jouer("coup_tissu", ou, 0.8, 1.9)
+	elseif genre == 89 then
+		-- Les kiba claquent.
+		Bruits.jouer("casse_pierre", ou, 0.7, 1.3)
+	elseif genre == 90 then
+		-- L'omamori sauve son porteur.
+		Bruits.jouer("gong", ou, 1.0, 1.25)
+	elseif genre == 91 then
+		-- Le sanzoku grogne (0) ou frappe.
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("villageois", ou, 0.9, 0.5)
+		else
+			Bruits.jouer("lame", ou, 0.9, 0.7)
+		end
 	elseif genre == 84 then
 		-- Le gyoshonin : il boit son remede (0), son lait (1), un echange (2), il refuse (3).
 		local h = math.floor(hauteur)

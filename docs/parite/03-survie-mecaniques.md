@@ -147,7 +147,7 @@ Sources Minecraft : `data/minecraft/damage_type/*.json` (51 types), `Entity.java
 | Mort dans une autre dimension : retour au point de réapparition | — | `server/src/lib.rs:2851-2857` | `identique` | — |
 | Écran de mort : « Réapparaître » / « Écran titre » et score (XP totale) | — | `Entrée` pour réapparaître (`docs/jouer.md:35`) ; score : à vérifier | `différent` | afficher le score sur un ema |
 | Extrême : spectateur après la mort | une seule vie | `server/src/lib.rs:2829-2836` | `identique` | — |
-| Totem d'immortalité (en main : survit à 1 PV, Régénération II 45 s, Absorption II 5 s, Résistance au feu 40 s) | seconde chance | rien | `absent` | « Migawari » : poupée de paille qui meurt à ta place (omamori de substitution) |
+| Totem d'immortalité (en main : survit à 1 PV, Régénération II 45 s, Absorption II 5 s, Résistance au feu 40 s) | seconde chance | `items::OMAMORI`, `Server::omamori_saves` (D11i) | `identique` | « Migawari » : poupée de paille qui meurt à ta place (omamori de substitution) |
 
 ## 4. Expérience
 

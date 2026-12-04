@@ -1034,6 +1034,8 @@ pub mod t {
     pub const ITEM_LATE3: u16 = KURA0 + 144;
     /// Le bronze du bonsho : son flanc, son dessus.
     pub const BONSHO: u16 = KURA0 + 160;
+    /// La suite encore (`items::LATE_BASE` + 56 et au-dela) : seize places, apres le bronze du bonsho.
+    pub const ITEM_LATE4: u16 = KURA0 + 162;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

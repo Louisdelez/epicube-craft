@@ -129,6 +129,8 @@ pub(crate) struct Scene {
     /// Ce qu'il tient dans chaque main.
     pub hands: HashMap<u32, (Option<u16>, Option<u16>)>,
     pub bodies: Vec<Body>,
+    /// Les tanuki bleus, que l'onmyoji fait rouges (voir `onmyoji`).
+    pub blue: Vec<(u32, Vec3)>,
 }
 
 impl Scene {
@@ -294,13 +296,14 @@ impl Server {
         scene.bodies = self
             .mobs
             .iter()
-            .filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0)
+            .filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0)
             .map(|m| {
                 let (hw, h) = m.dims();
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
                 Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0 }
             })
             .collect();
+        scene.blue = self.mobs.iter().filter(|m| m.kind == mk::SHEEP && m.hp > 0.0 && m.pet.variant & 15 == shared::dyes::BLUE).map(|m| (m.id, m.pos)).collect();
         scene
     }
 

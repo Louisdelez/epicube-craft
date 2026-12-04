@@ -121,6 +121,10 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::GYOSHONIN => ("villageois", 0.85),
         // Le nobushi grogne, plus grave encore.
         mk::NOBUSHI => ("villageois", 0.62),
+        // Le sanzoku grogne plus bas encore ; l'onmyoji marmonne, aigu ; le shikigami froisse son papier.
+        mk::SANZOKU => ("villageois", 0.55),
+        mk::ONMYOJI => ("villageois", 0.75),
+        mk::SHIKIGAMI => ("coup_tissu", 1.8),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -452,6 +456,21 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("levier", Some(at), 0.5, 0.7, audio::RANGE),
             1 => audio::play_tuned("clic", Some(at), 0.8, 0.8, audio::RANGE),
             _ => audio::play_tuned("tir", Some(at), 0.9, 0.75, audio::RANGE),
+        },
+        // L'onmyoji : il prepare (0), appelle les shikigami (1), les kiba (2), le tanuki rougit (3).
+        kind::ONMYOJI => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 0.6, 1.4, audio::RANGE),
+            1 => audio::play_tuned("gong", Some(at), 0.7, 1.6, audio::RANGE),
+            2 => audio::play_tuned("yurei", Some(at), 0.8, 0.8, audio::RANGE),
+            _ => audio::play_tuned("villageois", Some(at), 0.9, 1.3, audio::RANGE),
+        },
+        // Le shikigami fond (0) ; les kiba claquent ; l'omamori sauve son porteur ; le sanzoku grogne (0) ou frappe.
+        kind::SHIKIGAMI => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.9, audio::RANGE),
+        kind::KIBA => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.3, audio::RANGE),
+        kind::OMAMORI => audio::play_tuned("gong", Some(at), 1.0, 1.25, audio::RANGE),
+        kind::SANZOKU => match pitch {
+            0 => audio::play_tuned("villageois", Some(at), 0.9, 0.5, audio::RANGE),
+            _ => audio::play_tuned("lame", Some(at), 0.9, 0.7, audio::RANGE),
         },
         // Le nobushi : il grogne (0), il se rejouit (1).
         kind::NOBUSHI => audio::play_tuned("villageois", Some(at), 0.9, if pitch == 0 { 0.6 } else { 0.8 }, audio::RANGE),

@@ -55,7 +55,7 @@ pub(crate) struct Nobushi {
     pub(crate) foe: Option<Foe>,
     pub(crate) bow: Bow,
     /// Depuis combien de ticks il voit sa cible (negatif : depuis combien il ne la voit plus).
-    seen: i32,
+    pub(crate) seen: i32,
     pub(crate) captain: bool,
     /// En marche avec une bande.
     pub(crate) patrolling: bool,
@@ -245,18 +245,21 @@ impl Server {
         Vec3::new(from.x + dx as f64, from.y, from.z + dz as f64)
     }
 
-    /// Un nobushi frappe se retourne contre qui l'a frappe, et les siens a portee qui n'ont pas de cible avec lui
-    /// (HurtByTargetGoal, setAlertOthers) ; un coup d'un des leurs ne compte pas.
+    /// Un assaillant frappe (nobushi, sanzoku, onmyoji, shikigami) se retourne contre qui l'a frappe, et ceux de son
+    /// espece a portee qui n'ont pas de cible avec lui (HurtByTargetGoal, setAlertOthers) ; un coup d'un des leurs ne
+    /// compte pas.
     pub(crate) fn nobushi_struck(&mut self, mob: u32, foe: Foe) {
         if let Foe::Mob(by) = foe {
             if self.mobs.iter().any(|o| o.id == by && mk::raider(o.kind)) {
                 return;
             }
         }
-        let Some(at) = self.mobs.iter().find(|m| m.id == mob && mk::raider(m.kind)).map(|m| m.pos) else { return };
-        for o in self.mobs.iter_mut().filter(|o| mk::raider(o.kind) && o.hp > 0.0) {
+        let Some((at, kind)) = self.mobs.iter().find(|m| m.id == mob && mk::raider_friend(m.kind)).map(|m| (m.pos, m.kind)) else { return };
+        // Les siens : ceux de son espece, a sa portee de suivi.
+        let reach = mk::follow_range(kind);
+        for o in self.mobs.iter_mut().filter(|o| o.kind == kind && o.hp > 0.0) {
             let d = o.pos - at;
-            if o.id == mob || (o.nob.foe.is_none() && d.x.abs() <= FOLLOW && d.z.abs() <= FOLLOW && d.y.abs() <= 10.0) {
+            if o.id == mob || (o.nob.foe.is_none() && d.x.abs() <= reach && d.z.abs() <= reach && d.y.abs() <= 10.0) {
                 o.nob.foe = Some(foe);
                 o.nob.seen = 0;
             }
