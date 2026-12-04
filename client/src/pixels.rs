@@ -5528,6 +5528,44 @@ const GAMA_TAMAGO: Map = [
     "......jj.....jko",
 ];
 const GAMA_TAMAGO_PAL: &Pal = &[('j', 0xB8C8B0), ('k', 0xDCE8D4), ('o', 0x2A3028)];
+/// Le bonsho : le bronze patine d'une cloche de temple, ses bandes et ses mamelons (nyu) ; son dessus, la couronne.
+const BONSHO_SIDE: Map = [
+    "kkkkkkkkkkkkkkkk",
+    "bbbbbbbbbbbbbbbb",
+    "bnbnbbgbbnbnbbgb",
+    "bbbbbbbbbbbbbbbb",
+    "bnbnbbbgbnbnbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "kkkkkkkkkkkkkkkk",
+    "bbgbbbbbbbbgbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbgbbbbbbbbgb",
+    "bbbbbbbbbbbbbbbb",
+    "kkkkkkkkkkkkkkkk",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbsbbbbbbbbb",
+    "hhhhhhhhhhhhhhhh",
+    "kkkkkkkkkkkkkkkk",
+];
+const BONSHO_TOP: Map = [
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbbbbgbbbbbbbbbb",
+    "bbbbbbbbbbbbgbbb",
+    "bbbbbkkkkkkbbbbb",
+    "bbbbkhhhhhhkbbbb",
+    "bbbbkhkkkkhkbbbb",
+    "bbgbkhkbbkhkbbbb",
+    "bbbbkhkbbkhkbbbb",
+    "bbbbkhkkkkhkbgbb",
+    "bbbbkhhhhhhkbbbb",
+    "bbbbbkkkkkkbbbbb",
+    "bbbbbbbbbbbbbbbb",
+    "bbgbbbbbbbbbbbbb",
+    "bbbbbbbbbbbgbbbb",
+    "bbbbbbbbbbbbbbbb",
+];
+const BONSHO_PAL: &Pal = &[('b', 0x8A6A2E), ('n', 0xB08A3E), ('g', 0x4E8A6E), ('k', 0x5A4220), ('h', 0xC49E4E), ('s', 0x6E9A7E)];
 /// L'oeuf de baku : une coquille rouge brique, mouchetee de taches de jade ; ses fentes sombres.
 const BAKU_EGG_SIDE0: Map = [
     "rrrrrrrrrsrrrror",
@@ -8182,6 +8220,8 @@ pub fn paint(img: &mut Img) {
         (t::BAKU_TAMAGO + 3, &BAKU_EGG_TOP1, BAKU_EGG_PAL),
         (t::BAKU_TAMAGO + 4, &BAKU_EGG_SIDE2, BAKU_EGG_PAL),
         (t::BAKU_TAMAGO + 5, &BAKU_EGG_TOP2, BAKU_EGG_PAL),
+        (t::BONSHO, &BONSHO_SIDE, BONSHO_PAL),
+        (t::BONSHO + 1, &BONSHO_TOP, BONSHO_PAL),
         (t::SUN, &SUN, SUN_PAL),
         (t::MOON, &MOON, MOON_DISC_PAL),
     ] {

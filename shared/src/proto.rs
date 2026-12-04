@@ -187,6 +187,8 @@ pub mod sound {
     /// Un villageois : `pitch` 0 il secoue la tete, 1 il monte de niveau, 2 il prend un metier, 3 il se
     /// reassortit a son poste, 4 un echange conclu.
     pub const FOLK: u8 = 80;
+    /// Le bonsho sonne.
+    pub const BONSHO: u8 = 81;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

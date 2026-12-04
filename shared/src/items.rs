@@ -2120,6 +2120,7 @@ pub fn name(id: Id) -> String {
             UMIGAME_TAMAGO => "Œufs d'umigame",
             GAMA_TAMAGO => "Frai de gama",
             BAKU_TAMAGO => "Œuf de baku",
+            BONSHO => "Bonshō",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

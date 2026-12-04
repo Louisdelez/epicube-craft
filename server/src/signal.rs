@@ -729,6 +729,7 @@ impl Server {
         let mut primes: Vec<[i32; 3]> = Vec::new();
         let mut held: Vec<[i32; 3]> = Vec::new();
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
+        let mut bells: Vec<[i32; 3]> = Vec::new();
         let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
         let mut shelves: Vec<([i32; 3], bool)> = Vec::new();
         let mut doors: Vec<([i32; 3], B, bool)> = Vec::new();
@@ -818,6 +819,16 @@ impl Server {
                             }
                         } else if !on && m & 8 != 0 {
                             sets.push((p, b, m & !8));
+                        }
+                    }
+                    BONSHO => {
+                        // Le bonsho sonne quand le signal arrive (bit 2 : deja sonne).
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & 4 != 0) {
+                            sets.push((p, b, m ^ 4));
+                            if on {
+                                bells.push(p);
+                            }
                         }
                     }
                     NOTE => {
@@ -930,6 +941,9 @@ impl Server {
         }
         for (p, m) in drums {
             self.drum(p, m);
+        }
+        for p in bells {
+            self.ring_bell(p);
         }
         shelves.sort_by_key(|s| s.0);
         for (p, on) in shelves {

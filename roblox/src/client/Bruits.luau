@@ -279,6 +279,9 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 81 then
+		-- Le bonsho sonne : un coup de gong grave.
+		Bruits.jouer("gong", ou, 1.0, 0.8)
 	elseif genre == 80 then
 		-- Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), echange (4),
 		-- se fache d'un coup (5).

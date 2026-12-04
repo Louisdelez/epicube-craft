@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::mushi::END;
+pub const HIGH_END: B = BONSHO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -149,6 +149,8 @@ pub const GAMA_TAMAGO: B = UMIGAME_TAMAGO + 1;
 /// L'oeuf de baku (sniffer_egg) : pondu par deux baku, il se fend deux fois puis eclot ; deux fois plus vite sur la
 /// mousse. Sa meta est le nombre de ses fentes (0 a 2, `baku_cracks`).
 pub const BAKU_TAMAGO: B = GAMA_TAMAGO + 1;
+/// Bonsho, la cloche du village (le bell) : voir `bonsho`. Sa meta tient son orientation.
+pub const BONSHO: B = crate::mushi::END;
 
 /// Les fentes d'un oeuf de baku (0 a 2).
 pub fn baku_cracks(m: u8) -> u8 {
@@ -1030,6 +1032,8 @@ pub mod t {
     pub const BAKU_TAMAGO: u16 = KURA0 + 138;
     /// La suite des images des objets tardifs (`items::LATE_BASE` + 40 et au-dela) : seize places, apres l'oeuf de baku.
     pub const ITEM_LATE3: u16 = KURA0 + 144;
+    /// Le bronze du bonsho : son flanc, son dessus.
+    pub const BONSHO: u16 = KURA0 + 160;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1119,7 +1123,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1191,7 +1195,7 @@ pub fn is_signal(b: B) -> bool {
     matches!(
         b,
         WIRE | LEVER | SIGTORCH | LAMP | DOOR | EXPLOSIVE | REPEATER | COMPARATOR | BUTTON | PLATE | PISTON | STICKY_PISTON | OBSERVER | VOLT_BLOCK | SUNDIAL | DROPPER | HOPPER | NOTE | POWERED_RAIL | DETECTOR_RAIL | TRIPWIRE | HOOK | TARGET | SPAWNER
-            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL
+            | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE | TRAPPED_CHEST | IRON_DOOR | KAMA | BEE_NEST | BEEHIVE | DISPENSER | ARTISAN | ACTIVATOR_RAIL | BONSHO
     ) || crate::copper::is_bulb(b)
         || crate::woods::is_shelf(b)
         || crate::copper::is_rod(b)
@@ -1516,6 +1520,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
+        Shape::Pod if b == BONSHO => vec![crate::bonsho::hull(m)],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1667,6 +1672,16 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         if crate::kendai::has_book(m) {
             v.push((crate::kendai::book_box(m).map(|x| x / 16.0), [t::KURA0 + 57; 6], false));
         }
+        return v;
+    }
+    // Le bonsho : ses montants et sa traverse de bois, sa cloche de bronze et sa levre.
+    if b == BONSHO {
+        use crate::bonsho as bs;
+        let (wood, bronze) = ([t::KURA0 + 58; 6], [t::BONSHO, t::BONSHO, t::BONSHO + 1, t::BONSHO + 1, t::BONSHO, t::BONSHO]);
+        let mut v: Vec<([f32; 6], [u16; 6], bool)> = bs::POSTS.iter().map(|p| (bs::turned(*p, m), wood, false)).collect();
+        v.push((bs::turned(bs::BEAM, m), wood, false));
+        v.push((bs::turned(bs::BELL, m), bronze, false));
+        v.push((bs::turned(bs::LIP, m), bronze, false));
         return v;
     }
     // L'oeuf de baku : son pave, plus fendu a chaque degre.
@@ -2243,6 +2258,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as u16,
         GAMA_TAMAGO => t::GAMA_TAMAGO,
         BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
+        BONSHO => t::BONSHO + matches!(f, 2 | 3) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;

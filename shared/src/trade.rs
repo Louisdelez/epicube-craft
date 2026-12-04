@@ -292,7 +292,7 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (CLERIC, 5) => vec![d(Buy(REISHI as Id, 22), 12, 30), d(Sell(3, XP_BOTTLE, 1), 12, 30)],
 
         (ARMORER, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(5, worn(HEAD, 2), 1), 12, 1), g(Sell(9, worn(BODY, 2), 1), 12, 1), g(Sell(7, worn(LEGS, 2), 1), 12, 1), g(Sell(4, worn(FEET, 2), 1), 12, 1)],
-        (ARMORER, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(3, kusari(LEGS), 1), 12, 5), g(Sell(1, kusari(FEET), 1), 12, 5)],
+        (ARMORER, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(36, BONSHO as Id, 1), 12, 5), g(Sell(3, kusari(LEGS), 1), 12, 5), g(Sell(1, kusari(FEET), 1), 12, 5)],
         (ARMORER, 3) => vec![d(Buy(LAVA_BUCKET, 1), 12, 20), d(Buy(DIAMOND, 1), 12, 20), g(Sell(1, kusari(HEAD), 1), 12, 10), g(Sell(4, kusari(BODY), 1), 12, 10), g(Sell(5, SHIELD, 1), 12, 10)],
         (ARMORER, 4) => vec![g(Enchanted(14, worn(LEGS, 4)), 3, 15), g(Enchanted(8, worn(FEET, 4)), 3, 15)],
         (ARMORER, 5) => vec![g(Enchanted(8, worn(HEAD, 4)), 3, 30), g(Enchanted(16, worn(BODY, 4)), 3, 30)],
@@ -316,13 +316,13 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (MASON, 5) => vec![],
 
         (TOOLSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(1, tool(AXE, 1), 1), 12, 1), g(Sell(1, tool(SHOVEL, 1), 1), 12, 1), g(Sell(1, tool(PICK, 1), 1), 12, 1), g(Sell(1, tool(HOE, 1), 1), 12, 1)],
-        (TOOLSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10)],
+        (TOOLSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(36, BONSHO as Id, 1), 12, 5)],
         (TOOLSMITH, 3) => vec![d(Buy(FLINT, 30), 12, 20), g(Enchanted(1, tool(AXE, 2)), 3, 10), g(Enchanted(2, tool(SHOVEL, 2)), 3, 10), g(Enchanted(3, tool(PICK, 2)), 3, 10), g(Sell(4, tool(HOE, 3), 1), 3, 10)],
         (TOOLSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15), g(Enchanted(5, tool(SHOVEL, 3)), 3, 15)],
         (TOOLSMITH, 5) => vec![g(Enchanted(13, tool(PICK, 3)), 3, 30)],
 
         (WEAPONSMITH, 1) => vec![d(Buy(COAL, 15), 16, 2), g(Sell(3, tool(AXE, 2), 1), 12, 1), g(Enchanted(2, tool(SWORD, 2)), 3, 1)],
-        (WEAPONSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10)],
+        (WEAPONSMITH, 2) => vec![d(Buy(IRON_INGOT, 4), 12, 10), g(Sell(36, BONSHO as Id, 1), 12, 5)],
         (WEAPONSMITH, 3) => vec![d(Buy(FLINT, 24), 12, 20)],
         (WEAPONSMITH, 4) => vec![d(Buy(DIAMOND, 1), 12, 30), g(Enchanted(12, tool(AXE, 3)), 3, 15)],
         (WEAPONSMITH, 5) => vec![g(Enchanted(8, tool(SWORD, 3)), 3, 30)],

@@ -827,6 +827,7 @@ impl Server {
             Ok("shachi") => srv.demo_shachi(),
             Ok("io") => srv.demo_io(),
             Ok("folk") => srv.demo_folk(),
+            Ok("veillee") => srv.demo_night(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),
@@ -2689,7 +2690,7 @@ impl Server {
         // Une piece d'armure en main : le clic droit l'enfile, a moins de viser un bloc qui s'utilise.
         let busy = target.and_then(|(pos, _)| self.world.get(pos)).is_some_and(|(b, _)| {
             use blocks::*;
-            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
+            matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
                 || shared::woods::is_sign(b)
                 || shared::woods::is_shelf(b)
@@ -2805,6 +2806,11 @@ impl Server {
                 blocks::SHODANA if self.shodana_use(id, pos, bm) => return true,
                 // Un kendai : le livre tenu s'y pose, ou son livre s'ouvre.
                 blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
+                // Le bonsho sonne.
+                blocks::BONSHO => {
+                    self.ring_bell(pos);
+                    return true;
+                }
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
                 // Les tansu (doubles ou non) et le taru.
@@ -3296,6 +3302,7 @@ impl Server {
             // Le shodana aussi.
             blocks::SHODANA => shared::shodana::meta(shared::signal::index4(back) as usize, 0),
             blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
+            blocks::BONSHO => shared::signal::index4(back),
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,

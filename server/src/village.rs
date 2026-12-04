@@ -13,6 +13,11 @@
 //!   (+2 commerce), un coup (+25 petit grief), un meurtre vu a 16 blocs (+25 grand grief), une guerison (+20 grande
 //!   faveur, +25 petite faveur) ; deux villageois qui se croisent se repetent dix ragots (moins ce qui se perd a la
 //!   redite), au plus une fois par minute ; chaque jour, les ragots s'oublient un peu ;
+//! - l'emploi du temps (Schedule.VILLAGER_DEFAULT) : libre a 10, au travail a 2 000, au rassemblement a 9 000
+//!   (pres du bonsho le plus proche, a 48 blocs, 6 en hauteur), libre a 11 000, au futon a 12 000 jusqu'a l'aube ;
+//!   le petit joue de 3 000 a 6 000 et de 10 000 a 12 000 (VILLAGER_BABY) ; chacun prend un futon libre a 48 blocs ;
+//!   un coup, la peur, l'aube ou un joueur qui s'y couche le reveillent ;
+//! - le bonsho qui sonne (a la main ou par un signal) envoie les villageois a 32 blocs se cacher a leur futon ;
 //! - la monnaie est le koban.
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -53,6 +58,46 @@ pub(crate) struct Gossip {
     pub(crate) who: String,
     pub(crate) kind: u8,
     pub(crate) value: i32,
+}
+
+/// Ce que fait un villageois a cette heure (Schedule.VILLAGER_DEFAULT et VILLAGER_BABY).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Activity {
+    Idle,
+    Work,
+    Meet,
+    Rest,
+    Play,
+}
+
+/// L'activite de l'heure `t` (ticks du jour).
+pub(crate) fn activity(t: f64, baby: bool) -> Activity {
+    let t = t.rem_euclid(24000.0);
+    if !(10.0..12000.0).contains(&t) {
+        return Activity::Rest;
+    }
+    if baby {
+        return if (3000.0..6000.0).contains(&t) || t >= 10000.0 { Activity::Play } else { Activity::Idle };
+    }
+    match t {
+        t if (2000.0..9000.0).contains(&t) => Activity::Work,
+        t if (9000.0..11000.0).contains(&t) => Activity::Meet,
+        _ => Activity::Idle,
+    }
+}
+
+/// Le bit de l'etat montre qui dit qu'il dort.
+pub(crate) const ASLEEP: i16 = 0x80;
+/// Le temps qu'il reste cache quand le bonsho a sonne (ticks).
+const HIDE: u64 = 600;
+/// A cette distance du bonsho, il est au rassemblement (SetWalkTargetFromBlockMemory : 6).
+const AT_MEETING: f64 = 6.0;
+
+/// Les postes et les futons tenus pendant le tick des creatures.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub(crate) jobs: Vec<(u32, [i32; 3])>,
+    pub(crate) beds: Vec<(u32, [i32; 3])>,
 }
 
 /// La vie d'un villageois d'avant les ragots (VX72).
@@ -103,6 +148,13 @@ pub(crate) struct Folk {
     pub(crate) slept: u64,
     pub(crate) golem_seen: u64,
     pub(crate) more: Vec<(u8, i64)>,
+    /// Il dort ; cache jusqu'a ce tick (le bonsho) ; le bonsho de son rassemblement.
+    #[serde(skip)]
+    pub(crate) asleep: bool,
+    #[serde(skip)]
+    pub(crate) hide: u64,
+    #[serde(skip)]
+    pub(crate) meet: Option<[i32; 3]>,
     /// Ce qu'en voient les joueurs (metier et niveau).
     #[serde(skip)]
     pub(crate) shown: i16,
@@ -123,7 +175,7 @@ impl Folk {
 
     /// Ce qu'en voient les joueurs : le metier (4 bits), le niveau (3 bits).
     pub(crate) fn state(&self) -> i16 {
-        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4)
+        (self.prof as i16 & 15) | ((self.level.max(1) as i16) << 4) | if self.asleep { ASLEEP } else { 0 }
     }
 
     /// Un metier qui commerce.
@@ -227,7 +279,7 @@ impl Server {
 
     /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
     /// aller (vers son poste aux heures de travail).
-    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, jobs: &mut Vec<(u32, [i32; 3])>) -> Option<(Vec3, Option<Vec3>)> {
+    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, held: &mut Held) -> Option<(Vec3, Option<Vec3>)> {
         let t = (self.time * 24000.0).rem_euclid(24000.0);
         let adult = m.age >= 0.0;
         // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
@@ -276,12 +328,37 @@ impl Server {
             }
             // Chercher un poste : n'importe lequel sans metier, le sien sinon.
             if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
-                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, jobs);
+                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, &held.jobs);
             }
-            // Les postes tenus, pour les suivants de ce tick (les creatures sont hors de `self.mobs`).
-            jobs.retain(|j| j.0 != m.id);
+            // Son futon tient-il ? Sinon, en prendre un libre a 48 blocs.
+            if let Some(b) = m.folk.bed {
+                if self.bed_halves(b).map(|h| h.0) != Some(b) {
+                    m.folk.bed = None;
+                }
+            }
+            if m.folk.bed.is_none() {
+                m.folk.bed = self.free_bed(m.pos, &held.beds);
+            }
+            // Les postes et les futons tenus, pour les suivants de ce tick (les creatures sont hors de `self.mobs`).
+            held.jobs.retain(|j| j.0 != m.id);
             if let Some(j) = m.folk.job {
-                jobs.push((m.id, j));
+                held.jobs.push((m.id, j));
+            }
+            held.beds.retain(|j| j.0 != m.id);
+            if let Some(b) = m.folk.bed {
+                held.beds.push((m.id, b));
+            }
+            // Le bonsho du rassemblement le plus proche.
+            m.folk.meet = self.meeting_point(m.pos);
+        }
+        let act = activity(t, !adult);
+        // Il dort jusqu'a l'aube, a moins qu'un coup, la peur ou le bonsho ne le reveillent.
+        if m.folk.asleep {
+            let keep = act == Activity::Rest && m.hurt_cd <= 0.0 && m.panic <= 0.0 && m.folk.hide <= self.tick && m.folk.bed.and_then(|b| self.bed_halves(b)).is_some();
+            if keep {
+                m.vel = Vec3::ZERO;
+            } else {
+                self.wake_villager(m);
             }
         }
         let state = m.folk.state();
@@ -289,14 +366,36 @@ impl Server {
             m.folk.shown = state;
             self.broadcast(ServerMsg::MobState { id: m.id, state }, None);
         }
+        if m.folk.asleep {
+            return Some((Vec3::ZERO, None));
+        }
+        if m.panic > 0.0 {
+            return None;
+        }
+        // Le bonsho a sonne : il court a son futon et y reste.
+        if m.folk.hide > self.tick {
+            return self.go_to_bed(m, speed, paths, false);
+        }
+        match act {
+            Activity::Rest => return self.go_to_bed(m, speed, paths, true),
+            Activity::Meet => {
+                let bell = m.folk.meet?;
+                let at = Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5);
+                if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= AT_MEETING {
+                    return None;
+                }
+                return Some((mobs::steer(&self.world, m, at, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None));
+            }
+            _ => {}
+        }
         let job = m.folk.job?;
-        if !adult || m.panic > 0.0 {
+        if !adult {
             return None;
         }
         let site = Vec3::new(job[0] as f64 + 0.5, job[1] as f64, job[2] as f64 + 0.5);
         // Sans metier, il va prendre celui du poste qu'il a retenu ; puis il y travaille de 2 000 a 9 000.
         let claiming = m.folk.prof == trade::NONE;
-        if !claiming && !(2000.0..9000.0).contains(&t) {
+        if !claiming && act != Activity::Work {
             return None;
         }
         let d = Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z).length();
@@ -324,9 +423,105 @@ impl Server {
         Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
     }
 
-    /// Les postes que tiennent les villageois et les tsukimono, au debut du tick des creatures.
-    pub(crate) fn held_jobs(&self) -> Vec<(u32, [i32; 3])> {
-        self.mobs.iter().filter(|m| matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO)).filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect()
+    /// Les postes que tiennent les villageois et les tsukimono, les futons des villageois, au debut du tick des
+    /// creatures.
+    pub(crate) fn held(&self) -> Held {
+        let folk = || self.mobs.iter().filter(|m| matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO));
+        Held { jobs: folk().filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect(), beds: folk().filter(|m| m.kind == mk::VILLAGER).filter_map(|m| m.folk.bed.map(|j| (m.id, j))).collect() }
+    }
+
+    /// Les lieux recenses a `range` blocs de `at` qui remplissent `want`, du plus proche au plus loin.
+    fn pois_near(&self, at: Vec3, range: f64, want: impl Fn([i32; 3], blocks::B, u8) -> bool) -> Vec<([i32; 3], f64)> {
+        let r = (range / 16.0).ceil() as i32 + 1;
+        let (cx, cz) = ((at.x.floor() as i32) >> 4, (at.z.floor() as i32) >> 4);
+        let mut out = Vec::new();
+        for kz in cz - r..=cz + r {
+            for kx in cx - r..=cx + r {
+                let Some(list) = self.world.pois.get(&(kx, kz)) else { continue };
+                for p in list {
+                    let Some((b, m)) = self.world.get(*p) else { continue };
+                    let d = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5).distance(at);
+                    if d <= range && want(*p, b, m) {
+                        out.push((*p, d));
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    }
+
+    /// Le futon libre le plus proche a 48 blocs : son chevet, qu'aucun villageois ne tient et ou nul joueur ne dort.
+    fn free_bed(&self, at: Vec3, beds: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
+        self.pois_near(at, JOB_RANGE, |p, b, m| blocks::is_bed(b) && (m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0) && !beds.iter().any(|h| h.1 == p) && !self.clients.values().any(|c| c.sleeping.is_some_and(|(h, _)| h == p))).first().map(|x| x.0)
+    }
+
+    /// Le bonsho le plus proche, a 48 blocs et 6 en hauteur : le rassemblement.
+    fn meeting_point(&self, at: Vec3) -> Option<[i32; 3]> {
+        self.pois_near(at, JOB_RANGE, |p, b, _| b == blocks::BONSHO && (p[1] as f64 - at.y).abs() <= 6.0).first().map(|x| x.0)
+    }
+
+    /// Va a son futon ; arrive, s'y couche (`sleep`) ou s'y tient cache. Sans futon : rien de particulier.
+    fn go_to_bed(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, sleep: bool) -> Option<(Vec3, Option<Vec3>)> {
+        let (head, foot) = self.bed_halves(m.folk.bed?)?;
+        if self.clients.values().any(|c| c.sleeping.is_some_and(|(h, _)| h == head)) {
+            return None;
+        }
+        let at = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64, foot[2] as f64 + 0.5);
+        let d = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length();
+        if d < 1.5 && (m.pos.y - at.y).abs() < 1.5 {
+            if sleep {
+                let goza = self.world.get(head).is_some_and(|(b, _)| b == blocks::GOZA);
+                m.pos = Vec3::from(crate::sommeil::sleep_spot(head, foot, goza));
+                m.vel = Vec3::ZERO;
+                m.folk.asleep = true;
+                m.folk.slept = self.tick;
+            }
+            return Some((Vec3::ZERO, None));
+        }
+        Some((mobs::steer(&self.world, m, at, speed * 0.6, self.rules.difficulty, &mut self.rng, paths), None))
+    }
+
+    /// Le reveil : il se releve sur le pied de son futon.
+    pub(crate) fn wake_villager(&self, m: &mut mobs::Mob) {
+        m.folk.asleep = false;
+        if let Some((_, foot)) = m.folk.bed.and_then(|b| self.bed_halves(b)) {
+            m.pos = Vec3::new(foot[0] as f64 + 0.5, foot[1] as f64 + 0.6, foot[2] as f64 + 0.5);
+        }
+    }
+
+    /// Le bonsho sonne : les villageois a 32 blocs se reveillent et courent se cacher a leur futon.
+    pub(crate) fn ring_bell(&mut self, p: [i32; 3]) {
+        self.sound(p, shared::proto::sound::BONSHO, 0);
+        let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+        let until = self.tick + HIDE;
+        let mut woken = Vec::new();
+        for v in self.mobs.iter_mut().filter(|v| v.kind == mk::VILLAGER && v.pos.distance(at) <= shared::bonsho::HEARING) {
+            v.folk.hide = until;
+            if v.folk.asleep {
+                woken.push(v.id);
+            }
+        }
+        for id in woken {
+            if let Some(i) = self.mobs.iter().position(|m| m.id == id) {
+                let mut m = self.mobs.swap_remove(i);
+                self.wake_villager(&mut m);
+                self.mobs.push(m);
+            }
+        }
+    }
+
+    /// Un joueur se couche dans ce futon : le villageois qui y dort se releve.
+    pub(crate) fn evict_sleeper(&mut self, head: [i32; 3]) {
+        let ids: Vec<u32> = self.mobs.iter().filter(|m| m.kind == mk::VILLAGER && m.folk.asleep && m.folk.bed == Some(head)).map(|m| m.id).collect();
+        for id in ids {
+            if let Some(i) = self.mobs.iter().position(|m| m.id == id) {
+                let mut m = self.mobs.swap_remove(i);
+                self.wake_villager(&mut m);
+                m.folk.bed = None;
+                self.mobs.push(m);
+            }
+        }
     }
 
     /// Le bavardage : deux adultes qui se croisent (a 2,5 blocs) se repetent leurs ragots, une fois par minute au
@@ -336,11 +531,15 @@ impl Server {
         if now % 20 != 0 {
             return;
         }
-        let ready = |m: &mobs::Mob| m.kind == mk::VILLAGER && m.age >= 0.0 && m.hp > 0.0 && !m.dead && now >= m.folk.last_gossip + gossip::PAUSE;
+        let ready = |m: &mobs::Mob| m.kind == mk::VILLAGER && m.age >= 0.0 && m.hp > 0.0 && !m.dead && !m.folk.asleep && now >= m.folk.last_gossip + gossip::PAUSE;
         let idx: Vec<usize> = (0..self.mobs.len()).filter(|&i| ready(&self.mobs[i])).collect();
         for (k, &i) in idx.iter().enumerate() {
             for &j in &idx[k + 1..] {
-                if !ready(&self.mobs[i]) || !ready(&self.mobs[j]) || self.mobs[i].pos.distance(self.mobs[j].pos) >= 2.5 {
+                // Au rassemblement, ceux qui entourent le meme bonsho se parlent (SocializeAtBell).
+                let (a, b) = (&self.mobs[i], &self.mobs[j]);
+                let near_bell = |m: &mobs::Mob, bell: [i32; 3]| m.pos.distance(Vec3::new(bell[0] as f64 + 0.5, bell[1] as f64, bell[2] as f64 + 0.5)) <= AT_MEETING + 1.0;
+                let met = a.folk.meet.is_some_and(|bell| a.folk.meet == b.folk.meet && near_bell(a, bell) && near_bell(b, bell));
+                if !ready(a) || !ready(b) || (a.pos.distance(b.pos) >= 2.5 && !met) {
                     continue;
                 }
                 let (mine, theirs) = (self.mobs[i].folk.tell(&mut self.rng), self.mobs[j].folk.tell(&mut self.rng));
@@ -511,6 +710,39 @@ impl Server {
         }
         self.world.updates.clear();
     }
+
+    /// Vitrine : le soir, un bonsho au milieu, cinq futons ou dorment cinq villageois de metiers differents.
+    pub(crate) fn demo_night(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        for z in -3..=14 {
+            for x in -12i32..=12 {
+                let p = [o[0] + x, o[2] + z];
+                self.world.ensure((p[0] >> 4, p[1] >> 4));
+                for dy in -3..30 {
+                    self.world.set([p[0], o[1] + dy, p[1]], if dy < 0 { GRASS } else { AIR }, 0);
+                }
+            }
+        }
+        self.time = 12100.0 / 24000.0;
+        self.world.set([o[0], o[1], o[2] + 4], blocks::BONSHO, 2);
+        for k in 0..5 {
+            let x = o[0] - 6 + 3 * k;
+            let (head, foot) = ([x + 1, o[1], o[2] + 8], [x, o[1], o[2] + 8]);
+            let b = if k == 0 { blocks::BED } else { shared::dyes::futon([14, 11, 5, 4][k as usize - 1]) };
+            // Le chevet a l'est (vers +x) : on les voit de profil.
+            self.world.set(foot, b, blocks::BED_PAIR);
+            self.world.set(head, b, blocks::BED_PAIR | blocks::BED_HEAD);
+            let id = self.next_drop;
+            let spot = crate::sommeil::sleep_spot(head, foot, false);
+            self.spawn_mob(mk::VILLAGER, Vec3::from(spot), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.folk = Folk::of([trade::FARMER, trade::LIBRARIAN, trade::CLERIC, trade::FISHERMAN, trade::ARMORER][k as usize], k as u64);
+                m.folk.bed = Some(head);
+                m.folk.asleep = true;
+            }
+        }
+        self.world.updates.clear();
+    }
 }
 
 #[cfg(test)]
@@ -674,8 +906,9 @@ mod tests {
             srv.tick_mobs();
         }
         let f = &srv.mobs.iter().find(|m| m.id == v).unwrap().folk;
-        // (la cloche, seconde offre du kajiya deshi, viendra avec D11c)
-        assert_eq!((f.level, f.offers.len()), (2, 3), "deshi");
+        // Deshi : le fer qu'il achete et le bonsho qu'il vend.
+        assert_eq!((f.level, f.offers.len()), (2, 4), "deshi");
+        assert!(f.offers.iter().any(|o| o.out.id == BONSHO as u16 && o.cost.n == 36));
 
         // Un autre, novice et sans echange : son poste casse, il perd son metier.
         srv.world.set([4, y, 20], TOISHI, 0);
@@ -713,6 +946,87 @@ mod tests {
         let back = saves.iter().find(|s| s.kind == mk::VILLAGER).and_then(|s| s.folk.clone()).unwrap();
         assert_eq!((back.prof, back.level, back.xp, back.offers.len()), (trade::LIBRARIAN, 3, 80, 6));
         assert_eq!(Folk::legacy(1.0).prof, trade::FISHERMAN);
+    }
+
+    /// L'emploi du temps de Minecraft, pour l'adulte et pour le petit.
+    #[test]
+    fn the_day_of_a_villager() {
+        use Activity::*;
+        let at = |t: f64, baby: bool| activity(t, baby);
+        assert_eq!([at(5.0, false), at(100.0, false), at(2000.0, false), at(9000.0, false), at(11000.0, false), at(12000.0, false), at(23999.0, false)], [Rest, Idle, Work, Meet, Idle, Rest, Rest]);
+        assert_eq!([at(100.0, true), at(3000.0, true), at(6000.0, true), at(10000.0, true), at(12500.0, true)], [Idle, Play, Idle, Play, Rest]);
+    }
+
+    /// L'apres-midi au bonsho, la nuit au futon ; le bonsho qui sonne les reveille et les cache ; un joueur qui se
+    /// couche dans son futon releve le villageois.
+    #[test]
+    fn villagers_meet_at_the_bell_and_sleep_in_their_futon() {
+        let mut srv = Server::new(SEED, None);
+        srv.spawning = false;
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        let y = shared::chunk::SEA + 4;
+        for z in -4..=28 {
+            for x in -4..=28 {
+                for dy in -2..=6 {
+                    srv.world.set([x, y + dy, z], if dy < 0 { STONE } else { AIR }, 0);
+                }
+            }
+        }
+        let bell = [20, y, 20];
+        srv.world.set(bell, BONSHO, 2);
+        // Un futon de deux cases, le chevet au nord.
+        let (head, foot) = ([4, y, 4], [4, y, 5]);
+        let m0 = 3u8;
+        srv.world.set(foot, BED, m0 | BED_PAIR);
+        srv.world.set(head, BED, m0 | BED_PAIR | BED_HEAD);
+        assert!(srv.bed_halves(head).is_some(), "le futon tient");
+        srv.world.updates.clear();
+        srv.tick = 4000;
+        let v = srv.next_drop;
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(8.5, y as f64, 8.5), 0.0, 20.0);
+        let run = |srv: &mut Server, n: u32| {
+            for _ in 0..n {
+                srv.tick += 1;
+                srv.tick_mobs();
+            }
+        };
+        // L'apres-midi : il va au bonsho.
+        srv.time = 9500.0 / 24000.0;
+        run(&mut srv, 600);
+        let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+        assert_eq!(m.folk.meet, Some(bell));
+        assert_eq!(m.folk.bed, Some(head), "il a pris le futon");
+        let d = Vec3::new(m.pos.x - 20.5, 0.0, m.pos.z - 20.5).length();
+        assert!(d <= AT_MEETING + 1.5, "au rassemblement : {d}");
+        // La nuit : il va se coucher.
+        srv.time = 13000.0 / 24000.0;
+        run(&mut srv, 800);
+        let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+        assert!(m.folk.asleep, "il dort");
+        assert!(m.folk.state() & ASLEEP != 0);
+        assert!(m.pos.distance(Vec3::new(4.5, y as f64, 5.0)) < 1.2, "dans son futon : {:?}", m.pos);
+        // Le bonsho sonne : il se leve et reste cache pres de son futon.
+        srv.ring_bell(bell);
+        let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+        assert!(!m.folk.asleep && m.folk.hide > srv.tick);
+        run(&mut srv, 700);
+        assert!(srv.mobs.iter().find(|m| m.id == v).unwrap().folk.asleep, "rendormi apres l'alerte");
+        // Un joueur se couche dans son futon : le villageois se releve et le lache.
+        let _rx = player(&mut srv, [4.5, y as f64, 6.5]);
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+        srv.lie_down(1, head);
+        assert!(srv.clients[&1].sleeping.is_some(), "le joueur dort");
+        let m = srv.mobs.iter().find(|m| m.id == v).unwrap();
+        assert!(!m.folk.asleep && m.folk.bed.is_none());
+        // L'aube : plus personne ne dort.
+        srv.clients.clear();
+        srv.time = 0.1;
+        run(&mut srv, 40);
+        assert!(!srv.mobs.iter().find(|m| m.id == v).unwrap().folk.asleep);
     }
 
     /// Les ragots : leurs poids, leurs plafonds, l'oubli d'un jour, la redite.

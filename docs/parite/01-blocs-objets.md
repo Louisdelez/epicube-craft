@@ -377,7 +377,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:tripwire` `minecraft:tripwire_hook` (×2) | fil de détente et crochets | Corde et piquets de shimenawa `TRIPWIRE` `HOOK` blocks.rs:85-87 | identique | — |
 | `minecraft:sculk_sensor` `minecraft:calibrated_sculk_sensor` (×2) | capteur de vibrations (rayon 8), fréquence filtrée | — | absent | clochettes « fūrin » qui frémissent au bruit |
 | `minecraft:slime_block` `minecraft:honey_block` (×2) | rebond, colle aux pistons ; miel : ralentit, colle | — | absent | bloc de mochi rebondissant, bloc de mizuame collant |
-| `minecraft:bell` | cloche : révèle les pillards, appelle les villageois | — | absent | cloche de temple « bonshō » |
+| `minecraft:bell` | cloche : révèle les pillards, appelle les villageois | Bonshō `BONSHO` (D11c : `shared/src/bonsho.rs`) | différent : posé au sol et orienté, 5 de dureté et de résistance, sonne au clic et au signal, cache les villageois à 32 blocs, lieu de rassemblement, au puits de chaque village, vendu 36 kobans ; ne se balance pas, ne se pend pas, ne révèle pas encore les pillards (D11k) | cloche de temple « bonshō » |
 
 ### 11. Rails et chariots
 

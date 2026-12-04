@@ -429,6 +429,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             3 => audio::play_tuned("coffre_ferme", Some(at), 0.6, 1.2, audio::RANGE),
             _ => audio::play_tuned("villageois", Some(at), 0.8, 1.1, audio::RANGE),
         },
+        // Le bonsho sonne : un coup de gong grave, qui porte loin.
+        kind::BONSHO => audio::play_tuned("gong", Some(at), 1.0, 0.8, audio::RANGE * 2.0),
         // L'io-mochi : il avale un bloc (0), le rend (1), saute ou part comme un ballon (2).
         kind::IO_MOCHI => match pitch {
             0 => audio::play_tuned("mange", Some(at), 0.7, 0.7, audio::RANGE),

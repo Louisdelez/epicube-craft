@@ -1040,7 +1040,7 @@ impl Server {
         let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
         // Les postes des villageois, et leurs bavardages (voir `village`).
         self.folk_chat();
-        let mut jobs = self.held_jobs();
+        let mut held = self.held();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1385,7 +1385,7 @@ impl Server {
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
-            let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths, &mut jobs) } else { pet };
+            let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths, &mut held) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit

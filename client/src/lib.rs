@@ -4041,6 +4041,7 @@ impl App {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
                 continue;
             }
+            let first = ents.len();
             // Le Braisier brille de lui-meme.
             let mut l = if m.kind == mk::BRAISIER { [0, 255, 0, 0] } else { self.light_at(m.shown + Vec3::Y * 0.5) };
             // La lanterne hantee luit dans le noir.
@@ -4441,6 +4442,18 @@ impl App {
             }
             if let Some(b) = mk::cargo_block(m.kind) {
                 push_cargo(&mut ents, m, b, plain, l);
+            }
+            // Le villageois endormi : tourne dans le sens de son futon, couche sur le dos, la tete au chevet.
+            if m.kind == mk::VILLAGER && m.state > 0.0 && (m.state as i16) & 0x80 != 0 {
+                if let Some(bed) = bed_yaw(&self.world, m.shown) {
+                    let turn = Quat::from_rotation_y(bed - m.yaw);
+                    let right = Vec3::new(bed.cos(), 0.0, -bed.sin());
+                    let q = Quat::from_axis_angle(right, std::f32::consts::FRAC_PI_2) * turn;
+                    for v in &mut ents[first..] {
+                        let d = Vec3::from(v.pos) - m.shown;
+                        v.pos = (m.shown + q * d + Vec3::Y * 0.22).to_array();
+                    }
+                }
             }
         }
         for p in self.projs.values() {

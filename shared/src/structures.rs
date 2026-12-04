@@ -179,6 +179,9 @@ fn well(dx: i32, dy: i32, dz: i32) -> Cell {
     let (ax, az) = (dx.abs(), dz.abs());
     let m = ax.max(az);
     match dy {
+        // Le bonsho du village, sous l'avancee du toit, a l'est du puits.
+        1 if dx == 2 && dz == 0 => Some((BONSHO, 2)),
+        -3..=0 if dx == 2 && dz == 0 => some(COBBLE),
         -2..=0 if m == 0 => some(WATER),
         -3..=0 if m <= 1 => some(COBBLE),
         1 | 2 if ax == 1 && az == 1 => some(LOG),
@@ -368,7 +371,7 @@ pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
             match s.kind {
                 Kind::Village => {
                     if dx.abs().max(dz.abs()) <= 2 {
-                        put(c, s.y, -3, 3, dx.abs().max(dz.abs()) <= 1, &|dy| well(dx, dy, dz));
+                        put(c, s.y, -3, 3, dx.abs().max(dz.abs()) <= 1 || (dx, dz) == (2, 0), &|dy| well(dx, dy, dz));
                         continue;
                     }
                     let mut built = false;

@@ -970,7 +970,7 @@ mod tests {
 /// Un lieu que les villageois recherchent : un poste de travail, la tete d'un futon (la meta de l'ancien bloc
 /// n'est plus connue quand il est remplace : 255 laisse passer tout futon).
 pub fn is_poi(b: blocks::B, m: u8) -> bool {
-    shared::trade::profession_of_site(b).is_some() || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0)
+    shared::trade::profession_of_site(b).is_some() || b == blocks::BONSHO || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
 }
 
 /// Un lieu de travail recense de ce bloc.

@@ -218,6 +218,8 @@ impl Server {
             self.info(id, "Impossible de dormir : des monstres rôdent tout près");
             return;
         }
+        // Un villageois y dormait : il se leve (et cherchera un autre futon).
+        self.evict_sleeper(head);
         self.set_occupied(head, true);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.sleeping = Some((head, 0));
