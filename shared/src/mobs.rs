@@ -130,6 +130,8 @@ pub const OSANSHOUO: u8 = 62;
 pub const OSANSHOUO_DEAD: u8 = 63;
 /// L'omugai, le nautile : une monture sous l'eau.
 pub const OMUGAI: u8 = 64;
+/// Le kesaran-pasaran, la boule de duvet qui porte bonheur et rapporte les objets (l'allay).
+pub const KESARAN: u8 = 65;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -244,6 +246,8 @@ pub fn sheet(kind: u8) -> Sheet {
         IRUKA => sh(10.0, 7.2, 3.0, 0.0, 16.0, (0.45, 0.6)),
         OSANSHOUO => sh(14.0, 6.0, 2.0, 0.0, 16.0, (0.375, 0.42)),
         OMUGAI => sh(15.0, 6.0, 3.0, 0.0, 16.0, (0.4375, 0.95)),
+        // L'allay : 20 PV, 0,35 x 0,6.
+        KESARAN => sh(20.0, 1.6, 0.0, 0.0, 16.0, (0.175, 0.6)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -886,7 +890,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
         // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
-        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI => false,
+        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | KESARAN => false,
         _ => food(kind, id),
     }
 }

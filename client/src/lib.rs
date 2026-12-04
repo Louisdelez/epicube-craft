@@ -4229,6 +4229,13 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(1.4);
                 push_item(&mut ents, parts, origin + world(mouth * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.4 * k, l);
             }
+            // Le kesaran-pasaran, ce qu'on lui a confie, serre dans ses pattes.
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && m.kind == mk::KESARAN) {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+                push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
+            }
             if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && matches!(m.kind, mk::ZOMBIE | mk::KARAKURI)) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;

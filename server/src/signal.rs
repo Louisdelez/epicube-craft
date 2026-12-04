@@ -157,6 +157,8 @@ impl Server {
         let inst = instrument(below);
         let kind = if inst == 1 { shared::proto::sound::DRUM } else { shared::proto::sound::NOTE + inst };
         self.sound(pos, kind, m & 31);
+        // Les kesaran qui l'entendent en font leur taiko prefere.
+        self.kesaran_hear(pos);
     }
 
     /// Une fleche vient de se planter dans une cible : plus elle est pres du centre, plus le signal est fort.

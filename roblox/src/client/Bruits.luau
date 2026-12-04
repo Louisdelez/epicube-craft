@@ -136,6 +136,7 @@ local VOIX: { [number]: { any } } = {
 	[61] = { "grue", 1.7 },
 	[62] = { "grue", 2.8 },
 	[64] = { "coup_bois", 1.6 },
+	[65] = { "grue", 3.2 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -256,6 +257,18 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "coup_bois", 0.5, 1.3 },
 			{ "casse_pierre", 0.4, 1.5 },
 			{ "casse_pierre", 0.7, 1.0 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 68 then
+		-- Le kesaran-pasaran : il chante un objet en main (0), les mains vides (1), prend un objet (2), on le lui
+		-- reprend (3), il lance son sac (4).
+		local sons = {
+			{ "grue", 0.3, 3.4 },
+			{ "grue", 0.3, 3.0 },
+			{ "coup_metal", 0.4, 2.4 },
+			{ "coup_metal", 0.4, 1.8 },
+			{ "coup_tissu", 0.5, 1.6 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])

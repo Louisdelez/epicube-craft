@@ -157,6 +157,9 @@ pub mod sound {
     pub const IRUKA: u8 = 65;
     pub const OSANSHOUO: u8 = 66;
     pub const OMUGAI: u8 = 67;
+    /// Le kesaran-pasaran : `pitch` 0 il chante en tenant un objet, 1 les mains vides, 2 il prend un objet, 3 on le lui
+    /// reprend, 4 il lance son sac.
+    pub const KESARAN: u8 = 68;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

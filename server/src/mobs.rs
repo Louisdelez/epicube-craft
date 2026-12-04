@@ -26,6 +26,7 @@ pub(crate) mod yamaneko;
 pub(crate) mod iruka;
 pub(crate) mod osanshouo;
 pub(crate) mod omugai;
+pub(crate) mod kesaran;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -152,6 +153,8 @@ pub struct Mob {
     pub(crate) osanshouo: osanshouo::Osanshouo,
     /// Ce qui fait d'un omugai un omugai (voir `omugai`).
     pub(crate) omugai: omugai::Omugai,
+    /// Ce qui fait d'un kesaran un kesaran (voir `kesaran`).
+    pub(crate) kesaran: kesaran::Kesaran,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -537,6 +540,7 @@ impl Server {
             iruka: iruka::Iruka::default(),
             osanshouo: osanshouo::Osanshouo::default(),
             omugai: omugai::Omugai::default(),
+            kesaran: kesaran::Kesaran::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -629,6 +633,12 @@ impl Server {
             if gear.iter().any(|g| g.is_some()) {
                 self.world.cargo.insert(id, gear);
             }
+        }
+        // Le kesaran : ce qu'il tient, son sac, et celui qu'il aime.
+        if s.kind == mk::KESARAN {
+            m.hand = s.gear.first().copied().flatten();
+            m.kesaran.bag = s.gear.get(1).copied().flatten();
+            m.kesaran.liked = s.owner.clone().filter(|k| !k.is_empty());
         }
         // L'armure d'un okami.
         if s.kind == mk::OKAMI {
@@ -736,7 +746,13 @@ impl Server {
                 push: [m.ride.push.x, m.ride.push.z],
                 fuse: m.ride.fuse,
                 off: m.ride.off,
-                owner: if m.kind == mk::KITSUNE { (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n")) } else { m.pet.owner.clone() },
+                owner: if m.kind == mk::KITSUNE {
+                    (!m.kitsune.trusted.is_empty()).then(|| m.kitsune.trusted.join("\n"))
+                } else if m.kind == mk::KESARAN {
+                    m.kesaran.liked.clone()
+                } else {
+                    m.pet.owner.clone()
+                },
                 sitting: m.pet.sitting || (m.kind == mk::RAKUDA && m.steed.sit),
                 collar: m.pet.collar,
                 // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
@@ -753,6 +769,8 @@ impl Server {
                 },
                 gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA | mk::KITSUNE) {
                     vec![m.hand]
+                } else if m.kind == mk::KESARAN {
+                    vec![m.hand, m.kesaran.bag]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
                 } else {
@@ -966,7 +984,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO) || mk::aquatic(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN) || mk::aquatic(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1066,6 +1084,8 @@ impl Server {
                 self.komori_step(m, &players);
             } else if m.kind == mk::MEJIRO {
                 self.mejiro_step(m, &scene);
+            } else if m.kind == mk::KESARAN {
+                self.kesaran_step(m, &scene);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -1711,6 +1731,8 @@ impl Server {
                         mk::WYRM if self.world.boss_dead => 500,
                         mk::WYRM => 12_000,
                         mk::BRAISIER => 10,
+                        // Le kesaran ne rapporte rien.
+                        mk::KESARAN => 0,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -1732,6 +1754,8 @@ impl Server {
                     None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
                     // Le kitsune : ce qu'il tenait en gueule.
                     None if m.kind == mk::KITSUNE => m.hand.take().into_iter().collect(),
+                    // Le kesaran : ce qu'il tenait, et son sac.
+                    None if m.kind == mk::KESARAN => [m.hand.take(), m.kesaran.bag.take()].into_iter().flatten().collect(),
                     // Le higuma : du poisson ; l'ourson, rien.
                     None if m.kind == mk::HIGUMA && m.age < 0.0 => Vec::new(),
                     None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
@@ -1778,7 +1802,7 @@ impl Server {
                 // Le poisson non plus : il tombe seul (pas de Butin dans sa table).
                 let fleece = m.kind == mk::SHEEP;
                 // L'usagi et l'umigame ont deja le leur ; le bambou du panda n'en a pas.
-                let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA) { 0 } else { looting };
+                let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN) { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
                     .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st } })
@@ -1960,6 +1984,8 @@ impl Server {
 
     pub(crate) fn tick_projs(&mut self) {
         let mut hits = Vec::new();
+        // Chaque kesaran et le joueur qu'il aime, s'il est la : ses tirs ne le blessent pas.
+        let friends: Vec<(u32, u32)> = self.mobs.iter().filter(|m| m.kind == mk::KESARAN).flat_map(|m| self.clients.keys().filter(|p| self.kesaran_spares(m, **p)).map(move |p| (m.id, *p))).collect();
         // Effets des enchantements a l'impact : feu (Flamme) et foudre (Canalisation) ; lances qui reviennent.
         let mut burn_players: Vec<u32> = Vec::new();
         let mut bolts: Vec<Vec3> = Vec::new();
@@ -2125,6 +2151,10 @@ impl Server {
                                 }
                                 done = true;
                                 break;
+                            }
+                            // Le kesaran ne craint pas les tirs de celui qu'il aime : le tir le traverse.
+                            if m.kind == mk::KESARAN && p.owner.is_some_and(|o| friends.contains(&(m.id, o))) {
+                                continue;
                             }
                             // Le yurei esquive les tirs en se teleportant ; le tir poursuit sa course.
                             if m.kind == mk::SHADE {
@@ -2569,6 +2599,11 @@ impl Server {
         if c.riding == Some(mob_id) {
             return;
         }
+        // Ni le kesaran qui nous aime.
+        if self.mobs.iter().any(|m| m.id == mob_id && self.kesaran_spares(m, id)) {
+            return;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         let (reach, h) = mk::size(m.kind);
         let held = c.held();
@@ -2700,6 +2735,10 @@ impl Server {
         }
         // Le koke-shika : le bol, les ciseaux (voir `koke`).
         if self.koke_interact(id, mob_id) {
+            return;
+        }
+        // Le kesaran : lui tendre un objet, le lui reprendre (voir `kesaran`).
+        if self.kesaran_interact(id, mob_id) {
             return;
         }
         // L'omugai : l'apprivoiser, le nourrir, le harnacher, le monter (voir `omugai`).

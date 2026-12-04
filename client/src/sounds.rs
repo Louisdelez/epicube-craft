@@ -143,6 +143,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::IRUKA => ("grue", 1.7),
         mk::OSANSHOUO => ("grue", 2.8),
         mk::OMUGAI => ("coup_bois", 1.6),
+        // Le kesaran-pasaran : un tintement, la voix de la grue tres aigue.
+        mk::KESARAN => ("grue", 3.2),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -338,6 +340,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
             3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
+        // Le kesaran-pasaran : il chante (un objet en main, ou les mains vides), prend un objet, on le lui reprend, il
+        // lance son sac.
+        kind::KESARAN => match pitch {
+            0 => audio::play_tuned("grue", Some(at), 0.3, 3.4, audio::RANGE),
+            1 => audio::play_tuned("grue", Some(at), 0.3, 3.0, audio::RANGE),
+            2 => audio::play_tuned("coup_metal", Some(at), 0.4, 2.4, audio::RANGE),
+            3 => audio::play_tuned("coup_metal", Some(at), 0.4, 1.8, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
         // L'omugai : il claque, mange, se rue, sa ruee est prete, il fait confiance.
         kind::OMUGAI => match pitch {

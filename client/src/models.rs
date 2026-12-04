@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 65] = [
+pub const NAMES: [&str; 66] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -79,6 +79,7 @@ pub const NAMES: [&str; 65] = [
     "osanshouo",
     "osanshouo_mort",
     "omugai",
+    "kesaran",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1981,6 +1982,28 @@ fn omugai(v: &mut Vec<Raw>) {
     }
 }
 
+/// Le kesaran-pasaran : une boule de duvet blanc ebouriffee, deux yeux noirs et des joues roses ; deux petites pattes
+/// devant, pour tenir ce qu'on lui confie.
+fn kesaran(v: &mut Vec<Raw>) {
+    let (fluff, shade, cheek, mouth) = ([250, 250, 246], [222, 230, 240], [246, 172, 182], [176, 96, 106]);
+    b(v, [0.0, 0.34, 0.0], [0.16, 0.16, 0.16], fluff);
+    // Les touffes qui depassent de partout.
+    r(v, [0.0, 0.52, 0.0], [0.06, 0.04, 0.06], fluff, [0.0, 45.0, 0.0]);
+    r(v, [0.04, 0.56, -0.02], [0.012, 0.05, 0.012], fluff, [-20.0, 0.0, -25.0]);
+    pair_r(v, [0.17, 0.4, 0.0], [0.03, 0.06, 0.07], fluff, [0.0, 0.0, 20.0]);
+    pair_r(v, [0.16, 0.24, -0.05], [0.03, 0.05, 0.05], shade, [0.0, 0.0, -25.0]);
+    r(v, [0.0, 0.36, -0.17], [0.08, 0.08, 0.03], fluff, [15.0, 0.0, 0.0]);
+    r(v, [0.0, 0.17, 0.0], [0.1, 0.03, 0.1], shade, [0.0, 45.0, 0.0]);
+    pair_r(v, [0.07, 0.14, 0.05], [0.015, 0.05, 0.015], shade, [20.0, 0.0, 15.0]);
+    // Son visage.
+    pair(v, [0.06, 0.37, 0.161], [0.022, 0.032, 0.003], BLACK);
+    pair(v, [0.066, 0.385, 0.163], [0.008, 0.008, 0.002], WHITE);
+    pair(v, [0.105, 0.31, 0.161], [0.026, 0.012, 0.002], cheek);
+    b(v, [0.0, 0.3, 0.161], [0.012, 0.007, 0.002], mouth);
+    // Ses pattes, tendues devant.
+    pair(v, [0.09, 0.22, 0.16], [0.03, 0.03, 0.05], shade);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -2050,6 +2073,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         OSANSHOUO => osanshouo(&mut v, false),
         OSANSHOUO_DEAD => osanshouo(&mut v, true),
         OMUGAI => omugai(&mut v),
+        KESARAN => kesaran(&mut v),
         _ => player(&mut v),
     }
     v
