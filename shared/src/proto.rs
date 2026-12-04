@@ -255,6 +255,8 @@ pub mod sound {
     pub const HOIBAN: u8 = 111;
     /// Un ezu vierge devient un ezu dessine.
     pub const EZU: u8 = 112;
+    /// Le kaimen boit l'eau (0) ; le kaimen gorge d'eau seche a Yomi (1).
+    pub const KAIMEN: u8 = 113;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

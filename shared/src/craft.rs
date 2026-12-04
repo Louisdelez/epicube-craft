@@ -900,6 +900,8 @@ pub fn smelt(id: Id) -> Option<Id> {
     }
     Some(match id {
         x if x == IRON_ORE as Id => IRON_INGOT,
+        // Le kaimen gorge d'eau seche au four.
+        x if x == crate::kaimen::NURE as Id => crate::kaimen::KAIMEN as Id,
         x if x == GOLD_ORE as Id => GOLD_INGOT,
         x if x == COPPER_ORE as Id => COPPER_INGOT,
         RAW_IRON => IRON_INGOT,
@@ -971,6 +973,7 @@ pub fn smelt_xp(input: Id) -> f64 {
         x if x == NENDO as Id => 0.35,
         NENDO_BALL => 0.3,
         x if crate::woods::is_log(x as B) => 0.15,
+        x if x == crate::kaimen::NURE as Id => 0.15,
         TEA_LEAF => 0.1,
         x if smelt(x).is_some_and(|r| crate::items::meal(r).is_some()) => 0.35,
         _ => 0.1,

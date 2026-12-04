@@ -263,6 +263,8 @@ const ROWS: &[Row] = &[
     (crate::ishi::START6 + 8, "pierre_de_ryugu_sombre", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START6 + 9, "demi_pierre_de_ryugu_sombre", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START6 + 10, "marches_pierre_de_ryugu_sombre", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::kaimen::KAIMEN, "kaimen", 0.6, 0.6, 0, T_HOUE, 0, false, (0, 0), false, P_NORMAL),
+    (crate::kaimen::NURE, "kaimen_gorge_d_eau", 0.6, 0.6, 0, T_HOUE, 0, false, (0, 0), false, P_NORMAL),
     (crate::ryugu::TORO, "lanterne_de_ryugu", 0.3, 0.3, 15, T_AUCUN, 0, false, (0, 0), false, P_NORMAL),
     // Les coraux sango (D15a) : les blocs 1,5 a la pioche ; coraux et eventails cassent d'un coup.
     (crate::sango::START + 0, "bloc_kuda_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -1218,7 +1220,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 87, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 89, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

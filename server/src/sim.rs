@@ -168,6 +168,8 @@ impl Server {
             }
             // Le corail : son appui, l'eau qui le garde en vie (voir `sango`).
             _ if shared::sango::is(b) => self.sango_react(p, b, m),
+            // Le kaimen boit l'eau qui le touche ; gorge d'eau, il seche a Yomi.
+            shared::kaimen::KAIMEN | shared::kaimen::NURE => self.kaimen_react(p, b),
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {

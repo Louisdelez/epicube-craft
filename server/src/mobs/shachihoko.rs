@@ -87,6 +87,10 @@ pub(crate) fn loot(kind: u8, by_player: bool, burning: bool, looting: i32, rng: 
         2 | 3 => out.push(Stack::new(items::RYUGU_TAMA, n)),
         _ => {}
     }
+    // L'o-shachihoko laisse toujours un kaimen gorge d'eau.
+    if kind == mk::O_SHACHIHOKO {
+        out.push(Stack::new(shared::kaimen::NURE as items::Id, 1));
+    }
     out
 }
 

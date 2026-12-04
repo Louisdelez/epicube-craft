@@ -2217,6 +2217,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::hoiban::JISHAKU as Id => "Jishaku-ishi",
             _ if id == crate::ezu::EZUDAI as Id => "Ezu-dai",
             _ if id == crate::ryugu::TORO as Id => "Lanterne de Ryūgū",
+            _ if id == crate::kaimen::KAIMEN as Id => "Kaimen",
+            _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

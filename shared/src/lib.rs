@@ -37,6 +37,7 @@ pub mod hoiban;
 pub mod ezu;
 pub mod sango;
 pub mod ryugu;
+pub mod kaimen;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

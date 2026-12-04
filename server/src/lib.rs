@@ -37,6 +37,7 @@ mod glycine;
 mod hoiban;
 mod ezu;
 mod sango;
+mod kaimen;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1014,6 +1015,7 @@ impl Server {
             Ok("ezu" | "ezudai") => srv.demo_ezu(),
             Ok("sango") => srv.demo_sango(),
             Ok("ryugu") => srv.demo_ryugu(),
+            Ok("kaimen") => srv.demo_kaimen(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -4625,6 +4627,10 @@ impl Server {
                     f.cook = 0.0;
                     if let (Some(inp), Some(r)) = (f.input, result) {
                         *self.world.furnace_xp.entry(*pos).or_default() += craft::smelt_xp(inp.id);
+                        // Le kaimen gorge d'eau qui seche remplit le seau pose a la place du combustible.
+                        if inp.id == shared::kaimen::NURE as items::Id && f.fuel.is_some_and(|x| x.id == items::BUCKET) {
+                            f.fuel = Some(Stack::new(items::WATER_BUCKET, 1));
+                        }
                         f.input = if inp.n > 1 { Some(Stack { n: inp.n - 1, ..inp }) } else { None };
                         f.output = Some(match f.output {
                             Some(o) => Stack { n: o.n + 1, ..o },

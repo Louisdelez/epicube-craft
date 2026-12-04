@@ -3430,10 +3430,41 @@ fn ishi_tiles(img: &mut Img) {
     for k in 0..4u16 {
         ryugu(k as u8).blit(img, at(112 + k), 255);
     }
+    // Le kaimen, sec et gorge d'eau.
+    kaimen(false).blit(img, at(116), 255);
+    kaimen(true).blit(img, at(117), 255);
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
     }
+}
+
+/// Le kaimen, l'eponge de mer : un jaune de paille crible de pores ronds, plus sombres au fond ; gorge d'eau, un ocre
+/// fonce, luisant, aux pores pleins d'eau.
+fn kaimen(wet: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, wet as i32, 631) & 15) as f32 - 7.5) * 0.03;
+        let base = if wet { 0x9C8A2E } else { 0xD8C850 };
+        // Des pores de deux tailles, places au hasard sur une grille.
+        let mut f = 1.0 + grain;
+        for (cell, size) in [(8i32, 2.6f32), (5, 1.4)] {
+            let (cx, cy) = (xi.div_euclid(cell), yi.div_euclid(cell));
+            let h = shared::util::hash(cx, cy, cell, 632 + wet as u32);
+            let (px, py) = ((cx * cell) as f32 + 1.5 + (h % 5) as f32, (cy * cell) as f32 + 1.5 + ((h >> 4) % 5) as f32);
+            let r = ((x - px).powi(2) + (y - py).powi(2)).sqrt();
+            if r < size {
+                f = if wet { 0.55 } else { 0.62 } + r / size * 0.2;
+            } else if r < size + 0.8 {
+                f = 1.12;
+            }
+        }
+        let mut c = tone(base, f);
+        if wet && f < 0.8 && shared::util::hash(xi, yi, 3, 633) % 4 == 0 {
+            c = tone(0x5A7AA8, 1.0);
+        }
+        0xFF00_0000 | c
+    })
 }
 
 /// Le palais de Ryugu, `k` : 0 la pierre (des plaques bleu-vert, comme d'ecailles usees par la mer), 1 les briques

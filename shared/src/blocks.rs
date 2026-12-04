@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ryugu::END;
+pub const HIGH_END: B = crate::kaimen::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1051,6 +1051,8 @@ pub mod t {
     pub const SANGO: u16 = ISHI0 + 192;
     /// La lanterne de Ryugu (les pierres de Ryugu sont en ISHI0 + 112 a 114, voir `crate::ishi`).
     pub const RYUGU_TORO: u16 = ISHI0 + 115;
+    /// Le kaimen, sec et gorge d'eau.
+    pub const KAIMEN: u16 = ISHI0 + 116;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -2412,6 +2414,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         // L'ezu-dai : son plateau a la carte, son flanc aux rouleaux, sa facade aux tiroirs.
         b if crate::sango::is(b) => t::SANGO + (b - crate::sango::START),
         crate::ryugu::TORO => t::RYUGU_TORO,
+        crate::kaimen::KAIMEN | crate::kaimen::NURE => t::KAIMEN + (b - crate::kaimen::KAIMEN),
         crate::ezu::EZUDAI => {
             t::EZUDAI
                 + match f {

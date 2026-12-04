@@ -581,6 +581,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Un ezu vierge devient une carte : le papier qu'on deplie et trace.
         kind::EZU => audio::play_tuned("fabrique", Some(at), 0.7, 1.3, audio::RANGE),
+        // Le kaimen boit l'eau (0, un gargouillis grave) ; gorge d'eau, il seche a Yomi (1, un sifflement).
+        kind::KAIMEN => match pitch {
+            0 => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),
+            _ => audio::play_tuned("lame", Some(at), 0.7, 1.6, audio::RANGE),
+        },
         kind::GLYCINE => match pitch {
             0 => audio::play_tuned("pose", Some(at), 0.6, 1.4, audio::RANGE),
             _ => audio::play_tuned("casse_bois", Some(at), 0.6, 0.6, audio::RANGE),
