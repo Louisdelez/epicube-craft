@@ -57,6 +57,7 @@ pub(crate) mod wanyudo;
 pub(crate) mod inoshishi;
 pub(crate) mod inoshishibito;
 pub(crate) mod yogangani;
+pub(crate) mod tamamushi;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -200,6 +201,8 @@ pub struct Mob {
     pub(crate) hito: inoshishibito::Hito,
     /// Le yōgan-gani : grelotte-t-il, la lave qu'il rejoint (voir `yogangani`).
     pub(crate) gani: yogangani::Gani,
+    /// La tama-mushi : sa vie ; le yurei qui la chasse : son temps entre deux coups (voir `tamamushi`).
+    pub(crate) tama: tamamushi::Tama,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -724,6 +727,7 @@ impl Server {
             ino: inoshishi::Inoshishi::default(),
             hito: inoshishibito::Hito::default(),
             gani: yogangani::Gani::default(),
+            tama: tamamushi::Tama::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1503,6 +1507,14 @@ impl Server {
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { self.boar_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
+            if m.kind == mk::TAMA_MUSHI {
+                m.tama.life += 1;
+                if m.tama.life >= tamamushi::LIFE && !m.pet.kept {
+                    m.dead = true;
+                    continue;
+                }
+            }
             // Le yōgan-gani a-t-il chaud ? Son petit, assis sur lui, a chaud comme lui (voir `yogangani`).
             if m.kind == mk::YOGAN_GANI {
                 let carrier = m.seat.map(|_| yogangani::warm(&self.world, m.pos - Vec3::Y * 0.95));
@@ -1720,10 +1732,13 @@ impl Server {
                 let raid = if raid.is_none() && m.kind == mk::FUNAYUREI && !day { self.funa_idle(m, speed, day, &mut paths) } else { raid };
                 // Le yōgan-gani qui grelotte retourne a la lave (voir `yogangani`).
                 let lava = if m.kind == mk::YOGAN_GANI && partner.is_none() && lured.is_none() { self.gani_seek(m, speed) } else { None };
+                // Le yurei chasse la tama-mushi (voir `tamamushi`).
+                let mite = if m.kind == mk::SHADE { self.yurei_hunt(m, &scene, speed, &mut paths, &mut acts) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if raid.is_some() => (want, face) = raid.unwrap_or_default(),
                     _ if lava.is_some() => (want, face) = lava.unwrap_or_default(),
+                    _ if mite.is_some() => (want, face) = mite.unwrap_or_default(),
                     _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if fox.is_some() => (want, face) = fox.unwrap_or_default(),
@@ -2146,6 +2161,8 @@ impl Server {
                         k if inoshishi::boar(k) && m.age < 0.0 => 0,
                         // L'inoshishi-musha : 20.
                         mk::INOSHISHI_MUSHA => 20,
+                        // La tama-mushi : 3.
+                        mk::TAMA_MUSHI => 3,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -2983,6 +3000,10 @@ impl Server {
                 8 => {
                     if let Some(o) = owner {
                         let dim = self.dim;
+                        // Une fois sur vingt, une tama-mushi nait la ou il se tenait (voir `tamamushi`).
+                        if let Some(from) = self.clients.get(&o).filter(|c| c.ready && !c.dead && c.dim == dim).map(|c| Vec3::from(c.pos)) {
+                            self.pearl_mite(from);
+                        }
                         if let Some(c) = self.clients.get_mut(&o).filter(|c| c.ready && !c.dead && c.dim == dim) {
                             c.pos = at.to_array();
                             c.fall_peak = at.y;

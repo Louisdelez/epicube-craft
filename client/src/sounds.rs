@@ -197,6 +197,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::YAMAUBA => ("villageois", 0.6),
         // L'ishi-mushi : un crissement, la voix de la tsuchigumo tres aigue.
         mk::ISHI_MUSHI => ("araignee", 2.2),
+        mk::TAMA_MUSHI => ("araignee", 2.6),
         // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
         mk::MAKURA => ("grue", 0.7),
         // Le tsukimono : la voix du villageois, rauque et grave.

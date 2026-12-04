@@ -30,8 +30,8 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 2. **Bateaux** (`*_boat`, `*_chest_boat`, radeaux : 22 entités) — faits en D3a (fune, fune à malle) et D6e (une par essence) ; restent les deux radeaux de bambou.
 3. **Compagnons apprivoisables** : loup et chat (1 chance sur 3, suit et se téléporte à 12 blocs) — faits en D3c (ōkami, neko).
 4. **Montures** : cheval, âne, mulet + selle (et le cochon monté).
-5. **Perle lancée et œil guide** (`ender_pearl`, `eye_of_ender`) : la perle d'esprit existe comme
-   objet mais ne se lance pas ; l'accès au Zénith se fabrique directement.
+5. **Œil guide** (`eye_of_ender`) : la perle d'esprit se lance (et fait naître la tama-mushi, D13a), mais
+   l'accès au Zénith se fabrique directement.
 6. **Faune aquatique** : poissons, calmars (encre), dauphin, tortue, axolotl ; les océans sont vides.
 7. **Variantes de biome des monstres** : noyé, momie, vagabond, embourbé, desséché, villageois zombie
    (les listes d'apparition par biome n'existent qu'à Yomi).
@@ -170,7 +170,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:endermite` | 8 PV, peut sortir d'une perle lancée, l'enderman le hait | — | absent | **Tama-mushi** né d'une perle d'esprit |
+| `minecraft:endermite` | 8 PV, peut sortir d'une perle lancée, l'enderman le hait | Tama-mushi `TAMA_MUSHI` (`server/src/mobs/tamamushi.rs`, D13a) | identique : 8 PV, 2 de morsure, 0,25, 0,4 × 0,3, arthropode, 5 % par perle à la place du lanceur (pas en paisible), 2400 ticks de vie, chassée par le yūrei à 64 blocs, 3 XP, imitée par le mejiro | **Tama-mushi** née d'une perle d'esprit |
 | `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | — | absent | **Sazae-oni** (coquillage-démon) ; coquille → coffret **jūbako** portatif |
 
 ## 10. Boss
@@ -200,7 +200,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:trident` | 8 dégâts lancé, loyauté / impulsion / canalisation | Lance **yari**, projectile 2 (`server/src/combat.rs:42`) | différent : 8 dégâts identiques, toujours récupérée, 26 b/s ; enchantements de lance non vérifiés ici (domaine enchantements) | — (garder yari ; ajouter loyauté) |
 | `minecraft:snowball` | 0 dégât (3 aux blaze), recul ; golem de neige | — | absent | **Yukidama** |
 | `minecraft:egg` | lancé : 1/8 poussin (1/32 : 4) | — (l'œuf existe en objet) | absent | Œuf de grue lancé, 1/8 grue-bébé |
-| `minecraft:ender_pearl` | lancée : téléporte, 5 dégâts au lanceur, 5 % endermite | — (perle d'esprit = objet, `shared/src/items.rs:88`, ne se lance pas) | absent | Lancer la **perle d'esprit** : saut d'âme |
+| `minecraft:ender_pearl` | lancée : téléporte, 5 dégâts au lanceur, 5 % endermite | Perle d'esprit lancée (projectile 8, `server/src/combat.rs`, `server/src/mobs.rs`) | identique : 1,5 bloc par tick, une seconde entre deux lancers, téléporte, 5 dégâts de chute, 5 % de tama-mushi (D13a) | Lancer la **perle d'esprit** : saut d'âme |
 | `minecraft:eye_of_ender` | vole vers le fort le plus proche, se brise 20 % | — (le portail du Zénith se fabrique directement, `shared/src/craft.rs:177-182`) | absent | **Œil de kitsune** guidant vers le sanctuaire du portail |
 | `minecraft:experience_bottle` | 3-11 XP en éclatant | — | absent | Fiole de saké d'expérience |
 | `minecraft:splash_potion` | effet de zone à l'impact | — | absent | Fiole jetable de **yakuyu** |

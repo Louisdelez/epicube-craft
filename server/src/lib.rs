@@ -1138,7 +1138,7 @@ pub(crate) fn undead(kind: u8) -> bool {
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
 pub(crate) fn arthropod(kind: u8) -> bool {
-    matches!(kind, shared::mobs::SPIDER | shared::mobs::JOROGUMO | shared::mobs::BOMBYX | shared::mobs::ISHI_MUSHI)
+    matches!(kind, shared::mobs::SPIDER | shared::mobs::JOROGUMO | shared::mobs::BOMBYX | shared::mobs::ISHI_MUSHI | shared::mobs::TAMA_MUSHI)
 }
 
 /// Le bonus d'une lame contre ce genre de creature : 2,5 par niveau de Chatiment contre les morts-vivants,

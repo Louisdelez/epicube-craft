@@ -53,7 +53,7 @@ pub(crate) fn imitates(kind: u8) -> bool {
     (mk::hostile(kind) && !matches!(kind, mk::SHADE | mk::GAKI)) || kind == mk::KUSARE_UMA
 }
 
-const IMITATED: [u8; 26] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA, mk::OKUBI, mk::YOGAN_NUPPE, mk::GASHADOKURO, mk::YAMA_INOSHISHI, mk::TATARIGAMI, mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA];
+const IMITATED: [u8; 27] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::TAMA_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA, mk::OKUBI, mk::YOGAN_NUPPE, mk::GASHADOKURO, mk::YAMA_INOSHISHI, mk::TATARIGAMI, mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA];
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     if m.kind != mk::MEJIRO {

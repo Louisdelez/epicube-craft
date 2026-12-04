@@ -247,6 +247,10 @@ pub const YOGAN_GANI: u8 = 107;
 /// Le modele du yōgan-gani qui grelotte, hors de la lave.
 pub const YOGAN_GANI_COLD: u8 = 108;
 
+/// La tama-mushi, le scarabee-joyau qui sort d'une perle d'esprit lancee (l'endermite, Endermite) : 8 PV, 2 de
+/// morsure ; elle s'en va au bout de deux minutes, et le yurei la chasse.
+pub const TAMA_MUSHI: u8 = 109;
+
 /// Les montures qu'on mene d'un appat au bout d'un baton (ItemSteerable) : le sanglier et le yōgan-gani.
 pub fn stick_steed(kind: u8) -> bool {
     matches!(kind, PIG | YOGAN_GANI)
@@ -311,7 +315,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
@@ -413,6 +417,8 @@ pub fn sheet(kind: u8) -> Sheet {
         YAMAUBA => sh(26.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         // Le poisson d'argent : 8 PV, vitesse 0,25, 1 de morsure, 0,4 x 0,3.
         ISHI_MUSHI => sh(8.0, 2.6, 1.0, 0.0, 16.0, (0.2, 0.3)),
+        // L'endermite : 8 PV, vitesse 0,25, 2 de morsure, 0,4 x 0,3.
+        TAMA_MUSHI => sh(8.0, 2.6, 2.0, 0.0, 16.0, (0.2, 0.3)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.

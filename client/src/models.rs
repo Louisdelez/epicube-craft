@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 109] = [
+pub const NAMES: [&str; 110] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -123,6 +123,7 @@ pub const NAMES: [&str; 109] = [
     "inoshishi_musha",
     "yogan_gani",
     "yogan_gani_cold",
+    "tama_mushi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -820,6 +821,26 @@ fn jorogumo(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.25 * x, 0.32, z), h: Vec3::new(0.15, 0.016, 0.016), color: head, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
             v.push(Raw { c: Vec3::new(0.4 * x, 0.36, z), h: Vec3::new(0.02, 0.006, 0.018), color: gold, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
             v.push(Raw { c: Vec3::new(0.44 * x, 0.17, z), h: Vec3::new(0.016, 0.17, 0.016), color: head, rot: Vec3::new(0.0, 0.0, -10.0 * x), pivot: hip, leg });
+        }
+    }
+}
+
+/// La tama-mushi, le scarabee-joyau : un petit dos bombe aux elytres vert d'eau et pourpre qui chatoient, deux
+/// bandes d'or le long du dos, une tete sombre, deux antennes, six pattes noires.
+fn tama_mushi(v: &mut Vec<Raw>) {
+    let (green, purple, gold, dark) = ([40, 150, 110], [120, 60, 170], [236, 200, 90], [24, 20, 34]);
+    b(v, [0.0, 0.1, -0.02], [0.13, 0.07, 0.2], green);
+    pair(v, [0.07, 0.15, -0.04], [0.06, 0.03, 0.18], purple);
+    pair(v, [0.035, 0.172, -0.04], [0.012, 0.012, 0.17], gold);
+    b(v, [0.0, 0.18, -0.04], [0.008, 0.006, 0.17], dark);
+    b(v, [0.0, 0.09, 0.2], [0.08, 0.055, 0.05], dark);
+    eyes(v, 0.045, 0.11, 0.25, 0.012, purple);
+    pair_r(v, [0.03, 0.14, 0.28], [0.006, 0.006, 0.06], dark, [-30.0, 0.0, 0.0]);
+    for (k, z) in [0.1f32, -0.02, -0.14].into_iter().enumerate() {
+        let phase = if k % 2 == 0 { 1 } else { -1 };
+        for (x, leg) in [(1.0f32, phase), (-1.0, -phase)] {
+            let hip = Vec3::new(0.11 * x, 0.06, z);
+            v.push(Raw { c: Vec3::new(0.16 * x, 0.03, z), h: Vec3::new(0.04, 0.025, 0.01), color: dark, rot: Vec3::ZERO, pivot: hip, leg });
         }
     }
 }
@@ -3414,6 +3435,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         NUPPEPPO => nuppeppo(&mut v),
         YAMAUBA => yamauba(&mut v),
         ISHI_MUSHI => ishi_mushi(&mut v),
+        TAMA_MUSHI => tama_mushi(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),
