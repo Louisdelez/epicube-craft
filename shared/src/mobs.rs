@@ -184,6 +184,11 @@ pub const IO_MOCHI_FULL: u8 = 85;
 /// Le Nio, gardien de fer des temples (l'iron golem) : il garde les villages, ecrase les monstres et lance en l'air
 /// qui fache les villageois ; quatre blocs de fer et une kabocha sculptee l'eveillent.
 pub const NIO: u8 = 86;
+/// Le yuki-daruma, le bonhomme de neige coiffe d'une kabocha (le snow golem) : il lance des boules de neige aux
+/// monstres et seme la neige sous ses pas ; deux blocs de neige et une kabocha sculptee l'eveillent.
+pub const YUKI_DARUMA: u8 = 87;
+/// Le modele du yuki-daruma sans sa kabocha.
+pub const YUKI_DARUMA_BARE: u8 = 88;
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
 pub fn shachi_kind(kind: u8) -> bool {
@@ -342,6 +347,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le golem de fer : 100 PV, 0,25 de vitesse (2,2 blocs par seconde, comme le karakuri a 0,2 pour 1,76), 15 de
         // base, 1,4 x 2,7.
         NIO => sh(100.0, 2.2, 15.0, 0.0, 16.0, (0.7, 2.7)),
+        // Le golem de neige : 4 PV, 0,2 de vitesse, 0,7 x 1,9.
+        YUKI_DARUMA => sh(4.0, 1.76, 0.0, 0.0, 16.0, (0.35, 1.9)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -791,6 +798,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         IO_MOCHI_FULL
     } else if kind == NETTAIGYO {
         NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
+    } else if kind == YUKI_DARUMA && state > 0 && state & 1 != 0 {
+        YUKI_DARUMA_BARE
     } else {
         model(kind)
     }

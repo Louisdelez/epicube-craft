@@ -191,6 +191,8 @@ pub mod sound {
     pub const BONSHO: u8 = 81;
     /// Le Nio : 0 son coup, 1 sa reparation, 2 son eveil.
     pub const NIO: u8 = 82;
+    /// Le yuki-daruma : 0 son lancer, 1 sa kabocha otee, 2 son eveil.
+    pub const YUKI_DARUMA: u8 = 83;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

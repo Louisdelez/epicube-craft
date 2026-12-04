@@ -44,6 +44,7 @@ pub(crate) mod miira;
 pub(crate) mod shachihoko;
 pub(crate) mod iomochi;
 pub(crate) mod nio;
+pub(crate) mod yukidaruma;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -164,6 +165,8 @@ pub struct Mob {
     pub(crate) io: iomochi::Io,
     /// Ce que fait un Nio, gardien de fer (voir `nio`).
     pub(crate) nio: nio::Nio,
+    /// Ce que fait un yuki-daruma (voir `yukidaruma`).
+    pub(crate) daruma: yukidaruma::Daruma,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -344,6 +347,8 @@ enum Act {
     Murdered(Vec3, u32),
     /// Le coup d'un Nio sur une creature : (victime, degats, recul, Nio), voir `nio`.
     Smash(u32, f64, Vec3, u32),
+    /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
+    Snowball(Vec3, Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -480,6 +485,7 @@ impl Server {
                     .or_else(|| iomochi::shown_state(m))
                     .or_else(|| crate::village::shown_state(m))
                     .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
+                    .or_else(|| yukidaruma::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -642,6 +648,7 @@ impl Server {
             shachi: shachihoko::Shachi::default(),
             io: iomochi::Io::default(),
             nio: nio::Nio::default(),
+            daruma: yukidaruma::Daruma::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -784,6 +791,11 @@ impl Server {
         if s.kind == mk::NIO {
             m.pet.variant = s.variant.min(1);
             m.nio.made = m.pet.variant == 1;
+        }
+        // Le yuki-daruma sans sa kabocha.
+        if s.kind == mk::YUKI_DARUMA {
+            m.pet.variant = s.variant.min(1);
+            m.daruma.bare = m.pet.variant == 1;
         }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;
@@ -1403,6 +1415,8 @@ impl Server {
             // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
             let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths, &mut held) } else { pet };
             // Le Nio garde le village, frappe les monstres et ceux que le village deteste (voir `nio`).
+            // Le yuki-daruma fond, seme sa neige, bombarde les monstres (voir `yukidaruma`).
+            let pet = if m.kind == mk::YUKI_DARUMA && m.seat.is_none() { self.daruma_step(m, &scene, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -1995,7 +2009,7 @@ impl Server {
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // Le Nio non plus.
-                        mk::NIO => 0,
+                        mk::NIO | mk::YUKI_DARUMA => 0,
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
                         mk::CHICKEN if m.jockey => 10,
                         mk::NUPPEPPO => m.size.max(1) as u32,
@@ -2047,6 +2061,7 @@ impl Server {
                     None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
                     // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
                     None if m.kind == mk::NIO => nio::loot(&mut self.rng),
+                    None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(&mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2197,6 +2212,12 @@ impl Server {
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
+                Act::Snowball(pos, vel, by) => {
+                    let id = self.next_drop;
+                    self.next_drop += 1;
+                    self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: Some(by) });
+                }
                 Act::Explode(at, r) => {
                     self.blast = 2;
                     self.explode(at, r);
@@ -2523,6 +2544,10 @@ impl Server {
                                 if p.kind == 6 && m.kind == mk::BRAISIER {
                                     m.hp -= 3.0;
                                     hurt.push(m.id);
+                                }
+                                // L'oni bombarde par un yuki-daruma s'en prend a lui (HurtByTargetGoal).
+                                if let Some(by) = p.by.filter(|_| p.kind == 6 && mk::oni_kind(m.kind) && m.target.is_none()) {
+                                    m.hunt = Some(by);
                                 }
                                 if p.kind != 9 {
                                     m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0;
@@ -3172,6 +3197,9 @@ impl Server {
             return;
         }
         // L'io-mochi : le seau, les cisailles, le briquet, le mochi, un bloc (voir `iomochi`).
+        if self.daruma_shear(id, mob_id) {
+            return;
+        }
         if self.nio_repair(id, mob_id) {
             return;
         }

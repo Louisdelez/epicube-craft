@@ -69,6 +69,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::O_SHACHIHOKO => "un o-shachihoko",
         mk::IO_MOCHI => "un io-mochi",
         mk::NIO => "un Nio",
+        mk::YUKI_DARUMA => "un yuki-daruma",
         mk::KARAKURI => "un karakuri",
         mk::IKA => "un ika",
         mk::HOTARU_IKA => "une hotaru-ika",

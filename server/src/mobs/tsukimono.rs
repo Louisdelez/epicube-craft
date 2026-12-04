@@ -44,7 +44,8 @@ impl Server {
         let funa = m.kind == mk::FUNAYUREI;
         // Ses proies : les villageois et leur Nio (Zombie : NearestAttackableTargetGoal sur AbstractVillager et IronGolem).
         let prey = |k: u8| matches!(k, mk::VILLAGER | mk::NIO);
-        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| prey(b.kind) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
+        // Le yuki-daruma qui l'a bombarde, il le poursuit aussi.
+        if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b.kind) || b.kind == mk::YUKI_DARUMA) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
             return Some((v.id, v.pos));
         }
         m.hunt = None;

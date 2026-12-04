@@ -115,6 +115,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KARAKURI => ("coup_metal", 1.7),
         // Le Nio gronde comme du fer qu'on frappe, grave.
         mk::NIO => ("coup_metal", 0.5),
+        // Le yuki-daruma crisse comme la neige.
+        mk::YUKI_DARUMA => ("pas_neige", 1.1),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -435,6 +437,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Le bonsho sonne : un coup de gong grave, qui porte loin.
         kind::BONSHO => audio::play_tuned("gong", Some(at), 1.0, 0.8, audio::RANGE * 2.0),
+        // Le yuki-daruma : son lancer (0), sa kabocha otee (1), son eveil (2).
+        kind::YUKI_DARUMA => match pitch {
+            0 => audio::play_tuned("tir", Some(at), 0.5, 1.6, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.2, audio::RANGE),
+            _ => audio::play_tuned("pas_neige", Some(at), 1.0, 0.7, audio::RANGE),
+        },
         // Le Nio : son coup (0), sa reparation (1), son eveil (2).
         kind::NIO => match pitch {
             0 => audio::play_tuned("coup_metal", Some(at), 1.0, 0.55, audio::RANGE),

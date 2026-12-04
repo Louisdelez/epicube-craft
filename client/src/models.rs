@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 87] = [
+pub const NAMES: [&str; 89] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -101,6 +101,8 @@ pub const NAMES: [&str; 87] = [
     "io_mochi",
     "io_mochi_full",
     "nio",
+    "yuki_daruma",
+    "yuki_daruma_nu",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1559,6 +1561,50 @@ pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     out
 }
 
+/// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
+/// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
+fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
+    let (snow, shade, scarf, twig) = ([244, 248, 255], [206, 220, 238], [214, 54, 60], [112, 78, 50]);
+    b(v, [0.0, 0.42, 0.0], [0.4, 0.38, 0.4], snow);
+    b(v, [0.0, 0.05, 0.0], [0.37, 0.05, 0.37], shade);
+    for y in [0.58, 0.36] {
+        b(v, [0.0, y, 0.402], [0.04, 0.04, 0.004], BLACK);
+    }
+    b(v, [0.0, 1.07, 0.0], [0.3, 0.27, 0.3], snow);
+    b(v, [0.0, 0.83, 0.0], [0.28, 0.03, 0.28], shade);
+    // L'echarpe rouge rayee de blanc, son pan qui pend.
+    b(v, [0.0, 1.31, 0.0], [0.31, 0.06, 0.31], scarf);
+    b(v, [0.0, 1.31, 0.0], [0.312, 0.012, 0.312], WHITE);
+    r(v, [0.14, 1.16, 0.32], [0.06, 0.13, 0.014], scarf, [0.0, 0.0, -8.0]);
+    r(v, [0.14, 1.1, 0.335], [0.061, 0.012, 0.004], WHITE, [0.0, 0.0, -8.0]);
+    // Les bras de brindilles, levees, et leurs doigts.
+    pair_r(v, [0.47, 1.17, 0.0], [0.22, 0.022, 0.022], twig, [0.0, 0.0, 25.0]);
+    pair_r(v, [0.66, 1.32, 0.03], [0.07, 0.016, 0.016], twig, [0.0, 0.0, 70.0]);
+    pair_r(v, [0.7, 1.26, -0.02], [0.06, 0.016, 0.016], twig, [0.0, 0.0, -10.0]);
+    if bare {
+        // Sa tete de neige : yeux et sourcils de charbon, joues roses, une petite bouche.
+        b(v, [0.0, 1.6, 0.0], [0.22, 0.21, 0.22], snow);
+        pair(v, [0.08, 1.64, 0.221], [0.032, 0.036, 0.004], BLACK);
+        pair(v, [0.09, 1.65, 0.225], [0.01, 0.01, 0.003], WHITE);
+        pair_r(v, [0.09, 1.72, 0.222], [0.045, 0.012, 0.004], BLACK, [0.0, 0.0, -10.0]);
+        pair(v, [0.15, 1.56, 0.221], [0.035, 0.016, 0.003], [250, 168, 180]);
+        b(v, [0.0, 1.53, 0.221], [0.03, 0.012, 0.004], [180, 70, 70]);
+    } else {
+        // La kabocha sculptee : cotes, tige, visage creuse.
+        let (orange, rib, carved) = ([232, 138, 40], [196, 104, 24], [70, 34, 12]);
+        b(v, [0.0, 1.62, 0.0], [0.25, 0.24, 0.25], orange);
+        for x in [-0.13, 0.0, 0.13] {
+            b(v, [x, 1.62, -0.251], [0.006, 0.23, 0.004], rib);
+        }
+        pair(v, [0.251, 1.62, 0.0], [0.004, 0.23, 0.006], rib);
+        b(v, [0.0, 1.89, 0.0], [0.04, 0.04, 0.04], [92, 120, 52]);
+        pair(v, [0.1, 1.69, 0.251], [0.055, 0.045, 0.004], carved);
+        b(v, [0.0, 1.62, 0.251], [0.025, 0.03, 0.004], carved);
+        b(v, [0.0, 1.52, 0.251], [0.14, 0.035, 0.004], carved);
+        pair(v, [0.05, 1.54, 0.253], [0.02, 0.016, 0.003], orange);
+    }
+}
+
 /// Les couleurs du Nio : fer, fer sombre, fer clair, mousse, ceinture rouge, regard.
 const NIO_IRON: Col = [196, 190, 180];
 const NIO_DARK: Col = [128, 122, 116];
@@ -2687,6 +2733,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         IO_MOCHI => io_mochi(&mut v),
         IO_MOCHI_FULL => io_mochi_full(&mut v),
         NIO => nio(&mut v),
+        YUKI_DARUMA => yuki_daruma(&mut v, false),
+        YUKI_DARUMA_BARE => yuki_daruma(&mut v, true),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

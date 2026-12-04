@@ -830,6 +830,7 @@ impl Server {
             Ok("folk") => srv.demo_folk(),
             Ok("veillee") => srv.demo_night(),
             Ok("nio") => srv.demo_nio(),
+            Ok("daruma") => srv.demo_daruma(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),
@@ -3590,7 +3591,7 @@ impl Server {
         }
         // Une kabocha sculptee sur un bloc d'akagane : un karakuri s'eveille.
         if matches!(nb, blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN) {
-            if !self.try_nio(cell) {
+            if !self.try_daruma(cell) && !self.try_nio(cell) {
                 self.try_karakuri(cell);
             }
         }
