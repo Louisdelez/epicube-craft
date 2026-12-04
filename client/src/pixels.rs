@@ -3378,6 +3378,35 @@ fn ishi_tiles(img: &mut Img) {
     sumi.sprinkle(&["m"], SUMI_PAL, 26, 415).sprinkle(&["mm", "m."], SUMI_PAL, 6, 416).blit(img, at(60), 255);
     // La tama du Ryujin : une coquille noire et violette, piquetee de reflets d'ame magenta.
     rock(TAMA_PAL, 417).sprinkle(&["m"], TAMA_PAL, 18, 418).sprinkle(&["c", "c"], TAMA_PAL, 10, 419).blit(img, at(61), 255);
+    // Les jūbako : une laque nacree (nue) ou de sa teinture, un lustre en biais, un cadre sombre, des ferrures d'or.
+    for k in 0..17u16 {
+        let base = if k == 0 { 0x9868AC } else { shared::dyes::RGB[(k - 1) as usize] };
+        jubako(base).blit(img, at(62 + k), 255);
+    }
+}
+
+/// Une face de jūbako : la laque de `base`, son lustre, son cadre et ses coins d'or.
+fn jubako(base: u32) -> Canvas {
+    const GOLD: u32 = 0xD8A838;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let edge = x.min(y).min(n - x).min(n - y);
+        let corner = x.min(n - x) < 6.0 && y.min(n - y) < 6.0;
+        let c = if corner && edge < 4.0 {
+            if edge < 1.0 { tone(GOLD, 0.7) } else { GOLD }
+        } else if edge < 2.0 {
+            tone(base, 0.55)
+        } else if edge < 3.0 {
+            tone(base, 0.75)
+        } else {
+            // Le lustre : une bande claire en biais, et un grain fin de laque.
+            let d = (x - y) / n;
+            let shine = (-(d - 0.1) * (d - 0.1) * 30.0).exp() * 0.35;
+            let grain = ((shared::util::hash(x as i32, y as i32, 0, 431) & 7) as f32 - 3.5) * 0.012;
+            tone(base, 1.0 + shine + grain.max(-0.05) - if y > n * 0.75 { 0.08 } else { 0.0 })
+        };
+        0xFF00_0000 | c
+    })
 }
 
 const TAMA_PAL: &Pal = &[('j', 0x07050A), ('a', 0x120C1A), ('b', 0x1E1428), ('c', 0x3A2452), ('d', 0x0A0710), ('m', 0xC050F0)];

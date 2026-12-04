@@ -27,6 +27,7 @@ mod ishikiri;
 mod kendai;
 mod shodana;
 mod soshi;
+mod jubako;
 mod meteo;
 mod naissance;
 mod peche;
@@ -571,6 +572,8 @@ struct Server {
     pvp: bool,
     /// Les contenus des livres ecrits, sous leur cle (voir `soshi`).
     books: HashMap<u64, shared::soshi::Book>,
+    /// Le contenu des jūbako-objets, sous leur cle (voir `jubako`).
+    jubako: HashMap<u64, Vec<Slot>>,
     regen: bool,
     spawning: bool,
     /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
@@ -707,6 +710,7 @@ impl Server {
             digger: None,
             pvp: true,
             books: soshi::load(&save_dir_for_rules),
+            jubako: jubako::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
             kodama_rest: HashMap::new(),
@@ -855,6 +859,7 @@ impl Server {
             Ok("onigashima") => srv.demo_onigashima(),
             Ok("ryujin") => srv.demo_ryujin(),
             Ok("sazae") => srv.demo_sazae(),
+            Ok("jubako") => srv.demo_jubako(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2609,6 +2614,10 @@ impl Server {
         if blocks::is_amamo(b, m) {
             return self.cut_amamo(pos, harvest);
         }
+        // Le jūbako tombe avec son contenu (voir `jubako`).
+        if shared::jubako::is(b) {
+            return self.break_jubako(pos, b, harvest);
+        }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
         if let Some(xp) = self.world.furnace_xp.remove(&pos) {
@@ -2742,6 +2751,7 @@ impl Server {
                 || is_bed(b)
                 || shared::copper::form(b) == Some(shared::copper::STATUE)
                 || b == RYU_TAMA
+                || shared::jubako::is(b)
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2812,6 +2822,9 @@ impl Server {
             if b == blocks::KAMA && self.kama_use(id, pos, bm) {
                 return true;
             }
+            if b == blocks::KAMA && chaudron::kama_kind(bm) == chaudron::KAMA_WATER && self.jubako_wash(id, pos, chaudron::kama_level(bm)) {
+                return true;
+            }
             if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) && self.hive_use(id, pos, bm) {
                 return true;
             }
@@ -2863,6 +2876,8 @@ impl Server {
                 }
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
+                // Un bloc devant son couvercle empeche le jūbako de s'ouvrir.
+                _ if shared::jubako::is(b) && self.jubako_blocked(pos, bm) => return true,
                 // Les tansu (doubles ou non) et le taru.
                 _ if blocks::is_store(b) => {
                     self.open_store(id, pos);
@@ -3388,6 +3403,8 @@ impl Server {
                 shared::kura::placement(b, cell, shared::signal::index4(back) as usize, n, sneaking, &get)
             }
             blocks::TARU => shared::signal::index6(back),
+            // Le jūbako s'ouvre vers la face ou on le pose (ShulkerBoxBlock.getStateForPlacement).
+            b if shared::jubako::is(b) => shared::jubako::meta(shared::signal::index6(normal.map(|v| v as f64)), false),
             blocks::ISHIKIRI => shared::signal::index4(back),
             // Les fours regardent le joueur (AbstractFurnaceBlock.getStateForPlacement).
             b if shared::ro::is_oven(b) => shared::ro::meta(shared::signal::index4(back) as usize, false),
@@ -3608,6 +3625,9 @@ impl Server {
         if banner.is_some() {
             self.world.set_art(cell, st.art);
         }
+        if shared::jubako::is(nb) {
+            self.jubako_placed(cell, st.art);
+        }
         // Une tige posee sur sa pousse la change en tige.
         if nb == blocks::BAMBOO && below == blocks::TAKENOKO {
             self.world.set(shared::signal::add(cell, [0, -1, 0]), blocks::BAMBOO, 0);
@@ -3748,6 +3768,17 @@ impl Server {
     }
 
     fn click(&mut self, id: u32, slot: SlotRef, right: bool, shift: bool) {
+        // On ne met pas un jūbako dans un jūbako : ni du curseur, ni d'un deplacement rapide.
+        if let Some(c) = self.clients.get(&id) {
+            let moved = match slot {
+                SlotRef::Cont(_) if !shift => c.cursor,
+                SlotRef::Inv(k) if shift => c.inv.get(k as usize).copied().flatten(),
+                _ => None,
+            };
+            if moved.is_some_and(|st| self.into_jubako(c.window, &st)) {
+                return;
+            }
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead || c.window == Win::None {
             return;
@@ -5012,6 +5043,7 @@ impl Server {
         }
         self.enter(back);
         self.save_books();
+        self.save_jubako();
         if let (Some(host), Some(dir)) = (&self.mods, &self.save_dir) {
             host.save(dir);
         }

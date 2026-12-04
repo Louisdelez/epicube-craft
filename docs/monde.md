@@ -650,6 +650,10 @@ Le koshi, le kusari, le tsuri-doro et le hiraishin d'akagane **verdissent** comm
 
 Deux tansu de la même sorte, posés côte à côte et tournés du même côté, font un **tansu double** de 54 cases : le nouveau tansu se joint à un tansu seul tourné comme lui, à sa gauche ou à sa droite. Accroupi, on le pose seul, sauf en visant le flanc d'un tansu seul : il s'y joint alors en prenant son sens. Ouvert, le tansu double montre d'abord les cases de la moitié de gauche (vue de face), puis celles de droite ; chaque moitié garde les siennes, et casser l'une laisse l'autre seule, avec son contenu. Il ne s'ouvre pas si l'une de ses moitiés est sous un bloc plein ou sous un neko ; la trémie, le lanceur et le geste rapide remplissent la première moitié puis la seconde ; la balance compte les deux. Le tansu à clochette double compte ceux qui regardent l'une ou l'autre moitié. Le tansu d'akagane se double avec un tansu de la même patine.
 
+## Le jūbako
+
+Le **jūbako** est la boîte laquée à couvercle, comme la boîte de shulker : un **tansu entre deux coquilles de sazae** (l'une dessus, l'autre dessous) en fait un, mauve nacré ; avec une teinture, il prend sa couleur (seize teintes), contenu compris, et le **kama plein d'eau** le rend nu (un niveau d'eau). Il a 27 cases et se pose **tourné vers la face visée** : au sol, son couvercle est en haut ; au mur, il regarde la pièce ; au plafond, il regarde en bas. Son couvercle se soulève d'un demi-bloc tant que quelqu'un y regarde, et un bloc plein de ce côté l'empêche de s'ouvrir. Cassé — à la main, à la pioche ou non, par une explosion ou par un poussoir — il tombe en **un seul objet qui garde tout son contenu**, qu'on repose ailleurs plein ; en créatif, il ne tombe que s'il n'est pas vide. Un jūbako-objet ne s'empile pas, et on ne met pas un jūbako dans un jūbako (ni à la main, ni par le geste rapide, ni par une trémie). 2 de dureté, 2 de résistance.
+
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |

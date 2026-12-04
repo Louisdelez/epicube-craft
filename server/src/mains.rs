@@ -181,7 +181,9 @@ impl Server {
             SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
             SlotRef::Craft(_) if matches!(c.window, Win::Ishikiri(_)) => shared::ishikiri::accepts(st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
-            SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)),
+            SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)) && !self.into_jubako(c.window, st),
+            // On ne met pas un jūbako dans un jūbako (ShulkerBoxSlot.mayPlace).
+            SlotRef::Cont(_) => !self.into_jubako(c.window, st),
             _ => true,
         }
     }

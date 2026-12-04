@@ -3371,7 +3371,8 @@ impl Server {
             // entier, quoi qu'il en soit du butin de l'explosion.
             let foot = blocks::is_bed(b) && bm & (blocks::BED_PAIR | blocks::BED_HEAD) == blocks::BED_PAIR;
             // Une pierre a ishi-mushi soufflee libere toujours son ver (elle ne rend rien d'autre).
-            let keep = foot || shared::mushi::is(b) || !decay || self.rng.chance(1.0 / r.max(1.0));
+            // Le jūbako tombe toujours entier.
+            let keep = foot || shared::mushi::is(b) || shared::jubako::is(b) || !decay || self.rng.chance(1.0 / r.max(1.0));
             self.break_block(*p, keep);
         }
         if fire {

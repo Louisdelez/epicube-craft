@@ -171,7 +171,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:endermite` | 8 PV, peut sortir d'une perle lancée, l'enderman le hait | Tama-mushi `TAMA_MUSHI` (`server/src/mobs/tamamushi.rs`, D13a) | identique : 8 PV, 2 de morsure, 0,25, 0,4 × 0,3, arthropode, 5 % par perle à la place du lanceur (pas en paisible), 2400 ticks de vie, chassée par le yūrei à 64 blocs, 3 XP, imitée par le mejiro | **Tama-mushi** née d'une perle d'esprit |
-| `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | D13d | fait (posée au sol seulement, pas aux murs ni au plafond ; boîte de collision fixe ; Roblox : couvercle fermé) | **Sazae-oni** (`SAZAE_ONI`) ; coquille → coffret **jūbako** portatif (D13e) |
+| `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | D13d | fait (posée au sol seulement, pas aux murs ni au plafond ; boîte de collision fixe ; Roblox : couvercle fermé) | **Sazae-oni** (`SAZAE_ONI`) ; coquille → coffret **jūbako** portatif (D13e, fait) |
 
 ## 10. Boss
 

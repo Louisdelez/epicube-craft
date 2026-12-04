@@ -37,6 +37,8 @@ pub const STATUE: u8 = 14;
 pub const FORMS: u8 = 15;
 /// Hors des formes de l'akagane : le modele de la tama du Ryujin (`blocks::RYU_TAMA`).
 pub const EGG: u8 = 20;
+/// Le jūbako (voir `jubako`).
+pub const JUBAKO: u8 = 21;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -230,6 +232,8 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         STATUE => statue_boxes(m).into_iter().map(|b| facing(px(b), m & 3)).collect(),
         // La tama du Ryujin : un oeuf en huit tranches (DragonEggBlock), qui arrete les corps sur 14 de large.
         EGG if collide => vec![px([1.0, 0.0, 1.0, 15.0, 16.0, 15.0])],
+        // Le jūbako : son corps et son couvercle (voir `jubako`).
+        JUBAKO => crate::jubako::boxes(m, collide),
         EGG => [(6.0, 15.0, 16.0), (5.0, 14.0, 15.0), (4.0, 13.0, 14.0), (3.0, 11.0, 13.0), (2.0, 8.0, 11.0), (1.0, 3.0, 8.0), (2.0, 1.0, 3.0), (3.0, 0.0, 1.0)]
             .into_iter()
             .map(|(i, y0, y1)| px([i, y0, i, 16.0 - i, y1, 16.0 - i]))
@@ -310,7 +314,7 @@ fn along(b: Box6, axis: u8) -> Box6 {
 }
 
 /// Une boite dessinee pointe en haut, tournee pour pointer vers `d`.
-fn pointing(b: Box6, d: [i32; 3]) -> Box6 {
+pub(crate) fn pointing(b: Box6, d: [i32; 3]) -> Box6 {
     let flip = |lo: f32, hi: f32| (1.0 - hi, 1.0 - lo);
     match d {
         [0, -1, 0] => {

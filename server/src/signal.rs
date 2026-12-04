@@ -311,6 +311,8 @@ impl Server {
     pub(crate) fn insert_into(&mut self, to: [i32; 3], st: Stack, d: [i32; 3]) -> bool {
         let target = self.world.get(to);
         let done = match target.map(|x| x.0) {
+            // On ne met pas un jūbako dans un jūbako.
+            Some(b) if shared::jubako::is(b) && shared::jubako::is_item(st.id) => false,
             Some(b) if is_store(b) => {
                 for q in crate::rangement::chest_parts(&self.world, to) {
                     self.world.chests.entry(q).or_insert_with(|| vec![None; 27]);
@@ -444,6 +446,7 @@ impl Server {
     /// Le taru ouvre ou ferme son couvercle ; les deux moities d'un tansu double comptent ensemble.
     pub(crate) fn trapped_viewers(&mut self, p: [i32; 3]) {
         self.barrel_lid(p);
+        self.jubako_lid(p);
         for q in crate::rangement::chest_parts(&self.world, p) {
             if let Some((TRAPPED_CHEST, m)) = self.world.get(q) {
                 // Et les karakuri qui y puisent ou y rangent.

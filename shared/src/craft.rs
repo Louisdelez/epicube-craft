@@ -205,6 +205,15 @@ fn dye_recipes(v: &mut Vec<Recipe>) {
     }
     // Quatre boules d'argile refont un bloc d'argile nendo.
     add(v, &["BB", "BB"], &[('B', NENDO_BALL)], NENDO as Id, 1);
+    // Le jūbako : un tansu entre deux coquilles de sazae ; une teinture et un jūbako d'une autre couleur (ou nu), un
+    // jūbako de sa couleur, qui garde son contenu (voir `result`).
+    add(v, &["S", "C", "S"], &[('S', SAZAE_GARA), ('C', CHEST as Id)], crate::jubako::START as Id, 1);
+    for c in 0..dyes::COUNT {
+        let target = crate::jubako::block(Some(c));
+        for w in std::iter::once(None).chain((0..dyes::COUNT).filter(|w| *w != c).map(Some)) {
+            add_variant(v, &[dye(c), crate::jubako::block(w) as Id], target as Id, 1, 49 + c as u16);
+        }
+    }
     // Une teinture et un futon d'une autre couleur : un futon de sa couleur (dye_*_bed).
     for c in 0..dyes::COUNT {
         let first = if c == dyes::WHITE { dyes::LIGHT_GRAY } else { dyes::WHITE };
@@ -717,6 +726,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
+        // Le jūbako teint garde son contenu (ShulkerBoxColoring).
+        if crate::jubako::is_item(r.out) {
+            st.art = used.iter().find(|s| crate::jubako::is_item(s.id)).map_or(0, |s| s.art);
+        }
         // Les ya enduites prennent le remede de la fiole de brume.
         if r.out == TIPPED_ARROW {
             st.dur = used.iter().find(|s| s.id == LINGERING_POTION).map_or(0, |s| s.dur);
@@ -1273,7 +1286,14 @@ mod tests {
         }
         // Une recette par couleur dans le livre : les variantes partagent leur groupe.
         let groups: std::collections::HashSet<u16> = recipes().iter().filter(|r| r.group != 0).map(|r| r.group).collect();
-        assert_eq!(groups.len(), 48, "seize fourrures, seize mosen, seize futons");
+        assert_eq!(groups.len(), 64, "seize fourrures, seize mosen, seize futons, seize jūbako");
+        // D13e : le jūbako, et sa teinture qui garde son contenu.
+        let jb = crate::jubako::START as Id;
+        assert_eq!(out([0, SAZAE_GARA, 0, 0, CHEST as Id, 0, 0, SAZAE_GARA, 0]), Some((jb, 1)));
+        let mut g: Vec<Slot> = vec![None; 9];
+        g[0] = Some(Stack { art: 77, ..Stack::new(jb, 1) });
+        g[4] = Some(Stack::new(dye(dyes::RED), 1));
+        assert_eq!(result(&g), Some(Stack { art: 77, ..Stack::new(crate::jubako::block(Some(dyes::RED)) as Id, 1) }));
         assert!(recipes().iter().filter(|r| r.group == 33 + dyes::RED as u16).all(|r| r.out == dyes::futon(dyes::RED) as Id));
         assert!(recipes().iter().filter(|r| r.group == 1 + dyes::RED as u16).all(|r| r.out == wool(dyes::RED) as Id));
         assert!(recipes().iter().filter(|r| r.group == 17 + dyes::RED as u16).all(|r| r.out == dyes::carpet(dyes::RED) as Id));

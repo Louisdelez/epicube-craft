@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = RYU_TAMA + 1;
+pub const HIGH_END: B = crate::jubako::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1025,6 +1025,8 @@ pub mod t {
     pub const ISHI0: u16 = PAGE5;
     /// La tama du Ryujin, apres les pierres des familles `ishi`.
     pub const RYU_TAMA: u16 = ISHI0 + 61;
+    /// Les jūbako, nu puis teints : dix-sept tuiles de laque.
+    pub const JUBAKO: u16 = ISHI0 + 62;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1175,6 +1177,7 @@ pub fn shape(b: B) -> Shape {
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
         IRON_CHAIN | LANTERN | RYU_TAMA => Shape::Model,
+        _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
@@ -1826,9 +1829,9 @@ pub fn is_chest(b: B) -> bool {
     matches!(b, CHEST | TRAPPED_CHEST) || crate::copper::form(b) == Some(crate::copper::CHEST)
 }
 
-/// Un rangement de 27 cases : un tansu, ou le taru.
+/// Un rangement de 27 cases : un tansu, le taru, ou un jūbako.
 pub fn is_store(b: B) -> bool {
-    is_chest(b) || b == TARU
+    is_chest(b) || b == TARU || crate::jubako::is(b)
 }
 
 /// Une porte fermee : on ne passe pas (les chemins la contournent).
@@ -1874,6 +1877,7 @@ pub fn model_kind(b: B) -> u8 {
         IRON_CHAIN => crate::copper::CHAIN,
         LANTERN => crate::copper::LANTERN,
         RYU_TAMA => crate::copper::EGG,
+        _ if crate::jubako::is(b) => crate::copper::JUBAKO,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2398,6 +2402,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         PALISADE => t::PALISADE,
         KURO_FENCE => t::ISHI0 + 50,
         RYU_TAMA => t::RYU_TAMA,
+        _ if crate::jubako::is(b) => t::JUBAKO + (b - crate::jubako::START),
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

@@ -214,6 +214,23 @@ const ROWS: &[Row] = &[
     (crate::ishi::START3 + 15, "muret_beni_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (KURO_FENCE, "palissade_kuro_renga", 2.0, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (RYU_TAMA, "tama_ryujin", 3.0, 9.0, 1, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 0, "jubako", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 1, "jubako_blanc", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 2, "jubako_orange", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 3, "jubako_magenta", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 4, "jubako_bleu_clair", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 5, "jubako_jaune", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 6, "jubako_vert_clair", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 7, "jubako_rose", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 8, "jubako_gris", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 9, "jubako_gris_clair", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 10, "jubako_cyan", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 11, "jubako_violet", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 12, "jubako_bleu", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 13, "jubako_brun", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 14, "jubako_vert", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 15, "jubako_rouge", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::jubako::START + 16, "jubako_noir", 2.0, 2.0, 0, T_PIOCHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::ishi::START4 + 0, "sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START4 + 1, "demi_sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START4 + 2, "marches_sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -1136,7 +1153,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 1, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 18, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));
