@@ -170,6 +170,13 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
         }
         list.push(Entry { kind: mk::KUSARE_UMA, weight: 5, min: 1, max: 1 });
     }
+    // Les dunes : le suna-oni (80, par 4) prend presque toute la part de l'oni (19), comme le husk du desert.
+    if biome == Biome::Desert {
+        for e in list.iter_mut().filter(|e| e.kind == mk::ZOMBIE) {
+            e.weight = 19;
+        }
+        list.push(Entry { kind: mk::SUNA_ONI, weight: 80, min: 4, max: 4 });
+    }
     list
 }
 
@@ -449,7 +456,9 @@ impl Server {
                 }
                 let ok = if monster {
                     let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && fb != BEDROCK && !blocks::foliage(fb) && !shared::dyes::is_glass(fb);
-                    if !ground || *budget == 0 {
+                    // Le suna-oni ne nait qu'a ciel ouvert (Husk.checkHuskSpawnRules : canSeeSky).
+                    let sky = kind != mk::SUNA_ONI || self.top_solid(px, pz).is_none_or(|top| top < y);
+                    if !ground || !sky || *budget == 0 {
                         false
                     } else {
                         *budget -= 1;
@@ -736,6 +745,10 @@ mod tests {
         let forest = monsters(Biome::Forest);
         assert_eq!((weight(&forest, mk::ZOMBIE), weight(&forest, mk::KUSARE_UMA)), (100, 0));
         assert!(is_monster(mk::KUSARE_UMA) && is_creature(mk::HONE_UMA));
+        // Les dunes : le suna-oni (80) et l'oni (19).
+        let dunes = monsters(Biome::Desert);
+        assert_eq!((weight(&dunes, mk::ZOMBIE), weight(&dunes, mk::SUNA_ONI)), (19, 80));
+        assert!(is_monster(mk::SUNA_ONI) && despawns(mk::SUNA_ONI));
     }
 
     /// D9a : l'ika nait dans les eaux de surface, la hotaru-ika dans les eaux noires des profondeurs, jamais a

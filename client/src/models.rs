@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 66] = [
+pub const NAMES: [&str; 67] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -80,6 +80,7 @@ pub const NAMES: [&str; 66] = [
     "osanshouo_mort",
     "omugai",
     "kesaran",
+    "suna_oni",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -285,7 +286,27 @@ fn bee(v: &mut Vec<Raw>) {
 
 fn oni(v: &mut Vec<Raw>) {
     // Oni : demon a la peau rouge, cornes, pagne en peau de tigre et massue cloutee.
-    let (skin, horn, tiger, wood) = ([220, 62, 56], [246, 234, 204], [244, 190, 60], [112, 78, 56]);
+    oni_body(v, [220, 62, 56], [246, 234, 204], [244, 190, 60], [255, 220, 70]);
+}
+
+fn suna_oni(v: &mut Vec<Raw>) {
+    // Suna-oni : l'oni des dunes, la peau couleur de sable seche, les cornes brunies, un pagne de lin use et des
+    // bandes de toile autour des bras et de la taille ; les yeux pales.
+    let wrap = [232, 218, 184];
+    let bands: &[([f32; 3], [f32; 3])] = &[([0.43, 1.36, 0.0], [0.115, 0.03, 0.125]), ([0.43, 1.18, 0.0], [0.115, 0.03, 0.125]), ([0.43, 1.0, 0.0], [0.115, 0.03, 0.125])];
+    oni_body(v, [196, 152, 98], [132, 104, 76], [214, 196, 150], [250, 244, 210]);
+    // Les bandes, avant la massue (qui reste en dernier).
+    let club = v.split_off(v.len() - ONI_CLUB_PARTS);
+    for (c, h) in bands {
+        pair(v, *c, *h, wrap);
+    }
+    b(v, [0.0, 1.5, 0.0], [0.33, 0.035, 0.19], wrap);
+    v.extend(club);
+}
+
+/// Le corps d'un oni, a ses couleurs (peau, cornes, pagne, yeux) ; la massue en dernier (`ONI_CLUB_PARTS`).
+fn oni_body(v: &mut Vec<Raw>, skin: Col, horn: Col, tiger: Col, eye: Col) {
+    let wood = [112, 78, 56];
     legs(v, [0.15, 0.36, 0.0], [0.13, 0.36, 0.14], skin, 1);
     b(v, [0.0, 0.74, 0.0], [0.3, 0.14, 0.17], tiger);
     for x in [-0.18, 0.0, 0.18] {
@@ -297,7 +318,7 @@ fn oni(v: &mut Vec<Raw>) {
     b(v, [0.0, 1.84, -0.25], [0.28, 0.24, 0.05], BLACK);
     pair(v, [0.27, 1.9, -0.06], [0.03, 0.16, 0.2], BLACK);
     pair_r(v, [0.14, 2.2, 0.1], [0.045, 0.11, 0.045], horn, [10.0, 0.0, -14.0]);
-    eyes(v, 0.11, 1.86, 0.242, 0.058, [255, 220, 70]);
+    eyes(v, 0.11, 1.86, 0.242, 0.058, eye);
     pair_r(v, [0.11, 1.95, 0.246], [0.08, 0.02, 0.006], BLACK, [0.0, 0.0, 22.0]);
     b(v, [0.0, 1.68, 0.243], [0.13, 0.035, 0.005], [96, 20, 28]);
     pair(v, [0.085, 1.705, 0.249], [0.022, 0.04, 0.005], WHITE);
@@ -761,7 +782,7 @@ pub fn helmet_boxes(kind: u8, id: u16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
         _ => [206, 210, 214],
     };
     let (y, half) = match kind {
-        ZOMBIE => (2.0, 0.28),
+        ZOMBIE | SUNA_ONI => (2.0, 0.28),
         SKELETON => (1.98, 0.27),
         _ => (1.95, 0.25),
     };
@@ -2074,6 +2095,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         OSANSHOUO_DEAD => osanshouo(&mut v, true),
         OMUGAI => omugai(&mut v),
         KESARAN => kesaran(&mut v),
+        SUNA_ONI => suna_oni(&mut v),
         _ => player(&mut v),
     }
     v

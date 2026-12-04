@@ -145,6 +145,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::OMUGAI => ("coup_bois", 1.6),
         // Le kesaran-pasaran : un tintement, la voix de la grue tres aigue.
         mk::KESARAN => ("grue", 3.2),
+        // Le suna-oni : la voix de l'oni, plus sourde et plus seche.
+        mk::SUNA_ONI => ("oni", 0.65),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -350,11 +352,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             3 => audio::play_tuned("coup_metal", Some(at), 0.4, 1.8, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
-        // L'oni : il frappe une porte en bois, la porte cede, il pietine des oeufs d'umigame.
+        // L'oni : il frappe une porte en bois, la porte cede, il pietine des oeufs d'umigame ; le suna-oni noye devient
+        // oni.
         kind::ONI => match pitch {
             0 => audio::play_tuned("coup_bois", Some(at), 0.9, 0.7, audio::RANGE),
             1 => audio::play_tuned("casse_bois", Some(at), 1.0, 0.8, audio::RANGE),
-            _ => audio::play_tuned("coup_terre", Some(at), 0.5, 1.4, audio::RANGE),
+            2 => audio::play_tuned("coup_terre", Some(at), 0.5, 1.4, audio::RANGE),
+            _ => audio::play_tuned("oni", Some(at), 0.8, 1.1, audio::RANGE),
         },
         // L'omugai : il claque, mange, se rue, sa ruee est prete, il fait confiance.
         kind::OMUGAI => match pitch {

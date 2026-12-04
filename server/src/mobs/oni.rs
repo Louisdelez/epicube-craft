@@ -63,6 +63,10 @@ pub(crate) struct Horde {
     pub(crate) egg_t: i32,
     pub(crate) egg_try: i32,
     pub(crate) egg_cd: i32,
+    /// Les ticks passes les yeux sous l'eau (-1 hors de l'eau), et ceux qui restent avant de changer, s'il change
+    /// (Zombie.inWaterTime, conversionTime).
+    pub(crate) wet: i32,
+    pub(crate) convert: Option<i32>,
 }
 
 /// Le temps qu'il faut a l'oni pour enfoncer une porte (Zombie.getDoorBreakTime... BreakDoorGoal.DEFAULT_DOOR_BREAK_TIME).
@@ -209,7 +213,7 @@ impl Server {
     /// Mob.finalizeSpawn pour l'oni et le samourai squelette : armure, arme, ramassage, et le petit oni.
     pub(crate) fn monster_finalize(&mut self, id: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
-        if !matches!(kind, mk::ZOMBIE | mk::SKELETON) {
+        if !mk::oni_kind(kind) && kind != mk::SKELETON {
             return;
         }
         let special = self.special_multiplier();
@@ -227,7 +231,7 @@ impl Server {
             }
         }
         // L'arme de l'oni (Zombie.populateDefaultEquipmentSlots).
-        if kind == mk::ZOMBIE && self.rng.d() < if hard { 0.05 } else { 0.01 } {
+        if mk::oni_kind(kind) && self.rng.d() < if hard { 0.05 } else { 0.01 } {
             gear[0] = Some(Stack::new(
                 match self.rng.range(0, 6) {
                     0 => items::tool_id(items::SWORD, 2),
@@ -249,7 +253,7 @@ impl Server {
             }
         }
         let can_pick = self.rng.d() < 0.55 * special;
-        let baby = kind == mk::ZOMBIE && self.rng.d() < 0.05;
+        let baby = mk::oni_kind(kind) && self.rng.d() < 0.05;
         // Le jockey : un petit oni sur vingt monte une poule a 5 blocs (3 en hauteur), sinon un sur vingt nait sur une
         // poule a lui (Zombie.finalizeSpawn).
         let jockey = if !baby {
@@ -263,20 +267,9 @@ impl Server {
         };
         // La horde (Zombie.handleAttributes) : renforts, recul, portee, et un chef de temps en temps.
         let mut horde = Horde { range: self.rng.d() * RANGE_SPREAD - self.rng.d() * RANGE_SPREAD, ..Horde::default() };
-        if kind == mk::ZOMBIE {
+        if mk::oni_kind(kind) {
             horde.doors = self.rng.d() < 0.1 * special;
-            horde.reinforce = self.rng.d() * 0.1;
-            horde.steady = self.rng.d() * 0.05;
-            let d = self.rng.d() * 1.5 * special;
-            if d > 1.0 {
-                horde.range_x = d;
-            }
-            // Le chef : ses PV multiplies par 2 a 5, plus de renforts, et les portes.
-            if self.rng.d() < 0.05 * special {
-                horde.reinforce += self.rng.d() * 0.25 + 0.5;
-                horde.hp = mk::max_hp(kind) * (2.0 + self.rng.d() * 3.0);
-                horde.doors = true;
-            }
+            self.roll_horde(&mut horde, kind, special);
         }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         m.horde = horde;
@@ -296,6 +289,57 @@ impl Server {
         }
         if jockey > 0 {
             self.chicken_jockey(id, jockey == 2);
+        }
+    }
+
+    /// Zombie.handleAttributes : la chance de renforts, la resistance au recul, la portee, et le chef (ses PV multiplies
+    /// par 2 a 5, plus de renforts, et les portes). Tire a la naissance, et de nouveau quand un oni change de sorte.
+    fn roll_horde(&mut self, horde: &mut Horde, kind: u8, special: f64) {
+        horde.reinforce = self.rng.d() * 0.1;
+        horde.steady = self.rng.d() * 0.05;
+        let d = self.rng.d() * 1.5 * special;
+        horde.range_x = if d > 1.0 { d } else { 0.0 };
+        horde.hp = 0.0;
+        if self.rng.d() < 0.05 * special {
+            horde.reinforce += self.rng.d() * 0.25 + 0.5;
+            horde.hp = mk::max_hp(kind) * (2.0 + self.rng.d() * 3.0);
+            horde.doors = true;
+        }
+    }
+
+    /// Zombie.tick : le suna-oni dont les yeux sont sous l'eau depuis 600 ticks se met a changer, et 300 ticks plus
+    /// tard devient un oni (Husk.doUnderWaterConversion), en pleine sante, avec ce qu'il portait ; plus rien ne
+    /// l'arrete une fois commence. Ses qualites de horde sont tirees de nouveau.
+    pub(super) fn oni_drown_step(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.kind != mk::SUNA_ONI || m.hp <= 0.0 {
+            return;
+        }
+        if let Some(t) = m.horde.convert {
+            m.horde.convert = Some(t - 1);
+            if t - 1 < 0 {
+                m.kind = mk::ZOMBIE;
+                let special = self.special_multiplier();
+                let mut horde = Horde { doors: m.horde.doors, range: m.horde.range, ..Horde::default() };
+                self.roll_horde(&mut horde, mk::ZOMBIE, special);
+                m.horde = horde;
+                m.hp = m.max_hp();
+                (m.target, m.fire) = (None, 0);
+                acts.push(Act::Send(Self::mob_msg(m)));
+                // Les joueurs le voient de nouveau, avec ce qu'il porte.
+                m.shown_gear = (0, 0, [0; 3]);
+                self.sound(cell(m.pos), shared::proto::sound::ONI, 3);
+            }
+            return;
+        }
+        let (_, h) = mk::size(m.kind);
+        let eye = cell(m.pos + Vec3::Y * h * 0.85);
+        if self.world.get(eye).is_some_and(|(b, _)| b == WATER) {
+            m.horde.wet += 1;
+            if m.horde.wet >= 600 {
+                m.horde.convert = Some(300);
+            }
+        } else {
+            m.horde.wet = -1;
         }
     }
 
@@ -367,7 +411,7 @@ impl Server {
     /// rejoint, y trepigne trois secondes (un saut tous les deux ticks) puis les ecrase tous. Il cherche toutes les
     /// 10 a 20 secondes s'il n'en trouve pas, une seconde apres en avoir trouve ; il renonce apres une minute de route.
     pub(super) fn oni_egg_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        if m.kind != mk::ZOMBIE || m.target.is_some() || m.seat.is_some() || !self.game.on(shared::gamerules::MOB_GRIEFING) {
+        if !mk::oni_kind(m.kind) || m.target.is_some() || m.seat.is_some() || !self.game.on(shared::gamerules::MOB_GRIEFING) {
             m.horde.egg = None;
             return None;
         }
@@ -477,7 +521,7 @@ impl Server {
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
-        if !matches!(m.kind, mk::ZOMBIE | mk::SKELETON | mk::SPIDER | mk::BOMBYX) {
+        if !matches!(m.kind, mk::ZOMBIE | mk::SUNA_ONI | mk::SKELETON | mk::SPIDER | mk::BOMBYX) {
             return;
         }
         // La cible qu'il avait deja, sinon qui l'a frappe.
@@ -489,12 +533,14 @@ impl Server {
             }
             None => None,
         };
-        if m.kind != mk::ZOMBIE {
+        if !mk::oni_kind(m.kind) {
             return;
         }
-        let (at, range, chance) = (m.pos, m.follow_range(), m.horde.reinforce);
+        // L'oni appelle tous les oni (le suna-oni en est un) ; le suna-oni, les suna-oni seulement.
+        let (kind, at, range, chance) = (m.kind, m.pos, m.follow_range(), m.horde.reinforce);
+        let answers = |k: u8| if kind == mk::ZOMBIE { mk::oni_kind(k) } else { k == kind };
         if fair {
-            for o in self.mobs.iter_mut().filter(|o| o.id != mob_id && o.kind == mk::ZOMBIE && o.hp > 0.0 && o.target.is_none()) {
+            for o in self.mobs.iter_mut().filter(|o| o.id != mob_id && answers(o.kind) && o.hp > 0.0 && o.target.is_none()) {
                 if (o.pos.x - at.x).abs() <= range && (o.pos.z - at.z).abs() <= range && (o.pos.y - at.y).abs() <= 10.0 {
                     (o.target, o.unseen, o.path_cd) = (Some(player), 0, 0);
                 }
@@ -502,13 +548,14 @@ impl Server {
         }
         let Some(target) = target else { return };
         if self.rules.difficulty == shared::rules::HARD && self.rng.d() < chance && self.game.on(shared::gamerules::SPAWN_MOBS) {
-            self.reinforce(mob_id, at, target);
+            self.reinforce(mob_id, kind, at, target);
         }
     }
 
     /// Un renfort : cinquante essais a 7 a 40 blocs sur chaque axe (ou sur place), dans le noir, sur un sol plein, a
-    /// plus de 7 blocs de tout joueur, sans eau ni lave ; il nait equipe comme un autre et prend la meme cible.
-    fn reinforce(&mut self, caller: u32, at: Vec3, target: u32) {
+    /// plus de 7 blocs de tout joueur, sans eau ni lave ; il nait equipe comme un autre et prend la meme cible. Le
+    /// renfort est de la sorte de l'appelant ; un suna-oni ne vient qu'a ciel ouvert.
+    fn reinforce(&mut self, caller: u32, kind: u8, at: Vec3, target: u32) {
         let base = cell(at);
         let dim = self.dim;
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim).map(|c| Vec3::from(c.pos)).collect();
@@ -520,7 +567,8 @@ impl Server {
             let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
             let Some((fb, fm)) = self.world.get([p[0], p[1] - 1, p[2]]) else { continue };
             let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && fb != BEDROCK && !blocks::foliage(fb) && !shared::dyes::is_glass(fb);
-            if !ground || !self.fits(mk::ZOMBIE, pos) || !self.dark_enough(p) {
+            let sky = kind != mk::SUNA_ONI || self.top_solid(p[0], p[2]).is_none_or(|top| top < p[1]);
+            if !ground || !sky || !self.fits(kind, pos) || !self.dark_enough(p) {
                 continue;
             }
             let wet = (0..2).any(|dy| self.world.get([p[0], p[1] + dy, p[2]]).is_some_and(|(b, _)| matches!(b, WATER | LAVA)));
@@ -528,7 +576,7 @@ impl Server {
                 continue;
             }
             let id = self.next_drop;
-            self.spawn_mob(mk::ZOMBIE, pos, 0.0, mk::max_hp(mk::ZOMBIE));
+            self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
             self.monster_finalize(id);
             if let Some(z) = self.mobs.iter_mut().find(|z| z.id == id) {
                 (z.target, z.unseen, z.path_cd) = (Some(target), 0, 0);
@@ -541,18 +589,23 @@ impl Server {
         }
     }
 
-    /// L'oni qui brule, les mains vides, met le feu a qui il frappe (Zombie.doHurtTarget) : 0,3 x la difficulte locale
-    /// de chances, pour deux secondes par cran entier de celle-ci.
-    pub(crate) fn oni_fire_touch(&mut self, mob_id: u32, player: u32) {
-        let burning = self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::ZOMBIE && m.hand.is_none() && m.fire > 0);
-        if !burning {
+    /// Le coup d'un oni aux mains vides qui porte (pas sur un bouclier) (Zombie.doHurtTarget, Husk.doHurtTarget) : en
+    /// feu, il enflamme a 0,3 x la difficulte locale de chances, pour deux secondes par cran entier de celle-ci ; le
+    /// suna-oni donne la faim, sept secondes par cran entier.
+    pub(crate) fn oni_touch(&mut self, mob_id: u32, player: u32) {
+        let Some((kind, burning)) = self.mobs.iter().find(|m| m.id == mob_id && mk::oni_kind(m.kind) && m.hand.is_none()).map(|m| (m.kind, m.fire > 0)) else { return };
+        if self.clients.get(&player).is_none_or(|c| c.blocking || c.dead) {
             return;
         }
         let local = self.local_difficulty();
-        if self.rng.d() < 0.3 * local {
+        if burning && self.rng.d() < 0.3 * local {
             if let Some(c) = self.clients.get_mut(&player) {
                 c.set_fire(40 * local.floor() as i32);
             }
+        }
+        let ticks = 140 * local.floor() as i32;
+        if kind == mk::SUNA_ONI && ticks > 0 {
+            self.give_effect(player, shared::effects::Effect::new(shared::effects::HUNGER, 0, ticks));
         }
     }
 
@@ -603,6 +656,19 @@ impl Server {
                 self.chicken_jockey(id, true);
                 for c in self.mobs.iter_mut().filter(|c| c.jockey) {
                     c.yaw = std::f64::consts::PI;
+                }
+            }
+        }
+        // Deux suna-oni, l'un nu, l'autre en armure d'or.
+        for (x, z, tier) in [(-6.5, 8.5, None), (6.5, 8.5, Some(3u8))] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::SUNA_ONI, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + z), 0.0, 20.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
+                if let Some(t) = tier {
+                    for slot in 0..4u8 {
+                        m.set_gear(1 + slot as usize, Some(Stack::new(items::armor_id(slot, t), 1)));
+                    }
                 }
             }
         }
@@ -812,9 +878,9 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == ids[1]).unwrap().fire = 100;
         srv.mobs.iter_mut().find(|m| m.id == ids[2]).unwrap().fire = 100;
         srv.mobs.iter_mut().find(|m| m.id == ids[2]).unwrap().hand = Some(Stack::new(items::tool_id(items::SHOVEL, 2), 1));
-        srv.oni_fire_touch(ids[2], 1);
+        srv.oni_touch(ids[2], 1);
         assert_eq!(srv.clients[&1].fire, 0, "arme, il ne brule pas");
-        srv.oni_fire_touch(ids[1], 1);
+        srv.oni_touch(ids[1], 1);
         assert_eq!(srv.clients[&1].fire, 120, "difficulte locale 3,75 : six secondes");
         // Le butin rare, quand un joueur l'abat : grille s'il brulait.
         let m = srv.mobs.iter_mut().find(|m| m.id == ids[1]).unwrap();
@@ -924,5 +990,93 @@ mod tests {
             }
         }
         assert_eq!(srv.world.get(nest).map(|x| x.0), Some(AIR), "ecrases");
+    }
+
+    /// D10d : le suna-oni ne brule pas au soleil, affame qui il frappe, ne repond qu'aux siens, et redevient oni apres
+    /// 600 + 300 ticks les yeux sous l'eau.
+    #[test]
+    fn the_suna_oni_starves_and_drowns_into_an_oni() {
+        let mut srv = Server::new(7, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::HARD;
+        srv.day = 96;
+        srv.time = 0.25;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -6..=6 {
+            for dx in -6..=6 {
+                srv.world.set([8 + dx, 299, 8 + dz], SAND, 0);
+                for dy in 0..=30 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        // Au soleil : l'oni prend feu, pas le suna-oni.
+        let (oni, suna) = (srv.next_drop, srv.next_drop + 1);
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(6.5, 300.0, 8.5), 0.0, 20.0);
+        srv.spawn_mob(mk::SUNA_ONI, Vec3::new(10.5, 300.0, 8.5), 0.0, 20.0);
+        let mut burnt = false;
+        for _ in 0..400 {
+            srv.tick_mobs();
+            burnt |= srv.mobs.iter().any(|m| m.id == oni && m.fire > 0);
+            assert!(srv.mobs.iter().all(|m| m.id != suna || m.fire == 0), "le suna-oni ne brule pas");
+        }
+        assert!(burnt, "l'oni brule");
+        srv.mobs.retain(|m| m.id == suna);
+        srv.mobs[0].pos = Vec3::new(10.5, 300.0, 8.5);
+        // Son coup aux mains vides : la faim, sept secondes par cran entier de difficulte locale (3,75 : 21 s).
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, 300.0, 4.5]);
+        c.ready = true;
+        srv.clients.insert(1, c);
+        srv.oni_touch(suna, 1);
+        assert_eq!(srv.clients[&1].effects.get(shared::effects::HUNGER).map(|e| e.ticks), Some(420));
+        // Il appelle les suna-oni, pas les oni ; l'oni appelle les deux.
+        let (o2, s2) = (srv.next_drop, srv.next_drop + 1);
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(9.5, 300.0, 10.5), 0.0, 20.0);
+        srv.spawn_mob(mk::SUNA_ONI, Vec3::new(11.5, 300.0, 10.5), 0.0, 20.0);
+        for m in srv.mobs.iter_mut() {
+            m.horde.reinforce = 0.0;
+        }
+        srv.monster_struck(suna, 1);
+        let target = |srv: &Server, id: u32| srv.mobs.iter().find(|m| m.id == id).unwrap().target;
+        assert_eq!((target(&srv, s2), target(&srv, o2)), (Some(1), None));
+        srv.mobs.iter_mut().find(|m| m.id == s2).unwrap().target = None;
+        srv.monster_struck(o2, 1);
+        assert_eq!(target(&srv, s2), Some(1));
+        // Sous l'eau (il en sortait : son compte part de -1) : 901 ticks il reste suna-oni, au 902e il devient oni, en
+        // pleine sante, avec son casque.
+        srv.mobs.retain(|m| m.id == suna);
+        srv.clients.clear();
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                for dy in 0..=3 {
+                    srv.world.set([10 + dx, 300 + dy, 8 + dz], WATER, 0);
+                }
+            }
+        }
+        let mut m = srv.mobs.remove(0);
+        m.head = Some(Stack::new(items::armor_id(0, 2), 1));
+        m.hp = 7.0;
+        let mut acts = Vec::new();
+        for _ in 0..901 {
+            srv.oni_drown_step(&mut m, &mut acts);
+        }
+        assert_eq!(m.kind, mk::SUNA_ONI);
+        srv.oni_drown_step(&mut m, &mut acts);
+        assert_eq!((m.kind, m.hp, m.head.map(|s| s.id)), (mk::ZOMBIE, m.max_hp(), Some(items::armor_id(0, 2))));
+        // Hors de l'eau, le compte repart de zero.
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::SUNA_ONI, Vec3::new(10.5, 300.0, 8.5), 0.0, 20.0);
+        let mut s = srv.mobs.into_iter().find(|m| m.id == id).unwrap();
+        let mut srv2 = Server::new(7, None);
+        srv2.world.ensure((0, 0));
+        for _ in 0..500 {
+            srv2.oni_drown_step(&mut s, &mut acts);
+        }
+        assert_eq!((s.kind, s.horde.convert), (mk::SUNA_ONI, None));
     }
 }

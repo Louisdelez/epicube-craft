@@ -4203,7 +4203,7 @@ impl App {
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = own.or_else(|| models.get(models::model_index(m.kind, m.state.max(0.0) as i16))) {
                 // L'oni qui tient un objet a pose sa massue (les dernieres pieces de son modele).
-                let bare = m.kind == mk::ZOMBIE && m.gear.0 != 0 && own.is_none();
+                let bare = mk::oni_kind(m.kind) && m.gear.0 != 0 && own.is_none();
                 let n = if bare { model.parts.len().saturating_sub(models::ONI_CLUB_PARTS) } else { model.parts.len() };
                 push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
             }
@@ -4240,7 +4240,7 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
                 push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && matches!(m.kind, mk::ZOMBIE | mk::KARAKURI)) {
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || m.kind == mk::KARAKURI)) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
@@ -4254,13 +4254,13 @@ impl App {
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
-            let suited = matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && own.is_none();
+            let suited = (mk::oni_kind(m.kind) || m.kind == mk::SKELETON) && own.is_none();
             if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pieces = [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]];
                 // L'oni est plus large que le joueur et a le torse plus haut : ses plaques suivent sa carrure.
-                let oni = m.kind == mk::ZOMBIE;
+                let oni = mk::oni_kind(m.kind);
                 gear_boxes(walk, false, pieces, &mut |center, q, h, col| {
                     let (center, h) = match (oni, center.y > 1.6) {
                         (true, true) => (Vec3::new(center.x * 1.05, center.y + 0.06, center.z * 1.05), h * 1.05),

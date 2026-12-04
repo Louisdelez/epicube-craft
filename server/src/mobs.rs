@@ -340,7 +340,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
-        mk::ZOMBIE => vec![some(items::ROTTEN, 0, 2, rng)],
+        mk::ZOMBIE | mk::SUNA_ONI => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
@@ -1164,7 +1164,7 @@ impl Server {
             // Lenteur IV : 60 % de vitesse en moins.
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if m.kind == mk::ZOMBIE && m.age < 0.0 { 1.5 } else { 1.0 };
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
             let mut want = Vec3::ZERO;
             let mut face: Option<Vec3> = None;
 
@@ -1419,7 +1419,7 @@ impl Server {
                 // Le yamaneko chasse, approche qui tient du poisson sans bouger, fuit les autres (voir `yamaneko`).
                 let wildcat = if m.kind == mk::YAMANEKO { self.yamaneko_step(m, &scene, &players, &offhands, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
                 // L'oni va pietiner les oeufs d'umigame (voir `oni`).
-                let raid = if m.kind == mk::ZOMBIE { self.oni_egg_step(m, speed, &mut paths) } else { None };
+                let raid = if mk::oni_kind(m.kind) { self.oni_egg_step(m, speed, &mut paths) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if raid.is_some() => (want, face) = raid.unwrap_or_default(),
@@ -1528,8 +1528,10 @@ impl Server {
             // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
             self.monster_pick_up(m, &mut acts);
             // L'oni qui en a le droit enfonce les portes en bois de son chemin (voir `oni`).
-            if m.kind == mk::ZOMBIE {
+            if mk::oni_kind(m.kind) {
                 self.oni_door_step(m);
+                // Le suna-oni redevient oni sous l'eau (voir `oni`).
+                self.oni_drown_step(m, &mut acts);
             }
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
@@ -1761,7 +1763,7 @@ impl Server {
                         // La poule d'un jockey : 10.
                         mk::CHICKEN if m.jockey => 10,
                         // Le petit oni : deux fois et demie l'adulte.
-                        mk::ZOMBIE if m.age < 0.0 => 12,
+                        mk::ZOMBIE | mk::SUNA_ONI if m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -1803,7 +1805,7 @@ impl Server {
                         // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
                         // un daikon ou des graines de soja (des edamame s'il brulait).
                         // Elle tombe seule : le Butin n'en ajoute pas.
-                        if m.kind == mk::ZOMBIE && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
+                        if mk::oni_kind(m.kind) && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
                             let rare = Stack::new(
                                 match self.rng.range(0, 3) {
                                     0 => items::IRON_INGOT,
@@ -1906,8 +1908,8 @@ impl Server {
                 Act::Hurt(id, dmg, knock, mob) => {
                     self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
                     self.hurt_player(id, dmg, knock);
-                    // L'oni en feu, les mains vides, met le feu a qui il frappe.
-                    self.oni_fire_touch(mob, id);
+                    // L'oni en feu, les mains vides, met le feu a qui il frappe ; le suna-oni l'affame.
+                    self.oni_touch(mob, id);
                     // Les epines renvoient le coup a la creature.
                     let back = self.thorns_reply(id);
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob).filter(|_| back > 0.0) {
