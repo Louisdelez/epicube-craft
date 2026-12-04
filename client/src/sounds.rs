@@ -119,6 +119,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::YUKI_DARUMA => ("pas_neige", 1.1),
         // Le gyoshonin : la voix du villageois, un peu plus grave.
         mk::GYOSHONIN => ("villageois", 0.85),
+        // Le nobushi grogne, plus grave encore.
+        mk::NOBUSHI => ("villageois", 0.62),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -445,6 +447,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("villageois", Some(at), 1.0, 1.1, audio::RANGE),
             _ => audio::play_tuned("villageois", Some(at), 0.8, 0.6, audio::RANGE),
         },
+        // Le dokyu : on le bande (0), il est bande (1), il tire (2).
+        kind::DOKYU => match pitch {
+            0 => audio::play_tuned("levier", Some(at), 0.5, 0.7, audio::RANGE),
+            1 => audio::play_tuned("clic", Some(at), 0.8, 0.8, audio::RANGE),
+            _ => audio::play_tuned("tir", Some(at), 0.9, 0.75, audio::RANGE),
+        },
+        // Le nobushi : il grogne (0), il se rejouit (1).
+        kind::NOBUSHI => audio::play_tuned("villageois", Some(at), 0.9, if pitch == 0 { 0.6 } else { 0.8 }, audio::RANGE),
         // Le yuki-daruma : son lancer (0), sa kabocha otee (1), son eveil (2).
         kind::YUKI_DARUMA => match pitch {
             0 => audio::play_tuned("tir", Some(at), 0.5, 1.6, audio::RANGE),

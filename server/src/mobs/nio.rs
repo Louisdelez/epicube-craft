@@ -163,7 +163,7 @@ impl Server {
         m.hurt_cd = 0.5;
         m.vel += knock * higuma::knock_taken(m.kind);
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
-        let _ = nio;
+        self.nobushi_struck(victim, Foe::Mob(nio));
     }
 
     /// Un Nio frappe se retourne contre qui l'a frappe (HurtByTargetGoal).

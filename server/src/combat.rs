@@ -7,6 +7,8 @@ use super::*;
 
 /// Vitesse d'une fleche tiree a pleine tension, en blocs par seconde (3 blocs par tick, comme Minecraft).
 const ARROW_SPEED: f64 = 60.0;
+/// Vitesse du trait du dokyu (CrossbowItem : 3,15 blocs par tick).
+const DOKYU_SPEED: f64 = 63.0;
 
 impl Server {
     /// Lance la boule de neige, l'oeuf, la perle ou la fiole d'experience tenue (ThrowableItemProjectile) : 1,5 bloc
@@ -81,6 +83,55 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let from = c.eye() + dir * 0.5 - Vec3::Y * 0.1;
         let (vel, kind, dmg, stack) = match st.id {
+            items::DOKYU => {
+                let Some((arrow, n)) = items::dokyu_loaded(&st) else {
+                    // Bande assez longtemps : il prend une fleche (sans la depenser en creatif) et la garde.
+                    let need = items::dokyu_charge(st.ench.level(shared::ench::QUICK_CHARGE));
+                    let arrow = c.next_arrow();
+                    if charge + 0.05 < need || (arrow.is_none() && !creative) {
+                        return;
+                    }
+                    let arrow = arrow.unwrap_or(Stack::new(items::ARROW, 1));
+                    if !creative {
+                        c.take_arrow(&arrow);
+                    }
+                    let n = if st.ench.level(shared::ench::MULTISHOT) > 0 { 3 } else { 1 };
+                    c.inv[c.sel] = Some(Stack { art: items::dokyu_load(&arrow, n), ..st });
+                    c.inv_dirty = true;
+                    let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
+                    self.sound(at, shared::proto::sound::DOKYU, 1);
+                    return;
+                };
+                // Bande : il tire, a 3,15 blocs par tick, une fleche toujours critique ; Tir multiple en lache trois,
+                // a dix degres l'une de l'autre (les deux de cote ne se ramassent pas) et l'use de trois.
+                c.inv[c.sel] = Some(Stack { art: 0, ..st });
+                c.last_hit = now;
+                c.inv_dirty = true;
+                let (yaw, pitch) = (c.yaw, c.pitch);
+                let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
+                let wear = if n > 1 { 3 } else { 1 };
+                let roll = self.rng.d();
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.wear(wear, roll);
+                }
+                let pierce = st.ench.level(shared::ench::PIERCING);
+                for (i, turn) in [0.0f64, -10.0, 10.0].into_iter().take(n as usize).enumerate() {
+                    let y = yaw + turn.to_radians();
+                    let dir = Vec3::new(y.sin() * pitch.cos(), pitch.sin(), y.cos() * pitch.cos());
+                    let jitter = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * 0.0172275;
+                    let keep = (i == 0 && !creative).then_some(arrow);
+                    self.spawn_shot_crit(from, (dir + jitter).normalize_or_zero() * DOKYU_SPEED, 0, 2.0, true, Some(id), keep);
+                    self.enchant_last_proj(st.ench);
+                    if let Some(p) = self.projs.last_mut() {
+                        p.pierce = pierce;
+                    }
+                    if arrow.id == items::TIPPED_ARROW {
+                        self.tip_last_proj(arrow.dur);
+                    }
+                }
+                self.sound(at, shared::proto::sound::DOKYU, 2);
+                return;
+            }
             items::YUMI => {
                 let power = items::draw_power(charge);
                 let arrow = c.next_arrow();
@@ -320,6 +371,71 @@ mod tests {
         // Comme la masse de Minecraft : (6 + 12 pour 3 blocs + 2 x 1,5 bloc de plus) x 1,5 (critique).
         assert!((100.0 - hp(&srv, near) - (6.0 + 15.0) * 1.5).abs() < 0.01, "ecrasement : {}", 100.0 - hp(&srv, near));
         assert_eq!(srv.clients[&1].fall_peak, srv.clients[&1].pos[1], "le coup amortit la chute");
+    }
+
+    /// D11h : le dokyu se bande (1,25 s, moins avec Charge rapide), garde son trait, tire fort ; Tir multiple en lache
+    /// trois, Perforation traverse.
+    #[test]
+    fn the_dokyu_loads_fires_and_pierces() {
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::DOKYU, 1));
+        let a = target(&mut srv, c, 0.0, 4.0, mk::SKELETON);
+        srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::ARROW, 5));
+        srv.clients.get_mut(&1).unwrap().pitch = -0.12;
+        // Trop peu bande : rien ; assez : une fleche prise et gardee.
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.0);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.art), Some(0));
+        srv.shoot(1, 1.25);
+        let held = srv.clients[&1].inv[0].unwrap();
+        assert_eq!(items::dokyu_loaded(&held).map(|(f, n)| (f.id, n)), Some((items::ARROW, 1)));
+        assert_eq!(items::count(&srv.clients[&1].inv, items::ARROW), 4);
+        assert!(srv.projs.is_empty());
+        // Il tire : 3,15 blocs par tick, toujours critique (7 a 12).
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 0.0);
+        assert_eq!(srv.projs.len(), 1);
+        assert!((srv.projs[0].vel.length() - 63.0).abs() < 1.5);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| (s.art, s.dur)), Some((0, items::max_dur(items::DOKYU) - 1)));
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        let dmg = 100.0 - hp(&srv, a);
+        assert!((7.0..=12.0).contains(&dmg), "{dmg}");
+        // Charge rapide III : un demi-seconde suffit.
+        assert_eq!((items::dokyu_charge(0), items::dokyu_charge(3)), (1.25, 0.5));
+        // Tir multiple : trois traits pour une fleche, trois crans d'usure.
+        let mut multi = Stack::new(items::DOKYU, 1);
+        multi.ench = multi.ench.with(shared::ench::MULTISHOT, 1);
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(multi);
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.3);
+        assert_eq!(items::count(&srv.clients[&1].inv, items::ARROW), 3);
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 0.0);
+        assert_eq!(srv.projs.len(), 3);
+        assert_eq!(srv.projs.iter().filter(|p| p.stack.is_some()).count(), 1, "les traits de cote ne se ramassent pas");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.dur), Some(items::max_dur(items::DOKYU) - 3));
+        for _ in 0..40 {
+            srv.tick_projs();
+        }
+        // Perforation I : le trait traverse le premier et touche le second.
+        srv.mobs.clear();
+        let a = target(&mut srv, c, 0.0, 3.0, mk::SKELETON);
+        let b = target(&mut srv, c, 0.0, 5.0, mk::SKELETON);
+        let mut pierce = Stack::new(items::DOKYU, 1);
+        pierce.ench = pierce.ench.with(shared::ench::PIERCING, 1);
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(pierce);
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.3);
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 0.0);
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        assert!(hp(&srv, a) < 100.0 && hp(&srv, b) < 100.0, "{} {}", hp(&srv, a), hp(&srv, b));
+        // Le dokyu se pose sur l'autel : Tir multiple, Charge rapide, Perforation.
+        assert!(shared::ench::fits(shared::ench::QUICK_CHARGE, items::DOKYU) && !shared::ench::fits(shared::ench::POWER, items::DOKYU));
     }
 
     #[test]

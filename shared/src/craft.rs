@@ -377,6 +377,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" II", " S ", "S  "], &[('I', iron), ('S', s)], NAGINATA, 1);
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
         add(&mut v, &[" BT", "B T", " BT"], &[('B', BAMBOO as Id), ('T', STRING)], YUMI, 1);
+        // Le dokyu : trois batons, un lingot de fer, deux fils et un crochet.
+        add(&mut v, &["SIS", "THT", " S "], &[('S', STICK), ('I', IRON_INGOT), ('T', STRING), ('H', crate::blocks::HOOK as Id)], DOKYU, 1);
         // La tsuna (la laisse) : cinq fils, deux carres et un en bas a droite, donnent deux tsuna.
         // Quatre fils noues autour d'un mochi (la laisse : une boule de slime).
         add(&mut v, &["TT ", "TG ", "  T"], &[('T', STRING), ('G', MOCHI)], TSUNA, 2);
@@ -924,7 +926,7 @@ pub fn fuel(id: Id) -> f64 {
         x if crate::woods::is_button(x as B) => 5.0,
         // Les outils de bois : 200 ticks ; l'arc yumi et la canne a peche : 300.
         x if tool(x).is_some_and(|t| t.1 == 0) => 10.0,
-        YUMI | FISHING_ROD => 15.0,
+        YUMI | DOKYU | FISHING_ROD => 15.0,
         // Le metier hataori et les bannieres nobori, comme les blocs de bois : 300 ticks.
         x if x == LOOM as Id || crate::nobori::banner(x).is_some() => 15.0,
         // Le buisson mort : 100 ticks.

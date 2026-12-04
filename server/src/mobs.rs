@@ -46,6 +46,7 @@ pub(crate) mod iomochi;
 pub(crate) mod nio;
 pub(crate) mod yukidaruma;
 pub(crate) mod gyoshonin;
+pub(crate) mod nobushi;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -170,6 +171,8 @@ pub struct Mob {
     pub(crate) daruma: yukidaruma::Daruma,
     /// Ce que fait un gyoshonin, ou une de ses kamoshika (voir `gyoshonin`).
     pub(crate) peddle: gyoshonin::Peddler,
+    /// Ce que fait un nobushi (voir `nobushi`).
+    pub(crate) nob: nobushi::Nobushi,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -258,6 +261,9 @@ impl Mob {
     }
 }
 
+/// Le bit qui distingue, parmi les corps qu'une fleche a perfores, les joueurs des creatures.
+const PIERCED_PLAYER: u32 = 1 << 31;
+
 pub struct Proj {
     id: u32,
     pos: Vec3,
@@ -273,13 +279,17 @@ pub struct Proj {
     /// Joueur qui a tire : son projectile blesse les creatures, pas lui.
     owner: Option<u32>,
     /// Objet a laisser au sol la ou le projectile s'arrete.
-    stack: Option<Stack>,
+    pub(crate) stack: Option<Stack>,
     /// Enchantements de l'arc ou de la lance qui l'a lance (Frappe, Flamme, Loyaute, Canalisation).
     ench: shared::ench::Ench,
     /// Le remede d'une ya enduite.
     tip: Option<u16>,
     /// La creature qui a tire (le crachat d'une kamoshika) : il ne la touche pas, mais touche les autres.
     by: Option<u32>,
+    /// Perforation : combien de corps la fleche traverse encore, et ceux deja touches (les joueurs marques du bit
+    /// fort).
+    pub(crate) pierce: u8,
+    pierced: Vec<u32>,
 }
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
@@ -350,6 +360,8 @@ enum Act {
     Murdered(Vec3, u32),
     /// Le coup d'un Nio sur une creature : (victime, degats, recul, Nio), voir `nio`.
     Smash(u32, f64, Vec3, u32),
+    /// Le trait d'un nobushi : depart, vitesse, qui le tire (il blesse aussi les creatures).
+    Bolt(Vec3, Vec3, u32),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
     Snowball(Vec3, Vec3, u32),
 }
@@ -490,6 +502,7 @@ impl Server {
                     .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| yukidaruma::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| gyoshonin::shown_state(m).filter(|s| *s > 0))
+                    .or_else(|| nobushi::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -654,6 +667,7 @@ impl Server {
             nio: nio::Nio::default(),
             daruma: yukidaruma::Daruma::default(),
             peddle: gyoshonin::Peddler::default(),
+            nob: nobushi::Nobushi::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -682,6 +696,10 @@ impl Server {
             love_by: None,
             yoroi_event: None,
         };
+        let mut m = m;
+        if kind == mk::NOBUSHI {
+            nobushi::arm(&mut m, &mut self.rng);
+        }
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
         // Un vehicule a coffre nait vide.
@@ -1078,6 +1096,8 @@ impl Server {
         let grudges = self.grudges();
         // Le marchand ambulant : qui commerce avec lui (et d'ou), le delai de chacun pour ses kamoshika.
         self.trader_spawner();
+        // Les bandes de nobushi (voir `nobushi`).
+        self.patrol_spawner();
         let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
@@ -1185,7 +1205,8 @@ impl Server {
                         m.dead = true;
                         continue;
                     }
-                    if d > 32.0 {
+                    // Un nobushi en marche ne s'en va qu'a 128 blocs (PatrollingMonster.removeWhenFarAway).
+                    if d > 32.0 && !(m.kind == mk::NOBUSHI && m.nob.patrolling) {
                         m.quiet += 1;
                         if m.quiet > 600 && self.rng.range(0, 800) == 0 {
                             m.dead = true;
@@ -1407,7 +1428,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && m.kind != mk::SHADE && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && m.kind != mk::SHADE && m.kind != mk::NOBUSHI && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -1431,6 +1452,8 @@ impl Server {
             // Le gyoshonin boit, commerce, fuit, garde son but ; ses kamoshika partent avec lui (voir `gyoshonin`).
             let pet = if m.kind == mk::GYOSHONIN && m.seat.is_none() { self.trader_step(m, &scene, &buyers, speed, &mut paths, &mut acts) } else { pet };
             self.trader_llama_step(m, &peddlers);
+            // Le nobushi bande son dokyu et tire, ou marche avec sa bande (voir `nobushi`).
+            let pet = if m.kind == mk::NOBUSHI && m.seat.is_none() { self.nobushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -2076,6 +2099,7 @@ impl Server {
                     // Le Nio : 3 a 5 lingots de fer, 0 a 2 lycoris (voir `nio`).
                     None if m.kind == mk::NIO => nio::loot(&mut self.rng),
                     None if m.kind == mk::YUKI_DARUMA => yukidaruma::loot(&mut self.rng),
+                    None if m.kind == mk::NOBUSHI => nobushi::loot(m, if m.slayer.is_some() { looting } else { 0 }, &mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2233,11 +2257,17 @@ impl Server {
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
+                Act::Bolt(from, vel, by) => {
+                    self.spawn_shot(from, vel, 0, 2.0, None, None);
+                    if let Some(p) = self.projs.last_mut() {
+                        p.by = Some(by);
+                    }
+                }
                 Act::Snowball(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: Some(by) });
                 }
                 Act::Explode(at, r) => {
                     self.blast = 2;
@@ -2249,7 +2279,7 @@ impl Server {
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
                     // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: None });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: None });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
@@ -2286,7 +2316,7 @@ impl Server {
                     self.next_drop += 1;
                     let kind = montures::SPIT;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: Some(by) });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -2498,7 +2528,7 @@ impl Server {
                     break;
                 }
                 for (id, cl) in self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim) {
-                    if p.owner == Some(*id) {
+                    if p.owner == Some(*id) || p.pierced.contains(&(*id | PIERCED_PLAYER)) {
                         continue;
                     }
                     let f = Vec3::from(cl.pos);
@@ -2540,6 +2570,12 @@ impl Server {
                         if p.ench.level(shared::ench::CHANNELING) > 0 && storm {
                             bolts.push(f);
                         }
+                        // Perforation : la fleche traverse et poursuit sa course.
+                        if p.pierce > 0 && p.kind == 0 {
+                            p.pierce -= 1;
+                            p.pierced.push(*id | PIERCED_PLAYER);
+                            continue;
+                        }
                         done = true;
                         in_flesh = true;
                         break;
@@ -2552,6 +2588,9 @@ impl Server {
                         let d = p.pos - m.pos;
                         // Sa boite, elargie de 0,3 de chaque cote (ProjectileUtil.getEntityHitResult).
                         if d.x.abs() < hw + 0.3 && d.z.abs() < hw + 0.3 && d.y > -0.3 && d.y < h + 0.3 {
+                            if p.pierced.contains(&m.id) {
+                                continue;
+                            }
                             if p.kind == 5 {
                                 if let Some(st) = p.stack.take() {
                                     shattered.push((p.pos, st, Some((false, m.id))));
@@ -2569,6 +2608,10 @@ impl Server {
                                 // L'oni bombarde par un yuki-daruma s'en prend a lui (HurtByTargetGoal).
                                 if let Some(by) = p.by.filter(|_| p.kind == 6 && mk::oni_kind(m.kind) && m.target.is_none()) {
                                     m.hunt = Some(by);
+                                }
+                                // Le nobushi aussi.
+                                if let Some(by) = p.by.filter(|_| p.kind == 6 && mk::raider(m.kind) && m.nob.foe.is_none()) {
+                                    m.nob.foe = Some(compagnons::Foe::Mob(by));
                                 }
                                 if p.kind != 9 {
                                     m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * 5.0 + Vec3::Y * 3.0;
@@ -2641,6 +2684,11 @@ impl Server {
                                 bolts.push(m.pos);
                             }
                             hurt.push(m.id);
+                            if p.pierce > 0 && p.kind == 0 {
+                                p.pierce -= 1;
+                                p.pierced.push(m.id);
+                                continue;
+                            }
                             done = true;
                             in_flesh = true;
                             break;
@@ -2727,6 +2775,9 @@ impl Server {
         for (mob, by) in spat {
             self.pet_struck(mob, compagnons::Foe::Mob(by));
             self.steed_struck(mob, compagnons::Foe::Mob(by));
+            self.nio_struck(mob, compagnons::Foe::Mob(by));
+            self.trader_struck(mob, compagnons::Foe::Mob(by));
+            self.nobushi_struck(mob, compagnons::Foe::Mob(by));
         }
         for (pos, st) in left {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
@@ -2814,7 +2865,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, by: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), by: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -2857,7 +2908,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, by: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: None });
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.

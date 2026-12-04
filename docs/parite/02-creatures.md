@@ -145,7 +145,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, bannière → présage (raid) | — | absent | **Nobushi** (bandits à l'arbalète) et leur tour de guet |
+| `minecraft:pillager` | 24 PV, arbalète, avant-postes, patrouilles, bannière → présage (raid) | Nobushi `NOBUSHI` (D11h, `server/src/mobs/nobushi.rs`) | différent : PV, cibles, tir au dōkyū (bander, attendre, tirer), chef et hata, butin, bandes et leur marche identiques ; ni avant-poste (E6), ni fiole de présage, ni raid (D11k) | **Nobushi** (bandits à l'arbalète) et leur tour de guet |
 | `minecraft:vindicator` | 24 PV, hache (≈13 dégâts), manoirs, raids | — | absent | **Sanzoku** à la hache des forêts sombres |
 | `minecraft:evoker` | 24 PV, mâchoires et vex, totem d'immortalité | — | absent | **Onmyōji renégat** ; totem → **omamori** de résurrection |
 | `minecraft:illusioner` | 32 PV, cécité et doubles ; inutilisé en survie | — | absent | Illusionniste **kitsune-tsuki** (commandes) |

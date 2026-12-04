@@ -426,7 +426,10 @@ pub const RYUGU_TAMA: Id = LATE_BASE + 53;
 /// Le seau d'io-mochi (bucket of sulfur cube) : un gros io-mochi pris au seau, avec le bloc qu'il a avale (dans
 /// `art`).
 pub const IO_MOCHI_BUCKET: Id = LATE_BASE + 54;
-pub const LATE_END: Id = LATE_BASE + 55;
+/// Le dokyu, l'arbalete (crossbow) : 465 d'usure ; on le bande en maintenant le clic (1,25 s, un quart de seconde de
+/// moins par niveau de Charge rapide), il garde son trait (`dokyu_loaded`), et un clic le tire.
+pub const DOKYU: Id = LATE_BASE + 55;
+pub const LATE_END: Id = LATE_BASE + 56;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -769,6 +772,7 @@ pub fn max_dur(id: Id) -> u16 {
             DAIKON_STICK => 25,
             SHEARS => 238,
             YUMI => 384,
+            DOKYU => 465,
             YARI | TANTO => 250,
             NAGINATA => 300,
             TETSUBO => 500,
@@ -836,6 +840,32 @@ pub fn weapon(held: Option<Id>) -> Weapon {
 pub fn charge(elapsed: f64, speed: f64) -> f64 {
     let t = (elapsed * speed).clamp(0.0, 1.0);
     0.2 + 0.8 * t * t
+}
+
+/// Le temps pour bander le dokyu, en secondes : 25 ticks, 5 de moins par niveau de Charge rapide
+/// (CrossbowItem.getChargeDuration).
+pub fn dokyu_charge(quick: u8) -> f64 {
+    (25 - 5 * quick as i32).max(0) as f64 / 20.0
+}
+
+/// Le trait que garde un dokyu bande, dans `Stack::art` : 0 s'il est vide ; sinon la fleche (1 simple, 2 enduite),
+/// son remede (bits 8 a 23) et le nombre de traits (bits 24 a 31 : trois avec Tir multiple).
+pub fn dokyu_load(arrow: &Stack, n: u8) -> u64 {
+    let kind = if arrow.id == TIPPED_ARROW { 2 } else { 1 };
+    kind | (if arrow.id == TIPPED_ARROW { arrow.dur as u64 } else { 0 }) << 8 | (n.max(1) as u64) << 24
+}
+
+/// Le trait d'un dokyu bande : la fleche (une seule, son remede compris) et le nombre de traits.
+pub fn dokyu_loaded(st: &Stack) -> Option<(Stack, u8)> {
+    if st.id != DOKYU || st.art == 0 {
+        return None;
+    }
+    let n = ((st.art >> 24) & 0xFF).max(1) as u8;
+    let arrow = match st.art & 0xFF {
+        2 => Stack { dur: ((st.art >> 8) & 0xFFFF) as u16, ..Stack::new(TIPPED_ARROW, 1) },
+        _ => Stack::new(ARROW, 1),
+    };
+    Some((arrow, n))
 }
 
 /// Force d'un tir a l'arc pour une corde tenue `held` secondes (0 a 1).
@@ -1757,6 +1787,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
 
 /// Le nom d'une pile : celui de son objet, ou « Bouclier tate rouge » quand une banniere le pare (ShieldItem.getName).
 pub fn label(st: &Stack) -> String {
+    if crate::nobori::is_omen(st) {
+        return "Hata des nobushi".to_string();
+    }
     match crate::nobori::shield_base(st.art).filter(|_| st.id == SHIELD) {
         Some(color) => format!("{} {}", name(st.id), crate::dyes::MASC[color as usize]),
         None => name(st.id),
@@ -1959,6 +1992,7 @@ pub fn name(id: Id) -> String {
         RYUGU_KAKERA => "Éclat de Ryūgū",
         RYUGU_TAMA => "Perle de Ryūgū",
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
+        DOKYU => "Arbalète dōkyū",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",

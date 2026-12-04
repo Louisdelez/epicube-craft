@@ -577,6 +577,10 @@ struct Server {
     kodama_rest: HashMap<[i32; 3], u64>,
     /// Les ticks avant que le makura-gaeshi ne cherche qui ne dort pas (voir `mobs::makura`).
     makura_tick: i32,
+    /// Le compte a rebours des bandes de nobushi (PatrolSpawner.nextTick), et le pas que chaque chef donne aux siens
+    /// (ou il est, ou aller).
+    patrol_next: i32,
+    patrol_marks: HashMap<u32, (glam::DVec3, glam::DVec3)>,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
     private: bool,
     host_account: Option<shared::account::Id>,
@@ -705,6 +709,8 @@ impl Server {
             spawning: true,
             kodama_rest: HashMap::new(),
             makura_tick: 0,
+            patrol_next: 0,
+            patrol_marks: HashMap::new(),
             private: false,
             host_account: None,
             max_players: 0,
@@ -832,6 +838,7 @@ impl Server {
             Ok("nio") => srv.demo_nio(),
             Ok("daruma") => srv.demo_daruma(),
             Ok("gyoshonin") => srv.demo_trader(),
+            Ok("nobushi") => srv.demo_nobushi(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),

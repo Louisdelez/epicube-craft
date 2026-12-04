@@ -67,7 +67,7 @@ pub fn pose(id: Id) -> Pose {
     }
     match id {
         YUMI => Pose::Roll(-28.0),
-        YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS => Pose::Tool,
+        YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS | DOKYU => Pose::Tool,
         _ if hoko(id).is_some() => Pose::Tool,
         FISHING_ROD | DAIKON_STICK => Pose::Roll(-24.0),
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
@@ -1189,6 +1189,23 @@ pub fn design(id: Id) -> Kit {
             for p in [pts[0], pts[6]] {
                 k.b([p[0], p[1], 0.0], [1.2, 0.8, 1.2], GOLD);
             }
+        }
+        // Le dokyu : une crosse de bois cerclee d'or, un arc laque noir aux bouts rouges, sa corde, la noix de fer.
+        DOKYU => {
+            k.b([0.0, 6.6, 0.0], [1.7, 11.4, 1.5], DARKWOOD);
+            k.b([0.0, 1.4, 0.0], [2.2, 2.6, 1.9], WOOD);
+            for y in [4.4, 10.4] {
+                k.b([0.0, y, 0.0], [2.0, 0.6, 1.8], GOLD);
+            }
+            let prod = [[-7.2, 10.6], [-4.2, 12.3], [0.0, 13.0], [4.2, 12.3], [7.2, 10.6]];
+            k.line(&prod, 0.9, 1.1, BLACK);
+            for p in [prod[0], prod[4]] {
+                k.b([p[0], p[1], 0.0], [1.3, 1.3, 1.3], RED);
+            }
+            k.seg([-7.0, 10.6], [0.0, 8.4], 0.35, 0.35, m(0xECE2C6));
+            k.seg([7.0, 10.6], [0.0, 8.4], 0.35, 0.35, m(0xECE2C6));
+            k.b([0.0, 8.4, 0.0], [1.2, 1.0, 1.9], IRON);
+            k.b([0.0, 5.6, 1.1], [0.7, 1.8, 0.7], IRON);
         }
         YARI => {
             k.b([0.0, 5.8, 0.0], [1.1, 10.4, 1.1], LACQUER);

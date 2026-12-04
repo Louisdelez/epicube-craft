@@ -546,6 +546,11 @@ impl Server {
     /// en difficile, des renforts (Zombie.hurtServer).
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
+        // Le nobushi frappe appelle les siens (voir `nobushi`).
+        if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider(m.kind)) {
+            self.nobushi_struck(mob_id, compagnons::Foe::Player(player));
+            return;
+        }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
         if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::JOROGUMO | mk::BOMBYX | mk::ISHI_MUSHI)) {
             return;

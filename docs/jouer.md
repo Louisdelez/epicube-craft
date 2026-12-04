@@ -100,6 +100,7 @@ Le pouce gauche déplace, le reste de l'écran tourne le regard, des boutons fon
 ### Armes
 
 - **Arc yumi** : maintenir le clic droit pour tendre la corde, relâcher pour tirer. Une jauge sous le viseur indique la tension.
+- **Arbalète dōkyū** : maintenir le clic droit 1,25 seconde pour la bander, relâcher : elle garde sa flèche. Un clic droit la tire.
 - **Lance yari, kunai** : clic droit pour lancer.
 - **Bouclier tate** : maintenir le clic droit pour parer ce qui vient de face.
 - **Hoko** : le clic gauche porte l'estoc (l'arme en garde), qui transperce tout ce qui est dans la ligne entre 2 et 4,5 blocs ; le clic droit tenu abaisse le hoko pour charger : en courant ou au galop, ce qu'on embroche est repoussé, blessé, voire désarçonné. Le hoko ne mine pas.
@@ -193,7 +194,9 @@ L'**expérience** se ramasse en **hitodama**, de petites flammes d'âme vertes q
 | Rafale I-III (trésor) | tetsubo | après un coup plongeant, on rebondit haut en l'air (environ 7, 12, 17 blocs) |
 | Chance de la mer I-III | canne à pêche | plus de trésors, moins d'objets perdus |
 | Appât I-III | canne à pêche | ça mord 5 secondes plus tôt par niveau |
-| Tir multiple, Charge rapide, Perforation | arbalète | attendent l'arbalète |
+| Tir multiple | dōkyū | trois flèches pour une, à dix degrés l'une de l'autre |
+| Charge rapide I-III | dōkyū | un quart de seconde de moins pour bander, par niveau |
+| Perforation I-IV | dōkyū | la flèche traverse un corps de plus par niveau |
 | Solidité I-III | tout ce qui s'use | s'use moins souvent |
 | Raccommodage (trésor) | tout ce qui s'use | les hitodama ramassées réparent l'objet |
 | Malédiction du lien (trésor) | ce qui se porte | la pièce ne s'ôte plus (sauf en créatif) |

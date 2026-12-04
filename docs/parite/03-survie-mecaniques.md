@@ -637,7 +637,7 @@ proposition est le nom français de la règle.
 | `spawner_blocks_work` (oui) | générateurs actifs | toujours | `différent` | `generateurs_actifs` |
 | `spawn_mobs` (oui) | apparition des créatures | règle « mobs » par script (`server/src/mods.rs:1473`) | `identique` | — |
 | `spawn_monsters` (oui) | apparition des monstres seuls | confondue avec la précédente | `différent` | `apparition_monstres` |
-| `spawn_patrols` (oui) | patrouilles de pillards | pas de patrouille | `absent` | `patrouilles_nobushi` |
+| `spawn_patrols` (oui) | patrouilles de pillards | `apparition_des_patrouilles` : les bandes de nobushi (D11h) | identique | `apparition_des_patrouilles` |
 | `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (D10k) | `identique` | `ittan_momen` |
 | `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin vient (D11g) | identique | `apparition_des_marchands` |
 | `spawn_wardens` (oui) | gardien des profondeurs | pas de gardien | `absent` | `gardien_profondeurs` |

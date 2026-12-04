@@ -192,6 +192,16 @@ pub const YUKI_DARUMA_BARE: u8 = 88;
 /// Le gyoshonin, le marchand ambulant (le wandering trader) : il passe avec deux kamoshika, vend des articles rares
 /// et rachete ce dont il a besoin, puis s'en va.
 pub const GYOSHONIN: u8 = 89;
+/// Le nobushi, bandit des montagnes (le pillard, Pillager) : 24 PV, il tire au dokyu a 8 blocs sur les joueurs, les
+/// villageois, le Nio et le gyoshonin ; il va en bande, a la suite de son chef qui porte la hata dans son dos.
+pub const NOBUSHI: u8 = 90;
+/// Le modele du chef de bande, la hata des nobushi plantee dans le dos (son etat, bit 1).
+pub const NOBUSHI_TAISHO: u8 = 91;
+
+/// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
+pub fn raider(kind: u8) -> bool {
+    matches!(kind, NOBUSHI)
+}
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
 pub fn shachi_kind(kind: u8) -> bool {
@@ -227,7 +237,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -354,6 +364,8 @@ pub fn sheet(kind: u8) -> Sheet {
         YUKI_DARUMA => sh(4.0, 1.76, 0.0, 0.0, 16.0, (0.35, 1.9)),
         // Le marchand ambulant : 20 PV, 0,7 de vitesse (il flane a 0,35 : 2,2 blocs par seconde), 0,6 x 1,95.
         GYOSHONIN => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.3, 1.95)),
+        // Le pillard : 24 PV, 0,35 de vitesse, 5 de coup, 32 blocs de suivi, 0,6 x 1,95.
+        NOBUSHI => sh(24.0, 3.1, 5.0, 0.0, 32.0, (0.3, 1.95)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -805,6 +817,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
     } else if kind == YUKI_DARUMA && state > 0 && state & 1 != 0 {
         YUKI_DARUMA_BARE
+    } else if kind == NOBUSHI && state > 0 && state & 1 != 0 {
+        NOBUSHI_TAISHO
     } else {
         model(kind)
     }

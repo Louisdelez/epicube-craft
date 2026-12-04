@@ -88,7 +88,7 @@ pub enum Kind {
     /// Outils de minage (Fortune, Toucher de soie).
     MiningLoot,
     Bow,
-    /// L'arbalete (aucune encore dans le jeu).
+    /// L'arbalete dokyu.
     Crossbow,
     /// La lance de jet yari (le trident de Minecraft).
     Trident,
@@ -314,7 +314,7 @@ pub fn fits(e: u8, id: Id) -> bool {
         Kind::Mining => mining(id) || id == items::SHEARS,
         Kind::MiningLoot => mining(id),
         Kind::Bow => id == items::YUMI,
-        Kind::Crossbow => false,
+        Kind::Crossbow => id == items::DOKYU,
         Kind::Trident => id == items::YARI,
         Kind::FishingRod => id == items::FISHING_ROD,
         Kind::Mace => id == items::TETSUBO,
@@ -354,7 +354,7 @@ pub fn enchantability(id: Id) -> u32 {
     match id {
         items::TANTO | items::NAGINATA => 14,
         items::TETSUBO => 15,
-        items::YUMI | items::YARI | items::FISHING_ROD | items::BOOK => 1,
+        items::YUMI | items::DOKYU | items::YARI | items::FISHING_ROD | items::BOOK => 1,
         _ => 0,
     }
 }
@@ -429,11 +429,10 @@ pub struct Offer {
 }
 
 /// Un enchantement tire au hasard, tresors et maledictions compris, a un niveau au hasard (la fonction de
-/// butin « enchant_randomly » des makimono trouves dans les coffres). Les enchantements d'arbalete, qui
-/// n'existe pas encore, sont laisses de cote.
+/// butin « enchant_randomly » des makimono trouves dans les coffres).
 pub fn random_any(seed: u64) -> Ench {
     let mut rng = Rng(seed ^ 0xA076_1D64_78BD_642F);
-    let pool: Vec<u8> = (0..COUNT).filter(|e| DEFS[*e as usize].kind != Kind::Crossbow).collect();
+    let pool: Vec<u8> = (0..COUNT).collect();
     let e = pool[rng.below(pool.len() as u32) as usize];
     Ench::NONE.with(e, 1 + rng.below(DEFS[e as usize].max as u32) as u8)
 }

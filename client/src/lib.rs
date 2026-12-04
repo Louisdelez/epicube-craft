@@ -2565,14 +2565,14 @@ impl App {
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
         let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
-        let special = |id: u16| matches!(id, items::YUMI | items::YARI | items::KUNAI | items::SHIELD) || items::throwable(id) || edible(id);
+        let special = |id: u16| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let weapon = items::weapon(held);
-        let ranged = matches!(use_id, Some(items::YUMI | items::YARI | items::KUNAI | items::SHIELD)) || use_id.is_some_and(items::throwable);
+        let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD)) || use_id.is_some_and(items::throwable);
         match use_id {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
@@ -2584,12 +2584,36 @@ impl App {
                     self.swing = SWING;
                 }
             }
+            // Le dokyu : on le bande en maintenant le clic, il garde son trait au relacher (s'il est assez bande) ; bande,
+            // un clic le tire.
+            Some(items::DOKYU) => {
+                let st = if self.use_off { self.offhand } else { self.inv[self.sel] };
+                if st.is_some_and(|s| s.art != 0) {
+                    self.draw_t = 0.0;
+                    if inp.rmb_click && self.use_cd <= 0.0 {
+                        self.use_cd = 0.3;
+                        self.swing = SWING;
+                        self.net.send(ClientMsg::Shoot { charge: 0.0 });
+                    }
+                } else if inp.rmb {
+                    if self.draw_t == 0.0 {
+                        audio::play("levier", 0.4);
+                    }
+                    self.draw_t += dt;
+                } else if self.draw_t > 0.0 {
+                    let need = items::dokyu_charge(st.map_or(0, |s| s.ench.level(shared::ench::QUICK_CHARGE)));
+                    if self.draw_t as f64 >= need {
+                        self.net.send(ClientMsg::Shoot { charge: self.draw_t as f64 });
+                    }
+                    self.draw_t = 0.0;
+                }
+            }
             Some(id) if (matches!(id, items::YARI | items::KUNAI) || items::throwable(id)) && inp.rmb_click && self.use_cd <= 0.0 => {
                 self.use_cd = 0.35;
                 self.swing = SWING;
                 self.net.send(ClientMsg::Shoot { charge: 1.0 });
             }
-            _ => self.draw_t = if use_id == Some(items::YUMI) { self.draw_t } else { 0.0 },
+            _ => self.draw_t = if matches!(use_id, Some(items::YUMI | items::DOKYU)) { self.draw_t } else { 0.0 },
         }
         let aiming = self.draw_t > 0.0;
         if aiming != self.aiming {
@@ -4728,6 +4752,11 @@ impl App {
                         let turn = |v: Vec3| spin(b[0] * v.x + b[1] * v.y + b[2] * v.z);
                         let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
                         push_item(&mut ents, parts, origin, axes, size, l);
+                        // Le dokyu bande montre son trait, couche le long de la crosse.
+                        let loaded = id == items::DOKYU && self.inv.get(self.sel).copied().flatten().is_some_and(|st| st.id == id && st.art != 0);
+                        if let Some(bolt) = shapes.get(&items::ARROW).filter(|_| loaded) {
+                            push_item(&mut ents, bolt, origin + axes[2] * size * 0.09, axes, size * 0.85, l);
+                        }
                         // Une banniere tenue montre ses motifs (ceux de la case choisie, si c'est bien elle qu'on voit).
                         let art = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).map_or(0, |st| st.art);
                         nobori::push_item_cloth(&mut ents, origin, axes, size, id, art, l);

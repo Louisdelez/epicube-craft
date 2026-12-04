@@ -190,6 +190,22 @@ pub fn pop(art: u64) -> u64 {
     pack(&layers)
 }
 
+/// La hata des nobushi (la banniere sinistre de Minecraft, que porte le chef d'une bande) : blanche, un losange
+/// cyan, une bande grise, une bande noire, un disque gris clair, une tete de mort noire, une bordure noire.
+pub fn omen() -> u64 {
+    pack(&[(STRIPE_CENTER, 7), (RHOMBUS, 9), (STRIPE_MIDDLE, 15), (CIRCLE, 8), (DOKURO, 15), (BORDER, 15)])
+}
+
+/// La hata des nobushi, l'objet.
+pub fn omen_stack() -> Stack {
+    Stack { art: omen(), ..Stack::new(crate::dyes::banner(0) as Id, 1) }
+}
+
+/// Une pile est-elle la hata des nobushi ?
+pub fn is_omen(st: &Stack) -> bool {
+    banner(st.id) == Some(0) && layers(st.art) == omen()
+}
+
 /// Une banniere (l'objet) et sa couleur.
 pub fn banner(id: Id) -> Option<u8> {
     crate::dyes::banner_color(id as B)

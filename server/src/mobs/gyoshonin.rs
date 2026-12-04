@@ -164,7 +164,7 @@ impl Server {
     }
 
     /// Le bonsho le plus proche a `r` blocs.
-    fn nearest_bell(&self, p: Vec3, r: f64) -> Option<[i32; 3]> {
+    pub(super) fn nearest_bell(&self, p: Vec3, r: f64) -> Option<[i32; 3]> {
         let n = (r / 16.0).ceil() as i32;
         let (cx, cz) = ((p.x.floor() as i32) >> 4, (p.z.floor() as i32) >> 4);
         let mut best: Option<([i32; 3], f64)> = None;
@@ -276,8 +276,9 @@ impl Server {
             let dir = away(m.peddle.from);
             return Some((dir * speed * 1.43, Some(dir)));
         }
-        // AvoidEntityGoal : un oni a 8 blocs, il s'en eloigne.
-        let oni = scene.bodies.iter().filter(|b| mk::oni_kind(b.kind) && b.pos.distance(m.pos) < AVOID).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
+        // AvoidEntityGoal : un oni a 8 blocs, un nobushi a 15, il s'en eloigne.
+        let dread = |k: u8| if mk::oni_kind(k) { AVOID } else if k == mk::NOBUSHI { 15.0 } else { 0.0 };
+        let oni = scene.bodies.iter().filter(|b| b.pos.distance(m.pos) < dread(b.kind)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
         if let Some(o) = oni {
             let dir = away(o.pos);
             return Some((dir * speed * 1.43, Some(dir)));

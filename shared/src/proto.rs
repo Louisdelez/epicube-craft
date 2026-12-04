@@ -195,6 +195,10 @@ pub mod sound {
     pub const YUKI_DARUMA: u8 = 83;
     /// Le gyoshonin : 0 il boit son remede, 1 son lait, 2 un echange, 3 il refuse.
     pub const GYOSHONIN: u8 = 84;
+    /// Le dokyu : 0 on commence a le bander, 1 il est bande, 2 il tire.
+    pub const DOKYU: u8 = 85;
+    /// Le nobushi : 0 il grogne en bandant son dokyu, 1 il se rejouit.
+    pub const NOBUSHI: u8 = 86;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

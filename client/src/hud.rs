@@ -598,6 +598,10 @@ impl App {
                         None => tip.push(items::label(&st)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    // Un dokyu bande : son trait.
+                    if let Some((bolt, n)) = items::dokyu_loaded(&st) {
+                        tip.push(format!("  Bandé : {}{}", items::label(&bolt).to_lowercase(), if n > 1 { " ×3" } else { "" }));
+                    }
                     // Une banniere, ou le bouclier qu'elle pare : ses motifs, du premier tisse au dernier.
                     if shared::nobori::banner(st.id).is_some() || st.id == items::SHIELD {
                         tip.extend(shared::nobori::lines(st.art).into_iter().map(|line| format!("  {line}")));

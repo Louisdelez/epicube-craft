@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 90] = [
+pub const NAMES: [&str; 92] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -104,6 +104,8 @@ pub const NAMES: [&str; 90] = [
     "yuki_daruma",
     "yuki_daruma_nu",
     "gyoshonin",
+    "nobushi",
+    "nobushi_taisho",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1603,6 +1605,60 @@ fn gyoshonin(v: &mut Vec<Raw>) {
     }
 }
 
+/// Le nobushi, bandit des montagnes : un kimono indigo rapiece, une corde pour ceinture, un hakama gris aux mollets
+/// bandes de blanc, des waraji ; la peau tannee, un sourcil epais et fache, une barbe de trois jours, un hachimaki
+/// rouge noue derriere la tete ; son dokyu laque tenu a la main droite. Le chef (`captain`) porte dans le dos la hata
+/// des nobushi sur sa hampe (un sashimono) : blanche, bordee de noir, un losange cyan, une tete de mort.
+fn nobushi(v: &mut Vec<Raw>, captain: bool) {
+    let (skin, kimono, hakama, wrap, straw, rope) = ([200, 148, 106], [50, 60, 98], [98, 98, 106], [222, 216, 200], [196, 168, 104], [204, 180, 122]);
+    let (lacquer, red, wood, ink) = ([34, 30, 32], [196, 46, 42], [126, 84, 48], [44, 36, 34]);
+    legs(v, [0.12, 0.4, 0.0], [0.13, 0.34, 0.14], hakama, 1);
+    legs(v, [0.12, 0.2, 0.0], [0.136, 0.12, 0.146], wrap, 1);
+    feet(v, [0.12, 0.05, 0.03], [0.12, 0.05, 0.16], straw, 1, 0.74);
+    b(v, [0.0, 1.08, 0.0], [0.27, 0.34, 0.16], kimono);
+    pair_r(v, [0.09, 1.2, 0.162], [0.035, 0.22, 0.005], [176, 170, 156], [0.0, 0.0, 14.0]);
+    // Les pieces rapiecees, la corde nouee.
+    b(v, [-0.14, 1.0, 0.162], [0.06, 0.05, 0.004], [104, 78, 56]);
+    b(v, [0.16, 1.28, -0.162], [0.07, 0.06, 0.004], [104, 78, 56]);
+    b(v, [0.0, 0.84, 0.0], [0.275, 0.04, 0.165], rope);
+    b(v, [0.1, 0.78, 0.168], [0.025, 0.06, 0.01], rope);
+    legs(v, [0.38, 1.12, 0.0], [0.1, 0.3, 0.11], kimono, -1);
+    feet(v, [0.38, 0.78, 0.0], [0.08, 0.06, 0.09], skin, -1, 1.42);
+    // Le dokyu, tenu a la main droite, pointe en avant : sa crosse, son arc laque, sa corde, le trait.
+    let hold = |v: &mut Vec<Raw>, c: [f32; 3], h: [f32; 3], color: [u8; 3]| v.push(Raw { c: Vec3::from(c), h: Vec3::from(h), color, rot: Vec3::ZERO, pivot: Vec3::new(0.38, 1.42, 0.0), leg: -1 });
+    hold(v, [0.38, 0.74, 0.14], [0.035, 0.04, 0.26], wood);
+    hold(v, [0.38, 0.74, 0.4], [0.26, 0.03, 0.035], lacquer);
+    for x in [0.2, 0.56] {
+        hold(v, [x, 0.74, 0.4], [0.03, 0.035, 0.04], red);
+    }
+    hold(v, [0.38, 0.745, 0.3], [0.22, 0.008, 0.008], wrap);
+    hold(v, [0.38, 0.68, 0.06], [0.02, 0.05, 0.02], ink);
+    // La tete, le sourcil fache, la barbe, le hachimaki.
+    b(v, [0.0, 1.7, 0.0], [0.21, 0.22, 0.21], skin);
+    eyes(v, 0.095, 1.71, 0.212, 0.042, [60, 44, 36]);
+    r(v, [0.0, 1.78, 0.214], [0.16, 0.022, 0.006], ink, [0.0, 0.0, 0.0]);
+    pair_r(v, [0.1, 1.775, 0.216], [0.06, 0.016, 0.004], ink, [0.0, 0.0, -14.0]);
+    b(v, [0.0, 1.55, 0.2], [0.17, 0.06, 0.015], [118, 92, 76]);
+    b(v, [0.0, 1.6, 0.214], [0.05, 0.012, 0.004], [120, 52, 46]);
+    pair(v, [0.205, 1.6, 0.06], [0.01, 0.07, 0.12], [118, 92, 76]);
+    b(v, [0.0, 1.93, 0.0], [0.215, 0.04, 0.215], ink);
+    b(v, [0.0, 1.85, 0.0], [0.216, 0.03, 0.216], red);
+    r(v, [0.06, 1.82, -0.24], [0.03, 0.08, 0.012], red, [0.0, 0.0, 20.0]);
+    r(v, [-0.06, 1.81, -0.24], [0.03, 0.08, 0.012], red, [0.0, 0.0, -20.0]);
+    if captain {
+        // Le sashimono : une hampe de bambou dans le dos, et la hata qui y pend.
+        b(v, [0.0, 1.62, -0.2], [0.018, 0.75, 0.018], [150, 168, 92]);
+        b(v, [0.0, 2.34, -0.2], [0.12, 0.012, 0.012], [150, 168, 92]);
+        b(v, [0.0, 2.02, -0.205], [0.12, 0.32, 0.006], [238, 236, 228]);
+        b(v, [0.0, 2.02, -0.2], [0.125, 0.325, 0.003], ink);
+        b(v, [0.0, 2.02, -0.213], [0.015, 0.3, 0.004], [120, 120, 124]);
+        r(v, [0.0, 2.08, -0.215], [0.06, 0.06, 0.004], [52, 156, 160], [0.0, 0.0, 45.0]);
+        b(v, [0.0, 1.9, -0.215], [0.11, 0.012, 0.004], ink);
+        b(v, [0.0, 2.08, -0.219], [0.03, 0.028, 0.004], [244, 244, 236]);
+        pair(v, [0.012, 2.085, -0.222], [0.008, 0.008, 0.003], ink);
+    }
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -2778,6 +2834,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         YUKI_DARUMA => yuki_daruma(&mut v, false),
         YUKI_DARUMA_BARE => yuki_daruma(&mut v, true),
         GYOSHONIN => gyoshonin(&mut v),
+        NOBUSHI => nobushi(&mut v, false),
+        NOBUSHI_TAISHO => nobushi(&mut v, true),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

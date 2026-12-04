@@ -273,9 +273,9 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
 
         (FLETCHER, 1) => vec![d(Buy(STICK, 32), 16, 2), d(Sell(1, ARROW, 16), 12, 1), d(Swap(1, GRAVEL as Id, 10, FLINT, 10), 12, 1)],
         (FLETCHER, 2) => vec![d(Buy(FLINT, 26), 12, 10), d(Sell(2, YUMI, 1), 12, 5)],
-        (FLETCHER, 3) => vec![d(Buy(STRING, 14), 16, 20)],
+        (FLETCHER, 3) => vec![d(Buy(STRING, 14), 16, 20), d(Sell(3, DOKYU, 1), 12, 10)],
         (FLETCHER, 4) => vec![d(Buy(FEATHER, 24), 16, 30), g(Enchanted(2, YUMI), 3, 15)],
-        (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), d(Tipped(2, 5), 12, 30)],
+        (FLETCHER, 5) => vec![d(Buy(HOOK as Id, 8), 12, 30), g(Enchanted(3, DOKYU), 3, 15), d(Tipped(2, 5), 12, 30)],
 
         (LIBRARIAN, 1) => vec![d(Buy(WASHI, 24), 16, 2), g(Book, 12, 1), d(Sell(9, BOOKSHELF as Id, 1), 12, 1)],
         (LIBRARIAN, 2) => vec![d(Buy(BOOK, 4), 12, 10), g(Book, 12, 5), d(Sell(1, LANTERN as Id, 4), 12, 5)],

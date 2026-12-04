@@ -579,7 +579,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:bow` | 384 ; puissance (t² + 2t) / 3 | Arc yumi `YUMI` items.rs:142 (items.rs:329-332) | identique | — |
 | `minecraft:arrow` | flèche ; silex + bâton + plume → 4 | Flèche `ARROW` items.rs:97 (craft.rs:110) | identique | — |
 | `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | — | absent | flèche sifflante « kaburaya », flèches trempées dans un remède |
-| `minecraft:crossbow` | 465 ; se charge, tir multiple, perforation | — | absent | arbalète « dōkyū » |
+| `minecraft:crossbow` | 465 ; se charge, tir multiple, perforation | Dōkyū `items::DOKYU` (D11h, `server/src/combat.rs`) | identique : 465 d'usure, recette, 25 ticks à bander (Charge rapide), flèche gardée, 3,15 blocs par tick critique, Tir multiple, Perforation, deux mains, four 15 s, yumishi | arbalète « dōkyū » |
 | `minecraft:trident` | 9 dégâts, 1,1 coup/s, 250 ; se lance ; Loyauté, Impulsion ; non fabricable | Lance yari `YARI` items.rs:144 (items.rs:315, 267) | différent : 7 dégâts au lieu de 9 ; se fabrique (craft.rs:106) | — |
 | `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` items.rs:150 (items.rs:314) | différent : 9 dégâts fixes, recul × 1,7, aucune frappe écrasante | — |
 | `minecraft:iron_spear` | lance (26.x) : attaque chargée selon la vitesse du porteur (désarçonne, repousse) | Naginata `NAGINATA` items.rs:146 (6 dégâts, 1,1 coup/s, allonge +1,5, 300) | différent : allonge et fauchage au lieu de la charge cinétique | — |
