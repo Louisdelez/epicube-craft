@@ -30,6 +30,7 @@ mod soshi;
 mod jubako;
 mod toro;
 mod sasayaki;
+mod shinbitsu;
 mod meteo;
 mod naissance;
 mod peche;
@@ -109,6 +110,8 @@ enum Win {
     Kajiba([i32; 3]),
     /// Phare tōrō pose a cet endroit : le paiement dans la case d'artisanat 0.
     Toro([i32; 3]),
+    /// Shinbitsu pose a cet endroit : ses cases sont celles du joueur (`Client::ender`).
+    Shinbitsu([i32; 3]),
 }
 
 impl Win {
@@ -130,6 +133,7 @@ impl Win {
             Win::Ishikiri(_) => WindowKind::Stonecutter,
             Win::Kajiba(_) => WindowKind::Smithing,
             Win::Toro(_) => WindowKind::Beacon,
+            Win::Shinbitsu(_) => WindowKind::Chest,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -168,6 +172,28 @@ struct PlayerSave {
     /// Les ticks depuis le dernier passage au futon (la statistique TIME_SINCE_REST), depuis VX67.
     rest: u32,
     /// L'avertissement des sakebi-goke (WardenSpawnTracker), depuis VX68.
+    warning: shared::sasayaki::Warning,
+    /// Les 27 cases du shinbitsu, depuis VX69.
+    ender: Vec<Slot>,
+}
+
+/// Format d'avant le shinbitsu (en-tete VX68).
+#[derive(Deserialize)]
+struct PlayerSaveV8 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
     warning: shared::sasayaki::Warning,
 }
 
@@ -223,7 +249,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default() }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new() }
     }
 }
 
@@ -240,9 +266,10 @@ struct PlayerSaveV4 {
 
 /// En-tete des mondes (monde.bin) en double precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
-/// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68.
-/// Les fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX68";
+/// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68,
+/// le shinbitsu depuis VX69. Les fichiers sans en-tete sont les anciens.
+const PLAYER_MAGIC: &[u8; 4] = b"VX69";
+const PLAYER_MAGIC_V8: &[u8; 4] = b"VX68";
 const PLAYER_MAGIC_V7: &[u8; 4] = b"VX67";
 const PLAYER_MAGIC_V6: &[u8; 4] = b"VX66";
 
@@ -326,6 +353,11 @@ fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
     }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V8) {
+        let v: PlayerSaveV8 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, warning: v.warning, ..base });
+    }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V7) {
         let v: PlayerSaveV7 = bincode::deserialize(body).ok()?;
         let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
@@ -376,6 +408,8 @@ struct Client {
     /// Le chemin marche depuis le dernier pas qui fait vibrer ; l'avertissement des sakebi-goke (voir `sasayaki`).
     stride: f64,
     warning: shared::sasayaki::Warning,
+    /// Les 27 cases de son shinbitsu (PlayerEnderChestContainer).
+    ender: Vec<Slot>,
     pending: Option<Pending>,
     /// Joueur identifie qui telecharge les mods du serveur avant d'entrer : compte, verifie, pseudo, vue.
     waiting: Option<(shared::account::Id, bool, String, u8)>,
@@ -913,6 +947,7 @@ impl Server {
             Ok("toro") => srv.demo_toro(),
             Ok("sasayaki") => srv.demo_sasayaki(),
             Ok("kuraoni") => srv.demo_kuraoni(),
+            Ok("shinbitsu") => srv.demo_shinbitsu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1015,6 +1050,7 @@ impl Client {
                         rest: 0,
                         stride: 0.0,
                         warning: Default::default(),
+                        ender: vec![None; shared::shinbitsu::SLOTS],
                         pending: None,
             waiting: None,
             hit_by: None,
@@ -1367,6 +1403,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
             Win::Chest(p) => rangement::part_slot(world, p, i as usize),
             Win::Brewing(p) => world.chests.get_mut(&p).and_then(|v| v.get_mut(i as usize)).filter(|_| i < 5),
             Win::Cart(v) | Win::Mount(v) => world.cargo.get_mut(&v).and_then(|s| s.get_mut(i as usize)),
+            Win::Shinbitsu(_) => c.ender.get_mut(i as usize),
             _ => None,
         },
         SlotRef::CraftOut => None,
@@ -2029,6 +2066,9 @@ impl Server {
             (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
             c.rest = s.rest;
             c.warning = s.warning;
+            for (dst, src) in c.ender.iter_mut().zip(s.ender) {
+                *dst = src;
+            }
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
             // L'inventaire, l'armure, puis la main gauche (absente des sauvegardes d'avant).
             for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).zip(s.inv) {
@@ -3031,6 +3071,13 @@ impl Server {
                     self.open_window(id, Win::Ishikiri(pos));
                     return true;
                 }
+                // Le shinbitsu ne s'ouvre pas sous un bloc plein (EnderChestBlock.useWithoutItem).
+                shared::shinbitsu::SHINBITSU => {
+                    if !self.world.get([pos[0], pos[1] + 1, pos[2]]).is_some_and(|(b, _)| shared::signal::conductor(b)) {
+                        self.open_window(id, Win::Shinbitsu(pos));
+                    }
+                    return true;
+                }
                 shared::toro::TORO => {
                     self.open_window(id, Win::Toro(pos));
                     self.toro_state(id, pos);
@@ -3502,6 +3549,8 @@ impl Server {
                 shared::kura::placement(b, cell, shared::signal::index4(back) as usize, n, sneaking, &get)
             }
             blocks::TARU => shared::signal::index6(back),
+            // Le shinbitsu regarde le joueur (EnderChestBlock.getStateForPlacement).
+            shared::shinbitsu::SHINBITSU => shared::kura::meta(shared::signal::index4(back) as usize, shared::kura::SINGLE),
             // Le jūbako s'ouvre vers la face ou on le pose (ShulkerBoxBlock.getStateForPlacement).
             b if shared::jubako::is(b) => shared::jubako::meta(shared::signal::index6(normal.map(|v| v as f64)), false),
             blocks::ISHIKIRI => shared::signal::index4(back),
@@ -3792,7 +3841,7 @@ impl Server {
         // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
         let guarded = match win {
             Win::Chest(p) => self.world.get(p).is_some_and(|(b, _)| blocks::is_store(b)),
-            Win::Cart(_) => true,
+            Win::Cart(_) | Win::Shinbitsu(_) => true,
             _ => false,
         };
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -3826,7 +3875,7 @@ impl Server {
         if let Some(p) = win.pos() {
             self.trapped_viewers(p);
         }
-        if let Win::Chest(p) = win {
+        if let Win::Chest(p) | Win::Shinbitsu(p) = win {
             self.vibrate_at(p, shared::sasayaki::OPEN, Some(sasayaki::Who::Player(id)));
         }
         if let Some(p) = self.chest_sound_at(win) {
@@ -3852,7 +3901,7 @@ impl Server {
     /// Ou s'entend le coffre de cette fenetre qui s'ouvre ou se ferme : un coffre pose, ou le vehicule qui le porte.
     fn chest_sound_at(&self, win: Win) -> Option<[i32; 3]> {
         match win {
-            Win::Chest(p) => Some(p),
+            Win::Chest(p) | Win::Shinbitsu(p) => Some(p),
             Win::Cart(v) => self.mobs.iter().find(|m| m.id == v).map(|m| [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32]),
             _ => None,
         }
@@ -3869,6 +3918,8 @@ impl Server {
         c.window = Win::None;
         if let Some(p) = chest {
             self.trapped_viewers(p);
+        }
+        if let Win::Chest(p) | Win::Shinbitsu(p) = win {
             self.vibrate_at(p, shared::sasayaki::CLOSE, Some(sasayaki::Who::Player(id)));
         }
         let heard = self.chest_sound_at(win);
@@ -4226,6 +4277,7 @@ impl Server {
             let left = match (slot, win) {
                 (SlotRef::Inv(_), Win::Chest(p)) if self.world.chests.contains_key(&p) => rangement::add_parts(&mut self.world, p, st),
                 (SlotRef::Inv(_), Win::Chest(_)) => Some(st),
+                (SlotRef::Inv(_), Win::Shinbitsu(_)) => add_to(&mut c.ender, st),
                 (SlotRef::Inv(_), Win::Cart(v)) => match self.world.cargo.get_mut(&v) {
                     Some(ch) => add_to(ch, st),
                     None => Some(st),
@@ -4908,6 +4960,7 @@ impl Server {
                         Win::Loom(p) => (p, blocks::LOOM),
                         Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
                         Win::Toro(p) => (p, shared::toro::TORO),
+                        Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
                         Win::Kajiba(p) => (p, blocks::KAJIBA),
                         _ => return false,
                     };
@@ -5069,6 +5122,12 @@ impl Server {
                     },
                     offhand: c.offhand,
                 });
+                // Le shinbitsu ouvert : ses cases suivent l'inventaire.
+                if let Win::Shinbitsu(_) = c.window {
+                    let slots = c.ender.clone();
+                    soshi::tell_titles(&self.books, c, slots.iter());
+                    c.send(ServerMsg::Container { slots, progress: [0.0; 2] });
+                }
             }
             if c.xp_dirty {
                 c.xp_dirty = false;
@@ -5146,7 +5205,7 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave { warning: c.warning, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -5164,6 +5223,7 @@ impl Server {
                 absorb: c.absorb,
                 rest: c.rest,
                 warning: c.warning,
+                ender: c.ender.clone(),
             }
         };
         match encode_player(&save) {

@@ -157,6 +157,7 @@ impl Server {
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
+            Win::Shinbitsu(_) => v.extend((0..shared::shinbitsu::SLOTS as u8).map(SlotRef::Cont)),
             Win::Cart(cart) | Win::Mount(cart) => v.extend((0..self.world.cargo.get(&cart).map_or(0, |ch| ch.len()) as u8).map(SlotRef::Cont)),
             _ => {}
         }

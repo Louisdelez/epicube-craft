@@ -3405,6 +3405,51 @@ fn ishi_tiles(img: &mut Img) {
     goke(4).blit(img, at(93), 255);
     goke(5).blit(img, at(94), 255);
     goke(6).blit(img, at(95), 255);
+    // Le shinbitsu : sa face au fermoir de jade, son dessus, son flanc.
+    shinbitsu(0).blit(img, at(96), 255);
+    shinbitsu(1).blit(img, at(97), 255);
+    shinbitsu(2).blit(img, at(98), 255);
+}
+
+/// Le shinbitsu, le coffre des kami : une obsidienne violet-noir aux reflets, cerclee de jade ; la ligne du couvercle
+/// aux trois quarts de la hauteur ; `kind` 0 la face (un fermoir de jade ou luit un oeil), 1 le dessus, 2 le flanc.
+fn shinbitsu(kind: u8) -> Canvas {
+    const STONE: u32 = 0x1A1026;
+    const JADE: u32 = 0x3CB88A;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let grain = ((shared::util::hash(x as i32, y as i32, 0, 461) & 15) as f32 - 7.5) * 0.03;
+        let gleam = shared::util::hash(x as i32 / 3, y as i32 / 3, 0, 462) % 17 == 0;
+        let mut c = if gleam { tone(0x5A3C8C, 1.0 + grain) } else { tone(STONE, 1.0 + grain) };
+        if edge < 2.0 {
+            c = tone(JADE, if edge < 1.0 { 0.6 } else { 1.0 });
+        }
+        let seam = (y - n * 0.36).abs() < 1.0;
+        match kind {
+            0 => {
+                if seam {
+                    c = tone(JADE, 0.75);
+                }
+                // Le fermoir : un carre de jade, un oeil d'ambre au milieu.
+                let (u, v) = ((x - n * 0.5).abs(), (y - n * 0.42).abs());
+                if u < 3.0 && v < 4.0 {
+                    c = if u < 1.2 && v < 1.6 { 0xF0C040 } else { tone(JADE, 1.1) };
+                }
+            }
+            1 => {
+                if edge >= 2.0 && edge < 3.0 {
+                    c = tone(JADE, 0.7);
+                }
+            }
+            _ => {
+                if seam {
+                    c = tone(JADE, 0.75);
+                }
+            }
+        }
+        0xFF00_0000 | c
+    })
 }
 
 /// La mousse des murmures : un noir bleute grenu, des veines plus sombres, des lueurs cyan eparses. `kind` : 0 la

@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::sasayaki::END;
+pub const HIGH_END: B = crate::shinbitsu::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1034,6 +1034,8 @@ pub mod t {
     /// La sasayaki-goke : la mousse ; le dessus et le flanc du mimi-goke, ses vrilles au repos, eveillees ; le
     /// cristal de l'accorde ; le flanc et les machoires du sakebi-goke ; le dessus et le flanc de la haha-goke.
     pub const SASAYAKI: u16 = ISHI0 + 86;
+    /// Le shinbitsu : sa face, son dessus, son flanc.
+    pub const SHINBITSU: u16 = ISHI0 + 96;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -2460,6 +2462,16 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
             3 => t::SASAYAKI,
             _ => t::SASAYAKI + 9,
         },
+        // Le shinbitsu : sa face (son fermoir de jade) vers son regard.
+        crate::shinbitsu::SHINBITSU => {
+            if f == [0usize, 1, 4, 5][crate::kura::facing(m)] {
+                t::SHINBITSU
+            } else if f == 2 || f == 3 {
+                t::SHINBITSU + 1
+            } else {
+                t::SHINBITSU + 2
+            }
+        }
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

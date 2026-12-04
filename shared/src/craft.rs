@@ -471,6 +471,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
         // Le phare tōrō : trois verres, l'etoile d'Orochi entre deux, trois obsidiennes dessous.
         add(&mut v, &["GGG", "GSG", "OOO"], &[('G', crate::blocks::GLASS as Id), ('S', OROCHI_HOSHI), ('O', crate::blocks::OBSIDIAN as Id)], crate::toro::TORO as Id, 1);
+        // Le shinbitsu : huit obsidiennes autour d'une perle d'esprit (l'oeil de Ryujin viendra avec E7).
+        add(&mut v, &["OOO", "OPO", "OOO"], &[('O', crate::blocks::OBSIDIAN as Id), ('P', PEARL)], crate::shinbitsu::SHINBITSU as Id, 1);
         add(&mut v, &["B"], &[('B', IRON_BLOCK as Id)], IRON_INGOT, 9);
         // Les autres blocs de stockage, et les pepites : neuf pour un, un pour neuf.
         for (small, big) in [

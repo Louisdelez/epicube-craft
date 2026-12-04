@@ -684,6 +684,10 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## Le shinbitsu, le coffre des kami
+
+Le **shinbitsu** est le coffre de l'Ender : un coffre d'obsidienne cerclé de jade, au fermoir où luit un œil d'ambre. Il se fabrique de **huit obsidiennes autour d'une perle d'esprit**. Ses **27 cases sont à chaque joueur** : on y retrouve ce qu'on y a rangé depuis n'importe quel shinbitsu, sur la Terre, dans Yomi ou au Zénith, et chacun n'y voit que les siennes ; elles se gardent avec le joueur, même à sa mort. Il luit à 7, résiste à presque tout (22,5 de dureté, 600 contre les explosions), se casse à la pioche et rend **huit obsidiennes** (lui-même au Toucher de soie) ; les poussoirs ne le déplacent pas. Comme le tansu, il ne s'ouvre pas sous un bloc plein ; ni la trémie ni la balance onmyo n'y touchent, et l'ouvrir sous les yeux des inoshishi-bito les fâche.
+
 ## Kuraoni, l'oni aveugle des abîmes
 
 **Kuraoni** est le gardien de Minecraft : un oni haut de trois mètres, à la peau d'encre, sans yeux, deux grandes cornes-oreilles qui luisent et des âmes prisonnières dans la poitrine. Au quatrième avertissement d'un **sakebi-goke né de la profondeur**, il **sort de terre** à quelques blocs (en près de sept secondes, pendant lesquelles rien ne le blesse) ; il n'en vient pas un second à moins de 48 blocs d'un autre.
@@ -1075,6 +1079,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.
 - Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.
 - La sasayaki-goke (D13i) : elle ne se répand pas encore à la mort des créatures (la haha-goke viendra avec les abîmes, D15) ; le mimi-goke accordé n'a pas de recette (l'améthyste viendra avec les géodes, D15) ; les portes et les boutons vibrent sans auteur ; ni le seau, ni les cisailles, ni le koto ne vibrent ; les sakebi-goke nés de la profondeur n'existent que par commande, faute d'abîmes ; le hurlement atteint ses voisins sans voyager.
 - Le phare tōrō (D13h) : sur Roblox, ni sa fenêtre ni son faisceau ne sont montrés (ses effets agissent) ; le faisceau est une colonne pleine, sans halo translucide ; pas de progrès « Balise » ; le réglage d'un phare se garde dans sa meta, sans verrou nommé.

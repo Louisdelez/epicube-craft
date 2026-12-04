@@ -1486,6 +1486,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if crate::sasayaki::is(b) {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
     }
+    // Le shinbitsu : lui-meme au Toucher de soie, huit obsidiennes sinon.
+    if b == crate::shinbitsu::SHINBITSU && ench.level(e::SILK_TOUCH) > 0 {
+        return vec![Stack::new(b as Id, 1)];
+    }
     // Une pierre a ishi-mushi : sa pierre hote au Toucher de soie, rien sinon (le ver en sort, voir le serveur).
     if let Some(h) = crate::mushi::host(b) {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(h as Id, 1)] } else { vec![] };
@@ -1685,6 +1689,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
         ABYSS_PORTAL if m & 2 != 0 => vec![],
         CRIMSON_MOSS => one(ABYSS_ROCK as Id, 1),
+        crate::shinbitsu::SHINBITSU => one(OBSIDIAN as Id, 8),
         // La glycine celeste donne parfois une peche.
         WISTERIA => {
             if rng.chance(0.1) {
@@ -2117,6 +2122,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::sasayaki::MIMI_CHOSEI as Id => "Mimi-goke accordé",
             _ if id == crate::sasayaki::SAKEBI as Id => "Sakebi-goke",
             _ if id == crate::sasayaki::HAHA as Id => "Haha-goke",
+            _ if id == crate::shinbitsu::SHINBITSU as Id => "Shinbitsu",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",
