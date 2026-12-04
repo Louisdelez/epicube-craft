@@ -788,6 +788,10 @@ impl World {
                     self.new_guards.push(([x as f64 + 0.5, y as f64, z as f64 + 0.5], shared::mobs::REISEKI));
                     settled = true;
                 }
+                // Les sazae-oni de la pagode.
+                let sazae = shared::gen::pagoda_guards(key.0, key.1);
+                settled |= !sazae.is_empty();
+                self.new_guards.extend(sazae);
             }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             self.chunks.insert(key, SChunk { c, modified: settled });

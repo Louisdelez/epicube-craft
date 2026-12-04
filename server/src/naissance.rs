@@ -279,9 +279,10 @@ fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
 /// Mesures de lumiere par tick au plus (le reste attend le tick suivant).
 const LIGHT_BUDGET: usize = 24;
 
-/// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin).
+/// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin et la sazae-oni).
 pub(crate) fn despawns(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind) || matches!(kind, mk::KOMORI | mk::IO_MOCHI)
+    // La sazae-oni reste, comme un golem (AbstractGolem.removeWhenFarAway).
+    (mk::hostile(kind) && !matches!(kind, mk::WYRM | mk::SAZAE_ONI)) || mk::aquatic(kind) || matches!(kind, mk::KOMORI | mk::IO_MOCHI)
 }
 
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des

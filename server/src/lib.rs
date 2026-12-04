@@ -854,6 +854,7 @@ impl Server {
             Ok("toride") => srv.demo_toride(),
             Ok("onigashima") => srv.demo_onigashima(),
             Ok("ryujin") => srv.demo_ryujin(),
+            Ok("sazae") => srv.demo_sazae(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1722,6 +1723,8 @@ impl Server {
                 // Un coup dans le vide renvoie la boule de feu d'un okubi (voir `mobs::okubi`).
                 if miss {
                     self.deflect_fireball(id);
+                    // Et detruit la balle d'une sazae-oni (voir `mobs::sazae`).
+                    self.strike_bullet(id);
                 }
             }
             ClientMsg::Aim(on) => {

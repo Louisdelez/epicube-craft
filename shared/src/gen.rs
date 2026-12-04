@@ -1471,6 +1471,20 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
 /// Centre de l'ile de la pagode, loin au nord de l'ile du Ryujin.
 pub const PAGODA: [i32; 2] = [0, 380];
 
+/// Ou veillent les sazae-oni de la pagode (les shulkers d'une cite de l'End), par rapport a son pied : deux sur
+/// l'avant-toit du premier etage, une sur celui du second, une pres du tresor.
+const PAGODA_SAZAE: [[i32; 3]; 4] = [[4, 6, 4], [-4, 6, -4], [4, 11, -4], [-1, 11, 1]];
+
+/// Les sazae-oni de la pagode qui tombent dans ce chunk : (position, creature).
+pub fn pagoda_guards(cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+    PAGODA_SAZAE
+        .iter()
+        .map(|d| [PAGODA[0] + d[0], 64 + d[1], PAGODA[1] + d[2]])
+        .filter(|w| w[0].div_euclid(16) == cx && w[2].div_euclid(16) == cz)
+        .map(|w| ([w[0] as f64 + 0.5, w[1] as f64, w[2] as f64 + 0.5], crate::mobs::SAZAE_ONI))
+        .collect()
+}
+
 /// Hauteur du sol d'une ile de Takamagahara et son epaisseur, ou None dans le vide.
 fn zenith_column(seed: u32, x: i32, z: i32) -> Option<(i32, i32)> {
     let (fx, fz) = (x as f32, z as f32);

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 111] = [
+pub const NAMES: [&str; 112] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -125,6 +125,7 @@ pub const NAMES: [&str; 111] = [
     "yogan_gani_cold",
     "tama_mushi",
     "reiseki",
+    "sazae_oni",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -871,6 +872,54 @@ fn reiseki(v: &mut Vec<Raw>) {
     cube_frame(v, [0.0, 1.25, 0.0], 0.42, 0.03, glass, [35.0, 45.0, 0.0]);
     cube_frame(v, [0.0, 1.25, 0.0], 0.3, 0.025, inner, [0.0, 45.0, 35.0]);
     r(v, [0.0, 1.25, 0.0], [0.17, 0.17, 0.17], core, [45.0, 45.0, 0.0]);
+}
+
+/// La teinte naturelle de la coquille de la sazae-oni : un mauve de nacre, celui des iles de Takamagahara.
+pub const SAZAE_NATURAL: Col = [152, 104, 172];
+
+/// La tete de la sazae-oni, tapie dans sa coquille : un visage pale d'oni aux yeux rouges, deux petites cornes, une
+/// collerette de chair nacree.
+fn sazae_head(v: &mut Vec<Raw>) {
+    let (skin, flesh, horn, mark) = ([236, 226, 196], [212, 172, 196], [250, 240, 214], [200, 56, 70]);
+    b(v, [0.0, 0.3, 0.0], [0.3, 0.06, 0.3], flesh);
+    b(v, [0.0, 0.5, 0.04], [0.17, 0.17, 0.17], skin);
+    eyes(v, 0.07, 0.53, 0.214, 0.035, mark);
+    b(v, [0.0, 0.42, 0.214], [0.06, 0.012, 0.004], mark);
+    pair_r(v, [0.09, 0.71, 0.04], [0.025, 0.06, 0.025], horn, [0.0, 0.0, -18.0]);
+}
+
+/// Le nombre de pieces de la tete, en tete du modele : le client dessine la coquille lui-meme (`sazae_shell`).
+pub fn sazae_head_parts() -> usize {
+    let mut v = Vec::new();
+    sazae_head(&mut v);
+    v.len()
+}
+
+/// La coquille de la sazae-oni : (centre, demi-tailles, nuance, couvercle ?). Le socle d'un bloc de large ; le
+/// couvercle qui l'enveloppe, cerne d'epines comme la sazae (la coquille turban) et coiffe de sa spirale.
+pub fn sazae_shell() -> Vec<([f32; 3], [f32; 3], f32, bool)> {
+    let mut v = vec![([0.0, 0.25, 0.0], [0.47, 0.25, 0.47], 0.82, false), ([0.0, 0.625, 0.0], [0.5, 0.375, 0.5], 1.0, true)];
+    // Les epines, trois par face, au bas du couvercle.
+    for k in [-0.3f32, 0.0, 0.3] {
+        for (c, h) in [([0.53, 0.36, k], [0.05, 0.05, 0.05]), ([-0.53, 0.36, -k], [0.05, 0.05, 0.05]), ([k, 0.36, 0.53], [0.05, 0.05, 0.05]), ([-k, 0.36, -0.53], [0.05, 0.05, 0.05])] {
+            v.push((c, h, 0.72, true));
+        }
+    }
+    // Les bourrelets de la spirale, de plus en plus petits jusqu'a la pointe.
+    v.push(([0.0, 1.03, 0.0], [0.3, 0.03, 0.3], 1.12, true));
+    v.push(([0.04, 1.08, 0.04], [0.18, 0.03, 0.18], 0.9, true));
+    v.push(([0.06, 1.13, 0.06], [0.08, 0.03, 0.08], 1.2, true));
+    // Un liseré clair au bord du couvercle.
+    v.push(([0.0, 0.27, 0.0], [0.505, 0.02, 0.505], 1.25, true));
+    v
+}
+
+/// La sazae-oni : sa tete, puis sa coquille fermee, a sa teinte naturelle.
+fn sazae_oni(v: &mut Vec<Raw>) {
+    sazae_head(v);
+    for (c, h, shade, _) in sazae_shell() {
+        b(v, c, h, SAZAE_NATURAL.map(|x| (x as f32 * shade).min(255.0) as u8));
+    }
 }
 
 fn ishi_mushi(v: &mut Vec<Raw>) {
@@ -3465,6 +3514,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         ISHI_MUSHI => ishi_mushi(&mut v),
         TAMA_MUSHI => tama_mushi(&mut v),
         REISEKI => reiseki(&mut v),
+        SAZAE_ONI => sazae_oni(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

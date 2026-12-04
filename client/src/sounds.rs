@@ -198,6 +198,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // L'ishi-mushi : un crissement, la voix de la tsuchigumo tres aigue.
         mk::ISHI_MUSHI => ("araignee", 2.2),
         mk::TAMA_MUSHI => ("araignee", 2.6),
+        mk::SAZAE_ONI => ("coffre_ferme", 1.2),
         // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
         mk::MAKURA => ("grue", 0.7),
         // Le tsukimono : la voix du villageois, rauque et grave.
@@ -521,6 +522,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("wanyudo", Some(at), 0.8, 0.35, 64.0),
             // La tama du Ryujin saute ailleurs.
             _ => audio::play_tuned("yurei", Some(at), 0.6, 1.8, audio::RANGE),
+        },
+        // La sazae-oni s'ouvre (0), se ferme (1), tire (2), se teleporte (3) ; sa balle eclate (4).
+        kind::SAZAE => match pitch {
+            0 => audio::play_tuned("coffre_ouvre", Some(at), 0.7, 0.8, audio::RANGE),
+            1 => audio::play_tuned("coffre_ferme", Some(at), 0.7, 0.8, audio::RANGE),
+            2 => audio::play_tuned("tir", Some(at), 0.7, 1.6, audio::RANGE),
+            3 => audio::play_tuned("yurei", Some(at), 0.7, 1.5, audio::RANGE),
+            _ => audio::play_tuned("casse_verre", Some(at), 0.6, 1.4, audio::RANGE),
         },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {

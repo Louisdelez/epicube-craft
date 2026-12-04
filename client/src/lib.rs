@@ -322,6 +322,8 @@ struct MobView {
     gear: (u16, u16, [u16; 3]),
     /// Secondes pendant lesquelles elle luit a travers les murs (le bonsho qui resonne).
     glow: f32,
+    /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
+    peek: f32,
 }
 
 struct ProjView {
@@ -1886,7 +1888,7 @@ impl App {
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, glow: 0.0 });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, glow: 0.0, peek: 0.0 });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -1943,8 +1945,8 @@ impl App {
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
                     // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
-                    if kind == 4 {
-                        if !self.projs.contains_key(&id) {
+                    if kind == 4 || kind == 15 {
+                        if !self.projs.contains_key(&id) && kind == 4 {
                             audio::play_tuned("lame", Some(at), 0.6, 0.7, audio::RANGE);
                         }
                     } else if kind == 0 {
@@ -1966,8 +1968,8 @@ impl App {
                         let sound = match p.kind {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
-                            // Le crachat s'eclate sans bruit ; la rafale a son propre bruit.
-                            10 | 11 | 12 => "",
+                            // Le crachat s'eclate sans bruit ; la rafale et la balle de la sazae-oni ont leur propre bruit.
+                            10 | 11 | 12 | 15 => "",
                             _ => "casse_terre",
                         };
                         if !sound.is_empty() {
@@ -3669,6 +3671,10 @@ impl App {
             m.walk += Vec3::new(m.shown.x - before.x, 0.0, m.shown.z - before.z).length() * 3.0;
             m.hurt = (m.hurt - dt).max(0.0);
             m.glow = (m.glow - dt).max(0.0);
+            if m.kind == mk::SAZAE_ONI {
+                let goal = ((m.state.max(0.0) as i16) & 0xFF) as f32 / 100.0;
+                m.peek = if m.peek < goal { (m.peek + dt).min(goal) } else { (m.peek - dt).max(goal) };
+            }
             // La meche du chariot a poudre se consume entre deux nouvelles du serveur (20 ticks par seconde).
             if m.kind == mk::TNT_CART && m.state >= 0.0 {
                 m.state = (m.state - dt * 20.0).max(0.0);
@@ -3733,7 +3739,7 @@ impl App {
             if p.kind == 1 || p.kind == 13 || p.kind == 14 {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
-            } else if p.kind != 1 && p.kind != 4 {
+            } else if p.kind != 1 && p.kind != 4 && p.kind != 15 {
                 // Comme sur le serveur : l'air freine de 1 % par tick, la pesanteur selon le projectile.
                 p.vel *= 0.99f32.powf(dt * 20.0);
                 p.vel.y -= items::proj_gravity(p.kind) as f32 * dt;
@@ -4378,10 +4384,30 @@ impl App {
                     model.parts.len().saturating_sub(models::ONI_CLUB_PARTS)
                 } else if shorn {
                     model.parts.len().saturating_sub(models::DORO_MUSHROOM_PARTS)
+                } else if m.kind == mk::SAZAE_ONI && own.is_none() {
+                    // La sazae-oni : sa tete seule ; sa coquille suit, a sa teinte et a son ouverture.
+                    models::sazae_head_parts().min(model.parts.len())
                 } else {
                     model.parts.len()
                 };
                 push_parts(&mut ents, &model.parts[..n], origin, m.yaw, k, walk, col, l);
+            }
+            // La coquille de la sazae-oni : le socle, et le couvercle qui monte en tournant (ShulkerModel.setupAnim).
+            if m.kind == mk::SAZAE_ONI && own.is_none() {
+                let s = m.state.max(0.0) as i16;
+                let dye = ((s >> 8) & 31) as usize;
+                let tint = if dye == 0 { models::SAZAE_NATURAL } else { models::DYES[(dye - 1) & 15] };
+                let pi = std::f32::consts::PI;
+                let p = m.peek;
+                let lift = 0.5 - 0.5 * (p * pi).cos() + if p > 0.5 { (self.clock * 2.0).sin() * 0.7 / 16.0 } else { 0.0 };
+                let twist = if p > 0.3 { (-1.0 + (p * pi).cos()).powi(4) * pi * 0.125 } else { 0.0 };
+                for (c, h, shade, lid) in models::sazae_shell() {
+                    let basis = yaw_basis(if lid { twist } else { 0.0 });
+                    let c = Vec3::from(c) + if lid { Vec3::Y * lift } else { Vec3::ZERO };
+                    let at = origin + (basis[0] * c.x + basis[1] * c.y + basis[2] * c.z) * k;
+                    let ch = |i: usize| ((tint[i] as f32 * shade).min(255.0) * col[i] as f32 / 255.0) as u8;
+                    push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [ch(0), ch(1), ch(2), 255], Tex::Flat, l);
+                }
             }
             // Ce qu'elle tient : le hoko de l'oni cavalier, leve en avant, couche droit devant quand il charge.
             // Le karakuri porte ce qu'il range a deux mains, devant lui.
@@ -4544,6 +4570,11 @@ impl App {
                 let spin = yaw_basis(self.clock * 6.0);
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.5), [236, 92, 30, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.36), [255, 214, 90, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 15 {
+                // La balle de la sazae-oni : une petite perle nacree qui tourne, cerclee de mauve, luisante.
+                let spin = yaw_basis(self.clock * 8.0);
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.16), [236, 226, 250, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::new(0.2, 0.06, 0.2), [160, 110, 200, 255], Tex::Flat, [0, 0, 255, 0]);
             } else if p.kind == 14 {
                 // La boule du Ryujin : une sphere de souffle violet qui tourne, son coeur rose pale.
                 let spin = yaw_basis(self.clock * 5.0);

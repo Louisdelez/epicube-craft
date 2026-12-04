@@ -58,6 +58,7 @@ pub(crate) mod inoshishi;
 pub(crate) mod inoshishibito;
 pub(crate) mod yogangani;
 pub(crate) mod tamamushi;
+pub(crate) mod sazae;
 pub(crate) mod ryujin;
 pub(crate) mod raid;
 pub(crate) mod komori;
@@ -203,6 +204,8 @@ pub struct Mob {
     pub(crate) gani: yogangani::Gani,
     /// La tama-mushi : sa vie ; le yurei qui la chasse : son temps entre deux coups (voir `tamamushi`).
     pub(crate) tama: tamamushi::Tama,
+    /// La sazae-oni : son ouverture, ses tirs (voir `sazae`).
+    pub(crate) sazae: sazae::Sazae,
     /// Le Ryujin : sa phase, ses cibles, son cristal (voir `ryujin`).
     pub(crate) ryu: ryujin::Ryu,
     /// Le raid dont il est (voir `raid`).
@@ -324,6 +327,8 @@ pub struct Proj {
     /// fort).
     pub(crate) pierce: u8,
     pierced: Vec<u32>,
+    /// La course d'une balle de sazae-oni vers sa proie (voir `sazae`).
+    aim: Option<sazae::Homing>,
 }
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
@@ -410,6 +415,10 @@ enum Act {
     Ember(Vec3, Vec3, u32),
     /// La boule de feu d'un okubi : (d'ou, vitesse, okubi).
     Fireball(Vec3, Vec3, u32),
+    /// La balle d'une sazae-oni : (d'ou, sazae-oni, sa proie).
+    SazaeShot(Vec3, u32, u32),
+    /// Une sazae-oni dedoublee : sa soeur nait ici, de sa teinture.
+    SazaeBud(Vec3, u8),
     /// Un feuillage que brise l'ushi-oni.
     Crush([i32; 3]),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
@@ -572,6 +581,7 @@ impl Server {
                     .or_else(|| osanshouo::shown_state(m))
                     .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
                     .or_else(|| chochin::shown_state(m))
+                    .or_else(|| sazae::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -730,6 +740,7 @@ impl Server {
             hito: inoshishibito::Hito::default(),
             gani: yogangani::Gani::default(),
             tama: tamamushi::Tama::default(),
+            sazae: sazae::Sazae::default(),
             ryu: ryujin::Ryu::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
@@ -959,7 +970,7 @@ impl Server {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
         // Le tsukimono garde (ne d'un villageois, ou qu'on exorcise) est enregistre.
-        let kept = |m: &&Mob| !mk::spectral(m.kind) && (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept)) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
+        let kept = |m: &&Mob| !mk::spectral(m.kind) && (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept) || m.kind == mk::SAZAE_ONI) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -1158,6 +1169,8 @@ impl Server {
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
         let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
+        // Ou se tiennent les creatures : la sazae-oni ne s'y teleporte pas.
+        let spots: Vec<Vec3> = self.mobs.iter().filter(|m| m.hp > 0.0).map(|m| m.pos).collect();
         // Les postes des villageois, leurs bavardages, ce qu'ils ramassent, leurs petits (voir `village`, `nouka`).
         self.folk_chat();
         self.folk_pickup();
@@ -1264,7 +1277,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
+            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1326,6 +1339,8 @@ impl Server {
                 self.makura_step(m, &players, day, &mut acts);
             } else if m.kind == mk::OKUBI {
                 self.okubi_step(m, &players, &mut acts);
+            } else if m.kind == mk::SAZAE_ONI {
+                self.sazae_step(m, &players, &spots, &mut acts);
             } else if m.kind == mk::SHIKIGAMI {
                 self.shikigami_step(m, &scene, &players, &ill_foes, &mut acts);
             } else if m.kind == mk::BEE {
@@ -2078,7 +2093,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2192,6 +2207,7 @@ impl Server {
                     None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
                     None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
+                    None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
                     None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::GASHADOKURO => gashadokuro::loot(looting, &mut self.rng),
                     None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
@@ -2304,7 +2320,7 @@ impl Server {
                 // Le poisson non plus : il tombe seul (pas de Butin dans sa table).
                 let fleece = m.kind == mk::SHEEP;
                 // L'usagi et l'umigame ont deja le leur ; le bambou du panda n'en a pas.
-                let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN) { 0 } else { looting };
+                let looting = if mk::is_fish(m.kind) || matches!(m.kind, mk::USAGI | mk::UMIGAME | mk::PANDA | mk::KESARAN | mk::SAZAE_ONI) { 0 } else { looting };
                 let stacks: Vec<Stack> = stacks
                     .into_iter()
                     .map(|st: Stack| if fleece && st.id == WOOL as u16 { Stack::new(m.fleece(), 1) } else { Stack { n: (st.n as i32 + self.rng.range(0, looting + 1)).min(64) as u8, ..st } })
@@ -2391,6 +2407,8 @@ impl Server {
                 Act::GakiAlert(by, at, range, p) => self.gaki_alert(by, at, range, p),
                 Act::Hunted(at, by) => self.hito_hunted(at, by),
                 Act::Fireball(pos, vel, by) => self.okubi_fireball(pos, vel, by),
+                Act::SazaeShot(pos, by, target) => self.sazae_bullet(pos, by, target),
+                Act::SazaeBud(at, variant) => self.sazae_bud(at, variant),
                 Act::Ember(pos, vel, by) => self.wanyudo_ember(pos, vel, by),
                 Act::Crush(p) => {
                     if self.world.get(p).is_some_and(|(b, _)| blocks::foliage(b)) {
@@ -2412,7 +2430,7 @@ impl Server {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
                 }
                 Act::Explode(at, r) => {
                     self.blast = 2;
@@ -2427,7 +2445,7 @@ impl Server {
                     // aussi les creatures (autres que lui).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
                     let by = (kind == ryujin::RYU_FIREBALL).then(|| self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| m.id)).flatten();
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
@@ -2464,7 +2482,7 @@ impl Server {
                     self.next_drop += 1;
                     let kind = montures::SPIT;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -2606,8 +2624,27 @@ impl Server {
         let owners: HashMap<u32, Vec3> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim).map(|(id, c)| (*id, c.eye())).collect();
         let storm = self.weather.rain && self.weather.thunder;
         let griefing = self.game.on(shared::gamerules::MOB_GRIEFING);
+        // Les balles des sazae-oni : ou sont leurs proies (leurs pieds), ce qu'il faut redire de leur course, ou elles
+        // eclatent, les joueurs qu'elles touchent (et leur recul).
+        let marks: HashMap<u32, Vec3> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
+        let peaceful = self.rules.difficulty == shared::rules::PEACEFUL;
+        let mut courses: Vec<(u32, Vec3, Vec3)> = Vec::new();
+        let mut pops: Vec<Vec3> = Vec::new();
+        let mut bullet_hits: Vec<(u32, Vec3)> = Vec::new();
         for p in self.projs.iter_mut() {
             p.age += DT;
+            // La balle de la sazae-oni suit sa proie (voir `sazae`) ; en paisible elle s'en va.
+            if p.kind == sazae::BULLET {
+                if peaceful {
+                    gone.push(p.id);
+                    continue;
+                }
+                if let Some(aim) = p.aim.as_mut() {
+                    let goal = aim.target.and_then(|t| marks.get(&t).copied());
+                    sazae::steer(&self.world, &mut self.rng, p.pos, &mut p.vel, aim, goal);
+                    courses.push((p.id, p.pos, p.vel));
+                }
+            }
             // La lance qui revient (Loyaute) : droit vers son lanceur, a travers tout.
             if p.kind == 4 {
                 let Some(&eye) = p.owner.and_then(|o| owners.get(&o)) else {
@@ -2636,7 +2673,7 @@ impl Server {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * okubi::ACCEL) * okubi::INERTIA;
             }
-            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL | ryujin::RYU_FIREBALL) {
+            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL | ryujin::RYU_FIREBALL | sazae::BULLET) {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
@@ -2644,7 +2681,8 @@ impl Server {
                 p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
-            let mut done = p.age > if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) { 20.0 } else { 6.0 } || (wet && p.kind == montures::SPIT);
+            // La balle de la sazae-oni vole tant qu'elle n'a rien touche.
+            let mut done = (p.kind != sazae::BULLET && p.age > if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) { 20.0 } else { 6.0 }) || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
             for _ in 0..2 {
                 if done {
@@ -2703,6 +2741,12 @@ impl Server {
                         // La boule du Ryujin eclate en brume sans blesser elle-meme.
                         if p.kind == ryujin::RYU_FIREBALL {
                             breaths.push(p.pos);
+                            done = true;
+                            break;
+                        }
+                        // La balle de la sazae-oni : 4 de degats et la Levitation.
+                        if p.kind == sazae::BULLET {
+                            bullet_hits.push((*id, p.vel.normalize_or_zero() * 5.0 + Vec3::Y * 3.0));
                             done = true;
                             break;
                         }
@@ -2768,6 +2812,16 @@ impl Server {
                                 shards.push((m.id, p.owner));
                                 done = true;
                                 break;
+                            }
+                            // La sazae-oni fermee : fleches, kunai et lances rebondissent (Shulker.hurt, AbstractArrow).
+                            if sazae::shut(m) && matches!(p.kind, 0 | 2 | 3) {
+                                p.vel *= -0.1;
+                                p.pierced.push(m.id);
+                                break;
+                            }
+                            // Touchee d'une balle, elle se dedoublera peut-etre (voir `sazae`).
+                            if p.kind == sazae::BULLET && m.kind == mk::SAZAE_ONI {
+                                m.sazae.struck = true;
                             }
                             // La boule du Ryujin eclate en brume sur ce qu'elle touche.
                             if p.kind == ryujin::RYU_FIREBALL {
@@ -2894,6 +2948,10 @@ impl Server {
             }
             if done {
                 gone.push(p.id);
+                if p.kind == sazae::BULLET {
+                    pops.push(p.pos);
+                    continue;
+                }
                 if (6..=9).contains(&p.kind) || matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
                     continue;
                 }
@@ -2917,8 +2975,17 @@ impl Server {
             }
         }
         self.projs.retain(|p| !gone.contains(&p.id));
+        for (id, pos, vel) in courses.into_iter().filter(|c| !gone.contains(&c.0)) {
+            self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: sazae::BULLET }, None);
+        }
         for id in gone {
             self.broadcast(ServerMsg::ProjRemove { id }, None);
+        }
+        for at in pops {
+            self.sound(cell(at), shared::proto::sound::SAZAE, 4);
+        }
+        for (id, knock) in bullet_hits {
+            self.bullet_hits_player(id, knock);
         }
         // Comme dans Minecraft, la difficulte ne regle que les projectiles des creatures, pas ceux des joueurs.
         for (id, dmg, knock, by_mob, kind, owner) in hits {
@@ -3079,7 +3146,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), by: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -3122,7 +3189,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.

@@ -1778,6 +1778,22 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 10.8, 0.0], [7.0, 0.6, 7.0], frame);
             k.b([0.0, 3.2, 0.0], [7.0, 0.6, 7.0], frame);
         }
+        SAZAE_GARA => {
+            // La coquille de sazae : une valve mauve nacree en spirale, cernee d'epines, son interieur pale.
+            let (shell, spine, inner, tip) = (ma(0x9868AC, 0x845898, Pat::Dots), m(0x6A4280), m(0xEADCF0), m(0xC8A0DA));
+            k.b([0.0, 3.0, 0.0], [10.0, 4.0, 10.0], shell);
+            k.b([0.0, 5.4, 0.0], [7.0, 1.2, 7.0], shell);
+            k.b([0.6, 6.6, 0.6], [4.4, 1.2, 4.4], tip);
+            k.b([1.0, 7.6, 1.0], [2.0, 1.0, 2.0], shell);
+            k.b([0.0, 1.2, 0.0], [8.0, 0.6, 8.0], inner);
+            for x in [-5.6, 5.6] {
+                k.b([x, 2.6, -2.5], [1.2, 1.2, 1.2], spine);
+                k.b([x, 2.6, 2.5], [1.2, 1.2, 1.2], spine);
+            }
+            for z in [-5.6, 5.6] {
+                k.b([0.0, 2.6, z], [1.2, 1.2, 1.2], spine);
+            }
+        }
         URUSHI_RENGA => {
             // Une brique de laque ambree, luisante, ses aretes plus sombres.
             let (lac, edge, shine) = (ma(0xC86A1A, 0xA8520E, Pat::Dots), m(0x7A3A0A), m(0xF0B048));

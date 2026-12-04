@@ -112,6 +112,11 @@ type Tir = { partie: BasePart, pos: Vector3, vel: Vector3, genre: number }
 local tirs: { [number]: Tir } = {}
 
 local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
+	-- La balle de la sazae-oni : le serveur redit sa course a chaque tick, elle garde sa piece.
+	if tirs[id] and genre == 15 then
+		tirs[id].pos, tirs[id].vel = pos, vel
+		return
+	end
 	if tirs[id] then
 		tirs[id].partie:Destroy()
 	end
@@ -133,9 +138,12 @@ local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
 	elseif genre == 14 then
 		-- La boule du Ryujin : une sphere de souffle violet.
 		taille, couleur = Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(150, 60, 210)
+	elseif genre == 15 then
+		-- La balle de la sazae-oni : une petite perle nacree.
+		taille, couleur = Vector3.new(0.16, 0.16, 0.16), Color3.fromRGB(236, 226, 250)
 	end
 	local partie = boite(taille * 2 * T, nil, couleur, dossier)
-	if genre == 1 or genre == 13 or genre == 14 then
+	if genre == 1 or genre == 13 or genre == 14 or genre == 15 then
 		partie.Material = Enum.Material.Neon
 	end
 	tirs[id] = { partie = partie, pos = pos, vel = vel, genre = genre }
@@ -232,7 +240,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if m > 0 then
 				t.vel = (t.vel + t.vel / m * 2 * T * dt * 20) * 0.95 ^ (dt * 20)
 			end
-		elseif t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 then
+		elseif t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 and t.genre ~= 15 then
 			t.vel -= Vector3.new(0, 20 * T * dt, 0)
 		end
 		t.pos += t.vel * dt

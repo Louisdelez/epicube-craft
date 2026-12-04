@@ -174,6 +174,7 @@ local VOIX: { [number]: { any } } = {
 	[106] = { "sanglier", 0.75 },
 	[107] = { "clic", 0.8 },
 	[109] = { "araignee", 2.6 },
+	[111] = { "coffre_ferme", 1.2 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -368,6 +369,20 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			-- La tama du Ryujin saute ailleurs.
 			Bruits.jouer("yurei", ou, 0.6, 1.8)
+		end
+	elseif genre == 103 then
+		-- La sazae-oni s'ouvre (0), se ferme (1), tire (2), se teleporte (3) ; sa balle eclate (4).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("coffre_ouvre", ou, 0.7, 0.8)
+		elseif h == 1 then
+			Bruits.jouer("coffre_ferme", ou, 0.7, 0.8)
+		elseif h == 2 then
+			Bruits.jouer("tir", ou, 0.7, 1.6)
+		elseif h == 3 then
+			Bruits.jouer("yurei", ou, 0.7, 1.5)
+		else
+			Bruits.jouer("casse_verre", ou, 0.6, 1.4)
 		end
 	elseif genre == 101 then
 		-- Le yogan-gani s'emballe (0), grelotte (1), retrouve la lave (2).

@@ -171,7 +171,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:endermite` | 8 PV, peut sortir d'une perle lancée, l'enderman le hait | Tama-mushi `TAMA_MUSHI` (`server/src/mobs/tamamushi.rs`, D13a) | identique : 8 PV, 2 de morsure, 0,25, 0,4 × 0,3, arthropode, 5 % par perle à la place du lanceur (pas en paisible), 2400 ticks de vie, chassée par le yūrei à 64 blocs, 3 XP, imitée par le mejiro | **Tama-mushi** née d'une perle d'esprit |
-| `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | — | absent | **Sazae-oni** (coquillage-démon) ; coquille → coffret **jūbako** portatif |
+| `minecraft:shulker` | 30 PV, caché dans sa coquille (armure 20), balle de lévitation ; cités ; coquille → boîte | D13d | fait (posée au sol seulement, pas aux murs ni au plafond ; boîte de collision fixe ; Roblox : couvercle fermé) | **Sazae-oni** (`SAZAE_ONI`) ; coquille → coffret **jūbako** portatif (D13e) |
 
 ## 10. Boss
 
@@ -209,7 +209,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:small_fireball` | blaze/distributeur : 5 dégâts, enflamme | Petite boule du wanyūdō, projectile 1 (`server/src/mobs/wanyudo.rs`, D12d) | identique pour le wanyūdō : 0,1 b/tick accélérée (0,1, inertie 0,95), 5 dégâts, feu 5 s à la cible (pas aux insensibles), feu au bloc selon `mobGriefing` ; le distributeur ne la lance pas encore | Mettre le feu (cible 5 s, bloc touché) |
 | `minecraft:dragon_fireball` | nuage acide 6 dégâts/s au sol | Boule de souffle du Ryūjin, projectile 14 (`server/src/mobs.rs`) | **identique** (D13b) : accélère sans pesanteur, brume de Mal fort de 3 blocs qui s'étale en 30 s | — |
 | `minecraft:wither_skull` | explosion, effet wither ; crânes bleus | — | absent | Crâne maudit d'Orochi |
-| `minecraft:shulker_bullet` | à tête chercheuse, lévitation 10 s | — | absent | Perle volante du sazae-oni |
+| `minecraft:shulker_bullet` | à tête chercheuse, lévitation 10 s | D13d | fait (une flèche ne la détruit pas ; touchant une créature, elle ne la fait pas léviter) | Perle volante du sazae-oni (genre 15) |
 | `minecraft:llama_spit` | 1 dégât | — | absent | Crachat du yak |
 | `minecraft:wind_charge` | lancé par le joueur : rafale, grand saut | Kazedama `KAZEDAMA` (D10p) | fait : rayon 1,2, recul × 1,22, portes et leviers, chute comptée sous la rafale, lanceur | **Kaze-dama** (boule de vent) |
 | `minecraft:breeze_wind_charge` | rafale du breeze | Rafale du kamaitachi (projectile 12, D10p) | fait : rayon 3, recul × 0,6, un point de dégât | Rafale du kamaitachi |

@@ -30,7 +30,7 @@ pub(crate) const INERTIA: f64 = 0.95;
 const SHOOT_RANGE: f64 = 64.0;
 const ROAM: f64 = 16.0;
 /// La portee du bras qui renvoie une boule.
-const REACH: f64 = 3.0;
+pub(crate) const REACH: f64 = 3.0;
 /// La hauteur de son oeil.
 const EYE: f64 = 2.6;
 
@@ -168,7 +168,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: FIREBALL }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: Some(by) });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
     }
 
     /// Un coup dans le vide : la boule de feu d'un okubi a portee du bras, sous le regard, repart ou il regarde a un

@@ -442,7 +442,9 @@ pub const KURO_HEN: Id = LATE_BASE + 59;
 /// Le cristal reiseki (end_crystal) : pose sur l'obsidienne ou la roche-mere, il devient une entite qui soigne le
 /// Ryujin a moins de 32 blocs, et explose (6) au moindre coup. Quatre sur l'autel du retour rappellent le Ryujin.
 pub const REISEKI: Id = LATE_BASE + 60;
-pub const LATE_END: Id = LATE_BASE + 61;
+/// La coquille de sazae (la carapace de shulker), que laisse la sazae-oni.
+pub const SAZAE_GARA: Id = LATE_BASE + 61;
+pub const LATE_END: Id = LATE_BASE + 62;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1964,6 +1966,7 @@ pub fn name(id: Id) -> String {
         KAWARA_HEN => "Tuile kawara",
         KURO_HEN => "Kuro-renga",
         REISEKI => "Cristal reiseki",
+        SAZAE_GARA => "Coquille de sazae",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",

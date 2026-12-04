@@ -233,6 +233,8 @@ pub mod sound {
     pub const GANI: u8 = 101;
     /// Le Ryujin : 0 il crache son souffle, 1 il rugit sur l'autel, 2 il souffle sa brume, 3 sa tama saute ailleurs.
     pub const RYU: u8 = 102;
+    /// La sazae-oni : 0 elle s'ouvre, 1 elle se ferme, 2 elle tire, 3 elle se teleporte, 4 sa balle eclate.
+    pub const SAZAE: u8 = 103;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

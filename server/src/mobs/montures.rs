@@ -192,7 +192,9 @@ pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
     let tough: f64 = worn.iter().flatten().map(|st| items::armor_toughness(st.id)).sum();
     // Le yogan-nuppeppo : 3 par taille.
     let magma = if m.kind == mk::YOGAN_NUPPE { mk::nuppe::magma_armor(m.size.max(1)) } else { 0.0 };
-    (mk::armor(m.kind) + magma + a + points, t + tough)
+    // La sazae-oni fermee : 20 de plus (voir `sazae`).
+    let shell = if super::sazae::shut(m) { super::sazae::COVERED_ARMOR } else { 0.0 };
+    (mk::armor(m.kind) + magma + shell + a + points, t + tough)
 }
 
 /// La marche d'une monture, en blocs par seconde : son attribut de vitesse, a l'echelle de celle de l'uma.

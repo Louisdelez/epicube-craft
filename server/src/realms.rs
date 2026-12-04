@@ -482,6 +482,20 @@ mod tests {
         }
         srv.spawn_cycle();
         assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::REISEKI).count(), 10);
+        // Quatre sazae-oni veillent sur la pagode, fermees, chacune sur un sol.
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.world.ensure(((gen::PAGODA[0] >> 4) + dx, (gen::PAGODA[1] >> 4) + dz));
+            }
+        }
+        srv.spawn_cycle();
+        let sazae: Vec<Vec3> = srv.mobs.iter().filter(|m| m.kind == mk::SAZAE_ONI).map(|m| m.pos).collect();
+        assert_eq!(sazae.len(), 4);
+        for p in sazae {
+            let c = [p.x.floor() as i32, p.y as i32, p.z.floor() as i32];
+            assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
+            assert!(srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b != AIR), "{c:?}");
+        }
         // Le souffle du Ryujin se recueille au tokkuri, et sa brume y perd un demi-bloc.
         let at = Vec3::from(srv.clients[&1].pos);
         srv.breath_cloud(at, 3.0, 0.0, 600);
