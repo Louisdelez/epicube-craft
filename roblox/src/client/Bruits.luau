@@ -115,6 +115,8 @@ local VOIX: { [number]: { any } } = {
 	[40] = { "plouf", 0.7 },
 	-- Le panda : un grognement doux, la voix du tanuki plus grave.
 	[41] = { "tanuki", 0.7 },
+	-- Le higuma : un grognement profond, la voix du sanglier tres grave.
+	[44] = { "sanglier", 0.55 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -227,6 +229,9 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 55 then
+		-- Le higuma se dresse et gronde.
+		Bruits.jouer("sanglier", ou, 1.0, 0.45)
 	elseif genre == 54 then
 		-- Le panda : il mache son bambou (0), il eternue (1), il gemit de peur (2), il mord (3).
 		local sons = {

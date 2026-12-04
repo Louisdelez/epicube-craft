@@ -90,6 +90,10 @@ pub const UMIGAME: u8 = 40;
 pub const PANDA: u8 = 41;
 pub const PANDA_SITTING: u8 = 42;
 pub const PANDA_LYING: u8 = 43;
+/// Le higuma, l'ours d'Hokkaido (l'ours blanc) : neutre, il defend ses oursons et se dresse avant de frapper (voir
+/// `higuma`). Ses modeles : a quatre pattes (44), dresse (45).
+pub const HIGUMA: u8 = 44;
+pub const HIGUMA_STANDING: u8 = 45;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -188,6 +192,7 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le panda : 20 PV (10 pour le faible), vitesse 0,15 (0,07 pour le paresseux), 2 de degats (6 pour le
         // bagarreur), 1,3 x 1,25.
         PANDA => sh(20.0, 1.56, 2.0, 0.0, 16.0, (0.65, 1.25)),
+        HIGUMA => sh(30.0, 2.5, 6.0, 0.0, 20.0, (0.7, 1.4)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -198,7 +203,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -244,6 +249,11 @@ pub const OKAMI_TAME_HP: f64 = 40.0;
 /// L'etat du yagi (`MobState`, gardee dans sa robe) : il crie, il a sa corne gauche, sa corne droite ; il baisse la
 /// tete pour charger.
 /// L'etat visible de l'umigame : elle porte ses oeufs, elle creuse son nid.
+/// L'etat visible du higuma : dresse sur ses pattes arriere.
+pub mod higuma {
+    pub const STANDING: i16 = 1;
+}
+
 pub mod umigame {
     pub const EGG: i16 = 1;
     pub const DIGGING: i16 = 2;
@@ -487,6 +497,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_LYING
     } else if kind == PANDA && state > 0 && state & (crate::panda::SIT | crate::panda::SCARED) != 0 {
         PANDA_SITTING
+    } else if kind == HIGUMA && state > 0 && state & higuma::STANDING != 0 {
+        HIGUMA_STANDING
     } else if kind == NETTAIGYO {
         NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
     } else {

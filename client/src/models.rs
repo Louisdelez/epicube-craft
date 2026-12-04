@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 44] = [
+pub const NAMES: [&str; 46] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -58,6 +58,8 @@ pub const NAMES: [&str; 44] = [
     "panda",
     "panda_assis",
     "panda_couche",
+    "higuma",
+    "higuma_dresse",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1432,6 +1434,41 @@ pub fn panda_tints(gene: u8) -> ([u8; 3], [u8; 3]) {
     }
 }
 
+/// Le higuma, l'ours brun d'Hokkaido : un gros corps brun, le garrot bossu, une tete ronde aux petites oreilles,
+/// le museau clair, de larges pattes plus sombres. Dresse, il se tient sur ses pattes arriere, les bras leves.
+fn higuma(v: &mut Vec<Raw>, standing: bool) {
+    let (fur, dark, muzzle, inner) = ([128, 86, 58], [76, 50, 36], [204, 168, 126], [92, 60, 44]);
+    let iris = [44, 30, 22];
+    if !standing {
+        b(v, [0.0, 0.86, -0.05], [0.42, 0.36, 0.72], fur);
+        b(v, [0.0, 1.12, 0.38], [0.38, 0.14, 0.26], fur);
+        b(v, [0.0, 1.0, 0.88], [0.26, 0.22, 0.22], fur);
+        b(v, [0.0, 0.92, 1.14], [0.13, 0.1, 0.07], muzzle);
+        b(v, [0.0, 0.97, 1.215], [0.05, 0.035, 0.01], BLACK);
+        pair(v, [0.2, 1.24, 0.82], [0.07, 0.07, 0.04], fur);
+        pair(v, [0.2, 1.24, 0.862], [0.04, 0.04, 0.004], inner);
+        eyes(v, 0.12, 1.06, 1.102, 0.035, iris);
+        b(v, [0.0, 1.0, -0.8], [0.06, 0.06, 0.04], fur);
+        for (z, phase) in [(0.45, 1), (-0.5, -1)] {
+            legs(v, [0.26, 0.27, z], [0.13, 0.27, 0.13], fur, phase);
+            feet(v, [0.26, 0.03, z + 0.02], [0.14, 0.03, 0.15], dark, phase, 0.54);
+        }
+    } else {
+        b(v, [0.0, 1.3, -0.1], [0.42, 0.62, 0.36], fur);
+        b(v, [0.0, 1.62, 0.12], [0.3, 0.26, 0.16], fur);
+        b(v, [0.0, 2.16, 0.02], [0.26, 0.22, 0.22], fur);
+        b(v, [0.0, 2.08, 0.3], [0.13, 0.1, 0.07], muzzle);
+        b(v, [0.0, 2.13, 0.375], [0.05, 0.035, 0.01], BLACK);
+        pair(v, [0.2, 2.4, -0.04], [0.07, 0.07, 0.04], fur);
+        pair(v, [0.2, 2.4, 0.002], [0.04, 0.04, 0.004], inner);
+        eyes(v, 0.12, 2.22, 0.262, 0.035, iris);
+        pair_r(v, [0.42, 1.78, 0.3], [0.12, 0.3, 0.12], fur, [-60.0, 0.0, 0.0]);
+        pair(v, [0.42, 1.98, 0.56], [0.13, 0.09, 0.1], dark);
+        pair(v, [0.24, 0.35, -0.1], [0.14, 0.35, 0.15], fur);
+        pair(v, [0.24, 0.03, 0.0], [0.15, 0.03, 0.18], dark);
+    }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1475,6 +1512,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         PANDA => panda(&mut v, 0),
         PANDA_SITTING => panda(&mut v, 1),
         PANDA_LYING => panda(&mut v, 2),
+        HIGUMA => higuma(&mut v, false),
+        HIGUMA_STANDING => higuma(&mut v, true),
         _ => player(&mut v),
     }
     v

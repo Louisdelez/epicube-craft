@@ -112,6 +112,8 @@ pub(crate) struct Body {
     pub on_bed: Option<[i32; 3]>,
     /// Elle a un maitre (la kamoshika ne crache que sur les okami sauvages).
     pub tame: bool,
+    /// Un petit (l'ourson que le higuma defend).
+    pub baby: bool,
 }
 
 /// L'etat du monde au debut du tick des creatures, pour les compagnons (les creatures sont alors sorties du
@@ -267,7 +269,7 @@ impl Server {
             .map(|m| {
                 let (hw, h) = mk::size(m.kind);
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
-                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some() }
+                Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0 }
             })
             .collect();
         scene

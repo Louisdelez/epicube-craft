@@ -130,6 +130,8 @@ pub mod sound {
     pub const UMIGAME: u8 = 53;
     /// Le panda : `pitch` 0 il mange, 1 il eternue, 2 il gemit dans l'orage, 3 il mord.
     pub const PANDA: u8 = 54;
+    /// Le higuma : `pitch` 0 il se dresse et gronde.
+    pub const HIGUMA: u8 = 55;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

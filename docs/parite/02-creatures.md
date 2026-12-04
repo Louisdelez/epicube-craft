@@ -94,7 +94,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:panda` | 20 PV, 6 dégâts, bambou, 7 personnalités (paresseux, agressif…), éternue la boule de slime | Panda (`mk::PANDA` 41, `server/src/mobs/panda.rs`, gènes `shared/src/panda.rs`), D9g | `différent` : le mochi remplace la boule de slime ; pas de roulade visible ni de visage par caractère ; Roblox : debout seulement | **Panda** des bambouseraies |
-| `minecraft:polar_bear` | 30 PV, 6 dégâts, neutre, défend ses petits ; neige | — | absent | **Higuma** (ours brun d'Hokkaidō) |
+| `minecraft:polar_bear` | 30 PV, 6 dégâts, neutre, défend ses petits ; neige | Higuma (`mk::HIGUMA` 44, `server/src/mobs/higuma.rs`), D9h | `différent` : ours brun ; naît dans les neiges (pas de mer gelée) ; n'attaque pas les renards (absents) ; Roblox : sans la pose dressée | **Higuma** (ours brun d'Hokkaidō) |
 | `minecraft:frog` | 10 PV, langue : mange slimes et petits cubes de magma → lumière-grenouille (3 couleurs selon le climat) | — | absent | **Gama** (crapaud) : avale les petits nuppeppō → pierre-luciole |
 | `minecraft:tadpole` | 6 PV, grandit en grenouille, se met en seau | — | absent | **Otamajakushi** |
 | `minecraft:bat` | 6 PV, ambiance des grottes (plafond 15) | — | absent | **Kōmori** (chauve-souris porte-bonheur) |

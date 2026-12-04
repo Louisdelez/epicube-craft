@@ -150,7 +150,7 @@ sugi ou d'un kusu donne un **arbre tombé** de son essence (`fallen_trees`, relu
 |---|---|---|---|---|
 | `plains` | plaine ouverte, villages, chevaux | Plaine de susuki — bois « Plaine » (`OPEN_PLAIN`, D6a) : 0,05 essai par chunk, hinoki et grand hinoki (un sur trois), un nid de mitsubachi sur vingt arbres | `différent` : arbres, densité et nids de Minecraft ; pas de chevaux | — |
 | `sunflower_plains` | variante fleurie, tournesols | — | `absent` | « Plaine de himawari » : champs de tournesols de Hokuryū |
-| `snowy_plains` | plaine gelée, igloos, villages enneigés | Pays de neige, bois « Champs de neige » (`SNOW_FIELD`, D6a) : 0,1 essai de sugi par chunk | `différent` : arbres et densité de Minecraft ; bloc de neige plein (pas de couche) | — |
+| `snowy_plains` | plaine gelée, igloos, villages enneigés | Pays de neige, bois « Champs de neige » (`SNOW_FIELD`, D6a) : 0,1 essai de sugi par chunk | `différent` : arbres et densité de Minecraft ; bloc de neige plein (pas de couche) ; le higuma y naît (1, par 1 ou 2, le second ourson) faute de mer gelée (D9h) | — |
 | `ice_spikes` | pics de glace tassée | — | `absent` | « Forêt de juhyō » : monstres de givre de Zaō, colonnes de glace |
 | `desert` | sable, cactus, pyramides, villages, puits | Dunes — `shared/src/gen.rs:23`, `:103-107` | `différent` : 3 blocs de sable sans grès dessous, 1,6 cactus/chunk, pas de buissons morts ; l'usagi kin y naît (D9d) | — |
 | `swamp` | eaux basses, nénuphars, sorcières, slimes | Marais de lotus — bois « Marais » (`MARSH`, D6a) : hinoki des marais, 2,1 essais par chunk, jusque sous deux cases d'eau | `différent` : arbres et densité de Minecraft, sans leurs lianes ; lotus 1 case sur 6 ; pas de cabane ni de couleur d'eau | — |
