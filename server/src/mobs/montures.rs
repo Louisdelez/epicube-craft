@@ -163,7 +163,7 @@ pub(crate) enum Lead {
 /// plus pour la malle (trois par point de force pour la kamoshika).
 pub(crate) fn gear_slots(kind: u8, chest: bool, strength: u8) -> usize {
     match kind {
-        mk::PIG | mk::RAKUDA | mk::MIIRA_RAKUDA => 1,
+        mk::PIG | mk::YOGAN_GANI | mk::RAKUDA | mk::MIIRA_RAKUDA => 1,
         k if mk::omugai_kind(k) => 2,
         mk::KAMOSHIKA if chest => 2 + 3 * strength.clamp(1, 5) as usize,
         k if mk::chested(k) && chest => 2 + PACK_SLOTS,
@@ -264,6 +264,15 @@ fn ration(kind: u8, id: u16) -> (f64, f64, i32, bool) {
     }
 }
 
+/// L'appat au bout d'un baton qui mene cette monture : le daikon pour le sanglier, le reishi pour le yōgan-gani.
+pub(crate) fn stick_of(kind: u8) -> u16 {
+    if kind == mk::YOGAN_GANI {
+        items::REISHI_STICK
+    } else {
+        items::DAIKON_STICK
+    }
+}
+
 /// L'elan du sanglier emballe (ItemBasedSteering.boostFactor) : 1 + 1,15 x sin(pi x avancement).
 fn boost_factor(boost: Option<(i32, i32)>) -> f64 {
     boost.map_or(1.0, |(t, total)| 1.0 + 1.15 * (t as f64 / total.max(1) as f64 * std::f64::consts::PI).sin())
@@ -272,7 +281,7 @@ fn boost_factor(boost: Option<(i32, i32)>) -> f64 {
 /// L'etat visible d'une monture (voir `shared::mobs::steed`) ; le sanglier ne montre que sa selle.
 pub(crate) fn shown_state(m: &Mob, world: &World) -> Option<i16> {
     use mk::steed::*;
-    if !mk::equine(m.kind) && m.kind != mk::PIG && !mk::omugai_kind(m.kind) {
+    if !mk::equine(m.kind) && !mk::stick_steed(m.kind) && !mk::omugai_kind(m.kind) {
         return None;
     }
     let s = &m.steed;
@@ -286,7 +295,7 @@ pub(crate) fn shown_state(m: &Mob, world: &World) -> Option<i16> {
     if s.chest {
         flags |= CHEST;
     }
-    if s.rear > 0 || (mk::camel_kind(m.kind) && s.sit) {
+    if s.rear > 0 || (mk::camel_kind(m.kind) && s.sit) || (m.kind == mk::YOGAN_GANI && m.gani.cold) {
         flags |= REAR;
     }
     if s.eat > 0 {
@@ -312,7 +321,7 @@ pub(crate) fn state_change(m: &mut Mob, world: &World) -> Option<i16> {
 /// l'atterrissage, et sur quel bloc).
 pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: bool) -> (bool, bool, Option<(f64, B)>) {
     use shared::proto::steer::*;
-    let pig = m.kind == mk::PIG;
+    let pig = mk::stick_steed(m.kind);
     let camel = mk::camel_kind(m.kind);
     let still = settled(m);
     let (hw, h) = m.dims();
@@ -330,7 +339,11 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
     if (on_ground && s.jump == 0.0 && s.rear > 0 && !s.slide) || still {
         (strafe, fwd) = (0.0, 0.0);
     }
-    let speed = if pig {
+    let speed = if m.kind == mk::YOGAN_GANI {
+        // Le yōgan-gani : 0,55 de son pas, 0,35 quand il grelotte (et son pas y perd deja 34 %).
+        let cold = m.gani.cold;
+        0.175 * if cold { 0.66 * 0.35 } else { 0.55 } * boost_factor(s.boost)
+    } else if pig {
         0.25 * 0.225 * boost_factor(s.boost)
     } else if camel && keys & SPRINT != 0 && s.dash == 0 {
         s.stats[1] + 0.1
@@ -462,10 +475,11 @@ impl Server {
     pub(crate) fn steed_riders(&self) -> HashMap<u32, Rider> {
         self.mobs
             .iter()
-            .filter(|m| (mk::equine(m.kind) || m.kind == mk::PIG || mk::omugai_kind(m.kind)) && m.hp > 0.0)
+            .filter(|m| (mk::equine(m.kind) || mk::stick_steed(m.kind) || mk::omugai_kind(m.kind)) && m.hp > 0.0)
             .filter_map(|m| match m.ride.seats.first() {
                 Some(crate::bateau::Seat::Player(p)) => self.clients.get(p).filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id)).map(|c| {
-                    let stick = c.held() == Some(items::DAIKON_STICK) || c.offhand.is_some_and(|st| st.id == items::DAIKON_STICK);
+                    let want = stick_of(m.kind);
+                    let stick = c.held() == Some(want) || c.offhand.is_some_and(|st| st.id == want);
                     (m.id, Rider { id: *p, key: owner_key(&c.account), yaw: c.yaw, pitch: c.pitch, keys: c.steer, stick })
                 }),
                 _ => None,
@@ -772,7 +786,7 @@ impl Server {
     /// Vrai si c'est traite ici ; sinon la vie animale commune s'en charge (le sanglier qu'on nourrit).
     pub(crate) fn steed_interact(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && (mk::equine(m.kind) || m.kind == mk::PIG) && m.hp > 0.0) else { return false };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && (mk::equine(m.kind) || mk::stick_steed(m.kind)) && m.hp > 0.0) else { return false };
         // Le kusare-uma qu'on touche ne s'en va plus (ZombieHorse.interact) ; le hone-uma sauvage ne se laisse pas
         // approcher (SkeletonHorse.mobInteract).
         if matches!(m.kind, mk::KUSARE_UMA | mk::MIIRA_RAKUDA) {
@@ -811,7 +825,7 @@ impl Server {
             }
             return true;
         }
-        if kind == mk::PIG {
+        if mk::stick_steed(kind) {
             // Selle, et sans aliment ni Maj : on le monte. Accroupi, les cisailles reprennent la selle.
             if !food && saddle && !ridden && !sneaking {
                 self.mount(id, mob_id);
@@ -1034,24 +1048,27 @@ impl Server {
         }
     }
 
-    /// Clic droit du daikon au bout d'un baton en menant un sanglier selle : il s'emballe 140 a 980 ticks, s'il ne
-    /// l'est deja, et le baton s'use de 7 crans (use jusqu'au bout, il redevient une canne). Vrai s'il s'emballe.
+    /// Clic droit du daikon au bout d'un baton en menant un sanglier selle (du reishi, un yōgan-gani) : il s'emballe 140
+    /// a 980 ticks, s'il ne l'est deja, et le baton s'use de 7 crans (d'un cran pour le reishi ; use jusqu'au bout, il
+    /// redevient une canne). Vrai s'il s'emballe.
     pub(crate) fn stick_boost(&mut self, id: u32) -> bool {
         let Some(v) = self.clients.get(&id).and_then(|c| c.riding) else { return false };
         if !saddled(&self.world, v) {
             return false;
         }
         let total = self.rng.range(140, 981);
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && m.kind == mk::PIG) else { return false };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == v && mk::stick_steed(m.kind)) else { return false };
+        let (stick, crans) = (stick_of(m.kind), if m.kind == mk::YOGAN_GANI { 1 } else { 7 });
         let driver = matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Player(p)) if *p == id);
-        if !driver || m.steed.boost.is_some() {
+        let held = self.clients.get(&id).and_then(|c| c.held());
+        if !driver || m.steed.boost.is_some() || held != Some(stick) {
             return false;
         }
         m.steed.boost = Some((0, total));
-        let rolls: [f64; 7] = std::array::from_fn(|_| self.rng.d());
+        let rolls: Vec<f64> = (0..crans).map(|_| self.rng.d()).collect();
         let Some(c) = self.clients.get_mut(&id) else { return true };
         if c.mode != shared::rules::CREATIVE {
-            if let Some(st) = c.inv[c.sel].as_mut().filter(|st| st.id == items::DAIKON_STICK) {
+            if let Some(st) = c.inv[c.sel].as_mut().filter(|st| st.id == stick) {
                 // Chaque cran d'usure n'est encaisse qu'une fois sur (Solidite + 1).
                 let keep = 1.0 / (st.ench.level(shared::ench::UNBREAKING) as f64 + 1.0);
                 let worn = rolls.iter().filter(|r| **r < keep).count() as u16;
@@ -1071,7 +1088,7 @@ impl Server {
     pub(crate) fn steed_hud(&mut self) {
         let mut out = Vec::new();
         for (id, c) in self.clients.iter() {
-            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::PIG || mk::omugai_kind(m.kind)))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
+            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || mk::stick_steed(m.kind) || mk::omugai_kind(m.kind)))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
             if hp != c.steed_hp {
                 out.push((*id, hp));
             }

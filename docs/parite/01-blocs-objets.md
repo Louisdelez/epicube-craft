@@ -562,7 +562,7 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:compass` `minecraft:recovery_compass` `minecraft:clock` `minecraft:spyglass` (×4) | boussole, boussole de récupération (lieu de la mort), horloge, longue-vue | — | absent | boussole « hōi-ban », boussole des âmes, horloge « wadokei », lunette « tōmegane » |
 | `minecraft:map` `minecraft:filled_map` (×2) | carte vierge et carte remplie (zoom 0–4) | — | absent | carte « ezu » |
 | `minecraft:*_map` (×16) | 16 cartes d'explorateur (trésor, monument, manoir, villages…) | — | absent | cartes au trésor des pirates « wakō » |
-| `minecraft:lead` `minecraft:name_tag` `minecraft:saddle` `minecraft:carrot_on_a_stick` `minecraft:warped_fungus_on_a_stick` (×5) | laisse, étiquette, selle, cannes à carotte et à champignon | — | absent | longe « tazuna », plaque de nom « nafuda », selle « kura », daikon sur un bâton |
+| `minecraft:lead` `minecraft:name_tag` `minecraft:saddle` `minecraft:carrot_on_a_stick` `minecraft:warped_fungus_on_a_stick` (×5) | laisse, étiquette, selle, cannes à carotte et à champignon | — | absent | longe « tazuna », plaque de nom « nafuda », selle « kura », daikon sur un bâton, reishi sur un bâton (D12g) |
 | `minecraft:goat_horn` | 8 sons de corne | Horagai `HORAGAI` (D9e) : 8 airs, 256 blocs, 7 s de repos | identique (sans le repos montré sur la barre) | conque des yamabushi |
 | `minecraft:debug_stick` | bâton de débogage (créatif) | — | absent (technique) | — |
 

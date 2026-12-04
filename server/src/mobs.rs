@@ -56,6 +56,7 @@ pub(crate) mod gashadokuro;
 pub(crate) mod wanyudo;
 pub(crate) mod inoshishi;
 pub(crate) mod inoshishibito;
+pub(crate) mod yogangani;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -197,6 +198,8 @@ pub struct Mob {
     pub(crate) ino: inoshishi::Inoshishi,
     /// Le peuple sanglier : sa colere, l'or qu'il admire, sa chasse (voir `inoshishibito`).
     pub(crate) hito: inoshishibito::Hito,
+    /// Le yōgan-gani : grelotte-t-il, la lave qu'il rejoint (voir `yogangani`).
+    pub(crate) gani: yogangani::Gani,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -483,6 +486,8 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let list = match kind {
         mk::COW | mk::KOKE_SHIKA => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
+        // Le yōgan-gani : 2 a 5 ficelles.
+        mk::YOGAN_GANI => vec![some(items::STRING, 2, 5, rng)],
         mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA => vec![some(items::LEATHER, 0, 2, rng)],
         // Le hone-uma laisse 0 a 2 os, le kusare-uma 2 a 3 chairs putrides.
         mk::HONE_UMA => vec![some(items::BONE, 0, 2, rng)],
@@ -718,6 +723,7 @@ impl Server {
             wanyudo: wanyudo::Wanyudo::default(),
             ino: inoshishi::Inoshishi::default(),
             hito: inoshishibito::Hito::default(),
+            gani: yogangani::Gani::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -899,7 +905,7 @@ impl Server {
             m.hp = s.hp.min(m.max_hp());
         }
         // Une monture : son maitre, sa robe, sa confiance, ses qualites ; son harnachement et sa malle.
-        if mk::equine(s.kind) || s.kind == mk::PIG {
+        if mk::equine(s.kind) || mk::stick_steed(s.kind) {
             if mk::equine(s.kind) {
                 m.pet.owner = s.owner.filter(|k| !k.is_empty());
                 m.pet.variant = s.variant;
@@ -1016,7 +1022,7 @@ impl Server {
             })
             .map(|mut s| {
                 // Le harnachement d'une monture : la selle et le bajo a part, la malle dans `cargo`.
-                if mk::equine(s.kind) || s.kind == mk::PIG {
+                if mk::equine(s.kind) || mk::stick_steed(s.kind) {
                     let mut all = std::mem::take(&mut s.cargo);
                     let rest = if all.len() > 2 { all.split_off(2) } else { Vec::new() };
                     s.gear = all;
@@ -1106,7 +1112,7 @@ impl Server {
         let mounts: HashMap<u32, (u32, u8, Vec3)> = self
             .mobs
             .iter()
-            .filter(|v| (mk::equine(v.kind) || v.kind == mk::CHICKEN || mk::omugai_kind(v.kind)) && v.hp > 0.0)
+            .filter(|v| (mk::equine(v.kind) || matches!(v.kind, mk::CHICKEN | mk::YOGAN_GANI) || mk::omugai_kind(v.kind)) && v.hp > 0.0)
             .filter_map(|v| match v.ride.seats.first() {
                 Some(crate::bateau::Seat::Mob(x)) => Some((*x, (v.id, v.kind, v.vel))),
                 _ => None,
@@ -1376,7 +1382,7 @@ impl Server {
             // Lenteur IV : 60 % de vitesse en moins.
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 };
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
@@ -1497,11 +1503,16 @@ impl Server {
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { self.boar_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // Le yōgan-gani a-t-il chaud ? Son petit, assis sur lui, a chaud comme lui (voir `yogangani`).
+            if m.kind == mk::YOGAN_GANI {
+                let carrier = m.seat.map(|_| yogangani::warm(&self.world, m.pos - Vec3::Y * 0.95));
+                self.gani_tick(m, carrier);
+            }
             // Le peuple sanglier : l'or, la colere, la chasse, la fuite (voir `inoshishibito`).
             let pet = if mk::piglin_kind(m.kind) && m.seat.is_none() { self.hito_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
-            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
+            let lead = if (mk::equine(m.kind) || mk::stick_steed(m.kind) || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
@@ -1707,9 +1718,12 @@ impl Server {
                 let raid = if m.kind == mk::FUNAYUREI && day { self.funa_idle(m, speed, day, &mut paths) } else { None };
                 let raid = if raid.is_none() && mk::oni_kind(m.kind) { self.oni_egg_step(m, speed, &mut paths) } else { raid };
                 let raid = if raid.is_none() && m.kind == mk::FUNAYUREI && !day { self.funa_idle(m, speed, day, &mut paths) } else { raid };
+                // Le yōgan-gani qui grelotte retourne a la lave (voir `yogangani`).
+                let lava = if m.kind == mk::YOGAN_GANI && partner.is_none() && lured.is_none() { self.gani_seek(m, speed) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if raid.is_some() => (want, face) = raid.unwrap_or_default(),
+                    _ if lava.is_some() => (want, face) = lava.unwrap_or_default(),
                     _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if fox.is_some() => (want, face) = fox.unwrap_or_default(),
@@ -1826,7 +1840,7 @@ impl Server {
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
             // Le wanyudo aussi craint l'eau et la pluie (isSensitiveToWater).
-            if matches!(m.kind, mk::SHADE | mk::BRAISIER) {
+            if matches!(m.kind, mk::SHADE | mk::BRAISIER | mk::YOGAN_GANI) {
                 let wet = self.world.get(head).is_some_and(|(b, _)| b == WATER) || self.world.get(c).is_some_and(|(b, _)| b == WATER) || self.precip_at(head) == crate::meteo::Precip::Rain;
                 if wet && m.hurt_cd <= 0.0 {
                     m.hp -= 1.0;
@@ -1888,6 +1902,9 @@ impl Server {
                     }
                 } else if body == WATER {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
+                } else if body == LAVA && m.kind == mk::YOGAN_GANI {
+                    // Le yōgan-gani remonte a la surface de la lave (Strider.floatStrider : 0,5 de son elan, plus 0,05).
+                    m.vel.y = m.vel.y * 0.5 + 1.0;
                 } else if body == LAVA && m.kind == mk::YOGAN_NUPPE {
                     // Le yogan-nuppeppo nage dans la lave : il s'y hisse, quatre ticks sur cinq (FloatGoal, jumpInLiquid).
                     if self.rng.d() < 0.8 {
@@ -1976,6 +1993,8 @@ impl Server {
                 };
                 move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
             };
+            // La lave porte le yōgan-gani (voir `yogangani`).
+            let r = if m.kind == mk::YOGAN_GANI && m.seat.is_none() && yogangani::stand(&self.world, m) { shared::physics::d::MoveResult { on_ground: true, hit_wall: r.hit_wall } } else { r };
             // Qui se pose sur des oeufs d'umigame, ou s'y tient, peut en ecraser un.
             if r.on_ground && m.kind != mk::UMIGAME && m.seat.is_none() {
                 let under = cell(m.pos + Vec3::Y * 0.05);

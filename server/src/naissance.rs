@@ -291,7 +291,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO | mk::YAMANEKO | mk::KESARAN)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO | mk::YAMANEKO | mk::KESARAN | mk::YOGAN_GANI)
 }
 
 impl Server {
@@ -349,11 +349,14 @@ impl Server {
             chunks.swap(i, j);
         }
         let mut budget = LIGHT_BUDGET;
-        // Yomi : ses monstres seulement (voir `yomi_monsters`).
+        // Yomi : ses monstres (voir `yomi_monsters`), et les yōgan-gani avec les animaux (voir `mobs::yogangani`).
         if self.dim == 1 {
             for key in chunks {
                 if hostile_on && monsters < monster_cap {
                     monsters += self.spawn_in_chunk(key, &[], true, &players, &mut budget);
+                }
+                if friendly && creatures < creature_cap {
+                    creatures += self.spawn_striders(key, &players, &mut budget);
                 }
             }
             return;

@@ -296,6 +296,7 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" X ", "XIX"], &[('X', LEATHER), ('I', IRON_INGOT)], SADDLE, 1);
         add(&mut v, &["X X", "XXX", "X X"], &[('X', LEATHER)], BAJO_LEATHER, 1);
         add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', CARROT_ITEM)], DAIKON_STICK, 1);
+        add(&mut v, &["R ", " D"], &[('R', FISHING_ROD), ('D', crate::blocks::REISHI as Id)], REISHI_STICK, 1);
         // Cuisine : le riz se cuit d'abord, puis se faconne.
         add(&mut v, &["RRR"], &[('R', COOKED_RICE)], BREAD, 1);
         add(&mut v, &["F", "R"], &[('F', RAW_FISH), ('R', COOKED_RICE)], SUSHI, 2);

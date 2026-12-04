@@ -850,6 +850,7 @@ impl Server {
             Ok("gashadokuro") => srv.demo_gashadokuro(),
             Ok("inoshishi") => srv.demo_inoshishi(),
             Ok("inoshishibito") => srv.demo_inoshishibito(),
+            Ok("yogangani") => srv.demo_yogangani(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2770,8 +2771,8 @@ impl Server {
             self.rod_use(id);
             return true;
         }
-        // Le daikon au bout d'un baton emballe le sanglier selle que l'on mene.
-        if !busy && self.clients.get(&id).is_some_and(|c| c.held() == Some(items::DAIKON_STICK)) && self.stick_boost(id) {
+        // Le daikon au bout d'un baton emballe le sanglier selle que l'on mene, le reishi le yōgan-gani.
+        if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::DAIKON_STICK | items::REISHI_STICK))) && self.stick_boost(id) {
             return true;
         }
         if let Some((pos, place)) = target {

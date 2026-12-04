@@ -141,6 +141,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // Le peuple sanglier : un grognement plus vif ; le musha, plus grave.
         mk::INOSHISHI_BITO => ("sanglier", 1.05),
         mk::INOSHISHI_MUSHA => ("sanglier", 0.75),
+        // Le yōgan-gani : un cliquetis de pinces, un gargouillis de lave.
+        mk::YOGAN_GANI => ("clic", 0.8),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -510,6 +512,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("sanglier", Some(at), 0.9, 1.1, audio::RANGE),
             2 => audio::play_tuned("sanglier", Some(at), 1.0, 0.8, audio::RANGE),
             _ => audio::play_tuned("yurei", Some(at), 0.9, 0.7, audio::RANGE),
+        },
+        // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
+        kind::GANI => match pitch {
+            0 => audio::play_tuned("clic", Some(at), 1.0, 1.3, audio::RANGE),
+            1 => audio::play_tuned("clic", Some(at), 0.7, 0.6, audio::RANGE),
+            _ => audio::play_tuned("plouf", Some(at), 0.8, 0.6, audio::RANGE),
         },
         // Le wanyudo s'embrase (0), il crache (1).
         kind::WANYUDO => match pitch {

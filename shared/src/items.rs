@@ -435,7 +435,9 @@ pub const OMAMORI: Id = LATE_BASE + 56;
 /// La fiole du mauvais presage (ominous_bottle) : bue, elle donne le Mauvais presage (de I a V selon sa parure
 /// `art`) pour 100 minutes. Le chef d'une bande qui meurt hors d'un raid la laisse.
 pub const OMINOUS_BOTTLE: Id = LATE_BASE + 57;
-pub const LATE_END: Id = LATE_BASE + 58;
+/// Le reishi au bout d'un baton (le champignon biscornu au bout d'un baton) : il mene le yōgan-gani selle.
+pub const REISHI_STICK: Id = LATE_BASE + 58;
+pub const LATE_END: Id = LATE_BASE + 59;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -777,6 +779,8 @@ pub fn max_dur(id: Id) -> u16 {
             LIGHTER | FISHING_ROD => 64,
             // Sept crans par coup de baton au sanglier.
             DAIKON_STICK => 25,
+            // Un cran par coup de baton au yōgan-gani.
+            REISHI_STICK => 100,
             SHEARS => 238,
             YUMI => 384,
             DOKYU => 465,
@@ -1926,6 +1930,7 @@ pub fn name(id: Id) -> String {
         BAJO_DIAMOND => "Bajo de diamant",
         BAJO_TAMAHAGANE => "Bajo de tamahagane",
         DAIKON_STICK => "Daikon au bout d'un baton",
+        REISHI_STICK => "Reishi au bout d'un baton",
         HOKO_WOOD => "Hoko de bois",
         HOKO_STONE => "Hoko de pierre",
         HOKO_IRON => "Hoko de fer",

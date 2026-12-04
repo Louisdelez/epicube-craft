@@ -241,6 +241,17 @@ pub const INOSHISHI_BITO: u8 = 105;
 /// L'inoshishi-musha, le guerrier des bastions (la brute piglin, PiglinBrute) : 50 PV, hache d'or, toujours hostile.
 pub const INOSHISHI_MUSHA: u8 = 106;
 
+/// Le yōgan-gani, le crabe de lave de Yomi (l'arpenteur, Strider) : 20 PV, il marche sur la lave et grelotte hors
+/// d'elle ; le reishi le nourrit ; on le monte selle, le reishi au bout d'un baton a la main.
+pub const YOGAN_GANI: u8 = 107;
+/// Le modele du yōgan-gani qui grelotte, hors de la lave.
+pub const YOGAN_GANI_COLD: u8 = 108;
+
+/// Les montures qu'on mene d'un appat au bout d'un baton (ItemSteerable) : le sanglier et le yōgan-gani.
+pub fn stick_steed(kind: u8) -> bool {
+    matches!(kind, PIG | YOGAN_GANI)
+}
+
 /// Le peuple sanglier de Yomi (AbstractPiglin) : l'inoshishi-bito et l'inoshishi-musha.
 pub fn piglin_kind(kind: u8) -> bool {
     matches!(kind, INOSHISHI_BITO | INOSHISHI_MUSHA)
@@ -305,7 +316,7 @@ pub fn hostile(kind: u8) -> bool {
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
 pub fn fire_immune(kind: u8) -> bool {
-    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO)
+    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -462,6 +473,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // L'inoshishi-bito : 16 PV, 0,35 de vitesse, 5 d'attaque ; l'inoshishi-musha : 50 PV, 7 d'attaque.
         INOSHISHI_BITO => sh(16.0, 3.1, 5.0, 0.0, 16.0, (0.3, 1.95)),
         INOSHISHI_MUSHA => sh(50.0, 3.1, 7.0, 0.0, 16.0, (0.3, 1.95)),
+        // Le yōgan-gani : 20 PV, 0,175 de vitesse (1,54 bloc par seconde), 0,9 x 1,7.
+        YOGAN_GANI => sh(20.0, 1.54, 0.0, 0.0, 16.0, (0.45, 1.7)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -516,7 +529,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI | YOGAN_GANI)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -734,7 +747,7 @@ pub fn chested(kind: u8) -> bool {
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
 pub fn saddleable(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA) || omugai_kind(kind)
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | MIIRA_RAKUDA) || omugai_kind(kind)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
@@ -758,7 +771,7 @@ pub fn max_temper(kind: u8) -> i32 {
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
 pub fn rideable(kind: u8) -> bool {
-    vehicle(kind) || equine(kind) || kind == PIG || omugai_kind(kind)
+    vehicle(kind) || equine(kind) || stick_steed(kind) || omugai_kind(kind)
 }
 
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
@@ -840,6 +853,8 @@ pub mod steed {
     pub const EAT: i16 = 16;
     /// Le rakuda (qui ne se cabre jamais) est assis.
     pub const SIT: i16 = REAR;
+    /// Le yōgan-gani (qui ne se cabre pas non plus) grelotte, hors de la lave.
+    pub const COLD: i16 = REAR;
 
     pub fn pack(flags: i16, armor: u8, robe: u8, marks: u8) -> i16 {
         (flags & 31) | ((armor as i16 & 7) << 5) | ((robe as i16 & 7) << 8) | ((marks as i16 & 7) << 11)
@@ -915,6 +930,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         YUKI_DARUMA_BARE
     } else if kind == NOBUSHI && state > 0 && state & 1 != 0 {
         NOBUSHI_TAISHO
+    } else if kind == YOGAN_GANI && state > 0 && state & steed::COLD != 0 {
+        YOGAN_GANI_COLD
     } else if kind == BRAISIER && state > 0 {
         WANYUDO_LIT
     } else if kind == OKUBI && state > 0 {
@@ -945,7 +962,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA | MIIRA_RAKUDA => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | YOGAN_GANI | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
         _ => 0,
     }
 }
@@ -1048,6 +1065,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             [yaw.sin() * f, 1.4, yaw.cos() * f]
         }
         PIG => [0.0, 0.32, 0.0],
+        // Sur le yōgan-gani : a 1,7 - 0,19, moins les 0,6 du cavalier.
+        YOGAN_GANI => [0.0, 0.91, 0.0],
         // Le cavalier de l'ushi-oni : sa selle a 2,1375, moins les 0,6 dont il s'y enfonce.
         USHI_ONI => [0.0, 1.5375, 0.0],
         // Le petit oni sur sa poule : a mi-hauteur moins 0,1, un dixieme de bloc en arriere (Chicken.positionRider).
@@ -1094,6 +1113,7 @@ pub fn lure(kind: u8) -> Option<Id> {
     match kind {
         COW | SHEEP | YAGI | KOKE_SHIKA => Some(items::WHEAT_ITEM),
         PIG => Some(items::CARROT_ITEM),
+        YOGAN_GANI => Some(crate::blocks::REISHI as Id),
         CHICKEN => Some(items::SEEDS),
         USAGI => Some(items::CARROT_ITEM),
         UMIGAME => Some(crate::blocks::AMAMO as Id),
@@ -1127,6 +1147,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         GAMA | OTAMA => id == items::MOCHI,
         // Le yama-inoshishi : le lycoris rouge (le champignon carmin).
         YAMA_INOSHISHI => id == crate::blocks::FLOWER as Id,
+        // Le yōgan-gani : le reishi (le champignon biscornu).
+        YOGAN_GANI => id == crate::blocks::REISHI as Id,
         // Le baku : les graines de kagaribibana.
         BAKU => id == items::KAGARI_TANE,
         // Le senzankō : l'oeil de tsuchigumo.
@@ -1166,6 +1188,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         HONE_UMA => false,
         KUSARE_UMA => id == crate::blocks::BENITENGU as Id,
         PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
+        YOGAN_GANI => id == crate::blocks::REISHI as Id || id == items::REISHI_STICK,
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
         // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
@@ -1180,6 +1203,8 @@ pub fn tempt_speed(kind: u8) -> f64 {
     match kind {
         COW | KOKE_SHIKA | BAKU | SENZANKO => 1.25,
         PIG => 1.2,
+        // Le yōgan-gani suit le reishi a 1,4.
+        YOGAN_GANI => 1.4,
         SHEEP | UMIGAME => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
         NEKO => 0.6,

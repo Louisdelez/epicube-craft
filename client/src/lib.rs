@@ -4215,7 +4215,7 @@ impl App {
             }
             // Une monture : la robe de l'uma, la toison de la kamoshika teignent leur pelage ; cabree, elle se dresse ;
             // elle ne marche pas en broutant ; le rakuda assis pose son ventre au sol (ses pattes repliees dessous).
-            let steed = (mk::equine(m.kind) || m.kind == mk::PIG || mk::omugai_kind(m.kind)).then(|| m.state.max(0.0) as i16);
+            let steed = (mk::equine(m.kind) || mk::stick_steed(m.kind) || mk::omugai_kind(m.kind)).then(|| m.state.max(0.0) as i16);
             if let Some(s) = steed {
                 let tint = match m.kind {
                     mk::UMA => Some(models::ROBES[mk::steed::robe(s) as usize % models::ROBES.len()]),

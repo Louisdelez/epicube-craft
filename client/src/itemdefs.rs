@@ -69,7 +69,7 @@ pub fn pose(id: Id) -> Pose {
         YUMI => Pose::Roll(-28.0),
         YARI | NAGINATA | TANTO | TETSUBO | KUNAI | ARROW | YAKITORI | SHEARS | DOKYU => Pose::Tool,
         _ if hoko(id).is_some() => Pose::Tool,
-        FISHING_ROD | DAIKON_STICK => Pose::Roll(-24.0),
+        FISHING_ROD | DAIKON_STICK | REISHI_STICK => Pose::Roll(-24.0),
         BAJO_LEATHER | BAJO_IRON | BAJO_GOLD | BAJO_DIAMOND | BAJO_TAMAHAGANE | BAJO_COPPER => Pose::Flat,
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
@@ -1617,6 +1617,17 @@ pub fn design(id: Id) -> Kit {
             k.r([4.9, 8.2, 0.0], [2.6, 3.4, 2.6], w, [0.0, 0.0, -18.0]);
             k.r([5.5, 5.8, 0.0], [1.6, 2.2, 1.6], w, [0.0, 0.0, -18.0]);
             k.r([4.4, 10.2, 0.0], [2.2, 1.0, 2.2], m(0x7CB45A), [0.0, 0.0, -18.0]);
+        }
+        REISHI_STICK => {
+            // La canne de bambou, et au bout de la ligne un reishi de Yomi, chapeau rouge laque.
+            k.b([0.0, 4.4, 0.0], [1.0, 8.4, 1.0], BAMBOO);
+            k.b([0.0, 12.0, 0.0], [0.7, 7.4, 0.7], BAMBOO);
+            k.b([0.0, 1.9, 0.0], [1.4, 3.4, 1.4], ma(0x3A2A22, 0xECE2C6, Pat::Wrap));
+            k.b([0.0, 0.3, 0.0], [1.5, 0.6, 1.5], GOLD);
+            k.seg([0.2, 15.5], [4.6, 10.4], 0.5, 0.5, m(0xECE2C6));
+            k.r([4.8, 7.4, 0.0], [0.8, 2.4, 0.8], m(0xE8D8B0), [0.0, 0.0, -18.0]);
+            k.r([4.4, 9.4, 0.0], [3.0, 1.0, 3.0], ma(0xB8281E, 0x7A1410, Pat::Bands), [0.0, 0.0, -18.0]);
+            k.r([4.3, 10.2, 0.0], [2.0, 0.6, 2.0], m(0xD24A2E), [0.0, 0.0, -18.0]);
         }
         FISHING_ROD => {
             k.b([0.0, 4.4, 0.0], [1.0, 8.4, 1.0], BAMBOO);

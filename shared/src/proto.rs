@@ -229,6 +229,8 @@ pub mod sound {
     pub const INOSHISHI: u8 = 99;
     /// Le peuple sanglier : 0 il admire l'or, 1 il jette ce qu'il troque, 2 il se fache, 3 il devient gaki.
     pub const HITO: u8 = 100;
+    /// Le yōgan-gani : 0 il s'emballe, 1 il se met a grelotter, 2 il retrouve la lave.
+    pub const GANI: u8 = 101;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

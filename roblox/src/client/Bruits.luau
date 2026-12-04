@@ -172,6 +172,7 @@ local VOIX: { [number]: { any } } = {
 	[104] = { "sanglier", 0.4 },
 	[105] = { "sanglier", 1.05 },
 	[106] = { "sanglier", 0.75 },
+	[107] = { "clic", 0.8 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -353,6 +354,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			Bruits.jouer("sanglier", ou, 1.0, 0.8)
 		else
 			Bruits.jouer("yurei", ou, 0.9, 0.7)
+		end
+	elseif genre == 101 then
+		-- Le yogan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("clic", ou, 1.0, 1.3)
+		elseif h == 1 then
+			Bruits.jouer("clic", ou, 0.7, 0.6)
+		else
+			Bruits.jouer("plouf", ou, 0.8, 0.6)
 		end
 	elseif genre == 97 then
 		-- Le wanyudo s'embrase (0), il crache (1).

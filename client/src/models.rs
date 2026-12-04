@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 107] = [
+pub const NAMES: [&str; 109] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -121,6 +121,8 @@ pub const NAMES: [&str; 107] = [
     "tatarigami",
     "inoshishi_bito",
     "inoshishi_musha",
+    "yogan_gani",
+    "yogan_gani_cold",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -392,6 +394,50 @@ fn inoshishi_bito(v: &mut Vec<Raw>, musha: bool) {
     } else {
         // L'anneau d'or au groin.
         b(v, [0.0, 1.535, 0.33], [0.035, 0.02, 0.012], gold);
+    }
+}
+
+/// Le yōgan-gani, le crabe de lave de Yomi : une carapace large et basse, fendue de lave qui luit, haut perchee
+/// sur six longues pattes ; deux pinces devant, deux yeux sur leurs pedoncules. Hors de la lave, il grelotte :
+/// gris-violet, les fentes eteintes.
+fn yogan_gani(v: &mut Vec<Raw>, cold: bool) {
+    let (shell, dark, crack, glow, leg) = if cold {
+        ([120, 106, 132], [76, 66, 88], [104, 92, 120], [150, 136, 170], [96, 84, 108])
+    } else {
+        ([196, 64, 40], [110, 30, 28], [255, 132, 36], [255, 214, 96], [150, 46, 34])
+    };
+    // Six longues pattes, trois de chaque cote, en deux pas alternes.
+    for (z, phase) in [(0.22f32, 1i8), (0.0, -1), (-0.22, 1)] {
+        legs(v, [0.36, 0.6, z], [0.05, 0.5, 0.05], leg, phase);
+        feet(v, [0.38, 0.06, z], [0.06, 0.06, 0.06], dark, phase, 1.1);
+    }
+    pair_r(v, [0.33, 1.08, 0.0], [0.07, 0.07, 0.3], dark, [0.0, 0.0, 20.0]);
+    // La carapace, son rebord, son dos bombe ; les fentes de lave qui la parcourent.
+    b(v, [0.0, 1.26, 0.0], [0.42, 0.2, 0.36], shell);
+    b(v, [0.0, 1.1, 0.0], [0.44, 0.04, 0.38], dark);
+    b(v, [0.0, 1.46, -0.02], [0.32, 0.04, 0.28], shell);
+    for (x, z, w, d, a) in [(-0.18f32, 0.1f32, 0.12f32, 0.012f32, 30.0f32), (0.16, -0.12, 0.14, 0.012, -24.0), (0.06, 0.18, 0.08, 0.01, 70.0), (-0.12, -0.2, 0.1, 0.01, -60.0)] {
+        r(v, [x, 1.502, z], [w, 0.004, d], crack, [0.0, a, 0.0]);
+    }
+    for (x, y, z) in [(0.0f32, 1.26f32, 0.362f32), (0.2, 1.3, 0.362), (-0.22, 1.22, 0.362)] {
+        b(v, [x, y, z], [0.012, 0.08, 0.004], crack);
+    }
+    pair(v, [0.422, 1.26, 0.1], [0.004, 0.012, 0.12], crack);
+    // Les pinces, levees devant lui.
+    pair_r(v, [0.3, 1.12, 0.44], [0.06, 0.06, 0.14], shell, [-20.0, 0.0, 0.0]);
+    pair(v, [0.32, 1.2, 0.6], [0.09, 0.08, 0.08], shell);
+    pair(v, [0.36, 1.27, 0.68], [0.035, 0.035, 0.08], dark);
+    pair(v, [0.28, 1.14, 0.68], [0.03, 0.03, 0.07], dark);
+    // Les yeux sur leurs pedoncules, la bouche.
+    pair(v, [0.12, 1.56, 0.3], [0.025, 0.08, 0.025], leg);
+    pair(v, [0.12, 1.66, 0.3], [0.05, 0.05, 0.05], [246, 238, 214]);
+    pair(v, [0.12, 1.66, 0.352], [0.025, 0.03, 0.004], BLACK);
+    b(v, [0.0, 1.16, 0.362], [0.12, 0.03, 0.006], dark);
+    if !cold {
+        // Les gouttes de lave sur son dos.
+        for (x, z) in [(0.22f32, 0.16f32), (-0.24, -0.06), (0.06, -0.2)] {
+            b(v, [x, 1.53, z], [0.03, 0.02, 0.03], glow);
+        }
     }
 }
 
@@ -1513,7 +1559,15 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
     };
     let s = |p: [f32; 3]| [p[0] * k, p[1] * k, p[2] * k];
     let (leather, red, metal) = ([120, 72, 42], [196, 52, 48], [214, 182, 96]);
-    if saddle && kind == PIG {
+    if saddle && kind == YOGAN_GANI {
+        // La selle du yōgan-gani, sanglee sur sa carapace.
+        v.push(([0.0, 1.53, -0.02], [0.26, 0.035, 0.22], leather));
+        v.push(([0.0, 1.57, -0.02], [0.18, 0.02, 0.16], red));
+        v.push(([0.0, 1.58, 0.17], [0.06, 0.05, 0.04], leather));
+        for x in [0.43, -0.43] {
+            v.push(([x, 1.3, -0.02], [0.012, 0.2, 0.05], leather));
+        }
+    } else if saddle && kind == PIG {
         v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
         v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
         v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
@@ -3278,6 +3332,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         TATARIGAMI => tatarigami(&mut v),
         INOSHISHI_BITO => inoshishi_bito(&mut v, false),
         INOSHISHI_MUSHA => inoshishi_bito(&mut v, true),
+        YOGAN_GANI => yogan_gani(&mut v, false),
+        YOGAN_GANI_COLD => yogan_gani(&mut v, true),
         WYRM => ryujin(&mut v),
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),

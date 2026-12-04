@@ -229,6 +229,10 @@ impl Server {
         if mk::piglin_kind(kind) {
             return self.hito_finalize(id);
         }
+        // Le yōgan-gani : son jockey, ou son petit (voir `yogangani`).
+        if kind == mk::YOGAN_GANI {
+            return self.gani_finalize(id, true);
+        }
         // Le nuppeppo : sa taille (voir `nuppe`).
         if mk::nuppe_kind(kind) {
             return self.nuppe_finalize(id);
