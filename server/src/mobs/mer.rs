@@ -178,6 +178,9 @@ pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
         (mk::NETTAIGYO, _) => items::NETTAIGYO,
         _ => items::FUGU,
     };
+    if kind == mk::OTAMA {
+        return vec![];
+    }
     let mut list = vec![Stack::new(body, 1)];
     if rng.range(0, 20) == 0 {
         list.push(Stack::new(items::FERTILIZER, 1));
@@ -288,10 +291,18 @@ impl Server {
                 self.join_school(m, shoal, max, acts);
             }
             // Ou aller, et a quel pas.
-            let threat = (m.kind != mk::FUGU).then(|| players.iter().map(|p| (p.1, p.1.distance(m.pos))).filter(|p| p.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1))).flatten();
+            let threat = !matches!(m.kind, mk::FUGU | mk::OTAMA);
+            let threat = threat.then(|| players.iter().map(|p| (p.1, p.1.distance(m.pos))).filter(|p| p.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1))).flatten();
             let leader = m.swim.leader.and_then(|l| shoal.iter().find(|f| f.0 == l)).map(|f| f.2);
             let mut aim: Option<(Vec3, f64)> = None;
-            if let Some((p, d)) = threat {
+            // L'otamajakushi suit le mochi tenu a 10 blocs.
+            let tempt = (m.kind == mk::OTAMA).then(|| players.iter().filter(|p| !p.3 && p.2 == Some(items::MOCHI) && p.1.distance(m.pos) < 10.0).map(|p| p.1).min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))).flatten();
+            if let Some(p) = tempt {
+                m.swim.goal = None;
+                if p.distance(m.pos) > 1.5 {
+                    aim = Some(((p - m.pos).normalize_or_zero(), 1.0));
+                }
+            } else if let Some((p, d)) = threat {
                 m.swim.goal = None;
                 aim = Some(((m.pos - p).normalize_or_zero(), if d < 7.0 { 1.4 } else { 1.6 }));
             } else if let Some(l) = leader {
@@ -439,6 +450,8 @@ impl Server {
         }
         let art = match m.kind {
             mk::SAKE => m.pet.variant.min(2) as u64 + 1,
+            // L'otamajakushi garde son age (en secondes avant de grandir).
+            mk::OTAMA => (-m.age).max(0.0).ceil() as u64 + 1,
             mk::NETTAIGYO => m.swim.robe as u64 + 1,
             _ => 0,
         };
@@ -464,7 +477,8 @@ impl Server {
     pub(crate) fn release_fish(&mut self, bucket: Stack, at: [i32; 3]) {
         let Some(kind) = items::fish_bucket(bucket.id) else { return };
         let id = self.next_drop;
-        self.spawn_mob(kind, Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.1, at[2] as f64 + 0.5), 0.0, mk::max_hp(kind));
+        let age = if kind == mk::OTAMA { -(if bucket.art == 0 { mk::BABY_TIME } else { (bucket.art - 1) as f64 }).max(1.0) } else { 0.0 };
+        self.spawn_mob(kind, Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.1, at[2] as f64 + 0.5), age, mk::max_hp(kind));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
             m.pet.kept = true;
             if kind == mk::SAKE {

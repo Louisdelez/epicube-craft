@@ -15,6 +15,7 @@ pub(crate) mod montures;
 pub(crate) mod usagi;
 pub(crate) mod yagi;
 pub(crate) mod umigame;
+pub(crate) mod gama;
 pub(crate) mod higuma;
 pub(crate) mod panda;
 
@@ -119,6 +120,8 @@ pub struct Mob {
     pub(crate) panda: panda::Panda,
     /// Ce qui fait d'un higuma un higuma (voir `higuma`).
     pub(crate) higuma: higuma::Higuma,
+    /// Ce qui fait d'un gama un gama (voir `gama`).
+    pub(crate) gama: gama::Gama,
 }
 
 impl Mob {
@@ -288,6 +291,22 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
+    /// Un petit de l'eau grandit (les creatures de l'eau ne passent pas par la vie des animaux de la terre) ;
+    /// l'otamajakushi qui grandit devient gama.
+    fn aquatic_growth(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
+        if m.age >= 0.0 || m.age_lock {
+            return;
+        }
+        m.age += DT;
+        if m.age >= 0.0 {
+            if m.kind == mk::OTAMA {
+                acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
+                self.otama_grows_up(m);
+            }
+            acts.push(Act::Send(Self::mob_msg(m)));
+        }
+    }
+
     fn mob_msg(m: &Mob) -> ServerMsg {
         ServerMsg::MobSpawn { id: m.id, kind: m.kind, skin: m.skin, pos: m.pos.to_array(), yaw: m.yaw, baby: m.age < 0.0 }
     }
@@ -307,6 +326,7 @@ impl Server {
                     .or_else(|| umigame::shown_state(m))
                     .or_else(|| panda::shown_state(m, self.panda_scared(m)))
                     .or_else(|| higuma::shown_state(m))
+                    .or_else(|| gama::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -363,6 +383,11 @@ impl Server {
         // Le panda nait de deux genes tires au sort.
         if kind == mk::PANDA {
             variant = panda::birth_genes(&mut self.rng);
+        }
+        // Le gama prend la robe du climat ou il nait.
+        if kind == mk::GAMA {
+            let c = cell(pos);
+            variant = gama::climate(self.world.seed, c[0], c[2]);
         }
         // Le faible n'a que 10 PV.
         let hp = if kind == mk::PANDA && shared::panda::shown(shared::panda::main(variant), shared::panda::hidden(variant)) == shared::panda::WEAK { hp.min(10.0) } else { hp };
@@ -438,6 +463,7 @@ impl Server {
             umigame: umigame::Umigame::at_home(pos),
             panda: panda::Panda::default(),
             higuma: higuma::Higuma::default(),
+            gama: gama::Gama::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -481,6 +507,11 @@ impl Server {
                 m.umigame.home = Vec3::from(s.stats);
             }
             m.umigame.egg = s.fuel == 1;
+        }
+        // La robe d'un gama, et s'il porte son frai.
+        if s.kind == mk::GAMA {
+            m.pet.variant = s.variant.min(2);
+            m.gama.pregnant = s.fuel == 1;
         }
         // Les genes d'un panda, et ce qu'il tient en gueule.
         if s.kind == mk::PANDA {
@@ -592,6 +623,8 @@ impl Server {
                     m.usagi.carrot
                 } else if m.kind == mk::UMIGAME {
                     m.umigame.egg as i32
+                } else if m.kind == mk::GAMA {
+                    m.gama.pregnant as i32
                 } else {
                     m.ride.fuel
                 },
@@ -919,8 +952,10 @@ impl Server {
                 self.bee_step(m, &players, &lovers, &mut acts);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &mut acts);
+                self.aquatic_growth(m, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
+                self.aquatic_growth(m, &mut acts);
             } else if m.kind == mk::BRAISIER {
                 // Plane a distance du joueur et lui lance des boules de feu.
                 m.timer -= DT;
@@ -1207,7 +1242,10 @@ impl Server {
                 let bear = if m.kind == mk::PANDA { self.panda_step(m, &scene, &players, speed, &mut paths, &mut acts, partner.is_some() || (lured.is_some() && !m.panda_lying())) } else { None };
                 // Le higuma defend ses oursons, se dresse et frappe (voir `higuma`).
                 let ursa = if m.kind == mk::HIGUMA { self.higuma_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
+                // Le gama saute, ou va pondre son frai (voir `gama`).
+                let frog = if m.kind == mk::GAMA { self.gama_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
+                    _ if frog.is_some() => (want, face) = frog.unwrap_or_default(),
                     _ if ursa.is_some() => (want, face) = ursa.unwrap_or_default(),
                     _ if bear.is_some() => (want, face) = bear.unwrap_or_default(),
                     _ if goat.is_some() => (want, face) = goat.unwrap_or_default(),
@@ -1498,7 +1536,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -2608,6 +2646,13 @@ impl Server {
         }
         for (kind, pos, i, j) in born {
             // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
+            // Les gama non plus : l'un des deux porte son frai.
+            if kind == mk::GAMA {
+                self.mobs[i].gama.pregnant = true;
+                let xp = self.rng.range(1, 8) as u32;
+                self.spawn_xp(pos, xp);
+                continue;
+            }
             if kind == mk::UMIGAME {
                 self.mobs[i].umigame.egg = true;
                 let xp = self.rng.range(1, 8) as u32;

@@ -5508,6 +5508,26 @@ const UMIGAME_EGG2: Map = [
     "wwcwwwwwwwwwwcww",
 ];
 const UMIGAME_EGG_PAL: &Pal = &[('w', 0xF2EAD2), ('c', 0xE4DABA), ('g', 0x7AAA6A), ('d', 0x5A4A3A)];
+/// Le frai de gama : des oeufs ronds et translucides, un point sombre au coeur, en grappes sur l'eau.
+const GAMA_TAMAGO: Map = [
+    "..jj.......jj...",
+    ".jkkj.....jkkj..",
+    ".jkoj.jj..jokj..",
+    "..jj.jkkj..jj.jj",
+    ".....jkoj....jkk",
+    "..jj..jj..jj.jko",
+    ".jkkj....jkkj.jj",
+    ".jokj.jj.jkoj...",
+    "..jj.jkkj.jj..jj",
+    ".....jkoj....jkk",
+    ".jj...jj..jj.jok",
+    "jkkj.....jkkj.jj",
+    "jkoj..jj.jokj...",
+    ".jj..jkkj.jj..jj",
+    ".....jokj....jkk",
+    "......jj.....jko",
+];
+const GAMA_TAMAGO_PAL: &Pal = &[('j', 0xB8C8B0), ('k', 0xDCE8D4), ('o', 0x2A3028)];
 /// Bloc de nori : des feuilles d'algue sechee, noires et vertes, liees de paille.
 const NORI_SIDE: Map = [
     "aabaaaabaaaabaaa",
@@ -8045,6 +8065,7 @@ pub fn paint(img: &mut Img) {
         (t::UMIGAME_EGG, &UMIGAME_EGG0, UMIGAME_EGG_PAL),
         (t::UMIGAME_EGG + 1, &UMIGAME_EGG1, UMIGAME_EGG_PAL),
         (t::UMIGAME_EGG + 2, &UMIGAME_EGG2, UMIGAME_EGG_PAL),
+        (t::GAMA_TAMAGO, &GAMA_TAMAGO, GAMA_TAMAGO_PAL),
         (t::SUN, &SUN, SUN_PAL),
         (t::MOON, &MOON, MOON_DISC_PAL),
     ] {

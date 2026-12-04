@@ -361,6 +361,7 @@ impl Server {
             shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
             AKITABUKI => self.tilt_leaf(p, m),
             KODAMA => self.kodama_state(p, m),
+            blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
             _ => {}
         }
     }
@@ -602,6 +603,10 @@ impl Server {
         // Les oeufs d'umigame se fendent et eclosent.
         if b == blocks::UMIGAME_TAMAGO {
             return self.tick_turtle_egg(p, m);
+        }
+        // Le frai de gama se planifie son eclosion.
+        if b == blocks::GAMA_TAMAGO {
+            return self.tick_frogspawn(p);
         }
         // Le kombu pousse dans l'eau.
         if blocks::is_kelp(b, m) {

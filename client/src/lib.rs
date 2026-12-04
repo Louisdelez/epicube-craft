@@ -4118,6 +4118,16 @@ impl App {
                 if m.state.max(0.0) as i16 & mk::umigame::EGG != 0 {
                     push_parts(&mut ents, &model.parts[egg], origin, m.yaw, k, walk, col, l);
                 }
+            } else if let Some(model) = models.get(mk::GAMA as usize).filter(|_| m.kind == mk::GAMA && own.is_none()) {
+                // Le gama : sa peau a la teinte de sa robe.
+                let t = models::GAMA_TINTS[(m.state.max(0.0) as usize).min(2)];
+                let mut skin = col;
+                for i in 0..3 {
+                    skin[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                }
+                let [body, face] = models::gama_parts();
+                push_parts(&mut ents, &model.parts[body], origin, m.yaw, k, walk, skin, l);
+                push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::PANDA && own.is_none()) {
                 // Le panda : ses parties sombres et son blanc a la teinte de son caractere (brun pour le chairo).
                 let s = m.state.max(0.0) as i16;

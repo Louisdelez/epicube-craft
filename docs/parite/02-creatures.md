@@ -95,8 +95,8 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 |---|---|---|---|---|
 | `minecraft:panda` | 20 PV, 6 dégâts, bambou, 7 personnalités (paresseux, agressif…), éternue la boule de slime | Panda (`mk::PANDA` 41, `server/src/mobs/panda.rs`, gènes `shared/src/panda.rs`), D9g | `différent` : le mochi remplace la boule de slime ; pas de roulade visible ni de visage par caractère ; Roblox : debout seulement | **Panda** des bambouseraies |
 | `minecraft:polar_bear` | 30 PV, 6 dégâts, neutre, défend ses petits ; neige | Higuma (`mk::HIGUMA` 44, `server/src/mobs/higuma.rs`), D9h | `différent` : ours brun ; naît dans les neiges (pas de mer gelée) ; n'attaque pas les renards (absents) ; Roblox : sans la pose dressée | **Higuma** (ours brun d'Hokkaidō) |
-| `minecraft:frog` | 10 PV, langue : mange slimes et petits cubes de magma → lumière-grenouille (3 couleurs selon le climat) | — | absent | **Gama** (crapaud) : avale les petits nuppeppō → pierre-luciole |
-| `minecraft:tadpole` | 6 PV, grandit en grenouille, se met en seau | — | absent | **Otamajakushi** |
+| `minecraft:frog` | 10 PV, langue : mange slimes et petits cubes de magma → lumière-grenouille (3 couleurs selon le climat) | Gama (`mk::GAMA` 46, `server/src/mobs/gama.rs`), D9i : robes, sauts vers les lotus, frai, chute amortie | `différent` : la langue attend ses proies (pas de slime) ; s'accouple au mochi (la boule de slime) | **Gama** (crapaud) : avale les petits nuppeppō → pierre-luciole |
+| `minecraft:tadpole` | 6 PV, grandit en grenouille, se met en seau | Otamajakushi (`mk::OTAMA` 47), D9i : nage de poisson, mochi, grandit en gama, seau | identique | **Otamajakushi** |
 | `minecraft:bat` | 6 PV, ambiance des grottes (plafond 15) | — | absent | **Kōmori** (chauve-souris porte-bonheur) |
 
 ## 5. Créatures aquatiques

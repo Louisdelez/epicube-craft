@@ -1303,6 +1303,13 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, 5.0, 0.0], [0.9, 4.6, 2.6], WHITE);
             }
         }
+        // Le seau ou nage un otamajakushi : une tete ronde et sombre, sa queue.
+        OTAMA_BUCKET => {
+            pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));
+            k.b([-0.8, 8.8, 0.0], [2.0, 1.4, 1.6], m(0x3C3028));
+            k.r([2.6, 8.9, 0.0], [2.0, 0.8, 0.3], m(0x5A4A3C), [0.0, 0.0, 12.0]);
+            k.b([-1.8, 9.6, 1.4], [0.5, 0.5, 0.3], WHITE);
+        }
         // Les seaux ou nage un poisson : l'eau, et le poisson qui y tourne.
         SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET => {
             pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));

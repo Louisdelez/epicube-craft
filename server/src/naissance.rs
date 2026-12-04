@@ -81,6 +81,8 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
         Biome::Bamboo => list.push(Entry { kind: mk::PANDA, weight: 35, min: 1, max: 2 }),
         // Le higuma des neiges (l'ours blanc des mers gelees, seul de ses animaux : ici 1, rare), par 1 ou 2.
         Biome::Snow => list.push(Entry { kind: mk::HIGUMA, weight: 1, min: 1, max: 2 }),
+        // Le gama des marais (10 sur 50 : la part du marais de Minecraft), par 2 a 5.
+        Biome::Swamp => list.push(Entry { kind: mk::GAMA, weight: 10, min: 2, max: 5 }),
         _ => {}
     }
     let rabbits = match biome {
@@ -120,6 +122,7 @@ fn animal_ground(kind: u8, b: B) -> bool {
         mk::YAGI => matches!(b, GRASS | STONE | SNOW | GRAVEL),
         mk::OKAMI => matches!(b, GRASS | SNOW),
         mk::HIGUMA => matches!(b, GRASS | SNOW | ICE),
+        mk::GAMA => matches!(b, GRASS | DORO | DORO_NE),
         _ => b == GRASS,
     }
 }
@@ -193,7 +196,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA)
 }
 
 impl Server {
@@ -234,7 +237,7 @@ impl Server {
         let mut swimmers = self.mobs.iter().filter(|m| m.kind == mk::IKA).count();
         let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
-        let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && !m.pet.kept).count();
+        let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
         let fish_cap = FISH_CAP * n / MAGIC;
         let hostile_on = self.game.on(shared::gamerules::SPAWN_MONSTERS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let friendly = self.tick % 400 == 0;

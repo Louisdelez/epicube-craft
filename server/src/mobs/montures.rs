@@ -430,7 +430,14 @@ pub(crate) fn fall_modifier(floor: B) -> f64 {
 /// Les degats d'une chute pour une monture : l'equide tombe sans mal jusqu'a 6 blocs et n'encaisse que la moitie
 /// au-dela (calculateFallDamage) ; le sanglier, des 3 blocs ; `k` : ce que laisse passer le sol.
 pub(crate) fn fall_damage(kind: u8, fall: f64, k: f64) -> f64 {
-    let (safe, half) = if mk::equine(kind) { (6.0, 0.5) } else { (3.0, 1.0) };
+    // Le gama amortit 5 blocs de plus (Frog.getMaxFallDistance).
+    let (safe, half) = if mk::equine(kind) {
+        (6.0, 0.5)
+    } else if kind == mk::GAMA {
+        (8.0, 1.0)
+    } else {
+        (3.0, 1.0)
+    };
     ((fall + 1e-6 - safe) * half * k).floor().max(0.0)
 }
 

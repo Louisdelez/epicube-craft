@@ -276,7 +276,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:sea_lantern` | 0,3 ; lumière 15 | — | absent | lanterne de Ryūgū |
 | `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | — | absent | éponge de mer « kaimen » |
 | `minecraft:conduit` | conduit : respiration et vision sous l'eau, attaque les monstres | — | absent | « Joyau des marées » (kanju-manju) |
-| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f) | différent : œufs de tortue seuls | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
+| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f), frai de gama `GAMA_TAMAGO` (D9i) | différent : ni œufs de renifleur ni ghast desséché | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
 
 ### 6. Maçonnerie
 
@@ -558,7 +558,7 @@ netherite 2 031 ; vitesse 2 / 4 / 5 / 6 / 8 / 12 / 9. Epicube : `items.rs:262` e
 | `minecraft:bucket` | seau vide, pile de 16 | Seau en bois `BUCKET` items.rs:90 | différent : pile de 1 (items.rs:340) | — |
 | `minecraft:water_bucket` `minecraft:lava_bucket` (×2) | seaux d'eau (s'évapore au Nether) et de lave (1 000 s de combustible) | `WATER_BUCKET` `LAVA_BUCKET` items.rs:91-92 | identique (`server/src/lib.rs:2319-2329`, craft.rs:286) | — |
 | `minecraft:milk_bucket` | retire tous les effets | Seau de lait `MILK_BUCKET` (D9e) : du cerf ou du yagi, se boit même le ventre plein | identique | — |
-| `minecraft:powder_snow_bucket` `minecraft:*_bucket` (×8) | seau de neige poudreuse ; seaux à poisson, axolotl, têtard, cube de soufre (**26.3**) | Seaux de saba, de sake, de fugu, de nettaigyo `SABA_BUCKET` `SAKE_BUCKET` `FUGU_BUCKET` `NETTAIGYO_BUCKET` (D9b, D9c) | différent : les quatre seaux à poisson sont là (le sake garde sa taille, le nettaigyo sa robe, dite au survol) ; les autres attendent leurs créatures | seau à poisson rouge « kingyo » |
+| `minecraft:powder_snow_bucket` `minecraft:*_bucket` (×8) | seau de neige poudreuse ; seaux à poisson, axolotl, têtard, cube de soufre (**26.3**) | Seaux de saba, de sake, de fugu, de nettaigyo `SABA_BUCKET` `SAKE_BUCKET` `FUGU_BUCKET` `NETTAIGYO_BUCKET` (D9b, D9c), seau d'otamajakushi `OTAMA_BUCKET` (D9i) | différent : les quatre seaux à poisson et celui du têtard (il garde son âge) sont là ; les autres attendent leurs créatures | seau à poisson rouge « kingyo » |
 | `minecraft:compass` `minecraft:recovery_compass` `minecraft:clock` `minecraft:spyglass` (×4) | boussole, boussole de récupération (lieu de la mort), horloge, longue-vue | — | absent | boussole « hōi-ban », boussole des âmes, horloge « wadokei », lunette « tōmegane » |
 | `minecraft:map` `minecraft:filled_map` (×2) | carte vierge et carte remplie (zoom 0–4) | — | absent | carte « ezu » |
 | `minecraft:*_map` (×16) | 16 cartes d'explorateur (trésor, monument, manoir, villages…) | — | absent | cartes au trésor des pirates « wakō » |

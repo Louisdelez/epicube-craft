@@ -124,6 +124,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::PANDA => ("tanuki", 0.7),
         // Le higuma : un grognement profond, la voix du sanglier tres grave.
         mk::HIGUMA => ("sanglier", 0.55),
+        // Le gama : un coassement, la voix de la grue tres grave.
+        mk::GAMA => ("grue", 0.5),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -292,6 +294,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("tanuki", Some(at), 1.0, 1.6, audio::RANGE),
             2 => audio::play_tuned("tanuki", Some(at), 0.6, 1.3, audio::RANGE),
             _ => audio::play_tuned("frappe", Some(at), 0.9, 0.9, audio::RANGE),
+        },
+        // Le gama pond, son frai eclot, l'otamajakushi devient gama, il saute.
+        kind::GAMA => match pitch {
+            0 => audio::play_tuned("plouf", Some(at), 0.4, 1.4, audio::RANGE),
+            1 => audio::play_tuned("plouf", Some(at), 0.6, 1.8, audio::RANGE),
+            2 => audio::play_tuned("grue", Some(at), 0.3, 0.9, audio::RANGE),
+            _ => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.3, audio::RANGE),
         },
         // Le higuma se dresse et gronde.
         kind::HIGUMA => audio::play_tuned("sanglier", Some(at), 1.0, 0.45, audio::RANGE),

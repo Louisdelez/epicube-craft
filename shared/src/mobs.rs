@@ -94,6 +94,10 @@ pub const PANDA_LYING: u8 = 43;
 /// `higuma`). Ses modeles : a quatre pattes (44), dresse (45).
 pub const HIGUMA: u8 = 44;
 pub const HIGUMA_STANDING: u8 = 45;
+/// Le gama, la grenouille des marais : il saute, se nourrit de mochi, et pond son frai sur l'eau ; sa robe vient du
+/// climat ou il a grandi (voir `gama`). L'otamajakushi, son tetard, nage comme un poisson et devient gama.
+pub const GAMA: u8 = 46;
+pub const OTAMA: u8 = 47;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -193,6 +197,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // bagarreur), 1,3 x 1,25.
         PANDA => sh(20.0, 1.56, 2.0, 0.0, 16.0, (0.65, 1.25)),
         HIGUMA => sh(30.0, 2.5, 6.0, 0.0, 20.0, (0.7, 1.4)),
+        GAMA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.25, 0.5)),
+        OTAMA => sh(6.0, 1.4, 0.0, 0.0, 16.0, (0.2, 0.3)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -203,7 +209,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -213,7 +219,7 @@ pub fn aquatic(kind: u8) -> bool {
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
 pub fn is_fish(kind: u8) -> bool {
-    matches!(kind, SABA | SAKE | FUGU | NETTAIGYO)
+    matches!(kind, SABA | SAKE | FUGU | NETTAIGYO | OTAMA)
 }
 
 /// Un poisson de banc (AbstractSchoolingFish) et la taille de son banc au plus (le saba neuf, le sake sept).
@@ -249,6 +255,14 @@ pub const OKAMI_TAME_HP: f64 = 40.0;
 /// L'etat du yagi (`MobState`, gardee dans sa robe) : il crie, il a sa corne gauche, sa corne droite ; il baisse la
 /// tete pour charger.
 /// L'etat visible de l'umigame : elle porte ses oeufs, elle creuse son nid.
+/// Les robes du gama (FrogVariant), selon le climat ou il a grandi : tempere (brun-orange), chaud (blanc creme),
+/// froid (vert) ; son etat visible est sa robe.
+pub mod gama {
+    pub const TEMPERATE: u8 = 0;
+    pub const WARM: u8 = 1;
+    pub const COLD: u8 = 2;
+}
+
 /// L'etat visible du higuma : dresse sur ses pattes arriere.
 pub mod higuma {
     pub const STANDING: i16 = 1;
@@ -672,6 +686,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         USAGI => Some(items::CARROT_ITEM),
         UMIGAME => Some(crate::blocks::AMAMO as Id),
         PANDA => Some(crate::blocks::BAMBOO as Id),
+        GAMA | OTAMA => Some(items::MOCHI),
         _ => None,
     }
 }
@@ -692,6 +707,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         UMIGAME => id == crate::blocks::AMAMO as Id,
         // Le panda : le bambou.
         PANDA => id == crate::blocks::BAMBOO as Id,
+        // Le gama et l'otamajakushi : le mochi (la boule de slime).
+        GAMA | OTAMA => id == items::MOCHI,
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),

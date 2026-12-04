@@ -117,6 +117,8 @@ local VOIX: { [number]: { any } } = {
 	[41] = { "tanuki", 0.7 },
 	-- Le higuma : un grognement profond, la voix du sanglier tres grave.
 	[44] = { "sanglier", 0.55 },
+	-- Le gama : un coassement, la voix de la grue tres grave.
+	[46] = { "grue", 0.5 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -228,6 +230,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 56 then
+		-- Le gama pond (0), son frai eclot (1), l'otamajakushi devient gama (2), il saute (3).
+		local sons = {
+			{ "plouf", 0.4, 1.4 },
+			{ "plouf", 0.6, 1.8 },
+			{ "grue", 0.3, 0.9 },
+			{ "pas_herbe", 0.3, 1.3 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 3) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 55 then
 		-- Le higuma se dresse et gronde.

@@ -387,7 +387,9 @@ pub const MILK_BUCKET: Id = LATE_BASE + 31;
 pub const HORAGAI: Id = LATE_BASE + 32;
 /// L'ecaille d'umigame (turtle_scute) : le petit la laisse en grandissant ; cinq font la carapace de kappa.
 pub const UMIGAME_UROKO: Id = LATE_BASE + 33;
-pub const LATE_END: Id = LATE_BASE + 34;
+/// Le seau ou nage un otamajakushi (le seau de tetard).
+pub const OTAMA_BUCKET: Id = LATE_BASE + 34;
+pub const LATE_END: Id = LATE_BASE + 35;
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -402,6 +404,7 @@ pub fn fish_bucket(id: Id) -> Option<u8> {
         SAKE_BUCKET => Some(crate::mobs::SAKE),
         FUGU_BUCKET => Some(crate::mobs::FUGU),
         NETTAIGYO_BUCKET => Some(crate::mobs::NETTAIGYO),
+        OTAMA_BUCKET => Some(crate::mobs::OTAMA),
         _ => None,
     }
 }
@@ -413,6 +416,7 @@ pub fn bucket_of(kind: u8) -> Option<Id> {
         crate::mobs::SAKE => Some(SAKE_BUCKET),
         crate::mobs::FUGU => Some(FUGU_BUCKET),
         crate::mobs::NETTAIGYO => Some(NETTAIGYO_BUCKET),
+        crate::mobs::OTAMA => Some(OTAMA_BUCKET),
         _ => None,
     }
 }
@@ -784,7 +788,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -1160,6 +1164,8 @@ pub fn support_ok(b: B, below: B) -> bool {
         ONIBI | REISHI => below == SOUL_SAND,
         STALACTITE => opaque(below),
         LOTUS => below == WATER,
+        // Le frai de gama, sur une source d'eau (FrogspawnBlock.mayPlaceOn ; la source, verifiee par le serveur).
+        GAMA_TAMAGO => below == WATER,
         // Le bambou se plante en terre (ou il devient pousse) et s'allonge sur lui-meme ou sur sa pousse.
         BAMBOO => crate::blocks::bamboo_ground(below) || matches!(below, BAMBOO | TAKENOKO),
         TAKENOKO => crate::blocks::bamboo_ground(below),
@@ -1527,7 +1533,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return v;
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
@@ -1854,6 +1860,7 @@ pub fn name(id: Id) -> String {
         COOKED_SABA => "Saba grillé",
         RAW_SAKE => "Sake cru",
         SABA_BUCKET => "Seau de saba",
+        OTAMA_BUCKET => "Seau d'otamajakushi",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
         NETTAIGYO => "Nettaigyo",
@@ -2010,6 +2017,7 @@ pub fn name(id: Id) -> String {
             KENDAI => "Kendai",
             AMAMO => "Amamo",
             UMIGAME_TAMAGO => "Œufs d'umigame",
+            GAMA_TAMAGO => "Frai de gama",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

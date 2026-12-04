@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = UMIGAME_TAMAGO + 1;
+pub const HIGH_END: B = GAMA_TAMAGO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -144,6 +144,8 @@ pub const KENDAI: B = YUMISHI + 1;
 pub const AMAMO: B = KENDAI + 1;
 /// Les oeufs d'umigame (turtle_egg, voir `umigame`) : la tortue les pond dans le sable de sa plage natale.
 pub const UMIGAME_TAMAGO: B = AMAMO + 1;
+/// Le frai de gama (le frai de grenouille) : pose sur une source d'eau, il eclot en otamajakushi (voir `gama`).
+pub const GAMA_TAMAGO: B = UMIGAME_TAMAGO + 1;
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -1006,10 +1008,13 @@ pub mod t {
     /// La suite des images des objets tardifs (`items::LATE_BASE` + 16 et au-dela) : vingt-quatre places, au
     /// rangement, entre le kendai et les facades du shodana (le kendai reprend `KURA0` + 56 a 58).
     pub const ITEM_LATE2: u16 = KURA0 + 32;
-    /// L'amamo : le petit, le bas et le haut du grand, dans les places libres du rangement.
-    pub const AMAMO: u16 = KURA0 + 49;
+    /// L'amamo : le petit, le bas et le haut du grand, apres les facades du shodana (`KURA0` + 64 a 127) ; pas dans
+    /// les places des objets tardifs, que les icones prennent.
+    pub const AMAMO: u16 = KURA0 + 131;
     /// Les oeufs d'umigame : entiers, fendus une fois, deux fois.
-    pub const UMIGAME_EGG: u16 = KURA0 + 52;
+    pub const UMIGAME_EGG: u16 = KURA0 + 134;
+    /// Le frai de gama, a plat sur l'eau.
+    pub const GAMA_TAMAGO: u16 = KURA0 + 137;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1117,7 +1122,7 @@ pub fn shape(b: B) -> Shape {
         },
         crate::flowers::HANABIRA | crate::flowers::NOBANA | OCHIBA => Shape::Flat,
         crate::flowers::KUSUDAMA => Shape::Cross,
-        WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS => Shape::Flat,
+        WIRE | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | LOTUS | GAMA_TAMAGO => Shape::Flat,
         REPEATER | COMPARATOR | BUTTON | PLATE | HOOK | WOOD_BUTTON | STONE_PLATE | LIGHT_PLATE | HEAVY_PLATE => Shape::Thin,
         PLANK_SLAB..=VERMILION_SLAB => Shape::Slab,
         PLANK_STAIRS..=VERMILION_STAIRS => Shape::Stairs,
@@ -2209,6 +2214,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         KOMBU => t::KOMBU,
         AMAMO => t::AMAMO,
         UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as u16,
+        GAMA_TAMAGO => t::GAMA_TAMAGO,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 46] = [
+pub const NAMES: [&str; 48] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -60,6 +60,8 @@ pub const NAMES: [&str; 46] = [
     "panda_couche",
     "higuma",
     "higuma_dresse",
+    "gama",
+    "otamajakushi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1469,6 +1471,51 @@ fn higuma(v: &mut Vec<Raw>, standing: bool) {
     }
 }
 
+/// Le gama, la grenouille : un corps trapu et sa peau (peinte claire, teinte au dessin selon sa robe), les yeux
+/// ronds sur le dessus de la tete, le ventre creme, les joues roses ; ses grandes pattes arriere repliees.
+const GAMA_SKIN: Col = [236, 236, 236];
+
+fn gama_skin(v: &mut Vec<Raw>) {
+    let s = GAMA_SKIN;
+    b(v, [0.0, 0.16, 0.0], [0.2, 0.12, 0.24], s);
+    b(v, [0.0, 0.24, 0.2], [0.21, 0.09, 0.12], s);
+    pair(v, [0.12, 0.36, 0.2], [0.065, 0.06, 0.06], s);
+    pair_r(v, [0.2, 0.08, -0.12], [0.06, 0.07, 0.14], s, [0.0, 15.0, 0.0]);
+    legs(v, [0.14, 0.05, 0.18], [0.04, 0.05, 0.04], s, 1);
+}
+
+fn gama_face(v: &mut Vec<Raw>) {
+    b(v, [0.0, 0.035, 0.02], [0.17, 0.008, 0.2], [244, 232, 196]);
+    b(v, [0.0, 0.2, 0.322], [0.15, 0.006, 0.004], [60, 40, 36]);
+    pair(v, [0.16, 0.25, 0.322], [0.03, 0.015, 0.003], [240, 150, 160]);
+    eyes(v, 0.12, 0.37, 0.262, 0.042, BLACK);
+}
+
+fn gama(v: &mut Vec<Raw>) {
+    gama_skin(v);
+    gama_face(v);
+}
+
+/// Les pieces du modele du gama : sa peau, son visage et son ventre.
+pub fn gama_parts() -> [std::ops::Range<usize>; 2] {
+    let mut v = Vec::new();
+    gama_skin(&mut v);
+    let skin = v.len();
+    gama_face(&mut v);
+    [0..skin, skin..v.len()]
+}
+
+/// La teinte de chaque robe du gama (`mobs::gama`) : temperee (brun-orange), chaude (creme), froide (verte).
+pub const GAMA_TINTS: [[u8; 3]; 3] = [[214, 134, 74], [240, 228, 200], [112, 172, 98]];
+
+/// L'otamajakushi, le tetard : une tete ronde brun sombre, deux petits yeux, une queue fine.
+fn otama(v: &mut Vec<Raw>) {
+    b(v, [0.0, 0.1, 0.06], [0.1, 0.08, 0.1], [62, 50, 42]);
+    r(v, [0.0, 0.1, -0.14], [0.015, 0.06, 0.12], [94, 78, 62], [0.0, 0.0, 0.0]);
+    pair(v, [0.06, 0.13, 0.162], [0.02, 0.02, 0.004], WHITE);
+    pair(v, [0.06, 0.128, 0.166], [0.011, 0.011, 0.003], BLACK);
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1514,6 +1561,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         PANDA_LYING => panda(&mut v, 2),
         HIGUMA => higuma(&mut v, false),
         HIGUMA_STANDING => higuma(&mut v, true),
+        GAMA => gama(&mut v),
+        OTAMA => otama(&mut v),
         _ => player(&mut v),
     }
     v
