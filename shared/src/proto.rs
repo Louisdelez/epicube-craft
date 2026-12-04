@@ -209,6 +209,8 @@ pub mod sound {
     pub const OMAMORI: u8 = 90;
     /// Le sanzoku : 0 il grogne, 1 il frappe.
     pub const SANZOKU: u8 = 91;
+    /// L'ushi-oni : 0 il rugit, 1 il frappe, 2 il est etourdi.
+    pub const USHI_ONI: u8 = 92;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

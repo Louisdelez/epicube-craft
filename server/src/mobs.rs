@@ -49,6 +49,7 @@ pub(crate) mod gyoshonin;
 pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
 pub(crate) mod sanzoku;
+pub(crate) mod ushioni;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -177,6 +178,8 @@ pub struct Mob {
     pub(crate) nob: nobushi::Nobushi,
     /// Le sanzoku, l'onmyoji, ses shikigami et ses kiba (voir `onmyoji`).
     pub(crate) ill: onmyoji::Ill,
+    /// L'ushi-oni (voir `ushioni`).
+    pub(crate) ushi: ushioni::Ushi,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -372,6 +375,10 @@ enum Act {
     Fang(compagnons::Foe, u32),
     /// Le tanuki bleu que l'onmyoji fait rouge.
     Wololo(u32),
+    /// L'ushi-oni rugit.
+    Roar(u32),
+    /// Un feuillage que brise l'ushi-oni.
+    Crush([i32; 3]),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
     Snowball(Vec3, Vec3, u32),
 }
@@ -679,6 +686,7 @@ impl Server {
             peddle: gyoshonin::Peddler::default(),
             nob: nobushi::Nobushi::default(),
             ill: onmyoji::Ill::default(),
+            ushi: ushioni::Ushi::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1480,6 +1488,8 @@ impl Server {
             // Le sanzoku court frapper de sa hache ; l'onmyoji jette ses sorts et fuit (voir `sanzoku`, `onmyoji`).
             let pet = if m.kind == mk::SANZOKU && m.seat.is_none() { self.sanzoku_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::ONMYOJI && m.seat.is_none() { self.onmyoji_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // L'ushi-oni charge, se fige, rugit (voir `ushioni`).
+            let pet = if m.kind == mk::USHI_ONI && m.seat.is_none() { self.ushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -2071,6 +2081,7 @@ impl Server {
                         mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO | mk::ONMYOJI => 10,
                         // Le shikigami : 3, et son tanto (1 a 3).
                         mk::SHIKIGAMI => 3 + self.rng.range(1, 4) as u32,
+                        mk::USHI_ONI => 20,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // Le Nio non plus.
@@ -2131,6 +2142,8 @@ impl Server {
                     None if m.kind == mk::SANZOKU => sanzoku::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::ONMYOJI => onmyoji::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::SHIKIGAMI => Vec::new(),
+                    // L'ushi-oni : sa selle.
+                    None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2272,13 +2285,11 @@ impl Server {
                     self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
                     // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
                     let axe = self.mobs.iter().find(|m| m.id == mob).and_then(|m| m.hand).is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _))));
-                    if axe {
-                        let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
-                        if dmg > 0.0 {
-                            self.strike(id, dmg, knock, true, shared::proto::blow::PLAIN);
-                        }
-                    } else {
-                        self.hurt_player(id, dmg, knock);
+                    let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
+                    let struck = if dmg > 0.0 { self.strike(id, dmg, knock, axe, shared::proto::blow::PLAIN) } else { Struck::Missed };
+                    // L'ushi-oni pare au bouclier (voir `ushioni`).
+                    if struck == Struck::Blocked {
+                        self.ushi_blocked(mob, id);
                     }
                     // L'oni en feu, les mains vides, met le feu a qui il frappe ; le suna-oni l'affame.
                     self.oni_touch(mob, id);
@@ -2299,6 +2310,12 @@ impl Server {
                 Act::Smash(victim, dmg, knock, by) => self.nio_smash(victim, dmg, knock, by),
                 Act::Hack(victim, dmg, knock, by) => self.raider_hack(victim, dmg, knock, by),
                 Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
+                Act::Roar(mob) => self.ushi_roar(mob),
+                Act::Crush(p) => {
+                    if self.world.get(p).is_some_and(|(b, _)| blocks::foliage(b)) {
+                        self.break_block(p, true);
+                    }
+                }
                 Act::Wololo(sheep) => {
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == sheep && m.kind == mk::SHEEP && m.hp > 0.0) {
                         m.pet.variant = (m.pet.variant & !15) | shared::dyes::RED;

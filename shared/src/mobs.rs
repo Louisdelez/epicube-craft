@@ -209,10 +209,13 @@ pub const SHIKIGAMI: u8 = 94;
 /// Les kiba, les crocs de l'onmyoji (les crocs d'evocateur, EvokerFangs) : ils sortent du sol, mordent de 6 et
 /// rentrent. Ce n'est pas une creature : on ne la frappe pas, elle ne se sauve pas.
 pub const KIBA: u8 = 95;
+/// L'ushi-oni, le boeuf-demon des assaillants (le ravageur, Ravager) : 100 PV, 12 de coup ; pare au bouclier, il
+/// est etourdi puis rugit et rejette tout autour de lui ; il brise les feuillages.
+pub const USHI_ONI: u8 = 96;
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
-    matches!(kind, NOBUSHI | SANZOKU | ONMYOJI)
+    matches!(kind, NOBUSHI | SANZOKU | ONMYOJI | USHI_ONI)
 }
 
 /// Les amis des assaillants (le tag illager_friends) : les crocs les epargnent.
@@ -259,7 +262,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -396,6 +399,8 @@ pub fn sheet(kind: u8) -> Sheet {
         SHIKIGAMI => sh(14.0, 4.4, 9.0, 0.0, 16.0, (0.2, 0.8)),
         // Les crocs : 0,5 x 0,8.
         KIBA => sh(1.0, 0.0, 6.0, 0.0, 0.0, (0.25, 0.8)),
+        // Le ravageur : 100 PV, 0,3 de vitesse, 12 de coup, 32 blocs de suivi, 1,95 x 2,2.
+        USHI_ONI => sh(100.0, 2.65, 12.0, 0.0, 32.0, (0.975, 2.2)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

@@ -65,6 +65,9 @@ pub(super) fn loot(burning: bool, rng: &mut Rng) -> Vec<Stack> {
 pub(crate) fn knock_taken(kind: u8) -> f64 {
     if kind == mk::HIGUMA {
         0.4
+    } else if kind == mk::USHI_ONI {
+        // L'ushi-oni ne recule qu'au quart (KNOCKBACK_RESISTANCE 0,75).
+        0.25
     } else if kind == mk::NIO {
         // Le Nio ne recule jamais (KNOCKBACK_RESISTANCE 1).
         0.0

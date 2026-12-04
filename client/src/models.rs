@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 96] = [
+pub const NAMES: [&str; 97] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -110,6 +110,7 @@ pub const NAMES: [&str; 96] = [
     "onmyoji",
     "shikigami",
     "kiba",
+    "ushi_oni",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1774,6 +1775,44 @@ fn kiba(v: &mut Vec<Raw>) {
     }
 }
 
+/// L'ushi-oni, le boeuf-demon : un corps massif au cuir gris-vert sombre, l'echine herissee de crins noirs, quatre
+/// pattes epaisses aux sabots fendus ; la tete de taureau portee bas, deux grandes cornes recourbees couleur d'os, les
+/// yeux rouges, les crocs qui depassent du mufle ; une sangle de cuir rouge sur le dos, ou montent les assaillants.
+fn ushi_oni(v: &mut Vec<Raw>) {
+    let (hide, belly, mane, hoof, horn) = ([78, 88, 80], [104, 112, 98], [34, 32, 36], [44, 38, 36], [226, 214, 182]);
+    let (strap, gold, eye, fang) = ([150, 44, 40], [206, 168, 72], [232, 52, 40], [240, 232, 210]);
+    // Le corps, haut aux epaules.
+    b(v, [0.0, 1.38, -0.1], [0.78, 0.62, 1.05], hide);
+    b(v, [0.0, 1.02, -0.1], [0.66, 0.2, 0.9], belly);
+    b(v, [0.0, 1.62, 0.66], [0.82, 0.5, 0.42], hide);
+    for k in 0..5 {
+        let z = 0.78 - 0.36 * k as f32;
+        b(v, [0.0, 2.08 - 0.05 * k as f32, z], [0.12, 0.12, 0.16], mane);
+    }
+    b(v, [0.0, 1.2, -1.2], [0.07, 0.07, 0.12], mane);
+    // La sangle et son anneau.
+    b(v, [0.0, 2.0, -0.05], [0.5, 0.03, 0.3], strap);
+    pair(v, [0.79, 1.5, -0.05], [0.02, 0.5, 0.12], strap);
+    pair(v, [0.8, 1.2, -0.05], [0.03, 0.08, 0.08], gold);
+    // Les pattes, epaisses ; les sabots fendus.
+    for (z, phase) in [(0.62, 1), (-0.82, -1)] {
+        legs(v, [0.5, 0.42, z], [0.22, 0.42, 0.22], hide, phase);
+        feet(v, [0.5, 0.06, z + 0.04], [0.24, 0.06, 0.26], hoof, phase, 0.84);
+    }
+    // La tete basse, le mufle, les cornes, les yeux, les crocs.
+    b(v, [0.0, 1.32, 1.36], [0.42, 0.42, 0.42], hide);
+    b(v, [0.0, 1.06, 1.76], [0.3, 0.22, 0.18], belly);
+    pair(v, [0.12, 1.12, 1.945], [0.05, 0.04, 0.006], BLACK);
+    b(v, [0.0, 1.06, 1.955], [0.04, 0.025, 0.012], gold);
+    pair(v, [0.2, 0.86, 1.86], [0.035, 0.09, 0.03], fang);
+    pair(v, [0.26, 1.42, 1.782], [0.06, 0.04, 0.006], eye);
+    pair_r(v, [0.2, 1.5, 1.785], [0.1, 0.022, 0.006], BLACK, [0.0, 0.0, -18.0]);
+    pair_r(v, [0.6, 1.66, 1.3], [0.24, 0.08, 0.08], horn, [0.0, 0.0, 22.0]);
+    pair_r(v, [0.84, 1.92, 1.36], [0.07, 0.2, 0.07], horn, [0.0, 0.0, -18.0]);
+    pair_r(v, [0.82, 2.14, 1.46], [0.05, 0.08, 0.1], horn, [30.0, 0.0, -30.0]);
+    pair(v, [0.46, 1.6, 1.0], [0.06, 0.12, 0.1], mane);
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -2955,6 +2994,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         ONMYOJI => onmyoji(&mut v),
         SHIKIGAMI => shikigami(&mut v),
         KIBA => kiba(&mut v),
+        USHI_ONI => ushi_oni(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

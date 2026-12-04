@@ -149,7 +149,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:vindicator` | 24 PV, hache (≈13 dégâts), manoirs, raids | Sanzoku `SANZOKU` (D11i, `server/src/mobs/sanzoku.rs`) | différent : PV, cibles, course et coup à la hache, bouclier abattu, butin identiques ; ni manoir (E6), ni portes enfoncées, ni Johnny, ni raid (D11k) | **Sanzoku** à la hache des forêts sombres |
 | `minecraft:evoker` | 24 PV, mâchoires et vex, totem d'immortalité | Onmyōji `ONMYOJI` (D11i, `server/src/mobs/onmyoji.rs`) | différent : PV, fuite, trois sorts et leurs temps, omamori, butin identiques ; ni manoir (E6), ni raid (D11k), pas de geste de sort | **Onmyōji renégat** ; totem → **omamori** de résurrection |
 | `minecraft:illusioner` | 32 PV, cécité et doubles ; inutilisé en survie | — | absent | Illusionniste **kitsune-tsuki** (commandes) |
-| `minecraft:ravager` | 100 PV, 12 dégâts, charge, rugissement, casse les feuilles/cultures ; raids | — | absent | **Ushi-oni** (bœuf-démon) |
+| `minecraft:ravager` | 100 PV, 12 dégâts, charge, rugissement, casse les feuilles/cultures ; raids | Ushi-oni `USHI_ONI` (D11j, `server/src/mobs/ushioni.rs`) | différent : PV, coup, figement, étourdissement au bouclier, rugissement, feuillages, selle identiques ; ni cavalier ni raid (D11k), pas de geste de tête | **Ushi-oni** (bœuf-démon) |
 | `minecraft:vex` | 14 PV, 4 dégâts, traverse les murs, meurt en 30-119 s | Shikigami `SHIKIGAMI` (D11i) | identique (sans pose de charge) | **Shikigami** de papier volant |
 
 ## 8. Abîme (équivalent du Nether)
