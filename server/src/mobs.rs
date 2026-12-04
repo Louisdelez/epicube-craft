@@ -1084,6 +1084,10 @@ impl Server {
     }
 
     pub(crate) fn tick_mobs(&mut self) {
+        // Le rappel du Ryujin en cours (voir `ryujin`).
+        if self.dim == 2 && self.world.recall.is_some() {
+            self.recall_tick();
+        }
         let day = self.is_day();
         // (id, position, objet tenu, vole)
         let players: Vec<(u32, Vec3, Option<u16>, bool)> = self
@@ -3279,6 +3283,8 @@ impl Server {
         let (decay, breaks) = match kind {
             1 => (self.game.on(shared::gamerules::TNT_EXPLOSION_DROP_DECAY), true),
             2 => (self.game.on(shared::gamerules::MOB_EXPLOSION_DROP_DECAY), self.game.on(shared::gamerules::MOB_GRIEFING)),
+            // Le souffle du rappel du Ryujin n'abime rien (ExplosionInteraction.NONE).
+            3 => (false, false),
             _ => (self.game.on(shared::gamerules::BLOCK_EXPLOSION_DROP_DECAY), true),
         };
         if !breaks {
@@ -3823,7 +3829,7 @@ impl Server {
         }
         // Le Ryujin s'eveille au-dessus de l'autel (EndDragonFight.createNewDragon) ; ses cristaux le soignent (voir
         // `ryujin`).
-        if !self.world.boss_dead && !self.mobs.iter().any(|m| m.kind == mk::WYRM) {
+        if (!self.world.boss_dead || self.world.recalled) && self.world.recall.is_none() && !self.mobs.iter().any(|m| m.kind == mk::WYRM) {
             let pod = gen::podium(self.world.seed);
             self.spawn_mob(mk::WYRM, Vec3::new(0.5, pod[1] as f64 + 40.0, 0.5), 0.0, mk::WYRM_HP);
             if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == mk::WYRM) {

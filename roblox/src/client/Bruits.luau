@@ -363,8 +363,11 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			Bruits.jouer("wanyudo", ou, 1.0, 0.5)
 		elseif h == 1 then
 			Bruits.jouer("ryujin", ou, 1.0, 0.6)
-		else
+		elseif h == 2 then
 			Bruits.jouer("wanyudo", ou, 0.8, 0.35)
+		else
+			-- La tama du Ryujin saute ailleurs.
+			Bruits.jouer("yurei", ou, 0.6, 1.8)
 		end
 	elseif genre == 101 then
 		-- Le yogan-gani s'emballe (0), grelotte (1), retrouve la lave (2).

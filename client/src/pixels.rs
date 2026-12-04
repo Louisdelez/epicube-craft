@@ -3376,7 +3376,11 @@ fn ishi_tiles(img: &mut Img) {
     cracked(sb, CRACK_LIGHT).blit(img, at(58), 255);
     Canvas::tiled(&BOAR_FACE, SUMI_PAL).lock(SUMI_PAL, "j").sprinkle(&["a"], SUMI_PAL, 8, 413).blit(img, at(59), 255);
     sumi.sprinkle(&["m"], SUMI_PAL, 26, 415).sprinkle(&["mm", "m."], SUMI_PAL, 6, 416).blit(img, at(60), 255);
+    // La tama du Ryujin : une coquille noire et violette, piquetee de reflets d'ame magenta.
+    rock(TAMA_PAL, 417).sprinkle(&["m"], TAMA_PAL, 18, 418).sprinkle(&["c", "c"], TAMA_PAL, 10, 419).blit(img, at(61), 255);
 }
+
+const TAMA_PAL: &Pal = &[('j', 0x07050A), ('a', 0x120C1A), ('b', 0x1E1428), ('c', 0x3A2452), ('d', 0x0A0710), ('m', 0xC050F0)];
 
 const SUMI_PAL: &Pal = &[('j', 0x0E0C10), ('a', 0x1E1A20), ('b', 0x2A252C), ('c', 0x38323A), ('d', 0x141116), ('m', 0xE8B828)];
 /// Une hure de sanglier sculptee dans un cadre : les oreilles, les yeux, le groin, les defenses.

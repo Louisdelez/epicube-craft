@@ -2746,6 +2746,8 @@ impl App {
                 let time = match self.mode {
                     shared::rules::CREATIVE => Some(0.0),
                     m if !shared::rules::builds(m) => None,
+                    // La tama du Ryujin saute des qu'on la frappe.
+                    _ if b == blocks::RYU_TAMA => Some(0.0),
                     _ => {
                         let efficiency = self.inv.get(self.sel).copied().flatten().map_or(0, |st| st.ench.level(shared::ench::EFFICIENCY));
                         // Hate, fatigue, et cinq fois plus lent en l'air ou la tete sous l'eau.

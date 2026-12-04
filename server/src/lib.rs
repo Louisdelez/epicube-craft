@@ -606,7 +606,7 @@ struct Server {
     breach: u8,
     /// Qui porte le coup en cours (pour le message de mort).
     blame: Option<String>,
-    /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature.
+    /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
@@ -2511,6 +2511,11 @@ impl Server {
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
         }
+        // La tama du Ryujin frappee saute ailleurs (DragonEggBlock.attack) ; seul le mode creatif la casse.
+        if b == blocks::RYU_TAMA && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
+            self.egg_hop(pos);
+            return;
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.mode == shared::rules::CREATIVE {
             // Creatif : tout casse d'un coup, sans user l'outil ni rien laisser tomber.
@@ -2733,6 +2738,7 @@ impl Server {
                 || is_chest(b)
                 || is_bed(b)
                 || shared::copper::form(b) == Some(shared::copper::STATUE)
+                || b == RYU_TAMA
         });
         // Les mods voient le geste avant le jeu : le bloc vise, puis l'objet tenu. Un refus l'annule.
         if self.mods.is_some() {
@@ -2750,6 +2756,12 @@ impl Server {
                 }
             }
             if self.clients.get(&id).is_none_or(|c| c.dead || c.window != Win::None) {
+                return true;
+            }
+        }
+        // La tama du Ryujin touchee saute ailleurs (DragonEggBlock.useItemOn).
+        if let Some((pos, _)) = target.filter(|(pos, _)| self.in_reach(id, *pos)) {
+            if self.egg_hop(pos) {
                 return true;
             }
         }
@@ -6016,7 +6028,7 @@ mod dim_tests {
             srv.tick_mobs();
         }
         assert!(srv.world.boss_dead);
-        assert!(srv.drops.iter().any(|d| d.stack.id == items::WYRM_HEART));
+        assert!((1..H as i32).any(|y| srv.world.get([0, y, 0]).is_some_and(|(b, _)| b == blocks::RYU_TAMA)));
         srv.spawn_cycle();
         assert!(!srv.mobs.iter().any(|m| m.kind == mk::WYRM));
 

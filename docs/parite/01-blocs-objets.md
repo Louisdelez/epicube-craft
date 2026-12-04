@@ -346,7 +346,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` blocks.rs:47 | différent : se fabrique à l'établi (perles, cristaux, diamant, craft.rs:177-183), dureté 5, lumière 11 | — |
 | `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | — | absent | socle de « porte de lune » où l'on pose un œil de Ryūjin |
 | `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | différent : lumière 10 (blocks.rs:522) | — |
-| `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Perle du Ryūjin `WYRM_HEART` items.rs:96 (objet lâché, `server/src/mobs.rs:570`) | différent : objet et non bloc, ne se téléporte pas | — |
+| `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Tama du Ryūjin `RYU_TAMA` (`shared/src/blocks.rs`, saut `server/src/mobs/ryujin.rs`) | **identique** (D13c) : bloc posé sur le pilier à la première victoire, saute à la frappe et au clic (1000 essais, ±15/±7), tombe, détruit par un poussoir, lumière 1 | — |
 | `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste `WISTERIA` blocks.rs:91 (pêche 10 %, items.rs:659) | différent : feuillage fixe, ne pousse pas | — |
 | `minecraft:end_rod` | baguette : lumière 14, orientable | — | absent | bâton de lumière « shakujō » céleste |
 
@@ -590,7 +590,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |
 | `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Œuf `EGG` items.rs:83 (se pose sur un bloc, 1/8, `server/src/farm.rs:125`) | différent : ne se lance pas, jamais 4 poussins ; pas de boule de neige ni d'œufs bleus/bruns | — |
 | `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; la boule de feu reste à faire | partiel : le kazedama est fait (lancé, lanceur, rafale) | ofuda de vent, ofuda de feu |
-| `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | Cristal reiseki `REISEKI` (`shared/src/items.rs`, pose `server/src/mobs/ryujin.rs`) | **identique** (D13b) : se fabrique (perle d'esprit à la place de l'œil de l'Ender), se pose sur obsidienne ou roche-mère, explose (6) ; la résurrection vient en D13c | — |
+| `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | Cristal reiseki `REISEKI` (`shared/src/items.rs`, pose `server/src/mobs/ryujin.rs`) | **identique** (D13b) : se fabrique (perle d'esprit à la place de l'œil de l'Ender), se pose sur obsidienne ou roche-mère, explose (6)  ; rappelle le Ryūjin à quatre sur l'autel (D13c) | — |
 
 ### 20. Armures
 

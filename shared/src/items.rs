@@ -2213,6 +2213,7 @@ pub fn name(id: Id) -> String {
             VERMILION_STAIRS => "Marches laquees vermillon",
             PALISADE => "Palissade de bambou",
             KURO_FENCE => "Palissade de kuro-renga",
+            RYU_TAMA => "Tama du Ryūjin",
             SHOJI => "Cloison shoji",
             ROPE_LADDER => "Echelle de corde",
             TSUTA => "Liane tsuta",

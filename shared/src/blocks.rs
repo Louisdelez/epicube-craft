@@ -10,7 +10,12 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ishi::END4;
+pub const HIGH_END: B = RYU_TAMA + 1;
+
+/// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
+/// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
+/// ne se recueille qu'en tombant sur ce qui ne la porte pas (une torche) ou poussee par un poussoir.
+pub const RYU_TAMA: B = crate::ishi::END4;
 
 /// La palissade de kuro-renga (la barriere en briques du Nether), apres la troisieme plage des familles de pierre :
 /// une cloture qui ne se relie qu'a ses pareilles et aux faces pleines, pas aux kakine de bois.
@@ -1018,6 +1023,8 @@ pub mod t {
     /// Les pierres des familles `ishi` : au bas de la troisieme page, sous les icones des objets (rangees 23 a 31,
     /// 288 places).
     pub const ISHI0: u16 = PAGE5;
+    /// La tama du Ryujin, apres les pierres des familles `ishi`.
+    pub const RYU_TAMA: u16 = ISHI0 + 61;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1167,7 +1174,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
         _ if crate::copper::form(b).is_some_and(|f| matches!(f, crate::copper::CHAIN | crate::copper::LANTERN | crate::copper::ROD | crate::copper::STATUE)) => Shape::Model,
         ROPE_LADDER => Shape::Ladder,
@@ -1866,6 +1873,7 @@ pub fn model_kind(b: B) -> u8 {
     match b {
         IRON_CHAIN => crate::copper::CHAIN,
         LANTERN => crate::copper::LANTERN,
+        RYU_TAMA => crate::copper::EGG,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2389,6 +2397,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         IRON_TRAPDOOR => t::IRON_TRAPDOOR,
         PALISADE => t::PALISADE,
         KURO_FENCE => t::ISHI0 + 50,
+        RYU_TAMA => t::RYU_TAMA,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

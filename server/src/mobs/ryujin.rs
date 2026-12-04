@@ -71,6 +71,8 @@ pub(crate) struct Ryu {
     pub(crate) clock: u32,
     /// Ticks avant de mordre ou de repousser de nouveau.
     pub(crate) bite: i32,
+    /// Un cristal reiseki que rien ne brise, le temps du rappel (SpikeFeature, `crystalInvulnerable`).
+    pub(crate) shield: bool,
 }
 
 /// Est-il pose sur l'autel ?
@@ -328,10 +330,10 @@ impl Server {
                 }
             }
         }
-        // La perle du Ryujin, la premiere fois, sur le pilier de l'autel.
+        // La tama du Ryujin, la premiere fois, sur le pilier de l'autel.
         if first {
-            let at = Vec3::new(0.5, pod[1] as f64 + 4.2, 0.5);
-            self.spawn_drop(at, Vec3::ZERO, Stack::new(items::WYRM_HEART, 1), 0.5);
+            let top = (pod[1] + 4..pod[1] + 40).find(|y| self.world.get([0, *y, 0]).is_some_and(|(b, _)| b == AIR)).unwrap_or(pod[1] + 4);
+            self.world.set([0, top, 0], RYU_TAMA, 0);
         }
         for g in arena::gateways(self.world.seed) {
             self.world.ensure((g[0].div_euclid(16), g[2].div_euclid(16)));
@@ -362,7 +364,7 @@ impl Server {
     /// Un cristal est frappe : il eclate (puissance 6), sauf s'il est souffle par une explosion ; s'il soignait le
     /// Ryujin, celui-ci perd 10 points ; brise par un joueur, il attire le Ryujin qui tourne.
     pub(crate) fn crystal_struck(&mut self, id: u32, by: Option<u32>, blast: bool) {
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::REISEKI && m.hp > 0.0) else { return };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && m.kind == mk::REISEKI && m.hp > 0.0 && !m.ryu.shield) else { return };
         m.hp = 0.0;
         m.dead = true;
         let at = m.pos;
@@ -370,6 +372,12 @@ impl Server {
         if !blast {
             self.blast = 0;
             self.explode(at, 6.0);
+        }
+        // L'un des quatre cristaux du rappel : le rappel s'interrompt, l'autel se rallume (onCrystalDestroyed).
+        if self.world.recall.as_ref().is_some_and(|r| r.crystals.contains(&id)) {
+            self.world.recall = None;
+            self.unshield_crystals();
+            self.paint_altar(true);
         }
         if let Some(w) = self.mobs.iter_mut().find(|w| w.kind == mk::WYRM && w.hp > 0.0 && w.ryu.crystal == Some(id)) {
             w.hp -= 10.0;
@@ -423,6 +431,171 @@ impl Server {
             c.inv_dirty = true;
         }
         self.spawn_mob(mk::REISEKI, at, 0.0, 1.0);
+        self.try_recall();
+        true
+    }
+
+    /// L'autel du retour, empli du voile (`active`) ou vide.
+    fn paint_altar(&mut self, active: bool) {
+        let pod = gen::podium(self.world.seed);
+        for z in -4..=4 {
+            for x in -4..=4 {
+                self.world.ensure((i32::div_euclid(x, 16), i32::div_euclid(z, 16)));
+                for dy in -1..=3 {
+                    if let Some(b) = arena::podium_block(x, dy, z, active) {
+                        if self.world.get([x, pod[1] + dy, z]).is_some_and(|(o, _)| o != b) {
+                            self.world.set([x, pod[1] + dy, z], b, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn unshield_crystals(&mut self) {
+        for m in self.mobs.iter_mut().filter(|m| m.kind == mk::REISEKI) {
+            m.ryu.shield = false;
+        }
+    }
+
+    /// Quatre cristaux poses au bord de l'autel vide, sur les quatre cotes, rappellent le Ryujin vaincu
+    /// (EndDragonFight.tryRespawn) : chacun doit toucher la case a deux blocs du pilier, au-dessus du voile.
+    pub(crate) fn try_recall(&mut self) {
+        if self.dim != 2 || !self.world.boss_dead || self.world.recall.is_some() || self.mobs.iter().any(|m| m.kind == mk::WYRM) {
+            return;
+        }
+        let pod = gen::podium(self.world.seed);
+        let mut crystals = Vec::new();
+        for (dx, dz) in [(2, 0), (-2, 0), (0, 2), (0, -2)] {
+            let c = Vec3::new(dx as f64 + 0.5, pod[1] as f64 + 1.5, dz as f64 + 0.5);
+            let near = |m: &&Mob| m.kind == mk::REISEKI && m.hp > 0.0 && (m.pos.x - c.x).abs() < 1.5 && (m.pos.z - c.z).abs() < 1.5 && m.pos.y < c.y + 0.5 && m.pos.y + 2.0 > c.y - 0.5;
+            let Some(m) = self.mobs.iter().find(near) else { return };
+            crystals.push(m.id);
+        }
+        self.world.recall = Some(crate::world::Recall { stage: 0, t: 0, crystals });
+        self.paint_altar(false);
+        self.broadcast(ServerMsg::Info { text: "Les cristaux appellent le Ryujin...".to_string() }, None);
+    }
+
+    /// Un tick du rappel (DragonRespawnAnimation) : l'appel (100 ticks), la preparation (100), les dix aiguilles
+    /// relevees une a une toutes les 40 ticks avec un cristal neuf que rien ne brise, puis l'invocation (100) : les
+    /// quatre cristaux eclatent et le Ryujin renait au-dessus de l'autel.
+    pub(crate) fn recall_tick(&mut self) {
+        let Some(mut r) = self.world.recall.take() else { return };
+        let seed = self.world.seed;
+        match r.stage {
+            0 | 1 => {
+                if r.t >= 100 {
+                    (r.stage, r.t) = (r.stage + 1, 0);
+                    self.world.recall = Some(r);
+                    return;
+                }
+            }
+            2 => {
+                let j = (r.t / 40) as usize;
+                let spikes = arena::spikes(seed);
+                if r.t % 40 == 39 && j < spikes.len() {
+                    self.raise_spike(spikes[j]);
+                } else if r.t % 40 == 0 && j >= spikes.len() {
+                    (r.stage, r.t) = (3, 0);
+                    self.world.recall = Some(r);
+                    return;
+                }
+            }
+            _ => {
+                if r.t >= 100 {
+                    self.unshield_crystals();
+                    for id in &r.crystals {
+                        let Some(m) = self.mobs.iter_mut().find(|m| m.id == *id && m.hp > 0.0) else { continue };
+                        (m.hp, m.dead) = (0.0, true);
+                        let at = m.pos;
+                        self.broadcast(ServerMsg::MobRemove { id: *id }, None);
+                        self.blast = 3;
+                        self.explode(at, 6.0);
+                    }
+                    let pod = gen::podium(seed);
+                    self.spawn_mob(mk::WYRM, Vec3::new(0.5, pod[1] as f64 + 40.0, 0.5), 0.0, mk::WYRM_HP);
+                    if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == mk::WYRM) {
+                        m.ryu.last = mk::WYRM_HP;
+                    }
+                    self.world.set_recalled(true);
+                    self.broadcast(ServerMsg::Info { text: "Ryujin renait de ses cendres !".to_string() }, None);
+                    return;
+                }
+            }
+        }
+        r.t += 1;
+        self.world.recall = Some(r);
+    }
+
+    /// Releve une aiguille (SpikeFeature.placeSpike) : un souffle (5) sans degat pour les blocs, l'obsidienne jusqu'a
+    /// son sommet, sa cage, et un cristal neuf sur son socle, que rien ne brise jusqu'a la fin du rappel.
+    fn raise_spike(&mut self, s: arena::Spike) {
+        let top = Vec3::new(s.x as f64 + 0.5, s.h as f64 + 1.0, s.z as f64 + 0.5);
+        self.blast = 3;
+        self.explode(top, 5.0);
+        for cz in (s.z - s.r - 2).div_euclid(16)..=(s.z + s.r + 2).div_euclid(16) {
+            for cx in (s.x - s.r - 2).div_euclid(16)..=(s.x + s.r + 2).div_euclid(16) {
+                self.world.ensure((cx, cz));
+            }
+        }
+        for dz in -s.r - 2..=s.r + 2 {
+            for dx in -s.r - 2..=s.r + 2 {
+                let (x, z) = (s.x + dx, s.z + dz);
+                if dx * dx + dz * dz <= s.r * s.r + 1 {
+                    for y in 1..s.h + 10 {
+                        let b = if y < s.h { OBSIDIAN } else { AIR };
+                        if self.world.get([x, y, z]).is_some_and(|(o, _)| o != b) {
+                            self.world.set([x, y, z], b, 0);
+                        }
+                    }
+                }
+                if (dx, dz) == (0, 0) {
+                    self.world.set([x, s.h, z], BEDROCK, 0);
+                }
+                if s.caged && dx.abs() <= 2 && dz.abs() <= 2 {
+                    for dy in 0..=3 {
+                        if dx.abs() == 2 || dz.abs() == 2 || dy == 3 {
+                            self.world.set([x, s.h + dy, z], IRON_BARS, 0);
+                        }
+                    }
+                }
+            }
+        }
+        let old: Vec<u32> = self.mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0 && (m.pos - top).abs().max_element() < 2.0).map(|m| m.id).collect();
+        for id in old {
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.hp, m.dead) = (0.0, true);
+            }
+            self.broadcast(ServerMsg::MobRemove { id }, None);
+        }
+        let id = self.next_drop;
+        self.spawn_mob(mk::REISEKI, top, 0.0, 1.0);
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            m.ryu.shield = true;
+            m.pet.kept = true;
+        }
+    }
+
+    /// La tama du Ryujin, frappee ou touchee, saute (DragonEggBlock.teleport) : mille essais au plus, chacun a
+    /// (16 - 16, 8 - 8, 16 - 16) blocs au hasard, vers une case d'air.
+    pub(crate) fn egg_hop(&mut self, pos: [i32; 3]) -> bool {
+        if !self.world.get(pos).is_some_and(|(b, _)| b == RYU_TAMA) {
+            return false;
+        }
+        for _ in 0..1000 {
+            let (dx, dy, dz) = (self.rng.range(0, 16) - self.rng.range(0, 16), self.rng.range(0, 8) - self.rng.range(0, 8), self.rng.range(0, 16) - self.rng.range(0, 16));
+            let to = [pos[0] + dx, pos[1] + dy, pos[2] + dz];
+            if to[1] < 1 || to[1] >= shared::chunk::H as i32 - 1 {
+                continue;
+            }
+            if self.world.get(to).is_some_and(|(b, _)| b == AIR) {
+                self.world.set(pos, AIR, 0);
+                self.world.set(to, RYU_TAMA, 0);
+                self.sound(to, shared::proto::sound::RYU, 3);
+                return true;
+            }
+        }
         true
     }
 }
@@ -471,6 +644,9 @@ impl Server {
         }
         self.world.set([eye[0] + 1, eye[1] - 1, eye[2] + 4], OBSIDIAN, 0);
         self.spawn_mob(mk::REISEKI, Vec3::new(eye[0] as f64 + 1.5, eye[1] as f64, eye[2] as f64 + 4.5), 0.0, 1.0);
+        // Et la tama du Ryujin, a cote.
+        self.world.set([eye[0] - 1, eye[1] - 1, eye[2] + 3], OBSIDIAN, 0);
+        self.world.set([eye[0] - 1, eye[1], eye[2] + 3], RYU_TAMA, 0);
         self.world.updates.clear();
         self.time = 6000.0 / 24000.0;
     }
@@ -573,9 +749,83 @@ mod tests {
         assert_eq!(srv.world.get([1, pod[1], 1]).map(|x| x.0), Some(ZENITH_PORTAL));
         let g = arena::gateways(srv.world.seed)[0];
         assert_eq!(srv.world.get(g).map(|x| x.0), Some(GATEWAY));
-        assert!(srv.drops.iter().any(|d| d.stack.id == items::WYRM_HEART));
+        assert_eq!(srv.world.get([0, pod[1] + 4, 0]).map(|x| x.0), Some(RYU_TAMA), "la tama sur le pilier");
         let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count.max(1)).sum();
         assert!(xp >= 11_000, "{xp}");
+
+        // D13c : la tama frappee saute ailleurs, sur une case d'air.
+        let tama = [0, pod[1] + 4, 0];
+        srv.clients.get_mut(&1).unwrap().pos = [0.5, pod[1] as f64 + 1.0, 3.5];
+        srv.on_msg(1, ClientMsg::Dig { pos: tama });
+        assert_eq!(srv.world.get(tama).map(|x| x.0), Some(AIR));
+        let hops = (-16..=16)
+            .flat_map(|x| (-8..=8).flat_map(move |y| (-16..=16).map(move |z| [x, pod[1] + 4 + y, z])))
+            .filter(|p| srv.world.get(*p).is_some_and(|(b, _)| b == RYU_TAMA))
+            .count();
+        assert_eq!(hops, 1);
+
+        // D13c : quatre cristaux au bord de l'autel rappellent le Ryujin : l'autel s'eteint, les dix aiguilles se
+        // relevent avec des cristaux que rien ne brise, puis les quatre eclatent et il renait.
+        srv.world.orbs.clear();
+        let _ = srv.mobs.iter_mut().filter(|m| m.kind == mk::REISEKI).map(|m| m.hp = 0.0).count();
+        srv.tick_mobs();
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::REISEKI, 4));
+        srv.clients.get_mut(&1).unwrap().sel = 0;
+        for (i, (x, z)) in [(3, 0), (-3, 0), (0, 3), (0, -3)].into_iter().enumerate() {
+            assert_eq!(srv.world.get([x, pod[1], z]).map(|b| b.0), Some(BEDROCK));
+            assert!(srv.place_crystal(1, [x, pod[1], z]));
+            assert_eq!(srv.world.recall.is_some(), i == 3, "le rappel part au quatrieme cristal");
+        }
+        assert_eq!(srv.world.get([1, pod[1], 1]).map(|x| x.0), Some(AIR), "l'autel s'eteint");
+        let four = srv.world.recall.as_ref().unwrap().crystals.clone();
+        for _ in 0..(101 + 101 + 401 + 101 + 3) {
+            srv.tick += 1;
+            srv.tick_mobs();
+            if srv.world.recall.as_ref().is_some_and(|r| r.stage == 2 && r.t == 100) {
+                // Pendant le rappel, les cristaux des aiguilles ne se brisent pas.
+                let c = srv.mobs.iter().find(|m| m.kind == mk::REISEKI && m.hp > 0.0 && !four.contains(&m.id)).map(|m| m.id).expect("un cristal releve");
+                srv.crystal_struck(c, Some(1), false);
+                assert!(srv.mobs.iter().any(|m| m.id == c && m.hp > 0.0));
+            }
+        }
+        assert!(srv.world.recall.is_none() && srv.world.recalled);
+        assert!(srv.mobs.iter().any(|m| m.kind == mk::WYRM && m.hp > 0.0), "il renait");
+        assert!(!srv.mobs.iter().any(|m| four.contains(&m.id) && m.hp > 0.0), "les quatre ont eclate");
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0 && !m.ryu.shield).count(), 10);
+        // Vaincu de nouveau : 500 points, plus de tama, une autre porte.
+        srv.mobs.iter_mut().find(|m| m.kind == mk::WYRM).unwrap().hp = 0.0;
+        for _ in 0..(DEATH_TICKS + 2) {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        let xp: u32 = srv.world.orbs.iter().map(|o| o.value * o.count.max(1)).sum();
+        assert!((400..=600).contains(&xp), "{xp}");
+        assert!(!srv.world.recalled);
+        let g = arena::gateways(srv.world.seed)[1];
+        assert_eq!(srv.world.get(g).map(|x| x.0), Some(GATEWAY));
+    }
+
+    /// D13c : briser l'un des quatre cristaux du rappel l'interrompt, et l'autel se rallume.
+    #[test]
+    fn a_broken_crystal_stops_the_recall() {
+        let mut srv = Server::new(12345, None);
+        let pod = arena(&mut srv);
+        let _rx = player(&mut srv, [0.5, pod[1] as f64 + 1.0, 8.5]);
+        srv.clients.get_mut(&1).unwrap().dim = 2;
+        srv.world.boss_dead = true;
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::REISEKI, 4));
+        for (x, z) in [(3, 0), (-3, 0), (0, 3), (0, -3)] {
+            assert!(srv.place_crystal(1, [x, pod[1], z]));
+        }
+        let first = srv.world.recall.as_ref().unwrap().crystals[0];
+        for _ in 0..150 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        srv.crystal_struck(first, Some(1), false);
+        assert!(srv.world.recall.is_none());
+        assert_eq!(srv.world.get([1, pod[1], 1]).map(|x| x.0), Some(ZENITH_PORTAL));
+        assert!(!srv.mobs.iter().any(|m| m.kind == mk::WYRM));
     }
 
     /// D13b : un cristal se pose sur l'obsidienne, deux blocs d'air au-dessus ; une explosion le souffle sans qu'il

@@ -529,10 +529,23 @@ pub struct World {
     pub new_chunks: Vec<(i32, i32)>,
     /// Explosifs amorces : (position, secondes restantes).
     pub primed: Vec<([i32; 3], f64)>,
-    /// Le boss du Zenith a ete vaincu.
+    /// Le boss du Zenith a ete vaincu (au moins une fois).
     pub boss_dead: bool,
+    /// Un Ryujin rappele vole encore (voir `mobs::ryujin`) : il renait au retour si le serveur s'est arrete.
+    pub recalled: bool,
+    /// Le rappel du Ryujin en cours (DragonRespawnAnimation).
+    pub recall: Option<Recall>,
     /// Sauvegarde d'avant le monde de 384 blocs, qui vient d'etre remontee : les joueurs restent a remonter.
     pub lifted: bool,
+}
+
+/// Le rappel du Ryujin : son etape (0 l'appel, 1 la preparation, 2 les aiguilles, 3 l'invocation), les ticks
+/// passes dans l'etape, et les quatre cristaux poses au bord de l'autel.
+#[derive(Clone, Debug, Default)]
+pub struct Recall {
+    pub stage: u8,
+    pub t: u32,
+    pub crystals: Vec<u32>,
 }
 
 fn key_of(p: [i32; 3]) -> (i32, i32) {
@@ -587,6 +600,8 @@ impl World {
             new_chunks: Vec::new(),
             primed: Vec::new(),
             boss_dead: false,
+            recalled: false,
+            recall: None,
             lifted: false,
         };
         if let Some(d) = w.dir.clone() {
@@ -602,6 +617,7 @@ impl World {
                 }
             } {
                 w.boss_dead = d.join("wyrm_vaincu").exists();
+                w.recalled = d.join("wyrm_rappele").exists();
                 w.saved_mobs = s.mobs;
                 w.seed = s.seed;
                 w.time = s.time;
@@ -649,6 +665,20 @@ impl World {
         self.boss_dead = true;
         if let Some(d) = &self.dir {
             let _ = disque::ecrire(&d.join("wyrm_vaincu"), b"1");
+        }
+        self.set_recalled(false);
+    }
+
+    /// Un Ryujin rappele vole (ou ne vole plus).
+    pub fn set_recalled(&mut self, on: bool) {
+        self.recalled = on;
+        if let Some(d) = &self.dir {
+            let path = d.join("wyrm_rappele");
+            if on {
+                let _ = disque::ecrire(&path, b"1");
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
         }
     }
 

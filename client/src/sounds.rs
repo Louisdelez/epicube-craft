@@ -518,7 +518,9 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::RYU => match pitch {
             0 => audio::play_tuned("wanyudo", Some(at), 1.0, 0.5, 96.0),
             1 => audio::play_tuned("ryujin", Some(at), 1.0, 0.6, 128.0),
-            _ => audio::play_tuned("wanyudo", Some(at), 0.8, 0.35, 64.0),
+            2 => audio::play_tuned("wanyudo", Some(at), 0.8, 0.35, 64.0),
+            // La tama du Ryujin saute ailleurs.
+            _ => audio::play_tuned("yurei", Some(at), 0.6, 1.8, audio::RANGE),
         },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {
