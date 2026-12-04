@@ -432,6 +432,8 @@ struct Client {
     veil_t: f64,
     /// Robe de plumes deployee.
     gliding: bool,
+    /// Les mejiro poses sur ses epaules (gauche, droite), refaits a chaque tick des creatures.
+    shoulders: [Option<u32>; 2],
     glide_acc: f64,
     /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
     known: Vec3,
@@ -776,6 +778,7 @@ impl Server {
             Ok("baku") => srv.demo_baku(),
             Ok("senzanko") => srv.demo_senzanko(),
             Ok("kitsune") => srv.demo_kitsune(),
+            Ok("mejiro") => srv.demo_mejiro(),
             Ok("yoroi") => srv.demo_yoroi(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
@@ -953,6 +956,7 @@ impl Client {
                         last_dmg: 0.0,
                         veil_t: 0.0,
                         gliding: false,
+                        shoulders: [None; 2],
                         glide_acc: 0.0,
                         known: Vec3::ZERO,
                         pos_at: now,

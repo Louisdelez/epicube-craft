@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 58] = [
+pub const NAMES: [&str; 60] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -72,6 +72,8 @@ pub const NAMES: [&str; 58] = [
     "kitsune",
     "kitsune_endormi",
     "kitsune_assis",
+    "mejiro",
+    "mejiro_vol",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1769,6 +1771,58 @@ pub fn kitsune_parts(pose: u8) -> [std::ops::Range<usize>; 2] {
 /// La teinte du pelage du kitsune (`mobs::kitsune`) : roux, blanc des neiges.
 pub const KITSUNE_TINTS: [[u8; 3]; 2] = [[230, 122, 54], [236, 238, 244]];
 
+/// Le mejiro : un petit oiseau rond au plumage clair (sa robe le teinte au dessin), le cercle blanc autour de
+/// l'oeil qui lui donne son nom, un bec court et sombre, de longues plumes de queue, des pattes grises. En vol, ses
+/// ailes s'ouvrent et ses pattes se replient.
+const MEJIRO_FEATHER: Col = [244, 242, 236];
+
+fn mejiro_feathers(v: &mut Vec<Raw>, flying: bool) {
+    let f = MEJIRO_FEATHER;
+    let y = if flying { 0.1 } else { 0.0 };
+    r(v, [0.0, 0.26 + y, -0.01], [0.09, 0.12, 0.1], f, [if flying { 60.0 } else { 20.0 }, 0.0, 0.0]);
+    b(v, [0.0, 0.43 + y, if flying { 0.12 } else { 0.05 }], [0.08, 0.075, 0.075], f);
+    b(v, [0.0, 0.52 + y, if flying { 0.1 } else { 0.03 }], [0.03, 0.03, 0.04], f);
+    r(v, [0.0, 0.13 + y, if flying { -0.17 } else { -0.13 }], [0.04, 0.015, 0.11], f, [if flying { 10.0 } else { -50.0 }, 0.0, 0.0]);
+    if flying {
+        pair_r(v, [0.2, 0.3 + y, 0.0], [0.13, 0.015, 0.075], f, [0.0, 0.0, -12.0]);
+    } else {
+        pair_r(v, [0.1, 0.27, -0.02], [0.015, 0.1, 0.075], f, [20.0, 0.0, 0.0]);
+    }
+}
+
+fn mejiro_marks(v: &mut Vec<Raw>, flying: bool) {
+    let (ring, beak, feet, iris, chest) = ([255, 255, 255], [70, 62, 60], [128, 128, 132], [36, 28, 26], [250, 246, 222]);
+    let y = if flying { 0.1 } else { 0.0 };
+    let z = if flying { 0.12 } else { 0.05 };
+    r(v, [0.0, 0.22 + y, z - 0.025 + if flying { 0.03 } else { 0.0 }], [0.07, 0.08, 0.035], chest, [if flying { 60.0 } else { 20.0 }, 0.0, 0.0]);
+    pair(v, [0.081, 0.45 + y, z + 0.015], [0.004, 0.028, 0.028], ring);
+    pair(v, [0.083, 0.45 + y, z + 0.015], [0.004, 0.013, 0.013], iris);
+    b(v, [0.0, 0.43 + y, z + 0.1], [0.025, 0.02, 0.03], beak);
+    if flying {
+        pair(v, [0.04, 0.12, -0.06], [0.015, 0.02, 0.04], feet);
+    } else {
+        pair(v, [0.04, 0.06, 0.0], [0.012, 0.06, 0.012], feet);
+        pair(v, [0.04, 0.01, 0.03], [0.02, 0.01, 0.035], feet);
+    }
+}
+
+/// Les pieces du modele du mejiro : le plumage, puis le cercle de l'oeil, le bec, la gorge et les pattes.
+pub fn mejiro_parts(flying: bool) -> [std::ops::Range<usize>; 2] {
+    let mut v = Vec::new();
+    mejiro_feathers(&mut v, flying);
+    let f = v.len();
+    mejiro_marks(&mut v, flying);
+    [0..f, f..v.len()]
+}
+
+/// La teinte du plumage du mejiro (`mobs::mejiro`) : rouge, bleu, vert, bleu clair, gris.
+pub const MEJIRO_TINTS: [[u8; 3]; 5] = [[220, 64, 52], [72, 112, 222], [146, 186, 66], [96, 200, 222], [168, 168, 172]];
+
+fn mejiro(v: &mut Vec<Raw>, flying: bool) {
+    mejiro_feathers(v, flying);
+    mejiro_marks(v, flying);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -1831,6 +1885,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KITSUNE => kitsune(&mut v, 0),
         KITSUNE_SLEEPING => kitsune(&mut v, 1),
         KITSUNE_SITTING => kitsune(&mut v, 2),
+        MEJIRO => mejiro(&mut v, false),
+        MEJIRO_FLYING => mejiro(&mut v, true),
         _ => player(&mut v),
     }
     v

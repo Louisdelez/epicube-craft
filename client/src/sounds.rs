@@ -136,6 +136,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::SENZANKO => ("sanglier", 1.7),
         // Le kitsune : un jappement, la voix du tanuki aigue.
         mk::KITSUNE => ("tanuki", 1.25),
+        // Le mejiro : un gazouillis, la voix de la grue tres aigue.
+        mk::MEJIRO => ("grue", 2.2),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -331,6 +333,20 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
             3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
+        // Le mejiro : il mange, bat des ailes, quitte une epaule, s'y pose, meurt du biscuit ; il imite un monstre.
+        kind::MEJIRO => match pitch {
+            p if p >= 16 => {
+                if let Some((name, tone)) = voice(p - 16, false) {
+                    audio::play_tuned(name, Some(at), 0.7, tone * 1.1, audio::RANGE);
+                }
+            }
+            1 => audio::play_tuned("mange", Some(at), 0.5, 1.8, audio::RANGE),
+            2 => audio::play_tuned("coup_tissu", Some(at), 0.15, 2.0, audio::RANGE),
+            3 => audio::play_tuned("coup_tissu", Some(at), 0.4, 1.7, audio::RANGE),
+            4 => audio::play_tuned("grue", Some(at), 0.4, 2.4, audio::RANGE),
+            5 => audio::play_tuned("grue", Some(at), 0.7, 1.6, audio::RANGE),
+            _ => audio::play_tuned("grue", Some(at), 0.5, 2.2, audio::RANGE),
         },
         // Le kitsune : il jappe, ronfle, mord, mange, crache, cueille, crie la nuit, bondit.
         kind::KITSUNE => match pitch {

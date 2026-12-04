@@ -2583,9 +2583,11 @@ impl App {
             .target
             .and_then(|(p, _)| ray_box(eye, dir, p.as_vec3(), p.as_vec3() + Vec3::ONE))
             .unwrap_or(REACH);
+        // Le mejiro pose sur une epaule ne se vise pas.
         let mob = self
             .mobs
             .iter()
+            .filter(|(_, m)| !(m.kind == mk::MEJIRO && m.state.max(0.0) as i16 & mk::mejiro::PERCHED != 0))
             .filter_map(|(id, m)| {
                 let (hw, h) = mk::size(m.kind);
                 let (hw, h) = (hw as f32, h as f32);
@@ -4026,7 +4028,7 @@ impl App {
             let own = self.mods.as_ref().and_then(|mods| mods.models.get(&m.skin));
             // Un compagnon : sa robe teinte son pelage ; assis ou couche, il se tasse et ne marche plus ; l'okami en
             // colere s'assombrit.
-            let pet = mk::tamable(m.kind).then(|| m.state.max(0.0) as i16);
+            let pet = (mk::tamable(m.kind) && m.kind != mk::MEJIRO).then(|| m.state.max(0.0) as i16);
             let (mut origin, mut walk) = (m.shown, m.walk);
             if let Some(s) = pet {
                 let tint = models::pet_tint(m.kind, mk::pet::variant(s));
@@ -4139,6 +4141,17 @@ impl App {
                 let [body, face] = models::gama_parts();
                 push_parts(&mut ents, &model.parts[body], origin, m.yaw, k, walk, skin, l);
                 push_parts(&mut ents, &model.parts[face], origin, m.yaw, k, walk, col, l);
+            } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::MEJIRO && own.is_none()) {
+                // Le mejiro : son plumage a la teinte de sa robe, le cercle de l'oeil et le bec tels quels.
+                let s = m.state.max(0.0) as i16;
+                let t = models::MEJIRO_TINTS[((s & mk::mejiro::ROBE) as usize).min(4)];
+                let mut f = col;
+                for i in 0..3 {
+                    f[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                }
+                let [feathers, marks] = models::mejiro_parts(s & mk::mejiro::FLYING != 0);
+                push_parts(&mut ents, &model.parts[feathers], origin, m.yaw, k, walk, f, l);
+                push_parts(&mut ents, &model.parts[marks], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::KITSUNE && own.is_none()) {
                 // Le kitsune : son pelage a la teinte de sa robe (roux, blanc des neiges), ses marques telles quelles.
                 let s = m.state.max(0.0) as i16;

@@ -148,6 +148,9 @@ pub mod sound {
     /// Le kitsune : `pitch` 0 il glapit, 1 il ronfle, 2 il mord, 3 il mange, 4 il crache ce qu'il tenait, 5 il
     /// cueille des baies, 6 il crie dans la nuit, 7 il bondit.
     pub const KITSUNE: u8 = 62;
+    /// Le mejiro : `pitch` 0 il chante, 1 il mange, 2 il bat des ailes, 3 il s'envole d'une epaule, 4 il se pose
+    /// sur une epaule, 5 le biscuit au kakao le tue ; 16 + genre : il imite la voix de ce monstre.
+    pub const MEJIRO: u8 = 63;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -188,7 +188,7 @@ impl Mob {
 
 /// L'etat visible d'un compagnon (voir `shared::mobs::pet`).
 pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
-    if !mk::tamable(m.kind) {
+    if !mk::tamable(m.kind) || m.kind == mk::MEJIRO {
         return None;
     }
     let p = &m.pet;
@@ -252,7 +252,7 @@ fn walkable(world: &World, kind: u8, pos: Vec3) -> bool {
 
 /// TamableAnimal.tryToTeleportToOwner : dix essais a 3 blocs au plus du maitre (2 au moins sur un axe), un bloc
 /// plus haut ou plus bas.
-fn leap_to(world: &World, m: &mut Mob, to: Vec3, rng: &mut Rng) -> bool {
+pub(crate) fn leap_to(world: &World, m: &mut Mob, to: Vec3, rng: &mut Rng) -> bool {
     let base = cell(to);
     for _ in 0..10 {
         let dx = rng.range(-3, 4);
@@ -321,6 +321,8 @@ impl Server {
             }
             // Le kitsune : blanc dans les neiges, roux ailleurs.
             mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
+            // Le mejiro : l'une de ses cinq robes.
+            mk::MEJIRO => self.rng.range(0, mk::mejiro::VARIANTS as i32) as u8,
             mk::NEKO => {
                 let full_moon = self.day % 8 == 0;
                 self.rng.range(0, if full_moon { mk::NEKO_VARIANTS } else { mk::NEKO_VARIANTS - 1 } as i32) as u8
@@ -668,6 +670,9 @@ impl Server {
         if dead || eye.distance(m.pos) > 6.0 {
             return true;
         }
+        if m.kind == mk::MEJIRO {
+            return self.mejiro_interact(id, mob_id);
+        }
         let food = item.is_some_and(|h| mk::food(m.kind, h));
         let nutrition = item.and_then(items::food).unwrap_or(1.0);
         let mine = m.pet.owner.as_deref() == Some(key.as_str());
@@ -781,7 +786,7 @@ impl Server {
     }
 
     /// L'apprivoisement reussi : le maitre, assis, plus de cible, un collier rouge ; l'okami monte a 40 PV.
-    fn tame_pet_mob(&mut self, mob_id: u32, key: String) {
+    pub(crate) fn tame_pet_mob(&mut self, mob_id: u32, key: String) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
         m.pet.owner = Some(key);
         m.pet.sitting = true;

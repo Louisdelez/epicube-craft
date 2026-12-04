@@ -21,6 +21,7 @@ pub(crate) mod koke;
 pub(crate) mod baku;
 pub(crate) mod senzanko;
 pub(crate) mod kitsune;
+pub(crate) mod mejiro;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -137,6 +138,8 @@ pub struct Mob {
     pub(crate) senzanko: senzanko::Senzanko,
     /// Ce qui fait d'un kitsune un kitsune (voir `kitsune`).
     pub(crate) kitsune: kitsune::Kitsune,
+    /// Ce qui fait d'un mejiro un mejiro (voir `mejiro`).
+    pub(crate) mejiro: mejiro::Mejiro,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -281,6 +284,10 @@ fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng
 /// Les degats que prend vraiment une creature : le senzankō roule n'en prend que la moitie moins un ; l'armure de
 /// l'okami les retient tous (voir `compagnons::yoroi_soak` ; le bruit de sa fente se joue au tick suivant).
 pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
+    // Sur l'epaule de son maitre, le mejiro est hors d'atteinte.
+    if m.mejiro.perch.is_some() {
+        return 0.0;
+    }
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
     if event.is_some() {
@@ -304,6 +311,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         // Le tanuki : sa fourrure (une, a sa couleur : voir la mort des creatures), sa viande, et parfois sa patte.
         mk::SHEEP => vec![Some(Stack::new(WOOL as u16, 1)), some(items::RAW_MEAT, 1, 2, rng)],
         mk::CHICKEN => vec![some(items::RAW_BIRD, 1, 1, rng), some(items::FEATHER, 0, 2, rng)],
+        mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
         mk::ZOMBIE => vec![some(items::ROTTEN, 0, 2, rng)],
         mk::SKELETON => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
@@ -362,6 +370,7 @@ impl Server {
                     .or_else(|| baku::shown_state(m))
                     .or_else(|| senzanko::shown_state(m))
                     .or_else(|| kitsune::shown_state(m))
+                    .or_else(|| mejiro::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -506,6 +515,7 @@ impl Server {
             baku: baku::Baku::default(),
             senzanko: senzanko::Senzanko::default(),
             kitsune: kitsune::Kitsune::default(),
+            mejiro: mejiro::Mejiro::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -833,6 +843,7 @@ impl Server {
         let difficulty = self.rules.difficulty;
         let mut paths = PATHS_PER_TICK;
         // Ce que les compagnons consultent : maitres, joueurs, autres creatures.
+        self.mejiro_shoulders();
         let scene = self.pet_scene();
         // Les coffres que tiennent ouverts les karakuri : un autre y fait la queue.
         let golem_busy: Vec<(u32, [i32; 3])> = self.mobs.iter().filter_map(|m| m.karakuri.opened.map(|t| (m.id, t))).collect();
@@ -918,7 +929,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI) || mk::aquatic(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO) || mk::aquatic(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1016,6 +1027,8 @@ impl Server {
                 self.bee_step(m, &players, &lovers, &mut acts);
             } else if m.kind == mk::KOMORI {
                 self.komori_step(m, &players);
+            } else if m.kind == mk::MEJIRO {
+                self.mejiro_step(m, &scene);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -1620,7 +1633,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));

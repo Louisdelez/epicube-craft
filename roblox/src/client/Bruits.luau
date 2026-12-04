@@ -129,6 +129,8 @@ local VOIX: { [number]: { any } } = {
 	[53] = { "sanglier", 1.7 },
 	-- Le kitsune : un jappement, la voix du tanuki aigue.
 	[55] = { "tanuki", 1.25 },
+	-- Le mejiro : un gazouillis, la voix de la grue tres aigue.
+	[58] = { "grue", 2.2 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -251,6 +253,27 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "casse_pierre", 0.7, 1.0 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 63 then
+		-- Le mejiro : il mange (1), bat des ailes (2), quitte une epaule (3), s'y pose (4), meurt du biscuit (5) ;
+		-- 16 + genre : il imite la voix de ce monstre.
+		local h = math.floor(hauteur)
+		if h >= 16 then
+			local v = VOIX[h - 16]
+			if v then
+				Bruits.jouer(v[1], ou, 0.7, v[2] * 1.1)
+			end
+			return
+		end
+		local sons = {
+			{ "grue", 0.5, 2.2 },
+			{ "mange", 0.5, 1.8 },
+			{ "coup_tissu", 0.15, 2.0 },
+			{ "coup_tissu", 0.4, 1.7 },
+			{ "grue", 0.4, 2.4 },
+			{ "grue", 0.7, 1.6 },
+		}
+		local s = sons[math.clamp(h, 0, 5) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 62 then
 		-- Le kitsune : il jappe (0), ronfle (1), mord (2), mange (3), crache (4), cueille (5), crie la nuit (6),
