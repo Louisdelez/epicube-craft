@@ -528,6 +528,8 @@ impl Session {
                     W::Stonecutter => 12,
                     W::Smithing => 13,
                     W::Beacon => 14,
+                    // L'ezu-dai : Roblox ne la montre pas encore.
+                    W::Cartography => 15,
                 };
                 p.out.push(json!(["f", n]));
             }

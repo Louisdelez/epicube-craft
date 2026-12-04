@@ -359,6 +359,8 @@ pub enum WindowKind {
     Smithing,
     /// Phare tōrō : le paiement (case d'artisanat 0), et les pouvoirs a choisir (`ServerMsg::ToroState`).
     Beacon,
+    /// Ezu-dai : l'ezu dessine et ce qu'on y ajoute (cases d'artisanat 0 et 1), l'ezu obtenu en sortie.
+    Cartography,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

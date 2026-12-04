@@ -517,7 +517,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 | Gabarit d'amélioration (trouvé, copié avec 7 diamants) | rareté du palier | rien | `absent` | « Kata » (gabarit) des Abîmes |
 | Garnitures d'armure (18 motifs × 10 matières) | personnaliser l'armure | rien | `absent` | « Kamon » gravés |
 | Métier à tisser (bannières, motifs) | blasons | métier hataori `LOOM` (D5h, `server/src/banniere.rs`, `shared/src/nobori.rs`) : bannière, teinture, pochoir facultatif ; 32 motifs libres et 10 à pochoir ; six motifs au plus ; une bannière et une teinture par tissage, le pochoir reste | `identique` | — |
-| Table de cartographie (agrandir, copier, verrouiller une carte) | cartes | rien | `absent` | « Table d'Inō » (Inō Tadataka, cartographe) |
+| Table de cartographie (agrandir, copier, verrouiller une carte) | cartes | ezu-dai : agrandir, copier, figer — `shared/src/ezu.rs` (`table`), `server/src/lib.rs` (D14c) | `identique` | « Ezu-dai » |
 | Table d'archerie (sans interface : poste du flécheur) | poste de métier | rien | `absent` | « Établi du yumishi » |
 | Pupitre (lire un livre à plusieurs, poste du bibliothécaire) | poste de métier | rien | `absent` | « Kendai » (lutrin) |
 
@@ -525,7 +525,7 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs:2606`), `
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b) | `partiel` : marques de bannière et cadre à venir (D14c) | « Ezu » (carte peinte) |
+| Carte (5 échelles, s'agrandit, marqueurs de bannière, cadre) | s'orienter | ezu vierge et dessiné, 5 échelles, copie, agrandissement, marques des porteurs et des bannières — `shared/src/ezu.rs`, `server/src/ezu.rs` (D14b, D14c) | `partiel` : le cadre viendra avec la décoration (D16) | « Ezu » (carte peinte) |
 | Cartes d'exploration (vendues par le cartographe) | chasse au trésor | rien | `absent` | « Ezu du trésor » |
 | Boussole (vers le point du monde) | retrouver le départ | rien | `absent` | « Hōi-ban » (cadran des directions) |
 | Magnétite (la boussole pointe vers elle) | balise personnelle | rien | `absent` | « Jiseki » |

@@ -116,6 +116,8 @@ enum Win {
     Kajiba([i32; 3]),
     /// Phare tōrō pose a cet endroit : le paiement dans la case d'artisanat 0.
     Toro([i32; 3]),
+    /// Ezu-dai pose a cet endroit : l'ezu dessine et ce qu'on y ajoute dans les cases d'artisanat 0 et 1.
+    Ezudai([i32; 3]),
     /// Shinbitsu pose a cet endroit : ses cases sont celles du joueur (`Client::ender`).
     Shinbitsu([i32; 3]),
 }
@@ -139,6 +141,7 @@ impl Win {
             Win::Ishikiri(_) => WindowKind::Stonecutter,
             Win::Kajiba(_) => WindowKind::Smithing,
             Win::Toro(_) => WindowKind::Beacon,
+            Win::Ezudai(_) => WindowKind::Cartography,
             Win::Shinbitsu(_) => WindowKind::Chest,
         }
     }
@@ -1007,7 +1010,7 @@ impl Server {
             Ok("hanabi") => srv.demo_hanabi(),
             Ok("glycine") => srv.demo_glycine(),
             Ok("hoiban") => srv.demo_hoiban(),
-            Ok("ezu") => srv.demo_ezu(),
+            Ok("ezu" | "ezudai") => srv.demo_ezu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1452,7 +1455,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_) | Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_) | Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3) || (matches!(win, Win::Ezudai(_)) && i < 2);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -2203,11 +2206,18 @@ impl Server {
             c.death = Some([stone[0] - 12, stone[1], stone[2] - 3, 0]);
         }
         // EPICUBE_DEMO=ezu : la carte de la photo en main (la premiere), un ezu vierge, de quoi en faire d'autres.
-        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "ezu") {
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "ezu" || v == "ezudai") {
             c.inv[0] = Some(Stack { art: 0, ..Stack::new(items::EZU, 1) });
             c.inv[1] = Some(Stack::new(items::EZU_SHIRO, 3));
             c.inv[2] = Some(Stack::new(items::WASHI, 8));
             c.inv[3] = Some(Stack::new(items::HOIBAN, 1));
+            // EPICUBE_DEMO=ezudai : l'ezu-dai de la photo ouvert, la carte et un washi dedans.
+            if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "ezudai") {
+                c.craft[0] = Some(Stack { art: 0, ..Stack::new(items::EZU, 1) });
+                c.craft[1] = Some(Stack::new(items::WASHI, 3));
+                c.window = Win::Ezudai([self.spawn[0].floor() as i32 - 2, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32 + 3]);
+                c.send(ServerMsg::Window { kind: WindowKind::Cartography });
+            }
         }
         // EPICUBE_DEMO=bannieres : une banniere a motifs en main, de quoi en tisser d'autres.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
@@ -2965,6 +2975,7 @@ impl Server {
             use blocks::*;
             matches!(b, CRAFT | FURNACE | SMOKER | TATARA | TARU | ISHIKIRI | KAJIBA | SHODANA | KENDAI | BONSHO | LEVER | BUTTON | DROPPER | DISPENSER | ARTISAN | HOPPER | NOTE | REPEATER | COMPARATOR | COMPOSTER | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY | KAMA)
                 || is_button(b)
+                || b == shared::ezu::EZUDAI
                 || shared::woods::is_sign(b)
                 || shared::woods::is_shelf(b)
                 || opens_by_hand(b)
@@ -3014,6 +3025,10 @@ impl Server {
         }
         // Une fusee hanabi part, pousse la robe ; le hidama allume.
         if self.clients.get(&id).is_some_and(|c| c.held() == Some(items::HOIBAN)) && self.hoiban_use(id, target) {
+            return true;
+        }
+        // L'ezu dessine marque une banniere.
+        if self.clients.get(&id).is_some_and(|c| c.held() == Some(items::EZU)) && self.ezu_banner(id, target) {
             return true;
         }
         // L'ezu vierge devient une carte.
@@ -3193,6 +3208,10 @@ impl Server {
                 }
                 blocks::KAJIBA => {
                     self.open_window(id, Win::Kajiba(pos));
+                    return true;
+                }
+                shared::ezu::EZUDAI => {
+                    self.open_window(id, Win::Ezudai(pos));
                     return true;
                 }
                 blocks::YAKUEN => {
@@ -4190,6 +4209,28 @@ impl Server {
                 self.sound(at, shared::proto::sound::SMITH, 0);
                 return;
             }
+            // L'ezu-dai : on prend l'ezu obtenu ; l'ezu et ce qu'on y a ajoute s'en vont, un de chaque
+            // (CartographyTableMenu.onTake).
+            if let Win::Ezudai(at) = win {
+                let info = c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked));
+                let Some(out) = shared::ezu::table(c.craft[0], c.craft[1], info) else { return };
+                if shift {
+                    let mut test = c.inv;
+                    if add_to(&mut test, out).is_some() {
+                        return;
+                    }
+                    c.inv = test;
+                } else if c.cursor.is_none() {
+                    c.cursor = Some(out);
+                } else {
+                    return;
+                }
+                for k in 0..2 {
+                    c.craft[k] = c.craft[k].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                }
+                self.sound(at, shared::proto::sound::EZU, 1);
+                return;
+            }
             if !matches!(win, Win::Inventory | Win::Table) {
                 return;
             }
@@ -4383,6 +4424,12 @@ impl Server {
                 return;
             }
         }
+        // L'ezu-dai : l'ezu dessine en haut ; en bas le washi, l'ezu vierge ou la cloison shoji.
+        if let (Win::Ezudai(_), SlotRef::Craft(k), false) = (win, slot, shift) {
+            if c.cursor.is_some_and(|cur| !shared::ezu::table_accepts(k, cur.id)) {
+                return;
+            }
+        }
         // L'ishikiri-dai : sa case n'accepte que la pierre qu'il sait tailler.
         if let (Win::Ishikiri(_), SlotRef::Craft(_), false) = (win, slot, shift) {
             if c.cursor.is_some_and(|cur| !shared::ishikiri::accepts(cur.id)) {
@@ -4462,6 +4509,11 @@ impl Server {
                     None if matches!(slot, SlotRef::Inv(i) if i < 9) => add_to(&mut c.inv[9..], st),
                     None => add_to(&mut c.inv[..9], st),
                 },
+                // Vers l'ezu-dai : l'ezu dessine en haut, le reste en bas (CartographyTableMenu.quickMoveStack).
+                (SlotRef::Inv(_), Win::Ezudai(_)) if (0..2u8).any(|k| shared::ezu::table_accepts(k, st.id)) => {
+                    let k = (0..2u8).find(|k| shared::ezu::table_accepts(*k, st.id)).unwrap_or(0) as usize;
+                    add_to(&mut c.craft[k..k + 1], st)
+                }
                 // Vers la kajiba : chaque objet dans la case qui l'attend (SmithingMenu.quickMoveStack).
                 (SlotRef::Inv(_), Win::Kajiba(_)) if (0..3u8).any(|k| shared::kajiba::accepts(k, st.id)) => {
                     let k = (0..3u8).find(|k| shared::kajiba::accepts(*k, st.id)).unwrap_or(0) as usize;
@@ -5098,6 +5150,7 @@ impl Server {
                         Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Shinbitsu(p) => (p, shared::shinbitsu::SHINBITSU),
                         Win::Kajiba(p) => (p, blocks::KAJIBA),
+                        Win::Ezudai(p) => (p, shared::ezu::EZUDAI),
                         _ => return false,
                     };
                     let center = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
@@ -5254,6 +5307,7 @@ impl Server {
                         Win::Loom(_) => shared::nobori::woven(c.craft[0], c.craft[1], c.loom),
                         Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
+                        Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
                         _ => craft::result(&c.craft),
                     },
                     offhand: c.offhand,

@@ -154,6 +154,7 @@ impl Server {
             Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Ishikiri(_) | Win::Toro(_) => v.push(SlotRef::Craft(0)),
             Win::Kajiba(_) => v.extend((0..3).map(SlotRef::Craft)),
+            Win::Ezudai(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
             Win::Brewing(_) => v.extend((0..5).map(SlotRef::Cont)),
@@ -183,6 +184,7 @@ impl Server {
             SlotRef::Craft(_) if matches!(c.window, Win::Ishikiri(_)) => shared::ishikiri::accepts(st.id),
             SlotRef::Craft(_) if matches!(c.window, Win::Toro(_)) => shared::toro::payment(st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
+            SlotRef::Craft(k) if matches!(c.window, Win::Ezudai(_)) => shared::ezu::table_accepts(k, st.id),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)) && !self.into_jubako(c.window, st),
             // On ne met pas un jūbako dans un jūbako (ShulkerBoxSlot.mayPlace).
             SlotRef::Cont(_) => !self.into_jubako(c.window, st),

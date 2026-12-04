@@ -2197,6 +2197,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::shakujo::SHAKUJO as Id => "Shakujō céleste",
             _ if id == crate::glycine::BUD as Id => "Bouton de glycine céleste",
             _ if id == crate::hoiban::JISHAKU as Id => "Jishaku-ishi",
+            _ if id == crate::ezu::EZUDAI as Id => "Ezu-dai",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

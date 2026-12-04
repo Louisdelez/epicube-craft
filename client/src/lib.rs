@@ -5141,6 +5141,13 @@ impl App {
                                 push_box(&mut ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [44, 32, 30, 255], Tex::Flat, l);
                                 push_box(&mut ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [250, 248, 240, 255], Tex::Flat, l);
                             }
+                        } else if kind >= shared::ezu::BANNER {
+                            // Une banniere marquee : sa hampe et son etoffe, de sa couleur.
+                            let rgb = shared::dyes::WOOL_RGB[(kind - shared::ezu::BANNER) as usize & 15];
+                            let col = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+                            push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(2.0 * s, 0.001, 3.0 * s), [44, 32, 30, 255], Tex::Flat, l);
+                            push_box(&mut ents, c + md * (0.4 * s), basis, Vec3::ZERO, Vec3::new(1.4 * s, 0.001, 2.0 * s), col, Tex::Flat, l);
+                            push_box(&mut ents, c - md * (2.2 * s), basis, Vec3::ZERO, Vec3::new(1.8 * s, 0.001, 0.4 * s), [120, 84, 50, 255], Tex::Flat, l);
                         } else {
                             let r = if kind == shared::ezu::PLAYER_OFF_MAP { 1.6 * s } else { 1.0 * s };
                             push_box(&mut ents, c - mn * 0.001, basis, Vec3::ZERO, Vec3::new(r + 0.6 * s, 0.001, r + 0.6 * s), [44, 32, 30, 255], Tex::Flat, l);

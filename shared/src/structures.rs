@@ -162,7 +162,7 @@ fn house(dx: i32, dy: i32, dz: i32, variant: u8, corner: B, loot: u8) -> Cell {
             (-2, 1, 2) => Some((CHEST, loot)),
             (-2, 1, -2) => some(TORCH),
             // Le poste de travail de l'habitant (voir `trade::job_site`).
-            (2, 1, -2) => some([COMPOSTER, SMOKER, TATARA, KENDAI, TARU, YUMISHI, LOOM, ISHIKIRI, KAJIBA, TOISHI, KAMA, YAKUEN][variant as usize % 12]),
+            (2, 1, -2) => some([COMPOSTER, SMOKER, TATARA, KENDAI, TARU, YUMISHI, LOOM, ISHIKIRI, KAJIBA, TOISHI, KAMA, YAKUEN, crate::ezu::EZUDAI][variant as usize % 13]),
             _ => some(AIR),
         },
         // L'avant-toit deborde d'un bloc : on degage dessous.

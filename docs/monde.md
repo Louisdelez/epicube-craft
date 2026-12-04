@@ -698,6 +698,10 @@ L'**ezu vierge** se fait de huit papiers washi autour d'un hōi-ban. Utilisé d'
 
 Tenu en main ou dans l'autre main, dans son monde, l'ezu se **dessine** autour de soi : à chaque tick, une colonne de points sur seize, dans un rayon de 128 points (64 à Yomi, où la carte ne montre qu'un brouillage de terre et de pierre). Chaque point prend la couleur du bloc le plus courant au sommet de sa zone (l'air, le verre et ce qui n'a pas de forme ne se voient pas), assombrie ou éclaircie selon que le sol descend ou monte vers le nord ; l'eau est d'autant plus sombre qu'elle est profonde. Une carte montre ceux qui la **portent** sur eux, dans son monde : une flèche tournée où ils regardent, un rond au bord pour qui en est sorti de moins de 320 points.
 
+L'**ezu-dai** (deux washi sur quatre planches) est le poste de l'ezushi. Un ezu dessiné en haut ; en bas, un **washi** l'agrandit, un **ezu vierge** le copie (deux ezu du même numéro), une **cloison shoji** le **fige** : une copie au numéro nouveau, qui ne se dessine plus et ne s'agrandit plus. On prend le résultat : un de chaque s'en va. L'ezushi achète le washi, les cloisons shoji et les hōi-ban, et vend des ezu vierges.
+
+Frotté d'un clic droit contre une **bannière** posée dans sa carte (debout ou au mur), l'ezu dessiné la **marque** de sa couleur ; le même geste l'efface, et la marque s'en va d'elle-même quand la bannière n'y est plus (on le voit en tenant la carte).
+
 Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vierge d'une échelle de plus (1:2 jusqu'à 1:16), au numéro nouveau. Un ezu dessiné et des ezu vierges, sans forme, le **copient** : autant d'ezu du même numéro, qui se dessinent ensemble. Tenu des deux mains (l'autre main libre), l'ezu se couche quand on regarde devant soi et se dresse quand on baisse les yeux ; sinon, plus petit, à droite. Les cartes sont gardées dans `ezu.bin`, à côté du monde.
 
 ## La glycine céleste
@@ -1119,7 +1123,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
-- Les cartes ezu (D14b) : l'agrandissement d'une carte déjà à 1:16 se fabrique mais ne change rien ; pas encore de table d'Inō (D14c), ni de cadre, ni de marques de bannière ; les autres joueurs ne voient pas la carte qu'on tient ; dans l'expérience Roblox, l'ezu n'est qu'un objet, sans carte dessinée.
+- Les cartes ezu (D14b, D14c) : à l'établi, l'agrandissement d'une carte déjà à 1:16 se fabrique mais ne change rien (l'ezu-dai, lui, le refuse) ; les bannières n'ont pas de nom, leur marque n'en montre donc pas ; les cadres viendront avec la décoration (D16), les ezu d'explorateur de l'ezushi avec les structures qu'ils montrent (E) ; les autres joueurs ne voient pas la carte qu'on tient ; dans l'expérience Roblox, l'ezu n'est qu'un objet, sans carte dessinée.
 - L'orientation (D14a) : l'aiguille ne se voit qu'à l'inventaire et en main (pas sur un hōi-ban posé au sol) ; les autres joueurs ne voient pas la tōmegane portée à l'œil ; les éclats de hibiki n'ont pas encore de source (les cités de Kurayami, E7) ; dans l'expérience Roblox, pas encore d'aiguille ni de grossissement.
 - La glycine céleste (D13p) : un arbre au plus par chunk (de zéro à quatre dans Minecraft), au milieu du chunk ; seules les flèches cassent les boutons (pas les autres projectiles) ; les grappes de glycine des mondes déjà créés deviennent des tiges, qui s'effondrent au premier voisin qui change.
 - Les fusées au dokyu (D13o) : comme dans Minecraft, seule une fusée tenue dans l'autre main se charge ; celles du sac, non.

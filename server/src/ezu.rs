@@ -1,6 +1,7 @@
 //! Les cartes ezu (les regles dans `shared::ezu`) : le serveur garde les cartes dans `ezu.bin` a cote du monde, en
 //! fait une d'un ezu vierge que l'on utilise, dessine celles que l'on tient a chaque tick, donne une nouvelle carte a
-//! l'ezu agrandi, et envoie a chacun les colonnes nouvelles des cartes qu'il porte et leurs marques.
+//! l'ezu agrandi ou fige, marque les bannieres (et les efface quand elles s'en vont), et envoie a chacun les colonnes
+//! nouvelles des cartes qu'il porte et leurs marques.
 use super::*;
 use shared::ezu::{self, MapData};
 
@@ -32,6 +33,11 @@ pub(crate) fn load(dir: &Option<PathBuf>) -> Maps {
     let Some(data) = dir.as_ref().and_then(|d| std::fs::read(d.join(FILE)).ok()) else { return Maps::default() };
     let (next, list) = bincode::deserialize::<(u32, Vec<(u32, MapData)>)>(&data).unwrap_or_default();
     Maps { next, all: list.into_iter().filter(|(_, m)| m.px.len() == ezu::SIZE * ezu::SIZE).map(|(k, m)| (k, Map::new(m))).collect() }
+}
+
+/// La couleur d'une banniere posee, debout ou au mur.
+fn banner_color(b: shared::blocks::B) -> Option<u8> {
+    shared::dyes::banner_color(b).or_else(|| shared::dyes::wall_banner_color(b))
 }
 
 /// Ce que porte un joueur : les numeros des ezu dessines de son sac et de sa main gauche.
@@ -90,6 +96,17 @@ impl Server {
         true
     }
 
+    /// Le clic droit d'un ezu dessine sur une banniere posee dans sa carte, dans son monde : il la marque, ou l'efface
+    /// (MapItem.useOn). Vrai s'il a servi.
+    pub(crate) fn ezu_banner(&mut self, id: u32, target: Option<([i32; 3], [i32; 3])>) -> bool {
+        let Some((pos, _)) = target.filter(|(p, _)| self.in_reach(id, *p)) else { return false };
+        let Some(color) = self.world.get(pos).and_then(|(b, _)| banner_color(b)) else { return false };
+        let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]).filter(|s| s.id == items::EZU && s.art >> 32 == 0) else { return false };
+        let dim = self.dim;
+        let Some(m) = self.maps.all.get_mut(&(st.art as u32)).filter(|m| m.data.dim == dim) else { return false };
+        m.data.toggle_banner(ezu::Banner { pos, color })
+    }
+
     /// A chaque tick, dans ce monde : chacun dessine les cartes de ce monde qu'il tient en main (MapItem.update) ;
     /// tous les dix ticks, l'ezu agrandi recoit sa nouvelle carte et chacun recoit les colonnes nouvelles des cartes
     /// qu'il porte ; tous les cinq, leurs marques.
@@ -104,6 +121,10 @@ impl Server {
             for st in held.into_iter().flatten().filter(|s| s.id == items::EZU && s.art & ezu::GROW == 0) {
                 let Some(m) = self.maps.all.get_mut(&(st.art as u32)).filter(|m| m.data.dim == dim) else { continue };
                 let changed = ezu::explore(&mut m.data, c.pos[0], c.pos[2], c.ezu_step, ceiling, &ground);
+                // Les bannieres marquees qui ne sont plus la s'effacent (MapItemSavedData.checkBanners).
+                if c.ezu_step % 20 == 0 {
+                    m.data.banners.retain(|b| world.get(b.pos).is_none_or(|(x, _)| banner_color(x) == Some(b.color)));
+                }
                 if !changed.is_empty() {
                     m.rev += 1;
                     for x in changed {
@@ -113,7 +134,7 @@ impl Server {
             }
         }
         if self.tick % 10 == 3 {
-            self.grow_maps();
+            self.settle_maps();
             self.send_maps();
         }
         if self.tick % 5 == 1 {
@@ -122,18 +143,20 @@ impl Server {
     }
 
     /// L'ezu agrandi (sa parure porte `ezu::GROW`) recoit sa nouvelle carte, une echelle de plus
-    /// (MapItem.scaleMap) ; celui qui ne peut plus l'etre redevient tel quel.
-    fn grow_maps(&mut self) {
+    /// (MapItem.scaleMap) ; l'ezu fige (`ezu::LOCK`), sa copie figee (MapItem.lockMap). Celui qui ne peut plus l'etre
+    /// redevient tel quel.
+    fn settle_maps(&mut self) {
         let ids: Vec<u32> = self.clients.keys().copied().collect();
         for id in ids {
             let Some(c) = self.clients.get(&id) else { continue };
-            let slots: Vec<usize> = (0..=c.inv.len()).filter(|k| c.inv.get(*k).copied().unwrap_or(c.offhand).is_some_and(|s| s.id == items::EZU && s.art & ezu::GROW != 0)).collect();
+            let slots: Vec<usize> = (0..=c.inv.len()).filter(|k| c.inv.get(*k).copied().unwrap_or(c.offhand).is_some_and(|s| s.id == items::EZU && s.art >> 32 != 0)).collect();
             for k in slots {
                 let Some(c) = self.clients.get(&id) else { break };
                 let Some(st) = c.inv.get(k).copied().unwrap_or(c.offhand) else { continue };
-                let old = (st.art & !ezu::GROW) as u32;
+                let old = st.art as u32;
                 let art = match self.maps.all.get(&old).map(|m| m.data.clone()) {
-                    Some(m) if m.scale < ezu::MAX_SCALE && !m.locked => self.new_map(m.scaled()) as u64,
+                    Some(m) if st.art & ezu::GROW != 0 && m.scale < ezu::MAX_SCALE && !m.locked => self.new_map(m.scaled()) as u64,
+                    Some(m) if st.art & ezu::LOCK != 0 && !m.locked => self.new_map(m.locked_copy()) as u64,
                     _ => old as u64,
                 };
                 let Some(c) = self.clients.get_mut(&id) else { break };
@@ -172,7 +195,8 @@ impl Server {
             for id in carried(c) {
                 let Some(m) = self.maps.all.get(&id) else { continue };
                 let spin = (m.data.dim == 1).then_some(tick);
-                let marks: Vec<[u8; 4]> = carriers.iter().filter(|k| k.1 == m.data.dim && k.0.contains(&id)).filter_map(|k| ezu::mark(&m.data, k.2[0], k.2[2], k.3, spin)).collect();
+                let mut marks = m.data.banner_marks();
+                marks.extend(carriers.iter().filter(|k| k.1 == m.data.dim && k.0.contains(&id)).filter_map(|k| ezu::mark(&m.data, k.2[0], k.2[2], k.3, spin)));
                 if c.ezu_marks.get(&id) != Some(&marks) {
                     c.ezu_marks.insert(id, marks.clone());
                     c.send(ServerMsg::EzuMarks { id, marks });
@@ -203,6 +227,11 @@ impl Server {
                 }
             }
         }
+        // Un ezu-dai, et une banniere rouge que la carte marque.
+        self.world.set([o[0] - 2, o[1], o[2] + 3], ezu::EZUDAI, 0);
+        let toward = if ezu::center(o[0], 0) > o[0] { 6 } else { -6 };
+        let flag = [o[0] + toward, o[1], o[2] + 12];
+        self.world.set(flag, shared::dyes::banner(shared::dyes::RED), 0);
         // La carte de la photo, la premiere : dessinee d'un coup autour du point d'apparition.
         let map = MapData::fresh(o[0], o[2], 0, 0);
         for cx in (map.center[0] - 64) >> 4..=(map.center[0] + 63) >> 4 {
@@ -216,6 +245,7 @@ impl Server {
             for step in 0..16 {
                 ezu::explore(&mut m.data, o[0] as f64 + 0.5, o[2] as f64 + 0.5, step, false, &|x: i32, z: i32| world.map_column(x, z));
             }
+            m.data.toggle_banner(ezu::Banner { pos: flag, color: shared::dyes::RED });
         }
         self.time = 5000.0 / 24000.0;
     }
@@ -289,7 +319,7 @@ mod tests {
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Ezu { w, .. } if w < 128)));
         // L'agrandissement : une nouvelle carte, une echelle de plus.
         srv.clients.get_mut(&1).unwrap().inv[sel] = Some(Stack { art: mid as u64 | ezu::GROW, ..Stack::new(items::EZU, 1) });
-        srv.grow_maps();
+        srv.settle_maps();
         let grown = srv.clients[&1].inv[sel].unwrap();
         assert_ne!(grown.art as u32, mid);
         assert_eq!(srv.maps.all[&(grown.art as u32)].data.scale, 1);
@@ -299,5 +329,59 @@ mod tests {
         assert_eq!(back.next, srv.maps.next);
         assert_eq!(back.all[&mid].data, srv.maps.all[&mid].data);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// D14c : l'ezu-dai fige une copie (au nouveau numero) et en donne deux d'un ezu vierge ; l'ezu marque une
+    /// banniere, que l'on voit dans ses marques, et qui s'efface quand on la casse.
+    #[test]
+    fn the_ezudai_locks_and_the_banners_mark() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [8.5, 200.0, 8.5]);
+        c.ready = true;
+        c.inv[0] = Some(Stack::new(items::EZU_SHIRO, 1));
+        srv.clients.insert(1, c);
+        assert!(srv.ezu_use(1));
+        let map = srv.clients[&1].inv[0].unwrap();
+        let mid = map.art as u32;
+        // La banniere marquee.
+        let flag = [9, 200, 10];
+        srv.world.set(flag, shared::dyes::banner(shared::dyes::RED), 0);
+        assert!(srv.ezu_banner(1, Some((flag, [0, 1, 0]))));
+        assert_eq!(srv.maps.all[&mid].data.banners, vec![ezu::Banner { pos: flag, color: shared::dyes::RED }]);
+        srv.send_marks();
+        let marks: Vec<Vec<[u8; 4]>> = rx.try_iter().filter_map(|m| if let ServerMsg::EzuMarks { marks, .. } = m { Some(marks) } else { None }).collect();
+        assert!(marks.last().is_some_and(|m| m.iter().any(|k| k[0] == ezu::BANNER + shared::dyes::RED)));
+        // On la casse : la carte tenue l'oublie.
+        srv.world.set(flag, AIR, 0);
+        for _ in 0..21 {
+            srv.tick += 1;
+            srv.tick_ezu();
+        }
+        assert!(srv.maps.all[&mid].data.banners.is_empty());
+        // L'ezu-dai : une cloison shoji fige une copie.
+        let table = [8, 200, 12];
+        srv.world.set(table, ezu::EZUDAI, 0);
+        srv.open_window(1, Win::Ezudai(table));
+        {
+            let c = srv.clients.get_mut(&1).unwrap();
+            c.craft[0] = Some(Stack { n: 2, ..map });
+            c.craft[1] = Some(Stack::new(shared::blocks::SHOJI as items::Id, 1));
+            c.inv[0] = None;
+        }
+        srv.click(1, SlotRef::CraftOut, false, true);
+        let c = &srv.clients[&1];
+        assert_eq!(c.craft[0].map(|s| s.n), Some(1), "un ezu s'en va");
+        assert_eq!(c.craft[1], None);
+        let k = c.inv.iter().position(|s| s.is_some_and(|s| s.art & ezu::LOCK != 0)).unwrap();
+        srv.settle_maps();
+        let locked = srv.clients[&1].inv[k].unwrap();
+        assert_ne!(locked.art as u32, mid);
+        assert!(srv.maps.all[&(locked.art as u32)].data.locked && !srv.maps.all[&mid].data.locked);
+        // Un ezu vierge : deux du meme numero.
+        srv.clients.get_mut(&1).unwrap().craft[1] = Some(Stack::new(items::EZU_SHIRO, 1));
+        srv.click(1, SlotRef::CraftOut, false, false);
+        assert_eq!(srv.clients[&1].cursor, Some(Stack { n: 2, ..Stack::new(items::EZU, 1) }).map(|s| Stack { art: mid as u64, ..s }));
     }
 }

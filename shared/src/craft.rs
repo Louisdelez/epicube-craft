@@ -464,6 +464,8 @@ fn builtin() -> &'static [Recipe] {
         // Le tamahagane se forge a la kajiba (voir `kajiba`) ; l'etabli recopie son gabarit : sept diamants autour,
         // de la roche de Yomi dessous.
         add(&mut v, &["DTD", "DRD", "DDD"], &[('D', DIAMOND), ('T', TAMA_GABARIT), ('R', ABYSS_ROCK as Id)], TAMA_GABARIT, 2);
+        // L'ezu-dai : deux washi sur quatre planches.
+        add(&mut v, &["WW", "PP", "PP"], &[('W', WASHI), ('P', p)], crate::ezu::EZUDAI as Id, 1);
         // La kajiba : deux lingots de fer sur quatre planches.
         add(&mut v, &["II", "PP", "PP"], &[('I', IRON_INGOT), ('P', p)], crate::blocks::KAJIBA as Id, 1);
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);

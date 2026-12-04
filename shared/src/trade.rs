@@ -64,8 +64,7 @@ pub fn look(p: u8) -> u8 {
     }
 }
 
-/// Le poste de travail d'un metier (le bloc auquel il se lie). La table de l'arpenteur des ezushi viendra avec les
-/// cartes (D14) : en attendant, l'ezushi ne nait que d'une commande.
+/// Le poste de travail d'un metier (le bloc auquel il se lie).
 pub fn job_site(p: u8) -> Option<B> {
     Some(match p {
         ARMORER => TATARA,
@@ -80,6 +79,7 @@ pub fn job_site(p: u8) -> Option<B> {
         SHEPHERD => LOOM,
         TOOLSMITH => KAJIBA,
         WEAPONSMITH => TOISHI,
+        CARTOGRAPHER => crate::ezu::EZUDAI,
         _ => return None,
     })
 }
@@ -283,9 +283,9 @@ pub fn deals(p: u8, level: u8) -> Vec<Deal> {
         (LIBRARIAN, 4) => vec![d(Buy(WRITABLE_BOOK, 2), 12, 30), g(Book, 12, 15)],
         (LIBRARIAN, 5) => vec![],
 
-        (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2)],
-        (CARTOGRAPHER, 2) => vec![],
-        (CARTOGRAPHER, 3) => vec![],
+        (CARTOGRAPHER, 1) => vec![d(Buy(WASHI, 24), 16, 2), d(Sell(7, EZU_SHIRO, 1), 12, 1)],
+        (CARTOGRAPHER, 2) => vec![d(Buy(SHOJI as Id, 11), 16, 10)],
+        (CARTOGRAPHER, 3) => vec![d(Buy(HOIBAN, 1), 12, 20)],
         (CARTOGRAPHER, 4) => vec![d(SellOne(3, ANY_BANNER, 1), 12, 15)],
         (CARTOGRAPHER, 5) => vec![],
 
@@ -509,9 +509,7 @@ mod tests {
                     assert!(o.max_uses >= 3 && o.xp >= 1);
                 }
             }
-            if p != CARTOGRAPHER {
-                assert_eq!(profession_of_site(job_site(p).unwrap()), Some(p));
-            }
+            assert_eq!(profession_of_site(job_site(p).unwrap()), Some(p));
         }
         assert_eq!((level_for(0), level_for(9), level_for(10), level_for(249), level_for(250)), (1, 1, 2, 4, 5));
     }

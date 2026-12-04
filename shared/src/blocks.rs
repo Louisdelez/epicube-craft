@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::hoiban::END;
+pub const HIGH_END: B = crate::ezu::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1045,6 +1045,8 @@ pub mod t {
     pub const GLYCINE: u16 = ISHI0 + 104;
     /// La jishaku-ishi : son dessus, son flanc.
     pub const JISHAKU: u16 = ISHI0 + 107;
+    /// L'ezu-dai : dessus, flanc, facade.
+    pub const EZUDAI: u16 = ISHI0 + 109;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -2402,6 +2404,15 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         SATETSU => t::SATETSU,
         WISTERIA => t::GLYCINE,
         crate::hoiban::JISHAKU => t::JISHAKU + (f != 2 && f != 3) as u16,
+        // L'ezu-dai : son plateau a la carte, son flanc aux rouleaux, sa facade aux tiroirs.
+        crate::ezu::EZUDAI => {
+            t::EZUDAI
+                + match f {
+                    2 => 0,
+                    4 | 5 => 2,
+                    _ => 1,
+                }
+        }
         crate::glycine::BUD if m >= crate::glycine::DEAD => t::GLYCINE + 2,
         crate::glycine::BUD => t::GLYCINE + 1,
         GATEWAY => t::GATEWAY,

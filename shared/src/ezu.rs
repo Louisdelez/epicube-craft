@@ -8,6 +8,10 @@
 //! - Il montre ceux qui le portent sur eux (une fleche), au bord s'ils sont a moins de 320 points de la carte.
 //! - Copie : un ezu dessine et des ezu vierges dans la grille, autant d'ezu du meme numero. Agrandissement : un ezu
 //!   dessine entoure de huit washi, une echelle de plus (jusqu'a 1:16), un nouveau numero, vierge.
+//! - L'**ezu-dai** (la table de cartographie, D14c) : un ezu dessine et un washi l'agrandissent, un ezu vierge le
+//!   copie, une cloison shoji le fige (une copie figee, au nouveau numero, qui ne se dessine plus).
+//! - Un ezu dessine frotte contre une banniere posee dans sa carte y marque (ou en efface) la banniere, de sa
+//!   couleur ; la marque s'en va quand la banniere n'y est plus.
 use crate::blocks::{self, B};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +27,23 @@ pub const HIGH: u16 = 2;
 
 /// La parure d'un ezu dessine a agrandir (MapPostProcessing.SCALE) : le serveur lui donne une nouvelle carte.
 pub const GROW: u64 = 1 << 32;
+/// La parure d'un ezu dessine a figer (MapPostProcessing.LOCK) : le serveur lui donne une copie figee.
+pub const LOCK: u64 = 1 << 33;
+
+/// L'ezu-dai, la table de cartographie, apres la jishaku-ishi.
+pub const EZUDAI: B = crate::hoiban::END;
+/// Fin (exclue).
+pub const END: B = EZUDAI + 1;
+
+/// Les marques des bannieres : `BANNER + couleur`.
+pub const BANNER: u8 = 16;
+
+/// Une banniere marquee sur une carte (MapBanner) : sa place et sa couleur.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Banner {
+    pub pos: [i32; 3],
+    pub color: u8,
+}
 
 /// Les marques que montre une carte (MapDecorationTypes) : le joueur, le joueur hors de la carte (pres du bord).
 pub const PLAYER: u8 = 0;
@@ -38,6 +59,8 @@ pub struct MapData {
     pub dim: u8,
     pub locked: bool,
     pub px: Vec<u16>,
+    /// Les bannieres marquees.
+    pub banners: Vec<Banner>,
 }
 
 /// Le centre de la carte d'echelle `scale` qui couvre `x` : les cartes forment une grille alignee sur -64.
@@ -50,12 +73,47 @@ impl MapData {
     /// Une carte neuve autour de (`x`, `z`) (MapItemSavedData.createFresh).
     pub fn fresh(x: i32, z: i32, scale: u8, dim: u8) -> MapData {
         let scale = scale.min(MAX_SCALE);
-        MapData { center: [center(x, scale), center(z, scale)], scale, dim, locked: false, px: vec![0; SIZE * SIZE] }
+        MapData { center: [center(x, scale), center(z, scale)], scale, dim, locked: false, px: vec![0; SIZE * SIZE], banners: Vec::new() }
     }
 
     /// La carte agrandie : une echelle de plus, vierge, calee sur la grille (MapItemSavedData.scaled).
     pub fn scaled(&self) -> MapData {
         MapData::fresh(self.center[0], self.center[1], self.scale + 1, self.dim)
+    }
+
+    /// La copie figee (MapItemSavedData.locked) : les memes points et les memes bannieres, qui ne bougent plus.
+    pub fn locked_copy(&self) -> MapData {
+        MapData { locked: true, ..self.clone() }
+    }
+
+    /// Le bloc (`x`, `z`) est-il dans la carte, a la facon des marques (a moins de 63 points du centre) ?
+    pub fn covers(&self, x: i32, z: i32) -> bool {
+        let i = (1 << self.scale) as f64;
+        let (f, g) = ((x as f64 + 0.5 - self.center[0] as f64) / i, (z as f64 + 0.5 - self.center[1] as f64) / i);
+        (-63.0..=63.0).contains(&f) && (-63.0..=63.0).contains(&g)
+    }
+
+    /// Marque ou efface la banniere `b` (MapItemSavedData.toggleBanner) : la meme, au meme endroit, s'efface ; une
+    /// autre y prend sa place. Vrai si la carte a change ; rien hors de la carte ou au-dela de 256 marques.
+    pub fn toggle_banner(&mut self, b: Banner) -> bool {
+        if !self.covers(b.pos[0], b.pos[2]) {
+            return false;
+        }
+        if let Some(k) = self.banners.iter().position(|x| *x == b) {
+            self.banners.remove(k);
+            return true;
+        }
+        self.banners.retain(|x| x.pos != b.pos);
+        if self.banners.len() >= 256 {
+            return false;
+        }
+        self.banners.push(b);
+        true
+    }
+
+    /// Les marques des bannieres (tournees d'un demi-tour, comme dans Minecraft).
+    pub fn banner_marks(&self) -> Vec<[u8; 4]> {
+        self.banners.iter().filter_map(|b| mark(self, b.pos[0] as f64 + 0.5, b.pos[2] as f64 + 0.5, std::f64::consts::PI, None).filter(|m| m[0] == PLAYER).map(|m| [BANNER + (b.color & 15), m[1], m[2], m[3]])).collect()
     }
 
     /// Le point de la carte (colonne, ligne) ou tombe le bloc (`x`, `z`), s'il y est.
@@ -302,7 +360,7 @@ pub fn craft(grid: &[Option<crate::items::Stack>]) -> Option<crate::items::Stack
     use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
     let used: Vec<(usize, Stack)> = grid.iter().enumerate().filter_map(|(k, s)| s.map(|s| (k, s))).collect();
     let maps: Vec<&(usize, Stack)> = used.iter().filter(|(_, s)| s.id == EZU).collect();
-    if maps.len() != 1 {
+    if maps.len() != 1 || maps[0].1.art >> 32 != 0 {
         return None;
     }
     let map = maps[0].1;
@@ -314,6 +372,32 @@ pub fn craft(grid: &[Option<crate::items::Stack>]) -> Option<crate::items::Stack
         return Some(Stack { art: map.art | GROW, ..Stack::new(EZU, 1) });
     }
     None
+}
+
+/// Ce que donne l'ezu-dai (CartographyTableMenu.setupResultSlot) : un ezu dessine en haut ; en bas, un washi
+/// l'agrandit (s'il n'est ni fige ni deja a 1:16), un ezu vierge le copie (deux), une cloison shoji le fige (s'il ne
+/// l'est pas deja). `info` : l'echelle de sa carte et si elle est figee (None : carte inconnue).
+pub fn table(map: Option<crate::items::Stack>, extra: Option<crate::items::Stack>, info: Option<(u8, bool)>) -> Option<crate::items::Stack> {
+    use crate::items::{Stack, EZU, EZU_SHIRO, WASHI};
+    let (map, extra) = (map.filter(|s| s.id == EZU && s.art >> 32 == 0)?, extra?);
+    let (scale, locked) = info?;
+    let one = Stack { n: 1, ..map };
+    match extra.id {
+        WASHI if !locked && scale < MAX_SCALE => Some(Stack { art: map.art | GROW, ..one }),
+        EZU_SHIRO => Some(Stack { n: 2, ..one }),
+        x if x == blocks::SHOJI as crate::items::Id && !locked => Some(Stack { art: map.art | LOCK, ..one }),
+        _ => None,
+    }
+}
+
+/// La case `k` de l'ezu-dai (0 l'ezu dessine, 1 le washi, l'ezu vierge ou la cloison shoji) accepte-t-elle cet objet ?
+pub fn table_accepts(k: u8, id: crate::items::Id) -> bool {
+    use crate::items::{EZU, EZU_SHIRO, WASHI};
+    match k {
+        0 => id == EZU,
+        1 => id == WASHI || id == EZU_SHIRO || id == blocks::SHOJI as crate::items::Id,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -408,5 +492,41 @@ mod tests {
         assert_eq!(crate::craft::result(&grid), Some(Stack { art: 7 | GROW, ..Stack::new(EZU, 1) }));
         grid[4] = Some(Stack::new(crate::items::HOIBAN, 1));
         assert_eq!(crate::craft::result(&grid).map(|s| s.id), Some(EZU_SHIRO));
+    }
+
+    /// D14c : l'ezu-dai agrandit, copie, fige ; les bannieres se marquent et s'effacent ; la copie figee.
+    #[test]
+    fn the_ezudai_and_the_banners() {
+        let map = Some(Stack { art: 5, ..Stack::new(EZU, 3) });
+        let paper = Some(Stack::new(WASHI, 4));
+        let blank = Some(Stack::new(EZU_SHIRO, 4));
+        let pane = Some(Stack::new(blocks::SHOJI as crate::items::Id, 4));
+        assert_eq!(table(map, paper, Some((0, false))), Some(Stack { art: 5 | GROW, ..Stack::new(EZU, 1) }));
+        assert_eq!(table(map, paper, Some((4, false))), None, "deja a 1:16");
+        assert_eq!(table(map, paper, Some((0, true))), None, "figee");
+        assert_eq!(table(map, blank, Some((2, true))), Some(Stack { art: 5, ..Stack::new(EZU, 2) }));
+        assert_eq!(table(map, pane, Some((0, false))), Some(Stack { art: 5 | LOCK, ..Stack::new(EZU, 1) }));
+        assert_eq!(table(map, pane, Some((0, true))), None);
+        assert_eq!(table(map, paper, None), None, "carte inconnue");
+        assert_eq!(table(paper, map, Some((0, false))), None);
+        assert!(table_accepts(0, EZU) && !table_accepts(0, WASHI) && table_accepts(1, EZU_SHIRO) && table_accepts(1, blocks::SHOJI as crate::items::Id));
+        // Un ezu deja en attente d'agrandissement ne se copie pas.
+        let mut grid = vec![None; 9];
+        grid[0] = Some(Stack { art: 5 | GROW, ..Stack::new(EZU, 1) });
+        grid[1] = blank;
+        assert_eq!(crate::craft::result(&grid), None);
+        // Les bannieres.
+        let mut m = MapData::fresh(0, 0, 0, 0);
+        let b = Banner { pos: [10, 70, -20], color: 14 };
+        assert!(m.toggle_banner(b));
+        assert_eq!(m.banner_marks(), vec![[BANNER + 14, 21, (-38i8) as u8, 8]]);
+        assert!(m.toggle_banner(Banner { color: 3, ..b }), "une autre banniere a la meme place la remplace");
+        assert_eq!(m.banners.len(), 1);
+        assert!(m.toggle_banner(Banner { color: 3, ..b }), "la meme s'efface");
+        assert!(m.banners.is_empty());
+        assert!(!m.toggle_banner(Banner { pos: [200, 70, 0], color: 1 }), "hors de la carte");
+        m.toggle_banner(b);
+        let f = m.locked_copy();
+        assert!(f.locked && f.banners == m.banners && f.px == m.px);
     }
 }

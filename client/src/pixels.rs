@@ -3422,6 +3422,80 @@ fn ishi_tiles(img: &mut Img) {
     // La jishaku-ishi : son dessus, son flanc.
     jishaku(true).blit(img, at(107), 255);
     jishaku(false).blit(img, at(108), 255);
+    // L'ezu-dai : son dessus, son flanc, sa facade.
+    ezudai(0).blit(img, at(109), 255);
+    ezudai(1).blit(img, at(110), 255);
+    ezudai(2).blit(img, at(111), 255);
+}
+
+/// L'ezu-dai, la table de cartographie : du bois de sugi clair. `face` : 0 le dessus (une carte de washi epinglee,
+/// ses terres et sa riviere, un pinceau et une regle posees en travers) ; 1 le flanc (des rouleaux de cartes dans un
+/// casier) ; 2 la facade (deux tiroirs a poignee de laiton).
+fn ezudai(face: u8) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi / 3, face as i32, 501) & 15) as f32 - 7.5) * 0.025;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let plank = (y / (n / 4.0)).fract() < 0.06;
+        let mut c = tone(0xB88A58, 1.0 + grain);
+        if plank {
+            c = tone(0x8A6238, 1.0);
+        }
+        if edge < 1.5 {
+            c = tone(0x6E4A2A, 1.0);
+        }
+        let (u, v) = (x / n, y / n);
+        match face {
+            0 => {
+                // La carte : un washi creme, ses terres vertes, une riviere bleue, des marques ; le cadre de bois.
+                if (0.14..0.86).contains(&u) && (0.14..0.86).contains(&v) {
+                    let land = shared::util::hash(xi / 5, yi / 5, 0, 502) % 5;
+                    c = if ((u - 0.5) * 3.0 + (v * 9.0).sin() * 0.25).abs() < 0.12 {
+                        tone(0x4A80C8, 1.0 + grain)
+                    } else if land < 2 {
+                        tone(0x8CB45C, 1.0 + grain)
+                    } else {
+                        tone(0xEDE2C4, 1.0 + grain)
+                    };
+                    if (0.14..0.17).contains(&u) || (0.83..0.86).contains(&u) || (0.14..0.17).contains(&v) || (0.83..0.86).contains(&v) {
+                        c = tone(0xC8B48C, 1.0);
+                    }
+                }
+                // Le pinceau en travers, son manche de bambou et sa pointe noire.
+                if ((u - v) - 0.38).abs() < 0.03 && (0.55..0.9).contains(&u) {
+                    c = if u > 0.84 { tone(0x1C1820, 1.0) } else { tone(0xD8C070, 1.0 + grain) };
+                }
+                // Les pointes des coins.
+                for (a, b) in [(0.2, 0.2), (0.8, 0.2), (0.2, 0.8), (0.8, 0.8)] {
+                    if (u - a).abs() < 0.025 && (v - b).abs() < 0.025 {
+                        c = tone(0xB0303A, 1.0);
+                    }
+                }
+            }
+            1 => {
+                // Le casier : quatre cases sombres, un rouleau de washi dans chacune.
+                let (cu, cv) = ((u * 2.0).fract(), (v * 2.0).fract());
+                if edge >= 2.0 && (0.12..0.88).contains(&cu) && (0.15..0.85).contains(&cv) {
+                    let r = ((cu - 0.5).powi(2) + (cv - 0.5).powi(2)).sqrt();
+                    c = if r < 0.26 { tone(0xEDE2C4, 1.0 - r + grain) } else if r < 0.3 { tone(0xA89070, 1.0) } else { tone(0x4A3220, 1.0 + grain) };
+                }
+            }
+            _ => {
+                // Deux tiroirs, une poignee de laiton au milieu de chacun.
+                let dv = (v * 2.0).fract();
+                if edge >= 2.0 && (0.1..0.9).contains(&u) && (0.12..0.88).contains(&dv) {
+                    c = tone(0xA27448, 1.0 + grain);
+                    if (u - 0.5).abs() < 0.08 && (dv - 0.5).abs() < 0.08 {
+                        c = tone(0xD8B048, 1.0);
+                    }
+                } else if edge >= 2.0 && (0.1..0.9).contains(&u) {
+                    c = tone(0x5A3A22, 1.0);
+                }
+            }
+        }
+        0xFF00_0000 | c
+    })
 }
 
 /// La jishaku-ishi, la pierre d'aimant : une pierre d'ishigaki sculptee, grise, veinee de fer sombre ; le dessus porte

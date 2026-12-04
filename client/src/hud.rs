@@ -168,6 +168,12 @@ impl App {
             }
             // Le phare tōrō : les pouvoirs a gauche (voir `toro_buttons`), le paiement en bas a droite.
             WindowKind::Beacon => slots.push((SlotRef::Craft(0), x0 + 5.5 * cell, yt + 2.0 * cell)),
+            // L'ezu-dai : l'ezu dessine en haut, ce qu'on y ajoute en bas, l'ezu obtenu a droite.
+            WindowKind::Cartography => {
+                slots.push((SlotRef::Craft(0), x0 + 0.8 * cell, yt + 0.4 * cell));
+                slots.push((SlotRef::Craft(1), x0 + 0.8 * cell, yt + 1.9 * cell));
+                slots.push((SlotRef::CraftOut, x0 + 6.6 * cell, yt + 1.15 * cell));
+            }
             // La kajiba : le gabarit, la piece et le metal en rang, puis la piece forgee.
             WindowKind::Smithing => {
                 for k in 0..3u8 {
@@ -577,6 +583,7 @@ impl App {
             WindowKind::Loom => "Métier hataori",
             WindowKind::Stonecutter => "Ishikiri-dai",
             WindowKind::Smithing => "Kajiba",
+            WindowKind::Cartography => "Ezu-dai",
             WindowKind::Beacon => "Phare tōrō",
             WindowKind::Brewing => "Alambic yakuen",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
@@ -642,6 +649,16 @@ impl App {
                             }
                             tip.push(format!("  {}", shared::soshi::GENERATIONS[shared::soshi::generation(st.art) as usize]));
                         }
+                        // Un ezu dessine : son echelle, s'il est fige (comme l'info-bulle d'une carte).
+                        None if st.id == items::EZU => {
+                            tip.push(items::label(&st));
+                            if let Some((scale, locked)) = crate::ezu::info(st.art as u32) {
+                                tip.push(format!("  Échelle 1:{} ({scale}/4)", 1 << scale));
+                                if locked {
+                                    tip.push("  Figé".to_string());
+                                }
+                            }
+                        }
                         None => tip.push(items::label(&st)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
@@ -667,6 +684,12 @@ impl App {
             } else if *r == SlotRef::Offhand {
                 // La main gauche vide : la silhouette d'un bouclier.
                 ui.icon(x + s, y + s, cell - 2.0 * s, items::SHIELD, [0.0, 0.0, 0.0, 0.28]);
+            } else if let (WindowKind::Cartography, SlotRef::Craft(k)) = (self.window, r) {
+                // Les cases vides de l'ezu-dai : un ezu dessine, un washi.
+                let ghost = [items::EZU, items::WASHI];
+                if let Some(id) = ghost.get(*k as usize) {
+                    ui.icon(x + s, y + s, cell - 2.0 * s, *id, [0.0, 0.0, 0.0, 0.28]);
+                }
             } else if let (WindowKind::Smithing, SlotRef::Craft(k)) = (self.window, r) {
                 // Les cases vides de la kajiba : le gabarit, une piece de diamant, le lingot.
                 let ghost = [items::TAMA_GABARIT, items::tool_id(items::SWORD, 3), items::TAMAHAGANE];
@@ -919,6 +942,22 @@ impl App {
                 ui.text(bx + 3.75 * cell, by + 5.0 * s, s, "IV", [0.75, 0.78, 0.9, 1.0]);
                 let note = if levels == 0 { "Sans pyramide".to_string() } else { format!("Pyramide : {levels}/4") };
                 ui.text(bx + 4.4 * cell, by + 1.25 * cell, s, &note, [0.95, 0.85, 0.55, 1.0]);
+            }
+            WindowKind::Cartography => {
+                // Ce que fera l'ezu-dai, au-dessus d'une fleche (barree si rien ne se fait).
+                let (ax, ay) = (x0 + 3.3 * cell, yt + 1.15 * cell + 5.0 * s);
+                ui.text(ax, ay, s, "=>", WHITE);
+                let what = match (self.craft.first().copied().flatten(), self.craft.get(1).copied().flatten(), self.craft_out) {
+                    (_, Some(b), Some(_)) if b.id == items::WASHI => "Agrandir",
+                    (_, Some(b), Some(_)) if b.id == items::EZU_SHIRO => "Copier",
+                    (_, Some(_), Some(_)) => "Figer",
+                    (Some(_), Some(_), None) => {
+                        ui.text(ax, ay, s, "X", [1.0, 0.4, 0.4, 1.0]);
+                        ""
+                    }
+                    _ => "",
+                };
+                ui.text(ax - 1.2 * cell, ay - 1.0 * cell, s, what, [0.95, 0.85, 0.55, 1.0]);
             }
             WindowKind::Smithing => {
                 // Une fleche entre les trois cases et la piece forgee, barree si rien ne se forge.
