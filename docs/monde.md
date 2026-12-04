@@ -668,6 +668,22 @@ Le **phare tōrō** est la balise de Minecraft : une lanterne de cristal sur un 
 
 **Les pouvoirs.** Clic droit : sa fenêtre. On y choisit un **effet premier** permis par la pyramide (vitesse ou célérité dès le premier niveau, résistance ou saut au deuxième, force au troisième) et, au quatrième, un **second pouvoir** : la régénération, ou l'effet premier au rang II ; on paie d'un lingot de fer ou d'or, d'un koban, d'un diamant ou d'un lingot de tamahagane dans sa case (un seul), et on valide. Allumé, il donne ses effets toutes les quatre secondes à chaque joueur à portée : 10 blocs par niveau plus 10 autour de lui, de cette distance sous lui jusqu'en haut du monde, pour 9 + 2 × niveaux secondes.
 
+## La sasayaki-goke, la mousse des murmures
+
+La **sasayaki-goke** est le sculk de Minecraft : une mousse noire piquetée de lueurs cyan, qui **entend**. Chaque geste du monde fait une **vibration**, d'une fréquence de 1 à 15 : un pas (1), un atterrissage ou un projectile qui touche (2), un tir (3), un coup reçu (7), manger (8), fermer (9) ou ouvrir (10) une porte, un coffre ou un levier, casser (12) ou poser (13) un bloc, la foudre (14), une mort ou une explosion (15). Un joueur **accroupi** ne fait pas de bruit en marchant, en retombant ni en tirant ; ce qu'on fait sur de la **fourrure** ou un **mosen** ne s'entend pas, et la fourrure placée entre le bruit et l'oreille l'étouffe. Une vibration voyage d'un bloc par tick.
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| **Sasayaki-goke** | la mousse : 0,2 de dureté, à la houe |
+| **Mimi-goke** (capteur) | un demi-bloc à vrilles ; entend à 8 blocs ; s'éveille 30 ticks, ses vrilles luisent ; donne au ki 15 tout près, 1 au bord ; charge le bloc qui le porte ; la balance onmyo y lit la fréquence entendue ; puis 10 ticks de repos |
+| **Mimi-goke accordé** (capteur calibré) | entend à 16 blocs, s'éveille 10 ticks ; le ki qu'on lui donne par derrière (de 1 à 15) ne laisse passer que cette fréquence ; il ne rend pas de ki vers l'arrière |
+| **Sakebi-goke** (hurleur) | un demi-bloc à mâchoires ; il hurle quand un mimi-goke s'éveille à 8 blocs de lui à cause d'un joueur, ou quand un joueur marche dessus |
+| **Haha-goke** (catalyseur) | la mousse mère, qui luit à 6 |
+
+Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon de l'expérience (1 pour la mousse, 5 pour les autres). Chaque mimi-goke au repos choisit, à chaque tick, la vibration la plus proche qu'il entend ; quand elle lui arrive, il s'éveille dans un cliquetis.
+
+**Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
+
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |
@@ -1051,6 +1067,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- La sasayaki-goke (D13i) : elle ne se répand pas encore à la mort des créatures (la haha-goke viendra avec les abîmes, D15) ; le mimi-goke accordé n'a pas de recette (l'améthyste viendra avec les géodes, D15) ; les portes et les boutons vibrent sans auteur ; ni le seau, ni les cisailles, ni le koto ne vibrent ; les sakebi-goke nés de la profondeur n'existent que par commande, faute d'abîmes ; le hurlement atteint ses voisins sans voyager.
 - Le phare tōrō (D13h) : sur Roblox, ni sa fenêtre ni son faisceau ne sont montrés (ses effets agissent) ; le faisceau est une colonne pleine, sans halo translucide ; pas de progrès « Balise » ; le réglage d'un phare se garde dans sa meta, sans verrou nommé.
 - Le Ryūjin (D13b) : les cristaux ne tracent pas de rayon jusqu'à lui ; toutes les touches comptent comme à la tête (dégâts pleins, pas le quart aux ailes et au corps) ; ses boules de souffle visent le joueur sans viser le centre de ses yeux. Les mondes créés avant D13b gardent leurs huit anciens piliers et leurs cristaux-blocs ; seuls les chunks neufs du Zénith portent les aiguilles et leurs cristaux. La recette du cristal prend une perle d'esprit à la place de l'œil de l'Ender (qui viendra avec les forteresses, E7). Le rappel ne montre pas les rayons des cristaux ni les éclairs de l'autel, et ne se garde pas si le serveur s'arrête en plein rappel (les quatre cristaux restent posés : en casser un et le reposer le relance).
 

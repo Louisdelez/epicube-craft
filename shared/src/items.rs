@@ -1482,6 +1482,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if b == UMIGAME_TAMAGO {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, crate::umigame::eggs(m))] } else { vec![] };
     }
+    // La famille de la sasayaki-goke : elle-meme au Toucher de soie, rien sinon (de l'experience, `block_xp`).
+    if crate::sasayaki::is(b) {
+        return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
+    }
     // Une pierre a ishi-mushi : sa pierre hote au Toucher de soie, rien sinon (le ver en sort, voir le serveur).
     if let Some(h) = crate::mushi::host(b) {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(h as Id, 1)] } else { vec![] };
@@ -1603,6 +1607,9 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
         // Le gunjo, comme le lapis-lazuli : 2 a 5.
         GUNJO_ORE => rng.range(2, 6) as u32,
         SPAWNER => rng.range(15, 44) as u32,
+        // La sasayaki-goke : 1 ; ses mimi-goke, son sakebi-goke, sa haha-goke : 5.
+        crate::sasayaki::GOKE => 1,
+        _ if crate::sasayaki::is(b) => 5,
         // Le coeur de kodama ne dans un arbre : 20 a 24.
         KODAMA if m & crate::kodama::NATURAL != 0 => rng.range(20, 25) as u32,
         _ => 0,
@@ -2105,6 +2112,11 @@ pub fn name(id: Id) -> String {
             _ if id == crate::toro::KOBAN_BLOCK as Id => "Bloc de koban",
             _ if id == crate::toro::TAMAHAGANE_BLOCK as Id => "Bloc de tamahagane",
             _ if id == crate::toro::TORO as Id => "Phare tōrō",
+            _ if id == crate::sasayaki::GOKE as Id => "Sasayaki-goke",
+            _ if id == crate::sasayaki::MIMI as Id => "Mimi-goke",
+            _ if id == crate::sasayaki::MIMI_CHOSEI as Id => "Mimi-goke accordé",
+            _ if id == crate::sasayaki::SAKEBI as Id => "Sakebi-goke",
+            _ if id == crate::sasayaki::HAHA as Id => "Haha-goke",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

@@ -3393,6 +3393,103 @@ fn ishi_tiles(img: &mut Img) {
     tamahagane_block().blit(img, at(83), 255);
     toro_core().blit(img, at(84), 255);
     toro_shell().blit(img, at(85), 255);
+    // La sasayaki-goke : sa mousse noire aux lueurs ; le mimi-goke (dessus, cote), ses vrilles au repos et
+    // eveillees, le cristal de l'accorde ; le sakebi-goke (cote, machoires) ; la haha-goke (dessus, cote).
+    goke(0).blit(img, at(86), 255);
+    goke(1).blit(img, at(87), 255);
+    goke(2).blit(img, at(88), 255);
+    tendrils(false).blit(img, at(89), 255);
+    tendrils(true).blit(img, at(90), 255);
+    goke_crystal().blit(img, at(91), 255);
+    goke(3).blit(img, at(92), 255);
+    goke(4).blit(img, at(93), 255);
+    goke(5).blit(img, at(94), 255);
+    goke(6).blit(img, at(95), 255);
+}
+
+/// La mousse des murmures : un noir bleute grenu, des veines plus sombres, des lueurs cyan eparses. `kind` : 0 la
+/// mousse, 1 le dessus du mimi-goke (un anneau clair), 2 son cote (un liseré au bord du demi-bloc), 3 le cote du
+/// sakebi-goke (de l'os au bord du demi-bloc), 4 ses machoires (un anneau d'os, une gorge qui luit), 5 le dessus de
+/// la haha-goke (une croix d'os, un coeur qui luit), 6 son cote (de l'os en bas, la mousse en haut).
+fn goke(kind: u8) -> Canvas {
+    const MOSS: u32 = 0x0E2A30;
+    const GLOW: u32 = 0x3CE6F0;
+    const BONE: u32 = 0xE6DCC0;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 0, 451) & 15) as f32 - 7.5) * 0.03;
+        let vein = ((x / n * std::f32::consts::TAU * 2.0).sin() + (y / n * std::f32::consts::TAU * 3.0 + x * 0.2).cos()).abs() < 0.25;
+        let spark = shared::util::hash(xi / 2, yi / 2, 0, 452) % 23 == 0;
+        let mut c = if spark {
+            tone(GLOW, 0.8 + grain)
+        } else if vein {
+            tone(MOSS, 0.6 + grain)
+        } else {
+            tone(MOSS, 1.0 + grain)
+        };
+        let (u, v) = ((x / n) * 2.0 - 1.0, (y / n) * 2.0 - 1.0);
+        let r = (u * u + v * v).sqrt();
+        let bone = |k: f32| tone(BONE, k + grain * 0.5);
+        match kind {
+            1 if (0.55..0.75).contains(&r) => c = tone(0x1E5A64, 1.0 + grain),
+            2 if (n * 0.5..n * 0.5 + 2.0).contains(&y) => c = tone(0x1E5A64, 1.1 + grain),
+            3 if (n * 0.5..n * 0.5 + 3.0).contains(&y) => c = bone(0.9),
+            4 => {
+                if (0.6..0.9).contains(&r) {
+                    // Les dents de la machoire, en dents de scie.
+                    let a = v.atan2(u) / std::f32::consts::TAU * 12.0;
+                    c = if r < 0.6 + a.fract() * 0.12 { bone(0.75) } else { bone(1.0) };
+                } else if r < 0.35 {
+                    c = tone(GLOW, 0.55 + r);
+                } else if r < 0.6 {
+                    c = tone(0x081418, 1.0 + grain);
+                }
+            }
+            5 => {
+                if u.abs() < 0.12 || v.abs() < 0.12 {
+                    c = bone(0.95);
+                }
+                if r < 0.25 {
+                    c = tone(GLOW, 0.9 - r);
+                }
+            }
+            6 if y > n * 0.55 => c = if (yi % 6 == 0) || ((xi + if yi / 6 % 2 == 0 { 0 } else { 5 }) % 10 == 0) { bone(0.7) } else { bone(1.0) },
+            _ => {}
+        }
+        0xFF00_0000 | c
+    })
+}
+
+/// Les vrilles du mimi-goke : trois tiges ondulees, sombres au repos, cyan eveillees ; le fond est a jour.
+fn tendrils(awake: bool) -> Canvas {
+    drawn(false, move |x, y| {
+        let n = N as f32;
+        for (k, base) in [0.22f32, 0.5, 0.78].into_iter().enumerate() {
+            let sway = (y / n * std::f32::consts::TAU + k as f32 * 2.0).sin() * n * 0.05;
+            if (x - base * n - sway).abs() < 1.3 && y > n * (0.15 + 0.12 * (k % 2) as f32) {
+                let tip = y < n * 0.35;
+                return match (awake, tip) {
+                    (true, true) => 0xFF8CF8FF,
+                    (true, false) => 0xFF3CC8D8,
+                    (false, true) => 0xFF2E7A84,
+                    (false, false) => 0xFF14363C,
+                };
+            }
+        }
+        0
+    })
+}
+
+/// Le cristal du mimi-goke accorde : une gemme violette, claire au coeur, a facettes.
+fn goke_crystal() -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (u, v) = ((x / n) * 2.0 - 1.0, (y / n) * 2.0 - 1.0);
+        let facet = if (u + v) > 0.0 { 0.85 } else { 1.1 };
+        let core = (u * u + v * v).sqrt() < 0.3;
+        0xFF00_0000 | if core { 0xE8D0FF } else { tone(0x9C6AD8, facet) }
+    })
 }
 
 /// Le bloc de koban : des ovales d'or frappes, cercles de fonce, en quinconce sur un fond d'or terni.

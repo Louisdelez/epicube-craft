@@ -383,6 +383,23 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("gong", ou, 0.9, 2.2)
 		end
+	elseif genre == 106 then
+		-- Le mimi-goke s'eveille (0) ou se rendort (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("clic", ou, 0.8, 0.7)
+		else
+			Bruits.jouer("clic", ou, 0.5, 0.5)
+		end
+	elseif genre == 107 then
+		-- Le sakebi-goke hurle (0), on lui repond (1 a 3), il appelle Kuraoni (4).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("ryujin", ou, 0.9, 1.6)
+		elseif h <= 3 then
+			Bruits.jouer("ryujin", ou, 0.5, 1.4 + h * 0.1)
+		else
+			Bruits.jouer("ryujin", ou, 1.0, 0.7)
+		end
 	elseif genre == 104 then
 		-- Orochi gronde (0), est blesse (1), meurt (2), crache un crane (3), s'eveille (4), brise les blocs (5).
 		local h = math.floor(hauteur)

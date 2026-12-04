@@ -240,6 +240,10 @@ pub mod sound {
     pub const OROCHI: u8 = 104;
     /// Le phare tōrō : 0 il s'allume, 1 il s'eteint, 2 il bourdonne, 3 un pouvoir choisi.
     pub const TORO: u8 = 105;
+    /// Le mimi-goke : 0 ses vrilles claquent (il s'eveille), 1 elles se replient.
+    pub const MIMI: u8 = 106;
+    /// Le sakebi-goke : 0 il hurle ; 1 a 3 la profondeur gronde, de plus en plus pres ; 4 elle ecoute, en colere.
+    pub const SAKEBI: u8 = 107;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

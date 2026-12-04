@@ -164,6 +164,10 @@ impl Server {
         }
         // Sous Mushi-tsuki, une blessure fait parfois sortir des ishi-mushi.
         self.mushi_infested_hurt(id);
+        // Le coup fait vibrer (ENTITY_DAMAGE).
+        if let Some(at) = self.clients.get(&id).map(|c| Vec3::from(c.pos)) {
+            self.vibrate(at, shared::sasayaki::DAMAGE, Some(crate::sasayaki::Who::Player(id)));
+        }
         // L'omamori d'immortalite tenu en main garde en vie (LivingEntity.checkTotemDeathProtection) ; rien ne
         // sauve du vide.
         if !kind.bypasses_invulnerability() && self.clients.get(&id).is_some_and(|c| c.hp <= 0.0) {

@@ -37,6 +37,7 @@ impl Server {
     /// Le bruit d'une porte, d'une trappe ou d'un kido qui s'ouvre ou se ferme (bit 0 ouvert, bits 1 et 2 la
     /// matiere, bit 3 une trappe, bit 4 un kido).
     pub(crate) fn door_sound(&mut self, pos: [i32; 3], b: B, open: bool) {
+        self.vibrate_at(pos, if open { shared::sasayaki::OPEN } else { shared::sasayaki::CLOSE }, None);
         let matter = match b {
             blocks::IRON_DOOR | blocks::IRON_TRAPDOOR => 1,
             _ if shared::copper::of(b).is_some() => 2,

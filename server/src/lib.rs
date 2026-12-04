@@ -29,6 +29,7 @@ mod shodana;
 mod soshi;
 mod jubako;
 mod toro;
+mod sasayaki;
 mod meteo;
 mod naissance;
 mod peche;
@@ -166,6 +167,27 @@ struct PlayerSave {
     absorb: f64,
     /// Les ticks depuis le dernier passage au futon (la statistique TIME_SINCE_REST), depuis VX67.
     rest: u32,
+    /// L'avertissement des sakebi-goke (WardenSpawnTracker), depuis VX68.
+    warning: shared::sasayaki::Warning,
+}
+
+/// Format d'avant l'avertissement (en-tete VX67).
+#[derive(Deserialize)]
+struct PlayerSaveV7 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
 }
 
 /// Format d'avant le compte du repos (en-tete VX66).
@@ -201,7 +223,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0 }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default() }
     }
 }
 
@@ -218,9 +240,10 @@ struct PlayerSaveV4 {
 
 /// En-tete des mondes (monde.bin) en double precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
-/// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67. Les fichiers sans en-tete sont
-/// les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX67";
+/// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68.
+/// Les fichiers sans en-tete sont les anciens.
+const PLAYER_MAGIC: &[u8; 4] = b"VX68";
+const PLAYER_MAGIC_V7: &[u8; 4] = b"VX67";
 const PLAYER_MAGIC_V6: &[u8; 4] = b"VX66";
 
 /// Le souffle se compte en bulles (dix) ; il en part deux tiers par seconde sous l'eau : quinze secondes,
@@ -303,6 +326,11 @@ fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
     }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V7) {
+        let v: PlayerSaveV7 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, ..base });
+    }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V6) {
         let v: PlayerSaveV6 = bincode::deserialize(body).ok()?;
         let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
@@ -345,6 +373,9 @@ struct Client {
     verified: bool,
     /// Ticks depuis le dernier passage au futon (TIME_SINCE_REST) : au-dela de trois jours, le makura-gaeshi vient.
     rest: u32,
+    /// Le chemin marche depuis le dernier pas qui fait vibrer ; l'avertissement des sakebi-goke (voir `sasayaki`).
+    stride: f64,
+    warning: shared::sasayaki::Warning,
     pending: Option<Pending>,
     /// Joueur identifie qui telecharge les mods du serveur avant d'entrer : compte, verifie, pseudo, vue.
     waiting: Option<(shared::account::Id, bool, String, u8)>,
@@ -619,6 +650,10 @@ struct Server {
     blast_skull: u8,
     /// La barre de vie d'Orochi est montree.
     orochi_shown: bool,
+    /// Les vibrations du tick, celles en route vers un mimi-goke, les hurlements en cours (voir `sasayaki`).
+    vibes: Vec<sasayaki::Vibe>,
+    heard: HashMap<[i32; 3], sasayaki::Heard>,
+    shrieks: HashMap<[i32; 3], sasayaki::Shriek>,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
@@ -712,6 +747,9 @@ impl Server {
             blast: 0,
             blast_skull: 0,
             orochi_shown: false,
+            vibes: Vec::new(),
+            heard: HashMap::new(),
+            shrieks: HashMap::new(),
             spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
@@ -873,6 +911,7 @@ impl Server {
             Ok("dokuro") => srv.demo_dokuro(),
             Ok("orochi") => srv.demo_orochi(),
             Ok("toro") => srv.demo_toro(),
+            Ok("sasayaki") => srv.demo_sasayaki(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -973,6 +1012,8 @@ impl Client {
                         account: [0; 16],
                         verified: false,
                         rest: 0,
+                        stride: 0.0,
+                        warning: Default::default(),
                         pending: None,
             waiting: None,
             hit_by: None,
@@ -1986,6 +2027,7 @@ impl Server {
             c.effects_dirty = !c.effects.list.is_empty();
             (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
             c.rest = s.rest;
+            c.warning = s.warning;
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
             // L'inventaire, l'armure, puis la main gauche (absente des sauvegardes d'avant).
             for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).zip(s.inv) {
@@ -2162,6 +2204,17 @@ impl Server {
         let now = Instant::now();
         let dt = now.duration_since(c.pos_at).as_secs_f64().clamp(DT, 0.25);
         c.known = (Vec3::from(pos) - Vec3::from(c.pos)) / dt;
+        // Les pas qui font vibrer : un tous les 1,7 bloc marches au sol ou nages, sauf accroupi (Entity.moveDist,
+        // `ignore_vibrations_sneaking`).
+        let ghost = c.mode == shared::rules::SPECTATOR;
+        let quiet = c.sneaking || c.fly || ghost || c.riding.is_some();
+        if (on_ground || in_water) && !quiet {
+            c.stride += ((pos[0] - c.pos[0]).powi(2) + (pos[2] - c.pos[2]).powi(2)).sqrt();
+        }
+        let step = c.stride >= 1.0 / 0.6;
+        if step {
+            c.stride = 0.0;
+        }
         c.pos_at = now;
         c.pos = pos;
         c.yaw = yaw;
@@ -2207,6 +2260,19 @@ impl Server {
         c.on_ground = on_ground;
         if landed > 0.0 {
             self.fall_hurt(id, landed);
+        }
+        // Le pas, la retombee (sauf sur de la fourrure ou un mosen) ; le mimi-goke et le sakebi-goke sous les pieds,
+        // meme accroupi.
+        let who = Some(sasayaki::Who::Player(id));
+        let soft = shared::sasayaki::dampens(under_block);
+        if step && !soft {
+            self.vibrate(Vec3::from(pos), shared::sasayaki::STEP, who);
+        }
+        if fall.is_some() && !quiet && !soft {
+            self.vibrate(Vec3::from(pos), shared::sasayaki::LAND, who);
+        }
+        if on_ground && shared::sasayaki::is(under_block) && !ghost {
+            self.step_on_sasayaki([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]], sasayaki::Who::Player(id));
         }
     }
 
@@ -2623,6 +2689,7 @@ impl Server {
         if b == AIR {
             return;
         }
+        self.vibrate_at(pos, shared::sasayaki::DESTROY, self.digger.map(sasayaki::Who::Player));
         // Le kombu coupe laisse son eau.
         if blocks::is_kelp(b, m) {
             return self.cut_kelp(pos, harvest);
@@ -3002,6 +3069,8 @@ impl Server {
                 blocks::LEVER => {
                     self.sound(pos, shared::proto::sound::LEVER, 0);
                     self.world.set(pos, b, bm ^ 1);
+                    let freq = if bm & 1 == 0 { shared::sasayaki::OPEN } else { shared::sasayaki::CLOSE };
+                    self.vibrate_at(pos, freq, Some(sasayaki::Who::Player(id)));
                     return true;
                 }
                 // Le kido s'ouvre a la main, en s'eloignant de qui le pousse.
@@ -3016,12 +3085,20 @@ impl Server {
                 }
                 _ => {}
             }
-            if self.use_tool(id, pos, place) || self.place(id, pos, place) {
+            if self.use_tool(id, pos, place) {
+                return true;
+            }
+            if self.place(id, pos, place) {
+                self.vibrate_at(place, shared::sasayaki::PLACE, Some(sasayaki::Who::Player(id)));
                 return true;
             }
         }
         // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
-        target.is_none() && (self.eat(id) || self.drink(id) || self.bottle_breath(id))
+        let ate = target.is_none() && (self.eat(id) || self.drink(id) || self.bottle_breath(id));
+        if let Some(at) = self.clients.get(&id).filter(|_| ate).map(|c| Vec3::from(c.pos)) {
+            self.vibrate(at, shared::sasayaki::EAT, Some(sasayaki::Who::Player(id)));
+        }
+        ate
     }
 
     /// Franchit un portail vers la dimension `to`.
@@ -3561,6 +3638,8 @@ impl Server {
             }
             // La kabocha sculptee regarde le joueur.
             blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN => shared::signal::index4(back),
+            // Le mimi-goke accorde prend son ki du cote de qui le pose.
+            shared::sasayaki::MIMI_CHOSEI => shared::sasayaki::meta(0, shared::sasayaki::IDLE, shared::signal::index4(back) as usize),
             // Le carreau d'Arita aussi : son motif se tourne vers celui qui le pose (GlazedTerracottaBlock).
             b if shared::dyes::glazed_color(b).is_some() => shared::signal::index4(back),
             // La statue de karakuri aussi, dans la pose qu'elle avait (gardee par l'objet).
@@ -3746,6 +3825,9 @@ impl Server {
         if let Some(p) = win.pos() {
             self.trapped_viewers(p);
         }
+        if let Win::Chest(p) = win {
+            self.vibrate_at(p, shared::sasayaki::OPEN, Some(sasayaki::Who::Player(id)));
+        }
         if let Some(p) = self.chest_sound_at(win) {
             let tone = self.chest_tone(p);
             self.sound(p, shared::proto::sound::CHEST_OPEN, tone);
@@ -3786,6 +3868,7 @@ impl Server {
         c.window = Win::None;
         if let Some(p) = chest {
             self.trapped_viewers(p);
+            self.vibrate_at(p, shared::sasayaki::CLOSE, Some(sasayaki::Who::Player(id)));
         }
         let heard = self.chest_sound_at(win);
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -4599,6 +4682,9 @@ impl Server {
 
     fn kill(&mut self, id: u32) {
         self.close_window(id);
+        if let Some(at) = self.clients.get(&id).filter(|c| !c.dead).map(|c| Vec3::from(c.pos)) {
+            self.vibrate(at, shared::sasayaki::DIE, Some(sasayaki::Who::Player(id)));
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
             return;
@@ -4754,6 +4840,7 @@ impl Server {
         self.tick_mobs();
         self.orochi_bar();
         self.tick_toro();
+        self.tick_vibrations();
         self.tick_raids();
         self.tick_charges();
         self.tick_seats();
@@ -5058,7 +5145,7 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0)
+            PlayerSave { warning: c.warning, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -5075,6 +5162,7 @@ impl Server {
                 fire: c.fire,
                 absorb: c.absorb,
                 rest: c.rest,
+                warning: c.warning,
             }
         };
         match encode_player(&save) {
@@ -5304,6 +5392,12 @@ mod tests {
         // Le temps sans repos se garde ; le format d'avant (VX66) se relit sans lui.
         let tired = PlayerSave { rest: 80_000, absorb: 2.0, ..read_player(&data).unwrap() };
         assert_eq!(read_player(&encode_player(&tired).unwrap()).map(|p| (p.rest, p.absorb)), Some((80_000, 2.0)));
+        // L'avertissement des sakebi-goke se garde ; le format d'avant (VX67) se relit sans lui.
+        let warned = PlayerSave { warning: shared::sasayaki::Warning { level: 3, cooldown: 0, calm: 40 }, ..read_player(&data).unwrap() };
+        assert_eq!(read_player(&encode_player(&warned).unwrap()).map(|p| p.warning.level), Some(3));
+        let v7 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64, 500u32)).unwrap();
+        let p7 = read_player(&[PLAYER_MAGIC_V7.to_vec(), v7].concat()).expect("format VX67");
+        assert_eq!((p7.rest, p7.warning.level), (500, 0));
         let v6 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64)).unwrap();
         let p6 = read_player(&[PLAYER_MAGIC_V6.to_vec(), v6].concat()).expect("format VX66");
         assert_eq!((p6.xp, p6.saturation, p6.air, p6.absorb, p6.rest), (7, 3.0, 9.0, 2.0, 0));

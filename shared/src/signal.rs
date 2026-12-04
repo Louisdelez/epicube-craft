@@ -162,6 +162,10 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         // Le kendai bat quand on tourne sa page.
         KENDAI if m & crate::kendai::POWERED != 0 => 15,
         TARGET => m & 15,
+        // Le mimi-goke eveille : la force de ce qu'il a entendu ; l'accorde, pas vers son entree (le cote de son
+        // regard).
+        crate::sasayaki::MIMI if crate::sasayaki::phase(m) == crate::sasayaki::ACTIVE => crate::sasayaki::power(m),
+        crate::sasayaki::MIMI_CHOSEI if crate::sasayaki::phase(m) == crate::sasayaki::ACTIVE && DIRS4[crate::sasayaki::facing(m)] != d => crate::sasayaki::power(m),
         // La lanterne ne charge jamais le bloc qui la porte.
         SIGTORCH if m & 1 == 1 && attach_of(m) != d => 15,
         VOLT_BLOCK => 15,
@@ -182,6 +186,8 @@ pub fn strong_to(get: Get, q: P3, d: P3) -> bool {
         LEVER | HOOK => attach_of(m) == d,
         _ if is_button(b) => attach_of(m) == d,
         DETECTOR_RAIL | TRAPPED_CHEST | KENDAI => d == DOWN,
+        // Le mimi-goke charge fortement le bloc qui le porte.
+        _ if crate::sasayaki::is_sensor(b) => d == DOWN,
         _ if is_plate(b) => d == DOWN,
         SIGTORCH => d == UP,
         REPEATER | COMPARATOR | OBSERVER => true,

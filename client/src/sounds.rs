@@ -550,6 +550,17 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("gong", Some(at), 0.25, 1.5, audio::RANGE * 0.6),
             _ => audio::play_tuned("gong", Some(at), 0.9, 2.2, audio::RANGE),
         },
+        // Le mimi-goke s'eveille (0, un cliquetis de vrilles) ou se rendort (1).
+        kind::MIMI => match pitch {
+            0 => audio::play_tuned("clic", Some(at), 0.8, 0.7, audio::RANGE),
+            _ => audio::play_tuned("clic", Some(at), 0.5, 0.5, audio::RANGE),
+        },
+        // Le sakebi-goke hurle (0), les autres lui repondent (1 a 3), il appelle Kuraoni (4).
+        kind::SAKEBI => match pitch {
+            0 => audio::play_tuned("ryujin", Some(at), 0.9, 1.6, audio::RANGE * 2.0),
+            1..=3 => audio::play_tuned("ryujin", Some(at), 0.5, 1.4 + pitch as f32 * 0.1, audio::RANGE * 2.0),
+            _ => audio::play_tuned("ryujin", Some(at), 1.0, 0.7, audio::RANGE * 2.0),
+        },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {
             0 => audio::play_tuned("clic", Some(at), 1.0, 1.3, audio::RANGE),

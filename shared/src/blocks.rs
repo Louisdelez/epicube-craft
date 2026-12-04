@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::toro::END;
+pub const HIGH_END: B = crate::sasayaki::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1031,6 +1031,9 @@ pub mod t {
     pub const DOKURO: u16 = ISHI0 + 79;
     /// Le bloc de koban, celui de tamahagane, le coeur du phare tōrō, sa lanterne de cristal.
     pub const TORO: u16 = ISHI0 + 82;
+    /// La sasayaki-goke : la mousse ; le dessus et le flanc du mimi-goke, ses vrilles au repos, eveillees ; le
+    /// cristal de l'accorde ; le flanc et les machoires du sakebi-goke ; le dessus et le flanc de la haha-goke.
+    pub const SASAYAKI: u16 = ISHI0 + 86;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1142,7 +1145,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1223,6 +1226,7 @@ pub fn is_signal(b: B) -> bool {
         || matches!(shape(b), Shape::Door | Shape::Trapdoor | Shape::Gate)
         || is_button(b)
         || is_plate(b)
+        || crate::sasayaki::is_sensor(b)
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -1544,6 +1548,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
         Shape::Pod if b == BONSHO => vec![crate::bonsho::hull(m)],
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
+        Shape::Pod if crate::sasayaki::is(b) => vec![crate::sasayaki::SLAB],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1711,6 +1716,21 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     if b == crate::toro::TORO {
         use crate::toro as tr;
         return vec![(tr::SHELL, [t::TORO + 3; 6], false), (tr::PLINTH, [t::OBSIDIAN; 6], false), (tr::CORE, [t::TORO + 2; 6], false)];
+    }
+    // Les mimi-goke : leur demi-bloc de mousse, leurs vrilles (qui luisent eveillees) ; l'accorde, son cristal.
+    // Le sakebi-goke : son demi-bloc, ses machoires dessus.
+    if crate::sasayaki::is(b) {
+        use crate::sasayaki as sk;
+        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        let mut v = vec![(sk::SLAB, tiles, false)];
+        if sk::is_sensor(b) {
+            let lit = sk::phase(m) == sk::ACTIVE;
+            v.push(([3.0 / 16.0, 0.5, 3.0 / 16.0, 13.0 / 16.0, 1.0, 13.0 / 16.0], [t::SASAYAKI + 3 + lit as u16; 6], true));
+        }
+        if b == sk::MIMI_CHOSEI {
+            v.push(([6.0 / 16.0, 0.5, 6.0 / 16.0, 10.0 / 16.0, 14.0 / 16.0, 10.0 / 16.0], [t::SASAYAKI + 5; 6], false));
+        }
+        return v;
     }
     // L'oeuf de baku : son pave, plus fendu a chaque degre.
     if b == BAKU_TAMAGO {
@@ -2424,6 +2444,22 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::toro::KOBAN_BLOCK => t::TORO,
         crate::toro::TAMAHAGANE_BLOCK => t::TORO + 1,
         crate::toro::TORO => t::TORO + 2,
+        crate::sasayaki::GOKE => t::SASAYAKI,
+        crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI => match f {
+            2 => t::SASAYAKI + 1,
+            3 => t::SASAYAKI,
+            _ => t::SASAYAKI + 2,
+        },
+        crate::sasayaki::SAKEBI => match f {
+            2 => t::SASAYAKI + 7,
+            3 => t::SASAYAKI,
+            _ => t::SASAYAKI + 6,
+        },
+        crate::sasayaki::HAHA => match f {
+            2 => t::SASAYAKI + 8,
+            3 => t::SASAYAKI,
+            _ => t::SASAYAKI + 9,
+        },
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

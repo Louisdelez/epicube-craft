@@ -201,6 +201,7 @@ impl Server {
     pub(crate) fn lightning(&mut self, p: [i32; 3]) {
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
         self.broadcast(ServerMsg::Lightning { pos: at.to_array() }, None);
+        self.vibrate(at, shared::sasayaki::TELEPORT, None);
         let near = |q: Vec3| (q.x - at.x).abs() <= 3.0 && (q.z - at.z).abs() <= 3.0 && q.y >= at.y - 3.0 && q.y <= at.y + 9.0;
         let struck: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && near(Vec3::from(c.pos))).map(|(id, _)| *id).collect();
         for id in struck {

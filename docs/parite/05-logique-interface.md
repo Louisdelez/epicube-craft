@@ -109,8 +109,8 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Coffre piégé (signal = nombre d'ouvreurs) | piège, détection d'ouverture | — | `absent` | « Tansu à clochette » : signal quand on l'ouvre |
 | Minerai de redstone qui luit au toucher | indice, décor | minerai de reiseki inerte | `absent` | Le minerai de reiseki s'illumine quand on le frappe ou marche dessus |
 | Lutrin (impulsion 2 ticks au changement de page, comparateur = page) | sélection par livre | — | `absent` | « Kendai » (pupitre) : impulsion à chaque page tournée |
-| Capteur sculk (vibrations, 15 fréquences, 8 blocs, actif 30 ticks, repos 10) | détecter les bruits | — | `absent` | « Oreille de kodama » : bloc de mousse vivante qui entend les pas |
-| Capteur sculk calibré | filtrer une fréquence | — | `absent` | Kodama accordé par une balance onmyo |
+| Capteur sculk (vibrations, 15 fréquences, 8 blocs, actif 30 ticks, repos 10) | détecter les bruits | Mimi-goke (D13i) | `fait` | « Oreille de kodama » : bloc de mousse vivante qui entend les pas |
+| Capteur sculk calibré | filtrer une fréquence | Mimi-goke accordé (D13i) | `différent` (pas de recette avant D15) | Kodama accordé par une balance onmyo |
 | Paratonnerre (8 ticks à l'impact de foudre) | détecter la foudre | — (pas de météo) | `absent` | « Pointe de Raijin » sur les toits de pagode |
 | Juke-box lu par comparateur | signal = disque | — | `absent` | Gramophone « chikuonki » : force selon le disque |
 

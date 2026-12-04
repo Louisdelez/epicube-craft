@@ -78,6 +78,9 @@ pub struct Mob {
     pub yaw: f64,
     pub hp: f64,
     on_ground: bool,
+    /// Le chemin marche depuis son dernier pas qui fait vibrer ; un coup recu ce tick (voir `sasayaki`).
+    stride: f64,
+    shaken: bool,
     /// Direction de promenade et temps avant d'en changer.
     wander: Vec3,
     timer: f64,
@@ -500,6 +503,7 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     if m.kind == mk::OROCHI && d > 0.0 {
         m.orochi.struck = true;
     }
+    m.shaken |= d > 0.0;
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
     if event.is_some() {
@@ -680,6 +684,8 @@ impl Server {
             yaw: self.rng.d() * 6.28,
             hp,
             on_ground: false,
+            stride: 0.0,
+            shaken: false,
             wander: Vec3::ZERO,
             timer: 0.0,
             atk_cd: 1.0,
@@ -2047,6 +2053,22 @@ impl Server {
             }
             // Coincee : elle veut avancer mais ne bouge pas.
             let moved = Vec3::new(m.pos.x - before.x, 0.0, m.pos.z - before.z).length();
+            // Ses pas font vibrer, sauf sur de la fourrure ou un mosen ; sur un mimi-goke ou un sakebi-goke, il
+            // les eveille (voir `sasayaki`).
+            if m.on_ground && m.seat.is_none() && !mk::vehicle(m.kind) {
+                m.stride += moved;
+                let under = cell(m.pos - Vec3::Y * 0.2);
+                let ub = self.world.get(under).map_or(AIR, |x| x.0);
+                if m.stride >= 1.0 / 0.6 {
+                    m.stride = 0.0;
+                    if !shared::sasayaki::dampens(ub) {
+                        self.vibrate(m.pos, shared::sasayaki::STEP, Some(crate::sasayaki::Who::Mob(m.id)));
+                    }
+                }
+                if shared::sasayaki::is_sensor(ub) {
+                    self.step_on_sasayaki(under, crate::sasayaki::Who::Mob(m.id));
+                }
+            }
             if want.length_squared() > 0.01 && moved < want.length() * DT * 0.2 {
                 m.stuck += DT;
             } else {
@@ -2130,8 +2152,14 @@ impl Server {
             if m.hp <= 0.0 && kodama::invulnerable(m) {
                 m.hp = mk::max_hp(m.kind);
             }
+            // Un coup recu fait vibrer (ENTITY_DAMAGE), au nom de qui l'a porte s'il est connu.
+            if std::mem::take(&mut m.shaken) {
+                let who = m.slayer.map_or(crate::sasayaki::Who::Mob(m.id), |s| crate::sasayaki::Who::Player(s.0));
+                self.vibrate(m.pos, shared::sasayaki::DAMAGE, Some(who));
+            }
             if m.hp <= 0.0 && !ryujin::dying(m) {
                 m.dead = true;
+                self.vibrate(m.pos, shared::sasayaki::DIE, Some(crate::sasayaki::Who::Mob(m.id)));
                 if m.tame() {
                     self.pet_died(m);
                 }
@@ -2631,7 +2659,7 @@ impl Server {
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
-        let mut struck: Vec<([i32; 3], Vec3)> = Vec::new();
+        let mut struck: Vec<([i32; 3], Vec3, Option<u32>)> = Vec::new();
         let mut hurt: Vec<u32> = Vec::new();
         // Creatures touchees par le tir d'un joueur : (creature, tireur) ; par un crachat : (creature, kamoshika).
         let mut pet_hits: Vec<(u32, u32)> = Vec::new();
@@ -2730,7 +2758,7 @@ impl Server {
                 let c = cell(p.pos);
                 if self.world.get(c).is_none_or(|(b, m)| blocks::solid(b, m)) {
                     if p.kind == 0 {
-                        struck.push((c, p.pos));
+                        struck.push((c, p.pos, p.owner));
                     }
                     if p.kind == 1 || (p.kind == 0 && p.ench.level(shared::ench::FLAME) > 0) {
                         kindled.push(c);
@@ -3054,7 +3082,8 @@ impl Server {
                 }
             }
         }
-        for (c, at) in struck {
+        for (c, at, owner) in struck {
+            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Player));
             self.hit_target(c, at);
         }
         for (id, by) in shards {
@@ -3098,6 +3127,7 @@ impl Server {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
         }
         for (kind, at, owner) in landed {
+            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Player));
             match kind {
                 // L'oeuf : un petit une fois sur huit, quatre une fois sur 32 de ces fois-la.
                 7 if self.rng.range(0, 8) == 0 => {
@@ -3227,6 +3257,10 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
+        // Le tir fait vibrer (PROJECTILE_SHOOT), sauf celui d'un joueur accroupi.
+        if !owner.is_some_and(|o| self.clients.get(&o).is_some_and(|c| c.sneaking)) {
+            self.vibrate(pos, shared::sasayaki::SHOOT, owner.map(crate::sasayaki::Who::Player));
+        }
         self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
     }
 
@@ -3258,6 +3292,7 @@ impl Server {
     ///   1,5 s) ; avec `fire`, un bloc d'air sur trois au-dessus d'un sol prend feu.
     pub(crate) fn explode_with(&mut self, at: Vec3, r: f64, fire: bool) {
         let c = cell(at);
+        self.vibrate(at, shared::sasayaki::DIE, None);
         // L'explosion d'Orochi ou de ses cranes : il ne la craint pas ; celle du crane bleu brise presque tout.
         let skull = std::mem::take(&mut self.blast_skull);
         self.io_chain(at, r);

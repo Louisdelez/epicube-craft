@@ -22,6 +22,8 @@ pub(crate) const K_BUTTON_OFF: u8 = 6;
 const K_PISTON: u8 = 7;
 const K_EJECT: u8 = 8;
 const K_TARGET_OFF: u8 = 9;
+/// Le mimi-goke passe de l'eveil au repos force, puis au repos.
+const K_SENSOR: u8 = 10;
 /// Une tremie deplace un objet tous les 4 battements.
 const HOPPER_BEATS: u64 = 4;
 
@@ -397,6 +399,14 @@ impl Server {
         self.world.pending.push(Pending { due, pos, kind, val });
     }
 
+    /// Le mimi-goke en `p` changera de phase dans `beats` battements.
+    pub(crate) fn sensor_arm(&mut self, p: [i32; 3], beats: u64) {
+        self.world.pending.retain(|e| e.pos != p);
+        let due = self.world.rt + beats;
+        self.schedule(due, p, K_SENSOR, 0);
+        self.world.signal_dirty = true;
+    }
+
     /// Appui sur un sceau : le hanko de pierre reste enfonce 20 ticks, un sceau de bois 30 (comme les boutons
     /// de pierre et de bois de Minecraft).
     pub(crate) fn press_button(&mut self, pos: [i32; 3], m: u8) {
@@ -583,6 +593,14 @@ impl Server {
                 }
                 // Statue de karakuri : sa pose, de 1 a 4.
                 x if shared::copper::form(x) == Some(shared::copper::STATUE) => shared::copper::statue_pose(get(q).1) + 1,
+                // Mimi-goke eveille : la frequence entendue.
+                x if shared::sasayaki::is_sensor(x) => {
+                    if shared::sasayaki::phase(get(q).1) == shared::sasayaki::ACTIVE {
+                        self.world.art(q).min(15) as u8
+                    } else {
+                        0
+                    }
+                }
                 // Kama : son niveau (la lave compte pour 3).
                 KAMA => crate::chaudron::kama_signal(get(q).1),
                 // Ruche et nid : leur miel, de 0 a 5.
@@ -869,6 +887,7 @@ impl Server {
                         rails.push((p, b, m));
                     }
                     TARGET if m & 15 != 0 && free => plan.push(Pending { due: rt + 10, pos: p, kind: K_TARGET_OFF, val: 0 }),
+                    x if shared::sasayaki::is_sensor(x) && shared::sasayaki::phase(m) != shared::sasayaki::IDLE && free => plan.push(Pending { due: rt + 1, pos: p, kind: K_SENSOR, val: 0 }),
                     // Etats restes actifs dans une sauvegarde : on leur redonne une echeance.
                     TRIPWIRE | STONE_PLATE if m & 1 == 1 => held.push(p),
                     _ if is_wood_plate(b) && m & 1 == 1 => held.push(p),
@@ -1008,6 +1027,17 @@ impl Server {
             (K_EJECT, ARTISAN) => self.artisan_craft(e.pos, m),
             (K_TARGET_OFF, TARGET) => {
                 self.world.set(e.pos, b, 0);
+            }
+            // Eveille, il se repose de force dix battements, ses vrilles se replient ; puis il ecoute de nouveau.
+            (K_SENSOR, x) if shared::sasayaki::is_sensor(x) => {
+                use shared::sasayaki as sk;
+                if sk::phase(m) == sk::ACTIVE {
+                    self.world.set(e.pos, b, sk::meta(0, sk::COOLDOWN, sk::facing(m)));
+                    self.sound(e.pos, shared::proto::sound::MIMI, 1);
+                    self.schedule(rt + sk::COOLDOWN_TICKS, e.pos, K_SENSOR, 0);
+                } else {
+                    self.world.set(e.pos, b, sk::meta(0, sk::IDLE, sk::facing(m)));
+                }
             }
             _ => {}
         }
