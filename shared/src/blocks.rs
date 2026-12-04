@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::shakujo::END;
+pub const HIGH_END: B = crate::glycine::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -376,7 +376,7 @@ pub const ONIBI: B = 88;
 pub const BONE_BLOCK: B = 89;
 /// Sable de fer (satetsu), dont on tire le tamahagane.
 pub const SATETSU: B = 90;
-/// Feuillage de glycine celeste.
+/// Tige de glycine celeste (voir `glycine`), qui garde le numero de l'ancien feuillage.
 pub const WISTERIA: B = 91;
 /// Porte celeste : relie l'ile du Ryujin a l'ile de la pagode.
 pub const GATEWAY: B = 92;
@@ -1041,6 +1041,8 @@ pub mod t {
     pub const JADE: u16 = ISHI0 + 100;
     pub const JADE_PILIER: u16 = ISHI0 + 101;
     pub const SHAKUJO: u16 = ISHI0 + 103;
+    /// La glycine celeste : sa tige, son bouton, son bouton fane.
+    pub const GLYCINE: u16 = ISHI0 + 104;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1190,7 +1192,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1918,6 +1920,8 @@ pub fn model_kind(b: B) -> u8 {
         _ if crate::jubako::is(b) => crate::copper::JUBAKO,
         _ if crate::dokuro::is(b) => crate::copper::SKULL,
         crate::shakujo::SHAKUJO => crate::copper::SHAKUJO,
+        WISTERIA => crate::copper::GLYCINE,
+        crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -1932,10 +1936,10 @@ pub fn is_lantern(b: B) -> bool {
     shape(b) == Shape::Model && model_kind(b) == crate::copper::LANTERN
 }
 
-/// Un feuillage : celui d'un arbre de n'importe quelle essence, ou la glycine celeste. Il laisse passer un peu de
+/// Un feuillage : celui d'un arbre de n'importe quelle essence. Il laisse passer un peu de
 /// lumiere, ne cache pas ses voisins, se coupe a la cisaille et porte la neige.
 pub fn foliage(b: B) -> bool {
-    b == WISTERIA || crate::woods::is_leaves(b)
+    crate::woods::is_leaves(b)
 }
 
 /// Ce qui se pose par une a quatre pieces tournees dans une case : les petales, les nobana, la litiere ochiba.
@@ -2392,7 +2396,9 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         FIRE => t::FIRE,
         BONE_BLOCK => t::BONE_BLOCK,
         SATETSU => t::SATETSU,
-        WISTERIA => t::WISTERIA,
+        WISTERIA => t::GLYCINE,
+        crate::glycine::BUD if m >= crate::glycine::DEAD => t::GLYCINE + 2,
+        crate::glycine::BUD => t::GLYCINE + 1,
         GATEWAY => t::GATEWAY,
         VERMILION => t::VERMILION,
         ENCHANT_TABLE => match f {

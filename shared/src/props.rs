@@ -250,6 +250,7 @@ const ROWS: &[Row] = &[
     (crate::ishi::START5 + 6, "marches_jade_lilas", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START5 + 8, "pilier_jade_lilas", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::shakujo::SHAKUJO, "shakujo_celeste", 0.0, 0.0, 14, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::glycine::BUD, "bouton_glycine_celeste", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::ishi::START4 + 0, "sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START4 + 1, "demi_sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START4 + 2, "marches_sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -409,7 +410,7 @@ const ROWS: &[Row] = &[
     (ONIBI, "onibi", 0.0, 0.0, 10, T_AUCUN, 0, false, (0, 0), true, P_DETRUIT),
     (BONE_BLOCK, "bloc_ossements", 2.0, 2.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (SATETSU, "satetsu", 30.0, 1200.0, 0, T_PIOCHE, 4, true, (0, 0), false, P_NORMAL),
-    (WISTERIA, "glycine_celeste", 0.2, 0.2, 0, T_HOUE, 0, false, (30, 60), false, P_DETRUIT),
+    (WISTERIA, "glycine_celeste", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (GATEWAY, "porte_celeste", -1.0, 3600000.0, 15, T_AUCUN, 0, false, (0, 0), false, P_BLOQUE),
     (VERMILION, "bois_vermillon", 2.0, 3.0, 0, T_HACHE, 0, false, (5, 20), false, P_NORMAL),
     (ENCHANT_TABLE, "autel_enchantement", 5.0, 1200.0, 7, T_PIOCHE, 1, true, (0, 0), false, P_BLOQUE),
@@ -1172,7 +1173,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 41, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 42, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

@@ -1712,9 +1712,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         ABYSS_PORTAL if m & 2 != 0 => vec![],
         CRIMSON_MOSS => one(ABYSS_ROCK as Id, 1),
         crate::shinbitsu::SHINBITSU => one(OBSIDIAN as Id, 8),
-        // La glycine celeste donne parfois une peche.
+        // La tige de glycine celeste donne une peche une fois sur deux (0 ou 1, comme le chorus).
         WISTERIA => {
-            if rng.chance(0.1) {
+            if rng.chance(0.5) {
                 one(PEACH, 1)
             } else {
                 vec![]
@@ -2150,6 +2150,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::sasayaki::HAHA as Id => "Haha-goke",
             _ if id == crate::shinbitsu::SHINBITSU as Id => "Shinbitsu",
             _ if id == crate::shakujo::SHAKUJO as Id => "Shakujō céleste",
+            _ if id == crate::glycine::BUD as Id => "Bouton de glycine céleste",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",
@@ -2216,7 +2217,7 @@ pub fn name(id: Id) -> String {
             FIRE => "Feu",
             BONE_BLOCK => "Bloc d'ossements",
             SATETSU => "Sable de fer satetsu",
-            WISTERIA => "Glycine celeste",
+            WISTERIA => "Tige de glycine céleste",
             GATEWAY => "Porte celeste",
             VERMILION => "Bois laque vermillon",
             ENCHANT_TABLE => "Autel d'enchantement",

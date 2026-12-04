@@ -325,6 +325,9 @@ impl Server {
             // Le coeur de kodama : deracine sans ses deux buches de yanagi, endormi ou eveille sinon
             // (CreakingHeartBlock.updateShape).
             KODAMA => self.kodama_state(p, m),
+            // La glycine celeste se relie a ses voisines ; si elle ne tient plus, elle se brise au tick suivant
+            // (ChorusPlantBlock.updateShape, ChorusFlowerBlock.updateShape).
+            WISTERIA | shared::glycine::BUD => self.glycine_update(p, b, m),
             HAIGOKE_TARE => {
                 if self.world.get(add(p, [0, 1, 0])).is_some_and(|(u, _)| !shared::haigoke::hangs_under(u)) {
                     self.break_block(p, true);
@@ -362,6 +365,11 @@ impl Server {
             shared::flowers::GEKKA | shared::flowers::GEKKA_TOJI => self.tick_blossom(p, b),
             AKITABUKI => self.tilt_leaf(p, m),
             KODAMA => self.kodama_state(p, m),
+            WISTERIA | shared::glycine::BUD => {
+                if !self.glycine_holds(p, b) {
+                    self.break_block(p, true);
+                }
+            }
             blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
             blocks::BAKU_TAMAGO => self.crack_baku_egg(p),
             _ => {}
@@ -617,6 +625,10 @@ impl Server {
         // L'oeuf de baku se planifie son prochain degre.
         if b == blocks::BAKU_TAMAGO {
             return self.tick_baku_egg(p);
+        }
+        // Le bouton de glycine celeste monte, se ramifie ou fane.
+        if b == shared::glycine::BUD {
+            return self.glycine_grow(p, m);
         }
         // Le kombu pousse dans l'eau.
         if blocks::is_kelp(b, m) {

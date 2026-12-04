@@ -684,6 +684,12 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## La glycine céleste
+
+Sur les îlots lointains du Zénith pousse la **glycine céleste**, une liane mauve qui monte en arbre tordu. Sa **tige** se relie à chaque tige ou bouton voisin, et par en dessous à la pierre céleste ; elle se coupe à la hache (0,4) et donne une **pêche céleste** une fois sur deux. Elle ne tient que posée sur une tige ou sur la pierre céleste, ou accrochée de côté à une tige elle-même portée (sans rien alors à la fois dessus et dessous) : qu'on coupe le pied, et toute la liane s'effondre de proche en proche, en semant ses pêches.
+
+Au bout des branches, le **bouton** (âge 0 à 5) pousse au hasard des ticks : il monte (sa case devient tige), d'autant plus volontiers que la liane est courte sous lui, ou se ramifie de côté (un à quatre essais, un de plus sur une liane qui touche la pierre, chaque nouveau bouton un âge plus vieux) ; quand il ne peut plus, il **fane**. Un bouton se rend lui-même, se pose sur une tige, sur la pierre céleste ou dans le vide accroché à une seule tige, et une flèche qui le touche le casse. Les arbres du Zénith poussent d'un coup à la création du monde (huit blocs d'écart au plus), leurs boutons déjà fanés : pour faire pousser une liane, on plante un bouton vivant sur la pierre céleste.
+
 ## Les hanabi
 
 Les **hanabi** sont les feux d'artifice. L'**étoile de hanabi** se fabrique sans forme : une **poudre de lanterne**, une à huit **teintures** (ses couleurs), et au plus une forme — un **hidama** pour une grosse boule, une **pépite d'or** pour une étoile, un **crâne** pour un masque de kitsune, une **plume** pour un chrysanthème (sans rien : une petite boule) — plus un **diamant** pour la traîne et un **cristal de braise** pour le scintillement. Une étoile et des teintures lui donnent ses couleurs de **fondu**. La **fusée hanabi** se fait d'un **papier washi**, d'une à trois poudres (sa durée de vol) et de jusqu'à sept étoiles : trois fusées.
@@ -1097,10 +1103,11 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- La glycine céleste (D13p) : un arbre au plus par chunk (de zéro à quatre dans Minecraft), au milieu du chunk ; seules les flèches cassent les boutons (pas les autres projectiles) ; les grappes de glycine des mondes déjà créés deviennent des tiges, qui s'effondrent au premier voisin qui change.
 - Les fusées au dokyu (D13o) : comme dans Minecraft, seule une fusée tenue dans l'autre main se charge ; celles du sac, non.
 - Les hanabi (D13n) : les couleurs d'une étoile sont un ensemble (une teinture mise deux fois ne compte qu'une fois)  ; dans l'expérience Roblox, on entend les éclats sans voir les gerbes.
 - La robe hagoromo (D13m) : elle plane et se propulse aux fusées hanabi (D13n).
-- Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7), et la glycine céleste ne pousse toujours pas ; le shakujō ne lâche pas ses lueurs flottantes.
+- Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7) ; le shakujō ne lâche pas ses lueurs flottantes.
 - Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.
 - Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.
 - La sasayaki-goke (D13i) : elle ne se répand pas encore à la mort des créatures (la haha-goke viendra avec les abîmes, D15) ; le mimi-goke accordé n'a pas de recette (l'améthyste viendra avec les géodes, D15) ; les portes et les boutons vibrent sans auteur ; ni le seau, ni les cisailles, ni le koto ne vibrent ; les sakebi-goke nés de la profondeur n'existent que par commande, faute d'abîmes ; le hurlement atteint ses voisins sans voyager.

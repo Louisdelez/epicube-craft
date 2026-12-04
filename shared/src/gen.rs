@@ -1587,7 +1587,6 @@ fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
                 c.set(lx, y as usize, lz, ZENITH_STONE);
             }
             let (dx, dz) = (x - PAGODA[0], z - PAGODA[1]);
-            let far = (x as f32).hypot(z as f32) > 150.0;
             if dx.abs() <= 5 && dz.abs() <= 5 {
                 // Pagode, sur un socle a niveau.
                 for dy in 1..=21 {
@@ -1598,24 +1597,28 @@ fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
             } else if (dx, dz) == (0, -9) {
                 // Porte celeste du retour, devant la pagode.
                 c.set(lx, top as usize + 1, lz, GATEWAY);
-            } else if far && thick >= 4 && (2..14).contains(&lx) && (2..14).contains(&lz) && hash(x, 9, z, seed) % 55 == 0 {
-                // Glycine celeste : tronc court, grappes mauves qui retombent.
-                let h = top as usize + 3 + hash(x, 10, z, seed) as usize % 2;
-                for y in top as usize + 1..=h {
-                    c.set(lx, y, lz, LOG);
-                }
-                for dz2 in -2i32..=2 {
-                    for dx2 in -2i32..=2 {
-                        let (ux, uz) = ((lx as i32 + dx2) as usize, (lz as i32 + dz2) as usize);
-                        let edge = dx2.abs().max(dz2.abs());
-                        let hang = if edge == 2 { hash(x + dx2, 11, z + dz2, seed) as usize % 3 } else { 0 };
-                        for y in h + 1 - hang..=h + 1 + (edge < 2) as usize {
-                            if c.get(ux, y, uz) == AIR && !(dx2.abs() == 2 && dz2.abs() == 2) {
-                                c.set(ux, y, uz, WISTERIA);
-                            }
-                        }
-                    }
-                }
+            }
+        }
+    }
+    // Glycine celeste : sur les ilots lointains, un arbre de liane par chunk (une fois sur deux), pousse d'un coup du
+    // milieu du chunk (generatePlant, ecart de 8 : il ne deborde pas du chunk).
+    let h = hash(cx, 9, cz, seed);
+    let (rx, rz) = (7 + (h & 1) as usize, 7 + ((h >> 1) & 1) as usize);
+    let (x, z) = (cx * 16 + rx as i32, cz * 16 + rz as i32);
+    if (h >> 2) % 2 == 0 && (x as f32).hypot(z as f32) > 150.0 {
+        if let Some((top, _)) = zenith_column(seed, x, z).filter(|t| t.1 >= 4) {
+            let root = [rx as i32, top + 1, rz as i32];
+            let mut s = hash(cx, 10, cz, seed) as u64 | 1;
+            let mut rng = |n: u32| {
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ((s >> 33) as u32) % n.max(1)
+            };
+            let get = |p: [i32; 3]| if (0..16).contains(&p[0]) && (0..16).contains(&p[2]) && (0..H as i32).contains(&p[1]) { c.get(p[0] as usize, p[1] as usize, p[2] as usize) } else { AIR };
+            let plan = crate::glycine::tree(get, root, crate::glycine::SPREAD, H as i32 - 1, &mut rng);
+            for (p, b, m) in plan {
+                let i = crate::chunk::idx(p[0] as usize, p[1] as usize, p[2] as usize);
+                c.b[i] = b;
+                c.m[i] = m;
             }
         }
     }
@@ -2933,14 +2936,16 @@ mod tests {
             }
         }
         assert_eq!(chest_loot(ZENITH, SEED, [0, 80, 380], 0)[13].map(|s| s.id), Some(items::HAGOROMO));
-        // Des glycines sur les ilots lointains.
-        let mut wisteria = 0;
+        // Des glycines sur les ilots lointains : des arbres de tiges, des boutons fanes au bout (D13p).
+        let (mut wisteria, mut buds) = (0, 0);
         for cz in 10..40 {
             for cx in -15..15 {
-                wisteria += count(&zenith(SEED, cx, cz), WISTERIA);
+                let c = zenith(SEED, cx, cz);
+                wisteria += count(&c, WISTERIA);
+                buds += count(&c, crate::glycine::BUD);
             }
         }
-        assert!(wisteria > 50, "glycines : {wisteria}");
+        assert!(wisteria > 50 && buds > 10, "glycines : {wisteria} tiges, {buds} boutons");
     }
 
     /// Le temps que prend un chunk a se generer, par monde, sur les 81 chunks autour de l'origine. A lancer pour

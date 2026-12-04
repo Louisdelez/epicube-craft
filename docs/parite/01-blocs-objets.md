@@ -347,7 +347,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | — | absent | socle de « porte de lune » où l'on pose un œil de Ryūjin |
 | `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | identique : lumière 15 (fiche `porte_celeste`) | — |
 | `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Tama du Ryūjin `RYU_TAMA` (`shared/src/blocks.rs`, saut `server/src/mobs/ryujin.rs`) | **identique** (D13c) : bloc posé sur le pilier à la première victoire, saute à la frappe et au clic (1000 essais, ±15/±7), tombe, détruit par un poussoir, lumière 1 | — |
-| `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste `WISTERIA` blocks.rs:91 (pêche 10 %, items.rs:659) | différent : feuillage fixe, ne pousse pas | — |
+| `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste : tige `glycine::STEM` (l'ancien `WISTERIA`) et bouton `glycine::BUD` (D13p, `shared/src/glycine.rs`, `server/src/glycine.rs`) | identique : liens aux six voisines, tenue, effondrement au tick suivant, pousse du bouton (monter, ramifier, faner), arbre de génération (écart 8), 0,4 à la hache, pêche une fois sur deux, flèche qui casse le bouton ; différent : un arbre au plus par chunk | — |
 | `minecraft:end_rod` | baguette : lumière 14, orientable | Shakujō céleste `shakujo::SHAKUJO` (D13l) | différent : pas de lueurs flottantes | — |
 
 ### 10. Signal (redstone)

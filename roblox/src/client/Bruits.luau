@@ -417,6 +417,13 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("wanyudo", ou, 0.7, 1.2)
 		end
+	elseif genre == 110 then
+		-- Le bouton de glycine celeste pousse (0) ou fane (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("pose", ou, 0.6, 1.4)
+		else
+			Bruits.jouer("casse_bois", ou, 0.6, 0.6)
+		end
 	elseif genre == 106 then
 		-- Le mimi-goke s'eveille (0) ou se rendort (1).
 		if math.floor(hauteur) == 0 then

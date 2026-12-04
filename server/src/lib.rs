@@ -33,6 +33,7 @@ mod sasayaki;
 mod celeste;
 mod hagoromo;
 mod hanabi;
+mod glycine;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -962,6 +963,7 @@ impl Server {
             Ok("shinbitsu") => srv.demo_shinbitsu(),
             Ok("celeste") => srv.demo_celeste(),
             Ok("hanabi") => srv.demo_hanabi(),
+            Ok("glycine") => srv.demo_glycine(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3605,6 +3607,19 @@ impl Server {
                 match shared::hotaru::placement_of(&get, cell, look, nb) {
                     Some(m) => m,
                     None => return false,
+                }
+            }
+            // La glycine celeste ne se pose que la ou elle tient ; la tige se relie a ses voisines.
+            blocks::WISTERIA | shared::glycine::BUD => {
+                let get = |q: [i32; 3]| self.world.get(q).map_or(blocks::STONE, |x| x.0);
+                let ok = if nb == blocks::WISTERIA { shared::glycine::stem_survives(get, cell) } else { shared::glycine::bud_survives(get, cell) };
+                if !ok {
+                    return false;
+                }
+                if nb == blocks::WISTERIA {
+                    shared::glycine::connections(get, cell)
+                } else {
+                    0
                 }
             }
             blocks::TSUTA => {

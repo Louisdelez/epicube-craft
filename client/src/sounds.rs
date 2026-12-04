@@ -27,7 +27,7 @@ use shared::proto::sound as kind;
 /// Matiere d'un bloc : (son des pas, son des coups). Les coups donnent aussi "casse_<matiere>".
 pub fn material(b: B) -> (&'static str, &'static str) {
     match b {
-        GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | WISTERIA | SAPLING | WHEAT | CARROT
+        GRASS | DIRT | FARMLAND | MOSS | GLOW_MOSS | CRIMSON_MOSS | LEAVES | CEDAR_LEAVES | MAPLE_LEAVES | SAPLING | WHEAT | CARROT
         | TALLGRASS | FLOWER | CACTUS | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | KABOCHA | SUIKA | CARVED_KABOCHA | KABOCHA_LANTERN | LOTUS | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | NORI_BLOCK | WARA
         | TAKENOKO | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
         | SATSUKI | SATSUKI_HANA | NE_TSUCHI | HIGENE | FUKI | AKITABUKI | AKITABUKI_E | OCHIBA
@@ -50,6 +50,8 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         GOZA => ("herbe", "terre"),
         _ if is_bed(b) => ("sable", "tissu"),
         _ if is_candle(b) => ("bois", "bois"),
+        // La glycine celeste : un sarment, du bois (comme le chorus).
+        _ if shared::glycine::is(b) => ("bois", "bois"),
         // La banniere nobori (sa hampe) et le metier hataori sonnent le bois.
         LOOM => ("bois", "bois"),
         _ if is_banner(b) => ("bois", "bois"),
@@ -569,6 +571,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("explosion", Some(at), 1.0, 1.1, audio::RANGE * 6.0),
             3 => audio::play_tuned("casse_verre", Some(at), 0.6, 1.8, audio::RANGE * 4.0),
             _ => audio::play_tuned("wanyudo", Some(at), 0.7, 1.2, audio::RANGE),
+        },
+        // Le bouton de glycine celeste pousse (0, un froissement clair) ou fane (1, un craquement sourd).
+        kind::GLYCINE => match pitch {
+            0 => audio::play_tuned("pose", Some(at), 0.6, 1.4, audio::RANGE),
+            _ => audio::play_tuned("casse_bois", Some(at), 0.6, 0.6, audio::RANGE),
         },
         // Le mimi-goke s'eveille (0, un cliquetis de vrilles) ou se rendort (1).
         kind::MIMI => match pitch {

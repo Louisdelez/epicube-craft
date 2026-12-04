@@ -32,6 +32,7 @@ pub mod toro;
 pub mod sasayaki;
 pub mod hanabi;
 pub mod shakujo;
+pub mod glycine;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

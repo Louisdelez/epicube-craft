@@ -3123,6 +3123,10 @@ impl Server {
         for (c, at, owner) in struck {
             self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             self.hit_target(c, at);
+            // Une fleche casse le bouton de glycine celeste qu'elle touche (ChorusFlowerBlock.onProjectileHit).
+            if self.world.get(c).is_some_and(|(b, _)| b == shared::glycine::BUD) {
+                self.break_block(c, true);
+            }
         }
         for (id, by) in shards {
             self.crystal_struck(id, by, false);

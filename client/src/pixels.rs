@@ -3415,6 +3415,58 @@ fn ishi_tiles(img: &mut Img) {
     celestial(2).blit(img, at(101), 255);
     celestial(3).blit(img, at(102), 255);
     celestial(4).blit(img, at(103), 255);
+    // La glycine celeste : sa tige, son bouton, son bouton fane.
+    glycine(0).blit(img, at(104), 255);
+    glycine(1).blit(img, at(105), 255);
+    glycine(2).blit(img, at(106), 255);
+}
+
+/// La glycine celeste. `kind` : 0 la tige (un sarment mauve tordu en spirale, pique de lueurs lilas) ; 1 le bouton
+/// (des grappes de petales lilas et blancs, serrees autour d'un coeur d'or pale) ; 2 le bouton fane (les memes
+/// grappes, ternies d'un gris de cendre).
+fn glycine(kind: u8) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, kind as i32, 481) & 15) as f32 - 7.5) * 0.03;
+        let c = match kind {
+            0 => {
+                // Des sillons en biais, comme une liane qui s'enroule ; des lueurs claires ca et la.
+                let twist = ((x + y * 0.5) / (n / 4.0)).fract();
+                let fleck = shared::util::hash(xi / 2, yi / 2, 0, 482) % 11 == 0;
+                if fleck {
+                    tone(0xD8C4F0, 1.0 + grain)
+                } else if twist < 0.18 {
+                    tone(0x4A2C66, 1.0 + grain)
+                } else {
+                    tone(0x7A4E9C, 0.9 + twist * 0.25 + grain)
+                }
+            }
+            _ => {
+                // Quatre grappes de petales, chacune un rond clair au coeur dore.
+                let q = n / 2.0;
+                let (u, v) = ((x % q) - q * 0.5, (y % q) - q * 0.5);
+                let r = (u * u + v * v).sqrt() / (q * 0.5);
+                let petal = ((v.atan2(u) * 5.0).cos() * 0.5 + 0.5) * 0.35;
+                let base = if r < 0.22 {
+                    0xF2D88A
+                } else if r < 0.62 + petal {
+                    if r < 0.4 { 0xF4ECFF } else { 0xC8A4EC }
+                } else {
+                    0x8A5CB8
+                };
+                if kind == 2 {
+                    // Fane : la couleur s'en va vers un gris de cendre mauve.
+                    let g = tone(base, 0.72 + grain);
+                    let mix = |s: u32| ((((g >> s) & 255) * 2 + 0x5A) / 3) << s;
+                    mix(16) | mix(8) | mix(0)
+                } else {
+                    tone(base, 1.0 + grain)
+                }
+            }
+        };
+        0xFF00_0000 | c
+    })
 }
 
 /// Les pierres du palais celeste. `kind` : 0 les briques celestes (une pierre creme, des briques en quinconce aux

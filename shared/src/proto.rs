@@ -249,6 +249,8 @@ pub mod sound {
     pub const KURAONI: u8 = 108;
     /// Les hanabi (0 depart, 1 eclat, 2 gros eclat, 3 scintillement) ; 4 le hidama qui allume.
     pub const HANABI: u8 = 109;
+    /// Le bouton de glycine celeste pousse (0) ou fane (1).
+    pub const GLYCINE: u8 = 110;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
