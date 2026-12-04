@@ -852,6 +852,14 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, ZENITH_STONE as Id, b(CELESTE), 4);
     square(v, YAKI_MOMO, b(JADE), 4);
     add(v, &["B", "P"], &[('B', EMBER_CRYSTAL), ('P', YAKI_MOMO)], crate::shakujo::SHAKUJO as Id, 4);
+    // L'orientation (D14a) : le hōi-ban et le wadokei (quatre lingots autour d'une poudre de volt), la tōmegane
+    // (un eclat de suishō sur deux lingots d'akagane), la boussole des ames (huit eclats de hibiki autour d'un
+    // hōi-ban), la jishaku-ishi (huit pierres d'ishigaki sculptees autour d'un lingot de fer).
+    add(v, &[" I ", "IRI", " I "], &[('I', IRON_INGOT), ('R', VOLT_DUST)], HOIBAN, 1);
+    add(v, &[" I ", "IRI", " I "], &[('I', GOLD_INGOT), ('R', VOLT_DUST)], WADOKEI, 1);
+    add(v, &["S", "C", "C"], &[('S', SUISHO), ('C', COPPER_INGOT)], TOMEGANE, 1);
+    add(v, &["EEE", "ECE", "EEE"], &[('E', HIBIKI), ('C', HOIBAN)], TAMASHII_HOIBAN, 1);
+    add(v, &["SSS", "SIS", "SSS"], &[('S', crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as Id), ('I', IRON_INGOT)], crate::hoiban::JISHAKU as Id, 1);
     // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.
     add_any(v, &[EMBER_CRYSTAL, COAL, SPORE], HIDAMA, 3);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.

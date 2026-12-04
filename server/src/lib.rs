@@ -34,6 +34,7 @@ mod celeste;
 mod hagoromo;
 mod hanabi;
 mod glycine;
+mod hoiban;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -179,6 +180,29 @@ struct PlayerSave {
     warning: shared::sasayaki::Warning,
     /// Les 27 cases du shinbitsu, depuis VX69.
     ender: Vec<Slot>,
+    /// Le lieu de la derniere mort (x, y, z, monde), pour la boussole des ames, depuis VX70.
+    death: Option<[i32; 4]>,
+}
+
+/// Format d'avant le lieu de la derniere mort (en-tete VX69).
+#[derive(Deserialize)]
+struct PlayerSaveV9 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
+    warning: shared::sasayaki::Warning,
+    ender: Vec<Slot>,
 }
 
 /// Format d'avant le shinbitsu (en-tete VX68).
@@ -253,7 +277,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new() }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None }
     }
 }
 
@@ -272,7 +296,8 @@ struct PlayerSaveV4 {
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
 /// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68,
 /// le shinbitsu depuis VX69. Les fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX69";
+const PLAYER_MAGIC: &[u8; 4] = b"VX70";
+const PLAYER_MAGIC_V9: &[u8; 4] = b"VX69";
 const PLAYER_MAGIC_V8: &[u8; 4] = b"VX68";
 const PLAYER_MAGIC_V7: &[u8; 4] = b"VX67";
 const PLAYER_MAGIC_V6: &[u8; 4] = b"VX66";
@@ -356,6 +381,11 @@ fn lift_players(world: &World) {
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V9) {
+        let v: PlayerSaveV9 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, warning: v.warning, ender: v.ender, ..base });
     }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V8) {
         let v: PlayerSaveV8 = bincode::deserialize(body).ok()?;
@@ -546,6 +576,10 @@ struct Client {
     glide_acc: f64,
     /// Combien de motifs de fusees il connait (voir `hanabi::tell_hanabi`).
     hanabi_known: usize,
+    /// Le lieu de la derniere mort (x, y, z, monde).
+    death: Option<[i32; 4]>,
+    /// Le point d'apparition et le lieu de mort deja dits au client (pour ses aiguilles).
+    bearings: Option<([i32; 3], Option<[i32; 4]>)>,
     /// Sa vitesse annoncee, en blocs par seconde, et quand sa derniere position est arrivee.
     known: Vec3,
     pos_at: Instant,
@@ -964,6 +998,7 @@ impl Server {
             Ok("celeste") => srv.demo_celeste(),
             Ok("hanabi") => srv.demo_hanabi(),
             Ok("glycine") => srv.demo_glycine(),
+            Ok("hoiban") => srv.demo_hoiban(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1153,6 +1188,8 @@ impl Client {
                         shoulders: [None; 2],
                         glide_acc: 0.0,
                         hanabi_known: 0,
+                        death: None,
+                        bearings: None,
                         known: Vec3::ZERO,
                         pos_at: now,
                         charge: None,
@@ -2085,6 +2122,7 @@ impl Server {
             (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
             c.rest = s.rest;
             c.warning = s.warning;
+            c.death = s.death;
             for (dst, src) in c.ender.iter_mut().zip(s.ender) {
                 *dst = src;
             }
@@ -2138,6 +2176,19 @@ impl Server {
             c.inv[17] = Some(Stack::new(items::ARROW, 32));
             // Une lanterne dans la main gauche.
             c.offhand = Some(Stack::new(blocks::TORCH as items::Id, 16));
+        }
+        // EPICUBE_DEMO=hoiban : les objets de l'orientation, le hōi-ban aimante a la pierre de la photo en main.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "hoiban") {
+            let stone = [self.spawn[0].floor() as i32 + 6, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32 + 6];
+            c.inv[0] = Some(Stack { art: shared::hoiban::lodestone_art(stone, 0), ..Stack::new(items::HOIBAN, 1) });
+            c.inv[1] = Some(Stack::new(items::HOIBAN, 1));
+            c.inv[2] = Some(Stack::new(items::TAMASHII_HOIBAN, 1));
+            c.inv[3] = Some(Stack::new(items::WADOKEI, 1));
+            c.inv[4] = Some(Stack::new(items::TOMEGANE, 1));
+            c.inv[5] = Some(Stack::new(shared::hoiban::JISHAKU as items::Id, 1));
+            c.inv[6] = Some(Stack::new(items::SUISHO, 4));
+            c.inv[7] = Some(Stack::new(items::HIBIKI, 8));
+            c.death = Some([stone[0] - 12, stone[1], stone[2] - 3, 0]);
         }
         // EPICUBE_DEMO=bannieres : une banniere a motifs en main, de quoi en tisser d'autres.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "bannieres") {
@@ -2943,6 +2994,9 @@ impl Server {
             return true;
         }
         // Une fusee hanabi part, pousse la robe ; le hidama allume.
+        if self.clients.get(&id).is_some_and(|c| c.held() == Some(items::HOIBAN)) && self.hoiban_use(id, target) {
+            return true;
+        }
         if !busy && self.clients.get(&id).is_some_and(|c| matches!(c.held(), Some(items::HANABI | items::HIDAMA))) && self.hanabi_use(id, target) {
             return true;
         }
@@ -4794,6 +4848,7 @@ impl Server {
         c.dead = true;
         c.hp = 0.0;
         c.stats_dirty = true;
+        c.death = Some([c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32, c.dim as i32]);
         c.inv_dirty = true;
         // Comme Minecraft : 7 points par niveau, 100 au plus, en orbes la ou l'on tombe ; le reste est perdu.
         // La regle garder_inventaire garde tout : objets et experience.
@@ -4912,6 +4967,7 @@ impl Server {
         self.tick_gliders();
         if self.tick % TPS as u64 == 7 {
             self.tell_hanabi();
+            self.tell_bearings();
         }
         self.tick_veils();
         if self.mods.is_some() {
@@ -4935,6 +4991,9 @@ impl Server {
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
         self.tick_rockets();
+        if self.tick % TPS as u64 == 7 {
+            self.check_lodestones();
+        }
         self.tick_furnaces();
         self.tick_brewers();
         self.tick_clouds();
@@ -5258,7 +5317,7 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave { warning: c.warning, ender: c.ender.clone(), ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -5277,6 +5336,7 @@ impl Server {
                 rest: c.rest,
                 warning: c.warning,
                 ender: c.ender.clone(),
+                death: c.death,
             }
         };
         match encode_player(&save) {

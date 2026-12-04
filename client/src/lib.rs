@@ -1108,6 +1108,10 @@ pub struct App {
     projs: HashMap<u32, ProjView>,
     /// Les eclats des hanabi ; les robes poussees par une fusee (secondes restantes) ; le tirage des eclats.
     sparks: Vec<Spark>,
+    /// Le point d'apparition du monde et le lieu de la derniere mort, pour les aiguilles (`ServerMsg::Bearings`).
+    bearings: ([i32; 3], Option<[i32; 4]>),
+    /// Le regard dans la tōmegane : de 0 (a l'oeil nu) a 1 (grossi dix fois).
+    scope: f32,
     boosts: HashMap<u32, f32>,
     spark_seed: u32,
     clouds: HashMap<u32, CloudView>,
@@ -1366,6 +1370,8 @@ impl App {
             near: [0.0; 3],
             projs: HashMap::new(),
             sparks: Vec::new(),
+            bearings: ([0, 64, 0], None),
+            scope: 0.0,
             boosts: HashMap::new(),
             spark_seed: 0x9E37_79B9,
             clouds: HashMap::new(),
@@ -1768,6 +1774,7 @@ impl App {
                     self.time = time as f32;
                     self.day = day;
                 }
+                ServerMsg::Bearings { spawn, death } => self.bearings = (spawn, death),
                 ServerMsg::Weather { rain, thunder } => {
                     (self.rain_on, self.thunder_on) = (rain, thunder);
                 }
@@ -2223,6 +2230,11 @@ impl App {
     }
 
     /// Position locale -> position du monde.
+    /// Ce que lisent les aiguilles des hōi-ban et du wadokei.
+    fn dials(&self) -> ui::Dials {
+        ui::Dials { pos: self.abs(self.pos), yaw: self.yaw as f64, dim: self.dim, spawn: self.bearings.0, death: self.bearings.1, time: self.time as f64, t: self.clock as f64 }
+    }
+
     pub fn abs(&self, p: Vec3) -> [f64; 3] {
         [p.x as f64 + self.origin[0] as f64, p.y as f64, p.z as f64 + self.origin[1] as f64]
     }
@@ -2733,14 +2745,20 @@ impl App {
         let creative = self.mode == shared::rules::CREATIVE;
         // Un remede se boit toujours, le ventre plein ou non.
         let edible = |id: u16| id == items::POTION || (items::meal(id).is_some() && (self.hunger < 20.0 || items::always_edible(id) || creative));
-        let special = |id: u16| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD) || items::throwable(id) || edible(id);
+        let special = |id: u16| matches!(id, items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE) || items::throwable(id) || edible(id);
         let main_acts = held.is_some_and(|id| special(id) || items::hoko(id).is_some() || items::wear_slot(id).is_some() || (self.target.is_some() && blocks::is_block_item(id)));
         let off = self.offhand.map(|st| st.id);
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
         let weapon = items::weapon(held);
-        let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD)) || use_id.is_some_and(items::throwable);
+        let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE)) || use_id.is_some_and(items::throwable);
+        // La tōmegane : tant que le clic droit est tenu, on regarde dedans (grossi dix fois).
+        let scope = if use_id == Some(items::TOMEGANE) && inp.rmb && self.cam == 0 { 1.0 } else { 0.0 };
+        if scope != self.scope {
+            audio::play_tuned(if scope > 0.0 { "ouvre" } else { "ferme" }, None, 0.4, 1.5, audio::RANGE);
+            self.scope = scope;
+        }
         match use_id {
             Some(items::YUMI) => {
                 // On tend la corde en maintenant le clic, on tire en relachant.
@@ -2994,8 +3012,10 @@ impl App {
             return false;
         }
         if grabbed {
-            self.yaw -= inp.dx * 0.0025 * st.sens;
-            self.pitch = (self.pitch - inp.dy * 0.0025 * st.sens).clamp(-1.55, 1.55);
+            // Dans la tōmegane, le regard se deplace huit fois moins vite (comme Minecraft).
+            let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 };
+            self.yaw -= inp.dx * 0.0025 * sens;
+            self.pitch = (self.pitch - inp.dy * 0.0025 * sens).clamp(-1.55, 1.55);
         }
         // Couche dans le futon : on ne bouge plus, on regarde seulement ; Maj fait se relever.
         if let Some(bed) = self.sleep_at {
@@ -3196,7 +3216,8 @@ impl App {
             if self.blocking || self.draw_t > 0.0 {
                 speed *= 0.35;
             }
-            if self.eat_t > 0.0 {
+            // En mangeant ou l'oeil a la tōmegane, a 20 % (comme Minecraft).
+            if self.eat_t > 0.0 || self.scope > 0.0 {
                 speed *= 0.2;
             }
             // Accroupi : 30 % de la vitesse, 15 % de plus par niveau de Furtivite.
@@ -3946,7 +3967,9 @@ impl App {
         let wide = if sprinting { 1.15 } else if self.fly { 1.1 } else { 1.0 };
         self.fov += (st.fov * wide - self.fov) * (dt * 8.0).min(1.0);
         let dir = look;
-        let mut proj = Mat4::perspective_rh(self.fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
+        // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
+        let fov = if self.scope > 0.0 { self.fov * shared::hoiban::ZOOM as f32 } else { self.fov };
+        let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
         if self.spin > 0.0 {
             let f1 = self.spin * self.spin;
@@ -5042,7 +5065,7 @@ impl App {
 
         // Objet tenu en main, en bas a droite de l'ecran : il suit le coup de bras, s'abaisse quand on en
         // change ou que l'arme revient en garde, traine un peu derriere le regard.
-        if grabbed && self.cam == 0 && !self.dead() && self.mode != shared::rules::SPECTATOR {
+        if grabbed && self.cam == 0 && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
             let pi = std::f32::consts::PI;
             let p = frozen_swing().unwrap_or(if self.swing > 0.0 { 1.0 - self.swing / SWING } else { 0.0 });
             let (g, f) = ((p.sqrt() * pi).sin(), (p * p * pi).sin());
@@ -5091,6 +5114,24 @@ impl App {
                         let turn = |v: Vec3| spin(b[0] * v.x + b[1] * v.y + b[2] * v.z);
                         let axes = [turn(hand.x_axis), turn(hand.y_axis), turn(hand.z_axis)];
                         push_item(&mut ents, parts, origin, axes, size, l);
+                        // Le hōi-ban, la boussole des ames, le wadokei : leur aiguille, sur la face du boitier.
+                        let held_st = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id);
+                        if let Some(a) = held_st.and_then(|st| self.dials().needle(&st)) {
+                            // L'avant du modele tenu est son -z : l'aiguille y pointe quand la cible est droit devant.
+                            let n = -(axes[0] * a.sin() + axes[2] * a.cos());
+                            let q = axes[0] * a.cos() - axes[2] * a.sin();
+                            let top = axes[1] * ((2.5 - 8.0) / 16.0 * size);
+                            let (tip, tail) = match id {
+                                items::TAMASHII_HOIBAN => ([112, 240, 224, 255], [42, 106, 112, 255]),
+                                items::WADOKEI => ([224, 176, 64, 255], [224, 176, 64, 255]),
+                                _ => ([208, 48, 48, 255], [232, 232, 236, 255]),
+                            };
+                            let (front, back) = if id == items::WADOKEI { (4.6, 0.8) } else { (4.4, 3.2) };
+                            for (len, dir, color) in [(front, 1.0, tip), (back, -1.0, tail)] {
+                                let half = Vec3::new(0.5, 0.25, len / 2.0) / 16.0 * size;
+                                push_box(&mut ents, origin + top + n * (dir * len / 2.0 / 16.0 * size), [q, axes[1], n], Vec3::ZERO, half, color, Tex::Flat, l);
+                            }
+                        }
                         // Le dokyu bande montre son trait (fleche ou fusee), couche le long de la crosse.
                         let loaded = self.inv.get(self.sel).copied().flatten().filter(|st| st.id == id).and_then(|st| items::dokyu_loaded(&st));
                         let bolt_id = if loaded.as_ref().is_some_and(|(b, _)| b.id == items::HANABI) { items::HANABI } else { items::ARROW };
@@ -5164,6 +5205,7 @@ impl App {
         }
 
         let mut ui = Ui::new(w, h);
+        ui.dials = Some(self.dials());
         self.draw_ui(&mut ui, inp, grabbed && active, &gfx.backend, gfx.meshes.len(), models, s);
         let here = self.abs(self.pos);
         if let Some(m) = self.mods.as_mut() {
@@ -5741,6 +5783,7 @@ impl Shell {
             Some(o) => std::mem::replace(&mut o.ui, Ui::new(w, h)),
             None => Ui::new(w, h),
         };
+        ui.dials = self.game.as_ref().map(|g| g.dials());
         if out.as_ref().is_some_and(|o| o.pause) && active {
             self.screen = Screen::Pause;
         }

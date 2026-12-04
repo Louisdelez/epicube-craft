@@ -1263,7 +1263,24 @@ impl App {
             ui.text(left + 11.0 * s, y - 4.0 * s, s, name, WHITE);
         }
 
-        if grabbed {
+        // L'oeil a la tōmegane : tout est noir autour du cercle de la lentille, sans viseur.
+        if self.scope > 0.0 {
+            let (cx, cy, r) = (w / 2.0, h / 2.0, (w.min(h) * 0.46).floor());
+            let step = (2.0 * s).max(1.0);
+            let black = [0.0, 0.0, 0.0, 1.0];
+            ui.rect(0.0, 0.0, w, (cy - r).max(0.0), black);
+            ui.rect(0.0, cy + r, w, (h - cy - r).max(0.0), black);
+            let mut y = cy - r;
+            while y < cy + r {
+                let dy = y + step / 2.0 - cy;
+                let half = ((r * r - dy * dy).max(0.0).sqrt() / step).round() * step;
+                ui.rect(0.0, y, (cx - half).max(0.0), step, black);
+                ui.rect(cx + half, y, (w - cx - half).max(0.0), step, black);
+                y += step;
+            }
+            ui.rect(cx - 0.5 * s, cy - 0.5 * s, s, s, [1.0, 1.0, 1.0, 0.35]);
+        }
+        if grabbed && self.scope == 0.0 {
             // Viseur : croix blanche cernee de noir, lisible sur tous les fonds.
             let (cx, cy) = ((w / 2.0).floor(), (h / 2.0).floor());
             for (o, col) in [(s, [0.0, 0.0, 0.0, 0.5]), (0.0, [1.0, 1.0, 1.0, 0.9])] {

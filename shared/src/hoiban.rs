@@ -1,0 +1,153 @@
+//! L'orientation (D14a) : la boussole hōi-ban, la pierre d'aimant jishaku-ishi, la boussole des ames, l'horloge
+//! wadokei et la longue-vue tōmegane (CompassItem, LodestoneTracker, RecoveryCompassItem, ClockItem,
+//! SpyglassItem de Minecraft 26.3).
+//! - Le **hōi-ban** montre le point d'apparition du monde, a la surface seulement ; ailleurs son aiguille tourne
+//!   folle. Frotte contre une **jishaku-ishi**, il s'y aimante : il montre alors cette pierre, dans le monde ou elle
+//!   est ; si la pierre disparait, il s'affole (il garde la memoire de la place). Une pile n'en aimante qu'un.
+//! - La **boussole des ames** montre le lieu de sa derniere mort, dans le monde ou l'on est mort ; sinon elle tourne.
+//! - Le **wadokei** montre l'heure du jour, a la surface seulement : une aiguille sur un cadran aux douze heures,
+//!   midi en haut, minuit en bas ; ailleurs elle tourne.
+//! - La **tōmegane** grossit dix fois tant qu'on la porte a l'oeil (voir le client).
+//!
+//! Parure (`Stack::art`) d'un hōi-ban aimante : bits 0-24 x + 2^24, 25-49 z + 2^24, 50-58 y, 59-60 le monde, bit 61
+//! la pierre est encore la, bit 62 aimante.
+use crate::blocks::B;
+
+/// La jishaku-ishi, apres la glycine.
+pub const JISHAKU: B = crate::glycine::END;
+/// Fin (exclue).
+pub const END: B = JISHAKU + 1;
+
+const OFF: i64 = 1 << 24;
+const TRACKED: u64 = 1 << 61;
+const LODESTONE: u64 = 1 << 62;
+
+/// La parure d'un hōi-ban aimante a la pierre `pos` du monde `dim`.
+pub fn lodestone_art(pos: [i32; 3], dim: u8) -> u64 {
+    let x = ((pos[0] as i64 + OFF).clamp(0, (1 << 25) - 1)) as u64;
+    let z = ((pos[2] as i64 + OFF).clamp(0, (1 << 25) - 1)) as u64;
+    let y = (pos[1].clamp(0, 511)) as u64;
+    x | z << 25 | y << 50 | ((dim & 3) as u64) << 59 | TRACKED | LODESTONE
+}
+
+/// La pierre d'un hōi-ban aimante : (place, monde, encore la).
+pub fn lodestone_of(art: u64) -> Option<([i32; 3], u8, bool)> {
+    if art & LODESTONE == 0 {
+        return None;
+    }
+    let x = (art & ((1 << 25) - 1)) as i64 - OFF;
+    let z = ((art >> 25) & ((1 << 25) - 1)) as i64 - OFF;
+    let y = ((art >> 50) & 511) as i32;
+    Some(([x as i32, y, z as i32], ((art >> 59) & 3) as u8, art & TRACKED != 0))
+}
+
+/// La meme parure, la pierre perdue.
+pub fn lost(art: u64) -> u64 {
+    art & !TRACKED
+}
+
+/// L'angle de l'aiguille qui montre `to` a qui est en `from` et regarde selon `yaw` : 0 droit devant, positif vers
+/// la droite (en radians).
+pub fn bearing(from: [f64; 3], yaw: f64, to: [f64; 3]) -> f64 {
+    let (dx, dz) = (to[0] - from[0], to[2] - from[2]);
+    let ahead = dx * yaw.sin() + dz * yaw.cos();
+    let right = -dx * yaw.cos() + dz * yaw.sin();
+    right.atan2(ahead)
+}
+
+/// L'aiguille qui s'affole, au temps `t` (en secondes) : elle tourne vite, en hesitant.
+pub fn spin(t: f64) -> f64 {
+    t * 7.0 + (t * 2.3).sin() * 1.6
+}
+
+/// L'aiguille du wadokei pour l'heure `time` (fraction du jour, 0 au lever du soleil) : midi en haut, minuit en bas,
+/// tournant comme le soleil.
+pub fn clock(time: f64) -> f64 {
+    (time - 0.25) * std::f64::consts::TAU
+}
+
+/// Ce que montre une aiguille : le point vise (et le monde ou il est), ou rien (elle s'affole).
+pub fn target(id: crate::items::Id, art: u64, spawn: [i32; 3], death: Option<[i32; 4]>) -> Option<([i32; 3], u8)> {
+    use crate::items::{HOIBAN, TAMASHII_HOIBAN};
+    match id {
+        HOIBAN => match lodestone_of(art) {
+            Some((p, d, true)) => Some((p, d)),
+            Some(_) => None,
+            None => Some((spawn, 0)),
+        },
+        TAMASHII_HOIBAN => death.map(|d| ([d[0], d[1], d[2]], d[3] as u8)),
+        _ => None,
+    }
+}
+
+/// L'angle de l'aiguille d'un hōi-ban, d'une boussole des ames ou d'un wadokei pour un joueur en `pos` dans le monde
+/// `dim`, qui regarde selon `yaw`, a l'heure `time` et au temps `t` (pour l'affolement). None pour un autre objet.
+#[allow(clippy::too_many_arguments)]
+pub fn needle(id: crate::items::Id, art: u64, pos: [f64; 3], yaw: f64, dim: u8, spawn: [i32; 3], death: Option<[i32; 4]>, time: f64, t: f64) -> Option<f64> {
+    use crate::items::{HOIBAN, TAMASHII_HOIBAN, WADOKEI};
+    match id {
+        WADOKEI => Some(if dim == 0 { clock(time) } else { spin(t) }),
+        HOIBAN | TAMASHII_HOIBAN => Some(match target(id, art, spawn, death) {
+            Some((p, d)) if d == dim => bearing(pos, yaw, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5]),
+            _ => spin(t),
+        }),
+        _ => None,
+    }
+}
+
+/// Le grossissement de la tōmegane (le champ de vision multiplie par 0,1).
+pub const ZOOM: f64 = 0.1;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::items::{HOIBAN, TAMASHII_HOIBAN, WADOKEI};
+
+    /// D14a : la parure aimantee, l'angle de l'aiguille, l'horloge, ce que montre chaque objet.
+    #[test]
+    fn the_needles_point_the_way() {
+        let art = lodestone_art([-1234, 70, 98765], 1);
+        assert_eq!(lodestone_of(art), Some(([-1234, 70, 98765], 1, true)));
+        assert_eq!(lodestone_of(lost(art)), Some(([-1234, 70, 98765], 1, false)));
+        assert_eq!(lodestone_of(0), None);
+        // Face a +z (lacet 0) : devant, a droite (-x), derriere.
+        let o = [0.0; 3];
+        assert!(bearing(o, 0.0, [0.0, 0.0, 10.0]).abs() < 1e-9);
+        assert!((bearing(o, 0.0, [-10.0, 0.0, 0.0]) - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        assert!((bearing(o, 0.0, [0.0, 0.0, -10.0]).abs() - std::f64::consts::PI).abs() < 1e-9);
+        // Tourne vers +x : la cible en +x est devant.
+        assert!(bearing(o, std::f64::consts::FRAC_PI_2, [10.0, 0.0, 0.0]).abs() < 1e-9);
+        // Le wadokei : midi en haut, minuit en bas.
+        assert!(clock(0.25).abs() < 1e-9 && (clock(0.75) - std::f64::consts::PI).abs() < 1e-9);
+        // Le hōi-ban montre le point d'apparition a la surface, s'affole ailleurs ; aimante, sa pierre.
+        let spawn = [0, 64, 10];
+        assert_eq!(target(HOIBAN, 0, spawn, None), Some((spawn, 0)));
+        assert_eq!(target(HOIBAN, art, spawn, None), Some(([-1234, 70, 98765], 1)));
+        assert_eq!(target(HOIBAN, lost(art), spawn, None), None);
+        assert_eq!(target(TAMASHII_HOIBAN, 0, spawn, None), None);
+        assert_eq!(target(TAMASHII_HOIBAN, 0, spawn, Some([5, 6, 7, 2])), Some(([5, 6, 7], 2)));
+        let n = needle(HOIBAN, 0, [0.5, 64.0, 0.5], 0.0, 0, spawn, None, 0.0, 0.0).unwrap();
+        assert!(n.abs() < 1e-9, "le point d'apparition droit devant");
+        assert_eq!(needle(HOIBAN, 0, [0.5, 64.0, 0.5], 0.0, 1, spawn, None, 0.0, 3.0), Some(spin(3.0)), "a Yomi, elle s'affole");
+        assert_eq!(needle(WADOKEI, 0, o, 0.0, 0, spawn, None, 0.25, 0.0), Some(0.0));
+        assert_eq!(needle(crate::items::ARROW, 0, o, 0.0, 0, spawn, None, 0.25, 0.0), None);
+        // Les recettes ; le cristal de roche rend ses eclats de suishō.
+        use crate::items::{self as it, Stack};
+        let grid = |cells: [crate::items::Id; 9]| cells.map(|id| (id != 0).then(|| Stack::new(id, 1))).to_vec();
+        let (i, r) = (it::IRON_INGOT, it::VOLT_DUST);
+        assert_eq!(crate::craft::result(&grid([0, i, 0, i, r, i, 0, i, 0])).map(|s| s.id), Some(HOIBAN));
+        let g = it::GOLD_INGOT;
+        assert_eq!(crate::craft::result(&grid([0, g, 0, g, r, g, 0, g, 0])).map(|s| s.id), Some(WADOKEI));
+        let (e, c) = (it::HIBIKI, HOIBAN);
+        assert_eq!(crate::craft::result(&grid([e, e, e, e, c, e, e, e, e])).map(|s| s.id), Some(TAMASHII_HOIBAN));
+        let sc = crate::ishi::block(crate::ishi::ISHIGAKI_SCULPTE) as it::Id;
+        assert_eq!(crate::craft::result(&grid([sc, sc, sc, sc, i, sc, sc, sc, sc])).map(|s| s.id), Some(JISHAKU as it::Id));
+        let cu = it::COPPER_INGOT;
+        assert_eq!(crate::craft::result(&grid([0, it::SUISHO, 0, 0, cu, 0, 0, cu, 0])).map(|s| s.id), Some(it::TOMEGANE));
+        let mut rng = crate::util::Rng::new(5);
+        let pick = it::TOOL_BASE;
+        assert_eq!(it::drops_by(crate::blocks::CRYSTAL, 0, &mut rng, crate::ench::Ench::NONE, Some(pick)), vec![Stack::new(it::SUISHO, 4)]);
+        assert_eq!(it::drops_by(crate::blocks::CRYSTAL, 0, &mut rng, crate::ench::Ench::NONE, None), vec![Stack::new(it::SUISHO, 2)]);
+        assert_eq!(it::max_stack(it::TOMEGANE), 1);
+    }
+}

@@ -251,6 +251,8 @@ pub mod sound {
     pub const HANABI: u8 = 109;
     /// Le bouton de glycine celeste pousse (0) ou fane (1).
     pub const GLYCINE: u8 = 110;
+    /// Le hōi-ban s'aimante a la jishaku-ishi (0) ; la tōmegane se leve (1), se baisse (2).
+    pub const HOIBAN: u8 = 111;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -626,6 +628,8 @@ pub enum ServerMsg {
     ToroState { levels: u8, meta: u8 },
     /// Une fusee hanabi eclate en `pos` : ses etoiles (`hanabi::Star::code`), une gerbe chacune.
     Hanabi { pos: [f64; 3], stars: Vec<u64> },
+    /// Ce que montrent les aiguilles : le point d'apparition du monde, le lieu de la derniere mort (x, y, z, monde).
+    Bearings { spawn: [i32; 3], death: Option<[i32; 4]> },
     /// Une fusee attachee a la robe de `who` la pousse encore tant de ticks.
     HanabiBoost { who: u32, ticks: u16 },
     /// Des motifs de fusees (cle, etoiles), pour les decrire.

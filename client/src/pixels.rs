@@ -3419,6 +3419,41 @@ fn ishi_tiles(img: &mut Img) {
     glycine(0).blit(img, at(104), 255);
     glycine(1).blit(img, at(105), 255);
     glycine(2).blit(img, at(106), 255);
+    // La jishaku-ishi : son dessus, son flanc.
+    jishaku(true).blit(img, at(107), 255);
+    jishaku(false).blit(img, at(108), 255);
+}
+
+/// La jishaku-ishi, la pierre d'aimant : une pierre d'ishigaki sculptee, grise, veinee de fer sombre ; le dessus porte
+/// un cercle grave autour d'un coeur de fer poli, le flanc un cadre et des stries de limaille.
+fn jishaku(top: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, top as i32, 491) & 15) as f32 - 7.5) * 0.03;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let vein = shared::util::hash(xi / 3, (yi + xi / 2) / 3, 0, 492) % 9 == 0;
+        let mut c = if vein { tone(0x3A3C44, 1.0 + grain) } else { tone(0x8C8C90, 1.0 + grain) };
+        if edge < 1.0 {
+            c = tone(0x4C4C52, 1.0);
+        } else if edge < 2.0 {
+            c = tone(0xA8A8AC, 1.0 + grain);
+        }
+        let (u, v) = (x - n * 0.5, y - n * 0.5);
+        let r = (u * u + v * v).sqrt() / n;
+        if top {
+            if r < 0.14 {
+                c = tone(0xC8CCD4, 1.05 - r * 2.0 + grain);
+            } else if (0.26..0.31).contains(&r) {
+                c = tone(0x3A3A40, 1.0);
+            }
+        } else if edge >= 3.0 && edge < 4.0 {
+            c = tone(0x5A5A60, 1.0);
+        } else if edge >= 4.0 && (x as i32 + y as i32) % 5 == 0 {
+            c = tone(0x46464E, 1.0 + grain);
+        }
+        0xFF00_0000 | c
+    })
 }
 
 /// La glycine celeste. `kind` : 0 la tige (un sarment mauve tordu en spirale, pique de lueurs lilas) ; 1 le bouton

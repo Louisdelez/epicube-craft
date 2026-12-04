@@ -455,7 +455,20 @@ pub const HANABI: Id = LATE_BASE + 64;
 pub const HANABI_BOSHI: Id = LATE_BASE + 65;
 /// Le hidama, la boule de feu (fire_charge) : il allume comme le briquet, en se consumant ; le lanceur le tire.
 pub const HIDAMA: Id = LATE_BASE + 66;
-pub const LATE_END: Id = LATE_BASE + 67;
+/// Le hōi-ban, la boussole (compass) : il montre le point d'apparition, ou sa jishaku-ishi s'il est aimante (voir
+/// `hoiban`).
+pub const HOIBAN: Id = LATE_BASE + 67;
+/// Le wadokei, l'horloge (clock) : l'heure du jour, a la surface.
+pub const WADOKEI: Id = LATE_BASE + 68;
+/// La tōmegane, la longue-vue (spyglass) : elle grossit dix fois.
+pub const TOMEGANE: Id = LATE_BASE + 69;
+/// La boussole des ames (recovery_compass) : le lieu de la derniere mort.
+pub const TAMASHII_HOIBAN: Id = LATE_BASE + 70;
+/// L'eclat de suisho (amethyst_shard), que rend le cristal de roche.
+pub const SUISHO: Id = LATE_BASE + 71;
+/// L'eclat de hibiki (echo_shard) : la resonance des profondeurs ; huit font la boussole des ames.
+pub const HIBIKI: Id = LATE_BASE + 72;
+pub const LATE_END: Id = LATE_BASE + 73;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -924,7 +937,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) {
         1
     } else {
         64
@@ -1178,6 +1191,8 @@ pub fn icon(id: Id) -> u16 {
         let k = id - LATE_BASE;
         if k < 16 {
             t::ITEM_LATE + k
+        } else if k >= 72 {
+            t::ITEM_LATE5 + (k - 72)
         } else if k >= 56 {
             t::ITEM_LATE4 + (k - 56)
         } else if k >= 40 {
@@ -1587,6 +1602,16 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && b == HOTARU {
         return vec![Stack::new(b as Id, crate::hotaru::count(m).max(1) as u8)];
     }
+    // Le cristal de roche (amethyst_cluster) : quatre eclats de suishō a la pioche (la Fortune les multiplie), deux
+    // sinon ; lui-meme au Toucher de soie.
+    if b == CRYSTAL && ench.level(crate::ench::SILK_TOUCH) == 0 {
+        if held.and_then(tool).is_some_and(|(k, _)| k == PICK) {
+            let fortune = ench.level(crate::ench::FORTUNE) as i32;
+            let times = if fortune > 0 { (rng.range(0, fortune + 2) - 1).max(0) + 1 } else { 1 };
+            return vec![Stack::new(SUISHO, (4 * times).min(64) as u8)];
+        }
+        return vec![Stack::new(SUISHO, 2)];
+    }
     drops_with(b, m, rng, ench)
 }
 
@@ -1855,6 +1880,10 @@ pub fn label(st: &Stack) -> String {
     if st.id == OMINOUS_BOTTLE {
         return format!("{} {}", name(st.id), crate::effects::roman(st.art.min(4) as u8));
     }
+    // Le hōi-ban aimante a une jishaku-ishi.
+    if st.id == HOIBAN && crate::hoiban::lodestone_of(st.art).is_some() {
+        return "Hōi-ban aimanté".to_string();
+    }
     match crate::nobori::shield_base(st.art).filter(|_| st.id == SHIELD) {
         Some(color) => format!("{} {}", name(st.id), crate::dyes::MASC[color as usize]),
         None => name(st.id),
@@ -2008,6 +2037,12 @@ pub fn name(id: Id) -> String {
         HANABI => "Fusée hanabi",
         HANABI_BOSHI => "Étoile de hanabi",
         HIDAMA => "Hidama",
+        HOIBAN => "Hōi-ban",
+        WADOKEI => "Wadokei",
+        TOMEGANE => "Tōmegane",
+        TAMASHII_HOIBAN => "Boussole des âmes",
+        SUISHO => "Éclat de suishō",
+        HIBIKI => "Éclat de hibiki",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",
@@ -2151,6 +2186,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::shinbitsu::SHINBITSU as Id => "Shinbitsu",
             _ if id == crate::shakujo::SHAKUJO as Id => "Shakujō céleste",
             _ if id == crate::glycine::BUD as Id => "Bouton de glycine céleste",
+            _ if id == crate::hoiban::JISHAKU as Id => "Jishaku-ishi",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

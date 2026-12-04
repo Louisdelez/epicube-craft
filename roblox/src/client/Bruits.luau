@@ -417,6 +417,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("wanyudo", ou, 0.7, 1.2)
 		end
+	elseif genre == 111 then
+		-- Le hoi-ban s'aimante (0) ; la tomegane se leve (1) ou se baisse (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("coup_metal", ou, 0.8, 1.6)
+		elseif h == 1 then
+			Bruits.jouer("ouvre", ou, 0.4, 1.5)
+		else
+			Bruits.jouer("ferme", ou, 0.4, 1.5)
+		end
 	elseif genre == 110 then
 		-- Le bouton de glycine celeste pousse (0) ou fane (1).
 		if math.floor(hauteur) == 0 then

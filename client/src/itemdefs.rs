@@ -1818,6 +1818,46 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, y, z], [1.4, 1.4, 1.4], dot);
             }
         }
+        HOIBAN | TAMASHII_HOIBAN | WADOKEI => {
+            // Un boitier rond pose a plat (son aiguille se dessine a part, selon ce qu'elle montre) : le hōi-ban de
+            // laiton a face creme, la boussole des ames d'acier bleui a face nuit, le wadokei laque noir a face
+            // d'ivoire, ses douze heures marquees.
+            let (case, face, mark) = match id {
+                TAMASHII_HOIBAN => (ma(0x2A4A58, 0x1E3844, Pat::Dots), m(0x14202A), mp(0x70F0E0, Pat::Glow)),
+                WADOKEI => (m(0x2A1A14), m(0xF2E6C8), m(0xB0303A)),
+                _ => (ma(0xC8A04A, 0xA8802E, Pat::Dots), m(0xF2E8D0), m(0x7A5A20)),
+            };
+            k.b([0.0, 1.0, 0.0], [11.0, 2.0, 7.0], case);
+            k.b([0.0, 1.0, 0.0], [7.0, 2.0, 11.0], case);
+            k.b([0.0, 1.0, 0.0], [9.6, 2.0, 9.6], case);
+            k.b([0.0, 2.1, 0.0], [8.0, 0.2, 6.0], face);
+            k.b([0.0, 2.1, 0.0], [6.0, 0.2, 8.0], face);
+            for (x, z) in [(0.0, 3.4), (3.4, 0.0), (0.0, -3.4), (-3.4, 0.0)] {
+                k.b([x, 2.3, z], [0.8, 0.2, 0.8], mark);
+            }
+            if id == WADOKEI {
+                // La moitie de la nuit, plus sombre ; l'anneau de suspension.
+                k.b([0.0, 2.2, -1.6], [6.0, 0.1, 3.0], m(0x3A3050));
+                k.b([0.0, 1.0, 6.0], [2.4, 1.0, 1.4], case);
+            }
+            k.b([0.0, 2.5, 0.0], [0.8, 0.4, 0.8], m(0x1C1820));
+        }
+        TOMEGANE => {
+            // La tōmegane : un tube de laiton cercle d'akagane, l'oculaire etroit, l'objectif de suishō.
+            let (brass, copper, lens) = (ma(0xD0A848, 0xB08A30, Pat::Dots), m(0xC06A3A), mp(0xC8B0F0, Pat::Glow));
+            k.r([0.0, 7.0, 0.0], [3.0, 12.0, 3.0], brass, [0.0, 0.0, 35.0]);
+            k.r([0.0, 7.0, 0.0], [3.6, 1.2, 3.6], copper, [0.0, 0.0, 35.0]);
+            k.r([-2.6, 10.7, 0.0], [3.8, 2.4, 3.8], copper, [0.0, 0.0, 35.0]);
+            k.r([-3.3, 11.8, 0.0], [3.0, 0.4, 3.0], lens, [0.0, 0.0, 35.0]);
+            k.r([3.0, 2.7, 0.0], [2.0, 2.4, 2.0], copper, [0.0, 0.0, 35.0]);
+        }
+        SUISHO | HIBIKI => {
+            // Un eclat de cristal : le suishō lilas et clair, le hibiki sombre ou luit une onde bleu-vert.
+            let (body, glint) = if id == SUISHO { (ma(0xB898E8, 0x9C78D8, Pat::Dots), mp(0xF0E6FF, Pat::Glow)) } else { (ma(0x1E3A48, 0x14303C, Pat::Dots), mp(0x40E8D0, Pat::Glow)) };
+            k.r([0.0, 5.0, 0.0], [3.0, 9.0, 3.0], body, [0.0, 0.0, 18.0]);
+            k.r([2.6, 3.4, 0.0], [2.2, 6.0, 2.2], body, [0.0, 0.0, -24.0]);
+            k.r([-0.4, 6.2, 1.6], [0.8, 5.0, 0.4], glint, [0.0, 0.0, 18.0]);
+        }
         HIDAMA => {
             // Le hidama : une boule de braise noire fendue de feu.
             let (coal, fire) = (ma(0x2A2020, 0x1C1414, Pat::Dots), mp(0xF07828, Pat::Glow));

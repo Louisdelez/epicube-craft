@@ -684,6 +684,14 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## L'orientation : hōi-ban, wadokei, tōmegane
+
+Le **hōi-ban** (quatre lingots de fer autour d'une poudre de volt) montre le point d'apparition du monde, à la surface ; à Yomi ou au Zénith, son aiguille s'affole. Frotté d'un clic droit contre une **jishaku-ishi** (huit pierres d'ishigaki sculptées autour d'un lingot de fer), il s'y aimante et montre cette pierre, dans le monde où elle est ; d'une pile, un seul s'aimante. Si la pierre disparaît, l'aiguille s'affole (le hōi-ban garde le souvenir de la place). La **boussole des âmes** (huit éclats de hibiki autour d'un hōi-ban) montre le lieu de sa dernière mort, dans le monde où l'on est mort.
+
+Le **wadokei** (quatre lingots d'or autour d'une poudre de volt) a une seule aiguille sur un cadran aux douze heures, midi en haut et la nuit en bas ; il ne marche qu'à la surface.
+
+La **tōmegane** (un éclat de suishō sur deux lingots d'akagane) se porte à l'œil d'un clic droit tenu : tout est grossi dix fois dans un cercle noir, le regard tourne huit fois moins vite et l'on n'avance qu'à petits pas. Le **cristal de roche** rend quatre éclats de suishō à la pioche (davantage avec Fortune), deux sinon, et lui-même au Toucher de soie.
+
 ## La glycine céleste
 
 Sur les îlots lointains du Zénith pousse la **glycine céleste**, une liane mauve qui monte en arbre tordu. Sa **tige** se relie à chaque tige ou bouton voisin, et par en dessous à la pierre céleste ; elle se coupe à la hache (0,4) et donne une **pêche céleste** une fois sur deux. Elle ne tient que posée sur une tige ou sur la pierre céleste, ou accrochée de côté à une tige elle-même portée (sans rien alors à la fois dessus et dessous) : qu'on coupe le pied, et toute la liane s'effondre de proche en proche, en semant ses pêches.
@@ -1103,6 +1111,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- L'orientation (D14a) : l'aiguille ne se voit qu'à l'inventaire et en main (pas sur un hōi-ban posé au sol) ; les autres joueurs ne voient pas la tōmegane portée à l'œil ; les éclats de hibiki n'ont pas encore de source (les cités de Kurayami, E7) ; dans l'expérience Roblox, pas encore d'aiguille ni de grossissement.
 - La glycine céleste (D13p) : un arbre au plus par chunk (de zéro à quatre dans Minecraft), au milieu du chunk ; seules les flèches cassent les boutons (pas les autres projectiles) ; les grappes de glycine des mondes déjà créés deviennent des tiges, qui s'effondrent au premier voisin qui change.
 - Les fusées au dokyu (D13o) : comme dans Minecraft, seule une fusée tenue dans l'autre main se charge ; celles du sac, non.
 - Les hanabi (D13n) : les couleurs d'une étoile sont un ensemble (une teinture mise deux fois ne compte qu'une fois)  ; dans l'expérience Roblox, on entend les éclats sans voir les gerbes.

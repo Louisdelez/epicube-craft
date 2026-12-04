@@ -573,6 +573,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("wanyudo", Some(at), 0.7, 1.2, audio::RANGE),
         },
         // Le bouton de glycine celeste pousse (0, un froissement clair) ou fane (1, un craquement sourd).
+        // Le hōi-ban s'aimante (0, un tintement de metal) ; la tōmegane se leve (1) ou se baisse (2).
+        kind::HOIBAN => match pitch {
+            0 => audio::play_tuned("coup_metal", Some(at), 0.8, 1.6, audio::RANGE),
+            1 => audio::play_tuned("ouvre", Some(at), 0.4, 1.5, audio::RANGE),
+            _ => audio::play_tuned("ferme", Some(at), 0.4, 1.5, audio::RANGE),
+        },
         kind::GLYCINE => match pitch {
             0 => audio::play_tuned("pose", Some(at), 0.6, 1.4, audio::RANGE),
             _ => audio::play_tuned("casse_bois", Some(at), 0.6, 0.6, audio::RANGE),

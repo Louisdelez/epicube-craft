@@ -15,6 +15,28 @@ pub struct Ui {
     pub v: Vec<V2>,
     pub w: f32,
     pub h: f32,
+    /// De quoi pointer les aiguilles des hōi-ban et du wadokei ; sans lui, leur icone simple.
+    pub dials: Option<Dials>,
+}
+
+/// Ce que lisent les aiguilles (voir `shared::hoiban::needle`) : ou l'on est, ou l'on regarde, dans quel monde, le
+/// point d'apparition, le lieu de la derniere mort, l'heure, et le temps qui passe (pour l'affolement).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Dials {
+    pub pos: [f64; 3],
+    pub yaw: f64,
+    pub dim: u8,
+    pub spawn: [i32; 3],
+    pub death: Option<[i32; 4]>,
+    pub time: f64,
+    pub t: f64,
+}
+
+impl Dials {
+    /// L'angle de l'aiguille de cette pile (0 en haut, positif vers la droite), si elle en a une.
+    pub fn needle(&self, st: &Stack) -> Option<f32> {
+        shared::hoiban::needle(st.id, st.art, self.pos, self.yaw, self.dim, self.spawn, self.death, self.time, self.t).map(|a| a as f32)
+    }
 }
 
 fn mixc(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
@@ -23,7 +45,7 @@ fn mixc(a: [f32; 4], b: [f32; 4], k: f32) -> [f32; 4] {
 
 impl Ui {
     pub fn new(w: f32, h: f32) -> Ui {
-        Ui { v: Vec::new(), w, h }
+        Ui { v: Vec::new(), w, h, dials: None }
     }
 
     fn ndc(&self, p: [f32; 2]) -> [f32; 2] {
@@ -192,9 +214,49 @@ impl Ui {
         }
     }
 
+    /// Le cadran d'un hōi-ban, d'une boussole des ames ou d'un wadokei, son aiguille a l'angle `a` (0 en haut,
+    /// positif vers la droite) : un boitier rond, sa face, ses quatre reperes, l'aiguille en losange.
+    pub fn dial(&mut self, x: f32, y: f32, size: f32, id: u16, a: f32) {
+        let px = size / 16.0;
+        let (cx, cy) = (x + size / 2.0, y + size / 2.0);
+        let rgb = |c: u32| [((c >> 16) & 255) as f32 / 255.0, ((c >> 8) & 255) as f32 / 255.0, (c & 255) as f32 / 255.0, 1.0];
+        let (case, face, mark, tip, tail) = match id {
+            items::TAMASHII_HOIBAN => (0x2A4A58, 0x14202A, 0x4A8A98, 0x70F0E0, 0x2A6A70),
+            items::WADOKEI => (0x2A1A14, 0xF2E6C8, 0xB0303A, 0xE0B040, 0xE0B040),
+            _ => (0xB8903A, 0xF2E8D0, 0x7A5A20, 0xD03030, 0xE8E8EC),
+        };
+        self.disc(cx, cy, 7.5 * px, px, INK);
+        self.disc(cx, cy, 7.0 * px, px, rgb(case));
+        self.disc(cx, cy, 5.5 * px, px, rgb(face));
+        // Le wadokei : la moitie basse du cadran (la nuit) plus sombre.
+        if id == items::WADOKEI {
+            for j in 0..5 {
+                let yy = (j as f32 + 0.5) * px;
+                let half = ((5.5 * px).powi(2) - yy * yy).max(0.0).sqrt();
+                let half = (half / px).round() * px;
+                self.rect(cx - half, cy + j as f32 * px, half * 2.0, px, rgb(0x3A3050));
+            }
+        }
+        for (dx, dy) in [(0.0, -4.5), (4.5, 0.0), (0.0, 4.5), (-4.5, 0.0)] {
+            self.rect((cx + (dx - 0.5) * px).floor(), (cy + (dy - 0.5) * px).floor(), px.ceil(), px.ceil(), rgb(mark));
+        }
+        let d = [a.sin(), -a.cos()];
+        let p = [a.cos(), a.sin()];
+        let at = |k: f32, w: f32| [cx + d[0] * k * px + p[0] * w * px, cy + d[1] * k * px + p[1] * w * px];
+        let [u, v] = Self::white();
+        let uv = [[u, v]; 4];
+        let (front, back) = if id == items::WADOKEI { (5.0, 1.0) } else { (4.8, 3.6) };
+        self.quad4([at(front, 0.0), at(0.0, 1.0), at(0.0, 0.0), at(0.0, -1.0)], uv, [rgb(tip); 4]);
+        self.quad4([at(-back, 0.0), at(0.0, -1.0), at(0.0, 0.0), at(0.0, 1.0)], uv, [rgb(tail); 4]);
+        self.rect((cx - 0.5 * px).floor(), (cy - 0.5 * px).floor(), px.ceil(), px.ceil(), INK);
+    }
+
     /// Icone d'une pile, avec sa quantite et sa barre d'usure.
     pub fn item(&mut self, x: f32, y: f32, size: f32, st: &Stack) {
-        self.icon(x, y, size, st.id, [1.0; 4]);
+        match self.dials.and_then(|d| d.needle(st)) {
+            Some(a) => self.dial(x, y, size, st.id, a),
+            None => self.icon(x, y, size, st.id, [1.0; 4]),
+        }
         let s = size / 16.0;
         // Une banniere a motifs : son etoffe, sur celle de l'icone.
         if st.art != 0 {
