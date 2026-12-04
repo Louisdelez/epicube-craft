@@ -266,6 +266,17 @@ pub const OROCHI: u8 = 112;
 /// L'etat visible d'Orochi sous son armure (sous la moitie de sa vie) ; de 1 a 220, son eveil.
 pub const OROCHI_ARMORED: i16 = 300;
 
+/// Kuraoni, l'oni aveugle des abimes qu'appelle le sakebi-goke (le gardien, Warden) : 500 PV, 30 de coup, 0,9 x 2,9 ;
+/// il entend, flaire, rugit, et crie a travers les murs (voir le serveur, `kuraoni`).
+pub const KURAONI: u8 = 113;
+/// Les postures visibles de Kuraoni : l'etat vaut la posture plus les ticks ecoules (sortir de terre, y rentrer,
+/// rugir, flairer, charger son cri).
+pub const KURAONI_EMERGE: i16 = 1000;
+pub const KURAONI_DIG: i16 = 2000;
+pub const KURAONI_ROAR: i16 = 3000;
+pub const KURAONI_SNIFF: i16 = 4000;
+pub const KURAONI_SONIC: i16 = 5000;
+
 /// Les montures qu'on mene d'un appat au bout d'un baton (ItemSteerable) : le sanglier et le yōgan-gani.
 pub fn stick_steed(kind: u8) -> bool {
     matches!(kind, PIG | YOGAN_GANI)
@@ -330,12 +341,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI | KURAONI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
 pub fn fire_immune(kind: u8) -> bool {
-    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI | OROCHI)
+    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI | OROCHI | KURAONI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -439,6 +450,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le shulker : 30 PV, immobile, un bloc de cote ; son armure fermee vient du serveur (`sazae`).
         SAZAE_ONI => sh(30.0, 0.0, 0.0, 0.0, 16.0, (0.5, 1.0)),
         OROCHI => sh(300.0, 0.0, 0.0, 4.0, 40.0, (0.45, 3.5)),
+        // Le gardien : 500 PV, vitesse 0,3, 30 de coup, 24 blocs de suivi, 0,9 x 2,9.
+        KURAONI => sh(500.0, 3.1, 30.0, 0.0, 24.0, (0.45, 2.9)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.

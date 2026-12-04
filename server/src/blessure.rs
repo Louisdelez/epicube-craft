@@ -44,13 +44,15 @@ pub(crate) enum Dmg {
     Cactus,
     /// Les epines du buisson de kokemomo.
     Kokemomo,
+    /// Le cri de Kuraoni (sonic_boom) : ni armure, ni bouclier, ni enchantement ne le retiennent.
+    Sonic,
     /// Degat sans genre (scripts des modes).
     Generic,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic)
     }
 
     /// Ni resistance ni enchantements.
@@ -68,7 +70,7 @@ impl Dmg {
 
     /// Ce qui repousse (les autres genres sont dans `no_knockback`).
     fn knocks(self) -> bool {
-        matches!(self, Dmg::Attack | Dmg::Projectile | Dmg::Explosion | Dmg::Thorns)
+        matches!(self, Dmg::Attack | Dmg::Projectile | Dmg::Explosion | Dmg::Thorns | Dmg::Sonic)
     }
 
     /// Ce qu'un bouclier peut parer.
@@ -136,7 +138,7 @@ impl Server {
             if !kind.bypasses_invulnerability() {
                 d *= c.effects.resistance_keep();
             }
-            if d > 0.0 && !kind.bypasses_invulnerability() {
+            if d > 0.0 && !kind.bypasses_invulnerability() && kind != Dmg::Sonic {
                 use shared::ench as e;
                 // Les protections de Minecraft : 1 point par niveau pour toute blessure, 2 contre le feu, les
                 // explosions ou les projectiles pour la protection qui s'y consacre, 3 contre la chute.

@@ -244,6 +244,9 @@ pub mod sound {
     pub const MIMI: u8 = 106;
     /// Le sakebi-goke : 0 il hurle ; 1 a 3 la profondeur gronde, de plus en plus pres ; 4 elle ecoute, en colere.
     pub const SAKEBI: u8 = 107;
+    /// Kuraoni sort de terre (0), y rentre (1), rugit (2), flaire (3), charge son cri (4), crie (5), entend (6), son
+    /// coeur bat (7).
+    pub const KURAONI: u8 = 108;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

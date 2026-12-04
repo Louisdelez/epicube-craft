@@ -640,7 +640,7 @@ proposition est le nom français de la règle.
 | `spawn_patrols` (oui) | patrouilles de pillards | `apparition_des_patrouilles` : les bandes de nobushi (D11h) | identique | `apparition_des_patrouilles` |
 | `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (D10k) | `identique` | `ittan_momen` |
 | `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin vient (D11g) | identique | `apparition_des_marchands` |
-| `spawn_wardens` (oui) | gardien des profondeurs | pas de gardien | `absent` | `gardien_profondeurs` |
+| `spawn_wardens` (oui) | gardien des profondeurs | la règle coupe l'appel de Kuraoni par le sakebi-goke (D13j) | `fait` | `gardien_profondeurs` |
 | `spectators_generate_chunks` (oui) | spectateurs chargent le monde | à vérifier | `absent` | `spectateurs_generent` |
 | `spread_vines` (oui) | lianes qui poussent | la liane tsuta s'étend au tick aléatoire tant que la règle est vraie (`server/src/croissance.rs`, D6f) | `identique` | `pousse_lianes` |
 | `tnt_explodes` (oui) | TNT active | explosif toujours actif | `différent` | `explosifs_actifs` |

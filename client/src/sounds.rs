@@ -201,6 +201,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::SAZAE_ONI => ("coffre_ferme", 1.2),
         // Orochi : un grondement profond, la voix du Ryujin tres grave.
         mk::OROCHI => ("ryujin", 0.45),
+        mk::KURAONI => ("ryujin", 0.35),
         // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
         mk::MAKURA => ("grue", 0.7),
         // Le tsukimono : la voix du villageois, rauque et grave.
@@ -549,6 +550,17 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("gong", Some(at), 0.8, 0.9, audio::RANGE),
             2 => audio::play_tuned("gong", Some(at), 0.25, 1.5, audio::RANGE * 0.6),
             _ => audio::play_tuned("gong", Some(at), 0.9, 2.2, audio::RANGE),
+        },
+        // Kuraoni sort de terre (0), y rentre (1), rugit (2), flaire (3), charge son cri (4), crie (5), entend (6), son
+        // coeur bat (7).
+        kind::KURAONI => match pitch {
+            0 | 1 => audio::play_tuned("casse_terre", Some(at), 1.0, 0.45, audio::RANGE),
+            2 => audio::play_tuned("ryujin", Some(at), 1.0, 0.4, audio::RANGE * 2.0),
+            3 => audio::play_tuned("sanglier", Some(at), 0.6, 0.5, audio::RANGE),
+            4 => audio::play_tuned("ryujin", Some(at), 0.7, 1.8, audio::RANGE * 1.5),
+            5 => audio::play_tuned("explosion", Some(at), 1.0, 1.6, audio::RANGE * 2.0),
+            6 => audio::play_tuned("clic", Some(at), 0.9, 0.6, audio::RANGE),
+            _ => audio::play_tuned("gong", Some(at), 0.35, 0.3, audio::RANGE * 0.5),
         },
         // Le mimi-goke s'eveille (0, un cliquetis de vrilles) ou se rendort (1).
         kind::MIMI => match pitch {

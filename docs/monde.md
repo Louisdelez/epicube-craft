@@ -684,6 +684,14 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## Kuraoni, l'oni aveugle des abîmes
+
+**Kuraoni** est le gardien de Minecraft : un oni haut de trois mètres, à la peau d'encre, sans yeux, deux grandes cornes-oreilles qui luisent et des âmes prisonnières dans la poitrine. Au quatrième avertissement d'un **sakebi-goke né de la profondeur**, il **sort de terre** à quelques blocs (en près de sept secondes, pendant lesquelles rien ne le blesse) ; il n'en vient pas un second à moins de 48 blocs d'un autre.
+
+**Il est aveugle.** Il **entend** les vibrations à 16 blocs (une toutes les deux secondes au plus) : chaque bruit d'un joueur ajoute 35 à sa **colère** contre lui ; un projectile qui tombe près de lui en ajoute 10 à son tireur (35 si un autre vient de tomber) ; un coup, 100. Sa colère monte jusqu'à 150 et retombe d'un point par seconde. Calme, il va voir d'où vient le bruit, et toutes les cinq à dix secondes il **flaire** : qui est à 6 blocs de lui l'agace. S'accroupir, marcher sur la fourrure ou un mosen, ne pas casser ni poser : c'est ainsi qu'on lui échappe.
+
+**En colère** (80), il **rugit** puis chasse le plus haï : 500 PV, rien ne le fait reculer, ni le feu ni la lave ne le blessent. Son coup vaut 30 et abat le bouclier ; si sa proie est hors d'atteinte à 15 blocs (20 de haut), il charge trois secondes un **cri** qui traverse les murs : 10 points qu'aucune armure ni bouclier ne retient, et un recul formidable. Toutes les six secondes, il plonge dans l'**obscurité** les joueurs à 20 blocs. Après une minute sans bruit, sans colère ni proie, il **retourne sous terre**. Tué, il laisse une **haha-goke** et 5 points d'expérience. La règle `gardien_profondeurs` empêche qu'on l'appelle.
+
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |
@@ -1067,6 +1075,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.
 - La sasayaki-goke (D13i) : elle ne se répand pas encore à la mort des créatures (la haha-goke viendra avec les abîmes, D15) ; le mimi-goke accordé n'a pas de recette (l'améthyste viendra avec les géodes, D15) ; les portes et les boutons vibrent sans auteur ; ni le seau, ni les cisailles, ni le koto ne vibrent ; les sakebi-goke nés de la profondeur n'existent que par commande, faute d'abîmes ; le hurlement atteint ses voisins sans voyager.
 - Le phare tōrō (D13h) : sur Roblox, ni sa fenêtre ni son faisceau ne sont montrés (ses effets agissent) ; le faisceau est une colonne pleine, sans halo translucide ; pas de progrès « Balise » ; le réglage d'un phare se garde dans sa meta, sans verrou nommé.
 - Le Ryūjin (D13b) : les cristaux ne tracent pas de rayon jusqu'à lui ; toutes les touches comptent comme à la tête (dégâts pleins, pas le quart aux ailes et au corps) ; ses boules de souffle visent le joueur sans viser le centre de ses yeux. Les mondes créés avant D13b gardent leurs huit anciens piliers et leurs cristaux-blocs ; seuls les chunks neufs du Zénith portent les aiguilles et leurs cristaux. La recette du cristal prend une perle d'esprit à la place de l'œil de l'Ender (qui viendra avec les forteresses, E7). Le rappel ne montre pas les rayons des cristaux ni les éclairs de l'autel, et ne se garde pas si le serveur s'arrête en plein rappel (les quatre cristaux restent posés : en casser un et le reposer le relance).

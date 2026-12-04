@@ -176,6 +176,7 @@ local VOIX: { [number]: { any } } = {
 	[109] = { "araignee", 2.6 },
 	[111] = { "coffre_ferme", 1.2 },
 	[112] = { "ryujin", 0.45 },
+	[113] = { "ryujin", 0.35 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -382,6 +383,25 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			Bruits.jouer("gong", ou, 0.25, 1.5)
 		else
 			Bruits.jouer("gong", ou, 0.9, 2.2)
+		end
+	elseif genre == 108 then
+		-- Kuraoni sort de terre (0), y rentre (1), rugit (2), flaire (3), charge son cri (4), crie (5), entend (6), son
+		-- coeur bat (7).
+		local h = math.floor(hauteur)
+		if h <= 1 then
+			Bruits.jouer("casse_terre", ou, 1.0, 0.45)
+		elseif h == 2 then
+			Bruits.jouer("ryujin", ou, 1.0, 0.4)
+		elseif h == 3 then
+			Bruits.jouer("sanglier", ou, 0.6, 0.5)
+		elseif h == 4 then
+			Bruits.jouer("ryujin", ou, 0.7, 1.8)
+		elseif h == 5 then
+			Bruits.jouer("explosion", ou, 1.0, 1.6)
+		elseif h == 6 then
+			Bruits.jouer("clic", ou, 0.9, 0.6)
+		else
+			Bruits.jouer("gong", ou, 0.35, 0.3)
 		end
 	elseif genre == 106 then
 		-- Le mimi-goke s'eveille (0) ou se rendort (1).

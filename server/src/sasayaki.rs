@@ -13,6 +13,8 @@ use shared::sasayaki::{self as sk, Warning};
 pub(crate) enum Who {
     Player(u32),
     Mob(u32),
+    /// Un projectile tombe, tire par ce joueur.
+    Shot(u32),
 }
 
 /// Une vibration de ce tick.
@@ -93,6 +95,8 @@ impl Server {
             c.warning.tick();
         }
         let vibes = std::mem::take(&mut self.vibes);
+        // Kuraoni ecoute aussi (voir `mobs::kuraoni`).
+        self.kuraoni_listen(&vibes);
         let mut picks: HashMap<[i32; 3], (Vibe, f64)> = HashMap::new();
         for v in &vibes {
             for (p, b, m) in self.sasayaki_near(v.at, 16.0, sk::is_sensor) {
@@ -141,7 +145,7 @@ impl Server {
         self.world.set_art(p, freq as u64);
         self.sensor_arm(p, sk::active_ticks(b));
         self.sound(p, sound::MIMI, 0);
-        if let Some(Who::Player(id)) = who {
+        if let Some(Who::Player(id) | Who::Shot(id)) = who {
             let at = center(p);
             for (q, _, _) in self.sasayaki_near(at, sk::SHRIEK_RADIUS, |b| b == sk::SAKEBI) {
                 if !sk::occluded(|c| self.world.get(c).map_or(AIR, |x| x.0), at.to_array(), center(q).to_array()) {
@@ -242,16 +246,6 @@ impl Server {
             }
             _ => {}
         }
-    }
-
-    /// Kuraoni rode-t-il a `r` blocs de `at` ? (Il vient avec D13j.)
-    pub(crate) fn kuraoni_near(&self, _at: Vec3, _r: f64) -> bool {
-        false
-    }
-
-    /// Fait sortir Kuraoni de terre pres du sakebi-goke en `p` ; faux s'il n'y a pas trouve de place. (D13j.)
-    pub(crate) fn kuraoni_summon(&mut self, _p: [i32; 3]) -> bool {
-        false
     }
 
     /// Des sasayaki-goke pour la photo : un sol de mousse, des mimi-goke au repos, eveilles, accordes, des sakebi-goke

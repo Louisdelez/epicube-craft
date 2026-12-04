@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 113] = [
+pub const NAMES: [&str; 114] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -127,6 +127,7 @@ pub const NAMES: [&str; 113] = [
     "reiseki",
     "sazae_oni",
     "orochi",
+    "kuraoni",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -950,6 +951,35 @@ fn orochi(v: &mut Vec<Raw>) {
             b(v, [x + side * 0.12 * s, y - 0.24 * s, 0.62 * s], [0.025 * s, 0.05 * s, 0.025 * s], WHITE);
         }
     }
+}
+
+fn kuraoni(v: &mut Vec<Raw>) {
+    // Kuraoni : l'oni aveugle des abimes, haut de trois metres ; une peau d'encre bleu-noir, sans yeux ; sur son crane,
+    // deux grandes cornes-oreilles qui luisent de cyan ; dans sa poitrine ouverte, des ames prisonnieres qui brillent ;
+    // de longs bras lourds aux griffes d'os, des pieds larges.
+    let (ink, deep, rib, glow, soul, bone) = ([26, 52, 60], [12, 28, 34], [44, 80, 88], [70, 236, 240], [190, 252, 255], [210, 200, 176]);
+    legs(v, [0.22, 0.62, 0.0], [0.14, 0.6, 0.15], ink, 1);
+    feet(v, [0.22, 0.05, 0.05], [0.17, 0.05, 0.2], deep, 1, 1.22);
+    // Le torse massif, la poitrine ouverte ou luisent les ames, les cotes d'os sombre.
+    b(v, [0.0, 1.78, 0.0], [0.46, 0.56, 0.3], ink);
+    b(v, [0.0, 1.3, 0.0], [0.38, 0.1, 0.26], deep);
+    b(v, [0.0, 1.86, 0.302], [0.26, 0.28, 0.004], deep);
+    for (x, y) in [(-0.12f32, 1.95f32), (0.1, 1.78), (-0.04, 1.66), (0.14, 2.02)] {
+        b(v, [x, y, 0.306], [0.045, 0.045, 0.004], soul);
+    }
+    for y in [1.68f32, 1.84, 2.0] {
+        pair(v, [0.17, y, 0.31], [0.09, 0.018, 0.006], rib);
+    }
+    // Les longs bras qui pendent, les griffes d'os.
+    legs(v, [0.58, 1.62, 0.0], [0.12, 0.64, 0.13], ink, -1);
+    feet(v, [0.58, 0.95, 0.06], [0.1, 0.05, 0.1], bone, -1, 2.26);
+    // La tete sans yeux : une bouche fendue, des crocs ; les cornes-oreilles qui luisent, deux petites cornes d'os.
+    b(v, [0.0, 2.62, 0.0], [0.3, 0.28, 0.27], ink);
+    b(v, [0.0, 2.48, 0.272], [0.2, 0.03, 0.004], BLACK);
+    pair(v, [0.1, 2.44, 0.274], [0.02, 0.035, 0.004], bone);
+    pair_r(v, [0.36, 2.78, 0.0], [0.26, 0.05, 0.03], glow, [0.0, 0.0, 28.0]);
+    pair_r(v, [0.52, 2.9, 0.0], [0.08, 0.04, 0.035], deep, [0.0, 0.0, 28.0]);
+    pair_r(v, [0.12, 2.94, 0.06], [0.03, 0.08, 0.03], bone, [0.0, 0.0, -15.0]);
 }
 
 fn sazae_oni(v: &mut Vec<Raw>) {
@@ -3553,6 +3583,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         REISEKI => reiseki(&mut v),
         SAZAE_ONI => sazae_oni(&mut v),
         OROCHI => orochi(&mut v),
+        KURAONI => kuraoni(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

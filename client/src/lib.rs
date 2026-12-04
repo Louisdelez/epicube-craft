@@ -4247,6 +4247,25 @@ impl App {
                 let t = self.clock as f32 * 47.0 + m.yaw * 13.0;
                 origin += Vec3::new(t.sin() * 0.035, 0.0, (t * 1.3).cos() * 0.035);
             }
+            // Kuraoni sort de terre ou y rentre (son etat : la posture et les ticks ecoules) ; il tremble en rugissant ou
+            // en criant, et sa poitrine flambe quand son cri part.
+            if m.kind == mk::KURAONI && m.state > 0.0 {
+                let s = m.state as i16;
+                let (pose, t) = (s / 1000 * 1000, (s % 1000) as f32);
+                walk = 0.0;
+                match pose {
+                    mk::KURAONI_EMERGE => origin -= Vec3::Y * 2.9 * (1.0 - t / 134.0).clamp(0.0, 1.0),
+                    mk::KURAONI_DIG => origin -= Vec3::Y * 2.9 * (t / 100.0).clamp(0.0, 1.0),
+                    mk::KURAONI_ROAR | mk::KURAONI_SONIC => {
+                        let w = self.clock as f32 * 53.0;
+                        origin += Vec3::new(w.sin() * 0.03, 0.0, (w * 1.2).cos() * 0.03);
+                        if pose == mk::KURAONI_SONIC {
+                            l[1] = l[1].max((t / 34.0 * 255.0).min(255.0) as u8);
+                        }
+                    }
+                    _ => {}
+                }
+            }
             // Le kamaitachi flotte sur son tourbillon ; il se gonfle quand il inspire.
             if m.kind == mk::KAMAITACHI {
                 origin += Vec3::Y * ((self.clock as f32 * 3.0 + m.yaw).sin() * 0.04 + 0.04);

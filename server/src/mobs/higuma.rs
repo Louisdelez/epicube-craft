@@ -71,8 +71,8 @@ pub(crate) fn knock_taken(kind: u8) -> f64 {
     } else if matches!(kind, mk::YAMA_INOSHISHI | mk::TATARIGAMI) {
         // Les sangliers de Yomi : KNOCKBACK_RESISTANCE 0,6.
         0.4
-    } else if kind == mk::NIO {
-        // Le Nio ne recule jamais (KNOCKBACK_RESISTANCE 1).
+    } else if matches!(kind, mk::NIO | mk::KURAONI) {
+        // Le Nio et Kuraoni ne reculent jamais (KNOCKBACK_RESISTANCE 1).
         0.0
     } else {
         1.0

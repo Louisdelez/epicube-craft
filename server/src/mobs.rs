@@ -60,6 +60,7 @@ pub(crate) mod yogangani;
 pub(crate) mod tamamushi;
 pub(crate) mod sazae;
 pub(crate) mod orochi;
+pub(crate) mod kuraoni;
 pub(crate) mod ryujin;
 pub(crate) mod raid;
 pub(crate) mod komori;
@@ -212,6 +213,8 @@ pub struct Mob {
     pub(crate) sazae: sazae::Sazae,
     /// Orochi : son eveil, ses tetes, ses tirs (voir `orochi`).
     pub(crate) orochi: orochi::Orochi,
+    /// Kuraoni : sa colere, ses oreilles, son cri (voir `kuraoni`).
+    pub(crate) kuraoni: kuraoni::Kuraoni,
     /// Le Ryujin : sa phase, ses cibles, son cristal (voir `ryujin`).
     pub(crate) ryu: ryujin::Ryu,
     /// Le raid dont il est (voir `raid`).
@@ -435,6 +438,10 @@ enum Act {
     Breath(Vec3, f64, f64, u32),
     /// Orochi : l'explosion de son eveil ; un crane (d'ou, vers ou, Orochi, bleu) ; les blocs qu'il brise autour de lui.
     OrochiWake(Vec3),
+    /// L'obscurite de Kuraoni : (centre, rayon).
+    Darkness(Vec3, f64),
+    /// Le cri de Kuraoni touche un joueur : (joueur, depart, arrivee, Kuraoni).
+    KuraoniSonic(u32, Vec3, Vec3, u32),
     OrochiSkull(Vec3, Vec3, u32, bool),
     OrochiBreak(Vec3),
 }
@@ -502,6 +509,13 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     }
     if m.kind == mk::OROCHI && d > 0.0 {
         m.orochi.struck = true;
+    }
+    // Kuraoni qui sort de terre ou y rentre ne craint rien ; blesse, il enrage (voir `kuraoni`).
+    if kuraoni::invulnerable(m) {
+        return 0.0;
+    }
+    if m.kind == mk::KURAONI && d > 0.0 {
+        m.kuraoni.struck = true;
     }
     m.shaken |= d > 0.0;
     let d = senzanko::shell(m, d);
@@ -601,6 +615,7 @@ impl Server {
                     .or_else(|| chochin::shown_state(m))
                     .or_else(|| sazae::shown_state(m))
                     .or_else(|| orochi::shown_state(m))
+                    .or_else(|| kuraoni::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -763,6 +778,7 @@ impl Server {
             tama: tamamushi::Tama::default(),
             sazae: sazae::Sazae::default(),
             orochi: orochi::Orochi::default(),
+            kuraoni: kuraoni::Kuraoni::default(),
             ryu: ryujin::Ryu::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
@@ -1484,7 +1500,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !inoshishi::boar(m.kind) && !mk::piglin_kind(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI | mk::KURAONI) && !inoshishi::boar(m.kind) && !mk::piglin_kind(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0) * if m.kind == mk::GASHADOKURO && skulled.contains(&p.0) { 0.5 } else { 1.0 })
@@ -1497,6 +1513,10 @@ impl Server {
                 // Le gaki, neutre, ne chasse que qui l'a fache (voir `gaki`).
                 if m.kind == mk::GAKI {
                     self.gaki_step(m, &players, &mut acts);
+                }
+                // Kuraoni, aveugle, ne chasse que qui l'a fache (voir `kuraoni`).
+                if m.kind == mk::KURAONI {
+                    self.kuraoni_step(m, &players, &mut acts);
                 }
                 // Le wanyudo monte vers les yeux de sa cible (voir `wanyudo`).
                 if m.kind == mk::BRAISIER {
@@ -1528,6 +1548,8 @@ impl Server {
             let pet = if m.kind == mk::USHI_ONI && m.seat.is_none() { self.ushi_step(m, &scene, &players, rider_foe, speed, &mut paths, &mut acts) } else { pet };
             // Le yamauba d'un raid, sans cible, va au village (voir `raid`).
             let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
+            // Kuraoni calme va voir d'ou vient le bruit (voir `kuraoni`).
+            let pet = if m.kind == mk::KURAONI && m.seat.is_none() { self.kuraoni_walk(m, speed, &mut paths).or(pet) } else { pet };
             // Les sangliers de Yomi chargent, fuient le portail, changent hors de Yomi (voir `inoshishi`).
             let pet = if inoshishi::boar(m.kind) && m.seat.is_none() { self.boar_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             // La tama-mushi s'en va passe sa vie (voir `tamamushi`).
@@ -1570,6 +1592,8 @@ impl Server {
             };
             // Le kodama regarde se fige ; loin de son coeur, il tombe en poussiere (voir `kodama`).
             let frozen = self.kodama_step(m, &mut acts) || frozen;
+            // Kuraoni qui sort, rentre, rugit, flaire ou crie ne bouge pas (voir `kuraoni`).
+            let frozen = frozen || kuraoni::busy(m);
             // Le kamaitachi souffle, bondit, glisse (voir `kamaitachi`).
             let kama = self.kama_step(m, target.map(|(p, d)| (p.1, d)), speed, difficulty, &mut paths, &mut acts);
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
@@ -1661,7 +1685,8 @@ impl Server {
                     _ => {
                         // Le funayurei nage vers qui est dans l'eau.
                         // Le gashadokuro court sur sa proie (MeleeAttackGoal, 1,2).
-                        let speed = if m.kind == mk::GASHADOKURO { speed * 1.2 } else { speed };
+                        // Kuraoni aussi (WardenAi, 1,2).
+                        let speed = if matches!(m.kind, mk::GASHADOKURO | mk::KURAONI) { speed * 1.2 } else { speed };
                         if m.kind == mk::FUNAYUREI {
                             want = self.funa_move(m, *ppos, speed, &mut paths);
                         } else if flat > 0.8 {
@@ -1672,8 +1697,13 @@ impl Server {
                             m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
-                        if reach && m.atk_cd <= 0.0 {
+                        if reach && m.atk_cd <= 0.0 && !kuraoni::busy(m) {
                             m.atk_cd = 1.0;
+                            // Kuraoni frappe toutes les 18 ticks, et son coup repousse son cri (Warden.doHurtTarget).
+                            if m.kind == mk::KURAONI {
+                                m.atk_cd = 0.9;
+                                m.kuraoni.sonic_rest = kuraoni::SONIC_REST;
+                            }
                             let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| mk::melee(m.kind));
                             // L'arme tenue s'ajoute a son poing, et son tranchant.
                             let dmg = dmg + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
@@ -2061,7 +2091,8 @@ impl Server {
                 let ub = self.world.get(under).map_or(AIR, |x| x.0);
                 if m.stride >= 1.0 / 0.6 {
                     m.stride = 0.0;
-                    if !shared::sasayaki::dampens(ub) {
+                    // Kuraoni ne fait pas de bruit (Warden.dampensVibrations).
+                    if !shared::sasayaki::dampens(ub) && m.kind != mk::KURAONI {
                         self.vibrate(m.pos, shared::sasayaki::STEP, Some(crate::sasayaki::Who::Mob(m.id)));
                     }
                 }
@@ -2141,7 +2172,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or_else(|| kuraoni::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2159,7 +2190,9 @@ impl Server {
             }
             if m.hp <= 0.0 && !ryujin::dying(m) {
                 m.dead = true;
-                self.vibrate(m.pos, shared::sasayaki::DIE, Some(crate::sasayaki::Who::Mob(m.id)));
+                if m.kind != mk::KURAONI {
+                    self.vibrate(m.pos, shared::sasayaki::DIE, Some(crate::sasayaki::Who::Mob(m.id)));
+                }
                 if m.tame() {
                     self.pet_died(m);
                 }
@@ -2265,6 +2298,8 @@ impl Server {
                     None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
                     // Orochi : son etoile, toujours.
                     None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
+                    // Kuraoni : une haha-goke.
+                    None if m.kind == mk::KURAONI => vec![Stack::new(shared::sasayaki::HAHA as u16, 1)],
                     None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
@@ -2432,7 +2467,8 @@ impl Server {
                 Act::Hurt(id, dmg, knock, mob) => {
                     self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
                     // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
-                    let axe = self.mobs.iter().find(|m| m.id == mob).and_then(|m| m.hand).is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _))));
+                    // Kuraoni aussi (Warden.canDisableShield).
+                    let axe = self.mobs.iter().find(|m| m.id == mob).is_some_and(|m| m.kind == mk::KURAONI || m.hand.is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _)))));
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
                     let struck = if dmg > 0.0 { self.strike(id, dmg, knock, axe, shared::proto::blow::PLAIN) } else { Struck::Missed };
                     // L'ushi-oni pare au bouclier (voir `ushioni`).
@@ -2467,6 +2503,8 @@ impl Server {
                 Act::SazaeShot(pos, by, target) => self.sazae_bullet(pos, by, target),
                 Act::SazaeBud(at, variant) => self.sazae_bud(at, variant),
                 Act::OrochiWake(at) => self.orochi_wake(at),
+                Act::Darkness(at, r) => self.darkness_around(at, r),
+                Act::KuraoniSonic(id, from, to, by) => self.kuraoni_sonic(id, from, to, by),
                 Act::OrochiSkull(from, to, by, blue) => self.orochi_skull(from, to, by, blue),
                 Act::OrochiBreak(at) => self.orochi_break(at),
                 Act::Ember(pos, vel, by) => self.wanyudo_ember(pos, vel, by),
@@ -3083,7 +3121,7 @@ impl Server {
             }
         }
         for (c, at, owner) in struck {
-            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Player));
+            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             self.hit_target(c, at);
         }
         for (id, by) in shards {
@@ -3127,7 +3165,7 @@ impl Server {
             self.spawn_drop(pos, Vec3::ZERO, st, 0.6);
         }
         for (kind, at, owner) in landed {
-            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Player));
+            self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             match kind {
                 // L'oeuf : un petit une fois sur huit, quatre une fois sur 32 de ces fois-la.
                 7 if self.rng.range(0, 8) == 0 => {
