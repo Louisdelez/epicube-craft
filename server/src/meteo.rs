@@ -211,7 +211,13 @@ impl Server {
         }
         let mut turned = Vec::new();
         let villagers: Vec<u32> = self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::VILLAGER && m.hp > 0.0).map(|m| m.id).collect();
-        for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
+        // Le sanglier frappe devient gaki, sans etre blesse (Pig.thunderHit) ; en paisible, il est blesse comme un autre.
+        let pigs: Vec<u32> = if self.rules.difficulty == shared::rules::PEACEFUL {
+            Vec::new()
+        } else {
+            self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::PIG && m.hp > 0.0).map(|m| m.id).collect()
+        };
+        for m in self.mobs.iter_mut().filter(|m| near(m.pos) && !pigs.contains(&m.id)) {
             m.hp -= 5.0;
             // Le karakuri frappe perd une patine ; le koke-shika change de couleur.
             crate::mobs::karakuri::struck(m);
@@ -221,6 +227,7 @@ impl Server {
                 turned.push(m.pos);
             }
         }
+        self.pigs_struck(&pigs);
         for at in turned {
             self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::KOKE, crate::mobs::koke::S_CONVERT);
         }

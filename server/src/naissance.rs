@@ -1,5 +1,5 @@
 //! Naissance et disparition des creatures, comme NaturalSpawner et Mob.checkDespawn de Minecraft 26.3, dans le
-//! monde d'en haut :
+//! monde d'en haut (a Yomi, ses monstres seulement, selon sa contree : voir `yomi_monsters`) :
 //! - les chunks a portee (17 x 17 autour de chaque joueur) ; plafonds par categorie proportionnes a leur nombre :
 //!   70 monstres et 10 animaux pour 289 chunks ;
 //! - a chaque tick pour les monstres, tous les 400 ticks pour les animaux : dans chaque chunk, un point au hasard
@@ -28,6 +28,34 @@
 use super::*;
 use shared::blocks::*;
 use shared::mobs as mk;
+
+/// Les monstres de Yomi, la ou l'on est (les biomes du Nether de Minecraft 26.3 ; dans une piece de forteresse, ceux de
+/// la forteresse) : dans les landes de braise, le gaki (100, par quatre) et le yurei (1, par quatre) ; dans la vallee
+/// des ames, le samourai squelette (20, par cinq) et le yurei (1, par quatre) ; dans le bois de higanbana, le gaki (1,
+/// par 2 a 4) ; dans la forteresse, le wanyudo (10, par 2 ou 3), le gaki (5, par quatre) et le samourai squelette
+/// (2, par cinq). Les creatures de Yomi qui manquent encore viendront avec elles.
+fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
+    use shared::gen::Yomi;
+    let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
+    if shared::gen::in_fortress(seed, p) {
+        return vec![e(mk::BRAISIER, 10, 2, 3), e(mk::GAKI, 5, 4, 4), e(mk::SKELETON, 2, 5, 5)];
+    }
+    match shared::gen::yomi_biome(seed, p[0], p[2]) {
+        Yomi::Wastes => vec![e(mk::GAKI, 100, 4, 4), e(mk::SHADE, 1, 4, 4)],
+        Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::SHADE, 1, 4, 4)],
+        Yomi::Crimson => vec![e(mk::GAKI, 1, 2, 4)],
+        Yomi::Basalt => Vec::new(),
+    }
+}
+
+/// La vallee des ames (MobSpawnCost) : le samourai squelette et le yurei y portent chacun une charge de 0,7 ; un
+/// nouveau n'y nait que si sa charge, fois la somme des charges divisees par leur distance, reste sous 0,15.
+const SOUL_CHARGE: f64 = 0.7;
+const SOUL_BUDGET: f64 = 0.15;
+
+fn soul_charged(kind: u8) -> bool {
+    matches!(kind, mk::SKELETON | mk::SHADE)
+}
 
 /// Un genre dans la liste d'un biome : poids, taille de groupe.
 #[derive(Clone, Copy)]
@@ -268,17 +296,19 @@ fn is_creature(kind: u8) -> bool {
 impl Server {
     /// Un tick de naissances naturelles (monde d'en haut).
     pub(crate) fn natural_spawn(&mut self) {
-        if !self.spawning || self.dim != 0 || !self.game.on(shared::gamerules::SPAWN_MOBS) {
+        if !self.spawning || self.dim > 1 || !self.game.on(shared::gamerules::SPAWN_MOBS) {
             return;
         }
         // Les chunks neufs : un troupeau une fois sur dix.
         for key in std::mem::take(&mut self.world.new_chunks) {
-            if self.rng.d() < 0.1 {
+            if self.dim == 0 && self.rng.d() < 0.1 {
                 self.herd_for_chunk(key);
             }
         }
-        self.cat_spawner();
-        self.makura_spawner();
+        if self.dim == 0 {
+            self.cat_spawner();
+            self.makura_spawner();
+        }
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return;
@@ -318,6 +348,15 @@ impl Server {
             chunks.swap(i, j);
         }
         let mut budget = LIGHT_BUDGET;
+        // Yomi : ses monstres seulement (voir `yomi_monsters`).
+        if self.dim == 1 {
+            for key in chunks {
+                if hostile_on && monsters < monster_cap {
+                    monsters += self.spawn_in_chunk(key, &[], true, &players, &mut budget);
+                }
+            }
+            return;
+        }
         for key in chunks {
             if hostile_on && monsters < monster_cap {
                 let list = monsters_of(self.world.seed, key);
@@ -438,6 +477,12 @@ impl Server {
         if self.world.get([x, y, z]).is_none_or(|(b, _)| opaque(b)) {
             return 0;
         }
+        // A Yomi, la liste est celle du point de depart : sa contree, ou la forteresse.
+        let yomi = if self.dim == 1 { yomi_monsters(self.world.seed, [x, y, z]) } else { Vec::new() };
+        let list = if self.dim == 1 { &yomi[..] } else { list };
+        if list.is_empty() {
+            return 0;
+        }
         let mut born = 0;
         for _ in 0..3 {
             let (mut px, mut pz) = (x, z);
@@ -505,7 +550,11 @@ impl Server {
                     // Le suna-oni ne nait qu'a ciel ouvert (Husk.checkHuskSpawnRules : canSeeSky).
                     // Le yuki-bushi et le kare-bushi aussi (Stray, Parched : canSeeSky).
                     let sky = !matches!(kind, mk::SUNA_ONI | mk::YUKI_BUSHI | mk::KARE_BUSHI) || self.top_solid(px, pz).is_none_or(|top| top < y);
-                    if !ground || !sky || *budget == 0 {
+                    if !ground || !sky {
+                        false
+                    } else if self.dim == 1 {
+                        self.yomi_rule(kind, [px, y, pz], budget)
+                    } else if *budget == 0 {
                         false
                     } else {
                         *budget -= 1;
@@ -550,6 +599,43 @@ impl Server {
             }
         }
         born
+    }
+
+    /// Les regles de naissance de Yomi : la charge de la vallee des ames ; le gaki et le wanyudo naissent a toute
+    /// lumiere (ZombifiedPiglin.checkZombifiedPiglinSpawnRules, Monster.checkAnyLightMonsterSpawnRules) ; les autres
+    /// dans le noir de Yomi, 7 au plus de lumiere des blocs (le Nether n'a pas de ciel).
+    fn yomi_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
+        let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+        if !self.soul_room(kind, pos) {
+            return false;
+        }
+        if matches!(kind, mk::GAKI | mk::BRAISIER) {
+            return true;
+        }
+        if *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        self.light_levels(p, false, 0).1 <= 7
+    }
+
+    /// La charge de la vallee des ames : vrai si `kind` peut naitre en `pos` (voir `SOUL_CHARGE`).
+    pub(crate) fn soul_room(&self, kind: u8, pos: Vec3) -> bool {
+        let seed = self.world.seed;
+        let souls = |p: Vec3| shared::gen::yomi_biome(seed, p.x.floor() as i32, p.z.floor() as i32) == shared::gen::Yomi::Souls;
+        if self.dim != 1 || !soul_charged(kind) || !souls(pos) {
+            return true;
+        }
+        let at = |p: Vec3| Vec3::new(p.x.floor(), p.y.floor(), p.z.floor());
+        let mut sum = 0.0;
+        for m in self.mobs.iter().filter(|m| m.hp > 0.0 && soul_charged(m.kind) && souls(m.pos)) {
+            let d = at(m.pos).distance(at(pos));
+            if d == 0.0 {
+                return false;
+            }
+            sum += SOUL_CHARGE / d;
+        }
+        sum * SOUL_CHARGE <= SOUL_BUDGET
     }
 
     /// Une plage : du sable a trois blocs au plus au-dessus de la mer, la mer a huit blocs.
@@ -854,5 +940,58 @@ mod tests {
             srv.spawn_in_water((0, 0), SQUIDS, &near, &mut budget);
         }
         assert!(srv.mobs.is_empty());
+    }
+
+    /// D12a : Yomi a ses monstres : les listes de ses contrees et de la forteresse, la charge de la vallee des ames, et
+    /// des naissances qui n'en sortent pas.
+    #[test]
+    fn yomi_breeds_by_its_lands() {
+        use shared::gen::{yomi_biome, Yomi};
+        const SEED: u32 = 7;
+        let find = |want: Yomi| (0..400).flat_map(|i| (0..400).map(move |j| (i * 8, j * 8))).find(|&(x, z)| yomi_biome(SEED, x, z) == want).unwrap();
+        let kinds = |l: Vec<Entry>| l.iter().map(|e| (e.kind, e.weight, e.min, e.max)).collect::<Vec<_>>();
+        let w = find(Yomi::Wastes);
+        let fort = (0..30).flat_map(|i| (0..30).map(move |j| (i, j))).find_map(|(i, j)| shared::gen::fortress(SEED, i, j)).unwrap();
+        let in_fort = [fort[0], fort[1] + 1, fort[2]];
+        assert!(shared::gen::in_fortress(SEED, in_fort) && shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2]]));
+        assert!(!shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2] + 10]));
+        assert_eq!(kinds(yomi_monsters(SEED, in_fort)), vec![(mk::BRAISIER, 10, 2, 3), (mk::GAKI, 5, 4, 4), (mk::SKELETON, 2, 5, 5)]);
+        if !shared::gen::in_fortress(SEED, [w.0, 70, w.1]) {
+            assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::GAKI, 100, 4, 4), (mk::SHADE, 1, 4, 4)]);
+        }
+        // La vallee des ames : un samourai squelette a 3 blocs en empeche un second (0,7 x 0,7 / 3 > 0,15), pas a 4.
+        let mut srv = Server::new(SEED, None);
+        srv.dim = 1;
+        let s = find(Yomi::Souls);
+        let at = |dx: f64| Vec3::new(s.0 as f64 + 0.5 + dx, 70.0, s.1 as f64 + 0.5);
+        srv.spawn_mob(mk::SKELETON, at(0.0), 0.0, 20.0);
+        let near_souls = |dx: f64| yomi_biome(SEED, (s.0 as f64 + dx).floor() as i32, s.1) == Yomi::Souls;
+        if near_souls(3.0) && near_souls(4.0) {
+            assert!(!srv.soul_room(mk::SKELETON, at(3.0)));
+            assert!(srv.soul_room(mk::SKELETON, at(4.0)));
+            assert!(srv.soul_room(mk::GAKI, at(1.0)), "le gaki n'a pas de charge");
+        }
+        // Des naissances autour d'un joueur des landes : rien que des monstres de Yomi, jamais a moins de 24 blocs.
+        let mut srv = Server::new(SEED, None);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.enter(1);
+        let _rx = join(&mut srv, [w.0 as f64 + 0.5, 70.0, w.1 as f64 + 0.5]);
+        srv.clients.get_mut(&1).unwrap().dim = 1;
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.ensure(((w.0 >> 4) + dx, (w.1 >> 4) + dz));
+            }
+        }
+        for _ in 0..600 {
+            srv.tick += 1;
+            srv.natural_spawn();
+        }
+        assert!(srv.mobs.iter().any(|m| m.kind == mk::GAKI), "{:?}", srv.mobs.iter().map(|m| m.kind).collect::<Vec<_>>());
+        for m in &srv.mobs {
+            assert!(matches!(m.kind, mk::GAKI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::CHICKEN), "{}", m.kind);
+            let c = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
+            assert!(m.kind != mk::BRAISIER || shared::gen::in_fortress(SEED, c));
+        }
+        assert!(srv.mobs.iter().filter(|m| m.kind != mk::CHICKEN).count() <= 70 * 81 / 289 + 4);
     }
 }

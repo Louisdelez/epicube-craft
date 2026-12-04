@@ -46,7 +46,7 @@ pub(super) fn state_change(m: &mut Mob) -> Option<i16> {
 
 /// Les morts-vivants qui le font se rouler.
 fn undead(kind: u8) -> bool {
-    mk::bone_kind(kind) || matches!(kind, mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::HONE_UMA | mk::KUSARE_UMA | mk::MIIRA_RAKUDA)
+    mk::bone_kind(kind) || matches!(kind, mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI | mk::HONE_UMA | mk::KUSARE_UMA | mk::MIIRA_RAKUDA | mk::GAKI)
 }
 
 /// Les degats qu'il prend : roule, la moitie, moins un.

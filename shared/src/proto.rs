@@ -214,6 +214,8 @@ pub mod sound {
     /// Le raid : 0 la conque des assaillants (une vague arrive), 1 le bonsho resonne (des assaillants a portee),
     /// 2 les assaillants fetent leur victoire, 3 les villageois fetent la leur.
     pub const RAID: u8 = 93;
+    /// Le gaki : 0 il se fache, 1 il grogne.
+    pub const GAKI: u8 = 94;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

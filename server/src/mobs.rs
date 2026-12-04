@@ -50,6 +50,7 @@ pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
 pub(crate) mod sanzoku;
 pub(crate) mod ushioni;
+pub(crate) mod gaki;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -181,6 +182,8 @@ pub struct Mob {
     pub(crate) ill: onmyoji::Ill,
     /// L'ushi-oni (voir `ushioni`).
     pub(crate) ushi: ushioni::Ushi,
+    /// Le gaki : sa colere (voir `gaki`).
+    pub(crate) gaki: gaki::Gaki,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -380,6 +383,8 @@ enum Act {
     Wololo(u32),
     /// L'ushi-oni rugit.
     Roar(u32),
+    /// Un gaki rappelle sa bande : (lui, ou, sa portee, sa proie).
+    GakiAlert(u32, Vec3, f64, u32),
     /// Un feuillage que brise l'ushi-oni.
     Crush([i32; 3]),
     /// La boule de neige d'un yuki-daruma : (d'ou, vitesse, yuki-daruma).
@@ -690,6 +695,7 @@ impl Server {
             nob: nobushi::Nobushi::default(),
             ill: onmyoji::Ill::default(),
             ushi: ushioni::Ushi::default(),
+            gaki: gaki::Gaki::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1389,7 +1395,7 @@ impl Server {
             // Lenteur IV : 60 % de vitesse en moins.
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else { 1.0 };
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
@@ -1464,7 +1470,7 @@ impl Server {
                         (m.unseen, m.path_cd) = (0, 0);
                     }
                 }
-                if m.target.is_none() && !shy && m.kind != mk::SHADE && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
+                if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
                         .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0))
@@ -1473,6 +1479,10 @@ impl Server {
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
                         .map(|p| p.0);
                     (m.unseen, m.path_cd) = (0, 0);
+                }
+                // Le gaki, neutre, ne chasse que qui l'a fache (voir `gaki`).
+                if m.kind == mk::GAKI {
+                    self.gaki_step(m, &players, &mut acts);
                 }
             }
             m.leap = false;
@@ -1810,7 +1820,7 @@ impl Server {
             // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
             self.monster_pick_up(m, &mut acts);
             // L'oni qui en a le droit enfonce les portes en bois de son chemin (voir `oni`).
-            if m.kind == mk::SANZOKU {
+            if matches!(m.kind, mk::SANZOKU | mk::GAKI) {
                 self.oni_door_step(m);
             }
             if mk::oni_kind(m.kind) {
@@ -1884,13 +1894,14 @@ impl Server {
                     m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
                 }
             }
-            if body == LAVA {
+            // Le wanyudo et le gaki ne craignent pas la lave.
+            if body == LAVA && !mk::fire_immune(m.kind) {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
             // Les pieds dans un kama : l'eau eteint, la lave brule.
             if let Some((_, km)) = self.in_kama(m.pos) {
-                if crate::chaudron::kama_kind(km) == crate::chaudron::KAMA_LAVA {
+                if crate::chaudron::kama_kind(km) == crate::chaudron::KAMA_LAVA && !mk::fire_immune(m.kind) {
                     m.burn_t += DT * 4.0;
                     m.hp -= 6.0 * DT;
                 } else {
@@ -1911,7 +1922,7 @@ impl Server {
             }
             // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
             let feet = self.world.get(c).map_or(AIR, |x| x.0);
-            if (body == FIRE || feet == FIRE) && m.kind != mk::BRAISIER {
+            if (body == FIRE || feet == FIRE) && !mk::fire_immune(m.kind) {
                 m.hp -= 2.0 * DT;
                 // Le yurei s'en echappe neuf fois sur dix.
                 if m.kind == mk::SHADE && m.hp > 0.0 && m.tp_cd <= 0.0 && self.rng.range(0, 10) != 0 {
@@ -1923,7 +1934,7 @@ impl Server {
                 m.fire -= 1;
                 if body == WATER || self.precip_at(c) == crate::meteo::Precip::Rain {
                     m.fire = 0;
-                } else if m.fire % 20 == 0 && m.kind != mk::BRAISIER {
+                } else if m.fire % 20 == 0 && !mk::fire_immune(m.kind) {
                     // Le feu blesse l'io-mochi meme plein (voir `iomochi`).
                     let d = if iomochi::armored(m) { 1.0 } else { taken(m, 1.0) };
                     m.hp -= d;
@@ -2106,7 +2117,7 @@ impl Server {
                         mk::IO_MOCHI if m.age < 0.0 => 0,
                         mk::IO_MOCHI => self.rng.range(1, 3) as u32,
                         // Le petit oni : deux fois et demie l'adulte.
-                        k if mk::oni_kind(k) && m.age < 0.0 => 12,
+                        k if (mk::oni_kind(k) || k == mk::GAKI) && m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
@@ -2157,6 +2168,7 @@ impl Server {
                     None if m.kind == mk::SHIKIGAMI => Vec::new(),
                     // L'ushi-oni : sa selle.
                     None if m.kind == mk::USHI_ONI => vec![Stack::new(items::SADDLE, 1)],
+                    None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2339,6 +2351,7 @@ impl Server {
                 Act::Hack(victim, dmg, knock, by) => self.raider_hack(victim, dmg, knock, by),
                 Act::Fang(foe, owner) => self.kiba_bite(foe, owner),
                 Act::Roar(mob) => self.ushi_roar(mob),
+                Act::GakiAlert(by, at, range, p) => self.gaki_alert(by, at, range, p),
                 Act::Crush(p) => {
                     if self.world.get(p).is_some_and(|(b, _)| blocks::foliage(b)) {
                         self.break_block(p, true);
@@ -2769,7 +2782,7 @@ impl Server {
                             let push = 5.0 + 12.0 * p.ench.level(shared::ench::PUNCH) as f64;
                             m.vel += Vec3::new(p.vel.x, 0.0, p.vel.z).normalize_or_zero() * push + Vec3::Y * 3.0;
                             // Flamme : la cible brule cinq secondes ; Canalisation : la foudre tombe sur elle pendant l'orage.
-                            if p.ench.level(shared::ench::FLAME) > 0 && m.kind != mk::BRAISIER {
+                            if p.ench.level(shared::ench::FLAME) > 0 && !mk::fire_immune(m.kind) {
                                 m.fire = m.fire.max(100);
                             }
                             if p.ench.level(shared::ench::CHANNELING) > 0 && storm {
@@ -3293,7 +3306,7 @@ impl Server {
         }
         // Aura de feu : 4 secondes de feu par niveau. Fleau des arthropodes : lenteur IV de 1 a 1 + 0,5 x niveau secondes.
         let fire = ench.level(shared::ench::FIRE_ASPECT) as i32;
-        if fire > 0 && m.kind != mk::BRAISIER {
+        if fire > 0 && !mk::fire_immune(m.kind) {
             m.fire = m.fire.max(80 * fire);
         }
         let bane = ench.level(shared::ench::BANE_OF_ARTHROPODS) as f64;
@@ -3658,59 +3671,10 @@ impl Server {
             .map(|c| Vec3::from(c.pos))
             .collect();
         // Le monde d'en haut a ses naissances a chaque tick (voir `naissance`).
+        // Yomi aussi (voir `naissance`).
         match self.dim {
-            1 => self.spawn_abyss(&players),
             2 => self.spawn_zenith(&players),
             _ => {}
-        }
-    }
-
-    /// Abime : Braisiers dans les airs, morts-vivants et squelettes au sol.
-    fn spawn_abyss(&mut self, players: &[Vec3]) {
-        for p in players {
-            // Rythme modere : l'Abime reste dangereux sans submerger le joueur des son arrivee.
-            if self.mobs.iter().filter(|m| m.pos.distance(*p) < 64.0).count() >= 6 || !self.rng.chance(0.3) {
-                continue;
-            }
-            for _ in 0..1 {
-                let a = self.rng.d() * std::f64::consts::TAU;
-                let d = 12.0 + self.rng.d() * 24.0;
-                let (x, z) = ((p.x + a.sin() * d).floor() as i32, (p.z + a.cos() * d).floor() as i32);
-                let air = |w: &World, y: i32| w.get([x, y, z]).is_some_and(|(b, _)| b == AIR);
-                let start = self.rng.range(36, 108);
-                let Some(y) = (start - 12..start).rev().find(|&y| air(&self.world, y) && air(&self.world, y + 1)) else {
-                    continue;
-                };
-                let flyer = self.rng.chance(0.5);
-                let grounded = self.world.get([x, y - 1, z]).is_some_and(|(b, m)| blocks::solid(b, m));
-                let kind = match (flyer, grounded) {
-                    (true, _) => mk::BRAISIER,
-                    // Chaque contree a ses habitants : oni du bois pourpre, morts en armes et yurei de la vallee des ames.
-                    (false, true) => match gen::yomi_biome(self.world.seed, x, z) {
-                        gen::Yomi::Crimson => mk::ZOMBIE,
-                        gen::Yomi::Souls => {
-                            if self.rng.chance(0.7) {
-                                mk::SKELETON
-                            } else {
-                                mk::SHADE
-                            }
-                        }
-                        gen::Yomi::Basalt => continue,
-                        gen::Yomi::Wastes => {
-                            if self.rng.chance(0.6) {
-                                mk::ZOMBIE
-                            } else {
-                                mk::SKELETON
-                            }
-                        }
-                    },
-                    _ => continue,
-                };
-                let pos = Vec3::new(x as f64 + 0.5, y as f64, z as f64 + 0.5);
-                if self.fits(kind, pos) {
-                    self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
-                }
-            }
         }
     }
 

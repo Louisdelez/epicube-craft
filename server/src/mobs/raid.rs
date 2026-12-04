@@ -762,7 +762,7 @@ mod tests {
         far.give_effect(1, fx::Effect::new(fx::BAD_OMEN, 0, 1000));
         step(&mut far);
         assert!(far.clients[&1].effects.has(fx::BAD_OMEN));
-        far.game.set(shared::gamerules::RAIDS, "false");
+        far.game.set(shared::gamerules::RAIDS, "false").unwrap();
         assert_eq!(far.raid_omen_ends(1, Vec3::new(0.0, y, 0.0), 0), None);
     }
 

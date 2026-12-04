@@ -19,8 +19,8 @@ Conventions :
 
 ## Résumé chiffré
 
-**231 éléments Minecraft** comparés : **27 identiques** (12 %), **94 différents** (41 %),
-**110 absents** (48 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
+**231 éléments Minecraft** comparés : **27 identiques** (12 %), **95 différents** (41 %),
+**109 absents** (47 %). Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne
 des quatre biomes des îles extérieures de l'End compte pour quatre).
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
@@ -31,14 +31,14 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 4. Biomes de la surface | 52 | 0 | 27 | 25 |
 | 5. Grottes et biomes souterrains | 13 | 2 | 6 | 5 |
 | 6. Minerais | 21 | 2 | 9 | 10 |
-| 7a. Placement des structures | 8 | 2 | 3 | 3 |
+| 7a. Placement des structures | 8 | 2 | 4 | 2 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **27** | **94** | **110** |
+| **Total** | **231** | **27** | **95** | **109** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -135,7 +135,7 @@ monde).
 | Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | — (aucune teinte par biome côté client) | `absent` | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | — (neige posée par biome ou par seuil Y 200 dans les Alpes, `shared/src/gen.rs:920-925`) | `absent` | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | — | `absent` | — (cat. 9) |
-| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | aucune différence par biome à la surface (`server/src/mobs.rs:988-1040`) ; par contrée à Yomi (`server/src/mobs.rs:1067`) | `différent` : seul Yomi distingue ses contrées | ex. kamoshika des pentes, grues des marais, singes des onsen |
+| Créatures par biome (`spawners`, `spawn_costs`) | faune propre à chaque lieu | listes par biome à la surface (`monsters`, `creatures` de `server/src/naissance.rs`) ; à Yomi, les listes et les coûts du Nether par contrée (`yomi_monsters`, `soul_room`, D12a) | `différent` : contrées de la surface moins nombreuses ; les créatures de Yomi arrivent lot par lot | ex. kamoshika des pentes, grues des marais, singes des onsen |
 | Ambiance par biome (ciel, brouillard, sons, musique, particules) | atmosphère | non vérifié côté client (aucune lecture du biome hors écran F3, `client/src/hud.rs:515`) | `absent` | chants de cigales en été, brume des cèdres, lucioles des rizières |
 
 ## 4. Biomes de la surface
@@ -265,7 +265,7 @@ aléatoire, timidité).
 | Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | tirage selon le biome du centre — `shared/src/structures.rs:73-80` | `identique` | — |
 | Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | refus si pente > 5 (village, 20 blocs) ou > 4 (autres, 7 blocs) sur 8 points — `shared/src/structures.rs:82-88` | `différent` : règle propre à Epicube | — |
 | Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | plans fixes décrits par fonctions — `shared/src/structures.rs:139-322` | `différent` : chaque ouvrage a toujours la même forme | — |
-| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | — (seulement des stèles d'apparition) | `absent` | zones où n'apparaissent que les gardiens du lieu |
+| Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::gen::in_fortress`, `yomi_monsters` de `server/src/naissance.rs`, D12a) | `différent` : la forteresse seule ; ni monument, ni cabane, ni avant-poste | zones où n'apparaissent que les gardiens du lieu |
 | Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | `shared/src/structures.rs:3-8` | `identique` | — |
 
 ### 7b. Ouvrages de la surface (Overworld)

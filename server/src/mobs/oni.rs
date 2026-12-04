@@ -225,7 +225,9 @@ impl Server {
         if kind == mk::NUPPEPPO {
             return self.nuppe_finalize(id);
         }
-        if !mk::oni_kind(kind) && !mk::bone_kind(kind) {
+        // Le gaki est un oni (ZombifiedPiglin, un Zombie), a son tachi pres.
+        let gaki = kind == mk::GAKI;
+        if !mk::oni_kind(kind) && !mk::bone_kind(kind) && !gaki {
             return;
         }
         let special = self.special_multiplier();
@@ -233,7 +235,7 @@ impl Server {
         let mut gear: [Option<Stack>; 5] = [None; 5];
         // L'armure : le casque d'abord, puis chaque piece suivante, toutes d'une matiere.
         // Le funayurei n'en porte jamais (Drowned.populateDefaultEquipmentSlots).
-        if kind != mk::FUNAYUREI && self.rng.d() < 0.15 * special {
+        if kind != mk::FUNAYUREI && !gaki && self.rng.d() < 0.15 * special {
             let tier = spawn_tier(self.rng.d());
             let stop = if hard { 0.1 } else { 0.25 };
             for slot in 0..4u8 {
@@ -244,7 +246,9 @@ impl Server {
             }
         }
         // L'arme de l'oni (Zombie.populateDefaultEquipmentSlots).
-        if kind == mk::FUNAYUREI {
+        if gaki {
+            gear[0] = Some(super::gaki::sword());
+        } else if kind == mk::FUNAYUREI {
             gear[0] = self.funa_weapon();
         } else if mk::oni_kind(kind) && self.rng.d() < if hard { 0.05 } else { 0.01 } {
             gear[0] = Some(Stack::new(
@@ -268,7 +272,7 @@ impl Server {
             }
         }
         let can_pick = self.rng.d() < 0.55 * special;
-        let baby = mk::oni_kind(kind) && self.rng.d() < 0.05;
+        let baby = (mk::oni_kind(kind) || gaki) && self.rng.d() < 0.05;
         // Le jockey : un petit oni sur vingt monte une poule a 5 blocs (3 en hauteur), sinon un sur vingt nait sur une
         // poule a lui (Zombie.finalizeSpawn).
         let jockey = if !baby {
@@ -282,9 +286,13 @@ impl Server {
         };
         // La horde (Zombie.handleAttributes) : renforts, recul, portee, et un chef de temps en temps.
         let mut horde = Horde { range: self.rng.d() * RANGE_SPREAD - self.rng.d() * RANGE_SPREAD, ..Horde::default() };
-        if mk::oni_kind(kind) {
+        if mk::oni_kind(kind) || gaki {
             horde.doors = self.rng.d() < 0.1 * special;
             self.roll_horde(&mut horde, kind, special);
+        }
+        // Le gaki n'appelle jamais de renforts (ZombifiedPiglin.randomizeReinforcementsChance).
+        if gaki {
+            horde.reinforce = 0.0;
         }
         // La coquille d'omugai du funayurei, une fois sur trente-trois (Drowned.finalizeSpawn).
         let shell = kind == mk::FUNAYUREI && self.rng.d() < 0.03;
@@ -405,7 +413,7 @@ impl Server {
             return;
         }
         let level = if m.kind == mk::SANZOKU && m.raid.is_some() { shared::rules::NORMAL } else { shared::rules::HARD };
-        let allowed = self.rules.difficulty >= level && (mk::oni_kind(m.kind) || m.raid.is_some()) && self.game.on(shared::gamerules::MOB_GRIEFING);
+        let allowed = self.rules.difficulty >= level && (mk::oni_kind(m.kind) || m.kind == mk::GAKI || m.raid.is_some()) && self.game.on(shared::gamerules::MOB_GRIEFING);
         let closed = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == DOOR && blocks::closed_door(b, bm));
         let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
         if let Some((p, t)) = m.horde.door {
@@ -548,6 +556,10 @@ impl Server {
     /// en difficile, des renforts (Zombie.hurtServer).
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
+        // Le gaki frappe appelle sa bande (voir `gaki`).
+        if self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::GAKI) {
+            return self.gaki_struck(mob_id, player);
+        }
         // Le nobushi frappe appelle les siens (voir `nobushi`).
         if fair && self.mobs.iter().any(|m| m.id == mob_id && mk::raider_friend(m.kind)) {
             self.nobushi_struck(mob_id, compagnons::Foe::Player(player));

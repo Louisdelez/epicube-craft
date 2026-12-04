@@ -75,6 +75,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::SHIKIGAMI => "un shikigami",
         mk::KIBA => "les kiba d'un onmyōji",
         mk::USHI_ONI => "un ushi-oni",
+        mk::GAKI => "un gaki",
         mk::YUKI_DARUMA => "un yuki-daruma",
         mk::GYOSHONIN => "un gyoshonin",
         mk::KARAKURI => "un karakuri",
@@ -154,7 +155,8 @@ impl Server {
     /// Un monstre rode-t-il a moins de 8 blocs du futon (5 en hauteur) ?
     pub(crate) fn monsters_near(&self, bed: [i32; 3]) -> bool {
         let b = Vec3::new(bed[0] as f64 + 0.5, bed[1] as f64, bed[2] as f64 + 0.5);
-        self.mobs.iter().any(|m| shared::mobs::hostile(m.kind) && m.hp > 0.0 && (m.pos.x - b.x).abs() <= 8.0 && (m.pos.z - b.z).abs() <= 8.0 && (m.pos.y - b.y).abs() <= 5.0)
+        // Le gaki ne tient eveille que fache (ZombifiedPiglin.isPreventingPlayerRest).
+        self.mobs.iter().any(|m| shared::mobs::hostile(m.kind) && (m.kind != shared::mobs::GAKI || m.gaki.at.is_some()) && m.hp > 0.0 && (m.pos.x - b.x).abs() <= 8.0 && (m.pos.z - b.z).abs() <= 8.0 && (m.pos.y - b.y).abs() <= 5.0)
     }
 
     /// Les deux moities du futon (ou de la natte goza) dont `pos` est une moitie : le chevet, puis le pied. Un futon

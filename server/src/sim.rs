@@ -601,6 +601,10 @@ impl Server {
         if b == LAVA {
             return self.lava_ignites(p);
         }
+        // Un gaki sort parfois du voile d'un torii (voir `mobs::gaki`).
+        if b == ABYSS_PORTAL && m & 2 != 0 {
+            return self.portal_tick(p);
+        }
         // Les oeufs d'umigame se fendent et eclosent.
         if b == blocks::UMIGAME_TAMAGO {
             return self.tick_turtle_egg(p, m);

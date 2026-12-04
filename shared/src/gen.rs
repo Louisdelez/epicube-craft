@@ -1320,6 +1320,18 @@ pub fn fortress(seed: u32, rx: i32, rz: i32) -> Option<[i32; 3]> {
     Some([rx * FORT_REGION + rng.range(56, 73), rng.range(50, 62), rz * FORT_REGION + rng.range(56, 73)])
 }
 
+/// Ce bloc est-il dans une piece de forteresse (le donjon, ses ponts et leurs piles) ? La ou les monstres de la
+/// forteresse remplacent ceux de la contree (StructureSpawnOverride, PIECE).
+pub fn in_fortress(seed: u32, p: [i32; 3]) -> bool {
+    let Some(f) = fortress(seed, p[0].div_euclid(FORT_REGION), p[2].div_euclid(FORT_REGION)) else { return false };
+    let (dx, dy, dz) = (p[0] - f[0], p[1] - f[1], p[2] - f[2]);
+    let (ax, az) = (dx.abs(), dz.abs());
+    if ax <= 4 && az <= 4 {
+        return (0..=5).contains(&dy);
+    }
+    ((az <= 2 && ax <= 44) || (ax <= 2 && az <= 44)) && (-40..=5).contains(&dy)
+}
+
 /// Bloc de la forteresse a cette position relative a son centre, ou None hors de l'ouvrage :
 /// un donjon carre et quatre ponts en croix, portes par des piles.
 fn fortress_block(dx: i32, dy: i32, dz: i32) -> Option<B> {

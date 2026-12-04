@@ -212,6 +212,9 @@ pub const KIBA: u8 = 95;
 /// L'ushi-oni, le boeuf-demon des assaillants (le ravageur, Ravager) : 100 PV, 12 de coup ; pare au bouclier, il
 /// est etourdi puis rugit et rejette tout autour de lui ; il brise les feuillages.
 pub const USHI_ONI: u8 = 96;
+/// Le gaki, l'affame de Yomi (le piglin zombifie, ZombifiedPiglin) : 20 PV, 2 d'armure, 5 de coup et un tachi d'or ;
+/// neutre, il ne s'en prend qu'a qui le frappe, et toute la bande avec lui ; le feu ne le blesse pas.
+pub const GAKI: u8 = 97;
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
@@ -262,7 +265,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI)
+}
+
+/// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo et le gaki.
+pub fn fire_immune(kind: u8) -> bool {
+    matches!(kind, BRAISIER | GAKI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -401,6 +409,8 @@ pub fn sheet(kind: u8) -> Sheet {
         KIBA => sh(1.0, 0.0, 6.0, 0.0, 0.0, (0.25, 0.8)),
         // Le ravageur : 100 PV, 0,3 de vitesse, 12 de coup, 32 blocs de suivi, 1,95 x 2,2.
         USHI_ONI => sh(100.0, 2.65, 12.0, 0.0, 32.0, (0.975, 2.2)),
+        // Le piglin zombifie : 20 PV, 0,23 de vitesse, 5 de coup, 2 d'armure, 35 blocs de suivi, 0,6 x 1,95.
+        GAKI => sh(20.0, 2.4, 5.0, 2.0, 35.0, (0.3, 1.95)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

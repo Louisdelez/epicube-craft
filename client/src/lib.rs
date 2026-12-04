@@ -4416,15 +4416,22 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
                 push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || m.kind == mk::KARAKURI)) {
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI))) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
                 let golem = m.kind == mk::KARAKURI;
-                let charge = m.state >= 1.0 && !golem;
+                let charge = m.state >= 1.0 && !golem && m.kind != mk::GAKI;
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
                 let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else { 0.6 };
-                let hand = if golem { Vec3::new(0.0, 0.3, 0.22) } else { Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14) };
+                // Le gaki, maigre, tient son tachi plus pres du corps.
+                let hand = if golem {
+                    Vec3::new(0.0, 0.3, 0.22)
+                } else if m.kind == mk::GAKI {
+                    Vec3::new(0.25, 0.86, 0.1)
+                } else {
+                    Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14)
+                };
                 let center = (hand + grip * Vec3::Y * size * 0.25) * k;
                 push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
             }

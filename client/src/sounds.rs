@@ -127,6 +127,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::SHIKIGAMI => ("coup_tissu", 1.8),
         // L'ushi-oni mugit, profond.
         mk::USHI_ONI => ("cerf", 0.45),
+        // Le gaki grogne, rauque et affame.
+        mk::GAKI => ("sanglier", 0.6),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -482,6 +484,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("explosion", Some(at), 0.6, 0.5, audio::RANGE),
             1 => audio::play_tuned("coup_bois", Some(at), 1.0, 0.5, audio::RANGE),
             _ => audio::play_tuned("cerf", Some(at), 0.8, 0.7, audio::RANGE),
+        },
+        // Le gaki se fache (0) ou grogne.
+        kind::GAKI => match pitch {
+            0 => audio::play_tuned("sanglier", Some(at), 1.0, 0.45, audio::RANGE),
+            _ => audio::play_tuned("sanglier", Some(at), 0.8, 0.6, audio::RANGE),
         },
         kind::SANZOKU => match pitch {
             0 => audio::play_tuned("villageois", Some(at), 0.9, 0.5, audio::RANGE),

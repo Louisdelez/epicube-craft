@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 97] = [
+pub const NAMES: [&str; 98] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -111,6 +111,7 @@ pub const NAMES: [&str; 97] = [
     "shikigami",
     "kiba",
     "ushi_oni",
+    "gaki",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1813,6 +1814,61 @@ fn ushi_oni(v: &mut Vec<Raw>) {
     pair(v, [0.46, 1.6, 1.0], [0.06, 0.12, 0.1], mane);
 }
 
+/// Le gaki, l'affame de Yomi : la peau cendree tirant sur le vert, les cotes saillantes au-dessus d'un ventre
+/// enorme et tendu, des bras et des jambes d'os ; un pagne blanc de mort en lambeaux, la corde de paille a la taille ;
+/// la tete trop grosse aux joues creuses, les yeux jaunes qui luisent au fond des orbites, la bouche fendue aux dents
+/// pointues, quelques meches noires hirsutes et deux bosses de corne au front. Son tachi d'or est dessine a part.
+fn gaki(v: &mut Vec<Raw>) {
+    let (skin, belly, rib, shade) = ([150, 162, 140], [176, 184, 158], [118, 128, 110], [96, 104, 92]);
+    let (cloth, rope, hair, eye, mouth, tooth) = ([222, 214, 194], [176, 144, 88], [34, 30, 36], [250, 214, 72], [86, 22, 30], [244, 238, 220]);
+    // Les jambes d'os, les genoux noueux, les pieds nus.
+    legs(v, [0.1, 0.4, 0.0], [0.06, 0.36, 0.065], skin, 1);
+    legs(v, [0.1, 0.42, 0.0], [0.075, 0.045, 0.08], rib, 1);
+    feet(v, [0.1, 0.03, 0.04], [0.075, 0.03, 0.11], shade, 1, 0.76);
+    // Le pagne en lambeaux et sa corde.
+    b(v, [0.0, 0.8, 0.0], [0.21, 0.07, 0.15], cloth);
+    b(v, [0.0, 0.66, 0.155], [0.09, 0.09, 0.004], cloth);
+    b(v, [0.11, 0.69, 0.152], [0.03, 0.06, 0.004], cloth);
+    b(v, [0.0, 0.66, -0.155], [0.12, 0.1, 0.004], cloth);
+    b(v, [0.0, 0.86, 0.0], [0.215, 0.022, 0.155], rope);
+    b(v, [0.06, 0.82, 0.158], [0.02, 0.05, 0.004], rope);
+    // Le ventre tendu, le nombril ; le torse maigre aux cotes saillantes.
+    b(v, [0.0, 1.02, 0.03], [0.23, 0.17, 0.19], belly);
+    b(v, [0.0, 1.04, 0.222], [0.15, 0.12, 0.004], [186, 194, 168]);
+    b(v, [0.0, 0.98, 0.227], [0.02, 0.02, 0.004], shade);
+    b(v, [0.0, 1.3, 0.0], [0.18, 0.14, 0.11], skin);
+    for k in 0..3 {
+        pair(v, [0.09, 1.36 - 0.07 * k as f32, 0.112], [0.065, 0.012, 0.004], rib);
+    }
+    b(v, [0.0, 1.43, 0.0], [0.2, 0.03, 0.115], skin);
+    // Les bras d'os qui pendent, les coudes, les mains crochues.
+    legs(v, [0.25, 1.15, 0.02], [0.05, 0.28, 0.055], skin, -1);
+    legs(v, [0.25, 1.12, 0.02], [0.062, 0.04, 0.065], rib, -1);
+    feet(v, [0.25, 0.84, 0.05], [0.055, 0.05, 0.06], shade, -1, 1.43);
+    // Le cou maigre, la grosse tete.
+    b(v, [0.0, 1.49, 0.0], [0.06, 0.05, 0.06], skin);
+    b(v, [0.0, 1.71, 0.01], [0.21, 0.19, 0.2], skin);
+    // Les joues creuses, les orbites sombres, les yeux jaunes.
+    pair(v, [0.15, 1.62, 0.212], [0.05, 0.05, 0.004], shade);
+    pair(v, [0.085, 1.74, 0.211], [0.06, 0.045, 0.004], [52, 46, 50]);
+    pair(v, [0.085, 1.74, 0.215], [0.032, 0.03, 0.004], eye);
+    pair(v, [0.085, 1.74, 0.219], [0.012, 0.022, 0.004], BLACK);
+    pair_r(v, [0.09, 1.8, 0.214], [0.06, 0.012, 0.004], hair, [0.0, 0.0, 16.0]);
+    // La bouche fendue, les dents pointues.
+    b(v, [0.0, 1.6, 0.212], [0.11, 0.028, 0.004], mouth);
+    for x in [-0.08f32, -0.04, 0.0, 0.04, 0.08] {
+        b(v, [x, 1.615, 0.216], [0.01, 0.013, 0.004], tooth);
+    }
+    pair(v, [0.11, 1.585, 0.216], [0.01, 0.013, 0.004], tooth);
+    // Les meches hirsutes, les bosses de corne.
+    b(v, [0.0, 1.9, -0.02], [0.17, 0.03, 0.16], hair);
+    pair_r(v, [0.17, 1.86, -0.06], [0.05, 0.1, 0.12], hair, [0.0, 0.0, -24.0]);
+    r(v, [0.0, 1.8, -0.2], [0.14, 0.14, 0.02], hair, [12.0, 0.0, 0.0]);
+    r(v, [0.05, 1.96, 0.02], [0.02, 0.07, 0.02], hair, [0.0, 0.0, -26.0]);
+    r(v, [-0.07, 1.95, -0.06], [0.02, 0.06, 0.02], hair, [14.0, 0.0, 20.0]);
+    pair_r(v, [0.08, 1.9, 0.12], [0.03, 0.035, 0.03], [208, 196, 170], [0.0, 0.0, 14.0]);
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -2995,6 +3051,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         SHIKIGAMI => shikigami(&mut v),
         KIBA => kiba(&mut v),
         USHI_ONI => ushi_oni(&mut v),
+        GAKI => gaki(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),
