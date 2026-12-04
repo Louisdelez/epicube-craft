@@ -209,7 +209,7 @@ impl Server {
         let mut hits = Vec::new();
         let rode = c.riding;
         for m in self.mobs.iter().filter(|m| m.hp > 0.0 && Some(m.id) != rode && m.seat.is_none_or(|v| Some(v) != rode)) {
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = m.dims();
             let lo = m.pos - Vec3::new(hw + e, e, hw + e);
             let hi = m.pos + Vec3::new(hw + e, h + e, hw + e);
             if let Some(t) = enters(from, to, lo, hi) {
@@ -457,7 +457,7 @@ impl Server {
             return;
         }
         let used = used - k.delay;
-        let eye = m.pos + Vec3::Y * mk::size(m.kind).1 * 0.85;
+        let eye = m.pos + Vec3::Y * m.dims().1 * 0.85;
         let aim = m.target.and_then(|t| self.clients.get(&t)).map(|c| c.eye());
         let dir = aim.map(|a| (a - eye).normalize_or_zero()).filter(|d| *d != Vec3::ZERO).unwrap_or(Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos()));
         let ride = m.seat;
@@ -483,7 +483,7 @@ impl Server {
         let e = items::HOKO_MARGIN;
         let mut hits = Vec::new();
         for o in self.mobs.iter().filter(|o| o.hp > 0.0 && o.id != id && Some(o.id) != ride && (ride.is_none() || o.seat != ride)) {
-            let (hw, h) = mk::size(o.kind);
+            let (hw, h) = o.dims();
             if let Some(t) = enters(from, to, o.pos - Vec3::new(hw + e, e, hw + e), o.pos + Vec3::new(hw + e, h + e, hw + e)) {
                 hits.push((t, Cible::Mob(o.id)));
             }

@@ -362,7 +362,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:stone_button` | 0,5 ; impulsion 20 ticks (1 s) | Sceau hanko `BUTTON` | identique : 0,5/0,5, 20 ticks (`props.rs`, `server/src/signal.rs`) | — |
 | `minecraft:stone_pressure_plate` | plaque de pierre : joueurs et créatures seulement | Dalle de sanctuaire `STONE_PLATE` | identique : 0,5, ne sent que les êtres vivants | — |
 | `minecraft:light_weighted_pressure_plate` `minecraft:heavy_weighted_pressure_plate` (×2) | plaques pondérées : signal selon le nombre d'entités | Plateaux de balance léger et lourd `LIGHT_PLATE`, `HEAVY_PLATE` | identique : un cran par entité, un cran par dix | — |
-| `minecraft:piston` `minecraft:sticky_piston` `minecraft:piston_head` (×3) | poussoir (12 blocs), gluant ; tête 1,5 | Poussoirs karakuri `PISTON` `STICKY_PISTON` `PISTON_HEAD` blocks.rs:63-66 | identique (recette gluante : un onigiri en guise de boule de slime, craft.rs:142) | — |
+| `minecraft:piston` `minecraft:sticky_piston` `minecraft:piston_head` (×3) | poussoir (12 blocs), gluant ; tête 1,5 | Poussoirs karakuri `PISTON` `STICKY_PISTON` `PISTON_HEAD` blocks.rs:63-66 | identique (recette gluante : un mochi, la boule de slime, sur le poussoir — D10h) | — |
 | `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | — | absent (technique) | — |
 | `minecraft:observer` | 3/3 ; pioche requise ; impulsion au changement | Daruma guetteur `OBSERVER` blocks.rs:68 | différent : récoltable à la main | — |
 | `minecraft:redstone_lamp` | 0,3 ; lumière 15 alimentée ; 4 poudres + 1 pierre lumineuse | Lanterne andon `LAMP` blocks.rs:39 | différent : recette 4 shoji + 1 poudre (craft.rs:132) | — |

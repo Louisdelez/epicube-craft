@@ -143,6 +143,7 @@ local VOIX: { [number]: { any } } = {
 	[69] = { "squelette", 0.75 },
 	[70] = { "squelette", 1.15 },
 	[71] = { "araignee", 1.5 },
+	[72] = { "plouf", 1.3 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -266,6 +267,10 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 70 then
+		-- Le nuppeppo saute : un flop mou, plus grave a mesure qu'il est grand (la hauteur est sa taille).
+		local taille = math.clamp(math.floor(hauteur), 1, 4)
+		Bruits.jouer("coup_tissu", ou, 0.3 + 0.1 * taille, 1.6 / math.sqrt(taille))
 	elseif genre == 69 then
 		-- L'oni : il frappe une porte en bois (0), la porte cede (1), il pietine des oeufs d'umigame (2) ; le suna-oni
 		-- noye devient oni (3), l'oni noye devient funayurei (4).

@@ -217,6 +217,10 @@ impl Server {
         if kind == mk::SPIDER {
             return self.spider_finalize(id);
         }
+        // Le nuppeppo : sa taille (voir `nuppe`).
+        if kind == mk::NUPPEPPO {
+            return self.nuppe_finalize(id);
+        }
         if !mk::oni_kind(kind) && !mk::bone_kind(kind) {
             return;
         }
@@ -348,7 +352,7 @@ impl Server {
             }
             return;
         }
-        let (_, h) = mk::size(m.kind);
+        let (_, h) = m.dims();
         let eye = cell(m.pos + Vec3::Y * h * 0.85);
         if self.world.get(eye).is_some_and(|(b, _)| b == WATER) {
             m.horde.wet += 1;
@@ -491,7 +495,7 @@ impl Server {
         if !m.loot.can_pick || m.hp <= 0.0 || !self.game.on(shared::gamerules::MOB_GRIEFING) {
             return;
         }
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let mut taken = None;
         for d in self.drops.iter().filter(|d| d.age >= d.delay) {
             // Sa boite elargie d'un bloc de chaque cote (pas en hauteur).
@@ -705,6 +709,15 @@ impl Server {
                         m.set_gear(1 + slot as usize, Some(Stack::new(items::armor_id(slot, t), 1)));
                     }
                 }
+            }
+        }
+        // Trois nuppeppo : petit, moyen, grand.
+        for (x, size) in [(-4.0, 1u8), (0.0, 2), (4.5, 4)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::NUPPEPPO, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 3.0), 0.0, 1.0);
+            self.set_nuppe_size(id, size);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
             }
         }
         // Un jockey de tsuchigumo et une jorogumo.

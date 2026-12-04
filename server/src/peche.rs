@@ -117,7 +117,7 @@ impl Server {
                     let next = h.pos + h.vel * DT;
                     let cell = [next.x.floor() as i32, next.y.floor() as i32, next.z.floor() as i32];
                     let hit = self.mobs.iter().find(|m| {
-                        let (hw, mh) = mk::size(m.kind);
+                        let (hw, mh) = m.dims();
                         let d = next - m.pos;
                         !mk::vehicle(m.kind) && d.x.abs() < hw + 0.13 && d.z.abs() < hw + 0.13 && d.y > -0.13 && d.y < mh + 0.13
                     });
@@ -174,7 +174,7 @@ impl Server {
                     }
                 }
                 HookState::Caught(mob) => match self.mobs.iter().find(|m| m.id == mob) {
-                    Some(m) => h.pos = m.pos + Vec3::Y * mk::size(m.kind).1 * 0.8,
+                    Some(m) => h.pos = m.pos + Vec3::Y * m.dims().1 * 0.8,
                     None => h.state = HookState::Flying,
                 },
                 HookState::Ground => {}

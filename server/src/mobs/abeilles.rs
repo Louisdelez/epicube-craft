@@ -64,7 +64,7 @@ impl Server {
 
     /// Un pas de la vie d'une abeille dehors (dans la boucle des creatures, hors de `self.mobs`).
     pub(super) fn bee_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], lovers: &[(u32, u8, Vec3)], acts: &mut Vec<Act>) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let day = self.is_day();
         let rain = self.weather.rain;
         m.bee.out -= DT;

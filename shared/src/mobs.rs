@@ -146,6 +146,8 @@ pub const DORO_BUSHI: u8 = 69;
 pub const KARE_BUSHI: u8 = 70;
 /// La jorogumo, l'araignee des galeries (l'araignee venimeuse) : petite, 12 PV, sa morsure empoisonne.
 pub const JOROGUMO: u8 = 71;
+/// Le nuppeppo, l'amas de chair qui saute (le slime) : de taille 1, 2 ou 4 (son etat), il se divise a sa mort.
+pub const NUPPEPPO: u8 = 72;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -161,13 +163,40 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
 /// doro-bushi et le kare-bushi.
 pub fn bone_kind(kind: u8) -> bool {
     matches!(kind, SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI)
+}
+
+/// Le nuppeppo (Slime) : sa taille est son etat (1, 2 ou 4) ; sa boite fait 0,52 x taille de cote, ses PV le carre de
+/// sa taille, ses coups sa taille (rien a la taille 1), sa vitesse 0,2 + 0,1 x taille (en blocs par seconde ici, a la
+/// mesure de l'oni).
+pub mod nuppe {
+    /// La taille d'un nuppeppo d'apres son etat (1 au moins).
+    pub fn size(state: i16) -> u8 {
+        state.clamp(1, 127) as u8
+    }
+    pub fn hp(size: u8) -> f64 {
+        (size as f64) * (size as f64)
+    }
+    pub fn damage(size: u8) -> f64 {
+        if size > 1 {
+            size as f64
+        } else {
+            0.0
+        }
+    }
+    pub fn speed(size: u8) -> f64 {
+        (0.2 + 0.1 * size as f64) * 2.4 / 0.23
+    }
+    /// Sa boite : demi-largeur et hauteur.
+    pub fn dims(size: u8) -> (f64, f64) {
+        (0.26 * size as f64, 0.52 * size as f64)
+    }
 }
 
 /// Les araignees (la classe Spider) : la tsuchigumo et la jorogumo.
@@ -218,6 +247,8 @@ pub fn sheet(kind: u8) -> Sheet {
         DORO_BUSHI | KARE_BUSHI => sh(16.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         SPIDER => sh(16.0, 3.2, 2.0, 0.0, 16.0, (0.7, 0.9)),
         JOROGUMO => sh(12.0, 3.2, 2.0, 0.0, 16.0, (0.35, 0.5)),
+        // Le nuppeppo de taille 1 : ses chiffres suivent sa taille (`nuppe`).
+        NUPPEPPO => sh(1.0, 3.1, 0.0, 0.0, 16.0, (0.26, 0.52)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
         SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
         BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),

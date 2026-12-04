@@ -42,7 +42,7 @@ fn ceiling(world: &World, p: [i32; 3]) -> bool {
 impl Server {
     /// Un tick de komori.
     pub(super) fn komori_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)]) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let top = cell(m.pos + Vec3::Y * (h + 0.05));
         if m.komori.hanging {
             let near = players.iter().any(|p| p.1.distance(m.pos) < 4.0);

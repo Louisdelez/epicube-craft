@@ -99,7 +99,7 @@ pub(crate) fn from_bucket(art: u64) -> Option<(u8, f64, f64)> {
 impl Server {
     /// Un tick d'osanshouo.
     pub(super) fn osanshouo_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);
         let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));

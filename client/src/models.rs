@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 72] = [
+pub const NAMES: [&str; 73] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -86,6 +86,7 @@ pub const NAMES: [&str; 72] = [
     "doro_bushi",
     "kare_bushi",
     "jorogumo",
+    "nuppeppo",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -482,6 +483,24 @@ fn tsuchigumo(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.9 * x, 0.3, z), h: Vec3::new(0.04, 0.3, 0.04), color: BLACK, rot: Vec3::new(0.0, 0.0, -12.0 * x), pivot: hip, leg });
         }
     }
+}
+
+fn nuppeppo(v: &mut Vec<Raw>) {
+    // Nuppeppo : un amas de chair rose pale, plisse de bourrelets, deux yeux ensommeilles et une bouche molle, de
+    // petits moignons de bras ; a sa taille 1 (0,52 de cote), le jeu l'agrandit selon sa taille.
+    let (flesh, fold, pale, dark) = ([236, 196, 180], [214, 164, 150], [248, 222, 210], [96, 54, 52]);
+    b(v, [0.0, 0.22, 0.0], [0.26, 0.22, 0.25], flesh);
+    b(v, [0.0, 0.47, -0.02], [0.2, 0.05, 0.2], pale);
+    b(v, [-0.06, 0.53, -0.04], [0.11, 0.03, 0.11], flesh);
+    for (y, w) in [(0.12, 0.262), (0.3, 0.262)] {
+        b(v, [0.0, y, 0.0], [w, 0.012, 0.252], fold);
+    }
+    pair(v, [0.1, 0.33, 0.251], [0.045, 0.012, 0.004], dark);
+    pair(v, [0.1, 0.35, 0.252], [0.05, 0.006, 0.004], fold);
+    b(v, [0.0, 0.22, 0.251], [0.06, 0.025, 0.004], dark);
+    b(v, [0.0, 0.2, 0.253], [0.035, 0.01, 0.003], [200, 110, 110]);
+    pair(v, [0.28, 0.2, 0.06], [0.04, 0.06, 0.05], flesh);
+    pair(v, [0.14, 0.02, 0.1], [0.06, 0.02, 0.06], fold);
 }
 
 fn jorogumo(v: &mut Vec<Raw>) {
@@ -2226,6 +2245,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         DORO_BUSHI => doro_bushi(&mut v),
         KARE_BUSHI => kare_bushi(&mut v),
         JOROGUMO => jorogumo(&mut v),
+        NUPPEPPO => nuppeppo(&mut v),
         _ => player(&mut v),
     }
     v

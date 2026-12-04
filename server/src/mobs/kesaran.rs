@@ -109,7 +109,7 @@ impl Server {
     /// Il ramasse ce qui est a sa portee.
     fn kesaran_pick(&mut self, m: &mut Mob) {
         let Some(held) = m.hand else { return };
-        let (_, h) = mk::size(m.kind);
+        let (_, h) = m.dims();
         let center = m.pos + Vec3::Y * h * 0.5;
         let mut gone = Vec::new();
         for d in self.drops.iter_mut() {
@@ -151,7 +151,7 @@ impl Server {
 
     /// Un tick de kesaran.
     pub(super) fn kesaran_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         m.kesaran.pickup_cd -= 1;
         if let Some((_, t)) = &mut m.kesaran.note {
             *t -= 1;

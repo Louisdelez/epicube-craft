@@ -46,6 +46,8 @@ const MONSTERS: &[Entry] = &[
     Entry { kind: mk::SHADE, weight: 10, min: 1, max: 4 },
     // Le funayurei des eaux profondes (5, seul), comme le drowned des oceans ; il ne nait que dans l'eau.
     Entry { kind: mk::FUNAYUREI, weight: 5, min: 1, max: 1 },
+    // Le nuppeppo (100, par quatre), comme le slime : ses propres regles de naissance (voir `mobs::nuppe`).
+    Entry { kind: mk::NUPPEPPO, weight: 100, min: 4, max: 4 },
 ];
 
 const CREATURES: &[Entry] = &[
@@ -495,7 +497,13 @@ impl Server {
                         false
                     } else {
                         *budget -= 1;
-                        self.dark_enough([px, y, pz])
+                        // Le nuppeppo ne demande pas le noir : les marais au clair de lune, ou les chunks a nuppeppo.
+                        if kind == mk::NUPPEPPO {
+                            let swamp = shared::gen::column(self.world.seed, px, pz).1 == shared::gen::Biome::Swamp;
+                            self.nuppe_spawn_rule([px, y, pz], swamp)
+                        } else {
+                            self.dark_enough([px, y, pz])
+                        }
                     }
                 } else if !animal_ground(kind, fb) {
                     false
@@ -790,6 +798,7 @@ mod tests {
         assert_eq!((weight(&swamp, mk::SKELETON), weight(&swamp, mk::DORO_BUSHI)), (70, 30));
         assert_eq!(weight(&monsters(shared::gen::Biome::Plains), mk::SKELETON), 100);
         assert!(is_monster(mk::DORO_BUSHI) && despawns(mk::YUKI_BUSHI));
+        assert_eq!(weight(&monsters(shared::gen::Biome::Forest), mk::NUPPEPPO), 100);
     }
 
     /// D9a : l'ika nait dans les eaux de surface, la hotaru-ika dans les eaux noires des profondeurs, jamais a

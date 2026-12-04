@@ -311,7 +311,7 @@ pub(crate) fn ridden_step(world: &World, m: &mut Mob, yaw: f64, keys: u8, wet: b
     let pig = m.kind == mk::PIG;
     let camel = m.kind == mk::RAKUDA;
     let still = settled(m);
-    let (hw, h) = mk::size(m.kind);
+    let (hw, h) = m.dims();
     if !still {
         m.yaw = yaw;
     }

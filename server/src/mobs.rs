@@ -31,6 +31,7 @@ pub(crate) mod oni;
 pub(crate) mod funayurei;
 pub(crate) mod bushi;
 pub(crate) mod kumo;
+pub(crate) mod nuppe;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -123,6 +124,10 @@ pub struct Mob {
     pub(crate) jockey: bool,
     /// Ce que porte et fait le funayurei (voir `funayurei`).
     pub(crate) funa: funayurei::Funa,
+    /// La taille d'un nuppeppo (1, 2 ou 4 ; 0 pour les autres), voir `nuppe`.
+    pub(crate) size: u8,
+    /// Les ticks avant son prochain bond.
+    pub(crate) hop: i32,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -241,6 +246,8 @@ enum Act {
     Shoot(Vec3, Vec3, u8),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
     Arrow(Vec3, Vec3, f64, Option<u16>),
+    /// Le nuppeppo qui meurt se divise (voir `nuppe`).
+    Split(Vec3, u8, Option<u32>),
     Drop(Vec3, Stack),
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
@@ -293,7 +300,7 @@ fn cell(p: Vec3) -> [i32; 3] {
 const PATHS_PER_TICK: u32 = 8;
 
 fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
-    let (hw, h) = mk::size(m.kind);
+    let (hw, h) = m.dims();
     let range = m.follow_range();
     m.path_cd -= 1;
     if ((m.path_cd <= 0 && (m.path.is_empty() || goal.distance(m.path_goal) > 1.0)) || m.stuck > 2.0) && *budget > 0 {
@@ -414,6 +421,7 @@ impl Server {
                     .or_else(|| mejiro::shown_state(m))
                     .or_else(|| osanshouo::shown_state(m))
                     .or_else(|| m.fleece_state())
+                    .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
@@ -544,6 +552,8 @@ impl Server {
             horde: oni::Horde::default(),
             jockey: false,
             funa: funayurei::Funa::default(),
+            size: 0,
+            hop: 0,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -822,7 +832,7 @@ impl Server {
     /// Le yurei s'eclipse (EnderMan.teleport) : un point tire a 32 blocs alentour et 32 de haut, puis le sol en
     /// dessous ; seize essais.
     pub(crate) fn shade_blink(&mut self, m: &mut Mob) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         for _ in 0..16 {
             let x = m.pos.x + (self.rng.d() - 0.5) * 64.0;
             let mut y = (m.pos.y + self.rng.range(0, 64) as f64 - 32.0).floor();
@@ -1064,7 +1074,7 @@ impl Server {
             m.atk_cd -= DT;
             m.hurt_cd -= DT;
             m.tp_cd -= DT;
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = m.dims();
             if m.kind == mk::WYRM {
                 m.phase_t -= DT;
                 let prey = near.filter(|(p, d)| !p.3 && *d < 140.0);
@@ -1344,6 +1354,8 @@ impl Server {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                     }
+                    // Le nuppeppo chasse en sautant (voir plus bas, `nuppe`).
+                    mk::NUPPEPPO => {}
                     // Le funayurei arme d'un yari le lance (voir `funayurei`).
                     mk::FUNAYUREI if m.hand.is_some_and(|st| st.id == items::YARI) => {
                         want = self.funa_throw(m, *ppos, speed, difficulty, &mut paths, &mut acts);
@@ -1575,6 +1587,11 @@ impl Server {
                 }
             }
 
+            // Le nuppeppo ne va que par bonds, et frappe qui le touche (voir `nuppe`).
+            if m.kind == mk::NUPPEPPO && reins.is_none() && m.seat.is_none() && m.hp > 0.0 {
+                let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p.0, p.1));
+                self.nuppe_hop(m, prey, &mut want, &mut face, &mut acts);
+            }
             // L'usagi ne va que par bonds.
             if m.kind == mk::USAGI && reins.is_none() && m.seat.is_none() {
                 let panic = m.panic > 0.0;
@@ -1773,7 +1790,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -1787,6 +1804,9 @@ impl Server {
                     self.pet_died(m);
                 }
                 wyrm_dead |= m.kind == mk::WYRM;
+                if m.kind == mk::NUPPEPPO && m.size > 1 {
+                    acts.push(Act::Split(m.pos, m.size, m.target));
+                }
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
                 let drops = self.game.on(shared::gamerules::MOB_DROPS);
@@ -1802,8 +1822,9 @@ impl Server {
                         mk::BRAISIER => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
-                        // La poule d'un jockey : 10.
+                        // La poule d'un jockey : 10. Le nuppeppo : sa taille.
                         mk::CHICKEN if m.jockey => 10,
+                        mk::NUPPEPPO => m.size.max(1) as u32,
                         // Le petit oni : deux fois et demie l'adulte.
                         k if mk::oni_kind(k) && m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
@@ -1825,6 +1846,7 @@ impl Server {
                     }).collect(),
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
+                    None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
                     None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
                     // Le panda : un bambou, et ce qu'il tenait en gueule.
                     None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
@@ -1998,6 +2020,7 @@ impl Server {
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
+                Act::Split(at, size, target) => self.nuppe_split(at, size, target),
                 Act::Arrow(from, vel, base, tip) => {
                     self.spawn_shot(from, vel, 0, base, None, None);
                     if let Some(t) = tip {
@@ -2256,7 +2279,7 @@ impl Server {
                 // Les tirs d'un joueur blessent les creatures ; le crachat d'une kamoshika aussi, sauf elle.
                 if !done && (p.owner.is_some() || p.by.is_some()) {
                     for m in self.mobs.iter_mut().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0 && Some(m.id) != p.by) {
-                        let (hw, h) = mk::size(m.kind);
+                        let (hw, h) = m.dims();
                         let d = p.pos - m.pos;
                         // Sa boite, elargie de 0,3 de chaque cote (ProjectileUtil.getEntityHitResult).
                         if d.x.abs() < hw + 0.3 && d.z.abs() < hw + 0.3 && d.y > -0.3 && d.y < h + 0.3 {
@@ -2745,7 +2768,7 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
-        let (reach, h) = mk::size(m.kind);
+        let (reach, h) = m.dims();
         let held = c.held();
         let w = items::weapon(held);
         let eye = c.eye();
@@ -2835,7 +2858,7 @@ impl Server {
         if m.kind == mk::SHADE && m.hp > 0.0 {
             let a = self.rng.d() * std::f64::consts::TAU;
             let dest = m.pos + Vec3::new(a.sin() * 8.0, 0.5, a.cos() * 8.0);
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = m.dims();
             if !overlaps(&self.world, dest, hw, h) {
                 m.pos = dest;
             }

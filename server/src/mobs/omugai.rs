@@ -90,7 +90,7 @@ fn look(yaw: f64, pitch: f64) -> Vec3 {
 impl Server {
     /// Un tick d'omugai ; `rider` : son cavalier, s'il en a un.
     pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);
         let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));

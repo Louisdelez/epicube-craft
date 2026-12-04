@@ -217,7 +217,7 @@ impl Server {
         self.mobs
             .iter()
             .find(|m| {
-                let (hw, h) = mk::size(m.kind);
+                let (hw, h) = m.dims();
                 m.hp > 0.0
                     && mk::cargo_slots(m.kind) > 0
                     && m.pos.x - hw < x + 1.0
@@ -270,7 +270,7 @@ impl Server {
             .iter()
             .filter(|m| mk::vehicle(m.kind) && m.hp > 0.0)
             .filter_map(|m| {
-                let (hw, h) = mk::size(m.kind);
+                let (hw, h) = m.dims();
                 let (mut lava, mut flames) = (false, 0);
                 for x in (m.pos.x - hw).floor() as i32..=(m.pos.x + hw).floor() as i32 {
                     for y in m.pos.y.floor() as i32..=(m.pos.y + h).floor() as i32 {

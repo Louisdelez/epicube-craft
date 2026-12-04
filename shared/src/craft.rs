@@ -378,7 +378,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &[" I ", "III", " S "], &[('I', iron), ('S', s)], TETSUBO, 1);
         add(&mut v, &[" BT", "B T", " BT"], &[('B', BAMBOO as Id), ('T', STRING)], YUMI, 1);
         // La tsuna (la laisse) : cinq fils, deux carres et un en bas a droite, donnent deux tsuna.
-        add(&mut v, &["TT ", "TT ", "  T"], &[('T', STRING)], TSUNA, 2);
+        // Quatre fils noues autour d'un mochi (la laisse : une boule de slime).
+        add(&mut v, &["TT ", "TG ", "  T"], &[('T', STRING), ('G', MOCHI)], TSUNA, 2);
         add(&mut v, &["F", "S", "E"], &[('F', FLINT), ('S', s), ('E', FEATHER)], ARROW, 4);
         add(&mut v, &["I", "T"], &[('I', iron), ('T', STRING)], KUNAI, 4);
         add(&mut v, &["PIP", "PPP", " P "], &[('P', p), ('I', iron)], SHIELD, 1);
@@ -522,7 +523,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["II", "II", "II"], &[('I', IRON_INGOT)], IRON_DOOR as Id, 3);
         add(&mut v, &["PPP", "CIC", "CVC"], &[('P', p), ('C', c), ('I', IRON_INGOT), ('V', d)], PISTON as Id, 1);
         // Le riz colle : un onigiri rend le poussoir gluant.
-        add(&mut v, &["O", "K"], &[('O', BREAD), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
+        // Un mochi sur le poussoir (la boule de slime sur le piston).
+        add(&mut v, &["O", "K"], &[('O', MOCHI), ('K', PISTON as Id)], STICKY_PISTON as Id, 1);
         add(&mut v, &["CCC", "VVE", "CCC"], &[('C', c), ('V', d), ('E', EMBER_CRYSTAL)], OBSERVER as Id, 1);
         add(&mut v, &["VVV", "VVV", "VVV"], &[('V', d)], VOLT_BLOCK as Id, 1);
         add(&mut v, &["B"], &[('B', VOLT_BLOCK as Id)], d, 9);

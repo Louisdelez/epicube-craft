@@ -163,6 +163,8 @@ pub mod sound {
     /// L'oni : `pitch` 0 il frappe une porte en bois, 1 la porte cede, 2 il pietine des oeufs d'umigame, 3 le suna-oni
     /// noye devient oni, 4 l'oni noye devient funayurei.
     pub const ONI: u8 = 69;
+    /// Le nuppeppo qui saute : `pitch` sa taille.
+    pub const NUPPE: u8 = 70;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

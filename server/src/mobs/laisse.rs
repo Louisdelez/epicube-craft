@@ -100,7 +100,7 @@ pub(crate) fn leashable(m: &Mob) -> bool {
 
 /// Le corps d'une creature, pour la laisse.
 fn body(m: &Mob) -> Body {
-    let (hw, h) = mk::size(m.kind);
+    let (hw, h) = m.dims();
     Body { pos: m.pos, vel: m.vel, w: hw * 2.0, h }
 }
 
@@ -636,12 +636,15 @@ mod tests {
         srv.drops.iter().filter(|d| d.stack.id == items::TSUNA).count()
     }
 
-    /// Cinq fils, deux carres et un en bas a droite, donnent deux tsuna.
+    /// Quatre fils autour d'un mochi (la boule de slime), un en bas a droite, donnent deux tsuna ; cinq fils, rien.
     #[test]
-    fn five_strings_make_two_tsuna() {
+    fn four_strings_and_a_mochi_make_two_tsuna() {
         let s = Some(Stack::new(items::STRING, 1));
-        let grid = [s, s, None, s, s, None, None, None, s];
+        let g = Some(Stack::new(items::MOCHI, 1));
+        let grid = [s, s, None, s, g, None, None, None, s];
         assert_eq!(shared::craft::result(&grid), Some(Stack::new(items::TSUNA, 2)));
+        let grid = [s, s, None, s, s, None, None, None, s];
+        assert_eq!(shared::craft::result(&grid), None);
     }
 
     /// Qui peut porter une laisse : les animaux et les barques, pas les monstres, les villageois ni les chariots.

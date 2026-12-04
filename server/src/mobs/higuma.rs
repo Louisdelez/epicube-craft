@@ -123,7 +123,7 @@ impl Server {
         };
         let flat = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z);
         let dir = flat.normalize_or_zero();
-        let (hw, _) = mk::size(m.kind);
+        let (hw, _) = m.dims();
         let reach = hw + 1.0;
         let level = (to.y - m.pos.y).abs() < 2.0;
         if flat.length() < reach && level {
@@ -157,7 +157,7 @@ impl Server {
         let b = m.higuma.fox.and_then(|f| scene.body(f))?;
         let flat = Vec3::new(b.pos.x - m.pos.x, 0.0, b.pos.z - m.pos.z);
         let dir = flat.normalize_or_zero();
-        let reach = mk::size(m.kind).0 + b.hw + 0.83;
+        let reach = m.dims().0 + b.hw + 0.83;
         if flat.length() < reach && (b.pos.y - m.pos.y).abs() < 2.0 && m.atk_cd <= 0.0 {
             m.atk_cd = 1.0;
             acts.push(Act::Bite(b.id, mk::melee(mk::HIGUMA), dir, m.id));

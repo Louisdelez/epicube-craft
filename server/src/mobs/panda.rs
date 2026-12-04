@@ -136,7 +136,7 @@ impl Server {
             };
             let flat = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z);
             let dir = flat.normalize_or_zero();
-            let (hw, _) = mk::size(m.kind);
+            let (hw, _) = m.dims();
             if flat.length() < hw + 1.0 && (to.y - m.pos.y).abs() < 1.8 {
                 if m.atk_cd <= 0.0 {
                     m.atk_cd = 1.0;

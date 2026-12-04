@@ -63,7 +63,7 @@ fn water(world: &World, p: Vec3) -> bool {
 impl Server {
     /// Un tick d'iruka.
     pub(super) fn iruka_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.65 } else { 1.0 };
         let wet = water(&self.world, m.pos + Vec3::Y * (h * k * 0.5));
         let under = water(&self.world, m.pos + Vec3::Y * (h * k * 0.9));

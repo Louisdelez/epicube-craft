@@ -121,7 +121,7 @@ impl Server {
         if m.pet.sitting || m.leash.to.is_some() || m.mejiro.cooldown > 0 {
             return false;
         }
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let Some(c) = self.clients.get(&oid) else { return false };
         let p = Vec3::from(c.pos);
         if !c.ready || c.dead || !c.on_ground || c.fly || c.mode == shared::rules::SPECTATOR || c.riding.is_some() || c.sleeping.is_some() || self.in_water_at(p) {
@@ -194,7 +194,7 @@ impl Server {
 
     /// Un tick de mejiro.
     pub(super) fn mejiro_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         m.mejiro.cooldown -= 1;
         self.mejiro_imitate(m, scene);
         // Sur l'epaule : il y reste tant que son maitre l'y garde.

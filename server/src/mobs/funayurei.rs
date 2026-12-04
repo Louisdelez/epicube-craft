@@ -58,7 +58,7 @@ impl Server {
 
     /// Vers sa cible : a la nage si elle est dans l'eau et lui aussi (wantsToSwim), sinon a pied, au fond.
     pub(super) fn funa_move(&mut self, m: &mut Mob, ppos: Vec3, speed: f64, paths: &mut u32) -> Vec3 {
-        let (_, h) = mk::size(m.kind);
+        let (_, h) = m.dims();
         if self.wet_body(m.pos, h) && self.wet_body(ppos, 1.8) {
             m.path.clear();
             return (ppos + Vec3::Y * 0.5 - m.pos).normalize_or_zero() * speed;
@@ -70,7 +70,7 @@ impl Server {
     /// voit pas sa cible depuis 5 ticks, et lance son yari tous les 40 ticks s'il la voit. Renvoie sa vitesse voulue.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn funa_throw(&mut self, m: &mut Mob, ppos: Vec3, speed: f64, difficulty: u8, paths: &mut u32, acts: &mut Vec<Act>) -> Vec3 {
-        let (_, h) = mk::size(m.kind);
+        let (_, h) = m.dims();
         let eye = m.pos + Vec3::Y * h * 0.85;
         let seen = shared::path::sees(&self.world, eye, ppos + Vec3::Y * 1.62);
         m.funa.see = if seen { m.funa.see + 1 } else { 0 };
@@ -105,7 +105,7 @@ impl Server {
 
     /// Sans cible : de jour, hors de l'eau, il y retourne ; la nuit, dans l'eau, il remonte puis va a la plage.
     pub(super) fn funa_idle(&mut self, m: &mut Mob, speed: f64, day: bool, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let wet = self.wet_body(m.pos, h);
         let reached = m.funa.goal.is_some_and(|g| Vec3::new(g.x - m.pos.x, 0.0, g.z - m.pos.z).length() < 1.0 && m.pos.y > g.y - 0.5 && m.pos.y < g.y + 1.5);
         if reached {

@@ -206,7 +206,7 @@ impl Server {
                 Some((Vec3::ZERO, Some(dir)))
             }
             Ram::Charge(c, goal, dir, t) => {
-                let hw = mk::size(m.kind).0;
+                let hw = m.dims().0;
                 let baby = m.age < 0.0;
                 // Ce qu'il touche, la cible ou une autre creature.
                 let hit_player = players.iter().find(|p| !p.3 && flat(p.1 - m.pos) < hw + 0.6 && (p.1.y - m.pos.y).abs() < 1.6).map(|p| p.0);
@@ -259,7 +259,7 @@ impl Server {
     /// Le grand saut (LongJumpToRandomPos) : un point a 5 blocs alentour, ou il tient debout, qu'il atteint d'un
     /// bond sans rien heurter. Renvoie l'elan du saut.
     fn long_jump(&mut self, m: &Mob) -> Option<Vec3> {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let from = m.pos;
         let c = cell(from);
         // Les points ou il tiendrait debout (findJumpCandidates), puis vingt essais au hasard parmi eux.

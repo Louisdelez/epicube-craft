@@ -178,6 +178,10 @@ impl Server {
     /// La difficulte locale (DifficultyInstance) : la difficulte (1 a 3) fois 0,75, plus un quart a mesure que le
     /// monde vieillit (de sa troisieme heure de jeu a sa soixante-troisieme), plus la clarte de la lune x 0,25 (au plus
     /// la part du monde ; moitie moins en facile). Le temps passe dans le chunk n'est pas encore compte.
+    pub(crate) fn moon_brightness(&self) -> f64 {
+        MOON_BRIGHTNESS[(self.day % 8) as usize]
+    }
+
     pub(crate) fn local_difficulty(&self) -> f64 {
         let base = self.rules.difficulty as f64;
         if base <= 0.0 {

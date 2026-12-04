@@ -93,7 +93,7 @@ impl Server {
                 }
             }
         }
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let near = |p: Vec3| (p.x - m.pos.x).abs() <= hw + 7.0 && (p.z - m.pos.z).abs() <= hw + 7.0 && p.y >= m.pos.y - 2.0 && p.y <= m.pos.y + h + 2.0;
         let threat = bodies.iter().any(|(k, p)| undead(*k) && near(*p))
             || self.clients.values().any(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR && (c.sprinting || c.riding.is_some()) && near(Vec3::from(c.pos)));

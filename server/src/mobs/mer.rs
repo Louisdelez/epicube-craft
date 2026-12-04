@@ -191,7 +191,7 @@ pub(super) fn fish_loot(kind: u8, burning: bool, rng: &mut Rng) -> Vec<Stack> {
 impl Server {
     /// Un tick de calmar : ses bras, sa nage ou sa fuite dans l'eau, sa chute et son etouffement dehors.
     pub(super) fn squid_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], acts: &mut Vec<Act>) {
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let wet = water(&self.world, m.pos + Vec3::Y * (h * k * 0.5));
         let s = &mut m.swim;
@@ -271,7 +271,7 @@ impl Server {
     pub(super) fn fish_step(&mut self, m: &mut Mob, players: &[(u32, Vec3, Option<u16>, bool)], shoal: &Shoal, bodies: &[(u8, Vec3)], acts: &mut Vec<Act>) {
         let state = fish_state(m).unwrap_or(0);
         let k = mk::fish_scale(m.kind, state);
-        let (hw, h) = mk::size(m.kind);
+        let (hw, h) = m.dims();
         let (hw, h) = (hw * k, h * k);
         let center = m.pos + Vec3::Y * (h * 0.5);
         let wet = water(&self.world, center);

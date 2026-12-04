@@ -562,7 +562,7 @@ impl Server {
                     if o.id == v || mk::vehicle(o.kind) || o.seat.is_some() || !o.ride.seats.is_empty() || o.hp <= 0.0 || o.kind == mk::WYRM {
                         return false;
                     }
-                    let (ohw, oh) = mk::size(o.kind);
+                    let (ohw, oh) = o.dims();
                     if mk::is_boat(kind) && ohw >= vhw {
                         return false;
                     }

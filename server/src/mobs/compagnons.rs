@@ -150,7 +150,10 @@ impl Scene {
 impl Mob {
     /// Les PV maximum : 40 pour un okami apprivoise.
     pub(crate) fn max_hp(&self) -> f64 {
-        if self.horde.hp > 0.0 {
+        if self.kind == mk::NUPPEPPO {
+            // Le nuppeppo : le carre de sa taille.
+            mk::nuppe::hp(self.size.max(1))
+        } else if self.horde.hp > 0.0 {
             // Le chef des oni : 2 a 5 fois les PV d'un oni.
             self.horde.hp
         } else if self.kind == mk::OKAMI && self.pet.owner.is_some() {
@@ -293,7 +296,7 @@ impl Server {
             .iter()
             .filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0)
             .map(|m| {
-                let (hw, h) = mk::size(m.kind);
+                let (hw, h) = m.dims();
                 let on_bed = m.pet.relax.then(|| m.pet.owner.as_ref().and_then(|k| scene.owners.get(k)).and_then(|o| o.bed)).flatten();
                 Body { id: m.id, kind: m.kind, pos: m.pos, hw, h, on_bed, tame: m.pet.owner.is_some(), baby: m.age < 0.0 }
             })
@@ -423,7 +426,7 @@ impl Server {
                 m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
             }
             // L'allonge : la boite elargie de 0,83 de chaque cote (isWithinMeleeAttackRange).
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = m.dims();
             let reach = hw + b.hw + 0.83;
             let d = b.pos - m.pos;
             if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {

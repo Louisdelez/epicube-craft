@@ -146,7 +146,7 @@ impl Server {
             || beasts.iter().any(|p| near(*p, ALERT))
             || scene.bodies.iter().any(|b| mk::hostile(b.kind) && near(b.pos, ALERT));
         // Le sommeil : le jour, a l'abri du ciel, sans orage, rien d'inquietant.
-        let head = cell(m.pos + Vec3::Y * mk::size(m.kind).1);
+        let head = cell(m.pos + Vec3::Y * m.dims().1);
         let sheltered = self.light_levels(head, true, 0).0 <= 14;
         let can_sleep = self.is_day() && !(self.weather.rain && self.weather.thunder) && sheltered && !alert && m.on_ground && m.pet.prey.is_none() && m.leash.head.is_none();
         if m.kitsune.sleeping {
@@ -208,7 +208,7 @@ impl Server {
                 m.vel = dir * 8.0 + Vec3::Y * 8.0;
                 self.sound(cell(m.pos), shared::proto::sound::KITSUNE, S_POUNCE);
             }
-            let (hw, h) = mk::size(m.kind);
+            let (hw, h) = m.dims();
             let reach = hw + b.hw + 0.83;
             let d = b.pos - m.pos;
             if d.x.abs() < reach && d.z.abs() < reach && d.y < h && d.y > -b.h && m.atk_cd <= 0.0 {

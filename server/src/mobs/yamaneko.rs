@@ -59,7 +59,7 @@ impl Server {
             if m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
                 m.vel = dir * 6.0 + Vec3::Y * 6.0;
             }
-            let reach = mk::size(m.kind).0 * 2.0 + b.hw;
+            let reach = m.dims().0 * 2.0 + b.hw;
             if flat < reach && (b.pos.y - m.pos.y).abs() < 1.5 && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
                 acts.push(Act::Bite(b.id, mk::melee(m.kind), dir, m.id));
