@@ -439,7 +439,10 @@ pub const OMINOUS_BOTTLE: Id = LATE_BASE + 57;
 pub const REISHI_STICK: Id = LATE_BASE + 58;
 /// Le kuro-renga, la brique noire de Yomi (la brique du Nether) : la roche de Yomi cuite. Quatre font le bloc.
 pub const KURO_HEN: Id = LATE_BASE + 59;
-pub const LATE_END: Id = LATE_BASE + 60;
+/// Le cristal reiseki (end_crystal) : pose sur l'obsidienne ou la roche-mere, il devient une entite qui soigne le
+/// Ryujin a moins de 32 blocs, et explose (6) au moindre coup. Quatre sur l'autel du retour rappellent le Ryujin.
+pub const REISEKI: Id = LATE_BASE + 60;
+pub const LATE_END: Id = LATE_BASE + 61;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1960,6 +1963,7 @@ pub fn name(id: Id) -> String {
         URUSHI_RENGA => "Brique d'urushi",
         KAWARA_HEN => "Tuile kawara",
         KURO_HEN => "Kuro-renga",
+        REISEKI => "Cristal reiseki",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",

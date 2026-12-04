@@ -130,9 +130,12 @@ local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
 	elseif genre == 13 then
 		-- La boule de feu de l'okubi : un gros brasier.
 		taille, couleur = Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(236, 92, 30)
+	elseif genre == 14 then
+		-- La boule du Ryujin : une sphere de souffle violet.
+		taille, couleur = Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(150, 60, 210)
 	end
 	local partie = boite(taille * 2 * T, nil, couleur, dossier)
-	if genre == 1 or genre == 13 then
+	if genre == 1 or genre == 13 or genre == 14 then
 		partie.Material = Enum.Material.Neon
 	end
 	tirs[id] = { partie = partie, pos = pos, vel = vel, genre = genre }
@@ -223,8 +226,8 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	for _, t in tirs do
-		if t.genre == 1 or t.genre == 13 then
-			-- Les boules du wanyudo et de l'okubi prennent de l'elan, comme dans le jeu.
+		if t.genre == 1 or t.genre == 13 or t.genre == 14 then
+			-- Les boules du wanyudo, de l'okubi et du Ryujin prennent de l'elan, comme dans le jeu.
 			local m = t.vel.Magnitude
 			if m > 0 then
 				t.vel = (t.vel + t.vel / m * 2 * T * dt * 20) * 0.95 ^ (dt * 20)

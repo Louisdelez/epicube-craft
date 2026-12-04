@@ -26,6 +26,13 @@ pub struct Cloud {
     pub age: u32,
     /// Prochain tick ou chacun peut etre touche de nouveau.
     pub next: HashMap<u32, u32>,
+    /// Le souffle du Ryujin (le dragon_breath de l'EnderDragon) : il ne retrecit pas a l'usage, ne touche pas son
+    /// maitre, et se recueille au tokkuri.
+    pub breath: bool,
+    /// Ce que son rayon gagne (ou perd) a chaque tick.
+    pub grow: f64,
+    /// Sa duree en ticks, apres l'attente du debut.
+    pub life: u32,
 }
 
 const CLOUD_TICKS: u32 = 600;
@@ -37,6 +44,9 @@ pub type Brewer = (u8, u32);
 impl Server {
     /// Le tokkuri plonge dans l'eau : une fiole d'eau.
     pub(crate) fn fill_tokkuri(&mut self, id: u32, b: blocks::B) -> bool {
+        if self.bottle_breath(id) {
+            return true;
+        }
         if b != WATER {
             return false;
         }
@@ -47,6 +57,42 @@ impl Server {
         }
         c.inv_dirty = true;
         self.give(id, pot::stack(items::POTION, pot::WATER));
+        true
+    }
+
+    /// Le souffle du Ryujin pose (EnderDragon, DragonFireball) : une brume de mal fort (Harming II) de `radius`
+    /// blocs, qui gagne `grow` par tick et dure `life` ticks.
+    pub(crate) fn breath_cloud(&mut self, at: Vec3, radius: f64, grow: f64, life: u32) {
+        let id = self.next_drop;
+        self.next_drop += 1;
+        self.broadcast(ServerMsg::CloudSpawn { id, pos: at.to_array(), radius, color: crate::mobs::ryujin::BREATH_COLOR }, None);
+        self.world.clouds.push(Cloud { id, pos: at, radius, potion: pot::STRONG_HARMING, age: 0, next: HashMap::new(), breath: true, grow, life });
+    }
+
+    /// Le tokkuri vide tenu dans le souffle du Ryujin (a 2 blocs pres) : une fiole de souffle, et la brume perd un
+    /// demi-bloc (BottleItem.use).
+    pub(crate) fn bottle_breath(&mut self, id: u32) -> bool {
+        let Some(c) = self.clients.get(&id) else { return false };
+        if c.inv[c.sel].is_none_or(|st| st.id != items::TOKKURI) || c.dim != self.dim {
+            return false;
+        }
+        let p = Vec3::from(c.pos);
+        let Some(k) = self.world.clouds.iter().position(|k| {
+            k.breath && k.radius >= 0.5 && (p.x - k.pos.x).abs() <= k.radius + 2.3 && (p.z - k.pos.z).abs() <= k.radius + 2.3 && p.y <= k.pos.y + 2.5 && p.y + 3.8 >= k.pos.y - 2.0
+        }) else {
+            return false;
+        };
+        let cloud = &mut self.world.clouds[k];
+        cloud.radius -= 0.5;
+        let (cid, radius) = (cloud.id, cloud.radius);
+        self.broadcast(ServerMsg::CloudSize { id: cid, radius }, None);
+        let c = self.clients.get_mut(&id).unwrap();
+        let st = c.inv[c.sel].unwrap();
+        if c.mode != shared::rules::CREATIVE {
+            c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+        }
+        c.inv_dirty = true;
+        self.give(id, Stack::new(items::RYUJIN_BREATH, 1));
         true
     }
 
@@ -95,7 +141,7 @@ impl Server {
             let id = self.next_drop;
             self.next_drop += 1;
             self.broadcast(ServerMsg::CloudSpawn { id, pos: at.to_array(), radius: 3.0, color: pot::color(potion) }, None);
-            self.world.clouds.push(Cloud { id, pos: at, radius: 3.0, potion, age: 0, next: HashMap::new() });
+            self.world.clouds.push(Cloud { id, pos: at, radius: 3.0, potion, age: 0, next: HashMap::new(), breath: false, grow: -3.0 / CLOUD_TICKS as f64, life: CLOUD_TICKS });
             return;
         }
         let dim = self.dim;
@@ -196,19 +242,24 @@ impl Server {
         }
         let dim = self.dim;
         let players: Vec<(u32, Vec3)> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim).map(|(id, c)| (*id, Vec3::from(c.pos))).collect();
-        let mobs: Vec<(u32, Vec3)> = self.mobs.iter().filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind)).map(|m| (m.id, m.pos)).collect();
+        let mobs: Vec<(u32, Vec3, bool)> = self
+            .mobs
+            .iter()
+            .filter(|m| m.hp > 0.0 && !shared::mobs::vehicle(m.kind) && m.kind != shared::mobs::REISEKI)
+            .map(|m| (m.id, m.pos, m.kind == shared::mobs::WYRM))
+            .collect();
         let mut clouds = std::mem::take(&mut self.world.clouds);
         let mut hits: Vec<(bool, u32, Potion)> = Vec::new();
         let mut msgs = Vec::new();
         for c in clouds.iter_mut() {
             c.age += 1;
-            // Elle fond peu a peu (3 blocs en 30 secondes).
-            c.radius -= 3.0 / CLOUD_TICKS as f64;
+            // Elle fond peu a peu (3 blocs en 30 secondes) ; le souffle du Ryujin, lui, s'etale.
+            c.radius += c.grow;
             if c.age < CLOUD_WAIT || c.age % 5 != 0 {
                 continue;
             }
             let inside = |p: Vec3| Vec3::new(p.x - c.pos.x, 0.0, p.z - c.pos.z).length() <= c.radius && p.y <= c.pos.y + 0.5 && p.y + 1.8 >= c.pos.y - 0.5;
-            let targets: Vec<(bool, u32)> = players.iter().filter(|(_, p)| inside(*p)).map(|(id, _)| (true, *id)).chain(mobs.iter().filter(|(_, p)| inside(*p)).map(|(id, _)| (false, *id))).collect();
+            let targets: Vec<(bool, u32)> = players.iter().filter(|(_, p)| inside(*p)).map(|(id, _)| (true, *id)).chain(mobs.iter().filter(|(_, p, wyrm)| inside(*p) && !(c.breath && *wyrm)).map(|(id, _, _)| (false, *id))).collect();
             let mut used = false;
             for (player, id) in targets {
                 let key = if player { id } else { id | 0x8000_0000 };
@@ -220,12 +271,12 @@ impl Server {
                 used = true;
             }
             // Chaque fois qu'elle agit, elle retrecit d'un demi-bloc.
-            if used {
+            if used && !c.breath {
                 c.radius -= 0.5;
                 msgs.push(ServerMsg::CloudSize { id: c.id, radius: c.radius });
             }
         }
-        let gone: Vec<u32> = clouds.iter().filter(|c| c.age >= CLOUD_WAIT + CLOUD_TICKS || c.radius < 0.5).map(|c| c.id).collect();
+        let gone: Vec<u32> = clouds.iter().filter(|c| c.age >= CLOUD_WAIT + c.life || c.radius < 0.5).map(|c| c.id).collect();
         clouds.retain(|c| !gone.contains(&c.id));
         clouds.append(&mut self.world.clouds);
         self.world.clouds = clouds;
@@ -248,7 +299,11 @@ impl Server {
 
     /// Les brumes de ce monde, pour un joueur qui arrive.
     pub(crate) fn cloud_msgs(&self) -> Vec<ServerMsg> {
-        self.world.clouds.iter().map(|c| ServerMsg::CloudSpawn { id: c.id, pos: c.pos.to_array(), radius: c.radius, color: pot::color(c.potion) }).collect()
+        self.world
+            .clouds
+            .iter()
+            .map(|c| ServerMsg::CloudSpawn { id: c.id, pos: c.pos.to_array(), radius: c.radius, color: if c.breath { crate::mobs::ryujin::BREATH_COLOR } else { pot::color(c.potion) } })
+            .collect()
     }
 
     /// Une ya enduite touche : un huitieme de la duree de son remede.

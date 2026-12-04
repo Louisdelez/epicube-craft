@@ -58,6 +58,7 @@ pub(crate) mod inoshishi;
 pub(crate) mod inoshishibito;
 pub(crate) mod yogangani;
 pub(crate) mod tamamushi;
+pub(crate) mod ryujin;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
@@ -115,7 +116,6 @@ pub struct Mob {
     /// Wyrm : 0 = tourne autour de l'ile, 1 = pique sur un joueur.
     phase: u8,
     phase_t: f64,
-    angle: f64,
     /// Joueur pris en chasse, et ticks depuis qu'il n'a plus ete vu (perdu au-dela de 60).
     pub(crate) target: Option<u32>,
     unseen: u32,
@@ -203,6 +203,8 @@ pub struct Mob {
     pub(crate) gani: yogangani::Gani,
     /// La tama-mushi : sa vie ; le yurei qui la chasse : son temps entre deux coups (voir `tamamushi`).
     pub(crate) tama: tamamushi::Tama,
+    /// Le Ryujin : sa phase, ses cibles, son cristal (voir `ryujin`).
+    pub(crate) ryu: ryujin::Ryu,
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
@@ -414,6 +416,8 @@ enum Act {
     Snowball(Vec3, Vec3, u32),
     /// Un inoshishi-bito lance une chasse : les siens alentour n'en lanceront plus de sitot (voir `inoshishibito`).
     Hunted(Vec3, u32),
+    /// Le souffle du Ryujin : une brume (position, rayon, croissance par tick, duree).
+    Breath(Vec3, f64, f64, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -504,7 +508,6 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         k if mk::spider_kind(k) => vec![some(items::STRING, 0, 2, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
         mk::SHADE => vec![some(items::PEARL, 0, 1, rng)],
-        mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::KARAKURI => vec![some(items::COPPER_INGOT, 1, 3, rng)],
         // L'ika laisse son encre sumi, la hotaru-ika son encre qui luit.
         mk::IKA => vec![some(items::INK_SAC, 1, 3, rng)],
@@ -682,7 +685,6 @@ impl Server {
             phase: 0,
             // Le wanyudo s'embrase des qu'il voit sa cible ; le Ryujin tourne d'abord six secondes.
             phase_t: if kind == mk::BRAISIER { 0.0 } else { 6.0 },
-            angle: 0.0,
             target: None,
             unseen: 0,
             path: Vec::new(),
@@ -728,6 +730,7 @@ impl Server {
             hito: inoshishibito::Hito::default(),
             gani: yogangani::Gani::default(),
             tama: tamamushi::Tama::default(),
+            ryu: ryujin::Ryu::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
@@ -1169,6 +1172,8 @@ impl Server {
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
+        // Les cristaux reiseki, que le Ryujin voit (voir `ryujin`).
+        let crystals: Vec<(u32, Vec3)> = mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0).map(|m| (m.id, m.pos)).collect();
 
         for m in mobs.iter_mut() {
             let c = cell(m.pos);
@@ -1178,6 +1183,11 @@ impl Server {
             }
             // Hors des chunks charges, tout est fige, sauf le Wyrm qui vole au-dessus du vide.
             if m.kind != mk::WYRM && !self.world.chunks.contains_key(&(c[0] >> 4, c[2] >> 4)) {
+                continue;
+            }
+            // Le cristal reiseki ne bouge pas (voir `ryujin`).
+            if m.kind == mk::REISEKI {
+                self.crystal_tick(m);
                 continue;
             }
             // Les kiba sortent, mordent, rentrent (voir `onmyoji`).
@@ -1307,45 +1317,7 @@ impl Server {
             m.tp_cd -= DT;
             let (hw, h) = m.dims();
             if m.kind == mk::WYRM {
-                m.phase_t -= DT;
-                let prey = near.filter(|(p, d)| !p.3 && *d < 140.0);
-                let goal = match (m.phase, prey) {
-                    (1, Some(((pid, ppos, _, _), d))) => {
-                        if d < 3.0 {
-                            let dir = (*ppos - m.pos).normalize_or_zero();
-                            acts.push(Act::Hurt(*pid, 8.0, Vec3::new(dir.x, 0.0, dir.z) * 10.0 + Vec3::Y * 6.0, m.id));
-                            m.phase = 0;
-                            m.phase_t = 9.0;
-                        } else if m.phase_t <= 0.0 {
-                            m.phase = 0;
-                            m.phase_t = 9.0;
-                        }
-                        *ppos + Vec3::Y
-                    }
-                    _ => {
-                        m.phase = 0;
-                        m.angle += 0.35 * DT;
-                        if let Some(((_, ppos, _, _), d)) = prey {
-                            if m.phase_t <= 0.0 {
-                                m.phase = 1;
-                                m.phase_t = 7.0;
-                            }
-                            if m.atk_cd <= 0.0 && d < 80.0 {
-                                m.atk_cd = 4.0;
-                                let from = m.pos;
-                                acts.push(Act::Shoot(from, (*ppos + Vec3::Y - from).normalize_or_zero() * 18.0, 1));
-                            }
-                        }
-                        Vec3::new(m.angle.cos() * 42.0, 92.0 + (m.angle * 2.0).sin() * 6.0, m.angle.sin() * 42.0)
-                    }
-                };
-                let sp = if m.phase == 1 { 22.0 } else { 16.0 };
-                let dir = (goal - m.pos).normalize_or_zero();
-                m.vel += (dir * sp - m.vel) * (2.5 * DT).min(1.0);
-                m.pos += m.vel * DT;
-                if m.vel.length_squared() > 0.01 {
-                    m.yaw = m.vel.x.atan2(m.vel.z);
-                }
+                self.wyrm_step(m, &players, &crystals, &mut acts);
             } else if m.kind == mk::MAKURA {
                 self.makura_step(m, &players, day, &mut acts);
             } else if m.kind == mk::OKUBI {
@@ -2113,7 +2085,7 @@ impl Server {
             if m.hp <= 0.0 && kodama::invulnerable(m) {
                 m.hp = mk::max_hp(m.kind);
             }
-            if m.hp <= 0.0 {
+            if m.hp <= 0.0 && !ryujin::dying(m) {
                 m.dead = true;
                 if m.tame() {
                     self.pet_died(m);
@@ -2137,10 +2109,10 @@ impl Server {
                 }
                 if let Some((who, _)) = m.slayer.filter(|_| drops) {
                     // Comme Minecraft : un monstre rapporte 5 points (le wanyudo, comme le blaze, 10), un animal 1 a
-                    // 3, un petit rien ; le Ryujin 12 000 la premiere fois, 500 ensuite (le dragon de l'End).
+                    // 3, un petit rien.
                     let xp = match m.kind {
-                        mk::WYRM if self.world.boss_dead => 500,
-                        mk::WYRM => 12_000,
+                        // Le Ryujin seme la sienne en mourant (voir `ryujin`).
+                        mk::WYRM => 0,
                         mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO | mk::ONMYOJI => 10,
                         // Le shikigami : 3, et son tanto (1 a 3).
                         mk::SHIKIGAMI => 3 + self.rng.range(1, 4) as u32,
@@ -2442,13 +2414,16 @@ impl Server {
                     self.blast = 2;
                     self.explode(at, r);
                 }
+                Act::Breath(at, radius, grow, life) => self.breath_cloud(at, radius, grow, life),
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`).
+                    // La boule de feu blesse de 5 ; la fleche, de sa vitesse x 2 (voir `Proj`). La boule du Ryujin touche
+                    // aussi les creatures (autres que lui).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by: None });
+                    let by = (kind == ryujin::RYU_FIREBALL).then(|| self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| m.id)).flatten();
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), by });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
@@ -2571,17 +2546,7 @@ impl Server {
             }
         }
         if wyrm_dead {
-            // Le butin apparait au centre de l'ile plutot que dans le vide.
-            self.world.set_boss_dead();
-            let top = self.top_solid(0, 3).unwrap_or(66) as f64;
-            let at = Vec3::new(0.5, top + 2.0, 3.5);
-            self.spawn_drop(at, Vec3::Y * 3.0, Stack::new(items::WYRM_HEART, 1), 0.5);
-            self.spawn_drop(at, Vec3::new(1.0, 3.0, 0.0), Stack::new(items::DIAMOND, 8), 0.5);
-            // Une porte celeste s'ouvre vers l'ile de la pagode.
-            let gate = self.top_solid(0, -8).unwrap_or(66);
-            self.world.set([0, gate + 1, -8], GATEWAY, 0);
-            self.broadcast(ServerMsg::Boss { hp: None }, None);
-            self.broadcast(ServerMsg::Info { text: "Ryujin est vaincu ! Une porte celeste s'ouvre...".to_string() }, None);
+            self.ryujin_slain();
         }
     }
 
@@ -2604,6 +2569,9 @@ impl Server {
         let mut bursts: Vec<(Vec3, bool)> = Vec::new();
         // Boules de feu d'okubi qui explosent.
         let mut blasts: Vec<Vec3> = Vec::new();
+        // Les boules du Ryujin eclatees en brume, les cristaux touches et qui les a touches (voir `ryujin`).
+        let mut breaths: Vec<Vec3> = Vec::new();
+        let mut shards: Vec<(u32, Option<u32>)> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
@@ -2659,12 +2627,12 @@ impl Server {
                 continue;
             }
             let mut wet = false;
-            // La boule de feu de l'okubi prend de l'elan dans sa direction, et en perd 5 % par tick.
-            if matches!(p.kind, 1 | okubi::FIREBALL) {
+            // La boule de feu de l'okubi prend de l'elan dans sa direction, et en perd 5 % par tick ; celle du Ryujin aussi.
+            if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * okubi::ACCEL) * okubi::INERTIA;
             }
-            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL) {
+            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL | ryujin::RYU_FIREBALL) {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
@@ -2672,7 +2640,7 @@ impl Server {
                 p.vel.y -= items::proj_gravity(p.kind) * DT;
             }
             // Deux demi-pas pour ne pas traverser un joueur ou un mur. Le crachat se perd dans l'eau.
-            let mut done = p.age > if matches!(p.kind, 1 | okubi::FIREBALL) { 20.0 } else { 6.0 } || (wet && p.kind == montures::SPIT);
+            let mut done = p.age > if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) { 20.0 } else { 6.0 } || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
             for _ in 0..2 {
                 if done {
@@ -2703,6 +2671,9 @@ impl Server {
                     if p.kind == okubi::FIREBALL {
                         blasts.push(before);
                     }
+                    if p.kind == ryujin::RYU_FIREBALL {
+                        breaths.push(before);
+                    }
                     // Plante dans le bloc : l'objet retombe juste devant.
                     p.pos = before;
                     done = true;
@@ -2722,6 +2693,12 @@ impl Server {
                             if let Some(st) = p.stack.take() {
                                 shattered.push((p.pos, st, Some((true, *id))));
                             }
+                            done = true;
+                            break;
+                        }
+                        // La boule du Ryujin eclate en brume sans blesser elle-meme.
+                        if p.kind == ryujin::RYU_FIREBALL {
+                            breaths.push(p.pos);
                             done = true;
                             break;
                         }
@@ -2779,6 +2756,23 @@ impl Server {
                                 if let Some(st) = p.stack.take() {
                                     shattered.push((p.pos, st, Some((false, m.id))));
                                 }
+                                done = true;
+                                break;
+                            }
+                            // Le cristal reiseki eclate au moindre tir, meme d'une boule de neige (voir `ryujin`).
+                            if m.kind == mk::REISEKI {
+                                shards.push((m.id, p.owner));
+                                done = true;
+                                break;
+                            }
+                            // La boule du Ryujin eclate en brume sur ce qu'elle touche.
+                            if p.kind == ryujin::RYU_FIREBALL {
+                                breaths.push(p.pos);
+                                done = true;
+                                break;
+                            }
+                            // Pose sur l'autel, le Ryujin laisse rebondir les tirs (EnderDragon : isSitting).
+                            if ryujin::sitting(m) {
                                 done = true;
                                 break;
                             }
@@ -2953,6 +2947,13 @@ impl Server {
         }
         for (c, at) in struck {
             self.hit_target(c, at);
+        }
+        for (id, by) in shards {
+            self.crystal_struck(id, by, false);
+        }
+        // La boule du Ryujin : une brume de 3 blocs qui gagne jusqu'a 7 en 600 ticks (DragonFireball.onHit).
+        for at in breaths {
+            self.breath_cloud(at, 3.0, 4.0 / 600.0, 600);
         }
         // L'explosion des boules d'okubi : puissance 1, du feu si les creatures touchent au monde (LargeFireball.onHit).
         for at in blasts {
@@ -3229,10 +3230,22 @@ impl Server {
         }
         let mut hurt_mobs = Vec::new();
         let mut hurt_vehicles = Vec::new();
+        let mut shards = Vec::new();
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
             let dist = pos.distance(at) / diameter;
             if dist > 1.0 {
+                continue;
+            }
+            // Un cristal souffle disparait sans eclater a son tour (voir `ryujin`).
+            if kind == mk::REISEKI {
+                if self.mobs[i].hp > 0.0 {
+                    shards.push(self.mobs[i].id);
+                }
+                continue;
+            }
+            // Le Ryujin mourant ne craint plus rien.
+            if ryujin::dying(&self.mobs[i]) {
                 continue;
             }
             let (hw, h) = mk::size(kind);
@@ -3252,6 +3265,9 @@ impl Server {
         }
         for (id, dmg) in hurt_vehicles {
             self.hurt_vehicle(id, dmg, false, true);
+        }
+        for id in shards {
+            self.crystal_struck(id, None, true);
         }
         // Les blocs sautent, dans le desordre.
         for k in (1..blown.len()).rev() {
@@ -3314,6 +3330,17 @@ impl Server {
         }
         // Les kiba ne se frappent pas.
         if self.mobs.iter().any(|m| m.id == mob_id && mk::spectral(m.kind)) {
+            return;
+        }
+        // Le cristal reiseki eclate au premier coup (voir `ryujin`) ; le Ryujin mourant ne se frappe plus.
+        if let Some(at) = self.mobs.iter().find(|m| m.id == mob_id && m.kind == mk::REISEKI && m.hp > 0.0).map(|m| m.pos + Vec3::Y) {
+            if c.eye().distance(at) <= 6.5 {
+                c.last_hit = now;
+                self.crystal_struck(mob_id, Some(id), false);
+            }
+            return;
+        }
+        if self.mobs.iter().any(|m| m.id == mob_id && ryujin::dying(m)) {
             return;
         }
         // Un vehicule s'use sous les coups (dix fois leurs degats) et se brise au-dela de 40 : il redevient un objet.
@@ -3794,16 +3821,15 @@ impl Server {
         if players.is_empty() {
             return;
         }
+        // Le Ryujin s'eveille au-dessus de l'autel (EndDragonFight.createNewDragon) ; ses cristaux le soignent (voir
+        // `ryujin`).
         if !self.world.boss_dead && !self.mobs.iter().any(|m| m.kind == mk::WYRM) {
-            self.spawn_mob(mk::WYRM, Vec3::new(42.0, 95.0, 0.0), 0.0, mk::WYRM_HP);
-            self.broadcast(ServerMsg::Info { text: "Ryujin, le dragon de Takamagahara, s'eveille...".to_string() }, None);
-        }
-        // Tant qu'un cristal brille sur son pilier, le dragon se soigne : 2 points par seconde.
-        let lit = gen::zenith_crystals(self.world.seed).iter().any(|p| self.world.get(*p).is_some_and(|x| x.0 == CRYSTAL));
-        if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == mk::WYRM && m.hp > 0.0 && m.hp < mk::WYRM_HP) {
-            if lit {
-                m.hp = (m.hp + 2.0).min(mk::WYRM_HP);
+            let pod = gen::podium(self.world.seed);
+            self.spawn_mob(mk::WYRM, Vec3::new(0.5, pod[1] as f64 + 40.0, 0.5), 0.0, mk::WYRM_HP);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == mk::WYRM) {
+                m.ryu.last = mk::WYRM_HP;
             }
+            self.broadcast(ServerMsg::Info { text: "Ryujin, le dragon de Takamagahara, s'eveille...".to_string() }, None);
         }
         let hp = self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| (m.hp / mk::WYRM_HP).clamp(0.0, 1.0));
         self.broadcast(ServerMsg::Boss { hp }, None);

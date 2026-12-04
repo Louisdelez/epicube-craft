@@ -751,6 +751,14 @@ impl World {
                 settled |= !guards.is_empty();
                 self.new_guards.extend(guards);
             }
+            // Les cristaux reiseki au sommet des aiguilles du Zenith.
+            if fresh && dim == 2 {
+                for s in shared::ryujin::spikes(seed).iter().filter(|s| s.x.div_euclid(16) == key.0 && s.z.div_euclid(16) == key.1) {
+                    let [x, y, z] = s.crystal();
+                    self.new_guards.push(([x as f64 + 0.5, y as f64, z as f64 + 0.5], shared::mobs::REISEKI));
+                    settled = true;
+                }
+            }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             self.chunks.insert(key, SChunk { c, modified: settled });
             if !pois.is_empty() {

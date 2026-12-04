@@ -853,6 +853,7 @@ impl Server {
             Ok("yogangani") => srv.demo_yogangani(),
             Ok("toride") => srv.demo_toride(),
             Ok("onigashima") => srv.demo_onigashima(),
+            Ok("ryujin") => srv.demo_ryujin(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2969,7 +2970,7 @@ impl Server {
             }
         }
         // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
-        target.is_none() && (self.eat(id) || self.drink(id))
+        target.is_none() && (self.eat(id) || self.drink(id) || self.bottle_breath(id))
     }
 
     /// Franchit un portail vers la dimension `to`.
@@ -3143,6 +3144,7 @@ impl Server {
                 st.id
             }
             items::TOKKURI => return self.fill_tokkuri(id, b),
+            items::REISEKI => return self.place_crystal(id, pos),
             // Une fiole d'eau versee sur la terre, par-dessus ou par un cote, la change en boue et rend le tokkuri vide
             // (PotionItem.useOn).
             items::POTION if place[1] >= pos[1] && shared::hirugi::to_mud(b) && shared::potion::of(&st) == Some(shared::potion::WATER) => {
@@ -6000,23 +6002,31 @@ mod dim_tests {
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Boss { hp: Some(_) })));
 
         // Il vole sans tomber, puis meurt : butin au centre et plus jamais de reapparition.
+        let start = srv.mobs.iter().find(|m| m.kind == mk::WYRM).unwrap().pos;
         for _ in 0..100 {
+            srv.tick += 1;
             srv.tick_mobs();
         }
         let wyrm = srv.mobs.iter_mut().find(|m| m.kind == mk::WYRM).unwrap();
         assert!(wyrm.pos.y > 70.0, "le Wyrm doit rester en l'air");
-        assert!(wyrm.pos.distance(Vec3::new(42.0, 95.0, 0.0)) > 5.0, "le Wyrm doit se deplacer");
+        assert!(wyrm.pos.distance(start) > 5.0, "le Wyrm doit se deplacer");
         wyrm.hp = 0.0;
-        srv.tick_mobs();
+        for _ in 0..(mobs::ryujin::DEATH_TICKS + 2) {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
         assert!(srv.world.boss_dead);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::WYRM_HEART));
         srv.spawn_cycle();
         assert!(!srv.mobs.iter().any(|m| m.kind == mk::WYRM));
 
         // Le portail central ramene a la surface.
-        let top = (1..H as i32).rev().find(|&y| srv.world.get([0, y, 0]).is_some_and(|(b, _)| b == ZENITH_PORTAL)).unwrap();
-        srv.clients.get_mut(&1).unwrap().pos = [0.5, top as f64, 2.5];
-        srv.use_item(1, Some(([0, top, 0], [0, top, 1])));
+        let top = (1..H as i32).rev().find(|&y| srv.world.get([2, y, 0]).is_some_and(|(b, _)| b == ZENITH_PORTAL)).unwrap();
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            (cl.dead, cl.hp, cl.pos) = (false, 20.0, [2.5, top as f64, 2.5]);
+        }
+        srv.use_item(1, Some(([2, top, 0], [2, top, 1])));
         assert_eq!(srv.clients[&1].dim, 0);
     }
 
@@ -6130,7 +6140,9 @@ mod dim_tests {
         assert!(count(&abyss, ABYSS_ROCK) > 5000 && count(&abyss, AIR) > 2000);
         assert_eq!(abyss.get(3, 127, 3), BEDROCK);
         let zenith = shared::gen::generate(2, 7, 0, 0);
-        assert_eq!(count(&zenith, ZENITH_PORTAL), 1);
+        // L'autel du retour reste vide tant que le Ryujin vit ; deux de ses quatre torches sont dans ce chunk.
+        assert_eq!(count(&zenith, ZENITH_PORTAL), 0);
+        assert_eq!(count(&zenith, TORCH), 2);
         assert!(count(&zenith, ZENITH_STONE) > 1000);
         // Loin de l'ile centrale mais avant les ilots : le vide.
         assert_eq!(count(&shared::gen::generate(2, 7, 7, 0), AIR), shared::chunk::VOL);

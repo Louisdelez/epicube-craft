@@ -514,6 +514,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("sanglier", Some(at), 1.0, 0.8, audio::RANGE),
             _ => audio::play_tuned("yurei", Some(at), 0.9, 0.7, audio::RANGE),
         },
+        // Le Ryujin crache sa boule (0), rugit (1), souffle sa brume (2).
+        kind::RYU => match pitch {
+            0 => audio::play_tuned("wanyudo", Some(at), 1.0, 0.5, 96.0),
+            1 => audio::play_tuned("ryujin", Some(at), 1.0, 0.6, 128.0),
+            _ => audio::play_tuned("wanyudo", Some(at), 0.8, 0.35, 64.0),
+        },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {
             0 => audio::play_tuned("clic", Some(at), 1.0, 1.3, audio::RANGE),

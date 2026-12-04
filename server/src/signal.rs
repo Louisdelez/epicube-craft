@@ -163,15 +163,6 @@ impl Server {
 
     /// Une fleche vient de se planter dans une cible : plus elle est pres du centre, plus le signal est fort.
     pub(crate) fn hit_target(&mut self, cell: [i32; 3], at: Vec3) {
-        // A Takamagahara, une fleche fait eclater un cristal de pilier, et le Ryujin en souffre.
-        if self.dim == 2 && self.world.get(cell).is_some_and(|(b, _)| b == CRYSTAL) && gen::zenith_crystals(self.world.seed).contains(&cell) {
-            self.world.set(cell, AIR, 0);
-            self.explode(Vec3::new(cell[0] as f64 + 0.5, cell[1] as f64 + 0.5, cell[2] as f64 + 0.5), 2.0);
-            if let Some(m) = self.mobs.iter_mut().find(|m| m.kind == shared::mobs::WYRM) {
-                m.hp -= 10.0;
-            }
-            return;
-        }
         // Une fleche fait basculer une feuille d'akita-buki d'un coup (BigDripleafBlock.onProjectileHit).
         if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| *b == AKITABUKI) {
             self.world.set(cell, AKITABUKI, shared::fuki::with_tilt(m, shared::fuki::FULL));

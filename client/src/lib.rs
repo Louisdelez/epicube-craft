@@ -1882,7 +1882,11 @@ impl App {
                     let voice = 3.0 + (id % 13) as f32;
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
                     let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state, gear, glow: 0.0 });
+                    // Le lissage part de sa place : une creature immobile (un cristal reiseki) ne recevra jamais
+                    // d'autre position, et ne doit pas glisser vers l'origine du monde.
+                    let mut glide = Glide::new();
+                    glide.aim(p, true);
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, glow: 0.0 });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -3723,8 +3727,8 @@ impl App {
         let world = &self.world;
         self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
         for p in self.projs.values_mut() {
-            // Les boules de feu du wanyudo et de l'okubi prennent de l'elan, comme sur le serveur.
-            if p.kind == 1 || p.kind == 13 {
+            // Les boules de feu du wanyudo, de l'okubi et du Ryujin prennent de l'elan, comme sur le serveur.
+            if p.kind == 1 || p.kind == 13 || p.kind == 14 {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
             } else if p.kind != 1 && p.kind != 4 {
@@ -4538,6 +4542,11 @@ impl App {
                 let spin = yaw_basis(self.clock * 6.0);
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.5), [236, 92, 30, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.36), [255, 214, 90, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 14 {
+                // La boule du Ryujin : une sphere de souffle violet qui tourne, son coeur rose pale.
+                let spin = yaw_basis(self.clock * 5.0);
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.45), [150, 60, 210, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.3), [236, 180, 255, 255], Tex::Flat, [0, 0, 255, 0]);
             } else if (6..=9).contains(&p.kind) {
                 // Boule de neige, oeuf, perle d'esprit, fiole d'experience : de petits objets qui tournent.
                 let l = self.light_at(p.pos);

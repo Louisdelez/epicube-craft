@@ -161,7 +161,10 @@ impl Server {
             let id = self.next_drop;
             let yaw = self.rng.range(0, 360) as f64;
             self.spawn_mob(kind, Vec3::from(p), 0.0, mk::max_hp(kind));
-            self.monster_finalize(id);
+            // Les cristaux reiseki des aiguilles du Zenith ne s'equipent pas.
+            if kind != mk::REISEKI {
+                self.monster_finalize(id);
+            }
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 m.pet.kept = true;
                 m.yaw = yaw;

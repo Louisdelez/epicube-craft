@@ -590,7 +590,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |
 | `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Œuf `EGG` items.rs:83 (se pose sur un bloc, 1/8, `server/src/farm.rs:125`) | différent : ne se lance pas, jamais 4 poussins ; pas de boule de neige ni d'œufs bleus/bruns | — |
 | `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; la boule de feu reste à faire | partiel : le kazedama est fait (lancé, lanceur, rafale) | ofuda de vent, ofuda de feu |
-| `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | — (les cristaux du Ryūjin sont des blocs, `server/src/signal.rs:85-91`) | différent : pas d'objet à poser, explosion 2 au lieu de 6 | — |
+| `minecraft:end_crystal` | se pose, explose (6), ressuscite le dragon | Cristal reiseki `REISEKI` (`shared/src/items.rs`, pose `server/src/mobs/ryujin.rs`) | **identique** (D13b) : se fabrique (perle d'esprit à la place de l'œil de l'Ender), se pose sur obsidienne ou roche-mère, explose (6) ; la résurrection vient en D13c | — |
 
 ### 20. Armures
 

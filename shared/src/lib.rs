@@ -54,6 +54,7 @@ pub mod trees;
 pub mod bonsho;
 pub mod toride;
 pub mod onigashima;
+pub mod ryujin;
 pub mod tsuta;
 pub mod umigame;
 pub mod util;

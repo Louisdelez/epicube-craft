@@ -356,6 +356,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("yurei", ou, 0.9, 0.7)
 		end
+	elseif genre == 102 then
+		-- Le Ryujin crache sa boule (0), rugit (1), souffle sa brume (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("wanyudo", ou, 1.0, 0.5)
+		elseif h == 1 then
+			Bruits.jouer("ryujin", ou, 1.0, 0.6)
+		else
+			Bruits.jouer("wanyudo", ou, 0.8, 0.35)
+		end
 	elseif genre == 101 then
 		-- Le yogan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
 		local h = math.floor(hauteur)

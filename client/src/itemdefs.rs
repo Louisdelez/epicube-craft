@@ -1768,6 +1768,16 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 0.4, 0.0], [10.4, 0.6, 5.4], edge);
             k.b([-2.2, 3.9, -1.0], [3.0, 0.3, 1.2], glint);
         }
+        REISEKI => {
+            // Le cristal reiseki : une pierre d'ame violette dans deux cadres de verre croises, sur son socle sombre.
+            let (core, glass, frame, base) = (m(0xC070F0), m(0xE8D8FF), m(0x8A60C8), m(0x2A2230));
+            k.b([0.0, 1.0, 0.0], [8.0, 2.0, 8.0], base);
+            k.b([0.0, 7.0, 0.0], [4.0, 4.0, 4.0], core);
+            k.b([0.0, 7.0, 0.0], [7.0, 7.0, 1.0], glass);
+            k.b([0.0, 7.0, 0.0], [1.0, 7.0, 7.0], glass);
+            k.b([0.0, 10.8, 0.0], [7.0, 0.6, 7.0], frame);
+            k.b([0.0, 3.2, 0.0], [7.0, 0.6, 7.0], frame);
+        }
         URUSHI_RENGA => {
             // Une brique de laque ambree, luisante, ses aretes plus sombres.
             let (lac, edge, shine) = (ma(0xC86A1A, 0xA8520E, Pat::Dots), m(0x7A3A0A), m(0xF0B048));

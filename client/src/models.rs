@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 110] = [
+pub const NAMES: [&str; 111] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -124,6 +124,7 @@ pub const NAMES: [&str; 110] = [
     "yogan_gani",
     "yogan_gani_cold",
     "tama_mushi",
+    "reiseki",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -843,6 +844,33 @@ fn tama_mushi(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.16 * x, 0.03, z), h: Vec3::new(0.04, 0.025, 0.01), color: dark, rot: Vec3::ZERO, pivot: hip, leg });
         }
     }
+}
+
+/// Les douze aretes d'un cube de centre `c` et de demi-cote `h`, epaisses de `t`, inclinees de `rot` autour de son
+/// centre.
+fn cube_frame(v: &mut Vec<Raw>, c: [f32; 3], h: f32, t: f32, color: Col, rot: [f32; 3]) {
+    let c = Vec3::from(c);
+    for axis in 0..3 {
+        let (a1, a2) = ((axis + 1) % 3, (axis + 2) % 3);
+        for (s1, s2) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let (mut off, mut half) = ([0.0f32; 3], [t; 3]);
+            half[axis] = h + t;
+            off[a1] = s1 * h;
+            off[a2] = s2 * h;
+            v.push(Raw { c: c + Vec3::from(off), h: Vec3::from(half), color, rot: Vec3::from(rot), pivot: c, leg: 0 });
+        }
+    }
+}
+
+/// Le cristal reiseki : sur son socle de roche-mere, deux cadres de verre penches l'un dans l'autre autour d'une
+/// pierre d'ame violette, comme le cristal de l'End.
+fn reiseki(v: &mut Vec<Raw>) {
+    let (rock, top, glass, inner, core) = ([46, 42, 52], [92, 84, 104], [226, 214, 255], [196, 170, 250], [190, 90, 240]);
+    b(v, [0.0, 0.12, 0.0], [0.4, 0.12, 0.4], rock);
+    b(v, [0.0, 0.25, 0.0], [0.36, 0.02, 0.36], top);
+    cube_frame(v, [0.0, 1.25, 0.0], 0.42, 0.03, glass, [35.0, 45.0, 0.0]);
+    cube_frame(v, [0.0, 1.25, 0.0], 0.3, 0.025, inner, [0.0, 45.0, 35.0]);
+    r(v, [0.0, 1.25, 0.0], [0.17, 0.17, 0.17], core, [45.0, 45.0, 0.0]);
 }
 
 fn ishi_mushi(v: &mut Vec<Raw>) {
@@ -3436,6 +3464,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         YAMAUBA => yamauba(&mut v),
         ISHI_MUSHI => ishi_mushi(&mut v),
         TAMA_MUSHI => tama_mushi(&mut v),
+        REISEKI => reiseki(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

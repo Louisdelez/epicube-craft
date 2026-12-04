@@ -821,6 +821,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, KURO_HEN, b(KURO), 1);
     add(v, &["M#M", "M#M"], &[('M', b(KURO)), ('#', KURO_HEN)], KURO_FENCE as Id, 6);
     add(v, &["RK", "KR"], &[('R', REISHI as Id), ('K', KURO_HEN)], b(BENI), 1);
+    // Le cristal reiseki : sept verres autour d'une perle de kitsune, une larme d'okubi dessous.
+    add(v, &["GGG", "GPG", "GTG"], &[('G', GLASS as Id), ('P', PEARL), ('T', YUREI_TEAR)], REISEKI, 1);
     // Le sumi-ishi : poli par quatre, en briques par quatre polis.
     square(v, b(SUMI), b(SUMI_POLI), 4);
     square(v, b(SUMI_POLI), b(SUMI_BRIQUES), 4);

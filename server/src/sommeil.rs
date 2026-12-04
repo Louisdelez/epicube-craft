@@ -52,6 +52,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::YAMAUBA => "une yamauba",
         mk::ISHI_MUSHI => "un ishi-mushi",
         mk::TAMA_MUSHI => "une tama-mushi",
+        mk::REISEKI => "un cristal reiseki",
         mk::MAKURA => "un makura-gaeshi",
         mk::TSUKIMONO => "un tsukimono",
         mk::SPIDER => "une tsuchigumo",

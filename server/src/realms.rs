@@ -474,35 +474,40 @@ mod tests {
         assert!(srv.clients[&1].hp < 20.0, "l'explosion blesse");
         assert!(srv.clients[&1].home.is_none());
 
-        // Takamagahara : tant qu'un cristal brille, le Ryujin blesse se soigne.
+        // Takamagahara : dix cristaux reiseki gardent les aiguilles (le combat est dans mobs::ryujin).
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
         srv.travel(1, 2);
-        srv.spawn_cycle();
-        let crystals = gen::zenith_crystals(srv.world.seed);
-        for p in &crystals {
+        for p in &gen::zenith_crystals(srv.world.seed) {
             srv.world.ensure((p[0] >> 4, p[2] >> 4));
-            assert_eq!(srv.world.get(*p).map(|x| x.0), Some(CRYSTAL));
-        }
-        srv.mobs.iter_mut().find(|m| m.kind == mk::WYRM).unwrap().hp = 100.0;
-        srv.spawn_cycle();
-        let hp = srv.mobs.iter().find(|m| m.kind == mk::WYRM).unwrap().hp;
-        assert_eq!(hp, 102.0);
-        // Une fleche dans un cristal le fait eclater, et le dragon en souffre.
-        srv.hit_target(crystals[0], Vec3::ZERO);
-        assert_eq!(srv.world.get(crystals[0]).map(|x| x.0), Some(AIR));
-        assert_eq!(srv.mobs.iter().find(|m| m.kind == mk::WYRM).unwrap().hp, 92.0);
-        // Tous brises : plus de soin.
-        for p in &crystals {
-            srv.world.set(*p, AIR, 0);
         }
         srv.spawn_cycle();
-        assert_eq!(srv.mobs.iter().find(|m| m.kind == mk::WYRM).unwrap().hp, 92.0);
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::REISEKI).count(), 10);
+        // Le souffle du Ryujin se recueille au tokkuri, et sa brume y perd un demi-bloc.
+        let at = Vec3::from(srv.clients[&1].pos);
+        srv.breath_cloud(at, 3.0, 0.0, 600);
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            cl.inv[cl.sel] = Some(Stack::new(items::TOKKURI, 2));
+        }
+        srv.use_item(1, None);
+        assert_eq!(srv.world.clouds[0].radius, 2.5);
+        assert!(srv.clients[&1].inv.iter().flatten().any(|s| s.id == items::RYUJIN_BREATH));
+        srv.world.clouds.clear();
 
         // Le dragon vaincu, une porte celeste s'ouvre ; elle mene a l'ile de la pagode, et en ramene.
         srv.mobs.iter_mut().find(|m| m.kind == mk::WYRM).unwrap().hp = 0.0;
-        srv.tick_mobs();
-        let gate = (1..H as i32).rev().map(|y| [0, y, -8]).find(|q| srv.world.get(*q).is_some_and(|x| x.0 == GATEWAY)).expect("porte celeste");
-        srv.clients.get_mut(&1).unwrap().pos = [0.5, gate[1] as f64, -6.5];
+        for _ in 0..(crate::mobs::ryujin::DEATH_TICKS + 2) {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        srv.world.clouds.clear();
+        {
+            let cl = srv.clients.get_mut(&1).unwrap();
+            (cl.dead, cl.hp) = (false, 20.0);
+        }
+        let gate = shared::ryujin::gateways(srv.world.seed)[0];
+        assert_eq!(srv.world.get(gate).map(|x| x.0), Some(GATEWAY));
+        srv.clients.get_mut(&1).unwrap().pos = [gate[0] as f64 + 0.5, gate[1] as f64, gate[2] as f64 + 0.5];
         srv.use_item(1, Some((gate, gate)));
         let p = srv.clients[&1].pos;
         assert!((p[2] - gen::PAGODA[1] as f64).abs() < 20.0, "sur l'ile de la pagode : {p:?}");

@@ -1470,8 +1470,6 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
 
 /// Centre de l'ile de la pagode, loin au nord de l'ile du Ryujin.
 pub const PAGODA: [i32; 2] = [0, 380];
-/// Rayon du cercle des piliers d'obsidienne.
-const PILLAR_RING: f32 = 42.0;
 
 /// Hauteur du sol d'une ile de Takamagahara et son epaisseur, ou None dans le vide.
 fn zenith_column(seed: u32, x: i32, z: i32) -> Option<(i32, i32)> {
@@ -1496,20 +1494,14 @@ fn zenith_column(seed: u32, x: i32, z: i32) -> Option<(i32, i32)> {
     }
 }
 
-/// Centre du pilier `k` (0 a 7).
-fn pillar(k: i32) -> (i32, i32) {
-    let a = k as f32 * std::f32::consts::FRAC_PI_4;
-    ((a.cos() * PILLAR_RING) as i32, (a.sin() * PILLAR_RING) as i32)
+/// Ou se posent les cristaux reiseki, au sommet des dix aiguilles (voir `ryujin`).
+pub fn zenith_crystals(seed: u32) -> Vec<[i32; 3]> {
+    crate::ryujin::crystal_spots(seed)
 }
 
-/// Positions des huit cristaux poses au sommet des piliers : tant qu'il en reste, le Ryujin se soigne.
-pub fn zenith_crystals(seed: u32) -> Vec<[i32; 3]> {
-    (0..8)
-        .filter_map(|k| {
-            let (px, pz) = pillar(k);
-            zenith_column(seed, px, pz).map(|(top, _)| [px, top + 16 + (k % 3) * 6, pz])
-        })
-        .collect()
+/// Le pied de l'autel du retour, au centre de l'ile du Ryujin (voir `ryujin`).
+pub fn podium(seed: u32) -> [i32; 3] {
+    [0, crate::ryujin::podium_y(zenith_column(seed, 0, 0).map_or(64, |t| t.0)), 0]
 }
 
 /// Bloc de la pagode a cette position relative a son pied : trois etages de bois,
@@ -1573,30 +1565,12 @@ fn pagoda_block(dx: i32, dy: i32, dz: i32) -> Option<B> {
 
 fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
-    let crystals = zenith_crystals(seed);
     for lz in 0..16usize {
         for lx in 0..16usize {
             let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
             let Some((top, thick)) = zenith_column(seed, x, z) else { continue };
             for y in (top - thick).max(1)..=top {
                 c.set(lx, y as usize, lz, ZENITH_STONE);
-            }
-            // Huit piliers d'obsidienne en cercle, un cristal au sommet de chacun.
-            for k in 0..8 {
-                let (px, pz) = pillar(k);
-                if (x - px).pow(2) + (z - pz).pow(2) <= 6 {
-                    for y in top + 1..top + 16 + (k % 3) * 6 {
-                        c.set(lx, y as usize, lz, OBSIDIAN);
-                    }
-                }
-            }
-            if let Some(p) = crystals.iter().find(|p| p[0] == x && p[2] == z) {
-                c.set(lx, p[1] as usize, lz, CRYSTAL);
-            }
-            // Portail de retour au centre.
-            if x == 0 && z == 0 {
-                c.set(lx, top as usize, lz, BEDROCK);
-                c.set(lx, top as usize + 1, lz, ZENITH_PORTAL);
             }
             let (dx, dz) = (x - PAGODA[0], z - PAGODA[1]);
             let far = (x as f32).hypot(z as f32) > 150.0;
@@ -1630,6 +1604,11 @@ fn zenith(seed: u32, cx: i32, cz: i32) -> Chunk {
                 }
             }
         }
+    }
+    // L'arene du Ryujin : ses dix aiguilles et l'autel du retour, vide tant qu'il vit (voir `ryujin`).
+    crate::ryujin::paint_spikes(&mut c, seed, cx, cz);
+    if (-1..=0).contains(&cx) && (-1..=0).contains(&cz) {
+        crate::ryujin::paint_podium(&mut c, cx, cz, podium(seed)[1], false);
     }
     c
 }
@@ -2900,15 +2879,22 @@ mod tests {
 
     #[test]
     fn takamagahara_has_crystals_and_a_pagoda() {
-        // Huit cristaux, chacun au sommet de son pilier d'obsidienne.
+        // Dix places de cristal, chacune sur le socle de roche-mere d'une aiguille d'obsidienne.
         let crystals = zenith_crystals(SEED);
-        assert_eq!(crystals.len(), 8);
+        assert_eq!(crystals.len(), 10);
         for p in &crystals {
             let c = zenith(SEED, p[0].div_euclid(16), p[2].div_euclid(16));
             let (lx, lz) = (p[0].rem_euclid(16) as usize, p[2].rem_euclid(16) as usize);
-            assert_eq!(c.get(lx, p[1] as usize, lz), CRYSTAL);
-            assert_eq!(c.get(lx, p[1] as usize - 1, lz), OBSIDIAN);
+            assert_eq!(c.get(lx, p[1] as usize, lz), AIR);
+            assert_eq!(c.get(lx, p[1] as usize - 1, lz), BEDROCK);
+            assert_eq!(c.get(lx, p[1] as usize - 2, lz), OBSIDIAN);
         }
+        // L'autel du retour, vide.
+        let pod = podium(SEED);
+        let c = zenith(SEED, 0, 0);
+        assert_eq!(c.get(0, pod[1] as usize + 3, 0), BEDROCK);
+        assert_eq!(c.get(1, pod[1] as usize, 1), AIR);
+        assert_eq!(c.get(1, pod[1] as usize - 1, 1), BEDROCK);
         // L'ile de la pagode : la tour, sa stele, son coffre au dernier etage, la porte du retour.
         let (mut wood, mut tiles, mut chest, mut stele, mut gate) = (0, 0, 0, 0, 0);
         for cz in (PAGODA[1] - 16).div_euclid(16)..=(PAGODA[1] + 16).div_euclid(16) {
