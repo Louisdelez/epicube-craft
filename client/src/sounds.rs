@@ -166,7 +166,9 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // Le tsukimono : la voix du villageois, rauque et grave.
         mk::TSUKIMONO => ("villageois", 0.6),
         // Le kodama : un craquement de bois sec.
-        mk::KODAMA_MOB => ("coup_bois", 0.55),
+        mk::KODAMA_MOB => ("grincement", 0.6),
+        // Le kamaitachi : un sifflement de lame.
+        mk::KAMAITACHI => ("lame", 1.5),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -395,6 +397,18 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("casse_bois", Some(at), 0.9, 0.5, audio::RANGE),
             1 => audio::play_tuned("coup_bois", Some(at), 0.9, 0.7, audio::RANGE),
             _ => audio::play_tuned("casse_bois", Some(at), 1.0, 0.8, audio::RANGE),
+        },
+        // Le kamaitachi : il inspire (0), souffle (1), bondit (2), retombe (3).
+        kind::KAMAITACHI => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 0.6, 1.8, audio::RANGE),
+            1 => audio::play_tuned("lame", Some(at), 0.9, 0.6, audio::RANGE),
+            2 => audio::play_tuned("lame", Some(at), 0.7, 1.3, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.8, audio::RANGE),
+        },
+        // Une rafale eclate : celle d'un kazedama (0), celle d'un kamaitachi (1).
+        kind::WIND => match pitch {
+            0 => audio::play_tuned("lame", Some(at), 0.9, 0.45, audio::RANGE),
+            _ => audio::play_tuned("explosion", Some(at), 0.5, 1.6, audio::RANGE),
         },
         kind::TSUKI => match pitch {
             0 => audio::play_tuned("yurei", Some(at), 0.8, 1.3, audio::RANGE),

@@ -1927,6 +1927,9 @@ impl App {
                         audio::play_tuned("tir", Some(at), 0.4, 1.4, audio::RANGE);
                     } else if kind == 10 {
                         audio::play_tuned("tir", Some(at), 0.5, 1.9, audio::RANGE);
+                    } else if kind == 11 || kind == 12 {
+                        // Le kazedama, la rafale du kamaitachi : un souffle.
+                        audio::play_tuned("lame", Some(at), 0.6, if kind == 11 { 1.6 } else { 1.1 }, audio::RANGE);
                     } else {
                         audio::play_tuned("wanyudo", Some(at), 0.8, 1.3, 32.0);
                     }
@@ -1937,8 +1940,8 @@ impl App {
                         let sound = match p.kind {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
-                            // Le crachat s'eclate sans bruit.
-                            10 => "",
+                            // Le crachat s'eclate sans bruit ; la rafale a son propre bruit.
+                            10 | 11 | 12 => "",
                             _ => "casse_terre",
                         };
                         if !sound.is_empty() {
@@ -4086,6 +4089,14 @@ impl App {
                 let t = self.clock as f32 * 47.0 + m.yaw * 13.0;
                 origin += Vec3::new(t.sin() * 0.035, 0.0, (t * 1.3).cos() * 0.035);
             }
+            // Le kamaitachi flotte sur son tourbillon ; il se gonfle quand il inspire.
+            if m.kind == mk::KAMAITACHI {
+                origin += Vec3::Y * ((self.clock as f32 * 3.0 + m.yaw).sin() * 0.04 + 0.04);
+                if m.state > 0.0 && (m.state as i16) & 3 != 0 {
+                    let t = self.clock as f32 * 40.0;
+                    origin += Vec3::new(t.sin() * 0.02, 0.0, t.cos() * 0.02);
+                }
+            }
             // Le kodama frappe en vain tressaille (son etat, bit 2) ; fige sous un regard, il garde sa pose.
             if m.kind == mk::KODAMA_MOB && m.state > 0.0 && (m.state as i16) & 2 != 0 {
                 let t = self.clock as f32 * 61.0 + m.yaw * 7.0;
@@ -4393,6 +4404,14 @@ impl App {
                     _ => (Vec3::new(0.09, 0.12, 0.09), [120, 220, 110, 255]),
                 };
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, half, col, Tex::Flat, l);
+            } else if p.kind == 11 || p.kind == 12 {
+                // Le kazedama, la rafale du kamaitachi : une boule de vent pale qui tourne sur elle-meme.
+                let l = self.light_at(p.pos);
+                let size = if p.kind == 11 { 0.12 } else { 0.17 };
+                for (i, col) in [[214, 240, 250, 255], [160, 210, 232, 255]].into_iter().enumerate() {
+                    let spin = yaw_basis(self.clock * 14.0 + i as f32 * 0.8);
+                    push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::new(size * 1.3, size * (0.5 + 0.4 * i as f32), size * 1.3), col, Tex::Flat, l);
+                }
             } else if p.kind == 10 {
                 // Le crachat de la kamoshika : une petite boule blanchatre.
                 let l = self.light_at(p.pos);

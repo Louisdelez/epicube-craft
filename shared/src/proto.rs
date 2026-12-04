@@ -175,6 +175,10 @@ pub mod sound {
     pub const CHOCHIN: u8 = 74;
     /// Le kodama : `pitch` 0 il nait du coeur, 1 frappe, l'urushi suinte, 2 il tombe en poussiere.
     pub const KODAMA: u8 = 75;
+    /// Le kamaitachi : `pitch` 0 il inspire avant de souffler, 1 il souffle, 2 il bondit, 3 il retombe.
+    pub const KAMAITACHI: u8 = 76;
+    /// Une rafale eclate : `pitch` 0 un kazedama, 1 la rafale d'un kamaitachi.
+    pub const WIND: u8 = 77;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

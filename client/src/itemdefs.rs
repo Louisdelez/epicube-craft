@@ -861,6 +861,23 @@ pub fn design(id: Id) -> Kit {
             fruit(k, mp(0xD03A30, Pat::Glow), 4.2);
             k.r([2.2, 9.4, 0.0], [2.8, 0.5, 1.7], LEAF, [0.0, 0.0, 22.0]);
         }
+        KAMA_E => {
+            // Le manche de kama du kamaitachi : un bois blanchi par le vent, lie de bandes bleu pale, la virole d'acier
+            // ou tenait la lame.
+            k.b([0.0, 7.5, 0.0], [1.6, 14.0, 1.6], ma(0xD8CCB0, 0x9CB8C8, Pat::Bands));
+            k.b([0.0, 14.8, 0.0], [2.4, 1.6, 2.4], STEEL);
+            k.b([0.0, 1.0, 0.0], [2.2, 1.4, 2.2], m(0x7AA8C0));
+            for y in [4.0, 9.0] {
+                k.b([0.0, y, 0.0], [2.0, 0.8, 2.0], m(0xA8D4E8));
+            }
+            k.turn(0, [0.0, 0.0, -35.0], [0.0, 8.0, 0.0]);
+        }
+        KAZEDAMA => {
+            // Le kazedama : une boule de vent pale, ceinte de deux tourbillons.
+            k.ball([0.0, 6.5, 0.0], 4.2, mp(0xCDEBF4, Pat::Glow));
+            k.r([0.0, 6.5, 0.0], [10.0, 1.2, 10.0], ma(0xF4FBFF, 0x8CC4DC, Pat::Bands), [0.0, 0.0, 20.0]);
+            k.r([0.0, 6.5, 0.0], [9.0, 1.0, 9.0], m(0xA8D8EC), [25.0, 0.0, -15.0]);
+        }
         KIN_RINGO => {
             // La pomme doree : de l'or poli, une feuille d'or plus pale.
             fruit(k, mp(0xF2C440, Pat::Glow), 4.2);

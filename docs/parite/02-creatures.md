@@ -137,7 +137,7 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:silverfish` | 8 PV, sort des pierres infestées, réveille ses voisins | Ishi-mushi `ISHI_MUSHI` (D10j) | fait : pierres à ishi-mushi (7), réveil, appel, fusion, filons des Alpes, Mushi-tsuki ; sauf les forteresses et les igloos | **Ishi-mushi** (vers de pierre) des forteresses |
 | `minecraft:phantom` | 20 PV, vole, plonge ; naît la nuit au-dessus d'un joueur qui n'a pas dormi depuis 3 jours (72 000 ticks) ; membrane | Makura-gaeshi `MAKURA` (D10k) | fait : vol en cercle, piqué, peur des neko, soleil, voile, venue des nuits blanches ; sauf la taille (toujours 0) | **Makura-gaeshi** (esprit des nuits sans sommeil) ; membrane → réparer la robe de plumes céleste (`shared/src/items.rs:159`) |
 | `minecraft:creaking` | 1 PV mais invulnérable, lié à un cœur de grinçant ; ne bouge pas quand on le regarde ; forêt pâle la nuit | Kodama `KODAMA_MOB` (D10o) | fait : naissance du cœur éveillé, figé sous le regard, invulnérable lié, urushi qui suinte aux coups, poussière quand le cœur se brise ou s'endort ; pas de particules entre lui et son cœur | **Jubokko** (arbre vampire) lié à son cœur de bois |
-| `minecraft:breeze` | 30 PV, saute et lance des charges de vent ; chambres d'épreuve ; bâton → masse | — | absent | **Kamaitachi** (belette du vent) |
+| `minecraft:breeze` | 30 PV, saute et lance des charges de vent ; chambres d'épreuve ; bâton → masse | Kamaitachi `KAMAITACHI` (D10p) | fait : rafales, bonds, glissade, tirs renvoyés, manche de kama ; ne naît que d'une commande (pas de salles d'épreuves), le manche ne fait pas de tetsubō | **Kamaitachi** (belette du vent) |
 | `minecraft:sulfur_cube` | cube des grottes soufrées ; avale un bloc et en prend la physique (12 archétypes : rebond, glisse, explosif, chaud…) ; se met en seau, se tond ; PV = 4 × taille | — | absent | **Mochi soufré** : avale un bloc et rebondit, glisse ou s'enflamme comme lui |
 | `minecraft:giant` | 100 PV, 50 dégâts, aucune IA, commandes seulement | — | absent | **Daidarabotchi** (géant) — décor de commande |
 
@@ -211,8 +211,8 @@ jamais le code, les textures, les sons ni les noms propres. Chemins Minecraft re
 | `minecraft:wither_skull` | explosion, effet wither ; crânes bleus | — | absent | Crâne maudit d'Orochi |
 | `minecraft:shulker_bullet` | à tête chercheuse, lévitation 10 s | — | absent | Perle volante du sazae-oni |
 | `minecraft:llama_spit` | 1 dégât | — | absent | Crachat du yak |
-| `minecraft:wind_charge` | lancé par le joueur : rafale, grand saut | — | absent | **Kaze-dama** (boule de vent) |
-| `minecraft:breeze_wind_charge` | rafale du breeze | — | absent | Rafale du kamaitachi |
+| `minecraft:wind_charge` | lancé par le joueur : rafale, grand saut | Kazedama `KAZEDAMA` (D10p) | fait : rayon 1,2, recul × 1,22, portes et leviers, chute comptée sous la rafale, lanceur | **Kaze-dama** (boule de vent) |
+| `minecraft:breeze_wind_charge` | rafale du breeze | Rafale du kamaitachi (projectile 12, D10p) | fait : rayon 3, recul × 0,6, un point de dégât | Rafale du kamaitachi |
 | `minecraft:firework_rocket` | feu d'artifice : propulsion d'élytres, arbalète, explosion colorée | — (le bloc `EXPLOSIVE` s'appelle « Feux d'artifice », `shared/src/items.rs:863`, mais c'est la TNT) | absent | Fusée **hanabi** (renommer le bloc explosif « tonneau de poudre » pour éviter la confusion) |
 | `minecraft:fishing_bobber` | flotteur : attente 5-30 s (100-600 ticks), accroche les créatures, ramène des objets | Ligne de pêche (`server/src/farm.rs:7`, `:183`) | différent : attente 5-30 s identique, fenêtre de 2 s ; **aucune entité** (une case d'eau visée), n'accroche ni créature ni objet ; butin propre (`farm.rs:19`) | Flotteur **uki** visible qui accroche les créatures |
 | `minecraft:evoker_fangs` | mâchoires sortant du sol, 6 dégâts | — | absent | Mâchoires de shikigami |

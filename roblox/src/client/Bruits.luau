@@ -148,7 +148,8 @@ local VOIX: { [number]: { any } } = {
 	[74] = { "araignee", 2.2 },
 	[75] = { "grue", 0.7 },
 	[76] = { "villageois", 0.6 },
-	[77] = { "coup_bois", 0.55 },
+	[77] = { "grincement", 0.6 },
+	[78] = { "lame", 1.5 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -272,6 +273,25 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 77 then
+		-- Une rafale eclate : celle d'un kazedama (0), celle d'un kamaitachi (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("lame", ou, 0.9, 0.45)
+		else
+			Bruits.jouer("explosion", ou, 0.5, 1.6)
+		end
+	elseif genre == 76 then
+		-- Le kamaitachi : il inspire (0), souffle (1), bondit (2), retombe (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("yurei", ou, 0.6, 1.8)
+		elseif h == 1 then
+			Bruits.jouer("lame", ou, 0.9, 0.6)
+		elseif h == 2 then
+			Bruits.jouer("lame", ou, 0.7, 1.3)
+		else
+			Bruits.jouer("coup_tissu", ou, 0.6, 0.8)
+		end
 	elseif genre == 75 then
 		-- Le kodama : il nait (0), tressaille sous les coups (1), tombe en poussiere (2).
 		local h = math.floor(hauteur)

@@ -123,6 +123,10 @@ local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
 		taille, couleur = Vector3.new(0.04, 0.04, 0.75), Color3.fromRGB(150, 104, 64)
 	elseif genre == 3 then
 		taille, couleur = Vector3.new(0.06, 0.02, 0.16), Color3.fromRGB(70, 70, 84)
+	elseif genre == 11 or genre == 12 then
+		-- Le kazedama, la rafale du kamaitachi : une boule de vent pale.
+		local r = if genre == 11 then 0.14 else 0.2
+		taille, couleur = Vector3.new(r, r, r), Color3.fromRGB(200, 236, 248)
 	end
 	local partie = boite(taille * 2 * T, nil, couleur, dossier)
 	if genre == 1 then
@@ -216,7 +220,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	for _, t in tirs do
-		if t.genre ~= 1 then
+		if t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 then
 			t.vel -= Vector3.new(0, 20 * T * dt, 0)
 		end
 		t.pos += t.vel * dt

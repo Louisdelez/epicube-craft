@@ -94,6 +94,13 @@ impl Server {
                 }
                 (true, None)
             }
+            // Le kazedama part droit devant, a 1 bloc par tick, un jeu de 6,7 (WindCharge, DispenseConfig).
+            items::KAZEDAMA => {
+                let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.1;
+                let vel = (dv + jitter).normalize_or_zero() * 20.0;
+                self.spawn_shot(mouth, vel, crate::mobs::kamaitachi::KAZEDAMA, 0.0, None, None);
+                (true, None)
+            }
             items::SPLASH_POTION | items::LINGERING_POTION => {
                 let vel = (dv + Vec3::Y * 0.1).normalize_or_zero() * 10.0;
                 self.spawn_shot(mouth, vel, 5, 0.0, None, Some(Stack { n: 1, ..st }));

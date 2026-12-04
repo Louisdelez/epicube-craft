@@ -39,6 +39,7 @@ pub(crate) mod tsukimono;
 pub(crate) mod chochin;
 pub(crate) mod yurei;
 pub(crate) mod kodama;
+pub(crate) mod kamaitachi;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -151,6 +152,8 @@ pub struct Mob {
     pub(crate) yurei: yurei::Yurei,
     /// Le kodama et son coeur (voir `kodama`).
     pub(crate) kodama: kodama::Kodama,
+    /// Ce que fait le kamaitachi (voir `kamaitachi`).
+    pub(crate) kama: kamaitachi::Kama,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -272,6 +275,8 @@ enum Act {
     Arrow(Vec3, Vec3, f64, Option<u16>),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
     Split(Vec3, u8, Option<u32>),
+    /// La rafale d'un kamaitachi : depart, vitesse, qui la souffle (voir `kamaitachi`).
+    Gust(Vec3, Vec3, u32),
     /// La fiole eclatante que jette un yamauba : depart, vitesse, remede, qui la jette.
     Brew(Vec3, Vec3, u16, u32),
     Drop(Vec3, Stack),
@@ -446,6 +451,7 @@ impl Server {
                     .or_else(|| montures::shown_state(m, &self.world))
                     .or_else(|| karakuri::shown_state(m))
                     .or_else(|| kodama::shown_state(m))
+                    .or_else(|| kamaitachi::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -603,6 +609,7 @@ impl Server {
             chochin: chochin::Chochin::default(),
             yurei: yurei::Yurei::default(),
             kodama: kodama::Kodama::default(),
+            kama: kamaitachi::Kama::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1363,6 +1370,8 @@ impl Server {
             };
             // Le kodama regarde se fige ; loin de son coeur, il tombe en poussiere (voir `kodama`).
             let frozen = self.kodama_step(m, &mut acts) || frozen;
+            // Le kamaitachi souffle, bondit, glisse (voir `kamaitachi`).
+            let kama = self.kama_step(m, target.map(|(p, d)| (p.1, d)), speed, difficulty, &mut paths, &mut acts);
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
             let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
                 self.oni_hunt(m, &scene, day)
@@ -1434,6 +1443,8 @@ impl Server {
                     }
                     // Le nuppeppo chasse en sautant (voir plus bas, `nuppe`).
                     mk::NUPPEPPO => {}
+                    // Le kamaitachi ne frappe pas : il souffle (voir `kama_step`).
+                    mk::KAMAITACHI => {}
                     // Le yamauba jette ses fioles (voir `yamauba`).
                     mk::YAMAUBA => want = self.yama_throw(m, *pid, *ppos, speed, difficulty, &mut paths, &mut acts),
                     // Le funayurei arme d'un yari le lance (voir `funayurei`).
@@ -1674,6 +1685,9 @@ impl Server {
                 let panic = m.panic > 0.0;
                 self.usagi_hop(m, &mut want, panic);
             }
+            if let Some(w) = kama {
+                want = w;
+            }
             // La lanterne hantee qui brule, le yurei qu'on fixe ne bougent plus.
             if burning || frozen {
                 want = Vec3::ZERO;
@@ -1911,7 +1925,7 @@ impl Server {
                     let xp = match m.kind {
                         mk::WYRM if self.world.boss_dead => 500,
                         mk::WYRM => 12_000,
-                        mk::BRAISIER => 10,
+                        mk::BRAISIER | mk::KAMAITACHI => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
@@ -1957,6 +1971,7 @@ impl Server {
                     // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
                     None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                     // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
+                    None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
@@ -2126,6 +2141,12 @@ impl Server {
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
                 Act::Cured(at, yaw, job, gear) => self.tsuki_cured(at, yaw, job, gear),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
+                Act::Gust(from, vel, by) => {
+                    self.spawn_shot(from, vel, kamaitachi::GUST, 1.0, None, None);
+                    if let Some(p) = self.projs.last_mut() {
+                        p.by = Some(by);
+                    }
+                }
                 Act::Brew(from, vel, potion, by) => {
                     self.spawn_shot(from, vel, 5, 0.0, None, Some(shared::potion::stack(items::SPLASH_POTION, potion)));
                     if let Some(p) = self.projs.last_mut() {
@@ -2258,6 +2279,8 @@ impl Server {
         let mut blinks: Vec<(u32, Option<u32>)> = Vec::new();
         // Kodama touches par le tir d'un joueur.
         let mut creaks: Vec<u32> = Vec::new();
+        // Rafales qui eclatent : (ou, celle d'un kamaitachi).
+        let mut bursts: Vec<(Vec3, bool)> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
@@ -2312,7 +2335,7 @@ impl Server {
                 continue;
             }
             let mut wet = false;
-            if p.kind != 1 {
+            if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST) {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
                 wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
@@ -2343,6 +2366,10 @@ impl Server {
                     if (6..=9).contains(&p.kind) {
                         landed.push((p.kind, before, p.owner));
                     }
+                    // La rafale eclate contre le bloc.
+                    if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
+                        bursts.push((before, p.kind == kamaitachi::GUST));
+                    }
                     // Plante dans le bloc : l'objet retombe juste devant.
                     p.pos = before;
                     done = true;
@@ -2362,6 +2389,13 @@ impl Server {
                             if let Some(st) = p.stack.take() {
                                 shattered.push((p.pos, st, Some((true, *id))));
                             }
+                            done = true;
+                            break;
+                        }
+                        // La rafale blesse d'un point et eclate.
+                        if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
+                            hits.push((*id, 1.0, Vec3::ZERO, p.owner.is_none(), p.kind, p.owner));
+                            bursts.push((p.pos, p.kind == kamaitachi::GUST));
                             done = true;
                             break;
                         }
@@ -2433,6 +2467,23 @@ impl Server {
                                 done = true;
                                 break;
                             }
+                            // Le tir rebondit sur le kamaitachi, a moitie de sa vitesse, et peut toucher qui l'a tire.
+                            if kamaitachi::deflects(m, p.kind) {
+                                p.vel *= -0.5;
+                                p.by = Some(m.id);
+                                p.owner = None;
+                                break;
+                            }
+                            // La rafale blesse d'un point et eclate.
+                            if matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
+                                let d = taken(m, 1.0);
+                                m.hp -= d;
+                                m.hurt_cd = 0.35;
+                                hurt.push(m.id);
+                                bursts.push((p.pos, p.kind == kamaitachi::GUST));
+                                done = true;
+                                break;
+                            }
                             if let Some(t) = p.tip {
                                 tipped.push((t, None, Some(m.id)));
                             }
@@ -2473,7 +2524,7 @@ impl Server {
             }
             if done {
                 gone.push(p.id);
-                if (6..=9).contains(&p.kind) {
+                if (6..=9).contains(&p.kind) || matches!(p.kind, kamaitachi::KAZEDAMA | kamaitachi::GUST) {
                     continue;
                 }
                 // Une fiole eclate la ou elle s'arrete.
@@ -2506,6 +2557,7 @@ impl Server {
                 Some(o) => self.clients.get(&o).map(|c| c.name.clone()),
                 None if kind == 1 => Some(crate::sommeil::mob_label(mk::BRAISIER)),
                 None if kind == montures::SPIT => Some(crate::sommeil::mob_label(mk::KAMOSHIKA)),
+                None if kind == kamaitachi::GUST => Some(crate::sommeil::mob_label(mk::KAMAITACHI)),
                 None if kind == 2 => Some(crate::sommeil::mob_label(mk::FUNAYUREI)),
                 None => Some(crate::sommeil::mob_label(mk::SKELETON)),
             };
@@ -2584,6 +2636,9 @@ impl Server {
         }
         for id in creaks {
             self.kodama_struck(id);
+        }
+        for (at, gust) in bursts {
+            self.wind_burst(at, gust);
         }
         for (id, owner) in blinks {
             if let Some(i) = self.mobs.iter().position(|m| m.id == id) {

@@ -410,6 +410,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["GGG", "GDG", "GGG"], &[('G', GOLD_NUGGET), ('D', CARROT_ITEM)], GOLDEN_DAIKON, 1);
         // La kin-ringo : huit lingots d'or autour d'une pomme.
         add(&mut v, &["GGG", "GAG", "GGG"], &[('G', GOLD_INGOT), ('A', APPLE)], KIN_RINGO, 1);
+        // Le manche de kama du kamaitachi : quatre kazedama.
+        add(&mut v, &["R"], &[('R', KAMA_E)], KAZEDAMA, 4);
         add(&mut v, &["GGG", "GKG", "GGG"], &[('G', GOLD_NUGGET), ('K', SUIKA_SLICE)], GOLDEN_KABOCHA, 1);
         add(&mut v, &["B"], &[('B', SATOKIBI as Id)], KUROMITSU, 1);
         add(&mut v, &["RR"], &[('R', COOKED_RICE)], MOCHI, 1);

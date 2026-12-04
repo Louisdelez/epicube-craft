@@ -24,6 +24,12 @@ impl Server {
             }
             c.next_pearl = now + Duration::from_secs(1);
         }
+        if item == items::KAZEDAMA {
+            if now < c.next_wind {
+                return;
+            }
+            c.next_wind = now + Duration::from_millis(500);
+        }
         let Some(st) = c.inv[c.sel].filter(|st| st.id == item) else { return };
         if c.mode != shared::rules::CREATIVE {
             c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
@@ -33,6 +39,8 @@ impl Server {
             items::SNOWBALL => (6, 30.0, 0.0),
             items::EGG => (7, 30.0, 0.0),
             items::PEARL => (8, 30.0, 0.0),
+            // Le kazedama : 1,5 bloc par tick, tout droit (WindCharge).
+            items::KAZEDAMA => (crate::mobs::kamaitachi::KAZEDAMA, 30.0, 0.0),
             _ => (9, 14.0, 20f64.to_radians()),
         };
         let pitch = c.pitch + lift;

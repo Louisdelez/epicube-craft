@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 78] = [
+pub const NAMES: [&str; 79] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -92,6 +92,7 @@ pub const NAMES: [&str; 78] = [
     "makura_gaeshi",
     "tsukimono",
     "kodama",
+    "kamaitachi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -671,6 +672,35 @@ fn kodama(v: &mut Vec<Raw>) {
     b(v, [0.12, 2.68, -0.02], [0.06, 0.03, 0.05], moss);
     b(v, [-0.14, 2.64, 0.02], [0.05, 0.03, 0.05], moss);
     b(v, [0.18, 2.03, -0.02], [0.08, 0.03, 0.08], moss);
+}
+
+fn kamaitachi(v: &mut Vec<Raw>) {
+    // Kamaitachi : la belette du vent, dressee sur le tourbillon qui la porte ; le pelage fauve au ventre blanc, de
+    // longues faucilles d'acier au bout des pattes, la queue en panache ; des yeux d'ambre fendus.
+    let (fur, belly, back, wind, gust, steel) = ([214, 170, 112], [246, 238, 222], [164, 118, 70], [206, 236, 246], [150, 204, 228], [214, 222, 232]);
+    // Le tourbillon : des anneaux de plus en plus larges, tournes les uns sur les autres.
+    for (i, (y, w)) in [(0.06, 0.07), (0.2, 0.11), (0.34, 0.15), (0.48, 0.19), (0.62, 0.23), (0.74, 0.25)].into_iter().enumerate() {
+        r(v, [0.0, y, 0.0], [w, 0.06, w], if i % 2 == 0 { wind } else { gust }, [0.0, i as f32 * 27.0, 0.0]);
+    }
+    pair_r(v, [0.22, 0.5, 0.05], [0.12, 0.02, 0.03], WHITE, [0.0, 30.0, -20.0]);
+    // Le corps dresse, le ventre blanc, le dos plus sombre.
+    b(v, [0.0, 1.06, 0.0], [0.17, 0.26, 0.14], fur);
+    b(v, [0.0, 1.02, 0.142], [0.11, 0.2, 0.004], belly);
+    b(v, [0.0, 1.1, -0.142], [0.09, 0.22, 0.004], back);
+    // Les pattes avant, et les faucilles qui en sortent.
+    legs(v, [0.22, 1.05, 0.04], [0.055, 0.17, 0.06], fur, -1);
+    pair_r(v, [0.3, 0.82, 0.16], [0.02, 0.06, 0.2], steel, [-30.0, 0.0, 0.0]);
+    pair_r(v, [0.3, 0.88, 0.3], [0.02, 0.05, 0.08], steel, [40.0, 0.0, 0.0]);
+    // La tete pointue : le museau, le nez noir, les oreilles rondes, les yeux d'ambre.
+    b(v, [0.0, 1.46, 0.02], [0.15, 0.13, 0.14], fur);
+    b(v, [0.0, 1.42, 0.19], [0.07, 0.06, 0.06], belly);
+    b(v, [0.0, 1.45, 0.254], [0.025, 0.02, 0.004], BLACK);
+    pair(v, [0.11, 1.61, -0.01], [0.04, 0.04, 0.025], back);
+    eyes(v, 0.075, 1.5, 0.142, 0.03, [244, 176, 40]);
+    // La queue en panache, relevee derriere lui, la pointe blanche.
+    r(v, [0.0, 1.0, -0.26], [0.07, 0.07, 0.16], fur, [-35.0, 0.0, 0.0]);
+    r(v, [0.0, 1.24, -0.38], [0.09, 0.09, 0.14], fur, [-65.0, 0.0, 0.0]);
+    b(v, [0.0, 1.42, -0.42], [0.07, 0.08, 0.07], belly);
 }
 
 fn lantern(v: &mut Vec<Raw>) {
@@ -2397,6 +2427,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),
+        KAMAITACHI => kamaitachi(&mut v),
         _ => player(&mut v),
     }
     v

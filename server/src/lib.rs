@@ -440,6 +440,11 @@ struct Client {
     effects: shared::effects::Effects,
     /// La perle d'esprit se relance une seconde apres.
     next_pearl: Instant,
+    /// Le kazedama se relance une demi-seconde apres.
+    next_wind: Instant,
+    /// Envole par un kazedama : la hauteur de la rafale, sous laquelle seulement il se blessera en retombant
+    /// (Player.currentImpulseImpactPos).
+    wind_floor: Option<f64>,
     /// Quand le horagai pourra sonner de nouveau.
     next_horn: Instant,
     effects_dirty: bool,
@@ -986,6 +991,8 @@ impl Client {
                         saturation: 5.0,
                         effects: shared::effects::Effects::default(),
                         next_pearl: Instant::now(),
+                        next_wind: Instant::now(),
+                        wind_floor: None,
                         next_horn: Instant::now(),
                         effects_dirty: false,
                         look: 0,
@@ -2112,7 +2119,12 @@ impl Server {
         let mut landed = 0.0;
         if c.fly || in_water || on_ladder || c.riding.is_some() || c.gliding {
             c.fall_peak = pos[1];
+            c.wind_floor = None;
         } else if on_ground {
+            // Envole par un kazedama, la chute ne compte que sous la rafale.
+            if let Some(floor) = c.wind_floor.take().filter(|_| !c.on_ground) {
+                c.fall_peak = c.fall_peak.min(floor);
+            }
             if !c.on_ground {
                 // Comme dans Minecraft : un point de vie par bloc au-dela des trois premiers (un de plus par
                 // niveau de saut du lievre). Le mochi amortit tout (sauf accroupi) ; le mizuame et la botte de wara

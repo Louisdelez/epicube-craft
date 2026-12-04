@@ -757,6 +757,12 @@ impl Server {
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
             (m.yaw, m.pet.kept, m.hand) = (std::f64::consts::PI, true, Some(Stack::new(GRASS as u16, 1)));
         }
+        // Un kamaitachi sur son tourbillon, au milieu.
+        let id = self.next_drop;
+        self.spawn_mob(mk::KAMAITACHI, Vec3::new(o[0] as f64 + 1.5, o[1] as f64, o[2] as f64 + 3.0), 0.0, 30.0);
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
+        }
         // Un makura-gaeshi, haut dans le ciel.
         self.spawn_mob(mk::MAKURA, Vec3::new(o[0] as f64 + 0.5, o[1] as f64 + 9.0, o[2] as f64 + 9.0), 0.0, 20.0);
         // Trois nuppeppo : petit, moyen, grand.

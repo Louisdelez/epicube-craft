@@ -415,7 +415,11 @@ pub const KUSARI_TIER: u8 = 8;
 pub const KIN_RINGO: Id = LATE_BASE + 48;
 /// La kin-ringo benie, la pomme doree enchantee (enchanted_golden_apple) : elle ne se fabrique pas, on la trouve.
 pub const KIN_RINGO_KAMI: Id = LATE_BASE + 49;
-pub const LATE_END: Id = LATE_BASE + 50;
+/// Le manche de kama du kamaitachi (breeze_rod) : quatre kazedama.
+pub const KAMA_E: Id = LATE_BASE + 50;
+/// Le kazedama, une boule de vent (wind_charge) : lancee, elle eclate en rafale qui repousse tout.
+pub const KAZEDAMA: Id = LATE_BASE + 51;
+pub const LATE_END: Id = LATE_BASE + 52;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -595,7 +599,7 @@ pub fn bajo_defense(tier: u8) -> (f64, f64, f64) {
 /// Ce qui se lance au clic droit : fioles eclatantes et de brume, boules de neige, oeufs, perles d'esprit,
 /// fioles d'experience.
 pub fn throwable(id: Id) -> bool {
-    matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | PEARL | XP_BOTTLE)
+    matches!(id, SPLASH_POTION | LINGERING_POTION | SNOWBALL | EGG | PEARL | XP_BOTTLE | KAZEDAMA)
 }
 
 /// Pesanteur d'un projectile, en blocs par seconde au carre : 0,05 bloc par tick au carre pour les fleches,
@@ -603,7 +607,8 @@ pub fn throwable(id: Id) -> bool {
 /// aucune pour la boule de feu (genre 1) et la lance qui revient (4).
 pub fn proj_gravity(kind: u8) -> f64 {
     match kind {
-        1 | 4 => 0.0,
+        // La boule de feu, la lance qui revient, le kazedama (11) et la rafale du kamaitachi (12) vont droit.
+        1 | 4 | 11 | 12 => 0.0,
         6..=8 => 12.0,
         9 => 28.0,
         // Le crachat de la kamoshika : 0,06 bloc par tick.
@@ -1942,6 +1947,8 @@ pub fn name(id: Id) -> String {
         OMUGAI_YOROI_TAMAHAGANE => "Armure d'ōmugai en tamahagane",
         OMUGAI_KARA => "Coquille d'ōmugai",
         KIN_RINGO => "Kin-ringo",
+        KAMA_E => "Manche de kama",
+        KAZEDAMA => "Kazedama",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
