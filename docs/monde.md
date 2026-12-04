@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Le kanju
+
+Huit coquilles d'ōmugai autour d'un **umi-no-kokoro** (le cœur des mers) font le **kanju**, le joyau des marées du roi dragon, un petit bloc qui luit. Posé dans l'eau, il s'**éveille** si les vingt-six cases qui l'entourent sont de l'eau et si au moins seize pierres de Ryūgū (pierre, briques, pierre sombre ou lanterne) tiennent dans son **cadre** : trois anneaux de cinq sur cinq, un dans chacun des trois plans qui passent par lui (quarante-deux places en tout). Toutes les deux secondes, éveillé, il donne la **force de Ryūjin** (treize secondes : respirer sous l'eau, y voir clair et loin, miner plus vite) à qui est dans l'eau ou sous la pluie, jusqu'à seize blocs par tranche de sept pierres, et jusqu'en haut du monde. Son cadre complet, il **frappe** de quatre le monstre mouillé le plus proche à huit blocs. Cassé, il laisse son eau.
+
 ## Le kaimen
 
 Le **kaimen**, l'éponge de mer, boit l'eau qui le touche dès qu'on le pose (ou dès que l'eau vient à lui) : de proche en proche, par ses six faces, jusqu'à six pas et soixante-quatre cases. Le kombu bu avec son eau tombe et laisse sa pièce, l'amamo disparaît, le corail sango reste, à sec (il blanchira). Le kaimen devient alors un **kaimen gorgé d'eau**, qui sèche au four (s'il y a un seau vide à la place du combustible, il le remplit) ; posé à Yomi, il sèche d'un coup dans un sifflement. L'o-shachihoko en laisse toujours un, gorgé d'eau.
@@ -1137,6 +1141,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le kanju (D15d) : l'umi-no-kokoro n'a pas encore de source (les trésors enfouis viendront avec les structures, E) ; le kanju ne tourne pas et son œil ne suit personne ; dans sa case, l'eau ne se voit pas (une bulle d'air autour de lui) et elle ne coule pas de lui.
 - Le kaimen (D15c) : pas encore les gouttes qui tombent d'un kaimen gorgé d'eau ; l'eau des blocs qui en portent (au-delà du corail, du kombu et de l'amamo) n'existe pas encore ; le palais englouti et ses salles de kaimen viendront avec les structures (E7).
 - Le palais de Ryūgū (D15b) : la pierre de Ryūgū ne change pas lentement de teinte comme la prismarine ; le palais englouti lui-même viendra avec les structures (E7).
 - Les coraux sango (D15a) : les récifs sont des massifs simples (pas encore les arbres, griffes et champignons de corail de Minecraft), sans mers chaudes à part entière tant que les océans n'ont pas leurs biomes (E2) ; sous l'eau, les coraux se voient à travers la surface, teintés comme le reste du fond ; les poissons tropicaux ne les fréquentent pas encore ; dans l'expérience Roblox, le corail porté par l'eau ne se voit pas (l'eau seule).

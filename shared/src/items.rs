@@ -472,7 +472,9 @@ pub const HIBIKI: Id = LATE_BASE + 72;
 pub const EZU_SHIRO: Id = LATE_BASE + 73;
 /// L'ezu dessine (filled_map) : sa parure est le numero de sa carte.
 pub const EZU: Id = LATE_BASE + 74;
-pub const LATE_END: Id = LATE_BASE + 75;
+/// L'umi-no-kokoro, le coeur des mers (heart_of_the_sea) : avec huit coquilles d'omugai, il fait le kanju.
+pub const UMI_KOKORO: Id = LATE_BASE + 75;
+pub const LATE_END: Id = LATE_BASE + 76;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -2128,6 +2130,7 @@ pub fn name(id: Id) -> String {
         KAZEDAMA => "Kazedama",
         RYUGU_KAKERA => "Éclat de Ryūgū",
         RYUGU_TAMA => "Perle de Ryūgū",
+        UMI_KOKORO => "Umi-no-kokoro",
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
@@ -2218,6 +2221,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::ezu::EZUDAI as Id => "Ezu-dai",
             _ if id == crate::ryugu::TORO as Id => "Lanterne de Ryūgū",
             _ if id == crate::kaimen::KAIMEN as Id => "Kaimen",
+            _ if id == crate::kanju::KANJU as Id => "Kanju",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

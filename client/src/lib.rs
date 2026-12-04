@@ -4091,6 +4091,11 @@ impl App {
             zenith = horizon;
             fog = [0.06, 0.2, 0.5, 1.0];
             fog_end = 24.0;
+            // Le pouvoir des marees : on voit clair et loin sous l'eau (LightTexture, la vision sous l'eau).
+            if self.fx(shared::effects::CONDUIT_POWER).is_some() {
+                ambient = ambient.max(1.0);
+                fog_end = 64.0;
+            }
         }
         self.underlava = self.world.block_at(eye) == LAVA;
         if self.underlava {

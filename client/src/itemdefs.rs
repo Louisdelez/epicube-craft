@@ -1439,6 +1439,17 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, 7.0, 0.0], [0.8, 6.2, 3.2], m(band));
             }
         }
+        // L'umi-no-kokoro : une perle bleue des grands fonds, une spirale claire qui y tourne, un eclat de lumiere.
+        UMI_KOKORO => {
+            let deep = mp(0x2A6AB8, Pat::Glow);
+            k.b([0.0, 8.0, 0.0], [6.0, 6.0, 6.0], deep);
+            k.b([0.0, 8.0, 0.0], [7.0, 4.0, 4.0], deep);
+            k.b([0.0, 8.0, 0.0], [4.0, 7.0, 4.0], deep);
+            k.b([0.0, 8.0, 0.0], [4.0, 4.0, 7.0], deep);
+            k.b([1.0, 9.0, 3.6], [2.4, 0.6, 0.2], m(0x9AE0F0));
+            k.b([-0.6, 7.4, 3.6], [0.6, 2.4, 0.2], m(0x9AE0F0));
+            k.b([-1.4, 10.0, 3.6], [0.8, 0.8, 0.2], m(0xFFFFFF));
+        }
         // La coquille d'omugai : un disque enroule, blanc raye de roux, son ombilic sombre.
         OMUGAI_KARA => {
             k.b([0.0, 8.0, 0.0], [7.0, 7.0, 3.0], ma(0xF0E8D6, 0xAA5434, Pat::Bands));

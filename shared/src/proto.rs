@@ -257,6 +257,8 @@ pub mod sound {
     pub const EZU: u8 = 112;
     /// Le kaimen boit l'eau (0) ; le kaimen gorge d'eau seche a Yomi (1).
     pub const KAIMEN: u8 = 113;
+    /// Le kanju s'eveille (0), s'endort (1), frappe (2), bat (3).
+    pub const KANJU: u8 = 114;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

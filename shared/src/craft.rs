@@ -871,6 +871,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["KKK", "KKK", "KKK"], &[('K', RYUGU_KAKERA)], b(RYUGU_BRIQUES), 1);
     add(v, &["KKK", "KDK", "KKK"], &[('K', RYUGU_KAKERA), ('D', crate::dyes::dye(crate::dyes::BLACK))], b(RYUGU_SOMBRE), 1);
     add(v, &["KTK", "TTT", "KTK"], &[('K', RYUGU_KAKERA), ('T', RYUGU_TAMA)], crate::ryugu::TORO as Id, 1);
+    // Le kanju : huit coquilles d'omugai autour d'un umi-no-kokoro.
+    add(v, &["SSS", "SHS", "SSS"], &[('S', OMUGAI_KARA), ('H', UMI_KOKORO)], crate::kanju::KANJU as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.
     add(v, &["PPP", "PCP", "PPP"], &[('P', WASHI), ('C', HOIBAN)], EZU_SHIRO, 1);
     // Le hidama : un cristal de braise, un charbon, une poudre de lanterne ; trois.

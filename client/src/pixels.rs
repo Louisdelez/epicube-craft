@@ -3430,6 +3430,9 @@ fn ishi_tiles(img: &mut Img) {
     for k in 0..4u16 {
         ryugu(k as u8).blit(img, at(112 + k), 255);
     }
+    // Le kanju, endormi et eveille.
+    kanju(false).blit(img, at(118), 255);
+    kanju(true).blit(img, at(119), 255);
     // Le kaimen, sec et gorge d'eau.
     kaimen(false).blit(img, at(116), 255);
     kaimen(true).blit(img, at(117), 255);
@@ -3437,6 +3440,31 @@ fn ishi_tiles(img: &mut Img) {
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
     }
+}
+
+/// Le kanju, le joyau des marees : une cage de bois flotte sombre aux traverses de cuivre vert-de-gris, et au
+/// milieu le joyau, ferme (bleu nuit) quand il dort, ouvert (un oeil d'or sur l'eau claire) quand il veille.
+fn kanju(awake: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, awake as i32, 641) & 15) as f32 - 7.5) * 0.03;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let (u, v) = (x / n - 0.5, y / n - 0.5);
+        let r = (u * u + v * v).sqrt();
+        let c = if edge < 3.0 || u.abs() < 0.04 || v.abs() < 0.04 {
+            if (xi + yi) % 7 == 0 { tone(0x4E9A7A, 1.0) } else { tone(0x6A4A2E, 1.0 + grain) }
+        } else if r < 0.28 {
+            if awake {
+                if r < 0.1 { tone(0x201810, 1.0) } else if r < 0.2 { tone(0xE8B840, 1.1 - r) } else { tone(0x9AE8F0, 1.0 + grain) }
+            } else {
+                tone(0x1E3A6A, 1.0 + grain - r)
+            }
+        } else {
+            tone(0x30485A, 1.0 + grain)
+        };
+        0xFF00_0000 | c
+    })
 }
 
 /// Le kaimen, l'eponge de mer : un jaune de paille crible de pores ronds, plus sombres au fond ; gorge d'eau, un ocre

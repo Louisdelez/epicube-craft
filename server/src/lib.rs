@@ -38,6 +38,7 @@ mod hoiban;
 mod ezu;
 mod sango;
 mod kaimen;
+mod kanju;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1016,6 +1017,7 @@ impl Server {
             Ok("sango") => srv.demo_sango(),
             Ok("ryugu") => srv.demo_ryugu(),
             Ok("kaimen") => srv.demo_kaimen(),
+            Ok("kanju") => srv.demo_kanju(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2884,7 +2886,9 @@ impl Server {
         }
         // Les motifs d'une banniere, que son objet garde.
         let art = self.world.art(pos);
-        self.world.set(pos, AIR, 0);
+        // Le kanju pose dans l'eau la laisse en partant.
+        let wet = b == shared::kanju::KANJU && m & shared::kanju::WET != 0;
+        self.world.set(pos, if wet { WATER } else { AIR }, 0);
         if shared::signal::is_rail(b) {
             self.fix_rails_around(pos);
         }
@@ -3835,6 +3839,8 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // Le kanju pose dans une source d'eau la garde (ConduitBlock.getStateForPlacement).
+            shared::kanju::KANJU => (self.world.get(cell) == Some((WATER, 0))) as u8 * shared::kanju::WET,
             // L'eventail de corail s'accroche au mur vise.
             b if shared::sango::is(b) => Server::sango_meta(b, normal),
             // Le crane regarde le joueur au sol, ou s'adosse au cote vise (WitherSkullBlock, RotationSegment).
@@ -5112,6 +5118,7 @@ impl Server {
         self.tick_mobs();
         self.orochi_bar();
         self.tick_toro();
+        self.tick_kanju();
         self.tick_vibrations();
         self.tick_raids();
         self.tick_charges();

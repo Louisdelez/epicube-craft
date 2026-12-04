@@ -581,6 +581,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Un ezu vierge devient une carte : le papier qu'on deplie et trace.
         kind::EZU => audio::play_tuned("fabrique", Some(at), 0.7, 1.3, audio::RANGE),
+        // Le kanju s'eveille (0, un gong clair), s'endort (1, un gong sourd), frappe (2), bat comme un coeur (3).
+        kind::KANJU => match pitch {
+            0 => audio::play_tuned("gong", Some(at), 0.6, 1.6, audio::RANGE),
+            1 => audio::play_tuned("gong", Some(at), 0.6, 0.8, audio::RANGE),
+            2 => audio::play_tuned("lame", Some(at), 0.8, 0.7, audio::RANGE),
+            _ => audio::play_tuned("gong", Some(at), 0.25, 2.2, audio::RANGE),
+        },
         // Le kaimen boit l'eau (0, un gargouillis grave) ; gorge d'eau, il seche a Yomi (1, un sifflement).
         kind::KAIMEN => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),

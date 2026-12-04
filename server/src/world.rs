@@ -1075,7 +1075,7 @@ mod tests {
 /// n'est plus connue quand il est remplace : 255 laisse passer tout futon) ; et le phare tōrō, qui agit dans les
 /// chunks charges (voir `toro`).
 pub fn is_poi(b: blocks::B, m: u8) -> bool {
-    shared::trade::profession_of_site(b).is_some() || b == blocks::BONSHO || b == shared::toro::TORO || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
+    shared::trade::profession_of_site(b).is_some() || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
 }
 
 /// Un lieu de travail recense de ce bloc.
