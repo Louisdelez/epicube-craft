@@ -121,6 +121,8 @@ local VOIX: { [number]: { any } } = {
 	[46] = { "grue", 0.5 },
 	-- La komori : un petit cri suraigu.
 	[48] = { "grue", 2.6 },
+	-- Le koke-shika : la voix du cerf.
+	[50] = { "cerf", 0.95 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -232,6 +234,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 58 then
+		-- Le koke-shika : on le tond (0), le bol s'emplit (1), la foudre change sa couleur (2).
+		local sons = {
+			{ "coup_tissu", 0.8, 1.2 },
+			{ "plouf", 0.5, 1.6 },
+			{ "explosion", 0.3, 1.8 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 2) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 57 then
 		-- La komori s'envole : un battement d'ailes.

@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 50] = [
+pub const NAMES: [&str; 51] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -64,6 +64,7 @@ pub const NAMES: [&str; 50] = [
     "otamajakushi",
     "komori",
     "komori_suspendue",
+    "koke_shika",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1544,6 +1545,52 @@ fn komori(v: &mut Vec<Raw>, hanging: bool) {
     }
 }
 
+/// Le koke-shika : le cerf sika, un manteau de mousse sur le dos ; puis ses chapeaux de champignons (peints clairs,
+/// teints au dessin : rouges ou bruns), puis leurs pieds et leurs mouchetures.
+const KOKE_SPOTS: [(f32, f32, f32); 4] = [(0.13, 1.27, 0.22), (-0.12, 1.27, -0.06), (0.06, 1.27, -0.36), (-0.1, 1.86, 0.66)];
+
+fn koke_body(v: &mut Vec<Raw>) {
+    deer(v);
+    b(v, [0.0, 1.245, -0.02], [0.27, 0.012, 0.48], [104, 150, 72]);
+    for (x, z) in [(0.18, 0.3), (-0.2, -0.24), (0.1, -0.44)] {
+        b(v, [x, 1.26, z], [0.06, 0.01, 0.07], [84, 128, 58]);
+    }
+}
+
+fn koke_caps(v: &mut Vec<Raw>) {
+    for (x, y, z) in KOKE_SPOTS {
+        b(v, [x, y + 0.1, z], [0.09, 0.035, 0.09], [236, 236, 236]);
+    }
+}
+
+fn koke_stems(v: &mut Vec<Raw>) {
+    for (x, y, z) in KOKE_SPOTS {
+        b(v, [x, y + 0.035, z], [0.03, 0.035, 0.03], [240, 232, 214]);
+        b(v, [x + 0.04, y + 0.137, z + 0.02], [0.018, 0.003, 0.018], WHITE);
+        b(v, [x - 0.03, y + 0.137, z - 0.04], [0.014, 0.003, 0.014], WHITE);
+    }
+}
+
+fn koke_shika(v: &mut Vec<Raw>) {
+    koke_body(v);
+    koke_caps(v);
+    koke_stems(v);
+}
+
+/// Les pieces du modele du koke-shika : le cerf moussu, les chapeaux, leurs pieds et mouchetures.
+pub fn koke_parts() -> [std::ops::Range<usize>; 3] {
+    let mut v = Vec::new();
+    koke_body(&mut v);
+    let body = v.len();
+    koke_caps(&mut v);
+    let caps = v.len();
+    koke_stems(&mut v);
+    [0..body, body..caps, caps..v.len()]
+}
+
+/// La teinte des chapeaux du koke-shika (`mobs::koke`) : beni-tengu-take rouge, shiitake brun.
+pub const KOKE_TINTS: [[u8; 3]; 2] = [[214, 52, 44], [150, 98, 62]];
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1593,6 +1640,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         OTAMA => otama(&mut v),
         KOMORI => komori(&mut v, false),
         KOMORI_HANGING => komori(&mut v, true),
+        KOKE_SHIKA => koke_shika(&mut v),
         _ => player(&mut v),
     }
     v

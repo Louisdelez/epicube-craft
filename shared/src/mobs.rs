@@ -102,6 +102,9 @@ pub const OTAMA: u8 = 47;
 /// modeles : en vol (48), suspendue la tete en bas (49).
 pub const KOMORI: u8 = 48;
 pub const KOMORI_HANGING: u8 = 49;
+/// Le koke-shika, le cerf moussu couvert de champignons (la vache-champignon) : beni-tengu-take ou shiitake
+/// (voir `koke`).
+pub const KOKE_SHIKA: u8 = 50;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -204,6 +207,7 @@ pub fn sheet(kind: u8) -> Sheet {
         GAMA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.25, 0.5)),
         OTAMA => sh(6.0, 1.4, 0.0, 0.0, 16.0, (0.2, 0.3)),
         KOMORI => sh(6.0, 4.0, 0.0, 0.0, 16.0, (0.25, 0.9)),
+        KOKE_SHIKA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -214,7 +218,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -266,6 +270,12 @@ pub mod gama {
     pub const TEMPERATE: u8 = 0;
     pub const WARM: u8 = 1;
     pub const COLD: u8 = 2;
+}
+
+/// Les couleurs du koke-shika : rouge (beni-tengu-take), brune (shiitake) ; son etat visible.
+pub mod koke {
+    pub const RED: u8 = 0;
+    pub const BROWN: u8 = 1;
 }
 
 /// L'etat visible de la komori : suspendue.
@@ -692,7 +702,7 @@ pub fn armor(kind: u8) -> f64 {
 /// Aliment qui attire l'animal et le met en mode reproduction.
 pub fn lure(kind: u8) -> Option<Id> {
     match kind {
-        COW | SHEEP | YAGI => Some(items::WHEAT_ITEM),
+        COW | SHEEP | YAGI | KOKE_SHIKA => Some(items::WHEAT_ITEM),
         PIG => Some(items::CARROT_ITEM),
         CHICKEN => Some(items::SEEDS),
         USAGI => Some(items::CARROT_ITEM),
@@ -707,7 +717,7 @@ pub fn lure(kind: u8) -> Option<Id> {
 /// (la carotte), toutes les graines pour la grue (riz, kabocha, soja, comme les graines du poulet).
 pub fn food(kind: u8, id: Id) -> bool {
     match kind {
-        COW | SHEEP | YAGI => id == items::WHEAT_ITEM,
+        COW | SHEEP | YAGI | KOKE_SHIKA => id == items::WHEAT_ITEM,
         // Le sanglier, comme le cochon : le daikon, le soja (la pomme de terre) et le kabu (la betterave).
         PIG => matches!(id, items::CARROT_ITEM | items::SOY_BEANS | items::KABU_ITEM),
         CHICKEN => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SOY_BEANS | items::KABU_SEEDS | items::SUIKA_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
@@ -753,7 +763,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
 /// le tanuki, 1 pour la grue.
 pub fn tempt_speed(kind: u8) -> f64 {
     match kind {
-        COW => 1.25,
+        COW | KOKE_SHIKA => 1.25,
         PIG => 1.2,
         SHEEP | UMIGAME => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.

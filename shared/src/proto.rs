@@ -136,6 +136,8 @@ pub mod sound {
     pub const GAMA: u8 = 56;
     /// La komori : `pitch` 0 elle s'envole.
     pub const KOMORI: u8 = 57;
+    /// Le koke-shika : `pitch` 0 on le tond, 1 le bol s'emplit, 2 la foudre change sa couleur.
+    pub const KOKE: u8 = 58;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -128,6 +128,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::GAMA => ("grue", 0.5),
         // La komori : un petit cri suraigu.
         mk::KOMORI => ("grue", 2.6),
+        // Le koke-shika : la voix du cerf.
+        mk::KOKE_SHIKA => ("cerf", 0.95),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -303,6 +305,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("plouf", Some(at), 0.6, 1.8, audio::RANGE),
             2 => audio::play_tuned("grue", Some(at), 0.3, 0.9, audio::RANGE),
             _ => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.3, audio::RANGE),
+        },
+        // Le koke-shika : on le tond, le bol s'emplit, la foudre change sa couleur.
+        kind::KOKE => match pitch {
+            0 => audio::play_tuned("coup_tissu", Some(at), 0.8, 1.2, audio::RANGE),
+            1 => audio::play_tuned("plouf", Some(at), 0.5, 1.6, audio::RANGE),
+            _ => audio::play_tuned("explosion", Some(at), 0.3, 1.8, audio::RANGE),
         },
         // La komori s'envole : un battement d'ailes.
         kind::KOMORI => audio::play_tuned("coup_tissu", Some(at), 0.3, 1.6, audio::RANGE),

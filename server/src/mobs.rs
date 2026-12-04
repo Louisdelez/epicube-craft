@@ -17,6 +17,7 @@ pub(crate) mod yagi;
 pub(crate) mod umigame;
 pub(crate) mod gama;
 pub(crate) mod higuma;
+pub(crate) mod koke;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -125,6 +126,8 @@ pub struct Mob {
     pub(crate) gama: gama::Gama,
     /// Ce qui fait d'une komori une komori (voir `komori`).
     pub(crate) komori: komori::Komori,
+    /// Ce qui fait d'un koke-shika un koke-shika (voir `koke`).
+    pub(crate) koke: koke::Koke,
 }
 
 impl Mob {
@@ -268,7 +271,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         (n > 0).then(|| Stack::new(id, n as u8))
     };
     let list = match kind {
-        mk::COW => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
+        mk::COW | mk::KOKE_SHIKA => vec![some(items::RAW_MEAT, 1, 3, rng), some(items::LEATHER, 0, 2, rng)],
         mk::PIG => vec![some(items::RAW_MEAT, 1, 3, rng)],
         mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA => vec![some(items::LEATHER, 0, 2, rng)],
         // Le hone-uma laisse 0 a 2 os, le kusare-uma 2 a 3 chairs putrides.
@@ -331,6 +334,7 @@ impl Server {
                     .or_else(|| higuma::shown_state(m))
                     .or_else(|| gama::shown_state(m))
                     .or_else(|| komori::shown_state(m))
+                    .or_else(|| koke::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -469,6 +473,7 @@ impl Server {
             higuma: higuma::Higuma::default(),
             gama: gama::Gama::default(),
             komori: komori::Komori::default(),
+            koke: koke::Koke::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -512,6 +517,10 @@ impl Server {
                 m.umigame.home = Vec3::from(s.stats);
             }
             m.umigame.egg = s.fuel == 1;
+        }
+        // La couleur d'un koke-shika.
+        if s.kind == mk::KOKE_SHIKA {
+            m.pet.variant = s.variant.min(1);
         }
         // La robe d'un gama, et s'il porte son frai.
         if s.kind == mk::GAMA {
@@ -1543,7 +1552,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -2534,6 +2543,10 @@ impl Server {
         if self.milk_interact(id, mob_id) {
             return;
         }
+        // Le koke-shika : le bol, les ciseaux (voir `koke`).
+        if self.koke_interact(id, mob_id) {
+            return;
+        }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).
         if self.pet_interact(id, mob_id) {
             return;
@@ -2688,6 +2701,13 @@ impl Server {
             }
             if let (Some(color), Some(m)) = (fleece, self.mobs.iter_mut().find(|m| m.id == id)) {
                 m.pet.variant = color;
+            }
+            // Le petit koke-shika prend la couleur de l'un de ses parents (rarement l'autre).
+            if kind == mk::KOKE_SHIKA {
+                let v = koke::child(self.mobs[i].pet.variant, self.mobs[j].pet.variant, &mut self.rng);
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.pet.variant = v;
+                }
             }
             // Le petit panda prend un gene de chaque parent.
             if kind == mk::PANDA {

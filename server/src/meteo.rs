@@ -205,10 +205,17 @@ impl Server {
             }
             self.hurt(id, 5.0, blessure::Dmg::Lightning, Vec3::ZERO, false, shared::proto::blow::PLAIN);
         }
+        let mut turned = Vec::new();
         for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
             m.hp -= 5.0;
-            // Le karakuri frappe perd une patine.
+            // Le karakuri frappe perd une patine ; le koke-shika change de couleur.
             crate::mobs::karakuri::struck(m);
+            if crate::mobs::koke::struck(m) {
+                turned.push(m.pos);
+            }
+        }
+        for at in turned {
+            self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::KOKE, crate::mobs::koke::S_CONVERT);
         }
         // Le bloc frappe, sous l'eclair : un hiraishin donne son ki ; l'akagane y redevient neuf, et autour de lui.
         self.strike_rod([p[0], p[1] - 1, p[2]]);
