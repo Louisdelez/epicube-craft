@@ -18,6 +18,7 @@ pub(crate) mod umigame;
 pub(crate) mod gama;
 pub(crate) mod higuma;
 pub(crate) mod koke;
+pub(crate) mod baku;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -128,6 +129,8 @@ pub struct Mob {
     pub(crate) komori: komori::Komori,
     /// Ce qui fait d'un koke-shika un koke-shika (voir `koke`).
     pub(crate) koke: koke::Koke,
+    /// Ce qui fait d'un baku un baku (voir `baku`).
+    pub(crate) baku: baku::Baku,
 }
 
 impl Mob {
@@ -335,6 +338,7 @@ impl Server {
                     .or_else(|| gama::shown_state(m))
                     .or_else(|| komori::shown_state(m))
                     .or_else(|| koke::shown_state(m))
+                    .or_else(|| baku::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -474,6 +478,7 @@ impl Server {
             gama: gama::Gama::default(),
             komori: komori::Komori::default(),
             koke: koke::Koke::default(),
+            baku: baku::Baku::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -1214,6 +1219,7 @@ impl Server {
                 }
             } else if m.panic > 0.0 {
                 m.panic -= DT;
+                m.baku.stop();
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
                 // Le karakuri ne panique qu'a une fois et demie son pas (CopperGolemAi, PanicGoal 1.5).
                 want = away * speed * if m.kind == mk::KARAKURI { 1.5 } else { 2.2 };
@@ -1260,7 +1266,10 @@ impl Server {
                 let ursa = if m.kind == mk::HIGUMA { self.higuma_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { None };
                 // Le gama saute, ou va pondre son frai (voir `gama`).
                 let frog = if m.kind == mk::GAMA { self.gama_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
+                // Le baku cherche, renifle et fouille la terre (voir `baku`).
+                let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
+                    _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if frog.is_some() => (want, face) = frog.unwrap_or_default(),
                     _ if ursa.is_some() => (want, face) = ursa.unwrap_or_default(),
                     _ if bear.is_some() => (want, face) = bear.unwrap_or_default(),
@@ -1552,7 +1561,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -2667,6 +2676,13 @@ impl Server {
         for (kind, pos, i, j) in born {
             // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
             // Les gama non plus : l'un des deux porte son frai.
+            // Les baku pondent un oeuf, a terre (voir `baku`).
+            if kind == mk::BAKU {
+                self.baku_lays(pos);
+                let xp = self.rng.range(1, 8) as u32;
+                self.spawn_xp(pos, xp);
+                continue;
+            }
             if kind == mk::GAMA {
                 self.mobs[i].gama.pregnant = true;
                 let xp = self.rng.range(1, 8) as u32;

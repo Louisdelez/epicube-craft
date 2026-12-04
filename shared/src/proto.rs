@@ -138,6 +138,9 @@ pub mod sound {
     pub const KOMORI: u8 = 57;
     /// Le koke-shika : `pitch` 0 on le tond, 1 le bol s'emplit, 2 la foudre change sa couleur.
     pub const KOKE: u8 = 58;
+    /// Le baku : `pitch` 0 il renifle, 1 il fouille, 2 il deterre une graine, 3 il se releve content, 4 il
+    /// mange, 5 il pond, 6 l'oeuf se fend, 7 l'oeuf eclot.
+    pub const BAKU: u8 = 59;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

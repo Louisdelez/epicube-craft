@@ -276,7 +276,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:sea_lantern` | 0,3 ; lumière 15 | — | absent | lanterne de Ryūgū |
 | `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | — | absent | éponge de mer « kaimen » |
 | `minecraft:conduit` | conduit : respiration et vision sous l'eau, attaque les monstres | — | absent | « Joyau des marées » (kanju-manju) |
-| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f), frai de gama `GAMA_TAMAGO` (D9i) | différent : ni œufs de renifleur ni ghast desséché | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
+| `minecraft:turtle_egg` `minecraft:sniffer_egg` `minecraft:frogspawn` `minecraft:dried_ghast` (×4) | œufs de tortue, de renifleur, frai ; ghast desséché (se réhydrate) | Œufs d'umigame `UMIGAME_TAMAGO` (D9f), frai de gama `GAMA_TAMAGO` (D9i), œuf de baku `BAKU_TAMAGO` (D9l) | différent : pas de ghast desséché | œufs de tortue de mer, frai de grenouille « kaeru », « kappa desséché » à réhydrater |
 
 ### 6. Maçonnerie
 

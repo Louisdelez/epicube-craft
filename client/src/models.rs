@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 51] = [
+pub const NAMES: [&str; 53] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -65,6 +65,8 @@ pub const NAMES: [&str; 51] = [
     "komori",
     "komori_suspendue",
     "koke_shika",
+    "baku",
+    "baku_fouille",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1591,6 +1593,42 @@ pub fn koke_parts() -> [std::ops::Range<usize>; 3] {
 /// La teinte des chapeaux du koke-shika (`mobs::koke`) : beni-tengu-take rouge, shiitake brun.
 pub const KOKE_TINTS: [[u8; 3]; 2] = [[214, 52, 44], [150, 98, 62]];
 
+/// Le baku, la grande bete ancienne qui renifle la terre : un grand corps de fourrure rouge brique, un manteau de
+/// mousse verte sur le dos, piquee de touffes de jade ; six pattes sombres ; une grosse tete au long museau souple
+/// (la trompe du baku), de petits yeux doux, des oreilles tombantes. En fouille, la tete et le museau plongent
+/// jusqu'a terre.
+fn baku(v: &mut Vec<Raw>, digging: bool) {
+    let (fur, dark, moss, jade, snout, cream) = ([168, 70, 52], [92, 44, 38], [92, 148, 74], [86, 186, 160], [196, 104, 80], [236, 206, 170]);
+    let iris = [52, 36, 30];
+    b(v, [0.0, 1.02, -0.05], [0.78, 0.42, 0.98], fur);
+    b(v, [0.0, 1.46, -0.1], [0.72, 0.04, 0.86], moss);
+    for (x, z) in [(0.36, 0.42), (-0.3, -0.18), (0.18, -0.62), (-0.44, 0.5)] {
+        b(v, [x, 1.53, z], [0.11, 0.04, 0.11], jade);
+    }
+    b(v, [0.0, 0.62, 0.02], [0.66, 0.03, 0.82], cream);
+    for (z, phase) in [(0.66, 1), (0.0, -1), (-0.66, 1)] {
+        legs(v, [0.56, 0.3, z], [0.16, 0.3, 0.16], dark, phase);
+    }
+    if !digging {
+        b(v, [0.0, 1.12, 1.18], [0.44, 0.36, 0.26], fur);
+        b(v, [0.0, 1.44, 1.14], [0.3, 0.05, 0.2], moss);
+        r(v, [0.0, 0.84, 1.5], [0.16, 0.3, 0.12], snout, [18.0, 0.0, 0.0]);
+        b(v, [0.0, 0.56, 1.6], [0.13, 0.06, 0.1], snout);
+        pair(v, [0.06, 0.53, 1.705], [0.03, 0.025, 0.004], dark);
+        pair_r(v, [0.48, 1.24, 1.08], [0.05, 0.18, 0.1], dark, [0.0, 0.0, 30.0]);
+        eyes(v, 0.24, 1.24, 1.442, 0.05, iris);
+        pair(v, [0.36, 1.02, 1.442], [0.05, 0.025, 0.004], [232, 150, 150]);
+    } else {
+        r(v, [0.0, 0.62, 1.2], [0.44, 0.36, 0.26], fur, [40.0, 0.0, 0.0]);
+        r(v, [0.0, 0.86, 1.06], [0.3, 0.05, 0.2], moss, [40.0, 0.0, 0.0]);
+        r(v, [0.0, 0.2, 1.58], [0.16, 0.22, 0.12], snout, [10.0, 0.0, 0.0]);
+        b(v, [0.0, 0.05, 1.64], [0.15, 0.05, 0.13], cream);
+        pair_r(v, [0.48, 0.72, 1.06], [0.05, 0.18, 0.1], dark, [40.0, 0.0, 30.0]);
+        pair(v, [0.24, 0.6, 1.48], [0.05, 0.006, 0.004], BLACK);
+    }
+    b(v, [0.0, 1.06, -1.06], [0.1, 0.14, 0.06], dark);
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1641,6 +1679,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KOMORI => komori(&mut v, false),
         KOMORI_HANGING => komori(&mut v, true),
         KOKE_SHIKA => koke_shika(&mut v),
+        BAKU => baku(&mut v, false),
+        BAKU_DIGGING => baku(&mut v, true),
         _ => player(&mut v),
     }
     v
@@ -1648,6 +1688,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
 
 /// Rangee des cases de modeles sur la troisieme page de l'atlas, sous ses huit rangees de tuiles.
 pub const PAGE3_MODEL_Y: usize = 2 * AT + 8 * crate::atlas::TILE;
+/// Rangee des cases de modeles sur la cinquieme page : sous les quatre rangees de cases d'objets (six rangees de
+/// tuiles), soit a la rangee de tuiles 22 ; deux rangees de cases, jusqu'a la rangee 30.
+pub const PAGE5_MODEL_Y: usize = crate::items3d::PAGE5_Y + 6 * crate::atlas::TILE;
 
 /// Coin haut-gauche de la case d'atlas d'un modele. Le yurei et le villageois, dont les textures recouvraient
 /// des tuiles de la premiere page, et les modeles venus ensuite ont leur case sur la troisieme.
@@ -1658,6 +1701,9 @@ pub fn cell_origin(index: usize) -> (usize, usize) {
         13 => page3(1),
         // La rangee sous les six premieres est prise par des icones : le raba et les suivants vont deux rangees
         // plus bas.
+        // La troisieme page est pleine : le modele 52 et les suivants vont sur la cinquieme, sous les cases
+        // d'objets (`items3d::PAGE5_Y`), deux rangees de huit.
+        i if i >= 52 => ((i - 52) % 8 * CELL, PAGE5_MODEL_Y + (i - 52) / 8 * CELL),
         i if i >= 20 => page3(i - 4),
         i if i >= 14 => page3(i - 12),
         i => ((i % 8) * CELL, MODEL_Y + (i / 8) * CELL),

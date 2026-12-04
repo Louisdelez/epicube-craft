@@ -130,6 +130,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KOMORI => ("grue", 2.6),
         // Le koke-shika : la voix du cerf.
         mk::KOKE_SHIKA => ("cerf", 0.95),
+        // Le baku : un grognement de trompe, la voix du sanglier grave et douce.
+        mk::BAKU => ("sanglier", 0.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -305,6 +307,18 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("plouf", Some(at), 0.6, 1.8, audio::RANGE),
             2 => audio::play_tuned("grue", Some(at), 0.3, 0.9, audio::RANGE),
             _ => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.3, audio::RANGE),
+        },
+        // Le baku : il renifle, il fouille, il deterre une graine, il se releve content, il mange, il pond ; son
+        // oeuf se fend, eclot.
+        kind::BAKU => match pitch {
+            0 => audio::play_tuned("sanglier", Some(at), 0.4, 1.3, audio::RANGE),
+            1 => audio::play_tuned("pas_herbe", Some(at), 0.6, 0.7, audio::RANGE),
+            2 => audio::play_tuned("pas_sable", Some(at), 0.6, 1.4, audio::RANGE),
+            3 => audio::play_tuned("sanglier", Some(at), 0.5, 0.9, audio::RANGE),
+            4 => audio::play_tuned("mange", Some(at), 0.6, 0.8, audio::RANGE),
+            5 => audio::play_tuned("plouf", Some(at), 0.5, 0.6, audio::RANGE),
+            6 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.6, audio::RANGE),
+            _ => audio::play_tuned("casse_pierre", Some(at), 0.6, 1.2, audio::RANGE),
         },
         // Le koke-shika : on le tond, le bol s'emplit, la foudre change sa couleur.
         kind::KOKE => match pitch {

@@ -2018,6 +2018,7 @@ pub fn name(id: Id) -> String {
             AMAMO => "Amamo",
             UMIGAME_TAMAGO => "Œufs d'umigame",
             GAMA_TAMAGO => "Frai de gama",
+            BAKU_TAMAGO => "Œuf de baku",
             IRON_DOOR => "Porte de kura",
             VOLT_ORE_LIT => "Minerai de reiseki allume",
             SATOKIBI => "Satokibi",

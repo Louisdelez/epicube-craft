@@ -123,6 +123,8 @@ local VOIX: { [number]: { any } } = {
 	[48] = { "grue", 2.6 },
 	-- Le koke-shika : la voix du cerf.
 	[50] = { "cerf", 0.95 },
+	-- Le baku : un grognement de trompe.
+	[51] = { "sanglier", 0.6 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -234,6 +236,21 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "pas_sable", 0.5, 1.2 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 59 then
+		-- Le baku : il renifle (0), fouille (1), deterre une graine (2), se releve (3), mange (4), pond (5) ; son oeuf
+		-- se fend (6), eclot (7).
+		local sons = {
+			{ "sanglier", 0.4, 1.3 },
+			{ "pas_herbe", 0.6, 0.7 },
+			{ "pas_sable", 0.6, 1.4 },
+			{ "sanglier", 0.5, 0.9 },
+			{ "mange", 0.6, 0.8 },
+			{ "plouf", 0.5, 0.6 },
+			{ "casse_pierre", 0.4, 1.6 },
+			{ "casse_pierre", 0.6, 1.2 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 7) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 58 then
 		-- Le koke-shika : on le tond (0), le bol s'emplit (1), la foudre change sa couleur (2).

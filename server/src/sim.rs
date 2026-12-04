@@ -362,6 +362,7 @@ impl Server {
             AKITABUKI => self.tilt_leaf(p, m),
             KODAMA => self.kodama_state(p, m),
             blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
+            blocks::BAKU_TAMAGO => self.crack_baku_egg(p),
             _ => {}
         }
     }
@@ -607,6 +608,10 @@ impl Server {
         // Le frai de gama se planifie son eclosion.
         if b == blocks::GAMA_TAMAGO {
             return self.tick_frogspawn(p);
+        }
+        // L'oeuf de baku se planifie son prochain degre.
+        if b == blocks::BAKU_TAMAGO {
+            return self.tick_baku_egg(p);
         }
         // Le kombu pousse dans l'eau.
         if blocks::is_kelp(b, m) {

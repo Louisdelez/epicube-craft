@@ -41,9 +41,10 @@ const PAGE3_CELLS: usize = PER_ROW * 2;
 /// tuiles (les voyelles longues de la police).
 const PAGE4_Y: usize = 3 * AT + 16 * TILE;
 const PAGE4_CELLS: usize = PER_ROW * 4;
-/// Enfin la cinquieme page, sous les pierres et le rangement (tuiles 4480 et au-dela, libres jusqu'au bas de la
-/// page) : quatre rangees.
-const PAGE5_Y: usize = 4 * AT + 12 * TILE;
+/// Enfin la cinquieme page, sous les pierres, le rangement et les tuiles qui les suivent (seize rangees de
+/// tuiles, 4096 a 4607) : quatre rangees (six rangees de tuiles). Dessous viennent les modeles de creatures
+/// (`models::cell_origin`).
+pub const PAGE5_Y: usize = 4 * AT + 16 * TILE;
 const PAGE5_CELLS: usize = PER_ROW * 4;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
@@ -841,5 +842,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Les cases des modeles d'objets, effacees avant d'etre peintes, ne tombent sur aucune tuile deja dessinee.
+    #[test]
+    fn item_cells_cover_no_tile() {
+        let base = crate::atlas::build();
+        let mut clash = Vec::new();
+        for id in ids() {
+            let Some((ox, oy, n)) = cell(id) else { continue };
+            if (oy..oy + n).any(|y| (ox..ox + n).any(|x| base.0[(y * AT + x) * 4 + 3] > 0)) {
+                clash.push(items::name(id));
+            }
+        }
+        assert!(clash.is_empty(), "des cases d'objets recouvrent des tuiles : {}", clash.join(", "));
     }
 }

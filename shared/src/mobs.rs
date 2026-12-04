@@ -105,6 +105,10 @@ pub const KOMORI_HANGING: u8 = 49;
 /// Le koke-shika, le cerf moussu couvert de champignons (la vache-champignon) : beni-tengu-take ou shiitake
 /// (voir `koke`).
 pub const KOKE_SHIKA: u8 = 50;
+/// Le baku, la grande bete ancienne qui renifle et fouille la terre (le renifleur) : il en deterre des graines
+/// anciennes ; il pond un oeuf (voir `baku`). Ses modeles : debout (51), le museau dans la terre (52).
+pub const BAKU: u8 = 51;
+pub const BAKU_DIGGING: u8 = 52;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -208,6 +212,8 @@ pub fn sheet(kind: u8) -> Sheet {
         OTAMA => sh(6.0, 1.4, 0.0, 0.0, 16.0, (0.2, 0.3)),
         KOMORI => sh(6.0, 4.0, 0.0, 0.0, 16.0, (0.25, 0.9)),
         KOKE_SHIKA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.4, 1.5)),
+        // Le renifleur : 14 PV, vitesse 0,1, 1,9 x 1,75.
+        BAKU => sh(14.0, 0.6, 0.0, 0.0, 16.0, (0.95, 1.75)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -218,7 +224,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -276,6 +282,13 @@ pub mod gama {
 pub mod koke {
     pub const RED: u8 = 0;
     pub const BROWN: u8 = 1;
+}
+
+/// L'etat visible du baku (SnifferState) : il renifle l'air, il fouille, il se releve content.
+pub mod baku {
+    pub const SNIFFING: i16 = 1;
+    pub const DIGGING: i16 = 2;
+    pub const RISING: i16 = 4;
 }
 
 /// L'etat visible de la komori : suspendue.
@@ -533,6 +546,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_SITTING
     } else if kind == KOMORI && state > 0 && state & komori::HANGING != 0 {
         KOMORI_HANGING
+    } else if kind == BAKU && state > 0 && state & baku::DIGGING != 0 {
+        BAKU_DIGGING
     } else if kind == HIGUMA && state > 0 && state & higuma::STANDING != 0 {
         HIGUMA_STANDING
     } else if kind == NETTAIGYO {
@@ -709,6 +724,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         UMIGAME => Some(crate::blocks::AMAMO as Id),
         PANDA => Some(crate::blocks::BAMBOO as Id),
         GAMA | OTAMA => Some(items::MOCHI),
+        BAKU => Some(items::KAGARI_TANE),
         _ => None,
     }
 }
@@ -731,6 +747,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         PANDA => id == crate::blocks::BAMBOO as Id,
         // Le gama et l'otamajakushi : le mochi (la boule de slime).
         GAMA | OTAMA => id == items::MOCHI,
+        // Le baku : les graines de kagaribibana.
+        BAKU => id == items::KAGARI_TANE,
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
         OKAMI => matches!(id, items::RAW_MEAT | items::COOKED_MEAT | items::ROTTEN | items::RAW_BIRD | items::YAKITORI | items::RAW_FISH | items::COOKED_FISH | items::RAW_SAKE | items::COOKED_SABA | items::FUGU | items::NETTAIGYO),
         NEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
@@ -763,7 +781,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
 /// le tanuki, 1 pour la grue.
 pub fn tempt_speed(kind: u8) -> f64 {
     match kind {
-        COW | KOKE_SHIKA => 1.25,
+        COW | KOKE_SHIKA | BAKU => 1.25,
         PIG => 1.2,
         SHEEP | UMIGAME => 1.1,
         // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.

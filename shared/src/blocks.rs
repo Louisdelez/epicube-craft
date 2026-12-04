@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = GAMA_TAMAGO + 1;
+pub const HIGH_END: B = BAKU_TAMAGO + 1;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -146,6 +146,17 @@ pub const AMAMO: B = KENDAI + 1;
 pub const UMIGAME_TAMAGO: B = AMAMO + 1;
 /// Le frai de gama (le frai de grenouille) : pose sur une source d'eau, il eclot en otamajakushi (voir `gama`).
 pub const GAMA_TAMAGO: B = UMIGAME_TAMAGO + 1;
+/// L'oeuf de baku (sniffer_egg) : pondu par deux baku, il se fend deux fois puis eclot ; deux fois plus vite sur la
+/// mousse. Sa meta est le nombre de ses fentes (0 a 2, `baku_cracks`).
+pub const BAKU_TAMAGO: B = GAMA_TAMAGO + 1;
+
+/// Les fentes d'un oeuf de baku (0 a 2).
+pub fn baku_cracks(m: u8) -> u8 {
+    m.min(2)
+}
+
+/// Le pave de l'oeuf de baku, en seiziemes (SnifferEggBlock.SHAPE).
+pub const BAKU_EGG_BOX: [f32; 6] = [1.0, 0.0, 2.0, 15.0, 16.0, 14.0];
 /// L'age ou la pousse d'utsubokazura monte sur deux blocs, et son age mur.
 pub const UTSUBO_DOUBLE: u8 = 3;
 pub const UTSUBO_RIPE: u8 = 4;
@@ -1015,6 +1026,8 @@ pub mod t {
     pub const UMIGAME_EGG: u16 = KURA0 + 134;
     /// Le frai de gama, a plat sur l'eau.
     pub const GAMA_TAMAGO: u16 = KURA0 + 137;
+    /// L'oeuf de baku : flanc puis dessus, entier, fendu une fois, deux fois.
+    pub const BAKU_TAMAGO: u16 = KURA0 + 138;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1104,7 +1117,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1498,6 +1511,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == ISHIKIRI => vec![[0.0, 0.0, 0.0, 1.0, 9.0 / 16.0, 1.0]],
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
+        Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
         Shape::MossyMat if collide => vec![],
@@ -1650,6 +1664,11 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
             v.push((crate::kendai::book_box(m).map(|x| x / 16.0), [t::KURA0 + 57; 6], false));
         }
         return v;
+    }
+    // L'oeuf de baku : son pave, plus fendu a chaque degre.
+    if b == BAKU_TAMAGO {
+        let tiles: [u16; 6] = std::array::from_fn(|f| tile(b, m, f));
+        return vec![(BAKU_EGG_BOX.map(|v| v / 16.0), tiles, false)];
     }
     // Les oeufs d'umigame : un pave par oeuf, plus fendu a chaque degre.
     if b == UMIGAME_TAMAGO {
@@ -2215,6 +2234,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         AMAMO => t::AMAMO,
         UMIGAME_TAMAGO => t::UMIGAME_EGG + crate::umigame::hatch(m) as u16,
         GAMA_TAMAGO => t::GAMA_TAMAGO,
+        BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;
