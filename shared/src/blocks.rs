@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = BAKU_TAMAGO + 1;
+pub const HIGH_END: B = crate::mushi::END;
 
 /// Minerai de gunjo (le lapis-lazuli : la pierre d'outremer des peintres ; meta 1 : pris dans l'ardoise). Il rend
 /// 4 a 9 gunjo.
@@ -1233,6 +1233,8 @@ pub fn material(b: B) -> B {
             let c = crate::copper::of(b).unwrap();
             crate::copper::id(crate::copper::CUT, c.age, c.waxed)
         }
+        // Une pierre a ishi-mushi : sa pierre hote.
+        _ if crate::mushi::is(b) => crate::mushi::host(b).unwrap_or(STONE),
         // Les formes d'une famille de pierre : son bloc.
         _ if crate::ishi::of(b).is_some_and(|x| x.1 != crate::ishi::BLOCK) => crate::ishi::block(crate::ishi::of(b).unwrap().0),
         // Le demi-bloc et les marches de shikkui : le shikkui de la meme couleur.
@@ -1994,6 +1996,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     // Les bois : troncs (debout ou couches), planches, feuillages et pousses de chaque essence.
     if let Some(tile) = crate::woods::tile(b, m, f) {
         return tile;
+    }
+    // Une pierre a ishi-mushi a l'air de sa pierre hote.
+    if let Some(h) = crate::mushi::host(b) {
+        return tile(h, 0, f);
     }
     // Les familles de pierre : leurs tuiles, ou celles du bloc d'avant dont elles reprennent l'aspect.
     if let Some((fam, form)) = crate::ishi::of(b) {

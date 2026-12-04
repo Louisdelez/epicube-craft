@@ -162,6 +162,8 @@ impl Server {
         if woke {
             self.wake(id);
         }
+        // Sous Mushi-tsuki, une blessure fait parfois sortir des ishi-mushi.
+        self.mushi_infested_hurt(id);
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Hurt };
         if !fresh {
             return Struck::Hurt;

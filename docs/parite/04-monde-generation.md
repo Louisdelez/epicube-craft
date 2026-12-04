@@ -243,7 +243,7 @@ aléatoire, timidité).
 | Gravier `ore_gravel` (14, toute la hauteur, taille 33) | gravier, silex | 12 tirages Y 8..150 (MC −56..86), taille 14 — `shared/src/gen.rs:1137` | `différent` : poches 2 fois plus petites, absentes en altitude | — |
 | Terre `ore_dirt` (7, Y 0..160, taille 33) | terre | 6 tirages Y 90..160 (MC 26..96), taille 14 — `shared/src/gen.rs:1138` | `différent` : plage et taille réduites | — |
 | Argile `ore_clay` (46 dans les grottes moussues, taille 33) | argile, briques | — | `absent` | « Argile de Bizen » (poterie) |
-| Pierre infestée `ore_infested` (14, Y −64..63, montagnes) | piège à poissons d'argent | — | `absent` | « Pierre à mukade » : un mille-pattes en surgit quand on la casse |
+| Pierre infestée `ore_infested` (14, Y −64..63, montagnes) | piège à poissons d'argent | 14 filons de 9 dans la pierre et l'ardoise des Alpes, de 0 à 128 (D10j) | `identique` | « Pierre à mukade » : un mille-pattes en surgit quand on la casse |
 | Minerais de la roche sombre (`deepslate_*_ore`) | variante profonde, plus dure | le minerai garde la roche sombre — `shared/src/gen.rs:257-258` | `identique` | — |
 | Timidité à l'air (`discard_chance_on_air_exposure`) | minerais rares cachés des grottes | `shy` (diamant 0,5) — `shared/src/gen.rs:237-256` | `identique` | — |
 | Quartz du Nether `ore_quartz_nether` (16, taille 14) + deltas (32) | quartz, comparateurs | — (les cristaux de braise viennent des coffres, `shared/src/gen.rs:331`) | `absent` | « Cristal de braise » en minerai dans la roche de Yomi |

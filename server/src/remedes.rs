@@ -178,6 +178,7 @@ impl Server {
             (fx::INSTANT_DAMAGE, false) | (fx::INSTANT_HEALTH, true) => {
                 m.hp -= if e.kind == fx::INSTANT_DAMAGE { harm } else { heal };
                 m.hurt_cd = 0.35;
+                m.mushi_hurt();
                 let mid = m.id;
                 self.broadcast(ServerMsg::MobHurt { id: mid }, None);
             }

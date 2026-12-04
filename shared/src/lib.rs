@@ -34,6 +34,7 @@ pub mod kusa;
 pub mod kanban;
 pub mod mobs;
 pub mod mods;
+pub mod mushi;
 pub mod nobori;
 pub mod orb;
 pub mod path;

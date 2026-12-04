@@ -900,6 +900,31 @@ fn veins(c: &mut Chunk, rng: &mut Rng, ore: B, count: i32, lo: i32, hi: i32, lay
     }
 }
 
+/// Les filons des pierres a ishi-mushi : 14 filons de 9 blocs, uniformes de 0 a 128, qui ne prennent que la pierre
+/// et l'ardoise.
+fn infested_veins(c: &mut Chunk, rng: &mut Rng) {
+    for _ in 0..14 {
+        let (mut x, mut y, mut z) = (rng.range(0, 16), rng.range(0, 129), rng.range(0, 16));
+        for _ in 0..9 {
+            if (0..16).contains(&x) && (1..H as i32 - 1).contains(&y) && (0..16).contains(&z) {
+                let (ux, uy, uz) = (x as usize, y as usize, z as usize);
+                let cur = c.get(ux, uy, uz);
+                if matches!(cur, STONE | SLATE) {
+                    set_m(c, ux, uy, uz, crate::mushi::infested(cur).unwrap_or(cur), 0);
+                }
+            }
+            match rng.range(0, 6) {
+                0 => x += 1,
+                1 => x -= 1,
+                2 => y += 1,
+                3 => y -= 1,
+                4 => z += 1,
+                _ => z -= 1,
+            }
+        }
+    }
+}
+
 /// Un amas de roche de `size` blocs (la forme des filons de Minecraft, OreFeature) : un segment couche, long de
 /// `size` / 4, tourne au hasard et un peu penche ; le long de lui, `size` boules dont le rayon gonfle au milieu.
 /// Rend les cases prises, autour de (0, 0, 0).
@@ -1939,6 +1964,12 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
     // dans Minecraft), et 4 filons de 7 partout de 0 a 128 (de -64 a 64), qui ne touchent jamais l'air.
     vein(&mut c, &mut rng, GUNJO_ORE, 2, 32, 96, false, 7, 0.0);
     veins(&mut c, &mut rng, GUNJO_ORE, 4, 0, 128, Lay::Flat, 7, 1.0);
+    // Les pierres a ishi-mushi des Alpes (ore_infested des montagnes) : 14 filons de 9, partout de 0 a 128 (de -64 a
+    // 64 dans Minecraft) ; la pierre et l'ardoise seules y deviennent leurs pierres a ishi-mushi.
+    if biomes[8][8] == Biome::Mountain {
+        let mut rng = Rng::new(hash(cx, 74, cz, seed.wrapping_add(74)) as u64);
+        infested_veins(&mut c, &mut rng);
+    }
 
     // Disques d'argile nendo (le `disk_clay` de Minecraft) : un essai par chunk, en un point tire au hasard ; s'il
     // tombe sous l'eau, un disque de 2 ou 3 de rayon change le lit en argile, du fond a deux blocs au-dessus de lui.
@@ -2568,6 +2599,43 @@ mod tests {
         let (gx, gz) = (-20..20).flat_map(|rx| (-20..20).map(move |rz| (rx, rz))).find(|(rx, rz)| geode(SEED, *rx, *rz).is_some_and(|(g, r)| column(SEED, g[0], g[2]).0 > g[1] + r + 14)).unwrap();
         let (g, _) = geode(SEED, gx, gz).unwrap();
         assert!(count(&surface(SEED, g[0].div_euclid(16), g[2].div_euclid(16)), block(HOKAI)) > 10);
+    }
+
+    /// D10j : les pierres a ishi-mushi ne naissent que dans les Alpes, dans la pierre et l'ardoise, sous 137.
+    #[test]
+    fn infested_stone_lives_in_the_alps() {
+        let infested = |c: &Chunk| {
+            let mut n = 0;
+            for y in 0..H {
+                for z in 0..16 {
+                    for x in 0..16 {
+                        let b = c.get(x, y, z);
+                        if crate::mushi::is(b) {
+                            assert!(y < 137 && matches!(crate::mushi::host(b), Some(STONE | SLATE)), "y = {y}");
+                            n += 1;
+                        }
+                    }
+                }
+            }
+            n
+        };
+        let mut found = (None, None);
+        'search: for cz in (-400..400).step_by(9) {
+            for cx in (-400..400).step_by(9) {
+                match column(SEED, cx * 16 + 8, cz * 16 + 8).1 {
+                    Biome::Mountain if found.0.is_none() => found.0 = Some((cx, cz)),
+                    Biome::Plains if found.1.is_none() => found.1 = Some((cx, cz)),
+                    _ => {}
+                }
+                if found.0.is_some() && found.1.is_some() {
+                    break 'search;
+                }
+            }
+        }
+        let (alps, plain) = (found.0.expect("des Alpes"), found.1.expect("une plaine"));
+        let n = infested(&surface(SEED, alps.0, alps.1));
+        assert!((20..=126).contains(&n), "{n}");
+        assert_eq!(infested(&surface(SEED, plain.0, plain.1)), 0);
     }
 
     #[test]

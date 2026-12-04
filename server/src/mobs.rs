@@ -33,6 +33,7 @@ pub(crate) mod bushi;
 pub(crate) mod kumo;
 pub(crate) mod nuppe;
 pub(crate) mod yamauba;
+pub(crate) mod mushi;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -131,6 +132,8 @@ pub struct Mob {
     pub(crate) hop: i32,
     /// Le yamauba : ses fioles et ses effets (voir `yamauba`).
     pub(crate) yama: yamauba::Yama,
+    /// L'ishi-mushi : le reveil de ses freres (voir `mushi`).
+    pub(crate) mushi: mushi::Mushi,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -292,6 +295,10 @@ enum Act {
     Support(u32, u32),
     /// Le funayurei lance son yari : (d'ou, vitesse).
     Lance(Vec3, Vec3),
+    /// Un ishi-mushi entre dans cette pierre (voir `mushi`).
+    Infest([i32; 3]),
+    /// Un ishi-mushi frappe reveille ses freres autour de cette case.
+    Wake([i32; 3]),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -560,6 +567,7 @@ impl Server {
             size: 0,
             hop: 0,
             yama: yamauba::Yama::default(),
+            mushi: mushi::Mushi::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1196,6 +1204,8 @@ impl Server {
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
             let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
             // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
+            // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
+            self.mushi_step(m, &mut acts);
             let speed = if m.kind == mk::YAMAUBA {
                 let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
                 speed * self.yama_step(m, prey)
@@ -2036,6 +2046,8 @@ impl Server {
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
+                Act::Infest(p) => self.mushi_merge(p),
+                Act::Wake(p) => self.mushi_wake(p),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
                 Act::Brew(from, vel, potion, by) => {
                     self.spawn_shot(from, vel, 5, 0.0, None, Some(shared::potion::stack(items::SPLASH_POTION, potion)));
@@ -2737,7 +2749,8 @@ impl Server {
             // Le pied d'un futon ne rend rien lui-meme ; son chevet, reste seul, se defait aussitot et rend le futon
             // entier, quoi qu'il en soit du butin de l'explosion.
             let foot = blocks::is_bed(b) && bm & (blocks::BED_PAIR | blocks::BED_HEAD) == blocks::BED_PAIR;
-            let keep = foot || !decay || self.rng.chance(1.0 / r.max(1.0));
+            // Une pierre a ishi-mushi soufflee libere toujours son ver (elle ne rend rien d'autre).
+            let keep = foot || shared::mushi::is(b) || !decay || self.rng.chance(1.0 / r.max(1.0));
             self.break_block(*p, keep);
         }
         if fire {

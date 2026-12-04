@@ -159,6 +159,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::NUPPEPPO => ("plouf", 1.3),
         // Le yamauba : un ricanement, la voix du villageois tres grave.
         mk::YAMAUBA => ("villageois", 0.6),
+        // L'ishi-mushi : un crissement, la voix de la tsuchigumo tres aigue.
+        mk::ISHI_MUSHI => ("araignee", 2.2),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

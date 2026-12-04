@@ -543,9 +543,11 @@ impl Server {
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
-        if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::JOROGUMO | mk::BOMBYX)) {
+        if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::JOROGUMO | mk::BOMBYX | mk::ISHI_MUSHI)) {
             return;
         }
+        // L'ishi-mushi frappe reveillera ses freres (voir `mushi`).
+        m.mushi_hurt();
         // La cible qu'il avait deja, sinon qui l'a frappe.
         let target = match m.target {
             Some(t) => Some(t),
@@ -555,10 +557,11 @@ impl Server {
             }
             None => None,
         };
-        if !mk::oni_kind(m.kind) {
+        if !(mk::oni_kind(m.kind) || m.kind == mk::ISHI_MUSHI) {
             return;
         }
-        // L'oni appelle tous les oni (le suna-oni en est un) ; le suna-oni, les suna-oni seulement.
+        // L'oni appelle tous les oni (le suna-oni en est un) ; le suna-oni, les suna-oni seulement ; l'ishi-mushi, les
+        // ishi-mushi.
         let (kind, at, range, chance) = (m.kind, m.pos, m.follow_range(), m.horde.reinforce);
         let answers = |k: u8| if kind == mk::ZOMBIE { mk::oni_kind(k) } else { k == kind };
         if fair {
@@ -569,6 +572,9 @@ impl Server {
             }
         }
         let Some(target) = target else { return };
+        if !mk::oni_kind(kind) {
+            return;
+        }
         if self.rules.difficulty == shared::rules::HARD && self.rng.d() < chance && self.game.on(shared::gamerules::SPAWN_MOBS) {
             self.reinforce(mob_id, kind, at, target);
         }
@@ -716,6 +722,14 @@ impl Server {
         self.spawn_mob(mk::YAMAUBA, Vec3::new(o[0] as f64 + 0.5, o[1] as f64, o[2] as f64 + 2.5), 0.0, 26.0);
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == witch) {
             (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
+        }
+        // Deux ishi-mushi, devant.
+        for x in [-1.5, 2.0] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::ISHI_MUSHI, Vec3::new(o[0] as f64 + x, o[1] as f64, o[2] as f64 + 1.6), 0.0, 8.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.yaw, m.pet.kept) = (std::f64::consts::PI * if x < 0.0 { 0.8 } else { 1.2 }, true);
+            }
         }
         // Trois nuppeppo : petit, moyen, grand.
         for (x, size) in [(-4.0, 1u8), (-6.5, 2), (5.0, 4)] {

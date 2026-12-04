@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 74] = [
+pub const NAMES: [&str; 75] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -88,6 +88,7 @@ pub const NAMES: [&str; 74] = [
     "jorogumo",
     "nuppeppo",
     "yamauba",
+    "ishi_mushi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -553,6 +554,38 @@ fn jorogumo(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.25 * x, 0.32, z), h: Vec3::new(0.15, 0.016, 0.016), color: head, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
             v.push(Raw { c: Vec3::new(0.4 * x, 0.36, z), h: Vec3::new(0.02, 0.006, 0.018), color: gold, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
             v.push(Raw { c: Vec3::new(0.44 * x, 0.17, z), h: Vec3::new(0.016, 0.17, 0.016), color: head, rot: Vec3::new(0.0, 0.0, -10.0 * x), pivot: hip, leg });
+        }
+    }
+}
+
+fn ishi_mushi(v: &mut Vec<Raw>) {
+    // Ishi-mushi : un ver de pierre gris en anneaux, du plus gros au milieu au plus fin a la queue, des plaques sombres
+    // entre les anneaux, un reflet bleu pale sur le dos, deux petites antennes et de petits yeux noirs.
+    let (stone, plate, light, dark) = ([142, 142, 152], [96, 96, 108], [200, 206, 222], [40, 40, 52]);
+    let rings: [([f32; 3], [f32; 3]); 6] = [
+        ([0.0, 0.09, 0.27], [0.08, 0.07, 0.06]),
+        ([0.0, 0.12, 0.16], [0.12, 0.11, 0.055]),
+        ([0.0, 0.13, 0.04], [0.14, 0.12, 0.065]),
+        ([0.0, 0.11, -0.09], [0.12, 0.1, 0.065]),
+        ([0.0, 0.08, -0.21], [0.09, 0.075, 0.055]),
+        ([0.0, 0.05, -0.31], [0.06, 0.045, 0.045]),
+    ];
+    for (k, (c, h)) in rings.into_iter().enumerate() {
+        b(v, c, h, stone);
+        if (1..5).contains(&k) {
+            b(v, [c[0], c[1] + h[1] - 0.005, c[2] - h[2]], [h[0] * 0.9, 0.012, 0.012], plate);
+        }
+    }
+    b(v, [0.0, 0.253, 0.04], [0.06, 0.004, 0.035], light);
+    b(v, [0.0, 0.233, 0.16], [0.04, 0.004, 0.025], light);
+    pair(v, [0.05, 0.04, -0.37], [0.03, 0.01, 0.03], plate);
+    eyes(v, 0.04, 0.11, 0.332, 0.014, dark);
+    pair_r(v, [0.035, 0.17, 0.34], [0.008, 0.008, 0.06], dark, [-35.0, 0.0, 0.0]);
+    for (k, z) in [0.16f32, 0.04, -0.09].into_iter().enumerate() {
+        let phase = if k % 2 == 0 { 1 } else { -1 };
+        for (x, leg) in [(1.0f32, phase), (-1.0, -phase)] {
+            let hip = Vec3::new(0.1 * x, 0.06, z);
+            v.push(Raw { c: Vec3::new(0.15 * x, 0.03, z), h: Vec3::new(0.035, 0.03, 0.012), color: plate, rot: Vec3::ZERO, pivot: hip, leg });
         }
     }
 }
@@ -2277,6 +2310,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         JOROGUMO => jorogumo(&mut v),
         NUPPEPPO => nuppeppo(&mut v),
         YAMAUBA => yamauba(&mut v),
+        ISHI_MUSHI => ishi_mushi(&mut v),
         _ => player(&mut v),
     }
     v

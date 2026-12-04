@@ -1401,6 +1401,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if b == UMIGAME_TAMAGO {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, crate::umigame::eggs(m))] } else { vec![] };
     }
+    // Une pierre a ishi-mushi : sa pierre hote au Toucher de soie, rien sinon (le ver en sort, voir le serveur).
+    if let Some(h) = crate::mushi::host(b) {
+        return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(h as Id, 1)] } else { vec![] };
+    }
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
     }
@@ -1568,6 +1572,10 @@ pub fn crop_drops(b: B, m: u8, rng: &mut Rng, fortune: i32) -> Option<Vec<Stack>
 /// Objets laisses par un bloc casse.
 pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
     let one = |id: Id, n: i32| vec![Stack::new(id, n as u8)];
+    // La pierre a ishi-mushi ne rend rien.
+    if crate::mushi::is(b) {
+        return vec![];
+    }
     // Bloc de mod : lui-meme, l'objet que le mod a choisi, ou rien.
     match crate::mods::with(b, |d| d.drop) {
         Some(crate::mods::DROP_NOTHING) => return vec![],
@@ -1740,6 +1748,9 @@ pub fn name(id: Id) -> String {
     }
     if let Some(n) = crate::woods::name(id as B) {
         return n;
+    }
+    if let Some(n) = crate::mushi::name(id as B) {
+        return n.to_string();
     }
     if let Some(n) = crate::ishi::name(id as B) {
         return n;

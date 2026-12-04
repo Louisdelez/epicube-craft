@@ -353,7 +353,7 @@ trois minuteurs dans `Client` (`queasy_t`, `poison_t`, `tea_t`, `server/src/lib.
 | Chargé de vent (rafale à la mort) | effet de potion | rien | `absent` | « Fūjin no ibuki » |
 | Tissage (toiles à la mort) | effet de potion | rien | `absent` | « Jorōgumo no ito » (fil de l'araignée-yōkai) |
 | Suintement (2 slimes à la mort) | effet de potion | rien | `absent` | « Nuppeppō » (blob yōkai) |
-| Infesté (poissons d'argent 10 %) | effet de potion | rien | `absent` | « Mushi-tsuki » |
+| Infesté (poissons d'argent 10 %) | effet de potion | Mushi-tsuki : 1 ou 2 ishi-mushi, une blessure sur dix (D10j) ; joueurs seulement | `proche` | « Mushi-tsuki » |
 | Souffle du nautile (26.3) | respirer en montant un nautile | effet `BREATH` « Souffle de l'ōmugai » donné au cavalier de l'ōmugai (D9t) | `identique` | « Umigame no iki » (souffle de tortue de mer) |
 | Balise : 6 effets autour d'une pyramide (Vitesse, Célérité, Résistance, Saut, Force, Régénération) | effets de base | rien | `absent` | « Ishidōrō des kami » sur pyramide de métal |
 | Conduit (Force du conduit en mer) | base sous-marine | rien | `absent` | « Perle de Ryūgū » |

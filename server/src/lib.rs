@@ -1064,7 +1064,7 @@ pub(crate) fn undead(kind: u8) -> bool {
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
 pub(crate) fn arthropod(kind: u8) -> bool {
-    matches!(kind, shared::mobs::SPIDER | shared::mobs::JOROGUMO | shared::mobs::BOMBYX)
+    matches!(kind, shared::mobs::SPIDER | shared::mobs::JOROGUMO | shared::mobs::BOMBYX | shared::mobs::ISHI_MUSHI)
 }
 
 /// Le bonus d'une lame contre ce genre de creature : 2,5 par niveau de Chatiment contre les morts-vivants,
@@ -2593,6 +2593,10 @@ impl Server {
         // La glace cassee sans Toucher de soie laisse de l'eau, si quelque chose la portait.
         if harvest && b == blocks::ICE && m == 0 && self.dig_ench.level(shared::ench::SILK_TOUCH) == 0 {
             self.ice_broken(pos);
+        }
+        // La pierre a ishi-mushi brisee sans Toucher de soie libere son ver (InfestedBlock.spawnAfterBreak).
+        if harvest && shared::mushi::is(b) && self.game.on(shared::gamerules::BLOCK_DROPS) && self.dig_ench.level(shared::ench::SILK_TOUCH) == 0 {
+            self.mushi_release(pos);
         }
         for st in loot {
             self.drop_at_block(pos, st);
