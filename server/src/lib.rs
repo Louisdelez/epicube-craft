@@ -39,6 +39,7 @@ mod rails;
 mod realms;
 mod signal;
 mod tana;
+mod nouka;
 mod sommeil;
 mod sim;
 mod village;

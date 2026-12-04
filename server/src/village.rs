@@ -98,6 +98,8 @@ const AT_MEETING: f64 = 6.0;
 pub(crate) struct Held {
     pub(crate) jobs: Vec<(u32, [i32; 3])>,
     pub(crate) beds: Vec<(u32, [i32; 3])>,
+    /// Ou sont les villageois, au debut du tick.
+    pub(crate) at: Vec<(u32, Vec3)>,
 }
 
 /// La vie d'un villageois d'avant les ragots (VX72).
@@ -155,6 +157,11 @@ pub(crate) struct Folk {
     pub(crate) hide: u64,
     #[serde(skip)]
     pub(crate) meet: Option<[i32; 3]>,
+    /// Son partenaire et l'heure de la naissance (voir `nouka`) ; le champ ou va le paysan.
+    #[serde(skip)]
+    pub(crate) mate: Option<(u32, u64)>,
+    #[serde(skip)]
+    pub(crate) field: Option<[i32; 3]>,
     /// Ce qu'en voient les joueurs (metier et niveau).
     #[serde(skip)]
     pub(crate) shown: i16,
@@ -376,6 +383,10 @@ impl Server {
         if m.folk.hide > self.tick {
             return self.go_to_bed(m, speed, paths, false);
         }
+        // Il rejoint le villageois avec qui il aura un petit (voir `nouka`).
+        if let Some(partner) = m.folk.mate.and_then(|(p, _)| held.at.iter().find(|x| x.0 == p)).map(|x| x.1) {
+            return Some(self.folk_mate_step(m, partner, speed, paths));
+        }
         match act {
             Activity::Rest => return self.go_to_bed(m, speed, paths, true),
             Activity::Meet => {
@@ -398,6 +409,12 @@ impl Server {
         if !claiming && act != Activity::Work {
             return None;
         }
+        // Le paysan va d'abord aux champs (voir `nouka`).
+        if m.folk.prof == trade::FARMER && !claiming {
+            if let Some(go) = self.farmer_step(m, job, speed, paths) {
+                return Some(go);
+            }
+        }
         let d = Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z).length();
         if d <= AT_WORK + 0.5 && (site.y - m.pos.y).abs() < 2.0 {
             if claiming {
@@ -408,7 +425,11 @@ impl Server {
                     m.folk.ensure_offers();
                     self.sound(cell(m.pos), shared::proto::sound::FOLK, 2);
                 }
-            } else if m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.tick > m.folk.last_restock + 2400)) {
+            } else if m.folk.prof == trade::FARMER && (self.tick + m.id as u64) % 300 == 0 && self.game.on(shared::gamerules::MOB_GRIEFING) {
+                // WorkAtComposter : le pain, le compost, l'engrais.
+                self.farmer_compost(m, job);
+            }
+            if !claiming && m.folk.offers.iter().any(|o| o.uses > 0) && (m.folk.restocks == 0 || (m.folk.restocks < 2 && self.tick > m.folk.last_restock + 2400)) {
                 // WorkAtPoi : le reassort.
                 for o in m.folk.offers.iter_mut() {
                     o.restock();
@@ -427,7 +448,11 @@ impl Server {
     /// creatures.
     pub(crate) fn held(&self) -> Held {
         let folk = || self.mobs.iter().filter(|m| matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO));
-        Held { jobs: folk().filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect(), beds: folk().filter(|m| m.kind == mk::VILLAGER).filter_map(|m| m.folk.bed.map(|j| (m.id, j))).collect() }
+        Held {
+            jobs: folk().filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect(),
+            beds: folk().filter(|m| m.kind == mk::VILLAGER).filter_map(|m| m.folk.bed.map(|j| (m.id, j))).collect(),
+            at: folk().filter(|m| m.kind == mk::VILLAGER).map(|m| (m.id, m.pos)).collect(),
+        }
     }
 
     /// Les lieux recenses a `range` blocs de `at` qui remplissent `want`, du plus proche au plus loin.
@@ -452,7 +477,7 @@ impl Server {
     }
 
     /// Le futon libre le plus proche a 48 blocs : son chevet, qu'aucun villageois ne tient et ou nul joueur ne dort.
-    fn free_bed(&self, at: Vec3, beds: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
+    pub(crate) fn free_bed(&self, at: Vec3, beds: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
         self.pois_near(at, JOB_RANGE, |p, b, m| blocks::is_bed(b) && (m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0) && !beds.iter().any(|h| h.1 == p) && !self.clients.values().any(|c| c.sleeping.is_some_and(|(h, _)| h == p))).first().map(|x| x.0)
     }
 
@@ -547,6 +572,8 @@ impl Server {
                 self.mobs[i].folk.hear(theirs);
                 self.mobs[i].folk.last_gossip = now;
                 self.mobs[j].folk.last_gossip = now;
+                // Et ils se passent la nourriture, le ble et les graines (voir `nouka`).
+                self.folk_share(i, j);
             }
         }
     }

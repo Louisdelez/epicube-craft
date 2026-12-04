@@ -288,6 +288,10 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		local h = math.floor(hauteur)
 		if h == 5 then
 			Bruits.jouer("villageois", ou, 0.9, 0.55)
+		elseif h == 6 then
+			Bruits.jouer("villageois", ou, 1.0, 1.6)
+		elseif h == 7 then
+			Bruits.jouer("casse_terre", ou, 0.6, 1.1)
 		elseif h == 0 then
 			Bruits.jouer("villageois", ou, 0.8, 0.7)
 		elseif h == 1 then

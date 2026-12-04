@@ -1038,8 +1038,10 @@ impl Server {
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
         let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
-        // Les postes des villageois, et leurs bavardages (voir `village`).
+        // Les postes des villageois, leurs bavardages, ce qu'ils ramassent, leurs petits (voir `village`, `nouka`).
         self.folk_chat();
+        self.folk_pickup();
+        self.folk_love();
         let mut held = self.held();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
