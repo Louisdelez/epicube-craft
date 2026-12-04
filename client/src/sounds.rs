@@ -126,6 +126,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::HIGUMA => ("sanglier", 0.55),
         // Le gama : un coassement, la voix de la grue tres grave.
         mk::GAMA => ("grue", 0.5),
+        // La komori : un petit cri suraigu.
+        mk::KOMORI => ("grue", 2.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -302,6 +304,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("grue", Some(at), 0.3, 0.9, audio::RANGE),
             _ => audio::play_tuned("pas_herbe", Some(at), 0.3, 1.3, audio::RANGE),
         },
+        // La komori s'envole : un battement d'ailes.
+        kind::KOMORI => audio::play_tuned("coup_tissu", Some(at), 0.3, 1.6, audio::RANGE),
         // Le higuma se dresse et gronde.
         kind::HIGUMA => audio::play_tuned("sanglier", Some(at), 1.0, 0.45, audio::RANGE),
         // Le horagai : son air, entendu de tres loin.

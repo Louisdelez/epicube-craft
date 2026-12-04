@@ -127,6 +127,10 @@ fn animal_ground(kind: u8, b: B) -> bool {
     }
 }
 
+/// Les komori des grottes (AMBIENT) : par 8 au plus, 15 pour 289 chunks.
+const BAT_CAP: usize = 15;
+const BAT_GROUP: usize = 8;
+
 /// Plafonds pour 289 chunks (17 x 17), et chunks par joueur.
 const MONSTER_CAP: usize = 70;
 const CREATURE_CAP: usize = 10;
@@ -186,7 +190,7 @@ const LIGHT_BUDGET: usize = 24;
 
 /// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin).
 pub(crate) fn despawns(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind)
+    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind) || kind == mk::KOMORI
 }
 
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
@@ -239,6 +243,8 @@ impl Server {
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
         let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
         let fish_cap = FISH_CAP * n / MAGIC;
+        let mut bats = self.mobs.iter().filter(|m| m.kind == mk::KOMORI).count();
+        let bat_cap = BAT_CAP * n / MAGIC;
         let hostile_on = self.game.on(shared::gamerules::SPAWN_MONSTERS) && self.rules.difficulty != shared::rules::PEACEFUL;
         let friendly = self.tick % 400 == 0;
         // Les chunks dans un ordre tire au hasard.
@@ -267,7 +273,36 @@ impl Server {
             if deep < deep_cap {
                 deep += self.spawn_in_water(key, DEEP_LIFE, &players, &mut budget);
             }
+            if bats < bat_cap {
+                bats += self.spawn_bats(key, &players, &mut budget);
+            }
         }
+    }
+
+    /// Des komori dans le noir d'une grotte du chunk : par 8 au plus, a plus de 24 blocs des joueurs.
+    fn spawn_bats(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
+        let x = key.0 * 16 + self.rng.range(0, 16);
+        let z = key.1 * 16 + self.rng.range(0, 16);
+        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let y = self.rng.range(1, top + 1);
+        let mut born = 0;
+        let (mut px, mut pz) = (x, z);
+        for _ in 0..BAT_GROUP {
+            px += self.rng.range(0, 6) - self.rng.range(0, 6);
+            pz += self.rng.range(0, 6) - self.rng.range(0, 6);
+            let pos = Vec3::new(px as f64 + 0.5, y as f64, pz as f64 + 0.5);
+            let near = players.iter().map(|p| p.distance(pos)).fold(f64::MAX, f64::min);
+            if near <= 24.0 || near > 128.0 || *budget == 0 {
+                continue;
+            }
+            *budget -= 1;
+            if !self.bat_spot([px, y, pz]) {
+                continue;
+            }
+            self.spawn_mob(mk::KOMORI, pos, 0.0, mk::max_hp(mk::KOMORI));
+            born += 1;
+        }
+        born
     }
 
     /// Un genre tire au sort selon les poids.

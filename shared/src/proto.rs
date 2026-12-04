@@ -134,6 +134,8 @@ pub mod sound {
     pub const HIGUMA: u8 = 55;
     /// Le gama et son frai : `pitch` 0 il pond, 1 le frai eclot, 2 l'otamajakushi devient gama, 3 il saute.
     pub const GAMA: u8 = 56;
+    /// La komori : `pitch` 0 elle s'envole.
+    pub const KOMORI: u8 = 57;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

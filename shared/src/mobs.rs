@@ -98,6 +98,10 @@ pub const HIGUMA_STANDING: u8 = 45;
 /// climat ou il a grandi (voir `gama`). L'otamajakushi, son tetard, nage comme un poisson et devient gama.
 pub const GAMA: u8 = 46;
 pub const OTAMA: u8 = 47;
+/// La komori, la chauve-souris des grottes : elle vole au hasard et se suspend au plafond (voir `komori`). Ses
+/// modeles : en vol (48), suspendue la tete en bas (49).
+pub const KOMORI: u8 = 48;
+pub const KOMORI_HANGING: u8 = 49;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -199,6 +203,7 @@ pub fn sheet(kind: u8) -> Sheet {
         HIGUMA => sh(30.0, 2.5, 6.0, 0.0, 20.0, (0.7, 1.4)),
         GAMA => sh(10.0, 1.2, 0.0, 0.0, 16.0, (0.25, 0.5)),
         OTAMA => sh(6.0, 1.4, 0.0, 0.0, 16.0, (0.2, 0.3)),
+        KOMORI => sh(6.0, 4.0, 0.0, 0.0, 16.0, (0.25, 0.9)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -261,6 +266,11 @@ pub mod gama {
     pub const TEMPERATE: u8 = 0;
     pub const WARM: u8 = 1;
     pub const COLD: u8 = 2;
+}
+
+/// L'etat visible de la komori : suspendue.
+pub mod komori {
+    pub const HANGING: i16 = 1;
 }
 
 /// L'etat visible du higuma : dresse sur ses pattes arriere.
@@ -511,6 +521,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_LYING
     } else if kind == PANDA && state > 0 && state & (crate::panda::SIT | crate::panda::SCARED) != 0 {
         PANDA_SITTING
+    } else if kind == KOMORI && state > 0 && state & komori::HANGING != 0 {
+        KOMORI_HANGING
     } else if kind == HIGUMA && state > 0 && state & higuma::STANDING != 0 {
         HIGUMA_STANDING
     } else if kind == NETTAIGYO {

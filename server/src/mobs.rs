@@ -17,6 +17,7 @@ pub(crate) mod yagi;
 pub(crate) mod umigame;
 pub(crate) mod gama;
 pub(crate) mod higuma;
+pub(crate) mod komori;
 pub(crate) mod panda;
 
 pub struct Mob {
@@ -122,6 +123,8 @@ pub struct Mob {
     pub(crate) higuma: higuma::Higuma,
     /// Ce qui fait d'un gama un gama (voir `gama`).
     pub(crate) gama: gama::Gama,
+    /// Ce qui fait d'une komori une komori (voir `komori`).
+    pub(crate) komori: komori::Komori,
 }
 
 impl Mob {
@@ -327,6 +330,7 @@ impl Server {
                     .or_else(|| panda::shown_state(m, self.panda_scared(m)))
                     .or_else(|| higuma::shown_state(m))
                     .or_else(|| gama::shown_state(m))
+                    .or_else(|| komori::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -464,6 +468,7 @@ impl Server {
             panda: panda::Panda::default(),
             higuma: higuma::Higuma::default(),
             gama: gama::Gama::default(),
+            komori: komori::Komori::default(),
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -854,7 +859,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE) || mk::aquatic(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI) || mk::aquatic(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -950,6 +955,8 @@ impl Server {
                 }
             } else if m.kind == mk::BEE {
                 self.bee_step(m, &players, &lovers, &mut acts);
+            } else if m.kind == mk::KOMORI {
+                self.komori_step(m, &players);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -1536,7 +1543,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));

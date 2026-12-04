@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 48] = [
+pub const NAMES: [&str; 50] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -62,6 +62,8 @@ pub const NAMES: [&str; 48] = [
     "higuma_dresse",
     "gama",
     "otamajakushi",
+    "komori",
+    "komori_suspendue",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1516,6 +1518,32 @@ fn otama(v: &mut Vec<Raw>) {
     pair(v, [0.06, 0.128, 0.166], [0.011, 0.011, 0.003], BLACK);
 }
 
+/// La komori, la chauve-souris : un petit corps de fourrure brun prune, de grandes oreilles roses dedans, de grands
+/// yeux ambre, deux crocs ; en vol, ses ailes de membrane deployees ; suspendue, la tete en bas, ailes repliees.
+fn komori(v: &mut Vec<Raw>, hanging: bool) {
+    let (fur, wing, inner, iris) = ([74, 58, 70], [104, 76, 98], [226, 156, 176], [232, 176, 64]);
+    if !hanging {
+        b(v, [0.0, 0.5, 0.0], [0.09, 0.11, 0.08], fur);
+        b(v, [0.0, 0.66, 0.02], [0.09, 0.08, 0.08], fur);
+        pair_r(v, [0.06, 0.79, 0.02], [0.03, 0.06, 0.015], fur, [0.0, 0.0, -15.0]);
+        pair(v, [0.06, 0.78, 0.036], [0.016, 0.035, 0.002], inner);
+        eyes(v, 0.04, 0.67, 0.102, 0.024, iris);
+        pair(v, [0.025, 0.6, 0.102], [0.006, 0.012, 0.002], WHITE);
+        pair_r(v, [0.25, 0.55, -0.02], [0.17, 0.01, 0.1], wing, [0.0, 0.0, 10.0]);
+        pair_r(v, [0.43, 0.6, -0.05], [0.05, 0.01, 0.07], wing, [0.0, 0.0, 20.0]);
+        pair(v, [0.04, 0.38, -0.03], [0.02, 0.03, 0.02], fur);
+    } else {
+        pair(v, [0.04, 0.88, 0.0], [0.02, 0.02, 0.02], fur);
+        b(v, [0.0, 0.74, 0.0], [0.09, 0.11, 0.08], fur);
+        b(v, [0.0, 0.56, 0.0], [0.09, 0.08, 0.08], fur);
+        pair_r(v, [0.06, 0.43, 0.0], [0.03, 0.05, 0.015], fur, [0.0, 0.0, 15.0]);
+        pair(v, [0.06, 0.44, 0.016], [0.016, 0.03, 0.002], inner);
+        eyes(v, 0.04, 0.55, 0.082, 0.024, iris);
+        pair(v, [0.025, 0.62, 0.082], [0.006, 0.012, 0.002], WHITE);
+        pair(v, [0.1, 0.72, 0.0], [0.02, 0.14, 0.09], wing);
+    }
+}
+
 pub fn raw(index: usize) -> Vec<Raw> {
     let mut v = Vec::new();
     match index as u8 {
@@ -1563,6 +1591,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         HIGUMA_STANDING => higuma(&mut v, true),
         GAMA => gama(&mut v),
         OTAMA => otama(&mut v),
+        KOMORI => komori(&mut v, false),
+        KOMORI_HANGING => komori(&mut v, true),
         _ => player(&mut v),
     }
     v
