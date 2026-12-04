@@ -30,6 +30,7 @@ pub(crate) mod kesaran;
 pub(crate) mod oni;
 pub(crate) mod funayurei;
 pub(crate) mod bushi;
+pub(crate) mod kumo;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -354,7 +355,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         mk::MEJIRO => vec![some(items::FEATHER, 1, 2, rng)],
         mk::ZOMBIE | mk::SUNA_ONI | mk::FUNAYUREI => vec![some(items::ROTTEN, 0, 2, rng)],
         k if mk::bone_kind(k) => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
-        mk::SPIDER => vec![some(items::STRING, 0, 2, rng), some(items::SPIDER_EYE, 0, 1, rng)],
+        k if mk::spider_kind(k) => vec![some(items::STRING, 0, 2, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
         mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng), some(items::YUREI_VEIL, 0, 1, rng)],
         mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
@@ -1220,7 +1221,7 @@ impl Server {
                     }
                 }
                 // La tsuchigumo ne chasse pas a la lumiere (12 ou plus a l'instant), et y lache parfois sa proie.
-                let shy = m.kind == mk::SPIDER && (m.target.is_none() || self.rng.range(0, 100) == 0) && self.bright_now(c, 12);
+                let shy = mk::spider_kind(m.kind) && (m.target.is_none() || self.rng.range(0, 100) == 0) && self.bright_now(c, 12);
                 if shy {
                     m.target = None;
                 }
@@ -1259,7 +1260,7 @@ impl Server {
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
-            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (m.kind == mk::CHICKEN && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
+            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
@@ -1360,7 +1361,7 @@ impl Server {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                         // La tsuchigumo et l'okami bondissent sur leur proie a 2 a 4 blocs (LeapAtTargetGoal, 0,4 bloc par tick).
-                        if matches!(m.kind, mk::SPIDER | mk::OKAMI) && m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
+                        if (mk::spider_kind(m.kind) || m.kind == mk::OKAMI) && m.on_ground && (2.0..4.0).contains(&flat) && self.rng.range(0, 5) == 0 {
                             m.vel = dir * 8.0 + Vec3::new(m.vel.x, 0.0, m.vel.z) * 0.2 + Vec3::Y * 8.0;
                         }
                         let reach = (ppos.y - m.pos.y).abs() < 1.8 && flat < hw + 1.0;
@@ -1688,7 +1689,7 @@ impl Server {
                 }
             }
             m.on_ground = r.on_ground;
-            if m.kind == mk::SPIDER && r.hit_wall && want.length_squared() > 0.01 {
+            if mk::spider_kind(m.kind) && r.hit_wall && want.length_squared() > 0.01 {
                 // La tsuchigumo grimpe aux murs (0,2 bloc par tick).
                 m.vel.y = 4.0;
             } else if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
@@ -1854,6 +1855,10 @@ impl Server {
                         if m.slayer.is_some() && drops {
                             list.extend(bushi::tipped_loot(m.kind, looting, &mut self.rng));
                         }
+                        // L'oeil d'araignee, tuee par un joueur (voir `kumo`).
+                        if mk::spider_kind(m.kind) && m.slayer.is_some() && drops {
+                            list.extend(kumo::spider_eye(looting, &mut self.rng));
+                        }
                         if m.kind == mk::FUNAYUREI && m.funa.shell && drops {
                             acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(items::OMUGAI_KARA, 1)));
                         }
@@ -1962,6 +1967,8 @@ impl Server {
                     self.hurt_player(id, dmg, knock);
                     // L'oni en feu, les mains vides, met le feu a qui il frappe ; le suna-oni l'affame.
                     self.oni_touch(mob, id);
+                    // La jorogumo empoisonne (voir `kumo`).
+                    self.jorogumo_bite(mob, id);
                     // Les epines renvoient le coup a la creature.
                     let back = self.thorns_reply(id);
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob).filter(|_| back > 0.0) {

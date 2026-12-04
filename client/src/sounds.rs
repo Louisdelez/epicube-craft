@@ -153,6 +153,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::YUKI_BUSHI => ("squelette", 0.85),
         mk::DORO_BUSHI => ("squelette", 0.75),
         mk::KARE_BUSHI => ("squelette", 1.15),
+        // La jorogumo : la voix de la tsuchigumo, plus aigue.
+        mk::JOROGUMO => ("araignee", 1.5),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))

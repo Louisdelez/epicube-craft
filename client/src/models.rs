@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 71] = [
+pub const NAMES: [&str; 72] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -85,6 +85,7 @@ pub const NAMES: [&str; 71] = [
     "yuki_bushi",
     "doro_bushi",
     "kare_bushi",
+    "jorogumo",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -479,6 +480,30 @@ fn tsuchigumo(v: &mut Vec<Raw>) {
             let hip = Vec3::new(0.38 * x, 0.42, z);
             v.push(Raw { c: Vec3::new(0.62 * x, 0.52, z), h: Vec3::new(0.26, 0.04, 0.04), color: BLACK, rot: Vec3::new(0.0, 0.0, 24.0 * x), pivot: hip, leg });
             v.push(Raw { c: Vec3::new(0.9 * x, 0.3, z), h: Vec3::new(0.04, 0.3, 0.04), color: BLACK, rot: Vec3::new(0.0, 0.0, -12.0 * x), pivot: hip, leg });
+        }
+    }
+}
+
+fn jorogumo(v: &mut Vec<Raw>) {
+    // Jorogumo : la petite araignee des galeries, au long abdomen jaune barre de bleu nuit, une tache rouge au bout,
+    // la tete noire aux yeux rouges, de longues pattes fines baguees de jaune.
+    let (gold, night, head, red) = ([236, 196, 52], [40, 52, 80], [36, 34, 40], [214, 52, 44]);
+    b(v, [0.0, 0.3, -0.16], [0.15, 0.12, 0.24], gold);
+    for z in [-0.3, -0.18, -0.06] {
+        b(v, [0.0, 0.423, z], [0.152, 0.004, 0.03], night);
+        pair(v, [0.152, 0.3, z], [0.003, 0.1, 0.03], night);
+    }
+    b(v, [0.0, 0.28, -0.402], [0.05, 0.04, 0.004], red);
+    b(v, [0.0, 0.24, 0.15], [0.11, 0.08, 0.1], head);
+    eyes(v, 0.045, 0.27, 0.252, 0.022, [255, 70, 60]);
+    pair(v, [0.03, 0.17, 0.24], [0.014, 0.03, 0.014], [120, 40, 40]);
+    for (k, z) in [-0.06, 0.04, 0.14, 0.24].into_iter().enumerate() {
+        let phase = if k % 2 == 0 { 1 } else { -1 };
+        for (x, leg) in [(1.0, phase), (-1.0, -phase)] {
+            let hip = Vec3::new(0.1 * x, 0.26, z);
+            v.push(Raw { c: Vec3::new(0.25 * x, 0.32, z), h: Vec3::new(0.15, 0.016, 0.016), color: head, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
+            v.push(Raw { c: Vec3::new(0.4 * x, 0.36, z), h: Vec3::new(0.02, 0.006, 0.018), color: gold, rot: Vec3::new(0.0, 0.0, 26.0 * x), pivot: hip, leg });
+            v.push(Raw { c: Vec3::new(0.44 * x, 0.17, z), h: Vec3::new(0.016, 0.17, 0.016), color: head, rot: Vec3::new(0.0, 0.0, -10.0 * x), pivot: hip, leg });
         }
     }
 }
@@ -2200,6 +2225,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         YUKI_BUSHI => yuki_bushi(&mut v),
         DORO_BUSHI => doro_bushi(&mut v),
         KARE_BUSHI => kare_bushi(&mut v),
+        JOROGUMO => jorogumo(&mut v),
         _ => player(&mut v),
     }
     v

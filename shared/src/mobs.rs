@@ -144,6 +144,8 @@ pub const DORO_BUSHI: u8 = 69;
 /// Le kare-bushi, le samourai squelette desseche des dunes (le parched) : 16 PV, fleches de faiblesse, ne brule
 /// pas au soleil.
 pub const KARE_BUSHI: u8 = 70;
+/// La jorogumo, l'araignee des galeries (l'araignee venimeuse) : petite, 12 PV, sa morsure empoisonne.
+pub const JOROGUMO: u8 = 71;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -159,13 +161,18 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
 /// doro-bushi et le kare-bushi.
 pub fn bone_kind(kind: u8) -> bool {
     matches!(kind, SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI)
+}
+
+/// Les araignees (la classe Spider) : la tsuchigumo et la jorogumo.
+pub fn spider_kind(kind: u8) -> bool {
+    matches!(kind, SPIDER | JOROGUMO)
 }
 
 /// Les oni (la classe Zombie de Minecraft) : l'oni, le suna-oni, le funayurei.
@@ -210,6 +217,7 @@ pub fn sheet(kind: u8) -> Sheet {
         SKELETON | YUKI_BUSHI => sh(20.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         DORO_BUSHI | KARE_BUSHI => sh(16.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.99)),
         SPIDER => sh(16.0, 3.2, 2.0, 0.0, 16.0, (0.7, 0.9)),
+        JOROGUMO => sh(12.0, 3.2, 2.0, 0.0, 16.0, (0.35, 0.5)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
         SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
         BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),
@@ -805,6 +813,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         PIG => [0.0, 0.32, 0.0],
         // Le petit oni sur sa poule : a mi-hauteur moins 0,1, un dixieme de bloc en arriere (Chicken.positionRider).
         CHICKEN => [-yaw.sin() * 0.1, 0.25, -yaw.cos() * 0.1],
+        // Le samourai squelette sur sa tsuchigumo : a cheval sur son dos (Spider : attache a 0,65).
+        SPIDER => [0.0, 0.68, 0.0],
         // Sur l'omugai : a cheval sur sa coquille.
         OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
         _ => [0.0, 0.3, 0.0],

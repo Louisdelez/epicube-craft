@@ -213,6 +213,10 @@ impl Server {
     /// Mob.finalizeSpawn pour l'oni et le samourai squelette : armure, arme, ramassage, et le petit oni.
     pub(crate) fn monster_finalize(&mut self, id: u32) {
         let Some(kind) = self.mobs.iter().find(|m| m.id == id).map(|m| m.kind) else { return };
+        // La tsuchigumo : son jockey (voir `kumo`).
+        if kind == mk::SPIDER {
+            return self.spider_finalize(id);
+        }
         if !mk::oni_kind(kind) && !mk::bone_kind(kind) {
             return;
         }
@@ -535,7 +539,7 @@ impl Server {
     pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
         let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
-        if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::BOMBYX)) {
+        if !(mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || matches!(m.kind, mk::SPIDER | mk::JOROGUMO | mk::BOMBYX)) {
             return;
         }
         // La cible qu'il avait deja, sinon qui l'a frappe.
@@ -702,6 +706,15 @@ impl Server {
                     }
                 }
             }
+        }
+        // Un jockey de tsuchigumo et une jorogumo.
+        let spider = self.next_drop;
+        self.spawn_mob(mk::SPIDER, Vec3::new(o[0] as f64 - 6.5, o[1] as f64, o[2] as f64 + 11.5), 0.0, 16.0);
+        self.spider_jockey(spider, Vec3::new(o[0] as f64 - 6.5, o[1] as f64, o[2] as f64 + 11.5));
+        let cave = self.next_drop;
+        self.spawn_mob(mk::JOROGUMO, Vec3::new(o[0] as f64 + 6.5, o[1] as f64, o[2] as f64 + 11.5), 0.0, 12.0);
+        for m in self.mobs.iter_mut().filter(|m| m.id >= spider && m.id <= cave) {
+            (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
         }
         // Les trois samourais : des neiges, des marais, des dunes.
         for (x, kind) in [(-3.0, mk::YUKI_BUSHI), (0.0, mk::DORO_BUSHI), (3.0, mk::KARE_BUSHI)] {
