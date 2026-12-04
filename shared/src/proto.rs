@@ -153,6 +153,8 @@ pub mod sound {
     pub const MEJIRO: u8 = 63;
     /// Le yamaneko : `pitch` 0 il feule, 1 il se mefie encore (fumee), 2 il fait confiance.
     pub const YAMANEKO: u8 = 64;
+    /// L'iruka : `pitch` 0 il siffle, 1 il mange, 2 il mord, 3 il saute, 4 il joue avec un objet, 5 il s'asseche.
+    pub const IRUKA: u8 = 65;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

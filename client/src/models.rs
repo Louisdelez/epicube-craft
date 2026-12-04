@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 61] = [
+pub const NAMES: [&str; 62] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -75,6 +75,7 @@ pub const NAMES: [&str; 61] = [
     "mejiro",
     "mejiro_vol",
     "yamaneko",
+    "iruka",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1852,6 +1853,27 @@ fn yamaneko(v: &mut Vec<Raw>) {
     legs(v, [0.07, 0.13, -0.2], [0.04, 0.13, 0.04], fur, -1);
 }
 
+/// L'iruka, le dauphin : un long corps gris bleute au ventre clair, un rostre court et rond, un melon bombe, une
+/// nageoire dorsale en faucille, deux pectorales, une queue fine et ses deux lobes a plat.
+fn iruka(v: &mut Vec<Raw>) {
+    let (skin, belly, dark, eye) = ([104, 128, 150], [214, 222, 228], [70, 88, 108], [30, 34, 44]);
+    b(v, [0.0, 0.3, 0.0], [0.2, 0.17, 0.36], skin);
+    b(v, [0.0, 0.17, 0.02], [0.16, 0.04, 0.3], belly);
+    b(v, [0.0, 0.475, -0.04], [0.12, 0.012, 0.26], dark);
+    b(v, [0.0, 0.31, 0.43], [0.16, 0.13, 0.08], skin);
+    b(v, [0.0, 0.4, 0.42], [0.11, 0.04, 0.06], dark);
+    b(v, [0.0, 0.24, 0.56], [0.06, 0.04, 0.07], skin);
+    b(v, [0.0, 0.205, 0.55], [0.055, 0.012, 0.06], belly);
+    pair(v, [0.161, 0.33, 0.46], [0.002, 0.025, 0.025], eye);
+    pair(v, [0.162, 0.34, 0.465], [0.002, 0.008, 0.008], belly);
+    r(v, [0.0, 0.54, -0.06], [0.025, 0.1, 0.08], dark, [-30.0, 0.0, 0.0]);
+    r(v, [0.22, 0.18, 0.18], [0.1, 0.02, 0.06], dark, [0.0, 30.0, -25.0]);
+    r(v, [-0.22, 0.18, 0.18], [0.1, 0.02, 0.06], dark, [0.0, -30.0, 25.0]);
+    r(v, [0.0, 0.31, -0.48], [0.1, 0.1, 0.14], skin, [8.0, 0.0, 0.0]);
+    b(v, [0.0, 0.32, -0.66], [0.04, 0.045, 0.06], skin);
+    b(v, [0.0, 0.32, -0.75], [0.24, 0.02, 0.06], dark);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -1917,6 +1939,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         MEJIRO => mejiro(&mut v, false),
         MEJIRO_FLYING => mejiro(&mut v, true),
         YAMANEKO => yamaneko(&mut v),
+        IRUKA => iruka(&mut v),
         _ => player(&mut v),
     }
     v

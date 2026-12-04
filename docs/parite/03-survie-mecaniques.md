@@ -344,7 +344,7 @@ trois minuteurs dans `Client` (`queasy_t`, `poison_t`, `tea_t`, `server/src/lib.
 | Chance (+1) / Malchance (−1) | qualité du butin | rien | `absent` | « Maneki » / « Butsumetsu » (jour néfaste) |
 | Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | rien | `absent` | « Hane-ochi » (chute de plume) |
 | Force du conduit | respirer, voir et miner sous l'eau | rien | `absent` | « Ryūgū no kago » (faveur du palais du dragon) |
-| Grâce du dauphin | nager vite | rien | `absent` | « Iruka no megumi » |
+| Grâce du dauphin | nager vite | `shared::effects::DOLPHINS_GRACE`, frottement de l'eau 0,96 (`client/src/lib.rs`) | fait (D9r) | « Iruka no megumi » |
 | Mauvais présage | déclenche un raid | rien | `absent` | « Daikyō » (grande malchance de l'omikuji) |
 | Héros du village (−30 % −6,25 %/niv sur les prix) | récompense du raid | rien | `absent` | « Eiyū no mamori » |
 | Obscurité (pulsations) | angoisse | rien | `absent` | « Kurayami » |

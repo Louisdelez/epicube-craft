@@ -2961,7 +2961,13 @@ impl App {
                 // Agilite aquatique : le frottement de l'eau et la poussee se rapprochent de ceux du sol, d'un
                 // tiers par niveau (de moitie moins hors du fond).
                 let strider = (boots.level(shared::ench::DEPTH_STRIDER).min(3) as f32 / 3.0) * if self.on_ground { 1.0 } else { 0.5 };
-                (0.8f32 + (0.546 - 0.8) * strider, speed * (0.51 + (1.0 - 0.51) * strider))
+                if self.fx(shared::effects::DOLPHINS_GRACE).is_some() {
+                    // La grace de l'iruka : l'eau ne freine presque plus (0,96 au lieu de 0,8), la vitesse
+                    // limite en est quintuplee.
+                    (0.96f32, speed * 0.51 * 5.0)
+                } else {
+                    (0.8f32 + (0.546 - 0.8) * strider, speed * (0.51 + (1.0 - 0.51) * strider))
+                }
             } else if self.on_ground {
                 (
                     match under {

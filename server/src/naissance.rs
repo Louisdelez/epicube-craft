@@ -180,6 +180,8 @@ fn monsters_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 /// Les creatures de l'eau de surface (WATER_CREATURE) et des eaux souterraines (UNDERGROUND_WATER_CREATURE), et
 /// leurs plafonds pour 289 chunks.
 const WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }];
+/// Et l'iruka, comme le dauphin de l'ocean (1, par 1 ou 2), qui partage la place de l'ika.
+const WARM_WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, max: 4 }, Entry { kind: mk::IRUKA, weight: 1, min: 1, max: 2 }];
 const DEEP_LIFE: &[Entry] = &[Entry { kind: mk::HOTARU_IKA, weight: 10, min: 4, max: 6 }];
 const WATER_CAP: usize = 5;
 const DEEP_CAP: usize = 5;
@@ -203,7 +205,9 @@ fn fish_of(seed: u32, key: (i32, i32)) -> Vec<Entry> {
 fn water_life_of(seed: u32, key: (i32, i32)) -> &'static [Entry] {
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         shared::gen::Biome::Swamp => &[],
-        _ => WATER_LIFE,
+        // L'iruka ne vient pas dans les mers froides.
+        shared::gen::Biome::Snow => WATER_LIFE,
+        _ => WARM_WATER_LIFE,
     }
 }
 
@@ -260,7 +264,7 @@ impl Server {
         let creature_cap = CREATURE_CAP * n / MAGIC;
         let mut monsters = self.mobs.iter().filter(|m| is_monster(m.kind)).count();
         let mut creatures = self.mobs.iter().filter(|m| is_creature(m.kind)).count();
-        let mut swimmers = self.mobs.iter().filter(|m| m.kind == mk::IKA).count();
+        let mut swimmers = self.mobs.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA)).count();
         let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
         let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
@@ -485,7 +489,8 @@ impl Server {
                 if !self.water_fits(kind, [px, y, pz], pos) || !self.water_rule(kind, [px, y, pz], budget) {
                     continue;
                 }
-                let age = if !first && !mk::is_fish(kind) && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
+                // Un iruka sur dix nait petit.
+                let age = if kind == mk::IRUKA { if self.rng.d() < 0.1 { -mk::BABY_TIME } else { 0.0 } } else if !first && !mk::is_fish(kind) && self.rng.d() < 0.05 { -mk::BABY_TIME } else { 0.0 };
                 first = false;
                 let id = self.next_drop;
                 self.spawn_mob(kind, pos, age, mk::max_hp(kind));
@@ -516,7 +521,7 @@ impl Server {
     fn water_rule(&mut self, kind: u8, p: [i32; 3], budget: &mut usize) -> bool {
         let wet = |q: [i32; 3]| self.world.get(q).is_some_and(|(b, _)| b == WATER);
         match kind {
-            k if k == mk::IKA || mk::is_fish(k) => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
+            k if k == mk::IKA || k == mk::IRUKA || mk::is_fish(k) => (shared::chunk::SEA - 12..=shared::chunk::SEA - 1).contains(&p[1]) && wet([p[0], p[1] - 1, p[2]]) && wet([p[0], p[1] + 1, p[2]]),
             mk::HOTARU_IKA => {
                 if p[1] > shared::chunk::SEA - 32 || *budget == 0 {
                     return false;

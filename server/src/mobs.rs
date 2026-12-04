@@ -23,6 +23,7 @@ pub(crate) mod senzanko;
 pub(crate) mod kitsune;
 pub(crate) mod mejiro;
 pub(crate) mod yamaneko;
+pub(crate) mod iruka;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -143,6 +144,8 @@ pub struct Mob {
     pub(crate) mejiro: mejiro::Mejiro,
     /// Ce qui fait d'un yamaneko un yamaneko (voir `yamaneko`).
     pub(crate) yamaneko: yamaneko::Yamaneko,
+    /// Ce qui fait d'un iruka un iruka (voir `iruka`).
+    pub(crate) iruka: iruka::Iruka,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -242,6 +245,8 @@ enum Act {
     Spit(Vec3, Vec3, u32),
     /// Un petit panda eternue la : les adultes alentour sursautent.
     Startle(Vec3),
+    /// Un iruka frappe par ce joueur : sa bande le mord (voir `iruka`).
+    Pod(Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -520,6 +525,7 @@ impl Server {
             kitsune: kitsune::Kitsune::default(),
             mejiro: mejiro::Mejiro::default(),
             yamaneko: yamaneko::Yamaneko::default(),
+            iruka: iruka::Iruka::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -1041,6 +1047,9 @@ impl Server {
                 self.mejiro_step(m, &scene);
             } else if mk::is_fish(m.kind) {
                 self.fish_step(m, &players, &shoal, &bodies, &mut acts);
+                self.aquatic_growth(m, &mut acts);
+            } else if m.kind == mk::IRUKA {
+                self.iruka_step(m, &players, &mut acts);
                 self.aquatic_growth(m, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
@@ -1694,6 +1703,9 @@ impl Server {
                     // Le higuma : du poisson ; l'ourson, rien.
                     None if m.kind == mk::HIGUMA && m.age < 0.0 => Vec::new(),
                     None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
+                    // L'iruka : 0 ou 1 saba cru, grille s'il brulait ; le petit, rien.
+                    None if m.kind == mk::IRUKA && m.age < 0.0 => Vec::new(),
+                    None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
@@ -1803,6 +1815,7 @@ impl Server {
                     self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, by: None });
                 }
                 Act::Startle(at) => self.panda_startle(at),
+                Act::Pod(at, who) => self.iruka_pod(at, who),
                 Act::Spit(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -2650,6 +2663,10 @@ impl Server {
         }
         // Le koke-shika : le bol, les ciseaux (voir `koke`).
         if self.koke_interact(id, mob_id) {
+            return;
+        }
+        // L'iruka : le poisson cru (voir `iruka`).
+        if self.iruka_interact(id, mob_id) {
             return;
         }
         // Le yamaneko mefiant : le poisson donne de pres (voir `yamaneko`).

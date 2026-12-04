@@ -780,6 +780,7 @@ impl Server {
             Ok("kitsune") => srv.demo_kitsune(),
             Ok("mejiro") => srv.demo_mejiro(),
             Ok("yamaneko") => srv.demo_yamaneko(),
+            Ok("iruka") => srv.demo_iruka(),
             Ok("yoroi") => srv.demo_yoroi(),
             Ok("bambou") => srv.demo_bamboo(),
             Ok("fleurs") => srv.demo_flowers(),
