@@ -273,6 +273,7 @@ impl Server {
             }
         }
         self.cat_spawner();
+        self.makura_spawner();
         let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|c| Vec3::from(c.pos)).collect();
         if players.is_empty() {
             return;

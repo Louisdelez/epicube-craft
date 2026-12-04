@@ -76,7 +76,7 @@ statut, main secondaire, livres, orbes, progrès.
 9. **Commerce villageois** : 5 métiers sur 13, 6 offres fixes, ni niveaux, ni stock, ni réassort, ni prix variables,
    ni réputation, ni marchand ambulant.
 10. **Sommeil multijoueur** : un seul dormeur fait passer la nuit à l'instant ; ni attente de 5 s, ni pourcentage,
-    ni monstres qui empêchent de dormir, ni fantômes après 3 nuits blanches.
+    ni monstres qui empêchent de dormir ; le makura-gaeshi (le fantôme) vient après 3 nuits blanches depuis D10k.
 11. **Objets de survie à effet** : pomme d'or, pomme dorée enchantée, totem d'immortalité, lait, miel, gâteau.
 12. **Postes de travail** : tailleur de pierre, table de forge (l'amélioration tamahagane perd enchantements et usure),
     haut fourneau, métier à tisser, table de cartographie.
@@ -189,7 +189,7 @@ Epicube : `server/src/sommeil.rs` (C10, D5g), futons `dyes::futon` et natte goza
 | Réveil au lever du jour | — | l'aube du lendemain, et l'averse passe (`tick_sleep`) ; on se relève à côté du futon (`stand_up_spot`) | `identique` | — |
 | Lit hors du monde normal : explosion de puissance 5 **avec feu** | piège des autres dimensions | explosion de 5 avec le feu (`sleep`, `server/src/lib.rs`) ; la natte goza s'y défait seulement | `identique` | — |
 | Lit trop loin (> 3 blocs), occupé, obstrué | règles de couchage | trois blocs (deux en hauteur) de l'une des deux moitiés, futon occupé, bloc plein au-dessus, chacun avec son message (`lie_down`) | `identique` | — |
-| Fantômes : après 3 nuits sans dormir (statistique « temps depuis le repos ») | punir les nuits blanches | rien | `absent` | « Ittan-momen » : drap volant qui fond sur les insomniaques |
+| Fantômes : après 3 nuits sans dormir (statistique « temps depuis le repos ») | punir les nuits blanches | makura-gaeshi (D10k, `server/src/mobs/makura.rs`) | `identique` | « Ittan-momen » : drap volant qui fond sur les insomniaques |
 
 ## 6. Combat : ce qui reste après la note 04
 
@@ -391,7 +391,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Force (poudre de blaze) 3/8 min, II 1 min 30 | frapper | rien | `absent` | « Oni-chikara » à la poudre de braise |
 | Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | rien | `absent` | — |
 | Chance (créatif seulement) 5 min | butin | rien | `absent` | « Maneki » |
-| Chute lente (membrane de fantôme) 1 min 30/4 min | planer | rien | `absent` | membrane d'ittan-momen |
+| Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi) | `identique` | membrane d'ittan-momen |
 | Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | rien | `absent` | tige de Fūjin, toile (`COBWEB`), mochi, pierre |
 | Bouteille sinistre (Mauvais présage I-V, 100 min) | lancer un raid | rien | `absent` | « Omikuji néfaste » |
 
@@ -548,7 +548,7 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 | Annonce des progrès dans le chat | partage | rien | `absent` | « X a obtenu le menkyo… » |
 | Déblocage des recettes par progrès | apprendre | rien | `absent` | voir § 12 |
 | Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | rien | `absent` | « Carnet du pèlerin » |
-| Statistique « temps depuis le repos » (fantômes) | nuits blanches | rien | `absent` | voir § 5 |
+| Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest`, sauvegardé (D10k) | `identique` | voir § 5 |
 
 ## 17. Modes de jeu
 
@@ -638,7 +638,7 @@ proposition est le nom français de la règle.
 | `spawn_mobs` (oui) | apparition des créatures | règle « mobs » par script (`server/src/mods.rs:1473`) | `identique` | — |
 | `spawn_monsters` (oui) | apparition des monstres seuls | confondue avec la précédente | `différent` | `apparition_monstres` |
 | `spawn_patrols` (oui) | patrouilles de pillards | pas de patrouille | `absent` | `patrouilles_nobushi` |
-| `spawn_phantoms` (oui) | fantômes | pas de fantôme | `absent` | `ittan_momen` |
+| `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (D10k) | `identique` | `ittan_momen` |
 | `spawn_wandering_traders` (oui) | marchand ambulant | pas de marchand | `absent` | `colporteur` |
 | `spawn_wardens` (oui) | gardien des profondeurs | pas de gardien | `absent` | `gardien_profondeurs` |
 | `spectators_generate_chunks` (oui) | spectateurs chargent le monde | à vérifier | `absent` | `spectateurs_generent` |

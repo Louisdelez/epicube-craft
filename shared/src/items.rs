@@ -233,7 +233,7 @@ pub const GOLDEN_KABOCHA: Id = 420;
 /// Oeil de tsuchigumo (l'oeil d'araignee) : poison ; fermente, il inverse les remedes.
 pub const SPIDER_EYE: Id = 421;
 pub const FERMENTED_EYE: Id = 422;
-/// Larme et voile de yurei (la larme de ghast, la membrane de fantome) : regeneration, chute lente.
+/// Larme de yurei (la larme de ghast) et voile de makura-gaeshi (la membrane de fantome) : regeneration, chute lente.
 pub const YUREI_TEAR: Id = 423;
 pub const YUREI_VEIL: Id = 424;
 /// Mochi (le bloc de slime, pour le suintement).
@@ -987,7 +987,7 @@ pub fn compost_chance(id: Id) -> f64 {
 }
 /// La matiere qui repare l'objet a l'enclume (Item.isValidRepairItem) : planches, pierre, fer, diamant,
 /// tamahagane, akagane, or pour les outils ; cuir, bambou, fer, or, diamant, tamahagane, akagane pour les
-/// armures ; fer pour les armes forgees, planches pour le bouclier, plumes pour la robe hagoromo. Les planches
+/// armures ; fer pour les armes forgees, planches pour le bouclier, voile de makura-gaeshi pour la robe hagoromo. Les planches
 /// sont celles de toutes les essences (la famille `craft::ANY_PLANKS` : on compare avec `craft::fits`).
 pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
@@ -999,7 +999,8 @@ pub fn repair_item(id: Id) -> Option<Id> {
     match id {
         TANTO | NAGINATA | TETSUBO => Some(IRON_INGOT),
         SHIELD => Some(crate::craft::ANY_PLANKS),
-        HAGOROMO => Some(FEATHER),
+        // La robe hagoromo se repare au voile du makura-gaeshi (l'elytre, a la membrane de fantome).
+        HAGOROMO => Some(YUREI_VEIL),
         OKAMI_YOROI => Some(SENZANKO_UROKO),
         _ => None,
     }
@@ -1893,7 +1894,7 @@ pub fn name(id: Id) -> String {
         SPIDER_EYE => "Oeil de tsuchigumo",
         FERMENTED_EYE => "Oeil de tsuchigumo fermente",
         YUREI_TEAR => "Larme de yurei",
-        YUREI_VEIL => "Voile de yurei",
+        YUREI_VEIL => "Voile de makura-gaeshi",
         MOCHI => "Mochi",
         RYUJIN_BREATH => "Souffle de Ryujin",
         YUMI => "Arc yumi",

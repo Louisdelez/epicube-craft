@@ -161,6 +161,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::YAMAUBA => ("villageois", 0.6),
         // L'ishi-mushi : un crissement, la voix de la tsuchigumo tres aigue.
         mk::ISHI_MUSHI => ("araignee", 2.2),
+        // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
+        mk::MAKURA => ("grue", 0.7),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -376,6 +378,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),
         },
         // Le yamauba boit une fiole, ou en jette une.
+        // Le makura-gaeshi pique (1) ou mord (2).
+        kind::MAKURA => match pitch {
+            2 => audio::play_tuned("mange", Some(at), 0.6, 0.8, audio::RANGE),
+            _ => audio::play_tuned("coup_tissu", Some(at), 0.7, 0.6, audio::RANGE),
+        },
         kind::YAMAUBA => match pitch {
             0 => audio::play_tuned("mange", Some(at), 0.6, 1.3, audio::RANGE),
             _ => audio::play_tuned("villageois", Some(at), 0.7, 0.5, audio::RANGE),

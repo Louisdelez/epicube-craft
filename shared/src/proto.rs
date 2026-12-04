@@ -167,6 +167,8 @@ pub mod sound {
     pub const NUPPE: u8 = 70;
     /// Le yamauba : `pitch` 0 elle boit, 1 elle jette une fiole.
     pub const YAMAUBA: u8 = 71;
+    /// Le makura-gaeshi : `pitch` 1 il pique, 2 il mord.
+    pub const MAKURA: u8 = 72;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -34,6 +34,7 @@ pub(crate) mod kumo;
 pub(crate) mod nuppe;
 pub(crate) mod yamauba;
 pub(crate) mod mushi;
+pub(crate) mod makura;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -134,6 +135,8 @@ pub struct Mob {
     pub(crate) yama: yamauba::Yama,
     /// L'ishi-mushi : le reveil de ses freres (voir `mushi`).
     pub(crate) mushi: mushi::Mushi,
+    /// Le vol du makura-gaeshi (voir `makura`).
+    pub(crate) makura: makura::Makura,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -376,7 +379,7 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
         k if mk::bone_kind(k) => vec![some(items::BONE, 0, 2, rng), some(items::ARROW, 0, 2, rng)],
         k if mk::spider_kind(k) => vec![some(items::STRING, 0, 2, rng)],
         mk::BOMBYX => vec![some(items::SPORE, 0, 2, rng)],
-        mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng), some(items::YUREI_VEIL, 0, 1, rng)],
+        mk::SHADE => vec![some(items::PEARL, 0, 1, rng), some(items::YUREI_TEAR, 0, 1, rng)],
         mk::WYRM => vec![some(items::RYUJIN_BREATH, 6, 12, rng)],
         mk::BRAISIER => vec![some(items::EMBER_CRYSTAL, 0, 2, rng)],
         mk::KARAKURI => vec![some(items::COPPER_INGOT, 1, 3, rng)],
@@ -568,6 +571,7 @@ impl Server {
             hop: 0,
             yama: yamauba::Yama::default(),
             mushi: mushi::Mushi::default(),
+            makura: makura::Makura::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1035,7 +1039,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN) || mk::aquatic(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1129,6 +1133,8 @@ impl Server {
                 if m.vel.length_squared() > 0.01 {
                     m.yaw = m.vel.x.atan2(m.vel.z);
                 }
+            } else if m.kind == mk::MAKURA {
+                self.makura_step(m, &players, day, &mut acts);
             } else if m.kind == mk::BEE {
                 self.bee_step(m, &players, &lovers, &mut acts);
             } else if m.kind == mk::KOMORI {
@@ -1203,9 +1209,9 @@ impl Server {
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
             let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
-            // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
+            // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
             let speed = if m.kind == mk::YAMAUBA {
                 let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
                 speed * self.yama_step(m, prey)
@@ -1889,6 +1895,8 @@ impl Server {
                     None if m.kind == mk::OSANSHOUO => Vec::new(),
                     // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
                     None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
+                    // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
+                    None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);

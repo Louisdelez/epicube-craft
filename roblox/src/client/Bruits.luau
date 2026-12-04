@@ -146,6 +146,7 @@ local VOIX: { [number]: { any } } = {
 	[72] = { "plouf", 1.3 },
 	[73] = { "villageois", 0.6 },
 	[74] = { "araignee", 2.2 },
+	[75] = { "grue", 0.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -269,6 +270,13 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 72 then
+		-- Le makura-gaeshi pique (1) ou mord (2).
+		if math.floor(hauteur) == 2 then
+			Bruits.jouer("mange", ou, 0.6, 0.8)
+		else
+			Bruits.jouer("coup_tissu", ou, 0.7, 0.6)
+		end
 	elseif genre == 71 then
 		-- Le yamauba boit une fiole (0) ou en jette une (1).
 		if math.floor(hauteur) == 0 then

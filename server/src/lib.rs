@@ -158,6 +158,26 @@ struct PlayerSave {
     effects: shared::effects::Effects,
     fire: i32,
     absorb: f64,
+    /// Les ticks depuis le dernier passage au futon (la statistique TIME_SINCE_REST), depuis VX67.
+    rest: u32,
+}
+
+/// Format d'avant le compte du repos (en-tete VX66).
+#[derive(Deserialize)]
+struct PlayerSaveV6 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
 }
 
 /// Format d'avant les effets (en-tete VX65).
@@ -175,7 +195,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0 }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0 }
     }
 }
 
@@ -192,8 +212,10 @@ struct PlayerSaveV4 {
 
 /// En-tete des mondes (monde.bin) en double precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
-/// En-tete des joueurs : avec les effets depuis VX66. Les fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX66";
+/// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67. Les fichiers sans en-tete sont
+/// les anciens.
+const PLAYER_MAGIC: &[u8; 4] = b"VX67";
+const PLAYER_MAGIC_V6: &[u8; 4] = b"VX66";
 
 /// Le souffle se compte en bulles (dix) ; il en part deux tiers par seconde sous l'eau : quinze secondes,
 /// comme les 300 ticks de Minecraft.
@@ -275,6 +297,11 @@ fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
     }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V6) {
+        let v: PlayerSaveV6 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, ..base });
+    }
     if let Some(body) = data.strip_prefix(SAVE_MAGIC) {
         let v: PlayerSaveV5 = bincode::deserialize(body).ok()?;
         return Some(PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp));
@@ -310,6 +337,8 @@ struct Client {
     account: shared::account::Id,
     /// Le compte a ete verifie (jeton signe et defi releve).
     verified: bool,
+    /// Ticks depuis le dernier passage au futon (TIME_SINCE_REST) : au-dela de trois jours, le makura-gaeshi vient.
+    rest: u32,
     pending: Option<Pending>,
     /// Joueur identifie qui telecharge les mods du serveur avant d'entrer : compte, verifie, pseudo, vue.
     waiting: Option<(shared::account::Id, bool, String, u8)>,
@@ -538,6 +567,8 @@ struct Server {
     books: HashMap<u64, shared::soshi::Book>,
     regen: bool,
     spawning: bool,
+    /// Les ticks avant que le makura-gaeshi ne cherche qui ne dort pas (voir `mobs::makura`).
+    makura_tick: i32,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
     private: bool,
     host_account: Option<shared::account::Id>,
@@ -664,6 +695,7 @@ impl Server {
             books: soshi::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
+            makura_tick: 0,
             private: false,
             host_account: None,
             max_players: 0,
@@ -881,6 +913,7 @@ impl Client {
                         platform: 0,
                         account: [0; 16],
                         verified: false,
+                        rest: 0,
                         pending: None,
             waiting: None,
             hit_by: None,
@@ -1059,7 +1092,7 @@ pub use shared::ench::anvil;
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
 pub(crate) fn undead(kind: u8) -> bool {
-    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::SHADE) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind)
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::SHADE | shared::mobs::MAKURA) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
@@ -1883,6 +1916,7 @@ impl Server {
             c.effects = s.effects;
             c.effects_dirty = !c.effects.list.is_empty();
             (c.fire, c.absorb) = (s.fire.max(0), s.absorb.max(0.0));
+            c.rest = s.rest;
             // Les quatre pieces portees suivent les 36 cases du sac dans le fichier.
             // L'inventaire, l'armure, puis la main gauche (absente des sauvegardes d'avant).
             for (dst, src) in c.inv.iter_mut().chain(c.armor.iter_mut()).chain(std::iter::once(&mut c.offhand)).zip(s.inv) {
@@ -4097,6 +4131,10 @@ impl Server {
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         use shared::effects as fx;
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
+        // Le temps sans repos court pour qui ne dort pas (Player.tick, TIME_SINCE_REST).
+        for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
+            c.rest = c.rest.saturating_add(1);
+        }
         // Ceux que la pluie mouille : leur feu s'eteint.
         let rainy: HashSet<u32> = self
             .clients
@@ -4455,6 +4493,8 @@ impl Server {
         c.effects_dirty |= c.effects.clear();
         (c.fire, c.absorb) = (0, 0.0);
         c.exhaustion = 0.0;
+        // La mort remet a zero le temps sans repos.
+        c.rest = 0;
         c.pos = spawn;
         c.prev = spawn;
         c.fall_peak = spawn[1];
@@ -4842,6 +4882,7 @@ impl Server {
                 effects: c.effects.clone(),
                 fire: c.fire,
                 absorb: c.absorb,
+                rest: c.rest,
             }
         };
         match encode_player(&save) {
@@ -5067,6 +5108,12 @@ mod tests {
         let p5 = read_player(&[SAVE_MAGIC.to_vec(), v5].concat()).expect("format VX65");
         assert_eq!((p5.xp, p5.air, p5.effects.list.len()), (7, 10.0, 0));
         assert_eq!(read_player(&data).unwrap().pos, [29_999_900.125, 140.0, -29_999_900.875]);
+        // Le temps sans repos se garde ; le format d'avant (VX66) se relit sans lui.
+        let tired = PlayerSave { rest: 80_000, absorb: 2.0, ..read_player(&data).unwrap() };
+        assert_eq!(read_player(&encode_player(&tired).unwrap()).map(|p| (p.rest, p.absorb)), Some((80_000, 2.0)));
+        let v6 = bincode::serialize(&(far.pos, far.hp, far.hunger, far.inv.clone(), far.home, far.dim, 7u32, 3.0f64, 1.0f64, 9.0f64, shared::effects::Effects::default(), 0i32, 2.0f64)).unwrap();
+        let p6 = read_player(&[PLAYER_MAGIC_V6.to_vec(), v6].concat()).expect("format VX66");
+        assert_eq!((p6.xp, p6.saturation, p6.air, p6.absorb, p6.rest), (7, 3.0, 9.0, 2.0, 0));
         // Un fichier illisible n'est pas pris pour un joueur.
         assert!(read_player(&[1, 2, 3]).is_none());
     }

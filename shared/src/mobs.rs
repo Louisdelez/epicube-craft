@@ -152,6 +152,8 @@ pub const NUPPEPPO: u8 = 72;
 pub const YAMAUBA: u8 = 73;
 /// L'ishi-mushi, le ver de pierre (le poisson d'argent) : 8 PV, loge dans les pierres, reveille ses freres.
 pub const ISHI_MUSHI: u8 = 74;
+/// Le makura-gaeshi, l'esprit des nuits sans sommeil (le fantome) : vole en cercle, pique sur qui ne dort pas.
+pub const MAKURA: u8 = 75;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -167,7 +169,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -256,6 +258,8 @@ pub fn sheet(kind: u8) -> Sheet {
         YAMAUBA => sh(26.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         // Le poisson d'argent : 8 PV, vitesse 0,25, 1 de morsure, 0,4 x 0,3.
         ISHI_MUSHI => sh(8.0, 2.6, 1.0, 0.0, 16.0, (0.2, 0.3)),
+        // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
+        MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
         SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
         BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),

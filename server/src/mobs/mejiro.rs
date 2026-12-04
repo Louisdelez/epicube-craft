@@ -53,7 +53,7 @@ pub(crate) fn imitates(kind: u8) -> bool {
     (mk::hostile(kind) && kind != mk::SHADE) || kind == mk::KUSARE_UMA
 }
 
-const IMITATED: [u8; 15] = [mk::ISHI_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA];
+const IMITATED: [u8; 16] = [mk::MAKURA, mk::ISHI_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA];
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     if m.kind != mk::MEJIRO {

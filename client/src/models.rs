@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 75] = [
+pub const NAMES: [&str; 76] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -89,6 +89,7 @@ pub const NAMES: [&str; 75] = [
     "nuppeppo",
     "yamauba",
     "ishi_mushi",
+    "makura_gaeshi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -588,6 +589,24 @@ fn ishi_mushi(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.15 * x, 0.03, z), h: Vec3::new(0.035, 0.03, 0.012), color: plate, rot: Vec3::ZERO, pivot: hip, leg });
         }
     }
+}
+
+fn makura_gaeshi(v: &mut Vec<Raw>) {
+    // Makura-gaeshi : un makura (l'oreiller en boite) bleu nuit ceint d'une bande de toile, qui vole sur deux ailes de
+    // drap de futon dechirees ; une traine de drap derriere, et devant un visage espiegle aux yeux verts qui luisent.
+    let (night, band, cloth, worn, glow) = ([58, 64, 124], [238, 228, 198], [156, 166, 206], [118, 126, 172], [128, 255, 150]);
+    b(v, [0.0, 0.25, 0.04], [0.22, 0.12, 0.3], night);
+    b(v, [0.0, 0.25, 0.04], [0.226, 0.126, 0.06], band);
+    b(v, [0.0, 0.373, 0.04], [0.16, 0.004, 0.24], [84, 92, 158]);
+    pair_r(v, [0.48, 0.3, 0.0], [0.27, 0.014, 0.22], cloth, [0.0, 0.0, 8.0]);
+    pair_r(v, [0.84, 0.35, -0.04], [0.11, 0.012, 0.16], worn, [0.0, 0.0, 16.0]);
+    pair(v, [0.93, 0.36, -0.19], [0.04, 0.01, 0.05], worn);
+    pair(v, [0.7, 0.33, -0.21], [0.05, 0.01, 0.04], cloth);
+    r(v, [0.0, 0.28, -0.4], [0.11, 0.012, 0.13], cloth, [10.0, 0.0, 0.0]);
+    b(v, [0.0, 0.25, -0.56], [0.05, 0.01, 0.05], worn);
+    eyes(v, 0.09, 0.3, 0.342, 0.034, glow);
+    b(v, [0.0, 0.19, 0.342], [0.11, 0.018, 0.004], [36, 18, 40]);
+    pair(v, [0.05, 0.2, 0.346], [0.015, 0.012, 0.003], WHITE);
 }
 
 fn lantern(v: &mut Vec<Raw>) {
@@ -2311,6 +2330,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         NUPPEPPO => nuppeppo(&mut v),
         YAMAUBA => yamauba(&mut v),
         ISHI_MUSHI => ishi_mushi(&mut v),
+        MAKURA => makura_gaeshi(&mut v),
         _ => player(&mut v),
     }
     v

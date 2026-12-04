@@ -731,6 +731,8 @@ impl Server {
                 (m.yaw, m.pet.kept) = (std::f64::consts::PI * if x < 0.0 { 0.8 } else { 1.2 }, true);
             }
         }
+        // Un makura-gaeshi, haut dans le ciel.
+        self.spawn_mob(mk::MAKURA, Vec3::new(o[0] as f64 + 0.5, o[1] as f64 + 9.0, o[2] as f64 + 9.0), 0.0, 20.0);
         // Trois nuppeppo : petit, moyen, grand.
         for (x, size) in [(-4.0, 1u8), (-6.5, 2), (5.0, 4)] {
             let id = self.next_drop;
