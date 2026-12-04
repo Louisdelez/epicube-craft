@@ -280,9 +280,12 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 80 then
-		-- Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), echange (4).
+		-- Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), echange (4),
+		-- se fache d'un coup (5).
 		local h = math.floor(hauteur)
-		if h == 0 then
+		if h == 5 then
+			Bruits.jouer("villageois", ou, 0.9, 0.55)
+		elseif h == 0 then
 			Bruits.jouer("villageois", ou, 0.8, 0.7)
 		elseif h == 1 then
 			Bruits.jouer("villageois", ou, 1.0, 1.4)

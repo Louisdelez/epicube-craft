@@ -420,8 +420,9 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("yurei", None, 1.0, 0.35, audio::RANGE),
         },
         // Un villageois : il secoue la tete (0), monte de niveau (1), prend un metier (2), se reassortit (3), conclut
-        // un echange (4).
+        // un echange (4), se fache d'un coup (5).
         kind::FOLK => match pitch {
+            5 => audio::play_tuned("villageois", Some(at), 0.9, 0.55, audio::RANGE),
             0 => audio::play_tuned("villageois", Some(at), 0.8, 0.7, audio::RANGE),
             1 => audio::play_tuned("villageois", Some(at), 1.0, 1.4, audio::RANGE),
             2 => audio::play_tuned("fabrique", Some(at), 0.8, 1.0, audio::RANGE),

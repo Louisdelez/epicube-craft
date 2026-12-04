@@ -190,18 +190,24 @@ impl Server {
             m.tsuki.cure = 0;
             m.dead = true;
             let gear: Vec<Stack> = (0..5).filter_map(|k| m.gear(k)).collect();
-            acts.push(Act::Cured(m.pos, m.yaw, Box::new(m.folk.clone()), gear));
+            acts.push(Act::Cured(m.pos, m.yaw, Box::new(m.folk.clone()), gear, m.tsuki.by));
         }
     }
 
     /// L'exorcisme acheve : le villageois revient, ce que portait le tsukimono tombe.
-    pub(super) fn tsuki_cured(&mut self, at: Vec3, yaw: f64, folk: Box<crate::village::Folk>, gear: Vec<Stack>) {
+    pub(super) fn tsuki_cured(&mut self, at: Vec3, yaw: f64, folk: Box<crate::village::Folk>, gear: Vec<Stack>, by: Option<u32>) {
         let id = self.next_drop;
+        // Celui qui l'a gueri : une grande et une petite faveur (ZOMBIE_VILLAGER_CURED), ses prix baissent.
+        let key = by.and_then(|b| self.clients.get(&b)).map(|c| super::compagnons::owner_key(&c.account));
         self.spawn_mob(mk::VILLAGER, at, 0.0, mk::max_hp(mk::VILLAGER));
         if let Some(v) = self.mobs.iter_mut().find(|m| m.id == id) {
             (v.yaw, v.home) = (yaw, at);
             v.folk = *folk;
             v.folk.job = None;
+            if let Some(key) = key {
+                v.folk.add_gossip(&key, crate::village::gossip::MAJOR_POSITIVE, 20);
+                v.folk.add_gossip(&key, crate::village::gossip::MINOR_POSITIVE, 25);
+            }
         }
         if self.game.on(shared::gamerules::MOB_DROPS) {
             for st in gear {
@@ -294,6 +300,9 @@ mod tests {
         let back: Vec<_> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).collect();
         assert_eq!(back.len(), 1);
         assert_eq!((back[0].folk.prof, back[0].folk.level, back[0].folk.xp), (shared::trade::CLERIC, 3, 90), "le meme metier");
+        // Le guerisseur : une grande faveur et une petite, 20 x 5 + 25 (ses prix baissent d'autant).
+        let key = compagnons::owner_key(&srv.clients[&1].account);
+        assert_eq!(back[0].folk.reputation_of(&key), 125);
         assert!(srv.mobs.iter().all(|m| m.kind != mk::TSUKIMONO));
     }
 

@@ -60,6 +60,38 @@ pub struct MobSave {
     pub folk: Option<crate::village::Folk>,
 }
 
+/// Une creature des mondes VX72 (avant les ragots des villageois).
+#[derive(Deserialize)]
+struct MobSaveV72 {
+    kind: u8,
+    pos: [f64; 3],
+    hp: f64,
+    age: f64,
+    yaw: f64,
+    cargo: Vec<Slot>,
+    fuel: i32,
+    push: [f64; 2],
+    fuse: Option<i32>,
+    off: bool,
+    owner: Option<String>,
+    sitting: bool,
+    gear: Vec<Slot>,
+    variant: u8,
+    collar: u8,
+    temper: i32,
+    stats: [f64; 3],
+    name: Option<String>,
+    leash: Option<LeashSave>,
+    folk: Option<crate::village::FolkV72>,
+}
+
+impl From<MobSaveV72> for MobSave {
+    fn from(m: MobSaveV72) -> MobSave {
+        let folk = m.folk.map(crate::village::Folk::from);
+        MobSave { kind: m.kind, pos: m.pos, hp: m.hp, age: m.age, yaw: m.yaw, cargo: m.cargo, fuel: m.fuel, push: m.push, fuse: m.fuse, off: m.off, owner: m.owner, sitting: m.sitting, gear: m.gear, variant: m.variant, collar: m.collar, temper: m.temper, stats: m.stats, name: m.name, leash: m.leash, folk }
+    }
+}
+
 /// Une creature des mondes VX71 (avant les metiers des villageois).
 #[derive(Deserialize)]
 struct MobSaveV71 {
@@ -190,6 +222,21 @@ struct WorldSave {
     hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
 }
 
+/// Le monde d'avant les ragots des villageois (en-tete VX72).
+#[derive(Deserialize)]
+struct WorldSaveV12 {
+    seed: u32,
+    time: f64,
+    furnaces: Vec<([i32; 3], Furnace)>,
+    chests: Vec<([i32; 3], Vec<Slot>)>,
+    mobs: Vec<MobSaveV72>,
+    weather: crate::meteo::Weather,
+    day: u64,
+    brewers: Vec<([i32; 3], crate::remedes::Brewer)>,
+    furnace_xp: Vec<([i32; 3], f64)>,
+    hives: Vec<([i32; 3], Vec<crate::mobs::abeilles::Occupant>)>,
+}
+
 /// Le monde d'avant les metiers des villageois (en-tete VX71).
 #[derive(Deserialize)]
 struct WorldSaveV11 {
@@ -271,9 +318,10 @@ struct WorldSaveV5 {
     mobs: Vec<MobSaveV1>,
 }
 
-/// En-tete des mondes : avec les metiers des villageois depuis VX72, la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
+/// En-tete des mondes : avec les ragots des villageois depuis VX73, les metiers des villageois depuis VX72, la laisse depuis VX71, les vehicules a coffre depuis VX70, les ruches depuis VX69, les alambics depuis VX68,
 /// la meteo depuis VX67 (VX65 : double precision, voir `SAVE_MAGIC` du serveur).
-const MAGIC: &[u8; 4] = b"VX72";
+const MAGIC: &[u8; 4] = b"VX73";
+const MAGIC_V12: &[u8; 4] = b"VX72";
 const MAGIC_V11: &[u8; 4] = b"VX71";
 const MAGIC_V10: &[u8; 4] = b"VX70";
 const MAGIC_V9: &[u8; 4] = b"VX69";
@@ -325,6 +373,11 @@ const MAGIC_V4: &[u8; 4] = b"VX64";
 fn read_save(data: &[u8]) -> Option<WorldSave> {
     if let Some(body) = data.strip_prefix(MAGIC) {
         return bincode::deserialize::<WorldSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(MAGIC_V12) {
+        let v: WorldSaveV12 = bincode::deserialize(body).ok()?;
+        let mobs = v.mobs.into_iter().map(MobSave::from).collect();
+        return Some(WorldSave { seed: v.seed, time: v.time, furnaces: v.furnaces, chests: v.chests, mobs, weather: v.weather, day: v.day, brewers: v.brewers, furnace_xp: v.furnace_xp, hives: v.hives });
     }
     if let Some(body) = data.strip_prefix(MAGIC_V11) {
         let v: WorldSaveV11 = bincode::deserialize(body).ok()?;

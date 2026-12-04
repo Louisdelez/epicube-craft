@@ -2085,7 +2085,18 @@ impl App {
                     (self.trade_level, self.trade_xp) = (level, xp);
                 }
                 ServerMsg::Sound { pos, kind, pitch } => {
-                    sounds::server(kind, pitch, IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5));
+                    let at = IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5);
+                    sounds::server(kind, pitch, at);
+                    // Un villageois content (niveau, echange) : des eclats verts ; fache : des nuages rouges.
+                    if kind == shared::proto::sound::FOLK && matches!(pitch, 1 | 4 | 5) {
+                        let seed = (self.clock * 1000.0) as u32;
+                        let rnd = |k: i32, n: i32| (hash(k, n, pos[0] ^ pos[2], seed) & 0xFFFF) as f32 / 65535.0;
+                        let (tile, n, grav) = if pitch == 5 { (blocks::t::EMBER, 4, -1.0) } else { (blocks::t::TALLGRASS, 7, -0.5) };
+                        for k in 0..n {
+                            let off = Vec3::new(rnd(k, 0) - 0.5, rnd(k, 1) * 0.8, rnd(k, 2) - 0.5);
+                            self.particles.push(Particle { pos: at + Vec3::Y * 1.2 + off * 0.9, vel: Vec3::new(off.x, 0.6, off.z), life: 0.8 + rnd(k, 3) * 0.5, tile, grav });
+                        }
+                    }
                 }
                 ServerMsg::Play { name, pos, volume } => match pos {
                     Some(p) => audio::play_at(&name, self.loc(p), volume.clamp(0.0, 2.0)),

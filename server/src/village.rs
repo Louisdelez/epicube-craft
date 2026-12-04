@@ -8,7 +8,11 @@
 //!   deux minutes apres la premiere) s'il a vendu ; un jour sans reassort rattrape la demande ;
 //! - un echange lui donne l'experience de l'offre et au joueur 3 a 6 points (5 de plus s'il monte de niveau) ; a
 //!   10, 70, 150, 250 points, il monte de niveau deux secondes plus tard et gagne deux offres ;
-//! - le prix suit la demande, la reputation (D11b) et le Heros du village (D11k) ;
+//! - le prix suit la demande, la reputation et le Heros du village (D11k) ;
+//! - les ragots (GossipContainer) font la reputation de chaque joueur aupres de chaque villageois : un echange
+//!   (+2 commerce), un coup (+25 petit grief), un meurtre vu a 16 blocs (+25 grand grief), une guerison (+20 grande
+//!   faveur, +25 petite faveur) ; deux villageois qui se croisent se repetent dix ragots (moins ce qui se perd a la
+//!   redite), au plus une fois par minute ; chaque jour, les ragots s'oublient un peu ;
 //! - la monnaie est le koban.
 use super::*;
 use serde::{Deserialize, Serialize};
@@ -29,6 +33,50 @@ const AT_WORK: f64 = 1.73;
 /// L'attente avant de monter de niveau (Villager.updateMerchantTimer).
 const LEVEL_DELAY: i32 = 40;
 
+/// Les sortes de ragots (GossipType) et leurs regles : poids dans la reputation, plafond, oubli par jour, perte a
+/// la redite.
+pub(crate) mod gossip {
+    pub(crate) const MAJOR_NEGATIVE: u8 = 0;
+    pub(crate) const MINOR_NEGATIVE: u8 = 1;
+    pub(crate) const MINOR_POSITIVE: u8 = 2;
+    pub(crate) const MAJOR_POSITIVE: u8 = 3;
+    pub(crate) const TRADING: u8 = 4;
+    pub(crate) const RULES: [(i32, i32, i32, i32); 5] = [(-5, 100, 10, 10), (-1, 200, 20, 20), (1, 25, 1, 5), (5, 20, 0, 20), (1, 25, 2, 20)];
+    /// Le nombre de ragots que se repetent deux villageois, et l'attente entre deux bavardages (ticks).
+    pub(crate) const SHARED: usize = 10;
+    pub(crate) const PAUSE: u64 = 1200;
+}
+
+/// Un ragot : ce qu'un villageois sait d'un joueur (la cle de son compte).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Gossip {
+    pub(crate) who: String,
+    pub(crate) kind: u8,
+    pub(crate) value: i32,
+}
+
+/// La vie d'un villageois d'avant les ragots (VX72).
+#[derive(Deserialize)]
+pub(crate) struct FolkV72 {
+    prof: u8,
+    level: u8,
+    xp: u32,
+    offers: Vec<Offer>,
+    job: Option<[i32; 3]>,
+    bed: Option<[i32; 3]>,
+    restocks: u8,
+    last_restock: u64,
+    day: u64,
+    seed: u64,
+    level_up: i32,
+}
+
+impl From<FolkV72> for Folk {
+    fn from(f: FolkV72) -> Folk {
+        Folk { prof: f.prof, level: f.level, xp: f.xp, offers: f.offers, job: f.job, bed: f.bed, restocks: f.restocks, last_restock: f.last_restock, day: f.day, seed: f.seed, level_up: f.level_up, ..Default::default() }
+    }
+}
+
 /// La vie d'un villageois : son metier, son niveau, ses offres, son poste. Le tsukimono la garde.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Folk {
@@ -47,6 +95,14 @@ pub(crate) struct Folk {
     pub(crate) seed: u64,
     /// La montee de niveau attendue (ticks), 0 : aucune.
     pub(crate) level_up: i32,
+    /// Depuis VX73 : ses ragots, le tick de son dernier bavardage ; ce qu'il porte (8 cases, Villager.inventory),
+    /// le tick de son dernier sommeil, celui ou il a vu un golem ; d'autres valeurs a venir.
+    pub(crate) gossip: Vec<Gossip>,
+    pub(crate) last_gossip: u64,
+    pub(crate) pack: Vec<Stack>,
+    pub(crate) slept: u64,
+    pub(crate) golem_seen: u64,
+    pub(crate) more: Vec<(u8, i64)>,
     /// Ce qu'en voient les joueurs (metier et niveau).
     #[serde(skip)]
     pub(crate) shown: i16,
@@ -73,6 +129,67 @@ impl Folk {
     /// Un metier qui commerce.
     pub(crate) fn works(&self) -> bool {
         (trade::ARMORER..=trade::WEAPONSMITH).contains(&self.prof)
+    }
+
+    /// Un ragot de plus sur ce joueur, sous le plafond de sa sorte (GossipContainer.add).
+    pub(crate) fn add_gossip(&mut self, who: &str, kind: u8, n: i32) {
+        let max = gossip::RULES[kind as usize].1;
+        match self.gossip.iter_mut().find(|g| g.who == who && g.kind == kind) {
+            Some(g) => g.value = (g.value + n).min(max),
+            None => self.gossip.push(Gossip { who: who.to_string(), kind, value: n.min(max) }),
+        }
+        self.gossip.retain(|g| g.value > 0);
+    }
+
+    /// La reputation d'un joueur : la somme de ses ragots, chacun selon son poids.
+    pub(crate) fn reputation_of(&self, who: &str) -> i32 {
+        self.gossip.iter().filter(|g| g.who == who).map(|g| g.value * gossip::RULES[g.kind as usize].0).sum()
+    }
+
+    /// Un jour passe : chaque ragot s'oublie un peu (GossipContainer.decay).
+    pub(crate) fn forget(&mut self) {
+        for g in self.gossip.iter_mut() {
+            g.value -= gossip::RULES[g.kind as usize].2;
+        }
+        self.gossip.retain(|g| g.value > 0);
+    }
+
+    /// Ce qu'il raconte : dix ragots tires au hasard, les plus forts plus souvent (selectGossipsForTransfer), chacun
+    /// diminue de ce qui se perd a la redite ; ceux qui tombent sous 2 ne se repetent pas.
+    pub(crate) fn tell(&self, rng: &mut shared::util::Rng) -> Vec<Gossip> {
+        let weight = |g: &Gossip| (g.value * gossip::RULES[g.kind as usize].0).unsigned_abs() as f64;
+        let total: f64 = self.gossip.iter().map(weight).sum();
+        let mut told: Vec<Gossip> = Vec::new();
+        if total <= 0.0 {
+            return told;
+        }
+        for _ in 0..gossip::SHARED {
+            let mut r = rng.d() * total;
+            let Some(g) = self.gossip.iter().find(|g| {
+                r -= weight(g);
+                r < 0.0
+            }) else {
+                continue;
+            };
+            if told.iter().any(|t| t.who == g.who && t.kind == g.kind) {
+                continue;
+            }
+            let value = g.value - gossip::RULES[g.kind as usize].3;
+            if value >= 2 {
+                told.push(Gossip { value, ..g.clone() });
+            }
+        }
+        told
+    }
+
+    /// Ce qu'il entend : chaque ragot garde la plus forte des deux versions (mergeValueForTransfer).
+    pub(crate) fn hear(&mut self, told: Vec<Gossip>) {
+        for t in told {
+            match self.gossip.iter_mut().find(|g| g.who == t.who && g.kind == t.kind) {
+                Some(g) => g.value = g.value.max(t.value),
+                None => self.gossip.push(t),
+            }
+        }
     }
 
     /// Ses offres, tirees a la premiere demande (Villager.getOffers) : deux par niveau atteint.
@@ -110,7 +227,7 @@ impl Server {
 
     /// Le metier d'un villageois : prendre un poste, le perdre, y travailler, monter de niveau. Rend ou il veut
     /// aller (vers son poste aux heures de travail).
-    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+    pub(crate) fn folk_step(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32, jobs: &mut Vec<(u32, [i32; 3])>) -> Option<(Vec3, Option<Vec3>)> {
         let t = (self.time * 24000.0).rem_euclid(24000.0);
         let adult = m.age >= 0.0;
         // Un nouveau jour : les reassorts du jour repartent, la demande rattrape ceux qui n'ont pas eu lieu
@@ -124,9 +241,13 @@ impl Server {
                     }
                 }
             }
+            if m.folk.day != 0 {
+                m.folk.forget();
+            }
             m.folk.day = self.day;
             m.folk.restocks = 0;
         }
+
         // La montee de niveau, deux secondes apres l'echange qui l'a value.
         if m.folk.level_up > 0 {
             m.folk.level_up -= 1;
@@ -155,7 +276,12 @@ impl Server {
             }
             // Chercher un poste : n'importe lequel sans metier, le sien sinon.
             if adult && m.folk.job.is_none() && m.folk.prof != trade::NITWIT {
-                m.folk.job = self.free_job_site(m.pos, m.id, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) });
+                m.folk.job = self.free_job_site(m.pos, if m.folk.prof == trade::NONE { None } else { Some(m.folk.prof) }, jobs);
+            }
+            // Les postes tenus, pour les suivants de ce tick (les creatures sont hors de `self.mobs`).
+            jobs.retain(|j| j.0 != m.id);
+            if let Some(j) = m.folk.job {
+                jobs.push((m.id, j));
             }
         }
         let state = m.folk.state();
@@ -198,9 +324,37 @@ impl Server {
         Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
     }
 
+    /// Les postes que tiennent les villageois et les tsukimono, au debut du tick des creatures.
+    pub(crate) fn held_jobs(&self) -> Vec<(u32, [i32; 3])> {
+        self.mobs.iter().filter(|m| matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO)).filter_map(|m| m.folk.job.map(|j| (m.id, j))).collect()
+    }
+
+    /// Le bavardage : deux adultes qui se croisent (a 2,5 blocs) se repetent leurs ragots, une fois par minute au
+    /// plus chacun (Villager.gossip).
+    pub(crate) fn folk_chat(&mut self) {
+        let now = self.tick;
+        if now % 20 != 0 {
+            return;
+        }
+        let ready = |m: &mobs::Mob| m.kind == mk::VILLAGER && m.age >= 0.0 && m.hp > 0.0 && !m.dead && now >= m.folk.last_gossip + gossip::PAUSE;
+        let idx: Vec<usize> = (0..self.mobs.len()).filter(|&i| ready(&self.mobs[i])).collect();
+        for (k, &i) in idx.iter().enumerate() {
+            for &j in &idx[k + 1..] {
+                if !ready(&self.mobs[i]) || !ready(&self.mobs[j]) || self.mobs[i].pos.distance(self.mobs[j].pos) >= 2.5 {
+                    continue;
+                }
+                let (mine, theirs) = (self.mobs[i].folk.tell(&mut self.rng), self.mobs[j].folk.tell(&mut self.rng));
+                self.mobs[j].folk.hear(mine);
+                self.mobs[i].folk.hear(theirs);
+                self.mobs[i].folk.last_gossip = now;
+                self.mobs[j].folk.last_gossip = now;
+            }
+        }
+    }
+
     /// Le poste libre le plus proche a 48 blocs (de ce metier si `prof`), qu'aucun autre villageois ne tient.
-    fn free_job_site(&self, at: Vec3, me: u32, prof: Option<u8>) -> Option<[i32; 3]> {
-        let taken: Vec<[i32; 3]> = self.mobs.iter().filter(|m| m.id != me && matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO)).filter_map(|m| m.folk.job).collect();
+    fn free_job_site(&self, at: Vec3, prof: Option<u8>, jobs: &[(u32, [i32; 3])]) -> Option<[i32; 3]> {
+        let taken: Vec<[i32; 3]> = jobs.iter().map(|j| j.1).collect();
         let r = (JOB_RANGE / 16.0).ceil() as i32 + 1;
         let (cx, cz) = ((at.x.floor() as i32) >> 4, (at.z.floor() as i32) >> 4);
         let mut best: Option<([i32; 3], f64)> = None;
@@ -249,9 +403,26 @@ impl Server {
         c.send(ServerMsg::Trades { title, level: lvl, xp: [m.folk.xp, lo, hi], offers });
     }
 
-    /// La reputation d'un joueur aupres d'un villageois (les ragots, D11b).
-    pub(crate) fn reputation(&self, _m: &mobs::Mob, _id: u32) -> i32 {
-        0
+    /// La reputation d'un joueur aupres d'un villageois : ce que disent ses ragots.
+    pub(crate) fn reputation(&self, m: &mobs::Mob, id: u32) -> i32 {
+        self.clients.get(&id).map_or(0, |c| m.folk.reputation_of(&mobs::compagnons::owner_key(&c.account)))
+    }
+
+    /// Un villageois frappe par un joueur s'en souvient (VILLAGER_HURT) et se fache (des nuages rouges).
+    pub(crate) fn villager_hurt(&mut self, mob: u32, by: u32) {
+        let Some(key) = self.clients.get(&by).map(|c| mobs::compagnons::owner_key(&c.account)) else { return };
+        let Some(v) = self.mobs.iter_mut().find(|v| v.id == mob && v.kind == mk::VILLAGER) else { return };
+        v.folk.add_gossip(&key, gossip::MINOR_NEGATIVE, 25);
+        let at = cell(v.pos);
+        self.sound(at, shared::proto::sound::FOLK, 5);
+    }
+
+    /// Un villageois tue par un joueur : ceux qui l'ont vu, a 16 blocs, s'en souviennent (VILLAGER_KILLED).
+    pub(crate) fn villager_murdered(&mut self, at: Vec3, by: u32) {
+        let Some(key) = self.clients.get(&by).map(|c| mobs::compagnons::owner_key(&c.account)) else { return };
+        for v in self.mobs.iter_mut().filter(|v| v.kind == mk::VILLAGER && !v.dead && v.hp > 0.0 && v.pos.distance(at) <= 16.0) {
+            v.folk.add_gossip(&key, gossip::MAJOR_NEGATIVE, 25);
+        }
     }
 
     /// Le niveau du Heros du village de ce joueur (D11k).
@@ -289,10 +460,13 @@ impl Server {
         self.give(id, offer.out);
         // L'offre sert, le villageois gagne son experience ; peut-etre monte-t-il de niveau.
         let mut leveled = false;
+        let key = self.clients.get(&id).map(|c| mobs::compagnons::owner_key(&c.account)).unwrap_or_default();
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
             if let Some(o) = m.folk.offers.get_mut(index as usize) {
                 o.uses += 1;
             }
+            // Un echange : un bon souvenir de commerce (TRADE).
+            m.folk.add_gossip(&key, gossip::TRADING, 2);
             m.folk.xp += offer.xp as u32;
             let lvl = m.folk.level.max(1);
             if lvl < trade::MAX_LEVEL && m.folk.level_up == 0 && m.folk.xp >= trade::LEVEL_XP[lvl as usize] {
@@ -539,6 +713,101 @@ mod tests {
         let back = saves.iter().find(|s| s.kind == mk::VILLAGER).and_then(|s| s.folk.clone()).unwrap();
         assert_eq!((back.prof, back.level, back.xp, back.offers.len()), (trade::LIBRARIAN, 3, 80, 6));
         assert_eq!(Folk::legacy(1.0).prof, trade::FISHERMAN);
+    }
+
+    /// Les ragots : leurs poids, leurs plafonds, l'oubli d'un jour, la redite.
+    #[test]
+    fn gossip_makes_the_reputation() {
+        let mut f = Folk::of(trade::ARMORER, 1);
+        f.add_gossip("a", gossip::TRADING, 2);
+        f.add_gossip("a", gossip::MINOR_NEGATIVE, 25);
+        assert_eq!(f.reputation_of("a"), 2 - 25);
+        // La guerison : 20 x 5 + 25 = 125 ; le plafond tient.
+        f.add_gossip("b", gossip::MAJOR_POSITIVE, 20);
+        f.add_gossip("b", gossip::MINOR_POSITIVE, 25);
+        f.add_gossip("b", gossip::MAJOR_POSITIVE, 20);
+        assert_eq!(f.reputation_of("b"), 125);
+        // Un jour : le commerce perd 2, le petit grief 20, la petite faveur 1, la grande faveur rien.
+        f.forget();
+        assert_eq!(f.reputation_of("a"), -5);
+        assert_eq!(f.reputation_of("b"), 124);
+        // La redite : la grande faveur ne se repete pas (20 - 20), la petite perd 5.
+        let mut rng = shared::util::Rng::new(3);
+        let told = f.tell(&mut rng);
+        assert!(told.iter().all(|g| g.kind != gossip::MAJOR_POSITIVE));
+        let mut g = Folk::default();
+        g.hear(told);
+        assert!(g.reputation_of("b") <= 19 && g.reputation_of("b") >= 0);
+        // Le prix d'un villageois gueri : 125 x 0,05 = 6 kobans de moins.
+        let o = trade::Offer { cost: Stack::new(items::KOBAN, 20), cost2: None, out: Stack::new(items::KOBAN, 1), uses: 0, max_uses: 12, xp: 1, mult: 0.05, demand: 0 };
+        assert_eq!(o.price(125, 0), 14);
+    }
+
+    /// Un joueur frappe un villageois devant un autre, puis le tue : le temoin s'en souvient, le prix monte ; deux
+    /// villageois qui se croisent se repetent le ragot.
+    #[test]
+    fn villagers_remember_and_spread_the_word() {
+        let mut srv = Server::new(SEED, None);
+        srv.spawning = false;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        let y = shared::chunk::SEA + 4;
+        for z in -4..=20 {
+            for x in -4..=20 {
+                for dy in -2..=6 {
+                    srv.world.set([x, y + dy, z], if dy < 0 { STONE } else { AIR }, 0);
+                }
+            }
+        }
+        srv.world.updates.clear();
+        srv.time = 0.5;
+        srv.tick = 5000;
+        let (a, b, c) = (srv.next_drop, srv.next_drop + 1, srv.next_drop + 2);
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(5.5, y as f64, 5.5), 0.0, 20.0);
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(9.5, y as f64, 5.5), 0.0, 20.0);
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(9.5, y as f64, 14.5), 0.0, 20.0);
+        let _rx = player(&mut srv, [5.5, y as f64, 7.0]);
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
+        let key = mobs::compagnons::owner_key(&srv.clients[&1].account);
+        srv.clients.get_mut(&1).unwrap().last_hit = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        srv.attack_with(1, a, false);
+        let f = |srv: &Server, id: u32| srv.mobs.iter().find(|m| m.id == id).unwrap().folk.clone();
+        assert_eq!(f(&srv, a).reputation_of(&key), -25, "frappe : petit grief");
+        // Le meurtre : B et C, a moins de 16 blocs, s'en souviennent (25 x -5).
+        {
+            let m = srv.mobs.iter_mut().find(|m| m.id == a).unwrap();
+            (m.hp, m.hurt_cd) = (0.5, 0.0);
+        }
+        srv.clients.get_mut(&1).unwrap().last_hit = std::time::Instant::now() - std::time::Duration::from_secs(2);
+        srv.attack_with(1, a, false);
+        for _ in 0..30 {
+            srv.tick += 1;
+            srv.tick_mobs();
+        }
+        assert!(!srv.mobs.iter().any(|m| m.id == a && !m.dead), "mort");
+        assert_eq!(f(&srv, b).reputation_of(&key), -125);
+        assert_eq!(f(&srv, c).reputation_of(&key), -125);
+        // Un prix de B monte de -floor(-125 x 0,05) = 7 (a demande nulle).
+        let o = trade::Offer { cost: Stack::new(items::KOBAN, 10), cost2: None, out: Stack::new(items::KOBAN, 1), uses: 0, max_uses: 12, xp: 1, mult: 0.05, demand: 0 };
+        assert_eq!(o.price(f(&srv, b).reputation_of(&key), 0), 17);
+        // Un ragot d'un autre joueur, que seul B connait : en croisant D, il le lui repete.
+        srv.mobs.iter_mut().find(|m| m.id == b).unwrap().folk.add_gossip("autre", gossip::MINOR_NEGATIVE, 100);
+        let d = srv.next_drop;
+        srv.spawn_mob(mk::VILLAGER, Vec3::new(10.5, y as f64, 5.5), 0.0, 20.0);
+        for _ in 0..60 {
+            srv.tick += 1;
+            srv.tick_mobs();
+            for m in srv.mobs.iter_mut().filter(|m| m.id == b || m.id == d) {
+                m.pos.x = if m.id == b { 9.5 } else { 10.5 };
+                m.pos.z = 5.5;
+            }
+        }
+        let told = f(&srv, d);
+        assert!(told.reputation_of(&key) < 0 || told.reputation_of("autre") < 0, "le ragot passe");
+        assert!(told.reputation_of(&key) >= -125 + 50, "affaibli par la redite");
     }
 
     #[test]

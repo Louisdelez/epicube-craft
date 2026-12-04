@@ -95,7 +95,7 @@ pub struct Mob {
     tp_cd: f64,
     sent: Vec3,
     sent_yaw: f64,
-    dead: bool,
+    pub(crate) dead: bool,
     /// Wyrm : 0 = tourne autour de l'ile, 1 = pique sur un joueur.
     phase: u8,
     phase_t: f64,
@@ -336,7 +336,9 @@ enum Act {
     /// Coup d'un oni sur un villageois : (victime, degats, direction, oni), voir `tsukimono`.
     Strike(u32, f64, Vec3, u32),
     /// Le tsukimono exorcise redevient villageois : (ou, lacet, metier, ce qu'il portait).
-    Cured(Vec3, f64, Box<crate::village::Folk>, Vec<Stack>),
+    Cured(Vec3, f64, Box<crate::village::Folk>, Vec<Stack>, Option<u32>),
+    /// Un villageois tue par ce joueur : les temoins s'en souviennent (voir `village`).
+    Murdered(Vec3, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -1036,6 +1038,9 @@ impl Server {
         // Les poissons les uns pour les autres (leurs bancs), et les corps qui font gonfler le fugu.
         let shoal = mer::shoal(&self.mobs);
         let bodies: Vec<(u8, Vec3)> = self.mobs.iter().filter(|m| !mk::vehicle(m.kind) && m.hp > 0.0).map(|m| (m.kind, m.pos)).collect();
+        // Les postes des villageois, et leurs bavardages (voir `village`).
+        self.folk_chat();
+        let mut jobs = self.held_jobs();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1380,7 +1385,7 @@ impl Server {
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Le villageois va a son poste, y travaille, monte de niveau (voir `village`).
-            let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths) } else { pet };
+            let pet = if m.kind == mk::VILLAGER && m.seat.is_none() { self.folk_step(m, speed, &mut paths, &mut jobs) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
@@ -1958,6 +1963,9 @@ impl Server {
                 let drops = self.game.on(shared::gamerules::MOB_DROPS);
                 if let Some((who, _)) = m.slayer {
                     acts.push(Act::Support(m.id, who));
+                    if m.kind == mk::VILLAGER {
+                        acts.push(Act::Murdered(m.pos, who));
+                    }
                 }
                 if let Some((who, _)) = m.slayer.filter(|_| drops) {
                     // Comme Minecraft : un monstre rapporte 5 points (le wanyudo, comme le blaze, 10), un animal 1 a
@@ -2186,7 +2194,8 @@ impl Server {
                 Act::Infest(p) => self.mushi_merge(p),
                 Act::Wake(p) => self.mushi_wake(p),
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
-                Act::Cured(at, yaw, folk, gear) => self.tsuki_cured(at, yaw, folk, gear),
+                Act::Cured(at, yaw, folk, gear, by) => self.tsuki_cured(at, yaw, folk, gear, by),
+                Act::Murdered(at, by) => self.villager_murdered(at, by),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
                 Act::Bud(at) => self.io_split(at),
                 Act::Gust(from, vel, by) => {
@@ -3101,6 +3110,7 @@ impl Server {
             return;
         }
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
+        self.villager_hurt(mob_id, id);
         // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe. La kamoshika lui crache dessus.
         self.pet_struck(mob_id, compagnons::Foe::Player(id));
         self.pets_rally(id, compagnons::Foe::Mob(mob_id));
