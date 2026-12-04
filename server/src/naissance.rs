@@ -86,6 +86,8 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
         Biome::Bamboo => {
             list.push(Entry { kind: mk::PANDA, weight: 35, min: 1, max: 2 });
             list.push(Entry { kind: mk::MEJIRO, weight: 17, min: 1, max: 2 });
+            // Le yamaneko (l'ocelot : 2 sur 172, ici 1 sur 75), par 1 a 3.
+            list.push(Entry { kind: mk::YAMANEKO, weight: 1, min: 1, max: 3 });
         }
         // Le higuma des neiges (l'ours blanc des mers gelees, seul de ses animaux : ici 1, rare), par 1 ou 2.
         // Le kitsune blanc des neiges (le renard de la taiga enneigee, 8, par 2 a 4).
@@ -220,7 +222,7 @@ fn is_monster(kind: u8) -> bool {
 }
 
 fn is_creature(kind: u8) -> bool {
-    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO)
+    matches!(kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN | mk::BEE | mk::OKAMI | mk::NEKO | mk::UMA | mk::ROBA | mk::RABA | mk::KAMOSHIKA | mk::RAKUDA | mk::HONE_UMA | mk::USAGI | mk::YAGI | mk::UMIGAME | mk::PANDA | mk::HIGUMA | mk::GAMA | mk::KOKE_SHIKA | mk::BAKU | mk::SENZANKO | mk::KITSUNE | mk::MEJIRO | mk::YAMANEKO)
 }
 
 impl Server {

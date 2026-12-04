@@ -121,6 +121,8 @@ pub const KITSUNE_SITTING: u8 = 57;
 /// Le mejiro, l'oiseau compagnon (le perroquet) ; son modele en vol.
 pub const MEJIRO: u8 = 58;
 pub const MEJIRO_FLYING: u8 = 59;
+/// Le yamaneko, le chat sauvage d'Iriomote (l'ocelot).
+pub const YAMANEKO: u8 = 60;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -231,6 +233,7 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le renard : 10 PV, vitesse 0,3, 2 de morsure, 32 de suivi, 0,6 x 0,7.
         KITSUNE => sh(10.0, 1.8, 2.0, 0.0, 32.0, (0.3, 0.7)),
         MEJIRO => sh(6.0, 1.2, 3.0, 0.0, 16.0, (0.25, 0.9)),
+        YAMANEKO => sh(10.0, 1.8, 3.0, 0.0, 16.0, (0.3, 0.7)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -241,7 +244,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -796,6 +799,7 @@ pub fn lure(kind: u8) -> Option<Id> {
         BAKU => Some(items::KAGARI_TANE),
         SENZANKO => Some(items::SPIDER_EYE),
         KITSUNE => Some(items::KOKEMOMO_MI),
+        YAMANEKO => Some(items::RAW_FISH),
         _ => None,
     }
 }
@@ -824,6 +828,8 @@ pub fn food(kind: u8, id: Id) -> bool {
         SENZANKO => id == items::SPIDER_EYE,
         // Le kitsune : les baies de kokemomo et de hozuki (les baies sucrees et lumineuses).
         KITSUNE => matches!(id, items::KOKEMOMO_MI | items::HOZUKI_MI),
+        // Le yamaneko : le saba et le sake crus (OCELOT_FOOD : la morue et le saumon crus).
+        YAMANEKO => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         // Le mejiro : toutes les graines (PARROT_FOOD : ble, melon, citrouille, betterave, torche-fleur, sarracenie).
         MEJIRO => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SUIKA_SEEDS | items::KABU_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
@@ -852,8 +858,8 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         PIG => id == items::CARROT_ITEM || id == items::DAIKON_STICK,
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
-        // Le mejiro ne suit pas les graines tenues.
-        MEJIRO => false,
+        // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
+        MEJIRO | YAMANEKO => false,
         _ => food(kind, id),
     }
 }

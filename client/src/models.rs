@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 60] = [
+pub const NAMES: [&str; 61] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -74,6 +74,7 @@ pub const NAMES: [&str; 60] = [
     "kitsune_assis",
     "mejiro",
     "mejiro_vol",
+    "yamaneko",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1823,6 +1824,34 @@ fn mejiro(v: &mut Vec<Raw>, flying: bool) {
     mejiro_marks(v, flying);
 }
 
+/// Le yamaneko, le chat sauvage d'Iriomote : un pelage fauve seme de taches sombres en bandes, de petites oreilles
+/// rondes marquees de blanc au revers, deux raies sombres sur le front, le museau clair, des yeux d'ambre ; une queue
+/// epaisse, annelee de sombre.
+fn yamaneko(v: &mut Vec<Raw>) {
+    let (fur, pale, spot, dark, iris) = ([176, 138, 82], [232, 218, 186], [86, 62, 42], [50, 40, 36], [214, 168, 52]);
+    b(v, [0.0, 0.36, -0.02], [0.12, 0.1, 0.29], fur);
+    b(v, [0.0, 0.28, 0.02], [0.095, 0.025, 0.21], pale);
+    for (x, z) in [(0.121, 0.16), (0.121, -0.02), (0.121, -0.2), (-0.121, 0.08), (-0.121, -0.12)] {
+        b(v, [x, 0.38, z], [0.003, 0.035, 0.045], spot);
+    }
+    for z in [0.1, -0.08, -0.24] {
+        b(v, [0.0, 0.461, z], [0.06, 0.003, 0.03], spot);
+    }
+    b(v, [0.0, 0.5, 0.33], [0.12, 0.1, 0.1], fur);
+    b(v, [0.0, 0.46, 0.44], [0.06, 0.04, 0.03], pale);
+    b(v, [0.0, 0.48, 0.472], [0.014, 0.011, 0.004], dark);
+    pair(v, [0.025, 0.58, 0.432], [0.008, 0.03, 0.002], spot);
+    pair(v, [0.08, 0.62, 0.32], [0.035, 0.035, 0.02], fur);
+    pair(v, [0.08, 0.62, 0.298], [0.02, 0.02, 0.003], pale);
+    eyes(v, 0.05, 0.52, 0.434, 0.028, iris);
+    r(v, [0.0, 0.42, -0.44], [0.04, 0.04, 0.16], fur, [-20.0, 0.0, 0.0]);
+    for k in 0..3 {
+        r(v, [0.0, 0.405 - 0.035 * k as f32, -0.36 - 0.1 * k as f32], [0.043, 0.043, 0.014], dark, [-20.0, 0.0, 0.0]);
+    }
+    legs(v, [0.07, 0.13, 0.19], [0.04, 0.13, 0.04], fur, 1);
+    legs(v, [0.07, 0.13, -0.2], [0.04, 0.13, 0.04], fur, -1);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -1887,6 +1916,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KITSUNE_SITTING => kitsune(&mut v, 2),
         MEJIRO => mejiro(&mut v, false),
         MEJIRO_FLYING => mejiro(&mut v, true),
+        YAMANEKO => yamaneko(&mut v),
         _ => player(&mut v),
     }
     v

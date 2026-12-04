@@ -131,6 +131,8 @@ local VOIX: { [number]: { any } } = {
 	[55] = { "tanuki", 1.25 },
 	-- Le mejiro : un gazouillis, la voix de la grue tres aigue.
 	[58] = { "grue", 2.2 },
+	-- Le yamaneko : un miaulement, la voix du neko un peu plus grave.
+	[60] = { "tanuki", 1.45 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -253,6 +255,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "casse_pierre", 0.7, 1.0 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 64 then
+		-- Le yamaneko : il feule (0), se mefie encore (1), fait confiance (2).
+		local sons = {
+			{ "tanuki", 0.5, 1.9 },
+			{ "coup_tissu", 0.4, 0.7 },
+			{ "tanuki", 0.5, 1.6 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 2) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 63 then
 		-- Le mejiro : il mange (1), bat des ailes (2), quitte une epaule (3), s'y pose (4), meurt du biscuit (5) ;

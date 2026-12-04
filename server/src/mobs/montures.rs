@@ -438,6 +438,9 @@ pub(crate) fn fall_damage(kind: u8, fall: f64, k: f64) -> f64 {
     // Le kitsune, de 5 blocs (Fox.getMaxFallDistance... safeFallDistance 5).
     } else if kind == mk::KITSUNE {
         (5.0, 1.0)
+    // Le yamaneko ne craint pas les chutes (fall_damage_immune).
+    } else if kind == mk::YAMANEKO {
+        (f64::INFINITY, 1.0)
     } else {
         (3.0, 1.0)
     };

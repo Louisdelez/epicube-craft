@@ -22,6 +22,7 @@ pub(crate) mod baku;
 pub(crate) mod senzanko;
 pub(crate) mod kitsune;
 pub(crate) mod mejiro;
+pub(crate) mod yamaneko;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -140,6 +141,8 @@ pub struct Mob {
     pub(crate) kitsune: kitsune::Kitsune,
     /// Ce qui fait d'un mejiro un mejiro (voir `mejiro`).
     pub(crate) mejiro: mejiro::Mejiro,
+    /// Ce qui fait d'un yamaneko un yamaneko (voir `yamaneko`).
+    pub(crate) yamaneko: yamaneko::Yamaneko,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -516,6 +519,7 @@ impl Server {
             senzanko: senzanko::Senzanko::default(),
             kitsune: kitsune::Kitsune::default(),
             mejiro: mejiro::Mejiro::default(),
+            yamaneko: yamaneko::Yamaneko::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -561,6 +565,10 @@ impl Server {
                 m.umigame.home = Vec3::from(s.stats);
             }
             m.umigame.egg = s.fuel == 1;
+        }
+        // La confiance d'un yamaneko.
+        if s.kind == mk::YAMANEKO {
+            m.yamaneko.trusting = s.fuel == 1;
         }
         // La couleur d'un koke-shika.
         if s.kind == mk::KOKE_SHIKA {
@@ -693,6 +701,8 @@ impl Server {
                     m.umigame.egg as i32
                 } else if m.kind == mk::GAMA {
                     m.gama.pregnant as i32
+                } else if m.kind == mk::YAMANEKO {
+                    m.yamaneko.trusting as i32
                 } else {
                     m.ride.fuel
                 },
@@ -937,7 +947,7 @@ impl Server {
             // Mob.checkDespawn : en paisible les monstres s'en vont ; a plus de 128 blocs de tout joueur, tout de
             // suite ; au-dela de 32, apres 600 ticks sans joueur proche, une chance sur 800 par tick.
             // Un neko errant s'en va passe 2400 ticks (Cat.removeWhenFarAway), s'il n'a ni maitre ni poisson recu.
-            let stray = m.kind == mk::NEKO && m.pet.owner.is_none() && !m.pet.kept && m.pet.lived > 2400;
+            let stray = (m.kind == mk::NEKO && m.pet.owner.is_none() && !m.pet.kept && m.pet.lived > 2400) || (m.kind == mk::YAMANEKO && !m.yamaneko.trusting && m.yamaneko.lived > 2400);
             // Le kusare-uma sauvage s'en va comme un monstre (ZombieHorse.removeWhenFarAway), sauf en paisible ; un monstre
             // qui doit rester (les cavaliers du piege, setPersistenceRequired) ne part qu'en paisible.
             let passing = montures::fleeting(m) && m.steed.trap.is_none();
@@ -1170,7 +1180,7 @@ impl Server {
                 mk::BOMBYX => Some(mk::NEKO),
                 _ => None,
             };
-            let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 })).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
+            let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 }).or_else(|| (k == mk::NEKO).then(|| scene.nearest(mk::YAMANEKO, m.pos, if m.afraid { 12.0 } else { 6.0 })).flatten())).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
             // Sans cible ni hoko, la charge s'arrete (SpearUseGoal.stop).
@@ -1332,11 +1342,14 @@ impl Server {
                 let ball = if m.kind == mk::SENZANKO { self.senzanko_step(m, &bodies) } else { None };
                 // Le kitsune dort, fuit, chasse, cueille et ramasse (voir `kitsune`).
                 let fox = if m.kind == mk::KITSUNE { self.kitsune_step(m, &scene, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
+                // Le yamaneko chasse, approche qui tient du poisson sans bouger, fuit les autres (voir `yamaneko`).
+                let wildcat = if m.kind == mk::YAMANEKO { self.yamaneko_step(m, &scene, &players, &offhands, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
                     _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if fox.is_some() => (want, face) = fox.unwrap_or_default(),
+                    _ if wildcat.is_some() => (want, face) = wildcat.unwrap_or_default(),
                     _ if frog.is_some() => (want, face) = frog.unwrap_or_default(),
                     _ if ursa.is_some() => (want, face) = ursa.unwrap_or_default(),
                     _ if bear.is_some() => (want, face) = bear.unwrap_or_default(),
@@ -2637,6 +2650,10 @@ impl Server {
         }
         // Le koke-shika : le bol, les ciseaux (voir `koke`).
         if self.koke_interact(id, mob_id) {
+            return;
+        }
+        // Le yamaneko mefiant : le poisson donne de pres (voir `yamaneko`).
+        if self.yamaneko_interact(id, mob_id) {
             return;
         }
         // Un okami, un neko : l'apprivoiser, le soigner, le faire asseoir (voir `compagnons`).

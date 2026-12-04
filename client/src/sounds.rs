@@ -138,6 +138,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KITSUNE => ("tanuki", 1.25),
         // Le mejiro : un gazouillis, la voix de la grue tres aigue.
         mk::MEJIRO => ("grue", 2.2),
+        // Le yamaneko : un miaulement, la voix du neko un peu plus grave.
+        mk::YAMANEKO => ("tanuki", 1.45),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -333,6 +335,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
             3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
+        // Le yamaneko : il feule, se mefie encore, fait confiance.
+        kind::YAMANEKO => match pitch {
+            0 => audio::play_tuned("tanuki", Some(at), 0.5, 1.9, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.4, 0.7, audio::RANGE),
+            _ => audio::play_tuned("tanuki", Some(at), 0.5, 1.6, audio::RANGE),
         },
         // Le mejiro : il mange, bat des ailes, quitte une epaule, s'y pose, meurt du biscuit ; il imite un monstre.
         kind::MEJIRO => match pitch {
