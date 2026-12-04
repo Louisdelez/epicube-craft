@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 82] = [
+pub const NAMES: [&str; 84] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -96,6 +96,8 @@ pub const NAMES: [&str; 82] = [
     "kusare_omugai",
     "sango_omugai",
     "miira_rakuda",
+    "shachihoko",
+    "o_shachihoko",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1040,6 +1042,52 @@ fn miira_rakuda(v: &mut Vec<Raw>) {
     for (z, x) in [(0.5, 0.25), (0.5, -0.25), (-0.64, 0.25), (-0.64, -0.25)] {
         b(v, [x, 0.9, z], [0.11, 0.04, 0.11], linen);
     }
+}
+
+/// Le shachihoko : la carpe a tete de tigre des toits de chateau, gardienne des palais engloutis. Un corps trapu
+/// d'ecailles, la tete de tigre au mufle large, un seul grand oeil au milieu du front, des moustaches ; la queue
+/// recourbee vers le ciel comme sur les toits, des nageoires d'or. `s` : l'echelle (l'aine est 2,35 fois plus grand) ;
+/// `c` : ecailles, or, sombre, oeil.
+fn shachihoko(v: &mut Vec<Raw>, s: f32, c: [Col; 4]) {
+    let [scale, gold, dark, eye] = c;
+    let p = |x: f32, y: f32, z: f32| [x * s, y * s, z * s];
+    // Le corps, le ventre plus clair, une crete d'or sur l'echine.
+    b(v, p(0.0, 0.42, 0.0), p(0.34, 0.3, 0.36), scale);
+    b(v, p(0.0, 0.16, 0.02), p(0.28, 0.05, 0.3), gold);
+    b(v, p(0.0, 0.74, -0.02), p(0.06, 0.04, 0.3), gold);
+    // Les ecailles : des rangs plus sombres sur les flancs.
+    for (y, z) in [(0.55, 0.18), (0.55, -0.12), (0.32, 0.04), (0.32, -0.26)] {
+        pair(v, [0.342 * s, y * s, z * s], [0.004 * s, 0.07 * s, 0.1 * s], dark);
+    }
+    // La tete de tigre : le mufle, les machoires, les crocs, l'oeil unique, les sourcils de flamme, les moustaches.
+    b(v, p(0.0, 0.46, 0.42), p(0.3, 0.26, 0.08), gold);
+    b(v, p(0.0, 0.3, 0.52), p(0.22, 0.08, 0.05), gold);
+    pair(v, [0.1 * s, 0.2 * s, 0.57 * s], [0.025 * s, 0.05 * s, 0.01 * s], eye);
+    b(v, p(0.0, 0.52, 0.505), p(0.12, 0.12, 0.006), eye);
+    b(v, p(0.0, 0.52, 0.512), p(0.06, 0.07, 0.006), dark);
+    b(v, p(0.0, 0.53, 0.518), p(0.025, 0.025, 0.004), [12, 12, 16]);
+    pair_r(v, [0.16 * s, 0.68 * s, 0.48 * s], [0.08 * s, 0.025 * s, 0.03 * s], dark, [0.0, 0.0, 18.0]);
+    pair_r(v, [0.34 * s, 0.34 * s, 0.5 * s], [0.12 * s, 0.01 * s, 0.01 * s], gold, [0.0, -20.0, -12.0]);
+    // Les nageoires d'or sur les flancs.
+    pair_r(v, [0.4 * s, 0.34 * s, 0.1 * s], [0.08 * s, 0.02 * s, 0.14 * s], gold, [0.0, 0.0, -30.0]);
+    // La queue : vers l'arriere, puis dressee, l'eventail d'or au bout.
+    b(v, p(0.0, 0.48, -0.46), p(0.22, 0.2, 0.1), scale);
+    r(v, p(0.0, 0.66, -0.6), p(0.15, 0.16, 0.08), scale, [-35.0, 0.0, 0.0]);
+    r(v, p(0.0, 0.9, -0.66), p(0.11, 0.14, 0.06), scale, [-70.0, 0.0, 0.0]);
+    pair_r(v, [0.12 * s, 1.08 * s, -0.62 * s], [0.12 * s, 0.1 * s, 0.02 * s], gold, [0.0, 0.0, 30.0]);
+}
+
+/// Les epines sorties d'un shachihoko (son etat, `SPIKES`) : douze pointes d'or hors des flancs, du dos et du ventre,
+/// en boites (centre, demi-tailles, couleur) dans le repere de son modele.
+pub fn spike_boxes(kind: u8) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let s = if kind == O_SHACHIHOKO { 2.35 } else { 1.0 };
+    let col = if kind == O_SHACHIHOKO { [236, 226, 198] } else { [246, 200, 84] };
+    let mut out = Vec::new();
+    for (x, y, z) in [(0.42, 0.5, 0.14), (-0.42, 0.5, 0.14), (0.42, 0.36, -0.2), (-0.42, 0.36, -0.2), (0.0, 0.8, 0.2), (0.0, 0.8, -0.16), (0.0, 0.06, 0.16), (0.0, 0.06, -0.18), (0.26, 0.76, 0.0), (-0.26, 0.76, 0.0), (0.26, 0.1, 0.0), (-0.26, 0.1, 0.0)] {
+        let half = if x == 0.0 { [0.025, 0.08, 0.025] } else if y > 0.7 || y < 0.15 { [0.025, 0.07, 0.025] } else { [0.08, 0.025, 0.025] };
+        out.push(([x * s, y * s, z * s], [half[0] * s, half[1] * s, half[2] * s], col));
+    }
+    out
 }
 
 /// Le corps d'un rakuda, a ses couleurs : poil, ventre, sombre (bouche, queue), coussinets, yeux.
@@ -2437,6 +2485,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KAMOSHIKA => kamoshika(&mut v),
         RAKUDA => rakuda(&mut v),
         MIIRA_RAKUDA => miira_rakuda(&mut v),
+        SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
+        O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),
         KUSARE_UMA => kusare_uma(&mut v),
         k if (KARAKURI..KARAKURI + 4).contains(&k) => karakuri(&mut v, (k - KARAKURI) as usize),

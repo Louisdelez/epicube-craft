@@ -153,6 +153,8 @@ local VOIX: { [number]: { any } } = {
 	[79] = { "coup_bois", 1.1 },
 	[80] = { "coup_bois", 1.1 },
 	[81] = { "oni", 0.45 },
+	[82] = { "plouf", 0.7 },
+	[83] = { "plouf", 0.45 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -276,6 +278,18 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 78 then
+		-- Le shachihoko : il charge son rayon (0), ses epines piquent (1), il se debat (2), l'aine maudit (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("yurei", ou, 0.7, 0.6)
+		elseif h == 1 then
+			Bruits.jouer("frappe", ou, 0.8, 1.4)
+		elseif h == 2 then
+			Bruits.jouer("plouf", ou, 0.6, 1.2)
+		else
+			Bruits.jouer("yurei", ou, 1.0, 0.35)
+		end
 	elseif genre == 77 then
 		-- Une rafale eclate : celle d'un kazedama (0), celle d'un kamaitachi (1).
 		if math.floor(hauteur) == 0 then

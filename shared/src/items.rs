@@ -419,7 +419,11 @@ pub const KIN_RINGO_KAMI: Id = LATE_BASE + 49;
 pub const KAMA_E: Id = LATE_BASE + 50;
 /// Le kazedama, une boule de vent (wind_charge) : lancee, elle eclate en rafale qui repousse tout.
 pub const KAZEDAMA: Id = LATE_BASE + 51;
-pub const LATE_END: Id = LATE_BASE + 52;
+/// L'eclat de Ryugu, la pierre du palais englouti (prismarine_shard) : le shachihoko en laisse.
+pub const RYUGU_KAKERA: Id = LATE_BASE + 52;
+/// La perle de Ryugu, qui luit (prismarine_crystals) : le shachihoko en laisse.
+pub const RYUGU_TAMA: Id = LATE_BASE + 53;
+pub const LATE_END: Id = LATE_BASE + 54;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1949,6 +1953,8 @@ pub fn name(id: Id) -> String {
         KIN_RINGO => "Kin-ringo",
         KAMA_E => "Manche de kama",
         KAZEDAMA => "Kazedama",
+        RYUGU_KAKERA => "Éclat de Ryūgū",
+        RYUGU_TAMA => "Perle de Ryūgū",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",

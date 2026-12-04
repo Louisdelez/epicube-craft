@@ -179,6 +179,9 @@ pub mod sound {
     pub const KAMAITACHI: u8 = 76;
     /// Une rafale eclate : `pitch` 0 un kazedama, 1 la rafale d'un kamaitachi.
     pub const WIND: u8 = 77;
+    /// Le shachihoko : `pitch` 0 il charge son rayon, 1 ses epines piquent, 2 il se debat hors de l'eau, 3 l'aine
+    /// maudit (la fatigue).
+    pub const SHACHI: u8 = 78;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -539,6 +542,8 @@ pub enum ServerMsg {
     OpenBook { book: crate::soshi::Book, written: bool, generation: u8, lectern: Option<[i32; 3]>, page: u16 },
     /// Le titre et l'auteur du soshi de cle `key`, pour nommer les objets qui le portent.
     BookTitle { key: u64, title: String, author: String },
+    /// Le rayon d'un shachihoko : sur qui il le charge (None : il l'eteint). Le client compte la charge de lui-meme.
+    Beam { id: u32, to: Option<Tether> },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

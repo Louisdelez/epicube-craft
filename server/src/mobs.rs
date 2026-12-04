@@ -41,6 +41,7 @@ pub(crate) mod yurei;
 pub(crate) mod kodama;
 pub(crate) mod kamaitachi;
 pub(crate) mod miira;
+pub(crate) mod shachihoko;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -155,6 +156,8 @@ pub struct Mob {
     pub(crate) kodama: kodama::Kodama,
     /// Ce que fait le kamaitachi (voir `kamaitachi`).
     pub(crate) kama: kamaitachi::Kama,
+    /// Ce que fait le shachihoko (voir `shachihoko`).
+    pub(crate) shachi: shachihoko::Shachi,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -455,6 +458,7 @@ impl Server {
                     .or_else(|| karakuri::shown_state(m))
                     .or_else(|| kodama::shown_state(m))
                     .or_else(|| kamaitachi::shown_state(m))
+                    .or_else(|| shachihoko::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -477,7 +481,8 @@ impl Server {
                     .map(|state| ServerMsg::MobState { id: m.id, state });
                 let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
                 let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
-                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash)
+                let beam = shachihoko::shown_beam(m);
+                std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam)
             })
             .collect()
     }
@@ -613,6 +618,7 @@ impl Server {
             yurei: yurei::Yurei::default(),
             kodama: kodama::Kodama::default(),
             kama: kamaitachi::Kama::default(),
+            shachi: shachihoko::Shachi::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1089,7 +1095,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind);
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1207,6 +1213,8 @@ impl Server {
                 m.breed_cd -= DT;
                 self.omugai_step(m, &scene, &players, riders.get(&m.id), &mut acts);
                 self.aquatic_growth(m, &mut acts);
+            } else if mk::shachi_kind(m.kind) {
+                self.shachi_step(m, &players, &scene, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -1928,7 +1936,7 @@ impl Server {
                     let xp = match m.kind {
                         mk::WYRM if self.world.boss_dead => 500,
                         mk::WYRM => 12_000,
-                        mk::BRAISIER | mk::KAMAITACHI => 10,
+                        mk::BRAISIER | mk::KAMAITACHI | mk::SHACHIHOKO | mk::O_SHACHIHOKO => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
@@ -1975,6 +1983,7 @@ impl Server {
                     None if mk::kusare_omugai(m.kind) => omugai::kusare_loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                     // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
+                    None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
@@ -3054,6 +3063,8 @@ impl Server {
         self.panda_struck(mob_id, id);
         self.higuma_struck(mob_id, id);
         self.monster_struck(mob_id, id);
+        // Les epines du shachihoko immobile piquent qui le frappe (voir `shachihoko`).
+        self.shachi_spikes(mob_id, id);
     }
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.

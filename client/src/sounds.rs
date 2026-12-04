@@ -105,6 +105,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::KAMOSHIKA => ("cerf", 1.15),
         mk::RAKUDA => ("cerf", 0.5),
         mk::MIIRA_RAKUDA => ("oni", 0.45),
+        mk::SHACHIHOKO => ("plouf", 0.7),
+        mk::O_SHACHIHOKO => ("plouf", 0.45),
         // Le hone-uma claque des os ; le kusare-uma rale comme l'oni.
         mk::HONE_UMA => ("squelette", 0.7),
         mk::KUSARE_UMA => ("oni", 0.6),
@@ -407,6 +409,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("lame", Some(at), 0.9, 0.6, audio::RANGE),
             2 => audio::play_tuned("lame", Some(at), 0.7, 1.3, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.6, 0.8, audio::RANGE),
+        },
+        // Le shachihoko : il charge son rayon (0), ses epines piquent (1), il se debat hors de l'eau (2), l'aine
+        // maudit (3).
+        kind::SHACHI => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 0.7, 0.6, audio::RANGE),
+            1 => audio::play_tuned("frappe", Some(at), 0.8, 1.4, audio::RANGE),
+            2 => audio::play_tuned("plouf", Some(at), 0.6, 1.2, audio::RANGE),
+            _ => audio::play_tuned("yurei", None, 1.0, 0.35, audio::RANGE),
         },
         // Une rafale eclate : celle d'un kazedama (0), celle d'un kamaitachi (1).
         kind::WIND => match pitch {

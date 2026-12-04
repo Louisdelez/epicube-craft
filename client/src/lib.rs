@@ -1084,6 +1084,8 @@ pub struct App {
     hooks: HashMap<u32, (Vec3, bool)>,
     /// Les laisses : qui tient chaque creature ou barque en laisse.
     leashes: HashMap<u32, shared::proto::Tether>,
+    /// Les rayons des shachihoko : sur qui, et depuis combien de secondes il se charge.
+    beams: HashMap<u32, (shared::proto::Tether, f32)>,
     me: u32,
     particles: Vec<Particle>,
     /// Lumiere calculee avec les maillages, pour eclairer les entites.
@@ -1324,6 +1326,7 @@ impl App {
             clouds: HashMap::new(),
             hooks: HashMap::new(),
             leashes: HashMap::new(),
+            beams: HashMap::new(),
             me: 0,
             particles: Vec::new(),
             light: HashMap::new(),
@@ -1907,8 +1910,17 @@ impl App {
                         self.leashes.remove(&id);
                     }
                 },
+                ServerMsg::Beam { id, to } => match to {
+                    Some(t) => {
+                        self.beams.insert(id, (t, 0.0));
+                    }
+                    None => {
+                        self.beams.remove(&id);
+                    }
+                },
                 ServerMsg::MobRemove { id } => {
                     self.leashes.remove(&id);
+                    self.beams.remove(&id);
                     // Disparue juste apres un coup : c'etait son dernier cri.
                     if let Some(m) = self.mobs.remove(&id).filter(|m| m.hurt > 0.0) {
                         sounds::speak(m.kind, m.baby, m.shown, 2);
@@ -3554,6 +3566,9 @@ impl App {
             }
         }
         // Les brumes fondent d'elles-memes (3 blocs en 30 secondes).
+        for b in self.beams.values_mut() {
+            b.1 += dt;
+        }
         for c in self.clouds.values_mut() {
             c.age += dt;
             c.radius = (c.radius - 0.1 * dt).max(0.0);
@@ -4097,6 +4112,12 @@ impl App {
                     origin += Vec3::new(t.sin() * 0.02, 0.0, t.cos() * 0.02);
                 }
             }
+            // Le shachihoko immobile herisse ses epines (son etat).
+            if mk::shachi_kind(m.kind) && m.state > 0.0 && (m.state as i16) & 1 != 0 {
+                for (c, h, col) in models::spike_boxes(m.kind) {
+                    push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
+                }
+            }
             // Le kodama frappe en vain tressaille (son etat, bit 2) ; fige sous un regard, il garde sa pose.
             if m.kind == mk::KODAMA_MOB && m.state > 0.0 && (m.state as i16) & 2 != 0 {
                 let t = self.clock as f32 * 61.0 + m.yaw * 7.0;
@@ -4507,6 +4528,37 @@ impl App {
                 let upv = side.cross(fwd);
                 push_box(&mut ents, (a + b) * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(0.025, 0.025, len * 0.5 + 0.01), rope[k % 2], Tex::Flat, l);
             }
+        }
+        // Les rayons des shachihoko (GuardianRenderer) : de l'oeil a la cible, un trait qui passe du violet a l'or a
+        // mesure qu'il se charge, et bat de plus en plus vite.
+        for (id, (to, age)) in &self.beams {
+            let Some(m) = self.mobs.get(id) else { continue };
+            let h = mk::size(m.kind).1 as f32;
+            let front = Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos());
+            let start = m.shown + Vec3::Y * h * 0.6 + front * h * 0.55;
+            let end = match *to {
+                shared::proto::Tether::Player(p) if p == self.me => self.pos + Vec3::Y * (self.eye_h() - 0.4),
+                shared::proto::Tether::Player(p) => match self.others.get(&p) {
+                    Some(r) => r.shown + Vec3::Y * 1.2,
+                    None => continue,
+                },
+                shared::proto::Tether::Mob(o) => match self.mobs.get(&o) {
+                    Some(o) => o.shown + Vec3::Y * (mk::size(o.kind).1 as f32 * 0.5),
+                    None => continue,
+                },
+                shared::proto::Tether::Knot(_) => continue,
+            };
+            let total = if m.kind == mk::O_SHACHIHOKO { 3.0 } else { 4.0 };
+            let f = (age / total).clamp(0.0, 1.0);
+            let col = [(64.0 + 191.0 * f) as u8, (32.0 + 200.0 * f * f) as u8, (128.0 - 96.0 * f) as u8, 255];
+            let pulse = 0.5 + 0.5 * (age * (4.0 + 20.0 * f)).sin();
+            let half = 0.03 + 0.03 * pulse * f;
+            let d = end - start;
+            let len = d.length().max(1e-4);
+            let fwd = d / len;
+            let side = fwd.cross(Vec3::Y).normalize_or(Vec3::X);
+            let upv = side.cross(fwd);
+            push_box(&mut ents, start + d * 0.5, [side, upv, fwd], Vec3::ZERO, Vec3::new(half, half, len * 0.5), col, Tex::Flat, [0, 255, 0, 0]);
         }
         for p in &self.particles {
             let l = self.light_at(p.pos);

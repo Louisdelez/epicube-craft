@@ -171,6 +171,16 @@ pub const SANGO_OMUGAI: u8 = 80;
 /// Le miira-rakuda, le rakuda momifie (camel husk) : le suna-oni des dunes le monte, un kare-bushi en croupe ; sans
 /// cavalier, il se selle et se mene comme le rakuda.
 pub const MIIRA_RAKUDA: u8 = 81;
+/// Le shachihoko, la carpe a tete de tigre des toits des chateaux (le guardian) : il garde les palais engloutis,
+/// charge un rayon sur sa proie et herisse ses epines.
+pub const SHACHIHOKO: u8 = 82;
+/// L'o-shachihoko, son aine (l'elder guardian) : plus grand, plus lent, il alourdit les bras de qui l'approche.
+pub const O_SHACHIHOKO: u8 = 83;
+
+/// Le shachihoko et son aine (Guardian, ElderGuardian).
+pub fn shachi_kind(kind: u8) -> bool {
+    matches!(kind, SHACHIHOKO | O_SHACHIHOKO)
+}
 
 /// Le rakuda et sa momie (Camel, CamelHusk).
 pub fn camel_kind(kind: u8) -> bool {
@@ -201,7 +211,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -316,6 +326,9 @@ pub fn sheet(kind: u8) -> Sheet {
         // vitesse (qu'il double en flanant).
         KAMOSHIKA => sh(22.0, 1.35, 0.0, 0.0, 40.0, (0.45, 1.87)),
         RAKUDA | MIIRA_RAKUDA => sh(32.0, 1.45, 0.0, 0.0, 16.0, (0.85, 2.375)),
+        // Le shachihoko nage a 0,5 (9 blocs par seconde au plus), son aine a 0,3 ; ils frappent du rayon (6 et 8).
+        SHACHIHOKO => sh(30.0, 9.0, 6.0, 0.0, 16.0, (0.425, 0.85)),
+        O_SHACHIHOKO => sh(80.0, 5.4, 8.0, 0.0, 16.0, (0.99875, 1.9975)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

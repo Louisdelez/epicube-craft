@@ -878,6 +878,18 @@ pub fn design(id: Id) -> Kit {
             k.r([0.0, 6.5, 0.0], [10.0, 1.2, 10.0], ma(0xF4FBFF, 0x8CC4DC, Pat::Bands), [0.0, 0.0, 20.0]);
             k.r([0.0, 6.5, 0.0], [9.0, 1.0, 9.0], m(0xA8D8EC), [25.0, 0.0, -15.0]);
         }
+        RYUGU_KAKERA => {
+            // L'eclat de Ryugu : une lame de pierre vert d'eau, veinee de turquoise, cassee en biais.
+            k.r([0.0, 6.0, 0.0], [3.2, 11.0, 1.4], mp(0x5FA89A, Pat::Bands), [0.0, 0.0, -28.0]);
+            k.r([-0.6, 6.4, 0.6], [1.2, 7.0, 0.6], m(0x9CE0D0), [0.0, 0.0, -28.0]);
+            k.r([1.6, 2.6, 0.0], [2.0, 3.0, 1.2], m(0x3E7E74), [0.0, 0.0, 15.0]);
+        }
+        RYUGU_TAMA => {
+            // Les perles de Ryugu : trois perles qui luisent d'un blanc bleute, la plus grosse au milieu.
+            k.ball([0.0, 6.5, 0.0], 3.2, mp(0xE4F6F2, Pat::Glow));
+            k.ball([-3.4, 3.6, 0.0], 2.0, mp(0xBDEBE4, Pat::Glow));
+            k.ball([3.2, 3.2, 0.0], 1.8, mp(0xD2F2EC, Pat::Glow));
+        }
         KIN_RINGO => {
             // La pomme doree : de l'or poli, une feuille d'or plus pale.
             fruit(k, mp(0xF2C440, Pat::Glow), 4.2);
