@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ezu::END;
+pub const HIGH_END: B = crate::sango::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -650,10 +650,10 @@ pub fn is_amamo(b: B, m: u8) -> bool {
     b == WATER && (AMAMO_SHORT..=AMAMO_HIGH).contains(&m)
 }
 
-/// Cette eau porte-t-elle une plante (kombu ou amamo) ?
+/// Cette eau porte-t-elle une plante (kombu, amamo, corail sango) ?
 #[inline]
 pub fn sea_plant(b: B, m: u8) -> bool {
-    is_kelp(b, m) || is_amamo(b, m)
+    is_kelp(b, m) || is_amamo(b, m) || crate::sango::is_wet(b, m)
 }
 
 /// Une source de fluide : meta 0, ou de l'eau qui porte une plante (toujours pleine).
@@ -1047,6 +1047,8 @@ pub mod t {
     pub const JISHAKU: u16 = ISHI0 + 107;
     /// L'ezu-dai : dessus, flanc, facade.
     pub const EZUDAI: u16 = ISHI0 + 109;
+    /// Les coraux sango, dans l'ordre de leurs blocs (`crate::sango`) : trente tuiles apres les cases des cartes.
+    pub const SANGO: u16 = ISHI0 + 192;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1154,6 +1156,7 @@ pub fn shape(b: B) -> Shape {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        b if crate::sango::is(b) && b >= crate::sango::START + 10 => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
@@ -2405,6 +2408,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         WISTERIA => t::GLYCINE,
         crate::hoiban::JISHAKU => t::JISHAKU + (f != 2 && f != 3) as u16,
         // L'ezu-dai : son plateau a la carte, son flanc aux rouleaux, sa facade aux tiroirs.
+        b if crate::sango::is(b) => t::SANGO + (b - crate::sango::START),
         crate::ezu::EZUDAI => {
             t::EZUDAI
                 + match f {

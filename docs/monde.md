@@ -704,6 +704,12 @@ Frotté d'un clic droit contre une **bannière** posée dans sa carte (debout ou
 
 Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vierge d'une échelle de plus (1:2 jusqu'à 1:16), au numéro nouveau. Un ezu dessiné et des ezu vierges, sans forme, le **copient** : autant d'ezu du même numéro, qui se dessinent ensemble. Tenu des deux mains (l'autre main libre), l'ezu se couche quand on regarde devant soi et se dresse quand on baisse les yeux ; sinon, plus petit, à droite. Les cartes sont gardées dans `ezu.bin`, à côté du monde.
 
+## Les coraux sango
+
+Cinq coraux vivent dans les **mers chaudes** (au large des savanes et des déserts, à moins de douze blocs de fond) : le **kuda-sango** bleu, le **momo-sango** rose, l'**awa-sango** violet, l'**hi-sango** rouge et le **tsuno-sango** jaune. Chacun existe en **bloc**, en **corail** et en **éventail** (posé au sol ou accroché à un mur), vivant ou **blanchi**. Les récifs se forment par taches : des massifs d'un à trois blocs d'une même couleur, souvent coiffés d'un corail ou d'un éventail, des éventails accrochés à leurs flancs.
+
+Le corail et l'éventail se posent dans une source d'eau, qui les porte (comme le kombu), ou à l'air, sur une face pleine (l'éventail visant un flanc s'y accroche). Un corail vivant qui **ne touche pas l'eau** (le bloc par l'une de ses six faces, le corail et l'éventail en y baignant) **blanchit** trois à cinq secondes plus tard. Sans appui, le corail et l'éventail disparaissent sans rien laisser (l'eau reste). Le bloc se casse à la pioche et rend le bloc blanchi, lui-même au Toucher de soie ; le corail et l'éventail ne se récoltent qu'au Toucher de soie.
+
 ## La glycine céleste
 
 Sur les îlots lointains du Zénith pousse la **glycine céleste**, une liane mauve qui monte en arbre tordu. Sa **tige** se relie à chaque tige ou bouton voisin, et par en dessous à la pierre céleste ; elle se coupe à la hache (0,4) et donne une **pêche céleste** une fois sur deux. Elle ne tient que posée sur une tige ou sur la pierre céleste, ou accrochée de côté à une tige elle-même portée (sans rien alors à la fois dessus et dessous) : qu'on coupe le pied, et toute la liane s'effondre de proche en proche, en semant ses pêches.
@@ -1123,6 +1129,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les coraux sango (D15a) : les récifs sont des massifs simples (pas encore les arbres, griffes et champignons de corail de Minecraft), sans mers chaudes à part entière tant que les océans n'ont pas leurs biomes (E2) ; sous l'eau, les coraux se voient à travers la surface, teintés comme le reste du fond ; les poissons tropicaux ne les fréquentent pas encore ; dans l'expérience Roblox, le corail porté par l'eau ne se voit pas (l'eau seule).
 - Les cartes ezu (D14b, D14c) : à l'établi, l'agrandissement d'une carte déjà à 1:16 se fabrique mais ne change rien (l'ezu-dai, lui, le refuse) ; les bannières n'ont pas de nom, leur marque n'en montre donc pas ; les cadres viendront avec la décoration (D16), les ezu d'explorateur de l'ezushi avec les structures qu'ils montrent (E) ; les autres joueurs ne voient pas la carte qu'on tient ; dans l'expérience Roblox, l'ezu n'est qu'un objet, sans carte dessinée.
 - L'orientation (D14a) : l'aiguille ne se voit qu'à l'inventaire et en main (pas sur un hōi-ban posé au sol) ; les autres joueurs ne voient pas la tōmegane portée à l'œil ; les éclats de hibiki n'ont pas encore de source (les cités de Kurayami, E7) ; dans l'expérience Roblox, pas encore d'aiguille ni de grossissement.
 - La glycine céleste (D13p) : un arbre au plus par chunk (de zéro à quatre dans Minecraft), au milieu du chunk ; seules les flèches cassent les boutons (pas les autres projectiles) ; les grappes de glycine des mondes déjà créés deviennent des tiges, qui s'effondrent au premier voisin qui change.

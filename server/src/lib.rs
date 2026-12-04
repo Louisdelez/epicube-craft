@@ -36,6 +36,7 @@ mod hanabi;
 mod glycine;
 mod hoiban;
 mod ezu;
+mod sango;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1011,6 +1012,7 @@ impl Server {
             Ok("glycine") => srv.demo_glycine(),
             Ok("hoiban") => srv.demo_hoiban(),
             Ok("ezu" | "ezudai") => srv.demo_ezu(),
+            Ok("sango") => srv.demo_sango(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2742,6 +2744,8 @@ impl Server {
             blocks::KOMBU
         } else if blocks::is_amamo(b, m) {
             blocks::AMAMO
+        } else if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
+            shared::sango::block(c.form, c.color, c.dead)
         } else {
             b
         };
@@ -2844,6 +2848,10 @@ impl Server {
         }
         if blocks::is_amamo(b, m) {
             return self.cut_amamo(pos, harvest);
+        }
+        // Le corail dans l'eau aussi.
+        if shared::sango::is_wet(b, m) {
+            return self.cut_sango(pos, harvest);
         }
         // Le jūbako tombe avec son contenu (voir `jubako`).
         if shared::jubako::is(b) {
@@ -3591,7 +3599,8 @@ impl Server {
         let full_vine = full_vine || (matches!(target, blocks::HOTARU | blocks::URUSHI_KAI) && nb == target && tm & shared::hotaru::ALL == shared::hotaru::ALL);
         // Une litiere pleine visee avec une litiere ne se remplace pas : la nouvelle va a cote (canBeReplaced).
         let full_vine = full_vine || (target == blocks::OCHIBA && nb == blocks::OCHIBA);
-        let cell = if items::replaceable(target) && !full_vine { pos } else { place };
+        // Les plantes que l'eau porte (kombu, amamo, corail) ne se remplacent pas.
+        let cell = if items::replaceable(target) && !full_vine && !blocks::sea_plant(target, tm) { pos } else { place };
         let dist: i32 = (0..3).map(|a| (cell[a] - pos[a]).abs()).sum();
         if dist > 1 {
             return false;
@@ -3823,6 +3832,8 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // L'eventail de corail s'accroche au mur vise.
+            b if shared::sango::is(b) => Server::sango_meta(b, normal),
             // Le crane regarde le joueur au sol, ou s'adosse au cote vise (WitherSkullBlock, RotationSegment).
             b if shared::dokuro::is(b) => {
                 if normal[1] == 0 {
@@ -3876,6 +3887,19 @@ impl Server {
             }
             let meta = if nb == blocks::KOMBU { blocks::KELP + self.rng.range(0, 25) as u8 } else { blocks::AMAMO_SHORT };
             self.world.set(cell, WATER, meta);
+            if let Some(c) = self.clients.get_mut(&id) {
+                if c.mode != shared::rules::CREATIVE {
+                    c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
+                }
+                c.inv_dirty = true;
+            }
+            return true;
+        }
+        // Le corail et l'eventail poses dans une source d'eau : l'eau les porte.
+        if self.world.get(cell) == Some((WATER, 0)) && shared::sango::of(nb, meta).is_some_and(|c| c.form != shared::sango::Form::Block) {
+            if !self.place_wet_sango(cell, nb, meta) {
+                return false;
+            }
             if let Some(c) = self.clients.get_mut(&id) {
                 if c.mode != shared::rules::CREATIVE {
                     c.inv[c.sel] = c.inv[c.sel].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));

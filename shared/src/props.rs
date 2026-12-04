@@ -252,6 +252,37 @@ const ROWS: &[Row] = &[
     (crate::shakujo::SHAKUJO, "shakujo_celeste", 0.0, 0.0, 14, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (crate::hoiban::JISHAKU, "jishaku_ishi", 3.5, 3.5, 0, T_PIOCHE, 0, true, (0, 0), false, P_BLOQUE),
     (crate::ezu::EZUDAI, "ezu_dai", 2.5, 2.5, 0, T_HACHE, 0, false, (0, 0), false, P_BLOQUE),
+    // Les coraux sango (D15a) : les blocs 1,5 a la pioche ; coraux et eventails cassent d'un coup.
+    (crate::sango::START + 0, "bloc_kuda_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 1, "bloc_momo_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 2, "bloc_awa_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 3, "bloc_hi_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 4, "bloc_tsuno_sango", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 5, "bloc_kuda_sango_blanchi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 6, "bloc_momo_sango_blanchi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 7, "bloc_awa_sango_blanchi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 8, "bloc_hi_sango_blanchi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 9, "bloc_tsuno_sango_blanchi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
+    (crate::sango::START + 10, "kuda_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 11, "momo_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 12, "awa_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 13, "hi_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 14, "tsuno_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 15, "kuda_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 16, "momo_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 17, "awa_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 18, "hi_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 19, "tsuno_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 20, "eventail_kuda_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 21, "eventail_momo_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 22, "eventail_awa_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 23, "eventail_hi_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 24, "eventail_tsuno_sango", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 25, "eventail_kuda_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 26, "eventail_momo_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 27, "eventail_awa_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 28, "eventail_hi_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
+    (crate::sango::START + 29, "eventail_tsuno_sango_blanchi", 0.0, 0.0, 0, T_AUCUN, 0, false, (0, 0), false, P_DETRUIT),
     (crate::glycine::BUD, "bouton_glycine_celeste", 0.4, 0.4, 0, T_HACHE, 0, false, (0, 0), false, P_DETRUIT),
     (crate::ishi::START4 + 0, "sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
     (crate::ishi::START4 + 1, "demi_sumi_ishi", 1.5, 6.0, 0, T_PIOCHE, 1, true, (0, 0), false, P_NORMAL),
@@ -1175,7 +1206,7 @@ mod tests {
         // La fourrure et le futon ont leur blanc ailleurs (WOOL, BED) : quinze places chacun.
         assert_eq!(made, 2 * 15 + 16 * (crate::dyes::MADE as usize - 2));
         assert!((1..16).all(|c| props(crate::dyes::wool(c)).is_some_and(|p| p.tool == T_CISAILLE)));
-        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 44, crate::woods::END, crate::woods::END + 1));
+        assert_eq!((crate::woods::START, crate::ishi::START3, HIGH_END, TAKENOKO, TSUTA), (LOOM + 1, crate::mushi::END + 1, crate::ishi::END4 + 74, crate::woods::END, crate::woods::END + 1));
         let hard = |b: B| props(b).map(|p| (p.key, p.hardness, p.tool, p.flame, p.piston));
         // Le bambou et sa pousse : 1, a la hache, et le sabre les fend d'un coup.
         assert_eq!((hard(BAMBOO), hard(TAKENOKO)), (Some(("bambou", 1.0, T_HACHE, (60, 60), P_DETRUIT)), Some(("takenoko", 1.0, T_HACHE, (0, 0), P_DETRUIT))));

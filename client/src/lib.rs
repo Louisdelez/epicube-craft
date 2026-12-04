@@ -2914,6 +2914,8 @@ impl App {
                     blocks::KOMBU
                 } else if blocks::is_amamo(b, meta) {
                     blocks::AMAMO
+                } else if let Some(c) = shared::sango::of(b, meta).filter(|c| c.wet) {
+                    shared::sango::block(c.form, c.color, c.dead)
                 } else {
                     b
                 };

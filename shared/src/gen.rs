@@ -291,6 +291,22 @@ fn old_growth_floor(seed: u32, x: i32, z: i32) -> Option<B> {
 }
 
 /// Les marais assez chauds pour la mangrove de hirugi (et sa boue).
+/// Le recif d'une colonne sous l'eau : dans les mers chaudes (les climats des savanes et des deserts), a moins de
+/// douze blocs de fond, par taches ; la couleur de sa tache.
+pub fn reef(seed: u32, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
+    if h + 3 > SEA || h + 12 < SEA || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
+        return None;
+    }
+    let (fx, fz) = (x as f64, z as f64);
+    if fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2) <= 0.09 && biome != Biome::Desert {
+        return None;
+    }
+    if noise2(fx * 0.09, fz * 0.09, seed.wrapping_add(92)) < 0.25 {
+        return None;
+    }
+    Some((hash(x.div_euclid(6), 92, z.div_euclid(6), seed) % 5) as u8)
+}
+
 fn mangrove_warmth(seed: u32, x: i32, z: i32) -> bool {
     fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
 }
@@ -2098,9 +2114,30 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
             if biome == Biome::Swamp && h < SEA && r % 6 == 0 && c.get(lx, SEA as usize, lz) == WATER {
                 c.set(lx, SEA as usize + 1, lz, LOTUS);
             }
-            // Kombu dans les eaux profondes (pas sous la glace ni dans les marais) : une a dix tiges, le sommet
-            // d'un age de 20 a 23 comme dans Minecraft.
-            if h + 2 < SEA && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+            // Les recifs de corail sango des mers chaudes (les recifs de l'ocean tiede de Minecraft) : par taches, des
+            // massifs d'un a trois blocs de corail d'une couleur, coiffes d'un corail ou d'un eventail, des eventails
+            // accroches a leurs flancs ; l'eau y garde ses sources.
+            if let Some(color) = reef(seed, x, z, h, biome).filter(|_| opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER) {
+                let tall = 1 + ((r >> 5) % 3) as usize;
+                let base = h as usize + 1;
+                let top = (base + tall).min(SEA as usize - 1);
+                for y in base..top {
+                    c.set(lx, y, lz, crate::sango::block(crate::sango::Form::Block, color, false));
+                    for (k, d) in crate::signal::DIRS4.iter().enumerate() {
+                        let (nx, nz) = (lx as i32 + d[0], lz as i32 + d[2]);
+                        if hash(x + d[0], y as i32, z + d[2], seed.wrapping_add(91)) % 5 == 0 && (0..16).contains(&nx) && (0..16).contains(&nz) && c.get(nx as usize, y, nz as usize) == WATER && c.m[idx(nx as usize, y, nz as usize)] == 0 {
+                            let fan = crate::sango::Coral { form: crate::sango::Form::Fan, color, dead: false, wall: Some(k as u8), wet: true };
+                            let (b, m) = crate::sango::place(fan);
+                            set_m(&mut c, nx as usize, y, nz as usize, b, m);
+                        }
+                    }
+                }
+                if top < SEA as usize && (r >> 11) % 5 < 3 && c.get(lx, top, lz) == WATER {
+                    let form = if (r >> 14) % 2 == 0 { crate::sango::Form::Plant } else { crate::sango::Form::Fan };
+                    let (b, m) = crate::sango::place(crate::sango::Coral { form, color: ((r >> 16) % 5) as u8, dead: false, wall: None, wet: true });
+                    set_m(&mut c, lx, top, lz, b, m);
+                }
+            } else if h + 2 < SEA && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
                 let tall = 1 + ((r >> 9) % 10) as usize;
                 let base = h as usize + 1;
                 let top = (base + tall - 1).min(SEA as usize - 1);
@@ -3426,6 +3463,36 @@ mod tests {
         assert!(found > 0, "du kombu au fond des mers");
     }
 
+    /// D15a : des recifs de corail sango dans les mers chaudes ; leurs coraux et eventails dans des sources d'eau,
+    /// chacun sur son appui.
+    #[test]
+    fn warm_seas_grow_sango_reefs() {
+        let seed = 7;
+        let (mut blocks, mut wet) = (0, 0);
+        'search: for cz in -40..40 {
+            for cx in -40..40 {
+                let (h, biome) = column(seed, cx * 16 + 8, cz * 16 + 8);
+                if reef(seed, cx * 16 + 8, cz * 16 + 8, h, biome).is_none() {
+                    continue;
+                }
+                let c = generate(0, seed, cx, cz);
+                for i in 0..c.b.len() {
+                    if crate::sango::is(c.b[i]) {
+                        blocks += 1;
+                    }
+                    if let Some(k) = crate::sango::of(c.b[i], c.m[i]).filter(|k| k.wet) {
+                        assert!(!k.dead);
+                        wet += 1;
+                    }
+                }
+                if blocks > 20 && wet > 5 {
+                    break 'search;
+                }
+            }
+        }
+        assert!(blocks > 20 && wet > 5, "des recifs : {blocks} blocs, {wet} coraux dans l'eau");
+    }
+
     /// D5f : l'argile nendo, en disques de 2 ou 3 de rayon sous l'eau peu profonde ; jamais a l'air, jamais au fond
     /// des mers ; un disque a cheval sur deux chunks se retrouve des deux cotes.
     #[test]
@@ -3450,7 +3517,8 @@ mod tests {
                             here += 1;
                             assert!((y as i32) < SEA, "argile a {y}");
                             // Au bord d'un disque, un fond plus haut que lui garde son sable par-dessus l'argile.
-                            assert!(matches!(c.get(lx, y + 1, lz), WATER | NENDO | SAND | DIRT), "au-dessus de l'argile : {}", c.get(lx, y + 1, lz));
+                            // (Ou un recif de corail sango, dans les mers chaudes.)
+                            assert!(matches!(c.get(lx, y + 1, lz), WATER | NENDO | SAND | DIRT) || crate::sango::is(c.get(lx, y + 1, lz)), "au-dessus de l'argile : {}", c.get(lx, y + 1, lz));
                             if lx == 0 || lz == 0 || lx == 15 || lz == 15 {
                                 split += 1;
                             }

@@ -111,6 +111,49 @@ fn quad(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, color
     quad_r(v, i, pos, tile, 0, color, light);
 }
 
+/// Un corail ou un eventail (dans l'eau ou a sec ; voir `shared::sango`) : le corail en croix ; l'eventail au sol en
+/// deux plans qui s'evasent ; au mur, un plan qui part du mur en montant.
+#[allow(clippy::too_many_arguments)]
+fn coral(v: &mut Vec<Vtx>, i: &mut Vec<u32>, w: [f32; 3], c: shared::sango::Coral, light: [u8; 4]) {
+    use shared::sango::{block, Form};
+    let tl = tile(block(c.form, c.color, c.dead), 0, 0);
+    let [wx, wy, wz] = w;
+    match (c.form, c.wall) {
+        (Form::Fan, Some(d)) => {
+            let o = shared::signal::DIRS4[d as usize & 3];
+            let (ox, oz) = (o[0] as f32, o[2] as f32);
+            let (ux, uz) = (oz, ox);
+            let (cx, cz) = (wx + 0.5 - 0.5 * ox, wz + 0.5 - 0.5 * oz);
+            let pos = [
+                [cx - 0.5 * ux, wy + 0.25, cz - 0.5 * uz],
+                [cx + 0.5 * ux, wy + 0.25, cz + 0.5 * uz],
+                [cx + 0.5 * ux + 0.85 * ox, wy + 0.75, cz + 0.5 * uz + 0.85 * oz],
+                [cx - 0.5 * ux + 0.85 * ox, wy + 0.75, cz - 0.5 * uz + 0.85 * oz],
+            ];
+            quad(v, i, pos, tl, [[255; 4]; 4], [light; 4]);
+        }
+        (Form::Fan, None) => {
+            for (dx, dz) in [(1.0f32, 1.0f32), (1.0, -1.0)] {
+                let (cx, cz) = (wx + 0.5, wz + 0.5);
+                let (a, b) = (0.3, 0.45);
+                let pos = [
+                    [cx - a * dx, wy, cz - a * dz],
+                    [cx + a * dx, wy, cz + a * dz],
+                    [cx + b * dx, wy + 0.6, cz + b * dz],
+                    [cx - b * dx, wy + 0.6, cz - b * dz],
+                ];
+                quad(v, i, pos, tl, [[255; 4]; 4], [light; 4]);
+            }
+        }
+        _ => {
+            for (p0, p1) in [((0.15, 0.15), (0.85, 0.85)), ((0.15, 0.85), (0.85, 0.15))] {
+                let pos = [[wx + p0.0, wy, wz + p0.1], [wx + p1.0, wy, wz + p1.1], [wx + p1.0, wy + 1.0, wz + p1.1], [wx + p0.0, wy + 1.0, wz + p0.1]];
+                quad(v, i, pos, tl, [[255; 4]; 4], [light; 4]);
+            }
+        }
+    }
+}
+
 /// Quart de tour a donner a une texture dessinee « vers +X » pour qu'elle pointe vers DIRS4[k].
 const TURN: [usize; 4] = [0, 2, 1, 3];
 
@@ -450,6 +493,10 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                                 quad(&mut out.ov, &mut out.oi2, pos, t::KOMBU, [[255; 4]; 4], [own, own, top, top]);
                             }
                         }
+                        // Le corail dans son eau.
+                        if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
+                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, own);
+                        }
                         // L'amamo ondule aussi : le petit, ou les deux moities du grand.
                         if is_amamo(b, m) {
                             let tile = t::AMAMO + (m - AMAMO_SHORT) as u16;
@@ -518,6 +565,11 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                             // Le carreau d'Arita tourne son motif du cote ou il regarde (meta : son sens dans DIRS4).
                             let rot = if shared::dyes::glazed_color(b).is_some() { TURN[(m & 3) as usize] } else { 0 };
                             quad_r(v, ix, pos, tile(b, m, f), rot, [[sd, sd, sd, 255]; 4], light);
+                        }
+                    }
+                    Shape::Cross if shared::sango::is(b) => {
+                        if let Some(c) = shared::sango::of(b, m) {
+                            coral(&mut out.ov, &mut out.oi2, [wx, wy, wz], c, own);
                         }
                     }
                     Shape::Cross => {

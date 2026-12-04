@@ -268,10 +268,10 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:water` | source et écoulement (portée 7), seau | Eau `WATER` blocks.rs:14 | identique (écoulement détaillé dans la note fluides) | — |
 | `minecraft:lava` | source et écoulement (4 en surface, 8 dans le Nether), lumière 15, met le feu | Lave `LAVA` blocks.rs:15 (coule 4 fois moins vite, `server/src/sim.rs:76`) | différent : ne met pas le feu ; on la traverse côté client (note 00, problème 2) | — |
 | `minecraft:bubble_column` | colonne de bulles (montante sur sable des âmes, descendante sur magma) | — | absent | colonne de bulles d'onsen |
-| `minecraft:kelp` `minecraft:kelp_plant` `minecraft:dried_kelp_block` (×3) | varech qui pousse ; bloc séché, combustible 200 s | — | absent | algue « konbu », ballot de konbu séché |
+| `minecraft:kelp` `minecraft:kelp_plant` `minecraft:dried_kelp_block` (×3) | varech qui pousse ; bloc séché, combustible 200 s | Kombu `KOMBU` (dans l'eau, meta `KELP` + âge), bloc de nori `NORI_BLOCK` | identique | — |
 | `minecraft:seagrass` `minecraft:tall_seagrass` `minecraft:sea_pickle` (×3) | herbes marines ; cornichons de mer (lumière 6 à 15 selon le nombre) | Amamo `AMAMO` (D9f), petit et grand, dans l'eau (meta `AMAMO_*`) ; ciseaux, poudre d'os | différent : les cornichons de mer manquent | lucioles de mer « umi-hotaru » |
-| `minecraft:dead_*coral*` (×20) | coraux morts (blocs, coraux, éventails) | — | absent | corail blanchi |
-| `minecraft:*coral_block` `minecraft:*coral_fan` `minecraft:*coral_wall_fan` `minecraft:*_coral` (×20) | 5 coraux vivants en 4 formes ; meurent hors de l'eau | — | absent | coraux d'Okinawa « sango » |
+| `minecraft:dead_*coral*` (×20) | coraux morts (blocs, coraux, éventails) | Sango blanchis `sango` (D15a) : bloc, corail, éventail au sol ou au mur | identique | — |
+| `minecraft:*coral_block` `minecraft:*coral_fan` `minecraft:*coral_wall_fan` `minecraft:*_coral` (×20) | 5 coraux vivants en 4 formes ; meurent hors de l'eau | Coraux sango `sango` (D15a) : kuda, momo, awa, hi, tsuno ; blanchissent hors de l'eau ; récifs des mers chaudes | identique | — |
 | `minecraft:prismarine*` `minecraft:dark_prismarine*` (×12) | pierres du monument et dérivés, éclats et cristaux de prismarine | — | absent | pierre de Ryūgū-jō, le palais du roi dragon des mers |
 | `minecraft:sea_lantern` | 0,3 ; lumière 15 | — | absent | lanterne de Ryūgū |
 | `minecraft:sponge` `minecraft:wet_sponge` (×2) | absorbe l'eau (rayon 7, 65 blocs) ; sèche au four | — | absent | éponge de mer « kaimen » |

@@ -122,6 +122,10 @@ impl Server {
                 if blocks::is_amamo(b, m) && !self.amamo_ok(p, m) {
                     self.cut_amamo(p, false);
                 }
+                // Le corail dans l'eau, sans appui, aussi.
+                if shared::sango::is_wet(b, m) {
+                    self.sango_react(p, b, m);
+                }
                 self.world.schedule(p, b, 5, 0);
             }
             // Un feu sans appui s'eteint ; sinon il repasse dans 30 a 39 ticks.
@@ -162,6 +166,8 @@ impl Server {
                     self.world.set(p, b, m & !8);
                 }
             }
+            // Le corail : son appui, l'eau qui le garde en vie (voir `sango`).
+            _ if shared::sango::is(b) => self.sango_react(p, b, m),
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {
@@ -372,6 +378,7 @@ impl Server {
             }
             blocks::GAMA_TAMAGO => self.hatch_frogspawn(p),
             blocks::BAKU_TAMAGO => self.crack_baku_egg(p),
+            _ if shared::sango::is(b) => self.sango_tick(p, b, m),
             _ => {}
         }
     }

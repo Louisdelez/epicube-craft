@@ -1281,6 +1281,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         // Le kanban plaque tient au mur qu'il a dans le dos, l'ema pendu au bloc du dessus.
         _ if crate::woods::form(b) == Some(crate::woods::WALL_SIGN) => crate::signal::neg(crate::signal::DIRS4[(m & 3) as usize]),
         _ if crate::woods::form(b) == Some(crate::woods::EMA) => [0, 1, 0],
+        // L'eventail de corail au mur tient au mur qu'il a dans le dos.
+        _ if crate::sango::is(b) && (1..=4).contains(&m) && b >= crate::sango::START + 20 => crate::signal::neg(crate::signal::DIRS4[(m - 1) as usize]),
         _ => [0, -1, 0],
     }
 }
@@ -1377,6 +1379,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     }
     // Le saru-no-koshikake tient a un flanc plein (le serveur regarde la face exacte a la pose).
     if b == SARU {
+        return crate::blocks::massive(below, bm);
+    }
+    // Le corail et l'eventail tiennent sur une face pleine (BaseCoralPlantTypeBlock.canSurvive).
+    if crate::sango::is(b) {
         return crate::blocks::massive(below, bm);
     }
     if crate::blocks::is_banner(b) || matches!(crate::woods::form(b), Some(crate::woods::SIGN | crate::woods::WALL_SIGN)) {
@@ -1592,6 +1598,11 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     }
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Les coraux (voir `crate::sango::drops`) : le bloc a la pioche, blanchi sans Toucher de soie.
+    if let Some(c) = crate::sango::of(b, m) {
+        let pick = held.and_then(tool).is_some_and(|(k, _)| k == PICK);
+        return crate::sango::drops(c, pick, ench.level(crate::ench::SILK_TOUCH) > 0).map(|x| Stack::new(x as Id, 1)).into_iter().collect();
     }
     // L'amamo ne se recolte qu'aux ciseaux : un brin, deux pour le grand (dont seul le bas compte).
     if b == AMAMO {
@@ -1917,6 +1928,9 @@ pub fn name(id: Id) -> String {
         return n.to_string();
     }
     if let Some(n) = crate::ishi::name(id as B) {
+        return n;
+    }
+    if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::sango::name(id as B)).flatten() {
         return n;
     }
     // La barque d'une autre essence que le hinoki porte le nom de son bois.

@@ -3426,6 +3426,104 @@ fn ishi_tiles(img: &mut Img) {
     ezudai(0).blit(img, at(109), 255);
     ezudai(1).blit(img, at(110), 255);
     ezudai(2).blit(img, at(111), 255);
+    // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
+    for k in 0..30u8 {
+        sango(k).blit(img, at(192 + k as u16), 255);
+    }
+}
+
+/// Un corail sango, `k` dans l'ordre de ses blocs : le bloc (0-9), le corail (10-19), l'eventail (20-29), chacun
+/// vivant (ses cinq couleurs) puis blanchi (un gris d'os). Chaque couleur a son dessin : le kuda-sango ses tubes, le
+/// momo-sango ses circonvolutions, l'awa-sango ses bulles, l'hi-sango ses flammes, le tsuno-sango ses cornes.
+fn sango(k: u8) -> Canvas {
+    let (form, color, dead) = (k / 10, k % 5, k % 10 >= 5);
+    let base = if dead { 0xB4ACA2 } else { shared::sango::RGB[color as usize] };
+    drawn(form == 0, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, k as i32, 611) & 15) as f32 - 7.5) * 0.03;
+        let (u, v) = (x / n, y / n);
+        let tau = std::f32::consts::TAU;
+        match form {
+            0 => {
+                // Le bloc : sa matiere poreuse, le dessin de sa couleur en creux et en relief.
+                let f = match color {
+                    0 => {
+                        let (cu, cv) = ((u * 4.0).fract() - 0.5, (v * 4.0).fract() - 0.5);
+                        let r = (cu * cu + cv * cv).sqrt();
+                        if r < 0.16 { 0.55 } else if r < 0.3 { 1.15 } else { 1.0 }
+                    }
+                    1 => {
+                        let w = ((u * 3.0 * tau).sin() * 0.12 + v * 5.0).fract();
+                        if w < 0.22 { 0.7 } else if w > 0.8 { 1.12 } else { 1.0 }
+                    }
+                    2 => {
+                        let h = shared::util::hash(xi / 4, yi / 4, 2, 612);
+                        let (cu, cv) = ((u * 8.0).fract() - 0.5, (v * 8.0).fract() - 0.5);
+                        if h % 3 == 0 && cu * cu + cv * cv < 0.12 { 1.25 } else { 0.95 }
+                    }
+                    3 => {
+                        let w = (u * 4.0 + ((v * 6.0).fract() - 0.5).abs() * 0.8).fract();
+                        if w < 0.2 { 0.68 } else { 1.05 }
+                    }
+                    _ => {
+                        let w = ((u + v * 0.5) * 5.0).fract();
+                        if w < 0.18 { 1.2 } else if w > 0.85 { 0.72 } else { 1.0 }
+                    }
+                };
+                0xFF00_0000 | tone(base, f + grain)
+            }
+            1 => {
+                // Le corail : un pied, des branches qui montent et se divisent ; le reste a jour.
+                let foot = (u - 0.5).abs() < 0.1 && v > 0.6;
+                let mut hit = foot;
+                for b in 0..5 {
+                    let bx = 0.15 + 0.175 * b as f32;
+                    let lean = (bx - 0.5) * (1.0 - v) * 0.6;
+                    let wave = match color {
+                        1 => (v * tau * 1.5).sin() * 0.05,
+                        3 => ((v * 8.0).fract() - 0.5).abs() * 0.08,
+                        _ => 0.0,
+                    };
+                    let top = 0.08 + 0.1 * ((b * 7 + color as usize) % 3) as f32;
+                    if v > top && v < 0.75 && (u - (0.5 + (bx - 0.5) * (0.75 - v) / 0.6 + lean * 0.0 + wave)).abs() < 0.075 {
+                        hit = true;
+                    }
+                    // Le bout de chaque branche : un tube, une boule, une bulle, une flamme ou une corne.
+                    let tip_x = 0.5 + (bx - 0.5) * (0.75 - top) / 0.6;
+                    let (du, dv) = (u - tip_x, v - top);
+                    let tip = match color {
+                        0 => du.abs() < 0.08 && dv.abs() < 0.06,
+                        2 => du * du + dv * dv < 0.008,
+                        _ => du * du + dv * dv < 0.005,
+                    };
+                    hit |= tip;
+                }
+                if !hit {
+                    return 0;
+                }
+                let shade = 0.72 + (1.0 - v) * 0.3;
+                0xFF00_0000 | tone(base, shade + grain)
+            }
+            _ => {
+                // L'eventail : un demi-disque qui s'ouvre depuis le bas, nervure de rayons, le bord dechiquete.
+                let (du, dv) = (u - 0.5, 1.0 - v);
+                let r = (du * du + dv * dv).sqrt();
+                let a = du.atan2(dv);
+                let rim = 0.46 + ((a * 7.0).sin() * 0.03) + (shared::util::hash((a * 20.0) as i32, 0, k as i32, 613) % 3) as f32 * 0.012;
+                if r > rim || dv < 0.02 || a.abs() > 1.35 {
+                    return 0;
+                }
+                let rib = ((a * 6.0).rem_euclid(1.0) - 0.5).abs() < 0.12;
+                let holes = color == 2 && shared::util::hash(xi / 3, yi / 3, k as i32, 614) % 7 == 0 && r > 0.12;
+                if holes {
+                    return 0;
+                }
+                let f = if rib { 0.62 } else { 0.86 + (r - 0.25) * 0.4 };
+                0xFF00_0000 | tone(base, f + grain)
+            }
+        }
+    })
 }
 
 /// L'ezu-dai, la table de cartographie : du bois de sugi clair. `face` : 0 le dessus (une carte de washi epinglee,

@@ -35,6 +35,7 @@ pub mod shakujo;
 pub mod glycine;
 pub mod hoiban;
 pub mod ezu;
+pub mod sango;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;
