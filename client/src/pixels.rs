@@ -3442,6 +3442,15 @@ fn ishi_tiles(img: &mut Img) {
     ardent().blit(img, at(122), 255);
     // La roche de shōnyū (et les concretions qui en sont faites).
     shonyu().blit(img, at(123), 255);
+    // Le suishō : son bloc, sa roche-mere, son cristal, le kage-shōji ; les pousses et le cristal en main.
+    suisho(0).blit(img, at(124), 255);
+    suisho(1).blit(img, at(125), 255);
+    suisho(2).blit(img, at(126), 255);
+    let smoke: Vec<(char, u32)> = vec![('w', 0x2A1E18), ('p', 0x4A4252), ('q', 0x3C3646)];
+    Canvas::tiled(&SHOJI, &smoke).lock(&smoke, "w").sprinkle(&["q"], &smoke, 26, 92).blit(img, at(127), 255);
+    for k in 0..4u8 {
+        bud_icon(k).blit(img, at(224 + k as u16), 255);
+    }
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
@@ -3499,6 +3508,76 @@ fn umihotaru(top: bool) -> Canvas {
             }
         };
         0xFF00_0000 | c
+    })
+}
+
+/// Le suishō, `k` : 0 le bloc (des facettes lilas pales, en losanges, aux aretes violettes), 1 la roche-mere (le
+/// meme, piquee de creux sombres ou percent de petits cristaux clairs), 2 le cristal des pousses (plus clair, presque
+/// blanc).
+fn suisho(k: u8) -> Canvas {
+    drawn(true, move |x, y| {
+        let (u, v) = ((x + y * 0.5) / 7.0, (y - x * 0.5 + 32.0) / 7.0);
+        let (fu, fv) = (u.fract(), v.fract());
+        let cell = hash(u as i32, v as i32, k as i32, 681) % 3;
+        let edge = fu < 0.14 || fv < 0.14;
+        let c = match k {
+            2 => {
+                if edge {
+                    0xB8A0F0
+                } else if fu + fv < 0.8 {
+                    [0xFAF6FF, 0xEDE4FF, 0xFFFFFF][cell as usize]
+                } else {
+                    [0xD8CCFA, 0xCCBCF4, 0xE2D8FF][cell as usize]
+                }
+            }
+            _ => {
+                let pit = k == 1 && hash(u as i32, v as i32, 9, 682) % 4 == 0 && (fu - 0.5).abs() < 0.3 && (fv - 0.5).abs() < 0.3;
+                if pit {
+                    if (fu - 0.5).abs() < 0.1 && (fv - 0.5).abs() < 0.12 { 0xF4EEFF } else { 0x4A3878 }
+                } else if edge {
+                    0x6A50A8
+                } else if fu + fv < 0.8 {
+                    [0xC8B4F0, 0xB8A2E8, 0xD4C4F6][cell as usize]
+                } else {
+                    [0x9C84D4, 0x8C74C8, 0xA892DC][cell as usize]
+                }
+            }
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// L'image en main d'une pousse de suishō (`k` 0 a 2) ou du cristal de roche (3) : une a cinq aiguilles de cristal
+/// dressees, de plus en plus hautes, claires a gauche, ombrees a droite, cernees de violet.
+fn bud_icon(k: u8) -> Canvas {
+    let spikes: &[(f32, f32, f32)] = match k {
+        0 => &[(16.0, 4.0, 10.0), (21.0, 2.5, 6.0)],
+        1 => &[(15.0, 4.5, 15.0), (21.0, 3.0, 9.0), (10.0, 2.5, 7.0)],
+        2 => &[(16.0, 5.0, 20.0), (22.0, 3.5, 13.0), (9.5, 3.0, 11.0)],
+        _ => &[(16.0, 5.0, 27.0), (23.0, 3.5, 17.0), (9.0, 3.5, 19.0), (12.5, 2.5, 10.0), (20.0, 2.5, 9.0)],
+    };
+    let spikes = spikes.to_vec();
+    drawn(false, move |x, y| {
+        let mut out = 0;
+        for (cx, w, h) in spikes.iter() {
+            let (top, foot) = (31.0 - h, 31.0);
+            if y < top || y > foot {
+                continue;
+            }
+            // Une pointe sur les deux premiers tiers de la largeur, puis le fut droit.
+            let reach = ((y - top) / (w * 1.6)).min(1.0) * w;
+            let dx = x + 0.5 - cx;
+            if dx.abs() <= reach + 0.5 {
+                out = if dx.abs() > reach - 0.6 {
+                    0xFF5A_40A0
+                } else if dx < 0.0 {
+                    0xFFF0_E8FF
+                } else {
+                    0xFFB8_A4EC
+                };
+            }
+        }
+        out
     })
 }
 

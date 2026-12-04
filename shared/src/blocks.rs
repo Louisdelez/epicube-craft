@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::shonyu::END;
+pub const HIGH_END: B = crate::suisho::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1060,6 +1060,13 @@ pub mod t {
     pub const ARDENT: u16 = ISHI0 + 122;
     /// La roche de shōnyū, et les concretions qui en sont faites.
     pub const SHONYU: u16 = ISHI0 + 123;
+    /// Le suishō : son bloc, sa roche-mere, son cristal, le kage-shōji ; les images des trois pousses.
+    pub const SUISHO_BLOCK: u16 = ISHI0 + 124;
+    pub const BUDDING: u16 = ISHI0 + 125;
+    pub const SUISHO_CRYSTAL: u16 = ISHI0 + 126;
+    pub const KAGE_SHOJI: u16 = ISHI0 + 127;
+    /// Les images des trois pousses et du cristal de roche (ISHI0 + 224 a 227).
+    pub const BUD_ICONS: u16 = ISHI0 + 224;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1212,7 +1219,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1945,6 +1952,7 @@ pub fn model_kind(b: B) -> u8 {
         crate::kanju::KANJU => crate::copper::KANJU,
         crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
         STALACTITE => crate::copper::DRIPSTONE,
+        CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => crate::copper::BUD + crate::suisho::stage(b).unwrap_or(0),
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -1985,6 +1993,7 @@ pub fn opaque(b: B) -> bool {
         && !foliage(b)
         && !crate::copper::is_grate(b)
         && crate::dyes::glass_color(b).is_none()
+        && b != crate::suisho::KAGE_SHOJI
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -1995,6 +2004,8 @@ pub fn opacity(b: B) -> u8 {
         // Les racines du hirugi, ajourees, comme un feuillage.
         HIRUGI_NE => 1,
         LAVA => 15,
+        // Le kage-shōji laisse voir mais arrete la lumiere.
+        crate::suisho::KAGE_SHOJI => 15,
         // Un toit de demi-tuiles fait de l'ombre ; le bloc prend alors la lumiere de ses voisins.
         _ if matches!(shape(b), Shape::Slab | Shape::Stairs) => 15,
         _ if opaque(b) => 15,
@@ -2399,7 +2410,11 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         // La concretion : la pierre de shōnyū, en troncons qui s'affinent.
         STALACTITE => t::SHONYU,
         SLATE => t::SLATE,
-        CRYSTAL => t::CRYSTAL,
+        // Le cristal de roche et les pousses de suishō : leur cristal ; le bloc, la roche-mere, le kage-shōji.
+        CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => t::SUISHO_CRYSTAL,
+        crate::suisho::SUISHO_BLOCK => t::SUISHO_BLOCK,
+        crate::suisho::BUDDING => t::BUDDING,
+        crate::suisho::KAGE_SHOJI => t::KAGE_SHOJI,
         BASALT => t::BASALT,
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,

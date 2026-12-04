@@ -42,6 +42,7 @@ pub mod kanju;
 pub mod umihotaru;
 pub mod awa;
 pub mod shonyu;
+pub mod suisho;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

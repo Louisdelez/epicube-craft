@@ -874,6 +874,9 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // La roche ardente : quatre cremes de braise.
     square(v, EMBER_CREAM, crate::awa::ARDENT as Id, 1);
     square(v, STALACTITE as Id, crate::shonyu::SHONYU as Id, 1);
+    // Le suishō (D15g) : quatre eclats en bloc ; quatre eclats autour d'une paroi shōji, deux kage-shōji.
+    square(v, SUISHO, crate::suisho::SUISHO_BLOCK as Id, 1);
+    add(v, &[" S ", "SGS", " S "], &[('S', SUISHO), ('G', GLASS as Id)], crate::suisho::KAGE_SHOJI as Id, 2);
     // Le kanju : huit coquilles d'omugai autour d'un umi-no-kokoro.
     add(v, &["SSS", "SHS", "SSS"], &[('S', OMUGAI_KARA), ('H', UMI_KOKORO)], crate::kanju::KANJU as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.

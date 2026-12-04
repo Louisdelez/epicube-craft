@@ -655,6 +655,10 @@ impl Server {
         if b == STALACTITE {
             return self.tick_stalactite(p, m);
         }
+        // La roche-mere de suishō fait pousser ses pousses (voir `suisho`).
+        if b == shared::suisho::BUDDING {
+            return self.suisho_tick(p);
+        }
         // L'akagane non cire verdit peu a peu (voir shared::copper).
         if let Some(next) = shared::copper::next(b) {
             return self.tick_copper(p, b, m, next);

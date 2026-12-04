@@ -259,6 +259,8 @@ pub mod sound {
     pub const KAIMEN: u8 = 113;
     /// Le kanju s'eveille (0), s'endort (1), frappe (2), bat (3).
     pub const KANJU: u8 = 114;
+    /// Le suishō carillonne sous une fleche (0) ; une pousse grandit (1).
+    pub const SUISHO: u8 = 115;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

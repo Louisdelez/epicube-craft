@@ -588,6 +588,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("lame", Some(at), 0.8, 0.7, audio::RANGE),
             _ => audio::play_tuned("gong", Some(at), 0.25, 2.2, audio::RANGE),
         },
+        // Le suishō carillonne (0, un tintement de cristal) ; une pousse grandit (1, un tintement plus doux).
+        kind::SUISHO => match pitch {
+            0 => audio::play_tuned("gong", Some(at), 0.5, 2.8, audio::RANGE),
+            _ => audio::play_tuned("gong", Some(at), 0.2, 3.2, audio::RANGE * 0.5),
+        },
         // Le kaimen boit l'eau (0, un gargouillis grave) ; gorge d'eau, il seche a Yomi (1, un sifflement).
         kind::KAIMEN => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),

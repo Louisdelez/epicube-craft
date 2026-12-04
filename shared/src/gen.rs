@@ -1880,10 +1880,33 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                         i32::MIN..=-1 => continue,
                         0 => BASALT,
                         1 => crate::ishi::block(crate::ishi::HOKAI),
-                        2 => CRYSTAL,
+                        // Le suishō, et une fois sur douze sa roche-mere (GeodeConfiguration : 0,083).
+                        2 if hash(x0 + lx as i32, y, z0 + lz as i32, seed.wrapping_add(91)) % 1000 < 83 => crate::suisho::BUDDING,
+                        2 => crate::suisho::SUISHO_BLOCK,
                         _ => AIR,
                     };
                     c.set(lx, y as usize, lz, b);
+                }
+            }
+        }
+        // Sur chaque roche-mere, vers le creux, une pousse ou un cristal par face, une fois sur trois (0,35).
+        for lz in 0..16usize {
+            for lx in 0..16usize {
+                for y in (g[1] - radius).max(5)..=(g[1] + radius).min(H as i32 - 2) {
+                    if c.get(lx, y as usize, lz) != crate::suisho::BUDDING {
+                        continue;
+                    }
+                    for (k, d) in [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].into_iter().enumerate() {
+                        let (qx, qy, qz) = (lx as i32 + d[0], y + d[1], lz as i32 + d[2]);
+                        if !(0..16).contains(&qx) || !(0..16).contains(&qz) || c.get(qx as usize, qy as usize, qz as usize) != AIR {
+                            continue;
+                        }
+                        let r = hash(x0 + qx, qy * 7 + k as i32, z0 + qz, seed.wrapping_add(92));
+                        if r % 100 < 35 {
+                            let b = crate::suisho::of_stage(((r >> 8) % 4) as u8);
+                            set_m(&mut c, qx as usize, qy as usize, qz as usize, b, crate::suisho::facing(d));
+                        }
+                    }
                 }
             }
         }
@@ -2893,7 +2916,9 @@ mod tests {
         }).unwrap();
         let (g, _) = geode(SEED, gx, gz).unwrap();
         let c = surface(SEED, g[0].div_euclid(16), g[2].div_euclid(16));
-        assert!(count(&c, CRYSTAL) > 10, "cristal : {}", count(&c, CRYSTAL));
+        let shell = count(&c, crate::suisho::SUISHO_BLOCK) + count(&c, crate::suisho::BUDDING);
+        assert!(shell > 10, "suishō : {shell}");
+        assert!(count(&c, crate::suisho::BUDDING) > 0, "des roches-meres");
         assert_eq!(c.get(g[0].rem_euclid(16) as usize, g[1] as usize, g[2].rem_euclid(16) as usize), AIR, "coeur creux");
 
         // Tanieres : une stele et deux coffres.

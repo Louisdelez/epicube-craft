@@ -1144,6 +1144,8 @@ pub fn icon(id: Id) -> u16 {
         IRON_DOOR => return t::DOOR_ICONS + 1,
         // La concretion se montre dressee.
         STALACTITE => return t::STALAGMITE,
+        // Le cristal de roche et les pousses de suishō, dresses.
+        CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as u16,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
         GOZA => return t::GOZA_ICON,
         ROSOKU => return t::ROSOKU_ICON,
@@ -1257,6 +1259,7 @@ pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
         || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | crate::umihotaru::UMIHOTARU)
+        || crate::suisho::is_crystal(b)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1273,6 +1276,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE if m & 1 == 1 => [0, 1, 0],
+        // Les pousses de suishō et le cristal, a la face qu'ils touchent.
+        _ if crate::suisho::is_crystal(b) => crate::suisho::support(m),
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
@@ -1384,6 +1389,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     // Le saru-no-koshikake tient a un flanc plein (le serveur regarde la face exacte a la pose).
     if b == SARU {
         return crate::blocks::massive(below, bm);
+    }
+    // Les pousses de suishō et le cristal de roche, contre une face pleine (AmethystClusterBlock.canSurvive).
+    if crate::suisho::is_crystal(b) {
+        return opaque(below);
     }
     // Les umi-hotaru, sur un dessus qui les porte (SeaPickleBlock.mayPlaceOn).
     if b == crate::umihotaru::UMIHOTARU {
@@ -1606,6 +1615,11 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     }
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // La roche-mere de suishō ne rend rien ; une pousse, elle-meme au Toucher de soie seulement ; le kage-shōji,
+    // toujours lui-meme.
+    if b == crate::suisho::BUDDING || (matches!(b, crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L) && ench.level(crate::ench::SILK_TOUCH) == 0) {
+        return vec![];
     }
     // Les umi-hotaru : leur nombre.
     if let Some((n, _)) = crate::umihotaru::of(b, m) {
@@ -2235,6 +2249,12 @@ pub fn name(id: Id) -> String {
             _ if id == crate::umihotaru::UMIHOTARU as Id => "Umi-hotaru",
             _ if id == crate::awa::ARDENT as Id => "Roche ardente",
             _ if id == crate::shonyu::SHONYU as Id => "Roche de shōnyū",
+            _ if id == crate::suisho::SUISHO_BLOCK as Id => "Bloc de suishō",
+            _ if id == crate::suisho::BUDDING as Id => "Roche-mère de suishō",
+            _ if id == crate::suisho::BUD_S as Id => "Petite pousse de suishō",
+            _ if id == crate::suisho::BUD_M as Id => "Pousse de suishō",
+            _ if id == crate::suisho::BUD_L as Id => "Grande pousse de suishō",
+            _ if id == crate::suisho::KAGE_SHOJI as Id => "Kage-shōji",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

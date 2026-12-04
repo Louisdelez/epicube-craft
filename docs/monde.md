@@ -708,6 +708,12 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Le suishō des géodes
+
+Les **géodes**, dans la roche profonde, ont trois écorces : du basalte, du hōkai-seki, puis du **suishō**, et une fois sur douze de la **roche-mère** de suishō. Une fois sur cinq par tic, une roche-mère fait pousser sur l'une de ses six faces (prise au hasard) une **petite pousse** de suishō, qui devient une **pousse**, une **grande pousse**, puis un **cristal de roche**. Les pousses et le cristal luisent (1, 2, 4, puis 5) et s'accrochent dans les six sens à la face pleine qu'ils touchent ; on les pose de même. Le cristal donne quatre éclats de suishō à la pioche (davantage avec la Fortune), deux sinon ; une pousse ne se récolte qu'au Toucher de soie ; la roche-mère ne se récolte jamais et un poussoir la brise. Quatre éclats font un bloc de suishō, qui carillonne quand une flèche le touche.
+
+Le **kage-shōji** (quatre éclats autour d'une paroi shōji, pour deux) laisse voir mais arrête toute la lumière.
+
 ## Le shōnyū-seki
 
 Les grottes à concrétions sont tapissées de **roche de shōnyū** au plafond et au sol, d'où pendent et montent des **concrétions** d'une à quatre cases, qui s'affinent de leur base à leur pointe. Une concrétion pend sous un dessous plein ou sous une autre qui pend ; elle se dresse sur un dessus plein ou sur une autre dressée (en regardant en haut, on la pose au plafond). Deux pointes qui se touchent se **soudent** en colonne (sauf si l'on se baisse en posant). Quatre concrétions font une roche de shōnyū.
@@ -1157,6 +1163,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le suishō (D15g) : les pousses ne poussent pas dans l'eau ; le cristal de roche des géodes d'un monde déjà exploré (autrefois un bloc plein) devient un cristal debout ; les géodes ne sont pas fendues ; on n'entend pas le suishō sous les pas.
 - Le shōnyū-seki (D15f) : on ne voit pas les gouttes tomber ; un trident ne casse pas les concrétions ; les créatures ne s'empalent pas sur les pointes dressées ; les grandes colonnes de concrétions des grottes ne sont pas générées.
 - Les umi-hotaru, les colonnes et la roche ardente (D15e) : la roche ardente ne brûle que les joueurs (pas les créatures) ; les colonnes ne portent ni les objets, ni les bateaux, ni les créatures ; pas de remous à la surface ni de bruit de bulles ; les bulles se voient à seize blocs.
 - Le kanju (D15d) : l'umi-no-kokoro n'a pas encore de source (les trésors enfouis viendront avec les structures, E) ; le kanju ne tourne pas et son œil ne suit personne ; dans sa case, l'eau ne se voit pas (une bulle d'air autour de lui) et elle ne coule pas de lui.

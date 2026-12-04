@@ -41,6 +41,7 @@ mod kaimen;
 mod kanju;
 mod awa;
 mod shonyu;
+mod suisho;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1022,6 +1023,7 @@ impl Server {
             Ok("kanju") => srv.demo_kanju(),
             Ok("bulles") => srv.demo_bulles(),
             Ok("shonyu") => srv.demo_shonyu(),
+            Ok("suisho") => srv.demo_suisho(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3854,6 +3856,8 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // Les pousses de suishō et le cristal pointent hors de la face visee (AmethystClusterBlock.getStateForPlacement).
+            b if shared::suisho::is_crystal(b) => shared::suisho::facing(normal),
             // La concretion pend si l'on regarde en haut et qu'elle le peut, sinon elle se dresse, et l'inverse ; son
             // epaisseur d'apres ses voisines, soudee a une pointe opposee sauf en se baissant
             // (PointedDripstoneBlock.getStateForPlacement).
