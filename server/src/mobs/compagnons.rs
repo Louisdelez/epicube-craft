@@ -150,7 +150,10 @@ impl Scene {
 impl Mob {
     /// Les PV maximum : 40 pour un okami apprivoise.
     pub(crate) fn max_hp(&self) -> f64 {
-        if self.kind == mk::OKAMI && self.pet.owner.is_some() {
+        if self.horde.hp > 0.0 {
+            // Le chef des oni : 2 a 5 fois les PV d'un oni.
+            self.horde.hp
+        } else if self.kind == mk::OKAMI && self.pet.owner.is_some() {
             mk::OKAMI_TAME_HP
         } else if mk::equine(self.kind) && self.steed.stats[0] > 0.0 {
             self.steed.stats[0]

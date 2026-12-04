@@ -13,7 +13,12 @@
 //!   lachent pour le prendre ne tombe qu'une fois sur douze environ ; ce qu'ils ont ramasse tombe toujours a leur
 //!   mort, et ils ne s'en vont plus ;
 //! - un oni sur vingt nait petit : une fois et demie plus vif, il ne grandit jamais, et rapporte 12 points
-//!   d'experience ; chaque piece d'equipement de naissance en rapporte 1 a 3 de plus.
+//!   d'experience ; chaque piece d'equipement de naissance en rapporte 1 a 3 de plus ;
+//! - la horde (Zombie.handleAttributes, Zombie.hurtServer, HurtByTargetGoal) : frappe, l'oni s'en prend a qui l'a
+//!   frappe et appelle les oni alentour ; en difficile, il appelle des renforts (0 a 10 % de chances, 50 a 75 % de
+//!   plus pour un chef, 5 % de moins a chaque renfort) ; un oni sur vingt fois le multiplicateur est un chef (2 a 5
+//!   fois les PV) ; sa portee de traque double parfois ; en feu et les mains vides, il enflamme qui il frappe ;
+//!   abattu par un joueur, il laisse parfois un lingot de fer, un daikon ou du soja.
 use super::*;
 
 /// La chance qu'une piece d'equipement de naissance tombe a la mort (Mob.DEFAULT_EQUIPMENT_DROP_CHANCE).
@@ -26,6 +31,35 @@ pub(crate) struct Loot {
     /// Les emplacements dont le contenu a ete ramasse (il tombe toujours) : 1 la main, 2 la tete, 4, 8 et 16 le
     /// torse, les jambes et les pieds.
     pub(crate) picked: u8,
+}
+
+/// Ce que l'oni tient de sa naissance pour la horde (Zombie.handleAttributes, Mob.finalizeSpawn) : sa chance
+/// d'appeler des renforts, la portee de sa traque, les PV d'un chef, sa resistance au recul, et s'il enfonce les
+/// portes.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Horde {
+    /// La chance d'appeler des renforts quand on le frappe (difficile seulement) ; chaque renfort l'abaisse de 0,05.
+    pub(crate) reinforce: f64,
+    /// La portee de traque : un ecart tire de part et d'autre de zero (toutes les creatures), puis un multiplicateur
+    /// en plus pour l'oni (0 : aucun).
+    pub(crate) range: f64,
+    pub(crate) range_x: f64,
+    /// Les PV maximum d'un chef (0 : ce n'est pas un chef).
+    pub(crate) hp: f64,
+    /// La part du recul qu'il ignore (0 a 5 %).
+    pub(crate) steady: f64,
+    /// Il enfonce les portes en bois (en difficile).
+    pub(crate) doors: bool,
+}
+
+/// L'ecart de portee de toute creature qui nait (Mob.finalizeSpawn : `triangle(0, 0,11485)`).
+pub(crate) const RANGE_SPREAD: f64 = 0.11485;
+
+impl Mob {
+    /// Sa portee de traque, en blocs (Attributes.FOLLOW_RANGE avec les bonus de naissance).
+    pub(crate) fn follow_range(&self) -> f64 {
+        mk::follow_range(self.kind) * (1.0 + self.horde.range) * (1.0 + self.horde.range_x)
+    }
 }
 
 /// Le multiplicateur special de la difficulte locale (DifficultyInstance.getSpecialMultiplier).
@@ -195,7 +229,28 @@ impl Server {
         }
         let can_pick = self.rng.d() < 0.55 * special;
         let baby = kind == mk::ZOMBIE && self.rng.d() < 0.05;
+        // La horde (Zombie.handleAttributes) : renforts, recul, portee, et un chef de temps en temps.
+        let mut horde = Horde { range: self.rng.d() * RANGE_SPREAD - self.rng.d() * RANGE_SPREAD, ..Horde::default() };
+        if kind == mk::ZOMBIE {
+            horde.doors = self.rng.d() < 0.1 * special;
+            horde.reinforce = self.rng.d() * 0.1;
+            horde.steady = self.rng.d() * 0.05;
+            let d = self.rng.d() * 1.5 * special;
+            if d > 1.0 {
+                horde.range_x = d;
+            }
+            // Le chef : ses PV multiplies par 2 a 5, plus de renforts, et les portes.
+            if self.rng.d() < 0.05 * special {
+                horde.reinforce += self.rng.d() * 0.25 + 0.5;
+                horde.hp = mk::max_hp(kind) * (2.0 + self.rng.d() * 3.0);
+                horde.doors = true;
+            }
+        }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
+        m.horde = horde;
+        if horde.hp > 0.0 {
+            m.hp = horde.hp;
+        }
         for (slot, st) in gear.into_iter().enumerate() {
             if st.is_some() && m.gear(slot).is_none() {
                 m.set_gear(slot, st);
@@ -252,6 +307,91 @@ impl Server {
         if self.drops.iter().any(|d| d.id == drop_id && d.stack.n == 0) {
             self.drops.retain(|d| d.id != drop_id);
             self.broadcast(ServerMsg::DropRemove { id: drop_id }, None);
+        }
+    }
+
+    /// Un joueur frappe un monstre (HurtByTargetGoal) : l'oni, le samourai squelette, la tsuchigumo et le bombyx s'en
+    /// prennent a lui ; l'oni appelle les oni alentour (setAlertOthers : sa portee de traque, dix blocs en hauteur) et,
+    /// en difficile, des renforts (Zombie.hurtServer).
+    pub(crate) fn monster_struck(&mut self, mob_id: u32, player: u32) {
+        let fair = self.clients.get(&player).is_some_and(|c| !c.dead && !shared::rules::invulnerable(c.mode));
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.hp > 0.0) else { return };
+        if !matches!(m.kind, mk::ZOMBIE | mk::SKELETON | mk::SPIDER | mk::BOMBYX) {
+            return;
+        }
+        // La cible qu'il avait deja, sinon qui l'a frappe.
+        let target = match m.target {
+            Some(t) => Some(t),
+            None if fair => {
+                (m.target, m.unseen, m.path_cd) = (Some(player), 0, 0);
+                Some(player)
+            }
+            None => None,
+        };
+        if m.kind != mk::ZOMBIE {
+            return;
+        }
+        let (at, range, chance) = (m.pos, m.follow_range(), m.horde.reinforce);
+        if fair {
+            for o in self.mobs.iter_mut().filter(|o| o.id != mob_id && o.kind == mk::ZOMBIE && o.hp > 0.0 && o.target.is_none()) {
+                if (o.pos.x - at.x).abs() <= range && (o.pos.z - at.z).abs() <= range && (o.pos.y - at.y).abs() <= 10.0 {
+                    (o.target, o.unseen, o.path_cd) = (Some(player), 0, 0);
+                }
+            }
+        }
+        let Some(target) = target else { return };
+        if self.rules.difficulty == shared::rules::HARD && self.rng.d() < chance && self.game.on(shared::gamerules::SPAWN_MOBS) {
+            self.reinforce(mob_id, at, target);
+        }
+    }
+
+    /// Un renfort : cinquante essais a 7 a 40 blocs sur chaque axe (ou sur place), dans le noir, sur un sol plein, a
+    /// plus de 7 blocs de tout joueur, sans eau ni lave ; il nait equipe comme un autre et prend la meme cible.
+    fn reinforce(&mut self, caller: u32, at: Vec3, target: u32) {
+        let base = cell(at);
+        let dim = self.dim;
+        let players: Vec<Vec3> = self.clients.values().filter(|c| c.ready && !c.dead && c.dim == dim).map(|c| Vec3::from(c.pos)).collect();
+        for _ in 0..50 {
+            let mut p = base;
+            for a in p.iter_mut() {
+                *a += self.rng.range(7, 41) * self.rng.range(-1, 2);
+            }
+            let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
+            let Some((fb, fm)) = self.world.get([p[0], p[1] - 1, p[2]]) else { continue };
+            let ground = blocks::solid(fb, fm) && shape(fb) == Shape::Cube && fb != BEDROCK && !blocks::foliage(fb) && !shared::dyes::is_glass(fb);
+            if !ground || !self.fits(mk::ZOMBIE, pos) || !self.dark_enough(p) {
+                continue;
+            }
+            let wet = (0..2).any(|dy| self.world.get([p[0], p[1] + dy, p[2]]).is_some_and(|(b, _)| matches!(b, WATER | LAVA)));
+            if wet || players.iter().any(|q| q.distance(pos) < 7.0) {
+                continue;
+            }
+            let id = self.next_drop;
+            self.spawn_mob(mk::ZOMBIE, pos, 0.0, mk::max_hp(mk::ZOMBIE));
+            self.monster_finalize(id);
+            if let Some(z) = self.mobs.iter_mut().find(|z| z.id == id) {
+                (z.target, z.unseen, z.path_cd) = (Some(target), 0, 0);
+                z.horde.reinforce -= 0.05;
+            }
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == caller) {
+                m.horde.reinforce -= 0.05;
+            }
+            return;
+        }
+    }
+
+    /// L'oni qui brule, les mains vides, met le feu a qui il frappe (Zombie.doHurtTarget) : 0,3 x la difficulte locale
+    /// de chances, pour deux secondes par cran entier de celle-ci.
+    pub(crate) fn oni_fire_touch(&mut self, mob_id: u32, player: u32) {
+        let burning = self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::ZOMBIE && m.hand.is_none() && m.fire > 0);
+        if !burning {
+            return;
+        }
+        let local = self.local_difficulty();
+        if self.rng.d() < 0.3 * local {
+            if let Some(c) = self.clients.get_mut(&player) {
+                c.set_fire(40 * local.floor() as i32);
+            }
         }
     }
 
@@ -415,5 +555,105 @@ mod tests {
         m.slayer = Some((0, 0));
         srv.tick_mobs();
         assert!(srv.drops.iter().any(|d| d.stack.id == items::tool_id(items::SWORD, 3)), "le diamant tombe");
+    }
+
+    /// D10b : les chefs et la portee de traque ; l'oni frappe s'en prend au joueur et appelle ceux d'alentour ; en
+    /// difficile, des renforts ; l'oni en feu brule qui il touche ; le butin rare.
+    #[test]
+    fn the_horde_answers_and_reinforces() {
+        let mut srv = Server::new(7, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::HARD;
+        srv.day = 96;
+        srv.time = 0.75;
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -48..=48 {
+            for dx in -48..=48 {
+                srv.world.set([8 + dx, 299, 8 + dz], STONE, 0);
+                for dy in 0..=3 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        let at = Vec3::new(8.5, 300.0, 8.5);
+        // Les chefs : 0,05 x le multiplicateur ; 40 a 100 PV, au plein. La portee : doublee ou plus, une fois sur quatre.
+        let (mut leaders, mut far) = (0, 0);
+        for _ in 0..400 {
+            let id = srv.next_drop;
+            srv.spawn_mob(mk::ZOMBIE, at, 0.0, 20.0);
+            srv.monster_finalize(id);
+            let m = srv.mobs.iter().find(|m| m.id == id).unwrap();
+            if m.horde.hp > 0.0 {
+                leaders += 1;
+                assert!((40.0..=100.0).contains(&m.max_hp()) && m.hp == m.max_hp() && m.horde.doors && m.horde.reinforce >= 0.5);
+            }
+            if m.horde.range_x > 0.0 {
+                far += 1;
+                assert!(m.follow_range() >= 35.0 * 2.0 * (1.0 - RANGE_SPREAD));
+            }
+            assert!(m.horde.reinforce < 0.85 && m.horde.steady < 0.05);
+            srv.mobs.retain(|m| m.id != id);
+        }
+        assert!((5..40).contains(&leaders), "chefs : {leaders}");
+        assert!((50..150).contains(&far), "portee doublee : {far}");
+        // Un joueur, trois oni : deux pres, un hors de portee.
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, at.to_array());
+        c.ready = true;
+        srv.clients.insert(1, c);
+        let ids: Vec<u32> = [Vec3::new(2.0, 0.0, 0.0), Vec3::new(-6.0, 0.0, 3.0), Vec3::new(40.0, 0.0, 30.0)]
+            .iter()
+            .map(|d| {
+                let id = srv.next_drop;
+                srv.spawn_mob(mk::ZOMBIE, at + *d, 0.0, 20.0);
+                id
+            })
+            .collect();
+        for m in srv.mobs.iter_mut() {
+            (m.horde.range, m.horde.reinforce) = (0.0, 0.0);
+        }
+        srv.monster_struck(ids[0], 1);
+        let target = |srv: &Server, id: u32| srv.mobs.iter().find(|m| m.id == id).unwrap().target;
+        assert_eq!(target(&srv, ids[0]), Some(1), "il s'en prend a qui l'a frappe");
+        assert_eq!(target(&srv, ids[1]), Some(1), "il appelle son voisin");
+        assert_eq!(target(&srv, ids[2]), None, "pas au-dela de sa portee de traque");
+        // Les renforts, en difficile seulement : un oni de plus, qui prend la meme cible, et 0,05 de moins a chacun.
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.mobs.iter_mut().find(|m| m.id == ids[0]).unwrap().horde.reinforce = 1.0;
+        for _ in 0..20 {
+            srv.monster_struck(ids[0], 1);
+        }
+        assert_eq!(srv.mobs.len(), 3, "pas de renfort en normal");
+        srv.rules.difficulty = shared::rules::HARD;
+        for _ in 0..20 {
+            srv.monster_struck(ids[0], 1);
+            if srv.mobs.len() > 3 {
+                break;
+            }
+        }
+        assert_eq!(srv.mobs.len(), 4, "un renfort");
+        let z = srv.mobs.last().unwrap();
+        assert_eq!((z.kind, z.target), (mk::ZOMBIE, Some(1)));
+        assert!(z.pos.distance(at) >= 7.0 && z.pos.y == 300.0);
+        assert!((srv.mobs.iter().find(|m| m.id == ids[0]).unwrap().horde.reinforce - 0.95).abs() < 1e-9);
+        // Le feu : l'oni qui brule, mains vides, enflamme le joueur ; arme, non.
+        srv.mobs.iter_mut().find(|m| m.id == ids[1]).unwrap().fire = 100;
+        srv.mobs.iter_mut().find(|m| m.id == ids[2]).unwrap().fire = 100;
+        srv.mobs.iter_mut().find(|m| m.id == ids[2]).unwrap().hand = Some(Stack::new(items::tool_id(items::SHOVEL, 2), 1));
+        srv.oni_fire_touch(ids[2], 1);
+        assert_eq!(srv.clients[&1].fire, 0, "arme, il ne brule pas");
+        srv.oni_fire_touch(ids[1], 1);
+        assert_eq!(srv.clients[&1].fire, 120, "difficulte locale 3,75 : six secondes");
+        // Le butin rare, quand un joueur l'abat : grille s'il brulait.
+        let m = srv.mobs.iter_mut().find(|m| m.id == ids[1]).unwrap();
+        (m.hp, m.slayer) = (0.0, Some((1, 98)));
+        srv.tick_mobs();
+        let rare = [items::IRON_INGOT, items::CARROT_ITEM, items::EDAMAME];
+        assert!(srv.drops.iter().any(|d| rare.contains(&d.stack.id) && d.stack.n == 1), "le butin rare");
+        assert!(!srv.drops.iter().any(|d| d.stack.id == items::SOY_BEANS));
     }
 }

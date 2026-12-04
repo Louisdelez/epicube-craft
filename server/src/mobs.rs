@@ -114,6 +114,8 @@ pub struct Mob {
     pub(crate) wear: [Option<Stack>; 3],
     /// Le droit de ramasser, et ce qu'elle a ramasse (voir `oni`).
     pub(crate) loot: oni::Loot,
+    /// Ce que l'oni tient de sa naissance pour la horde : renforts, chef, portee (voir `oni`).
+    pub(crate) horde: oni::Horde,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -277,7 +279,7 @@ const PATHS_PER_TICK: u32 = 8;
 
 fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng: &mut Rng, budget: &mut u32) -> Vec3 {
     let (hw, h) = mk::size(m.kind);
-    let range = mk::follow_range(m.kind);
+    let range = m.follow_range();
     m.path_cd -= 1;
     if ((m.path_cd <= 0 && (m.path.is_empty() || goal.distance(m.path_goal) > 1.0)) || m.stuck > 2.0) && *budget > 0 {
         *budget -= 1;
@@ -524,6 +526,7 @@ impl Server {
             head: None,
             wear: [None; 3],
             loot: oni::Loot::default(),
+            horde: oni::Horde::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1179,7 +1182,7 @@ impl Server {
             // pour qui est accroupi). Elle le garde tant qu'il reste a portee et qu'elle ne l'a pas perdu de
             // vue plus de trois secondes. Une tsuchigumo ne chasse pas en plein jour a ciel ouvert.
             if hostile {
-                let range = mk::follow_range(m.kind);
+                let range = m.follow_range();
                 let eye = m.pos + Vec3::Y * h * 0.85;
                 if let Some(t) = m.target {
                     match players.iter().find(|p| p.0 == t) {
@@ -1785,6 +1788,21 @@ impl Server {
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
+                        // L'oni abattu par un joueur : 2,5 % (plus 1 % par niveau de Butin) de laisser un lingot de fer,
+                        // un daikon ou des graines de soja (des edamame s'il brulait).
+                        // Elle tombe seule : le Butin n'en ajoute pas.
+                        if m.kind == mk::ZOMBIE && m.slayer.is_some() && drops && self.rng.d() < 0.025 + 0.01 * looting as f64 {
+                            let rare = Stack::new(
+                                match self.rng.range(0, 3) {
+                                    0 => items::IRON_INGOT,
+                                    1 => items::CARROT_ITEM,
+                                    _ if m.fire > 0 => items::EDAMAME,
+                                    _ => items::SOY_BEANS,
+                                },
+                                1,
+                            );
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, rare));
+                        }
                         // L'oni tombe de son kusare-uma avec 0 ou 1 beni-tengu-take.
                         if m.kind == mk::ZOMBIE && mounts.get(&m.id).is_some_and(|x| x.1 == mk::KUSARE_UMA) && self.rng.range(0, 2) == 1 {
                             list.push(Stack::new(BENITENGU as u16, 1));
@@ -1876,6 +1894,8 @@ impl Server {
                 Act::Hurt(id, dmg, knock, mob) => {
                     self.blame = self.mobs.iter().find(|m| m.id == mob).map(|m| crate::sommeil::mob_label(m.kind));
                     self.hurt_player(id, dmg, knock);
+                    // L'oni en feu, les mains vides, met le feu a qui il frappe.
+                    self.oni_fire_touch(mob, id);
                     // Les epines renvoient le coup a la creature.
                     let back = self.thorns_reply(id);
                     if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob).filter(|_| back > 0.0) {
@@ -2195,7 +2215,7 @@ impl Server {
                             m.hp -= d;
                             m.hurt_cd = 0.35;
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
-                            if m.kind != mk::OKAMI {
+                            if m.kind != mk::OKAMI && !mk::hostile(m.kind) {
                                 m.panic = 4.0;
                                 m.flee_from = p.pos - p.vel.normalize_or_zero() * 4.0;
                             }
@@ -2296,6 +2316,7 @@ impl Server {
             self.pet_struck(mob, compagnons::Foe::Player(shooter));
             self.pets_rally(shooter, compagnons::Foe::Mob(mob));
             self.steed_struck(mob, compagnons::Foe::Player(shooter));
+            self.monster_struck(mob, shooter);
         }
         // Les creatures touchees par un crachat de kamoshika : l'okami se fache, la kamoshika riposte.
         for (mob, by) in spat {
@@ -2670,10 +2691,11 @@ impl Server {
         m.hurt_cd = 0.35;
         let from = Vec3::from(c.pos);
         let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * 5.0) * w.knock * higuma::knock_taken(m.kind);
+        m.vel += (away * (if sprint { 12.5 } else { 7.0 } + 6.0 * ench.level(shared::ench::KNOCKBACK) as f64) + Vec3::Y * 5.0) * w.knock * higuma::knock_taken(m.kind) * (1.0 - m.horde.steady);
         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
         // L'okami ne fuit pas : il se fache (voir `compagnons`) ; le panda non plus : il riposte (voir `panda`).
-        if m.kind != mk::OKAMI && m.kind != mk::PANDA && !(m.kind == mk::HIGUMA && m.age >= 0.0) {
+        // Un monstre ne fuit pas non plus : il s'en prend a qui l'a frappe (voir `oni::monster_struck`).
+        if m.kind != mk::OKAMI && m.kind != mk::PANDA && !(m.kind == mk::HIGUMA && m.age >= 0.0) && !mk::hostile(m.kind) {
             m.panic = 4.0;
             m.flee_from = from;
         }
@@ -2732,6 +2754,7 @@ impl Server {
         self.steed_struck(mob_id, compagnons::Foe::Player(id));
         self.panda_struck(mob_id, id);
         self.higuma_struck(mob_id, id);
+        self.monster_struck(mob_id, id);
     }
 
     /// Clic droit sur une creature : nourrir un animal adulte le met en mode reproduction.
