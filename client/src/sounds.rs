@@ -143,6 +143,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::IRUKA => ("grue", 1.7),
         mk::OSANSHOUO => ("grue", 2.8),
         mk::OMUGAI => ("coup_bois", 1.6),
+        // Le nautile mort-vivant : le meme claquement, plus sourd.
+        mk::KUSARE_OMUGAI | mk::SANGO_OMUGAI => ("coup_bois", 1.1),
         // Le kesaran-pasaran : un tintement, la voix de la grue tres aigue.
         mk::KESARAN => ("grue", 3.2),
         // Le suna-oni : la voix de l'oni, plus sourde et plus seche.

@@ -164,7 +164,7 @@ pub(crate) enum Lead {
 pub(crate) fn gear_slots(kind: u8, chest: bool, strength: u8) -> usize {
     match kind {
         mk::PIG | mk::RAKUDA => 1,
-        mk::OMUGAI => 2,
+        k if mk::omugai_kind(k) => 2,
         mk::KAMOSHIKA if chest => 2 + 3 * strength.clamp(1, 5) as usize,
         k if mk::chested(k) && chest => 2 + PACK_SLOTS,
         k if mk::equine(k) => 2,
@@ -185,7 +185,7 @@ pub(crate) fn armor_tier(world: &World, id: u32) -> u8 {
 /// L'armure d'une creature (points, robustesse) : celle de son espece, plus le bajo d'un uma (d'un hone-uma, d'un
 /// kusare-uma) et le kabuto qu'elle porte.
 pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
-    let (a, t, _) = if mk::wears_bajo(m.kind) || m.kind == mk::OMUGAI { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
+    let (a, t, _) = if mk::wears_bajo(m.kind) || mk::omugai_kind(m.kind) { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
     // Son casque et le reste de son armure, comme celle d'un joueur.
     let worn = [m.head, m.wear[0], m.wear[1], m.wear[2]];
     let points: f64 = worn.iter().flatten().map(|st| items::armor_points(st.id)).sum();
@@ -216,7 +216,7 @@ pub(crate) const NO_MASTER: &str = "*";
 pub(crate) fn gear_accepts(kind: u8, slot: usize, id: u16) -> bool {
     match slot {
         SADDLE_SLOT => id == items::SADDLE && mk::saddleable(kind),
-        ARMOR_SLOT => (mk::wears_bajo(kind) && items::bajo(id).is_some()) || (kind == mk::OMUGAI && items::omugai_yoroi(id).is_some()),
+        ARMOR_SLOT => (mk::wears_bajo(kind) && items::bajo(id).is_some()) || (mk::omugai_kind(kind) && items::omugai_yoroi(id).is_some()),
         _ => mk::chested(kind),
     }
 }
@@ -268,7 +268,7 @@ fn boost_factor(boost: Option<(i32, i32)>) -> f64 {
 /// L'etat visible d'une monture (voir `shared::mobs::steed`) ; le sanglier ne montre que sa selle.
 pub(crate) fn shown_state(m: &Mob, world: &World) -> Option<i16> {
     use mk::steed::*;
-    if !mk::equine(m.kind) && m.kind != mk::PIG && m.kind != mk::OMUGAI {
+    if !mk::equine(m.kind) && m.kind != mk::PIG && !mk::omugai_kind(m.kind) {
         return None;
     }
     let s = &m.steed;
@@ -458,7 +458,7 @@ impl Server {
     pub(crate) fn steed_riders(&self) -> HashMap<u32, Rider> {
         self.mobs
             .iter()
-            .filter(|m| (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI) && m.hp > 0.0)
+            .filter(|m| (mk::equine(m.kind) || m.kind == mk::PIG || mk::omugai_kind(m.kind)) && m.hp > 0.0)
             .filter_map(|m| match m.ride.seats.first() {
                 Some(crate::bateau::Seat::Player(p)) => self.clients.get(p).filter(|c| c.ready && !c.dead && c.dim == self.dim && c.riding == Some(m.id)).map(|c| {
                     let stick = c.held() == Some(items::DAIKON_STICK) || c.offhand.is_some_and(|st| st.id == items::DAIKON_STICK);
@@ -999,7 +999,7 @@ impl Server {
     /// La monture apprivoisee du joueur, s'il est en selle (la touche d'inventaire ouvre alors son harnachement).
     pub(crate) fn ridden_steed(&self, id: u32) -> Option<u32> {
         let v = self.clients.get(&id)?.riding?;
-        self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::OMUGAI) && tamed(m)).map(|m| m.id)
+        self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || mk::omugai_kind(m.kind)) && tamed(m)).map(|m| m.id)
     }
 
     /// Le cavalier lache la touche de saut (AbstractHorse.onPlayerJump, handleStartJump) : un equide selle et
@@ -1067,7 +1067,7 @@ impl Server {
     pub(crate) fn steed_hud(&mut self) {
         let mut out = Vec::new();
         for (id, c) in self.clients.iter() {
-            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::PIG || m.kind == mk::OMUGAI))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
+            let hp = c.riding.and_then(|v| self.mobs.iter().find(|m| m.id == v && (mk::equine(m.kind) || m.kind == mk::PIG || mk::omugai_kind(m.kind)))).map(|m| [m.hp.max(0.0) as f32, m.max_hp() as f32]);
             if hp != c.steed_hp {
                 out.push((*id, hp));
             }

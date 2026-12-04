@@ -29,6 +29,8 @@ Images.modeles3 = 0
 Images.modeles4 = 0
 -- Les modeles 64 a 79 (dist/roblox/planche-modeles5.png).
 Images.modeles5 = 0
+-- Les modeles 80 a 95 (dist/roblox/planche-modeles6.png).
+Images.modeles6 = 0
 
 -- Les objets en volume, tels qu'on les tient (dist/roblox/planche-objets.png).
 Images.objets = 77023018634610

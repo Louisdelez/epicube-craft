@@ -1102,7 +1102,7 @@ pub use shared::ench::anvil;
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
 pub(crate) fn undead(kind: u8) -> bool {
-    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind)
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).

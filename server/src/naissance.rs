@@ -258,7 +258,7 @@ pub(crate) fn despawns(kind: u8) -> bool {
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des
 /// ruches...).
 fn is_monster(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::WYRM) || kind == mk::KUSARE_UMA
+    (mk::hostile(kind) && kind != mk::WYRM) || kind == mk::KUSARE_UMA || mk::kusare_omugai(kind)
 }
 
 fn is_creature(kind: u8) -> bool {
@@ -482,6 +482,8 @@ impl Server {
                     let id = self.next_drop;
                     self.spawn_mob(kind, pos, 0.0, mk::max_hp(kind));
                     self.monster_finalize(id);
+                    // Arme d'un yari, il monte parfois un kusare-omugai (voir `mobs::omugai`).
+                    self.funa_jockey(id);
                     born += 1;
                     if born >= CLUSTER {
                         return born;

@@ -16,6 +16,13 @@
 //!   2 secondes de repos) ; son cavalier recoit le souffle de l'omugai, qui garde son air ;
 //! - mort, une coquille d'omugai une fois sur vingt (plus 1 % par niveau de butin), s'il est tue par un joueur ;
 //!   1 a 3 points d'experience ; sa selle et son armure.
+//!
+//! Le kusare-omugai, le nautile mort-vivant (ZombieNautilus), et le sango-omugai, sa variante des mers chaudes
+//! couverte de corail : un dixieme plus vifs (7,15 et 0,97 menes), ils ne craignent pas l'air mais brulent au soleil
+//! (l'armure d'omugai les abrite), ne se reproduisent pas, ne suivent que le fugu ; mort-vivants (Chatiment, soin et
+//! degats inverses) ; ils laissent 0 a 3 chairs putrides (plus 0 a 1 par niveau de Butin). Le funayurei qui nait
+//! arme d'un yari (adulte, hors des rivieres) en monte un une fois sur deux, et le mene ; sans lui, il redevient
+//! neutre, et s'apprivoise comme l'omugai.
 use super::*;
 use compagnons::owner_key;
 use montures::{armor_tier, saddled, ARMOR_SLOT, SADDLE_SLOT};
@@ -87,6 +94,15 @@ fn look(yaw: f64, pitch: f64) -> Vec3 {
     Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
 }
 
+/// Ce que laisse le nautile mort-vivant, tue par un joueur : 0 a 3 chairs putrides, plus 0 a 1 par niveau de Butin.
+pub(crate) fn kusare_loot(by_player: bool, looting: i32, rng: &mut Rng) -> Vec<Stack> {
+    if !by_player {
+        return vec![];
+    }
+    let n = rng.range(0, 4) + (0..looting).map(|_| rng.range(0, 2)).sum::<i32>();
+    (n > 0).then(|| Stack::new(items::ROTTEN, n as u8)).into_iter().collect()
+}
+
 impl Server {
     /// Un tick d'omugai ; `rider` : son cavalier, s'il en a un.
     pub(super) fn omugai_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<&montures::Rider>, acts: &mut Vec<Act>) {
@@ -94,6 +110,10 @@ impl Server {
         let k = if m.age < 0.0 { 0.5 } else { 1.0 };
         let (hw, h) = (hw * k, h * k);
         let wet = water(&self.world, m.pos + Vec3::Y * (h * 0.5));
+        let undead = mk::kusare_omugai(m.kind);
+        if undead {
+            self.kusare_sun(m, wet, h, acts);
+        }
         let o = &mut m.omugai;
         o.dash_cd -= 1;
         if o.dash_cd == 0 && rider.is_some() {
@@ -110,8 +130,8 @@ impl Server {
             }
         }
         o.seen_hp = m.hp;
-        // L'air, comme les betes de la mer.
-        if wet {
+        // L'air, comme les betes de la mer (le mort-vivant n'en a pas besoin).
+        if wet || undead {
             o.air = MAX_AIR;
         } else {
             o.air -= 1;
@@ -147,6 +167,23 @@ impl Server {
                 self.give_effect(r.id, shared::effects::Effect::new(shared::effects::BREATH, 0, 40));
             }
             self.omugai_ridden(m, r, wet, hw, h);
+            return;
+        }
+        // Monte par un funayurei : il va ou le mene son cavalier.
+        if matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(_))) {
+            let (w, f) = m.steed.led.take().unwrap_or((Vec3::ZERO, None));
+            let want = if wet { w * FOLLOW * 1.6 } else { Vec3::new(w.x, 0.0, w.z) * LAND_MAX * 1.1 };
+            m.vel += (want - m.vel) * if wet { 0.25 } else { 0.5 };
+            if !wet {
+                m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
+            }
+            if let Some(f) = f.filter(|f| f.length() > 0.1) {
+                m.yaw = f.x.atan2(f.z);
+            } else {
+                self.omugai_turn(m);
+            }
+            let r = move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, 0.5, DT);
+            m.on_ground = r.on_ground;
             return;
         }
         m.omugai.pace = 0.0;
@@ -187,7 +224,8 @@ impl Server {
         }
         // Un poisson tenu a 10 blocs : il le suit.
         if goal.is_none() {
-            let fishy = |h: Option<u16>| h.is_some_and(|h| mk::food(mk::OMUGAI, h));
+            // Le mort-vivant ne suit que le fugu.
+            let fishy = |h: Option<u16>| h.is_some_and(|h| if undead { matches!(h, items::FUGU | items::FUGU_BUCKET) } else { mk::food(mk::OMUGAI, h) });
             if let Some(p) = players.iter().filter(|p| !p.3 && p.1.distance(m.pos) < 10.0 && scene.hands.get(&p.0).is_some_and(|h| fishy(h.0) || fishy(h.1))).min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos))) {
                 goal = Some((p.1 + Vec3::Y * 0.6, if p.1.distance(m.pos) > 2.5 { FOLLOW } else { 0.0 }));
             }
@@ -223,6 +261,26 @@ impl Server {
         m.on_ground = r.on_ground;
         if r.hit_wall {
             m.omugai.want = Vec3::ZERO;
+        }
+    }
+
+    /// Le nautile mort-vivant brule au soleil, comme l'oni (isSunBurnTick), sauf sous l'eau ou sous la pluie ; son
+    /// armure l'abrite. En feu, un point par seconde ; l'eau l'eteint.
+    fn kusare_sun(&mut self, m: &mut Mob, wet: bool, h: f64, acts: &mut Vec<Act>) {
+        let c = cell(m.pos);
+        let head = cell(m.pos + Vec3::Y * h);
+        if self.is_day() && !wet && self.precip_at(c) != crate::meteo::Precip::Rain && self.top_solid(c[0], c[2]).is_none_or(|top| top < head[1]) && self.rng.d() * 30.0 < 1.2 && armor_tier(&self.world, m.id) == 0 {
+            m.fire = m.fire.max(160);
+        }
+        if m.fire > 0 {
+            m.fire -= 1;
+            if wet {
+                m.fire = 0;
+            } else if m.fire % 20 == 0 {
+                let d = taken(m, 1.0);
+                m.hp -= d;
+                acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
+            }
         }
     }
 
@@ -262,7 +320,8 @@ impl Server {
         if wet {
             // L'elan monte en ligne droite et retombe quand il tourne ou qu'on le lache.
             let straight = o.heading == Vec3::ZERO || dir.normalize_or_zero().dot(o.heading) > 0.95;
-            o.pace = if dir.length() < 0.1 { o.pace * 0.8 } else if straight { (o.pace + SWIM_GAIN).min(SWIM_MAX) } else { (o.pace * 0.85).max(1.0) };
+            let top = SWIM_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
+            o.pace = if dir.length() < 0.1 { o.pace * 0.8 } else if straight { (o.pace + SWIM_GAIN).min(top) } else { (o.pace * 0.85).max(1.0) };
             o.heading = dir.normalize_or_zero();
             let want = dir * o.pace.max(if dir.length() > 0.1 { 1.0 } else { 0.0 });
             if o.dash_t > 0 {
@@ -273,7 +332,7 @@ impl Server {
         } else {
             o.pace = 0.0;
             o.heading = Vec3::ZERO;
-            let want = Vec3::new(dir.x, 0.0, dir.z) * LAND_MAX;
+            let want = Vec3::new(dir.x, 0.0, dir.z) * LAND_MAX * if mk::kusare_omugai(m.kind) { 1.1 } else { 1.0 };
             m.vel.x += (want.x - m.vel.x) * 0.5;
             m.vel.z += (want.z - m.vel.z) * 0.5;
             m.vel.y = (m.vel.y - 32.0 * DT).max(-60.0);
@@ -290,7 +349,7 @@ impl Server {
         let Some(c) = self.clients.get(&id) else { return false };
         let (Some(v), yaw, pitch) = (c.riding, c.yaw, c.pitch) else { return false };
         let saddle = saddled(&self.world, v);
-        let Some(i) = self.mobs.iter().position(|m| m.id == v && m.kind == mk::OMUGAI) else { return false };
+        let Some(i) = self.mobs.iter().position(|m| m.id == v && mk::omugai_kind(m.kind)) else { return false };
         let m = &self.mobs[i];
         let driver = matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Player(p)) if *p == id);
         if !saddle || m.pet.owner.is_none() || !driver || m.omugai.dash_cd > 0 || power == 0 {
@@ -309,7 +368,9 @@ impl Server {
     /// Clic droit sur un omugai (AbstractNautilus.mobInteract). Vrai si c'est traite ici.
     pub(crate) fn omugai_interact(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
-        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && m.kind == mk::OMUGAI && m.hp > 0.0) else { return false };
+        let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id && mk::omugai_kind(m.kind) && m.hp > 0.0) else { return false };
+        let name = if m.kind == mk::OMUGAI { "L'ōmugai" } else { "Le kusare-ōmugai" };
+        let undead = mk::kusare_omugai(m.kind);
         // Touche par un joueur, il ne s'en va plus.
         m.pet.kept = true;
         if c.riding == Some(mob_id) {
@@ -345,7 +406,7 @@ impl Server {
                     m.omugai.foe = None;
                 }
                 self.sound(cell(at), shared::proto::sound::OMUGAI, if won { S_TAME } else { S_EAT });
-                self.info(id, if won { "L'ōmugai vous fait confiance" } else { "L'ōmugai se méfie encore" });
+                self.info(id, &format!("{name} {}", if won { "vous fait confiance" } else { "se méfie encore" }));
                 true
             } else {
                 let m = self.mobs.iter_mut().find(|m| m.id == mob_id).expect("omugai");
@@ -358,7 +419,7 @@ impl Server {
                 } else if m.hp < max {
                     m.hp = (m.hp + heal_of(h)).min(max);
                     true
-                } else if m.love <= 0.0 && m.breed_cd <= 0.0 {
+                } else if !undead && m.love <= 0.0 && m.breed_cd <= 0.0 {
                     m.love = mk::LOVE_TIME;
                     m.love_by = Some(key);
                     true
@@ -394,6 +455,25 @@ impl Server {
         true
     }
 
+    /// Le funayurei adulte ne arme d'un yari monte un kusare-omugai une fois sur deux (Drowned.finalizeSpawn) ; dans
+    /// les mers chaudes (sous les dunes, les bambous, les terres volcaniques), un sango-omugai.
+    pub(crate) fn funa_jockey(&mut self, rider: u32) {
+        let Some(at) = self.mobs.iter().find(|m| m.id == rider && m.kind == mk::FUNAYUREI && m.age >= 0.0 && m.hand.is_some_and(|st| st.id == items::YARI)).map(|m| m.pos) else { return };
+        if self.rng.range(0, 2) != 0 {
+            return;
+        }
+        use shared::gen::Biome;
+        let warm = matches!(shared::gen::column(self.world.seed, at.x.floor() as i32, at.z.floor() as i32).1, Biome::Desert | Biome::Bamboo | Biome::Volcano);
+        let kind = if warm { mk::SANGO_OMUGAI } else { mk::KUSARE_OMUGAI };
+        let mount = self.next_drop;
+        self.spawn_mob(kind, at, 0.0, mk::max_hp(kind));
+        let Some(n) = self.mobs.iter_mut().find(|m| m.id == mount && m.kind == kind) else { return };
+        n.ride.seats.push(crate::bateau::Seat::Mob(rider));
+        if let Some(f) = self.mobs.iter_mut().find(|m| m.id == rider) {
+            f.seat = Some(mount);
+        }
+    }
+
     /// EPICUBE_DEMO=omugai : un bassin de mer devant le joueur ; un omugai sauvage, un petit, et un omugai
     /// apprivoise, selle, en armure d'or.
     pub(crate) fn demo_omugai(&mut self) {
@@ -427,6 +507,24 @@ impl Server {
             }
             if tame {
                 self.world.cargo.insert(id, vec![Some(Stack::new(items::SADDLE, 1)), Some(Stack::new(items::OMUGAI_YOROI_GOLD, 1))]);
+            }
+        }
+        // Un kusare-omugai monte par un funayurei arme d'un yari, et un sango-omugai libre.
+        for (x, z, kind) in [(3.5, 6.0, mk::KUSARE_OMUGAI), (4.0, 2.6, mk::SANGO_OMUGAI)] {
+            let id = self.next_drop;
+            self.spawn_mob(kind, Vec3::new(o[0] as f64 + x, o[1] as f64 - 1.3, o[2] as f64 + z), 0.0, 15.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                (m.pet.kept, m.yaw) = (true, std::f64::consts::PI * 1.2);
+            }
+            if kind == mk::KUSARE_OMUGAI {
+                let f = self.next_drop;
+                self.spawn_mob(mk::FUNAYUREI, Vec3::new(o[0] as f64 + x, o[1] as f64 - 0.8, o[2] as f64 + z), 0.0, 20.0);
+                if let Some(r) = self.mobs.iter_mut().find(|m| m.id == f) {
+                    (r.hand, r.seat, r.pet.kept) = (Some(Stack::new(items::YARI, 1)), Some(id), true);
+                }
+                if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                    m.ride.seats.push(crate::bateau::Seat::Mob(f));
+                }
             }
         }
     }
@@ -474,6 +572,15 @@ mod tests {
         for _ in 0..n {
             srv.tick += 1;
             srv.tick_mobs();
+        }
+    }
+
+    /// Comme `run`, les cavaliers suivant leur monture.
+    fn ride(srv: &mut Server, n: usize) {
+        for _ in 0..n {
+            srv.tick += 1;
+            srv.tick_mobs();
+            srv.tick_seats();
         }
     }
 
@@ -576,5 +683,65 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == id).unwrap().hp = 0.0;
         run(&mut srv, 1);
         assert!(srv.drops.iter().any(|d| d.stack.id == items::SADDLE));
+    }
+
+    /// D10q : le funayurei au yari monte un kusare-omugai et le mene ; mort son cavalier, le mort-vivant s'apprivoise
+    /// au fugu ; a l'air, il n'etouffe pas mais brule au soleil ; chair putride.
+    #[test]
+    fn the_drowned_rides_its_zombie_nautilus() {
+        let (mut srv, at) = sea();
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.weather.rain = false;
+        srv.time = 0.75;
+        join(&mut srv, at + Vec3::new(0.0, 0.0, 10.0));
+        let mut pair = None;
+        for _ in 0..40 {
+            let f = srv.next_drop;
+            srv.spawn_mob(mk::FUNAYUREI, at + Vec3::new(0.0, 0.0, -10.0), 0.0, 20.0);
+            srv.mobs.iter_mut().find(|m| m.id == f).unwrap().hand = Some(Stack::new(items::YARI, 1));
+            srv.funa_jockey(f);
+            if let Some(n) = srv.mobs.iter().find(|m| mk::kusare_omugai(m.kind) && matches!(m.ride.seats.first(), Some(crate::bateau::Seat::Mob(x)) if *x == f)) {
+                pair = Some((n.id, f));
+                break;
+            }
+            srv.mobs.retain(|m| m.id != f);
+        }
+        let (n, f) = pair.expect("un funayurei monte");
+        assert_eq!(fin(&srv, f).seat, Some(n));
+        assert!(crate::undead(fin(&srv, n).kind));
+        // Il le mene vers le joueur, dans l'eau.
+        let player = at + Vec3::new(0.0, 0.0, 10.0);
+        let d0 = fin(&srv, n).pos.distance(player);
+        ride(&mut srv, 60);
+        assert!(fin(&srv, n).pos.distance(player) < d0 - 2.0, "{} {d0}", fin(&srv, n).pos.distance(player));
+        // Son cavalier mort, il redevient libre et s'apprivoise au fugu.
+        srv.mobs.iter_mut().find(|m| m.id == f).unwrap().hp = 0.0;
+        ride(&mut srv, 2);
+        assert!(fin(&srv, n).ride.seats.is_empty());
+        let near = fin(&srv, n).pos - Vec3::new(0.0, 0.0, 2.0);
+        srv.clients.get_mut(&1).unwrap().pos = near.to_array();
+        hold(&mut srv, items::FUGU, 64);
+        for _ in 0..40 {
+            srv.omugai_interact(1, n);
+            if fin(&srv, n).pet.owner.is_some() {
+                break;
+            }
+        }
+        assert!(fin(&srv, n).pet.owner.is_some(), "apprivoise");
+        // Sur la rive, au soleil : il n'etouffe pas, mais prend feu.
+        srv.time = 0.25;
+        for y in 100..shared::chunk::H as i32 {
+            srv.world.set([21, y, 8], AIR, 0);
+        }
+        let k = srv.next_drop;
+        srv.spawn_mob(mk::KUSARE_OMUGAI, Vec3::new(8.5 + 13.0, 100.0, 8.5), 0.0, 15.0);
+        run(&mut srv, 300);
+        let m = fin(&srv, k);
+        assert_eq!(m.omugai.air, MAX_AIR);
+        assert!(m.hp < 15.0, "il brule : {}", m.hp);
+        // Chair putride : 0 a 3, tue par un joueur.
+        let mut rng = Rng::new(5);
+        assert!((0..30).all(|_| kusare_loot(true, 0, &mut rng).first().is_none_or(|st| st.id == items::ROTTEN && st.n <= 3)));
+        assert!(kusare_loot(false, 3, &mut rng).is_empty());
     }
 }

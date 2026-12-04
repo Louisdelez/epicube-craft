@@ -724,7 +724,7 @@ impl Server {
             m.pet.variant = s.variant.min(shared::woods::TAKE);
         }
         // L'omugai : son maitre, sa selle et son armure.
-        if s.kind == mk::OMUGAI {
+        if mk::omugai_kind(s.kind) {
             m.pet.owner = s.owner.clone().filter(|k| !k.is_empty());
             m.pet.kept = true;
             let mut gear = s.cargo.clone();
@@ -972,7 +972,7 @@ impl Server {
         let mounts: HashMap<u32, (u32, u8, Vec3)> = self
             .mobs
             .iter()
-            .filter(|v| (mk::equine(v.kind) || v.kind == mk::CHICKEN) && v.hp > 0.0)
+            .filter(|v| (mk::equine(v.kind) || v.kind == mk::CHICKEN || mk::omugai_kind(v.kind)) && v.hp > 0.0)
             .filter_map(|v| match v.ride.seats.first() {
                 Some(crate::bateau::Seat::Mob(x)) => Some((*x, (v.id, v.kind, v.vel))),
                 _ => None,
@@ -1199,7 +1199,7 @@ impl Server {
             } else if m.kind == mk::OSANSHOUO {
                 self.osanshouo_step(m, &scene, &players, &mut acts);
                 self.aquatic_growth(m, &mut acts);
-            } else if m.kind == mk::OMUGAI {
+            } else if mk::omugai_kind(m.kind) {
                 m.love -= DT;
                 m.breed_cd -= DT;
                 self.omugai_step(m, &scene, &players, riders.get(&m.id), &mut acts);
@@ -1969,6 +1969,7 @@ impl Server {
                     // L'osanshouo : rien.
                     None if m.kind == mk::OSANSHOUO => Vec::new(),
                     // L'omugai : sa coquille une fois sur vingt (plus 1 % par niveau de butin), tue par un joueur.
+                    None if mk::kusare_omugai(m.kind) => omugai::kusare_loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                     // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),

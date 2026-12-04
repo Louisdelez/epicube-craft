@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 79] = [
+pub const NAMES: [&str; 81] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -93,6 +93,8 @@ pub const NAMES: [&str; 79] = [
     "tsukimono",
     "kodama",
     "kamaitachi",
+    "kusare_omugai",
+    "sango_omugai",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1175,7 +1177,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         v.push(([0.0, 0.9, -0.02], [0.3, 0.035, 0.26], leather));
         v.push(([0.0, 0.94, -0.02], [0.2, 0.02, 0.18], red));
         v.push(([0.0, 0.94, 0.2], [0.06, 0.05, 0.04], leather));
-    } else if saddle && kind != RAKUDA && kind != OMUGAI {
+    } else if saddle && kind != RAKUDA && !omugai_kind(kind) {
         v.push((s([0.0, 1.31, 0.02]), s([0.33, 0.03, 0.26]), leather));
         v.push((s([0.0, 1.35, 0.02]), s([0.24, 0.02, 0.2]), red));
         v.push((s([0.0, 1.38, 0.22]), s([0.12, 0.04, 0.03]), leather));
@@ -1198,7 +1200,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
         v.push(([0.0, 2.03, 1.36], [0.13, 0.012, 0.012], leather));
     }
     // L'omugai : une selle sur sa coquille, et son armure en plaques sur ses flancs, son dos et son capuchon.
-    if saddle && kind == OMUGAI {
+    if saddle && omugai_kind(kind) {
         v.push(([0.0, 0.96, -0.08], [0.2, 0.03, 0.22], leather));
         v.push(([0.0, 0.99, -0.08], [0.14, 0.02, 0.16], red));
         v.push(([0.0, 1.01, 0.1], [0.1, 0.04, 0.03], leather));
@@ -1206,7 +1208,7 @@ pub fn gear_boxes(kind: u8, saddle: bool, armor: u8, chest: bool) -> Vec<([f32; 
             v.push(([x, 0.74, -0.08], [0.012, 0.2, 0.04], leather));
         }
     }
-    if armor > 0 && kind == OMUGAI {
+    if armor > 0 && omugai_kind(kind) {
         let col = match armor {
             2 => [206, 210, 214],
             3 => [246, 204, 72],
@@ -2304,7 +2306,36 @@ fn osanshouo(v: &mut Vec<Raw>, dead: bool) {
 /// L'omugai, le nautile : une grande coquille enroulee, blanche rayee de brun roux, son ombilic sombre ; devant,
 /// son corps sous un capuchon brun, deux yeux ronds, et une couronne de tentacules.
 fn omugai(v: &mut Vec<Raw>) {
-    let (shell, stripe, navel, skin, hood, tent) = ([240, 232, 214], [170, 84, 52], [92, 60, 48], [214, 168, 138], [132, 82, 58], [226, 186, 156]);
+    nautilus(v, [[240, 232, 214], [170, 84, 52], [92, 60, 48], [214, 168, 138], [132, 82, 58], [226, 186, 156]]);
+}
+
+/// Le kusare-omugai, le nautile mort-vivant : la coquille ternie et verdie, fendue et trouee, la chair blafarde, des
+/// yeux qui luisent ; des algues qui pendent. Le sango-omugai, des mers chaudes, porte des touffes de corail.
+fn kusare_omugai(v: &mut Vec<Raw>, coral: bool) {
+    nautilus(v, [[176, 186, 164], [78, 100, 74], [52, 60, 50], [150, 174, 140], [92, 108, 82], [168, 190, 150]]);
+    // Les trous et les fentes de la coquille.
+    for (y, z) in [(0.66, -0.3), (0.36, 0.04), (0.78, 0.1)] {
+        pair(v, [0.302, y, z], [0.004, 0.05, 0.06], [40, 46, 40]);
+    }
+    r(v, [0.0, 0.942, -0.22], [0.012, 0.004, 0.12], [40, 46, 40], [0.0, 25.0, 0.0]);
+    // Les yeux qui luisent.
+    pair(v, [0.243, 0.455, 0.405], [0.003, 0.03, 0.03], [120, 240, 200]);
+    // Des algues qui pendent sous la coquille.
+    for (x, z, l) in [(0.18, -0.3, 0.12), (-0.12, -0.2, 0.09), (0.02, -0.42, 0.14)] {
+        b(v, [x, 0.1 - l * 0.5 + 0.06, z], [0.015, l, 0.015], [60, 120, 70]);
+    }
+    if coral {
+        // Les touffes de corail : corne rose, cerveau orange, eventail violet.
+        for (c, h, col) in [([0.12, 0.98, -0.2], [0.05, 0.06, 0.05], [236, 108, 150]), ([-0.1, 0.98, 0.0], [0.06, 0.04, 0.06], [246, 150, 70]), ([0.31, 0.7, -0.26], [0.03, 0.07, 0.06], [170, 96, 200]), ([-0.31, 0.3, -0.1], [0.03, 0.05, 0.05], [236, 108, 150])] {
+            b(v, c, h, col);
+        }
+        r(v, [0.12, 1.06, -0.2], [0.015, 0.05, 0.015], [236, 108, 150], [0.0, 0.0, 25.0]);
+        r(v, [0.16, 1.05, -0.17], [0.015, 0.04, 0.015], [236, 108, 150], [0.0, 0.0, -30.0]);
+    }
+}
+
+/// Le corps d'un nautile, de ces couleurs : coquille, rayures, ombilic, chair, capuchon, tentacules.
+fn nautilus(v: &mut Vec<Raw>, [shell, stripe, navel, skin, hood, tent]: [Col; 6]) {
     b(v, [0.0, 0.52, -0.08], [0.3, 0.42, 0.38], shell);
     for (y, z, a) in [(0.8, 0.12, 30.0), (0.86, -0.12, 0.0), (0.72, -0.34, -40.0), (0.4, -0.44, -80.0), (0.18, -0.26, 60.0)] {
         r(v, [0.301, y, z], [0.004, 0.16, 0.05], stripe, [a, 0.0, 0.0]);
@@ -2428,6 +2459,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),
         KAMAITACHI => kamaitachi(&mut v),
+        KUSARE_OMUGAI => kusare_omugai(&mut v, false),
+        SANGO_OMUGAI => kusare_omugai(&mut v, true),
         _ => player(&mut v),
     }
     v

@@ -163,6 +163,21 @@ pub const KODAMA_MOB: u8 = 77;
 /// Le kamaitachi, la belette du vent (le breeze) : il bondit autour de sa proie et lui souffle des rafales ; les tirs
 /// rebondissent sur lui.
 pub const KAMAITACHI: u8 = 78;
+/// Le kusare-omugai, le nautile mort-vivant (zombie nautilus) : un omugai qui ne craint pas l'air mais brule au soleil ;
+/// le funayurei arme d'un yari le monte parfois.
+pub const KUSARE_OMUGAI: u8 = 79;
+/// Le sango-omugai, le kusare-omugai des mers chaudes, couvert de corail (la variante corail du zombie nautilus).
+pub const SANGO_OMUGAI: u8 = 80;
+
+/// L'omugai et ses morts-vivants (AbstractNautilus).
+pub fn omugai_kind(kind: u8) -> bool {
+    matches!(kind, OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI)
+}
+
+/// Le nautile mort-vivant, nu ou couvert de corail (ZombieNautilus).
+pub fn kusare_omugai(kind: u8) -> bool {
+    matches!(kind, KUSARE_OMUGAI | SANGO_OMUGAI)
+}
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -333,6 +348,8 @@ pub fn sheet(kind: u8) -> Sheet {
         IRUKA => sh(10.0, 7.2, 3.0, 0.0, 16.0, (0.45, 0.6)),
         OSANSHOUO => sh(14.0, 6.0, 2.0, 0.0, 16.0, (0.375, 0.42)),
         OMUGAI => sh(15.0, 6.0, 3.0, 0.0, 16.0, (0.4375, 0.95)),
+        // Le zombie nautilus : un dixieme plus vif.
+        KUSARE_OMUGAI | SANGO_OMUGAI => sh(15.0, 6.6, 3.0, 0.0, 16.0, (0.4375, 0.95)),
         // L'allay : 20 PV, 0,35 x 0,6.
         KESARAN => sh(20.0, 1.6, 0.0, 0.0, 16.0, (0.175, 0.6)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
@@ -350,7 +367,7 @@ pub fn age_lockable(kind: u8) -> bool {
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
 pub fn aquatic(kind: u8) -> bool {
-    matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO | OMUGAI) || is_fish(kind)
+    matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO) || omugai_kind(kind) || is_fish(kind)
 }
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
@@ -562,7 +579,7 @@ pub fn chested(kind: u8) -> bool {
 
 /// Ce qui prend une selle (can_equip_saddle) : les equides, sauf la kamoshika, et le sanglier.
 pub fn saddleable(kind: u8) -> bool {
-    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI)
+    matches!(kind, UMA | ROBA | RABA | RAKUDA | PIG | HONE_UMA | KUSARE_UMA) || omugai_kind(kind)
 }
 
 /// Un equide qui se cabre (canPerformRearing) : tous, sauf le rakuda.
@@ -586,7 +603,7 @@ pub fn max_temper(kind: u8) -> i32 {
 
 /// Ce qui se monte : les vehicules, les equides et le sanglier sous sa selle.
 pub fn rideable(kind: u8) -> bool {
-    vehicle(kind) || equine(kind) || kind == PIG || kind == OMUGAI
+    vehicle(kind) || equine(kind) || kind == PIG || omugai_kind(kind)
 }
 
 /// Les qualites d'un equide : (vie, vitesse, saut), en attributs de Minecraft (la vitesse en blocs par tick).
@@ -763,7 +780,7 @@ pub fn seats(kind: u8) -> usize {
     match kind {
         BOAT => 2,
         RAKUDA => 2,
-        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI => 1,
+        CART | CHEST_BOAT | UMA | ROBA | RABA | KAMOSHIKA | PIG | HONE_UMA | KUSARE_UMA | OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => 1,
         _ => 0,
     }
 }
@@ -871,7 +888,7 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
         // Le samourai squelette sur sa tsuchigumo : a cheval sur son dos (Spider : attache a 0,65).
         SPIDER => [0.0, 0.68, 0.0],
         // Sur l'omugai : a cheval sur sa coquille.
-        OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
+        OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
         _ => [0.0, 0.3, 0.0],
     }
 }
@@ -951,7 +968,7 @@ pub fn food(kind: u8, id: Id) -> bool {
         YAMANEKO | IRUKA => matches!(id, items::RAW_FISH | items::RAW_SAKE),
         OSANSHOUO => id == items::NETTAIGYO_BUCKET,
         // L'omugai : tout poisson, cru ou grille, et tout seau de poisson.
-        OMUGAI => matches!(id, items::RAW_FISH | items::RAW_SAKE | items::COOKED_FISH | items::COOKED_SABA | items::FUGU | items::NETTAIGYO) || items::fish_bucket(id).is_some_and(|k| k != OTAMA && k != OSANSHOUO),
+        OMUGAI | KUSARE_OMUGAI | SANGO_OMUGAI => matches!(id, items::RAW_FISH | items::RAW_SAKE | items::COOKED_FISH | items::COOKED_SABA | items::FUGU | items::NETTAIGYO) || items::fish_bucket(id).is_some_and(|k| k != OTAMA && k != OSANSHOUO),
         // Le mejiro : toutes les graines (PARROT_FOOD : ble, melon, citrouille, betterave, torche-fleur, sarracenie).
         MEJIRO => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SUIKA_SEEDS | items::KABU_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
