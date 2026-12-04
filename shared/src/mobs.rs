@@ -779,6 +779,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             [yaw.sin() * f, 1.4, yaw.cos() * f]
         }
         PIG => [0.0, 0.32, 0.0],
+        // Le petit oni sur sa poule : a mi-hauteur moins 0,1, un dixieme de bloc en arriere (Chicken.positionRider).
+        CHICKEN => [-yaw.sin() * 0.1, 0.25, -yaw.cos() * 0.1],
         // Sur l'omugai : a cheval sur sa coquille.
         OMUGAI => [-yaw.sin() * 0.1, 0.45, -yaw.cos() * 0.1],
         _ => [0.0, 0.3, 0.0],

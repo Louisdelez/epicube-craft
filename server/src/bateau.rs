@@ -499,7 +499,8 @@ impl Server {
     /// vehicule.
     pub(crate) fn tick_seats(&mut self) {
         // Les passagers partis (morts, deconnectes, descendus, teleportes) perdent leur place.
-        let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::rideable(self.mobs[i].kind)).collect();
+        // La poule d'un jockey porte son petit oni.
+        let vehicles: Vec<usize> = (0..self.mobs.len()).filter(|&i| mk::rideable(self.mobs[i].kind) || self.mobs[i].jockey).collect();
         let mut changed = Vec::new();
         for &i in &vehicles {
             let v = self.mobs[i].id;

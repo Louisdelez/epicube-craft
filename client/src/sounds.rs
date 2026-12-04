@@ -350,6 +350,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             3 => audio::play_tuned("coup_metal", Some(at), 0.4, 1.8, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
+        // L'oni : il frappe une porte en bois, la porte cede, il pietine des oeufs d'umigame.
+        kind::ONI => match pitch {
+            0 => audio::play_tuned("coup_bois", Some(at), 0.9, 0.7, audio::RANGE),
+            1 => audio::play_tuned("casse_bois", Some(at), 1.0, 0.8, audio::RANGE),
+            _ => audio::play_tuned("coup_terre", Some(at), 0.5, 1.4, audio::RANGE),
+        },
         // L'omugai : il claque, mange, se rue, sa ruee est prete, il fait confiance.
         kind::OMUGAI => match pitch {
             0 => audio::play_tuned("coup_bois", Some(at), 0.4, 1.7, audio::RANGE),

@@ -34,6 +34,8 @@ pub struct Query {
     pub max_len: f64,
     /// Distance (de Manhattan, en blocs) a laquelle la cible est tenue pour atteinte.
     pub reach: i32,
+    /// Elle passe les portes en bois fermees (l'oni qui les enfonce : GroundPathNavigation.setCanOpenDoors).
+    pub doors: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -92,7 +94,8 @@ fn stand(w: &impl BlockSource, q: &Query, x: i32, y: i32, z: i32) -> Option<f64>
         return None;
     }
     // Une porte fermee barre le passage, meme si son panneau laisse de la place dans la case.
-    let closed = |y: i32| w.cell(x, y, z).is_some_and(|(b, m)| blocks::closed_door(b, m));
+    // L'oni qui enfonce les portes compte passer celles en bois.
+    let closed = |y: i32| w.cell(x, y, z).is_some_and(|(b, m)| blocks::closed_door(b, m) && !(q.doors && b == blocks::DOOR));
     if closed(y) || closed(y + 1) {
         return None;
     }
@@ -311,7 +314,7 @@ mod tests {
     }
 
     fn zombie() -> Query {
-        Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 64.0, reach: 0 }
+        Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 64.0, reach: 0, doors: false }
     }
 
     #[test]

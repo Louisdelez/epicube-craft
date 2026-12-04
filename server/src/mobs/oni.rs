@@ -18,7 +18,12 @@
 //!   frappe et appelle les oni alentour ; en difficile, il appelle des renforts (0 a 10 % de chances, 50 a 75 % de
 //!   plus pour un chef, 5 % de moins a chaque renfort) ; un oni sur vingt fois le multiplicateur est un chef (2 a 5
 //!   fois les PV) ; sa portee de traque double parfois ; en feu et les mains vides, il enflamme qui il frappe ;
-//!   abattu par un joueur, il laisse parfois un lingot de fer, un daikon ou du soja.
+//!   abattu par un joueur, il laisse parfois un lingot de fer, un daikon ou du soja ;
+//! - les portes et les oeufs (BreakDoorGoal, ZombieAttackTurtleEggGoal) : l'oni qui en a le droit (un sur dix fois le
+//!   multiplicateur, et les chefs) passe par les portes en bois et, en difficile, les enfonce en 240 ticks ; sans
+//!   cible, l'oni va trepigner sur les oeufs d'umigame a 24 blocs et les ecrase ;
+//! - le jockey : un petit oni sur vingt monte une poule voisine, sinon un sur vingt nait sur la sienne ; la poule ne
+//!   pond plus, s'en va comme un monstre et rapporte 10 points d'experience.
 use super::*;
 
 /// La chance qu'une piece d'equipement de naissance tombe a la mort (Mob.DEFAULT_EQUIPMENT_DROP_CHANCE).
@@ -50,6 +55,22 @@ pub(crate) struct Horde {
     pub(crate) steady: f64,
     /// Il enfonce les portes en bois (en difficile).
     pub(crate) doors: bool,
+    /// La porte qu'il enfonce (sa moitie basse), et depuis combien de ticks (BreakDoorGoal : 240).
+    pub(crate) door: Option<([i32; 3], i32)>,
+    /// Les oeufs d'umigame vises (ZombieAttackTurtleEggGoal), les ticks depuis qu'il y est, ceux passes a y aller, et
+    /// l'attente avant de chercher encore.
+    pub(crate) egg: Option<[i32; 3]>,
+    pub(crate) egg_t: i32,
+    pub(crate) egg_try: i32,
+    pub(crate) egg_cd: i32,
+}
+
+/// Le temps qu'il faut a l'oni pour enfoncer une porte (Zombie.getDoorBreakTime... BreakDoorGoal.DEFAULT_DOOR_BREAK_TIME).
+pub(crate) const DOOR_BREAK: i32 = 240;
+
+/// Des oeufs d'umigame que l'oni peut venir pietiner : rien au-dessus sur deux blocs (RemoveBlockGoal.isValidTarget).
+fn egg_spot(world: &World, p: [i32; 3]) -> bool {
+    world.get(p).is_some_and(|(b, _)| b == UMIGAME_TAMAGO) && (1..=2).all(|dy| world.get([p[0], p[1] + dy, p[2]]).is_some_and(|(b, _)| b == AIR))
 }
 
 /// L'ecart de portee de toute creature qui nait (Mob.finalizeSpawn : `triangle(0, 0,11485)`).
@@ -229,6 +250,17 @@ impl Server {
         }
         let can_pick = self.rng.d() < 0.55 * special;
         let baby = kind == mk::ZOMBIE && self.rng.d() < 0.05;
+        // Le jockey : un petit oni sur vingt monte une poule a 5 blocs (3 en hauteur), sinon un sur vingt nait sur une
+        // poule a lui (Zombie.finalizeSpawn).
+        let jockey = if !baby {
+            0
+        } else if self.rng.d() < 0.05 {
+            1
+        } else if self.rng.d() < 0.05 {
+            2
+        } else {
+            0
+        };
         // La horde (Zombie.handleAttributes) : renforts, recul, portee, et un chef de temps en temps.
         let mut horde = Horde { range: self.rng.d() * RANGE_SPREAD - self.rng.d() * RANGE_SPREAD, ..Horde::default() };
         if kind == mk::ZOMBIE {
@@ -262,6 +294,135 @@ impl Server {
             let msg = Self::mob_msg(m);
             self.broadcast(msg, None);
         }
+        if jockey > 0 {
+            self.chicken_jockey(id, jockey == 2);
+        }
+    }
+
+    /// Le petit oni monte une poule : la premiere qui n'est pas montee dans sa boite elargie de 5 blocs (3 en hauteur),
+    /// ou une poule nee pour lui (`own`).
+    fn chicken_jockey(&mut self, id: u32, own: bool) {
+        let Some(at) = self.mobs.iter().find(|m| m.id == id).map(|m| m.pos) else { return };
+        let (hw, h) = mk::size(mk::ZOMBIE);
+        let (chw, ch) = mk::size(mk::CHICKEN);
+        let hen = if own {
+            let hen = self.next_drop;
+            self.spawn_mob(mk::CHICKEN, at, 0.0, mk::max_hp(mk::CHICKEN));
+            self.mobs.iter().any(|c| c.id == hen).then_some(hen)
+        } else {
+            self.mobs
+                .iter()
+                .filter(|c| c.kind == mk::CHICKEN && c.hp > 0.0 && c.ride.seats.is_empty() && c.seat.is_none())
+                .filter(|c| (c.pos.x - at.x).abs() <= hw + chw + 5.0 && (c.pos.z - at.z).abs() <= hw + chw + 5.0 && c.pos.y <= at.y + h * 0.5 + 3.0 && c.pos.y + ch >= at.y - 3.0)
+                .map(|c| c.id)
+                .next()
+        };
+        let Some(hen) = hen else { return };
+        if let Some(c) = self.mobs.iter_mut().find(|c| c.id == hen) {
+            c.jockey = true;
+            c.ride.seats.push(crate::bateau::Seat::Mob(id));
+        }
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+            m.seat = Some(hen);
+        }
+    }
+
+    /// BreakDoorGoal : l'oni qui en a le droit, en difficile, enfonce la porte en bois fermee qui barre les deux
+    /// prochaines etapes de son chemin (a 1,5 bloc) : 240 ticks, un coup une fois sur vingt ; il renonce a 2 blocs du
+    /// centre de la porte, ou si elle s'ouvre. Elle tombe sans rien laisser.
+    pub(super) fn oni_door_step(&mut self, m: &mut Mob) {
+        if !m.horde.doors || m.hp <= 0.0 || m.seat.is_some() {
+            return;
+        }
+        let allowed = self.rules.difficulty == shared::rules::HARD && self.game.on(shared::gamerules::MOB_GRIEFING);
+        let closed = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == DOOR && blocks::closed_door(b, bm));
+        let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
+        if let Some((p, t)) = m.horde.door {
+            if !allowed || !closed(&self.world, p) || center(p).distance(m.pos) >= 2.0 || t > DOOR_BREAK {
+                m.horde.door = None;
+            }
+        }
+        if m.horde.door.is_none() && allowed {
+            let near = |c: [i32; 3]| Vec3::new(c[0] as f64 + 0.5 - m.pos.x, 0.0, c[2] as f64 + 0.5 - m.pos.z).length_squared() <= 2.25;
+            let found = m.path.iter().take(2).map(|n| cell(*n)).flat_map(|c| [c, [c[0], c[1] + 1, c[2]]]).find(|&c| closed(&self.world, c) && near(c));
+            m.horde.door = found.map(|c| {
+                let upper = self.world.get(c).is_some_and(|(_, bm)| bm & DOOR_UPPER != 0);
+                ([c[0], c[1] - upper as i32, c[2]], 0)
+            });
+        }
+        let Some((p, t)) = m.horde.door.as_mut() else { return };
+        *t += 1;
+        let (p, t) = (*p, *t);
+        if self.rng.range(0, 20) == 0 {
+            self.sound(p, shared::proto::sound::ONI, 0);
+        }
+        if t == DOOR_BREAK {
+            self.break_block(p, false);
+            self.sound(p, shared::proto::sound::ONI, 1);
+            m.horde.door = None;
+        }
+    }
+
+    /// ZombieAttackTurtleEggGoal : sans cible, l'oni cherche des oeufs d'umigame a 24 blocs (3 en hauteur), les
+    /// rejoint, y trepigne trois secondes (un saut tous les deux ticks) puis les ecrase tous. Il cherche toutes les
+    /// 10 a 20 secondes s'il n'en trouve pas, une seconde apres en avoir trouve ; il renonce apres une minute de route.
+    pub(super) fn oni_egg_step(&mut self, m: &mut Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        if m.kind != mk::ZOMBIE || m.target.is_some() || m.seat.is_some() || !self.game.on(shared::gamerules::MOB_GRIEFING) {
+            m.horde.egg = None;
+            return None;
+        }
+        if let Some(e) = m.horde.egg.filter(|e| egg_spot(&self.world, *e)) {
+            m.horde.egg_try += 1;
+            if m.horde.egg_try <= 1200 {
+                let goal = Vec3::new(e[0] as f64 + 0.5, e[1] as f64 + 1.0, e[2] as f64 + 0.5);
+                let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
+                if flat.length() <= 1.0 && (goal.y - m.pos.y).abs() <= 1.0 {
+                    m.horde.egg_t += 1;
+                    if m.horde.egg_t % 2 == 0 && m.on_ground {
+                        m.vel.y = 6.0;
+                    }
+                    if m.horde.egg_t % 6 == 0 {
+                        self.sound(e, shared::proto::sound::ONI, 2);
+                    }
+                    if m.horde.egg_t > 60 {
+                        self.world.set(e, AIR, 0);
+                        self.sound(e, shared::proto::sound::UMIGAME, super::umigame::S_BREAK);
+                        m.horde.egg = None;
+                    }
+                    return Some((Vec3::ZERO, None));
+                }
+                m.horde.egg_t = 0;
+                return Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())));
+            }
+        }
+        m.horde.egg = None;
+        m.horde.egg_cd -= 1;
+        if m.horde.egg_cd > 0 {
+            return None;
+        }
+        // Couche par couche (0, 1, -1, 2, -2, 3, -3), anneau par anneau, comme MoveToBlockGoal.findNearestBlock.
+        let c = cell(m.pos);
+        let mut found = None;
+        'search: for dy in [0, 1, -1, 2, -2, 3, -3] {
+            for r in 0..=24i32 {
+                for dx in -r..=r {
+                    for dz in -r..=r {
+                        if dx.abs() != r && dz.abs() != r {
+                            continue;
+                        }
+                        let p = [c[0] + dx, c[1] + dy - 1, c[2] + dz];
+                        if egg_spot(&self.world, p) {
+                            found = Some(p);
+                            break 'search;
+                        }
+                    }
+                }
+            }
+        }
+        m.horde.egg = found;
+        (m.horde.egg_t, m.horde.egg_try) = (0, 0);
+        m.horde.egg_cd = if found.is_some() { 20 } else { 200 + self.rng.range(0, 200) };
+        None
     }
 
     /// Mob.aiStep : la creature qui a le droit de ramasser prend ce qu'elle touche, si elle le prefere.
@@ -435,6 +596,13 @@ impl Server {
                 }
                 if weapon != 0 {
                     m.hand = Some(Stack::new(weapon, 1));
+                }
+            }
+            // Le petit oni monte sa poule.
+            if tier == 9 {
+                self.chicken_jockey(id, true);
+                for c in self.mobs.iter_mut().filter(|c| c.jockey) {
+                    c.yaw = std::f64::consts::PI;
                 }
             }
         }
@@ -655,5 +823,106 @@ mod tests {
         let rare = [items::IRON_INGOT, items::CARROT_ITEM, items::EDAMAME];
         assert!(srv.drops.iter().any(|d| rare.contains(&d.stack.id) && d.stack.n == 1), "le butin rare");
         assert!(!srv.drops.iter().any(|d| d.stack.id == items::SOY_BEANS));
+    }
+
+    /// D10c : l'oni enfonce la porte en bois de son chemin en 240 ticks (en difficile) ; il compte la passer ; le
+    /// petit oni monte sa poule ; l'oni va ecraser les oeufs d'umigame.
+    #[test]
+    fn doors_jockeys_and_eggs() {
+        let mut srv = Server::new(7, None);
+        srv.spawning = false;
+        srv.rules.difficulty = shared::rules::HARD;
+        srv.day = 96;
+        srv.time = 0.75;
+        for dz in -2..=2 {
+            for dx in -2..=2 {
+                srv.world.ensure((dx, dz));
+            }
+        }
+        for dz in -12..=28 {
+            for dx in -12..=28 {
+                srv.world.set([8 + dx, 299, 8 + dz], STONE, 0);
+                for dy in 0..=3 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        // Un mur d'un bout a l'autre, une porte en bois fermee au milieu.
+        for x in -4..=36 {
+            for y in 300..=302 {
+                srv.world.set([x, y, 12], STONE, 0);
+            }
+        }
+        let door = [8, 300, 12];
+        srv.world.set(door, DOOR, 0);
+        srv.world.set([8, 301, 12], DOOR, DOOR_UPPER);
+        srv.world.set([8, 302, 12], STONE, 0);
+        // Le chemin : par la porte pour qui l'enfonce, nulle part sinon.
+        let mut q = shared::path::Query { hw: 0.3, h: 1.95, max_nodes: 560, max_fall: 3, max_len: 35.0, reach: 0, doors: true };
+        let (from, to) = (Vec3::new(8.5, 300.0, 9.5), Vec3::new(8.5, 300.0, 16.5));
+        let through = shared::path::find(&srv.world, &q, from, to).unwrap_or_default();
+        assert!(through.last().is_some_and(|p| p.z > 13.0), "par la porte");
+        q.doors = false;
+        let blocked = shared::path::find(&srv.world, &q, from, to).unwrap_or_default();
+        assert!(blocked.last().is_none_or(|p| p.z < 12.0), "pas de passage");
+        // L'oni devant la porte : 239 ticks, elle tient ; au 240e elle tombe, sans rien laisser. En normal, jamais.
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(8.5, 300.0, 11.2), 0.0, 20.0);
+        let i = srv.mobs.iter().position(|m| m.id == id).unwrap();
+        let mut m = srv.mobs.swap_remove(i);
+        m.horde.doors = true;
+        m.path = vec![Vec3::new(8.5, 300.0, 12.5)];
+        srv.rules.difficulty = shared::rules::NORMAL;
+        for _ in 0..300 {
+            srv.oni_door_step(&mut m);
+        }
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR), "pas en normal");
+        srv.rules.difficulty = shared::rules::HARD;
+        for _ in 0..DOOR_BREAK - 1 {
+            srv.oni_door_step(&mut m);
+        }
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR));
+        srv.oni_door_step(&mut m);
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR));
+        assert_eq!(srv.world.get([8, 301, 12]).map(|x| x.0), Some(AIR));
+        assert!(srv.drops.is_empty(), "la porte enfoncee ne laisse rien");
+        // Le jockey : sa poule a lui, puis une poule voisine.
+        let baby = srv.next_drop;
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(4.5, 300.0, 4.5), -mk::BABY_TIME, 20.0);
+        srv.chicken_jockey(baby, true);
+        let hen = srv.mobs.iter().find(|c| c.kind == mk::CHICKEN).map(|c| c.id).unwrap();
+        assert_eq!(srv.mobs.iter().find(|z| z.id == baby).unwrap().seat, Some(hen));
+        let other = srv.next_drop;
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(18.5, 300.0, 4.5), -mk::BABY_TIME, 20.0);
+        srv.spawn_mob(mk::CHICKEN, Vec3::new(22.5, 300.0, 6.5), 0.0, 4.0);
+        srv.chicken_jockey(other, false);
+        assert!(srv.mobs.iter().find(|z| z.id == other).unwrap().seat.is_some(), "la poule voisine");
+        srv.tick_mobs();
+        srv.tick_seats();
+        let c = srv.mobs.iter().find(|c| c.id == hen).unwrap();
+        assert!(c.jockey && c.ride.seats.len() == 1);
+        let z = srv.mobs.iter().find(|z| z.id == baby).unwrap();
+        assert!((z.pos.y - c.pos.y - 0.25).abs() < 1e-6, "en selle : {} {}", z.pos.y, c.pos.y);
+        // Abattue, la poule d'un jockey rapporte 10 points.
+        let c = srv.mobs.iter_mut().find(|c| c.id == hen).unwrap();
+        (c.hp, c.slayer) = (0.0, Some((0, 0)));
+        srv.xp_due.clear();
+        srv.tick_mobs();
+        assert!(srv.xp_due.iter().any(|x| x.1 == 10));
+        srv.mobs.clear();
+        // Les oeufs d'umigame : l'oni les trouve, y va, et les ecrase.
+        let nest = [20, 300, 8];
+        srv.world.set(nest, UMIGAME_TAMAGO, shared::umigame::meta(3, 0));
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::ZOMBIE, Vec3::new(10.5, 300.0, 8.5), 0.0, 20.0);
+        srv.tick_mobs();
+        assert_eq!(srv.mobs.iter().find(|m| m.id == id).unwrap().horde.egg, Some(nest), "il les a vus");
+        for _ in 0..600 {
+            srv.tick_mobs();
+            if srv.world.get(nest).is_some_and(|x| x.0 == AIR) {
+                break;
+            }
+        }
+        assert_eq!(srv.world.get(nest).map(|x| x.0), Some(AIR), "ecrases");
     }
 }

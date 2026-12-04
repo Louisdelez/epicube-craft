@@ -116,6 +116,8 @@ pub struct Mob {
     pub(crate) loot: oni::Loot,
     /// Ce que l'oni tient de sa naissance pour la horde : renforts, chef, portee (voir `oni`).
     pub(crate) horde: oni::Horde,
+    /// La poule d'un jockey (Chicken.isChickenJockey) : elle ne pond pas, s'en va comme un monstre, rapporte 10 points.
+    pub(crate) jockey: bool,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -288,7 +290,7 @@ fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng
         // La chute acceptee : 3 blocs, plus ce que la creature peut sacrifier de vie face a sa cible.
         let max = m.max_hp();
         let spare = (m.hp - max * 0.33 - (3.0 - difficulty as f64) * 4.0).max(0.0) as i32;
-        let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1 };
+        let q = shared::path::Query { hw, h, max_nodes: (range * 16.0) as usize, max_fall: 3 + spare, max_len: range, reach: 1, doors: m.horde.doors };
         m.path = shared::path::find(world, &q, m.pos, goal).unwrap_or_default();
         m.path_goal = goal;
         m.stuck = 0.0;
@@ -527,6 +529,7 @@ impl Server {
             wear: [None; 3],
             loot: oni::Loot::default(),
             horde: oni::Horde::default(),
+            jockey: false,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -723,7 +726,7 @@ impl Server {
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
-        let kept = |m: &&Mob| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m);
+        let kept = |m: &&Mob| !mk::hostile(m.kind) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -880,7 +883,7 @@ impl Server {
         let mounts: HashMap<u32, (u32, u8, Vec3)> = self
             .mobs
             .iter()
-            .filter(|v| mk::equine(v.kind) && v.hp > 0.0)
+            .filter(|v| (mk::equine(v.kind) || v.kind == mk::CHICKEN) && v.hp > 0.0)
             .filter_map(|v| match v.ride.seats.first() {
                 Some(crate::bateau::Seat::Mob(x)) => Some((*x, (v.id, v.kind, v.vel))),
                 _ => None,
@@ -1005,7 +1008,7 @@ impl Server {
             let stray = (m.kind == mk::NEKO && m.pet.owner.is_none() && !m.pet.kept && m.pet.lived > 2400) || (m.kind == mk::YAMANEKO && !m.yamaneko.trusting && m.yamaneko.lived > 2400);
             // Le kusare-uma sauvage s'en va comme un monstre (ZombieHorse.removeWhenFarAway), sauf en paisible ; un monstre
             // qui doit rester (les cavaliers du piege, setPersistenceRequired) ne part qu'en paisible.
-            let passing = montures::fleeting(m) && m.steed.trap.is_none();
+            let passing = (montures::fleeting(m) && m.steed.trap.is_none()) || m.jockey;
             let monster = crate::naissance::despawns(m.kind);
             if monster && hostile && difficulty == shared::rules::PEACEFUL {
                 m.dead = true;
@@ -1241,7 +1244,7 @@ impl Server {
             // Le karakuri range les coffres, ou se repose (voir `karakuri`).
             let pet = if m.kind == mk::KARAKURI && m.seat.is_none() { self.karakuri_step(m, &players, &golem_busy, speed, &mut paths) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
-            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
+            let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (m.kind == mk::CHICKEN && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
             // AvoidEntityGoal : a 6 blocs d'un okami (d'un neko), le samourai squelette (la lanterne hantee) s'enfuit
             // jusqu'a 12 ; il cesse de tirer, mais la meche deja allumee de la lanterne brule toujours.
             let feared = match m.kind {
@@ -1415,8 +1418,11 @@ impl Server {
                 let fox = if m.kind == mk::KITSUNE { self.kitsune_step(m, &scene, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
                 // Le yamaneko chasse, approche qui tient du poisson sans bouger, fuit les autres (voir `yamaneko`).
                 let wildcat = if m.kind == mk::YAMANEKO { self.yamaneko_step(m, &scene, &players, &offhands, speed, &mut paths, &mut acts, partner.is_some()) } else { None };
+                // L'oni va pietiner les oeufs d'umigame (voir `oni`).
+                let raid = if m.kind == mk::ZOMBIE { self.oni_egg_step(m, speed, &mut paths) } else { None };
                 let snout = if m.kind == mk::BAKU { self.baku_step(m, speed, &mut paths, partner.is_some() || lured.is_some()) } else { None };
                 match (partner, lured, parent) {
+                    _ if raid.is_some() => (want, face) = raid.unwrap_or_default(),
                     _ if ball.is_some() => (want, face) = ball.unwrap_or_default(),
                     _ if snout.is_some() => (want, face) = snout.unwrap_or_default(),
                     _ if fox.is_some() => (want, face) = fox.unwrap_or_default(),
@@ -1521,6 +1527,10 @@ impl Server {
             }
             // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
             self.monster_pick_up(m, &mut acts);
+            // L'oni qui en a le droit enfonce les portes en bois de son chemin (voir `oni`).
+            if m.kind == mk::ZOMBIE {
+                self.oni_door_step(m);
+            }
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
             if m.kind == mk::SHADE {
@@ -1703,7 +1713,7 @@ impl Server {
                         }
                     }
                 }
-                if m.kind == mk::CHICKEN && m.age >= 0.0 {
+                if m.kind == mk::CHICKEN && m.age >= 0.0 && !m.jockey {
                     m.egg -= DT;
                     if m.egg <= 0.0 {
                         m.egg = 300.0 + self.rng.d() * 300.0;
@@ -1748,6 +1758,8 @@ impl Server {
                         mk::BRAISIER => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
+                        // La poule d'un jockey : 10.
+                        mk::CHICKEN if m.jockey => 10,
                         // Le petit oni : deux fois et demie l'adulte.
                         mk::ZOMBIE if m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,

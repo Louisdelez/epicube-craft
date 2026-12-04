@@ -260,6 +260,15 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 69 then
+		-- L'oni : il frappe une porte en bois (0), la porte cede (1), il pietine des oeufs d'umigame (2).
+		local sons = {
+			{ "coup_bois", 0.9, 0.7 },
+			{ "casse_bois", 1.0, 0.8 },
+			{ "coup_terre", 0.5, 1.4 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 2) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 68 then
 		-- Le kesaran-pasaran : il chante un objet en main (0), les mains vides (1), prend un objet (2), on le lui
 		-- reprend (3), il lance son sac (4).
