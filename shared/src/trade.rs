@@ -177,6 +177,10 @@ pub enum Gen {
     Tipped(u8, u8),
     /// Une piece de cuir teinte (DyedArmorForEmeralds) : le cuir ne se teint pas encore, elle est vendue nue.
     Dyed(u8, Id),
+    /// `n` d'un article contre `price` koban (ce que rachete le gyoshonin).
+    Pay(Id, u8, u8),
+    /// Un remede pour `price` koban.
+    Brew(u8, u16),
 }
 
 /// Une ligne de la table : ce qu'elle donne, ses usages, son experience, son multiplicateur.
@@ -381,6 +385,8 @@ pub fn roll(deal: &Deal, seed: u64) -> Offer {
             (koban(price), Some(Stack::new(ARROW, n)), Stack { n, ..crate::potion::stack(TIPPED_ARROW, potion) })
         }
         Dyed(price, id) => (koban(price), None, st(id, 1)),
+        Pay(id, n, price) => (st(id, n), None, koban(price)),
+        Brew(price, potion) => (koban(price), None, crate::potion::stack(POTION, potion)),
     };
     let out = if max_dur(out.id) > 0 && out.dur == 0 { Stack { dur: max_dur(out.id), ..out } } else { out };
     Offer { cost, cost2, out, uses: 0, max_uses: deal.uses, xp: deal.xp, mult: deal.mult, demand: 0 }
@@ -400,9 +406,95 @@ pub fn new_offers(p: u8, level: u8, seed: u64) -> Vec<Offer> {
     out
 }
 
+/// Les trois reserves du gyoshonin, le marchand ambulant (WanderingTrader, VillagerTrades.WANDERING_TRADER_TRADES) :
+/// ce qu'il rachete, ses articles rares, ses articles ordinaires ; il tire deux offres des deux premieres et cinq de
+/// la troisieme, chacune avec sa reserve (ses usages), sans experience ni reassort.
+pub fn trader_pools() -> [Vec<Deal>; 3] {
+    use crate::{dyes, flowers, woods};
+    use Gen::*;
+    let t = |gen: Gen, uses: u8| Deal { gen, uses, xp: 1, mult: 0.05 };
+    let buys = vec![
+        t(Pay(WARA as Id, 1, 1), 2),
+        t(Pay(ROAST_KABOCHA, 4, 1), 2),
+        t(Pay(MILK_BUCKET, 1, 2), 2),
+        t(Pay(WATER_BUCKET, 1, 2), 2),
+        t(Pay(FERMENTED_EYE, 1, 3), 2),
+    ];
+    let mut rare = vec![t(Sell(1, ICE as Id, 1), 6), t(Sell(1, SPORE, 4), 2), t(Brew(5, crate::potion::INVISIBILITY), 1), t(Enchanted(1, tool(PICK, 2)), 1)];
+    rare.extend((0..woods::COUNT).map(|e| t(Sell(1, woods::id(woods::LOG, e) as Id, 8), 4)));
+    let mut common = vec![
+        t(Sell(1, WARABI as Id, 1), 12),
+        t(Sell(1, SATOKIBI as Id, 1), 8),
+        t(Sell(1, KABOCHA as Id, 1), 4),
+        t(Sell(1, FLOWER as Id, 1), 12),
+    ];
+    // Les fleurs de la plage (sans le gekka bijin ferme) : 7 pour le suzuran et le gekka bijin, 8 pour la kakitsubata.
+    for i in 0..flowers::COUNT - 1 {
+        let uses = match i {
+            11 | 14 => 7,
+            2 => 8,
+            _ => 12,
+        };
+        common.push(t(Sell(1, flowers::START + i as B, 1), uses));
+    }
+    for seed in [SEEDS, KABU_SEEDS, KABOCHA_SEEDS, SUIKA_SEEDS] {
+        common.push(t(Sell(1, seed, 1), 12));
+    }
+    common.extend((0..dyes::COUNT).map(|c| t(Sell(1, dyes::dye(c), 3), 12)));
+    common.extend([
+        t(Sell(1, TSUTA as Id, 3), 4),
+        t(Sell(1, SHIITAKE as Id, 3), 4),
+        t(Sell(1, BENITENGU as Id, 3), 4),
+        t(Sell(1, LOTUS as Id, 5), 2),
+        t(Sell(1, SAND as Id, 8), 8),
+        t(Sell(1, AKASUNA as Id, 4), 6),
+        t(Sell(1, STALACTITE as Id, 2), 5),
+        t(Sell(1, NE_TSUCHI as Id, 2), 5),
+        t(Sell(1, MOSS as Id, 2), 5),
+        t(Sell(1, KOMBU as Id, 3), 12),
+        t(Sell(1, CACTUS as Id, 3), 8),
+        t(Sell(3, NETTAIGYO_BUCKET, 1), 4),
+        t(Sell(3, FUGU_BUCKET, 1), 4),
+    ]);
+    common.extend((0..woods::COUNT).map(|e| t(Sell(5, woods::id(woods::SAPLING, e) as Id, 1), 8)));
+    [buys, rare, common]
+}
+
+/// Les neuf offres d'un gyoshonin : deux rachats, deux articles rares, cinq ordinaires, dans cet ordre.
+pub fn trader_offers(seed: u64) -> Vec<Offer> {
+    let mut dice = Dice(seed ^ 0xA076_1D64_78BD_642F);
+    let mut out = Vec::new();
+    for (mut pool, n) in trader_pools().into_iter().zip([2, 2, 5]) {
+        for _ in 0..n {
+            if pool.is_empty() {
+                break;
+            }
+            let k = dice.below(pool.len() as u32) as usize;
+            let deal = pool.remove(k);
+            out.push(roll(&deal, dice.0 ^ k as u64));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le gyoshonin : neuf offres, deux rachats d'abord ; toutes ses lignes se tirent.
+    #[test]
+    fn the_trader_has_nine_offers() {
+        let o = trader_offers(42);
+        assert_eq!(o.len(), 9);
+        assert!(o[..2].iter().all(|x| x.out.id == KOBAN));
+        assert!(o[2..].iter().all(|x| x.cost.id == KOBAN));
+        for pool in trader_pools() {
+            for deal in pool {
+                let x = roll(&deal, 5);
+                assert!(x.cost.n >= 1 && x.out.n >= 1 && x.max_uses >= 1, "{x:?}");
+            }
+        }
+    }
 
     #[test]
     fn every_profession_has_offers_and_a_site() {

@@ -613,6 +613,9 @@ impl Server {
     /// Ouvre la fenetre d'echange avec un villageois, s'il commerce (le petit, le sans-metier et le bon-a-rien
     /// secouent la tete).
     pub(crate) fn open_trade(&mut self, id: u32, mob: u32) {
+        if self.mobs.iter().any(|m| m.id == mob && m.kind == mk::GYOSHONIN) {
+            return self.trader_open(id, mob);
+        }
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && m.kind == mk::VILLAGER) else { return };
         m.folk.ensure_offers();
         if m.age < 0.0 || !m.folk.works() || m.folk.offers.is_empty() {
@@ -628,7 +631,13 @@ impl Server {
     pub(crate) fn send_trades(&self, id: u32, mob: u32) {
         let (Some(c), Some(m)) = (self.clients.get(&id), self.mobs.iter().find(|m| m.id == mob)) else { return };
         let (rep, hero) = (self.reputation(m, id), self.hero_level(id));
+        // Le gyoshonin n'a ni reputation, ni Heros, ni niveau (voir `gyoshonin`).
+        let (rep, hero) = if m.kind == mk::GYOSHONIN { (0, 0) } else { (rep, hero) };
         let offers = m.folk.offers.iter().map(|o| trade::Shown { cost: Stack { n: o.price(rep, hero), ..o.cost }, cost2: o.cost2, out: o.out, base: o.cost.n, sold_out: o.sold_out() }).collect();
+        if m.kind == mk::GYOSHONIN {
+            c.send(ServerMsg::Trades { title: "Gyōshōnin".to_string(), level: 0, xp: [0, 0, 0], offers });
+            return;
+        }
         let lvl = m.folk.level.max(1);
         let lo = trade::LEVEL_XP[(lvl - 1) as usize];
         let hi = trade::LEVEL_XP.get(lvl as usize).copied().unwrap_or(lo);
@@ -666,7 +675,7 @@ impl Server {
     /// Le villageois avec qui ce joueur commerce est-il toujours la, a portee ?
     pub(crate) fn trade_partner(&self, c: &Client) -> Option<u32> {
         let Win::Trade(mob) = c.window else { return None };
-        let m = self.mobs.iter().find(|m| m.id == mob && m.kind == mk::VILLAGER && m.hp > 0.0)?;
+        let m = self.mobs.iter().find(|m| m.id == mob && matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) && m.hp > 0.0)?;
         (c.dim == self.dim && Vec3::from(c.pos).distance(m.pos) <= TRADE_REACH).then_some(mob)
     }
 
@@ -679,7 +688,8 @@ impl Server {
         if offer.sold_out() {
             return;
         }
-        let price = offer.price(self.reputation(m, id), self.hero_level(id));
+        let peddler = m.kind == mk::GYOSHONIN;
+        let price = if peddler { offer.price(0, 0) } else { offer.price(self.reputation(m, id), self.hero_level(id)) };
         let at = m.pos;
         let Some(c) = self.clients.get_mut(&id) else { return };
         if items::count(&c.inv, offer.cost.id) < price as u32 || offer.cost2.is_some_and(|b| items::count(&c.inv, b.id) < b.n as u32) {
@@ -698,6 +708,8 @@ impl Server {
             if let Some(o) = m.folk.offers.get_mut(index as usize) {
                 o.uses += 1;
             }
+        }
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob && !peddler) {
             // Un echange : un bon souvenir de commerce (TRADE).
             m.folk.add_gossip(&key, gossip::TRADING, 2);
             m.folk.xp += offer.xp as u32;
@@ -710,7 +722,11 @@ impl Server {
         // Comme Minecraft : un echange rapporte 3 a 6 points, 5 de plus s'il fait monter de niveau.
         let xp = self.rng.range(3, 7) as u32 + if leveled { 5 } else { 0 };
         self.spawn_xp(at + Vec3::Y * 0.5, xp);
-        self.sound(cell(at), shared::proto::sound::FOLK, 4);
+        if peddler {
+            self.sound(cell(at), shared::proto::sound::GYOSHONIN, 2);
+        } else {
+            self.sound(cell(at), shared::proto::sound::FOLK, 4);
+        }
         self.send_trades(id, mob);
     }
 

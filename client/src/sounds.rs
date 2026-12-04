@@ -117,6 +117,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::NIO => ("coup_metal", 0.5),
         // Le yuki-daruma crisse comme la neige.
         mk::YUKI_DARUMA => ("pas_neige", 1.1),
+        // Le gyoshonin : la voix du villageois, un peu plus grave.
+        mk::GYOSHONIN => ("villageois", 0.85),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -437,6 +439,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         },
         // Le bonsho sonne : un coup de gong grave, qui porte loin.
         kind::BONSHO => audio::play_tuned("gong", Some(at), 1.0, 0.8, audio::RANGE * 2.0),
+        // Le gyoshonin : il boit son remede (0), son lait (1), un echange (2), il refuse (3).
+        kind::GYOSHONIN => match pitch {
+            0 | 1 => audio::play_tuned("mange", Some(at), 0.7, if pitch == 0 { 1.3 } else { 0.9 }, audio::RANGE),
+            2 => audio::play_tuned("villageois", Some(at), 1.0, 1.1, audio::RANGE),
+            _ => audio::play_tuned("villageois", Some(at), 0.8, 0.6, audio::RANGE),
+        },
         // Le yuki-daruma : son lancer (0), sa kabocha otee (1), son eveil (2).
         kind::YUKI_DARUMA => match pitch {
             0 => audio::play_tuned("tir", Some(at), 0.5, 1.6, audio::RANGE),

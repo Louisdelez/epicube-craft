@@ -189,6 +189,9 @@ pub const NIO: u8 = 86;
 pub const YUKI_DARUMA: u8 = 87;
 /// Le modele du yuki-daruma sans sa kabocha.
 pub const YUKI_DARUMA_BARE: u8 = 88;
+/// Le gyoshonin, le marchand ambulant (le wandering trader) : il passe avec deux kamoshika, vend des articles rares
+/// et rachete ce dont il a besoin, puis s'en va.
+pub const GYOSHONIN: u8 = 89;
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
 pub fn shachi_kind(kind: u8) -> bool {
@@ -349,6 +352,8 @@ pub fn sheet(kind: u8) -> Sheet {
         NIO => sh(100.0, 2.2, 15.0, 0.0, 16.0, (0.7, 2.7)),
         // Le golem de neige : 4 PV, 0,2 de vitesse, 0,7 x 1,9.
         YUKI_DARUMA => sh(4.0, 1.76, 0.0, 0.0, 16.0, (0.35, 1.9)),
+        // Le marchand ambulant : 20 PV, 0,7 de vitesse (il flane a 0,35 : 2,2 blocs par seconde), 0,6 x 1,95.
+        GYOSHONIN => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.3, 1.95)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

@@ -158,6 +158,7 @@ local VOIX: { [number]: { any } } = {
 	[84] = { "coup_tissu", 0.7 },
 	[86] = { "coup_metal", 0.5 },
 	[87] = { "pas_neige", 1.1 },
+	[89] = { "villageois", 0.85 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -284,6 +285,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 81 then
 		-- Le bonsho sonne : un coup de gong grave.
 		Bruits.jouer("gong", ou, 1.0, 0.8)
+	elseif genre == 84 then
+		-- Le gyoshonin : il boit son remede (0), son lait (1), un echange (2), il refuse (3).
+		local h = math.floor(hauteur)
+		if h <= 1 then
+			Bruits.jouer("mange", ou, 0.7, if h == 0 then 1.3 else 0.9)
+		elseif h == 2 then
+			Bruits.jouer("villageois", ou, 1.0, 1.1)
+		else
+			Bruits.jouer("villageois", ou, 0.8, 0.6)
+		end
 	elseif genre == 83 then
 		-- Le yuki-daruma : son lancer (0), sa kabocha otee (1), son eveil (2).
 		local h = math.floor(hauteur)

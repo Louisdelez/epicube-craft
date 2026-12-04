@@ -91,7 +91,7 @@ pub(crate) fn leashable(m: &Mob) -> bool {
     match m.kind {
         k if mk::is_boat(k) => true,
         k if mk::vehicle(k) => false,
-        mk::VILLAGER => false,
+        mk::VILLAGER | mk::GYOSHONIN => false,
         mk::OKAMI => m.pet.anger <= 0,
         mk::KUSARE_UMA => montures::tamed(m) || !matches!(m.ride.seats.first(), Some(Seat::Mob(_))),
         k => !mk::hostile(k),

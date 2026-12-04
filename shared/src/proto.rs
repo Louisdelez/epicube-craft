@@ -193,6 +193,8 @@ pub mod sound {
     pub const NIO: u8 = 82;
     /// Le yuki-daruma : 0 son lancer, 1 sa kabocha otee, 2 son eveil.
     pub const YUKI_DARUMA: u8 = 83;
+    /// Le gyoshonin : 0 il boit son remede, 1 son lait, 2 un echange, 3 il refuse.
+    pub const GYOSHONIN: u8 = 84;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

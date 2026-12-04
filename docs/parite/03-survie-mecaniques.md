@@ -639,7 +639,7 @@ proposition est le nom français de la règle.
 | `spawn_monsters` (oui) | apparition des monstres seuls | confondue avec la précédente | `différent` | `apparition_monstres` |
 | `spawn_patrols` (oui) | patrouilles de pillards | pas de patrouille | `absent` | `patrouilles_nobushi` |
 | `spawn_phantoms` (oui) | fantômes | `apparition_des_fantomes` : le makura-gaeshi (D10k) | `identique` | `ittan_momen` |
-| `spawn_wandering_traders` (oui) | marchand ambulant | pas de marchand | `absent` | `colporteur` |
+| `spawn_wandering_traders` (oui) | marchand ambulant | `apparition_des_marchands` : le gyōshōnin vient (D11g) | identique | `apparition_des_marchands` |
 | `spawn_wardens` (oui) | gardien des profondeurs | pas de gardien | `absent` | `gardien_profondeurs` |
 | `spectators_generate_chunks` (oui) | spectateurs chargent le monde | à vérifier | `absent` | `spectateurs_generent` |
 | `spread_vines` (oui) | lianes qui poussent | la liane tsuta s'étend au tick aléatoire tant que la règle est vraie (`server/src/croissance.rs`, D6f) | `identique` | `pousse_lianes` |

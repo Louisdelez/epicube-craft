@@ -45,6 +45,7 @@ pub(crate) mod shachihoko;
 pub(crate) mod iomochi;
 pub(crate) mod nio;
 pub(crate) mod yukidaruma;
+pub(crate) mod gyoshonin;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -167,6 +168,8 @@ pub struct Mob {
     pub(crate) nio: nio::Nio,
     /// Ce que fait un yuki-daruma (voir `yukidaruma`).
     pub(crate) daruma: yukidaruma::Daruma,
+    /// Ce que fait un gyoshonin, ou une de ses kamoshika (voir `gyoshonin`).
+    pub(crate) peddle: gyoshonin::Peddler,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -486,6 +489,7 @@ impl Server {
                     .or_else(|| crate::village::shown_state(m))
                     .or_else(|| nio::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| yukidaruma::shown_state(m).filter(|s| *s > 0))
+                    .or_else(|| gyoshonin::shown_state(m).filter(|s| *s > 0))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -649,6 +653,7 @@ impl Server {
             io: iomochi::Io::default(),
             nio: nio::Nio::default(),
             daruma: yukidaruma::Daruma::default(),
+            peddle: gyoshonin::Peddler::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -699,6 +704,8 @@ impl Server {
         // Le metier d'un villageois, que garde le tsukimono.
         if let Some(f) = s.folk.clone() {
             m.folk = f;
+            // Le gyoshonin et ses kamoshika : leur delai, leur but, l'invisibilite.
+            gyoshonin::restore(m);
         }
         // Un petit garde petit par la tanpopo doree.
         if s.age < -mk::BABY_TIME - 0.5 && mk::age_lockable(s.kind) {
@@ -875,7 +882,7 @@ impl Server {
             .filter(kept)
             .map(|m| MobSave {
                 leash: self.leash_save(m, &rank),
-                folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()),
+                folk: matches!(m.kind, mk::VILLAGER | mk::TSUKIMONO).then(|| m.folk.clone()).or_else(|| gyoshonin::keep(m)),
                 kind: m.kind,
                 pos: m.pos.to_array(),
                 hp: m.hp,
@@ -1069,6 +1076,10 @@ impl Server {
         let mut held = self.held();
         self.folk_see_nio();
         let grudges = self.grudges();
+        // Le marchand ambulant : qui commerce avec lui (et d'ou), le delai de chacun pour ses kamoshika.
+        self.trader_spawner();
+        let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
+        let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1417,6 +1428,9 @@ impl Server {
             // Le Nio garde le village, frappe les monstres et ceux que le village deteste (voir `nio`).
             // Le yuki-daruma fond, seme sa neige, bombarde les monstres (voir `yukidaruma`).
             let pet = if m.kind == mk::YUKI_DARUMA && m.seat.is_none() { self.daruma_step(m, &scene, speed, &mut paths, &mut acts) } else { pet };
+            // Le gyoshonin boit, commerce, fuit, garde son but ; ses kamoshika partent avec lui (voir `gyoshonin`).
+            let pet = if m.kind == mk::GYOSHONIN && m.seat.is_none() { self.trader_step(m, &scene, &buyers, speed, &mut paths, &mut acts) } else { pet };
+            self.trader_llama_step(m, &peddlers);
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -2165,10 +2179,17 @@ impl Server {
             }
         }
 
+        // Le gyoshonin qui s'en va emmene les kamoshika qu'il tient.
+        let gone: Vec<u32> = mobs.iter().filter(|m| m.dead && m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| m.id).collect();
+        for m in mobs.iter_mut().filter(|m| m.peddle.llama && matches!(m.leash.to, Some(shared::proto::Tether::Mob(t)) if gone.contains(&t))) {
+            m.dead = true;
+        }
         for m in mobs.iter().filter(|m| m.dead) {
             acts.push(Act::Send(ServerMsg::MobRemove { id: m.id }));
-            // Sa laisse tombe a terre (celle d'une barque brisee toujours, celle d'une creature selon la regle).
-            if m.leash.to.is_some() && (mk::vehicle(m.kind) || self.game.on(shared::gamerules::ENTITY_DROPS)) {
+            // Sa laisse tombe a terre (celle d'une barque brisee toujours, celle d'une creature selon la regle) ; pas
+            // celle de la kamoshika qui s'en va avec son marchand.
+            let leaving = m.peddle.llama && m.hp > 0.0;
+            if m.leash.to.is_some() && !leaving && (mk::vehicle(m.kind) || self.game.on(shared::gamerules::ENTITY_DROPS)) {
                 acts.push(Act::Drop(m.pos + Vec3::Y * 0.1, Stack::new(items::TSUNA, 1)));
             }
             // Un vehicule ou une monture qui disparait depose ses passagers et laisse tomber ce qu'il porte (la
@@ -3160,6 +3181,7 @@ impl Server {
         self.broadcast(ServerMsg::MobHurt { id: mob_id }, None);
         self.villager_hurt(mob_id, id);
         self.nio_struck(mob_id, compagnons::Foe::Player(id));
+        self.trader_struck(mob_id, compagnons::Foe::Player(id));
         // Un okami frappe se fache ; ceux du joueur s'en prennent a ce qu'il frappe. La kamoshika lui crache dessus.
         self.pet_struck(mob_id, compagnons::Foe::Player(id));
         self.pets_rally(id, compagnons::Foe::Mob(mob_id));
@@ -3252,7 +3274,7 @@ impl Server {
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
-        if m.kind == mk::VILLAGER {
+        if matches!(m.kind, mk::VILLAGER | mk::GYOSHONIN) {
             if c.dead || c.eye().distance(m.pos) > 6.0 {
                 return;
             }

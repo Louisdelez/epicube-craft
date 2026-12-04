@@ -4046,6 +4046,10 @@ impl App {
             if m.shown.distance_squared(eye) > 96.0 * 96.0 {
                 continue;
             }
+            // Le gyoshonin qui a bu son remede d'invisibilite ne se voit pas (son etat).
+            if m.kind == mk::GYOSHONIN && m.state > 0.0 && (m.state as i16) & 1 != 0 {
+                continue;
+            }
             let first = ents.len();
             // Le Braisier brille de lui-meme.
             let mut l = if m.kind == mk::BRAISIER { [0, 255, 0, 0] } else { self.light_at(m.shown + Vec3::Y * 0.5) };

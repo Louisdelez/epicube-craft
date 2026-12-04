@@ -669,12 +669,12 @@ impl App {
                     tip.push(format!("  et {} {} ({})", b.n, items::name(b.id), items::count(&self.inv, b.id)));
                 }
                 if o.sold_out {
-                    tip.push("  Épuisée : il se réassortit à son poste".to_string());
+                    tip.push(if self.trade_level > 0 { "  Épuisée : il se réassortit à son poste" } else { "  Épuisée" }.to_string());
                 }
             }
         }
         // Le niveau du villageois : sa barre d'experience, sous ses offres.
-        if self.window == WindowKind::Trade {
+        if self.window == WindowKind::Trade && self.trade_level > 0 {
             let (x0, yt) = l.top;
             let [xp, lo, hi] = self.trade_xp;
             let k = if hi > lo { ((xp.saturating_sub(lo)) as f32 / (hi - lo) as f32).clamp(0.0, 1.0) } else { 1.0 };

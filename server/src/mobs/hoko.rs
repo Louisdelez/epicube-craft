@@ -320,6 +320,7 @@ impl Server {
                         self.broadcast(ServerMsg::MobHurt { id: mob }, None);
                         self.villager_hurt(mob, id);
                         self.nio_struck(mob, compagnons::Foe::Player(id));
+                        self.trader_struck(mob, compagnons::Foe::Player(id));
                         self.pet_struck(mob, compagnons::Foe::Player(id));
                         self.pets_rally(id, compagnons::Foe::Mob(mob));
                         self.steed_struck(mob, compagnons::Foe::Player(id));

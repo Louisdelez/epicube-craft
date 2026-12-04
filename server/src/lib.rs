@@ -831,6 +831,7 @@ impl Server {
             Ok("veillee") => srv.demo_night(),
             Ok("nio") => srv.demo_nio(),
             Ok("daruma") => srv.demo_daruma(),
+            Ok("gyoshonin") => srv.demo_trader(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),

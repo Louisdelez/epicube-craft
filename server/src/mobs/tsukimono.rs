@@ -43,7 +43,7 @@ impl Server {
         let eye = m.pos + Vec3::Y * h * 0.85;
         let funa = m.kind == mk::FUNAYUREI;
         // Ses proies : les villageois et leur Nio (Zombie : NearestAttackableTargetGoal sur AbstractVillager et IronGolem).
-        let prey = |k: u8| matches!(k, mk::VILLAGER | mk::NIO);
+        let prey = |k: u8| matches!(k, mk::VILLAGER | mk::NIO | mk::GYOSHONIN);
         // Le yuki-daruma qui l'a bombarde, il le poursuit aussi.
         if let Some(v) = m.hunt.and_then(|id| scene.body(id)).filter(|b| (prey(b.kind) || b.kind == mk::YUKI_DARUMA) && b.pos.distance(m.pos) <= range && (!funa || self.funa_ok(day, b.pos))) {
             return Some((v.id, v.pos));
@@ -94,6 +94,7 @@ impl Server {
         self.broadcast(ServerMsg::MobHurt { id: victim }, None);
         // Le Nio frappe se retourne contre l'oni.
         self.nio_struck(victim, compagnons::Foe::Mob(by));
+        self.trader_struck(victim, compagnons::Foe::Mob(by));
         if dead && kind == mk::VILLAGER {
             let turns = match self.rules.difficulty {
                 shared::rules::HARD => true,

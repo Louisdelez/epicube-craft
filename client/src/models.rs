@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 89] = [
+pub const NAMES: [&str; 90] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -103,6 +103,7 @@ pub const NAMES: [&str; 89] = [
     "nio",
     "yuki_daruma",
     "yuki_daruma_nu",
+    "gyoshonin",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1561,6 +1562,47 @@ pub fn folk_boxes(state: i16) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
     out
 }
 
+/// Le gyoshonin, marchand ambulant : un manteau sarcelle, un hakama brun, des waraji ; un sugegasa pointu ; dans le
+/// dos un grand oi-bako de bois a tiroirs, coiffe d'un baluchon furoshiki rouge ; un baton de marche a la main.
+fn gyoshonin(v: &mut Vec<Raw>) {
+    let (skin, coat, hakama, straw, wood, dark) = ([248, 206, 170], [40, 120, 128], [104, 72, 52], [214, 186, 120], [150, 104, 62], [86, 58, 36]);
+    legs(v, [0.12, 0.4, 0.0], [0.13, 0.34, 0.14], hakama, 1);
+    feet(v, [0.12, 0.05, 0.03], [0.12, 0.05, 0.16], straw, 1, 0.74);
+    b(v, [0.0, 1.08, 0.0], [0.27, 0.34, 0.16], coat);
+    b(v, [0.0, 0.84, 0.0], [0.275, 0.06, 0.165], [226, 190, 96]);
+    pair_r(v, [0.09, 1.2, 0.162], [0.035, 0.22, 0.005], [236, 236, 226], [0.0, 0.0, 14.0]);
+    // Les bretelles de l'oi-bako.
+    pair(v, [0.15, 1.18, 0.166], [0.03, 0.26, 0.004], dark);
+    legs(v, [0.38, 1.12, 0.0], [0.1, 0.3, 0.11], coat, -1);
+    feet(v, [0.38, 0.78, 0.0], [0.08, 0.06, 0.09], skin, -1, 1.42);
+    // Le baton de marche, dans la main droite.
+    v.push(Raw { c: Vec3::new(0.38, 0.75, 0.12), h: Vec3::new(0.022, 0.72, 0.022), color: wood, rot: Vec3::ZERO, pivot: Vec3::new(0.38, 1.42, 0.12), leg: -1 });
+    // La tete, une petite barbiche, les yeux plisses de malice.
+    b(v, [0.0, 1.7, 0.0], [0.21, 0.22, 0.21], skin);
+    eyes(v, 0.095, 1.72, 0.212, 0.045, [70, 52, 40]);
+    pair(v, [0.095, 1.78, 0.214], [0.05, 0.01, 0.004], [60, 50, 46]);
+    b(v, [0.0, 1.61, 0.212], [0.035, 0.012, 0.004], [180, 92, 90]);
+    b(v, [0.0, 1.52, 0.2], [0.04, 0.05, 0.02], [70, 62, 60]);
+    // Le sugegasa pointu.
+    b(v, [0.0, 1.95, 0.0], [0.46, 0.025, 0.46], straw);
+    b(v, [0.0, 2.0, 0.0], [0.33, 0.03, 0.33], straw);
+    b(v, [0.0, 2.06, 0.0], [0.2, 0.035, 0.2], straw);
+    b(v, [0.0, 2.12, 0.0], [0.08, 0.035, 0.08], straw);
+    b(v, [0.0, 1.925, 0.0], [0.462, 0.006, 0.462], [170, 140, 80]);
+    // L'oi-bako : une caisse de bois, ses tiroirs, ses ferrures ; le baluchon dessus.
+    b(v, [0.0, 1.2, -0.36], [0.24, 0.42, 0.18], wood);
+    for y in [0.95, 1.2, 1.45] {
+        b(v, [0.0, y, -0.545], [0.2, 0.1, 0.006], [176, 128, 80]);
+        b(v, [0.0, y, -0.553], [0.03, 0.015, 0.004], [210, 180, 90]);
+    }
+    pair(v, [0.245, 1.2, -0.36], [0.006, 0.42, 0.03], dark);
+    b(v, [0.0, 1.73, -0.36], [0.2, 0.11, 0.15], [196, 48, 52]);
+    b(v, [0.0, 1.86, -0.36], [0.06, 0.03, 0.05], [196, 48, 52]);
+    for (x, z) in [(0.1, -0.3), (-0.08, -0.42), (0.02, -0.25)] {
+        b(v, [x, 1.75, z - 0.152], [0.025, 0.025, 0.004], [244, 230, 196]);
+    }
+}
+
 /// Le yuki-daruma : deux boules de neige, une echarpe rouge, des bras de brindilles, deux boutons de charbon ; coiffe
 /// d'une kabocha sculptee, ou nu (`bare`), sa tete de neige aux yeux de charbon et aux joues roses.
 fn yuki_daruma(v: &mut Vec<Raw>, bare: bool) {
@@ -2735,6 +2777,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         NIO => nio(&mut v),
         YUKI_DARUMA => yuki_daruma(&mut v, false),
         YUKI_DARUMA_BARE => yuki_daruma(&mut v, true),
+        GYOSHONIN => gyoshonin(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),
