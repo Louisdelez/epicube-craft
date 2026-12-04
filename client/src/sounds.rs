@@ -133,6 +133,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::OKUBI => ("yurei", 0.5),
         // Le yogan-nuppeppo : un bouillonnement sourd.
         mk::YOGAN_NUPPE => ("plouf", 0.8),
+        // Le gashadokuro : la voix du samourai squelette, bien plus grave.
+        mk::GASHADOKURO => ("squelette", 0.6),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -490,6 +492,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("cerf", Some(at), 0.8, 0.7, audio::RANGE),
         },
         // Le gaki se fache (0) ou grogne.
+        // Le wanyudo s'embrase (0), il crache (1).
+        kind::WANYUDO => match pitch {
+            0 => audio::play_tuned("wanyudo", Some(at), 1.0, 1.1, audio::RANGE),
+            _ => audio::play_tuned("tir", Some(at), 0.7, 0.6, audio::RANGE),
+        },
+        // Le gashadokuro fletrit (0), ou fait claquer ses os (1).
+        kind::GASHADOKURO => match pitch {
+            0 => audio::play_tuned("squelette", Some(at), 0.9, 0.5, audio::RANGE),
+            _ => audio::play_tuned("clic", Some(at), 0.7, 0.6, audio::RANGE),
+        },
         // L'okubi va cracher (0), il crache (1).
         kind::OKUBI => match pitch {
             0 => audio::play_tuned("yurei", Some(at), 1.0, 0.7, 48.0),

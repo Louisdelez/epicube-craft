@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 101] = [
+pub const NAMES: [&str; 103] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -115,6 +115,8 @@ pub const NAMES: [&str; 101] = [
     "okubi",
     "okubi_fire",
     "yogan_nuppe",
+    "gashadokuro",
+    "wanyudo_lit",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -586,6 +588,47 @@ fn yogan_nuppe(v: &mut Vec<Raw>) {
     }
 }
 
+fn gashadokuro(v: &mut Vec<Raw>) {
+    // Gashadokuro : le grand squelette des charniers, haut de 2,4 blocs, aux os noircis de suie, un lambeau de kimono
+    // de deuil sur les hanches, une corde shimenawa effilochee en bandouliere ; son crane aux orbites rouges, sa
+    // machoire qui claque ; il tient son katana a deux pas de lui.
+    let (bone, dark, rag, rope, eye) = ([62, 60, 64], [36, 34, 40], [92, 84, 98], [176, 150, 98], [255, 52, 40]);
+    // Les jambes d'os et leurs genoux.
+    legs(v, [0.12, 0.5, 0.0], [0.065, 0.5, 0.065], bone, 1);
+    legs(v, [0.12, 0.55, 0.0], [0.085, 0.05, 0.085], dark, 1);
+    // Le bassin, le lambeau de kimono.
+    b(v, [0.0, 1.04, 0.0], [0.24, 0.08, 0.14], bone);
+    b(v, [0.0, 0.92, 0.0], [0.26, 0.14, 0.16], rag);
+    b(v, [0.08, 0.72, 0.162], [0.12, 0.08, 0.004], rag);
+    // L'echine et les cotes.
+    b(v, [0.0, 1.38, -0.06], [0.05, 0.28, 0.05], bone);
+    for k in 0..4 {
+        b(v, [0.0, 1.62 - 0.1 * k as f32, 0.02], [0.24 - 0.02 * k as f32, 0.025, 0.13], bone);
+    }
+    b(v, [0.0, 1.72, 0.0], [0.3, 0.05, 0.14], bone);
+    // La shimenawa en bandouliere.
+    r(v, [0.0, 1.42, 0.15], [0.03, 0.34, 0.02], rope, [0.0, 0.0, 38.0]);
+    r(v, [0.0, 1.42, -0.15], [0.03, 0.34, 0.02], rope, [0.0, 0.0, -38.0]);
+    for (x, y) in [(-0.1f32, 1.5f32), (0.1, 1.34)] {
+        b(v, [x, y - 0.08, 0.17], [0.025, 0.07, 0.004], WHITE);
+    }
+    // Les bras d'os.
+    legs(v, [0.36, 1.32, 0.0], [0.055, 0.38, 0.055], bone, -1);
+    legs(v, [0.36, 1.3, 0.0], [0.07, 0.04, 0.07], dark, -1);
+    // Le crane, les orbites rouges, la machoire.
+    b(v, [0.0, 2.08, 0.0], [0.23, 0.2, 0.23], bone);
+    b(v, [0.0, 1.86, 0.03], [0.17, 0.05, 0.18], bone);
+    pair(v, [0.09, 2.1, 0.232], [0.065, 0.06, 0.005], BLACK);
+    pair(v, [0.09, 2.1, 0.238], [0.026, 0.026, 0.004], eye);
+    b(v, [0.0, 2.0, 0.232], [0.03, 0.035, 0.005], BLACK);
+    for x in [-0.1f32, -0.05, 0.0, 0.05, 0.1] {
+        b(v, [x, 1.9, 0.212], [0.016, 0.025, 0.004], [212, 206, 196]);
+    }
+    // Les fissures du crane.
+    r(v, [0.08, 2.24, 0.232], [0.01, 0.06, 0.004], dark, [0.0, 0.0, 30.0]);
+    b(v, [0.0, 2.282, -0.04], [0.12, 0.004, 0.012], dark);
+}
+
 fn jorogumo(v: &mut Vec<Raw>) {
     // Jorogumo : la petite araignee des galeries, au long abdomen jaune barre de bleu nuit, une tache rouge au bout,
     // la tete noire aux yeux rouges, de longues pattes fines baguees de jaune.
@@ -798,9 +841,18 @@ fn yurei(v: &mut Vec<Raw>) {
     b(v, [0.0, 2.33, 0.21], [0.07, 0.04, 0.012], WHITE);
 }
 
-fn wanyudo(v: &mut Vec<Raw>) {
-    // Wanyudo : roue de char enflammee portant un visage furieux en son moyeu.
-    let (wood, face, fire, glow) = ([76, 54, 48], [226, 150, 118], [255, 140, 40], [255, 232, 110]);
+fn wanyudo(v: &mut Vec<Raw>, lit: bool) {
+    // Wanyudo : roue de char enflammee portant un visage furieux en son moyeu ; embrase (`lit`), ses flammes doublent
+    // et flambent tout autour de la jante, son visage rougit.
+    let (wood, face, fire, glow) = ([76, 54, 48], if lit { [242, 120, 92] } else { [226, 150, 118] }, [255, 140, 40], [255, 232, 110]);
+    if lit {
+        for k in 0..12 {
+            let a = k as f32 * 30.0 + 15.0;
+            let (s, c) = a.to_radians().sin_cos();
+            r(v, [c * 0.86, 0.75 + s * 0.86, 0.0], [0.09, 0.17, 0.07], [255, 96, 24], [0.0, 0.0, a - 90.0]);
+            r(v, [c * 1.0, 0.75 + s * 1.0, 0.0], [0.05, 0.09, 0.05], glow, [0.0, 0.0, a - 90.0]);
+        }
+    }
     let (cy, radius) = (0.75, 0.52);
     for k in 0..8 {
         let a = k as f32 * 45.0;
@@ -3094,7 +3146,9 @@ pub fn raw(index: usize) -> Vec<Raw> {
         SPIDER => tsuchigumo(&mut v),
         BOMBYX => lantern(&mut v),
         SHADE => yurei(&mut v),
-        BRAISIER => wanyudo(&mut v),
+        BRAISIER => wanyudo(&mut v, false),
+        WANYUDO_LIT => wanyudo(&mut v, true),
+        GASHADOKURO => gashadokuro(&mut v),
         WYRM => ryujin(&mut v),
         CART => cart(&mut v),
         VILLAGER => villager(&mut v),

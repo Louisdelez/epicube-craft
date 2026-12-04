@@ -519,7 +519,7 @@ et le bois laqué vermillon reste propre à Epicube.
 | `minecraft:lapis_lazuli` | coût des enchantements, teinture bleue | Gunjō `items::GUNJO` (D5d) | différent : paie l'autel, teinture bleue, bloc, four, coffres des mines comme Minecraft ; pas encore vendu par le prêtre ni dans les autres coffres ; ni étoile de feu d'artifice ni bannière | pigment « gunjō » |
 | `minecraft:quartz` | comparateur, observateur, capteur de jour | — (rôle tenu par le cristal de braise `EMBER_CRYSTAL` dans ces recettes, craft.rs:137, 143, 146) | différent : fusionné | — |
 | `minecraft:glowstone_dust` | 4 → bloc ; potions | Cristal de braise `EMBER_CRYSTAL` items.rs:89 | différent : sert aussi de quartz et de poudre de blaze (fusion) | — |
-| `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, `server/src/mobs.rs:92`) | différent : fusionné, n'est pas un combustible | — |
+| `minecraft:blaze_rod` | 120 s de combustible ; alambic ; œil de l'Ender | même cristal de braise (lâché par le wanyūdō, 0-1 tué par un joueur : `server/src/mobs/wanyudo.rs`, D12d) | différent : fusionné, n'est pas un combustible | — |
 | `minecraft:amethyst_shard` | longue-vue, verre teinté, cloche ; garnitures | — (le cristal de roche se ramasse en bloc) | absent | éclat de cristal « suishō » |
 | `minecraft:netherite_scrap` | fragment (ancien débris cuit) | Éclat de tamahagane `TAMA_SHARD` items.rs:158 | identique | — |
 | `minecraft:netherite_ingot` | 4 fragments + 4 lingots d'or | Lingot de tamahagane `TAMAHAGANE` items.rs:100 | identique (sans forme depuis D8d) | — |

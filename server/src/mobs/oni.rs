@@ -227,7 +227,9 @@ impl Server {
         }
         // Le gaki est un oni (ZombifiedPiglin, un Zombie), a son tachi pres.
         let gaki = kind == mk::GAKI;
-        if !mk::oni_kind(kind) && !mk::bone_kind(kind) && !gaki {
+        // Le gashadokuro : son katana de pierre, jamais d'armure (WitherSkeleton.populateDefaultEquipmentSlots).
+        let gasha = kind == mk::GASHADOKURO;
+        if !mk::oni_kind(kind) && !mk::bone_kind(kind) && !gaki && !gasha {
             return;
         }
         let special = self.special_multiplier();
@@ -235,7 +237,7 @@ impl Server {
         let mut gear: [Option<Stack>; 5] = [None; 5];
         // L'armure : le casque d'abord, puis chaque piece suivante, toutes d'une matiere.
         // Le funayurei n'en porte jamais (Drowned.populateDefaultEquipmentSlots).
-        if kind != mk::FUNAYUREI && !gaki && self.rng.d() < 0.15 * special {
+        if kind != mk::FUNAYUREI && !gaki && !gasha && self.rng.d() < 0.15 * special {
             let tier = spawn_tier(self.rng.d());
             let stop = if hard { 0.1 } else { 0.25 };
             for slot in 0..4u8 {
@@ -248,6 +250,8 @@ impl Server {
         // L'arme de l'oni (Zombie.populateDefaultEquipmentSlots).
         if gaki {
             gear[0] = Some(super::gaki::sword());
+        } else if gasha {
+            gear[0] = Some(super::gashadokuro::sword());
         } else if kind == mk::FUNAYUREI {
             gear[0] = self.funa_weapon();
         } else if mk::oni_kind(kind) && self.rng.d() < if hard { 0.05 } else { 0.01 } {

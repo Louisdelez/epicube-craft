@@ -3723,8 +3723,8 @@ impl App {
         let world = &self.world;
         self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
         for p in self.projs.values_mut() {
-            // La boule de feu de l'okubi prend de l'elan, comme sur le serveur.
-            if p.kind == 13 {
+            // Les boules de feu du wanyudo et de l'okubi prennent de l'elan, comme sur le serveur.
+            if p.kind == 1 || p.kind == 13 {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
             } else if p.kind != 1 && p.kind != 4 {
@@ -4420,19 +4420,22 @@ impl App {
                 let grip = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
                 push_item(&mut ents, parts, origin + world(Vec3::new(0.0, 0.21, 0.24) * k), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], 0.24 * k, l);
             }
-            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI))) {
+            if let Some(parts) = shapes.get(&m.gear.0).filter(|_| m.gear.0 != 0 && (mk::oni_kind(m.kind) || matches!(m.kind, mk::KARAKURI | mk::GAKI | mk::GASHADOKURO))) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
                 let pi = std::f32::consts::PI;
                 let golem = m.kind == mk::KARAKURI;
-                let charge = m.state >= 1.0 && !golem && m.kind != mk::GAKI;
+                let charge = m.state >= 1.0 && !golem && !matches!(m.kind, mk::GAKI | mk::GASHADOKURO);
                 let grip = if golem { Quat::from_rotation_y(pi / 2.0) } else { Quat::from_rotation_x(if charge { pi / 2.0 } else { 0.9 }) * Quat::from_rotation_y(pi / 2.0) };
-                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else { 0.6 };
+                let size = if golem { 0.36 } else if items::hoko(m.gear.0).is_some() || m.gear.0 == items::YARI { 0.95 } else if m.kind == mk::GASHADOKURO { 0.85 } else { 0.6 };
                 // Le gaki, maigre, tient son tachi plus pres du corps.
                 let hand = if golem {
                     Vec3::new(0.0, 0.3, 0.22)
                 } else if m.kind == mk::GAKI {
                     Vec3::new(0.25, 0.86, 0.1)
+                } else if m.kind == mk::GASHADOKURO {
+                    // Le gashadokuro, plus grand, au bout de son long bras.
+                    Vec3::new(0.38, 0.98, 0.14)
                 } else {
                     Vec3::new(0.43, if charge { 1.12 } else { 0.9 }, 0.14)
                 };

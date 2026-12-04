@@ -223,8 +223,8 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	for _, t in tirs do
-		if t.genre == 13 then
-			-- La boule de l'okubi prend de l'elan, comme dans le jeu.
+		if t.genre == 1 or t.genre == 13 then
+			-- Les boules du wanyudo et de l'okubi prennent de l'elan, comme dans le jeu.
 			local m = t.vel.Magnitude
 			if m > 0 then
 				t.vel = (t.vel + t.vel / m * 2 * T * dt * 20) * 0.95 ^ (dt * 20)
