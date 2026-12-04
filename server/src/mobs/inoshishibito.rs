@@ -124,7 +124,7 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
         14 => Stack::new(items::KURO_HEN, n(rng, 2, 8)),
         15 => Stack::new(items::ARROW, n(rng, 6, 12)),
         16 => Stack::new(GRAVEL as u16, n(rng, 8, 16)),
-        _ => Stack::new(ABYSS_ROCK as u16, n(rng, 8, 16)),
+        _ => Stack::new(shared::ishi::block(shared::ishi::SUMI) as u16, n(rng, 8, 16)),
     }
 }
 
@@ -154,6 +154,21 @@ fn hold_gold(m: &mut Mob, giver: Option<u32>) {
 }
 
 impl Server {
+    /// Les gardes des bastions que la generation vient de poser (voir `shared::onigashima`) : inoshishi-bito,
+    /// inoshishi-musha et yama-inoshishi, equipes comme a leur naissance, et qui ne s'en vont jamais.
+    pub(crate) fn settle_guards(&mut self) {
+        for (p, kind) in std::mem::take(&mut self.world.new_guards) {
+            let id = self.next_drop;
+            let yaw = self.rng.range(0, 360) as f64;
+            self.spawn_mob(kind, Vec3::from(p), 0.0, mk::max_hp(kind));
+            self.monster_finalize(id);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.kept = true;
+                m.yaw = yaw;
+            }
+        }
+    }
+
     /// Un inoshishi-bito qui nait (Piglin.finalizeSpawn) : un sur cinq est petit ; l'adulte a le dokyu ou le katana
     /// d'or, et chaque piece d'armure d'or une fois sur dix. Le musha a sa hache d'or.
     pub(crate) fn hito_finalize(&mut self, id: u32) {

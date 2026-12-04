@@ -86,7 +86,7 @@ pub struct Bb {
 }
 
 impl Bb {
-    fn hits(&self, o: &Bb) -> bool {
+    pub(crate) fn hits(&self, o: &Bb) -> bool {
         self.x1 >= o.x0 && self.x0 <= o.x1 && self.y1 >= o.y0 && self.y0 <= o.y1 && self.z1 >= o.z0 && self.z0 <= o.z1
     }
 
@@ -97,7 +97,7 @@ impl Bb {
     /// La boite d'une piece de `w` x `h` x `l` qui part de (x, y, z) vers `dir`, decalee de (ox, oy, oz) dans son
     /// propre repere (BoundingBox.orientBox).
     #[allow(clippy::too_many_arguments)]
-    fn orient(x: i32, y: i32, z: i32, ox: i32, oy: i32, oz: i32, w: i32, h: i32, l: i32, dir: u8) -> Bb {
+    pub(crate) fn orient(x: i32, y: i32, z: i32, ox: i32, oy: i32, oz: i32, w: i32, h: i32, l: i32, dir: u8) -> Bb {
         let (y0, y1) = (y + oy, y + h - 1 + oy);
         match dir {
             NORTH => Bb { x0: x + ox, y0, z0: z - l + 1 + oz, x1: x + w - 1 + ox, y1, z1: z + oz },
@@ -431,16 +431,16 @@ fn stairs() -> B {
 }
 
 /// Le dessin d'une piece dans un chunk, en coordonnees de la piece : x en travers, y en hauteur, z vers l'avant.
-struct Painter<'a> {
-    c: &'a mut Chunk,
-    p: &'a Piece,
-    x0: i32,
-    z0: i32,
+pub(crate) struct Painter<'a> {
+    pub(crate) c: &'a mut Chunk,
+    pub(crate) p: &'a Piece,
+    pub(crate) x0: i32,
+    pub(crate) z0: i32,
 }
 
 impl Painter<'_> {
     /// La position du monde d'un point de la piece (getWorldX, getWorldZ).
-    fn world(&self, x: i32, y: i32, z: i32) -> [i32; 3] {
+    pub(crate) fn world(&self, x: i32, y: i32, z: i32) -> [i32; 3] {
         let b = self.p.bb;
         let (wx, wz) = match self.p.dir {
             NORTH => (b.x0 + x, b.z1 - z),
@@ -452,7 +452,7 @@ impl Painter<'_> {
     }
 
     /// Le sens du monde d'un sens de la piece (dx en travers, dz vers l'avant), en indice de `signal::DIRS4`.
-    fn turn(&self, dx: i32, dz: i32) -> u8 {
+    pub(crate) fn turn(&self, dx: i32, dz: i32) -> u8 {
         let (wx, wz) = match self.p.dir {
             NORTH => (dx, -dz),
             WEST => (-dz, dx),
@@ -467,7 +467,7 @@ impl Painter<'_> {
         ((0..16).contains(&lx) && (0..16).contains(&lz) && (1..H as i32 - 1).contains(&w[1])).then_some((lx as usize, w[1] as usize, lz as usize))
     }
 
-    fn put(&mut self, x: i32, y: i32, z: i32, b: B, m: u8) {
+    pub(crate) fn put(&mut self, x: i32, y: i32, z: i32, b: B, m: u8) {
         if let Some((lx, ly, lz)) = self.local(self.world(x, y, z)) {
             let i = crate::chunk::idx(lx, ly, lz);
             self.c.b[i] = b;
@@ -475,13 +475,13 @@ impl Painter<'_> {
         }
     }
 
-    fn get(&self, x: i32, y: i32, z: i32) -> B {
+    pub(crate) fn get(&self, x: i32, y: i32, z: i32) -> B {
         self.local(self.world(x, y, z)).map(|(lx, ly, lz)| self.c.get(lx, ly, lz)).unwrap_or(AIR)
     }
 
     /// Une boite pleine (generateBox).
     #[allow(clippy::too_many_arguments)]
-    fn fill(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, b: B) {
+    pub(crate) fn fill(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32, b: B) {
         for y in y0..=y1 {
             for z in z0..=z1 {
                 for x in x0..=x1 {
@@ -493,7 +493,11 @@ impl Painter<'_> {
 
     /// Une pile qui descend jusqu'a la roche, a travers l'air et la lave (fillColumnDown).
     fn pile(&mut self, x: i32, y: i32, z: i32) {
-        let k = kuro();
+        self.pile_with(x, y, z, kuro());
+    }
+
+    /// Une pile de ce bloc.
+    pub(crate) fn pile_with(&mut self, x: i32, y: i32, z: i32, k: B) {
         let mut y = y;
         while y > 1 && matches!(self.get(x, y, z), AIR | LAVA | WATER) {
             self.put(x, y, z, k, 0);
@@ -503,8 +507,13 @@ impl Painter<'_> {
 
     /// Une marche qui monte vers (dx, dz).
     fn step(&mut self, x: i32, y: i32, z: i32, dx: i32, dz: i32) {
+        self.step_of(stairs(), x, y, z, dx, dz);
+    }
+
+    /// Une marche de ces marches-la.
+    pub(crate) fn step_of(&mut self, st: B, x: i32, y: i32, z: i32, dx: i32, dz: i32) {
         let m = self.turn(dx, dz);
-        self.put(x, y, z, stairs(), m);
+        self.put(x, y, z, st, m);
     }
 
     /// Une palissade, a relier a ses voisines (le client et le pont les relient d'eux-memes).

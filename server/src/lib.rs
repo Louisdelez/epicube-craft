@@ -852,6 +852,7 @@ impl Server {
             Ok("inoshishibito") => srv.demo_inoshishibito(),
             Ok("yogangani") => srv.demo_yogangani(),
             Ok("toride") => srv.demo_toride(),
+            Ok("onigashima") => srv.demo_onigashima(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2556,7 +2557,7 @@ impl Server {
         }
         let harvest = items::can_harvest_at(b, m, held);
         // Casser un rangement ou de l'or fache les inoshishi-bito alentour, qu'ils le voient ou non (guarded_by_piglins).
-        if blocks::is_store(b) || matches!(b, blocks::GOLD_ORE | blocks::GOLD_BLOCK | blocks::RAW_GOLD_BLOCK) {
+        if blocks::is_store(b) || matches!(b, blocks::GOLD_ORE | blocks::GOLD_BLOCK | blocks::RAW_GOLD_BLOCK) || b == shared::ishi::block(shared::ishi::SUMI_DORE) {
             self.hito_anger(id, false);
         }
         self.dig_ench = tool_ench;
@@ -6086,6 +6087,40 @@ mod dim_tests {
         }
         let near = srv.mobs.iter().filter(|m| m.kind == mk::BRAISIER && m.pos.distance(at) < 9.0).count();
         assert!((1..=4).contains(&near), "{near}");
+    }
+
+    /// D12i : un bastion de Yomi se peuple a sa naissance (inoshishi-bito, inoshishi-musha, yama-inoshishi aux
+    /// etables), et ses gardes restent ; ses coffres tirent leurs tables.
+    #[test]
+    fn bastions_are_guarded() {
+        const SEED: u32 = 12345;
+        let mut srv = Server::new(SEED, None);
+        srv.enter(1);
+        let mut kinds = std::collections::HashSet::new();
+        let bastions: Vec<_> = (-6..6).flat_map(|i| (-6..6).map(move |j| (i, j))).filter_map(|(i, j)| shared::onigashima::bastion(SEED, i, j)).collect();
+        for v in [shared::onigashima::Variant::Units, shared::onigashima::Variant::Stables] {
+            let b = bastions.iter().find(|b| b.variant == v).expect("cette forme");
+            let bb = b.piece.bb;
+            for cz in bb.z0.div_euclid(16)..=bb.z1.div_euclid(16) {
+                for cx in bb.x0.div_euclid(16)..=bb.x1.div_euclid(16) {
+                    srv.world.ensure((cx, cz));
+                }
+            }
+            let chests: Vec<_> = srv.world.chests.iter().filter(|(p, _)| bb.inside(**p)).collect();
+            assert!(chests.len() >= 2 && chests.iter().all(|(_, s)| s.iter().flatten().count() >= 2), "{v:?}");
+        }
+        srv.settle_guards();
+        assert!(srv.world.new_guards.is_empty());
+        for m in &srv.mobs {
+            assert!(m.pet.kept);
+            kinds.insert(m.kind);
+        }
+        for k in [mk::INOSHISHI_BITO, mk::INOSHISHI_MUSHA, mk::YAMA_INOSHISHI] {
+            assert!(kinds.contains(&k), "{k}");
+        }
+        // Le musha a sa hache d'or.
+        let musha = srv.mobs.iter().find(|m| m.kind == mk::INOSHISHI_MUSHA).unwrap();
+        assert!(musha.hand.is_some_and(|s| s.id == shared::items::tool_id(shared::items::AXE, 6)));
     }
 
     #[test]

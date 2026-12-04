@@ -26,13 +26,17 @@ pub const ANY_PLANKS: Id = 60000;
 pub const ANY_LOG: Id = 60001;
 /// Les demi-blocs de bois (`#wooden_slabs`).
 pub const ANY_WOOD_SLAB: Id = 60002;
+/// Les pierres des outils et du four (`#stone_tool_materials`, `#stone_crafting_materials`) : la pierre de
+/// muraille, l'ardoise de muraille, le sumi-ishi.
+pub const ANY_STONE: Id = 60003;
 /// Le tronc d'une essence sous l'une de ses quatre formes, ecorce ou non, tronc ou bois (`#oak_logs` et les
 /// autres) : `LOGS_OF` + l'essence.
 pub const LOGS_OF: Id = 60016;
-const FAMILIES: [Id; 13] = {
-    let mut all = [ANY_PLANKS; 13];
+const FAMILIES: [Id; 14] = {
+    let mut all = [ANY_PLANKS; 14];
     all[1] = ANY_LOG;
     all[2] = ANY_WOOD_SLAB;
+    all[13] = ANY_STONE;
     let mut e = 0;
     while e < crate::woods::COUNT as usize {
         all[3 + e] = LOGS_OF + e as Id;
@@ -40,6 +44,12 @@ const FAMILIES: [Id; 13] = {
     }
     all
 };
+
+/// Les membres de `ANY_STONE`.
+fn stones() -> [Id; 3] {
+    use crate::ishi;
+    [COBBLE as Id, ishi::block(ishi::ARDOISE_MURAILLE) as Id, ishi::block(ishi::SUMI) as Id]
+}
 
 /// L'essence d'une famille `LOGS_OF`.
 fn logs_essence(need: Id) -> Option<u8> {
@@ -63,6 +73,7 @@ pub fn members(need: Id) -> Vec<Id> {
         ANY_PLANKS => (0..woods::ALL).map(|e| woods::planks(e) as Id).collect(),
         ANY_LOG => (0..4).flat_map(|form| (0..woods::COUNT).map(move |e| woods::log_forms(e)[form] as Id)).collect(),
         ANY_WOOD_SLAB => (0..woods::ALL).map(|e| woods::slab(e) as Id).collect(),
+        ANY_STONE => stones().to_vec(),
         _ => match logs_essence(need) {
             Some(e) => woods::log_forms(e).iter().map(|b| *b as Id).collect(),
             None => vec![need],
@@ -77,6 +88,7 @@ pub fn fits(need: Id, have: Id) -> bool {
             ANY_PLANKS => crate::woods::is_planks(have as B),
             ANY_LOG => crate::woods::is_log(have as B),
             ANY_WOOD_SLAB => crate::woods::is_slab(have as B),
+            ANY_STONE => stones().contains(&have),
             _ => logs_essence(need).is_some_and(|e| crate::woods::log_of(have as B) == Some(e)),
         }
 }
@@ -87,6 +99,7 @@ pub fn need_name(need: Id) -> String {
         ANY_PLANKS => "Planches (toutes essences)".to_string(),
         ANY_LOG => "Tronc ou bois (toutes essences)".to_string(),
         ANY_WOOD_SLAB => "Demi-bloc de bois".to_string(),
+        ANY_STONE => "Pierre de muraille (ou ardoise de muraille, sumi-ishi)".to_string(),
         _ => match logs_essence(need) {
             Some(e) => format!("Tronc ou bois de {}", crate::woods::NAMES[e as usize]),
             None => name(need),
@@ -250,6 +263,8 @@ fn builtin() -> &'static [Recipe] {
         let mut v = Vec::new();
         // Les planches de n'importe quelle essence font l'affaire partout ou Minecraft demande `#planks`.
         let (p, c, s) = (ANY_PLANKS, COBBLE as Id, STICK);
+        // Le four et les outils de pierre acceptent toutes les pierres de muraille.
+        let stone = ANY_STONE;
         // Un tronc donne quatre planches de son essence, ecorce ou non, tronc ou bois. Quatre troncs en carre
         // donnent trois bois, a l'ecorce sur six faces ; quatre troncs ecorces, trois bois ecorces.
         for e in 0..crate::woods::COUNT {
@@ -269,11 +284,11 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["PP", "PP"], &[('P', p)], CRAFT as Id, 1);
         add(&mut v, &["C", "S"], &[('C', COAL), ('S', s)], TORCH as Id, 4);
         add(&mut v, &["N", "C", "S"], &[('N', COPPER_NUGGET), ('C', COAL), ('S', s)], COPPER_TORCH as Id, 4);
-        add(&mut v, &["CCC", "C C", "CCC"], &[('C', c)], FURNACE as Id, 1);
+        add(&mut v, &["CCC", "C C", "CCC"], &[('C', stone)], FURNACE as Id, 1);
         add(&mut v, &["PPP", "P P", "PPP"], &[('P', p)], CHEST as Id, 1);
         // Le taru : six planches et deux demi-blocs de bois.
         add(&mut v, &["PHP", "P P", "PHP"], &[('P', p), ('H', ANY_WOOD_SLAB)], TARU as Id, 1);
-        for (tier, mat) in [(0, p), (1, c), (2, IRON_INGOT), (3, DIAMOND), (5, COPPER_INGOT), (6, GOLD_INGOT)] {
+        for (tier, mat) in [(0, p), (1, stone), (2, IRON_INGOT), (3, DIAMOND), (5, COPPER_INGOT), (6, GOLD_INGOT)] {
             let m = [('X', mat), ('S', s)];
             add(&mut v, &["XXX", " S ", " S "], &m, tool_id(PICK, tier), 1);
             add(&mut v, &["XX", "XS", " S"], &m, tool_id(AXE, tier), 1);
@@ -806,8 +821,11 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     square(v, KURO_HEN, b(KURO), 1);
     add(v, &["M#M", "M#M"], &[('M', b(KURO)), ('#', KURO_HEN)], KURO_FENCE as Id, 6);
     add(v, &["RK", "KR"], &[('R', REISHI as Id), ('K', KURO_HEN)], b(BENI), 1);
+    // Le sumi-ishi : poli par quatre, en briques par quatre polis.
+    square(v, b(SUMI), b(SUMI_POLI), 4);
+    square(v, b(SUMI_POLI), b(SUMI_BRIQUES), 4);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
-    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE)] {
+    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE)] {
         if let Some(s) = ishi::id(from, SLAB) {
             add(v, &["H", "H"], &[('H', s as Id)], b(to), 1);
         }
@@ -1384,8 +1402,12 @@ mod tests {
             assert!(!fits(own, w::planks(e) as Id) && !fits(ANY_LOG, w::leaves(e) as Id));
             assert_eq!((members(own), need_name(own)), (forms.to_vec(), format!("Tronc ou bois de {}", w::NAMES[e as usize])));
         }
-        // Treize familles ; celle des troncs a quarante membres, le tronc de hinoki en tete.
-        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (13, 40, LOG as Id, 11));
+        // Quatorze familles ; celle des troncs a quarante membres, le tronc de hinoki en tete.
+        assert_eq!((families().len(), members(ANY_LOG).len(), members(ANY_LOG)[0], members(ANY_PLANKS).len()), (14, 40, LOG as Id, 11));
+        // Le four et la pioche de pierre se font de sumi-ishi comme de pierre de muraille.
+        let su = crate::ishi::block(crate::ishi::SUMI) as Id;
+        assert_eq!(out([su, su, su, su, 0, su, su, su, su]), Some((FURNACE as Id, 1)));
+        assert!(fits(ANY_STONE, COBBLE as Id) && !fits(ANY_STONE, STONE as Id));
         // La botte de bambou n'est pas un tronc : elle n'entre pas dans la famille des troncs.
         assert!(!fits(ANY_LOG, w::log(w::TAKE) as Id) && fits(ANY_PLANKS, w::planks(w::TAKE) as Id) && fits(ANY_WOOD_SLAB, w::slab(w::TAKE) as Id));
         assert!(families().iter().all(|f| is_family(*f)) && !is_family(LOGS_OF + w::COUNT as Id) && !is_family(LOG as Id));

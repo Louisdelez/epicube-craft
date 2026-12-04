@@ -115,6 +115,14 @@ pub const FAMS: &[Fam] = &[
     one("kuro_renga_fendues", "Kuro-renga fendues", B1, 2.0, 6.0, 51),
     one("kuro_renga_sculptees", "Kuro-renga sculptées", B1, 2.0, 6.0, 52),
     one("beni_renga", "Beni-renga", B4, 2.0, 6.0, 53),
+    // 50 a 55 (numerotes apres la palissade de kuro-renga) : le sumi-ishi (la pierre noire), poli, en briques
+    // (fendues), sculpte, et le sumi-ishi dore des bastions.
+    fam("sumi_ishi", "Sumi-ishi", B4, 1.5, 6.0, 54, 55, 54),
+    one("sumi_ishi_poli", "Sumi-ishi poli", B4, 2.0, 6.0, 56),
+    one("briques_sumi_ishi", "Briques de sumi-ishi", B4, 1.5, 6.0, 57),
+    one("briques_sumi_ishi_fendues", "Briques de sumi-ishi fendues", B1, 1.5, 6.0, 58),
+    one("sumi_ishi_sculpte", "Sumi-ishi sculpté", B1, 1.5, 6.0, 59),
+    one("sumi_ishi_dore", "Sumi-ishi doré", B1, 1.5, 6.0, 60),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -168,6 +176,12 @@ pub const KURO: usize = 46;
 pub const KURO_FENDU: usize = 47;
 pub const KURO_SCULPTE: usize = 48;
 pub const BENI: usize = 49;
+pub const SUMI: usize = 50;
+pub const SUMI_POLI: usize = 51;
+pub const SUMI_BRIQUES: usize = 52;
+pub const SUMI_FENDU: usize = 53;
+pub const SUMI_SCULPTE: usize = 54;
+pub const SUMI_DORE: usize = 55;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -179,7 +193,11 @@ pub const END2: B = START2 + (SECOND - FIRST) as B * FORMS as B;
 /// Les familles de la seconde plage s'arretent ici ; la troisieme vient apres le bonsho.
 pub const SECOND: usize = 46;
 pub const START3: B = crate::blocks::BONSHO + 1;
-pub const END3: B = START3 + (FAMS.len() - SECOND) as B * FORMS as B;
+pub const END3: B = START3 + (THIRD - SECOND) as B * FORMS as B;
+/// Les familles de la troisieme plage s'arretent ici ; la quatrieme vient apres la palissade de kuro-renga.
+pub const THIRD: usize = 50;
+pub const START4: B = crate::blocks::KURO_FENCE + 1;
+pub const END4: B = START4 + (FAMS.len() - THIRD) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
@@ -187,8 +205,10 @@ fn base(fam: usize) -> B {
         START + fam as B * FORMS as B
     } else if fam < SECOND {
         START2 + (fam - FIRST) as B * FORMS as B
-    } else {
+    } else if fam < THIRD {
         START3 + (fam - SECOND) as B * FORMS as B
+    } else {
+        START4 + (fam - THIRD) as B * FORMS as B
     }
 }
 
@@ -217,6 +237,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (FIRST + ((b - START2) / FORMS as B) as usize, ((b - START2) % FORMS as B) as u8)
     } else if (START3..END3).contains(&b) {
         (SECOND + ((b - START3) / FORMS as B) as usize, ((b - START3) % FORMS as B) as u8)
+    } else if (START4..END4).contains(&b) {
+        (THIRD + ((b - START4) / FORMS as B) as usize, ((b - START4) % FORMS as B) as u8)
     } else {
         return None;
     };
@@ -295,7 +317,7 @@ pub fn hardness(fam: usize, form: u8) -> (f32, f32) {
 /// Ce que le four fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent ; la pierre
 /// et les gres se lissent ; l'ardoise de muraille redevient de l'ardoise.
 pub fn smelt(b: B) -> Option<B> {
-    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU)];
+    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU), (SUMI_BRIQUES, SUMI_FENDU)];
     if b == crate::blocks::STONE {
         return Some(block(LISSE));
     }
@@ -365,9 +387,11 @@ mod tests {
         assert_eq!(key(SAGAN, SLAB), "demi_sagan");
         assert_eq!(hardness(SAGAN, SLAB), (2.0, 6.0));
         assert_eq!(hardness(SAGAN, WALL), (0.8, 0.8));
-        assert_eq!((END, END2, END3), (START + 4 * FIRST as B, START2 + 4 * (SECOND - FIRST) as B, START3 + 4 * (FAMS.len() - SECOND) as B));
+        assert_eq!((END, END2, END3, END4), (START + 4 * FIRST as B, START2 + 4 * (SECOND - FIRST) as B, START3 + 4 * (THIRD - SECOND) as B, START4 + 4 * (FAMS.len() - THIRD) as B));
         assert_eq!((of(block(BENI)), of(id(KURO, WALL).unwrap())), (Some((BENI, BLOCK)), Some((KURO, WALL))));
         assert_eq!(block(KURO), crate::blocks::BONSHO + 1);
+        assert_eq!((block(SUMI), END3), (crate::blocks::KURO_FENCE + 1, crate::blocks::KURO_FENCE));
+        assert_eq!(of(block(SUMI_DORE)), Some((SUMI_DORE, BLOCK)));
         assert_eq!(of(block(SHINSHA)), Some((SHINSHA, BLOCK)));
         assert_eq!(block(IO), crate::blocks::AKASUNA + 1);
     }

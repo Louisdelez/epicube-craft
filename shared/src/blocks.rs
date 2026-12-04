@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = KURO_FENCE + 1;
+pub const HIGH_END: B = crate::ishi::END4;
 
 /// La palissade de kuro-renga (la barriere en briques du Nether), apres la troisieme plage des familles de pierre :
 /// une cloture qui ne se relie qu'a ses pareilles et aux faces pleines, pas aux kakine de bois.

@@ -520,6 +520,8 @@ pub struct World {
     pub new_homes: Vec<[i32; 3]>,
     /// Bonsho des puits que la generation vient de poser : un Nio garde chaque village.
     pub new_bells: Vec<[i32; 3]>,
+    /// Les gardes des bastions que la generation vient de poser (voir `onigashima`) : (position, creature).
+    pub new_guards: Vec<([f64; 3], u8)>,
     /// Les lieux que les villageois recherchent (postes de travail, futons), par chunk charge (le PoiManager de
     /// Minecraft) : recenses au chargement, tenus a jour a chaque bloc pose ou retire.
     pub pois: HashMap<(i32, i32), Vec<[i32; 3]>>,
@@ -580,6 +582,7 @@ impl World {
             observed: Vec::new(),
             new_homes: Vec::new(),
             new_bells: Vec::new(),
+            new_guards: Vec::new(),
             pois: HashMap::new(),
             new_chunks: Vec::new(),
             primed: Vec::new(),
@@ -741,6 +744,12 @@ impl World {
                     }
                     _ => {}
                 }
+            }
+            // Les gardes des bastions de Yomi.
+            if fresh && dim == 1 {
+                let guards = shared::onigashima::guards(seed, key.0, key.1);
+                settled |= !guards.is_empty();
+                self.new_guards.extend(guards);
             }
             // Un chunk peuple est aussitot tenu pour modifie : relu du disque, il ne repeuplera pas.
             self.chunks.insert(key, SChunk { c, modified: settled });

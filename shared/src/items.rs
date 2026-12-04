@@ -1487,6 +1487,11 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
         return vec![];
     }
     let fortune = ench.level(e::FORTUNE) as i32;
+    // Le sumi-ishi dore : 2 a 5 pepites d'or une fois sur dix (1/7, 1/4, toujours, selon la Fortune), sinon lui-meme.
+    if b == crate::ishi::block(crate::ishi::SUMI_DORE) {
+        let chance = [0.1, 0.142_857_15, 0.25, 1.0][fortune.clamp(0, 3) as usize];
+        return if rng.chance(chance) { vec![Stack::new(GOLD_NUGGET, rng.range(2, 6) as u8)] } else { vec![Stack::new(b as Id, 1)] };
+    }
     // Le coeur de kodama : 1 a 3 amas d'urushi, un de plus au plus par niveau de Fortune.
     if b == KODAMA {
         return vec![Stack::new(URUSHI_KAI as Id, crate::kodama::resin(rng, fortune))];

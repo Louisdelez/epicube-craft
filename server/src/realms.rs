@@ -52,6 +52,36 @@ impl Server {
         self.time = 6000.0 / 24000.0;
     }
 
+    /// D12i : un bastion de Yomi (les etables) devant le joueur, en contrebas, au-dessus d'une mer de lave.
+    pub(crate) fn demo_onigashima(&mut self) {
+        let o = [self.spawn[0].floor() as i32, self.spawn[1].floor() as i32, self.spawn[2].floor() as i32];
+        let b = shared::onigashima::at(shared::onigashima::Variant::Stables, o[0] - 20, o[1] - 24, o[2] + 6, shared::toride::SOUTH, 7);
+        let r = 64;
+        for cz in (o[2] - 16).div_euclid(16)..=(o[2] + r).div_euclid(16) {
+            for cx in (o[0] - r / 2).div_euclid(16)..=(o[0] + r / 2).div_euclid(16) {
+                self.world.ensure((cx, cz));
+                let Some(sc) = self.world.chunks.get_mut(&(cx, cz)) else { continue };
+                for lz in 0..16 {
+                    for lx in 0..16 {
+                        for y in (o[1] - 40).max(1)..o[1] + 30 {
+                            let i = shared::chunk::idx(lx, y as usize, lz);
+                            sc.c.b[i] = if y < o[1] - 30 { ABYSS_ROCK } else if y < o[1] - 25 { LAVA } else { AIR };
+                            sc.c.m[i] = 0;
+                        }
+                    }
+                }
+                shared::onigashima::paint(&mut sc.c, &b, self.world.seed, cx, cz);
+            }
+        }
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                self.world.set([o[0] + dx, o[1] - 1, o[2] + dz], shared::ishi::block(shared::ishi::SUMI_POLI), 0);
+            }
+        }
+        self.world.updates.clear();
+        self.time = 6000.0 / 24000.0;
+    }
+
     fn is_block(&self, p: [i32; 3], b: B) -> bool {
         self.world.get(p).is_some_and(|x| x.0 == b)
     }

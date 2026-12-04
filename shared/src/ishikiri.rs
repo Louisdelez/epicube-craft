@@ -33,6 +33,8 @@ fn children(fam: usize) -> &'static [usize] {
         SHINSHA => &[SHINSHA_POLI, SHINSHA_SCULPTE],
         SHINSHA_POLI => &[SHINSHA_BRIQUES],
         KURO => &[KURO_SCULPTE],
+        SUMI => &[SUMI_POLI, SUMI_SCULPTE, SUMI_BRIQUES],
+        SUMI_POLI => &[SUMI_BRIQUES, SUMI_SCULPTE],
         _ => &[],
     }
 }

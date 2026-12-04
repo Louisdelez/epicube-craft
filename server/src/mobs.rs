@@ -3746,6 +3746,7 @@ impl Server {
         }
         self.settle_villagers();
         self.settle_nio();
+        self.settle_guards();
         if self.game.on(shared::gamerules::SPAWNER_BLOCKS_WORK) {
             self.spawn_from_steles();
         }

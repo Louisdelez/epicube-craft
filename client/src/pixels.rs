@@ -3365,7 +3365,39 @@ fn ishi_tiles(img: &mut Img) {
     cracked(kuro, CRACK_LIGHT).blit(img, at(51), 255);
     Canvas::tiled(&ONI_MASK, KURO_PAL).lock(KURO_PAL, "j").sprinkle(&["a"], KURO_PAL, 8, 401).blit(img, at(52), 255);
     bricks(&SMALL_BRICKS, BENI_PAL, 403).blit(img, at(53), 255);
+    // Le sumi-ishi des bastions, noir d'encre : dessus, flanc veine, poli, en briques (fendues), sculpte d'une hure
+    // de sanglier ; le dore, seme de paillettes d'or.
+    let sumi = rock(SUMI_PAL, 405).sprinkle(&["d"], SUMI_PAL, 30, 406);
+    sumi.clone().blit(img, at(54), 255);
+    Canvas::tiled(&STONE, SUMI_PAL).fibers(color(SUMI_PAL, 'd'), 6, 2, 6, false, 407).sprinkle(&["c"], SUMI_PAL, 16, 408).blit(img, at(55), 255);
+    Canvas::tiled(&POLISHED, SUMI_PAL).sprinkle(&["a"], SUMI_PAL, 10, 409).blit(img, at(56), 255);
+    let sb = bricks(&SMALL_BRICKS, SUMI_PAL, 411);
+    sb.clone().blit(img, at(57), 255);
+    cracked(sb, CRACK_LIGHT).blit(img, at(58), 255);
+    Canvas::tiled(&BOAR_FACE, SUMI_PAL).lock(SUMI_PAL, "j").sprinkle(&["a"], SUMI_PAL, 8, 413).blit(img, at(59), 255);
+    sumi.sprinkle(&["m"], SUMI_PAL, 26, 415).sprinkle(&["mm", "m."], SUMI_PAL, 6, 416).blit(img, at(60), 255);
 }
+
+const SUMI_PAL: &Pal = &[('j', 0x0E0C10), ('a', 0x1E1A20), ('b', 0x2A252C), ('c', 0x38323A), ('d', 0x141116), ('m', 0xE8B828)];
+/// Une hure de sanglier sculptee dans un cadre : les oreilles, les yeux, le groin, les defenses.
+const BOAR_FACE: Map = [
+    "jjjjjjjjjjjjjjjj",
+    "jaaaaaaaaaaaaaaj",
+    "jabjbbbbbbbbjbaj",
+    "jabjjbbbbbbjjbaj",
+    "jabbcccccccccbaj",
+    "jabcccccccccccaj",
+    "jabccjjccccjjcaj",
+    "jabcccccccccccaj",
+    "jabcccjjjjjcccaj",
+    "jabccjcjjjcjccaj",
+    "jabcmcjjjjjcmcaj",
+    "jabcmcccccccmcaj",
+    "jabbcccccccccbaj",
+    "jabbbbbbbbbbbbaj",
+    "jaaaaaaaaaaaaaaj",
+    "jjjjjjjjjjjjjjjj",
+];
 
 const KURO_PAL: &Pal = &[('j', 0x4A1A1E), ('a', 0x2A2228), ('b', 0x342A30), ('c', 0x40343A), ('d', 0x201A1E), ('m', 0x8A2A26)];
 const BENI_PAL: &Pal = &[('j', 0x24080A), ('a', 0x5E1014), ('b', 0x701A1C), ('c', 0x842628), ('d', 0x480C10), ('m', 0x9A3030)];

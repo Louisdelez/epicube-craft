@@ -1044,6 +1044,10 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
+    // Les coffres du bastion (voir `onigashima`).
+    if dim == ABYSS && (crate::onigashima::LOOT_TREASURE..=crate::onigashima::LOOT_STABLE).contains(&table) {
+        return crate::onigashima::loot(table, &mut rng);
+    }
     // Les coffres de la forteresse de Yomi (la table nether_bridge) : deux a quatre tirages, au poids, sur 73.
     if dim == ABYSS && table == crate::toride::LOOT {
         let fort: [(u16, i32, i32, i32); 12] = [
@@ -1432,6 +1436,8 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
     }
     // Les forteresses de kuro-renga (voir `toride`).
     crate::toride::build(&mut c, seed, cx, cz);
+    // Les bastions de sumi-ishi (voir `onigashima`).
+    crate::onigashima::build(&mut c, seed, cx, cz);
     // Minerais : l'or affleure partout, le sable de fer se cache tout en bas, jamais a l'air libre.
     let mut rng = Rng::new(hash(cx, 1, cz, seed.wrapping_add(78)) as u64);
     let mut lode = |c: &mut Chunk, ore: B, meta: u8, count: i32, lo: i32, hi: i32, size: i32, hidden: bool| {
@@ -1455,6 +1461,10 @@ fn abyss(seed: u32, cx: i32, cz: i32) -> Chunk {
     };
     lode(&mut c, GOLD_ORE, 2, 9, 10, 116, 6, false);
     lode(&mut c, SATETSU, 0, 2, 8, 25, 3, true);
+    // Les coulees de basalte : des amas de sumi-ishi dans la roche (les blackstone_blobs des deltas).
+    if yomi_biome(seed, cx * 16 + 8, cz * 16 + 8) == Yomi::Basalt {
+        lode(&mut c, crate::ishi::block(crate::ishi::SUMI), 0, 12, 5, 116, 20, false);
+    }
     c
 }
 
