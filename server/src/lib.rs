@@ -28,6 +28,7 @@ mod kendai;
 mod shodana;
 mod soshi;
 mod jubako;
+mod toro;
 mod meteo;
 mod naissance;
 mod peche;
@@ -105,6 +106,8 @@ enum Win {
     Ishikiri([i32; 3]),
     /// Kajiba posee a cet endroit : le gabarit, la piece et le metal dans les cases d'artisanat 0 a 2.
     Kajiba([i32; 3]),
+    /// Phare tōrō pose a cet endroit : le paiement dans la case d'artisanat 0.
+    Toro([i32; 3]),
 }
 
 impl Win {
@@ -125,6 +128,7 @@ impl Win {
             Win::Loom(_) => WindowKind::Loom,
             Win::Ishikiri(_) => WindowKind::Stonecutter,
             Win::Kajiba(_) => WindowKind::Smithing,
+            Win::Toro(_) => WindowKind::Beacon,
         }
     }
     fn pos(self) -> Option<[i32; 3]> {
@@ -868,6 +872,7 @@ impl Server {
             Ok("jubako") => srv.demo_jubako(),
             Ok("dokuro") => srv.demo_dokuro(),
             Ok("orochi") => srv.demo_orochi(),
+            Ok("toro") => srv.demo_toro(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1303,7 +1308,7 @@ fn slot_mut<'a>(c: &'a mut Client, world: &'a mut World, slot: SlotRef) -> Optio
         SlotRef::Inv(i) => c.inv.get_mut(i as usize),
         SlotRef::Armor(i) => c.armor.get_mut(i as usize),
         SlotRef::Craft(i) => {
-            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3);
+            let ok = win == Win::Table || (win == Win::Inventory && [0, 1, 3, 4].contains(&i)) || (matches!(win, Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_)) && i < 2) || (matches!(win, Win::Loom(_)) && i < 3) || (matches!(win, Win::Ishikiri(_) | Win::Toro(_)) && i == 0) || (matches!(win, Win::Kajiba(_)) && i < 3);
             if ok {
                 c.craft.get_mut(i as usize)
             } else {
@@ -1586,6 +1591,7 @@ impl Server {
                 | ClientMsg::Pick { .. }
                 | ClientMsg::Loom { .. }
                 | ClientMsg::Cut { .. }
+                | ClientMsg::Toro { .. }
                 | ClientMsg::SignText { .. }
                 | ClientMsg::BookEdit { .. }
                 | ClientMsg::LecternPage { .. }
@@ -1711,6 +1717,7 @@ impl Server {
             }
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
+            ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::BookEdit { pages, title } => self.book_edit(id, pages, title),
             ClientMsg::LecternPage { page } => self.kendai_page(id, page),
@@ -2956,6 +2963,11 @@ impl Server {
                     self.open_window(id, Win::Ishikiri(pos));
                     return true;
                 }
+                shared::toro::TORO => {
+                    self.open_window(id, Win::Toro(pos));
+                    self.toro_state(id, pos);
+                    return true;
+                }
                 blocks::KAJIBA => {
                     self.open_window(id, Win::Kajiba(pos));
                     return true;
@@ -4077,6 +4089,27 @@ impl Server {
                 }
             }
         }
+        // Le phare tōrō (BeaconMenu.PaymentSlot) : un seul paiement dans sa case.
+        if let (Win::Toro(_), SlotRef::Craft(_), false) = (win, slot, shift) {
+            if let Some(cur) = c.cursor {
+                if !shared::toro::payment(cur.id) {
+                    return;
+                }
+                let Some(t) = slot_mut(c, &mut self.world, slot) else { return };
+                match *t {
+                    None => {
+                        *t = Some(Stack { n: 1, ..cur });
+                        c.cursor = (cur.n > 1).then_some(Stack { n: cur.n - 1, ..cur });
+                    }
+                    Some(here) if cur.n == 1 => {
+                        *t = Some(cur);
+                        c.cursor = Some(here);
+                    }
+                    _ => {}
+                }
+                return;
+            }
+        }
         // Le metier hataori : chaque case n'accepte que ce qu'elle attend (la banniere, la teinture, le katagami).
         if let (Win::Loom(_), SlotRef::Craft(k), false) = (win, slot, shift) {
             if c.cursor.is_some_and(|cur| !shared::nobori::loom_accepts(k, cur.id)) {
@@ -4171,6 +4204,11 @@ impl Server {
                 (SlotRef::Inv(_), Win::Kajiba(_)) if (0..3u8).any(|k| shared::kajiba::accepts(k, st.id)) => {
                     let k = (0..3u8).find(|k| shared::kajiba::accepts(*k, st.id)).unwrap_or(0) as usize;
                     add_to(&mut c.craft[k..k + 1], st)
+                }
+                // Vers le phare : un seul paiement.
+                (SlotRef::Inv(_), Win::Toro(_)) if shared::toro::payment(st.id) && c.craft[0].is_none() => {
+                    c.craft[0] = Some(Stack { n: 1, ..st });
+                    (st.n > 1).then_some(Stack { n: st.n - 1, ..st })
                 }
                 // Vers la tailleuse : la pierre dans sa case.
                 (SlotRef::Inv(_), Win::Ishikiri(_)) if shared::ishikiri::accepts(st.id) => add_to(&mut c.craft[0..1], st),
@@ -4715,6 +4753,7 @@ impl Server {
         self.tick_leashes();
         self.tick_mobs();
         self.orochi_bar();
+        self.tick_toro();
         self.tick_raids();
         self.tick_charges();
         self.tick_seats();
@@ -4780,6 +4819,7 @@ impl Server {
                         Win::Grindstone(p) => (p, blocks::TOISHI),
                         Win::Loom(p) => (p, blocks::LOOM),
                         Win::Ishikiri(p) => (p, blocks::ISHIKIRI),
+                        Win::Toro(p) => (p, shared::toro::TORO),
                         Win::Kajiba(p) => (p, blocks::KAJIBA),
                         _ => return false,
                     };

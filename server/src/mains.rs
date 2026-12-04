@@ -152,7 +152,7 @@ impl Server {
             Win::Table => v.extend((0..9).map(SlotRef::Craft)),
             Win::Enchant(_) | Win::Anvil(_) | Win::Grindstone(_) => v.extend((0..2).map(SlotRef::Craft)),
             Win::Loom(_) => v.extend((0..3).map(SlotRef::Craft)),
-            Win::Ishikiri(_) => v.push(SlotRef::Craft(0)),
+            Win::Ishikiri(_) | Win::Toro(_) => v.push(SlotRef::Craft(0)),
             Win::Kajiba(_) => v.extend((0..3).map(SlotRef::Craft)),
             Win::Furnace(_) => v.extend((0..3).map(SlotRef::Cont)),
             Win::Chest(p) => v.extend((0..crate::rangement::all_slots(&self.world, p).len() as u8).map(SlotRef::Cont)),
@@ -180,6 +180,7 @@ impl Server {
             // Le metier hataori : la banniere, la teinture, le katagami, chacun dans sa case.
             SlotRef::Craft(k) if matches!(c.window, Win::Loom(_)) => shared::nobori::loom_accepts(k, st.id),
             SlotRef::Craft(_) if matches!(c.window, Win::Ishikiri(_)) => shared::ishikiri::accepts(st.id),
+            SlotRef::Craft(_) if matches!(c.window, Win::Toro(_)) => shared::toro::payment(st.id),
             SlotRef::Craft(k) if matches!(c.window, Win::Kajiba(_)) => shared::kajiba::accepts(k, st.id),
             SlotRef::Cont(2) => !matches!(c.window, Win::Furnace(_)) && !self.into_jubako(c.window, st),
             // On ne met pas un jūbako dans un jūbako (ShulkerBoxSlot.mayPlace).

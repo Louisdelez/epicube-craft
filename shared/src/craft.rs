@@ -469,6 +469,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
+        // Le phare tōrō : trois verres, l'etoile d'Orochi entre deux, trois obsidiennes dessous.
+        add(&mut v, &["GGG", "GSG", "OOO"], &[('G', crate::blocks::GLASS as Id), ('S', OROCHI_HOSHI), ('O', crate::blocks::OBSIDIAN as Id)], crate::toro::TORO as Id, 1);
         add(&mut v, &["B"], &[('B', IRON_BLOCK as Id)], IRON_INGOT, 9);
         // Les autres blocs de stockage, et les pepites : neuf pour un, un pour neuf.
         for (small, big) in [
@@ -483,6 +485,8 @@ fn builtin() -> &'static [Recipe] {
             (COPPER_NUGGET, COPPER_INGOT),
             (COPPER_INGOT, COPPER_BLOCK as Id),
             (GUNJO, GUNJO_BLOCK as Id),
+            (KOBAN, crate::toro::KOBAN_BLOCK as Id),
+            (TAMAHAGANE, crate::toro::TAMAHAGANE_BLOCK as Id),
         ] {
             add(&mut v, &["XXX", "XXX", "XXX"], &[('X', small)], big, 1);
             add(&mut v, &["X"], &[('X', big)], small, 9);

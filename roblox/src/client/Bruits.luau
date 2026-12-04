@@ -371,6 +371,18 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			-- La tama du Ryujin saute ailleurs.
 			Bruits.jouer("yurei", ou, 0.6, 1.8)
 		end
+	elseif genre == 105 then
+		-- Le phare toro s'allume (0), s'eteint (1), bourdonne (2), prend un pouvoir (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("gong", ou, 0.9, 1.9)
+		elseif h == 1 then
+			Bruits.jouer("gong", ou, 0.8, 0.9)
+		elseif h == 2 then
+			Bruits.jouer("gong", ou, 0.25, 1.5)
+		else
+			Bruits.jouer("gong", ou, 0.9, 2.2)
+		end
 	elseif genre == 104 then
 		-- Orochi gronde (0), est blesse (1), meurt (2), crache un crane (3), s'eveille (4), brise les blocs (5).
 		local h = math.floor(hauteur)

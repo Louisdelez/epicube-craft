@@ -166,6 +166,8 @@ impl App {
                 slots.push((SlotRef::Craft(0), x0 + 0.4 * cell, yt + cell));
                 slots.push((SlotRef::CraftOut, x0 + 7.8 * cell, yt + cell));
             }
+            // Le phare tōrō : les pouvoirs a gauche (voir `toro_buttons`), le paiement en bas a droite.
+            WindowKind::Beacon => slots.push((SlotRef::Craft(0), x0 + 5.5 * cell, yt + 2.0 * cell)),
             // La kajiba : le gabarit, la piece et le metal en rang, puis la piece forgee.
             WindowKind::Smithing => {
                 for k in 0..3u8 {
@@ -271,6 +273,36 @@ impl App {
     fn loom_box(l: &Layout, s: f32) -> [f32; 4] {
         let [px, py, _, _] = l.panel;
         [px + 8.0 * s + 2.35 * l.cell, py + 19.0 * s, 10.0 * s, 13.0 * s]
+    }
+
+    /// Les boutons du phare tōrō : (rang, [x, y, largeur, hauteur]). De 0 a 4 les effets premiers, un etage de la
+    /// pyramide par rangee ; 5 la regeneration, 6 l'effet premier renforce (au quatrieme etage) ; 7 valider,
+    /// 8 renoncer.
+    fn toro_buttons(l: &Layout, s: f32) -> Vec<(u8, [f32; 4])> {
+        let [px, py, _, _] = l.panel;
+        let (x0, yt, c) = (px + 8.0 * s, py + 18.0 * s, l.cell);
+        let b = c - 2.0 * s;
+        let mut v = Vec::new();
+        for (r, row) in [&[0u8, 1][..], &[2, 3], &[4]].iter().enumerate() {
+            for (k, i) in row.iter().enumerate() {
+                v.push((*i, [x0 + (0.9 + k as f32 * 1.05) * c, yt + r as f32 * c, b, b]));
+            }
+        }
+        v.push((5, [x0 + 4.4 * c, yt, b, b]));
+        v.push((6, [x0 + 5.45 * c, yt, b, b]));
+        v.push((7, [x0 + 6.75 * c, yt + 2.0 * c, b, b]));
+        v.push((8, [x0 + 7.8 * c, yt + 2.0 * c, b, b]));
+        v
+    }
+
+    /// Le bouton du phare sous la souris.
+    fn toro_hover(inp: &Input, l: &Layout, s: f32) -> Option<u8> {
+        Self::toro_buttons(l, s).into_iter().find(|(_, [x, y, w, h])| inp.mouse.0 >= *x && inp.mouse.0 < x + w && inp.mouse.1 >= *y && inp.mouse.1 < y + h).map(|(i, _)| i)
+    }
+
+    /// Le choix peut-il etre paye ? Un paiement dans la case, un effet premier que permet la pyramide.
+    fn toro_ready(&self) -> bool {
+        self.craft.first().copied().flatten().is_some() && shared::toro::valid(self.toro.0, self.toro_pick.0, self.toro_pick.1)
     }
 
     /// Les coupes de la tailleuse : x, y de la premiere, largeur et hauteur de chacune (six par rangee).
@@ -401,6 +433,20 @@ impl App {
                 crate::audio::play("case", 0.5);
                 self.net.send(ClientMsg::Loom { pattern });
             }
+        } else if self.window == WindowKind::Beacon {
+            // Les pouvoirs du phare : choisis ici, payes et envoyes par le bouton valider (BeaconScreen).
+            use shared::toro;
+            let levels = self.toro.0;
+            let Some(i) = Self::toro_hover(inp, &l, s) else { return };
+            match i {
+                0..=4 if toro::PRIMARY_LEVEL[i as usize] <= levels => self.toro_pick.0 = Some(toro::PRIMARY[i as usize]),
+                5 if levels >= toro::MAX => self.toro_pick.1 = toro::REGEN,
+                6 if levels >= toro::MAX && self.toro_pick.0.is_some() => self.toro_pick.1 = toro::DOUBLE,
+                7 if self.toro_ready() => self.net.send(ClientMsg::Toro { primary: self.toro_pick.0, secondary: self.toro_pick.1 }),
+                8 => self.net.send(ClientMsg::CloseWindow),
+                _ => return,
+            }
+            crate::audio::play("case", 0.5);
         } else if self.window == WindowKind::Stonecutter {
             // Une coupe de la tailleuse : le serveur la retient, et montre la piece taillee.
             if let Some(recipe) = self.cut_hover(inp, &l, s) {
@@ -531,6 +577,7 @@ impl App {
             WindowKind::Loom => "Métier hataori",
             WindowKind::Stonecutter => "Ishikiri-dai",
             WindowKind::Smithing => "Kajiba",
+            WindowKind::Beacon => "Phare tōrō",
             WindowKind::Brewing => "Alambic yakuen",
             WindowKind::Mount | WindowKind::Pack | WindowKind::Llama | WindowKind::Camel => "Harnachement",
             WindowKind::None => "",
@@ -810,6 +857,66 @@ impl App {
                         ui.cloth(vx, vy, 16.0 * s, color, out.art);
                     }
                 }
+            }
+            WindowKind::Beacon => {
+                // Les pouvoirs : la couleur de chaque effet sur son bouton ; ceux que la pyramide ne permet pas sont
+                // eteints, ceux qu'on a choisis enfonces et dores. L'etage de chaque rangee a gauche.
+                use shared::{effects as fx, toro};
+                let (levels, _) = self.toro;
+                let (pick, second) = self.toro_pick;
+                let hover = Self::toro_hover(inp, &l, s);
+                for (i, [bx, by, bw, bh]) in Self::toro_buttons(&l, s) {
+                    let (kind, open, picked) = match i {
+                        0..=4 => (Some(toro::PRIMARY[i as usize]), toro::PRIMARY_LEVEL[i as usize] <= levels, pick == Some(toro::PRIMARY[i as usize])),
+                        5 => (Some(fx::REGENERATION), levels >= toro::MAX, second == toro::REGEN),
+                        6 => (pick, levels >= toro::MAX && pick.is_some(), second == toro::DOUBLE),
+                        7 => (None, self.toro_ready(), false),
+                        _ => (None, true, false),
+                    };
+                    let bg = match (open, picked, hover == Some(i)) {
+                        (false, _, _) => [0.1, 0.11, 0.16, 1.0],
+                        (true, true, _) => [0.85, 0.65, 0.16, 1.0],
+                        (true, false, true) => SLOT_HOT,
+                        (true, false, false) => [0.2, 0.25, 0.42, 1.0],
+                    };
+                    if picked {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_DARK, PANEL_LIGHT);
+                    } else {
+                        ui.bevel(bx, by, bw, bh, s, bg, PANEL_LIGHT, PANEL_DARK);
+                    }
+                    let def = kind.and_then(fx::def_of);
+                    if let Some(d) = def {
+                        let a = if open { 1.0 } else { 0.3 };
+                        let col = [((d.color >> 16) & 255) as f32 / 255.0, ((d.color >> 8) & 255) as f32 / 255.0, (d.color & 255) as f32 / 255.0, a];
+                        ui.rect(bx + 4.0 * s, by + 4.0 * s, bw - 8.0 * s, bh - 8.0 * s, col);
+                    }
+                    let mark = match i {
+                        6 => "II",
+                        7 => "OK",
+                        8 => "X",
+                        _ => "",
+                    };
+                    if !mark.is_empty() {
+                        let ink = if open { WHITE } else { [0.5, 0.5, 0.55, 1.0] };
+                        ui.text(bx + (bw - Ui::text_width(mark, s)) / 2.0, by + bh / 2.0 - 3.5 * s, s, mark, ink);
+                    }
+                    if hover == Some(i) {
+                        tip.push(match (i, def) {
+                            (6, Some(d)) => format!("{} II", d.name),
+                            (_, Some(d)) => d.name.to_string(),
+                            (7, _) => "Valider".into(),
+                            _ => "Renoncer".into(),
+                        });
+                    }
+                }
+                let [px, py, _, _] = l.panel;
+                let (bx, by) = (px + 8.0 * s, py + 18.0 * s);
+                for (r, tier) in ["I", "II", "III"].iter().enumerate() {
+                    ui.text(bx + 2.0 * s, by + r as f32 * cell + 5.0 * s, s, tier, [0.75, 0.78, 0.9, 1.0]);
+                }
+                ui.text(bx + 3.75 * cell, by + 5.0 * s, s, "IV", [0.75, 0.78, 0.9, 1.0]);
+                let note = if levels == 0 { "Sans pyramide".to_string() } else { format!("Pyramide : {levels}/4") };
+                ui.text(bx + 4.4 * cell, by + 1.25 * cell, s, &note, [0.95, 0.85, 0.55, 1.0]);
             }
             WindowKind::Smithing => {
                 // Une fleche entre les trois cases et la piece forgee, barree si rien ne se forge.

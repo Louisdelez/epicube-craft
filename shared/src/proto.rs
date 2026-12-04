@@ -238,6 +238,8 @@ pub mod sound {
     /// Orochi : 0 il gronde, 1 il est blesse, 2 il meurt, 3 il crache un crane, 4 il s'eveille (entendu de partout),
     /// 5 il brise les blocs autour de lui.
     pub const OROCHI: u8 = 104;
+    /// Le phare tōrō : 0 il s'allume, 1 il s'eteint, 2 il bourdonne, 3 un pouvoir choisi.
+    pub const TORO: u8 = 105;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -340,6 +342,8 @@ pub enum WindowKind {
     Stonecutter,
     /// Kajiba : le gabarit, la piece et le metal (cases d'artisanat 0 a 2), la piece forgee en sortie.
     Smithing,
+    /// Phare tōrō : le paiement (case d'artisanat 0), et les pouvoirs a choisir (`ServerMsg::ToroState`).
+    Beacon,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -453,6 +457,8 @@ pub enum ClientMsg {
     /// Au kendai ouvert (`ServerMsg::OpenBook` avec son pupitre) : la page tournee, ou le livre pris.
     LecternPage { page: u16 },
     LecternTake,
+    /// Les pouvoirs choisis au phare tōrō ouvert (voir `toro::meta`) : l'effet premier, le second pouvoir.
+    Toro { primary: Option<u8>, secondary: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -605,6 +611,8 @@ pub enum ServerMsg {
     RaidBar { bar: Option<(f32, String)> },
     /// Une creature luit a travers les murs (l'effet Surbrillance, le bonsho qui resonne) pendant tant de ticks.
     MobGlow { id: u32, ticks: u16 },
+    /// Le phare tōrō ouvert : le niveau de sa pyramide et ses pouvoirs (sa meta, voir `toro`).
+    ToroState { levels: u8, meta: u8 },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

@@ -658,6 +658,16 @@ Deux tansu de la même sorte, posés côte à côte et tournés du même côté,
 
 Le **jūbako** est la boîte laquée à couvercle, comme la boîte de shulker : un **tansu entre deux coquilles de sazae** (l'une dessus, l'autre dessous) en fait un, mauve nacré ; avec une teinture, il prend sa couleur (seize teintes), contenu compris, et le **kama plein d'eau** le rend nu (un niveau d'eau). Il a 27 cases et se pose **tourné vers la face visée** : au sol, son couvercle est en haut ; au mur, il regarde la pièce ; au plafond, il regarde en bas. Son couvercle se soulève d'un demi-bloc tant que quelqu'un y regarde, et un bloc plein de ce côté l'empêche de s'ouvrir. Cassé — à la main, à la pioche ou non, par une explosion ou par un poussoir — il tombe en **un seul objet qui garde tout son contenu**, qu'on repose ailleurs plein ; en créatif, il ne tombe que s'il n'est pas vide. Un jūbako-objet ne s'empile pas, et on ne met pas un jūbako dans un jūbako (ni à la main, ni par le geste rapide, ni par une trémie). 2 de dureté, 2 de résistance.
 
+## Le phare tōrō
+
+Le **phare tōrō** est la balise de Minecraft : une lanterne de cristal sur un socle d'obsidienne, au cœur l'**étoile d'Orochi**. Il se fabrique de **trois verres** en haut, **l'étoile entre deux verres**, **trois obsidiennes** dessous. Il éclaire à 15, se casse sans outil (3 de dureté) et les poussoirs ne le déplacent pas.
+
+**La pyramide.** Posé sur un carré plein de 3 × 3 **blocs de base** (fer, or, koban, diamant, tamahagane, mêlés comme on veut), il a un niveau ; un carré de 5 × 5 sous celui-ci, deux ; puis 7 × 7 et 9 × 9, quatre niveaux au plus. Le **bloc de koban** (neuf koban, 5 de dureté, pioche de fer) et le **bloc de tamahagane** (neuf lingots, 50 de dureté et 1 200 de résistance, pioche de diamant) se défont en neuf.
+
+**Le faisceau.** Allumé, le phare lance une colonne de lumière jusqu'en haut du monde, si rien ne l'arrête : un bloc qui ne laisse passer aucune lumière l'éteint (la roche-mère non). Une **paroi ou une cloison shoji teinte** sur son chemin le colore ; la suivante mélange sa couleur à parts égales. Toutes les quatre secondes, il relit sa pyramide et son ciel : il s'allume, s'éteint, ou bourdonne.
+
+**Les pouvoirs.** Clic droit : sa fenêtre. On y choisit un **effet premier** permis par la pyramide (vitesse ou célérité dès le premier niveau, résistance ou saut au deuxième, force au troisième) et, au quatrième, un **second pouvoir** : la régénération, ou l'effet premier au rang II ; on paie d'un lingot de fer ou d'or, d'un koban, d'un diamant ou d'un lingot de tamahagane dans sa case (un seul), et on valide. Allumé, il donne ses effets toutes les quatre secondes à chaque joueur à portée : 10 blocs par niveau plus 10 autour de lui, de cette distance sous lui jusqu'en haut du monde, pour 9 + 2 × niveaux secondes.
+
 ## Le tansu d'akagane, la kabocha sculptée et le karakuri
 
 | Bloc | Recette | Ce qu'il fait |
@@ -1041,6 +1051,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le phare tōrō (D13h) : sur Roblox, ni sa fenêtre ni son faisceau ne sont montrés (ses effets agissent) ; le faisceau est une colonne pleine, sans halo translucide ; pas de progrès « Balise » ; le réglage d'un phare se garde dans sa meta, sans verrou nommé.
 - Le Ryūjin (D13b) : les cristaux ne tracent pas de rayon jusqu'à lui ; toutes les touches comptent comme à la tête (dégâts pleins, pas le quart aux ailes et au corps) ; ses boules de souffle visent le joueur sans viser le centre de ses yeux. Les mondes créés avant D13b gardent leurs huit anciens piliers et leurs cristaux-blocs ; seuls les chunks neufs du Zénith portent les aiguilles et leurs cristaux. La recette du cristal prend une perle d'esprit à la place de l'œil de l'Ender (qui viendra avec les forteresses, E7). Le rappel ne montre pas les rayons des cristaux ni les éclairs de l'autel, et ne se garde pas si le serveur s'arrête en plein rappel (les quatre cristaux restent posés : en casser un et le reposer le relance).
 
 - Le tansu d'akagane double garde deux façades entières, et ses moitiés verdissent chacune de leur côté (le tansu double se sépare alors) . Le lanceur pose la kabocha sculptée sur la tête du joueur devant lui, mais ne s'en sert pas pour monter un golem.

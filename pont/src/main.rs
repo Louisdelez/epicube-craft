@@ -527,6 +527,7 @@ impl Session {
                     // La tailleuse : Roblox ne la montre pas encore (comme le metier et la meule).
                     W::Stonecutter => 12,
                     W::Smithing => 13,
+                    W::Beacon => 14,
                 };
                 p.out.push(json!(["f", n]));
             }

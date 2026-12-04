@@ -1216,6 +1216,12 @@ pub struct App {
     /// Les hotarubukuro de chaque chunk, et leurs lucioles.
     bushes: HashMap<(i32, i32), Vec<[i32; 3]>>,
     fireflies: Vec<Firefly>,
+    /// Les phares tōrō de chaque chunk : ceux qui sont allumes lancent leur faisceau.
+    toros: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Le phare ouvert : le niveau de sa pyramide et sa meta (`ServerMsg::ToroState`) ; et les pouvoirs choisis
+    /// dans sa fenetre, pas encore payes.
+    toro: (u8, u8),
+    toro_pick: (Option<u8>, u8),
     /// Le panneau que l'on est en train d'ecrire, quand le serveur nous en a ouvert une face.
     sign_edit: Option<kanban::Editor>,
     /// Le livre ouvert (voir `livre`), et les titres et auteurs des soshi que le serveur nous a nommes.
@@ -1417,6 +1423,9 @@ impl App {
             spores: HashMap::new(),
             bushes: HashMap::new(),
             fireflies: Vec::new(),
+            toros: HashMap::new(),
+            toro: (0, 0),
+            toro_pick: (None, 0),
             sign_edit: None,
             book: None,
             book_titles: HashMap::new(),
@@ -1563,7 +1572,7 @@ impl App {
                         let (lo, hi) = (shared::dyes::banner(0), shared::dyes::wall_banner(15));
                         let (slo, shi) = (shared::woods::sign(0), shared::woods::wall_ema(shared::woods::TAKE));
                         let cell = |i: usize| [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
-                        let (mut list, mut signs, mut tanas, mut spores, mut bushes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                        let (mut list, mut signs, mut tanas, mut spores, mut bushes, mut toros) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
                         for (i, b) in c.b.iter().enumerate() {
                             if (lo..=hi).contains(b) {
                                 list.push(cell(i));
@@ -1575,7 +1584,14 @@ impl App {
                                 spores.push(cell(i));
                             } else if *b == blocks::HOTARUBUKURO {
                                 bushes.push(cell(i));
+                            } else if *b == shared::toro::TORO {
+                                toros.push(cell(i));
                             }
+                        }
+                        if toros.is_empty() {
+                            self.toros.remove(&(cx, cz));
+                        } else {
+                            self.toros.insert((cx, cz), toros);
                         }
                         if bushes.is_empty() {
                             self.bushes.remove(&(cx, cz));
@@ -1619,6 +1635,7 @@ impl App {
                     self.tanas.remove(&(cx, cz));
                     self.spores.remove(&(cx, cz));
                     self.bushes.remove(&(cx, cz));
+                    self.toros.remove(&(cx, cz));
                     gfx.meshes.remove(&(cx, cz));
                     self.dirty.remove(&(cx, cz));
                     self.urgent.remove(&(cx, cz));
@@ -1655,6 +1672,10 @@ impl App {
                 }
                 ServerMsg::LoomPick { pattern } => self.loom_sel = pattern,
                 ServerMsg::CutPick { recipe } => self.cut_sel = recipe,
+                ServerMsg::ToroState { levels, meta } => {
+                    self.toro = (levels, meta);
+                    self.toro_pick = (shared::toro::primary(meta), shared::toro::secondary(meta));
+                }
                 ServerMsg::OpenBook { book, written, lectern, page, .. } => {
                     if self.window == WindowKind::None && !self.dead() {
                         let at = lectern.map(|p| self.loc_cell(p));
@@ -2028,6 +2049,7 @@ impl App {
                     self.tanas.clear();
                     self.spores.clear();
                     self.bushes.clear();
+                    self.toros.clear();
                     self.fireflies.clear();
                     self.sign_edit = None;
                     self.book = None;
@@ -2235,6 +2257,13 @@ impl App {
             let list = self.bushes.entry(key).or_default();
             list.retain(|p| *p != pos);
             if b == blocks::HOTARUBUKURO {
+                list.push(pos);
+            }
+        }
+        if (old == shared::toro::TORO) != (b == shared::toro::TORO) {
+            let list = self.toros.entry(key).or_default();
+            list.retain(|p| *p != pos);
+            if b == shared::toro::TORO {
                 list.push(pos);
             }
         }
@@ -3437,6 +3466,18 @@ impl App {
                     self.cut_sel = Some(12);
                     self.craft_out = shared::ishikiri::result(self.craft[0], self.cut_sel);
                     self.inv[0] = Some(items::Stack::new(shared::blocks::STONE, 30));
+                    self.mode = shared::rules::SURVIVAL;
+                }
+                // La fenetre du phare tōrō : une pyramide complete, la celerite choisie, un diamant pour payer.
+                Some("phare") => {
+                    use shared::{effects as fx, toro};
+                    self.craft = vec![None; 9];
+                    self.window = WindowKind::Beacon;
+                    self.toro = (4, toro::meta(Some(fx::SPEED), toro::REGEN));
+                    self.toro_pick = (Some(fx::HASTE), toro::DOUBLE);
+                    self.craft[0] = Some(items::Stack::new(items::DIAMOND, 1));
+                    self.inv[0] = Some(items::Stack::new(items::KOBAN, 12));
+                    self.inv[1] = Some(items::Stack::new(shared::toro::TORO as items::Id, 1));
                     self.mode = shared::rules::SURVIVAL;
                 }
                 // La fenetre de la kajiba : le gabarit, une epee de diamant enchantee, un lingot de tamahagane.
@@ -4759,6 +4800,22 @@ impl App {
         for p in &self.particles {
             let l = self.light_at(p.pos);
             push_box(&mut ents, p.pos, yaw_basis(p.life * 7.0), Vec3::ZERO, Vec3::splat(0.045), [255; 4], Tex::Tile(p.tile), l);
+        }
+        // Les faisceaux des phares tōrō allumes (BeaconRenderer) : une colonne de lumiere qui tourne lentement,
+        // troncon par troncon de la couleur des parois shoji qu'elle traverse, jusqu'en haut du monde.
+        let toros: Vec<[i32; 3]> = self.toros.values().flatten().copied().filter(|p| IVec3::from(*p).as_vec3().distance(self.pos) < 256.0).collect();
+        for p in toros {
+            if self.world.block(p[0], p[1], p[2]).1 & shared::toro::LIT == 0 {
+                continue;
+            }
+            let sections = shared::toro::beam(|q| Some(self.world.block(q[0], q[1], q[2]).0), p, H as i32);
+            for (k, (y0, rgb)) in sections.iter().enumerate() {
+                let y1 = sections.get(k + 1).map_or(H as i32, |s| s.0);
+                let col = [((rgb >> 16) & 255) as u8, ((rgb >> 8) & 255) as u8, (rgb & 255) as u8, 255];
+                let (lo, hi) = (*y0 as f32, y1 as f32);
+                let mid = Vec3::new(p[0] as f32 + 0.5, (lo + hi) * 0.5, p[2] as f32 + 0.5);
+                push_box(&mut ents, mid, yaw_basis(self.clock * 0.6), Vec3::ZERO, Vec3::new(0.12, (hi - lo) * 0.5, 0.12), col, Tex::Flat, [0, 255, 0, 0]);
+            }
         }
         // Les lucioles : un point jaune-vert qui luit de lui-meme, plus gros a mesure qu'il s'allume.
         for f in &self.fireflies {

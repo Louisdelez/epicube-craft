@@ -543,6 +543,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             4 => audio::play_tuned("ryujin", None, 1.0, 0.4, audio::RANGE),
             _ => audio::play_tuned("casse_terre", Some(at), 1.0, 0.5, 64.0),
         },
+        // Le phare tōrō s'allume (0), s'eteint (1), bourdonne (2), prend un pouvoir (3).
+        kind::TORO => match pitch {
+            0 => audio::play_tuned("gong", Some(at), 0.9, 1.9, audio::RANGE),
+            1 => audio::play_tuned("gong", Some(at), 0.8, 0.9, audio::RANGE),
+            2 => audio::play_tuned("gong", Some(at), 0.25, 1.5, audio::RANGE * 0.6),
+            _ => audio::play_tuned("gong", Some(at), 0.9, 2.2, audio::RANGE),
+        },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {
             0 => audio::play_tuned("clic", Some(at), 1.0, 1.3, audio::RANGE),

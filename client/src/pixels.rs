@@ -3387,6 +3387,94 @@ fn ishi_tiles(img: &mut Img) {
     skull(Some(16.0)).blit(img, at(79), 255);
     skull(Some(8.0)).blit(img, at(80), 255);
     skull(None).blit(img, at(81), 255);
+    // Le bloc de koban : des pieces d'or ovales empilees en quinconce ; le bloc de tamahagane : un acier sombre
+    // aux vagues de trempe ; le coeur du phare tōrō : l'etoile d'Orochi, blanche et brulante.
+    koban_block().blit(img, at(82), 255);
+    tamahagane_block().blit(img, at(83), 255);
+    toro_core().blit(img, at(84), 255);
+    toro_shell().blit(img, at(85), 255);
+}
+
+/// Le bloc de koban : des ovales d'or frappes, cercles de fonce, en quinconce sur un fond d'or terni.
+fn koban_block() -> Canvas {
+    const GOLD: u32 = 0xE8B830;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let row = (y / (n / 4.0)).floor();
+        let shift = if row as i32 % 2 == 0 { 0.0 } else { n / 4.0 };
+        let (u, v) = (((x + shift) % (n / 2.0)) / (n / 2.0) - 0.5, (y % (n / 4.0)) / (n / 4.0) - 0.5);
+        let d = (u * u / 0.2 + v * v / 0.22).sqrt();
+        let c = if edge < 1.0 {
+            tone(GOLD, 0.5)
+        } else if d < 0.82 {
+            // Les stries de la piece, et un reflet en haut a gauche.
+            let stripe = if ((v + 0.5) * 6.0) as i32 % 2 == 0 { 1.0 } else { 0.9 };
+            tone(GOLD, stripe + if u < -0.1 && v < -0.1 { 0.18 } else { 0.0 })
+        } else if d < 1.0 {
+            tone(GOLD, 0.6)
+        } else {
+            tone(GOLD, 0.75 + (shared::util::hash(x as i32, y as i32, 0, 441) & 7) as f32 * 0.01)
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// Le bloc de tamahagane : un acier gris-bleu sombre, ses vagues de trempe claires (hamon) et un liseré.
+fn tamahagane_block() -> Canvas {
+    const STEEL: u32 = 0x3A3E48;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let wave = (x / n * std::f32::consts::TAU * 2.0).sin() * n * 0.06;
+        let band = ((y - n * 0.62 - wave) / (n * 0.07)).abs();
+        let grain = ((shared::util::hash(x as i32, y as i32, 0, 443) & 15) as f32 - 7.5) * 0.012;
+        let c = if edge < 1.0 {
+            tone(STEEL, 0.55)
+        } else if edge < 2.0 {
+            tone(STEEL, 1.35)
+        } else if band < 1.0 {
+            tone(0xA8B0C0, 1.0 - band * 0.25 + grain)
+        } else {
+            tone(STEEL, 1.0 + grain + if y < n * 0.5 { 0.06 } else { 0.0 })
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// La lanterne de cristal du phare : un cadre clair, a jour au milieu, deux reflets en biais.
+fn toro_shell() -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let edge = x.min(y).min(n - 1.0 - x).min(n - 1.0 - y);
+        let d = x + y;
+        if edge < 1.0 {
+            0xFF8CC8D8
+        } else if edge < 2.0 {
+            0xFFD8F4FC
+        } else if (d - n * 0.55).abs() < 1.0 || (d - n * 0.75).abs() < 0.6 {
+            0xFFF0FCFF
+        } else {
+            0
+        }
+    })
+}
+
+/// Le coeur du phare : une etoile a quatre branches, blanche au centre, bleutee aux pointes, sur un fond clair.
+fn toro_core() -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (u, v) = ((x + 0.5) / n * 2.0 - 1.0, (y + 0.5) / n * 2.0 - 1.0);
+        let star = u.abs().powf(0.6) + v.abs().powf(0.6);
+        let c = if star < 0.55 {
+            0xFFFFFF
+        } else if star < 0.95 {
+            0xD8F4FF
+        } else {
+            0x9ADCE8
+        };
+        0xFF00_0000 | c
+    })
 }
 
 /// Le crane charbonneux du gashadokuro : un os noirci et grenu ; avec `face`, la rangee du haut de son visage (huit

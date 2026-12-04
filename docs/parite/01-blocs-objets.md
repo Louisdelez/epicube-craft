@@ -185,9 +185,9 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:ancient_debris` | 30/1 200 ; pioche diamant ; cuit en fragment | Sable de fer `SATETSU` blocks.rs:130 | identique (items.rs:539, 576 ; cuisson craft.rs:261 ; survit aux explosions) | — |
 | `minecraft:iron_block` | 5/6 ; pioche pierre ; 9 lingots | Bloc de fer `IRON_BLOCK` blocks.rs:52 | identique (craft.rs:128-129) | — |
 | `minecraft:redstone_block` | 5/6 ; pioche ; source de 15, sans lumière | Bloc de reiseki `VOLT_BLOCK` blocks.rs:70 | différent : émet 4 de lumière (blocks.rs:528), se récolte à la main | — |
-| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | Blocs d'or et de diamant `GOLD_BLOCK`, `DIAMOND_BLOCK` (D4a) | différent : or, diamant et gunjō (`GUNJO_BLOCK`, D5d) identiques (sans balise, qui n'existe pas) ; émeraude absente | blocs de koban, d'ultramarine |
+| `minecraft:gold_block` `minecraft:diamond_block` `minecraft:emerald_block` `minecraft:lapis_block` (×4) | blocs de stockage 9 → 1 ; 3 à 5 de dureté ; base de balise | Blocs d'or et de diamant `GOLD_BLOCK`, `DIAMOND_BLOCK` (D4a) | différent : or, diamant et gunjō (`GUNJO_BLOCK`, D5d) identiques, base du phare tōrō (D13h) ; l'émeraude est le bloc de koban (`toro::KOBAN_BLOCK`, D13h) | blocs de koban, d'ultramarine |
 | `minecraft:coal_block` | 9 charbons ; combustible 800 s | Bloc de charbon `COAL_BLOCK` (D4a) | identique | — |
-| `minecraft:netherite_block` | 50/1 200 ; 9 lingots ; base de balise | — | absent | bloc de tamahagane |
+| `minecraft:netherite_block` | 50/1 200 ; 9 lingots ; base de balise | Bloc de tamahagane `toro::TAMAHAGANE_BLOCK` (D13h) | fait | bloc de tamahagane |
 | `minecraft:raw_iron_block` `minecraft:raw_gold_block` `minecraft:raw_copper_block` (×3) | 9 minerais bruts | Blocs de fer, d'or et d'akagane bruts (D4a) | identique (les veines géantes qui les sèment attendent E) | — |
 
 ### 3. Cuivre
@@ -401,7 +401,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:campfire` | 2/2 ; lumière 15 ; cuit 4 aliments en 30 s sans combustible ; blesse ; fumée-signal ; donne 2 charbons de bois | Foyer irori `IRORI` blocks.rs:103 | différent : lumière 13 (blocks.rs:521), ne blesse pas, se rend lui-même | — |
 | `minecraft:soul_campfire` | feu de camp des âmes (10) | — | absent | irori d'onibi |
 | `minecraft:ochre_froglight` `minecraft:verdant_froglight` `minecraft:pearlescent_froglight` (×3) | lumières de grenouille (15) | — | absent | « lanternes de luciole » de trois couleurs |
-| `minecraft:beacon` | balise : effets à 20–50 blocs sur pyramide de minerais | — | absent | « Phare de sanctuaire » au sommet d'une pyramide d'or |
+| `minecraft:beacon` | balise : effets à 20–50 blocs sur pyramide de minerais | Phare tōrō `toro::TORO` (D13h) : pyramide, faisceau teint, cinq effets premiers et second pouvoir, paiement | fait (le faisceau n'est pas dessiné sur Roblox, ni la fenêtre ; pas de progrès) | « Phare de sanctuaire » au sommet d'une pyramide d'or |
 
 ### 13. Utilitaires, stockage et postes de métier
 
