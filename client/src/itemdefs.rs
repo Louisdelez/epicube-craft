@@ -74,7 +74,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
-        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
+        CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
 }
@@ -747,6 +747,17 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 8.0, 0.0], [7.0, 8.0, 0.8], m(0x2E6A3A));
             k.b([0.0, 8.0, 0.3], [5.6, 6.6, 0.8], ma(0x5A9A4A, 0x8ABE6A, Pat::Bands));
             k.b([0.0, 8.0, 0.6], [2.4, 3.0, 0.6], m(0x9ACA7A));
+        }
+        OKAMI_YOROI => {
+            // L'armure d'okami : un dossard de plaques ocre en bandes, deux flancs, un plastron.
+            let plate = ma(0xCEA06C, 0xE0BC88, Pat::Bands);
+            k.b([0.0, 9.0, 0.0], [6.5, 4.0, 0.8], plate);
+            k.b([-6.0, 6.0, 0.0], [1.4, 3.6, 0.8], plate);
+            k.b([6.0, 6.0, 0.0], [1.4, 3.6, 0.8], plate);
+            k.b([0.0, 13.6, 0.0], [4.0, 1.6, 0.8], m(0x8C603E));
+            for x in [-3.0, 0.0, 3.0] {
+                k.b([x, 9.0, 0.5], [0.5, 4.0, 0.5], m(0x8C603E));
+            }
         }
         SENZANKO_UROKO => {
             // L'ecaille de senzankō : une plaque ocre en ecu, bordee de brun, une arete claire au milieu.

@@ -606,7 +606,7 @@ Points par pièce casque / plastron / jambières / bottes ; durabilité = multip
 | `minecraft:diamond_helmet` `minecraft:diamond_chestplate` `minecraft:diamond_leggings` `minecraft:diamond_boots` (×4) | 3 / 8 / 6 / 3 ; × 33 ; robustesse 2 | pièces de diamant | identique | — |
 | `minecraft:netherite_helmet` `minecraft:netherite_chestplate` `minecraft:netherite_leggings` `minecraft:netherite_boots` (×4) | 3 / 8 / 6 / 3 ; × 37 ; robustesse 3 ; recul 10 % | pièces de tamahagane (items.rs:204-209) | identique : chiffres de Minecraft, amélioration à la kajiba avec le gabarit (D8d) | — |
 | `minecraft:turtle_helmet` | 2 ; × 25 ; respiration 10 s en sortant de l'eau | Carapace de kappa `KAPPA_SHELL` (D9f) : casque, 5 écailles | identique | — |
-| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) | différent : les armures de cheval sont là ; celles du loup et du nautile manquent | armure de chien shiba, armure de tortue de mer |
+| `minecraft:*_horse_armor` `minecraft:wolf_armor` `minecraft:*_nautilus_armor` (×12) | armures de cheval (6), de loup, de nautile (5) | Bajo de cuir, fer, or, diamant, tamahagane (D3d) et d'akagane (D4b) ; armure d'okami `OKAMI_YOROI` (D9n) | différent : celles du nautile manquent ; l'armure d'okami ne se teint pas | armure de chien shiba, armure de tortue de mer |
 | `minecraft:armor_stand` | support d'armure | — | absent | mannequin « yoroi-kake » |
 
 Les garnitures d'armure (gabarits de forge) sont avec les objets de collection.

@@ -365,6 +365,26 @@ pub mod pet {
     pub fn variant(state: i16) -> u8 {
         ((state >> 8) & 15) as u8
     }
+
+    /// L'armure d'okami portee (bits 12-14) : 0 aucune, 1 intacte, 2 a 4 de plus en plus fendue.
+    pub fn armor(state: i16) -> u8 {
+        ((state >> 12) & 7) as u8
+    }
+
+    pub fn with_armor(state: i16, armor: u8) -> i16 {
+        (state & 0x0FFF) | ((armor as i16 & 7) << 12)
+    }
+
+    /// Le degre de fente d'une armure d'okami selon son usure restante (sur 64) : intacte, puis fendue a 60, 44 et
+    /// 20 points.
+    pub fn armor_look(dur: u16) -> u8 {
+        match dur {
+            61.. => 1,
+            45..=60 => 2,
+            21..=44 => 3,
+            _ => 4,
+        }
+    }
 }
 
 /// Un equide : uma, roba, raba, kamoshika, rakuda, hone-uma, kusare-uma (AbstractHorse).

@@ -4213,6 +4213,13 @@ impl App {
                 let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
                 let dye = models::DYES[mk::pet::collar(s) as usize];
                 push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [dye[0], dye[1], dye[2], 255], Tex::Flat, l);
+                // Son armure d'okami, plus sombre a mesure qu'elle se fend.
+                if m.kind == mk::OKAMI && mk::pet::armor(s) > 0 {
+                    for (c, h, rgb) in models::yoroi_boxes(mk::pet::armor(s)) {
+                        let at = origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
+                        push_box(&mut ents, at, basis, Vec3::ZERO, Vec3::from(h) * k, [rgb[0], rgb[1], rgb[2], 255], Tex::Flat, l);
+                    }
+                }
             }
             // La fourrure du tanuki, a sa couleur, tant qu'il n'est pas tondu (bit 4 de son etat).
             if m.kind == mk::SHEEP && (m.state.max(0.0) as i16) & 16 == 0 {

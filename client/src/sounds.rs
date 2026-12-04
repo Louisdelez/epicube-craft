@@ -322,6 +322,14 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             6 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.6, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.6, 1.2, audio::RANGE),
         },
+        // L'armure d'okami : posee, otee, reparee, fendue, brisee.
+        kind::YOROI => match pitch {
+            0 => audio::play_tuned("coup_bois", Some(at), 0.6, 0.9, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.6, 1.1, audio::RANGE),
+            2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
+            3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
+            _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
         // Le senzankō : il se roule (un cliquetis de plaques), se deroule, perd une ecaille.
         kind::SENZANKO => match pitch {
             0 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.5, audio::RANGE),

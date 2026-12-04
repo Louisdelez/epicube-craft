@@ -276,7 +276,7 @@ impl Server {
                     let (armor, tough) = montures::defense(&self.world, m);
                     if hurt && m.hurt_cd <= 0.0 {
                         let dmg = amount + crate::sharp(ench) + crate::bonus_vs(ench, m.kind);
-                        let d = super::senzanko::shell(m, items::mitigate(dmg, armor, tough));
+                        let d = super::taken(m, items::mitigate(dmg, armor, tough));
                         m.hp -= d;
                         m.hurt_cd = 0.35;
                         m.slayer = Some((id, ench.level(shared::ench::LOOTING)));
@@ -551,7 +551,7 @@ impl Server {
                 let (armor, tough) = montures::defense(&self.world, m);
                 let mut dealt = false;
                 if hurt && m.hurt_cd <= 0.0 {
-                    let d = super::senzanko::shell(m, items::mitigate(amount, armor, tough));
+                    let d = super::taken(m, items::mitigate(amount, armor, tough));
                     m.hp -= d;
                     m.hurt_cd = 0.35;
                     if !mk::hostile(m.kind) && m.kind != mk::OKAMI {

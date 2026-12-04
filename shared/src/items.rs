@@ -392,7 +392,10 @@ pub const OTAMA_BUCKET: Id = LATE_BASE + 34;
 /// L'ecaille de senzankō (armadillo_scute) : adulte, il en perd une de temps en temps (voir
 /// `server::mobs::senzanko`).
 pub const SENZANKO_UROKO: Id = LATE_BASE + 35;
-pub const LATE_END: Id = LATE_BASE + 36;
+/// L'armure d'okami (wolf_armor) : six ecailles de senzankō ; l'okami apprivoise qui la porte n'est plus blesse,
+/// elle s'use d'autant (64 points), et une ecaille la repare de 8 (de 16 a l'enclume).
+pub const OKAMI_YOROI: Id = LATE_BASE + 36;
+pub const LATE_END: Id = LATE_BASE + 37;
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -714,6 +717,7 @@ pub fn max_dur(id: Id) -> u16 {
             TETSUBO => 500,
             SHIELD => 336,
             HAGOROMO => 432,
+            OKAMI_YOROI => 64,
             _ => 0,
         },
     }
@@ -961,6 +965,7 @@ pub fn repair_item(id: Id) -> Option<Id> {
         TANTO | NAGINATA | TETSUBO => Some(IRON_INGOT),
         SHIELD => Some(crate::craft::ANY_PLANKS),
         HAGOROMO => Some(FEATHER),
+        OKAMI_YOROI => Some(SENZANKO_UROKO),
         _ => None,
     }
 }
@@ -1875,6 +1880,7 @@ pub fn name(id: Id) -> String {
         HORAGAI => "Horagai",
         UMIGAME_UROKO => "Écaille d'umigame",
         SENZANKO_UROKO => "Écaille de senzankō",
+        OKAMI_YOROI => "Armure d'okami",
         FUGU => "Fugu",
         SUSHI => "Sushi",
         NORI => "Algue nori",

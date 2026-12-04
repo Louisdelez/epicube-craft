@@ -84,6 +84,8 @@ pub(crate) struct Pet {
     pub kept: bool,
     /// Ce qui a ete montre aux joueurs.
     pub shown: i16,
+    /// L'armure d'okami qu'il porte (voir `yoroi_soak`).
+    pub yoroi: Option<Stack>,
 }
 
 /// Qui s'en prend a un compagnon ou a son maitre.
@@ -191,15 +193,36 @@ pub(crate) fn shown_state(m: &Mob) -> Option<i16> {
     }
     let p = &m.pet;
     let perched = p.perch.filter(|q| q.reached);
-    Some(mk::pet::pack(
+    let state = mk::pet::pack(
         p.sitting || perched.is_some_and(|q| !q.lie) || (p.relax && p.on_bed > 0 && p.on_bed <= 16),
         p.owner.is_some(),
         p.anger > 0,
         perched.is_some_and(|q| q.lie) || p.on_bed > 16,
         p.collar,
         p.variant,
-    ))
+    );
+    Some(mk::pet::with_armor(state, p.yoroi.map_or(0, |y| mk::pet::armor_look(y.dur))))
 }
+
+/// Ce que l'armure d'okami retient d'un coup (Wolf.actuallyHurt) : tout ; elle s'use d'autant (arrondi au-dessus),
+/// et se brise a bout d'usure. Renvoie les degats qui passent, et ce qui arrive a l'armure (`YOROI_*`).
+pub(crate) fn yoroi_soak(m: &mut Mob, d: f64) -> (f64, Option<u8>) {
+    let Some(y) = m.pet.yoroi.as_mut().filter(|_| m.kind == mk::OKAMI && d > 0.0) else { return (d, None) };
+    let before = mk::pet::armor_look(y.dur);
+    y.dur = y.dur.saturating_sub(d.ceil() as u16);
+    if y.dur == 0 {
+        m.pet.yoroi = None;
+        return (0.0, Some(YOROI_BROKEN));
+    }
+    (0.0, (mk::pet::armor_look(y.dur) != before).then_some(YOROI_CRACKED))
+}
+
+/// Les bruits de l'armure d'okami (`sound::YOROI`).
+pub(crate) const YOROI_ON: u8 = 0;
+pub(crate) const YOROI_OFF: u8 = 1;
+pub(crate) const YOROI_REPAIRED: u8 = 2;
+pub(crate) const YOROI_CRACKED: u8 = 3;
+pub(crate) const YOROI_BROKEN: u8 = 4;
 
 /// L'etat visible, s'il a change depuis le dernier envoi.
 pub(crate) fn state_change(m: &mut Mob) -> Option<i16> {
@@ -647,6 +670,8 @@ impl Server {
         let nutrition = item.and_then(items::food).unwrap_or(1.0);
         let mine = m.pet.owner.as_deref() == Some(key.as_str());
         let (kind, tame, hp, max, anger, collar) = (m.kind, m.tame(), m.hp, m.max_hp(), m.pet.anger, m.pet.collar);
+        let (at, adult, armored) = (m.pos, m.age >= 0.0, m.pet.yoroi.is_some());
+        let worn = m.pet.yoroi.is_some_and(|y| y.dur < items::max_dur(items::OKAMI_YOROI));
         let dye = item.and_then(shared::dyes::dye_color);
         let lucky = self.rng.range(0, 3) == 0;
         let mut said: Option<&str> = None;
@@ -681,6 +706,32 @@ impl Server {
             }
             // La meme couleur : rien ne se passe (il ne s'assied pas).
             (mk::OKAMI, true) | (mk::NEKO, true) if mine && dye.is_some() && !(kind == mk::OKAMI && food && hp < max) => return true,
+            // Son maitre lui passe une armure d'okami, s'il est adulte et n'en porte pas (Wolf.mobInteract).
+            (mk::OKAMI, true) if mine && item == Some(items::OKAMI_YOROI) && adult && !armored => {
+                let held = self.clients.get(&id).and_then(|c| c.inv[c.sel]);
+                if let (Some(st), Some(m)) = (held, self.mobs.iter_mut().find(|m| m.id == mob_id)) {
+                    m.pet.yoroi = Some(Stack { n: 1, ..st });
+                    m.pet.kept = true;
+                }
+                self.sound(cell(at), shared::proto::sound::YOROI, YOROI_ON);
+                true
+            }
+            // Les ciseaux la lui otent ; elle tombe a terre, les ciseaux s'usent.
+            (mk::OKAMI, true) if mine && item == Some(items::SHEARS) && armored => {
+                let Some(y) = self.mobs.iter_mut().find(|m| m.id == mob_id).and_then(|m| m.pet.yoroi.take()) else { return true };
+                self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.0, y, 0.5);
+                self.sound(cell(at), shared::proto::sound::YOROI, YOROI_OFF);
+                self.wear_held(id);
+                return true;
+            }
+            // Une ecaille de senzankō repare son armure usee de 8 points.
+            (mk::OKAMI, true) if mine && item == Some(items::SENZANKO_UROKO) && worn => {
+                if let Some(y) = self.mobs.iter_mut().find(|m| m.id == mob_id).and_then(|m| m.pet.yoroi.as_mut()) {
+                    y.dur = (y.dur + 8).min(items::max_dur(items::OKAMI_YOROI));
+                }
+                self.sound(cell(at), shared::proto::sound::YOROI, YOROI_REPAIRED);
+                true
+            }
             // Blesse, il se soigne : l'okami de deux fois la valeur nourrissante (de n'importe qui), le neko d'une
             // fois (de son maitre).
             (mk::OKAMI, true) | (mk::NEKO, true) if food && hp < max && (kind == mk::OKAMI || mine) => {
@@ -864,7 +915,7 @@ impl Server {
         if m.hurt_cd > 0.0 {
             return;
         }
-        let d = super::senzanko::shell(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
+        let d = super::taken(m, items::mitigate(dmg, mk::armor(m.kind), 0.0));
         m.hp -= d;
         m.hurt_cd = 0.5;
         m.vel += dir * 7.0 + Vec3::Y * 4.5;
@@ -1434,5 +1485,51 @@ mod tests {
         srv.interact(1, n);
         assert_eq!(mob(&srv, n).pet.collar, dyes::LIME);
         assert!(srv.clients[&1].inv[0].is_none());
+    }
+
+    /// D9n : son maitre lui passe l'armure d'okami ; elle retient les coups et s'use d'autant, une ecaille la
+    /// repare de 8, les ciseaux l'otent ; brisee, elle disparait ; elle se garde a l'enregistrement.
+    #[test]
+    fn the_okami_armor_soaks_mends_and_comes_off() {
+        let (mut srv, _rx) = meadow();
+        let w = spawn(&mut srv, mk::OKAMI, Vec3::new(10.5, 300.0, 8.5));
+        hold(&mut srv, items::OKAMI_YOROI, 1);
+        srv.interact(1, w);
+        assert!(mob(&srv, w).pet.yoroi.is_none(), "pas sur un okami sauvage");
+        srv.tame_pet_mob(w, owner_key(&[7; 16]));
+        srv.interact(1, w);
+        assert_eq!(mob(&srv, w).pet.yoroi.map(|y| y.dur), Some(64));
+        assert!(srv.clients[&1].inv[0].is_none(), "l'armure est passee");
+        assert_eq!(mk::pet::armor(shown_state(mob(&srv, w)).unwrap()), 1);
+        let hp = mob(&srv, w).hp;
+        let m = srv.mobs.iter_mut().find(|m| m.id == w).unwrap();
+        assert_eq!(super::super::taken(m, 5.5), 0.0, "le coup est retenu");
+        assert_eq!((m.hp, m.pet.yoroi.map(|y| y.dur)), (hp, Some(58)));
+        assert_eq!(m.yoroi_event, Some(YOROI_CRACKED), "fendue sous 60");
+        assert_eq!(mk::pet::armor(shown_state(m).unwrap()), 2);
+        hold(&mut srv, items::SENZANKO_UROKO, 2);
+        srv.interact(1, w);
+        assert_eq!(mob(&srv, w).pet.yoroi.map(|y| y.dur), Some(64), "reparee, pas au-dela");
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1));
+        srv.interact(1, w);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "intacte : l'ecaille ne sert pas");
+        // Enregistree, relue.
+        let saves = srv.mob_saves();
+        let back = saves.iter().find(|s| s.kind == mk::OKAMI).unwrap();
+        assert_eq!(back.gear.first().copied().flatten().map(|y| y.id), Some(items::OKAMI_YOROI));
+        // Les ciseaux l'otent.
+        srv.clients.get_mut(&1).unwrap().inv[0] = Some(Stack::new(items::SHEARS, 1));
+        srv.interact(1, w);
+        assert!(mob(&srv, w).pet.yoroi.is_none());
+        assert!(srv.drops.iter().any(|d| d.stack.id == items::OKAMI_YOROI));
+        // Brisee a bout d'usure.
+        let m = srv.mobs.iter_mut().find(|m| m.id == w).unwrap();
+        m.pet.yoroi = Some(Stack { dur: 3, ..Stack::new(items::OKAMI_YOROI, 1) });
+        assert_eq!(super::super::taken(m, 7.0), 0.0, "tout est retenu, meme au-dela");
+        assert!(m.pet.yoroi.is_none() && m.yoroi_event == Some(YOROI_BROKEN));
+        assert_eq!(super::super::taken(m, 7.0), 7.0);
+        let s = Some(Stack::new(items::SENZANKO_UROKO, 1));
+        let made = shared::craft::result(&[s, None, None, s, s, s, s, None, s]);
+        assert_eq!(made.map(|st| (st.id, st.dur)), Some((items::OKAMI_YOROI, 64)), "six ecailles");
     }
 }

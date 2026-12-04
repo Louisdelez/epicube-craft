@@ -143,6 +143,8 @@ pub mod sound {
     pub const BAKU: u8 = 59;
     /// Le senzankō : `pitch` 0 il se roule, 1 il se deroule, 2 il perd une ecaille.
     pub const SENZANKO: u8 = 60;
+    /// L'armure d'okami : `pitch` 0 posee, 1 otee, 2 reparee, 3 fendue un peu plus, 4 brisee.
+    pub const YOROI: u8 = 61;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

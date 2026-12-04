@@ -239,6 +239,17 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 61 then
+		-- L'armure d'okami : posee (0), otee (1), reparee (2), fendue (3), brisee (4).
+		local sons = {
+			{ "coup_bois", 0.6, 0.9 },
+			{ "coup_tissu", 0.6, 1.1 },
+			{ "coup_bois", 0.5, 1.3 },
+			{ "casse_pierre", 0.4, 1.5 },
+			{ "casse_pierre", 0.7, 1.0 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 60 then
 		-- Le senzanko : il se roule (0), se deroule (1), perd une ecaille (2).
 		local sons = {

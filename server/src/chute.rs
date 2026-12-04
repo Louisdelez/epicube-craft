@@ -121,7 +121,8 @@ impl Server {
                 for mob in self.mobs.iter_mut() {
                     let (hw, h) = shared::mobs::size(mob.kind);
                     if hit(mob.pos, hw, h) {
-                        mob.hp -= crate::mobs::senzanko::shell(mob, dmg);
+                        let d = crate::mobs::taken(mob, dmg);
+                        mob.hp -= d;
                     }
                 }
             }

@@ -158,6 +158,28 @@ impl Server {
     }
 }
 
+impl Server {
+    /// EPICUBE_DEMO=yoroi : le coin de terre seche ; trois okami apprivoises assis, en armure d'okami intacte, fendue,
+    /// tres fendue ; un senzankō et ses ecailles.
+    pub(crate) fn demo_yoroi(&mut self) {
+        self.demo_senzanko();
+        self.mobs.retain(|m| m.kind != mk::SENZANKO || m.age < 0.0);
+        let o = [self.spawn[0].floor() as f64, self.spawn[1].floor() as f64, self.spawn[2].floor() as f64];
+        for (x, dur) in [(-1.6, 64), (0.0, 40), (1.6, 12)] {
+            let id = self.next_drop;
+            self.spawn_mob(mk::OKAMI, Vec3::new(o[0] + x + 0.5, o[1], o[2] + 4.0), 0.0, 40.0);
+            if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
+                m.pet.owner = Some("*".to_string());
+                m.pet.sitting = true;
+                m.pet.kept = true;
+                m.pet.collar = 14;
+                m.pet.yoroi = Some(Stack { dur, ..Stack::new(items::OKAMI_YOROI, 1) });
+                m.yaw = std::f64::consts::PI;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

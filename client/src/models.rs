@@ -933,6 +933,28 @@ pub fn fleece_boxes() -> [([f32; 3], [f32; 3], f32); 6] {
 }
 
 /// Le collier d'un compagnon apprivoise : centre et demi-tailles, dans le repere du modele.
+/// L'armure d'okami sur son dos et ses flancs : des plaques d'ecailles ocre cerclees de brun, plus sombres a mesure
+/// qu'elle se fend (`look` : 1 intacte a 4 tres fendue, voir `mobs::pet::armor`).
+pub fn yoroi_boxes(look: u8) -> Vec<([f32; 3], [f32; 3], [u8; 3])> {
+    let k = [1.0, 0.9, 0.8, 0.68][(look.clamp(1, 4) - 1) as usize];
+    let c = |rgb: [f32; 3]| rgb.map(|x| (x * k) as u8);
+    let (plate, band, crack) = (c([206.0, 160.0, 108.0]), c([140.0, 96.0, 62.0]), [70, 46, 34]);
+    let mut v = vec![
+        ([0.0, 0.69, -0.04], [0.17, 0.035, 0.33], plate),
+        ([0.17, 0.55, -0.04], [0.02, 0.12, 0.3], plate),
+        ([-0.17, 0.55, -0.04], [0.02, 0.12, 0.3], plate),
+        ([0.0, 0.62, 0.2], [0.205, 0.12, 0.14], plate),
+    ];
+    for z in [-0.26, -0.06, 0.14] {
+        v.push(([0.0, 0.728, z], [0.175, 0.012, 0.03], band));
+    }
+    let cracks: &[([f32; 3], [f32; 3])] = &[([0.06, 0.729, -0.18], [0.012, 0.004, 0.06]), ([-0.08, 0.729, 0.02], [0.04, 0.004, 0.01]), ([0.19, 0.5, -0.2], [0.004, 0.05, 0.012])];
+    for &(at, h) in cracks.iter().take(look.saturating_sub(1) as usize) {
+        v.push((at, h, crack));
+    }
+    v
+}
+
 pub fn collar_box(kind: u8) -> ([f32; 3], [f32; 3]) {
     match kind {
         NEKO => ([0.0, 0.43, 0.25], [0.125, 0.03, 0.04]),

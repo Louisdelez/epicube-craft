@@ -134,6 +134,8 @@ pub struct Mob {
     pub(crate) baku: baku::Baku,
     /// Ce qui fait d'un senzankō un senzankō (voir `senzanko`).
     pub(crate) senzanko: senzanko::Senzanko,
+    /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
+    pub(crate) yoroi_event: Option<u8>,
 }
 
 impl Mob {
@@ -269,6 +271,17 @@ fn steer(world: &World, m: &mut Mob, goal: Vec3, speed: f64, difficulty: u8, rng
     let next = m.path.first().copied().unwrap_or(goal);
     m.leap = next.y > m.pos.y + 0.6;
     Vec3::new(next.x - m.pos.x, 0.0, next.z - m.pos.z).normalize_or_zero() * speed
+}
+
+/// Les degats que prend vraiment une creature : le senzankō roule n'en prend que la moitie moins un ; l'armure de
+/// l'okami les retient tous (voir `compagnons::yoroi_soak` ; le bruit de sa fente se joue au tick suivant).
+pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
+    let d = senzanko::shell(m, d);
+    let (d, event) = compagnons::yoroi_soak(m, d);
+    if event.is_some() {
+        m.yoroi_event = event;
+    }
+    d
 }
 
 fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
@@ -484,6 +497,7 @@ impl Server {
             koke: koke::Koke::default(),
             baku: baku::Baku::default(),
             senzanko: senzanko::Senzanko::default(),
+            yoroi_event: None,
         };
         self.broadcast(Self::mob_msg(&m), None);
         self.mobs.push(m);
@@ -554,6 +568,10 @@ impl Server {
         // Le bois d'une barque.
         if mk::is_boat(s.kind) {
             m.pet.variant = s.variant.min(shared::woods::TAKE);
+        }
+        // L'armure d'un okami.
+        if s.kind == mk::OKAMI {
+            m.pet.yoroi = s.gear.first().copied().flatten().filter(|st| st.id == items::OKAMI_YOROI);
         }
         if s.kind == mk::KARAKURI {
             let k = &mut m.karakuri;
@@ -670,7 +688,13 @@ impl Server {
                     mk::UMIGAME => m.umigame.home.to_array(),
                     _ => m.steed.stats,
                 },
-                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA) { vec![m.hand] } else { Vec::new() },
+                gear: if matches!(m.kind, mk::KARAKURI | mk::PANDA) {
+                    vec![m.hand]
+                } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
+                    vec![m.pet.yoroi]
+                } else {
+                    Vec::new()
+                },
                 ..Default::default()
             })
             .map(|mut s| {
@@ -1456,7 +1480,8 @@ impl Server {
                 if body == WATER || self.precip_at(c) == crate::meteo::Precip::Rain {
                     m.fire = 0;
                 } else if m.fire % 20 == 0 && m.kind != mk::BRAISIER {
-                    m.hp -= 1.0;
+                    let d = taken(m, 1.0);
+                    m.hp -= d;
                     acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
                 }
             }
@@ -1567,6 +1592,10 @@ impl Server {
                 }
             }
 
+            // L'armure d'okami s'est fendue un peu plus, ou brisee.
+            if let Some(e) = m.yoroi_event.take() {
+                self.sound(cell(m.pos), shared::proto::sound::YOROI, e);
+            }
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
@@ -1632,6 +1661,10 @@ impl Server {
                     if let Some(st) = m.hand.take() {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                     }
+                }
+                // L'armure d'un okami tombe toujours.
+                if let Some(st) = m.pet.yoroi.take().filter(|_| drops) {
+                    acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                 }
                 if m.slayer.is_some() && drops {
                     for st in [m.hand, m.head].into_iter().flatten() {
@@ -2002,7 +2035,7 @@ impl Server {
                                 tipped.push((t, None, Some(m.id)));
                             }
                             let (armor, tough) = montures::defense(&self.world, m);
-                            let d = senzanko::shell(m, items::mitigate(impact(p, &mut crits), armor, tough));
+                            let d = taken(m, items::mitigate(impact(p, &mut crits), armor, tough));
                             m.hp -= d;
                             m.hurt_cd = 0.35;
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
@@ -2350,7 +2383,7 @@ impl Server {
                 continue;
             }
             let m = &mut self.mobs[i];
-            let d = senzanko::shell(m, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
+            let d = taken(m, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
             m.hp -= d;
             m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
             hurt_mobs.push(m.id);
@@ -2466,7 +2499,7 @@ impl Server {
         c.exhaustion += 0.1;
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
         let (armor, tough) = montures::defense(&self.world, m);
-        let d = senzanko::shell(m, items::mitigate(dmg, armor, tough));
+        let d = taken(m, items::mitigate(dmg, armor, tough));
         m.hp -= d;
         // Un equide frappe se cabre une fois sur trois (pas le rakuda).
         if mk::rears(m.kind) && self.rng.range(0, 3) == 0 {
@@ -2509,7 +2542,7 @@ impl Server {
             let (radius, side) = if held == Some(items::NAGINATA) { (2.6, dmg * 0.5) } else { (1.6, crate::swept(ench, dmg)) };
             for o in self.mobs.iter_mut() {
                 if o.id != mob_id && !mk::vehicle(o.kind) && o.hurt_cd <= 0.0 && o.pos.distance(hit_at) < radius && o.pos.distance(from) < 6.0 {
-                    let d = senzanko::shell(o, side);
+                    let d = taken(o, side);
                     o.hp -= d;
                     o.hurt_cd = 0.35;
                     o.vel += Vec3::new(o.pos.x - from.x, 0.0, o.pos.z - from.z).normalize_or_zero() * 4.0 + Vec3::Y * 3.0;
