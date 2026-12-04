@@ -27,6 +27,7 @@ pub(crate) mod iruka;
 pub(crate) mod osanshouo;
 pub(crate) mod omugai;
 pub(crate) mod kesaran;
+pub(crate) mod oni;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -109,7 +110,11 @@ pub struct Mob {
     /// cavaliers du piege ; ce qui en a ete montre aux joueurs.
     pub(crate) hand: Option<Stack>,
     pub(crate) head: Option<Stack>,
-    shown_gear: (u16, u16),
+    /// Le reste de son armure : torse, jambes, pieds (l'oni et le samourai squelette en naissent parfois vetus).
+    pub(crate) wear: [Option<Stack>; 3],
+    /// Le droit de ramasser, et ce qu'elle a ramasse (voir `oni`).
+    pub(crate) loot: oni::Loot,
+    shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
     pub(crate) spear: Option<hoko::SpearUse>,
@@ -395,7 +400,7 @@ impl Server {
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
-                let gear = (m.shown_gear != (0, 0)).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1 });
+                let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
                 let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
                 std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash)
             })
@@ -517,7 +522,9 @@ impl Server {
             steed,
             hand: fox_item,
             head: None,
-            shown_gear: (0, 0),
+            wear: [None; 3],
+            loot: oni::Loot::default(),
+            shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
             shown_charge: false,
@@ -1150,7 +1157,8 @@ impl Server {
             if !flying {
             // Lenteur IV : 60 % de vitesse en moins.
             m.slow_t = (m.slow_t - DT).max(0.0);
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 };
+            // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
+            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if m.kind == mk::ZOMBIE && m.age < 0.0 { 1.5 } else { 1.0 };
             let mut want = Vec3::ZERO;
             let mut face: Option<Vec3> = None;
 
@@ -1330,6 +1338,8 @@ impl Server {
                         if reach && m.atk_cd <= 0.0 {
                             m.atk_cd = 1.0;
                             let dmg = shared::mods::with_mob(m.skin, |d| d.damage as f64).filter(|d| *d > 0.0).unwrap_or_else(|| mk::melee(m.kind));
+                            // L'arme tenue s'ajoute a son poing, et son tranchant.
+                            let dmg = dmg + m.hand.map_or(0.0, |st| oni::weapon_bonus(&st));
                             acts.push(Act::Hurt(*pid, dmg, dir * 7.0 + Vec3::Y * 4.5, m.id));
                         }
                         // L'ombre comble la distance en se teleportant.
@@ -1506,6 +1516,8 @@ impl Server {
                     }
                 }
             }
+            // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
+            self.monster_pick_up(m, &mut acts);
             // Le yurei craint l'eau (1 point par demi-seconde dans l'eau ou sous la pluie) et s'enfuit en se teleportant ;
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
             if m.kind == mk::SHADE {
@@ -1707,10 +1719,10 @@ impl Server {
             if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
-            let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
+            let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
             if gear != m.shown_gear {
                 m.shown_gear = gear;
-                acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1 }));
+                acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
             }
             if m.hp <= 0.0 {
                 m.dead = true;
@@ -1733,11 +1745,16 @@ impl Server {
                         mk::BRAISIER => 10,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
+                        // Le petit oni : deux fois et demie l'adulte.
+                        mk::ZOMBIE if m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
                         _ if m.age < 0.0 => 0,
                         _ => self.rng.range(1, 4) as u32,
                     };
                     let _ = who;
+                    // Chaque piece d'equipement de naissance rapporte 1 a 3 points de plus (Mob.getExperienceReward).
+                    let natural = (0..5).filter(|k| m.gear(*k).is_some() && m.loot.picked & (1 << k) == 0).count();
+                    let xp = if xp > 0 { xp + (0..natural).map(|_| self.rng.range(1, 4) as u32).sum::<u32>() } else { xp };
                     self.xp_due.push((m.pos, xp));
                 }
                 // Une creature de mod laisse le butin que son mod a choisi.
@@ -1787,9 +1804,18 @@ impl Server {
                 if let Some(st) = m.pet.yoroi.take().filter(|_| drops) {
                     acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
                 }
+                // Ce qu'elle a ramasse tombe toujours, tel quel.
+                for k in 0..5 {
+                    if m.loot.picked & (1 << k) != 0 {
+                        if let Some(st) = m.gear(k).filter(|_| drops) {
+                            acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, st));
+                        }
+                        m.set_gear(k, None);
+                    }
+                }
                 if m.slayer.is_some() && drops {
-                    for st in [m.hand, m.head].into_iter().flatten() {
-                        if self.rng.d() < 0.085 + 0.01 * looting as f64 {
+                    for st in [m.hand, m.head, m.wear[0], m.wear[1], m.wear[2]].into_iter().flatten() {
+                        if self.rng.d() < oni::NATURAL_DROP + 0.01 * looting as f64 {
                             let max = items::max_dur(st.id) as i32;
                             let inner = self.rng.range(0, (max - 3).max(1));
                             let dur = if max > 0 { self.rng.range(0, 1 + inner).max(1) as u16 } else { 0 };

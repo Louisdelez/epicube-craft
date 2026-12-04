@@ -186,8 +186,11 @@ pub(crate) fn armor_tier(world: &World, id: u32) -> u8 {
 /// kusare-uma) et le kabuto qu'elle porte.
 pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
     let (a, t, _) = if mk::wears_bajo(m.kind) || m.kind == mk::OMUGAI { items::bajo_defense(armor_tier(world, m.id)) } else { (0.0, 0.0, 0.0) };
-    let helm = m.head.map_or(0.0, |st| items::armor_points(st.id));
-    (mk::armor(m.kind) + a + helm, t)
+    // Son casque et le reste de son armure, comme celle d'un joueur.
+    let worn = [m.head, m.wear[0], m.wear[1], m.wear[2]];
+    let points: f64 = worn.iter().flatten().map(|st| items::armor_points(st.id)).sum();
+    let tough: f64 = worn.iter().flatten().map(|st| items::armor_toughness(st.id)).sum();
+    (mk::armor(m.kind) + a + points, t + tough)
 }
 
 /// La marche d'une monture, en blocs par seconde : son attribut de vitesse, a l'echelle de celle de l'uma.

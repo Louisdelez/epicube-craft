@@ -472,6 +472,8 @@ impl Server {
                 let age = if kind == mk::HIGUMA && std::mem::replace(&mut cub, true) { -mk::BABY_TIME } else { age };
                 self.spawn_mob(kind, pos, age, mk::max_hp(kind));
                 self.herd_robe(id, &mut robe);
+                // L'oni et le samourai squelette naissent parfois armes et vetus (voir `mobs::oni`).
+                self.monster_finalize(id);
                 if kind == mk::KUSARE_UMA {
                     self.zombie_jockey(id);
                 }

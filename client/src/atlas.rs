@@ -1673,7 +1673,7 @@ mod palette_pont {
         // L'armure portee : des plaques de couleur posees sur le joueur (lib.rs, gear_boxes).
         out += "\n-- L'armure : pour chaque piece, son emplacement e (0 tete, 1 torse, 2 jambes, 3 pieds) et ses plaques
 -- { centre, demi-tailles, couleur, balancement }.\nModeles.armures = {\n";
-        let mut pieces: Vec<u16> = (items::ARMOR_BASE..items::ARMOR_END).chain(items::COPPER_ARMOR_BASE..items::COPPER_ARMOR_BASE + 4).collect();
+        let mut pieces: Vec<u16> = (items::ARMOR_BASE..items::ARMOR_END).chain(items::COPPER_ARMOR_BASE..items::COPPER_ARMOR_BASE + 4).chain(items::KUSARI_BASE..items::KUSARI_BASE + 4).collect();
         pieces.push(items::HAGOROMO);
         for id in pieces {
             let slot = if id == items::HAGOROMO { 1 } else { items::armor(id).map_or(0, |a| a.0 as usize) };

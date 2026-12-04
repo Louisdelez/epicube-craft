@@ -406,7 +406,12 @@ pub const OMUGAI_YOROI_DIAMOND: Id = OMUGAI_YOROI_BASE + 3;
 pub const OMUGAI_YOROI_TAMAHAGANE: Id = OMUGAI_YOROI_BASE + 4;
 /// La coquille d'omugai (nautilus_shell).
 pub const OMUGAI_KARA: Id = LATE_BASE + 43;
-pub const LATE_END: Id = LATE_BASE + 44;
+/// L'armure de mailles kusari (chainmail) : casque, katabira, hakama et jambieres de mailles ; elle ne se fabrique
+/// pas (les monstres la portent, les marchands la vendent).
+pub const KUSARI_BASE: Id = LATE_BASE + 44;
+/// La matiere des mailles.
+pub const KUSARI_TIER: u8 = 8;
+pub const LATE_END: Id = LATE_BASE + 48;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -613,6 +618,8 @@ pub const ARMOR_TIERS: u8 = 7;
 pub fn armor_id(slot: u8, tier: u8) -> Id {
     if tier == 6 {
         COPPER_ARMOR_BASE + slot as Id
+    } else if tier == KUSARI_TIER {
+        KUSARI_BASE + slot as Id
     } else {
         ARMOR_BASE + tier as Id * 4 + slot as Id
     }
@@ -629,6 +636,9 @@ pub fn armor(id: Id) -> Option<(u8, u8)> {
     if (COPPER_ARMOR_BASE..COPPER_ARMOR_BASE + 4).contains(&id) {
         return Some(((id - COPPER_ARMOR_BASE) as u8, 6));
     }
+    if (KUSARI_BASE..KUSARI_BASE + 4).contains(&id) {
+        return Some(((id - KUSARI_BASE) as u8, KUSARI_TIER));
+    }
     (ARMOR_BASE..ARMOR_END).contains(&id).then(|| (((id - ARMOR_BASE) % 4) as u8, ((id - ARMOR_BASE) / 4) as u8))
 }
 
@@ -643,13 +653,13 @@ pub fn wear_slot(id: Id) -> Option<u8> {
 
 /// Points d'armure d'une piece (un demi-plastron de la barre chacun ; 20 au plus pour une tenue complete).
 pub fn armor_points(id: Id) -> f64 {
-    const POINTS: [[f64; 4]; 8] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0], [2.0, 0.0, 0.0, 0.0]];
+    const POINTS: [[f64; 4]; 9] = [[1.0, 3.0, 2.0, 1.0], [2.0, 4.0, 3.0, 1.0], [2.0, 6.0, 5.0, 2.0], [2.0, 5.0, 3.0, 1.0], [3.0, 8.0, 6.0, 3.0], [3.0, 8.0, 6.0, 3.0], [2.0, 4.0, 3.0, 1.0], [2.0, 0.0, 0.0, 0.0], [2.0, 5.0, 4.0, 1.0]];
     armor(id).map_or(0.0, |(slot, tier)| POINTS[tier as usize][slot as usize])
 }
 
 /// Robustesse d'une piece : elle empeche les gros coups de percer l'armure.
 pub fn armor_toughness(id: Id) -> f64 {
-    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0, 0.0][tier as usize])
+    armor(id).map_or(0.0, |(_, tier)| [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 0.0, 0.0, 0.0][tier as usize])
 }
 
 /// Part du recul annulee par une piece (le tamahagane seul tient bon).
@@ -725,7 +735,7 @@ pub fn max_dur(id: Id) -> u16 {
     }
     if let Some((slot, tier)) = armor(id) {
         // Le plastron dure plus que le casque ; le diamant, six fois plus que le cuir ; la carapace de kappa, 275.
-        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37, 11, 25][tier as usize];
+        return [11, 16, 15, 13][slot as usize] * [5, 9, 15, 7, 33, 37, 11, 25, 15][tier as usize];
     }
     match tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         // Comme dans Minecraft : bois 59, pierre 131, fer 250, diamant 1561, tamahagane 2031, akagane 190, or 32
@@ -981,7 +991,7 @@ pub fn compost_chance(id: Id) -> f64 {
 /// sont celles de toutes les essences (la famille `craft::ANY_PLANKS` : on compare avec `craft::fits`).
 pub fn repair_item(id: Id) -> Option<Id> {
     if let Some((_, tier)) = armor(id) {
-        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, UMIGAME_UROKO].get(tier as usize).copied();
+        return [LEATHER, BAMBOO as Id, IRON_INGOT, GOLD_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, UMIGAME_UROKO, IRON_INGOT].get(tier as usize).copied();
     }
     if let Some((_, tier)) = tool(id).or_else(|| hoko(id).map(|t| (0, t))) {
         return [crate::craft::ANY_PLANKS, COBBLE as Id, IRON_INGOT, DIAMOND, TAMAHAGANE, COPPER_INGOT, GOLD_INGOT].get(tier as usize).copied();
@@ -1757,7 +1767,7 @@ pub fn name(id: Id) -> String {
             return ["Chapeau kasa", "Veste de cuir", "Hakama de cuir", "Sandales waraji"][slot as usize].to_string();
         }
         let k = ["Casque kabuto", "Cuirasse do", "Cuissards haidate", "Jambieres suneate"][slot as usize];
-        let m = ["", "de bambou", "de fer", "d'or", "de diamant", "de tamahagane", "d'akagane"][tier as usize];
+        let m = ["", "de bambou", "de fer", "d'or", "de diamant", "de tamahagane", "d'akagane", "", "de mailles"][tier as usize];
         return format!("{k} {m}");
     }
     let s = match id {

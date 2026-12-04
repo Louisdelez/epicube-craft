@@ -319,7 +319,7 @@ struct MobView {
     /// d'un compagnon : assis, apprivoise, en colere, couche, son collier et sa robe (voir `shared::mobs::pet`).
     state: f32,
     /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
-    gear: (u16, u16),
+    gear: (u16, u16, [u16; 3]),
 }
 
 struct ProjView {
@@ -804,7 +804,7 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
 pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
-    const LOOK: [[[u8; 3]; 3]; 7] = [
+    const LOOK: [[[u8; 3]; 3]; 9] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
         [[184, 190, 106], [58, 42, 34], [111, 122, 52]],
         [[84, 90, 106], [192, 54, 44], [210, 217, 226]],
@@ -812,6 +812,10 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
         [[95, 221, 216], [43, 110, 154], [200, 250, 244]],
         [[58, 72, 120], [232, 185, 58], [232, 185, 58]],
         [[216, 120, 74], [44, 42, 54], [95, 184, 152]],
+        // (la carapace de kappa n'en a pas : elle est dessinee a part)
+        [[62, 132, 70], [196, 206, 150], [40, 96, 52]],
+        // Les mailles kusari : un gris d'acier sombre, laces bleu nuit, garniture claire.
+        [[132, 138, 148], [40, 48, 82], [196, 200, 208]],
     ];
     // Boite fixe (leg = 0) ou attachee a une jambe qui se balance autour de la hanche.
     let mut bx = |c: [f32; 3], h: [f32; 3], col: [u8; 3], leg: i8| {
@@ -1854,7 +1858,7 @@ impl App {
                     let trail = old.as_ref().map(|m| m.trail.clone()).unwrap_or_default();
                     let voice = 3.0 + (id % 13) as f32;
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
-                    let gear = old.as_ref().map_or((0, 0), |m| m.gear);
+                    let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
                     self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state, gear });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
@@ -1873,9 +1877,9 @@ impl App {
                         m.state = state as f32;
                     }
                 }
-                ServerMsg::MobGear { id, hand, head } => {
+                ServerMsg::MobGear { id, hand, head, wear } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
-                        m.gear = (hand, head);
+                        m.gear = (hand, head, wear);
                     }
                 }
                 ServerMsg::MobHurt { id } => {
@@ -4249,7 +4253,24 @@ impl App {
                 push_item(&mut ents, parts, origin + world(center), [world(grip * Vec3::X), world(grip * Vec3::Y), world(grip * Vec3::Z)], size * k, l);
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
-            if m.gear.1 != 0 {
+            // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
+            let suited = matches!(m.kind, mk::ZOMBIE | mk::SKELETON) && own.is_none();
+            if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
+                let basis = yaw_basis(m.yaw);
+                let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
+                let pieces = [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]];
+                // L'oni est plus large que le joueur et a le torse plus haut : ses plaques suivent sa carrure.
+                let oni = m.kind == mk::ZOMBIE;
+                gear_boxes(walk, false, pieces, &mut |center, q, h, col| {
+                    let (center, h) = match (oni, center.y > 1.6) {
+                        (true, true) => (Vec3::new(center.x * 1.05, center.y + 0.06, center.z * 1.05), h * 1.05),
+                        (true, false) => (center * Vec3::new(1.18, 1.1, 1.12), h * Vec3::new(1.18, 1.1, 1.12)),
+                        _ => (center, h),
+                    };
+                    let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
+                    push_box(&mut ents, origin + world(center * k), axes, Vec3::ZERO, h * k, [col[0], col[1], col[2], 255], Tex::Flat, l);
+                });
+            } else if m.gear.1 != 0 {
                 let basis = yaw_basis(m.yaw);
                 let at = |c: [f32; 3]| origin + (basis[0] * c[0] + basis[1] * c[1] + basis[2] * c[2]) * k;
                 for (c, h, rgb) in models::helmet_boxes(m.kind, m.gear.1) {

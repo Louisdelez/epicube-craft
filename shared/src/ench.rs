@@ -342,11 +342,11 @@ pub fn primary(e: u8, id: Id) -> bool {
 }
 
 /// L'enchantabilite (Item.getEnchantmentValue) : bois 15, pierre 5, fer 14, diamant 10, tamahagane 15, akagane 13,
-/// or 22 ; armures de cuir 15, de bambou 12, de fer 9, d'or 25, de diamant 10, de tamahagane 15, d'akagane 8 ; arc, yari, canne
+/// or 22 ; armures de cuir 15, de bambou 12, de fer 9, d'or 25, de diamant 10, de tamahagane 15, d'akagane 8, de mailles 12 ; arc, yari, canne
 /// a peche et livre 1 ; tetsubo 15. 0 : l'autel n'en veut pas (bouclier, cisailles, briquet...).
 pub fn enchantability(id: Id) -> u32 {
     if let Some((_, tier)) = items::armor(id) {
-        return [15, 12, 9, 25, 10, 15, 8, 9].get(tier as usize).copied().unwrap_or(0);
+        return [15, 12, 9, 25, 10, 15, 8, 9, 12].get(tier as usize).copied().unwrap_or(0);
     }
     if let Some((_, tier)) = items::tool(id).or_else(|| items::hoko(id).map(|t| (0, t))) {
         return [15, 5, 14, 10, 15, 13, 22].get(tier as usize).copied().unwrap_or(0);

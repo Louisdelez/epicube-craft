@@ -335,7 +335,9 @@ impl Server {
                 let c = self.clients.get(&id).ok_or("Joueur introuvable")?;
                 // Deux blocs devant soi, a sa hauteur.
                 let at = Vec3::from(c.pos) + Vec3::new(c.yaw.sin(), 0.0, c.yaw.cos()) * 2.0 + Vec3::Y * 0.2;
+                let mob = self.next_drop;
                 self.spawn_mob(kind, at, 1.0, shared::mobs::max_hp(kind));
+                self.monster_finalize(mob);
                 Ok(format!("Un(e) {} apparaît", args[0]))
             }
             "apparition" => {

@@ -449,6 +449,8 @@ fn armor_mats(tier: u8) -> (Mat, Mat, Mat) {
         4 => (ma(0x5FDDD8, 0x2B6E9A, Pat::Bands), m(0xC8FAF4), m(0x2B6E9A)),
         // L'akagane : plaques de cuivre vif, liseres vert-de-gris, lacets noirs.
         6 => (ma(0xD8784A, 0x4FA88A, Pat::Bands), m(0x5FB898), m(0x2C2A36)),
+        // Les mailles kusari : un treillis d'acier sombre, garni de clair, lace de bleu nuit.
+        8 => (ma(0x848A94, 0x3C4250, Pat::Scales), m(0xC4C8D0), m(0x28305A)),
         _ => (ma(0x3A4878, 0xE8B93A, Pat::Bands), GOLD, GOLD),
     }
 }

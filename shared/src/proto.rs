@@ -3,7 +3,7 @@ use crate::items::Slot;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL_VERSION: u32 = 47;
+pub const PROTOCOL_VERSION: u32 = 48;
 
 /// Nature d'une ligne de chat.
 /// La plateforme d'ou joue quelqu'un : un petit logo l'indique a cote de son pseudo.
@@ -501,7 +501,8 @@ pub enum ServerMsg {
     Steed { hp: Option<[f32; 2]> },
     /// Ce que tient une creature dans sa main et porte sur la tete (0 : rien) : le hoko de l'oni cavalier, le
     /// kabuto de fer des cavaliers du piege.
-    MobGear { id: u32, hand: u16, head: u16 },
+    /// Ce que tient et porte une creature : sa main, sa tete, son torse, ses jambes, ses pieds.
+    MobGear { id: u32, hand: u16, head: u16, wear: [u16; 3] },
     /// La laisse d'une creature ou d'une barque : a qui elle est attachee (None : plus de laisse).
     Leash { id: u32, to: Option<Tether> },
     /// La parure d'un bloc pose (les motifs d'une banniere nobori, voir `nobori`) ; 0 : il n'en a plus.
