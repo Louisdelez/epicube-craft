@@ -125,6 +125,9 @@ pub const MEJIRO_FLYING: u8 = 59;
 pub const YAMANEKO: u8 = 60;
 /// L'iruka, le dauphin.
 pub const IRUKA: u8 = 61;
+/// L'osanshouo, la salamandre (l'axolotl) ; couche sur le flanc quand il fait le mort.
+pub const OSANSHOUO: u8 = 62;
+pub const OSANSHOUO_DEAD: u8 = 63;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -237,6 +240,7 @@ pub fn sheet(kind: u8) -> Sheet {
         MEJIRO => sh(6.0, 1.2, 3.0, 0.0, 16.0, (0.25, 0.9)),
         YAMANEKO => sh(10.0, 1.8, 3.0, 0.0, 16.0, (0.3, 0.7)),
         IRUKA => sh(10.0, 7.2, 3.0, 0.0, 16.0, (0.45, 0.6)),
+        OSANSHOUO => sh(14.0, 6.0, 2.0, 0.0, 16.0, (0.375, 0.42)),
         CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         // La barque : 1,375 bloc de large, 0,5625 de haut.
         BOAT | CHEST_BOAT => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.6875, 0.5625)),
@@ -247,12 +251,12 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
 pub fn aquatic(kind: u8) -> bool {
-    matches!(kind, IKA | HOTARU_IKA | IRUKA) || is_fish(kind)
+    matches!(kind, IKA | HOTARU_IKA | IRUKA | OSANSHOUO) || is_fish(kind)
 }
 
 /// Un poisson (AbstractFish) : 3 PV, il frétille hors de l'eau et se prend au seau.
@@ -322,6 +326,16 @@ pub mod mejiro {
     pub const FLYING: i16 = 8;
     pub const PERCHED: i16 = 16;
     pub const SITTING: i16 = 32;
+}
+
+/// L'etat visible de l'osanshouo : sa robe (bits 0 a 2 : rose, brune, doree, cyan, bleue), il fait le mort.
+pub mod osanshouo {
+    pub const VARIANTS: u8 = 5;
+    /// Les quatre robes qui naissent d'elles-memes ; la bleue ne vient que d'un accouplement (1 sur 1 200).
+    pub const COMMON: u8 = 4;
+    pub const BLUE: u8 = 4;
+    pub const ROBE: i16 = 7;
+    pub const DEAD: i16 = 8;
 }
 
 pub mod kitsune {
@@ -613,6 +627,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         PANDA_SITTING
     } else if kind == KOMORI && state > 0 && state & komori::HANGING != 0 {
         KOMORI_HANGING
+    } else if kind == OSANSHOUO && state > 0 && state & osanshouo::DEAD != 0 {
+        OSANSHOUO_DEAD
     } else if kind == MEJIRO && state > 0 && state & mejiro::FLYING != 0 {
         MEJIRO_FLYING
     } else if kind == KITSUNE && state > 0 && state & kitsune::SLEEPING != 0 {
@@ -833,6 +849,7 @@ pub fn food(kind: u8, id: Id) -> bool {
         KITSUNE => matches!(id, items::KOKEMOMO_MI | items::HOZUKI_MI),
         // Le yamaneko : le saba et le sake crus (OCELOT_FOOD : la morue et le saumon crus).
         YAMANEKO | IRUKA => matches!(id, items::RAW_FISH | items::RAW_SAKE),
+        OSANSHOUO => id == items::NETTAIGYO_BUCKET,
         // Le mejiro : toutes les graines (PARROT_FOOD : ble, melon, citrouille, betterave, torche-fleur, sarracenie).
         MEJIRO => matches!(id, items::SEEDS | items::KABOCHA_SEEDS | items::SUIKA_SEEDS | items::KABU_SEEDS | items::KAGARI_TANE | items::UTSUBO_SAYA),
         // Le loup : toutes les viandes et tous les poissons (WOLF_FOOD) ; le chat, le poisson cru (CAT_FOOD).
@@ -862,7 +879,7 @@ pub fn tempts(kind: u8, id: Id) -> bool {
         // Le kitsune ne suit pas la nourriture tenue : il faut l'approcher accroupi.
         KITSUNE => false,
         // Le mejiro ne suit pas les graines tenues ; le yamaneko approche a sa facon (voir `yamaneko`).
-        MEJIRO | YAMANEKO | IRUKA => false,
+        MEJIRO | YAMANEKO | IRUKA | OSANSHOUO => false,
         _ => food(kind, id),
     }
 }

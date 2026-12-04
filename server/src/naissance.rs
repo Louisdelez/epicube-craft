@@ -185,6 +185,8 @@ const WARM_WATER_LIFE: &[Entry] = &[Entry { kind: mk::IKA, weight: 1, min: 1, ma
 const DEEP_LIFE: &[Entry] = &[Entry { kind: mk::HOTARU_IKA, weight: 10, min: 4, max: 6 }];
 const WATER_CAP: usize = 5;
 const DEEP_CAP: usize = 5;
+/// Les osanshouo (la categorie AXOLOTLS) : leur plafond, et leur groupe de 4 a 6.
+const AXOLOTL_CAP: usize = 5;
 /// Les poissons (WATER_AMBIENT), et leur plafond.
 const FISH_CAP: usize = 20;
 
@@ -266,6 +268,8 @@ impl Server {
         let mut creatures = self.mobs.iter().filter(|m| is_creature(m.kind)).count();
         let mut swimmers = self.mobs.iter().filter(|m| matches!(m.kind, mk::IKA | mk::IRUKA)).count();
         let mut deep = self.mobs.iter().filter(|m| m.kind == mk::HOTARU_IKA).count();
+        let mut axolotls = self.mobs.iter().filter(|m| m.kind == mk::OSANSHOUO && !m.pet.kept).count();
+        let axolotl_cap = AXOLOTL_CAP * n / MAGIC;
         let (water_cap, deep_cap) = (WATER_CAP * n / MAGIC, DEEP_CAP * n / MAGIC);
         let mut fish = self.mobs.iter().filter(|m| mk::is_fish(m.kind) && m.kind != mk::OTAMA && !m.pet.kept).count();
         let fish_cap = FISH_CAP * n / MAGIC;
@@ -299,6 +303,9 @@ impl Server {
             if deep < deep_cap {
                 deep += self.spawn_in_water(key, DEEP_LIFE, &players, &mut budget);
             }
+            if axolotls < axolotl_cap {
+                axolotls += self.spawn_axolotls(key, &players, &mut budget);
+            }
             if bats < bat_cap {
                 bats += self.spawn_bats(key, &players, &mut budget);
             }
@@ -329,6 +336,49 @@ impl Server {
             born += 1;
         }
         born
+    }
+
+    /// Des osanshouo dans l'eau d'une grotte moussue du chunk, au-dessus de l'argile (a moins de 5 blocs dessous),
+    /// a l'abri du ciel, par 4 a 6, a plus de 24 blocs des joueurs (Axolotl.checkAxolotlSpawnRules).
+    fn spawn_axolotls(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
+        let x = key.0 * 16 + self.rng.range(0, 16);
+        let z = key.1 * 16 + self.rng.range(0, 16);
+        if shared::gen::cavern(self.world.seed, x, z) != shared::gen::Cavern::Mossy {
+            return 0;
+        }
+        let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
+        let y = self.rng.range(1, top + 1);
+        let group = self.rng.range(4, 7);
+        let mut born = 0;
+        let (mut px, mut pz) = (x, z);
+        for _ in 0..group {
+            px += self.rng.range(0, 6) - self.rng.range(0, 6);
+            pz += self.rng.range(0, 6) - self.rng.range(0, 6);
+            let pos = Vec3::new(px as f64 + 0.5, y as f64 + 0.1, pz as f64 + 0.5);
+            let near = players.iter().map(|p| p.distance(pos)).fold(f64::MAX, f64::min);
+            if near <= 24.0 || near > 128.0 || *budget == 0 {
+                continue;
+            }
+            *budget -= 1;
+            if !self.axolotl_spot([px, y, pz]) {
+                continue;
+            }
+            let id = self.next_drop;
+            self.spawn_mob(mk::OSANSHOUO, pos, 0.0, mk::max_hp(mk::OSANSHOUO));
+            born += self.mobs.iter().any(|m| m.id == id) as usize;
+        }
+        born
+    }
+
+    /// Une case d'eau a l'abri du ciel, de l'argile a moins de 5 blocs dessous.
+    pub(crate) fn axolotl_spot(&mut self, p: [i32; 3]) -> bool {
+        if !self.world.get(p).is_some_and(|(b, _)| b == WATER) {
+            return false;
+        }
+        if !(1..5).any(|d| self.world.get([p[0], p[1] - d, p[2]]).is_some_and(|(b, _)| b == shared::blocks::NENDO)) {
+            return false;
+        }
+        self.light_levels(p, true, 0).0 < 15
     }
 
     /// Un genre tire au sort selon les poids.

@@ -4158,6 +4158,17 @@ impl App {
                 let [feathers, marks] = models::mejiro_parts(s & mk::mejiro::FLYING != 0);
                 push_parts(&mut ents, &model.parts[feathers], origin, m.yaw, k, walk, f, l);
                 push_parts(&mut ents, &model.parts[marks], origin, m.yaw, k, walk, col, l);
+            } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::OSANSHOUO && own.is_none()) {
+                // L'osanshouo : sa peau a la teinte de sa robe, les yeux et la bouche tels quels.
+                let s = m.state.max(0.0) as i16;
+                let t = models::OSANSHOUO_TINTS[((s & mk::osanshouo::ROBE) as usize).min(4)];
+                let mut f = col;
+                for i in 0..3 {
+                    f[i] = (col[i] as u32 * t[i] as u32 / 255) as u8;
+                }
+                let [skin, marks] = models::osanshouo_parts(s & mk::osanshouo::DEAD != 0);
+                push_parts(&mut ents, &model.parts[skin], origin, m.yaw, k, walk, f, l);
+                push_parts(&mut ents, &model.parts[marks], origin, m.yaw, k, walk, col, l);
             } else if let Some(model) = models.get(models::model_index(m.kind, m.state.max(0.0) as i16)).filter(|_| m.kind == mk::KITSUNE && own.is_none()) {
                 // Le kitsune : son pelage a la teinte de sa robe (roux, blanc des neiges), ses marques telles quelles.
                 let s = m.state.max(0.0) as i16;

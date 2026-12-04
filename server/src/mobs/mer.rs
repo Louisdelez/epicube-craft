@@ -395,7 +395,7 @@ impl Server {
             let d = p - m.pos;
             d.x.abs() <= hw + r + 0.3 && d.z.abs() <= hw + r + 0.3 && d.y >= -1.8 - r && d.y <= h + r
         };
-        let near = players.iter().any(|p| !p.3 && reach(p.1, 2.0)) || bodies.iter().any(|b| !mk::aquatic(b.0) && reach(b.1, 2.0));
+        let near = players.iter().any(|p| !p.3 && reach(p.1, 2.0)) || bodies.iter().any(|b| (!mk::aquatic(b.0) || b.0 == mk::OSANSHOUO) && reach(b.1, 2.0));
         let s = &mut m.swim;
         if near {
             if s.inflate == 0 {
@@ -453,6 +453,7 @@ impl Server {
             // L'otamajakushi garde son age (en secondes avant de grandir).
             mk::OTAMA => (-m.age).max(0.0).ceil() as u64 + 1,
             mk::NETTAIGYO => m.swim.robe as u64 + 1,
+            mk::OSANSHOUO => super::osanshouo::bucket_art(m),
             _ => 0,
         };
         let pos = m.pos;
@@ -481,6 +482,17 @@ impl Server {
         self.spawn_mob(kind, Vec3::new(at[0] as f64 + 0.5, at[1] as f64 + 0.1, at[2] as f64 + 0.5), age, mk::max_hp(kind));
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
             m.pet.kept = true;
+            // L'osanshouo garde sa robe, son age et sa vie ; un seau pris en creatif, une robe commune au hasard.
+            if kind == mk::OSANSHOUO {
+                match super::osanshouo::from_bucket(bucket.art) {
+                    Some((robe, age, hp)) => {
+                        m.pet.variant = robe;
+                        m.age = age;
+                        m.hp = hp;
+                    }
+                    None => m.pet.variant = self.rng.range(0, mk::osanshouo::COMMON as i32) as u8,
+                }
+            }
             if kind == mk::SAKE {
                 m.pet.variant = if bucket.art == 0 { 1 } else { (bucket.art - 1).min(2) as u8 };
             }

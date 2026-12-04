@@ -141,6 +141,7 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         // Le yamaneko : un miaulement, la voix du neko un peu plus grave.
         mk::YAMANEKO => ("tanuki", 1.45),
         mk::IRUKA => ("grue", 1.7),
+        mk::OSANSHOUO => ("grue", 2.8),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -336,6 +337,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_bois", Some(at), 0.5, 1.3, audio::RANGE),
             3 => audio::play_tuned("casse_pierre", Some(at), 0.4, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.0, audio::RANGE),
+        },
+        // L'osanshouo : il pepie, mord, fait le mort, mange.
+        kind::OSANSHOUO => match pitch {
+            0 => audio::play_tuned("grue", Some(at), 0.35, 3.0, audio::RANGE),
+            1 => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.8, audio::RANGE),
+            2 => audio::play_tuned("grue", Some(at), 0.4, 1.6, audio::RANGE),
+            _ => audio::play_tuned("mange", Some(at), 0.5, 1.6, audio::RANGE),
         },
         // L'iruka : il siffle, mange, mord, saute, joue, seche.
         kind::IRUKA => match pitch {

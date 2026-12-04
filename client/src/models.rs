@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 62] = [
+pub const NAMES: [&str; 64] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -76,6 +76,8 @@ pub const NAMES: [&str; 62] = [
     "mejiro_vol",
     "yamaneko",
     "iruka",
+    "osanshouo",
+    "osanshouo_mort",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1874,6 +1876,65 @@ fn iruka(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.32, -0.75], [0.24, 0.02, 0.06], dark);
 }
 
+/// La peau de l'osanshouo, blanche pour prendre la teinte de sa robe ; ses branchies, un ton plus sombre.
+const OSANSHOUO_SKIN: Col = [246, 244, 242];
+const OSANSHOUO_GILL: Col = [196, 176, 180];
+
+/// La teinte de la robe de l'osanshouo (`mobs::osanshouo`) : rose, brune, doree, cyan, bleue.
+pub const OSANSHOUO_TINTS: [[u8; 3]; 5] = [[248, 176, 206], [150, 106, 74], [240, 192, 62], [196, 236, 242], [84, 104, 222]];
+
+/// L'osanshouo, la salamandre : un corps plat et long, une tete large, trois branchies en plumet de chaque cote, de
+/// courtes pattes, une longue queue en nageoire. Il fait le mort couche sur le dos.
+fn osanshouo_skin(v: &mut Vec<Raw>) {
+    let (s, g) = (OSANSHOUO_SKIN, OSANSHOUO_GILL);
+    b(v, [0.0, 0.14, 0.0], [0.13, 0.08, 0.24], s);
+    b(v, [0.0, 0.225, -0.02], [0.012, 0.025, 0.2], g);
+    b(v, [0.0, 0.16, 0.33], [0.17, 0.1, 0.1], s);
+    for (y, a) in [(0.26, 35.0), (0.19, 0.0), (0.11, -35.0)] {
+        r(v, [0.2, y, 0.3], [0.07, 0.016, 0.016], g, [0.0, 0.0, a]);
+        r(v, [-0.2, y, 0.3], [0.07, 0.016, 0.016], g, [0.0, 0.0, -a]);
+    }
+    b(v, [0.0, 0.15, -0.36], [0.05, 0.05, 0.14], s);
+    b(v, [0.0, 0.15, -0.5], [0.012, 0.1, 0.18], g);
+    legs(v, [0.15, 0.04, 0.15], [0.035, 0.04, 0.035], s, 1);
+    legs(v, [0.15, 0.04, -0.17], [0.035, 0.04, 0.035], s, -1);
+}
+
+fn osanshouo_marks(v: &mut Vec<Raw>) {
+    pair(v, [0.171, 0.19, 0.38], [0.003, 0.025, 0.025], BLACK);
+    b(v, [0.0, 0.1, 0.431], [0.08, 0.006, 0.003], [96, 60, 72]);
+}
+
+/// Couche sur le dos : chaque piece retournee sous le plan du milieu, sans pattes qui marchent.
+fn belly_up(v: &mut [Raw]) {
+    for p in v.iter_mut() {
+        p.c.y = 0.32 - p.c.y;
+        p.pivot.y = 0.32 - p.pivot.y;
+        p.rot.x = -p.rot.x;
+        p.rot.z = -p.rot.z;
+        p.pivot = p.c;
+        p.leg = 0;
+    }
+}
+
+/// Les pieces du modele de l'osanshouo : la peau et les branchies, puis les yeux et la bouche.
+pub fn osanshouo_parts(dead: bool) -> [std::ops::Range<usize>; 2] {
+    let mut v = Vec::new();
+    osanshouo(&mut v, dead);
+    let mut skin = Vec::new();
+    osanshouo_skin(&mut skin);
+    [0..skin.len(), skin.len()..v.len()]
+}
+
+fn osanshouo(v: &mut Vec<Raw>, dead: bool) {
+    let from = v.len();
+    osanshouo_skin(v);
+    osanshouo_marks(v);
+    if dead {
+        belly_up(&mut v[from..]);
+    }
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -1940,6 +2001,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         MEJIRO_FLYING => mejiro(&mut v, true),
         YAMANEKO => yamaneko(&mut v),
         IRUKA => iruka(&mut v),
+        OSANSHOUO => osanshouo(&mut v, false),
+        OSANSHOUO_DEAD => osanshouo(&mut v, true),
         _ => player(&mut v),
     }
     v

@@ -395,7 +395,9 @@ pub const SENZANKO_UROKO: Id = LATE_BASE + 35;
 /// L'armure d'okami (wolf_armor) : six ecailles de senzankō ; l'okami apprivoise qui la porte n'est plus blesse,
 /// elle s'use d'autant (64 points), et une ecaille la repare de 8 (de 16 a l'enclume).
 pub const OKAMI_YOROI: Id = LATE_BASE + 36;
-pub const LATE_END: Id = LATE_BASE + 37;
+/// Le seau ou nage un osanshouo (axolotl_bucket) : il garde sa robe, son age et sa vie.
+pub const OSANSHOUO_BUCKET: Id = LATE_BASE + 37;
+pub const LATE_END: Id = LATE_BASE + 38;
 
 /// Les huit airs du horagai (Instruments) : ceux des cornes du yagi (mediter, chanter, chercher, ressentir), puis
 /// ceux du yagi qui crie (admirer, appeler, languir, rever).
@@ -411,6 +413,7 @@ pub fn fish_bucket(id: Id) -> Option<u8> {
         FUGU_BUCKET => Some(crate::mobs::FUGU),
         NETTAIGYO_BUCKET => Some(crate::mobs::NETTAIGYO),
         OTAMA_BUCKET => Some(crate::mobs::OTAMA),
+        OSANSHOUO_BUCKET => Some(crate::mobs::OSANSHOUO),
         _ => None,
     }
 }
@@ -423,6 +426,7 @@ pub fn bucket_of(kind: u8) -> Option<Id> {
         crate::mobs::FUGU => Some(FUGU_BUCKET),
         crate::mobs::NETTAIGYO => Some(NETTAIGYO_BUCKET),
         crate::mobs::OTAMA => Some(OTAMA_BUCKET),
+        crate::mobs::OSANSHOUO => Some(OSANSHOUO_BUCKET),
         _ => None,
     }
 }
@@ -795,7 +799,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -1869,6 +1873,7 @@ pub fn name(id: Id) -> String {
         RAW_SAKE => "Sake cru",
         SABA_BUCKET => "Seau de saba",
         OTAMA_BUCKET => "Seau d'otamajakushi",
+        OSANSHOUO_BUCKET => "Seau d'ōsanshōuo",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",
         NETTAIGYO => "Nettaigyo",

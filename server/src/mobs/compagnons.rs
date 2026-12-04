@@ -323,6 +323,7 @@ impl Server {
             mk::KITSUNE if self.dim == 0 => (shared::gen::column(self.world.seed, pos.x.floor() as i32, pos.z.floor() as i32).1 == Biome::Snow) as u8,
             // Le mejiro : l'une de ses cinq robes.
             mk::MEJIRO => self.rng.range(0, mk::mejiro::VARIANTS as i32) as u8,
+            mk::OSANSHOUO => self.rng.range(0, mk::osanshouo::COMMON as i32) as u8,
             mk::NEKO => {
                 let full_moon = self.day % 8 == 0;
                 self.rng.range(0, if full_moon { mk::NEKO_VARIANTS } else { mk::NEKO_VARIANTS - 1 } as i32) as u8

@@ -24,6 +24,7 @@ pub(crate) mod kitsune;
 pub(crate) mod mejiro;
 pub(crate) mod yamaneko;
 pub(crate) mod iruka;
+pub(crate) mod osanshouo;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -146,6 +147,8 @@ pub struct Mob {
     pub(crate) yamaneko: yamaneko::Yamaneko,
     /// Ce qui fait d'un iruka un iruka (voir `iruka`).
     pub(crate) iruka: iruka::Iruka,
+    /// Ce qui fait d'un osanshouo un osanshouo (voir `osanshouo`).
+    pub(crate) osanshouo: osanshouo::Osanshouo,
     /// Qui l'a nourri pour qu'il s'accouple (la confiance du petit kitsune).
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
@@ -247,6 +250,8 @@ enum Act {
     Startle(Vec3),
     /// Un iruka frappe par ce joueur : sa bande le mord (voir `iruka`).
     Pod(Vec3, u32),
+    /// Un joueur a tue cette creature : les osanshouo qui la combattaient le soignent (voir `osanshouo`).
+    Support(u32, u32),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -379,6 +384,7 @@ impl Server {
                     .or_else(|| senzanko::shown_state(m))
                     .or_else(|| kitsune::shown_state(m))
                     .or_else(|| mejiro::shown_state(m))
+                    .or_else(|| osanshouo::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| m.shown_charge.then_some(1))
                     .filter(|s| *s > 0)
@@ -526,6 +532,7 @@ impl Server {
             mejiro: mejiro::Mejiro::default(),
             yamaneko: yamaneko::Yamaneko::default(),
             iruka: iruka::Iruka::default(),
+            osanshouo: osanshouo::Osanshouo::default(),
             love_by: None,
             yoroi_event: None,
         };
@@ -1050,6 +1057,9 @@ impl Server {
                 self.aquatic_growth(m, &mut acts);
             } else if m.kind == mk::IRUKA {
                 self.iruka_step(m, &players, &mut acts);
+                self.aquatic_growth(m, &mut acts);
+            } else if m.kind == mk::OSANSHOUO {
+                self.osanshouo_step(m, &scene, &players, &mut acts);
                 self.aquatic_growth(m, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
@@ -1655,7 +1665,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id));
@@ -1672,6 +1682,9 @@ impl Server {
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
                 let drops = self.game.on(shared::gamerules::MOB_DROPS);
+                if let Some((who, _)) = m.slayer {
+                    acts.push(Act::Support(m.id, who));
+                }
                 if let Some((who, _)) = m.slayer.filter(|_| drops) {
                     // Comme Minecraft : un monstre rapporte 5 points (le wanyudo, comme le blaze, 10), un animal 1 a
                     // 3, un petit rien ; le Ryujin 12 000 la premiere fois, 500 ensuite (le dragon de l'End).
@@ -1705,6 +1718,8 @@ impl Server {
                     None if m.kind == mk::HIGUMA => higuma::loot(m.fire > 0, &mut self.rng),
                     // L'iruka : 0 ou 1 saba cru, grille s'il brulait ; le petit, rien.
                     None if m.kind == mk::IRUKA && m.age < 0.0 => Vec::new(),
+                    // L'osanshouo : rien.
+                    None if m.kind == mk::OSANSHOUO => Vec::new(),
                     None if m.kind == mk::IRUKA => (self.rng.range(0, 2) == 1).then(|| Stack::new(if m.fire > 0 { items::COOKED_FISH } else { items::RAW_FISH }, 1)).into_iter().collect(),
                     None => {
                         let mut list = loot(m.kind, &mut self.rng);
@@ -1816,6 +1831,7 @@ impl Server {
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
+                Act::Support(victim, who) => self.osanshouo_support(victim, who),
                 Act::Spit(pos, vel, by) => {
                     let id = self.next_drop;
                     self.next_drop += 1;
@@ -2665,6 +2681,10 @@ impl Server {
         if self.koke_interact(id, mob_id) {
             return;
         }
+        // L'osanshouo : le seau de nettaigyo (voir `osanshouo`).
+        if self.osanshouo_interact(id, mob_id) {
+            return;
+        }
         // L'iruka : le poisson cru (voir `iruka`).
         if self.iruka_interact(id, mob_id) {
             return;
@@ -2839,6 +2859,9 @@ impl Server {
             // Le petit kitsune prend la robe d'un parent, et la confiance de qui les a nourris.
             if kind == mk::KITSUNE {
                 self.kitsune_born(id, i, j);
+            }
+            if kind == mk::OSANSHOUO {
+                self.osanshouo_born(id, i, j);
             }
             // Le petit koke-shika prend la couleur de l'un de ses parents (rarement l'autre).
             if kind == mk::KOKE_SHIKA {

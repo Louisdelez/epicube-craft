@@ -1328,6 +1328,16 @@ pub fn design(id: Id) -> Kit {
             k.r([2.6, 8.9, 0.0], [2.0, 0.8, 0.3], m(0x5A4A3C), [0.0, 0.0, 12.0]);
             k.b([-1.8, 9.6, 1.4], [0.5, 0.5, 0.3], WHITE);
         }
+        // Le seau ou nage un osanshouo : sa tete rose, ses branchies, sa queue.
+        OSANSHOUO_BUCKET => {
+            pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));
+            k.b([-1.0, 8.8, 0.0], [2.2, 1.3, 1.6], m(0xF4B0CC));
+            k.r([2.8, 8.9, 0.0], [2.2, 0.9, 0.3], m(0xF4B0CC), [0.0, 0.0, 10.0]);
+            for (y, a) in [(10.6, 30.0), (9.2, 0.0)] {
+                k.r([-3.6, y, 0.0], [1.0, 0.35, 0.3], m(0xC8627E), [0.0, 0.0, a]);
+            }
+            k.b([-2.2, 9.4, 1.4], [0.45, 0.45, 0.3], INK);
+        }
         // Les seaux ou nage un poisson : l'eau, et le poisson qui y tourne.
         SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET => {
             pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));

@@ -134,6 +134,7 @@ local VOIX: { [number]: { any } } = {
 	-- Le yamaneko : un miaulement, la voix du neko un peu plus grave.
 	[60] = { "tanuki", 1.45 },
 	[61] = { "grue", 1.7 },
+	[62] = { "grue", 2.8 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -256,6 +257,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 			{ "casse_pierre", 0.7, 1.0 },
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
+		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 66 then
+		-- L'osanshouo : il pepie (0), mord (1), fait le mort (2), mange (3).
+		local sons = {
+			{ "grue", 0.35, 3.0 },
+			{ "coup_tissu", 0.5, 1.8 },
+			{ "grue", 0.4, 1.6 },
+			{ "mange", 0.5, 1.6 },
+		}
+		local s = sons[math.clamp(math.floor(hauteur), 0, 3) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
 	elseif genre == 65 then
 		-- L'iruka : il siffle (0), mange (1), mord (2), saute (3), joue (4), seche (5).
