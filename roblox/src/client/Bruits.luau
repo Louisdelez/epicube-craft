@@ -271,6 +271,13 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 74 then
+		-- La lanterne hantee : sa meche siffle (0), le briquet l'allume (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("lame", ou, 0.8, 0.5)
+		else
+			Bruits.jouer("clic", ou, 0.8, 0.8)
+		end
 	elseif genre == 73 then
 		-- Le tsukimono : l'exorcisme commence (0), il est gueri (1), un villageois est possede (2).
 		local h = math.floor(hauteur)

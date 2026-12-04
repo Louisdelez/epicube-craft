@@ -383,6 +383,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         // Le makura-gaeshi pique (1) ou mord (2).
         // Le tsukimono : l'exorcisme commence (un souffle de yurei), il est gueri (le villageois revient), un
         // villageois est possede (le grondement de l'oni).
+        // La lanterne hantee : sa meche siffle (0), le briquet l'allume (1).
+        kind::CHOCHIN => match pitch {
+            0 => audio::play_tuned("lame", Some(at), 0.8, 0.5, audio::RANGE),
+            _ => audio::play_tuned("clic", Some(at), 0.8, 0.8, audio::RANGE),
+        },
         kind::TSUKI => match pitch {
             0 => audio::play_tuned("yurei", Some(at), 0.8, 1.3, audio::RANGE),
             1 => audio::play_tuned("villageois", Some(at), 0.9, 1.15, audio::RANGE),

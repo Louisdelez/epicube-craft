@@ -171,6 +171,8 @@ pub mod sound {
     pub const MAKURA: u8 = 72;
     /// Le tsukimono : `pitch` 0 l'exorcisme commence, 1 il est gueri, 2 un villageois est possede.
     pub const TSUKI: u8 = 73;
+    /// La lanterne hantee : `pitch` 0 sa meche s'allume, 1 le briquet l'allume.
+    pub const CHOCHIN: u8 = 74;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

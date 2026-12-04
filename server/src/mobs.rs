@@ -36,6 +36,7 @@ pub(crate) mod yamauba;
 pub(crate) mod mushi;
 pub(crate) mod makura;
 pub(crate) mod tsukimono;
+pub(crate) mod chochin;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -142,6 +143,8 @@ pub struct Mob {
     pub(crate) tsuki: tsukimono::Tsuki,
     /// Le villageois que chasse un oni (voir `tsukimono`).
     pub(crate) hunt: Option<u32>,
+    /// La meche de la lanterne hantee (voir `chochin`).
+    pub(crate) chochin: chochin::Chochin,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -256,7 +259,8 @@ pub struct Proj {
 enum Act {
     /// Coup sur un joueur : (joueur, degats, recul, creature qui frappe).
     Hurt(u32, f64, Vec3, u32),
-    Explode(Vec3),
+    /// La lanterne hantee saute : (ou, puissance).
+    Explode(Vec3, f64),
     Shoot(Vec3, Vec3, u8),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
     Arrow(Vec3, Vec3, f64, Option<u16>),
@@ -445,6 +449,7 @@ impl Server {
                     .or_else(|| mejiro::shown_state(m))
                     .or_else(|| osanshouo::shown_state(m))
                     .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
+                    .or_else(|| chochin::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -584,6 +589,7 @@ impl Server {
             makura: makura::Makura::default(),
             tsuki: tsukimono::Tsuki::default(),
             hunt: None,
+            chochin: chochin::Chochin::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1330,9 +1336,11 @@ impl Server {
                 mk::BOMBYX => Some(mk::NEKO),
                 _ => None,
             };
-            let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 }).or_else(|| (k == mk::NEKO).then(|| scene.nearest(mk::YAMANEKO, m.pos, if m.afraid { 12.0 } else { 6.0 })).flatten())).filter(|_| m.kind != mk::BOMBYX || m.fuse <= 0.0);
+            let fear = feared.and_then(|k| scene.nearest(k, m.pos, if m.afraid { 12.0 } else { 6.0 }).or_else(|| (k == mk::NEKO).then(|| scene.nearest(mk::YAMANEKO, m.pos, if m.afraid { 12.0 } else { 6.0 })).flatten())).filter(|_| m.kind != mk::BOMBYX || m.chochin.swell <= 0);
             m.afraid = fear.is_some();
             let target = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p, p.1.distance(m.pos)));
+            // La meche de la lanterne hantee (voir `chochin`) : tant qu'elle brule, elle ne bouge plus.
+            let burning = self.chochin_step(m, target.map(|(p, d)| (p.1, d)), &mut acts);
             // Sans joueur a chasser, l'oni s'en prend aux villageois (voir `tsukimono`).
             let hunt = if target.is_none() && fear.is_none() && m.seat.is_none() {
                 self.oni_hunt(m, &scene, day)
@@ -1396,20 +1404,9 @@ impl Server {
                             m.fuse = 0.0;
                         }
                     }
+                    // La lanterne hantee marche sur sa cible tant que sa meche ne brule pas (voir `chochin`).
                     mk::BOMBYX => {
-                        // Comme SwellGoal : la meche s'allume a 3 blocs, brule tant que la cible reste en vue a moins de
-                        // 7 blocs (1,5 s en tout), et retombe sinon ; elle ne bouge plus pendant qu'elle brule.
-                        let lit = m.fuse > 0.0 || dist < 3.0;
-                        if lit && dist < 7.0 && m.unseen == 0 {
-                            m.fuse += DT;
-                            if m.fuse >= 1.5 {
-                                m.dead = true;
-                                acts.push(Act::Explode(m.pos + Vec3::Y * 0.6));
-                            }
-                        } else {
-                            m.fuse = (m.fuse - DT).max(0.0);
-                        }
-                        if m.fuse <= 0.0 {
+                        if !burning {
                             want = steer(&self.world, m, *ppos, speed, difficulty, &mut self.rng, &mut paths);
                         }
                     }
@@ -1663,6 +1660,10 @@ impl Server {
             if m.kind == mk::USAGI && reins.is_none() && m.seat.is_none() {
                 let panic = m.panic > 0.0;
                 self.usagi_hop(m, &mut want, panic);
+            }
+            // La lanterne hantee qui brule ne bouge plus.
+            if burning {
+                want = Vec3::ZERO;
             }
             // Physique.
             let body = self.world.get([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
@@ -2073,9 +2074,9 @@ impl Server {
                 }
                 Act::Bite(victim, dmg, dir, biter) => self.mob_bite(victim, dmg, dir, biter),
                 Act::Ram(victim, dmg, knock, by) => self.mob_rammed(victim, dmg, knock, by),
-                Act::Explode(at) => {
+                Act::Explode(at, r) => {
                     self.blast = 2;
-                    self.explode(at, 3.0);
+                    self.explode(at, r);
                 }
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
@@ -2965,6 +2966,10 @@ impl Server {
             return self.vehicle_use(id, mob_id);
         }
         if self.golden_dandelion(id, mob_id) {
+            return;
+        }
+        // La lanterne hantee : le briquet l'allume (voir `chochin`).
+        if self.chochin_ignite(id, mob_id) {
             return;
         }
         // Le tsukimono affaibli : la kin-ringo l'exorcise (voir `tsukimono`).

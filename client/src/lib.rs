@@ -4037,6 +4037,22 @@ impl App {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
                 }
             }
+            // La lanterne hantee enfle a mesure que sa meche brule, et clignote de blanc ; chargee par la foudre, elle
+            // luit de bleu (son etat : la meche, plus 64 si elle est chargee).
+            if m.kind == mk::BOMBYX && m.state > 0.0 {
+                let s = m.state as i16;
+                let f = ((s & 63) as f32 / 28.0).clamp(0.0, 1.0);
+                k *= (1.0 + f.powi(3) * 0.3) * (1.0 + (f * 100.0).sin() * f * 0.01);
+                if (f * 10.0) as i32 % 2 == 1 {
+                    l[1] = 255;
+                }
+                if s & 64 != 0 {
+                    l[1] = 255;
+                    for (c, t) in col.iter_mut().zip([150u16, 200, 255]) {
+                        *c = (*c as u16 * t / 255) as u8;
+                    }
+                }
+            }
             // Une creature de mod peut avoir son propre modele ; sinon, celui de sa creature de base (les
             // chariots et les barques derives prennent celui du chariot ou de la barque).
             let own = self.mods.as_ref().and_then(|mods| mods.models.get(&m.skin));

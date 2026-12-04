@@ -215,6 +215,8 @@ impl Server {
             m.hp -= 5.0;
             // Le karakuri frappe perd une patine ; le koke-shika change de couleur.
             crate::mobs::karakuri::struck(m);
+            // La lanterne hantee se charge.
+            crate::mobs::chochin::struck(m);
             if crate::mobs::koke::struck(m) {
                 turned.push(m.pos);
             }
