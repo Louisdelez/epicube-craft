@@ -211,6 +211,9 @@ pub mod sound {
     pub const SANZOKU: u8 = 91;
     /// L'ushi-oni : 0 il rugit, 1 il frappe, 2 il est etourdi.
     pub const USHI_ONI: u8 = 92;
+    /// Le raid : 0 la conque des assaillants (une vague arrive), 1 le bonsho resonne (des assaillants a portee),
+    /// 2 les assaillants fetent leur victoire, 3 les villageois fetent la leur.
+    pub const RAID: u8 = 93;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -574,6 +577,10 @@ pub enum ServerMsg {
     BookTitle { key: u64, title: String, author: String },
     /// Le rayon d'un shachihoko : sur qui il le charge (None : il l'eteint). Le client compte la charge de lui-meme.
     Beam { id: u32, to: Option<Tether> },
+    /// La barre du raid ou se tient le joueur : son avancement (0 a 1) et son titre (None : il n'en voit plus).
+    RaidBar { bar: Option<(f32, String)> },
+    /// Une creature luit a travers les murs (l'effet Surbrillance, le bonsho qui resonne) pendant tant de ticks.
+    MobGlow { id: u32, ticks: u16 },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

@@ -50,6 +50,7 @@ pub(crate) mod nobushi;
 pub(crate) mod onmyoji;
 pub(crate) mod sanzoku;
 pub(crate) mod ushioni;
+pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -180,6 +181,8 @@ pub struct Mob {
     pub(crate) ill: onmyoji::Ill,
     /// L'ushi-oni (voir `ushioni`).
     pub(crate) ushi: ushioni::Ushi,
+    /// Le raid dont il est (voir `raid`).
+    pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -687,6 +690,7 @@ impl Server {
             nob: nobushi::Nobushi::default(),
             ill: onmyoji::Ill::default(),
             ushi: ushioni::Ushi::default(),
+            raid: None,
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1123,7 +1127,7 @@ impl Server {
         let buyers: HashMap<u32, Vec3> = self.clients.values().filter_map(|c| self.trade_partner(c).map(|m| (m, Vec3::from(c.pos)))).collect();
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         // La cible de chaque onmyoji, que prennent ses shikigami.
-        let ill_foes: HashMap<u32, compagnons::Foe> = self.mobs.iter().filter(|m| m.kind == mk::ONMYOJI && m.hp > 0.0).filter_map(|m| m.nob.foe.map(|f| (m.id, f))).collect();
+        let ill_foes: HashMap<u32, compagnons::Foe> = self.mobs.iter().filter(|m| mk::raider(m.kind) && m.hp > 0.0).filter_map(|m| m.nob.foe.map(|f| (m.id, f))).collect();
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1226,7 +1230,8 @@ impl Server {
                 continue;
             }
             // Une creature en laisse reste (requiresCustomPersistence).
-            if m.leash.to.is_none() && ((monster && !m.pet.kept) || stray || passing) {
+            // Un assaillant du raid ne s'en va pas (Raider.removeWhenFarAway).
+            if m.leash.to.is_none() && m.raid.is_none() && ((monster && !m.pet.kept) || stray || passing) {
                 // Un poisson s'en va des 64 blocs (WATER_AMBIENT).
                 let gone = if mk::is_fish(m.kind) { 64.0 } else { 128.0 };
                 if let Some((_, d)) = near {
@@ -1484,12 +1489,17 @@ impl Server {
             let pet = if m.kind == mk::GYOSHONIN && m.seat.is_none() { self.trader_step(m, &scene, &buyers, speed, &mut paths, &mut acts) } else { pet };
             self.trader_llama_step(m, &peddlers);
             // Le nobushi bande son dokyu et tire, ou marche avec sa bande (voir `nobushi`).
-            let pet = if m.kind == mk::NOBUSHI && m.seat.is_none() { self.nobushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // Les assaillants agissent aussi du dos de l'ushi-oni.
+            let pet = if m.kind == mk::NOBUSHI && (m.seat.is_none() || m.raid.is_some()) { self.nobushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             // Le sanzoku court frapper de sa hache ; l'onmyoji jette ses sorts et fuit (voir `sanzoku`, `onmyoji`).
-            let pet = if m.kind == mk::SANZOKU && m.seat.is_none() { self.sanzoku_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
-            let pet = if m.kind == mk::ONMYOJI && m.seat.is_none() { self.onmyoji_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            let pet = if m.kind == mk::SANZOKU && (m.seat.is_none() || m.raid.is_some()) { self.sanzoku_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            let pet = if m.kind == mk::ONMYOJI && (m.seat.is_none() || m.raid.is_some()) { self.onmyoji_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
             // L'ushi-oni charge, se fige, rugit (voir `ushioni`).
-            let pet = if m.kind == mk::USHI_ONI && m.seat.is_none() { self.ushi_step(m, &scene, &players, speed, &mut paths, &mut acts) } else { pet };
+            // Monte, il prend la cible de son cavalier.
+            let rider_foe = m.ride.seats.iter().find_map(|s| if let crate::bateau::Seat::Mob(x) = s { ill_foes.get(x).copied() } else { None });
+            let pet = if m.kind == mk::USHI_ONI && m.seat.is_none() { self.ushi_step(m, &scene, &players, rider_foe, speed, &mut paths, &mut acts) } else { pet };
+            // Le yamauba d'un raid, sans cible, va au village (voir `raid`).
+            let pet = if m.kind == mk::YAMAUBA && m.target.is_none() && m.raid.is_some() && m.seat.is_none() { self.raid_walk(m, speed, &mut paths) } else { pet };
             let pet = if m.kind == mk::NIO && m.seat.is_none() { self.nio_step(m, &scene, &players, &grudges, speed, &mut paths, &mut acts) } else { pet };
             // Les montures : cabrees, qui broutent, sauvages qui ruent, menees (voir `montures`).
             let lead = if (mk::equine(m.kind) || m.kind == mk::PIG || (matches!(m.kind, mk::CHICKEN | mk::SPIDER) && !m.ride.seats.is_empty())) && m.seat.is_none() { self.steed_step(m, riders.get(&m.id), &scene, speed, &mut acts) } else { montures::Lead::Free };
@@ -1800,6 +1810,9 @@ impl Server {
             // Ceux qui ont le droit de ramasser prennent ce qu'ils touchent (voir `oni`).
             self.monster_pick_up(m, &mut acts);
             // L'oni qui en a le droit enfonce les portes en bois de son chemin (voir `oni`).
+            if m.kind == mk::SANZOKU {
+                self.oni_door_step(m);
+            }
             if mk::oni_kind(m.kind) {
                 self.oni_door_step(m);
                 // Le suna-oni redevient oni sous l'eau (voir `oni`).
@@ -2213,6 +2226,21 @@ impl Server {
                         }
                         m.set_gear(k, None);
                     }
+                }
+                // Le chef d'une bande : sa hata (le nobushi la laisse deja), et, hors d'un raid, sa fiole du mauvais
+                // presage (Raider.dropCustomDeathLoot).
+                if matches!(m.kind, mk::NOBUSHI | mk::SANZOKU | mk::ONMYOJI) && m.nob.captain && drops {
+                    if m.kind != mk::NOBUSHI {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, shared::nobori::omen_stack()));
+                    }
+                    if m.raid.is_none() {
+                        let bottle = self.captain_bottle();
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, bottle));
+                    }
+                }
+                // Un assaillant tue par un joueur : ce joueur sera heros du village.
+                if let (Some(raid), Some((who, _))) = (m.raid, m.slayer) {
+                    self.raids.add_hero(raid, who);
                 }
                 if m.slayer.is_some() && drops {
                     for st in [m.hand, m.head, m.wear[0], m.wear[1], m.wear[2]].into_iter().flatten() {

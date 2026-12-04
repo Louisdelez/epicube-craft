@@ -19,8 +19,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **121 identiques (24 %)**, **105 différents (21 %)**,
-**275 absents (55 %)**.
+**501 éléments** passés en revue dans 23 tableaux : **127 identiques (25 %)**, **107 différents (21 %)**,
+**267 absents (53 %)**.
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---|---|---|---|
@@ -46,8 +46,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 19. Règles de jeu (59) | 59 | 3 | 23 | 33 |
 | 20. Commandes (≈ 90, regroupées) | 73 | 8 | 17 | 48 |
 | 21. Villageois et commerce | 24 | 3 | 8 | 13 |
-| 22. Raids et présages | 9 | 0 | 0 | 9 |
-| **Total** | **501** | **122** | **104** | **275** |
+| 22. Raids et présages | 9 | 6 | 2 | 1 |
+| **Total** | **501** | **128** | **106** | **267** |
 
 Ce qui est déjà très proche de Minecraft : la faim et la saturation, la courbe d'expérience, la table d'enchantement
 (prix des offres, poids, niveaux max, incompatibilités des 15 enchantements présents), la charge d'attaque, le
@@ -82,7 +82,7 @@ statut, main secondaire, livres, orbes, progrès.
     haut fourneau, métier à tisser, table de cartographie.
 13. **Orientation** : cartes, boussoles, magnétite, boussole de récupération, horloge, longue-vue, barre de repérage.
 14. **Progrès et statistiques** : aucun des 121 progrès, aucun compteur.
-15. **Raids et présages** : ni mauvais présage, ni vagues de pillards, ni Héros du village.
+15. **Raids et présages** : faits depuis D11k (fiole du mauvais présage, présage de raid, vagues, bonshō, Héros du village) ; reste le présage d'épreuve (chambres d'épreuve).
 
 ---
 
@@ -345,11 +345,11 @@ trois minuteurs dans `Client` (`queasy_t`, `poison_t`, `tea_t`, `server/src/lib.
 | Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | rien | `absent` | « Hane-ochi » (chute de plume) |
 | Force du conduit | respirer, voir et miner sous l'eau | rien | `absent` | « Ryūgū no kago » (faveur du palais du dragon) |
 | Grâce du dauphin | nager vite | `shared::effects::DOLPHINS_GRACE`, frottement de l'eau 0,96 (`client/src/lib.rs`) | fait (D9r) | « Iruka no megumi » |
-| Mauvais présage | déclenche un raid | rien | `absent` | « Daikyō » (grande malchance de l'omikuji) |
-| Héros du village (−30 % −6,25 %/niv sur les prix) | récompense du raid | rien | `absent` | « Eiyū no mamori » |
+| Mauvais présage | déclenche un raid | `shared::effects::BAD_OMEN` → Présage de raid au village (`server/src/mobs/raid.rs`) | fait (D11k) | « Daikyō » (grande malchance de l'omikuji) |
+| Héros du village (−30 % −6,25 %/niv sur les prix) | récompense du raid | `HERO_OF_THE_VILLAGE` 48 000 ticks à la victoire, prix (`trade::Offer::price`), présents | fait (D11k) | « Eiyū no mamori » |
 | Obscurité (pulsations) | angoisse | rien | `absent` | « Kurayami » |
 | Présage d'épreuve | chambres d'épreuve plus dures | rien | `absent` | « Shiren no kizashi » |
-| Présage de raid (30 s avant le raid) | compte à rebours | rien | `absent` | « Ikusa no kizashi » |
+| Présage de raid (30 s avant le raid) | compte à rebours | `RAID_OMEN` 600 ticks, le raid à son terme | fait (D11k) | « Ikusa no kizashi » |
 | Chargé de vent (rafale à la mort) | effet de potion | rien | `absent` | « Fūjin no ibuki » |
 | Tissage (toiles à la mort) | effet de potion | rien | `absent` | « Jorōgumo no ito » (fil de l'araignée-yōkai) |
 | Suintement (2 slimes à la mort) | effet de potion | rien | `absent` | « Nuppeppō » (blob yōkai) |
@@ -393,7 +393,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Chance (créatif seulement) 5 min | butin | rien | `absent` | « Maneki » |
 | Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi) | `identique` | membrane d'ittan-momen |
 | Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | rien | `absent` | tige de Fūjin, toile (`COBWEB`), mochi, pierre |
-| Bouteille sinistre (Mauvais présage I-V, 100 min) | lancer un raid | rien | `absent` | « Omikuji néfaste » |
+| Bouteille sinistre (Mauvais présage I-V, 100 min) | lancer un raid | fiole du mauvais présage (`items::OMINOUS_BOTTLE`, force dans `art`), laissée par le chef hors raid | `identique` | tokkuri laqué au masque d'oni |
 
 ## 10. Nourriture
 
@@ -627,7 +627,7 @@ proposition est le nom français de la règle.
 | `players_sleeping_percentage` (100) | dormeurs nécessaires | un seul suffit | `différent` | `pourcentage_sommeil` |
 | `projectiles_can_break_blocks` (oui) | projectiles cassent (pots, citrouilles) | non | `absent` | `projectiles_cassent` |
 | `pvp` (oui) | combat entre joueurs | `pvp` par script (`server/src/mods.rs:1471`) | `identique` | — |
-| `raids` (oui) | raids | pas de raid | `absent` | `raids_nobushi` |
+| `raids` (oui) | raids | `shared::gamerules::RAIDS` (`raid_omen_ends`) | `identique` | `raids` |
 | `random_tick_speed` (3) | vitesse de pousse | cycle fixe (`server/src/lib.rs:385`) | `différent` | `vitesse_pousse` |
 | `reduced_debug_info` (non) | cacher F3 | toujours complet | `différent` | `infos_reduites` |
 | `respawn_radius` (10) | dispersion à l'apparition | 0 | `différent` | `rayon_apparition` |
@@ -763,7 +763,7 @@ Epicube : `shared/src/trade.rs`, `server/src/village.rs`.
 | Utilisations max par offre (16, 12, 3…) et réassort 2 fois par jour au poste | rareté | échanges illimités | `absent` | même règle |
 | Prix variables (demande, multiplicateur 0,05 ou 0,2) | économie vivante | prix fixes | `absent` | même règle |
 | Réputation (ragots), rabais après guérison d'un zombie | relation | rien | `absent` | guérir un oni-villageois au thé |
-| Héros du village : −30 % puis −6,25 %/niveau | récompense du raid | rien | `absent` | voir § 22 |
+| Héros du village : −30 % puis −6,25 %/niveau | récompense du raid | `trade::Offer::price(rep, hero)` | `identique` | voir § 22 |
 | Marchand ambulant (+ 2 lamas, 40-60 min) | offres rares | rien | `absent` | « Gyōshōnin » (colporteur) et ses chevaux de bât |
 | Échange interrompu si l'on s'éloigne | — | 8 blocs (`server/src/village.rs:11`) | `identique` | — (seuil Minecraft à vérifier) |
 
@@ -774,14 +774,14 @@ Sources Minecraft : `world/entity/raid/Raid.java` (vagues 3/5/7, 48 000 ticks ma
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Mauvais présage (bouteille sinistre, niveaux I-V, 100 min) | provoquer un raid | rien | `absent` | « Daikyō » tiré d'un omikuji maudit |
-| Présage de raid : 30 s en entrant au village, puis le raid | compte à rebours | rien | `absent` | tambours de guerre au loin |
-| Raid : 3 / 5 / 7 vagues (Facile / Normal / Difficile), +1 vague bonus si présage > I | défendre le village | rien | `absent` | « Raid des nobushi » (bandits) |
-| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | rien (le détail est dans la note créatures) | `absent` | nobushi, ashigaru, onmyōji renégat, « gyūki » (buffle-démon) |
-| Patrouilles de pillards (capitaine porteur de bannière) | menace errante | rien | `absent` | patrouille au « nobori » noir |
-| Cloche du village (alerte, fait luire les pillards) | défense | rien | `absent` | « Tsurigane » (cloche de temple) |
-| Héros du village (40 min, rabais, cadeaux des villageois) | récompense | rien | `absent` | « Eiyū no mamori » |
-| Fin du raid après 40 min sans victoire | limite | rien | `absent` | même règle |
+| Mauvais présage (bouteille sinistre, niveaux I-V, 100 min) | provoquer un raid | fiole du mauvais présage, `BAD_OMEN` 120 000 ticks (D11k) | `identique` | fiole du mauvais présage |
+| Présage de raid : 30 s en entrant au village, puis le raid | compte à rebours | `raid_omens` : village = lieu tenu à une section près ; centre = moyenne des lieux à 64 blocs ; absorption à 96 | `identique` | présage de raid |
+| Raid : 3 / 5 / 7 vagues (Facile / Normal / Difficile), +1 vague bonus si présage > I | défendre le village | `tick_raid`, `spawn_wave` (tables de Minecraft, répit 300, conque, barre `RaidBar`, victoire, défaite, fête 600) | `identique` | « Raid des nobushi » |
+| Pillards (pillard, vindicateur, évocateur, ravageur, sorcière, vex) | assaillants | nobushi, sanzoku, onmyōji, ushi-oni (et ses cavaliers), yamauba, shikigami ; les yamauba ne soignent pas les leurs | `différent` | nobushi, sanzoku, onmyōji, ushi-oni |
+| Patrouilles de pillards (capitaine porteur de bannière) | menace errante | bandes de nobushi et leur chef à la hata (D11h) | `identique` | bandes de nobushi |
+| Cloche du village (alerte, fait luire les pillards) | défense | bonshō : résonne, `MobGlow` 60 ticks à 48 blocs ; les villageois ne courent pas la sonner entre deux vagues | `différent` | bonshō |
+| Héros du village (40 min, rabais, cadeaux des villageois) | récompense | `HERO_OF_THE_VILLAGE`, prix, `gift_to_hero` (sans carte : il n'y en a pas) | `identique` | Héros du village |
+| Fin du raid après 40 min sans victoire | limite | `MAX_TICKS` 48 000 | `identique` | même règle |
 | Présage d'épreuve (chambres d'épreuve) | défi optionnel | rien | `absent` | « Shiren no kizashi » |
 
 ---

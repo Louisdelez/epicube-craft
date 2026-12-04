@@ -640,7 +640,8 @@ Faim / saturation (saturation = faim × modificateur × 2). Epicube : `items.rs:
 | `minecraft:chorus_fruit` | 4 / 2,4 ; téléporte (jusqu'à 8 blocs) | Pêche céleste `PEACH` items.rs:162 (`server/src/farm.rs:295`) | identique (portée non vérifiée) | — |
 | `minecraft:honey_bottle` | 6 / 1,2 ; guérit le poison | Thé vert `GREEN_TEA` items.rs:119 | différent : 1 / 1,2, retire aussi la nausée et rend un peu de vie | — |
 | `minecraft:golden_carrot` `minecraft:pumpkin_pie` `minecraft:cookie` (×3) | 6 / 14,4 ; 8 / 4,8 ; 2 / 0,4 | Biscuit au kakao `KUKKI` (D6f), tarte au kabocha `KABOCHA_PAI` (D6g) | le biscuit est identique (2 / 0,4, huit pour une fève et deux gerbes, compost 85 %) ; la tarte aussi (une kabocha, un kuromitsu, un œuf ; 8 / 4,8 ; compost 100 %) ; daikon doré absent | daikon doré, tarte au kabocha, biscuit « kukkī » |
-| `minecraft:glass_bottle` `minecraft:potion` `minecraft:splash_potion` `minecraft:lingering_potion` `minecraft:experience_bottle` `minecraft:ominous_bottle` (×6) | fioles, potions buvables, jetables, persistantes ; fiole d'expérience ; fiole sinistre | — | absent | fioles de céramique « kusuri-bin », remèdes à jeter, encens persistant |
+| `minecraft:glass_bottle` `minecraft:potion` `minecraft:splash_potion` `minecraft:lingering_potion` `minecraft:experience_bottle` (×5) | fioles, potions buvables, jetables, persistantes ; fiole d'expérience | — | absent | fioles de céramique « kusuri-bin », remèdes à jeter, encens persistant |
+| `minecraft:ominous_bottle` | bue, Mauvais présage I à V pour 100 minutes ; laissée par le chef d'une bande | Fiole du mauvais présage `items::OMINOUS_BOTTLE` (D11k) | identique | tokkuri laqué noir au masque d'oni |
 | `minecraft:bowl` | 3 planches → 4 ; rendu après la soupe | Bol `BOWL` items.rs:125 | identique (craft.rs:86) | — |
 
 ### 22. Transport

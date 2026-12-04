@@ -581,6 +581,8 @@ struct Server {
     /// (ou il est, ou aller).
     patrol_next: i32,
     patrol_marks: HashMap<u32, (glam::DVec3, glam::DVec3)>,
+    /// Les raids des nobushi (voir `mobs::raid`).
+    raids: mobs::raid::Raids,
     /// Partie privee : seuls y entrent celui qui l'heberge et ses amis.
     private: bool,
     host_account: Option<shared::account::Id>,
@@ -711,6 +713,7 @@ impl Server {
             makura_tick: 0,
             patrol_next: 0,
             patrol_marks: HashMap::new(),
+            raids: Default::default(),
             private: false,
             host_account: None,
             max_players: 0,
@@ -841,6 +844,7 @@ impl Server {
             Ok("nobushi") => srv.demo_nobushi(),
             Ok("onmyoji") => srv.demo_onmyoji(),
             Ok("ushi") => srv.demo_ushi(),
+            Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),
@@ -4614,6 +4618,7 @@ impl Server {
         self.tick_survival();
         self.tick_leashes();
         self.tick_mobs();
+        self.tick_raids();
         self.tick_charges();
         self.tick_seats();
         self.steed_hud();

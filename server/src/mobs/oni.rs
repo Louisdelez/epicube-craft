@@ -398,12 +398,14 @@ impl Server {
 
     /// BreakDoorGoal : l'oni qui en a le droit, en difficile, enfonce la porte en bois fermee qui barre les deux
     /// prochaines etapes de son chemin (a 1,5 bloc) : 240 ticks, un coup une fois sur vingt ; il renonce a 2 blocs du
-    /// centre de la porte, ou si elle s'ouvre. Elle tombe sans rien laisser.
+    /// centre de la porte, ou si elle s'ouvre. Elle tombe sans rien laisser. Le sanzoku d'un raid en fait autant, des
+    /// la difficulte normale (VindicatorBreakDoorGoal).
     pub(super) fn oni_door_step(&mut self, m: &mut Mob) {
         if !m.horde.doors || m.hp <= 0.0 || m.seat.is_some() {
             return;
         }
-        let allowed = self.rules.difficulty == shared::rules::HARD && self.game.on(shared::gamerules::MOB_GRIEFING);
+        let level = if m.kind == mk::SANZOKU && m.raid.is_some() { shared::rules::NORMAL } else { shared::rules::HARD };
+        let allowed = self.rules.difficulty >= level && (mk::oni_kind(m.kind) || m.raid.is_some()) && self.game.on(shared::gamerules::MOB_GRIEFING);
         let closed = |w: &World, p: [i32; 3]| w.get(p).is_some_and(|(b, bm)| b == DOOR && blocks::closed_door(b, bm));
         let center = |p: [i32; 3]| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
         if let Some((p, t)) = m.horde.door {
@@ -1085,6 +1087,25 @@ mod tests {
         assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR));
         assert_eq!(srv.world.get([8, 301, 12]).map(|x| x.0), Some(AIR));
         assert!(srv.drops.is_empty(), "la porte enfoncee ne laisse rien");
+        // D11k : le sanzoku d'un raid l'enfonce des la difficulte normale ; hors d'un raid, jamais.
+        srv.world.set(door, DOOR, 0);
+        srv.world.set([8, 301, 12], DOOR, DOOR_UPPER);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        let id = srv.next_drop;
+        srv.spawn_mob(mk::SANZOKU, Vec3::new(8.5, 300.0, 11.2), 0.0, 24.0);
+        let i = srv.mobs.iter().position(|m| m.id == id).unwrap();
+        let mut v = srv.mobs.swap_remove(i);
+        v.horde.doors = true;
+        v.path = vec![Vec3::new(8.5, 300.0, 12.5)];
+        for _ in 0..DOOR_BREAK + 5 {
+            srv.oni_door_step(&mut v);
+        }
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(DOOR), "hors d'un raid");
+        v.raid = Some(1);
+        for _ in 0..DOOR_BREAK {
+            srv.oni_door_step(&mut v);
+        }
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR), "en raid");
         // Le jockey : sa poule a lui, puis une poule voisine.
         let baby = srv.next_drop;
         srv.spawn_mob(mk::ZOMBIE, Vec3::new(4.5, 300.0, 4.5), -mk::BABY_TIME, 20.0);

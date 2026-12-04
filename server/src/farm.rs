@@ -568,6 +568,10 @@ impl Server {
         if st.id == items::MILK_BUCKET {
             self.clear_effects(id, None);
         }
+        // La fiole du mauvais presage : le Mauvais presage de sa force, pour 100 minutes (OminousBottleItem).
+        if st.id == items::OMINOUS_BOTTLE {
+            self.give_effect(id, shared::effects::Effect::new(shared::effects::BAD_OMEN, st.art.min(4) as u8, crate::mobs::raid::BOTTLE_TICKS));
+        }
         if tea {
             // Le the vert chasse le poison, la faim et la nausee, puis requinque dix secondes
             // (regeneration I : un point toutes les 2,5 s).

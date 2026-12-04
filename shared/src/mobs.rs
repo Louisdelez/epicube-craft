@@ -983,6 +983,8 @@ pub fn seat_offset(kind: u8, yaw: f64, k: usize, n: usize, player: bool, animal:
             [yaw.sin() * f, 1.4, yaw.cos() * f]
         }
         PIG => [0.0, 0.32, 0.0],
+        // Le cavalier de l'ushi-oni : sa selle a 2,1375, moins les 0,6 dont il s'y enfonce.
+        USHI_ONI => [0.0, 1.5375, 0.0],
         // Le petit oni sur sa poule : a mi-hauteur moins 0,1, un dixieme de bloc en arriere (Chicken.positionRider).
         CHICKEN => [-yaw.sin() * 0.1, 0.25, -yaw.cos() * 0.1],
         // Le samourai squelette sur sa tsuchigumo : a cheval sur son dos (Spider : attache a 0,65).

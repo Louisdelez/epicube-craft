@@ -165,6 +165,9 @@ pub(crate) struct Folk {
     /// Ce qu'en voient les joueurs (metier et niveau).
     #[serde(skip)]
     pub(crate) shown: i16,
+    /// Les ticks, passes le heros du village en vue, avant son prochain present (None : 600, le premier).
+    #[serde(skip)]
+    pub(crate) gift: Option<i32>,
 }
 
 impl Folk {
@@ -383,6 +386,10 @@ impl Server {
         if m.folk.hide > self.tick {
             return self.go_to_bed(m, speed, paths, false);
         }
+        // Le heros du village en vue : il lui fait un present (voir `mobs::raid`).
+        if let Some(go) = self.gift_to_hero(m, speed, paths) {
+            return Some(go);
+        }
         // Il rejoint le villageois avec qui il aura un petit (voir `nouka`).
         if let Some(partner) = m.folk.mate.and_then(|(p, _)| held.at.iter().find(|x| x.0 == p)).map(|x| x.1) {
             return Some(self.folk_mate_step(m, partner, speed, paths));
@@ -522,6 +529,8 @@ impl Server {
     /// Le bonsho sonne : les villageois a 32 blocs se reveillent et courent se cacher a leur futon.
     pub(crate) fn ring_bell(&mut self, p: [i32; 3]) {
         self.sound(p, shared::proto::sound::BONSHO, 0);
+        // Des assaillants a portee : il resonne (voir `mobs::raid`).
+        self.bell_rung(p);
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);
         let until = self.tick + HIDE;
         let mut woken = Vec::new();
@@ -538,6 +547,34 @@ impl Server {
                 self.mobs.push(m);
             }
         }
+    }
+
+    /// GiveGiftToHero : le heros du village en vue a 16 blocs ; passe le delai (600 ticks, puis 600 a 6 600, comptes
+    /// tant qu'il le voit), il va a 5 blocs de lui et lui lance un present de son metier.
+    fn gift_to_hero(&mut self, m: &mut mobs::Mob, speed: f64, paths: &mut u32) -> Option<(Vec3, Option<Vec3>)> {
+        let eye = m.pos + Vec3::Y * 1.62;
+        let hero = self
+            .clients
+            .values()
+            .filter(|c| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR && c.effects.has(shared::effects::HERO_OF_THE_VILLAGE))
+            .map(|c| Vec3::from(c.pos))
+            .filter(|p| p.distance(m.pos) <= 16.0 && shared::path::sees(&self.world, eye, *p + Vec3::Y * 1.62))
+            .min_by(|a, b| a.distance(m.pos).total_cmp(&b.distance(m.pos)))?;
+        let wait = m.folk.gift.get_or_insert(600);
+        if *wait > 0 {
+            *wait -= 1;
+            return None;
+        }
+        let to = Vec3::new(hero.x - m.pos.x, 0.0, hero.z - m.pos.z);
+        if hero.distance(m.pos) > 5.0 {
+            return Some((mobs::steer(&self.world, m, hero, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), Some(to)));
+        }
+        let gift = mobs::raid::hero_gift(m.folk.prof, m.age < 0.0, &mut self.rng);
+        m.folk.gift = Some(600 + self.rng.range(0, 6001));
+        let from = m.pos + Vec3::Y * 1.32;
+        let vel = (hero + Vec3::Y - from).normalize_or_zero() * 6.0;
+        self.spawn_drop(from, vel, gift, 0.5);
+        Some((Vec3::ZERO, Some(to)))
     }
 
     /// Un joueur se couche dans ce futon : le villageois qui y dort se releve.

@@ -165,7 +165,8 @@ impl Server {
                     Bow::Charging(0)
                 }
                 Bow::Empty => Bow::Empty,
-                Bow::Charging(t) if t + 1 >= CHARGE => {
+                // Charge rapide : 5 ticks de moins par niveau (CrossbowItem.getChargeDuration).
+                Bow::Charging(t) if t + 1 >= CHARGE - 5 * m.hand.map_or(0, |st| st.ench.level(shared::ench::QUICK_CHARGE)) as i32 => {
                     acts.push(Act::Send(ServerMsg::Sound { pos: cell(m.pos), kind: shared::proto::sound::DOKYU, pitch: 1 }));
                     Bow::Charged(20 + self.rng.range(0, 20))
                 }
@@ -193,6 +194,9 @@ impl Server {
             m.nob.bow = Bow::Empty;
         }
         m.nob.seen = 0;
+        if m.raid.is_some() {
+            return self.raid_walk(m, speed, paths);
+        }
         self.patrol_step(m, scene, speed, paths)
     }
 

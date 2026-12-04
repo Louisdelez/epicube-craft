@@ -471,6 +471,13 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::KIBA => audio::play_tuned("casse_pierre", Some(at), 0.7, 1.3, audio::RANGE),
         kind::OMAMORI => audio::play_tuned("gong", Some(at), 1.0, 1.25, audio::RANGE),
         // L'ushi-oni : il rugit (0), frappe (1), est etourdi (2).
+        // Le raid : la conque des assaillants, le bonsho qui resonne, la fete des assaillants, celle des villageois.
+        kind::RAID => match pitch {
+            0 => audio::play_tuned("yurei", Some(at), 1.0, 0.5, 64.0),
+            1 => audio::play_tuned("gong", Some(at), 0.8, 0.6, audio::RANGE * 2.0),
+            2 => audio::play_tuned("villageois", Some(at), 1.0, 0.6, audio::RANGE),
+            _ => audio::play_tuned("villageois", Some(at), 1.0, 1.3, audio::RANGE),
+        },
         kind::USHI_ONI => match pitch {
             0 => audio::play_tuned("explosion", Some(at), 0.6, 0.5, audio::RANGE),
             1 => audio::play_tuned("coup_bois", Some(at), 1.0, 0.5, audio::RANGE),

@@ -334,6 +334,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			Bruits.jouer("cerf", ou, 0.8, 0.7)
 		end
+	elseif genre == 93 then
+		-- Le raid : la conque (0), le bonsho resonne (1), les assaillants fetent (2), les villageois (3).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("yurei", ou, 1.0, 0.5)
+		elseif h == 1 then
+			Bruits.jouer("gong", ou, 0.8, 0.6)
+		else
+			Bruits.jouer("villageois", ou, 1.0, if h == 2 then 0.6 else 1.3)
+		end
 	elseif genre == 91 then
 		-- Le sanzoku grogne (0) ou frappe.
 		if math.floor(hauteur) == 0 then

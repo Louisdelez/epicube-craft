@@ -63,13 +63,16 @@ impl Server {
             }
         }
         m.ill.hit_cd -= 1;
-        let foe = m.nob.foe?;
+        let Some(foe) = m.nob.foe else { return self.raid_walk(m, speed, paths) };
         let (goal, h, thw) = at(foe)?;
         let (hw, mh) = m.dims();
         let flat = Vec3::new(goal.x - m.pos.x, 0.0, goal.z - m.pos.z);
         let dir = flat.normalize_or_zero();
-        // A portee de bras : sa boite elargie de 0,83 de chaque cote touche celle de sa cible.
-        let reach = flat.x.abs() < hw + thw + 0.83 && flat.z.abs() < hw + thw + 0.83 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
+        // A portee de bras : sa boite elargie de 0,83 de chaque cote touche celle de sa cible ; du dos de l'ushi-oni,
+        // la largeur de sa monture (VindicatorMeleeAttackGoal.getAttackReachSqr).
+        let arm = if m.seat.is_some() { 0.83 + mk::size(mk::USHI_ONI).0 * 2.0 - 0.1 } else { 0.83 };
+        let lift = if m.seat.is_some() { 1.6 } else { 0.0 };
+        let reach = flat.x.abs() < hw + thw + arm && flat.z.abs() < hw + thw + arm && goal.y < m.pos.y + mh && goal.y + h > m.pos.y - lift;
         let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if reach && m.ill.hit_cd <= 0 && shared::path::sees(&self.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
             m.ill.hit_cd = SWING;

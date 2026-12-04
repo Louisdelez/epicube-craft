@@ -549,6 +549,11 @@ impl Session {
             ServerMsg::Xp { level, progress } => p.out.push(json!(["xp", level, round(progress as f64)])),
             // La vie du boss (de 0 a 1), ou plus de boss ; le chariot ou l'on monte ; le bouclier brise.
             ServerMsg::Boss { hp } => p.out.push(json!(["bs", hp.map(round)])),
+            // La barre du raid : son avancement et son titre (rien : plus de barre).
+            ServerMsg::RaidBar { bar } => p.out.push(match bar {
+                Some((progress, title)) => json!(["rd", round(progress as f64), title]),
+                None => json!(["rd", Value::Null, Value::Null]),
+            }),
             ServerMsg::Ride { id } => p.out.push(json!(["ri", id])),
             ServerMsg::ShieldDown { secs } => p.out.push(json!(["sd", round(secs as f64)])),
             // Le mode de jeu du joueur : le creatif a sa palette et n'a ni vie ni faim a l'ecran.

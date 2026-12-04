@@ -572,6 +572,27 @@ local function dessinerHud()
 		)
 		Ecran.rect(calqueHud, x, y, bw * math.clamp(boss, 0, 1), bh, { 0.72, 0.25, 0.9, 1 })
 	end
+	-- La barre du raid : rouge, sous celle du boss s'il y en a un.
+	local raid = moi:GetAttribute("EpicubeRaid")
+	if typeof(raid) == "number" then
+		local bw, bh = math.floor(w * 0.4), 5 * s
+		local x, y = math.floor((w - bw) / 2), if typeof(boss) == "number" then 36 * s else 16 * s
+		local titre = moi:GetAttribute("EpicubeRaidTitre")
+		titre = if typeof(titre) == "string" then titre else "Raid des nobushi"
+		Ecran.texte(calqueHud, (w - Ecran.largeur(titre, s)) / 2, y - 11 * s, s, titre, { 1, 0.55, 0.5, 1 })
+		Ecran.biseau(
+			calqueHud,
+			x - s,
+			y - s,
+			bw + 2 * s,
+			bh + 2 * s,
+			s,
+			{ 0, 0, 0, 0.7 },
+			Ecran.PANNEAU_SOMBRE,
+			Ecran.PANNEAU_CLAIR
+		)
+		Ecran.rect(calqueHud, x, y, bw * math.clamp(raid, 0, 1), bh, { 0.85, 0.18, 0.2, 1 })
+	end
 	-- Le message du milieu de l'ecran (entree dans un monde...), qui s'efface en sa derniere seconde.
 	local function messages()
 		if message and os.clock() < message[2] then
@@ -1494,7 +1515,7 @@ moi:GetAttributeChangedSignal("EpicubeVie"):Connect(function()
 	vieAvant = vie
 	dessinerHud()
 end)
-for _, nom in { "EpicubeAir", "EpicubeEffets", "EpicubeBoss" } do
+for _, nom in { "EpicubeAir", "EpicubeEffets", "EpicubeBoss", "EpicubeRaid", "EpicubeRaidTitre" } do
 	moi:GetAttributeChangedSignal(nom):Connect(function()
 		dessinerHud()
 	end)

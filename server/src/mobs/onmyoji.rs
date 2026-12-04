@@ -189,7 +189,7 @@ impl Server {
             let want = steer(&self.world, m, m.pos + away * 8.0, speed * k, self.rules.difficulty, &mut self.rng, paths);
             return Some((want, Some(away)));
         }
-        None
+        self.raid_walk(m, speed, paths)
     }
 
     /// Le sort, la preparation finie.

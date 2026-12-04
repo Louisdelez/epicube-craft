@@ -432,7 +432,10 @@ pub const DOKYU: Id = LATE_BASE + 55;
 /// L'omamori d'immortalite (totem_of_undying) : tenu en main a l'instant de mourir, il se consume et garde son
 /// porteur en vie (un coeur, regeneration II, absorption II, resistance au feu). L'onmyoji le laisse toujours.
 pub const OMAMORI: Id = LATE_BASE + 56;
-pub const LATE_END: Id = LATE_BASE + 57;
+/// La fiole du mauvais presage (ominous_bottle) : bue, elle donne le Mauvais presage (de I a V selon sa parure
+/// `art`) pour 100 minutes. Le chef d'une bande qui meurt hors d'un raid la laisse.
+pub const OMINOUS_BOTTLE: Id = LATE_BASE + 57;
+pub const LATE_END: Id = LATE_BASE + 58;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -943,8 +946,8 @@ pub fn meal(id: Id) -> Option<(f64, f64)> {
         TAMAGOYAKI => (4.0, 4.8),
         BENTO => (12.0, 14.4),
         GREEN_TEA => (1.0, 1.2),
-        // Le lait ne nourrit pas : il se boit.
-        MILK_BUCKET => (0.0, 0.0),
+        // Le lait ne nourrit pas : il se boit ; la fiole du mauvais presage aussi.
+        MILK_BUCKET | OMINOUS_BOTTLE => (0.0, 0.0),
         _ => return None,
     })
 }
@@ -972,7 +975,7 @@ pub fn food_effects(id: Id) -> (Vec<crate::effects::Effect>, f64) {
 }
 /// Ce qui se mange meme le ventre plein (le the, la peche celeste, comme le fruit de chorus de Minecraft).
 pub fn always_edible(id: Id) -> bool {
-    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI)
+    matches!(id, GREEN_TEA | PEACH | MILK_BUCKET | KIN_RINGO | KIN_RINGO_KAMI | OMINOUS_BOTTLE)
 }
 /// Duree d'un repas, en secondes (32 ticks dans Minecraft).
 pub const EAT_TIME: f64 = 1.6;
@@ -1795,6 +1798,10 @@ pub fn label(st: &Stack) -> String {
     if crate::nobori::is_omen(st) {
         return "Hata des nobushi".to_string();
     }
+    // La fiole du mauvais presage dit la force du presage qu'elle donne.
+    if st.id == OMINOUS_BOTTLE {
+        return format!("{} {}", name(st.id), crate::effects::roman(st.art.min(4) as u8));
+    }
     match crate::nobori::shield_base(st.art).filter(|_| st.id == SHIELD) {
         Some(color) => format!("{} {}", name(st.id), crate::dyes::MASC[color as usize]),
         None => name(st.id),
@@ -1999,6 +2006,7 @@ pub fn name(id: Id) -> String {
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
+        OMINOUS_BOTTLE => "Fiole du mauvais présage",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",

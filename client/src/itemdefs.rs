@@ -1206,6 +1206,25 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, 0.6, 0.0], [0.9, 2.0, 0.9], m(0xE8C050));
             }
         }
+        // La fiole du mauvais presage : un tokkuri de laque noire veine de vert sombre, un masque d'oni rouge peint sur
+        // la panse, un ofuda pourpre noue au col d'une corde de chanvre, un bouchon de bronze verdi.
+        OMINOUS_BOTTLE => {
+            let lacquer = ma(0x1E2226, 0x2E5A4A, Pat::Bands);
+            k.b([0.0, 4.6, 0.0], [8.0, 7.6, 4.0], lacquer);
+            k.b([0.0, 9.6, 0.0], [4.6, 2.6, 3.0], lacquer);
+            k.b([0.0, 12.4, 0.0], [2.6, 3.2, 2.2], m(0x24302C));
+            k.b([0.0, 14.5, 0.0], [3.2, 1.2, 2.6], m(0x4A7A62));
+            // Le masque d'oni : le visage rouge, deux cornes claires, les yeux et la bouche d'or.
+            k.b([0.0, 4.8, 2.05], [4.6, 4.2, 0.2], m(0xB8282E));
+            for x in [-1.6, 1.6] {
+                k.b([x, 7.4, 2.05], [0.8, 1.4, 0.2], m(0xE8DCC0));
+                k.b([x * 0.6, 5.6, 2.2], [1.0, 0.6, 0.2], m(0xE8C050));
+            }
+            k.b([0.0, 3.6, 2.2], [2.4, 0.6, 0.2], m(0xE8C050));
+            // L'ofuda et sa corde.
+            k.b([2.4, 9.4, 1.7], [1.4, 3.6, 0.2], m(0x6A3A8A));
+            k.b([0.0, 11.1, 0.0], [5.0, 0.7, 3.4], m(0xB89A62));
+        }
         // Le dokyu : une crosse de bois cerclee d'or, un arc laque noir aux bouts rouges, sa corde, la noix de fer.
         DOKYU => {
             k.b([0.0, 6.6, 0.0], [1.7, 11.4, 1.5], DARKWOOD);

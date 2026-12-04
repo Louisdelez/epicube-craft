@@ -1348,6 +1348,15 @@ impl App {
             ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
             ui.rect(x, y, bw * hp.clamp(0.0, 1.0), bh, [0.72, 0.25, 0.9, 1.0]);
         }
+        // La barre du raid : rouge, sous celle du boss s'il y en a un.
+        if let Some((progress, title)) = &self.raid {
+            let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
+            let y = if self.boss.is_some() { 36.0 * s } else { 16.0 * s };
+            let x = ((w - bw) / 2.0).floor();
+            ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, [1.0, 0.55, 0.5, 1.0]);
+            ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
+            ui.rect(x, y, bw * progress.clamp(0.0, 1.0), bh, [0.85, 0.18, 0.2, 1.0]);
+        }
         // Avancement du minage.
         if let Some(frac) = self.dig_frac {
             ui.rect(w / 2.0 - 12.0 * s, h / 2.0 + 9.0 * s, 24.0 * s, 3.0 * s, [0.0, 0.0, 0.0, 0.6]);

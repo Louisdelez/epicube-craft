@@ -320,6 +320,8 @@ struct MobView {
     state: f32,
     /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
     gear: (u16, u16, [u16; 3]),
+    /// Secondes pendant lesquelles elle luit a travers les murs (le bonsho qui resonne).
+    glow: f32,
 }
 
 struct ProjView {
@@ -1131,6 +1133,8 @@ pub struct App {
     dim: u8,
     /// Vie du boss (0 a 1) quand il y en a un.
     boss: Option<f32>,
+    /// La barre du raid ou l'on se tient : avancement (0 a 1), titre.
+    raid: Option<(f32, String)>,
     /// Pseudos a afficher : (x, y a l'ecran, texte).
     labels: Vec<(f32, f32, String, u8)>,
     debug: bool,
@@ -1357,6 +1361,7 @@ impl App {
             jump_prev: false,
             dim: 0,
             boss: None,
+            raid: None,
             labels: Vec::new(),
             debug: false,
             fps: 60.0,
@@ -1877,7 +1882,7 @@ impl App {
                     let voice = 3.0 + (id % 13) as f32;
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
                     let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state, gear });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide: Glide::new(), yaw_goal: yaw, trail, voice, state, gear, glow: 0.0 });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -2023,6 +2028,7 @@ impl App {
                     self.projs.clear();
                     self.particles.clear();
                     self.boss = None;
+                    self.raid = None;
                     for r in self.others.values_mut() {
                         r.target = Vec3::ZERO;
                         r.shown = Vec3::ZERO;
@@ -2034,6 +2040,12 @@ impl App {
                     }
                 }
                 ServerMsg::Boss { hp } => self.boss = hp.map(|h| h as f32),
+                ServerMsg::RaidBar { bar } => self.raid = bar,
+                ServerMsg::MobGlow { id, ticks } => {
+                    if let Some(m) = self.mobs.get_mut(&id) {
+                        m.glow = ticks as f32 / 20.0;
+                    }
+                }
                 ServerMsg::Steed { hp } => self.steed_hp = hp,
                 ServerMsg::Ride { id } => {
                     // Descendu d'une barque : on se retrouve debout dessus.
@@ -3650,6 +3662,7 @@ impl App {
             m.yaw += wrap(m.yaw_goal - m.yaw) * (dt * 12.0).min(1.0);
             m.walk += Vec3::new(m.shown.x - before.x, 0.0, m.shown.z - before.z).length() * 3.0;
             m.hurt = (m.hurt - dt).max(0.0);
+            m.glow = (m.glow - dt).max(0.0);
             // La meche du chariot a poudre se consume entre deux nouvelles du serveur (20 ticks par seconde).
             if m.kind == mk::TNT_CART && m.state >= 0.0 {
                 m.state = (m.state - dt * 20.0).max(0.0);
@@ -4493,6 +4506,10 @@ impl App {
                         v.pos = (m.shown + q * d + Vec3::Y * 0.22).to_array();
                     }
                 }
+            }
+            // Elle luit : sa silhouette se voit a travers les murs, comme celle d'un joueur en Surbrillance.
+            if m.glow > 0.0 {
+                glow.extend_from_slice(&ents[first..]);
             }
         }
         for p in self.projs.values() {

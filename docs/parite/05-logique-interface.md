@@ -167,7 +167,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Trémie : aspire les objets au sol, tire du conteneur du dessus, jamais vers le haut | ramassage | `signal.rs:136-166`, `lib.rs:2396` | `identique` | — |
 | Trémie ↔ four (dessus = cuisson, côté = combustible, tire la sortie) | four automatique | `signal.rs:171-195,139-141` | `identique` | — |
 | Trémie ↔ composteur, wagonnets | ferme automatique | — | `absent` | Tremie masu qui nourrit et vide le bac à compost |
-| Cloche (signal la fait sonner, révèle les raiders) | alarme | — | `absent` | « Bonshō » de temple : sonne au ki, révèle les oni proches |
+| Cloche (signal la fait sonner, révèle les raiders) | alarme | bonshō (D11c) ; il résonne et fait luire les assaillants à 48 blocs (D11k) | `différent` | « Bonshō » de temple |
 | Ampoule de cuivre (bascule au front montant, lumière 15/12/8/4) | mémoire T, éclairage | Ampoule d'akagane (D4c) : `server/src/signal.rs` (`evaluate`), balance 15, ne conduit pas | `identique` | — |
 | Paratonnerre : 15 pendant 8 ticks quand la foudre le frappe, fort vers son support | détecteur d'orage | Hiraishin (D4d) : `shared/src/signal.rs` (`emit_to`, `strong_to`), `server/src/akagane.rs` (`strike_rod`) ; le fil s'y relie | `identique` | — |
 | Crafter (fabrique au signal, 4 ticks) | artisanat automatique | — | `absent` | « Artisan karakuri » : établi automatique |

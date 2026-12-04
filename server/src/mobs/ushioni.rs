@@ -44,7 +44,8 @@ pub(crate) fn strong_knock(from: Vec3, to: Vec3) -> Vec3 {
 impl Server {
     /// L'ushi-oni : choisir sa cible, y courir, frapper ; fige apres un coup, etourdi, ou rugissant.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn ushi_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], rider: Option<Foe>, speed: f64, paths: &mut u32, acts: &mut Vec<Act>) -> Option<(Vec3, Option<Vec3>)> {
         m.panic = 0.0;
         if let Some(p) = m.target.take() {
             m.nob.foe = Some(Foe::Player(p));
@@ -87,11 +88,15 @@ impl Server {
         if m.nob.foe.is_some_and(|f| at(f).is_none_or(|(p, _, _)| p.distance(m.pos) > FOLLOW)) {
             m.nob.foe = None;
         }
+        // Monte, il prend la cible de son cavalier (le cavalier le mene).
+        if m.nob.foe.is_none() {
+            m.nob.foe = rider;
+        }
         if m.nob.foe.is_none() {
             m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true).filter(|f| !matches!(f, Foe::Mob(id) if scene.body(*id).is_some_and(|b| b.baby)));
         }
         let Some(foe) = m.nob.foe else {
-            return still.then_some((Vec3::ZERO, None));
+            return if still { Some((Vec3::ZERO, None)) } else { self.raid_walk(m, speed * 0.35 / 0.3, paths) };
         };
         let (goal, h, thw) = at(foe)?;
         let (hw, mh) = m.dims();
