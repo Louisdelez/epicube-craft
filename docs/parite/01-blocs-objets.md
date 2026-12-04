@@ -345,7 +345,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 |---|---|---|---|---|
 | `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` blocks.rs:47 | différent : se fabrique à l'établi (perles, cristaux, diamant, craft.rs:177-183), dureté 5, lumière 11 | — |
 | `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | — | absent | socle de « porte de lune » où l'on pose un œil de Ryūjin |
-| `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | différent : lumière 10 (blocks.rs:522) | — |
+| `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | identique : lumière 15 (fiche `porte_celeste`) | — |
 | `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Tama du Ryūjin `RYU_TAMA` (`shared/src/blocks.rs`, saut `server/src/mobs/ryujin.rs`) | **identique** (D13c) : bloc posé sur le pilier à la première victoire, saute à la frappe et au clic (1000 essais, ±15/±7), tombe, détruit par un poussoir, lumière 1 | — |
 | `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste `WISTERIA` blocks.rs:91 (pêche 10 %, items.rs:659) | différent : feuillage fixe, ne pousse pas | — |
 | `minecraft:end_rod` | baguette : lumière 14, orientable | Shakujō céleste `shakujo::SHAKUJO` (D13l) | différent : pas de lueurs flottantes | — |
@@ -586,7 +586,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:*_spear` (×6) | 6 autres lances (bois, pierre, cuivre, or, diamant, netherite) | Hoko de bois, pierre, akagane, or, diamant, tamahagane (D3f, D4b) | identique | — |
 | `minecraft:shield` | 336 ; 6 planches + 1 fer ; bloque, désarmé par la hache ; se pare d'une bannière | Bouclier tate `SHIELD` items.rs:154 | identique (craft.rs:112) ; paré d'une bannière à l'établi (`nobori::decorate`, D5i) | — |
 | `minecraft:totem_of_undying` | évite la mort, régénère | Omamori d'immortalité `items::OMAMORI` (D11i) | identique | « Omamori d'immortalité » |
-| `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` items.rs:160 (`server/src/lib.rs:1300`) | différent : plane même rangée dans l'inventaire | — |
+| `minecraft:elytra` | 432 ; planer, porté sur le torse | Robe hagoromo `HAGOROMO` (`server/src/hagoromo.rs`, D13m) | identique : portée sur le torse, inutilisable à un cran ; pas encore de fusées pour la propulser | — |
 | `minecraft:firework_rocket` `minecraft:firework_star` (×2) | fusées (propulsent l'élytre, explosent) | — | absent | fusées « hanabi » |
 | `minecraft:snowball` `minecraft:egg` `minecraft:blue_egg` `minecraft:brown_egg` (×4) | projectiles ; l'œuf lancé : 1/8 poussin (1/32 : 4) | Œuf `EGG` items.rs:83 (se pose sur un bloc, 1/8, `server/src/farm.rs:125`) | différent : ne se lance pas, jamais 4 poussins ; pas de boule de neige ni d'œufs bleus/bruns | — |
 | `minecraft:wind_charge` `minecraft:fire_charge` (×2) | charge de vent (propulse), boule de feu | Kazedama `KAZEDAMA` (D10p) ; la boule de feu reste à faire | partiel : le kazedama est fait (lancé, lanceur, rafale) | ofuda de vent, ofuda de feu |

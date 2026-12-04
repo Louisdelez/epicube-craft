@@ -46,13 +46,15 @@ pub(crate) enum Dmg {
     Kokemomo,
     /// Le cri de Kuraoni (sonic_boom) : ni armure, ni bouclier, ni enchantement ne le retiennent.
     Sonic,
+    /// Un mur heurte en volant a la robe de plumes (`fly_into_wall`) : l'armure ne le retient pas.
+    FlyIntoWall,
     /// Degat sans genre (scripts des modes).
     Generic,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall)
     }
 
     /// Ni resistance ni enchantements.

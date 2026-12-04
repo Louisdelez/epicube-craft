@@ -225,7 +225,7 @@ Le détail (formules, lignes) est dans `notes/04-physique-et-combat.md` § 2.11-
 | Perle de l'Ender lancée (téléporte, 5 dégâts) | déplacement | la perle sert à fabriquer ; seule la pêche céleste téléporte (`server/src/realms.rs:212`) | `absent` | lancer la perle de yūrei |
 | Boule de neige, œuf (lancés) | gêner, faire naître des poussins | rien ; le kunai (4 dégâts) est l'arme de jet maison | `absent` | œuf de grue lancé |
 | Charge de vent (rafale, saut propulsé) | mobilité | rien | `absent` | « Fūjin-dama » |
-| Élytres : 432 d'usure, 1 par seconde de vol | planer | robe hagoromo (`server/src/realms.rs:230-253`) | `identique` | — |
+| Élytres : 432 d'usure, 1 par seconde de vol | planer | robe hagoromo (`server/src/hagoromo.rs`, D13m : portée sur le torse, Solidité, un cran restant, choc contre les murs `fly_into_wall`) | `identique` | — |
 | Fusée d'artifice pour accélérer en vol | propulsion | rien | `absent` | « Hanabi » de propulsion |
 
 ## 7. Enchantements

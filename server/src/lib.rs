@@ -31,6 +31,7 @@ mod jubako;
 mod toro;
 mod sasayaki;
 mod celeste;
+mod hagoromo;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1902,7 +1903,9 @@ impl Server {
             ClientMsg::Ping { .. } => {}
             ClientMsg::Glide(on) => {
                 if let Some(c) = self.clients.get_mut(&id) {
-                    c.gliding = on && c.inv.iter().chain(c.armor.iter()).flatten().any(|st| st.id == items::HAGOROMO);
+                    // La robe se deploie portee sur le torse, encore bonne, hors de l'eau, sans monture ni levitation
+                    // (LivingEntity.canGlide, Player.tryToStartFallFlying).
+                    c.gliding = on && items::can_glide(c.armor[items::BODY as usize]) && c.riding.is_none() && !c.effects.has(shared::effects::LEVITATION);
                 }
             }
             ClientMsg::Stab => {
@@ -2246,7 +2249,11 @@ impl Server {
         // Sa vitesse : le chemin depuis la position precedente, sur le temps ecoule (un message par tick, au plus).
         let now = Instant::now();
         let dt = now.duration_since(c.pos_at).as_secs_f64().clamp(DT, 0.25);
+        let before = c.known;
         c.known = (Vec3::from(pos) - Vec3::from(c.pos)) / dt;
+        // En vol, heurter un mur coute ce que la vitesse a perdu (Entity.move, `fly_into_wall`) : (avant - apres) en
+        // blocs par tick, fois 10, moins 3.
+        let wall_hit = if c.gliding { crate::hagoromo::wall_hit(before, c.known) } else { 0.0 };
         // Les pas qui font vibrer : un tous les 1,7 bloc marches au sol ou nages, sauf accroupi (Entity.moveDist,
         // `ignore_vibrations_sneaking`).
         let ghost = c.mode == shared::rules::SPECTATOR;
@@ -2303,6 +2310,9 @@ impl Server {
         c.on_ground = on_ground;
         if landed > 0.0 {
             self.fall_hurt(id, landed);
+        }
+        if wall_hit > 0.0 {
+            self.fly_into_wall(id, pos, before, wall_hit);
         }
         // Le pas, la retombee (sauf sur de la fourrure ou un mosen) ; le mimi-goke et le sakebi-goke sous les pieds,
         // meme accroupi.

@@ -689,6 +689,12 @@ pub fn armor_slot_of(id: Id) -> Option<u8> {
     wear_slot(id).or((id == crate::blocks::CARVED_KABOCHA as Id || crate::dokuro::is(id as crate::blocks::B)).then_some(HEAD))
 }
 
+/// La robe de plumes portee sur le torse, et encore bonne a voler (ElytraItem.isFlyEnabled : il lui reste plus d'un
+/// cran ; a un cran, elle ne casse pas mais ne vole plus).
+pub fn can_glide(body: Option<Stack>) -> bool {
+    body.is_some_and(|st| st.id == HAGOROMO && st.dur > 1)
+}
+
 pub fn wear_slot(id: Id) -> Option<u8> {
     if id == HAGOROMO {
         Some(BODY)

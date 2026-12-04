@@ -1611,23 +1611,14 @@ Etat.OnClientEvent:Connect(function(quoi: string, a: any, b: any, c: any, d: any
 		if typeof(apres) == "table" and (typeof(avant) ~= "table" or avant[1] ~= apres[1]) then
 			nomJusqua = os.clock() + 2.5
 		end
-		-- La robe de plumes, dans le sac ou portee, fait planer (Mouvement.client).
-		local robe = false
-		for _, x in sac do
-			if typeof(x) == "table" and x[1] == 373 then
-				robe = true
-			end
-		end
-		if typeof(c) == "table" then
-			for _, x in c.armure or {} do
-				if typeof(x) == "table" and x[1] == 373 then
-					robe = true
-				end
-			end
-		end
-		moi:SetAttribute("EpicubeObjet373", robe)
+		-- La robe de plumes portee sur le torse, s'il lui reste plus d'un cran, fait planer (Mouvement.client).
 		if typeof(c) == "table" then
 			armure = c.armure or armure
+		end
+		local torse = armure and armure[2]
+		local robe = typeof(torse) == "table" and torse[1] == 373 and (torse[3] == nil or torse[3] > 1)
+		moi:SetAttribute("EpicubeObjet373", robe)
+		if typeof(c) == "table" then
 			grille = c.grille or grille
 			sortie = c.sortie or 0
 			forge = c.forge or 0

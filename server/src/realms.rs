@@ -290,33 +290,6 @@ impl Server {
             }
         }
     }
-
-    /// Robe de plumes : s'use d'un cran par seconde de vol, et se replie des qu'elle manque.
-    pub(crate) fn tick_gliders(&mut self) {
-        for c in self.clients.values_mut().filter(|c| c.gliding) {
-            // La robe portee sur le torse passe avant celle du sac.
-            let is_robe = |s: &Slot| s.is_some_and(|st| st.id == items::HAGOROMO);
-            let body = items::BODY as usize;
-            let in_bag = c.inv.iter().position(is_robe);
-            if !is_robe(&c.armor[body]) && in_bag.is_none() {
-                c.gliding = false;
-                continue;
-            }
-            c.glide_acc += DT;
-            if c.glide_acc >= 1.0 {
-                c.glide_acc = 0.0;
-                let robe = if is_robe(&c.armor[body]) { &mut c.armor[body] } else { &mut c.inv[in_bag.unwrap_or(0)] };
-                if let Some(st) = robe.as_mut() {
-                    st.dur = st.dur.saturating_sub(1);
-                    if st.dur == 0 {
-                        *robe = None;
-                        c.gliding = false;
-                    }
-                }
-                c.inv_dirty = true;
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -548,16 +521,12 @@ mod tests {
         assert!(blocks::solid(srv.world.get([p[0].floor() as i32, p[1].floor() as i32 - 1, p[2].floor() as i32]).unwrap().0, 0));
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Teleport { .. })));
 
-        // Robe de plumes : sans elle, pas de vol ; avec elle, la chute ne blesse plus et elle s'use.
+        // Robe de plumes : sans elle, pas de vol ; avec elle, la chute ne blesse plus (son usure : `hagoromo`).
         srv.on_msg(1, ClientMsg::Glide(true));
         assert!(!srv.clients[&1].gliding);
-        srv.clients.get_mut(&1).unwrap().inv[4] = Some(Stack::new(items::HAGOROMO, 1));
+        srv.clients.get_mut(&1).unwrap().armor[items::BODY as usize] = Some(Stack::new(items::HAGOROMO, 1));
         srv.on_msg(1, ClientMsg::Glide(true));
         assert!(srv.clients[&1].gliding);
-        for _ in 0..(3.2 / DT) as usize {
-            srv.tick_gliders();
-        }
-        assert_eq!(srv.clients[&1].inv[4].map(|s| s.dur), Some(items::max_dur(items::HAGOROMO) - 3));
         {
             let cl = srv.clients.get_mut(&1).unwrap();
             cl.on_ground = false;

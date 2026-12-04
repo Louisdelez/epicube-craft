@@ -363,7 +363,7 @@ RunService:BindToRenderStep("EpicubeMouvement", Enum.RenderPriority.Input.Value 
 		vol = false
 	end
 	sautAvant = saut
-	if not plane and robe and nouveauSaut and not auSol and not dansEau and not vol and vel.Y < -2 then
+	if not plane and robe and nouveauSaut and not auSol and not dansEau and not vol then
 		plane = true
 	elseif plane and (not robe or auSol or dansEau or vol) then
 		plane = false

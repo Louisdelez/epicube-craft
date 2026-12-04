@@ -3012,8 +3012,9 @@ impl App {
         }
         sprint &= !sneak;
 
-        // Robe de plumes : une pression sur Espace en pleine chute la deploie.
-        let robed = self.inv.iter().chain(self.armor.iter()).flatten().any(|st| st.id == items::HAGOROMO);
+        // Robe de plumes : portee sur le torse et encore bonne, une pression sur Espace en l'air la deploie
+        // (sans monture ni levitation, comme l'elytre).
+        let robed = items::can_glide(self.armor.get(items::BODY as usize).copied().flatten()) && !self.fx_all().has(shared::effects::LEVITATION);
         let fresh_jump = jump && !self.jump_prev;
         // Creatif : deux appuis rapproches sur Espace pour s'envoler ou se poser.
         self.space_t += dt;
@@ -3025,7 +3026,7 @@ impl App {
             self.space_t = 0.0;
         }
         self.jump_prev = jump;
-        if !self.gliding && robed && fresh_jump && !self.on_ground && !in_fluid && !self.fly && self.vel.y < -2.0 {
+        if !self.gliding && robed && fresh_jump && !self.on_ground && !in_fluid && !self.fly {
             self.gliding = true;
             self.net.send(ClientMsg::Glide(true));
         } else if self.gliding && (!robed || self.on_ground || in_fluid || self.fly) {

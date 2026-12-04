@@ -684,6 +684,10 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## La robe de plumes hagoromo
+
+La **robe de plumes hagoromo** est l'élytre du jeu (432 crans). Elle ne vole que **portée sur le torse** : en l'air, une pression sur Espace la déploie (pas dans l'eau, ni en selle, ni sous lévitation), et l'on file où l'on regarde ; piquer fait prendre de la vitesse, cabrer la rend en hauteur. En vol, elle perd **un cran par seconde** (la Solidité l'épargne une fois sur niveau + 1 ; rien en créatif). Quand il ne lui reste qu'**un cran**, elle ne casse pas : elle se replie et ne se déploie plus tant qu'on ne l'a pas réparée (à l'enclume avec un voile de makura-gaeshi, ou par le Raccommodage). Elle efface la chute, mais **heurter un mur** en plein vol blesse de toute la vitesse perdue (l'armure n'y peut rien) : dix fois ce qu'on perd en blocs par tick, moins trois.
+
 ## Les pierres du palais céleste et le shakujō
 
 Le Zénith a ses pierres de taille. Quatre **pierres célestes** en carré font quatre **briques célestes** (3 de dureté, 9 contre les explosions), crème aux joints dorés, qui se déclinent en demi-blocs, marches et murets ; la tailleuse les tire aussi de la pierre céleste. La **pêche céleste** passée au four éclate en **pêche grillée**, qui ne se mange pas : quatre font quatre blocs de **jade lilas** (1,5 ; 6), seize carreaux mauves biseautés, en demi-blocs et en marches ; deux demi-blocs l'un sur l'autre font un **pilier de jade lilas**, qui se couche comme un tronc selon la face visée (la tailleuse le tire aussi du bloc).
@@ -1085,6 +1089,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- La robe hagoromo (D13m) : il n'y a pas encore de fusées hanabi pour la propulser.
 - Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7), et la glycine céleste ne pousse toujours pas ; le shakujō ne lâche pas ses lueurs flottantes.
 - Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.
 - Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.
