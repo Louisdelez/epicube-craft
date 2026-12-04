@@ -48,6 +48,8 @@ const MONSTERS: &[Entry] = &[
     Entry { kind: mk::FUNAYUREI, weight: 5, min: 1, max: 1 },
     // Le nuppeppo (100, par quatre), comme le slime : ses propres regles de naissance (voir `mobs::nuppe`).
     Entry { kind: mk::NUPPEPPO, weight: 100, min: 4, max: 4 },
+    // Le yamauba (5, seule), comme la sorciere.
+    Entry { kind: mk::YAMAUBA, weight: 5, min: 1, max: 1 },
 ];
 
 const CREATURES: &[Entry] = &[

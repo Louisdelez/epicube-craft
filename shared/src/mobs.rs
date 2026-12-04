@@ -148,6 +148,8 @@ pub const KARE_BUSHI: u8 = 70;
 pub const JOROGUMO: u8 = 71;
 /// Le nuppeppo, l'amas de chair qui saute (le slime) : de taille 1, 2 ou 4 (son etat), il se divise a sa mort.
 pub const NUPPEPPO: u8 = 72;
+/// Le yamauba, la sorciere des montagnes (la sorciere) : jette des fioles, en boit, resiste a la magie.
+pub const YAMAUBA: u8 = 73;
 /// Le modele du fugu gonfle (un modele seulement : il n'y a pas de genre 35).
 pub const FUGU_PUFFED: u8 = 35;
 /// Les chariots qui portent un bloc (les wagonnets derives de Minecraft) : le daihachi a malle (coffre de
@@ -163,7 +165,7 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -249,6 +251,7 @@ pub fn sheet(kind: u8) -> Sheet {
         JOROGUMO => sh(12.0, 3.2, 2.0, 0.0, 16.0, (0.35, 0.5)),
         // Le nuppeppo de taille 1 : ses chiffres suivent sa taille (`nuppe`).
         NUPPEPPO => sh(1.0, 3.1, 0.0, 0.0, 16.0, (0.26, 0.52)),
+        YAMAUBA => sh(26.0, 2.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
         BOMBYX => sh(20.0, 2.2, 0.0, 0.0, 16.0, (0.35, 1.3)),
         SHADE => sh(40.0, 3.0, 7.0, 0.0, 64.0, (0.3, 2.9)),
         BRAISIER => sh(20.0, 4.0, 6.0, 0.0, 48.0, (0.3, 1.8)),

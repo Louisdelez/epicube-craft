@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 73] = [
+pub const NAMES: [&str; 74] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -87,6 +87,7 @@ pub const NAMES: [&str; 73] = [
     "kare_bushi",
     "jorogumo",
     "nuppeppo",
+    "yamauba",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -483,6 +484,35 @@ fn tsuchigumo(v: &mut Vec<Raw>) {
             v.push(Raw { c: Vec3::new(0.9 * x, 0.3, z), h: Vec3::new(0.04, 0.3, 0.04), color: BLACK, rot: Vec3::new(0.0, 0.0, -12.0 * x), pivot: hip, leg });
         }
     }
+}
+
+fn yamauba(v: &mut Vec<Raw>) {
+    // Yamauba : la vieille sorciere des montagnes, voutee, la peau grise et ridee, une criniere blanche hirsute qui
+    // tombe jusqu'aux reins, le kimono sombre et dechire, une ceinture de corde, une gourde de remede a la taille, un
+    // grand nez et des crocs.
+    let (skin, hair, robe, rope, gourd, dark) = ([206, 196, 184], [236, 232, 226], [72, 50, 66], [168, 140, 92], [214, 170, 70], [40, 30, 36]);
+    legs(v, [0.11, 0.36, 0.0], [0.09, 0.36, 0.1], robe, 1);
+    b(v, [0.0, 0.76, 0.0], [0.27, 0.05, 0.15], rope);
+    r(v, [0.0, 1.12, -0.03], [0.26, 0.32, 0.15], robe, [8.0, 0.0, 0.0]);
+    // Les dechirures du bas.
+    for x in [-0.18, 0.02, 0.2] {
+        b(v, [x, 0.66, 0.152], [0.05, 0.05, 0.004], dark);
+    }
+    b(v, [0.24, 0.68, 0.17], [0.07, 0.09, 0.06], gourd);
+    b(v, [0.24, 0.79, 0.17], [0.03, 0.03, 0.03], [140, 100, 50]);
+    b(v, [0.0, 1.68, 0.05], [0.22, 0.22, 0.22], skin);
+    // La criniere : le dessus, les cotes, et sa longue nappe dans le dos.
+    b(v, [0.0, 1.92, 0.04], [0.26, 0.06, 0.26], hair);
+    pair(v, [0.25, 1.68, 0.02], [0.05, 0.26, 0.22], hair);
+    b(v, [0.0, 1.3, -0.24], [0.27, 0.6, 0.06], hair);
+    pair(v, [0.12, 1.84, 0.27], [0.08, 0.05, 0.006], hair);
+    eyes(v, 0.08, 1.72, 0.272, 0.05, [250, 196, 40]);
+    pair_r(v, [0.08, 1.79, 0.274], [0.06, 0.012, 0.004], dark, [0.0, 0.0, 14.0]);
+    b(v, [0.0, 1.64, 0.3], [0.035, 0.06, 0.04], [190, 172, 160]);
+    b(v, [0.0, 1.55, 0.272], [0.08, 0.02, 0.004], dark);
+    pair(v, [0.04, 1.53, 0.274], [0.012, 0.025, 0.004], WHITE);
+    pair(v, [0.38, 1.1, 0.04], [0.09, 0.32, 0.1], robe);
+    pair(v, [0.38, 0.74, 0.06], [0.07, 0.06, 0.07], skin);
 }
 
 fn nuppeppo(v: &mut Vec<Raw>) {
@@ -2246,6 +2276,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KARE_BUSHI => kare_bushi(&mut v),
         JOROGUMO => jorogumo(&mut v),
         NUPPEPPO => nuppeppo(&mut v),
+        YAMAUBA => yamauba(&mut v),
         _ => player(&mut v),
     }
     v

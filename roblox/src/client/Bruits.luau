@@ -144,6 +144,7 @@ local VOIX: { [number]: { any } } = {
 	[70] = { "squelette", 1.15 },
 	[71] = { "araignee", 1.5 },
 	[72] = { "plouf", 1.3 },
+	[73] = { "villageois", 0.6 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -267,6 +268,13 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 71 then
+		-- Le yamauba boit une fiole (0) ou en jette une (1).
+		if math.floor(hauteur) == 0 then
+			Bruits.jouer("mange", ou, 0.6, 1.3)
+		else
+			Bruits.jouer("villageois", ou, 0.7, 0.5)
+		end
 	elseif genre == 70 then
 		-- Le nuppeppo saute : un flop mou, plus grave a mesure qu'il est grand (la hauteur est sa taille).
 		local taille = math.clamp(math.floor(hauteur), 1, 4)

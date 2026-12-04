@@ -32,6 +32,7 @@ pub(crate) mod funayurei;
 pub(crate) mod bushi;
 pub(crate) mod kumo;
 pub(crate) mod nuppe;
+pub(crate) mod yamauba;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -128,6 +129,8 @@ pub struct Mob {
     pub(crate) size: u8,
     /// Les ticks avant son prochain bond.
     pub(crate) hop: i32,
+    /// Le yamauba : ses fioles et ses effets (voir `yamauba`).
+    pub(crate) yama: yamauba::Yama,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -248,6 +251,8 @@ enum Act {
     Arrow(Vec3, Vec3, f64, Option<u16>),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
     Split(Vec3, u8, Option<u32>),
+    /// La fiole eclatante que jette un yamauba : depart, vitesse, remede, qui la jette.
+    Brew(Vec3, Vec3, u16, u32),
     Drop(Vec3, Stack),
     Send(ServerMsg),
     /// Piqure d'abeille : (joueur, abeille).
@@ -554,6 +559,7 @@ impl Server {
             funa: funayurei::Funa::default(),
             size: 0,
             hop: 0,
+            yama: yamauba::Yama::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1189,6 +1195,13 @@ impl Server {
             m.slow_t = (m.slow_t - DT).max(0.0);
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
             let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if mk::oni_kind(m.kind) && m.age < 0.0 { 1.5 } else { 1.0 };
+            // Le yamauba boit, plus lente en buvant, plus vive sous la rapidite (voir `yamauba`).
+            let speed = if m.kind == mk::YAMAUBA {
+                let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| p.1);
+                speed * self.yama_step(m, prey)
+            } else {
+                speed
+            };
             let mut want = Vec3::ZERO;
             let mut face: Option<Vec3> = None;
 
@@ -1356,6 +1369,8 @@ impl Server {
                     }
                     // Le nuppeppo chasse en sautant (voir plus bas, `nuppe`).
                     mk::NUPPEPPO => {}
+                    // Le yamauba jette ses fioles (voir `yamauba`).
+                    mk::YAMAUBA => want = self.yama_throw(m, *pid, *ppos, speed, difficulty, &mut paths, &mut acts),
                     // Le funayurei arme d'un yari le lance (voir `funayurei`).
                     mk::FUNAYUREI if m.hand.is_some_and(|st| st.id == items::YARI) => {
                         want = self.funa_throw(m, *ppos, speed, difficulty, &mut paths, &mut acts);
@@ -1847,6 +1862,7 @@ impl Server {
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
+                    None if m.kind == mk::YAMAUBA => yamauba::loot(looting, &mut self.rng),
                     None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
                     // Le panda : un bambou, et ce qu'il tenait en gueule.
                     None if m.kind == mk::PANDA => [Some(Stack::new(BAMBOO, 1)), m.hand.take()].into_iter().flatten().collect(),
@@ -2021,6 +2037,12 @@ impl Server {
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
+                Act::Brew(from, vel, potion, by) => {
+                    self.spawn_shot(from, vel, 5, 0.0, None, Some(shared::potion::stack(items::SPLASH_POTION, potion)));
+                    if let Some(p) = self.projs.last_mut() {
+                        p.by = Some(by);
+                    }
+                }
                 Act::Arrow(from, vel, base, tip) => {
                     self.spawn_shot(from, vel, 0, base, None, None);
                     if let Some(t) = tip {

@@ -157,6 +157,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::JOROGUMO => ("araignee", 1.5),
         // Le nuppeppo : un gargouillis mou.
         mk::NUPPEPPO => ("plouf", 1.3),
+        // Le yamauba : un ricanement, la voix du villageois tres grave.
+        mk::YAMAUBA => ("villageois", 0.6),
         _ => return None,
     };
     Some((name, if baby { pitch * 1.45 } else { pitch }))
@@ -370,6 +372,11 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("coup_terre", Some(at), 0.5, 1.4, audio::RANGE),
             3 => audio::play_tuned("oni", Some(at), 0.8, 1.1, audio::RANGE),
             _ => audio::play_tuned("plouf", Some(at), 0.9, 0.6, audio::RANGE),
+        },
+        // Le yamauba boit une fiole, ou en jette une.
+        kind::YAMAUBA => match pitch {
+            0 => audio::play_tuned("mange", Some(at), 0.6, 1.3, audio::RANGE),
+            _ => audio::play_tuned("villageois", Some(at), 0.7, 0.5, audio::RANGE),
         },
         // Le nuppeppo saute : un flop mou, plus grave a mesure qu'il est grand (`pitch` : sa taille).
         kind::NUPPE => audio::play_tuned("coup_tissu", Some(at), 0.3 + 0.1 * pitch.min(4) as f32, 1.6 / (pitch.max(1) as f32).sqrt(), audio::RANGE),

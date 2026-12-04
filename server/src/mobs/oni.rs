@@ -711,8 +711,14 @@ impl Server {
                 }
             }
         }
+        // Un yamauba.
+        let witch = self.next_drop;
+        self.spawn_mob(mk::YAMAUBA, Vec3::new(o[0] as f64 + 0.5, o[1] as f64, o[2] as f64 + 2.5), 0.0, 26.0);
+        if let Some(m) = self.mobs.iter_mut().find(|m| m.id == witch) {
+            (m.yaw, m.pet.kept) = (std::f64::consts::PI, true);
+        }
         // Trois nuppeppo : petit, moyen, grand.
-        for (x, size) in [(-4.0, 1u8), (0.0, 2), (4.5, 4)] {
+        for (x, size) in [(-4.0, 1u8), (-6.5, 2), (5.0, 4)] {
             let id = self.next_drop;
             self.spawn_mob(mk::NUPPEPPO, Vec3::new(o[0] as f64 + x + 0.5, o[1] as f64, o[2] as f64 + 3.0), 0.0, 1.0);
             self.set_nuppe_size(id, size);

@@ -165,6 +165,8 @@ pub mod sound {
     pub const ONI: u8 = 69;
     /// Le nuppeppo qui saute : `pitch` sa taille.
     pub const NUPPE: u8 = 70;
+    /// Le yamauba : `pitch` 0 elle boit, 1 elle jette une fiole.
+    pub const YAMAUBA: u8 = 71;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

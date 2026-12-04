@@ -210,6 +210,7 @@ impl Server {
             self.hurt(id, 5.0, blessure::Dmg::Lightning, Vec3::ZERO, false, shared::proto::blow::PLAIN);
         }
         let mut turned = Vec::new();
+        let villagers: Vec<u32> = self.mobs.iter().filter(|m| near(m.pos) && m.kind == shared::mobs::VILLAGER && m.hp > 0.0).map(|m| m.id).collect();
         for m in self.mobs.iter_mut().filter(|m| near(m.pos)) {
             m.hp -= 5.0;
             // Le karakuri frappe perd une patine ; le koke-shika change de couleur.
@@ -221,6 +222,8 @@ impl Server {
         for at in turned {
             self.sound([at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32], shared::proto::sound::KOKE, crate::mobs::koke::S_CONVERT);
         }
+        // Le villageois frappe devient yamauba (voir `mobs::yamauba`).
+        self.villager_struck(&villagers);
         // Le bloc frappe, sous l'eclair : un hiraishin donne son ki ; l'akagane y redevient neuf, et autour de lui.
         self.strike_rod([p[0], p[1] - 1, p[2]]);
         self.lightning_cleans_copper([p[0], p[1] - 1, p[2]]);

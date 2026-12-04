@@ -171,6 +171,8 @@ impl Server {
         let undead = crate::undead(m.kind);
         let heal = (4.0 * 2f64.powf(e.amp as f64) * scale).floor();
         let harm = (6.0 * 2f64.powf(e.amp as f64) * scale).floor();
+        // Le yamauba ne prend que 15 % des degats de la magie (Witch.getDamageAfterMagicAbsorb).
+        let harm = if m.kind == shared::mobs::YAMAUBA { harm * 0.15 } else { harm };
         match (e.kind, undead) {
             (fx::INSTANT_HEALTH, false) | (fx::INSTANT_DAMAGE, true) => m.hp = (m.hp + if e.kind == fx::INSTANT_HEALTH { heal } else { harm }).min(m.max_hp()),
             (fx::INSTANT_DAMAGE, false) | (fx::INSTANT_HEALTH, true) => {

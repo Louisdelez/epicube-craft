@@ -42,6 +42,7 @@ pub fn mob_label(kind: u8) -> String {
         mk::KARE_BUSHI => "un kare-bushi",
         mk::JOROGUMO => "une jorōgumo",
         mk::NUPPEPPO => "un nuppeppō",
+        mk::YAMAUBA => "une yamauba",
         mk::SPIDER => "une tsuchigumo",
         mk::BOMBYX => "une lanterne hantée",
         mk::SHADE => "un yūrei",
