@@ -557,8 +557,17 @@ local function dessinerHud()
 	if typeof(boss) == "number" then
 		local bw, bh = math.floor(w * 0.4), 5 * s
 		local x, y = math.floor((w - bw) / 2), 16 * s
-		local titre = "Ryûjin, dragon de Takamagahara"
-		Ecran.texte(calqueHud, (w - Ecran.largeur(titre, s)) / 2, y - 11 * s, s, titre, { 0.9, 0.6, 1, 1 })
+		-- Le Ryujin en mauve, Orochi en rouge sang.
+		local orochi = moi:GetAttribute("EpicubeBossGenre") == 112
+		local titre = if orochi then "Orochi, le serpent aux trois têtes" else "Ryûjin, dragon de Takamagahara"
+		Ecran.texte(
+			calqueHud,
+			(w - Ecran.largeur(titre, s)) / 2,
+			y - 11 * s,
+			s,
+			titre,
+			if orochi then { 1, 0.55, 0.5, 1 } else { 0.9, 0.6, 1, 1 }
+		)
 		Ecran.biseau(
 			calqueHud,
 			x - s,
@@ -570,7 +579,14 @@ local function dessinerHud()
 			Ecran.PANNEAU_SOMBRE,
 			Ecran.PANNEAU_CLAIR
 		)
-		Ecran.rect(calqueHud, x, y, bw * math.clamp(boss, 0, 1), bh, { 0.72, 0.25, 0.9, 1 })
+		Ecran.rect(
+			calqueHud,
+			x,
+			y,
+			bw * math.clamp(boss, 0, 1),
+			bh,
+			if orochi then { 0.75, 0.12, 0.2, 1 } else { 0.72, 0.25, 0.9, 1 }
+		)
 	end
 	-- La barre du raid : rouge, sous celle du boss s'il y en a un.
 	local raid = moi:GetAttribute("EpicubeRaid")

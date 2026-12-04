@@ -199,6 +199,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::ISHI_MUSHI => ("araignee", 2.2),
         mk::TAMA_MUSHI => ("araignee", 2.6),
         mk::SAZAE_ONI => ("coffre_ferme", 1.2),
+        // Orochi : un grondement profond, la voix du Ryujin tres grave.
+        mk::OROCHI => ("ryujin", 0.45),
         // Le makura-gaeshi : un cri d'oiseau de nuit, grave.
         mk::MAKURA => ("grue", 0.7),
         // Le tsukimono : la voix du villageois, rauque et grave.
@@ -530,6 +532,16 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("tir", Some(at), 0.7, 1.6, audio::RANGE),
             3 => audio::play_tuned("yurei", Some(at), 0.7, 1.5, audio::RANGE),
             _ => audio::play_tuned("casse_verre", Some(at), 0.6, 1.4, audio::RANGE),
+        },
+        // Orochi gronde (0), est blesse (1), meurt (2), crache un crane (3), s'eveille (4, de partout), brise les blocs
+        // (5).
+        kind::OROCHI => match pitch {
+            0 => audio::play_tuned("ryujin", Some(at), 0.8, 0.45, 64.0),
+            1 => audio::play_tuned("ryujin", Some(at), 0.9, 0.6, 64.0),
+            2 => audio::play_tuned("ryujin", Some(at), 1.0, 0.35, 128.0),
+            3 => audio::play_tuned("wanyudo", Some(at), 0.8, 0.55, 64.0),
+            4 => audio::play_tuned("ryujin", None, 1.0, 0.4, audio::RANGE),
+            _ => audio::play_tuned("casse_terre", Some(at), 1.0, 0.5, 64.0),
         },
         // Le yōgan-gani s'emballe (0), grelotte (1), retrouve la lave (2).
         kind::GANI => match pitch {

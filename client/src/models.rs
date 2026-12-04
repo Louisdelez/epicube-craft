@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 112] = [
+pub const NAMES: [&str; 113] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -126,6 +126,7 @@ pub const NAMES: [&str; 112] = [
     "tama_mushi",
     "reiseki",
     "sazae_oni",
+    "orochi",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -915,6 +916,42 @@ pub fn sazae_shell() -> Vec<([f32; 3], [f32; 3], f32, bool)> {
 }
 
 /// La sazae-oni : sa tete, puis sa coquille fermee, a sa teinte naturelle.
+/// Orochi : un serpent-dragon d'ecailles noires et violettes, au ventre cramoisi, qui se dresse sur sa queue lovee ;
+/// un joug d'ecailles porte ses trois tetes cornues aux yeux rouges, celle du milieu plus haute (les tetes du serveur :
+/// au milieu a 3 blocs, de part et d'autre a 1,3 bloc et 2,2 de haut).
+fn orochi(v: &mut Vec<Raw>) {
+    let (scale, dark, belly, horn, eye) = ([52, 42, 68], [30, 24, 40], [150, 36, 52], [226, 214, 190], [255, 64, 40]);
+    // La queue lovee, ses anneaux qui montent.
+    for (k, (x, z)) in [(0.0f32, -0.35f32), (0.4, 0.1), (0.0, 0.45), (-0.4, 0.1)].into_iter().enumerate() {
+        let y = 0.25 + k as f32 * 0.22;
+        b(v, [x, y, z], [0.34 - k as f32 * 0.03, 0.14, 0.34 - k as f32 * 0.03], if k % 2 == 0 { scale } else { dark });
+    }
+    b(v, [0.0, 0.1, 0.0], [0.5, 0.1, 0.5], dark);
+    // Le corps dresse, le ventre de plaques cramoisies, l'echine d'ecailles.
+    b(v, [0.0, 1.45, 0.0], [0.32, 0.55, 0.28], scale);
+    for y in [1.05f32, 1.3, 1.55, 1.8] {
+        b(v, [0.0, y, 0.27], [0.24, 0.08, 0.04], belly);
+    }
+    for y in [1.1f32, 1.45, 1.8] {
+        b(v, [0.0, y, -0.3], [0.06, 0.1, 0.06], horn);
+    }
+    // Le joug qui porte les tetes, et les trois cous.
+    b(v, [0.0, 2.05, 0.0], [1.45, 0.16, 0.22], scale);
+    b(v, [0.0, 2.05, 0.2], [1.3, 0.1, 0.04], belly);
+    b(v, [0.0, 2.45, 0.0], [0.17, 0.32, 0.17], dark);
+    // Les trois tetes : crane, museau, cornes, yeux, crocs.
+    for (x, y, s) in [(0.0f32, 3.0f32, 1.0f32), (1.3, 2.25, 0.85), (-1.3, 2.25, 0.85)] {
+        b(v, [x, y, 0.05], [0.3 * s, 0.24 * s, 0.32 * s], scale);
+        b(v, [x, y - 0.06 * s, 0.5 * s], [0.2 * s, 0.13 * s, 0.2 * s], dark);
+        b(v, [x, y - 0.18 * s, 0.48 * s], [0.18 * s, 0.03 * s, 0.18 * s], belly);
+        for side in [-1.0f32, 1.0] {
+            b(v, [x + side * 0.16 * s, y + 0.08 * s, 0.37 * s], [0.06 * s, 0.05 * s, 0.01], eye);
+            r(v, [x + side * 0.2 * s, y + 0.3 * s, -0.2 * s], [0.04 * s, 0.04 * s, 0.22 * s], horn, [-35.0, 0.0, 0.0]);
+            b(v, [x + side * 0.12 * s, y - 0.24 * s, 0.62 * s], [0.025 * s, 0.05 * s, 0.025 * s], WHITE);
+        }
+    }
+}
+
 fn sazae_oni(v: &mut Vec<Raw>) {
     sazae_head(v);
     for (c, h, shade, _) in sazae_shell() {
@@ -3515,6 +3552,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         TAMA_MUSHI => tama_mushi(&mut v),
         REISEKI => reiseki(&mut v),
         SAZAE_ONI => sazae_oni(&mut v),
+        OROCHI => orochi(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

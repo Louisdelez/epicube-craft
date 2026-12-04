@@ -357,7 +357,7 @@ impl Server {
             }
             break;
         }
-        self.broadcast(ServerMsg::Boss { hp: None }, None);
+        self.broadcast(ServerMsg::Boss { hp: None, kind: mk::WYRM }, None);
         self.broadcast(ServerMsg::Info { text: "Ryujin est vaincu ! L'autel s'emplit du voile du retour, une porte celeste s'ouvre...".to_string() }, None);
     }
 

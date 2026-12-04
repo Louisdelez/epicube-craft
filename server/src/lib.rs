@@ -611,6 +611,10 @@ struct Server {
     blame: Option<String>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
+    /// L'explosion d'Orochi ou d'un de ses cranes : 1 noir, 2 bleu (voir `mobs::orochi`).
+    blast_skull: u8,
+    /// La barre de vie d'Orochi est montree.
+    orochi_shown: bool,
     /// L'explosion en cours epargne les rails et les blocs qui les portent (le daihachi a poudre).
     spare_rails: bool,
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
@@ -702,6 +706,8 @@ impl Server {
             breach: 0,
             blame: None,
             blast: 0,
+            blast_skull: 0,
+            orochi_shown: false,
             spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
@@ -861,6 +867,7 @@ impl Server {
             Ok("sazae") => srv.demo_sazae(),
             Ok("jubako") => srv.demo_jubako(),
             Ok("dokuro") => srv.demo_dokuro(),
+            Ok("orochi") => srv.demo_orochi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -1141,7 +1148,7 @@ pub use shared::ench::anvil;
 /// Degats qu'ajoute le Tranchant d'une lame.
 /// Les morts-vivants (Chatiment) : oni, samourai squelette, yurei, hone-uma et kusare-uma.
 pub(crate) fn undead(kind: u8) -> bool {
-    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA | shared::mobs::GAKI | shared::mobs::GASHADOKURO | shared::mobs::TATARIGAMI) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
+    matches!(kind, shared::mobs::ZOMBIE | shared::mobs::SUNA_ONI | shared::mobs::FUNAYUREI | shared::mobs::TSUKIMONO | shared::mobs::SHADE | shared::mobs::MAKURA | shared::mobs::GAKI | shared::mobs::GASHADOKURO | shared::mobs::TATARIGAMI | shared::mobs::OROCHI) || shared::mobs::bone_kind(kind) || shared::mobs::undead_steed(kind) || shared::mobs::kusare_omugai(kind)
 }
 
 /// Les arthropodes (Fleau des arthropodes) : tsuchigumo, lanterne hantee (un bombyx).
@@ -2418,7 +2425,8 @@ impl Server {
             step_drop(&self.world, &mut d.pos, &mut d.vel, DT);
             // Un objet qui touche un cactus est detruit, comme dans Minecraft.
             let in_lava_kama = self.in_kama(d.pos).is_some_and(|(_, km)| chaudron::kama_kind(km) == chaudron::KAMA_LAVA);
-            if d.age > 300.0 || d.pos.y < -10.0 || in_lava_kama || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
+            // L'etoile d'Orochi ne disparait jamais (ItemEntity.setExtendedLifetime).
+            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || in_lava_kama || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
                 removed.push(d.id);
                 continue;
             }
@@ -3122,7 +3130,7 @@ impl Server {
         c.moved = true;
         c.stats_dirty = true;
         c.send(ServerMsg::Dimension { dim: to, pos });
-        c.send(ServerMsg::Boss { hp: None });
+        c.send(ServerMsg::Boss { hp: None, kind: 0 });
         for m in msgs {
             c.send(m);
         }
@@ -3636,6 +3644,10 @@ impl Server {
         }
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
+        }
+        // Le dernier crane d'un T de sable des ames eveille Orochi.
+        if shared::dokuro::is(nb) {
+            self.orochi_summon(cell);
         }
         // Une tige posee sur sa pousse la change en tige.
         if nb == blocks::BAMBOO && below == blocks::TAKENOKO {
@@ -4702,6 +4714,7 @@ impl Server {
         self.tick_survival();
         self.tick_leashes();
         self.tick_mobs();
+        self.orochi_bar();
         self.tick_raids();
         self.tick_charges();
         self.tick_seats();
@@ -6055,7 +6068,7 @@ mod dim_tests {
         assert_eq!(srv.world.get([0, pos.y.floor() as i32 - 1, 12]).unwrap().0, ZENITH_STONE);
         srv.spawn_cycle();
         assert!(srv.mobs.iter().any(|m| m.kind == mk::WYRM));
-        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Boss { hp: Some(_) })));
+        assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Boss { hp: Some(_), .. })));
 
         // Il vole sans tomber, puis meurt : butin au centre et plus jamais de reapparition.
         let start = srv.mobs.iter().find(|m| m.kind == mk::WYRM).unwrap().pos;

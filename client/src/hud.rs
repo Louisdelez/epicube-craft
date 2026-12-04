@@ -1340,13 +1340,14 @@ impl App {
         }
         self.draw_messages(ui, s);
         // Barre de vie du boss.
-        if let Some(hp) = self.boss {
+        if let Some((hp, kind)) = self.boss {
             let (bw, bh) = ((w * 0.4).floor(), 5.0 * s);
             let (x, y) = (((w - bw) / 2.0).floor(), 16.0 * s);
-            let title = "Ryûjin, dragon de Takamagahara";
-            ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, [0.9, 0.6, 1.0, 1.0]);
+            // Le Ryujin en mauve, Orochi en rouge sang.
+            let (title, ink, bar) = if kind == shared::mobs::OROCHI { ("Orochi, le serpent aux trois têtes", [1.0, 0.55, 0.5, 1.0], [0.75, 0.12, 0.2, 1.0]) } else { ("Ryûjin, dragon de Takamagahara", [0.9, 0.6, 1.0, 1.0], [0.72, 0.25, 0.9, 1.0]) };
+            ui.text((w - Ui::text_width(title, s)) / 2.0, y - 11.0 * s, s, title, ink);
             ui.bevel(x - s, y - s, bw + 2.0 * s, bh + 2.0 * s, s, [0.0, 0.0, 0.0, 0.7], PANEL_DARK, PANEL_LIGHT);
-            ui.rect(x, y, bw * hp.clamp(0.0, 1.0), bh, [0.72, 0.25, 0.9, 1.0]);
+            ui.rect(x, y, bw * hp.clamp(0.0, 1.0), bh, bar);
         }
         // La barre du raid : rouge, sous celle du boss s'il y en a un.
         if let Some((progress, title)) = &self.raid {

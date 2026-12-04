@@ -175,6 +175,7 @@ local VOIX: { [number]: { any } } = {
 	[107] = { "clic", 0.8 },
 	[109] = { "araignee", 2.6 },
 	[111] = { "coffre_ferme", 1.2 },
+	[112] = { "ryujin", 0.45 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -369,6 +370,22 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		else
 			-- La tama du Ryujin saute ailleurs.
 			Bruits.jouer("yurei", ou, 0.6, 1.8)
+		end
+	elseif genre == 104 then
+		-- Orochi gronde (0), est blesse (1), meurt (2), crache un crane (3), s'eveille (4), brise les blocs (5).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("ryujin", ou, 0.8, 0.45)
+		elseif h == 1 then
+			Bruits.jouer("ryujin", ou, 0.9, 0.6)
+		elseif h == 2 then
+			Bruits.jouer("ryujin", ou, 1.0, 0.35)
+		elseif h == 3 then
+			Bruits.jouer("wanyudo", ou, 0.8, 0.55)
+		elseif h == 4 then
+			Bruits.jouer("ryujin", ou, 1.0, 0.4)
+		else
+			Bruits.jouer("casse_terre", ou, 1.0, 0.5)
 		end
 	elseif genre == 103 then
 		-- La sazae-oni s'ouvre (0), se ferme (1), tire (2), se teleporte (3) ; sa balle eclate (4).

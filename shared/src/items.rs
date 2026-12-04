@@ -444,7 +444,9 @@ pub const KURO_HEN: Id = LATE_BASE + 59;
 pub const REISEKI: Id = LATE_BASE + 60;
 /// La coquille de sazae (la carapace de shulker), que laisse la sazae-oni.
 pub const SAZAE_GARA: Id = LATE_BASE + 61;
-pub const LATE_END: Id = LATE_BASE + 62;
+/// L'etoile d'Orochi (l'etoile du Nether) : il la laisse en mourant ; elle ne disparait jamais au sol.
+pub const OROCHI_HOSHI: Id = LATE_BASE + 62;
+pub const LATE_END: Id = LATE_BASE + 63;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1967,6 +1969,7 @@ pub fn name(id: Id) -> String {
         KURO_HEN => "Kuro-renga",
         REISEKI => "Cristal reiseki",
         SAZAE_GARA => "Coquille de sazae",
+        OROCHI_HOSHI => "Étoile d'Orochi",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",

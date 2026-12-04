@@ -812,6 +812,8 @@ local function recevoirJoueur(joueur: Player, d: Joueur, e: { any })
 	elseif genre == "bs" then
 		-- La vie du boss, de 0 a 1 (rien : plus de boss) ; le chariot ou il monte ; son bouclier brise.
 		joueur:SetAttribute("EpicubeBoss", if typeof(e[2]) == "number" then e[2] else nil)
+		-- Son genre : le Ryujin, ou Orochi (112).
+		joueur:SetAttribute("EpicubeBossGenre", if typeof(e[3]) == "number" then e[3] else nil)
 	elseif genre == "rd" then
 		-- La barre du raid : son avancement (0 a 1) et son titre (rien : plus de barre).
 		joueur:SetAttribute("EpicubeRaid", if typeof(e[2]) == "number" then e[2] else nil)

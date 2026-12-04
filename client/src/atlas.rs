@@ -1467,10 +1467,10 @@ mod palette_pont {
         // (planche-modeles.png) pour les modeles 0 a 15, la suivante (planche-modeles2.png) pour 16 a 31, la
         // troisieme (planche-modeles3.png) pour 32 a 47, la quatrieme (planche-modeles4.png) pour 48 a 63, la
         // cinquieme (planche-modeles5.png) pour 64 a 79, la sixieme (planche-modeles6.png) pour 80 a 95, la
-        // septieme (planche-modeles7.png) pour 96 a 111.
+        // septieme (planche-modeles7.png) pour 96 a 111, la huitieme (planche-modeles8.png) pour 112 a 127.
         const PER: usize = 16;
         let sheets_n = NAMES.len().div_ceil(PER);
-        assert!(sheets_n <= 7, "plus de 112 modeles : il faut une huitieme planche");
+        assert!(sheets_n <= 8, "plus de 128 modeles : il faut une neuvieme planche");
         let mut sheets = vec![vec![0u8; W * W * 4]; sheets_n];
         let place = |i: usize| ((i % 4) * CELL, ((i % PER) / 4) * CELL);
         for i in 0..NAMES.len() {

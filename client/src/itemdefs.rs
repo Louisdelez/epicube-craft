@@ -1778,6 +1778,18 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 10.8, 0.0], [7.0, 0.6, 7.0], frame);
             k.b([0.0, 3.2, 0.0], [7.0, 0.6, 7.0], frame);
         }
+        OROCHI_HOSHI => {
+            // L'etoile d'Orochi : quatre branches d'un blanc d'ivoire dore, son coeur rouge sang.
+            let (ray, core, tip) = (ma(0xF4ECD0, 0xE0D0A0, Pat::Dots), m(0xC81838), m(0xFFF8E8));
+            k.b([0.0, 7.0, 0.0], [3.0, 13.0, 3.0], ray);
+            k.b([0.0, 7.0, 0.0], [13.0, 3.0, 3.0], ray);
+            k.b([0.0, 7.0, 0.0], [3.0, 3.0, 9.0], ray);
+            k.b([0.0, 7.0, 0.0], [7.0, 7.0, 4.0], ray);
+            k.b([0.0, 7.0, 0.0], [4.6, 4.6, 4.6], core);
+            for (x, y) in [(0.0, 13.2), (0.0, 0.8), (-6.2, 7.0), (6.2, 7.0)] {
+                k.b([x, y, 0.0], [1.4, 1.4, 1.4], tip);
+            }
+        }
         SAZAE_GARA => {
             // La coquille de sazae : une valve mauve nacree en spirale, cernee d'epines, son interieur pale.
             let (shell, spine, inner, tip) = (ma(0x9868AC, 0x845898, Pat::Dots), m(0x6A4280), m(0xEADCF0), m(0xC8A0DA));

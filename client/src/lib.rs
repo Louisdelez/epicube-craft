@@ -1144,7 +1144,7 @@ pub struct App {
     /// 0 surface, 1 Abime, 2 Zenith.
     dim: u8,
     /// Vie du boss (0 a 1) quand il y en a un.
-    boss: Option<f32>,
+    boss: Option<(f32, u8)>,
     /// La barre du raid ou l'on se tient : avancement (0 a 1), titre.
     raid: Option<(f32, String)>,
     /// Pseudos a afficher : (x, y a l'ecran, texte).
@@ -1955,7 +1955,7 @@ impl App {
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
                     // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
-                    if kind == 4 || kind == 15 {
+                    if kind == 4 || kind == 15 || kind == 16 || kind == 17 {
                         if !self.projs.contains_key(&id) && kind == 4 {
                             audio::play_tuned("lame", Some(at), 0.6, 0.7, audio::RANGE);
                         }
@@ -1979,7 +1979,7 @@ impl App {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
                             // Le crachat s'eclate sans bruit ; la rafale et la balle de la sazae-oni ont leur propre bruit.
-                            10 | 11 | 12 | 15 => "",
+                            10 | 11 | 12 | 15 | 16 | 17 => "",
                             _ => "casse_terre",
                         };
                         if !sound.is_empty() {
@@ -2055,7 +2055,7 @@ impl App {
                         self.info = Some((format!("Vous entrez dans {name}"), 4.0));
                     }
                 }
-                ServerMsg::Boss { hp } => self.boss = hp.map(|h| h as f32),
+                ServerMsg::Boss { hp, kind } => self.boss = hp.map(|h| (h as f32, kind)),
                 ServerMsg::RaidBar { bar } => self.raid = bar,
                 ServerMsg::MobGlow { id, ticks } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
@@ -4155,6 +4155,18 @@ impl App {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
                 }
             }
+            // Orochi qui s'eveille grandit et luit de bleu ; sous son armure, il prend un eclat d'acier bleute.
+            if m.kind == mk::OROCHI && m.state > 0.0 {
+                let s = m.state as i16;
+                let tint: [u16; 3] = if s >= mk::OROCHI_ARMORED { [180, 205, 255] } else { [130, 170, 255] };
+                if s < mk::OROCHI_ARMORED {
+                    k *= 1.0 - s as f32 / 220.0 * 0.25;
+                }
+                l[1] = l[1].max(150);
+                for i in 0..3 {
+                    col[i] = (col[i] as u16 * tint[i] / 255) as u8;
+                }
+            }
             // La lanterne hantee enfle a mesure que sa meche brule, et clignote de blanc ; chargee par la foudre, elle
             // luit de bleu (son etat : la meche, plus 64 si elle est chargee).
             if m.kind == mk::BOMBYX && m.state > 0.0 {
@@ -4580,6 +4592,14 @@ impl App {
                 let spin = yaw_basis(self.clock * 6.0);
                 push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.5), [236, 92, 30, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.36), [255, 214, 90, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 16 || p.kind == 17 {
+                // Le crane d'Orochi : une petite tete noire (bleue, le crane qui brise tout), ses orbites rouges.
+                let l = self.light_at(p.pos);
+                let col = if p.kind == 16 { [46, 40, 44, 255] } else { [120, 170, 236, 255] };
+                push_box(&mut ents, p.pos, basis, Vec3::ZERO, Vec3::splat(0.16), col, Tex::Flat, l);
+                for side in [-0.07f32, 0.07] {
+                    push_box(&mut ents, p.pos + basis[0] * side + basis[1] * 0.03 + basis[2] * 0.16, basis, Vec3::ZERO, Vec3::new(0.035, 0.03, 0.005), [220, 40, 30, 255], Tex::Flat, [0, 0, 255, 0]);
+                }
             } else if p.kind == 15 {
                 // La balle de la sazae-oni : une petite perle nacree qui tourne, cerclee de mauve, luisante.
                 let spin = yaw_basis(self.clock * 8.0);

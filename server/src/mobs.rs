@@ -59,6 +59,7 @@ pub(crate) mod inoshishibito;
 pub(crate) mod yogangani;
 pub(crate) mod tamamushi;
 pub(crate) mod sazae;
+pub(crate) mod orochi;
 pub(crate) mod ryujin;
 pub(crate) mod raid;
 pub(crate) mod komori;
@@ -206,6 +207,8 @@ pub struct Mob {
     pub(crate) tama: tamamushi::Tama,
     /// La sazae-oni : son ouverture, ses tirs (voir `sazae`).
     pub(crate) sazae: sazae::Sazae,
+    /// Orochi : son eveil, ses tetes, ses tirs (voir `orochi`).
+    pub(crate) orochi: orochi::Orochi,
     /// Le Ryujin : sa phase, ses cibles, son cristal (voir `ryujin`).
     pub(crate) ryu: ryujin::Ryu,
     /// Le raid dont il est (voir `raid`).
@@ -427,6 +430,10 @@ enum Act {
     Hunted(Vec3, u32),
     /// Le souffle du Ryujin : une brume (position, rayon, croissance par tick, duree).
     Breath(Vec3, f64, f64, u32),
+    /// Orochi : l'explosion de son eveil ; un crane (d'ou, vers ou, Orochi, bleu) ; les blocs qu'il brise autour de lui.
+    OrochiWake(Vec3),
+    OrochiSkull(Vec3, Vec3, u32, bool),
+    OrochiBreak(Vec3),
 }
 
 fn cell(p: Vec3) -> [i32; 3] {
@@ -485,6 +492,13 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     // Un bloc dans le ventre, l'io-mochi ne craint que le feu.
     if iomochi::armored(m) {
         return 0.0;
+    }
+    // Orochi qui s'eveille ne craint rien ; blesse, il s'en souvient (voir `orochi`).
+    if orochi::waking(m) {
+        return 0.0;
+    }
+    if m.kind == mk::OROCHI && d > 0.0 {
+        m.orochi.struck = true;
     }
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
@@ -582,6 +596,7 @@ impl Server {
                     .or_else(|| (m.kind == mk::TSUKIMONO && m.tsuki.cure > 0).then_some(1))
                     .or_else(|| chochin::shown_state(m))
                     .or_else(|| sazae::shown_state(m))
+                    .or_else(|| orochi::shown_state(m))
                     .or_else(|| m.fleece_state())
                     .or_else(|| nuppe::shown_state(m))
                     .or_else(|| m.shown_charge.then_some(1))
@@ -741,6 +756,7 @@ impl Server {
             gani: yogangani::Gani::default(),
             tama: tamamushi::Tama::default(),
             sazae: sazae::Sazae::default(),
+            orochi: orochi::Orochi::default(),
             ryu: ryujin::Ryu::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
@@ -1188,6 +1204,12 @@ impl Server {
         let peddlers: HashMap<u32, i64> = self.mobs.iter().filter(|m| m.kind == mk::GYOSHONIN && m.hp > 0.0).map(|m| (m.id, m.peddle.left)).collect();
         // La cible de chaque onmyoji, que prennent ses shikigami.
         let ill_foes: HashMap<u32, compagnons::Foe> = self.mobs.iter().filter(|m| mk::raider(m.kind) && m.hp > 0.0).filter_map(|m| m.nob.foe.map(|f| (m.id, f))).collect();
+        // Ce que vise Orochi : ce qui vit et n'est pas un mort-vivant (WitherBoss.LIVING_ENTITY_SELECTOR).
+        let quarry: Vec<(u32, Vec3, f64)> = if self.mobs.iter().any(|m| m.kind == mk::OROCHI) {
+            self.mobs.iter().filter(|m| m.hp > 0.0 && !crate::undead(m.kind) && !mk::vehicle(m.kind) && !mk::spectral(m.kind) && m.kind != mk::REISEKI).map(|m| (m.id, m.pos, m.dims().1)).collect()
+        } else {
+            Vec::new()
+        };
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
@@ -1279,7 +1301,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
+            let flying = matches!(m.kind, mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA | mk::SHIKIGAMI | mk::OKUBI | mk::SAZAE_ONI | mk::OROCHI) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1343,6 +1365,8 @@ impl Server {
                 self.okubi_step(m, &players, &mut acts);
             } else if m.kind == mk::SAZAE_ONI {
                 self.sazae_step(m, &players, &spots, &mut acts);
+            } else if m.kind == mk::OROCHI {
+                self.orochi_step(m, &players, &quarry, &mut acts);
             } else if m.kind == mk::SHIKIGAMI {
                 self.shikigami_step(m, &scene, &players, &ill_foes, &mut acts);
             } else if m.kind == mk::BEE {
@@ -2095,7 +2119,7 @@ impl Server {
             // La couleur et la tonte d'un tanuki ; `pet.shown` lui sert, comme aux compagnons.
             let scared = self.panda_scared(m);
             let fleece = m.fleece_state().filter(|s| *s != m.pet.shown).inspect(|s| m.pet.shown = *s);
-            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or(fleece) {
+            if let Some(state) = compagnons::state_change(m).or_else(|| montures::state_change(m, &self.world)).or_else(|| karakuri::state_change(m)).or_else(|| mer::state_change(m)).or_else(|| yagi::state_change(m)).or_else(|| umigame::state_change(m)).or_else(|| panda::state_change(m, scared)).or_else(|| higuma::state_change(m)).or_else(|| gama::state_change(m)).or_else(|| komori::state_change(m)).or_else(|| koke::state_change(m)).or_else(|| baku::state_change(m)).or_else(|| senzanko::state_change(m)).or_else(|| kitsune::state_change(m)).or_else(|| mejiro::state_change(m)).or_else(|| osanshouo::state_change(m)).or_else(|| nuppe::state_change(m)).or_else(|| okubi::state_change(m)).or_else(|| wanyudo::state_change(m)).or_else(|| sazae::state_change(m)).or_else(|| orochi::state_change(m)).or(fleece) {
                 acts.push(Act::Send(ServerMsg::MobState { id: m.id, state }));
             }
             let gear = (m.hand.map_or(0, |st| st.id), m.head.map_or(0, |st| st.id), m.wear.map(|w| w.map_or(0, |st| st.id)));
@@ -2138,6 +2162,7 @@ impl Server {
                         // Le shikigami : 3, et son tanto (1 a 3).
                         mk::SHIKIGAMI => 3 + self.rng.range(1, 4) as u32,
                         mk::USHI_ONI => 20,
+                        mk::OROCHI => 50,
                         // Le kesaran ne rapporte rien.
                         mk::KESARAN => 0,
                         // Le Nio non plus.
@@ -2210,6 +2235,8 @@ impl Server {
                     None if m.kind == mk::GAKI => gaki::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::OKUBI => okubi::loot(looting, &mut self.rng),
                     None if m.kind == mk::SAZAE_ONI => sazae::loot(looting, &mut self.rng),
+                    // Orochi : son etoile, toujours.
+                    None if m.kind == mk::OROCHI => vec![Stack::new(items::OROCHI_HOSHI, 1)],
                     None if m.kind == mk::BRAISIER => wanyudo::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if m.kind == mk::GASHADOKURO => gashadokuro::loot(m.slayer.is_some(), looting, &mut self.rng),
                     None if inoshishi::boar(m.kind) && m.age < 0.0 => Vec::new(),
@@ -2411,6 +2438,9 @@ impl Server {
                 Act::Fireball(pos, vel, by) => self.okubi_fireball(pos, vel, by),
                 Act::SazaeShot(pos, by, target) => self.sazae_bullet(pos, by, target),
                 Act::SazaeBud(at, variant) => self.sazae_bud(at, variant),
+                Act::OrochiWake(at) => self.orochi_wake(at),
+                Act::OrochiSkull(from, to, by, blue) => self.orochi_skull(from, to, by, blue),
+                Act::OrochiBreak(at) => self.orochi_break(at),
                 Act::Ember(pos, vel, by) => self.wanyudo_ember(pos, vel, by),
                 Act::Crush(p) => {
                     if self.world.get(p).is_some_and(|(b, _)| blocks::foliage(b)) {
@@ -2575,6 +2605,7 @@ impl Server {
     }
 
     pub(crate) fn tick_projs(&mut self) {
+        self.orochi_skulls();
         let mut hits = Vec::new();
         // Chaque kesaran et le joueur qu'il aime, s'il est la : ses tirs ne le blessent pas.
         let friends: Vec<(u32, u32)> = self.mobs.iter().filter(|m| m.kind == mk::KESARAN).flat_map(|m| self.clients.keys().filter(|p| self.kesaran_spares(m, **p)).map(move |p| (m.id, *p))).collect();
@@ -2634,6 +2665,10 @@ impl Server {
         let mut pops: Vec<Vec3> = Vec::new();
         let mut bullet_hits: Vec<(u32, Vec3)> = Vec::new();
         for p in self.projs.iter_mut() {
+            // Les cranes d'Orochi vont a part (voir `orochi`).
+            if orochi::is_skull(p.kind) {
+                continue;
+            }
             p.age += DT;
             // La balle de la sazae-oni suit sa proie (voir `sazae`) ; en paisible elle s'en va.
             if p.kind == sazae::BULLET {
@@ -2816,7 +2851,8 @@ impl Server {
                                 break;
                             }
                             // La sazae-oni fermee : fleches, kunai et lances rebondissent (Shulker.hurt, AbstractArrow).
-                            if sazae::shut(m) && matches!(p.kind, 0 | 2 | 3) {
+                            // Orochi sous son armure aussi (WitherBoss.hurtServer).
+                            if (sazae::shut(m) || orochi::armored(m)) && matches!(p.kind, 0 | 2 | 3) {
                                 p.vel *= -0.1;
                                 p.pierced.push(m.id);
                                 break;
@@ -3222,13 +3258,16 @@ impl Server {
     ///   1,5 s) ; avec `fire`, un bloc d'air sur trois au-dessus d'un sol prend feu.
     pub(crate) fn explode_with(&mut self, at: Vec3, r: f64, fire: bool) {
         let c = cell(at);
+        // L'explosion d'Orochi ou de ses cranes : il ne la craint pas ; celle du crane bleu brise presque tout.
+        let skull = std::mem::take(&mut self.blast_skull);
         self.io_chain(at, r);
         self.sound(c, shared::proto::sound::EXPLOSION, 0);
         let resistance = |b: B| -> f64 {
             if shared::mods::is_mod_block(b) {
                 return items::hardness(b).max(0.0);
             }
-            shared::props::props(b).map_or(0.0, |p| p.resistance as f64)
+            let r = shared::props::props(b).map_or(0.0, |p| p.resistance as f64);
+            if skull == 2 && !orochi::immune(b) { r.min(0.8) } else { r }
         };
         let mut blown: Vec<[i32; 3]> = Vec::new();
         let mut seen: HashSet<[i32; 3]> = HashSet::new();
@@ -3319,6 +3358,9 @@ impl Server {
             }
             // Le Ryujin mourant ne craint plus rien.
             if ryujin::dying(&self.mobs[i]) {
+                continue;
+            }
+            if skull > 0 && kind == mk::OROCHI {
                 continue;
             }
             let (hw, h) = mk::size(kind);
@@ -3908,7 +3950,7 @@ impl Server {
             self.broadcast(ServerMsg::Info { text: "Ryujin, le dragon de Takamagahara, s'eveille...".to_string() }, None);
         }
         let hp = self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| (m.hp / mk::WYRM_HP).clamp(0.0, 1.0));
-        self.broadcast(ServerMsg::Boss { hp }, None);
+        self.broadcast(ServerMsg::Boss { hp, kind: mk::WYRM }, None);
         for p in players {
             if self.mobs.iter().filter(|m| m.kind == mk::SHADE && m.pos.distance(*p) < 64.0).count() >= 4 {
                 continue;

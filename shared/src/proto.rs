@@ -235,6 +235,9 @@ pub mod sound {
     pub const RYU: u8 = 102;
     /// La sazae-oni : 0 elle s'ouvre, 1 elle se ferme, 2 elle tire, 3 elle se teleporte, 4 sa balle eclate.
     pub const SAZAE: u8 = 103;
+    /// Orochi : 0 il gronde, 1 il est blesse, 2 il meurt, 3 il crache un crane, 4 il s'eveille (entendu de partout),
+    /// 5 il brise les blocs autour de lui.
+    pub const OROCHI: u8 = 104;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
@@ -522,8 +525,8 @@ pub enum ServerMsg {
     Dimension { dim: u8, pos: [f64; 3] },
     /// Ce joueur n'est plus dans la meme dimension.
     PlayerHide { id: u32 },
-    /// Vie du boss de 0 a 1, ou None s'il n'y en a pas.
-    Boss { hp: Option<f64> },
+    /// Vie du boss de 0 a 1, ou None s'il n'y en a pas ; `kind` : son genre (le Ryujin, Orochi), pour son titre.
+    Boss { hp: Option<f64>, kind: u8 },
     /// Le joueur monte dans ce chariot, ou en descend (None).
     Ride { id: Option<u32> },
     /// Le joueur `id` est assis dans le vehicule `vehicle` (ou en descend), a la place `seat` (0 : devant), sur

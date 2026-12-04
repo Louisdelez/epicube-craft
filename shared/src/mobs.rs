@@ -259,6 +259,13 @@ pub const REISEKI: u8 = 110;
 /// sa proie et la fait leviter (voir le serveur, `sazae`).
 pub const SAZAE_ONI: u8 = 111;
 
+/// Orochi, le serpent-dragon a trois tetes qu'eveillent trois cranes de gashadokuro sur quatre sable des ames (le
+/// wither, WitherBoss) : 300 PV, 4 d'armure ; il vole, crache des cranes qui explosent et fletrissent, et casse les
+/// blocs autour de lui quand on le blesse (voir le serveur, `orochi`).
+pub const OROCHI: u8 = 112;
+/// L'etat visible d'Orochi sous son armure (sous la moitie de sa vie) ; de 1 a 220, son eveil.
+pub const OROCHI_ARMORED: i16 = 300;
+
 /// Les montures qu'on mene d'un appat au bout d'un baton (ItemSteerable) : le sanglier et le yōgan-gani.
 pub fn stick_steed(kind: u8) -> bool {
     matches!(kind, PIG | YOGAN_GANI)
@@ -323,12 +330,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YAMA_INOSHISHI | TATARIGAMI | INOSHISHI_BITO | INOSHISHI_MUSHA | TAMA_MUSHI | SAZAE_ONI | OROCHI)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
 pub fn fire_immune(kind: u8) -> bool {
-    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI)
+    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE | GASHADOKURO | YOGAN_GANI | OROCHI)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -431,6 +438,7 @@ pub fn sheet(kind: u8) -> Sheet {
         REISEKI => sh(1.0, 0.0, 0.0, 0.0, 0.0, (1.0, 2.0)),
         // Le shulker : 30 PV, immobile, un bloc de cote ; son armure fermee vient du serveur (`sazae`).
         SAZAE_ONI => sh(30.0, 0.0, 0.0, 0.0, 16.0, (0.5, 1.0)),
+        OROCHI => sh(300.0, 0.0, 0.0, 4.0, 40.0, (0.45, 3.5)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.
