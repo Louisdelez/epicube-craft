@@ -44,6 +44,10 @@ pub(crate) enum Dmg {
     Cactus,
     /// Les epines du buisson de kokemomo.
     Kokemomo,
+    /// La pointe d'une concretion qui tombe.
+    Stalactite,
+    /// Une pointe de concretion dressee, sur laquelle on tombe : une chute.
+    Stalagmite,
     /// La roche ardente sous les pieds (hot_floor) : un feu, que la resistance au feu retient.
     HotFloor,
     /// Le cri de Kuraoni (sonic_boom) : ni armure, ni bouclier, ni enchantement ne le retiennent.
@@ -56,7 +60,7 @@ pub(crate) enum Dmg {
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall)
     }
 
     /// Ni resistance ni enchantements.
@@ -101,7 +105,7 @@ impl Server {
         // Les regles degats_de_noyade, degats_de_chute, degats_du_feu.
         let rule = match kind {
             Dmg::Drown => Some(shared::gamerules::DROWNING_DAMAGE),
-            Dmg::Fall => Some(shared::gamerules::FALL_DAMAGE),
+            Dmg::Fall | Dmg::Stalagmite => Some(shared::gamerules::FALL_DAMAGE),
             k if k.is_fire() => Some(shared::gamerules::FIRE_DAMAGE),
             _ => None,
         };
@@ -148,7 +152,7 @@ impl Server {
                 // explosions ou les projectiles pour la protection qui s'y consacre, 3 contre la chute.
                 let mut points = c.worn(e::PROTECTION);
                 points += match kind {
-                    Dmg::Fall => 3 * c.worn(e::FEATHER_FALLING),
+                    Dmg::Fall | Dmg::Stalagmite => 3 * c.worn(e::FEATHER_FALLING),
                     k if k.is_fire() => 2 * c.worn(e::FIRE_PROTECTION),
                     Dmg::Explosion => 2 * c.worn(e::BLAST_PROTECTION),
                     Dmg::Projectile => 2 * c.worn(e::PROJECTILE_PROTECTION),

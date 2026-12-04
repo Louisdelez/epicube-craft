@@ -3440,6 +3440,8 @@ fn ishi_tiles(img: &mut Img) {
     umihotaru(false).blit(img, at(120), 255);
     umihotaru(true).blit(img, at(121), 255);
     ardent().blit(img, at(122), 255);
+    // La roche de shōnyū (et les concretions qui en sont faites).
+    shonyu().blit(img, at(123), 255);
     // Les coraux sango : dans l'ordre de leurs blocs (`shared::sango`), apres les cases des cartes.
     for k in 0..30u8 {
         sango(k).blit(img, at(192 + k as u16), 255);
@@ -3495,6 +3497,30 @@ fn umihotaru(top: bool) -> Canvas {
             } else {
                 tone(0x5A9A40, band + grain - y / n * 0.15)
             }
+        };
+        0xFF00_0000 | c
+    })
+}
+
+/// La roche de shōnyū : un calcaire beige rose en couches ondulees, de minces coulees plus claires qui descendent,
+/// quelques grains sombres.
+fn shonyu() -> Canvas {
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 7, 671) & 15) as f32 - 7.5) * 0.025;
+        // Des couches ondulees : la hauteur, decalee d'une vague le long de x.
+        let wave = (x / n * std::f32::consts::TAU * 2.0).sin() * 1.2;
+        let band = ((y + wave) / 4.0).floor() as i32;
+        let shade = [1.0, 0.92, 1.06, 0.96, 0.88, 1.02][band.rem_euclid(6) as usize];
+        // Des coulees : certaines colonnes plus claires, plus longues vers le bas.
+        let streak = shared::util::hash(xi, 0, 3, 672) % 7 == 0 && (shared::util::hash(xi, 1, 3, 673) % 16) as f32 <= y;
+        let c = if shared::util::hash(xi, yi, 2, 674) % 53 == 0 {
+            tone(0x6A4E3E, 1.0)
+        } else if streak {
+            tone(0xD8B8A0, 1.04 + grain)
+        } else {
+            tone(0xA8846C, shade + grain)
         };
         0xFF00_0000 | c
     })

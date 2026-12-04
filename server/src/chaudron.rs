@@ -203,34 +203,36 @@ impl Server {
         true
     }
 
-    /// Une stalactite au tick aleatoire : l'eau (ou la lave) source posee sur son appui goutte dans le kama qui
-    /// est dessous, a 11 blocs au plus (17,6 % des ticks pour l'eau, 5,9 % pour la lave), apres 50 ticks plus
-    /// la hauteur de la chute.
+    /// Une concretion qui pend, au tick aleatoire (PointedDripstoneBlock.randomTick), si c'est le haut de sa
+    /// colonne : l'eau (ou la lave) source posee au-dessus de sa racine goutte dans le kama qui est sous sa pointe,
+    /// a 11 blocs au plus (17,6 % des ticks pour l'eau, 5,9 % pour la lave), apres 50 ticks plus la hauteur de la
+    /// chute ; la boue au-dessus de sa racine seche en argile. Puis elle pousse parfois (voir `shonyu`).
     pub(crate) fn tick_stalactite(&mut self, p: [i32; 3], m: u8) {
-        if m & 1 != 1 {
+        use shared::shonyu;
+        if !shonyu::down(m) || shonyu::pointed(self.world.get([p[0], p[1] + 1, p[2]]).unwrap_or((AIR, 0)), true) {
             return;
         }
         let roll = self.rng.d();
-        let Some((fluid, fm)) = self.world.get([p[0], p[1] + 2, p[2]]) else { return };
-        let odds = match fluid {
-            WATER if fm == 0 => 0.17578125,
-            LAVA if fm == 0 => 0.05859375,
-            _ => return,
-        };
-        if roll >= odds {
-            return;
-        }
-        for d in 1..=11 {
-            let q = [p[0], p[1] - d, p[2]];
-            match self.world.get(q) {
-                Some((AIR, _)) => continue,
-                Some((KAMA, km)) if self.kama_accepts(km, fluid) => {
-                    self.world.schedule(q, KAMA, 50 + d as u64, 0);
-                    return;
+        let yomi = self.dim == 1;
+        let drip = shonyu::dripping(p, yomi, |q| self.world.get(q).unwrap_or((AIR, 0)));
+        if let Some((src, fluid)) = drip.filter(|(_, f)| roll < if *f == WATER { shonyu::WATER_DRIP } else { shonyu::LAVA_DRIP }) {
+            if self.world.get(src).is_some_and(|x| x.0 == blocks::DORO) {
+                self.world.set(src, blocks::NENDO, 0);
+            } else if let Some(t) = shonyu::tip(p, true, shonyu::MAX_DRIP, false, |q| self.world.get(q).unwrap_or((AIR, 0))) {
+                for d in 1..=11 {
+                    let q = [t[0], t[1] - d, t[2]];
+                    match self.world.get(q) {
+                        Some((AIR, _)) => continue,
+                        Some((KAMA, km)) if self.kama_accepts(km, fluid) => {
+                            self.world.schedule(q, KAMA, 50 + d as u64, 0);
+                            break;
+                        }
+                        _ => break,
+                    }
                 }
-                _ => return,
             }
         }
+        self.shonyu_grow(p);
     }
 
     fn kama_accepts(&self, m: u8, fluid: B) -> bool {
@@ -250,12 +252,9 @@ impl Server {
             let q = [p[0], p[1] + d, p[2]];
             match self.world.get(q) {
                 Some((AIR, _)) => continue,
-                Some((STALACTITE, sm)) if sm & 1 == 1 => {
-                    let fluid = match self.world.get([q[0], q[1] + 2, q[2]]) {
-                        Some((WATER, 0)) => WATER,
-                        Some((LAVA, 0)) => LAVA,
-                        _ => return,
-                    };
+                Some((STALACTITE, sm)) if shared::shonyu::down(sm) => {
+                    let yomi = self.dim == 1;
+                    let Some((_, fluid)) = shared::shonyu::dripping(q, yomi, |r| self.world.get(r).unwrap_or((AIR, 0))) else { return };
                     if !self.kama_accepts(m, fluid) {
                         return;
                     }

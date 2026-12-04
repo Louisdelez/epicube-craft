@@ -172,6 +172,8 @@ impl Server {
             _ if shared::sango::is(b) => self.sango_react(p, b, m),
             // Le kaimen boit l'eau qui le touche ; gorge d'eau, il seche a Yomi.
             shared::kaimen::KAIMEN | shared::kaimen::NURE => self.kaimen_react(p, b),
+            // La concretion : son appui (elle tombe ou casse), son epaisseur (voir `shonyu`).
+            STALACTITE => self.shonyu_react(p, m),
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {
@@ -369,6 +371,7 @@ impl Server {
                 }
             }
             WATER | LAVA => self.fluid(p, b, m),
+            STALACTITE => self.shonyu_unsupported(p, m),
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),

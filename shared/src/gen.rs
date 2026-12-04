@@ -1821,11 +1821,33 @@ fn surface(seed: u32, cx: i32, cz: i32) -> Chunk {
                             c.set(lx, y + 1, lz, GLOW_MOSS);
                         }
                     }
+                    // La roche de shōnyū en larges plaques au plafond et au sol ; des concretions d'une a quatre cases,
+                    // qui s'affinent jusqu'a leur pointe (dripstone_cluster, pointed_dripstone).
                     Cavern::Dripstone => {
-                        if rock(above) && (r >> 8) % 5 == 0 {
-                            set_m(&mut c, lx, y, lz, STALACTITE, 1);
-                        } else if rock(below) && r % 7 == 0 {
-                            c.set(lx, y, lz, STALACTITE);
+                        use crate::shonyu::{column as taper, meta as dmeta, SHONYU};
+                        let patch = noise2(x as f64 * 0.13, z as f64 * 0.13, seed.wrapping_add(77)) > -0.15;
+                        if rock(above) {
+                            if patch {
+                                c.set(lx, y + 1, lz, SHONYU);
+                            }
+                            if (r >> 8) % 5 == 0 {
+                                let want = 1 + (r >> 16) as usize % 4;
+                                let n = (0..want).take_while(|k| y > 5 + k && c.get(lx, y - k, lz) == AIR && c.get(lx, y - k - 1, lz) == AIR).count().max(1);
+                                for (k, th) in taper(n).into_iter().enumerate() {
+                                    set_m(&mut c, lx, y - k, lz, STALACTITE, dmeta(true, th));
+                                }
+                            }
+                        } else if rock(below) {
+                            if patch {
+                                c.set(lx, y - 1, lz, SHONYU);
+                            }
+                            if r % 7 == 0 {
+                                let want = 1 + (r >> 18) as usize % 3;
+                                let n = (0..want).take_while(|k| y + k + 2 < H && c.get(lx, y + k, lz) == AIR && c.get(lx, y + k + 1, lz) == AIR).count().max(1);
+                                for (k, th) in taper(n).into_iter().enumerate() {
+                                    set_m(&mut c, lx, y + k, lz, STALACTITE, dmeta(false, th));
+                                }
+                            }
                         }
                     }
                     // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.

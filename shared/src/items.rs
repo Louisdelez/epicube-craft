@@ -1142,6 +1142,8 @@ pub fn icon(id: Id) -> u16 {
     }
     match id as B {
         IRON_DOOR => return t::DOOR_ICONS + 1,
+        // La concretion se montre dressee.
+        STALACTITE => return t::STALAGMITE,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
         GOZA => return t::GOZA_ICON,
         ROSOKU => return t::ROSOKU_ICON,
@@ -1333,7 +1335,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | FARMLAND) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
-        STALACTITE => opaque(below),
+        STALACTITE => opaque(below) || below == STALACTITE,
         LOTUS => below == WATER,
         // Le frai de gama, sur une source d'eau (FrogspawnBlock.mayPlaceOn ; la source, verifiee par le serveur).
         GAMA_TAMAGO => below == WATER,
@@ -2232,6 +2234,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kanju::KANJU as Id => "Kanju",
             _ if id == crate::umihotaru::UMIHOTARU as Id => "Umi-hotaru",
             _ if id == crate::awa::ARDENT as Id => "Roche ardente",
+            _ if id == crate::shonyu::SHONYU as Id => "Roche de shōnyū",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

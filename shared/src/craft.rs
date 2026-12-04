@@ -873,6 +873,7 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     add(v, &["KTK", "TTT", "KTK"], &[('K', RYUGU_KAKERA), ('T', RYUGU_TAMA)], crate::ryugu::TORO as Id, 1);
     // La roche ardente : quatre cremes de braise.
     square(v, EMBER_CREAM, crate::awa::ARDENT as Id, 1);
+    square(v, STALACTITE as Id, crate::shonyu::SHONYU as Id, 1);
     // Le kanju : huit coquilles d'omugai autour d'un umi-no-kokoro.
     add(v, &["SSS", "SHS", "SSS"], &[('S', OMUGAI_KARA), ('H', UMI_KOKORO)], crate::kanju::KANJU as Id, 1);
     // L'ezu vierge : huit washi autour d'un hōi-ban.

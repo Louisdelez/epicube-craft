@@ -708,6 +708,14 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Le shōnyū-seki
+
+Les grottes à concrétions sont tapissées de **roche de shōnyū** au plafond et au sol, d'où pendent et montent des **concrétions** d'une à quatre cases, qui s'affinent de leur base à leur pointe. Une concrétion pend sous un dessous plein ou sous une autre qui pend ; elle se dresse sur un dessus plein ou sur une autre dressée (en regardant en haut, on la pose au plafond). Deux pointes qui se touchent se **soudent** en colonne (sauf si l'on se baisse en posant). Quatre concrétions font une roche de shōnyū.
+
+Sans appui, une concrétion qui pend **tombe**, avec tout ce qui pend sous elle ; sa pointe transperce ce qu'elle écrase (sa longueur, six au moins, par bloc de chute, quarante au plus), puis elles se brisent et se ramassent. Une concrétion dressée sans appui casse. **Tomber** sur une pointe dressée blesse deux fois plus, comme une chute deux blocs et demi plus haute.
+
+Sous une roche de shōnyū qui porte une source d'eau, une concrétion qui pend **pousse** lentement : sa pointe s'allonge (sept cases au plus), ou une concrétion monte du sol sous elle. Elle fait **goutter** l'eau (ou la lave) posée au-dessus de sa racine dans le kama qui est sous sa pointe, et la **boue** au-dessus d'elle sèche en argile.
+
 ## Les umi-hotaru, les colonnes de bulles et la roche ardente
 
 Les **umi-hotaru**, les lucioles de mer, sont de petites colonies vertes, une à quatre par case, posées sur un dessus plein. Dans l'eau, elles **luisent** : six pour une, puis trois de plus par colonie, jusqu'à quinze ; à sec, elles s'éteignent. Une de plus se pose sur les autres. La poudre d'os sur des umi-hotaru dans l'eau, au-dessus d'un bloc de corail, les porte à quatre et en sème d'autres (une à quatre) sur les blocs de corail voisins, dans un losange de cinq de large. Cassées, elles rendent leur nombre et laissent leur eau. Les récifs des mers chaudes en portent sur leurs massifs.
@@ -1149,6 +1157,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le shōnyū-seki (D15f) : on ne voit pas les gouttes tomber ; un trident ne casse pas les concrétions ; les créatures ne s'empalent pas sur les pointes dressées ; les grandes colonnes de concrétions des grottes ne sont pas générées.
 - Les umi-hotaru, les colonnes et la roche ardente (D15e) : la roche ardente ne brûle que les joueurs (pas les créatures) ; les colonnes ne portent ni les objets, ni les bateaux, ni les créatures ; pas de remous à la surface ni de bruit de bulles ; les bulles se voient à seize blocs.
 - Le kanju (D15d) : l'umi-no-kokoro n'a pas encore de source (les trésors enfouis viendront avec les structures, E) ; le kanju ne tourne pas et son œil ne suit personne ; dans sa case, l'eau ne se voit pas (une bulle d'air autour de lui) et elle ne coule pas de lui.
 - Le kaimen (D15c) : pas encore les gouttes qui tombent d'un kaimen gorgé d'eau ; l'eau des blocs qui en portent (au-delà du corail, du kombu et de l'amamo) n'existe pas encore ; le palais englouti et ses salles de kaimen viendront avec les structures (E7).

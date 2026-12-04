@@ -40,6 +40,7 @@ mod sango;
 mod kaimen;
 mod kanju;
 mod awa;
+mod shonyu;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1020,6 +1021,7 @@ impl Server {
             Ok("kaimen") => srv.demo_kaimen(),
             Ok("kanju") => srv.demo_kanju(),
             Ok("bulles") => srv.demo_bulles(),
+            Ok("shonyu") => srv.demo_shonyu(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2333,6 +2335,8 @@ impl Server {
             }
         }
         let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
+        // Une pointe de concretion dressee sous les pieds (PointedDripstoneBlock.fallOn).
+        let spike = self.world.get(feet).is_some_and(|s| shared::shonyu::pointed(s, false) && shared::shonyu::thickness(s.1) == shared::shonyu::TIP);
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
             return;
@@ -2397,6 +2401,7 @@ impl Server {
                 // calculateFallDamage.
                 let raw = c.fall_peak - pos[1] - 3.0 - c.effects.safe_fall_bonus();
                 landed = match under_block {
+                    _ if spike => shared::shonyu::spike(c.fall_peak - pos[1], c.effects.safe_fall_bonus()),
                     blocks::MOCHI_BLOCK if !c.sneaking => 0.0,
                     // Le futon retient la moitie de la hauteur de chute, avant les trois blocs sans mal (la natte goza,
                     // elle, ne retient rien).
@@ -2411,7 +2416,9 @@ impl Server {
             c.fall_peak = c.fall_peak.max(pos[1]);
         }
         c.on_ground = on_ground;
-        if landed > 0.0 {
+        if landed > 0.0 && spike {
+            self.hurt(id, landed, blessure::Dmg::Stalagmite, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+        } else if landed > 0.0 {
             self.fall_hurt(id, landed);
         }
         if wall_hit > 0.0 {
@@ -3847,6 +3854,16 @@ impl Server {
                 _ => 0,
             },
             b if shared::copper::is_rod(b) => attach << 1,
+            // La concretion pend si l'on regarde en haut et qu'elle le peut, sinon elle se dresse, et l'inverse ; son
+            // epaisseur d'apres ses voisines, soudee a une pointe opposee sauf en se baissant
+            // (PointedDripstoneBlock.getStateForPlacement).
+            blocks::STALACTITE => {
+                let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
+                let first = look[1] > 0.0;
+                let down = [first, !first].into_iter().find(|d| shared::shonyu::holds(*d, get([cell[0], cell[1] + if *d { 1 } else { -1 }, cell[2]]))).unwrap_or(first);
+                let sneak = self.clients.get(&id).is_some_and(|c| c.sneaking);
+                shared::shonyu::meta(down, shared::shonyu::thickness_at(cell, down, !sneak, get))
+            }
             // Le kanju pose dans une source d'eau la garde (ConduitBlock.getStateForPlacement).
             shared::kanju::KANJU => (self.world.get(cell) == Some((WATER, 0))) as u8 * shared::kanju::WET,
             // L'eventail de corail s'accroche au mur vise.

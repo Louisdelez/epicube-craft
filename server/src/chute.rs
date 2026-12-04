@@ -17,6 +17,8 @@ pub struct Falling {
     pub time: u32,
     /// Hauteur d'ou il est parti.
     pub top: f64,
+    /// Les degats par bloc de chute de ce qu'il ecrase (la pointe d'une concretion ; zero : aucun).
+    pub hurt: f64,
 }
 
 /// Les blocs qui tombent.
@@ -38,12 +40,17 @@ impl Server {
 
     /// Le bloc `b` en `p` part en chute libre.
     pub(crate) fn start_fall(&mut self, p: [i32; 3], b: B, m: u8) {
+        self.start_fall_hurting(p, b, m, 0.0);
+    }
+
+    /// Le bloc `b` en `p` part en chute libre, et blessera de `hurt` par bloc de chute ce qu'il ecrase.
+    pub(crate) fn start_fall_hurting(&mut self, p: [i32; 3], b: B, m: u8, hurt: f64) {
         self.world.set(p, blocks::AIR, 0);
         let id = self.next_drop;
         self.next_drop += 1;
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
         self.broadcast(ServerMsg::FallingSpawn { id, pos: pos.to_array(), b, m }, None);
-        self.world.falling.push(Falling { id, pos, vel: Vec3::ZERO, b, m, time: 0, top: pos.y });
+        self.world.falling.push(Falling { id, pos, vel: Vec3::ZERO, b, m, time: 0, top: pos.y, hurt });
     }
 
     pub(crate) fn tick_falling(&mut self) {
@@ -67,27 +74,28 @@ impl Server {
                 let wet = (bottom..=top).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, m)| b == blocks::WATER && (y == bottom || blocks::fluid_source(b, m))));
                 if let Some(y) = wet {
                     f.pos.y = y as f64;
-                    gone.push((f.id, f.pos, f.b, f.m, true, f.top - f.pos.y));
+                    gone.push((f.id, f.pos, f.b, f.m, true, f.top - f.pos.y, f.hurt));
                     continue;
                 }
             }
             if !r.on_ground {
                 if f.time > 600 || f.pos.y < -64.0 {
-                    gone.push((f.id, f.pos, f.b, f.m, false, 0.0));
+                    gone.push((f.id, f.pos, f.b, f.m, false, 0.0, 0.0));
                 }
                 continue;
             }
             let cell = [f.pos.x.floor() as i32, (f.pos.y + 0.01).floor() as i32, f.pos.z.floor() as i32];
             let here = self.world.get(cell).map_or(blocks::STONE, |x| x.0);
             let below = self.world.get([cell[0], cell[1] - 1, cell[2]]).map_or(blocks::STONE, |x| x.0);
-            let lands = free(here) && !free(below);
-            gone.push((f.id, f.pos, f.b, f.m, lands, f.top - f.pos.y));
+            // La concretion qui tombe ne se repose pas : elle se brise et se ramasse.
+            let lands = free(here) && !free(below) && f.b != blocks::STALACTITE;
+            gone.push((f.id, f.pos, f.b, f.m, lands, f.top - f.pos.y, f.hurt));
         }
         let ids: HashSet<u32> = gone.iter().map(|g| g.0).collect();
         list.retain(|f| !ids.contains(&f.id));
         list.append(&mut self.world.falling);
         self.world.falling = list;
-        for (id, pos, b, mut m, lands, fall) in gone {
+        for (id, pos, b, mut m, lands, fall, hurt) in gone {
             self.broadcast(ServerMsg::FallingRemove { id }, None);
             let cell = [pos.x.floor() as i32, (pos.y + 0.01).floor() as i32, pos.z.floor() as i32];
             // L'enclume s'abime en tombant : 5 % de chance, plus 5 % par bloc de chute au-dela du premier ;
@@ -109,14 +117,17 @@ impl Server {
             } else {
                 self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);
             }
-            // L'enclume ecrase : 2 points par bloc de chute au-dela du premier, 40 au plus.
+            // L'enclume ecrase : 2 points par bloc de chute au-dela du premier, 40 au plus ; la pointe d'une
+            // concretion, sa longueur (six au moins) par bloc.
             let blocks_fallen = (fall - 1.0).ceil();
-            if b == blocks::ANVIL && blocks_fallen > 0.0 {
-                let dmg = (blocks_fallen * 2.0).floor().min(40.0);
+            let per = if b == blocks::ANVIL { 2.0 } else { hurt };
+            if per > 0.0 && blocks_fallen > 0.0 {
+                let dmg = (blocks_fallen * per).floor().min(40.0);
+                let kind = if b == blocks::STALACTITE { blessure::Dmg::Stalactite } else { blessure::Dmg::FallingBlock };
                 let hit = |p: Vec3, hw: f64, h: f64| (p.x - pos.x).abs() < 0.49 + hw && (p.z - pos.z).abs() < 0.49 + hw && p.y < pos.y + 0.98 && p.y + h > pos.y;
                 let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && hit(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
                 for p in players {
-                    self.hurt(p, dmg, blessure::Dmg::FallingBlock, Vec3::ZERO, false, shared::proto::blow::PLAIN);
+                    self.hurt(p, dmg, kind, Vec3::ZERO, false, shared::proto::blow::PLAIN);
                 }
                 for mob in self.mobs.iter_mut() {
                     let (hw, h) = shared::mobs::size(mob.kind);

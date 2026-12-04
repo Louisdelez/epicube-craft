@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::awa::END;
+pub const HIGH_END: B = crate::shonyu::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1058,6 +1058,8 @@ pub mod t {
     /// Les umi-hotaru : flanc, dessus ; la roche ardente.
     pub const UMIHOTARU: u16 = ISHI0 + 120;
     pub const ARDENT: u16 = ISHI0 + 122;
+    /// La roche de shōnyū, et les concretions qui en sont faites.
+    pub const SHONYU: u16 = ISHI0 + 123;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1164,7 +1166,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | STALACTITE | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         b if crate::sango::is(b) && b >= crate::sango::START + 10 => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
@@ -1210,7 +1212,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::umihotaru::UMIHOTARU | STALACTITE => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1942,6 +1944,7 @@ pub fn model_kind(b: B) -> u8 {
         crate::glycine::BUD => crate::copper::GLYCINE_BUD,
         crate::kanju::KANJU => crate::copper::KANJU,
         crate::umihotaru::UMIHOTARU => crate::copper::PICKLE,
+        STALACTITE => crate::copper::DRIPSTONE,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2393,13 +2396,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         }
         MOSS | MOSS_CARPET => t::MOSS,
         GLOW_MOSS => t::GLOW_MOSS,
-        STALACTITE => {
-            if m & 1 == 1 {
-                t::STALACTITE
-            } else {
-                t::STALAGMITE
-            }
-        }
+        // La concretion : la pierre de shōnyū, en troncons qui s'affinent.
+        STALACTITE => t::SHONYU,
         SLATE => t::SLATE,
         CRYSTAL => t::CRYSTAL,
         BASALT => t::BASALT,
@@ -2427,6 +2425,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kanju::KANJU => t::KANJU + (m & crate::kanju::ACTIVE != 0) as u16,
         crate::umihotaru::UMIHOTARU => t::UMIHOTARU + (f == 2) as u16,
         crate::awa::ARDENT => t::ARDENT,
+        crate::shonyu::SHONYU => t::SHONYU,
         crate::ezu::EZUDAI => {
             t::EZUDAI
                 + match f {
