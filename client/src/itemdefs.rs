@@ -1393,6 +1393,15 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 8.0, 3.1], [2.0, 2.0, 0.2], m(0x5C3C30));
             k.b([4.0, 11.0, 3.1], [1.0, 3.0, 0.2], m(0xAA5434));
         }
+        // Le seau d'io-mochi : le mochi de soufre serre dedans, ses yeux qui depassent.
+        IO_MOCHI_BUCKET => {
+            pail(k, None);
+            k.b([0.0, 9.2, 0.0], [4.6, 2.2, 4.6], m(0xEED656));
+            k.b([0.0, 11.0, 0.0], [3.6, 0.6, 3.6], m(0xFCEC96));
+            for x in [-1.6, 1.6] {
+                k.b([x, 9.6, 4.7], [0.6, 0.8, 0.2], INK);
+            }
+        }
         // Le seau ou nage un osanshouo : sa tete rose, ses branchies, sa queue.
         OSANSHOUO_BUCKET => {
             pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots)));

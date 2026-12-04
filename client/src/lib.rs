@@ -4118,6 +4118,16 @@ impl App {
                     push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::from(c), Vec3::from(h), [col[0], col[1], col[2], 255], Tex::Flat, l);
                 }
             }
+            // L'io-mochi plein : le bloc avale, dans sa peau ; sa meche allumee le fait clignoter (son etat).
+            if m.kind == mk::IO_MOCHI && m.state > 0.0 {
+                let s = m.state as i16;
+                if let Some(b) = shared::iomochi::shown_block(s) {
+                    let k = if m.baby { 0.5 } else { 1.0 };
+                    let lit = s & shared::iomochi::LIT != 0 && (self.clock * 8.0) as i64 % 2 == 0;
+                    let tint = if lit { [255, 255, 255, 255] } else { [235, 235, 220, 255] };
+                    push_box(&mut ents, m.shown, yaw_basis(m.yaw), Vec3::Y * 0.49 * k, Vec3::splat(0.4 * k), tint, Tex::Tile(blocks::tile(b, 0, 2)), if lit { [255; 4] } else { l });
+                }
+            }
             // Le kodama frappe en vain tressaille (son etat, bit 2) ; fige sous un regard, il garde sa pose.
             if m.kind == mk::KODAMA_MOB && m.state > 0.0 && (m.state as i16) & 2 != 0 {
                 let t = self.clock as f32 * 61.0 + m.yaw * 7.0;

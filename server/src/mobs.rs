@@ -42,6 +42,7 @@ pub(crate) mod kodama;
 pub(crate) mod kamaitachi;
 pub(crate) mod miira;
 pub(crate) mod shachihoko;
+pub(crate) mod iomochi;
 pub(crate) mod komori;
 pub(crate) mod panda;
 
@@ -158,6 +159,8 @@ pub struct Mob {
     pub(crate) kama: kamaitachi::Kama,
     /// Ce que fait le shachihoko (voir `shachihoko`).
     pub(crate) shachi: shachihoko::Shachi,
+    /// Ce que porte l'io-mochi (voir `iomochi`).
+    pub(crate) io: iomochi::Io,
     shown_gear: (u16, u16, [u16; 3]),
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
@@ -279,6 +282,8 @@ enum Act {
     Arrow(Vec3, Vec3, f64, Option<u16>),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
     Split(Vec3, u8, Option<u32>),
+    /// Un gros io-mochi meurt : deux petits.
+    Bud(Vec3),
     /// La rafale d'un kamaitachi : depart, vitesse, qui la souffle (voir `kamaitachi`).
     Gust(Vec3, Vec3, u32),
     /// La fiole eclatante que jette un yamauba : depart, vitesse, remede, qui la jette.
@@ -385,6 +390,10 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     if kodama::invulnerable(m) {
         return 0.0;
     }
+    // Un bloc dans le ventre, l'io-mochi ne craint que le feu.
+    if iomochi::armored(m) {
+        return 0.0;
+    }
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
     if event.is_some() {
@@ -459,6 +468,7 @@ impl Server {
                     .or_else(|| kodama::shown_state(m))
                     .or_else(|| kamaitachi::shown_state(m))
                     .or_else(|| shachihoko::shown_state(m))
+                    .or_else(|| iomochi::shown_state(m))
                     .or_else(|| mer::shown_state(m))
                     .or_else(|| yagi::shown_state(m))
                     .or_else(|| umigame::shown_state(m))
@@ -619,6 +629,7 @@ impl Server {
             kodama: kodama::Kodama::default(),
             kama: kamaitachi::Kama::default(),
             shachi: shachihoko::Shachi::default(),
+            io: iomochi::Io::default(),
             shown_gear: (0, 0, [0; 3]),
             spear: None,
             stabbed: Vec::new(),
@@ -1095,7 +1106,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             let hostile = mk::hostile(m.kind);
             // Ceux qui volent, et ceux qui nagent : ils ne marchent pas.
-            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind);
+            let flying = matches!(m.kind, mk::BRAISIER | mk::WYRM | mk::BEE | mk::KOMORI | mk::MEJIRO | mk::KESARAN | mk::MAKURA) || mk::aquatic(m.kind) || mk::shachi_kind(m.kind) || m.kind == mk::IO_MOCHI;
             if m.kind != mk::WYRM && m.pos.y < -10.0 {
                 m.dead = true;
                 continue;
@@ -1215,6 +1226,8 @@ impl Server {
                 self.aquatic_growth(m, &mut acts);
             } else if mk::shachi_kind(m.kind) {
                 self.shachi_step(m, &players, &scene, &mut acts);
+            } else if m.kind == mk::IO_MOCHI {
+                self.io_step(m, &players, &mut acts);
             } else if mk::aquatic(m.kind) {
                 self.squid_step(m, &players, &mut acts);
                 self.aquatic_growth(m, &mut acts);
@@ -1777,7 +1790,8 @@ impl Server {
                 if body == WATER || self.precip_at(c) == crate::meteo::Precip::Rain {
                     m.fire = 0;
                 } else if m.fire % 20 == 0 && m.kind != mk::BRAISIER {
-                    let d = taken(m, 1.0);
+                    // Le feu blesse l'io-mochi meme plein (voir `iomochi`).
+                    let d = if iomochi::armored(m) { 1.0 } else { taken(m, 1.0) };
                     m.hp -= d;
                     acts.push(Act::Send(ServerMsg::MobHurt { id: m.id }));
                     // Le yurei que le feu blesse s'eclipse neuf fois sur dix.
@@ -1924,6 +1938,10 @@ impl Server {
                 if m.kind == mk::NUPPEPPO && m.size > 1 {
                     acts.push(Act::Split(m.pos, m.size, m.target));
                 }
+                // Le gros io-mochi qui n'a pas saute laisse deux petits (voir `iomochi`).
+                if m.kind == mk::IO_MOCHI && m.age >= 0.0 && !m.io.blown {
+                    acts.push(Act::Bud(m.pos));
+                }
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
                 let drops = self.game.on(shared::gamerules::MOB_DROPS);
@@ -1942,6 +1960,9 @@ impl Server {
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
                         mk::CHICKEN if m.jockey => 10,
                         mk::NUPPEPPO => m.size.max(1) as u32,
+                        // L'io-mochi : 1 a 2, le petit rien.
+                        mk::IO_MOCHI if m.age < 0.0 => 0,
+                        mk::IO_MOCHI => self.rng.range(1, 3) as u32,
                         // Le petit oni : deux fois et demie l'adulte.
                         k if mk::oni_kind(k) && m.age < 0.0 => 12,
                         k if mk::hostile(k) => 5,
@@ -1983,6 +2004,8 @@ impl Server {
                     None if mk::kusare_omugai(m.kind) => omugai::kusare_loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::OMUGAI => (m.slayer.is_some() && self.rng.d() < 0.05 + 0.01 * looting as f64).then(|| Stack::new(items::OMUGAI_KARA, 1)).into_iter().collect(),
                     // Le makura-gaeshi : son voile, tue par un joueur (voir `makura`).
+                    // L'io-mochi : son bloc, s'il n'a pas saute.
+                    None if m.kind == mk::IO_MOCHI => m.io.block.filter(|_| drops && !m.io.blown).map(|b| Stack::new(b as u16, 1)).into_iter().collect(),
                     None if mk::shachi_kind(m.kind) => shachihoko::loot(m.kind, m.slayer.is_some() && drops, m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::KAMAITACHI => kamaitachi::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
                     None if m.kind == mk::MAKURA => makura::loot(m.slayer.is_some() && drops, looting, &mut self.rng),
@@ -2154,6 +2177,7 @@ impl Server {
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
                 Act::Cured(at, yaw, job, gear) => self.tsuki_cured(at, yaw, job, gear),
                 Act::Split(at, size, target) => self.nuppe_split(at, size, target),
+                Act::Bud(at) => self.io_split(at),
                 Act::Gust(from, vel, by) => {
                     self.spawn_shot(from, vel, kamaitachi::GUST, 1.0, None, None);
                     if let Some(p) = self.projs.last_mut() {
@@ -2775,6 +2799,7 @@ impl Server {
     ///   1,5 s) ; avec `fire`, un bloc d'air sur trois au-dessus d'un sol prend feu.
     pub(crate) fn explode_with(&mut self, at: Vec3, r: f64, fire: bool) {
         let c = cell(at);
+        self.io_chain(at, r);
         self.sound(c, shared::proto::sound::EXPLOSION, 0);
         let resistance = |b: B| -> f64 {
             if shared::mods::is_mod_block(b) {
@@ -2994,6 +3019,15 @@ impl Server {
         let sweeping = ready && !sprint && c.on_ground && (matches!(held.and_then(items::tool), Some((items::SWORD, _))) || held == Some(items::NAGINATA));
         c.last_hit = now;
         c.exhaustion += 0.1;
+        // L'io-mochi plein ne prend rien : il part comme un ballon (voir `iomochi`).
+        if iomochi::armored(m) {
+            let kb = ench.level(shared::ench::KNOCKBACK) as f64 + if sprint { 1.0 } else { 0.0 };
+            iomochi::launch(m, Vec3::from(c.pos), dmg, kb);
+            m.hurt_cd = 0.35;
+            let at = cell(m.pos);
+            self.sound(at, shared::proto::sound::IO_MOCHI, 2);
+            return;
+        }
         // L'armure de la creature (l'oni en a 2, l'uma celle de son bajo), comme celle des joueurs.
         let (armor, tough) = montures::defense(&self.world, m);
         let d = taken(m, items::mitigate(dmg, armor, tough));
@@ -3090,6 +3124,10 @@ impl Server {
         }
         // Un equide, un sanglier : l'apprivoiser, le nourrir, le harnacher, le monter (voir `montures`).
         if self.steed_interact(id, mob_id) {
+            return;
+        }
+        // L'io-mochi : le seau, les cisailles, le briquet, le mochi, un bloc (voir `iomochi`).
+        if self.io_interact(id, mob_id) {
             return;
         }
         // Un poisson : le seau d'eau le prend (voir `mer`).

@@ -182,6 +182,8 @@ pub mod sound {
     /// Le shachihoko : `pitch` 0 il charge son rayon, 1 ses epines piquent, 2 il se debat hors de l'eau, 3 l'aine
     /// maudit (la fatigue).
     pub const SHACHI: u8 = 78;
+    /// L'io-mochi : `pitch` 0 il avale un bloc, 1 il le rend (les cisailles, le seau), 2 il saute.
+    pub const IO_MOCHI: u8 = 79;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

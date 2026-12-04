@@ -176,6 +176,11 @@ pub const MIIRA_RAKUDA: u8 = 81;
 pub const SHACHIHOKO: u8 = 82;
 /// L'o-shachihoko, son aine (l'elder guardian) : plus grand, plus lent, il alourdit les bras de qui l'approche.
 pub const O_SHACHIHOKO: u8 = 83;
+/// L'io-mochi, le mochi de soufre des grottes d'io (le sulfur cube) : il saute au hasard, avale un bloc plein et en
+/// prend la physique ; on le frappe alors comme un ballon. Gros ou petit (le petit est son « petit »).
+pub const IO_MOCHI: u8 = 84;
+/// Le modele de l'io-mochi qui a avale un bloc (son cadre, le bloc dedans).
+pub const IO_MOCHI_FULL: u8 = 85;
 
 /// Le shachihoko et son aine (Guardian, ElderGuardian).
 pub fn shachi_kind(kind: u8) -> bool {
@@ -329,6 +334,8 @@ pub fn sheet(kind: u8) -> Sheet {
         // Le shachihoko nage a 0,5 (9 blocs par seconde au plus), son aine a 0,3 ; ils frappent du rayon (6 et 8).
         SHACHIHOKO => sh(30.0, 9.0, 6.0, 0.0, 16.0, (0.425, 0.85)),
         O_SHACHIHOKO => sh(80.0, 5.4, 8.0, 0.0, 16.0, (0.99875, 1.9975)),
+        // Le gros io-mochi : 8 PV, 0,98 de cote ; le petit, la moitie.
+        IO_MOCHI => sh(8.0, 2.0, 0.0, 0.0, 16.0, (0.49, 0.98)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),
@@ -383,7 +390,7 @@ pub fn sheet(kind: u8) -> Sheet {
 /// Les petits que la tanpopo doree garde petits (AgeableMob, sauf l'etiquette `cannot_be_age_locked` : les chevaux
 /// morts-vivants et les villageois).
 pub fn age_lockable(kind: u8) -> bool {
-    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI)
+    matches!(kind, COW | PIG | SHEEP | CHICKEN | BEE | OKAMI | NEKO | UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | IKA | HOTARU_IKA | USAGI | YAGI | UMIGAME | PANDA | HIGUMA | OTAMA | KOKE_SHIKA | BAKU | SENZANKO | KITSUNE | YAMANEKO | IRUKA | OSANSHOUO | OMUGAI | IO_MOCHI)
 }
 
 /// Une creature de l'eau : elle nage, ne marche pas, et etouffe a l'air (WaterAnimal).
@@ -774,6 +781,8 @@ pub fn model_of(kind: u8, state: i16) -> u8 {
         BAKU_DIGGING
     } else if kind == HIGUMA && state > 0 && state & higuma::STANDING != 0 {
         HIGUMA_STANDING
+    } else if kind == IO_MOCHI && crate::iomochi::shown_block(state).is_some() {
+        IO_MOCHI_FULL
     } else if kind == NETTAIGYO {
         NETTAIGYO + crate::nettaigyo::shape(state.max(0) as u16)
     } else {

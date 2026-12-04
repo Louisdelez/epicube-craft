@@ -423,7 +423,10 @@ pub const KAZEDAMA: Id = LATE_BASE + 51;
 pub const RYUGU_KAKERA: Id = LATE_BASE + 52;
 /// La perle de Ryugu, qui luit (prismarine_crystals) : le shachihoko en laisse.
 pub const RYUGU_TAMA: Id = LATE_BASE + 53;
-pub const LATE_END: Id = LATE_BASE + 54;
+/// Le seau d'io-mochi (bucket of sulfur cube) : un gros io-mochi pris au seau, avec le bloc qu'il a avale (dans
+/// `art`).
+pub const IO_MOCHI_BUCKET: Id = LATE_BASE + 54;
+pub const LATE_END: Id = LATE_BASE + 55;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -849,7 +852,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() {
         1
     } else {
         64
@@ -1955,6 +1958,7 @@ pub fn name(id: Id) -> String {
         KAZEDAMA => "Kazedama",
         RYUGU_KAKERA => "Éclat de Ryūgū",
         RYUGU_TAMA => "Perle de Ryūgū",
+        IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         KIN_RINGO_KAMI => "Kin-ringo bénie",
         SAKE_BUCKET => "Seau de sake",
         FUGU_BUCKET => "Seau de fugu",

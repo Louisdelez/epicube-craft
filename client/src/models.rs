@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 84] = [
+pub const NAMES: [&str; 86] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -98,6 +98,8 @@ pub const NAMES: [&str; 84] = [
     "miira_rakuda",
     "shachihoko",
     "o_shachihoko",
+    "io_mochi",
+    "io_mochi_full",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -1048,6 +1050,49 @@ fn miira_rakuda(v: &mut Vec<Raw>) {
 /// d'ecailles, la tete de tigre au mufle large, un seul grand oeil au milieu du front, des moustaches ; la queue
 /// recourbee vers le ciel comme sur les toits, des nageoires d'or. `s` : l'echelle (l'aine est 2,35 fois plus grand) ;
 /// `c` : ecailles, or, sombre, oeil.
+/// Le visage d'un io-mochi : deux yeux ronds, des joues roses, une petite bouche, sur la face avant (z = `z`).
+fn io_face(v: &mut Vec<Raw>, z: f32) {
+    let (ink, cheek) = ([70, 52, 30], [246, 150, 120]);
+    pair(v, [0.15, 0.56, z], [0.055, 0.07, 0.006], ink);
+    pair(v, [0.13, 0.59, z + 0.004], [0.02, 0.022, 0.004], WHITE);
+    pair(v, [0.27, 0.42, z], [0.06, 0.03, 0.004], cheek);
+    b(v, [0.0, 0.42, z], [0.05, 0.018, 0.005], ink);
+    pair(v, [0.04, 0.45, z + 0.001], [0.018, 0.018, 0.004], ink);
+}
+
+fn io_mochi(v: &mut Vec<Raw>) {
+    // Io-mochi : un mochi de soufre, un cube jaune tendre aux coins arrondis, une calotte plus claire, un visage
+    // de daifuku (0,98 de cote).
+    let (sulfur, pale, shade) = ([238, 214, 86], [252, 236, 150], [214, 182, 60]);
+    b(v, [0.0, 0.47, 0.0], [0.47, 0.45, 0.47], sulfur);
+    b(v, [0.0, 0.94, 0.0], [0.42, 0.04, 0.42], pale);
+    b(v, [0.0, 0.035, 0.0], [0.43, 0.035, 0.43], shade);
+    for x in [-1.0f32, 1.0] {
+        for z in [-1.0f32, 1.0] {
+            b(v, [0.455 * x, 0.47, 0.455 * z], [0.03, 0.42, 0.03], pale);
+        }
+    }
+    io_face(v, 0.471);
+}
+
+fn io_mochi_full(v: &mut Vec<Raw>) {
+    // Io-mochi plein : la peau de mochi tendue en cage autour du bloc avale (dessine a part), ses aretes d'or, le
+    // visage colle devant.
+    let (rim, pale) = ([232, 198, 70], [252, 236, 150]);
+    for x in [-1.0f32, 1.0] {
+        for z in [-1.0f32, 1.0] {
+            b(v, [0.46 * x, 0.49, 0.46 * z], [0.03, 0.49, 0.03], rim);
+        }
+        for y in [0.03f32, 0.95] {
+            b(v, [0.46 * x, y, 0.0], [0.03, 0.03, 0.43], rim);
+            b(v, [0.0, y, 0.46 * x], [0.43, 0.03, 0.03], rim);
+        }
+    }
+    b(v, [0.0, 0.99, 0.0], [0.2, 0.012, 0.2], pale);
+    b(v, [0.0, 0.5, 0.49], [0.3, 0.2, 0.004], pale);
+    io_face(v, 0.496);
+}
+
 fn shachihoko(v: &mut Vec<Raw>, s: f32, c: [Col; 4]) {
     let [scale, gold, dark, eye] = c;
     let p = |x: f32, y: f32, z: f32| [x * s, y * s, z * s];
@@ -2485,6 +2530,8 @@ pub fn raw(index: usize) -> Vec<Raw> {
         KAMOSHIKA => kamoshika(&mut v),
         RAKUDA => rakuda(&mut v),
         MIIRA_RAKUDA => miira_rakuda(&mut v),
+        IO_MOCHI => io_mochi(&mut v),
+        IO_MOCHI_FULL => io_mochi_full(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

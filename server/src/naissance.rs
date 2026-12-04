@@ -252,7 +252,7 @@ const LIGHT_BUDGET: usize = 24;
 
 /// Les animaux ne disparaissent pas ; les monstres, si (sauf le Ryujin).
 pub(crate) fn despawns(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind) || kind == mk::KOMORI
+    (mk::hostile(kind) && kind != mk::WYRM) || mk::aquatic(kind) || matches!(kind, mk::KOMORI | mk::IO_MOCHI)
 }
 
 /// Categorie de naissance : monstre (le kusare-uma en est un), animal, ou aucune (villageois, chariots, abeilles des

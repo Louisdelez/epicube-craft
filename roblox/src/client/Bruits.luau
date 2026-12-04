@@ -155,6 +155,7 @@ local VOIX: { [number]: { any } } = {
 	[81] = { "oni", 0.45 },
 	[82] = { "plouf", 0.7 },
 	[83] = { "plouf", 0.45 },
+	[84] = { "coup_tissu", 0.7 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -278,6 +279,16 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 		}
 		local s = sons[math.clamp(math.floor(hauteur), 0, 4) + 1]
 		Bruits.jouer(s[1], ou, s[2], s[3])
+	elseif genre == 79 then
+		-- L'io-mochi : il avale un bloc (0), le rend (1), saute ou part comme un ballon (2).
+		local h = math.floor(hauteur)
+		if h == 0 then
+			Bruits.jouer("mange", ou, 0.7, 0.7)
+		elseif h == 1 then
+			Bruits.jouer("pose", ou, 0.8, 1.2)
+		else
+			Bruits.jouer("coup_tissu", ou, 0.7, 0.8)
+		end
 	elseif genre == 78 then
 		-- Le shachihoko : il charge son rayon (0), ses epines piquent (1), il se debat (2), l'aine maudit (3).
 		local h = math.floor(hauteur)

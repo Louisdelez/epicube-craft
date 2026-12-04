@@ -825,6 +825,7 @@ impl Server {
             Ok("omugai") => srv.demo_omugai(),
             Ok("miira") => srv.demo_miira(),
             Ok("shachi") => srv.demo_shachi(),
+            Ok("io") => srv.demo_io(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
             Ok("yoroi") => srv.demo_yoroi(),
@@ -3130,6 +3131,15 @@ impl Server {
                 }
                 wear = true;
                 st.id
+            }
+            // Un seau d'io-mochi : le gros relache, avec son bloc (voir `iomochi`).
+            items::IO_MOCHI_BUCKET => {
+                let cell = if items::replaceable(b) { pos } else { place };
+                if !self.world.get(cell).is_some_and(|(cb, _)| items::replaceable(cb)) {
+                    return false;
+                }
+                self.release_io(st, cell);
+                items::BUCKET
             }
             // Un seau ou nage un poisson : son eau, puis le poisson relache (MobBucketItem).
             x if items::fish_bucket(x).is_some() => {
