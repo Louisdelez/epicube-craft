@@ -123,6 +123,11 @@ pub const FAMS: &[Fam] = &[
     one("briques_sumi_ishi_fendues", "Briques de sumi-ishi fendues", B1, 1.5, 6.0, 58),
     one("sumi_ishi_sculpte", "Sumi-ishi sculpté", B1, 1.5, 6.0, 59),
     one("sumi_ishi_dore", "Sumi-ishi doré", B1, 1.5, 6.0, 60),
+    // 56 a 58 (numerotes apres le shinbitsu) : les briques celestes (de pierre de l'End), le jade lilas (le purpur)
+    // et son pilier, qui se couche comme un tronc.
+    one("briques_celestes", "Briques célestes", B4, 3.0, 9.0, 99),
+    one("jade_lilas", "Jade lilas", B3, 1.5, 6.0, 100),
+    fam("pilier_jade_lilas", "Pilier de jade lilas", B1, 1.5, 6.0, 101, 102, 101),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -182,6 +187,9 @@ pub const SUMI_BRIQUES: usize = 52;
 pub const SUMI_FENDU: usize = 53;
 pub const SUMI_SCULPTE: usize = 54;
 pub const SUMI_DORE: usize = 55;
+pub const CELESTE: usize = 56;
+pub const JADE: usize = 57;
+pub const JADE_PILIER: usize = 58;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -197,7 +205,11 @@ pub const END3: B = START3 + (THIRD - SECOND) as B * FORMS as B;
 /// Les familles de la troisieme plage s'arretent ici ; la quatrieme vient apres la palissade de kuro-renga.
 pub const THIRD: usize = 50;
 pub const START4: B = crate::blocks::KURO_FENCE + 1;
-pub const END4: B = START4 + (FAMS.len() - THIRD) as B * FORMS as B;
+pub const END4: B = START4 + (FOURTH - THIRD) as B * FORMS as B;
+/// Les familles de la quatrieme plage s'arretent ici ; la cinquieme vient apres le shinbitsu.
+pub const FOURTH: usize = 56;
+pub const START5: B = crate::shinbitsu::END;
+pub const END5: B = START5 + (FAMS.len() - FOURTH) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
@@ -207,8 +219,10 @@ fn base(fam: usize) -> B {
         START2 + (fam - FIRST) as B * FORMS as B
     } else if fam < THIRD {
         START3 + (fam - SECOND) as B * FORMS as B
-    } else {
+    } else if fam < FOURTH {
         START4 + (fam - THIRD) as B * FORMS as B
+    } else {
+        START5 + (fam - FOURTH) as B * FORMS as B
     }
 }
 
@@ -239,6 +253,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (SECOND + ((b - START3) / FORMS as B) as usize, ((b - START3) % FORMS as B) as u8)
     } else if (START4..END4).contains(&b) {
         (THIRD + ((b - START4) / FORMS as B) as usize, ((b - START4) % FORMS as B) as u8)
+    } else if (START5..END5).contains(&b) {
+        (FOURTH + ((b - START5) / FORMS as B) as usize, ((b - START5) % FORMS as B) as u8)
     } else {
         return None;
     };
@@ -387,7 +403,8 @@ mod tests {
         assert_eq!(key(SAGAN, SLAB), "demi_sagan");
         assert_eq!(hardness(SAGAN, SLAB), (2.0, 6.0));
         assert_eq!(hardness(SAGAN, WALL), (0.8, 0.8));
-        assert_eq!((END, END2, END3, END4), (START + 4 * FIRST as B, START2 + 4 * (SECOND - FIRST) as B, START3 + 4 * (THIRD - SECOND) as B, START4 + 4 * (FAMS.len() - THIRD) as B));
+        assert_eq!((END, END2, END3, END4), (START + 4 * FIRST as B, START2 + 4 * (SECOND - FIRST) as B, START3 + 4 * (THIRD - SECOND) as B, START4 + 4 * (FOURTH - THIRD) as B));
+        assert_eq!(END5, START5 + 12);
         assert_eq!((of(block(BENI)), of(id(KURO, WALL).unwrap())), (Some((BENI, BLOCK)), Some((KURO, WALL))));
         assert_eq!(block(KURO), crate::blocks::BONSHO + 1);
         assert_eq!((block(SUMI), END3), (crate::blocks::KURO_FENCE + 1, crate::blocks::KURO_FENCE));

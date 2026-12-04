@@ -684,6 +684,12 @@ Tous se cassent vite et ne rendent qu'eux-mêmes au **Toucher de soie** ; sinon 
 
 **Le sakebi-goke né de la profondeur** avertit le joueur qui l'a fait hurler : un cran de plus (de 0 à 4, pas plus d'un toutes les 10 secondes), qui redescend d'un cran après 10 minutes de calme ; les autres sakebi-goke proches hurlent avec lui. À la fin de son hurlement (4,5 secondes), il répond : un grondement de plus en plus proche, l'**obscurité** à 40 blocs autour, et au quatrième avertissement, **Kuraoni**.
 
+## Les pierres du palais céleste et le shakujō
+
+Le Zénith a ses pierres de taille. Quatre **pierres célestes** en carré font quatre **briques célestes** (3 de dureté, 9 contre les explosions), crème aux joints dorés, qui se déclinent en demi-blocs, marches et murets ; la tailleuse les tire aussi de la pierre céleste. La **pêche céleste** passée au four éclate en **pêche grillée**, qui ne se mange pas : quatre font quatre blocs de **jade lilas** (1,5 ; 6), seize carreaux mauves biseautés, en demi-blocs et en marches ; deux demi-blocs l'un sur l'autre font un **pilier de jade lilas**, qui se couche comme un tronc selon la face visée (la tailleuse le tire aussi du bloc).
+
+Le **shakujō céleste** est la baguette de lumière du Zénith : une tige de nacre sur un anneau d'or, qui luit à 14. Il pointe vers la face où on le pose ; posé au bout d'un autre shakujō qui pointe de même, il se retourne, socle contre socle. Il se casse d'un coup, à la main, et tient en l'air si son support disparaît. Quatre se font d'un **cristal de braise** posé sur une pêche grillée.
+
 ## Le shinbitsu, le coffre des kami
 
 Le **shinbitsu** est le coffre de l'Ender : un coffre d'obsidienne cerclé de jade, au fermoir où luit un œil d'ambre. Il se fabrique de **huit obsidiennes autour d'une perle d'esprit**. Ses **27 cases sont à chaque joueur** : on y retrouve ce qu'on y a rangé depuis n'importe quel shinbitsu, sur la Terre, dans Yomi ou au Zénith, et chacun n'y voit que les siennes ; elles se gardent avec le joueur, même à sa mort. Il luit à 7, résiste à presque tout (22,5 de dureté, 600 contre les explosions), se casse à la pioche et rend **huit obsidiennes** (lui-même au Toucher de soie) ; les poussoirs ne le déplacent pas. Comme le tansu, il ne s'ouvre pas sous un bloc plein ; ni la trémie ni la balance onmyo n'y touchent, et l'ouvrir sous les yeux des inoshishi-bito les fâche.
@@ -1079,6 +1085,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les pierres du palais céleste (D13l) : il n'y a pas encore de cités du Zénith pour les bâtir (E7), et la glycine céleste ne pousse toujours pas ; le shakujō ne lâche pas ses lueurs flottantes.
 - Le shinbitsu (D13k) : sa recette prend une perle d'esprit à la place de l'œil de Ryūjin (qui viendra avec les forteresses, E7) ; son couvercle ne s'ouvre pas à l'écran, et il ne fume pas de particules.
 - Kuraoni (D13j) : il ne s'en prend qu'aux joueurs, pas aux créatures qui font du bruit ; il n'a pas de cités ni d'abîmes où rôder (D15) ; ses cornes ne battent pas au rythme de sa colère (son cœur, si) ; l'invocation `/invoquer kuraoni` le fait paraître debout, sans sortir de terre.
 - La sasayaki-goke (D13i) : elle ne se répand pas encore à la mort des créatures (la haha-goke viendra avec les abîmes, D15) ; le mimi-goke accordé n'a pas de recette (l'améthyste viendra avec les géodes, D15) ; les portes et les boutons vibrent sans auteur ; ni le seau, ni les cisailles, ni le koto ne vibrent ; les sakebi-goke nés de la profondeur n'existent que par commande, faute d'abîmes ; le hurlement atteint ses voisins sans voyager.

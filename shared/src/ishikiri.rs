@@ -35,6 +35,7 @@ fn children(fam: usize) -> &'static [usize] {
         KURO => &[KURO_SCULPTE],
         SUMI => &[SUMI_POLI, SUMI_SCULPTE, SUMI_BRIQUES],
         SUMI_POLI => &[SUMI_BRIQUES, SUMI_SCULPTE],
+        JADE => &[JADE_PILIER],
         _ => &[],
     }
 }
@@ -74,6 +75,9 @@ pub fn cuts(id: Id) -> Vec<(Id, u8)> {
         out.push((STONE_SLAB as Id, 2));
         out.push((STONE_STAIRS as Id, 1));
         family_cuts(ISHIGAKI, &mut out, false);
+    } else if b == crate::blocks::ZENITH_STONE {
+        // La pierre celeste : les briques celestes et leurs formes.
+        family_cuts(CELESTE, &mut out, false);
     } else if let Some(fam) = family(b) {
         family_cuts(fam, &mut out, true);
     } else if let Some(c) = crate::copper::of(b) {

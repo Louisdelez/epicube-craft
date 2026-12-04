@@ -30,6 +30,7 @@ mod soshi;
 mod jubako;
 mod toro;
 mod sasayaki;
+mod celeste;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -948,6 +949,7 @@ impl Server {
             Ok("sasayaki") => srv.demo_sasayaki(),
             Ok("kuraoni") => srv.demo_kuraoni(),
             Ok("shinbitsu") => srv.demo_shinbitsu(),
+            Ok("celeste") => srv.demo_celeste(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3665,7 +3667,12 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || b == shared::ishi::block(shared::ishi::JADE_PILIER) => shared::woods::axis_meta(normal),
+            // Le shakujo celeste pointe vers la face visee ; sur le bout d'un shakujo tourne de meme, a l'inverse.
+            shared::shakujo::SHAKUJO => {
+                let behind = self.world.get(shared::signal::add(cell, shared::signal::neg(normal))).filter(|(b, _)| *b == shared::shakujo::SHAKUJO).map(|x| x.1);
+                shared::shakujo::meta(normal, behind)
+            }
             // Le coeur de kodama se pose comme une buche ; il dort ou s'eveille s'il est entre deux buches de yanagi.
             blocks::KODAMA => {
                 let m = shared::woods::axis_meta(normal);

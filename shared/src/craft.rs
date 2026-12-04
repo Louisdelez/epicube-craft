@@ -845,8 +845,13 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // Le sumi-ishi : poli par quatre, en briques par quatre polis.
     square(v, b(SUMI), b(SUMI_POLI), 4);
     square(v, b(SUMI_POLI), b(SUMI_BRIQUES), 4);
+    // Les briques celestes : quatre pierres celestes ; le jade lilas : quatre peches grillees ; le shakujo celeste :
+    // un cristal de braise sur une peche grillee, quatre.
+    square(v, ZENITH_STONE as Id, b(CELESTE), 4);
+    square(v, YAKI_MOMO, b(JADE), 4);
+    add(v, &["B", "P"], &[('B', EMBER_CRYSTAL), ('P', YAKI_MOMO)], crate::shakujo::SHAKUJO as Id, 4);
     // Le bloc sculpte : deux demi-blocs l'un sur l'autre.
-    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE)] {
+    for (from, to) in [(ISHIGAKI, ISHIGAKI_SCULPTE), (OYA, OYA_SCULPTE), (OYA_BRIQUES, OYA_BRIQUES_SCULPTEES), (SAGAN, SAGAN_SCULPTE), (AKASAGAN, AKASAGAN_SCULPTE), (URUSHI_BRIQUES, URUSHI_SCULPTEES), (ARDOISE_MURAILLE, ARDOISE_SCULPTEE), (IO, IO_SCULPTE), (SHINSHA, SHINSHA_SCULPTE), (KURO, KURO_SCULPTE), (SUMI_POLI, SUMI_SCULPTE), (JADE, JADE_PILIER)] {
         if let Some(s) = ishi::id(from, SLAB) {
             add(v, &["H", "H"], &[('H', s as Id)], b(to), 1);
         }
@@ -893,6 +898,8 @@ pub fn smelt(id: Id) -> Option<Id> {
         x if x == SATETSU as Id => TAMA_SHARD,
         // Un tronc de n'importe quelle essence donne du charbon de bois (`#logs_that_burn`).
         x if crate::woods::is_log(x as B) => COAL,
+        // La peche celeste eclate au four (popped_chorus_fruit).
+        PEACH => YAKI_MOMO,
         RAW_MEAT => COOKED_MEAT,
         WHEAT_ITEM => COOKED_RICE,
         SOY_BEANS => EDAMAME,

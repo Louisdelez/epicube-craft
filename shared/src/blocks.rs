@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::shinbitsu::END;
+pub const HIGH_END: B = crate::shakujo::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1036,6 +1036,11 @@ pub mod t {
     pub const SASAYAKI: u16 = ISHI0 + 86;
     /// Le shinbitsu : sa face, son dessus, son flanc.
     pub const SHINBITSU: u16 = ISHI0 + 96;
+    /// Les briques celestes, le jade lilas, le pilier de jade lilas (bout, flanc), le shakujo celeste.
+    pub const CELESTE_BRIQUES: u16 = ISHI0 + 99;
+    pub const JADE: u16 = ISHI0 + 100;
+    pub const JADE_PILIER: u16 = ISHI0 + 101;
+    pub const SHAKUJO: u16 = ISHI0 + 103;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1185,7 +1190,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA => Shape::Model,
+        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -1912,6 +1917,7 @@ pub fn model_kind(b: B) -> u8 {
         RYU_TAMA => crate::copper::EGG,
         _ if crate::jubako::is(b) => crate::copper::JUBAKO,
         _ if crate::dokuro::is(b) => crate::copper::SKULL,
+        crate::shakujo::SHAKUJO => crate::copper::SHAKUJO,
         _ => crate::copper::form(b).unwrap_or(crate::copper::ROD),
     }
 }
@@ -2070,6 +2076,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         return tile(h, 0, f);
     }
     // Les familles de pierre : leurs tuiles, ou celles du bloc d'avant dont elles reprennent l'aspect.
+    // Le pilier de jade lilas montre ses bouts selon son axe, comme un tronc.
+    if b == crate::ishi::block(crate::ishi::JADE_PILIER) {
+        return if crate::woods::log_end(m, f) { t::JADE_PILIER } else { t::JADE_PILIER + 1 };
+    }
     if let Some((fam, form)) = crate::ishi::of(b) {
         return if crate::ishi::FAMS[fam].tiles[0] != 0 { crate::ishi::tile(fam, f) } else if form == crate::ishi::BLOCK { 0 } else { tile(material(b), 0, f) };
     }
@@ -2472,6 +2482,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
                 t::SHINBITSU + 2
             }
         }
+        crate::shakujo::SHAKUJO => t::SHAKUJO,
         SHOJI => t::GLASS,
         ROPE_LADDER => t::LADDER,
         TATAMI => t::TATAMI,

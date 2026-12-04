@@ -3409,6 +3409,70 @@ fn ishi_tiles(img: &mut Img) {
     shinbitsu(0).blit(img, at(96), 255);
     shinbitsu(1).blit(img, at(97), 255);
     shinbitsu(2).blit(img, at(98), 255);
+    // Le palais celeste : les briques celestes, le jade lilas, le bout et le flanc de son pilier, le shakujo.
+    celestial(0).blit(img, at(99), 255);
+    celestial(1).blit(img, at(100), 255);
+    celestial(2).blit(img, at(101), 255);
+    celestial(3).blit(img, at(102), 255);
+    celestial(4).blit(img, at(103), 255);
+}
+
+/// Les pierres du palais celeste. `kind` : 0 les briques celestes (une pierre creme, des briques en quinconce aux
+/// joints dores) ; 1 le jade lilas (seize carreaux mauves biseautes) ; 2 le bout de son pilier (des cadres
+/// concentriques) ; 3 son flanc (des cannelures debout) ; 4 le shakujo celeste (un blanc de nacre, l'anneau d'or du
+/// socle en bas).
+fn celestial(kind: u8) -> Canvas {
+    const CREAM: u32 = 0xE6E0AE;
+    const LILAC: u32 = 0xB48CC4;
+    drawn(true, move |x, y| {
+        let n = N as f32;
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, kind as i32, 471) & 15) as f32 - 7.5) * 0.025;
+        let c = match kind {
+            0 => {
+                let row = (y / (n / 4.0)).floor();
+                let shift = if row as i32 % 2 == 0 { 0.0 } else { n / 4.0 };
+                let (u, v) = ((x + shift) % (n / 2.0), y % (n / 4.0));
+                if u < 1.0 || v < 1.0 {
+                    tone(0xB0A470, 1.0 + grain)
+                } else if v >= n / 4.0 - 1.0 || u >= n / 2.0 - 1.0 {
+                    tone(CREAM, 0.88 + grain)
+                } else {
+                    tone(CREAM, 1.0 + grain)
+                }
+            }
+            1 => {
+                let (u, v) = (x % (n / 4.0), y % (n / 4.0));
+                let q = n / 4.0;
+                if u < 1.0 || v < 1.0 {
+                    tone(LILAC, 1.18 + grain)
+                } else if u >= q - 1.0 || v >= q - 1.0 {
+                    tone(LILAC, 0.72 + grain)
+                } else {
+                    tone(LILAC, 1.0 + grain)
+                }
+            }
+            2 => {
+                let ring = (x - n * 0.5 + 0.5).abs().max((y - n * 0.5 + 0.5).abs());
+                let k = (ring / (n / 8.0)).floor() as i32;
+                tone(LILAC, if k % 2 == 0 { 1.06 } else { 0.8 } + grain)
+            }
+            3 => {
+                let u = x % (n / 4.0);
+                let edge = y < 1.0 || y >= n - 1.0;
+                tone(LILAC, if edge { 0.7 } else if u < 1.0 { 1.2 } else if u >= n / 4.0 - 1.5 { 0.74 } else { 1.0 } + grain)
+            }
+            _ => {
+                if y >= n - n / 16.0 {
+                    tone(0xE0B858, 1.0 + grain)
+                } else {
+                    let mid = 1.0 - ((x - n * 0.5 + 0.5).abs() / n) * 0.3;
+                    tone(0xFAF6FF, mid + grain * 0.4)
+                }
+            }
+        };
+        0xFF00_0000 | c
+    })
 }
 
 /// Le shinbitsu, le coffre des kami : une obsidienne violet-noir aux reflets, cerclee de jade ; la ligne du couvercle

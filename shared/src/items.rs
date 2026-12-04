@@ -446,7 +446,10 @@ pub const REISEKI: Id = LATE_BASE + 60;
 pub const SAZAE_GARA: Id = LATE_BASE + 61;
 /// L'etoile d'Orochi (l'etoile du Nether) : il la laisse en mourant ; elle ne disparait jamais au sol.
 pub const OROCHI_HOSHI: Id = LATE_BASE + 62;
-pub const LATE_END: Id = LATE_BASE + 63;
+/// La peche grillee (le fruit de chorus eclate) : la peche celeste passee au four. Elle ne se mange pas ; quatre
+/// font le jade lilas, et le shakujo celeste en demande une.
+pub const YAKI_MOMO: Id = LATE_BASE + 63;
+pub const LATE_END: Id = LATE_BASE + 64;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1982,6 +1985,7 @@ pub fn name(id: Id) -> String {
         REISEKI => "Cristal reiseki",
         SAZAE_GARA => "Coquille de sazae",
         OROCHI_HOSHI => "Étoile d'Orochi",
+        YAKI_MOMO => "Pêche grillée",
         TAMA_GABARIT => "Gabarit du tamahagane",
         WRITABLE_BOOK => "Cahier et fude",
         WRITTEN_BOOK => "Soshi",
@@ -2123,6 +2127,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::sasayaki::SAKEBI as Id => "Sakebi-goke",
             _ if id == crate::sasayaki::HAHA as Id => "Haha-goke",
             _ if id == crate::shinbitsu::SHINBITSU as Id => "Shinbitsu",
+            _ if id == crate::shakujo::SHAKUJO as Id => "Shakujō céleste",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
             ABYSS_PORTAL => "Voile de torii",

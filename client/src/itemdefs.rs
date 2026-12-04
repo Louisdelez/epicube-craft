@@ -1790,6 +1790,16 @@ pub fn design(id: Id) -> Kit {
                 k.b([x, y, 0.0], [1.4, 1.4, 1.4], tip);
             }
         }
+        YAKI_MOMO => {
+            // La peche grillee : la peche celeste eclatee au four, sa chair mauve ouverte en fleur, ses bords dores.
+            let (flesh, skin, crust) = (ma(0xC898D8, 0xA876BC, Pat::Dots), m(0xE8B8C8), m(0xC89048));
+            k.ball([0.0, 4.4, 0.0], 4.0, flesh);
+            for (x, z) in [(-3.0, 0.0), (3.0, 0.0), (0.0, -3.0), (0.0, 3.0)] {
+                k.b([x, 6.4, z], [2.6, 2.2, 2.6], skin);
+            }
+            k.b([0.0, 1.0, 0.0], [5.0, 1.0, 5.0], crust);
+            k.b([0.0, 8.6, 0.0], [2.0, 1.0, 2.0], crust);
+        }
         SAZAE_GARA => {
             // La coquille de sazae : une valve mauve nacree en spirale, cernee d'epines, son interieur pale.
             let (shell, spine, inner, tip) = (ma(0x9868AC, 0x845898, Pat::Dots), m(0x6A4280), m(0xEADCF0), m(0xC8A0DA));

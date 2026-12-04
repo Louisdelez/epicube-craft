@@ -41,6 +41,8 @@ pub const EGG: u8 = 20;
 pub const JUBAKO: u8 = 21;
 /// Le crane (voir `dokuro`).
 pub const SKULL: u8 = 22;
+/// Le shakujo celeste (voir `shakujo`).
+pub const SHAKUJO: u8 = 23;
 /// Etats de patine : 0 neuf, 1 terni, 2 patine, 3 rokusho.
 pub const AGES: u8 = 4;
 /// Fin (exclue) des numeros de l'akagane ouvrage.
@@ -237,6 +239,7 @@ pub fn model_boxes(kind: u8, m: u8, collide: bool) -> Vec<Box6> {
         // Le jūbako : son corps et son couvercle (voir `jubako`).
         JUBAKO => crate::jubako::boxes(m, collide),
         SKULL => crate::dokuro::boxes(m),
+        SHAKUJO => crate::shakujo::boxes(m, collide),
         EGG => [(6.0, 15.0, 16.0), (5.0, 14.0, 15.0), (4.0, 13.0, 14.0), (3.0, 11.0, 13.0), (2.0, 8.0, 11.0), (1.0, 3.0, 8.0), (2.0, 1.0, 3.0), (3.0, 0.0, 1.0)]
             .into_iter()
             .map(|(i, y0, y1)| px([i, y0, i, 16.0 - i, y1, 16.0 - i]))
