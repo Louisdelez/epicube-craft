@@ -318,7 +318,7 @@ enum Act {
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
     Arrow(Vec3, Vec3, f64, Option<u16>),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
-    Split(Vec3, u8, Option<u32>),
+    Split(u8, Vec3, u8, Option<u32>),
     /// Un gros io-mochi meurt : deux petits.
     Bud(Vec3),
     /// La rafale d'un kamaitachi : depart, vitesse, qui la souffle (voir `kamaitachi`).
@@ -1615,7 +1615,7 @@ impl Server {
                         }
                     }
                     // Le nuppeppo chasse en sautant (voir plus bas, `nuppe`).
-                    mk::NUPPEPPO => {}
+                    mk::NUPPEPPO | mk::YOGAN_NUPPE => {}
                     // Le kamaitachi ne frappe pas : il souffle (voir `kama_step`).
                     mk::KAMAITACHI => {}
                     // Le yamauba jette ses fioles (voir `yamauba`).
@@ -1852,7 +1852,7 @@ impl Server {
             }
 
             // Le nuppeppo ne va que par bonds, et frappe qui le touche (voir `nuppe`).
-            if m.kind == mk::NUPPEPPO && reins.is_none() && m.seat.is_none() && m.hp > 0.0 {
+            if mk::nuppe_kind(m.kind) && reins.is_none() && m.seat.is_none() && m.hp > 0.0 {
                 let prey = m.target.and_then(|t| players.iter().find(|p| p.0 == t)).map(|p| (p.0, p.1));
                 self.nuppe_hop(m, prey, &mut want, &mut face, &mut acts);
             }
@@ -1898,6 +1898,13 @@ impl Server {
                     }
                 } else if body == WATER {
                     m.vel.y = (m.vel.y + 14.0 * DT).min(2.0);
+                } else if body == LAVA && m.kind == mk::YOGAN_NUPPE {
+                    // Le yogan-nuppeppo nage dans la lave : il s'y hisse, quatre ticks sur cinq (FloatGoal, jumpInLiquid).
+                    if self.rng.d() < 0.8 {
+                        m.vel.y = 4.4 + m.size.max(1) as f64;
+                    } else {
+                        m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+                    }
                 } else {
                     m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
                 }
@@ -2088,8 +2095,8 @@ impl Server {
                     self.pet_died(m);
                 }
                 wyrm_dead |= m.kind == mk::WYRM;
-                if m.kind == mk::NUPPEPPO && m.size > 1 {
-                    acts.push(Act::Split(m.pos, m.size, m.target));
+                if mk::nuppe_kind(m.kind) && m.size > 1 {
+                    acts.push(Act::Split(m.kind, m.pos, m.size, m.target));
                 }
                 // Le gros io-mochi qui n'a pas saute laisse deux petits (voir `iomochi`).
                 if m.kind == mk::IO_MOCHI && m.age >= 0.0 && !m.io.blown {
@@ -2120,7 +2127,7 @@ impl Server {
                         mk::NIO | mk::YUKI_DARUMA => 0,
                         // La poule d'un jockey : 10. Le nuppeppo : sa taille.
                         mk::CHICKEN if m.jockey => 10,
-                        mk::NUPPEPPO => m.size.max(1) as u32,
+                        mk::NUPPEPPO | mk::YOGAN_NUPPE => m.size.max(1) as u32,
                         // L'io-mochi : 1 a 2, le petit rien.
                         mk::IO_MOCHI if m.age < 0.0 => 0,
                         mk::IO_MOCHI => self.rng.range(1, 3) as u32,
@@ -2146,6 +2153,7 @@ impl Server {
                     None if mk::is_fish(m.kind) => mer::fish_loot(m.kind, m.fire > 0, &mut self.rng),
                     None if m.kind == mk::USAGI => usagi::loot(m.fire > 0, looting, &mut self.rng),
                     None if m.kind == mk::NUPPEPPO => nuppe::loot(m.size.max(1), looting, &mut self.rng),
+                    None if m.kind == mk::YOGAN_NUPPE => nuppe::magma_loot(m.size.max(1), looting, &mut self.rng),
                     None if m.kind == mk::YAMAUBA => yamauba::loot(looting, &mut self.rng),
                     None if m.kind == mk::UMIGAME => umigame::loot(looting, &mut self.rng),
                     // Le panda : un bambou, et ce qu'il tenait en gueule.
@@ -2406,7 +2414,7 @@ impl Server {
                 Act::Strike(victim, dmg, dir, by) => self.oni_strike(victim, dmg, dir, by),
                 Act::Cured(at, yaw, folk, gear, by) => self.tsuki_cured(at, yaw, folk, gear, by),
                 Act::Murdered(at, by) => self.villager_murdered(at, by),
-                Act::Split(at, size, target) => self.nuppe_split(at, size, target),
+                Act::Split(kind, at, size, target) => self.nuppe_split(kind, at, size, target),
                 Act::Bud(at) => self.io_split(at),
                 Act::Gust(from, vel, by) => {
                     self.spawn_shot(from, vel, kamaitachi::GUST, 1.0, None, None);

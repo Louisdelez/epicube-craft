@@ -218,6 +218,8 @@ pub mod sound {
     pub const GAKI: u8 = 94;
     /// L'okubi : 0 il va cracher, 1 il crache.
     pub const OKUBI: u8 = 95;
+    /// Le yogan-nuppeppo bondit (la hauteur est sa taille).
+    pub const YOGAN_NUPPE: u8 = 96;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

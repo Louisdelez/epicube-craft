@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 100] = [
+pub const NAMES: [&str; 101] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -114,6 +114,7 @@ pub const NAMES: [&str; 100] = [
     "gaki",
     "okubi",
     "okubi_fire",
+    "yogan_nuppe",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -557,6 +558,32 @@ fn nuppeppo(v: &mut Vec<Raw>) {
     b(v, [0.0, 0.2, 0.253], [0.035, 0.01, 0.003], [200, 110, 110]);
     pair(v, [0.28, 0.2, 0.06], [0.04, 0.06, 0.05], flesh);
     pair(v, [0.14, 0.02, 0.1], [0.06, 0.02, 0.06], fold);
+}
+
+fn yogan_nuppe(v: &mut Vec<Raw>) {
+    // Yogan-nuppeppo : un amas de lave figee, croute noire fendue de braise orange, un coeur de feu qui luit entre ses
+    // bourrelets, deux yeux jaunes en amande et une bouche qui rougeoie ; a sa taille 1 (0,52 de cote), le jeu
+    // l'agrandit selon sa taille.
+    let (crust, crack, glow, core) = ([46, 30, 34], [214, 82, 26], [255, 170, 48], [255, 214, 96]);
+    b(v, [0.0, 0.26, 0.0], [0.26, 0.26, 0.26], crust);
+    // Le coeur de feu, visible entre les plaques de la croute.
+    b(v, [0.0, 0.26, 0.0], [0.2, 0.2, 0.2], core);
+    for (y, w) in [(0.1, 0.262), (0.24, 0.263), (0.38, 0.262)] {
+        b(v, [0.0, y, 0.0], [w, 0.014, w], crack);
+    }
+    pair(v, [0.262, 0.32, 0.08], [0.003, 0.1, 0.02], crack);
+    pair(v, [0.09, 0.12, 0.262], [0.02, 0.06, 0.003], crack);
+    b(v, [-0.07, 0.522, 0.04], [0.12, 0.004, 0.02], crack);
+    b(v, [0.08, 0.522, -0.08], [0.02, 0.004, 0.1], crack);
+    // Les yeux en amande, la bouche qui rougeoie.
+    pair_r(v, [0.1, 0.33, 0.262], [0.055, 0.022, 0.004], glow, [0.0, 0.0, 12.0]);
+    pair(v, [0.1, 0.33, 0.266], [0.018, 0.016, 0.003], [60, 16, 8]);
+    b(v, [0.0, 0.19, 0.262], [0.08, 0.03, 0.004], [120, 24, 16]);
+    b(v, [0.0, 0.185, 0.265], [0.05, 0.014, 0.003], glow);
+    // Les petites flammes de sa crete.
+    for (x, z, h) in [(-0.12f32, 0.06f32, 0.05f32), (0.04, -0.1, 0.07), (0.15, 0.12, 0.04)] {
+        b(v, [x, 0.52 + h, z], [0.03, h, 0.03], glow);
+    }
 }
 
 fn jorogumo(v: &mut Vec<Raw>) {
@@ -3097,6 +3124,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         GAKI => gaki(&mut v),
         OKUBI => okubi(&mut v, false),
         OKUBI_FIRE => okubi(&mut v, true),
+        YOGAN_NUPPE => yogan_nuppe(&mut v),
         SHACHIHOKO => shachihoko(&mut v, 1.0, [[72, 156, 140], [232, 186, 62], [36, 92, 86], [250, 236, 196]]),
         O_SHACHIHOKO => shachihoko(&mut v, 2.35, [[214, 206, 176], [196, 162, 88], [132, 124, 104], [255, 248, 226]]),
         HONE_UMA => hone_uma(&mut v),

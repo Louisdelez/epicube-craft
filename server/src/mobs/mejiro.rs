@@ -48,12 +48,12 @@ pub(crate) struct Mejiro {
     pub(crate) shown: i16,
 }
 
-/// Les monstres dont il imite la voix (Parrot.MOB_SOUND_MAP) : pas le yurei (l'enderman), mais le kusare-uma.
+/// Les monstres dont il imite la voix (Parrot.MOB_SOUND_MAP) : pas le yurei (l'enderman) ni le gaki, mais le kusare-uma.
 pub(crate) fn imitates(kind: u8) -> bool {
-    (mk::hostile(kind) && kind != mk::SHADE) || kind == mk::KUSARE_UMA
+    (mk::hostile(kind) && !matches!(kind, mk::SHADE | mk::GAKI)) || kind == mk::KUSARE_UMA
 }
 
-const IMITATED: [u8; 19] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA];
+const IMITATED: [u8; 21] = [mk::KAMAITACHI, mk::KODAMA_MOB, mk::TSUKIMONO, mk::MAKURA, mk::ISHI_MUSHI, mk::ZOMBIE, mk::SUNA_ONI, mk::FUNAYUREI, mk::SKELETON, mk::YUKI_BUSHI, mk::DORO_BUSHI, mk::KARE_BUSHI, mk::NUPPEPPO, mk::YAMAUBA, mk::SPIDER, mk::BOMBYX, mk::BRAISIER, mk::WYRM, mk::KUSARE_UMA, mk::OKUBI, mk::YOGAN_NUPPE];
 
 pub(super) fn shown_state(m: &Mob) -> Option<i16> {
     if m.kind != mk::MEJIRO {

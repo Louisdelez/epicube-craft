@@ -152,7 +152,7 @@ impl Scene {
 impl Mob {
     /// Les PV maximum : 40 pour un okami apprivoise.
     pub(crate) fn max_hp(&self) -> f64 {
-        if self.kind == mk::NUPPEPPO {
+        if mk::nuppe_kind(self.kind) {
             // Le nuppeppo : le carre de sa taille.
             mk::nuppe::hp(self.size.max(1))
         } else if self.horde.hp > 0.0 {

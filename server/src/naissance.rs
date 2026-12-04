@@ -39,13 +39,13 @@ fn yomi_monsters(seed: u32, p: [i32; 3]) -> Vec<Entry> {
     use shared::gen::Yomi;
     let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
     if shared::gen::in_fortress(seed, p) {
-        return vec![e(mk::BRAISIER, 10, 2, 3), e(mk::GAKI, 5, 4, 4), e(mk::SKELETON, 2, 5, 5)];
+        return vec![e(mk::BRAISIER, 10, 2, 3), e(mk::GAKI, 5, 4, 4), e(mk::SKELETON, 2, 5, 5), e(mk::YOGAN_NUPPE, 3, 4, 4)];
     }
     match shared::gen::yomi_biome(seed, p[0], p[2]) {
-        Yomi::Wastes => vec![e(mk::OKUBI, 50, 4, 4), e(mk::GAKI, 100, 4, 4), e(mk::SHADE, 1, 4, 4)],
+        Yomi::Wastes => vec![e(mk::OKUBI, 50, 4, 4), e(mk::GAKI, 100, 4, 4), e(mk::YOGAN_NUPPE, 2, 4, 4), e(mk::SHADE, 1, 4, 4)],
         Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::OKUBI, 50, 4, 4), e(mk::SHADE, 1, 4, 4)],
         Yomi::Crimson => vec![e(mk::GAKI, 1, 2, 4)],
-        Yomi::Basalt => vec![e(mk::OKUBI, 40, 1, 1)],
+        Yomi::Basalt => vec![e(mk::YOGAN_NUPPE, 100, 2, 5), e(mk::OKUBI, 40, 1, 1)],
     }
 }
 
@@ -610,7 +610,7 @@ impl Server {
         if !self.soul_room(kind, pos) {
             return false;
         }
-        if matches!(kind, mk::GAKI | mk::BRAISIER) {
+        if matches!(kind, mk::GAKI | mk::BRAISIER | mk::YOGAN_NUPPE) {
             return true;
         }
         // L'okubi, une fois sur vingt (Ghast.checkGhastSpawnRules).
@@ -960,9 +960,13 @@ mod tests {
         let in_fort = [fort[0], fort[1] + 1, fort[2]];
         assert!(shared::gen::in_fortress(SEED, in_fort) && shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2]]));
         assert!(!shared::gen::in_fortress(SEED, [fort[0] + 30, fort[1] + 1, fort[2] + 10]));
-        assert_eq!(kinds(yomi_monsters(SEED, in_fort)), vec![(mk::BRAISIER, 10, 2, 3), (mk::GAKI, 5, 4, 4), (mk::SKELETON, 2, 5, 5)]);
+        assert_eq!(kinds(yomi_monsters(SEED, in_fort)), vec![(mk::BRAISIER, 10, 2, 3), (mk::GAKI, 5, 4, 4), (mk::SKELETON, 2, 5, 5), (mk::YOGAN_NUPPE, 3, 4, 4)]);
         if !shared::gen::in_fortress(SEED, [w.0, 70, w.1]) {
-            assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::OKUBI, 50, 4, 4), (mk::GAKI, 100, 4, 4), (mk::SHADE, 1, 4, 4)]);
+            assert_eq!(kinds(yomi_monsters(SEED, [w.0, 70, w.1])), vec![(mk::OKUBI, 50, 4, 4), (mk::GAKI, 100, 4, 4), (mk::YOGAN_NUPPE, 2, 4, 4), (mk::SHADE, 1, 4, 4)]);
+        }
+        let b = find(Yomi::Basalt);
+        if !shared::gen::in_fortress(SEED, [b.0, 70, b.1]) {
+            assert_eq!(kinds(yomi_monsters(SEED, [b.0, 70, b.1])), vec![(mk::YOGAN_NUPPE, 100, 2, 5), (mk::OKUBI, 40, 1, 1)]);
         }
         // La vallee des ames : un samourai squelette a 3 blocs en empeche un second (0,7 x 0,7 / 3 > 0,15), pas a 4.
         let mut srv = Server::new(SEED, None);
@@ -993,7 +997,7 @@ mod tests {
         }
         assert!(srv.mobs.iter().any(|m| m.kind == mk::GAKI), "{:?}", srv.mobs.iter().map(|m| m.kind).collect::<Vec<_>>());
         for m in &srv.mobs {
-            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::CHICKEN), "{}", m.kind);
+            assert!(matches!(m.kind, mk::GAKI | mk::OKUBI | mk::SHADE | mk::SKELETON | mk::BRAISIER | mk::YOGAN_NUPPE | mk::CHICKEN), "{}", m.kind);
             let c = [m.pos.x.floor() as i32, m.pos.y.floor() as i32, m.pos.z.floor() as i32];
             assert!(m.kind != mk::BRAISIER || shared::gen::in_fortress(SEED, c));
         }

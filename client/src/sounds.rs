@@ -131,6 +131,8 @@ pub fn voice(kind: u8, baby: bool) -> Option<(&'static str, f32)> {
         mk::GAKI => ("sanglier", 0.6),
         // L'okubi gemit, une plainte grave.
         mk::OKUBI => ("yurei", 0.5),
+        // Le yogan-nuppeppo : un bouillonnement sourd.
+        mk::YOGAN_NUPPE => ("plouf", 0.8),
         // Les calmars : un remous, plus clair pour la hotaru-ika.
         mk::IKA => ("plouf", 1.5),
         mk::HOTARU_IKA => ("plouf", 1.8),
@@ -540,6 +542,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             _ => audio::play_tuned("villageois", Some(at), 0.7, 0.5, audio::RANGE),
         },
         // Le nuppeppo saute : un flop mou, plus grave a mesure qu'il est grand (`pitch` : sa taille).
+        // Le yogan-nuppeppo bondit : un choc mou et grave, une croute qui craque.
+        kind::YOGAN_NUPPE => audio::play_tuned("casse_pierre", Some(at), 0.25 + 0.08 * pitch.min(4) as f32, 1.1 / (pitch.max(1) as f32).sqrt(), audio::RANGE),
         kind::NUPPE => audio::play_tuned("coup_tissu", Some(at), 0.3 + 0.1 * pitch.min(4) as f32, 1.6 / (pitch.max(1) as f32).sqrt(), audio::RANGE),
         // L'omugai : il claque, mange, se rue, sa ruee est prete, il fait confiance.
         kind::OMUGAI => match pitch {

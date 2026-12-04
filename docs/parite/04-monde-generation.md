@@ -335,7 +335,7 @@ aléatoire, timidité).
 | `crimson_forest` | champignons géants rouges, hoglins | Bois de higanbana : mousse pourpre, arbres rouges, fleurs — `shared/src/gen.rs:631-654` | `différent` : arbres de 4–6 blocs, pas de verrues ni de lianes | — |
 | `warped_forest` | forêt bleue, endermen | — | `absent` | « Bois d'aoi-onibi » : arbres bleutés et feux follets |
 | `soul_sand_valley` | sable des âmes, feu d'âme, fossiles, ghasts | Vallée des âmes : sable des âmes, onibi, ossements — `shared/src/gen.rs:655-670` | `différent` : pas de fossiles en forme, ossements en colonnes de 1–3 | — |
-| `basalt_deltas` | basalte, magma, cubes de magma | Coulées de basalte (roche remplacée par du basalte) — `shared/src/gen.rs:540-541`, `:600` | `différent` : pas de deltas de lave ni de colonnes ; aucune créature (`server/src/mobs.rs:1077`) | — |
+| `basalt_deltas` | basalte, magma, cubes de magma | Coulées de basalte (roche remplacée par du basalte) — `shared/src/gen.rs:540-541`, `:600` | `différent` : pas de deltas de lave ni de colonnes ; ses créatures sont celles du Nether (yōgan-nuppeppō 100, ōkubi 40 : `yomi_monsters` de `server/src/naissance.rs`, D12b-D12c) | — |
 | `fortress` (set commun 27/4 avec les bastions, poids 2/5) | stèles, verrues, squelettes noirs | Forteresse : donjon 9 × 9, stèle, 2 coffres, 4 ponts de 44 blocs, 1 région de 64 chunks sur 2 — `shared/src/gen.rs:547-589`, `:676-695` | `différent` : ≈ 1/128 chunks contre ≈ 1/1 800 ; plan fixe | — |
 | `bastion_remnant` (poids 3/5) | or, butin, piglins brutes | — | `absent` | « Onigashima en ruine » : château des oni plein d'or |
 | `nether_fossil` (2/1, vallée des âmes) | décor d'os | ossements de la Vallée des âmes — `shared/src/gen.rs:662-669` | `différent` : colonnes au lieu de squelettes | — |

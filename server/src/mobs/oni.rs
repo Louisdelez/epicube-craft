@@ -222,7 +222,7 @@ impl Server {
             return self.spider_finalize(id);
         }
         // Le nuppeppo : sa taille (voir `nuppe`).
-        if kind == mk::NUPPEPPO {
+        if mk::nuppe_kind(kind) {
             return self.nuppe_finalize(id);
         }
         // Le gaki est un oni (ZombifiedPiglin, un Zombie), a son tachi pres.

@@ -220,6 +220,15 @@ pub const GAKI: u8 = 97;
 pub const OKUBI: u8 = 98;
 /// Le modele de l'okubi qui va cracher (la bouche ouverte, les yeux rouges).
 pub const OKUBI_FIRE: u8 = 99;
+/// Le yogan-nuppeppo, l'amas de lave de Yomi (le cube de magma, MagmaCube) : un nuppeppo de braise, de taille 1, 2 ou
+/// 4, 3 d'armure par taille, qui frappe de sa taille plus 2 ; il bondit quatre fois moins souvent mais plus haut,
+/// nage dans la lave, et ne craint pas le feu.
+pub const YOGAN_NUPPE: u8 = 100;
+
+/// Les nuppeppo, a taille (la classe Slime) : le nuppeppo et le yogan-nuppeppo.
+pub fn nuppe_kind(kind: u8) -> bool {
+    matches!(kind, NUPPEPPO | YOGAN_NUPPE)
+}
 
 /// Les assaillants des villages (Raider) : ils ne se blessent pas entre eux.
 pub fn raider(kind: u8) -> bool {
@@ -270,12 +279,12 @@ pub const CHEST_BOAT: u8 = 204;
 pub const WYRM_HP: f64 = 200.0;
 
 pub fn hostile(kind: u8) -> bool {
-    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI)
+    (ZOMBIE..=WYRM).contains(&kind) || matches!(kind, SUNA_ONI | FUNAYUREI | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | JOROGUMO | NUPPEPPO | YAMAUBA | ISHI_MUSHI | MAKURA | TSUKIMONO | KODAMA_MOB | KAMAITACHI | SHACHIHOKO | O_SHACHIHOKO | NOBUSHI | SANZOKU | ONMYOJI | SHIKIGAMI | USHI_ONI | GAKI | OKUBI | YOGAN_NUPPE)
 }
 
 /// Ce que le feu et la lave ne blessent pas (EntityType.fireImmune) : le wanyudo, le gaki, l'okubi.
 pub fn fire_immune(kind: u8) -> bool {
-    matches!(kind, BRAISIER | GAKI | OKUBI)
+    matches!(kind, BRAISIER | GAKI | OKUBI | YOGAN_NUPPE)
 }
 
 /// Les samourais squelettes, de toutes les sortes (AbstractSkeleton) : celui de partout, le yuki-bushi, le
@@ -301,6 +310,14 @@ pub mod nuppe {
         } else {
             0.0
         }
+    }
+    /// Le coup du yogan-nuppeppo : sa taille plus 2, meme le plus petit (MagmaCube.getAttackDamage).
+    pub fn magma_damage(size: u8) -> f64 {
+        size as f64 + 2.0
+    }
+    /// Son armure : 3 par taille (MagmaCube.setSize).
+    pub fn magma_armor(size: u8) -> f64 {
+        3.0 * size as f64
     }
     pub fn speed(size: u8) -> f64 {
         (0.2 + 0.1 * size as f64) * 2.4 / 0.23
@@ -418,6 +435,7 @@ pub fn sheet(kind: u8) -> Sheet {
         GAKI => sh(20.0, 2.4, 5.0, 2.0, 35.0, (0.3, 1.95)),
         // Le ghast : 10 PV, 100 blocs de suivi, 4 x 4 (il vole : sa vitesse vient de ses elans).
         OKUBI => sh(10.0, 2.0, 0.0, 0.0, 100.0, (2.0, 4.0)),
+        YOGAN_NUPPE => sh(1.0, 3.1, 0.0, 0.0, 16.0, (0.26, 0.52)),
         // Le cheval squelette : 15 PV, 0,2 de vitesse ; le cheval zombie : 25 PV, (9 + 3 tirages) / 42,16 de vitesse
         // (0,249 en moyenne). Tous deux de la taille du cheval.
         HONE_UMA => sh(15.0, 1.95, 0.0, 0.0, 16.0, (0.7, 1.6)),

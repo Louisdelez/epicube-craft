@@ -166,6 +166,7 @@ local VOIX: { [number]: { any } } = {
 	[96] = { "cerf", 0.45 },
 	[97] = { "sanglier", 0.6 },
 	[98] = { "yurei", 0.5 },
+	[100] = { "plouf", 0.8 },
 }
 -- `stress` : 0 au repos, 1 blessee, 2 mourante.
 function Bruits.voix(genre: number?, ou: Vector3, stress: number)
@@ -326,6 +327,10 @@ function Bruits.partie(genre: number, hauteur: number, ou: Vector3)
 	elseif genre == 90 then
 		-- L'omamori sauve son porteur.
 		Bruits.jouer("gong", ou, 1.0, 1.25)
+	elseif genre == 96 then
+		-- Le yogan-nuppeppo bondit : un choc grave, plus grave a mesure qu'il est grand (la hauteur est sa taille).
+		local taille = math.clamp(math.floor(hauteur), 1, 4)
+		Bruits.jouer("casse_pierre", ou, 0.25 + 0.08 * taille, 1.1 / math.sqrt(taille))
 	elseif genre == 95 then
 		-- L'okubi va cracher (0), il crache (1).
 		if math.floor(hauteur) == 0 then

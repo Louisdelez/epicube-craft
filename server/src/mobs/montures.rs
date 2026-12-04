@@ -190,7 +190,9 @@ pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
     let worn = [m.head, m.wear[0], m.wear[1], m.wear[2]];
     let points: f64 = worn.iter().flatten().map(|st| items::armor_points(st.id)).sum();
     let tough: f64 = worn.iter().flatten().map(|st| items::armor_toughness(st.id)).sum();
-    (mk::armor(m.kind) + a + points, t + tough)
+    // Le yogan-nuppeppo : 3 par taille.
+    let magma = if m.kind == mk::YOGAN_NUPPE { mk::nuppe::magma_armor(m.size.max(1)) } else { 0.0 };
+    (mk::armor(m.kind) + magma + a + points, t + tough)
 }
 
 /// La marche d'une monture, en blocs par seconde : son attribut de vitesse, a l'echelle de celle de l'uma.

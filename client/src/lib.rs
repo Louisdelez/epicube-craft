@@ -2678,7 +2678,7 @@ impl App {
             .filter_map(|(id, m)| {
                 let (hw, h) = mk::size(m.kind);
                 let (hw, h) = (hw as f32, h as f32);
-                let k = if m.baby { 0.55 } else { 1.0 } * if m.kind == mk::NUPPEPPO { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
+                let k = if m.baby { 0.55 } else { 1.0 } * if mk::nuppe_kind(m.kind) { mk::nuppe::size(m.state.max(0.0) as i16) as f32 } else { 1.0 };
                 let (min, max) = (m.shown - Vec3::new(hw, 0.0, hw) * k, m.shown + Vec3::new(hw, h, hw) * k);
                 ray_box(eye, dir, min, max).filter(|t| *t < block_t.min(4.0 + weapon.reach as f32)).map(|t| (t, *id))
             })
@@ -4107,8 +4107,8 @@ impl App {
             if mk::is_fish(m.kind) {
                 k *= mk::fish_scale(m.kind, m.state.max(0.0) as i16) as f32;
             }
-            // La taille du nuppeppo (son etat).
-            if m.kind == mk::NUPPEPPO {
+            // La taille du nuppeppo et du yogan-nuppeppo (son etat).
+            if mk::nuppe_kind(m.kind) {
                 k *= mk::nuppe::size(m.state.max(0.0) as i16) as f32;
             }
             // Une creature de mod : la silhouette de sa creature de base, a sa taille et a sa teinte.
