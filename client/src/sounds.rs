@@ -37,7 +37,7 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         ARETSUCHI | FUYODO | KINSHI => ("herbe", "terre"),
         HIRUGI_NE => ("bois", "bois"),
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
-        SAND | AKASUNA | GRAVEL | SOUL_SAND => ("sable", "terre"),
+        SAND | AKASUNA | GRAVEL | SOUL_SAND | shared::hakkutsu::HORI_SUNA | shared::hakkutsu::HORI_JARI => ("sable", "terre"),
         SNOW | SNOW_LAYER => ("neige", "terre"),
         PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | KAKAO | SARU | KODAMA => ("bois", "bois"),
@@ -601,6 +601,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
         kind::KANKETSU => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 1.0, 0.5, audio::RANGE * 1.5),
             _ => audio::play_tuned("plouf", Some(at), 0.5, 0.4, audio::RANGE),
+        },
+        // Le hake brosse le sable (0) ou le gravier (1) a fouiller : un frottement sec ; l'objet en sort (2, 3) ; il
+        // brosse un senzankō (4).
+        kind::HAKE => match pitch {
+            0 => audio::play_tuned("pas_sable", Some(at), 0.35, 1.5, audio::RANGE * 0.5),
+            1 => audio::play_tuned("pas_sable", Some(at), 0.35, 1.1, audio::RANGE * 0.5),
+            2 => audio::play_tuned("casse_terre", Some(at), 0.6, 1.2, audio::RANGE),
+            3 => audio::play_tuned("casse_terre", Some(at), 0.6, 0.9, audio::RANGE),
+            _ => audio::play_tuned("pose", Some(at), 0.5, 1.6, audio::RANGE * 0.6),
         },
         // Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).
         kind::TOKONOMA => match pitch {

@@ -883,6 +883,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // Le chikuonki (D16g) : huit planches de toute essence autour d'un diamant ; neuf eclats font la rekōdo « Go ».
     add(v, &["PPP", "PDP", "PPP"], &[('P', ANY_PLANKS), ('D', crate::items::DIAMOND)], crate::chikuonki::CHIKUONKI as Id, 1);
     add_any(v, &[crate::chikuonki::KAKERA; 9], crate::chikuonki::id(crate::chikuonki::GO), 1);
+    // Le hake (D16i) : une plume, un lingot d'akagane, un baton, l'un sur l'autre.
+    add(v, &["F", "C", "S"], &[('F', crate::items::FEATHER), ('C', crate::items::COPPER_INGOT), ('S', crate::items::STICK)], crate::hakkutsu::HAKE, 1);
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.
     add(v, &["SSS", "SLS", "SSS"], &[('S', STICK), ('L', LEATHER)], crate::tokonoma::TOKONOMA as Id, 1);
     add_any(v, &[crate::tokonoma::TOKONOMA as Id, crate::items::GLOW_INK], crate::tokonoma::HOTARU as Id, 1);

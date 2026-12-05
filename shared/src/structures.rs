@@ -246,8 +246,9 @@ fn shrine(dx: i32, dy: i32, dz: i32) -> Cell {
 }
 
 /// Tertre funeraire : dome de terre, chambre de pierre, quatre coffres, et sous la dalle
-/// centrale une charge de feux d'artifice qui n'attend qu'un pas.
-fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool) -> Cell {
+/// centrale une charge de feux d'artifice qui n'attend qu'un pas. Au desert (la pyramide du desert de Minecraft),
+/// le sable du tertre cache, autour de la chambre, du sable a fouiller (D16i).
+fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool, seed: u32) -> Cell {
     let (ax, az) = (dx.abs(), dz.abs());
     let m = ax.max(az);
     let inside = |y: i32| dx * dx + dz * dz + (y * 8 / 5).pow(2) <= 49;
@@ -276,6 +277,9 @@ fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool) -> Cell {
         return None;
     }
     let skin = !inside(dy + 1);
+    if sandy && !skin && (1..=3).contains(&dy) && hash(dx, dy, dz, seed ^ 0x6B0F) % 5 == 0 {
+        return Some((crate::hakkutsu::HORI_SUNA, crate::hakkutsu::meta(crate::hakkutsu::KOFUN)));
+    }
     some(match (sandy, skin) {
         (true, _) => SAND,
         (false, true) => GRASS,
@@ -316,8 +320,13 @@ fn temple(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
     }
 }
 
-/// Torii d'obsidienne effondre : un cadre incomplet, des eclats au sol, un coffre.
+/// Torii d'obsidienne effondre : un cadre incomplet, des eclats au sol, un coffre ; enfoui dessous, du gravier a
+/// fouiller (les ruines enfouies de Minecraft, D16i), un sur vingt-trois de la table rare.
 fn ruin(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
+    if dy < 0 {
+        let table = if r % 23 == 2 { crate::hakkutsu::TRAIL_RARE } else { crate::hakkutsu::TRAIL };
+        return (r % 4 == 1).then_some((crate::hakkutsu::HORI_JARI, crate::hakkutsu::meta(table)));
+    }
     if dz == 0 && (-1..=2).contains(&dx) && (0..=4).contains(&dy) {
         let frame = dx == -1 || dx == 2 || dy == 0 || dy == 4;
         // Il manque toujours des blocs : jamais un cadre complet.
@@ -417,7 +426,7 @@ pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
                 }
                 Kind::Kofun => {
                     if dx.abs().max(dz.abs()) <= 7 {
-                        put(c, s.y, -2, 5, dx * dx + dz * dz <= 49, &|dy| kofun(dx, dy, dz, sandy));
+                        put(c, s.y, -2, 5, dx * dx + dz * dz <= 49, &|dy| kofun(dx, dy, dz, sandy, s.seed));
                     }
                 }
                 Kind::Temple => {
@@ -427,7 +436,7 @@ pub fn build(c: &mut Chunk, seed: u32, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
                 }
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
-                        put(c, h, 0, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
+                        put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
                     }
                 }
             }
@@ -555,6 +564,12 @@ mod tests {
             assert_eq!(tomb(dx, -1, dz).0, EXPLOSIVE);
         }
         assert_eq!(tomb(0, 2, -6).0, AIR, "le couloir d'entree");
+        // Au desert, le tertre cache du sable a fouiller, jamais ailleurs.
+        let count = |sandy: bool| (-7..=7).flat_map(|dx| (-2..=5).flat_map(move |dy| (-7..=7).map(move |dz| (dx, dy, dz)))).filter(|&(dx, dy, dz)| kofun(dx, dy, dz, sandy, 5).is_some_and(|c| c.0 == crate::hakkutsu::HORI_SUNA)).count();
+        assert!(count(true) >= 10 && count(false) == 0, "{}", count(true));
+        // Sous le torii en ruine, du gravier a fouiller.
+        let s = find(Kind::Ruin);
+        assert!(census(&s).get(&crate::hakkutsu::HORI_JARI).copied().unwrap_or(0) >= 3);
 
         // Temple : la corde entre ses deux piquets, un distributeur au-dessus de chaque mur porteur.
         let s = find(Kind::Temple);

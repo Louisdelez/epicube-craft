@@ -45,6 +45,7 @@ mod suisho;
 mod goke;
 mod kanketsu;
 mod hachi;
+mod hakkutsu;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -1045,6 +1046,7 @@ impl Server {
             Ok("goke") => srv.demo_goke(),
             Ok("kanketsu") => srv.demo_kanketsu(),
             Ok("hachi") => srv.demo_hachi(),
+            Ok("hakkutsu") => srv.demo_hakkutsu(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -3151,6 +3153,10 @@ impl Server {
                     }
                     c.inv_dirty = true;
                 }
+                return true;
+            }
+            // Le hake brosse le sable ou le gravier a fouiller (voir `hakkutsu`).
+            if shared::hakkutsu::is(b) && self.hakkutsu_brush(id, pos, [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]]) {
                 return true;
             }
             // Les cisailles sculptent la kabocha : un visage tourne vers la face visee (vers le joueur si l'on vise le

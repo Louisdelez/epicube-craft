@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::chikuonki::END;
+pub const HIGH_END: B = crate::hakkutsu::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1119,6 +1119,12 @@ pub mod t {
     /// Le chikuonki : son flanc, son dessus ; puis la note de musique qui s'en echappe.
     pub const CHIKUONKI: u16 = DECOR0 + 45;
     pub const ONPU: u16 = DECOR0 + 47;
+    /// Les icones du hake et des tessons (`items::LATE_BASE` + 100 et au-dela) : la rangee libre sous les etoffes
+    /// des bannieres, au bas de la quatrieme page (sous 4096, comme les icones que l'experience Roblox lit).
+    pub const ITEM_LATE7: u16 = PAGE4 + 960;
+    /// L'archeologie, au bas de la sixieme page (sous les modeles de creatures) : le sable a fouiller a ses quatre
+    /// usures, puis le gravier.
+    pub const HORI: u16 = PAGE5 + 1024 + 28 * 32;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -2409,6 +2415,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
         BONSHO => t::BONSHO + matches!(f, 2 | 3) as u16,
         crate::chikuonki::CHIKUONKI => t::CHIKUONKI + (f == 2) as u16,
+        crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as u16 + crate::hakkutsu::dusted(m) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;

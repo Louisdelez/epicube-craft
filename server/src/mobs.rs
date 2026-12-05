@@ -3790,6 +3790,10 @@ impl Server {
         if self.hito_interact(id, mob_id) {
             return;
         }
+        // Le hake brosse une ecaille au senzankō (voir `hakkutsu`).
+        if self.hakkutsu_scute(id, mob_id) {
+            return;
+        }
         // Le kesaran : lui tendre un objet, le lui reprendre (voir `kesaran`).
         if self.kesaran_interact(id, mob_id) {
             return;

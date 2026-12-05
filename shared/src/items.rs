@@ -476,7 +476,7 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-pub const LATE_END: Id = LATE_BASE + 100;
+pub const LATE_END: Id = LATE_BASE + 124;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -821,7 +821,7 @@ pub fn max_dur(id: Id) -> u16 {
         // coups.
         Some((_, tier)) => [59, 131, 250, 1561, 2031, 190, 32][tier as usize],
         None => match id {
-            LIGHTER | FISHING_ROD => 64,
+            LIGHTER | FISHING_ROD | crate::hakkutsu::HAKE => 64,
             // Sept crans par coup de baton au sanglier.
             DAIKON_STICK => 25,
             // Un cran par coup de baton au yōgan-gani.
@@ -1204,6 +1204,8 @@ pub fn icon(id: Id) -> u16 {
         let k = id - LATE_BASE;
         if k < 16 {
             t::ITEM_LATE + k
+        } else if k >= 100 {
+            t::ITEM_LATE7 + (k - 100)
         } else if k >= 77 {
             t::ITEM_LATE6 + (k - 77)
         } else if k >= 72 {
@@ -1639,6 +1641,10 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
     }
+    // Le sable et le gravier a fouiller ne rendent rien (leur objet ne sort qu'au hake).
+    if crate::hakkutsu::is(b) {
+        return vec![];
+    }
     // La roche-mere de suishō ne rend rien ; une pousse, elle-meme au Toucher de soie seulement ; le kage-shōji,
     // toujours lui-meme.
     if b == crate::suisho::BUDDING || (matches!(b, crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L) && ench.level(crate::ench::SILK_TOUCH) == 0) {
@@ -1971,7 +1977,7 @@ pub fn name(id: Id) -> String {
             return n;
         }
     }
-    if let Some(n) = crate::chikuonki::name(id) {
+    if let Some(n) = crate::chikuonki::name(id).or_else(|| crate::hakkutsu::name(id)) {
         return n;
     }
     if let Some(n) = crate::copper::name(id) {
@@ -2297,6 +2303,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::tokonoma::HOTARU as Id => "Hotaru-tokonoma",
             _ if id == crate::kakejiku::KAKEJIKU as Id => "Kakejiku",
             _ if id == crate::chikuonki::CHIKUONKI as Id => "Chikuonki",
+            _ if id == crate::hakkutsu::HORI_SUNA as Id => "Sable à fouiller",
+            _ if id == crate::hakkutsu::HORI_JARI as Id => "Gravier à fouiller",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

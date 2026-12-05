@@ -46,6 +46,10 @@ const PAGE4_CELLS: usize = PER_ROW * 4;
 /// (`models::cell_origin`).
 pub const PAGE5_Y: usize = 4 * AT + 16 * TILE;
 const PAGE5_CELLS: usize = PER_ROW * 4;
+/// Puis la sixieme page, sous les modeles de creatures (six rangees de cases de modele, 24 rangees de tuiles) :
+/// deux rangees (trois rangees de tuiles). Dessous viennent les tuiles de l'archeologie (`t::HORI`).
+const PAGE6_Y: usize = 5 * AT + 24 * TILE;
+const PAGE6_CELLS: usize = PER_ROW * 2;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -75,6 +79,8 @@ pub enum Pat {
     Glow,
     /// Ecailles : arcs de la seconde couleur.
     Scales,
+    /// Le motif d'un tesson de haniwa (`hakkutsu::motif`), grave dans la seconde couleur sur les grandes faces.
+    Motif(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -195,6 +201,13 @@ fn texel(mat: Mat, px: usize, py: usize, w: usize, h: usize, seed: u32) -> [u8; 
             let k = (px + (py / 2 % 2) * 2) % 4;
             if (k == 0 && py % 2 == 0) || (k == 1 && py % 2 == 1) {
                 col = mat.alt;
+            }
+        }
+        Pat::Motif(k) => {
+            let (u, v) = ((px as f32 + 0.5) / w as f32, (py as f32 + 0.5) / h as f32);
+            if w >= 8 && h >= 8 && crate::hakkutsu::motif(k as usize, u, v) {
+                col = mat.alt;
+                t = 0;
             }
         }
     }
@@ -424,7 +437,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
                 Some(((j % PER_ROW) * ICELL, PAGE4_Y + (j / PER_ROW) * ICELL, ICELL))
             } else {
                 let j = j - PAGE4_CELLS;
-                (j < PAGE5_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE5_Y + (j / PER_ROW) * ICELL, ICELL))
+                if j < PAGE5_CELLS {
+                    Some(((j % PER_ROW) * ICELL, PAGE5_Y + (j / PER_ROW) * ICELL, ICELL))
+                } else {
+                    let j = j - PAGE5_CELLS;
+                    (j < PAGE6_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE6_Y + (j / PER_ROW) * ICELL, ICELL))
+                }
             }
         }
     }
@@ -799,7 +817,8 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(PAGE6_Y + 2 * ICELL <= 5 * AT + (shared::blocks::t::HORI as usize - 5 * 1024) / 32 * TILE, "les cases de la sixieme page passent sous les tuiles de l'archeologie");
         let mut names = std::collections::HashSet::new();
         for id in ids() {
             let kit = itemdefs::design(id);

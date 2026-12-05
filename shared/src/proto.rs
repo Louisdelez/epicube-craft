@@ -270,6 +270,8 @@ pub mod sound {
     pub const TOKONOMA: u8 = 118;
     /// Un chikuonki commence la rekōdo `k` (k + 1) ou se tait (0).
     pub const CHIKUONKI: u8 = 119;
+    /// Le hake brosse le sable (0) ou le gravier (1) a fouiller ; l'objet en sort (2, 3) ; il brosse un senzankō (4).
+    pub const HAKE: u8 = 120;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

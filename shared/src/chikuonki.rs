@@ -130,7 +130,7 @@ mod tests {
         assert_eq!(disc(id(21)), Some(21));
         assert_eq!(disc(KAKERA), None);
         assert_eq!(id(21) + 1, KAKERA);
-        assert_eq!(KAKERA + 1, crate::items::LATE_END);
+        assert_eq!(KAKERA + 1, crate::hakkutsu::HAKE);
         assert_eq!(crate::items::name(id(1)), "Rekōdo « Neko »");
         assert_eq!(crate::items::name(KAKERA), "Éclat de rekōdo");
         assert_eq!(crate::items::max_stack(id(3)), 1);

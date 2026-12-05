@@ -21,6 +21,7 @@ mod itemdefs;
 mod items3d;
 mod kakejiku;
 mod chikuonki;
+mod hakkutsu;
 mod kanban;
 mod livre;
 mod library;
@@ -2232,6 +2233,16 @@ impl App {
                             if self.pos.distance(at) <= shared::chikuonki::RANGE as f32 {
                                 self.info = Some((format!("En écoute : Rekōdo « {} »", d.title), 4.0));
                             }
+                        }
+                    }
+                    // Le hake brosse : un peu de poussiere de sable ou de gravier saute ; l'objet sorti, davantage.
+                    if kind == shared::proto::sound::HAKE && pitch < 4 {
+                        let seed = (self.clock * 1000.0) as u32;
+                        let tile = if pitch % 2 == 0 { blocks::t::SAND } else { blocks::t::GRAVEL };
+                        for k in 0..if pitch < 2 { 4 } else { 10 } {
+                            let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], seed) & 0xFFFF) as f32 / 65535.0;
+                            let off = Vec3::new(rnd(0) - 0.5, rnd(1) - 0.5, rnd(2) - 0.5) * 1.1;
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.8, off.z), life: 0.5 + rnd(3) * 0.3, tile, grav: 1.0 });
                         }
                     }
                     // Un kesaran se dedouble : des coeurs.

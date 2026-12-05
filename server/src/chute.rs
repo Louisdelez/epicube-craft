@@ -23,7 +23,7 @@ pub struct Falling {
 
 /// Les blocs qui tombent.
 pub fn falls(b: B) -> bool {
-    matches!(b, blocks::SAND | blocks::AKASUNA | blocks::GRAVEL | blocks::ANVIL | blocks::RYU_TAMA) || shared::dyes::powder_color(b).is_some()
+    matches!(b, blocks::SAND | blocks::AKASUNA | blocks::GRAVEL | blocks::ANVIL | blocks::RYU_TAMA) || shared::dyes::powder_color(b).is_some() || shared::hakkutsu::is(b)
 }
 
 /// Une case ou un bloc peut tomber (`FallingBlock.isFree`) : l'air, un fluide, ce qui se remplace.
@@ -107,6 +107,10 @@ impl Server {
             }
             if broken {
                 self.sound(cell, shared::proto::sound::ANVIL, 0);
+            } else if shared::hakkutsu::is(b) {
+                // Le sable et le gravier a fouiller se brisent en touchant le sol, avec leur objet
+                // (BrushableBlock : la chute ne les repose pas).
+                self.sound(cell, shared::proto::sound::HAKE, crate::hakkutsu::S_DONE + (b == shared::hakkutsu::HORI_JARI) as u8);
             } else if lands {
                 // La poudre de shikkui qui se pose dans l'eau, ou contre elle, durcit (ConcretePowderBlock.onLand).
                 let hard = shared::dyes::powder_color(b).filter(|_| self.world.get(cell).is_some_and(|x| x.0 == blocks::WATER) || self.powder_wet(cell));

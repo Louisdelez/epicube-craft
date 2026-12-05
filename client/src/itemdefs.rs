@@ -82,6 +82,8 @@ pub fn pose(id: Id) -> Pose {
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
         _ if shared::chikuonki::disc(id).is_some() || id == shared::chikuonki::KAKERA => Pose::Flat,
+        _ if shared::hakkutsu::motif(id).is_some() => Pose::Flat,
+        shared::hakkutsu::HAKE => Pose::Roll(-24.0),
         CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
@@ -1471,6 +1473,24 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 8.0, 0.0], [5.0, 5.0, 0.8], m(DISC_LABELS[k2 % DISC_LABELS.len()]));
             k.b([0.0, 9.4, 0.0], [3.0, 0.6, 0.9], m(DISC_INKS[k2 % DISC_INKS.len()]));
             k.b([0.0, 8.0, 0.0], [1.0, 1.0, 1.0], INK);
+        }
+        // Le hake : un manche de bambou, une virole d'akagane, un large pinceau de crins clairs.
+        shared::hakkutsu::HAKE => {
+            k.b([0.0, 4.0, 0.0], [1.6, 8.0, 1.6], BAMBOO);
+            k.b([0.0, 0.4, 0.0], [1.9, 0.8, 1.9], DARKWOOD);
+            k.b([0.0, 8.8, 0.0], [4.6, 1.8, 2.0], mp(0xD07A4A, Pat::Metal));
+            k.b([0.0, 12.0, 0.0], [5.4, 4.6, 1.8], ma(0xEAD8B0, 0xC8B088, Pat::Grain));
+            k.b([0.0, 14.6, 0.0], [5.0, 0.8, 1.4], m(0xB8A078));
+        }
+        // Un tesson de haniwa : un eclat de terre cuite, son motif grave en brun sur la face, ses bords casses.
+        _ if shared::hakkutsu::motif(id).is_some() => {
+            let k2 = shared::hakkutsu::motif(id).unwrap_or(0) as u8;
+            let clay = m(0xC4693E);
+            k.b([0.0, 8.0, 0.0], [11.0, 11.0, 1.0], ma(0xC4693E, 0x5A2A1A, Pat::Motif(k2)));
+            k.b([-6.0, 9.0, 0.0], [1.4, 7.0, 0.9], clay);
+            k.b([6.0, 7.0, 0.0], [1.4, 6.0, 0.9], clay);
+            k.b([1.0, 14.0, 0.0], [7.0, 1.4, 0.9], clay);
+            k.b([-1.0, 2.0, 0.0], [6.0, 1.4, 0.9], clay);
         }
         // L'eclat de rekōdo : un morceau de laque noire, un coin d'etiquette.
         _ if id == shared::chikuonki::KAKERA => {

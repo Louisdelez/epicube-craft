@@ -9196,6 +9196,36 @@ pub fn paint(img: &mut Img) {
     wall(WALL_PAL, 56).blit(img, t::COBBLE, 255);
     Canvas::tiled(&SAND, SAND_PAL).sprinkle(&["a"], SAND_PAL, 30, 61).sprinkle(&["c"], SAND_PAL, 22, 62).blit(img, t::SAND, 255);
     Canvas::tiled(&GRAVEL, GRAVEL_PAL).sprinkle(&["c"], GRAVEL_PAL, 20, 63).sprinkle(&["j"], GRAVEL_PAL, 14, 64).blit(img, t::GRAVEL, 255);
+    // Le sable et le gravier a fouiller (D16i), a leurs quatre usures : des grains tasses plus sombres, un tesson
+    // ocre a demi enfoui qui se degage, et les traits du hake qui s'y creusent.
+    let sand = Canvas::tiled(&SAND, SAND_PAL).sprinkle(&["a"], SAND_PAL, 30, 61).sprinkle(&["c"], SAND_PAL, 22, 62);
+    let gravel = Canvas::tiled(&GRAVEL, GRAVEL_PAL).sprinkle(&["c"], GRAVEL_PAL, 20, 63).sprinkle(&["j"], GRAVEL_PAL, 14, 64);
+    for (k, base) in [sand, gravel].into_iter().enumerate() {
+        for d in 0..4u16 {
+            let mut c = base.clone();
+            for y in 0..N {
+                for x in 0..N {
+                    let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let px = c.px[y * N + x];
+                    let rgb = px & 0xFF_FFFF;
+                    let g = hash(x as i32, y as i32, k as i32, 471);
+                    // Les grains tasses depuis des siecles.
+                    let mut out = if g % 11 == 0 { tone(rgb, 0.78) } else if g % 17 == 1 { tone(rgb, 0.9) } else { rgb };
+                    // Le tesson enfoui : de plus en plus de lui a chaque usure.
+                    let r = ((fx - 16.0) / 7.0).powi(2) + ((fy - 18.0) / 4.5).powi(2);
+                    let shown = [0.0, 0.35, 0.7, 1.0][d as usize];
+                    if r < shown {
+                        out = if r > shown - 0.18 { 0x7A3A22 } else if (fx as i32 + fy as i32) % 7 == 0 { 0x9A4A2A } else { 0xC4693E };
+                    } else if d > 0 && (fy as i32) % 5 == 2 && ((fx - 16.0).abs() as u16) < 6 + 3 * d {
+                        // Les traits du hake, en travers.
+                        out = tone(rgb, 1.12);
+                    }
+                    c.px[y * N + x] = 0xFF00_0000 | out;
+                }
+            }
+            c.blit(img, t::HORI + 4 * k as u16 + d, 255);
+        }
+    }
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

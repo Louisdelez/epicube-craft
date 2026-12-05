@@ -128,6 +128,9 @@ impl Server {
         if !self.world.songs.is_empty() || rt % 200 == 0 {
             self.chikuonki_tick(rt);
         }
+        if !self.world.brushing.is_empty() {
+            self.hakkutsu_tick(rt);
+        }
         if rt % HOPPER_BEATS == 0 {
             self.tick_hoppers();
         }
