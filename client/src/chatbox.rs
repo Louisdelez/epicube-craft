@@ -176,7 +176,7 @@ impl App {
                 if drawn >= limit {
                     break;
                 }
-                ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, 0.45 * a]);
+                ui.rect(x, y, width, line_h, [0.0, 0.0, 0.02, 0.9 * self.text_bg * a]);
                 ui.text(x + 3.0 * s, y + 1.0 * s, s, line, color);
                 y -= line_h;
                 drawn += 1;

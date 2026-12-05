@@ -992,9 +992,16 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], 
 const BENCH_WARMUP: f32 = 14.0;
 
 /// Aretes d'un cube : contour du bloc vise.
-fn push_outline(out: &mut Vec<Vtx>, p: IVec3) {
+/// Le contour du bloc vise : un fil d'encre fin, ou (contraste eleve) un trait epais, noir cerne de blanc.
+fn push_outline(out: &mut Vec<Vtx>, p: IVec3, strong: bool) {
     let c = p.as_vec3() + Vec3::splat(0.5);
-    let (h, th) = (0.502, 0.006);
+    if strong {
+        push_edges(out, c, 0.504, 0.016, [245, 245, 245, 255]);
+    }
+    push_edges(out, c, 0.502, if strong { 0.01 } else { 0.006 }, [12, 12, 12, 255]);
+}
+
+fn push_edges(out: &mut Vec<Vtx>, c: Vec3, h: f32, th: f32, col: [u8; 4]) {
     for axis in 0..3 {
         for (a, b) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
             let mut off = [0.0f32; 3];
@@ -1002,7 +1009,7 @@ fn push_outline(out: &mut Vec<Vtx>, p: IVec3) {
             half[axis] = h;
             off[(axis + 1) % 3] = a * h;
             off[(axis + 2) % 3] = b * h;
-            push_box(out, c, yaw_basis(0.0), Vec3::from(off), Vec3::from(half), [12, 12, 12, 255], Tex::Flat, [0, 0, 255, 0]);
+            push_box(out, c, yaw_basis(0.0), Vec3::from(off), Vec3::from(half), col, Tex::Flat, [0, 0, 255, 0]);
         }
     }
 }
@@ -1102,6 +1109,14 @@ pub struct App {
     /// Temps depuis le dernier appui sur « avancer », course lancee par deux appuis, delai avant de ressauter.
     tap_t: f32,
     sprint_latch: bool,
+    /// L'accroupi et la course enclenches d'un appui (reglages a bascule).
+    sneak_on: bool,
+    sprint_on: bool,
+    /// Les particules deja eclaircies (reglage des particules).
+    part_mark: usize,
+    /// Reglages qu'on lit en dessinant l'interface : l'indicateur d'attaque, l'opacite du fond des textes.
+    pub attack_indicator: u8,
+    pub text_bg: f32,
     jump_cd: f32,
     /// Vitesse qu'aura le corps a la fin de l'image en cours (il se deplace a sa vitesse moyenne).
     vel_end: Vec3,
@@ -1429,6 +1444,11 @@ impl App {
             space_t: 1.0,
             tap_t: 1.0,
             sprint_latch: false,
+            sneak_on: false,
+            sprint_on: false,
+            part_mark: 0,
+            attack_indicator: 0,
+            text_bg: 0.5,
             jump_cd: 0.0,
             vel_end: Vec3::ZERO,
             leap: None,
@@ -3468,7 +3488,8 @@ impl App {
             // Dans la tōmegane, le regard se deplace huit fois moins vite (comme Minecraft).
             let sens = st.sens * if self.scope > 0.0 { 0.125 } else { 1.0 };
             self.yaw -= inp.dx * 0.0025 * sens;
-            self.pitch = (self.pitch - inp.dy * 0.0025 * sens).clamp(-1.55, 1.55);
+            let dy = if st.invert_y { -inp.dy } else { inp.dy };
+            self.pitch = (self.pitch - dy * 0.0025 * sens).clamp(-1.55, 1.55);
         }
         // Couche dans le futon : on ne bouge plus, on regarde seulement ; Maj fait se relever.
         if let Some(bed) = self.sleep_at {
@@ -3560,6 +3581,13 @@ impl App {
                 wish = fwd * sy + right * sx;
             }
             jump = inp.down(k.key(Act::Jump));
+            // Accroupi et course a bascule : un appui les enclenche, un autre les defait.
+            if st.toggle_sneak && inp.pressed.contains(&k.key(Act::Down)) {
+                self.sneak_on = !self.sneak_on;
+            }
+            if st.toggle_sprint && inp.pressed.contains(&k.key(Act::Sprint)) {
+                self.sprint_on = !self.sprint_on;
+            }
             // Courir : la touche tenue, ou deux appuis rapproches sur « avancer » (la course dure tant qu'on avance).
             let forward = k.key(Act::Forward);
             self.tap_t += dt;
@@ -3573,8 +3601,20 @@ impl App {
                 self.sprint_latch = false;
             }
             let ahead = inp.down(forward) || inp.stick.is_some_and(|st| st.1 > 0.5);
-            sprint = (inp.down(k.key(Act::Sprint)) || self.sprint_latch) && self.hunger > 6.0 && ahead;
-            down = inp.down(k.key(Act::Down));
+            if !ahead {
+                self.sprint_on = false;
+            }
+            let held = if st.toggle_sprint { self.sprint_on } else { inp.down(k.key(Act::Sprint)) };
+            sprint = (held || self.sprint_latch) && self.hunger > 6.0 && ahead;
+            down = if st.toggle_sneak { self.sneak_on } else { inp.down(k.key(Act::Down)) };
+            // Le saut automatique : au sol, en avancant contre une marche d'un bloc qu'on peut gravir.
+            if st.auto_jump && self.on_ground && !self.fly && wish.length_squared() > 0.01 {
+                let ahead_p = self.pos + wish.normalize() * (HALF_W + 0.35);
+                let step = |dy: f32| shared::blocks::solid(self.world.block_at(ahead_p + Vec3::Y * dy), 0);
+                if step(0.5) && !step(1.5) && !step(2.5) && !shared::blocks::solid(self.world.block_at(self.pos + Vec3::Y * 2.5), 0) {
+                    jump = true;
+                }
+            }
         }
         if self.auto_walk > 0.0 {
             self.auto_walk -= dt;
@@ -4186,6 +4226,7 @@ impl App {
                 _ => {}
             }
         }
+        (self.attack_indicator, self.text_bg) = (st.attack_indicator, st.text_bg);
         if st.view != self.view {
             self.view = st.view;
             self.net.send(ClientMsg::SetView(st.view as u8));
@@ -4606,7 +4647,22 @@ impl App {
                 p.life = 0.0;
             }
         }
+        // Particules reduites (deux sur trois gardees) ou minimales (une sur dix) : on eclaircit celles de l'image.
+        if st.particles > 0 {
+            let keep = if st.particles == 1 { 0.66 } else { 0.1 };
+            let mut r = (self.clock.to_bits() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let from = self.part_mark.min(self.particles.len());
+            for p in self.particles[from..].iter_mut() {
+                r ^= r << 13;
+                r ^= r >> 7;
+                r ^= r << 17;
+                if (r >> 40) as f32 / (1u64 << 24) as f32 > keep {
+                    p.life = 0.0;
+                }
+            }
+        }
         self.particles.retain(|p| p.life > 0.0);
+        self.part_mark = self.particles.len();
         self.tick_sparks(dt);
 
         // Camera : balancement en marchant, champ elargi en courant.
@@ -4622,6 +4678,7 @@ impl App {
         eye += right * (self.bob.sin() * 0.035 * sway) + Vec3::Y * ((self.bob * 2.0).sin().abs() * 0.045 * sway);
         // Le champ de vision s'elargit de 15 % en courant, de 10 % en vol.
         let wide = if sprinting { 1.15 } else if self.fly { 1.1 } else { 1.0 };
+        let wide = 1.0 + (wide - 1.0) * st.fov_effects;
         self.fov += (st.fov * wide - self.fov) * (dt * 8.0).min(1.0);
         let dir = look;
         // La tōmegane grossit dix fois (le champ de vision multiplie par 0,1).
@@ -4629,7 +4686,7 @@ impl App {
         let mut proj = Mat4::perspective_rh(fov.to_radians(), w / h, gfx::NEAR, gfx::FAR);
         // Nausee : l'image se tord en tournant, comme GameRenderer (intensite au carre, 7 degres par tick).
         if self.spin > 0.0 {
-            let f1 = self.spin * self.spin;
+            let f1 = self.spin * self.spin * st.distortion;
             let f2 = (5.0 / (f1 * f1 + 5.0) - f1 * 0.04).powi(2);
             let axis = Vec3::new(0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2);
             let speed = if self.fx(shared::effects::NAUSEA).is_some() { 7.0 } else { 20.0 };
@@ -4652,7 +4709,7 @@ impl App {
         };
         // Un coup recu fait pencher la tete un instant.
         let jolt = (self.hurt_t / 0.4).clamp(0.0, 1.0);
-        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * if jolt > 0.0 { 1.0 } else { 0.0 };
+        let roll = ((1.0 - jolt).powi(2) * std::f32::consts::PI).sin() * 0.12 * st.damage_tilt * if jolt > 0.0 { 1.0 } else { 0.0 };
         let view = Mat4::look_to_rh(eye, dir, Quat::from_axis_angle(dir, roll) * Vec3::Y);
 
         // Ciel : 0 = lever du soleil, 0.25 = midi, 0.5 = coucher, 0.75 = minuit.
@@ -4702,7 +4759,8 @@ impl App {
             zenith = dull(zenith, self.rain, thunder);
             horizon = dull(horizon, self.rain, thunder);
             daylight *= (1.0 - self.rain * 5.0 / 16.0) * (1.0 - thunder * 5.0 / 16.0);
-            if self.flash > 0.0 {
+            // L'eclat de l'eclair, sauf si on l'a masque (accessibilite).
+            if self.flash > 0.0 && !st.hide_lightning {
                 let f = (self.flash / 0.35).min(1.0);
                 zenith = zenith.map(|x| x + (0.9 - x) * f);
                 horizon = horizon.map(|x| x + (0.95 - x) * f);
@@ -4729,7 +4787,7 @@ impl App {
         if blind {
             (fog[3], fog_end) = (0.0, 5.0);
         } else if self.fx(shared::effects::DARKNESS).is_some() {
-            fog_end = fog_end.min(16.0 + 10.0 * (self.clock * 1.6).sin().abs());
+            fog_end = fog_end.min(16.0 + 10.0 * st.darkness_pulse * (self.clock * 1.6).sin().abs());
             fog[3] = fog[3].min(fog_end * 0.3);
         }
         self.underwater = self.world.block_at(eye) == WATER;
@@ -4764,7 +4822,7 @@ impl App {
             view_proj: (proj * view).to_cols_array_2d(),
             cam: [eye.x, eye.y, eye.z, self.clock],
             fog,
-            params: [daylight, fog_end, 0.0, ambient],
+            params: [daylight, fog_end, st.brightness, ambient],
             sun: [sun_tint[0], sun_tint[1], sun_tint[2], 0.0],
         };
 
@@ -5890,7 +5948,7 @@ impl App {
             self.push_weather(&mut overlay, eye);
         }
         if let Some((p, _)) = self.target {
-            push_outline(&mut ents, p);
+            push_outline(&mut ents, p, st.outline);
             if let Some(frac) = self.dig_frac {
                 // Fissures de plus en plus marquees sur le bloc vise.
                 let stage = ((frac * 4.0) as u16).min(3);
@@ -6166,6 +6224,8 @@ pub struct Shell {
     /// Dans les parametres : la page des volumes est-elle affichee ?
     pub sound_page: bool,
     pub perf_page: bool,
+    /// La page Accessibilite des parametres.
+    pub access_page: bool,
     /// Page des controles, et l'action dont on attend la nouvelle touche.
     pub keys_page: bool,
     pub rebinding: Option<usize>,
@@ -6728,7 +6788,7 @@ impl Shell {
                     view_proj: Mat4::IDENTITY.to_cols_array_2d(),
                     cam: [0.0; 4],
                     fog: [0.0, 0.0, 0.0, 1.0],
-                    params: [1.0, 2.0, 0.0, 1.0],
+                    params: [1.0, 2.0, 0.5, 1.0],
                     sun: [1.0; 4],
                 };
                 gfx.render(&u, Post { tan_half: 1.0, ink: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
@@ -7159,6 +7219,7 @@ pub fn run() {
         drag: None,
         sound_page: false,
         perf_page: false,
+        access_page: false,
         keys_page: false,
         rebinding: None,
         mic: None,
@@ -7224,7 +7285,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -7253,6 +7314,10 @@ pub fn run() {
         }
         Some("pause") => shell.screen = Screen::Pause,
         Some("parametres") => shell.screen = Screen::Settings,
+        Some("accessibilite") => {
+            shell.screen = Screen::Settings;
+            shell.access_page = true;
+        }
         Some("skin") => {
             shell.screen = Screen::Settings;
             shell.skin = Some(skin::Editor::open());

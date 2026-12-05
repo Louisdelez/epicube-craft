@@ -2,7 +2,7 @@ struct U {
     view_proj: mat4x4<f32>,
     cam: vec4<f32>,    // xyz = camera, w = secondes ecoulees
     fog: vec4<f32>,    // rgb = couleur du brouillard, a = debut
-    params: vec4<f32>, // x = lumiere du jour, y = fin du brouillard, w = lumiere minimale
+    params: vec4<f32>, // x = lumiere du jour, y = fin du brouillard, z = luminosite reglee, w = lumiere minimale
     sun: vec4<f32>,    // rgb = teinte de la lumiere du ciel
 };
 
@@ -57,6 +57,16 @@ fn tex(uv: vec2<f32>) -> vec4<f32> {
     return textureSampleGrad(atlas, samp, vec2<f32>(uv.x, uv.y - page), i32(page), dpdx(uv), dpdy(uv));
 }
 
+// La luminosite reglee (params.z, 0,5 par defaut) : au-dessus, la courbe claire de Minecraft (1 - (1 - v)^4) ;
+// au-dessous, des ombres plus profondes.
+fn gamma(v: f32) -> f32 {
+    let k = u.params.z * 2.0 - 1.0;
+    if (k >= 0.0) {
+        return mix(v, 1.0 - pow(1.0 - v, 4.0), k);
+    }
+    return mix(v, v * v, -k);
+}
+
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
 fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
     let base = t.rgb * i.color.rgb * i.tint;
@@ -64,8 +74,8 @@ fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
         return base;
     }
     // Le ciel eclaire avec sa propre teinte (bleutee la nuit), les torches en orange chaud.
-    let sky = pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x)) * u.sun.rgb;
-    let blk = pow(0.8, 15.0 * (1.0 - i.light.y)) * vec3<f32>(1.0, 0.85, 0.62);
+    let sky = gamma(pow(0.8, 15.0 * (1.0 - i.light.x * u.params.x))) * u.sun.rgb;
+    let blk = gamma(pow(0.8, 15.0 * (1.0 - i.light.y))) * vec3<f32>(1.0, 0.85, 0.62);
     var lit = max(sky, blk);
     // Ombres en paliers, comme sur un celluloid.
     // Aplats de celluloid : on arrondit l'intensite, pas chaque couleur a part

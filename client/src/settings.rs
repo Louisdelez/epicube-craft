@@ -44,6 +44,27 @@ pub struct Settings {
     pub address: String,
     /// Touches du jeu.
     pub controls: crate::controls::Controls,
+    /// Luminosite (le gamma de Minecraft) : 0 sombre, 1 lumineux.
+    pub brightness: f32,
+    /// Particules : 0 toutes, 1 reduites, 2 minimales.
+    pub particles: u8,
+    /// La souris inversee de haut en bas ; le saut automatique ; accroupi et course qu'on enclenche d'un appui.
+    pub invert_y: bool,
+    pub auto_jump: bool,
+    pub toggle_sneak: bool,
+    pub toggle_sprint: bool,
+    /// Accessibilite : force des distorsions (nausee, porte), des effets sur le champ de vision, de l'inclinaison au
+    /// coup recu, de la pulsation de l'obscurite ; les eclairs sans eclat ; l'opacite du fond des textes.
+    pub distortion: f32,
+    pub fov_effects: f32,
+    pub damage_tilt: f32,
+    pub darkness_pulse: f32,
+    pub hide_lightning: bool,
+    pub text_bg: f32,
+    /// Indicateur d'attaque : 0 sous le viseur, 1 a cote de la barre rapide, 2 aucun.
+    pub attack_indicator: u8,
+    /// Contour du bloc vise a fort contraste.
+    pub outline: bool,
 }
 
 impl Default for Settings {
@@ -72,6 +93,20 @@ impl Default for Settings {
             name: "Joueur".to_string(),
             address: "127.0.0.1".to_string(),
             controls: Default::default(),
+            brightness: 0.5,
+            particles: 0,
+            invert_y: false,
+            auto_jump: false,
+            toggle_sneak: false,
+            toggle_sprint: false,
+            distortion: 1.0,
+            fov_effects: 1.0,
+            damage_tilt: 1.0,
+            darkness_pulse: 1.0,
+            hide_lightning: false,
+            text_bg: 0.5,
+            attack_indicator: 0,
+            outline: false,
         }
     }
 }
@@ -90,9 +125,23 @@ impl Settings {
             let (k, v) = (k.trim(), v.trim());
             let flag = v == "1" || v == "true";
             match k {
-                "vue" => s.view = v.parse().unwrap_or(s.view).clamp(4, 12),
-                "champ" => s.fov = v.parse().unwrap_or(s.fov).clamp(50.0, 110.0),
-                "sensibilite" => s.sens = v.parse().unwrap_or(s.sens).clamp(0.2, 3.0),
+                "vue" => s.view = v.parse().unwrap_or(s.view).clamp(2, 32),
+                "champ" => s.fov = v.parse().unwrap_or(s.fov).clamp(30.0, 110.0),
+                "sensibilite" => s.sens = v.parse().unwrap_or(s.sens).clamp(0.0, 2.0),
+                "luminosite" => s.brightness = v.parse().unwrap_or(s.brightness).clamp(0.0, 1.0),
+                "particules" => s.particles = v.parse().unwrap_or(0).min(2),
+                "souris_inversee" => s.invert_y = flag,
+                "saut_auto" => s.auto_jump = flag,
+                "accroupi_bascule" => s.toggle_sneak = flag,
+                "course_bascule" => s.toggle_sprint = flag,
+                "distorsion" => s.distortion = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
+                "effets_champ" => s.fov_effects = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
+                "inclinaison" => s.damage_tilt = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
+                "pulsation" => s.darkness_pulse = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0),
+                "eclairs_masques" => s.hide_lightning = flag,
+                "fond_texte" => s.text_bg = v.parse().unwrap_or(0.5f32).clamp(0.0, 1.0),
+                "indicateur" => s.attack_indicator = v.parse().unwrap_or(0).min(2),
+                "contour_contraste" => s.outline = flag,
                 "interface" => s.gui = v.parse().unwrap_or(0).min(4),
                 "vsync" => s.vsync = flag,
                 "plein_ecran" => s.fullscreen = flag,
@@ -148,7 +197,25 @@ impl Settings {
             self.name,
             self.address
         );
-        let text = text + &self.controls.to_text();
+        let text = text
+            + &format!(
+                "luminosite={}\nparticules={}\nsouris_inversee={}\nsaut_auto={}\naccroupi_bascule={}\ncourse_bascule={}\ndistorsion={}\neffets_champ={}\ninclinaison={}\npulsation={}\neclairs_masques={}\nfond_texte={}\nindicateur={}\ncontour_contraste={}\n",
+                self.brightness,
+                self.particles,
+                self.invert_y as u8,
+                self.auto_jump as u8,
+                self.toggle_sneak as u8,
+                self.toggle_sprint as u8,
+                self.distortion,
+                self.fov_effects,
+                self.damage_tilt,
+                self.darkness_pulse,
+                self.hide_lightning as u8,
+                self.text_bg,
+                self.attack_indicator,
+                self.outline as u8
+            )
+            + &self.controls.to_text();
         if let Err(e) = crate::plat::store(FILE, text.as_bytes()) {
             eprintln!("Parametres non enregistres : {e}");
         }

@@ -105,7 +105,7 @@ use world::World;
 
 /// Chunks envoyes a chaque joueur par tick, au maximum.
 const CHUNKS_PER_TICK: usize = 12;
-const MAX_VIEW: i32 = 12;
+const MAX_VIEW: i32 = 32;
 const REACH: f64 = 7.0;
 const DT: f64 = 1.0 / TPS as f64;
 

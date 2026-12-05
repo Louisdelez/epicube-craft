@@ -512,24 +512,24 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Distance d'affichage 2–32 (12 par défaut) | portée | 4–12 (8) `settings.rs:92` | `différent` | — |
+| Distance d'affichage 2–32 (12 par défaut) | portée | 2–32 (8) `settings.rs`, menu et page Performances | `identique` (8 par défaut) | — |
 | Distance de simulation 5–32 (12) | portée de la logique | — | `absent` | — |
-| Champ de vision 30–110 (70) | confort | 50–110 (70) `settings.rs:93` | `différent` | 30–110 |
+| Champ de vision 30–110 (70) | confort | 30–110 (70) `settings.rs` | `identique` | — |
 | Échelle de l'interface (auto, 1–n) | lisibilité | `settings.rs:95,169-180` | `identique` | — |
 | Synchro verticale | fluidité | `menu.rs:810` | `identique` | — |
 | Images par seconde max (10–260, illimité) | performance | `menu.rs:760` | `identique` | — |
 | Plein écran / résolution plein écran | fenêtre | plein écran `menu.rs:811` | `différent` (pas de choix de résolution) | — |
-| Luminosité (gamma) | voir la nuit | — | `absent` | « Lanterne intérieure » : curseur de luminosité |
+| Luminosité (gamma) | voir la nuit | curseur « Luminosité » 0–100 % (50 %), courbe claire de Minecraft au-dessus de 50 % `shader.wgsl` `gamma` | `identique` | — |
 | Nuages (rapides / détaillés / non) + distance | décor | oui / non `menu.rs:812` | `différent` | — |
-| Particules (toutes / réduites / minimales) | performance | — | `absent` | — |
+| Particules (toutes / réduites / minimales) | performance | page Performances, trois crans `settings.rs` `particles` | `identique` | — |
 | Lissage de la lumière (AO) | rendu | (à vérifier : toujours actif) | `absent` | — |
 | Mélange des biomes | rendu | — | `absent` | — |
 | Ombres des entités | rendu | — | `absent` | — |
 | Distance des entités | performance | — | `absent` | — |
 | Niveaux de mipmap, filtrage, anisotropie | rendu | — | `absent` | — |
 | Balancement de la vue | confort | `menu.rs:813` | `identique` | — |
-| Effets de distorsion, effets de champ de vision | accessibilité | — | `absent` | — |
-| Indicateur d'attaque (réticule / barre / non) | réglage | — | `absent` | — |
+| Effets de distorsion, effets de champ de vision | accessibilité | page Accessibilité, curseurs 0–100 % (nausée, vitesse, sprint) | `identique` | — |
+| Indicateur d'attaque (réticule / barre / non) | réglage | sous le viseur / dans la barre / non, page Accessibilité | `identique` | — |
 | Fondu des chunks, transparence améliorée, feuilles découpées | rendu | — | `absent` | — |
 | Préréglages graphiques | simplicité | page Performances `menu.rs:789` | `différent` | — |
 | Limite d'images à l'inactivité | économie | — | `absent` | — |
@@ -559,11 +559,11 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Sensibilité 0–200 % | visée | 20–300 % `settings.rs:94` | `différent` | — |
-| Inverser la souris (X / Y) | confort | — | `absent` | — |
+| Sensibilité 0–200 % | visée | 0–200 % `settings.rs` | `identique` | — |
+| Inverser la souris (X / Y) | confort | souris inversée (Y), page Accessibilité | `différent` (pas d'inversion X, comme Minecraft Java) | — |
 | Sensibilité et défilement discret de la molette | confort | — | `absent` | — |
-| Saut automatique | confort | — | `absent` | — |
-| Bascule accroupi / course | accessibilité | — | `absent` | — |
+| Saut automatique | confort | page Accessibilité, monte une marche d'un bloc en marchant | `identique` | — |
+| Bascule accroupi / course | accessibilité | deux bascules, page Accessibilité | `identique` | — |
 | Fenêtre du double appui (0–10 ticks) | confort | fixe `lib.rs:1961` | `différent` | — |
 | Ctrl + clic = clic droit (Mac) | portables | — | `absent` | — |
 | Onglet « objets d'opérateur » | créatif | — | `absent` | — |
@@ -574,11 +574,11 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Narrateur (et raccourci Ctrl + B) | lecture d'écran | — | `absent` | — |
 | Contraste élevé (menus) | lisibilité | — | `absent` | — |
-| Contour de bloc à fort contraste | lisibilité | — | `absent` | Contour à l'encre épaisse |
-| Opacité du fond de texte (chat / partout) | lisibilité | fond fixe du chat | `absent` | — |
+| Contour de bloc à fort contraste | lisibilité | « Contour du bloc contrasté » : contour d'encre épais et clair | `identique` | — |
+| Opacité du fond de texte (chat / partout) | lisibilité | curseur « Fond des textes » 0–100 % `chatbox.rs` | `identique` | — |
 | Flou du fond des menus | confort | — | `absent` | — |
-| Pulsation de l'obscurité, inclinaison aux dégâts (échelles) | confort | — | `absent` | — |
-| Masquer les éclairs | photosensibilité | — | `absent` | — |
+| Pulsation de l'obscurité, inclinaison aux dégâts (échelles) | confort | deux curseurs 0–100 %, page Accessibilité | `identique` | — |
+| Masquer les éclairs | photosensibilité | « Masquer l'éclat des éclairs » : plus de flash du ciel | `identique` | — |
 | Vitesse et force de la lueur d'enchantement | confort | — | `absent` | — |
 | Durée des notifications | lisibilité | — | `absent` | — |
 | Vitesse du panorama, logo monochrome, textes aléatoires masqués | confort | — | `absent` | — |

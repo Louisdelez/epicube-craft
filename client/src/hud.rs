@@ -1400,6 +1400,8 @@ impl App {
                 let k = self.since_hit * weapon.speed as f32;
                 (weapon.speed < 3.9 && k < 1.0).then_some(k)
             };
+            // L'indicateur d'attaque : sous le viseur (reglage 0) ; a cote de la barre rapide (1) ; aucun (2).
+            let gauge = gauge.filter(|_| self.attack_indicator == 0);
             if let Some(k) = gauge {
                 let (gx, gy) = (cx - 8.0 * s, cy + 8.0 * s);
                 ui.rect(gx - s, gy - s, 18.0 * s, 4.0 * s, [0.07, 0.06, 0.13, 0.8]);
@@ -1423,6 +1425,19 @@ impl App {
             slot(ui, x + s, by + s, cell - 2.0 * s, s, false);
             if let Some(st) = self.inv.get(i).copied().flatten() {
                 ui.item(x + 2.0 * s, by + 2.0 * s, 16.0 * s, &st);
+            }
+        }
+        // L'indicateur d'attaque a cote de la barre rapide : une petite epee qui se remplit.
+        if self.attack_indicator == 1 {
+            let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
+            let weapon = shared::items::weapon(held);
+            let k = self.since_hit * weapon.speed as f32;
+            if weapon.speed < 3.9 && k < 1.0 {
+                let (ix, iy) = (bx + 9.0 * cell + 8.0 * s, by + 2.0 * s);
+                ui.rect(ix, iy, 16.0 * s, 16.0 * s, [0.07, 0.06, 0.13, 0.8]);
+                let fill = (16.0 * k.clamp(0.0, 1.0)).floor() * s;
+                ui.rect(ix + 7.0 * s, iy + 16.0 * s - fill, 2.0 * s, fill, [0.9, 0.9, 0.95, 1.0]);
+                ui.rect(ix + 4.0 * s, iy + 11.0 * s, 8.0 * s, 1.0 * s, [0.91, 0.73, 0.23, 1.0]);
             }
         }
         // La main gauche, quand elle tient quelque chose : une case a gauche de la barre.

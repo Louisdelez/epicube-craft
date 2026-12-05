@@ -751,6 +751,39 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 return action;
             }
+            if sh.access_page {
+                // Page de l'accessibilite (et des commandes de confort) : deux colonnes de reglages.
+                let pct = |v: f32| format!("{:.0} %", v * 100.0);
+                let mut v = st.distortion;
+                wd.slider(20, x1, row(0.0), cw, bh, &format!("Distorsions : {}", pct(v)), &mut v, &mut sh.drag);
+                st.distortion = (v * 20.0).round() / 20.0;
+                let mut v = st.fov_effects;
+                wd.slider(21, x1, row(1.0), cw, bh, &format!("Effets sur le champ : {}", pct(v)), &mut v, &mut sh.drag);
+                st.fov_effects = (v * 20.0).round() / 20.0;
+                let mut v = st.damage_tilt;
+                wd.slider(22, x1, row(2.0), cw, bh, &format!("Inclinaison au coup : {}", pct(v)), &mut v, &mut sh.drag);
+                st.damage_tilt = (v * 20.0).round() / 20.0;
+                let mut v = st.darkness_pulse;
+                wd.slider(23, x1, row(3.0), cw, bh, &format!("Pulsation de l'obscurité : {}", pct(v)), &mut v, &mut sh.drag);
+                st.darkness_pulse = (v * 20.0).round() / 20.0;
+                let mut v = st.text_bg;
+                wd.slider(24, x1, row(4.0), cw, bh, &format!("Fond des textes : {}", pct(v)), &mut v, &mut sh.drag);
+                st.text_bg = (v * 20.0).round() / 20.0;
+                wd.toggle(x1, row(5.0), cw, bh, "Masquer l'éclat des éclairs", &mut st.hide_lightning);
+                wd.toggle(x2, row(0.0), cw, bh, "Contour du bloc contrasté", &mut st.outline);
+                wd.toggle(x2, row(1.0), cw, bh, "Souris inversée", &mut st.invert_y);
+                wd.toggle(x2, row(2.0), cw, bh, "Saut automatique", &mut st.auto_jump);
+                wd.toggle(x2, row(3.0), cw, bh, "S'accroupir : bascule", &mut st.toggle_sneak);
+                wd.toggle(x2, row(4.0), cw, bh, "Courir : bascule", &mut st.toggle_sprint);
+                let ind = ["sous le viseur", "à côté de la barre", "aucun"][st.attack_indicator.min(2) as usize];
+                if wd.button(x2, row(5.0), cw, bh, &format!("Indicateur d'attaque : {ind}")) {
+                    st.attack_indicator = (st.attack_indicator + 1) % 3;
+                }
+                if wd.button(x, row(7.0) + 12.0 * s, bw, bh, "Retour") {
+                    sh.access_page = false;
+                }
+                return action;
+            }
             if sh.perf_page {
                 // Page des performances : resolution, limite d'images, synchro.
                 let xm = (w / 2.0 - cw / 2.0).floor();
@@ -778,14 +811,18 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     };
                 }
                 wd.toggle(xm, row(2.0), cw, bh, "Synchro verticale", &mut st.vsync);
-                let mut v = (st.view - 4) as f32 / 8.0;
+                let mut v = (st.view - 2) as f32 / 30.0;
                 wd.slider(9, xm, row(3.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
-                st.view = 4 + (v * 8.0).round() as i32;
+                st.view = 2 + (v * 30.0).round() as i32;
+                let parts = ["toutes", "réduites", "minimales"][st.particles.min(2) as usize];
+                if wd.button(xm, row(4.0), cw, bh, &format!("Particules : {parts}")) {
+                    st.particles = (st.particles + 1) % 3;
+                }
                 let lines_at = if cfg!(target_os = "macos") {
-                    wd.toggle(xm, row(4.0), cw, bh, "Interface basse résolution", &mut st.lowres);
-                    5.0
+                    wd.toggle(xm, row(5.0), cw, bh, "Interface basse résolution", &mut st.lowres);
+                    6.0
                 } else {
-                    4.0
+                    5.0
                 };
                 if wd.button(x, row(lines_at) + 12.0 * s, bw, bh, "Retour") {
                     sh.perf_page = false;
@@ -793,24 +830,33 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 return action;
             }
             let half = (cw / 2.0 - 2.0 * s).floor();
-            if wd.button(x2, row(5.0) + 12.0 * s, half, bh, "Son") {
+            if wd.button(x1, row(4.0), cw, bh, "Accessibilité") {
+                sh.access_page = true;
+            }
+            if wd.button(x2, row(6.0) + 12.0 * s, half, bh, "Son") {
                 sh.sound_page = true;
             }
-            if wd.button(x2 + cw - half, row(5.0) + 12.0 * s, half, bh, "Performances") {
+            if wd.button(x2 + cw - half, row(6.0) + 12.0 * s, half, bh, "Performances") {
                 sh.perf_page = true;
             }
 
-            let mut v = (st.view - 4) as f32 / 8.0;
+            let mut v = (st.view - 2) as f32 / 30.0;
             wd.slider(1, x1, row(0.0), cw, bh, &format!("Distance de vue : {} chunks", st.view), &mut v, &mut sh.drag);
-            st.view = 4 + (v * 8.0).round() as i32;
+            st.view = 2 + (v * 30.0).round() as i32;
 
-            let mut v = (st.fov - 50.0) / 60.0;
+            let mut v = (st.fov - 30.0) / 80.0;
             wd.slider(2, x1, row(1.0), cw, bh, &format!("Champ de vision : {:.0}", st.fov), &mut v, &mut sh.drag);
-            st.fov = (50.0 + v * 60.0).round();
+            st.fov = (30.0 + v * 80.0).round();
 
-            let mut v = (st.sens - 0.2) / 2.8;
+            let mut v = st.sens / 2.0;
             wd.slider(3, x1, row(2.0), cw, bh, &format!("Sensibilité : {:.0} %", st.sens * 100.0), &mut v, &mut sh.drag);
-            st.sens = ((0.2 + v * 2.8) * 20.0).round() / 20.0;
+            st.sens = ((v * 2.0) * 20.0).round() / 20.0;
+
+            // La luminosite : de « sombre » a « lumineuse ».
+            let mut v = st.brightness;
+            let mood = if v <= 0.0 { "sombre".to_string() } else if v >= 1.0 { "lumineuse".to_string() } else { format!("{:.0} %", v * 100.0) };
+            wd.slider(25, x2, row(5.0), cw, bh, &format!("Luminosité : {mood}"), &mut v, &mut sh.drag);
+            st.brightness = (v * 20.0).round() / 20.0;
 
             let mut v = st.gui as f32 / 4.0;
             let size = if st.gui == 0 { "auto".to_string() } else { format!("x{}", st.gui) };
@@ -840,7 +886,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if wd.button(x1, row(7.0) + 12.0 * s, cw, bh, "Skin") {
                 sh.skin = Some(crate::skin::Editor::open());
             }
-            if !in_game && !crate::plat::WEB && wd.button(x2, row(6.0) + 12.0 * s, cw, bh, "Mods") {
+            if !in_game && !crate::plat::WEB && wd.button(x2, row(7.0) + 12.0 * s, cw, bh, "Mods") {
                 sh.library = Some(crate::library::Library::open());
             }
             // Ressources modifiables.
