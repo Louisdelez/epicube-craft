@@ -7145,7 +7145,10 @@ mod dim_tests {
     fn dimensions_generate_differently() {
         let abyss = shared::gen::generate(1, shared::gen::Seed::current(7), 0, 0);
         let count = |c: &shared::chunk::Chunk, b: blocks::B| c.b.iter().filter(|x| **x == b).count();
-        assert!(count(&abyss, ABYSS_ROCK) > 5000 && count(&abyss, AIR) > 2000);
+        // La roche de Yomi (ou le basalte des coulees, qui la remplace) et ses cavernes.
+        let solid = (0..16 * 16 * 128).filter(|i| !matches!(abyss.b[*i], AIR | LAVA)).count();
+        let open = (0..16 * 16 * 128).filter(|i| abyss.b[*i] == AIR).count();
+        assert!(solid > 5000 && open > 2000, "{solid} {open}");
         assert_eq!(abyss.get(3, 127, 3), BEDROCK);
         let zenith = shared::gen::generate(2, shared::gen::Seed::current(7), 0, 0);
         // L'autel du retour reste vide tant que le Ryujin vit ; deux de ses quatre torches sont dans ce chunk.

@@ -199,6 +199,526 @@ fn surface(c: &mut Chunk, seed: Seed, lx: usize, lz: usize, x: i32, z: i32, biom
     }
 }
 
+/// Le chunk de Yomi de la generation 2, decore : son relief et celui de ses huit voisins, ou l'on rejoue le decor
+/// de chacun (ce qui deborde d'un voisin tombe aussi ici), puis ses minerais et ses sources.
+pub fn generate(seed: Seed, cx: i32, cz: i32) -> Chunk {
+    let mut r = Region::new(seed, cx, cz);
+    // Les etapes de Minecraft : les ouvrages de surface (deltas, colonnes, piliers), les decorations souterraines
+    // (amas, feu, braise, champignons), puis la vegetation.
+    for stage in 0..3 {
+        for ncz in cz - 1..=cz + 1 {
+            for ncx in cx - 1..=cx + 1 {
+                decorate(&mut r, seed, ncx, ncz, stage);
+            }
+        }
+    }
+    let mut c = r.center();
+    ores(&mut c, seed, cx, cz);
+    springs(&mut c, seed, cx, cz);
+    c
+}
+
+/// Trois chunks sur trois de Yomi, ou se pose le decor.
+struct Region {
+    x0: i32,
+    z0: i32,
+    b: Vec<B>,
+    m: Vec<u8>,
+}
+
+const RW: i32 = 48;
+const RH: i32 = TOP + 1;
+
+impl Region {
+    fn new(seed: Seed, cx: i32, cz: i32) -> Region {
+        let mut r = Region { x0: (cx - 1) * 16, z0: (cz - 1) * 16, b: vec![AIR; (RW * RW * RH) as usize], m: vec![0; (RW * RW * RH) as usize] };
+        for dz in 0..3 {
+            for dx in 0..3 {
+                let c = chunk(seed, cx - 1 + dx, cz - 1 + dz);
+                for y in 0..RH {
+                    for lz in 0..16 {
+                        for lx in 0..16 {
+                            let i = r.idx(dx * 16 + lx, y, dz * 16 + lz);
+                            r.b[i] = c.get(lx as usize, y as usize, lz as usize);
+                        }
+                    }
+                }
+            }
+        }
+        r
+    }
+    fn idx(&self, x: i32, y: i32, z: i32) -> usize {
+        ((y * RW + z) * RW + x) as usize
+    }
+    fn local(&self, p: [i32; 3]) -> Option<usize> {
+        let (x, z) = (p[0] - self.x0, p[2] - self.z0);
+        ((0..RW).contains(&x) && (0..RH).contains(&p[1]) && (0..RW).contains(&z)).then(|| self.idx(x, p[1], z))
+    }
+    /// Hors de la region, tout est roche : rien n'y pousse.
+    fn get(&self, p: [i32; 3]) -> B {
+        self.local(p).map_or(if p[1] < 0 || p[1] > TOP { BEDROCK } else { ABYSS_ROCK }, |i| self.b[i])
+    }
+    fn set(&mut self, p: [i32; 3], b: B, m: u8) {
+        if let Some(i) = self.local(p) {
+            self.b[i] = b;
+            self.m[i] = m;
+        }
+    }
+    /// L'acces des fonctions de `shared::yomi` : lire (None) ou poser.
+    fn world(&mut self) -> impl FnMut([i32; 3], Option<(B, u8)>) -> B + '_ {
+        move |p, set| match set {
+            Some((b, m)) => {
+                self.set(p, b, m);
+                b
+            }
+            None => self.get(p),
+        }
+    }
+    fn center(&self) -> Chunk {
+        let mut c = Chunk::new();
+        for y in 0..RH {
+            for lz in 0..16 {
+                for lx in 0..16 {
+                    let i = self.idx(16 + lx, y, 16 + lz);
+                    let j = crate::chunk::idx(lx as usize, y as usize, lz as usize);
+                    c.b[j] = self.b[i];
+                    c.m[j] = self.m[i];
+                }
+            }
+        }
+        c
+    }
+}
+
+/// Le n-ieme sol (depuis le haut) d'une colonne : une case d'air (ou de lave pour `lava`) sur un bloc plein
+/// (CountOnEveryLayerPlacement).
+fn layer(r: &Region, x: i32, z: i32, n: usize) -> Option<i32> {
+    let mut k = 0;
+    let mut y = TOP - 1;
+    while y > 0 {
+        let here = r.get([x, y, z]);
+        let below = r.get([x, y - 1, z]);
+        if here == AIR && below != AIR && below != LAVA && solid_ground(below) {
+            if k == n {
+                return Some(y);
+            }
+            k += 1;
+            // Sauter ce sol : descendre jusqu'au prochain vide sous lui.
+            y -= 1;
+            while y > 0 && r.get([x, y, z]) != AIR {
+                y -= 1;
+            }
+            continue;
+        }
+        y -= 1;
+    }
+    None
+}
+
+fn solid_ground(b: B) -> bool {
+    !matches!(b, AIR | LAVA | FIRE | ONIBI) && !crate::yomi::is_floor_plant(b) && !crate::yomi::is_vine(b)
+}
+
+/// Les origines « a chaque etage » de `count` essais par etage, jusqu'au premier etage ou aucun ne trouve de sol.
+fn every_layer(r: &Region, rng: &mut crate::util::Rng, x0: i32, z0: i32, count: usize) -> Vec<[i32; 3]> {
+    let mut out = Vec::new();
+    for n in 0..32 {
+        let mut any = false;
+        for _ in 0..count {
+            let (x, z) = (x0 + rng.range(0, 16), z0 + rng.range(0, 16));
+            if let Some(y) = layer(r, x, z, n) {
+                out.push([x, y, z]);
+                any = true;
+            }
+        }
+        if !any {
+            break;
+        }
+    }
+    out
+}
+
+/// Le decor d'un chunk voisin (ou de celui-ci), a une etape donnee.
+fn decorate(r: &mut Region, seed: Seed, cx: i32, cz: i32, stage: u32) {
+    use crate::yomi as y;
+    let mut rng = crate::util::Rng::new((hash(cx, stage as i32, cz, seed.wrapping_add(660)) as u64) << 20 | 1);
+    let (x0, z0) = (cx * 16, cz * 16);
+    let here = biome(seed, x0 + 8, z0 + 8);
+    let at = |p: [i32; 3]| biome(seed, p[0], p[2]);
+    let pick = |rng: &mut crate::util::Rng, lo: i32, hi: i32| [x0 + rng.range(0, 16), rng.range(lo, hi + 1), z0 + rng.range(0, 16)];
+    match stage {
+        0 => {
+            if here == Yomi::Basalt {
+                // Les deltas de lave et leur rebord de roche ardente, 40 par etage.
+                for p in every_layer(r, &mut rng, x0, z0, 40) {
+                    if at(p) == Yomi::Basalt {
+                        delta(r, &mut rng, [p[0], p[1] - 1, p[2]]);
+                    }
+                }
+                // Les petites colonnes (4 par etage) et les grandes (2 par etage).
+                for (count, reach, lo, hi) in [(4, (1, 1), 1, 4), (2, (2, 3), 5, 10)] {
+                    for p in every_layer(r, &mut rng, x0, z0, count) {
+                        if at(p) == Yomi::Basalt {
+                            let reach = rng.range(reach.0, reach.1 + 1);
+                            columns(r, &mut rng, p, reach, lo, hi);
+                        }
+                    }
+                }
+            }
+            if here == Yomi::Souls {
+                // Les piliers de basalte de la vallee, du plafond au sol (10 essais).
+                for _ in 0..10 {
+                    let p = pick(&mut rng, 0, TOP);
+                    if at(p) == Yomi::Souls {
+                        pillar(r, &mut rng, p);
+                    }
+                }
+            }
+        }
+        1 => {
+            if here == Yomi::Basalt {
+                // Les amas de basalte (75) et de sumi-ishi (25) dans la roche.
+                for (count, to) in [(75, BASALT), (25, crate::ishi::block(crate::ishi::SUMI))] {
+                    for _ in 0..count {
+                        let p = pick(&mut rng, 0, TOP);
+                        let radius = rng.range(3, 8);
+                        blob(r, &mut rng, p, radius, to);
+                    }
+                }
+            }
+            // Le feu sur la roche (de 0 a 5 touffes), le feu des ames sur les sables et terres des ames de la vallee.
+            for soul in [false, true] {
+                if soul && here != Yomi::Souls {
+                    continue;
+                }
+                let n = rng.range(0, 6);
+                for _ in 0..n {
+                    let o = pick(&mut rng, 4, TOP - 4);
+                    for _ in 0..96 {
+                        let p = [o[0] + rng.range(0, 8) - rng.range(0, 8), o[1] + rng.range(0, 4) - rng.range(0, 4), o[2] + rng.range(0, 8) - rng.range(0, 8)];
+                        let below = r.get([p[0], p[1] - 1, p[2]]);
+                        let ok = if soul { matches!(below, SOUL_SAND) || below == y::TAMA_TSUCHI } else { below == ABYSS_ROCK };
+                        if r.get(p) == AIR && ok {
+                            r.set(p, if soul { ONIBI } else { FIRE }, 0);
+                        }
+                    }
+                }
+            }
+            // La braise des plafonds : en plus (0 a 9, vers le bas) et ordinaire (10).
+            let extra = { let k = rng.range(0, 10); rng.range(0, k + 1) };
+            for (n, lo, hi) in [(extra, 4, TOP - 4), (10, 0, TOP)] {
+                for _ in 0..n {
+                    let p = pick(&mut rng, lo, hi);
+                    glowstone(r, &mut rng, p);
+                }
+            }
+            // Les champignons, une fois sur deux chacun.
+            for m in [SHIITAKE, BENITENGU] {
+                if rng.range(0, 2) == 0 {
+                    let o = pick(&mut rng, 0, TOP);
+                    for _ in 0..96 {
+                        let p = [o[0] + rng.range(0, 8) - rng.range(0, 8), o[1] + rng.range(0, 4) - rng.range(0, 4), o[2] + rng.range(0, 8) - rng.range(0, 8)];
+                        if r.get(p) == AIR && solid_ground(r.get([p[0], p[1] - 1, p[2]])) && r.get([p[0], p[1] - 1, p[2]]) != FIRE {
+                            r.set(p, m, 0);
+                        }
+                    }
+                }
+            }
+        }
+        _ => match here {
+            Yomi::Crimson | Yomi::Warped => {
+                let warped = here == Yomi::Warped;
+                // Les champignons geants (8 par etage), la vegetation (6, ou 5), les pousses (4, l'asagi).
+                let fungus = if warped { y::ASAGI_TAKE } else { y::KURENAI_TAKE };
+                for p in every_layer(r, &mut rng, x0, z0, 8) {
+                    if at(p) == here {
+                        let mut w = r.world();
+                        y::huge_fungus(&mut w, &mut rng, p, fungus, false, TOP);
+                    }
+                }
+                for p in every_layer(r, &mut rng, x0, z0, if warped { 5 } else { 6 }) {
+                    if at(p) == here {
+                        let mut w = r.world();
+                        y::vegetation(&mut w, &mut rng, p, warped, false, 8, 4);
+                    }
+                }
+                if warped {
+                    for p in every_layer(r, &mut rng, x0, z0, 4) {
+                        if at(p) == here {
+                            let mut w = r.world();
+                            y::vegetation(&mut w, &mut rng, p, true, true, 8, 4);
+                        }
+                    }
+                }
+                // Les lianes : shidare-zuru sous les plafonds du kurenai, nejire-zuru sur les sols de l'asagi (10).
+                for _ in 0..10 {
+                    let p = pick(&mut rng, 0, TOP);
+                    if at(p) != here {
+                        continue;
+                    }
+                    if warped {
+                        let mut w = r.world();
+                        y::twisting(&mut w, &mut rng, p, 8, 4, 8);
+                    } else {
+                        weeping(r, &mut rng, p);
+                    }
+                }
+            }
+            _ => {}
+        },
+    }
+}
+
+/// Un delta : une flaque de lave sur un sol plat, bordee de roche ardente (DeltaFeature : 3 a 7 de large, rebord
+/// de 0 a 2, neuf fois sur dix). `p` est le sol.
+fn delta(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3]) {
+    let rimmed = rng.f() < 0.9;
+    let (ri, rj) = if rimmed { (rng.range(0, 3), rng.range(0, 3)) } else { (0, 0) };
+    let rim = rimmed && ri != 0 && rj != 0;
+    let (k, l) = (rng.range(3, 8), rng.range(3, 8));
+    let reach = k.max(l);
+    let clear = |r: &Region, q: [i32; 3]| {
+        let b = r.get(q);
+        if matches!(b, LAVA | BEDROCK | AIR) || r.get([q[0], q[1] + 1, q[2]]) != AIR {
+            return false;
+        }
+        [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]].iter().all(|d| {
+            let n = r.get([q[0] + d[0], q[1] + d[1], q[2] + d[2]]);
+            n != AIR && solid_ground(n)
+        })
+    };
+    for dz in -l..=l {
+        for dx in -k..=k {
+            if dx.abs() + dz.abs() > reach {
+                continue;
+            }
+            let q = [p[0] + dx, p[1], p[2] + dz];
+            if clear(r, q) {
+                if rim {
+                    r.set(q, crate::awa::ARDENT, 0);
+                }
+                let lq = [q[0] + ri, q[1], q[2] + rj];
+                if clear(r, lq) || !rim {
+                    r.set(lq, LAVA, 0);
+                }
+            }
+        }
+    }
+}
+
+/// Des colonnes de basalte qui montent du sol (BasaltColumnsFeature) : dans `reach` autour du point, de `lo` a `hi`
+/// de haut, jusqu'au plafond.
+fn columns(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3], reach: i32, lo: i32, hi: i32) {
+    let height = rng.range(lo, hi + 1);
+    let n = 1 + reach * 2 + rng.range(0, 1 + reach * reach);
+    for _ in 0..n {
+        let (dx, dz) = (rng.range(-reach, reach + 1), rng.range(-reach, reach + 1));
+        let h = (height - (dx.abs() + dz.abs()) * rng.range(0, 2)).max(1);
+        let mut q = [p[0] + dx, p[1] + 2, p[2] + dz];
+        // Descendre jusqu'au sol de la colonne (pas plus de quatre).
+        let mut steps = 0;
+        while steps < 6 && matches!(r.get([q[0], q[1] - 1, q[2]]), AIR | LAVA) {
+            q[1] -= 1;
+            steps += 1;
+        }
+        if !solid_ground(r.get([q[0], q[1] - 1, q[2]])) {
+            continue;
+        }
+        for k in 0..h {
+            let c = [q[0], q[1] + k, q[2]];
+            if !matches!(r.get(c), AIR | LAVA | FIRE) {
+                break;
+            }
+            r.set(c, BASALT, 0);
+        }
+    }
+}
+
+/// Un pilier de basalte de la vallee des ames (BasaltPillarFeature) : sous un plafond, une colonne qui descend
+/// jusqu'au sol, avec quelques blocs de basalte accroches a son sommet et a son pied.
+fn pillar(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3]) {
+    if r.get(p) != AIR || r.get([p[0], p[1] + 1, p[2]]) == AIR {
+        return;
+    }
+    let mut q = p;
+    let mut top_extra = [true; 4];
+    let mut bottom_extra = [true; 4];
+    while r.get(q) == AIR {
+        r.set(q, BASALT, 0);
+        for (k, d) in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().enumerate() {
+            if top_extra[k] && rng.range(0, 3) == 0 {
+                let s = [q[0] + d[0], q[1], q[2] + d[2]];
+                if r.get(s) == AIR {
+                    r.set(s, BASALT, 0);
+                }
+            } else {
+                top_extra[k] = false;
+            }
+        }
+        q[1] -= 1;
+        if q[1] <= 1 {
+            return;
+        }
+    }
+    for (k, d) in [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().enumerate() {
+        if bottom_extra[k] && rng.range(0, 3) == 0 {
+            let s = [q[0] + d[0], q[1] + 1, q[2] + d[2]];
+            if r.get(s) == AIR {
+                r.set(s, BASALT, 0);
+            }
+        } else {
+            bottom_extra[k] = false;
+        }
+    }
+}
+
+/// Un amas qui change la roche de Yomi en `to` dans une boule de `radius` (ReplaceBlobsFeature).
+fn blob(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3], radius: i32, to: B) {
+    // L'amas part de la roche la plus proche sous le point.
+    let mut c = p;
+    while c[1] > 1 && r.get(c) != ABYSS_ROCK {
+        c[1] -= 1;
+    }
+    if r.get(c) != ABYSS_ROCK {
+        return;
+    }
+    let (rx, ry, rz) = (radius + rng.range(-1, 2), radius + rng.range(-1, 2), radius + rng.range(-1, 2));
+    let m = rx.max(ry).max(rz);
+    for dy in -ry..=ry {
+        for dz in -rz..=rz {
+            for dx in -rx..=rx {
+                if dx.abs() + dy.abs() + dz.abs() > m {
+                    continue;
+                }
+                let q = [c[0] + dx, c[1] + dy, c[2] + dz];
+                if r.get(q) == ABYSS_ROCK {
+                    r.set(q, to, 0);
+                }
+            }
+        }
+    }
+}
+
+/// Une grappe de braise qui pend d'un plafond de roche (GlowstoneFeature : 1500 essais, chacun prend s'il ne touche
+/// qu'un bloc de braise).
+fn glowstone(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3]) {
+    if r.get(p) != AIR || r.get([p[0], p[1] + 1, p[2]]) != ABYSS_ROCK {
+        return;
+    }
+    r.set(p, EMBER, 0);
+    for _ in 0..1500 {
+        let q = [p[0] + rng.range(0, 8) - rng.range(0, 8), p[1] - rng.range(0, 12), p[2] + rng.range(0, 8) - rng.range(0, 8)];
+        if r.get(q) != AIR {
+            continue;
+        }
+        let n = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].iter().filter(|d| r.get([q[0] + d[0], q[1] + d[1], q[2] + d[2]]) == EMBER).count();
+        if n == 1 {
+            r.set(q, EMBER, 0);
+        }
+    }
+}
+
+/// Les shidare-zuru d'un plafond (WeepingVinesFeature) : sous la roche ou un bloc de reishi, des blocs de reishi
+/// accroches (200 essais), puis des lianes qui en pendent (100 essais).
+fn weeping(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3]) {
+    use crate::yomi as y;
+    let roof = |b: B| b == ABYSS_ROCK || b == y::KOBU;
+    if r.get(p) != AIR || !roof(r.get([p[0], p[1] + 1, p[2]])) {
+        return;
+    }
+    r.set(p, y::KOBU, 0);
+    for _ in 0..200 {
+        let q = [p[0] + rng.range(0, 6) - rng.range(0, 6), p[1] + rng.range(0, 2) - rng.range(0, 5), p[2] + rng.range(0, 6) - rng.range(0, 6)];
+        if r.get(q) != AIR {
+            continue;
+        }
+        let n = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].iter().filter(|d| roof(r.get([q[0] + d[0], q[1] + d[1], q[2] + d[2]]))).count();
+        if n == 1 {
+            r.set(q, y::KOBU, 0);
+        }
+    }
+    for _ in 0..100 {
+        let q = [p[0] + rng.range(0, 8) - rng.range(0, 8), p[1] + rng.range(0, 2) - rng.range(0, 7), p[2] + rng.range(0, 8) - rng.range(0, 8)];
+        if r.get(q) != AIR || !roof(r.get([q[0], q[1] + 1, q[2]])) {
+            continue;
+        }
+        let mut h = rng.range(1, 9);
+        if rng.range(0, 6) == 0 {
+            h *= 2;
+        }
+        if rng.range(0, 5) == 0 {
+            h = 1;
+        }
+        let mut w = r.world();
+        y::vine_column(&mut w, rng, q, h, 17, 25, false);
+    }
+}
+
+/// Les minerais de Yomi, dans la roche du chunk (les ore_*_nether de Minecraft) : sekiei (16, taille 14 ; 32 dans
+/// les coulees), or (10, taille 10 ; 20), sable de fer (un amas de 3 vers le fond et un de 2, caches), roche ardente
+/// (4 de 33 autour de la mer de lave), gravier (2 de 33), sumi-ishi (2 de 33), sable des ames (12 de 12, la vallee).
+fn ores(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    let mut rng = crate::util::Rng::new((hash(cx, 670, cz, seed.n) as u64) << 16 | 3);
+    let deltas = biome(seed, cx * 16 + 8, cz * 16 + 8) == Yomi::Basalt;
+    let souls = biome(seed, cx * 16 + 8, cz * 16 + 8) == Yomi::Souls;
+    let lode = |c: &mut Chunk, ore: B, meta: u8, count: i32, lo: i32, hi: i32, size: i32, hidden: bool, rng: &mut crate::util::Rng| {
+        for _ in 0..count {
+            let (mut x, mut y, mut z) = (rng.range(1, 15), rng.range(lo, hi + 1), rng.range(1, 15));
+            for _ in 0..size {
+                let (ux, uy, uz) = (x.clamp(1, 14) as usize, y.clamp(1, TOP - 1) as usize, z.clamp(1, 14) as usize);
+                let open = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+                    .iter()
+                    .any(|(dx, dy, dz)| matches!(c.get((ux as i32 + dx) as usize, (uy as i32 + dy) as usize, (uz as i32 + dz) as usize), AIR | LAVA));
+                if c.get(ux, uy, uz) == ABYSS_ROCK && !(hidden && open) {
+                    let i = crate::chunk::idx(ux, uy, uz);
+                    c.b[i] = ore;
+                    c.m[i] = meta;
+                }
+                match rng.range(0, 3) {
+                    0 => x += rng.range(-1, 2),
+                    1 => y += rng.range(-1, 2),
+                    _ => z += rng.range(-1, 2),
+                }
+            }
+        }
+    };
+    lode(c, crate::awa::ARDENT, 0, 4, 27, 36, 33, false, &mut rng);
+    lode(c, GRAVEL, 0, 2, 5, 41, 33, false, &mut rng);
+    lode(c, crate::ishi::block(crate::ishi::SUMI), 0, 2, 5, 31, 33, false, &mut rng);
+    if souls {
+        lode(c, SOUL_SAND, 0, 12, 0, 31, 12, false, &mut rng);
+    }
+    lode(c, GOLD_ORE, 2, if deltas { 20 } else { 10 }, 10, TOP - 10, 10, false, &mut rng);
+    lode(c, crate::yomi::SEKIEI_ORE, 0, if deltas { 32 } else { 16 }, 10, TOP - 10, 14, false, &mut rng);
+    // Le sable de fer : un amas vers le fond (8 a 24, en triangle), un autre n'importe ou de 8 a 119.
+    let deep = 8 + rng.range(0, 9) + rng.range(0, 9);
+    lode(c, SATETSU, 0, 1, deep, deep, 3, true, &mut rng);
+    lode(c, SATETSU, 0, 1, 8, TOP - 8, 2, true, &mut rng);
+}
+
+/// Les sources de lave des parois de Yomi (spring_open : 8, quatre roches et un trou ; spring_closed : 16, cinq
+/// roches), de 10 a 117 : le serveur les fait couler au chargement.
+fn springs(c: &mut Chunk, seed: Seed, cx: i32, cz: i32) {
+    let mut rng = crate::util::Rng::new((hash(cx, 680, cz, seed.n) as u64) << 16 | 5);
+    for (n, holes) in [(8, 1), (16, 0)] {
+        for _ in 0..n {
+            let (lx, y, lz) = (rng.range(1, 15), rng.range(10, TOP - 9), rng.range(1, 15));
+            let at = |dx: i32, dy: i32, dz: i32| c.get((lx + dx) as usize, (y + dy) as usize, (lz + dz) as usize);
+            if at(0, 1, 0) != ABYSS_ROCK || !matches!(at(0, 0, 0), AIR | ABYSS_ROCK) {
+                continue;
+            }
+            let around = [at(1, 0, 0), at(-1, 0, 0), at(0, 0, 1), at(0, 0, -1), at(0, -1, 0)];
+            let rocks = around.iter().filter(|b| **b == ABYSS_ROCK).count();
+            let air = around.iter().filter(|b| **b == AIR).count();
+            if rocks == 5 - holes && air == holes {
+                let i = crate::chunk::idx(lx as usize, y as usize, lz as usize);
+                c.b[i] = LAVA;
+                c.m[i] = crate::gen::SPRING;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +775,46 @@ mod tests {
         }
     }
 
+    /// E8c : le decor de chaque contree, les minerais et les sources, sans couture au bord des chunks.
+    #[test]
+    fn yomi_is_decorated() {
+        use crate::woods;
+        use crate::yomi as y;
+        let find = |want: Yomi| {
+            (0..400).flat_map(|i| (0..400).map(move |k| (i * 16 - 3200, k * 16 - 3200))).find(|&(x, z)| (-24..=24).step_by(8).all(|a| (-24..=24).step_by(8).all(|b| biome(SEED, x + a, z + b) == want))).unwrap()
+        };
+        let count = |want: Yomi, what: &dyn Fn(B) -> bool| {
+            let (x, z) = find(want);
+            let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+            let mut n = 0;
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    let c = generate(SEED, cx + dx, cz + dz);
+                    n += c.b.iter().filter(|b| what(**b)).count();
+                }
+            }
+            n
+        };
+        let t = std::time::Instant::now();
+        assert!(count(Yomi::Crimson, &|b| b == woods::log(woods::KURENAI)) > 20, "tiges kurenai");
+        assert!(count(Yomi::Crimson, &|b| b == y::SHIDARE || b == y::SHIDARE_PLANT) > 0, "shidare");
+        assert!(count(Yomi::Crimson, &|b| b == y::KURENAI_NE) > 10, "racines");
+        assert!(count(Yomi::Warped, &|b| b == woods::log(woods::ASAGI)) > 20, "tiges asagi");
+        assert!(count(Yomi::Warped, &|b| b == y::ME) > 10, "pousses");
+        assert!(count(Yomi::Basalt, &|b| b == BASALT) > 2000, "basalte");
+        assert!(count(Yomi::Basalt, &|b| b == crate::awa::ARDENT) > 20, "deltas");
+        assert!(count(Yomi::Souls, &|b| b == ONIBI) > 0, "feu des ames");
+        assert!(count(Yomi::Wastes, &|b| b == y::SEKIEI_ORE) > 100, "sekiei");
+        assert!(count(Yomi::Wastes, &|b| b == EMBER) > 0, "braise");
+        println!("{:?} pour 54 chunks", t.elapsed());
+        // Le meme chunk se refait a l'identique.
+        let (x, z) = find(Yomi::Crimson);
+        let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+        let a = generate(SEED, cx, cz);
+        let b = generate(SEED, cx, cz);
+        assert!(a.b == b.b && a.m == b.m);
+    }
+
     /// Une coupe de Yomi et la carte de ses contrees, pour les regarder : SORTIE=dossier
     /// cargo test -p shared --lib coupe_de_yomi -- --ignored
     #[test]
@@ -275,15 +835,26 @@ mod tests {
                 _ if b == crate::yomi::TAMA_TSUCHI => [70, 55, 45],
                 _ if b == crate::yomi::KOBU => [130, 10, 20],
                 _ if b == crate::yomi::KOBU_ASAGI => [20, 110, 100],
+                _ if b == crate::woods::log(crate::woods::KURENAI) => [230, 120, 140],
+                _ if b == crate::woods::log(crate::woods::ASAGI) => [120, 230, 220],
+                _ if crate::yomi::is_vine(b) => [255, 255, 0],
+                _ if crate::yomi::is_floor_plant(b) => [255, 255, 255],
+                _ if b == crate::yomi::CHOCHIN => [255, 200, 100],
+                _ if b == crate::yomi::SEKIEI_ORE => [240, 240, 240],
+                EMBER => [255, 230, 120],
+                FIRE | ONIBI => [255, 0, 255],
+                _ if b == crate::awa::ARDENT => [200, 60, 0],
                 _ => [40, 40, 45],
             }
         };
         let (w, h) = (768usize, 128usize);
         let mut out = format!("P6 {w} {h} 255\n").into_bytes();
-        let chunks: Vec<Chunk> = (0..w as i32 / 16).map(|cx| chunk(SEED, cx, 0)).collect();
+        let z0: i32 = std::env::var("Z").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let x0: i32 = std::env::var("X").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let chunks: Vec<Chunk> = (0..w as i32 / 16).map(|cx| generate(SEED, x0.div_euclid(16) + cx, z0.div_euclid(16))).collect();
         for y in (0..h).rev() {
             for x in 0..w {
-                out.extend(color(chunks[x / 16].get(x % 16, y, 5)));
+                out.extend(color(chunks[x / 16].get(x % 16, y, z0.rem_euclid(16) as usize)));
             }
         }
         std::fs::write(format!("{dir}/coupe.ppm"), out).unwrap();

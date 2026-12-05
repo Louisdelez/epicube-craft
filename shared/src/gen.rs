@@ -2352,7 +2352,7 @@ pub fn in_fortress(seed: Seed, p: [i32; 3]) -> bool {
 
 fn abyss(seed: Seed, cx: i32, cz: i32) -> Chunk {
     if seed.deep() {
-        let mut c = crate::meido::chunk(seed, cx, cz);
+        let mut c = crate::meido::generate(seed, cx, cz);
         crate::toride::build(&mut c, seed, cx, cz);
         crate::onigashima::build(&mut c, seed, cx, cz);
         return c;
