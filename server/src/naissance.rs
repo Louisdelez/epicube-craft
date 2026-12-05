@@ -160,6 +160,17 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
 
 /// Les animaux du biome au centre de ce chunk.
 fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
+    use shared::gen::Pays;
+    // Generation 2 : l'ile des shiitake n'a que ses koke-shika (la vache-champignon, 8, par 4 a 8), le canyon de
+    // Shigaraki que ses senzankō (6, par 1 ou 2), les mers aucun animal de terre.
+    if seed.deep() {
+        match shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) {
+            Pays::MushroomFields => return vec![Entry { kind: mk::KOKE_SHIKA, weight: 8, min: 4, max: 8 }],
+            Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands => return vec![Entry { kind: mk::SENZANKO, weight: 6, min: 1, max: 2 }],
+            p if p.is_ocean() => return vec![],
+            _ => {}
+        }
+    }
     creatures(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
@@ -176,6 +187,8 @@ fn animal_ground(kind: u8, b: B) -> bool {
         mk::OKAMI => matches!(b, GRASS | SNOW),
         mk::HIGUMA => matches!(b, GRASS | SNOW | ICE),
         mk::GAMA => matches!(b, GRASS | DORO | DORO_NE),
+        // Le koke-shika : le kinshi de l'ile des shiitake.
+        mk::KOKE_SHIKA => matches!(b, GRASS | KINSHI),
         // Le senzankō : l'herbe, le sable rouge, la terre grossiere ; et le sable des dunes.
         mk::SENZANKO => matches!(b, GRASS | AKASUNA | ARETSUCHI | SAND),
         // Le kitsune : l'herbe, la terre grossiere, le podzol, la neige.
@@ -236,6 +249,10 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
 }
 
 fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
+    // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
+    if seed.deep() && shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) == shared::gen::Pays::MushroomFields {
+        return vec![];
+    }
     monsters(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
 }
 
@@ -258,6 +275,19 @@ const FISH_CAP: usize = 20;
 fn fish_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     use shared::gen::Biome;
     let e = |kind, weight, min, max| Entry { kind, weight, min, max };
+    // Generation 2 : les poissons de chaque mer (chaudes, tiedes, froides et gelees, rivieres).
+    if seed.deep() {
+        use shared::gen::Pays::*;
+        return match shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) {
+            Swamp => vec![],
+            WarmOcean | MangroveSwamp => vec![e(mk::FUGU, 15, 1, 3), e(mk::NETTAIGYO, 25, 8, 8)],
+            LukewarmOcean | DeepLukewarmOcean => vec![e(mk::SABA, 15, 3, 6), e(mk::FUGU, 5, 1, 3), e(mk::NETTAIGYO, 25, 8, 8)],
+            ColdOcean | DeepColdOcean => vec![e(mk::SABA, 15, 3, 6), e(mk::SAKE, 15, 1, 5)],
+            FrozenOcean | DeepFrozenOcean | FrozenRiver => vec![e(mk::SAKE, 15, 1, 5)],
+            River => vec![e(mk::SAKE, 5, 1, 5)],
+            _ => vec![e(mk::SABA, 10, 3, 6), e(mk::SAKE, 5, 1, 5)],
+        };
+    }
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         Biome::Swamp => vec![],
         Biome::Snow | Biome::Mountain => vec![e(mk::SABA, 15, 3, 6), e(mk::SAKE, 15, 1, 5)],
@@ -268,6 +298,14 @@ fn fish_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
 
 /// La vie des eaux de surface du chunk : aucune dans les marais (le marais de Minecraft n'a pas de calmars).
 fn water_life_of(seed: shared::gen::Seed, key: (i32, i32)) -> &'static [Entry] {
+    if seed.deep() {
+        use shared::gen::Pays::*;
+        return match shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) {
+            Swamp | MangroveSwamp => &[],
+            ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean | FrozenRiver | River => COLD_WATER_LIFE,
+            _ => WARM_WATER_LIFE,
+        };
+    }
     match shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1 {
         shared::gen::Biome::Swamp => &[],
         // L'iruka ne vient pas dans les mers froides.
@@ -766,6 +804,9 @@ impl Server {
     /// Un troupeau a la naissance d'un chunk : un genre tire au sort, quatre betes sur l'herbe a ciel ouvert.
     fn herd_for_chunk(&mut self, key: (i32, i32)) {
         let list = creatures_of(self.world.graine(), key);
+        if list.is_empty() {
+            return;
+        }
         let e = self.pick(&list);
         let kind = list[e].kind;
         let (x0, z0) = (key.0 * 16 + self.rng.range(0, 16), key.1 * 16 + self.rng.range(0, 16));
@@ -791,6 +832,21 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    /// E2c : en generation 2, les naissances suivent le pays : l'ile des shiitake sans monstres et avec ses koke-shika,
+    /// le canyon de Shigaraki avec ses senzankō, les mers sans animaux de terre, les poissons des mers chaudes.
+    #[test]
+    fn births_follow_the_pays() {
+        use shared::gen::{pays_at, Pays, Seed};
+        let seed = Seed::current(7);
+        let find = |want: Pays| (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).find(|&(cx, cz)| pays_at(seed, cx * 16 + 8, cz * 16 + 8) == want).unwrap();
+        let isle = find(Pays::MushroomFields);
+        assert!(monsters_of(seed, isle).is_empty() && creatures_of(seed, isle).iter().all(|e| e.kind == mk::KOKE_SHIKA));
+        assert!(creatures_of(seed, find(Pays::Badlands)).iter().all(|e| e.kind == mk::SENZANKO));
+        assert!(creatures_of(seed, find(Pays::DeepOcean)).is_empty());
+        assert!(fish_of(seed, find(Pays::WarmOcean)).iter().any(|e| e.kind == mk::NETTAIGYO));
+        assert!(!monsters_of(seed, find(Pays::Plains)).is_empty());
+    }
+
     use super::*;
     use std::sync::mpsc;
 

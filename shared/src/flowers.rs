@@ -232,6 +232,45 @@ pub fn patches_at(biome: Biome, wood: Option<&'static crate::gen::Wood>) -> &'st
     }
 }
 
+/// Les touffes d'un pays de la generation 2 (les fleurs de chaque biome de Minecraft) : la plaine, la plaine de
+/// himawari, l'alpage (fleurs sauvages), les forets (grandes fleurs, et le jardin de Hitachi ses onze fleurs), les
+/// shirakaba et leurs nobana, le jardin pale, le sakura, le marais, les pays chauds, et le froid ; rien ailleurs.
+pub fn patches_of(p: crate::pays::Pays) -> &'static [Patch] {
+    use crate::pays::Pays::*;
+    match p {
+        Plains => &[Patch::Plains],
+        SunflowerPlains => &[Patch::Sunflower, Patch::Plains],
+        Meadow => &[Patch::Wildflowers, Patch::Plains],
+        Forest | DarkForest => &[Patch::ForestFlowers, Patch::Default],
+        FlowerForest | DappledForest => &[Patch::ForestFlowers, Patch::FlowerForest],
+        BirchForest | OldGrowthBirchForest => &[Patch::ForestFlowers, Patch::Wildflowers, Patch::Default],
+        PaleGarden => &[Patch::PaleGarden, Patch::PaleGardenOne],
+        CherryGrove => &[Patch::Cherry],
+        Swamp => &[Patch::Swamp],
+        Jungle | SparseJungle | BambooJungle | Savanna | SavannaPlateau | WindsweptSavanna => &[Patch::Warm],
+        Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | SnowyTaiga | Grove | SnowyPlains | WindsweptHills | WindsweptForest | WindsweptGravellyHills | River => &[Patch::Default],
+        _ => &[],
+    }
+}
+
+/// Les touffes d'une colonne : celles de son pays en generation 2, de son biome et de son bois en generation 1.
+pub fn patches_here(seed: crate::gen::Seed, x: i32, z: i32, biome: Biome) -> &'static [Patch] {
+    if seed.deep() {
+        patches_of(crate::gen::pays_at(seed, x, z))
+    } else {
+        patches_at(biome, crate::gen::wood(seed, x, z, biome))
+    }
+}
+
+/// Ce que l'engrais fait pousser sur l'herbe de cette colonne.
+pub fn bonemeal_here(seed: crate::gen::Seed, x: i32, z: i32) -> Option<Patch> {
+    if seed.deep() {
+        patches_of(crate::gen::pays_at(seed, x, z)).iter().copied().find(|p| !matches!(p, Patch::ForestFlowers | Patch::Sunflower))
+    } else {
+        bonemeal(crate::gen::column(seed, x, z).1)
+    }
+}
+
 /// Ce que l'engrais fait pousser sur l'herbe de ce biome (les touffes de l'etiquette `can_spawn_from_bone_meal` :
 /// pas les grandes fleurs).
 pub fn bonemeal(biome: Biome) -> Option<Patch> {
@@ -257,7 +296,7 @@ pub fn tries(patch: Patch, seed: crate::gen::Seed, x: i32, z: i32) -> (u32, u32)
         Patch::FlowerForest => (3, 2),
         Patch::Cherry => (if plains_noise(seed, x, z) < -0.8 { 5 } else { 10 }, 1),
         Patch::ForestFlowers => (1, 35),
-        Patch::Sunflower => (sunflower_plains(seed, x + 8, z + 8) as u32, 3),
+        Patch::Sunflower => ((seed.deep() || sunflower_plains(seed, x + 8, z + 8)) as u32, 3),
         Patch::Wildflowers => (3, 2),
         Patch::PaleGarden => (1, 8),
         Patch::PaleGardenOne => (1, 32),

@@ -287,6 +287,11 @@ pub static HIRUGI_MANGROVE: Wood = Wood { name: "Mangrove de hirugi", tries: 977
 pub static BAMBOO_GROVE: Wood = Wood { name: "Bambouseraie", tries: 82, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::KUSU, 450)] };
 pub static KUSU_JUNGLE: Wood = Wood { name: "Jungle de kusu", tries: DENSEST, bees: 0, mix: &[(tr::GREAT_HINOKI, 100), (tr::KUSU_BUSH, 450), (tr::GIANT_KUSU, 150), (tr::KUSU, 300)] };
 
+/// Le plateau boise de Shigaraki (wooded_badlands) : des hinoki, 5 essais par chunk (6 une fois sur dix).
+pub static SHIGARAKI_WOOD: Wood = Wood { name: "Plateau de Shigaraki", tries: 199, bees: 0, mix: &[(tr::HINOKI, 1)] };
+/// L'ile des shiitake (mushroom_fields) : un champignon geant par chunk, shiitake ou beni-tengu.
+pub static SHIITAKE_ISLAND: Wood = Wood { name: "Île des shiitake", tries: 39, bees: 0, mix: &[(tr::HUGE_SHIITAKE, 1), (tr::HUGE_BENITENGU, 1)] };
+
 impl Wood {
     /// La forme d'arbre que donne un tirage.
     fn pick(&self, r: u32) -> Option<u8> {
@@ -377,7 +382,9 @@ pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
 pub fn wood_of(p: Pays) -> Option<&'static Wood> {
     use Pays::*;
     Some(match p {
-        Plains | SunflowerPlains | Meadow | WoodedBadlands => &OPEN_PLAIN,
+        Plains | SunflowerPlains | Meadow => &OPEN_PLAIN,
+        WoodedBadlands => &SHIGARAKI_WOOD,
+        MushroomFields => &SHIITAKE_ISLAND,
         Savanna | SavannaPlateau | WindsweptSavanna => &MATSU_SAVANNA,
         Forest | FlowerForest => &MIXED_FOREST,
         BirchForest => &SHIRAKABA_GROVE,
@@ -1802,6 +1809,12 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         WarmOcean | LukewarmOcean | DeepLukewarmOcean if under => (SAND, SAND),
         p if p.is_ocean() && under => (GRAVEL, GRAVEL),
         FrozenPeaks | JaggedPeaks | SnowySlopes => (SNOW, STONE),
+        MushroomFields if !under => (KINSHI, DIRT),
+        // Le canyon : sable rouge au bas, terre cuite en strates sur les reliefs (le marqueur SUYAKI se change en
+        // strate a sa hauteur) ; le plateau boise porte de l'herbe et de la terre aretsuchi.
+        WoodedBadlands if h > seed.sea() + 30 => (if n() > 0.0 { GRASS } else { ARETSUCHI }, DIRT),
+        Badlands | ErodedBadlands | WoodedBadlands if h <= seed.sea() + 22 + (n() * 6.0) as i32 => (AKASUNA, AKASUNA),
+        Badlands | ErodedBadlands | WoodedBadlands => (SUYAKI, SUYAKI),
         WindsweptGravellyHills => {
             let k = n();
             if k.abs() > 0.25 {
@@ -1821,6 +1834,33 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         }
         _ => return None,
     })
+}
+
+/// La strate de terre cuite du canyon de Shigaraki a la hauteur `y` (les bandes des badlands) : par paquets de trois
+/// couches, de la terre cuite nue ou orange, coupees de fines couches jaunes, brunes, rouges, blanches ou gris clair ;
+/// les strates ondulent un peu d'une colonne a l'autre.
+pub fn band(seed: Seed, x: i32, y: i32, z: i32) -> B {
+    let k = y + (noise2(x as f64 / 64.0, z as f64 / 64.0, seed.wrapping_add(72)) * 2.0).round() as i32;
+    let thin = hash(0, k, 0, seed.n.wrapping_add(73));
+    let color = if thin % 7 == 0 {
+        [crate::dyes::YELLOW, crate::dyes::BROWN, crate::dyes::RED, crate::dyes::WHITE, crate::dyes::LIGHT_GRAY][(thin >> 8) as usize % 5]
+    } else if hash(0, k.div_euclid(3), 1, seed.n.wrapping_add(74)) % 5 < 2 {
+        crate::dyes::ORANGE
+    } else {
+        return SUYAKI;
+    };
+    crate::dyes::id(crate::dyes::TERRACOTTA_FORM, color)
+}
+
+/// Les cheminees de fee du canyon erode (eroded_badlands) : la hauteur de la colonne de terre cuite qui se dresse ici.
+fn hoodoo(seed: Seed, x: i32, z: i32) -> i32 {
+    let a = noise2(x as f64 / 14.0, z as f64 / 14.0, seed.wrapping_add(75));
+    let b = noise2(x as f64 / 5.0, z as f64 / 5.0, seed.wrapping_add(76));
+    if a < 0.45 {
+        0
+    } else {
+        (((a - 0.45) * 90.0 + b * 4.0) as i32).clamp(0, 34)
+    }
 }
 
 fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
@@ -1844,6 +1884,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
             // Les sols propres aux pays de la generation 2 : (dessus, remplissage).
             let own = if seed.deep() { pays_ground(seed, pays, x, z, h) } else { None };
+            let mesa = seed.deep() && matches!(pays, Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands);
             let top = match biome {
                 _ if own.is_some() => own.unwrap().0,
                 Biome::Swamp if mud => DORO,
@@ -1945,6 +1986,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 } else {
                     STONE
                 };
+                // Le canyon : les strates sous son sol et dans ses reliefs, jusqu'un peu sous la mer.
+                if mesa && solid && !bedrock && (b == SUYAKI || ((b == STONE || b == SLATE) && y >= sea - 8)) {
+                    b = band(seed, x, y, z);
+                }
                 if !bedrock && solid {
                     let limit = if shore {
                         h - 8
@@ -1972,6 +2017,12 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     }
                 }
                 c.set(lx, y as usize, lz, b);
+            }
+            // Les cheminees de fee du canyon erode, en strates.
+            if seed.deep() && pays == Pays::ErodedBadlands && h > seed.sea() {
+                for y in h + 1..=(h + hoodoo(seed, x, z)).min(H as i32 - 2) {
+                    c.set(lx, y as usize, lz, band(seed, x, y, z));
+                }
             }
             // Terres volcaniques : sources chaudes et flaques de lave dans les creux.
             if biome == Biome::Volcano && h > seed.sea() + 2 && c.get(lx, h as usize, lz) == BASALT {
@@ -2291,7 +2342,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     }
                     let (px, pz) = (bx + ox, bz + oz);
                     let (ph, biome) = column(seed, px, pz);
-                    if !crate::flowers::patches_at(biome, wood(seed, px, pz, biome)).contains(&kind) {
+                    if !crate::flowers::patches_here(seed, px, pz, biome).contains(&kind) {
                         continue;
                     }
                     let (tries, wide, high) = crate::flowers::spread(kind);
@@ -2333,7 +2384,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     }
                     let (px, pz) = (bx + ox, bz + oz);
                     let (ph, biome) = column(seed, px, pz);
-                    if !crate::kusa::vegs(biome, wood(seed, px, pz, biome)).contains(&veg) {
+                    if !crate::kusa::vegs_here(seed, px, pz, biome).contains(&veg) {
                         continue;
                     }
                     let (tries, wide, high) = crate::kusa::spread(veg);
@@ -2461,9 +2512,20 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             };
             match c.get(lx, hu, lz) {
                 GRASS if c.get(lx, hu + 1, lz) == AIR => match biome {
+                    // En generation 2, le bambou serre de la bambouseraie, clairseme dans la foret de Yanbaru, absent de
+                    // sa lisiere (bamboo_vegetation, bamboo_light).
                     Biome::Bamboo => {
-                        if r % 5 == 0 {
-                            bamboo(&mut c, 5 + (r / 5) as usize % 12);
+                        let every = if !seed.deep() {
+                            5
+                        } else {
+                            match pays_at(seed, x, z) {
+                                Pays::BambooJungle => 5,
+                                Pays::Jungle => 40,
+                                _ => 0,
+                            }
+                        };
+                        if every > 0 && r % every == 0 {
+                            bamboo(&mut c, 5 + (r / every) as usize % 12);
                         }
                     }
                     Biome::Swamp => {}
@@ -2471,12 +2533,12 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                         if r % 233 == 0 && biome != Biome::Cedar {
                             // Theier sauvage.
                             c.set(lx, hu + 1, lz, TEA);
-                        } else if r % 149 == 0 && matches!(biome, Biome::Forest | Biome::Plains) {
+                        } else if r % 149 == 0 && matches!(biome, Biome::Forest | Biome::Plains) && !seed.deep() {
                             bamboo(&mut c, 5 + (r / 149) as usize % 12);
                         }
                     }
                 },
-                SAND if biome == Biome::Desert && r % 160 == 0 => {
+                SAND | AKASUNA if biome == Biome::Desert && r % 160 == 0 => {
                     let tall = (2 + (r >> 9) % 2) as usize;
                     for k in 1..=tall {
                         c.set(lx, hu + k, lz, CACTUS);
@@ -2779,6 +2841,33 @@ fn freeze_top(c: &mut Chunk, seed: Seed, biomes: &[[Biome; 16]; 16], lands: &[[P
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// E2c : chaque pays pose son sol et ses plantes : le canyon de Shigaraki ses strates et son sable rouge (et
+    /// ses cheminees de fee quand il est erode), l'ile des shiitake son kinshi et ses champignons geants, la plaine
+    /// de himawari ses tournesols.
+    #[test]
+    fn the_pays_lay_their_ground() {
+        let seed = Seed::current(7);
+        let find = |want: Pays| (0..300).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| (-1..=1).all(|i| (-1..=1).all(|j| pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap_or_else(|| panic!("pas de {want:?}"));
+        let count = |want: Pays, test: &dyn Fn(B) -> bool| {
+            let (x, z) = find(want);
+            let c = generate(SURFACE, seed, x >> 4, z >> 4);
+            c.b.iter().filter(|b| test(**b)).count()
+        };
+        let raku = |b: B| crate::dyes::terracotta_color(b).is_some() || b == SUYAKI;
+        assert!(count(Pays::Badlands, &raku) > 500);
+        assert!(count(Pays::Badlands, &|b| b == AKASUNA) + count(Pays::WoodedBadlands, &|b| b == AKASUNA || b == ARETSUCHI) > 0);
+        // Les cheminees : de la terre cuite au-dessus du sol de la colonne.
+        let (x, z) = find(Pays::ErodedBadlands);
+        let spires = (-64..64).flat_map(|i| (-64..64).map(move |j| (x + i, z + j))).filter(|&(x, z)| hoodoo(seed, x, z) > 4).count();
+        assert!(spires > 0);
+        // Au sec sur l'ile.
+        let (mx, mz) = (0..600).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 8, -r * 8), (a * 8, r * 8), (-r * 8, a * 8), (r * 8, a * 8)])).find(|&(x, z)| pays_at(seed, x, z) == Pays::MushroomFields && column(seed, x, z).0 > seed.sea() + 1).expect("une ile");
+        let c = generate(SURFACE, seed, mx >> 4, mz >> 4);
+        assert!(c.b.iter().filter(|b| **b == KINSHI).count() > 10);
+        assert!(count(Pays::SunflowerPlains, &|b| b == crate::flowers::HIMAWARI) > 0);
+        assert!((0..40).map(|y| band(seed, 0, 150 + y, 0)).any(|b| b != SUYAKI));
+    }
 
     /// E2a : les pays de la generation 2 suivent le climat : la plupart se rencontrent, les mers sont sous l'eau,
     /// les plages au ras, les pics en haut ; la generation 1 garde ses biomes.

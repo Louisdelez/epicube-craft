@@ -130,6 +130,37 @@ pub const VEGS: [Veg; 18] = [
 /// (le bois sombre sans sasa), la foret de sugi (la taiga ; ses vieilles forets ont aussi leurs buissons morts), la
 /// bambouseraie (la jungle), les dunes (le desert), le marais ; l'erabliere comme la foret, les neiges comme la taiga,
 /// les montagnes comme les collines (leurs herbes).
+/// Les touffes d'un pays de la generation 2.
+pub fn vegs_of(p: crate::pays::Pays) -> &'static [Veg] {
+    use crate::pays::Pays::*;
+    match p {
+        Plains | SunflowerPlains => &[Veg::TallGrass2, Veg::Bush, Veg::GrassPlain, Veg::FireflyNearWater],
+        Meadow => &[Veg::TallGrass, Veg::GrassForest],
+        Savanna | SavannaPlateau | WindsweptSavanna => &[Veg::TallGrass, Veg::GrassSavanna, Veg::FireflyNearWater],
+        DarkForest | PaleGarden => &[Veg::GrassForest, Veg::FireflyNearWater],
+        Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DappledForest | CherryGrove => &[Veg::Bush, Veg::GrassForest, Veg::FireflyNearWater],
+        OldGrowthPineTaiga | OldGrowthSpruceTaiga => &[Veg::LargeFern, Veg::GrassTaiga, Veg::DeadBush, Veg::FireflyNearWater],
+        Taiga | SnowyTaiga | Grove | WindsweptForest => &[Veg::LargeFern, Veg::GrassTaiga2, Veg::FireflyNearWater],
+        SnowyPlains | IceSpikes => &[Veg::GrassBadlands],
+        Jungle | SparseJungle | BambooJungle => &[Veg::GrassJungle, Veg::FireflyNearWater],
+        Desert => &[Veg::GrassBadlands, Veg::DryGrassDesert, Veg::DeadBush2],
+        Badlands | ErodedBadlands | WoodedBadlands => &[Veg::GrassBadlands, Veg::DeadBush2],
+        Swamp | MangroveSwamp => &[Veg::GrassNormal, Veg::DeadBush, Veg::FireflySwamp, Veg::FireflyNearWaterSwamp],
+        River => &[Veg::GrassNormal, Veg::FireflyNearWater],
+        WindsweptHills | WindsweptGravellyHills | StonyShore => &[Veg::GrassNormal],
+        _ => &[],
+    }
+}
+
+/// Les touffes d'une colonne : de son pays en generation 2, de son biome et de son bois en generation 1.
+pub fn vegs_here(seed: crate::gen::Seed, x: i32, z: i32, biome: Biome) -> &'static [Veg] {
+    if seed.deep() {
+        vegs_of(crate::gen::pays_at(seed, x, z))
+    } else {
+        vegs(biome, crate::gen::wood(seed, x, z, biome))
+    }
+}
+
 pub fn vegs(biome: Biome, wood: Option<&'static crate::gen::Wood>) -> &'static [Veg] {
     use crate::gen::{KEYAKI_WOOD, MATSU_SAVANNA, OLD_SLIM_FOREST, OLD_SUGI_FOREST, SNOW_FIELD};
     let is = |w: &'static crate::gen::Wood| wood.is_some_and(|x| std::ptr::eq(x, w));
