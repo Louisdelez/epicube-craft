@@ -1960,6 +1960,23 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::tool_id(items::AXE, 1), 1, 1, 0.15),
         (items::IRON_INGOT, 1, 2, 0.15),
     ];
+    // La tour de la yagura (pillager_outpost) : le dokyu une fois sur deux, des vivres, du keyaki, du materiel d'archer,
+    // un makimono parfois, deux gabarits maki-e de la sentinelle une fois sur quatre ; et toujours un horagai.
+    let outpost: [(u16, i32, i32, f32); 12] = [
+        (items::DOKYU, 1, 1, 0.5),
+        (items::WHEAT_ITEM, 3, 5, 0.6),
+        (items::KABU_ITEM, 2, 5, 0.5),
+        (items::CARROT_ITEM, 3, 5, 0.5),
+        (crate::woods::id(crate::woods::LOG, crate::woods::KEYAKI) as u16, 2, 3, 0.9),
+        (items::XP_BOTTLE, 1, 1, 0.6),
+        (items::STRING, 1, 6, 0.4),
+        (items::ARROW, 2, 7, 0.4),
+        (crate::blocks::HOOK as u16, 1, 3, 0.3),
+        (items::IRON_INGOT, 1, 3, 0.3),
+        (items::MAKIMONO, 1, 1, 0.1),
+        (crate::makie::template(crate::makie::SENTRY), 2, 2, 0.25),
+    ];
+    let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
         (ZENITH, _) => Some(&sky),
@@ -1969,6 +1986,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, st::LOOT_TEMPLE) => Some(&temple),
         (_, st::LOOT_RUIN) => Some(&ruin),
         (_, st::LOOT_IGLOO) => Some(&igloo),
+        (_, st::LOOT_OUTPOST) => Some(&outpost),
         _ => None,
     };
     if let Some(table) = special {
@@ -1981,6 +1999,11 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
                 }
                 slots[rng.range(0, 27) as usize] = Some(st);
             }
+        }
+        // Le horagai de la yagura sonne l'un des quatre airs du yagi calme (regular_goat_horns).
+        if horn {
+            let free = (0..27).filter(|i| slots[*i].is_none()).nth(rng.range(0, 8) as usize).unwrap_or(26);
+            slots[free] = Some(Stack { art: rng.range(0, 4) as _, ..Stack::new(items::HORAGAI, 1) });
         }
         if dim == ZENITH {
             // Le tresor de la pagode : la robe de plumes, a coup sur.

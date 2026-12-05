@@ -600,6 +600,10 @@ impl Server {
         // Dans la cabane de la yamauba, seule la yamauba nait (spawn_overrides de la cabane de la sorciere).
         let witch = [Entry { kind: mk::YAMAUBA, weight: 1, min: 1, max: 1 }];
         let list = if self.dim == 0 && monster && shared::structures::in_hut(seed, x, y, z) { &witch[..] } else { list };
+        // Dans la boite d'une yagura des ronin, seul le nobushi nait, seul a la fois (spawn_overrides de l'avant-poste).
+        let bandit = [Entry { kind: mk::NOBUSHI, weight: 1, min: 1, max: 1 }];
+        let outpost = self.dim == 0 && monster && shared::structures::in_outpost(seed, x, y, z);
+        let list = if outpost { &bandit[..] } else { list };
         if list.is_empty() {
             return 0;
         }
@@ -640,6 +644,9 @@ impl Server {
                     }
                 };
                 let kind = list[e].kind;
+                if outpost && !shared::structures::in_outpost(seed, px, y, pz) {
+                    continue;
+                }
                 // Le funayurei nait dans l'eau profonde et noire, une fois sur quarante (voir `mobs::funayurei`).
                 if kind == mk::FUNAYUREI {
                     if *budget == 0 || !self.funa_spawn_rule([px, y, pz]) {
@@ -679,7 +686,11 @@ impl Server {
                     } else {
                         *budget -= 1;
                         // Le nuppeppo ne demande pas le noir : les marais au clair de lune, ou les chunks a nuppeppo.
-                        if kind == mk::NUPPEPPO {
+                        // Le nobushi de la yagura : 8 au plus de lumiere des blocs, le ciel n'y fait rien
+                        // (PatrollingMonster.checkPatrollingMonsterSpawnRules).
+                        if outpost {
+                            self.light_levels([px, y, pz], false, 0).1 <= 8
+                        } else if kind == mk::NUPPEPPO {
                             let swamp = shared::gen::column(self.world.graine(), px, pz).1 == shared::gen::Biome::Swamp;
                             self.nuppe_spawn_rule([px, y, pz], swamp)
                         } else {
@@ -951,6 +962,39 @@ mod tests {
         c.ready = true;
         srv.clients.insert(1, c);
         rx
+    }
+
+    /// E6d : la yagura des ronin nait avec le Nio de sa cage (pas fabrique : il n'aime pas les joueurs pour autant) ; dans sa
+    /// boite, en plein jour, seul le nobushi nait, un a la fois.
+    #[test]
+    fn only_nobushi_are_born_at_the_yagura() {
+        use shared::structures as st;
+        let seed = shared::gen::Seed::current(20251);
+        let l = st::sites_in(seed, &[shared::haichi::OUTPOSTS], 0, 0, 16000).into_iter().find(|l| l.pieces.iter().any(|p| p.t == st::P_ORI)).expect("une yagura a cage");
+        let mut srv = Server::new(seed.n, None);
+        let (lo, hi) = l.bounds();
+        for cz in (lo[1] - 40).div_euclid(16)..=(hi[1] + 40).div_euclid(16) {
+            for cx in (lo[0] - 40).div_euclid(16)..=(hi[0] + 40).div_euclid(16) {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        srv.settle_guards();
+        let nio: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::NIO).collect();
+        assert!(!nio.is_empty() && nio.iter().all(|m| !m.nio.made && m.pet.kept), "le Nio de la cage");
+        srv.mobs.clear();
+        let (px, pz) = (hi[0] + 30, l.site.z);
+        let py = (1..H as i32).rev().find(|&y| srv.world.get([px, y, pz]).is_some_and(|(b, _)| b != AIR && b != WATER)).unwrap() + 1;
+        let _rx = join(&mut srv, [px as f64 + 0.5, py as f64, pz as f64 + 0.5]);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.time = 0.25;
+        for t in 0..1500 {
+            srv.tick = t;
+            srv.natural_spawn();
+        }
+        let hostile: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).collect();
+        let inside = |m: &&&mobs::Mob| st::in_outpost(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
+        assert!(hostile.iter().filter(inside).count() >= 2, "des nobushi naissent a la yagura : {:?}", hostile.iter().map(|m| m.kind).collect::<Vec<_>>());
+        assert!(hostile.iter().filter(inside).all(|m| m.kind == mk::NOBUSHI));
     }
 
     /// Une grande salle de pierre close, dans le noir, en altitude.

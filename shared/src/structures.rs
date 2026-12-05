@@ -29,6 +29,8 @@ pub enum Kind {
     Hut,
     /// Kamakura, la hutte de neige (l'igloo), et parfois sa cave.
     Kamakura,
+    /// Yagura des ronin, la tour de guet des nobushi (l'avant-poste des pillards).
+    Yagura,
 }
 
 impl Kind {
@@ -41,6 +43,7 @@ impl Kind {
             Kind::Ruin => "Torii en ruine",
             Kind::Hut => "Cabane de la yamauba",
             Kind::Kamakura => "Kamakura",
+            Kind::Yagura => "Yagura des rōnin",
         }
     }
 }
@@ -53,6 +56,7 @@ pub const LOOT_TOMB: u8 = 3;
 pub const LOOT_TEMPLE: u8 = 4;
 pub const LOOT_RUIN: u8 = 5;
 pub const LOOT_IGLOO: u8 = 6;
+pub const LOOT_OUTPOST: u8 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site {
@@ -463,6 +467,12 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
                     put([0, 1, 0], crate::mobs::YAMAUBA);
                     put([0, 1, 1], crate::mobs::NEKO);
                 }
+                // Le Nio en cage et les kesaran en cage de l'avant-poste (feature_cage, feature_cage_with_allays).
+                P_ORI => put([0, 1, 0], crate::mobs::NIO),
+                P_KAGO => {
+                    put([0, 1, 0], crate::mobs::KESARAN);
+                    put([1, 1, 1], crate::mobs::KESARAN);
+                }
                 P_KAMAKURA => {
                     let depth = kamakura_depth(p);
                     if depth > 0 {
@@ -477,10 +487,154 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
     out
 }
 
+/// La case (x, y, z) est-elle dans la boite d'une yagura des ronin (toutes ses pieces, de leur plus bas a leur plus
+/// haut) ? Comme dans Minecraft, seul le nobushi y nait, a toute lumiere du ciel (spawn_overrides, bounding_box full).
+pub fn in_outpost(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
+    seed.deep()
+        && near_area(seed, x, z, x, z).iter().any(|l| {
+            let (lo, hi) = l.bounds();
+            let (y0, y1) = (l.pieces.iter().map(|p| p.lo[1]).min().unwrap(), l.pieces.iter().map(|p| p.hi[1]).max().unwrap());
+            l.set == haichi::OUTPOSTS && (lo[0]..=hi[0]).contains(&x) && (lo[1]..=hi[1]).contains(&z) && (y0..=y1).contains(&y)
+        })
+}
+
 /// La case (x, y, z) est-elle dans une cabane de la yamauba ? Comme dans Minecraft, seule la yamauba y nait
 /// (spawn_overrides).
 pub fn in_hut(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
     seed.deep() && near_area(seed, x, z, x, z).iter().any(|l| l.pieces.iter().any(|p| p.t == P_HUT && p.covers(x, z) && (p.lo[1]..=p.hi[1]).contains(&y)))
+}
+
+/// Les pays des yagura (ceux des avant-postes de Minecraft) : plaines, prairies, desert, savane, taiga, neige, cimes et
+/// cerisiers.
+fn outpost_land(p: crate::pays::Pays) -> bool {
+    use crate::pays::Pays::*;
+    matches!(p, Plains | SunflowerPlains | Meadow | Desert | Savanna | SnowyPlains | Taiga | FrozenPeaks | JaggedPeaks | SnowySlopes | Grove | CherryGrove)
+}
+
+/// Les abords de la tour (feature_plates) : cages du Nio (deux sortes dans Minecraft), cage des kesaran, jinmaku,
+/// makiwara, tas de bois.
+const YAGURA_FEATURES: [(u16, i32); 5] = [(P_ORI, 2), (P_KAGO, 1), (P_JINMAKU, 2), (P_MAKIWARA, 1), (P_TAKIGI, 1)];
+
+/// La tour au centre, puis deux a quatre abords a 9 a 19 blocs, chacun a la hauteur de son sol, sans chevauchement.
+fn yagura_pieces(rng: &mut Rng, at: [i32; 3], sea: i32, ground: &dyn Fn(i32, i32) -> i32) -> Vec<Placed> {
+    let rot = rng.range(0, 4) as u8;
+    let mut pieces = vec![haichi::place(&VILLAGE_PLAN, P_YAGURA, at, rot, 0, rng.next())];
+    let want = rng.range(2, 5) as usize + 1;
+    let total: i32 = YAGURA_FEATURES.iter().map(|f| f.1).sum();
+    for _ in 0..24 {
+        if pieces.len() >= want {
+            break;
+        }
+        let mut k = rng.range(0, total);
+        let t = YAGURA_FEATURES.iter().find(|f| {
+            k -= f.1;
+            k < 0
+        });
+        let t = t.map_or(P_TAKIGI, |f| f.0);
+        let a = rng.f() * std::f32::consts::TAU;
+        let d = 9.0 + rng.f() * 10.0;
+        let (fx, fz) = (at[0] + (a.cos() * d).round() as i32, at[2] + (a.sin() * d).round() as i32);
+        let fy = ground(fx, fz);
+        if fy <= sea + 1 || (fy - at[1]).abs() > 8 {
+            continue;
+        }
+        let p = haichi::place(&VILLAGE_PLAN, t, [fx, fy, fz], rng.range(0, 4) as u8, 1, rng.next());
+        let apart = |q: &Placed| p.hi[0] + 2 < q.lo[0] || q.hi[0] + 2 < p.lo[0] || p.hi[2] + 2 < q.lo[2] || q.hi[2] + 2 < p.lo[2];
+        if pieces.iter().all(apart) {
+            pieces.push(p);
+        }
+    }
+    pieces
+}
+
+/// La yagura, tour de guet des nobushi (la tour de l'avant-poste) : un socle de pierre ou s'ouvre la porte, deux etages
+/// de planches de shirakaba aux fenetres a barreaux, poteaux de keyaki ; en haut, la plate-forme de guet en
+/// encorbellement, sa rambarde, le coffre du butin, et un toit de tuiles sur quatre poteaux. Une echelle de corde
+/// monte le long du mur du fond.
+fn yagura(dx: i32, dy: i32, dz: i32) -> Cell {
+    use crate::woods::{self as w, id};
+    let (log, planks, fence) = (id(w::LOG, w::KEYAKI), id(w::PLANKS, w::SHIRAKABA), id(w::FENCE, w::KEYAKI));
+    let (ax, az) = (dx.abs(), dz.abs());
+    let m = ax.max(az);
+    let ladder = Some((ROPE_LADDER, crate::signal::attach_index([0, 0, 1]) << 1));
+    match dy {
+        0 if m <= 3 => some(COBBLE),
+        // L'echelle, de la porte a la plate-forme, a travers les planchers.
+        1..=15 if (dx, dz) == (0, 2) => ladder,
+        5 | 10 if m <= 2 => some(planks),
+        1..=18 if ax == 3 && az == 3 => some(log),
+        15 if m <= 4 => some(planks),
+        // La porte, au sud.
+        1 | 2 if dx == 0 && dz == -3 => some(AIR),
+        1..=4 if m == 3 => some(COBBLE),
+        // Les fenetres a barreaux, au milieu de chaque mur.
+        7 | 8 | 12 | 13 if m == 3 && (dx == 0 || dz == 0) => some(fence),
+        5..=14 if m == 3 => some(planks),
+        16 if m == 4 => some(fence),
+        16 if (dx, dz) == (-2, -2) => Some((CHEST, LOOT_OUTPOST)),
+        19 if m <= 4 => some(BRICK),
+        20 if m <= 2 => some(BRICK),
+        21 if m == 0 => some(BRICK),
+        1..=18 if m <= 3 => some(AIR),
+        _ => None,
+    }
+}
+
+/// Une cage de l'avant-poste : plancher et toit de keyaki, barreaux de bois ; le Nio enferme (ou, petite, deux kesaran).
+fn ori(dx: i32, dy: i32, dz: i32, small: bool) -> Cell {
+    use crate::woods::{self as w, id};
+    let (planks, fence) = (id(w::PLANKS, w::KEYAKI), id(w::FENCE, w::KEYAKI));
+    let m = dx.abs().max(dz.abs());
+    let top = if small { 3 } else { 5 };
+    match dy {
+        0 => some(planks),
+        _ if dy == top => some(planks),
+        _ if dy < top && m == 2 => some(fence),
+        _ if dy < top => some(AIR),
+        _ => None,
+    }
+}
+
+/// Le jinmaku, l'enceinte de toile d'un camp de guerre (la tente de l'avant-poste) : des poteaux, la toile blanche barree
+/// de noir, ouverte au sud ; dedans, un etabli.
+fn jinmaku(dx: i32, dy: i32, dz: i32) -> Cell {
+    use crate::woods::{self as w, id};
+    let fence = id(w::FENCE, w::KEYAKI);
+    let (ax, az) = (dx.abs(), dz.abs());
+    let edge = ax == 3 || az == 3;
+    match dy {
+        1..=3 if ax == 3 && az == 3 => some(fence),
+        1..=3 if edge && dz == -3 && ax <= 1 => some(AIR),
+        1 | 3 if edge => some(crate::dyes::wool(crate::dyes::WHITE)),
+        2 if edge => some(crate::dyes::wool(crate::dyes::BLACK)),
+        1 if (dx, dz) == (0, 2) => some(CRAFT),
+        1..=3 => some(AIR),
+        _ => None,
+    }
+}
+
+/// Les makiwara, poteaux de paille ou s'exercent les archers (les cibles de l'avant-poste) : des bottes de paille
+/// coiffees d'une cible.
+fn makiwara(dx: i32, dy: i32, dz: i32) -> Cell {
+    match (dx.rem_euclid(2), dy, dz) {
+        (0, 1, 0) => some(WARA),
+        (0, 2, 0) => some(TARGET),
+        (1, 1, 1) => some(WARA),
+        (_, 1 | 2, _) => some(AIR),
+        _ => None,
+    }
+}
+
+/// Le tas de bois de keyaki couche (les buches de l'avant-poste).
+fn takigi(dx: i32, dy: i32, dz: i32) -> Cell {
+    use crate::woods::{self as w, id};
+    let log = Some((id(w::LOG, w::KEYAKI), w::AXIS_X));
+    match dy {
+        1 => log,
+        2 if dz == 0 && dx.abs() <= 1 => log,
+        2 => some(AIR),
+        _ => None,
+    }
 }
 
 /// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
@@ -632,7 +786,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -694,11 +848,17 @@ pub const P_TEMPLE: u16 = 14;
 pub const P_RUIN: u16 = 15;
 pub const P_HUT: u16 = 16;
 pub const P_KAMAKURA: u16 = 17;
+pub const P_YAGURA: u16 = 18;
+pub const P_ORI: u16 = 19;
+pub const P_KAGO: u16 = 20;
+pub const P_JINMAKU: u16 = 21;
+pub const P_MAKIWARA: u16 = 22;
+pub const P_TAKIGI: u16 = 23;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 18] = [
+pub static PIECES: [Template; 24] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -717,6 +877,12 @@ pub static PIECES: [Template; 18] = [
     Template { lo: [-3, -2, -2], hi: [4, 4, 2], conns: &[], rigid: false, beard: false },
     Template { lo: [-3, -6, -4], hi: [3, 5, 4], conns: &[], rigid: true, beard: false },
     piece([-4, -38, -5], [4, 5, 7], &[], true),
+    piece([-4, 0, -4], [4, 21, 4], &[], true),
+    piece([-2, 0, -2], [2, 5, 2], &[], true),
+    piece([-2, 0, -2], [2, 3, 2], &[], true),
+    piece([-3, 0, -3], [3, 3, 3], &[], true),
+    piece([-2, 0, -1], [2, 2, 1], &[], true),
+    piece([-2, 0, -1], [2, 2, 1], &[], true),
 ];
 
 static POOLS: [Pool; 5] = [
@@ -866,7 +1032,7 @@ impl Layout {
         self.pieces.iter().map(|p| (p, &PIECES[p.t as usize]))
     }
 
-    fn bounds(&self) -> ([i32; 2], [i32; 2]) {
+    pub fn bounds(&self) -> ([i32; 2], [i32; 2]) {
         let lo = [self.pieces.iter().map(|p| p.lo[0]).min().unwrap(), self.pieces.iter().map(|p| p.lo[2]).min().unwrap()];
         let hi = [self.pieces.iter().map(|p| p.hi[0]).max().unwrap(), self.pieces.iter().map(|p| p.hi[2]).max().unwrap()];
         (lo, hi)
@@ -875,7 +1041,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 7] = [(haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 8] = [(haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
 pub fn village_land(p: crate::pays::Pays) -> bool {
@@ -938,6 +1104,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::RUINED_PORTALS if haichi::ring_land(pays) => (Kind::Ruin, P_RUIN),
         haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
         haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
+        haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -956,7 +1123,9 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     if y <= sea + 1 || y > H as i32 - 40 {
         return None;
     }
-    let pieces = if kind == Kind::Village {
+    let pieces = if kind == Kind::Yagura {
+        yagura_pieces(&mut rng, [x, y, z], sea, &ground)
+    } else if kind == Kind::Village {
         let mut g = |x: i32, z: i32| ground(x, z).max(sea);
         haichi::assemble(&VILLAGE_PLAN, t, [x, y, z], VILLAGE_DEPTH, VILLAGE_REACH, &mut rng, &mut g)
     } else {
@@ -1024,10 +1193,12 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Shrine => &[haichi::SHRINES],
         Kind::Hut => &[haichi::SWAMP_HUTS],
         Kind::Kamakura => &[haichi::IGLOOS],
+        Kind::Yagura => &[haichi::OUTPOSTS],
     }
 }
 
-fn sites_in(seed: crate::gen::Seed, sets: &[usize], x: i32, z: i32, r: i32) -> Vec<std::rc::Rc<Layout>> {
+/// Les structures des ensembles `sets` a `r` blocs au plus de (x, z), les plus proches d'abord.
+pub fn sites_in(seed: crate::gen::Seed, sets: &[usize], x: i32, z: i32, r: i32) -> Vec<std::rc::Rc<Layout>> {
     let (c0, c1) = ((x - r).div_euclid(16), (x + r).div_euclid(16));
     let (d0, d1) = ((z - r).div_euclid(16), (z + r).div_euclid(16));
     let mut out: Vec<_> = sets.iter().flat_map(|set| haichi::starts_in(seed.n, *set, c0, d0, c1, d1).into_iter().filter_map(move |(sx, sz)| layout_at(seed, *set, sx, sz))).collect();
@@ -1184,6 +1355,11 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_RUIN => ruin(dx, dy, dz, hash(dx, dy, dz, p.seed)),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
+        P_YAGURA => yagura(dx, dy, dz),
+        P_ORI | P_KAGO => ori(dx, dy, dz, p.t == P_KAGO),
+        P_JINMAKU => jinmaku(dx, dy, dz),
+        P_MAKIWARA => makiwara(dx, dy, dz),
+        P_TAKIGI => takigi(dx, dy, dz),
         _ => None,
     }
 }
@@ -1270,6 +1446,58 @@ mod tests {
     const DEEP: crate::gen::Seed = crate::gen::Seed::current(20251);
 
     /// Un bloc et sa meta, en engendrant (et gardant) son chunk.
+    /// E6d : la yagura des ronin se dresse loin des villages, dans ses pays : la tour (socle de pierre, echelle de corde
+    /// jusqu'a la plate-forme, coffre au horagai), deux a quatre abords sans chevauchement ; le Nio dans sa cage ; seul
+    /// le nobushi nait dans sa boite.
+    #[test]
+    fn yagura_of_the_ronin() {
+        use crate::woods::{self as w, id};
+        let mut cache = HashMap::new();
+        let all = sites_in(DEEP, &[haichi::OUTPOSTS], 0, 0, 16000);
+        assert!(all.len() >= 3, "{} yagura", all.len());
+        for l in &all {
+            assert!(outpost_land(crate::gen::pays_at(DEEP, l.site.x, l.site.z)));
+            assert!((3..=5).contains(&l.pieces.len()), "{} pieces", l.pieces.len());
+            assert_eq!(l.pieces[0].t, P_YAGURA);
+            for (i, a) in l.pieces.iter().enumerate() {
+                for b in &l.pieces[i + 1..] {
+                    assert!(a.hi[0] < b.lo[0] || b.hi[0] < a.lo[0] || a.hi[2] < b.lo[2] || b.hi[2] < a.lo[2], "chevauchement");
+                }
+            }
+            // A plus de dix chunks de tout village (exclusion_zone).
+            let (cx, cz) = (l.site.x.div_euclid(16), l.site.z.div_euclid(16));
+            assert!(haichi::starts_in(DEEP.n, haichi::VILLAGES, cx - 10, cz - 10, cx + 10, cz + 10).is_empty());
+        }
+        let l = &all[0];
+        let p = l.pieces[0];
+        let at = |c: &mut HashMap<(i32, i32), Chunk>, d: [i32; 3]| block_at(c, p.world(d));
+        assert_eq!(at(&mut cache, [0, 0, 0]).0, COBBLE);
+        assert_eq!(at(&mut cache, [0, 1, -3]).0, AIR, "la porte");
+        assert_eq!(at(&mut cache, [3, 8, 3]).0, id(w::LOG, w::KEYAKI));
+        for dy in 1..=15 {
+            assert_eq!(at(&mut cache, [0, dy, 2]).0, ROPE_LADDER, "l'echelle a {dy}");
+        }
+        assert_eq!(at(&mut cache, [4, 15, 0]).0, id(w::PLANKS, w::SHIRAKABA), "la plate-forme en encorbellement");
+        assert_eq!(at(&mut cache, [-2, 16, -2]), (CHEST, LOOT_OUTPOST));
+        assert_eq!(at(&mut cache, [0, 21, 0]).0, BRICK);
+        let loot = crate::gen::chest_loot(0, DEEP, p.world([-2, 16, -2]), LOOT_OUTPOST);
+        assert!(loot.iter().flatten().any(|st| st.id == crate::items::HORAGAI && st.art < 4));
+        // Le sol affleure le socle.
+        let g = ground_at(&mut cache, p.origin[0] + 6, p.origin[1] + 4, p.origin[2]);
+        assert!((g - p.origin[1]).abs() <= 1, "sol {g} socle {}", p.origin[1]);
+        // Le Nio en cage, debout dans la cage, pas fabrique.
+        let caged = all.iter().find_map(|l| l.pieces.iter().find(|q| q.t == P_ORI).copied()).expect("une cage du Nio");
+        let folk = residents(DEEP, caged.origin[0].div_euclid(16), caged.origin[2].div_euclid(16));
+        let nio = folk.iter().find(|(_, k)| *k == crate::mobs::NIO).expect("le Nio");
+        assert_eq!(block_at(&mut cache, [nio.0[0].floor() as i32, nio.0[1] as i32 - 1, nio.0[2].floor() as i32]).0, id(w::PLANKS, w::KEYAKI));
+        assert_eq!(block_at(&mut cache, caged.world([2, 2, 0])).0, id(w::FENCE, w::KEYAKI));
+        // La boite : le pied de la tour et le haut d'un abord en sont ; pas un point a 60 blocs.
+        let inside = p.world([0, 1, 0]);
+        assert!(in_outpost(DEEP, inside[0], inside[1], inside[2]));
+        assert!(!in_outpost(DEEP, inside[0] + 60, inside[1], inside[2] + 60));
+        assert!(!in_outpost(DEEP, inside[0], inside[1] + 40, inside[2]));
+    }
+
     fn block_at(cache: &mut HashMap<(i32, i32), Chunk>, p: [i32; 3]) -> (B, u8) {
         let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, DEEP, p[0].div_euclid(16), p[2].div_euclid(16)));
         let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
