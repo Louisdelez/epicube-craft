@@ -440,6 +440,13 @@ impl Server {
         self.schedule(due, pos, K_BUTTON_OFF, 0);
     }
 
+    /// Le kensa de depart bat au debut d'une epreuve (TestBlock.trigger).
+    pub(crate) fn kensa_pulse(&mut self, pos: [i32; 3], m: u8) {
+        self.world.set(pos, shared::kensa::KENSA, m | shared::kensa::EMIT);
+        let due = self.world.rt + shared::kensa::PULSE;
+        self.schedule(due, pos, K_BUTTON_OFF, 0);
+    }
+
     /// Les deux piquets d'une corde que l'on coupe sans cisailles : ils sonnent un instant.
     pub(crate) fn trip_hooks(&mut self, string: [i32; 3]) {
         let rt = self.world.rt;
@@ -768,6 +775,7 @@ impl Server {
         let mut drums: Vec<([i32; 3], u8)> = Vec::new();
         let mut bells: Vec<[i32; 3]> = Vec::new();
         let mut models: Vec<[i32; 3]> = Vec::new();
+        let mut judged: Vec<[i32; 3]> = Vec::new();
         let mut bulbs: Vec<([i32; 3], u8)> = Vec::new();
         let mut shelves: Vec<([i32; 3], bool)> = Vec::new();
         let mut doors: Vec<([i32; 3], B, bool)> = Vec::new();
@@ -866,6 +874,16 @@ impl Server {
                             sets.push((p, b, m ^ 4));
                             if on {
                                 bells.push(p);
+                            }
+                        }
+                    }
+                    shared::kensa::KENSA if shared::kensa::mode(m) != shared::kensa::START => {
+                        // Le kensa juge quand le signal arrive (bit 2 : deja recu).
+                        let on = sg::powered(&get, p) > 0;
+                        if on != (m & shared::kensa::POWERED != 0) {
+                            sets.push((p, b, m ^ shared::kensa::POWERED));
+                            if on {
+                                judged.push(p);
                             }
                         }
                     }
@@ -997,6 +1015,9 @@ impl Server {
         for p in models {
             self.hinagata_trigger(p);
         }
+        for p in judged {
+            self.kensa_trigger(p);
+        }
         shelves.sort_by_key(|s| s.0);
         for (p, on) in shelves {
             self.shelf_power(p, on);
@@ -1053,6 +1074,9 @@ impl Server {
             }
             (K_BUTTON_OFF, _) if is_button(b) => {
                 self.world.set(e.pos, b, m & !1);
+            }
+            (K_BUTTON_OFF, shared::kensa::KENSA) => {
+                self.world.set(e.pos, b, m & !shared::kensa::EMIT);
             }
             (K_BUTTON_OFF, KENDAI) => {
                 self.world.set(e.pos, b, m & !shared::kendai::POWERED);

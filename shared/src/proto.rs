@@ -504,6 +504,11 @@ pub enum ClientMsg {
     Hinagata { pos: [i32; 3], mode: u8, data: String, action: u8 },
     /// L'ecran d'un kumiki : ses champs (`kumiki::Joint::encode`), et « Generer » (niveaux, garder les kumiki).
     Kumiki { pos: [i32; 3], data: String, generate: Option<(u8, bool)> },
+    /// L'ecran d'un kensa : son mode et son message.
+    Kensa { pos: [i32; 3], mode: u8, message: String },
+    /// L'ecran d'un shiken : son epreuve (`kensa::Trial::encode`), et ce qu'on lui demande (0 rien de plus, 1 la
+    /// remettre, 2 la lancer).
+    Shiken { pos: [i32; 3], data: String, action: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -678,6 +683,9 @@ pub enum ServerMsg {
     EditHinagata { pos: [i32; 3] },
     /// Ouvre l'ecran du kumiki pose en `pos`.
     EditKumiki { pos: [i32; 3] },
+    /// Ouvre l'ecran du kensa, du shiken, pose en `pos`.
+    EditKensa { pos: [i32; 3] },
+    EditShiken { pos: [i32; 3] },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

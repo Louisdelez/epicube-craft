@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kumiki::END;
+pub const HIGH_END: B = crate::kensa::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1151,6 +1151,10 @@ pub mod t {
     pub const KUHAKU_ICON: u16 = MAKIE_ICON + 26;
     /// Le kumiki : son devant (le tenon), ses flancs, son dos.
     pub const KUMIKI: u16 = MAKIE_ICON + 27;
+    /// Le kensa, une face par mode (Depart, Note, Echec, Reussite) ; le shiken, une par etat (pret, en cours, reussi,
+    /// echoue) : au bas de la sixieme page, juste avant l'archeologie.
+    pub const KENSA: u16 = PAGE5 + 1024 + 26 * 32 + 12;
+    pub const SHIKEN: u16 = KENSA + 4;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1323,6 +1327,8 @@ pub fn is_signal(b: B) -> bool {
         || is_button(b)
         || is_plate(b)
         || crate::sasayaki::is_sensor(b)
+        || b == crate::hinagata::HINAGATA
+        || b == crate::kensa::KENSA
 }
 
 /// Le bloc arrete-t-il les entites ? (`m` = metadonnee, ex. porte ouverte). Demi-blocs, marches, palissades
@@ -2473,6 +2479,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kekkai::AKARI => t::AKARI_ICON,
         crate::hinagata::HINAGATA => t::HINAGATA + crate::hinagata::mode(m) as u16,
         crate::hinagata::KUHAKU => t::KUHAKU_ICON,
+        crate::kensa::KENSA => t::KENSA + crate::kensa::mode(m) as u16,
+        crate::kensa::SHIKEN => t::SHIKEN + (m & 3) as u16,
         crate::kumiki::KUMIKI => {
             let front = crate::kumiki::front(m) as usize;
             t::KUMIKI + if f == front { 0 } else if f == (front ^ 1) { 2 } else { 1 }

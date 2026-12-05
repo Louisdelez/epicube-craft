@@ -393,13 +393,16 @@ mod tests {
         assert_eq!((dd.offset, dd.size), ([1, 1, 1], [4, 3, 5]));
         // Le ki : Garder garde en memoire.
         srv.hinagata.clear();
-        srv.hinagata_trigger(at);
+        srv.world.set([0, 199, 1], blocks::LEVER, 1);
+        for _ in 0..3 {
+            srv.tick_signal();
+        }
         assert_eq!(srv.hinagata.get("epicube:essai").map(|m| m.size), Some([4, 3, 5]));
         // Hors creatif, l'ecran ne s'ouvre pas et rien ne change.
         srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
         assert!(!srv.hinagata_use(1, at));
         srv.hinagata_msg(1, at, hg::DATA, &Data::default().encode(), APPLY);
-        assert_eq!(srv.world.get(at), Some((hg::HINAGATA, hg::SAVE)));
+        assert_eq!(srv.world.get(at).map(|x| hg::mode(x.1)), Some(hg::SAVE));
         // Un point et un regard tournent comme les cases.
         assert_eq!(point([0.25, 0.0, 0.5], 0, 1), [0.5, 0.0, 0.25]);
         assert!((yaw(std::f64::consts::FRAC_PI_2, 0, 1)).abs() < 1e-9);

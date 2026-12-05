@@ -1567,6 +1567,12 @@ impl App {
         if let Some(sc) = &self.kumiki {
             sc.draw(ui, s, self.clock, inp.mouse);
         }
+        if let Some(sc) = &self.kensa {
+            sc.draw(ui, s, self.clock, inp.mouse);
+        }
+        if let Some(sc) = &self.shiken {
+            sc.draw(ui, s, self.clock, inp.mouse);
+        }
         // Chat vocal : qui parle en ce moment (soi-meme compris).
         let mut talkers: Vec<String> = self.others.values().filter(|r| r.talk > 0.0).map(|r| r.name.clone()).collect();
         talkers.sort_unstable();

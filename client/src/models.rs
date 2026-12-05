@@ -3686,16 +3686,18 @@ fn pack(parts: &[Raw], density: f32) -> Option<Vec<[[usize; 4]; 6]>> {
 /// Peint la texture d'un modele dans l'atlas et renvoie ses boites avec leurs coordonnees de texture.
 pub fn bake(img: &mut Img, index: usize, parts: &[Raw]) -> Model {
     let (ox, oy) = cell_origin(index);
-    for y in 0..CELL {
-        for x in 0..CELL {
-            img.set_px(ox + x, oy + y, [0, 0, 0, 0]);
-        }
-    }
     // Meme finesse que les blocs (32 pixels par bloc) si le modele tient dans sa case, sinon moins.
     let rects = [32.0, 24.0, 16.0, 12.0, 8.0, 6.0, 4.0]
         .into_iter()
         .find_map(|d| pack(parts, d))
         .unwrap_or_else(|| vec![[[0, 0, 1, 1]; 6]; parts.len()]);
+    // Seul le haut de la case, celui que le modele peint, est efface : les tuiles du bas restent.
+    let bottom = rects.iter().flatten().map(|r| r[1] + r[3]).max().unwrap_or(0).min(CELL);
+    for y in 0..bottom {
+        for x in 0..CELL {
+            img.set_px(ox + x, oy + y, [0, 0, 0, 0]);
+        }
+    }
     let mut model = Model::default();
     for (k, (p, faces)) in parts.iter().zip(rects).enumerate() {
         let mut uv = [[0f32; 4]; 6];

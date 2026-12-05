@@ -1110,7 +1110,32 @@ mod palette_pont {
         let mut shapes = crate::items3d::build(&mut img);
         let _ = crate::items3d::load(dir, &mut img, &mut shapes);
         crate::items3d::icons(&mut img, &shapes);
+        // Les cases des modeles d'objets comptent pleines, meme la ou leur dessin est transparent.
+        let mut taken = std::collections::HashSet::new();
+        for id in crate::items3d::ids() {
+            let Some((ox, oy, n)) = crate::items3d::cell(id) else { continue };
+            for ty in oy / super::TILE..=(oy + n - 1) / super::TILE {
+                for tx in ox / super::TILE..=(ox + n - 1) / super::TILE {
+                    let y = ty * super::TILE;
+                    taken.insert((y / super::AT) * 1024 + ((y % super::AT) / super::TILE) * 32 + tx);
+                }
+            }
+        }
+        // Les zones que les modeles et les objets effacent ou peignent, sur un atlas tout rempli : ce qui y change est pris.
+        let mut full = super::Img(vec![1u8; super::AT * super::AT * super::PAGES * 4]);
+        let mut fm = crate::models::build(&mut full);
+        let _ = crate::assets::load(dir, &mut full, &mut fm);
+        let mut fs = crate::items3d::build(&mut full);
+        let _ = crate::items3d::load(dir, &mut full, &mut fs);
+        let touched = |tile: usize| {
+            let (page, k) = (tile / 1024, tile % 1024);
+            let (ox, oy) = ((k % 32) * super::TILE, (k / 32) * super::TILE);
+            (0..super::TILE).any(|y| (0..super::TILE).any(|x| full.0[((page * super::AT + oy + y) * super::AT + ox + x) * 4..][..4] != [1, 1, 1, 1]))
+        };
         let empty = |tile: usize| {
+            if taken.contains(&tile) || touched(tile) {
+                return false;
+            }
             let (page, k) = (tile / 1024, tile % 1024);
             let (ox, oy) = ((k % 32) * super::TILE, (k / 32) * super::TILE);
             (0..super::TILE).all(|y| (0..super::TILE).all(|x| img.0[((page * super::AT + oy + y) * super::AT + ox + x) * 4 + 3] == 0))
@@ -1126,6 +1151,32 @@ mod palette_pont {
                 _ => {}
             }
         }
+    }
+
+    /// Les faces des blocs peintes dans l'atlas ne sont effacees ni par les modeles ni par les objets.
+    #[test]
+    fn block_tiles_survive_models_and_items() {
+        let center = |img: &super::Img, tile: u16| {
+            let (page, k) = (tile as usize / 1024, tile as usize % 1024);
+            let (ox, oy) = ((k % 32) * super::TILE, (k / 32) * super::TILE);
+            (0..super::TILE).any(|y| (0..super::TILE).any(|x| img.0[((page * super::AT + oy + y) * super::AT + ox + x) * 4 + 3] > 0))
+        };
+        let base = super::build();
+        let mut img = super::Img(base.0.clone());
+        let _ = crate::models::build(&mut img);
+        let _ = crate::items3d::build(&mut img);
+        let mut lost = std::collections::BTreeSet::new();
+        for b in shared::blocks::base_ids() {
+            for m in 0..16u8 {
+                for f in 0..6 {
+                    let t = shared::blocks::tile(b, m, f);
+                    if center(&base, t) && !center(&img, t) {
+                        lost.insert((shared::items::name(b as shared::items::Id), t));
+                    }
+                }
+            }
+        }
+        assert!(lost.is_empty(), "tuiles effacees : {lost:?}");
     }
 
     /// cargo test -p client --lib ecrire_les_images_roblox -- --ignored

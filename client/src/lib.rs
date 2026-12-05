@@ -27,6 +27,7 @@ mod kanban;
 mod livre;
 mod hinagata;
 mod kumiki;
+mod kensa;
 mod library;
 mod menu;
 mod mesh;
@@ -1322,6 +1323,9 @@ pub struct App {
     hinagata: Option<hinagata::Screen>,
     /// L'ecran d'un kumiki ouvert.
     kumiki: Option<kumiki::Screen>,
+    /// L'ecran d'un kensa ou d'un shiken ouvert.
+    kensa: Option<kensa::KensaScreen>,
+    shiken: Option<kensa::ShikenScreen>,
     book_titles: HashMap<u64, (String, String)>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
@@ -1541,6 +1545,8 @@ impl App {
             book: None,
             hinagata: None,
             kumiki: None,
+            kensa: None,
+            shiken: None,
             book_titles: HashMap::new(),
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -1591,7 +1597,7 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.kumiki.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some() || self.kumiki.is_some() || self.kensa.is_some() || self.shiken.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -1632,6 +1638,25 @@ impl App {
             kumiki::Outcome::Send(generate) => {
                 if let Some(sc) = self.kumiki.take() {
                     self.net.send(ClientMsg::Kumiki { pos: self.abs_cell(sc.pos), data: sc.collect().encode(), generate });
+                }
+            }
+        }
+    }
+
+    /// Ce que demandent les ecrans du kensa et du shiken.
+    fn kensa_outcome(&mut self, out: kensa::Outcome) {
+        match out {
+            kensa::Outcome::Stay => {}
+            kensa::Outcome::Close => {
+                self.kensa = None;
+                self.shiken = None;
+            }
+            kensa::Outcome::Send(action) => {
+                if let Some(sc) = self.kensa.take() {
+                    self.net.send(ClientMsg::Kensa { pos: self.abs_cell(sc.pos), mode: sc.mode, message: sc.message() });
+                }
+                if let Some(sc) = self.shiken.take() {
+                    self.net.send(ClientMsg::Shiken { pos: self.abs_cell(sc.pos), data: sc.collect().encode(), action });
                 }
             }
         }
@@ -1825,6 +1850,19 @@ impl App {
                     if b == shared::kumiki::KUMIKI && self.window == WindowKind::None && !self.dead() {
                         let text = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).and_then(|c| c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize));
                         self.kumiki = Some(kumiki::Screen::open(p, m, shared::kumiki::Joint::decode(text.unwrap_or(""))));
+                        self.chat.open = false;
+                    }
+                }
+                ServerMsg::EditKensa { pos } | ServerMsg::EditShiken { pos } => {
+                    let p = self.loc_cell(pos);
+                    let (b, m) = self.world.block(p[0], p[1], p[2]);
+                    if shared::kensa::is(b) && self.window == WindowKind::None && !self.dead() {
+                        let text = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).and_then(|c| c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize)).unwrap_or("");
+                        if b == shared::kensa::KENSA {
+                            self.kensa = Some(kensa::KensaScreen::open(p, m, text));
+                        } else {
+                            self.shiken = Some(kensa::ShikenScreen::open(p, m, shared::kensa::Trial::decode(text)));
+                        }
                         self.chat.open = false;
                     }
                 }
@@ -2242,6 +2280,8 @@ impl App {
                     self.book = None;
                     self.hinagata = None;
                     self.kumiki = None;
+                    self.kensa = None;
+                    self.shiken = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
                     self.urgent.clear();
@@ -2909,6 +2949,16 @@ impl App {
         if let Some(sc) = self.kumiki.as_mut() {
             let out = sc.keys(inp);
             self.kumiki_outcome(out);
+            return false;
+        }
+        if let Some(sc) = self.kensa.as_mut() {
+            let out = sc.keys(inp);
+            self.kensa_outcome(out);
+            return false;
+        }
+        if let Some(sc) = self.shiken.as_mut() {
+            let out = sc.keys(inp);
+            self.kensa_outcome(out);
             return false;
         }
         // Un livre ouvert : le clavier y ecrit, ou tourne ses pages.
@@ -4007,6 +4057,16 @@ impl App {
                 self.kumiki = None;
             }
         }
+        if let Some(sc) = &self.kensa {
+            if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::kensa::KENSA {
+                self.kensa = None;
+            }
+        }
+        if let Some(sc) = &self.shiken {
+            if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::kensa::SHIKEN {
+                self.shiken = None;
+            }
+        }
         // Le kendai dont on lit le livre n'est plus garni, ou l'on s'en est eloigne : l'ecran se ferme (LecternMenu.stillValid).
         if let Some(p) = self.book.as_ref().and_then(|b| b.lectern) {
             let (b, m) = self.world.block(p[0], p[1], p[2]);
@@ -4037,6 +4097,14 @@ impl App {
                 if let Some(sc) = self.kumiki.as_mut() {
                     let out = sc.click(inp.mouse, w, h, s);
                     self.kumiki_outcome(out);
+                }
+                if let Some(sc) = self.kensa.as_mut() {
+                    let out = sc.click(inp.mouse, w, h, s);
+                    self.kensa_outcome(out);
+                }
+                if let Some(sc) = self.shiken.as_mut() {
+                    let out = sc.click(inp.mouse, w, h, s);
+                    self.kensa_outcome(out);
                 }
             }
             // Les boutons du livre.
@@ -5839,7 +5907,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.kumiki.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && self.kumiki.is_none() && self.kensa.is_none() && self.shiken.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }

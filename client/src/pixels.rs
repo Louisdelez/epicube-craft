@@ -9531,6 +9531,61 @@ pub fn paint(img: &mut Img) {
         })
         .blit(img, t::KUMIKI + face, 255);
     }
+    // Le kensa (D17e) : une dalle d'ardoise cerclee de laque ; son sceau dit son mode : depart (une fleche verte), note
+    // (trois traits de pinceau bleus), echec (une croix rouge), reussite (le maru dore).
+    for mode in 0..4u16 {
+        drawn(false, move |x, y| {
+            let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
+            let rim = !edge && (x < 3.5 || y < 3.5 || x >= 28.5 || y >= 28.5);
+            let (u, v) = (x - 16.0, y - 16.0);
+            let r = (u * u + v * v).sqrt();
+            let (mark, ink) = match mode {
+                0 => ((u > -8.0 && u < 2.0 && v.abs() < 2.0) || (u >= 2.0 && u < 9.0 && v.abs() < 9.0 - u), 0xFF5C_C870),
+                1 => ((v + 6.0).abs() < 1.2 && u.abs() < 8.0 || v.abs() < 1.2 && u.abs() < 6.0 || (v - 6.0).abs() < 1.2 && u.abs() < 8.0, 0xFF6A_A8E8),
+                2 => (((u - v).abs() < 2.2 || (u + v).abs() < 2.2) && r < 10.0, 0xFFE0_4A40),
+                _ => ((r - 7.5).abs() < 2.0, 0xFFF0_C850),
+            };
+            if edge {
+                0xFF1A_1418
+            } else if rim {
+                0xFF9A_2A26
+            } else if mark {
+                ink
+            } else if ((x * 0.7 + y * 0.3) as i32) % 7 == 0 {
+                0xFF3E_4048
+            } else {
+                0xFF34_363E
+            }
+        })
+        .blit(img, t::KENSA + mode, 255);
+    }
+    // Le shiken : un cadre de bois sombre autour d'une ardoise ; un rouleau en son milieu, sa couleur dit l'etat :
+    // pret (gris), en cours (orange), reussi (vert), echoue (rouge).
+    for state in 0..4u16 {
+        drawn(false, move |x, y| {
+            let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
+            let frame = !edge && (x < 5.5 || y < 5.5 || x >= 26.5 || y >= 26.5);
+            let (u, v) = (x - 16.0, y - 16.0);
+            let seal = [0xFFA0_A0A8u32, 0xFFF0_9A3A, 0xFF5C_C870, 0xFFE0_4A40][state as usize];
+            let paper = u.abs() < 7.0 && v.abs() < 6.0;
+            let rod = u.abs() < 9.0 && (v.abs() - 7.0).abs() < 1.2;
+            let line = paper && u.abs() < 5.0 && ((v + 2.0).abs() < 0.8 || (v - 1.0).abs() < 0.8);
+            if edge {
+                0xFF1E_140C
+            } else if frame {
+                if ((x + y * 3.0) as i32) % 9 == 0 { 0xFF4A_3220 } else { 0xFF5E_4028 }
+            } else if rod {
+                0xFF3A_2818
+            } else if line {
+                0xFF2A_2A30
+            } else if paper {
+                if u > 3.0 && v > 2.0 { seal } else { 0xFFF2_E8D4 }
+            } else {
+                seal & 0xFF7F_7F7F | 0xFF20_2020
+            }
+        })
+        .blit(img, t::SHIKEN + state, 255);
+    }
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

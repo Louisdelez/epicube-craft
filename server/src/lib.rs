@@ -53,6 +53,7 @@ mod kekkai;
 mod ema;
 mod hinagata;
 mod kumiki;
+mod kensa;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -747,6 +748,8 @@ struct Server {
     sign_due: Vec<(u32, [i32; 3], bool)>,
     /// Les modeles des hinagata, par nom complet (voir `hinagata`).
     hinagata: HashMap<String, hinagata::Model>,
+    /// Les epreuves en cours (voir `kensa`).
+    trials: Vec<kensa::Running>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
     /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
@@ -863,6 +866,7 @@ impl Server {
             xp_due: Vec::new(),
             sign_due: Vec::new(),
             hinagata: HashMap::new(),
+            trials: Vec::new(),
             breach: 0,
             blame: None,
             blast: 0,
@@ -1067,6 +1071,7 @@ impl Server {
             Ok("ema") => srv.demo_ema(),
             Ok("hinagata") => srv.demo_hinagata(),
             Ok("kumiki") => srv.demo_kumiki(),
+            Ok("kensa") => srv.demo_kensa(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -1806,6 +1811,8 @@ impl Server {
                 | ClientMsg::SignText { .. }
                 | ClientMsg::Hinagata { .. }
                 | ClientMsg::Kumiki { .. }
+                | ClientMsg::Kensa { .. }
+                | ClientMsg::Shiken { .. }
                 | ClientMsg::BookEdit { .. }
                 | ClientMsg::LecternPage { .. }
                 | ClientMsg::LecternTake
@@ -1933,6 +1940,8 @@ impl Server {
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
             ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
             ClientMsg::Kumiki { pos, data, generate } => self.kumiki_msg(id, pos, &data, generate),
+            ClientMsg::Kensa { pos, mode, message } => self.kensa_msg(id, pos, mode, &message),
+            ClientMsg::Shiken { pos, data, action } => self.shiken_msg(id, pos, &data, action),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::BookEdit { pages, title } => self.book_edit(id, pages, title),
             ClientMsg::LecternPage { page } => self.kendai_page(id, page),
@@ -2335,6 +2344,12 @@ impl Server {
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kumiki") {
             c.mode = shared::rules::CREATIVE;
             c.inv[0] = Some(Stack::new(shared::kumiki::KUMIKI as items::Id, 1));
+        }
+        // EPICUBE_DEMO=kensa : en creatif, les quatre kensa et un shiken.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kensa") {
+            c.mode = shared::rules::CREATIVE;
+            c.inv[0] = Some(Stack::new(shared::kensa::KENSA as items::Id, 1));
+            c.inv[1] = Some(Stack::new(shared::kensa::SHIKEN as items::Id, 1));
         }
         // EPICUBE_DEMO=kekkai : en creatif, un akari en main (ses reperes et ceux des kekkai se voient).
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kekkai") {
@@ -3261,6 +3276,8 @@ impl Server {
                 shared::hinagata::HINAGATA if self.hinagata_use(id, pos) => return true,
                 // Un kumiki, en creatif : son ecran (voir `kumiki`).
                 shared::kumiki::KUMIKI if self.kumiki_use(id, pos) => return true,
+                // Un kensa ou un shiken, en creatif : son ecran (voir `kensa`).
+                _ if shared::kensa::is(b) && self.kensa_use(id, pos, b) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -3817,6 +3834,9 @@ impl Server {
             // Le kumiki aussi, tourne vers la face cliquee, son haut vers le joueur.
             shared::kumiki::KUMIKI if !self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE) => return false,
             shared::kumiki::KUMIKI => shared::kumiki::placed(normal, look),
+            // Le kensa (en mode Depart) et le shiken aussi.
+            b if shared::kensa::is(b) && !self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE) => return false,
+            b if shared::kensa::is(b) => 0,
             _ if banner.is_some() => banner.map_or(0, |s| s.1),
             _ if sign.is_some() => sign.map_or(0, |s| s.1),
             // Le tana tourne sa facade vers qui le pose.
@@ -4186,6 +4206,9 @@ impl Server {
         }
         if nb == shared::kumiki::KUMIKI {
             self.kumiki_placed(cell);
+        }
+        if nb == shared::kensa::SHIKEN {
+            self.shiken_placed(cell);
         }
         // Le dernier crane d'un T de sable des ames eveille Orochi.
         if shared::dokuro::is(nb) {
@@ -5363,6 +5386,9 @@ impl Server {
         self.steed_hud();
         self.tick_wagons();
         self.tick_hives();
+        if !self.trials.is_empty() {
+            self.tick_trials();
+        }
         self.natural_spawn();
         self.tick_projs();
         self.random_ticks();
