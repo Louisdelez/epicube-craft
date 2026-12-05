@@ -18,6 +18,14 @@ struct Job {
     epoch: u32,
     /// Le chunk et ceux de ses huit voisins qui sont charges.
     chunks: HashMap<Key, Chunk>,
+    /// A la surface : la graine et le chunk dans le monde, pour les teintes des pays.
+    tint: Option<(shared::gen::Seed, Key)>,
+}
+
+/// Le maillage d'un travail, avec les teintes de ses pays.
+fn build(job: &Job) -> Option<MeshData> {
+    let tints = job.tint.map(|(seed, w)| mesh::Tints::new(seed, w.0, w.1));
+    mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1, tints.as_ref())
 }
 
 pub struct Done {
@@ -61,7 +69,7 @@ impl Mesher {
                         };
                     }
                 };
-                let mesh = mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1);
+                let mesh = build(&job);
                 // Le jeu est ferme : plus personne n'attend le resultat.
                 if tx.send(Done { key: job.key, epoch: job.epoch, mesh }).is_err() {
                     return;
@@ -83,7 +91,7 @@ impl Mesher {
     }
 
     /// Confie un chunk aux fils de travail. `urgent` : il passe devant les autres (un bloc vient de changer).
-    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Chunk>, urgent: bool) {
+    pub fn submit(&mut self, key: Key, epoch: u32, world: &HashMap<Key, Chunk>, urgent: bool, tint: Option<(shared::gen::Seed, Key)>) {
         let mut chunks = HashMap::with_capacity(9);
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -93,7 +101,7 @@ impl Mesher {
                 }
             }
         }
-        let job = Job { key, epoch, chunks };
+        let job = Job { key, epoch, chunks, tint };
         let (lock, wake) = &*self.queue;
         if let Ok(mut q) = lock.lock() {
             if urgent {
@@ -112,7 +120,7 @@ impl Mesher {
         {
             let job = self.queue.0.lock().ok()?.pop_front()?;
             self.flying.remove(&job.key);
-            return Some(Done { key: job.key, epoch: job.epoch, mesh: mesh::mesh_chunk(&job.chunks, job.key.0, job.key.1) });
+            return Some(Done { key: job.key, epoch: job.epoch, mesh: build(&job) });
         }
         #[cfg(not(target_arch = "wasm32"))]
         let done = self.rx.try_recv().ok()?;

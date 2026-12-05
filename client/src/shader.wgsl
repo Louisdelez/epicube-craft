@@ -17,6 +17,7 @@ struct VO {
     @location(1) color: vec4<f32>,
     @location(2) light: vec3<f32>,
     @location(3) dist: f32,
+    @location(4) tint: vec3<f32>,
 };
 
 // light.w : 1 = surface d'eau (vagues), 0.5 = vegetation (balancement).
@@ -26,6 +27,7 @@ fn vs_main(
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
     @location(3) light: vec4<f32>,
+    @location(4) tint: vec4<f32>,
 ) -> VO {
     var p = pos;
     let t = u.cam.w;
@@ -41,6 +43,8 @@ fn vs_main(
     o.color = color;
     o.light = light.xyz;
     o.dist = distance(p, u.cam.xyz);
+    // La teinte du pays : 128/255 laisse la couleur telle quelle.
+    o.tint = tint.rgb * (255.0 / 128.0);
     return o;
 }
 
@@ -55,7 +59,7 @@ fn tex(uv: vec2<f32>) -> vec4<f32> {
 
 // light.x = lumiere du ciel, light.y = lumiere des blocs, light.z = 1 pour ignorer eclairage et brouillard.
 fn shade(i: VO, t: vec4<f32>) -> vec3<f32> {
-    let base = t.rgb * i.color.rgb;
+    let base = t.rgb * i.color.rgb * i.tint;
     if (i.light.z > 0.5) {
         return base;
     }

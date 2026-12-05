@@ -78,7 +78,7 @@ fn push_text(out: &mut Vec<Vtx>, origin: Vec3, right: Vec3, up: Vec3, normal: Ve
                     let at = |x: f32, y: f32| (origin + right * (x * point) + up * (y * point) + normal * lift).to_array();
                     let corners = [(at(x0, y0 - g.h), [g.uv[0], g.uv[3]]), (at(x0 + g.w, y0 - g.h), [g.uv[2], g.uv[3]]), (at(x0 + g.w, y0), [g.uv[2], g.uv[1]]), (at(x0, y0), [g.uv[0], g.uv[1]])];
                     for i in [0, 1, 2, 0, 2, 3] {
-                        out.push(Vtx { pos: corners[i].0, uv: corners[i].1, color, light });
+                        out.push(Vtx { pos: corners[i].0, uv: corners[i].1, color, light, tint: crate::gfx::NO_TINT });
                     }
                 }
                 pen += g.adv;

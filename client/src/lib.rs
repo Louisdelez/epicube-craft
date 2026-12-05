@@ -481,7 +481,7 @@ fn push_box(out: &mut Vec<Vtx>, origin: Vec3, basis: [Vec3; 3], center: Vec3, ha
                 }
                 Tex::Faces(r) => [r[f][0] + a * (r[f][2] - r[f][0]), r[f][1] + b * (r[f][3] - r[f][1])],
             };
-            Vtx { pos: (origin + basis[0] * l.x + basis[1] * l.y + basis[2] * l.z).to_array(), uv, color: col, light }
+            Vtx { pos: (origin + basis[0] * l.x + basis[1] * l.y + basis[2] * l.z).to_array(), uv, color: col, light, tint: crate::gfx::NO_TINT }
         };
         for k in [0, 1, 2, 0, 2, 3] {
             out.push(vert(k));
@@ -1018,7 +1018,7 @@ fn push_sky_quad(out: &mut Vec<Vtx>, cam: Vec3, dir: Vec3, dist: f32, size: f32,
         ([[u + m, v + e - m], [u + e - m, v + e - m], [u + e - m, v + m], [u + m, v + m]], [c - r - up, c + r - up, c + r + up, c - r + up])
     };
     for k in [0, 1, 2, 0, 2, 3] {
-        out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color, light: [0, 0, 255, 0] });
+        out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color, light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT });
     }
 }
 
@@ -1044,7 +1044,7 @@ fn push_sky_dome(out: &mut Vec<Vtx>, cam: Vec3, zenith: [f32; 3], horizon: [f32;
     let top = r * 0.55;
     let mut quad = |p: [Vec3; 4], c: [[u8; 4]; 4]| {
         for k in [0, 1, 2, 0, 2, 3] {
-            out.push(Vtx { pos: (cam + p[k]).to_array(), uv, color: c[k], light: [0, 0, 255, 0] });
+            out.push(Vtx { pos: (cam + p[k]).to_array(), uv, color: c[k], light: [0, 0, 255, 0], tint: crate::gfx::NO_TINT });
         }
     };
     for (a, b) in [((1.0, 1.0), (1.0, -1.0)), ((1.0, -1.0), (-1.0, -1.0)), ((-1.0, -1.0), (-1.0, 1.0)), ((-1.0, 1.0), (1.0, 1.0))] {
@@ -3811,6 +3811,9 @@ impl App {
                 break;
             }
         }
+        // A la surface, les teintes des pays se lisent dans le chunk du monde (le client dessine autour de son origine).
+        let (seed, origin, surface) = (self.world_seed, self.origin, self.dim == 0);
+        let tint = |k: (i32, i32)| surface.then_some((seed, (k.0 + origin[0] / 16, k.1 + origin[1] / 16)));
         let chunks = &self.world.chunks;
         // Un chunk deja en cours de maillage attend son resultat avant de repartir, pour ne pas se doubler.
         let urgent: Vec<(i32, i32)> = self.urgent.iter().copied().filter(|k| !self.mesher.busy(*k)).collect();
@@ -3818,7 +3821,7 @@ impl App {
             self.urgent.remove(&key);
             self.dirty.remove(&key);
             if chunks.contains_key(&key) {
-                self.mesher.submit(key, self.epoch, chunks, true);
+                self.mesher.submit(key, self.epoch, chunks, true, tint(key));
             }
         }
         if self.dirty.is_empty() || !self.mesher.has_room() {
@@ -3838,7 +3841,7 @@ impl App {
             if !self.mesher.has_room() {
                 break;
             }
-            self.mesher.submit(key, self.epoch, chunks, false);
+            self.mesher.submit(key, self.epoch, chunks, false, tint(key));
             self.dirty.remove(&key);
         }
     }
@@ -3866,7 +3869,7 @@ impl App {
                 let r = 7.0 + rnd(3) * 7.0;
                 let p = [c - right * r - up * r, c + right * r - up * r, c + right * r + up * r, c - right * r + up * r];
                 for k in [0, 1, 2, 0, 2, 3] {
-                    out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color: [255, 255, 255, 240], light: [255, 0, 0, 0] });
+                    out.push(Vtx { pos: p[k].to_array(), uv: uvs[k], color: [255, 255, 255, 240], light: [255, 0, 0, 0], tint: crate::gfx::NO_TINT });
                 }
             }
         }

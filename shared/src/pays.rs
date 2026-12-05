@@ -281,6 +281,62 @@ impl Pays {
         }
     }
 
+    /// La couleur de l'herbe : un triangle de couleurs, du froid bleute au chaud sec jaune et au chaud humide
+    /// vert vif, lu par la temperature et l'humidite ; quelques pays ont la leur.
+    pub fn grass_color(self) -> [u8; 3] {
+        match self {
+            Swamp => [0x6a, 0x70, 0x39],
+            MangroveSwamp => [0x6a, 0x70, 0x39],
+            Badlands | ErodedBadlands | WoodedBadlands => [0x90, 0x81, 0x4d],
+            DarkForest => [0x50, 0x7a, 0x32],
+            CherryGrove => [0xb6, 0xdb, 0x61],
+            PaleGarden => [0x77, 0x82, 0x72],
+            DappledForest => [0xb0, 0x96, 0x4c],
+            _ => self.triangle([[0x80, 0xb4, 0x97], [0xbf, 0xb7, 0x55], [0x47, 0xcd, 0x33]]),
+        }
+    }
+
+    /// La couleur du feuillage (des hinoki, kusu, matsu, keyaki, hirugi et des lianes tsuta).
+    pub fn foliage_color(self) -> [u8; 3] {
+        match self {
+            Swamp => [0x6a, 0x70, 0x39],
+            MangroveSwamp => [0x8d, 0xb1, 0x27],
+            Badlands | ErodedBadlands | WoodedBadlands => [0x9e, 0x81, 0x4d],
+            CherryGrove => [0xb6, 0xdb, 0x61],
+            PaleGarden => [0x87, 0x8d, 0x76],
+            _ => self.triangle([[0x60, 0xa1, 0x7b], [0xae, 0xa4, 0x2a], [0x1a, 0xbf, 0x00]]),
+        }
+    }
+
+    /// La couleur de l'eau.
+    pub fn water_color(self) -> [u8; 3] {
+        match self {
+            WarmOcean => [0x43, 0xd5, 0xee],
+            LukewarmOcean | DeepLukewarmOcean => [0x45, 0xad, 0xf2],
+            ColdOcean | DeepColdOcean | SnowyTaiga | SnowyBeach => [0x3d, 0x57, 0xd6],
+            FrozenOcean | DeepFrozenOcean | FrozenRiver => [0x39, 0x38, 0xc9],
+            Swamp => [0x61, 0x7b, 0x64],
+            MangroveSwamp => [0x3a, 0x7a, 0x6a],
+            CherryGrove => [0x5d, 0xb7, 0xef],
+            Meadow => [0x0e, 0x4e, 0xcf],
+            PaleGarden => [0x76, 0x88, 0x9d],
+            _ => [0x3f, 0x76, 0xe4],
+        }
+    }
+
+    /// Le melange des trois coins (froid, chaud sec, chaud humide) : la temperature et l'humidite bornees a 0..1,
+    /// l'humidite comptee dans la chaleur.
+    fn triangle(self, corners: [[u8; 3]; 3]) -> [u8; 3] {
+        let t = self.temperature().clamp(0.0, 1.0);
+        let d = self.downfall().clamp(0.0, 1.0) * t;
+        let w = [1.0 - t, t - d, d];
+        let mut out = [0u8; 3];
+        for (k, o) in out.iter_mut().enumerate() {
+            *o = (0..3).map(|c| corners[c][k] as f32 * w[c]).sum::<f32>().round().clamp(0.0, 255.0) as u8;
+        }
+        out
+    }
+
     pub fn is_ocean(self) -> bool {
         matches!(self, Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean)
     }
@@ -600,5 +656,9 @@ mod tests {
         // Chaque pays a son nom, sa famille ; il neige en altitude.
         assert!(ALL.iter().all(|p| !p.name().is_empty() && Pays::of_family(p.family()).family() == p.family()));
         assert_eq!((Plains.precipitation(130), Plains.precipitation(900), Desert.precipitation(130), Taiga.precipitation(230)), (1, 2, 0, 2));
+        // Les couleurs : la plaine d'un vert doux, la jungle plus vive, le froid bleute, le desert jaune.
+        let g = |p: Pays| p.grass_color();
+        assert!(g(Jungle)[1] > g(Plains)[1] && g(SnowyPlains)[2] > g(Plains)[2] && g(Desert)[0] > g(Plains)[0]);
+        assert_eq!((Swamp.water_color(), Plains.water_color()), ([0x61, 0x7b, 0x64], [0x3f, 0x76, 0xe4]));
     }
 }

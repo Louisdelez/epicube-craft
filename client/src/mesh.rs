@@ -169,6 +169,7 @@ fn quad_r(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, rot
             uv: [u0 + INSET + UVS[(k + rot) % 4][0] * s, v0 + INSET + UVS[(k + rot) % 4][1] * s],
             color: color[k],
             light: light[k],
+            tint: crate::gfx::NO_TINT,
         });
     }
     i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
@@ -180,7 +181,7 @@ fn quad_part(v: &mut Vec<Vtx>, i: &mut Vec<u32>, pos: [[f32; 3]; 4], tile: u16, 
     let (u0, v0) = tile_uv(tile);
     let base = v.len() as u32;
     for k in 0..4 {
-        v.push(Vtx { pos: pos[k], uv: [u0 + (part[0] + UVS[k][0] * part[2]) / 32.0, v0 + (part[1] + UVS[k][1] * part[3]) / 32.0], color: [255; 4], light });
+        v.push(Vtx { pos: pos[k], uv: [u0 + (part[0] + UVS[k][0] * part[2]) / 32.0, v0 + (part[1] + UVS[k][1] * part[3]) / 32.0], color: [255; 4], light, tint: crate::gfx::NO_TINT });
     }
     i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
@@ -217,6 +218,7 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
                 uv: [u0 + INSET + tu.clamp(0.0, 1.0) * s, v0 + INSET + tv.clamp(0.0, 1.0) * s],
                 color: [sd, sd, sd, 255],
                 light,
+                tint: crate::gfx::NO_TINT,
             });
         }
         i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
@@ -224,7 +226,7 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
 }
 
 /// Construit le maillage du chunk (cx, cz). Renvoie None tant qu'un voisin manque.
-pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Option<MeshData> {
+pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
     let mut bl: Vec<B> = vec![0; LAYER * H];
     let mut me = vec![0u8; LAYER * H];
     for dz in 0..3usize {
@@ -321,6 +323,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                 let glow = emit(b, m) * 17;
                 let own = [sky[i] * 17, (blk[i] * 17).max(glow), 0, 0];
                 let sh = shape(b);
+                let (o0, t0) = (out.ov.len(), out.tv.len());
                 match sh {
                     // Une banniere se dessine a chaque image, avec son etoffe qui ondule (voir `nobori`).
                     Shape::None | Shape::Banner | Shape::Sign => {}
@@ -663,10 +666,106 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32) -> Opti
                         }
                     }
                 }
+                if let (Some(tn), Some(kind)) = (tint, tint_kind(b)) {
+                    let col = tn.at(kind, x, z);
+                    let v = if kind == Tint::Water { &mut out.tv[t0..] } else { &mut out.ov[o0..] };
+                    for quad in v.chunks_mut(4) {
+                        // L'herbe ne se teint que sur le dessus.
+                        if kind == Tint::GrassTop && !quad.iter().all(|q| q.pos[1] > wy + 0.99) {
+                            continue;
+                        }
+                        for q in quad {
+                            q.tint = col;
+                        }
+                    }
+                }
             }
         }
     }
     Some(out)
+}
+
+/// Ce qui prend la teinte de son pays : l'herbe (le dessus du bloc d'herbe, les herbes, fougeres et cannes), le
+/// feuillage (des hinoki, kusu, matsu, keyaki, hirugi, et la liane tsuta), l'eau.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tint {
+    GrassTop,
+    Grass,
+    Foliage,
+    Water,
+}
+
+pub fn tint_kind(b: B) -> Option<Tint> {
+    use shared::woods;
+    match b {
+        GRASS => Some(Tint::GrassTop),
+        TALLGRASS | WARABI | KAYA | ZENMAI | SATOKIBI => Some(Tint::Grass),
+        TSUTA => Some(Tint::Foliage),
+        WATER => Some(Tint::Water),
+        _ if [woods::HINOKI, woods::KUSU, woods::MATSU, woods::KEYAKI, woods::HIRUGI].iter().any(|e| woods::leaves(*e) == b) => Some(Tint::Foliage),
+        _ => None,
+    }
+}
+
+/// Les teintes des 16 x 16 colonnes d'un chunk de la surface, rapportees a celles de la plaine de susuki (128 = la
+/// texture telle quelle) : lues dans les pays tous les quatre blocs, adoucies sur huit blocs (le melange des biomes).
+pub struct Tints {
+    cols: [[[[u8; 4]; 16]; 16]; 3],
+}
+
+impl Tints {
+    pub fn new(seed: shared::gen::Seed, wcx: i32, wcz: i32) -> Tints {
+        use shared::gen::Pays;
+        const N: usize = 11;
+        let (x0, z0) = (wcx * 16 - 20, wcz * 16 - 20);
+        let mut grid = [[[[0f32; 3]; N]; N]; 3];
+        for j in 0..N {
+            for i in 0..N {
+                let p = shared::gen::pays_at(seed, x0 + 4 * i as i32, z0 + 4 * j as i32);
+                for (k, c) in [p.grass_color(), p.foliage_color(), p.water_color()].iter().enumerate() {
+                    grid[k][j][i] = [c[0] as f32, c[1] as f32, c[2] as f32];
+                }
+            }
+        }
+        let refs = [Pays::Plains.grass_color(), Pays::Plains.foliage_color(), Pays::Plains.water_color()];
+        let mut cols = [[[[128u8; 4]; 16]; 16]; 3];
+        for (k, cols) in cols.iter_mut().enumerate() {
+            for z in 0..16 {
+                for x in 0..16 {
+                    // La moyenne ponderee des points de grille a moins de huit blocs (un chapeau).
+                    let (fx, fz) = ((x + 20) as f32, (z + 20) as f32);
+                    let (mut acc, mut wsum) = ([0f32; 3], 0f32);
+                    for j in 0..N {
+                        for i in 0..N {
+                            let (dx, dz) = ((4 * i) as f32 - fx, (4 * j) as f32 - fz);
+                            let w = (1.0 - dx.abs() / 8.0).max(0.0) * (1.0 - dz.abs() / 8.0).max(0.0);
+                            if w > 0.0 {
+                                for c in 0..3 {
+                                    acc[c] += grid[k][j][i][c] * w;
+                                }
+                                wsum += w;
+                            }
+                        }
+                    }
+                    let mut t = [128u8, 128, 128, 255];
+                    for c in 0..3 {
+                        t[c] = (acc[c] / wsum / refs[k][c].max(1) as f32 * 128.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                    cols[z][x] = t;
+                }
+            }
+        }
+        Tints { cols }
+    }
+
+    pub fn at(&self, kind: Tint, x: usize, z: usize) -> [u8; 4] {
+        let k = match kind {
+            Tint::GrassTop | Tint::Grass => 0,
+            Tint::Foliage => 1,
+            Tint::Water => 2,
+        };
+        self.cols[k][z][x]
+    }
 }
 
 #[cfg(test)]
@@ -687,11 +786,51 @@ mod tests {
         let (mut n, mut tris) = (0, 0);
         for cz in -2..3 {
             for cx in -2..3 {
-                let m = mesh_chunk(&chunks, cx, cz).unwrap();
+                let m = mesh_chunk(&chunks, cx, cz, None).unwrap();
                 tris += (m.oi.len() + m.oi2.len() + m.ti.len()) / 3;
                 n += 1;
             }
         }
         println!("maillage : {:.2} ms par chunk, {} triangles en moyenne", t.elapsed().as_secs_f64() * 1000.0 / n as f64, tris / n);
+    }
+
+    /// E2b : le dessus de l'herbe, l'eau et le feuillage prennent la teinte de leur pays ; les flancs de l'herbe et
+    /// la pierre non. Les teintes se lisent dans les pays, adoucies d'une colonne a l'autre.
+    #[test]
+    fn the_pays_tint_grass_leaves_and_water() {
+        let mut chunks = HashMap::new();
+        for cz in -1..2 {
+            for cx in -1..2 {
+                let mut c = Chunk::new();
+                for z in 0..16 {
+                    for x in 0..16 {
+                        c.set(x, 10, z, STONE);
+                    }
+                }
+                chunks.insert((cx, cz), c);
+            }
+        }
+        let c = chunks.get_mut(&(0, 0)).unwrap();
+        c.set(3, 11, 3, GRASS);
+        c.set(6, 11, 6, WATER);
+        c.set(9, 11, 9, shared::woods::leaves(shared::woods::HINOKI));
+        let red = [200, 100, 50, 255];
+        let tn = Tints { cols: [[[red; 16]; 16]; 3] };
+        let m = mesh_chunk(&chunks, 0, 0, Some(&tn)).unwrap();
+        let at = |v: &[Vtx], x: f32, z: f32| v.iter().filter(|q| q.pos[0] >= x && q.pos[0] <= x + 1.0 && q.pos[2] >= z && q.pos[2] <= z + 1.0 && q.pos[1] > 10.5).map(|q| (q.pos[1], q.tint)).collect::<Vec<_>>();
+        let grass = at(&m.ov, 3.0, 3.0);
+        assert!(grass.iter().any(|g| g.0 > 11.9 && g.1 == red) && grass.iter().any(|g| g.0 < 11.1 && g.1 == crate::gfx::NO_TINT));
+        assert!(at(&m.tv, 6.0, 6.0).iter().all(|w| w.1 == red) && !at(&m.tv, 6.0, 6.0).is_empty());
+        assert!(at(&m.ov, 9.0, 9.0).iter().filter(|w| w.0 > 11.5).all(|w| w.1 == red));
+        assert!(m.ov.iter().filter(|q| q.pos[1] < 10.5).all(|q| q.tint == crate::gfx::NO_TINT));
+        // Lues dans le monde : au coeur d'un marais, l'herbe brune ; pres du centre d'une plaine, telle quelle.
+        let seed = shared::gen::Seed::current(7);
+        let find = |want: shared::gen::Pays| (0..400).flat_map(|r: i32| (-r..=r).map(move |a| (a * 16, r * 16))).find(|&(x, z)| (-2..=2).all(|i| (-2..=2).all(|j| shared::gen::pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap();
+        let (sx, sz) = find(shared::gen::Pays::Swamp);
+        let swamp = Tints::new(seed, sx >> 4, sz >> 4).at(Tint::GrassTop, 8, 8);
+        let (px, pz) = find(shared::gen::Pays::Plains);
+        let plain = Tints::new(seed, px >> 4, pz >> 4).at(Tint::GrassTop, 8, 8);
+        assert!(plain.iter().take(3).all(|c| (126..=130).contains(c)), "{plain:?}");
+        assert!(swamp[2] < 100 && swamp[0] < plain[0], "{swamp:?}");
     }
 }

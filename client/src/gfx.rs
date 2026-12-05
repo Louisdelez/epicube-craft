@@ -17,7 +17,12 @@ pub struct Vtx {
     pub color: [u8; 4],
     /// [ciel, bloc, sans eclairage, mouvement (eau, vegetation)]
     pub light: [u8; 4],
+    /// La teinte du pays (herbe, feuillage, eau) : 128 laisse la texture telle quelle, jusqu'a deux fois plus vive.
+    pub tint: [u8; 4],
 }
+
+/// Pas de teinte.
+pub const NO_TINT: [u8; 4] = [128, 128, 128, 255];
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -189,8 +194,8 @@ pub struct Gfx {
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const VTX_ATTRS: [wgpu::VertexAttribute; 4] =
-    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4];
+const VTX_ATTRS: [wgpu::VertexAttribute; 5] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Unorm8x4, 3 => Unorm8x4, 4 => Unorm8x4];
 const V2_ATTRS: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4];
 
 /// Niveaux de detail de l'atlas : chaque tuile de 64 px se reduit jusqu'a 1 px.
