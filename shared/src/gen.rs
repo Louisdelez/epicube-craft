@@ -1830,7 +1830,19 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
                 (GRASS, DIRT)
             }
         }
-        WindsweptHills => {
+        // Les hautes terres battues des vents d'Aso : surtout de la terre aretsuchi, des bancs de pierre, un peu d'herbe
+        // (la regle de surface de la savane fracassee).
+        WindsweptSavanna => {
+            let k = n();
+            if k > 0.5 {
+                (STONE, STONE)
+            } else if k > -0.2 {
+                (ARETSUCHI, DIRT)
+            } else {
+                (GRASS, DIRT)
+            }
+        }
+        WindsweptHills | WindsweptForest => {
             if n() > 0.15 {
                 (STONE, STONE)
             } else {
@@ -1839,6 +1851,27 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         }
         _ => return None,
     })
+}
+
+/// Les plantes des fonds d'un pays de la generation 2 (les `seagrass_*` et `kelp_*` des biomes de Minecraft) : un essai
+/// de kelp sur `kelp` colonnes (0 : aucun), d'amamo sur `grass`, et l'amamo grand `tall` fois sur dix. Le kelp
+/// pousse dans les mers ordinaires, froides et tiedes, pas dans les mers chaudes ni gelees ; l'amamo est dru dans
+/// les mers chaudes et tiedes, plus rare dans le froid, absent sous la banquise ; les fosses l'ont plus souvent
+/// grand ; la riviere et le marais en ont, sans kelp.
+pub fn sea_plants(p: Pays) -> (u32, u32, u32) {
+    use Pays::*;
+    match p {
+        Ocean => (5, 3, 3),
+        DeepOcean => (5, 3, 8),
+        ColdOcean => (4, 4, 3),
+        DeepColdOcean => (4, 4, 8),
+        LukewarmOcean => (6, 2, 3),
+        DeepLukewarmOcean => (6, 2, 8),
+        WarmOcean => (0, 2, 3),
+        River => (0, 3, 4),
+        Swamp => (0, 3, 3),
+        _ => (0, 0, 0),
+    }
 }
 
 /// Les trainees de neige poudreuse : une bande etroite d'un bruit lent (0,35 a 0,6 dans les pentes, 0,45 a 0,58 dans
@@ -2450,6 +2483,13 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
             let (h, biome) = (hs[lz][lx], biomes[lz][lx]);
             let r = hash(x, 3, z, seed.n);
+            // Les fonds : le kelp (un essai sur `kelp`), l'amamo (un sur `grass`, grand `tall` fois sur dix) ; en
+            // generation 2, selon la mer (voir `sea_plants`).
+            let (kelp, grass, tall) = if seed.deep() {
+                sea_plants(lands[lz][lx])
+            } else {
+                (if matches!(biome, Biome::Snow | Biome::Swamp) { 0 } else { 5 }, 3, 3)
+            };
             // Lotus poses sur l'eau calme des marais.
             if biome == Biome::Swamp && h < seed.sea() && r % 6 == 0 && c.get(lx, seed.sea() as usize, lz) == WATER {
                 c.set(lx, seed.sea() as usize + 1, lz, LOTUS);
@@ -2481,7 +2521,11 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     let (b, m) = crate::umihotaru::place(1 + ((r >> 21) % 4) as u8, true);
                     set_m(&mut c, lx, top, lz, b, m);
                 }
-            } else if h + 2 < seed.sea() && r % 5 == 2 && !matches!(biome, Biome::Snow | Biome::Swamp) && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+            } else if seed.deep() && matches!(lands[lz][lx], Pays::WarmOcean | Pays::LukewarmOcean | Pays::DeepLukewarmOcean) && h + 1 < seed.sea() && (r >> 23) % 40 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+                // Des umi-hotaru sur le fond des mers chaudes et tiedes (sea_pickle) : une a quatre.
+                let (b, m) = crate::umihotaru::place(1 + ((r >> 25) % 4) as u8, true);
+                set_m(&mut c, lx, h as usize + 1, lz, b, m);
+            } else if kelp > 0 && h + 2 < seed.sea() && r % kelp == 2 % kelp && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
                 let tall = 1 + ((r >> 9) % 10) as usize;
                 let base = h as usize + 1;
                 let top = (base + tall - 1).min(seed.sea() as usize - 1);
@@ -2489,10 +2533,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     let age = if y == top { 20 + ((r >> 4) % 4) as u8 } else { ((r >> (y % 8)) % 25) as u8 };
                     set_m(&mut c, lx, y, lz, WATER, KELP + age);
                 }
-            } else if h + 1 < seed.sea() && (r >> 13) % 3 == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
-                // L'amamo tapisse les fonds : grand trois fois sur dix, s'il a deux sources d'eau.
+            } else if grass > 0 && h + 1 < seed.sea() && (r >> 13) % grass == 0 && opaque(c.get(lx, h as usize, lz)) && c.get(lx, h as usize + 1, lz) == WATER {
+                // L'amamo tapisse les fonds : grand `tall` fois sur dix, s'il a deux sources d'eau.
                 let y = h as usize + 1;
-                if (r >> 17) % 10 < 3 && h + 2 < seed.sea() && c.get(lx, y + 1, lz) == WATER {
+                if (r >> 17) % 10 < tall && h + 2 < seed.sea() && c.get(lx, y + 1, lz) == WATER {
                     set_m(&mut c, lx, y, lz, WATER, AMAMO_LOW);
                     set_m(&mut c, lx, y + 1, lz, WATER, AMAMO_HIGH);
                 } else {
@@ -2989,6 +3033,28 @@ mod tests {
             }
         }
         assert!(bergs >= 2, "{bergs} icebergs");
+    }
+
+    /// E2f : chaque mer a ses fonds (pas de kelp dans les mers chaudes ni sous la banquise, de l'amamo partout ailleurs
+    /// sauf sous la banquise) ; les hautes terres battues des vents d'Aso sont de terre aretsuchi.
+    #[test]
+    fn each_sea_has_its_floor() {
+        let seed = Seed::current(7);
+        let find = |want: Pays| (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| (-1..=1).all(|i| (-1..=1).all(|j| pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap_or_else(|| panic!("pas de {want:?}"));
+        let count = |want: Pays, test: &dyn Fn(B, u8) -> bool| {
+            let (x, z) = find(want);
+            (-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).map(|(i, j)| {
+                let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
+                (0..c.b.len()).filter(|&k| test(c.b[k], c.m[k])).count()
+            }).sum::<usize>()
+        };
+        let kelp = |b: B, m: u8| crate::blocks::is_kelp(b, m);
+        let amamo = |b: B, m: u8| b == WATER && matches!(m, AMAMO_SHORT | AMAMO_LOW | AMAMO_HIGH);
+        assert!(count(Pays::Ocean, &kelp) > 0 && count(Pays::ColdOcean, &kelp) > 0);
+        assert_eq!(count(Pays::WarmOcean, &kelp) + count(Pays::FrozenOcean, &kelp), 0);
+        assert!(count(Pays::WarmOcean, &amamo) > count(Pays::ColdOcean, &amamo) / 2 && count(Pays::FrozenOcean, &amamo) == 0);
+        assert_eq!(sea_plants(Pays::Plains), (0, 0, 0));
+        assert!(count(Pays::WindsweptSavanna, &|b, _| b == ARETSUCHI) > 50);
     }
 
     /// E2e : les pentes de Hakuba et le bosquet de Hakkoda ont leurs trainees de neige poudreuse, sur deux blocs au

@@ -766,6 +766,15 @@ yuki-daruma n'y craignent rien. Elle éteint qui y entre en feu, et fond alors ;
 rien : on la prend au seau (le seau de konayuki la repose, vide ou remplit un kama). Un samouraï squelette qui y
 reste sept secondes devient quinze secondes plus tard un yuki-bushi.
 
+Chaque pays a les animaux de son biome dans Minecraft : les animaux de ferme dans les plaines, forêts, savanes,
+jungles et canyons ; uma et roba dans les plaines et les savanes, la kamoshika par troupes sur le plateau d'Aso et les
+monts battus des vents ; seulement des usagi et parfois un higuma dans les champs de neige ; usagi et rakuda dans
+les dunes ; roba, usagi et moutons dans l'alpage ; okami, usagi et kitsune dans le bosquet ; yagi sur les pentes et
+les sommets ; rien sur les pics de pierre, les falaises, les rivières ni le jardin pâle. Les fonds suivent la mer :
+kelp dans les mers ordinaires, froides (plus dense) et tièdes, pas dans les mers chaudes ni sous la banquise ; amamo
+dru dans les mers chaudes et tièdes, plus rare dans le froid, absent sous la glace, souvent grand dans les fosses ;
+umi-hotaru sur les fonds chauds. Les hautes terres battues des vents d'Aso sont surtout de terre aretsuchi.
+
 La touche F3 montre le pays sous les pieds. `EPICUBE_DEMO=pays:CherryGrove` (le nom anglais du biome de Minecraft)
 fait apparaître au cœur du pays le plus proche.
 

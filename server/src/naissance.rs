@@ -160,18 +160,53 @@ fn creatures(biome: shared::gen::Biome) -> Vec<Entry> {
 
 /// Les animaux du biome au centre de ce chunk.
 fn creatures_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
-    use shared::gen::Pays;
-    // Generation 2 : l'ile des shiitake n'a que ses koke-shika (la vache-champignon, 8, par 4 a 8), le canyon de
-    // Shigaraki que ses senzankō (6, par 1 ou 2), les mers aucun animal de terre.
+    // Generation 2 : les animaux de chaque pays, comme ceux de son biome dans Minecraft.
     if seed.deep() {
-        match shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) {
-            Pays::MushroomFields => return vec![Entry { kind: mk::KOKE_SHIKA, weight: 8, min: 4, max: 8 }],
-            Pays::Badlands | Pays::ErodedBadlands | Pays::WoodedBadlands => return vec![Entry { kind: mk::SENZANKO, weight: 6, min: 1, max: 2 }],
-            p if p.is_ocean() => return vec![],
-            _ => {}
+        if let Some(list) = pays_creatures(shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8)) {
+            return list;
         }
     }
     creatures(shared::gen::column(seed, key.0 * 16 + 8, key.1 * 16 + 8).1)
+}
+
+/// Les animaux d'un pays de la generation 2 (les `MobSpawnSettings` des biomes de Minecraft 26.3) : (genre, poids,
+/// groupe) ; les animaux de ferme (`CREATURES`) la ou le biome les a. None : ceux de sa famille (les terres
+/// volcaniques, qui sont a nous).
+fn pays_creatures(p: shared::gen::Pays) -> Option<Vec<Entry>> {
+    use shared::gen::Pays::*;
+    let e = |kind: u8, weight: u32, min: u32, max: u32| Entry { kind, weight, min, max };
+    let farm = |more: &[Entry]| CREATURES.iter().chain(more).copied().collect::<Vec<Entry>>();
+    let taiga = [e(mk::OKAMI, 8, 4, 4), e(mk::USAGI, 4, 2, 3), e(mk::KITSUNE, 8, 2, 4)];
+    let savanna = [e(mk::UMA, 1, 2, 6), e(mk::ROBA, 1, 1, 1), e(mk::SENZANKO, 10, 2, 3)];
+    Some(match p {
+        Plains | SunflowerPlains => farm(&[e(mk::UMA, 5, 2, 6), e(mk::ROBA, 1, 1, 3)]),
+        SnowyPlains | IceSpikes => vec![e(mk::USAGI, 10, 2, 3), e(mk::HIGUMA, 1, 1, 2)],
+        Desert => vec![e(mk::USAGI, 4, 2, 3), e(mk::RAKUDA, 1, 1, 1)],
+        Swamp => farm(&[e(mk::GAMA, 10, 2, 5)]),
+        MangroveSwamp => vec![e(mk::GAMA, 10, 2, 5)],
+        Forest | DappledForest => farm(&[e(mk::OKAMI, 5, 4, 4)]),
+        FlowerForest => farm(&[e(mk::USAGI, 4, 2, 3)]),
+        BirchForest | OldGrowthBirchForest | DarkForest => farm(&[]),
+        PaleGarden => vec![],
+        CherryGrove => vec![e(mk::PIG, 1, 1, 2), e(mk::USAGI, 2, 2, 6), e(mk::SHEEP, 2, 2, 4)],
+        Taiga | SnowyTaiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga => farm(&taiga),
+        Savanna | WindsweptSavanna => farm(&savanna),
+        SavannaPlateau => farm(&[savanna[0], savanna[1], savanna[2], e(mk::KAMOSHIKA, 8, 4, 4)]),
+        WindsweptHills | WindsweptGravellyHills | WindsweptForest => farm(&[e(mk::KAMOSHIKA, 5, 4, 6)]),
+        Jungle => farm(&[e(mk::MEJIRO, 40, 1, 2), e(mk::PANDA, 1, 1, 2), e(mk::YAMANEKO, 2, 1, 3), e(mk::CHICKEN, 10, 4, 4)]),
+        SparseJungle => farm(&[e(mk::OKAMI, 8, 2, 4)]),
+        BambooJungle => farm(&[e(mk::MEJIRO, 40, 1, 2), e(mk::PANDA, 80, 1, 2), e(mk::YAMANEKO, 2, 1, 3)]),
+        Badlands | ErodedBadlands | WoodedBadlands => farm(&[e(mk::SENZANKO, 6, 1, 2)]),
+        Meadow => vec![e(mk::ROBA, 1, 1, 2), e(mk::USAGI, 2, 2, 6), e(mk::SHEEP, 2, 2, 4)],
+        Grove => vec![e(mk::OKAMI, 1, 1, 1), e(mk::USAGI, 4, 2, 3), e(mk::KITSUNE, 2, 2, 4)],
+        SnowySlopes => vec![e(mk::USAGI, 4, 2, 3), e(mk::YAGI, 5, 1, 3)],
+        FrozenPeaks | JaggedPeaks => vec![e(mk::YAGI, 5, 1, 3)],
+        StonyPeaks | River | FrozenRiver | SnowyBeach | StonyShore => vec![],
+        Beach => BEACH.to_vec(),
+        MushroomFields => vec![e(mk::KOKE_SHIKA, 8, 4, 8)],
+        p if p.is_ocean() => vec![],
+        _ => return None,
+    })
 }
 
 /// Le sol ou nait un animal : l'herbe ; pour l'okami, aussi la neige ; pour la kamoshika, aussi la roche et la
@@ -841,7 +876,15 @@ mod tests {
         let find = |want: Pays| (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).find(|&(cx, cz)| pays_at(seed, cx * 16 + 8, cz * 16 + 8) == want).unwrap();
         let isle = find(Pays::MushroomFields);
         assert!(monsters_of(seed, isle).is_empty() && creatures_of(seed, isle).iter().all(|e| e.kind == mk::KOKE_SHIKA));
-        assert!(creatures_of(seed, find(Pays::Badlands)).iter().all(|e| e.kind == mk::SENZANKO));
+        assert!(creatures_of(seed, find(Pays::Badlands)).iter().any(|e| e.kind == mk::SENZANKO));
+        // E2f : chaque pays a les animaux de son biome.
+        let kinds = |p: Pays| creatures_of(seed, find(p)).iter().map(|e| e.kind).collect::<Vec<u8>>();
+        assert_eq!(kinds(Pays::SnowySlopes), vec![mk::USAGI, mk::YAGI]);
+        assert!(kinds(Pays::SavannaPlateau).contains(&mk::KAMOSHIKA) && kinds(Pays::Meadow) == vec![mk::ROBA, mk::USAGI, mk::SHEEP]);
+        assert!(kinds(Pays::Desert) == vec![mk::USAGI, mk::RAKUDA] && kinds(Pays::StonyPeaks).is_empty() && kinds(Pays::PaleGarden).is_empty());
+        for p in shared::pays::ALL {
+            assert!(pays_creatures(p).is_some() || p == Pays::Volcano, "{p:?}");
+        }
         assert!(creatures_of(seed, find(Pays::DeepOcean)).is_empty());
         assert!(fish_of(seed, find(Pays::WarmOcean)).iter().any(|e| e.kind == mk::NETTAIGYO));
         assert!(!monsters_of(seed, find(Pays::Plains)).is_empty());
@@ -927,17 +970,21 @@ mod tests {
     #[test]
     fn new_chunks_may_bring_a_herd() {
         let mut srv = Server::new(7, None);
-        srv.world.ensure((0, 0));
+        // Un tronçon de plaine, ou vivent les animaux de ferme.
+        let seed = srv.world.graine();
+        let key = (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).find(|&(cx, cz)| shared::gen::pays_at(seed, cx * 16 + 8, cz * 16 + 8) == shared::gen::Pays::Plains).unwrap();
+        srv.world.ensure(key);
         for dz in 0..16 {
             for dx in 0..16 {
-                srv.world.set([dx, 300, dz], GRASS, 0);
+                let (x, z) = (key.0 * 16 + dx, key.1 * 16 + dz);
+                srv.world.set([x, 300, z], GRASS, 0);
                 for dy in 1..=6 {
-                    srv.world.set([dx, 300 + dy, dz], AIR, 0);
+                    srv.world.set([x, 300 + dy, z], AIR, 0);
                 }
             }
         }
         for _ in 0..20 {
-            srv.herd_for_chunk((0, 0));
+            srv.herd_for_chunk(key);
         }
         assert!(srv.mobs.iter().any(|m| matches!(m.kind, mk::COW | mk::PIG | mk::SHEEP | mk::CHICKEN)));
         assert!(srv.mobs.iter().all(|m| m.age >= 0.0));
