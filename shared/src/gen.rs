@@ -2037,6 +2037,48 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::STRING, 1, 8, 0.4),
         (crate::makie::template(crate::makie::VEX), 1, 1, 0.5),
     ];
+    // Le Chika-jingū (stronghold_corridor, stronghold_crossing, stronghold_library) : les couloirs gardent la perle,
+    // le diamant, le fer et l'or, les armes et armures de fer, la pomme doree, la selle et les bajo, un makimono, le
+    // gabarit maki-e de l'oeil ; les croisements, de quoi tenir ; la bibliotheque, des livres, du washi, un ezu vierge,
+    // un hōi-ban et des makimono.
+    let jingu_corridor: [(u16, i32, i32, f32); 18] = [
+        (items::PEARL, 1, 1, 0.2),
+        (items::DIAMOND, 1, 3, 0.15),
+        (items::IRON_INGOT, 1, 5, 0.45),
+        (items::GOLD_INGOT, 1, 3, 0.25),
+        (items::VOLT_DUST, 4, 9, 0.25),
+        (items::BREAD, 1, 3, 0.4),
+        (items::APPLE, 1, 3, 0.4),
+        (items::tool_id(items::PICK, 2), 1, 1, 0.12),
+        (items::tool_id(items::SWORD, 2), 1, 1, 0.12),
+        (items::armor_id(0, 2), 1, 1, 0.08),
+        (items::armor_id(1, 2), 1, 1, 0.08),
+        (items::armor_id(2, 2), 1, 1, 0.08),
+        (items::armor_id(3, 2), 1, 1, 0.08),
+        (items::KIN_RINGO, 1, 1, 0.08),
+        (items::SADDLE, 1, 1, 0.08),
+        (items::BAJO_IRON, 1, 1, 0.05),
+        (items::MAKIMONO, 1, 1, 0.1),
+        (crate::makie::template(crate::makie::EYE), 1, 1, 0.1),
+    ];
+    let jingu_crossing: [(u16, i32, i32, f32); 8] = [
+        (items::IRON_INGOT, 1, 5, 0.5),
+        (items::GOLD_INGOT, 1, 3, 0.25),
+        (items::VOLT_DUST, 4, 9, 0.25),
+        (items::COAL, 3, 8, 0.5),
+        (items::BREAD, 1, 3, 0.5),
+        (items::APPLE, 1, 3, 0.5),
+        (items::tool_id(items::PICK, 2), 1, 1, 0.1),
+        (items::MAKIMONO, 1, 1, 0.1),
+    ];
+    let jingu_library: [(u16, i32, i32, f32); 6] = [
+        (items::BOOK, 1, 3, 0.7),
+        (items::WASHI, 2, 7, 0.7),
+        (items::EZU_SHIRO, 1, 1, 0.3),
+        (items::HOIBAN, 1, 1, 0.3),
+        (items::MAKIMONO, 1, 1, 0.8),
+        (crate::makie::template(crate::makie::EYE), 1, 1, 0.1),
+    ];
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
@@ -2051,6 +2093,9 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, st::LOOT_MANSION) => Some(&mansion),
         (_, st::LOOT_IGLOO) => Some(&igloo),
         (_, st::LOOT_OUTPOST) => Some(&outpost),
+        (_, crate::jingu::LOOT_CORRIDOR) => Some(&jingu_corridor),
+        (_, crate::jingu::LOOT_CROSSING) => Some(&jingu_crossing),
+        (_, crate::jingu::LOOT_LIBRARY) => Some(&jingu_library),
         _ => None,
     };
     if let Some(table) = special {

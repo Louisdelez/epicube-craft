@@ -7775,6 +7775,73 @@ fn drawn(wrap: bool, f: impl Fn(f32, f32) -> u32) -> Canvas {
     Canvas { px, wrap, locked: Vec::new() }
 }
 
+/// Le daiza du Chika-jingū (E7a) : un socle de pierre de jade pale, ceint d'un filet d'or et d'une bande vermillon ;
+/// dessus, une coupe de laque noire bordee d'or, vide ou portant l'Œil de Ryūjin (une bille d'ambre, pupille fendue) ;
+/// dessous, la pierre nue. Puis l'icone de l'oeil.
+fn daiza_tiles(img: &mut Img) {
+    let jade = |x: f32, y: f32, s: i32| {
+        let g = (hash(x as i32, y as i32, s, 733) & 15) as f32;
+        tone(0xB9CDB4, 0.9 + g * 0.012)
+    };
+    let eye = |x: f32, y: f32, cx: f32, cy: f32, r: f32| -> Option<u32> {
+        let d = (x - cx).hypot(y - cy);
+        if d > r {
+            return None;
+        }
+        // La pupille fendue, le reflet, l'ambre plus sombre au bord.
+        Some(if (x - cx).abs() < r * 0.16 && (y - cy).abs() < r * 0.7 {
+            0x2A1A10
+        } else if (x - cx + r * 0.4).hypot(y - cy + r * 0.4) < r * 0.18 {
+            0xFFF4D0
+        } else if d > r * 0.8 {
+            0xB06A18
+        } else {
+            0xECA828
+        })
+    };
+    // Le flanc.
+    drawn(true, move |x, y| {
+        0xFF00_0000
+            | if (3.0..4.5).contains(&y) || (27.5..29.0).contains(&y) {
+                0xD4A838
+            } else if (5.5..8.0).contains(&y) {
+                0xB83A2E
+            } else if x < 1.5 || x > 30.5 {
+                tone(jade(x, y, 0), 0.8)
+            } else {
+                jade(x, y, 0)
+            }
+    })
+    .blit(img, t::DAIZA, 255);
+    // Le dessus, vide puis garni.
+    for k in 0..2u16 {
+        drawn(true, move |x, y| {
+            let r = (x - 16.0).hypot(y - 16.0);
+            let c = if k == 1 && r < 7.5 {
+                eye(x, y, 16.0, 16.0, 7.5).unwrap_or(0x1C1418)
+            } else if r < 8.5 {
+                0x1C1418
+            } else if r < 10.0 {
+                0xD4A838
+            } else if x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0 {
+                tone(jade(x, y, 1), 0.85)
+            } else {
+                jade(x, y, 1)
+            };
+            0xFF00_0000 | c
+        })
+        .blit(img, t::DAIZA + 1 + k, 255);
+    }
+    drawn(true, move |x, y| 0xFF00_0000 | tone(jade(x, y, 2), 0.8)).blit(img, t::DAIZA + 3, 255);
+    // L'icone : l'oeil seul, cerne d'encre.
+    drawn(false, move |x, y| match eye(x, y, 16.0, 16.0, 11.0) {
+        Some(c) => 0xFF00_0000 | c,
+        None if (x - 16.0).hypot(y - 16.0) < 12.5 => 0xFF1E_1C28,
+        None => 0,
+    })
+    .blit(img, t::RYUJIN_ME_ICON, 255);
+}
+
 /// Eau : des rides claires et des creux sombres qui ondulent d'un bord a l'autre de la tuile.
 /// Tout est fait de sinus dont la periode divise la tuile : le dessin se prolonge sans couture dans
 /// les blocs voisins, et aucune tache isolee ne trahit la grille des blocs.
@@ -9938,6 +10005,7 @@ pub fn paint(img: &mut Img) {
     // Le maizōkin : des koban dans la pierre et dans l'ardoise.
     stone.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::MAIZOKIN, 255);
     slate.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::SLATE_MAIZOKIN, 255);
+    daiza_tiles(img);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
     plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
@@ -10177,12 +10245,15 @@ mod tests {
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
             [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
         };
-        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN] {
+        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN, t::DAIZA, t::DAIZA + 1, t::DAIZA + 2, t::DAIZA + 3, t::RYUJIN_ME_ICON] {
             assert!(px(tile)[3] > 0, "tuile {tile} vide");
         }
         // La neige poudreuse est presque blanche.
         assert!(px(t::KONAYUKI)[..3].iter().all(|c| *c > 200), "{:?}", px(t::KONAYUKI));
         assert_eq!(shared::items::icon(shared::kori::KONAYUKI_BUCKET), t::KONAYUKI_BUCKET_ICON);
+        assert_eq!(shared::items::icon(shared::jingu::RYUJIN_ME), t::RYUJIN_ME_ICON);
+        // Le dessus garni montre la pupille de l'oeil, le vide la laque noire.
+        assert_ne!(px(t::DAIZA + 2), px(t::DAIZA + 1));
         for tile in [t::ASSHUKU, t::AOGORI] {
             let p = px(tile);
             assert!(p[2] > p[0], "tuile {tile} pas bleue : {p:?}");

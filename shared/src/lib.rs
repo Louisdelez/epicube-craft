@@ -64,6 +64,7 @@ pub mod chikei;
 pub mod pays;
 pub mod kori;
 pub mod maizokin;
+pub mod jingu;
 pub mod ema;
 pub mod kakejiku;
 pub mod shinbitsu;

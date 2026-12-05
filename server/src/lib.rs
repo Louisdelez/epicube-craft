@@ -33,6 +33,7 @@ mod sasayaki;
 mod celeste;
 mod hagoromo;
 mod hanabi;
+mod ryujin_me;
 mod glycine;
 mod hoiban;
 mod ezu;
@@ -721,6 +722,8 @@ struct Server {
     jubako: HashMap<u64, Vec<Slot>>,
     /// Les fusees hanabi en vol (voir `hanabi`).
     rockets: Vec<hanabi::Rocket>,
+    /// Les Yeux de Ryūjin en vol (voir `ryujin_me`).
+    eyes: Vec<ryujin_me::Eye>,
     /// Les cartes ezu de la partie, de tous les mondes (voir `ezu`).
     maps: ezu::Maps,
     regen: bool,
@@ -792,12 +795,14 @@ struct Realm {
     mobs: Vec<mobs::Mob>,
     projs: Vec<mobs::Proj>,
     rockets: Vec<hanabi::Rocket>,
+    /// Les Yeux de Ryūjin en vol (voir `ryujin_me`).
+    eyes: Vec<ryujin_me::Eye>,
     cont_dirty: HashSet<[i32; 3]>,
 }
 
 impl Realm {
     fn new(world: World) -> Realm {
-        Realm { world, drops: Vec::new(), mobs: Vec::new(), projs: Vec::new(), rockets: Vec::new(), cont_dirty: HashSet::new() }
+        Realm { world, drops: Vec::new(), mobs: Vec::new(), projs: Vec::new(), rockets: Vec::new(), eyes: Vec::new(), cont_dirty: HashSet::new() }
     }
 }
 
@@ -893,6 +898,7 @@ impl Server {
                 hanabi::load(&save_dir_for_rules);
                 Vec::new()
             },
+            eyes: Vec::new(),
             maps: ezu::load(&save_dir_for_rules),
             regen: true,
             spawning: true,
@@ -1022,11 +1028,11 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = match s.kind {
                     Kind::Yagura => 30,
@@ -1045,6 +1051,16 @@ impl Server {
                     let y = if out { gen::generate(0, seed, at[0].div_euclid(16), at[2].div_euclid(16)).top(at[0].rem_euclid(16) as usize, at[2].rem_euclid(16) as usize).map_or(at[1], |t| t as i32 + 1) } else { at[1] };
                     srv.spawn = [at[0] as f64 + 0.5, y as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("yashiki en {:?}, rotation {}", p.origin, p.rot);
+                }
+                // Le Chika-jingū : sur l'estrade de la salle du portail, dans son coin nord-ouest (regard 45 : le portail).
+                if s.kind == Kind::Jingu {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let plan = shared::jingu::plan(p.seed);
+                    let (a, b) = plan.portal;
+                    let (fx, fz) = plan.portal_door();
+                    let at = p.world([a * 8 + 5, 3, b * 8 + 5]);
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("chika-jingu en {:?}, portail en {:?}, porte vers {:?}", p.origin, p.world([a * 8 + 8, 3, b * 8 + 8]), (fx, fz));
                 }
             }
         }
@@ -2677,6 +2693,7 @@ impl Server {
         std::mem::swap(&mut self.mobs, &mut r.mobs);
         std::mem::swap(&mut self.projs, &mut r.projs);
         std::mem::swap(&mut self.rockets, &mut r.rockets);
+        std::mem::swap(&mut self.eyes, &mut r.eyes);
         std::mem::swap(&mut self.cont_dirty, &mut r.cont_dirty);
         self.parked[self.dim as usize] = Some(r);
         self.dim = dim;
@@ -3383,6 +3400,8 @@ impl Server {
                 blocks::SHODANA if self.shodana_use(id, pos, bm) => return true,
                 // Un kendai : le livre tenu s'y pose, ou son livre s'ouvre.
                 blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
+                // Un daiza vide : l'Œil de Ryūjin tenu s'y loge (voir `ryujin_me`).
+                shared::jingu::DAIZA if self.daiza_use(id, pos, bm) => return true,
                 // Un hachi : la plante tenue y va, ou la sienne revient (voir `hachi`).
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
                 // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
@@ -3557,6 +3576,10 @@ impl Server {
             }
         }
         // Manger : le client l'annonce sans viser de bloc, apres 1,6 s de clic droit tenu.
+        // L'Œil de Ryūjin, ailleurs que dans un daiza vide : il s'envole vers le sanctuaire.
+        if self.clients.get(&id).and_then(|c| c.held()) == Some(shared::jingu::RYUJIN_ME) && self.throw_eye(id) {
+            return true;
+        }
         let ate = target.is_none() && (self.eat(id) || self.drink(id) || self.bottle_breath(id));
         if let Some(at) = self.clients.get(&id).filter(|_| ate).map(|c| Vec3::from(c.pos)) {
             self.vibrate(at, shared::sasayaki::EAT, Some(sasayaki::Who::Player(id)));
@@ -3983,6 +4006,8 @@ impl Server {
             blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
             // La jarre haniwa tourne sa face vers qui la pose.
             shared::haniwa::HANIWA => shared::signal::index4(back),
+            // Le daiza regarde qui le pose (EndPortalFrameBlock : l'oppose du regard).
+            shared::jingu::DAIZA => shared::jingu::meta(shared::signal::index4(back), false),
             // Le bonsho : sur un sol, sous un plafond, contre un ou entre deux murs (BellBlock.getStateForPlacement).
             blocks::BONSHO => {
                 let l = shared::signal::DIRS4[shared::signal::index4(look) as usize];
@@ -4652,7 +4677,7 @@ impl Server {
             }
             // Clic simple : une fabrication. Maj : autant que possible, vers l'inventaire.
             loop {
-                let Some(out) = craft::result(&c.craft) else { break };
+                let Some(out) = craft::result_in(&c.craft, self.world.graine().deep()) else { break };
                 if shift {
                     let mut test = c.inv;
                     if add_to(&mut test, out).is_some() {
@@ -5521,6 +5546,7 @@ impl Server {
     /// Un tick de la dimension active.
     fn tick_realm(&mut self) {
         self.tick_rockets();
+        self.tick_eyes();
         if self.tick % TPS as u64 == 7 {
             self.check_lodestones();
         }
@@ -5777,7 +5803,7 @@ impl Server {
                         Win::Ishikiri(_) => shared::ishikiri::result(c.craft[0], c.cut),
                         Win::Kajiba(_) => shared::kajiba::result(c.craft[0], c.craft[1], c.craft[2]),
                         Win::Ezudai(_) => shared::ezu::table(c.craft[0], c.craft[1], c.craft[0].and_then(|m| self.maps.all.get(&(m.art as u32))).map(|m| (m.data.scale, m.data.locked))),
-                        _ => craft::result(&c.craft),
+                        _ => craft::result_in(&c.craft, self.world.graine().deep()),
                     },
                     offhand: c.offhand,
                 });

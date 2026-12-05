@@ -2205,7 +2205,8 @@ impl App {
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
                     // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
-                    if kind == 4 || kind == 15 || kind == 16 || kind == 17 || kind == 18 || kind == 19 {
+                    // L'Œil de Ryūjin aussi : le serveur renvoie sa course tous les deux ticks.
+                    if kind == 4 || kind == 15 || kind == 16 || kind == 17 || kind == 18 || kind == 19 || kind == 20 {
                         if !self.projs.contains_key(&id) && kind == 4 {
                             audio::play_tuned("lame", Some(at), 0.6, 0.7, audio::RANGE);
                         }
@@ -2229,7 +2230,7 @@ impl App {
                             0 => "fleche",
                             5 | 9 => "casse_verre",
                             // Le crachat s'eclate sans bruit ; la rafale et la balle de la sazae-oni ont leur propre bruit.
-                            10 | 11 | 12 | 15 | 16 | 17 | 18 | 19 => "",
+                            10 | 11 | 12 | 15 | 16 | 17 | 18 | 19 | 20 => "",
                             _ => "casse_terre",
                         };
                         if !sound.is_empty() {
@@ -4427,8 +4428,8 @@ impl App {
                 p.vel.x *= 1.15f32.powf(k);
                 p.vel.z *= 1.15f32.powf(k);
                 p.vel.y += 0.04 * 20.0 * 20.0 * dt;
-            } else if p.kind == 19 {
-                // Tiree en biais : droit devant.
+            } else if p.kind == 19 || p.kind == 20 {
+                // Tiree en biais, ou l'Œil de Ryūjin (dont le serveur renvoie la course) : droit devant.
             } else if p.kind == 1 || p.kind == 13 || p.kind == 14 {
                 let u = p.vel.normalize_or_zero();
                 p.vel = (p.vel + u * 2.0 * dt * 20.0) * 0.95f32.powf(dt * 20.0);
@@ -5421,6 +5422,11 @@ impl App {
                 push_box(&mut ents, p.pos, b, Vec3::ZERO, Vec3::new(0.06, 0.06, 0.2), [200, 40, 46, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos + d * 0.22, b, Vec3::ZERO, Vec3::new(0.05, 0.05, 0.04), [236, 190, 70, 255], Tex::Flat, [0, 0, 255, 0]);
                 push_box(&mut ents, p.pos - d * 0.25, b, Vec3::ZERO, Vec3::splat(0.03), [255, 240, 200, 255], Tex::Flat, [0, 0, 255, 0]);
+            } else if p.kind == 20 {
+                // L'Œil de Ryūjin : une bille d'ambre qui tourne, sa pupille fendue, qui luit dans le noir.
+                let spin = yaw_basis(self.clock * 7.0);
+                push_box(&mut ents, p.pos, spin, Vec3::ZERO, Vec3::splat(0.13), [236, 168, 40, 255], Tex::Flat, [0, 0, 255, 0]);
+                push_box(&mut ents, p.pos + spin[2] * 0.13, spin, Vec3::ZERO, Vec3::new(0.025, 0.09, 0.01), [40, 24, 16, 255], Tex::Flat, [0, 0, 255, 0]);
             } else if p.kind == 16 || p.kind == 17 {
                 // Le crane d'Orochi : une petite tete noire (bleue, le crane qui brise tout), ses orbites rouges.
                 let l = self.light_at(p.pos);

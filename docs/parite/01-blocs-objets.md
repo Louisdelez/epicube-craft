@@ -17,9 +17,9 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | | éléments | part |
 |---|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **88** | 5 % |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **156** | 9 % |
-| **absent** | **1571** | 87 % |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **89** | 5 % |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **157** | 9 % |
+| **absent** | **1569** | 86 % |
 | dont éléments techniques ou créatifs (air de grotte, blocs de commande, œufs d'apparition…) | 104 | |
 | absents qui comptent en survie (hors techniques) | 1467 | |
 
@@ -33,7 +33,7 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | 6. Maçonnerie | 68 | 3 | 5 | 60 |
 | 7. Couleurs | 357 | 0 | 3 | 354 |
 | 8. Yomi (équivalent du Nether) | 20 | 0 | 4 | 16 |
-| 9. Zénith (équivalent de l'End) | 7 | 0 | 5 | 2 |
+| 9. Zénith (équivalent de l'End) | 7 | 0 | 6 | 1 |
 | 10. Signal (redstone) | 31 | 8 | 13 | 10 |
 | 11. Rails et chariots | 9 | 1 | 3 | 5 |
 | 12. Lumière | 14 | 1 | 1 | 12 |
@@ -41,7 +41,7 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | 14. Décoration et divers | 16 | 0 | 0 | 16 |
 | 15. Blocs techniques et créatif | 10 | 0 | 0 | 10 |
 | 16. Bois et menuiserie | 239 | 3 | 4 | 232 |
-| 17. Matériaux | 65 | 15 | 6 | 44 |
+| 17. Matériaux | 65 | 16 | 6 | 43 |
 | 18. Outils | 73 | 3 | 23 | 47 |
 | 19. Armes | 33 | 3 | 14 | 16 |
 | 20. Armures | 42 | 12 | 12 | 18 |
@@ -343,8 +343,8 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` blocks.rs:47 | différent : se fabrique à l'établi (perles, cristaux, diamant, craft.rs:177-183), dureté 5, lumière 11 | — |
-| `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | — | absent | socle de « porte de lune » où l'on pose un œil de Ryūjin |
+| `minecraft:end_portal` | incassable ; lumière 15 ; s'ouvre quand les 12 cadres ont un œil | Porte de lune `ZENITH_PORTAL` | différent : dans la génération 2 (E7a), elle s'ouvre quand les douze daiza ont leur œil et ne se fabrique plus ; la génération 1 la fabrique encore à l'établi ; dureté 5 | — |
+| `minecraft:end_portal_frame` | cadre du sanctuaire (incassable), reçoit un œil | Daiza du sanctuaire `jingu::DAIZA` (E7a) : incassable, lumière 1, tourné vers qui le pose, reçoit l'Œil de Ryūjin | différent : un cube plein (13/16 de haut dans Minecraft) | — |
 | `minecraft:end_gateway` | passage vers les îles extérieures, lumière 15 | Porte céleste `GATEWAY` blocks.rs:134 | identique : lumière 15 (fiche `porte_celeste`) | — |
 | `minecraft:dragon_egg` | trophée ; se téléporte quand on le frappe | Tama du Ryūjin `RYU_TAMA` (`shared/src/blocks.rs`, saut `server/src/mobs/ryujin.rs`) | **identique** (D13c) : bloc posé sur le pilier à la première victoire, saute à la frappe et au clic (1000 essais, ±15/±7), tombe, détruit par un poussoir, lumière 1 | — |
 | `minecraft:chorus_plant` `minecraft:chorus_flower` (×2) | plante qui pousse en arbre ; donne le fruit qui téléporte | Glycine céleste : tige `glycine::STEM` (l'ancien `WISTERIA`) et bouton `glycine::BUD` (D13p, `shared/src/glycine.rs`, `server/src/glycine.rs`) | identique : liens aux six voisines, tenue, effondrement au tick suivant, pousse du bouton (monter, ramifier, faner), arbre de génération (écart 8), 0,4 à la hache, pêche une fois sur deux, flèche qui casse le bouton ; différent : un arbre au plus par chunk | — |
@@ -528,7 +528,7 @@ et le bois laqué vermillon reste propre à Epicube.
 | `minecraft:bone_meal` | engrais : cultures (+2 à 5 stades sur 8), pousses 45 %, herbe et fleurs | Engrais `FERTILIZER` items.rs:126 | identique pour cultures et pousses (`server/src/farm.rs:140-151`) ; sur l'herbe, 128 marches, herbes, et une fois sur huit la fleur du biome (D5b), les pétales sous les cerisiers ; sur une grande fleur, une de plus ; sur des pétales, une poignée (D5c) | — |
 | `minecraft:gunpowder` | poudre à canon : TNT, feux | Poudre de lanterne `SPORE` items.rs:87 | identique (craft.rs:133) | — |
 | `minecraft:ender_pearl` | se lance : téléporte (5 dégâts) ; œil de l'Ender | Perle d'esprit `PEARL` items.rs:88 | différent : se lance, téléporte (5 dégâts), fait naître la tama-mushi une fois sur vingt (D13a) ; sert d'ingrédient à la porte de lune, pas encore d'œil | — |
-| `minecraft:ender_eye` | se lance vers le sanctuaire, ouvre le portail | — | absent | « Œil de Ryūjin » |
+| `minecraft:ender_eye` | se lance vers le sanctuaire, ouvre le portail | Œil de Ryūjin `jingu::RYUJIN_ME` (E7a) : perle + cristal de braise ; lancé, il file vers le Chika-jingū le plus proche et retombe quatre fois sur cinq ; dans un daiza, il ouvre la porte de lune | identique | — |
 | `minecraft:slime_ball` | piston gluant, laisse, cream | — (l'onigiri tient le rôle pour le poussoir gluant) | absent | boule de mochi |
 | `minecraft:writable_book` `minecraft:written_book` (×2) | livre et plume (écrit, 100 pages de 1024 lettres), signé (titre de 32 lettres, auteur, génération), copie à l'établi | Cahier et fude `WRITABLE_BOOK`, soshi `WRITTEN_BOOK` (shared/src/soshi.rs, server/src/soshi.rs, client/src/livre.rs) | conforme (D8f) : livre + encre + plume, 100 pages de 14 lignes et 1024 lettres, titre de 1 à 32 lettres, auteur, quatre générations, copie sur des cahiers (l'original reste), une copie de copie ne se recopie pas, par 1 et par 16 ; pas d'écran du livre dans Roblox | cahier et fude, soshi |
 | `minecraft:paper` `minecraft:book` `minecraft:enchanted_book` `minecraft:knowledge_book` (×4) — le livre : trois papiers et un cuir, sans forme (D8e) | papier (canne), livre, livre à écrire et signé, livre enchanté (porte un enchantement), livre de recettes | — | absent | papier washi, rouleau « makimono », rouleau de technique secrète (enchanté) |

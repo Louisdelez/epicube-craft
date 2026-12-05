@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 11 | 9 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 12 | 8 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 2 | 3 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
-| 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
+| 8b. End ↔ Takamagahara | 16 | 2 | 9 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **53** | **95** | **84** |
+| **Total** | **232** | **54** | **95** | **83** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -261,7 +261,7 @@ aléatoire, timidité).
 |---|---|---|---|---|
 | `random_spread` par set (espacement / séparation / sel propres, ex. villages 34/8, pyramides 32/8, manoirs 80/20) | densité réglée par type, jamais deux trop proches | génération 2 : les vingt ensembles de Minecraft (villages 34/8, tombes du désert 32/8, manoirs 80/20 triangulaire, palais de Ryūgū 32/5 triangulaire, torii en ruine 40/15…) et les sanctuaires d'Epicube (28/8), avec leurs fréquences (avant-postes 0,2, trésors 0,01, mines 0,004) — `shared/src/haichi.rs` (`SETS`, `potential`, `is_start`, `starts_in`) ; la génération 1 garde sa grille de 160 blocs | `identique` : nos tirages, pas ceux de Minecraft | — |
 | `exclusion_zone` (avant-postes à ≥ 10 chunks des villages) | éviter les conflits | `Set::exclusion` (avant-postes, 10 chunks des villages) — `haichi::is_start` | `identique` (la yagura des rōnin s'y bâtit, E6d) | — |
-| `concentric_rings` (128 forts, 1ᵉʳ anneau à 32 chunks, biomes préférés) | forts à chercher | `haichi::rings` : 128 positions, 3 puis 6, 10, 15, 21, 28, 36 et 9 par anneau, glissées vers une terre à 112 blocs | `identique` (le Chika-jingū s'y bâtira en E7) | (vient avec le Chika-jingū) |
+| `concentric_rings` (128 forts, 1ᵉʳ anneau à 32 chunks, biomes préférés) | forts à chercher | `haichi::rings` : 128 positions, 3 puis 6, 10, 15, 21, 28, 36 et 9 par anneau, glissées vers une terre à 112 blocs | `identique` (le Chika-jingū s'y bâtit depuis E7a) | — |
 | Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | le pays du chunk de départ — `structures::make_layout` (villages : plaines, tournesols, prairie, savane, plaines enneigées, taïga, désert) | `identique` | — |
 | Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | génération 2 : au plus bas des quatre coins pour les ouvrages d'une pièce (`getLowestY`), au sol pour le village ; aucune pente refusée, le terrain épouse | `identique` | — |
 | Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | `haichi::assemble` : connecteurs face à face, quatre quarts de tour, réservoirs pondérés et repli, profondeur 6 et rayon 80 pour le village, pièces rigides au sol sous leur connecteur ; le village : place du puits, rues (droite, courte, coudes, carrefour, T), culs-de-sac et torii, maisons, champs, lanternes — `structures::VILLAGE_PLAN` | `identique` : la mécanique ; les pièces sont les nôtres | — |
@@ -288,7 +288,7 @@ aléatoire, timidité).
 | `ruined_portal_desert` / `_jungle` / `_swamp` / `_mountain` / `_ocean` | variantes selon le lieu | Sortes du torii en ruine (`RuinKind`) selon le pays : ensablé au désert (une ou deux cases sous le sable), envahi de mousse et de lianes à la jungle, à demi noyé au marais, pris dans la montagne dans sa poche d'air (ou posé dessus), englouti au fond de la mer ; ailleurs à la surface ou sous terre dans sa poche d'air ; à la surface, posé là où trois coins touchent le sol — démo `torii:<sorte>` | `identique` | — |
 | `mineshaft` (fréquence 0,004/chunk) | rails, coffres, araignées de grotte | Galeries de mine : carrefour, 4 bras, embranchements, rails, coffres — `shared/src/gen.rs:282-310`, `:1053-1105` | `différent` : 1 région de 36 chunks sur 2,5 (≈ 1/90 chunks, 2,8× plus fréquent) mais bien plus petites ; coffres posés au sol, pas de chariots ni de stèle d'araignées | — |
 | `mineshaft_mesa` (badlands, bois sombre, affleure) | mine en surface | — | `absent` | « Galeries de Shigaraki » |
-| `stronghold` (128 forts en anneaux, portail de l'End à 12 cadres) | chemin vers l'End | — | `absent` | « Chika-jingū » : sanctuaire souterrain aux 12 socles de magatama, bibliothèque de rouleaux |
+| `stronghold` (128 forts en anneaux, portail de l'End à 12 cadres) | chemin vers l'End | « Chika-jingū » (E7a, génération 2) aux 128 places des anneaux, enfoui entre 60 et 30 blocs sous la mer (`shared/src/jingu.rs`) : quadrillage de neuf cases sur neuf, un arbre de couloirs de trois de large tiré au hasard puis élagué à trente ou quarante-huit cases ; pierre taillée fendue, moussue, parfois habitée d'ishi-mushi ; croisements à fontaine, à pilier et à réserve, geôles aux portes de fer, couloirs à coffre, bibliothèque de rouleaux à balcon (sept fois sur dix) ; salle du portail au bout d'un seul couloir : estrade, bassin de lave, douze daiza tournés vers le centre (un œil sur dix), stèle d'ishi-mushi ; coffres `LOOT_CORRIDOR`, `LOOT_CROSSING`, `LOOT_LIBRARY` | `différent` : un seul niveau et des pièces à nous (pas d'escalier en colimaçon au départ, pas de « cinq voies »), la bibliothèque n'a qu'une taille | — |
 | `ancient_city` (sombres profondeurs, Y −27) | butin rare, gardien | — | `absent` | « Cité engloutie de Kurayami » |
 | `trial_chambers` (34/12, Y ≤ −20, taille 20) | épreuves de combat, clés, coffres-forts | — | `absent` | « Dōjō des épreuves » : sceaux d'épreuve qui libèrent des vagues d'adversaires |
 | `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
@@ -347,7 +347,7 @@ aléatoire, timidité).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Accès : fort + 12 cadres + yeux de l'Ender (perle + poudre de blaze) | quête de fin de jeu | porte de lune fabriquée (perle, cristal de braise, diamant) et utilisée n'importe où — `shared/src/craft.rs:180-181`, `server/src/lib.rs:2129` | `différent` : pas de fort à chercher | voir `stronghold` (Chika-jingū) |
+| Accès : fort + 12 cadres + yeux de l'Ender (perle + poudre de blaze) | quête de fin de jeu | génération 2 (E7a) : l'Œil de Ryūjin (perle + cristal de braise) lancé file vers le Chika-jingū le plus proche (douze blocs dans sa direction, huit plus haut, 80 ticks, retombe quatre fois sur cinq) ; douze yeux dans les douze daiza ouvrent la porte de lune ; elle ne se fabrique plus — `shared/src/jingu.rs`, `server/src/ryujin_me.rs` ; la génération 1 garde la porte fabriquée | `identique` (génération 2) | — |
 | Arrivée sur une plateforme d'obsidienne 5 × 5 en (100, 49, 0) | début du combat | arrivée en (0, 12) sur l'île centrale — `server/src/lib.rs:2159` | `différent` | — |
 | Piliers d'obsidienne : 10, rayon 42, hauteur 76 + 3×i, rayon 2 + i/3, 2 en cage | cristaux qui soignent le boss | 8 piliers, rayon 42, sommets vers Y 80 à 92 (MC : 76 à 103), rayon ≈ 2,4 — `shared/src/gen.rs:725`, `:751-764`, `:836-843` | `différent` : 8 au lieu de 10, aucune cage, tous du même rayon (MC 2 à 5) | — |
 | Cristaux qui soignent le dragon (1 PV / 10 ticks = 2 PV/s) | rendre le combat tactique | 2 PV/s tant qu'un cristal brille — `server/src/mobs.rs:1104-1105` | `identique` | — |

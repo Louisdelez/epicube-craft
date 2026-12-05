@@ -626,6 +626,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             2 => audio::play_tuned("casse_bois", Some(at), 0.9, 1.0, audio::RANGE),
             _ => audio::play_tuned("pose", Some(at), 0.6, 1.5, audio::RANGE * 0.6),
         },
+        // L'Œil de Ryūjin se loge (0, un clic de pierre), la porte de lune s'ouvre (1, un gong grave qu'on entend de
+        // partout), un oeil s'envole (2), se brise (3), retombe (4).
+        kind::JINGU => match pitch {
+            0 => audio::play_tuned("pose", Some(at), 0.8, 1.4, audio::RANGE),
+            1 => audio::play_tuned("gong", None, 1.0, 0.4, audio::RANGE),
+            2 => audio::play_tuned("tir", Some(at), 0.5, 0.8, audio::RANGE),
+            3 => audio::play_tuned("casse_verre", Some(at), 0.8, 1.2, audio::RANGE),
+            _ => audio::play_tuned("pose", Some(at), 0.4, 1.6, audio::RANGE * 0.6),
+        },
         // Une bougie se pique dans un kagami-mochi (0) : un petit bruit mou.
         kind::KAGAMI => audio::play_tuned("pose", Some(at), 0.6, 1.3, audio::RANGE * 0.6),
         // Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).

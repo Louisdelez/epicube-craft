@@ -868,6 +868,12 @@ pub fn design(id: Id) -> Kit {
             }
         }
         EMBER_CRYSTAL => crystals(k, mp(0xF08A24, Pat::Glow), mp(0x4A2E2E, Pat::Speck)),
+        // L'Œil de Ryūjin : une bille d'ambre qui luit, sa pupille fendue d'encre, un reflet clair.
+        shared::jingu::RYUJIN_ME => {
+            k.ball([0.0, 4.4, 0.0], 4.4, mp(0xECA828, Pat::Glow));
+            k.b([0.0, 4.4, 4.1], [1.0, 5.2, 0.8], INK);
+            k.b([-1.8, 6.2, 3.6], [1.0, 1.0, 0.6], m(0xFFF4D0));
+        }
         BUCKET => pail(k, None),
         WATER_BUCKET => pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots))),
         LAVA_BUCKET => pail(k, Some(ma(0xF08A24, 0xFFE070, Pat::Dots))),

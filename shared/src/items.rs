@@ -476,8 +476,8 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-/// Fin (exclue) : apres le seau de konayuki (`kori::KONAYUKI_BUCKET`).
-pub const LATE_END: Id = LATE_BASE + 231;
+/// Fin (exclue) : apres l'Œil de Ryūjin (`jingu::RYUJIN_ME`).
+pub const LATE_END: Id = LATE_BASE + 232;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1216,6 +1216,8 @@ pub fn icon(id: Id) -> u16 {
             t::ITEM_LATE + k
         } else if id == crate::kori::KONAYUKI_BUCKET {
             t::KONAYUKI_BUCKET_ICON
+        } else if id == crate::jingu::RYUJIN_ME {
+            t::RYUJIN_ME_ICON
         } else if id == crate::yoroikake::YOROI_KAKE {
             // Le yoroi-kake, apres l'icone du kagami-mochi.
             t::YOROI_KAKE_ICON
@@ -2225,6 +2227,7 @@ pub fn name(id: Id) -> String {
         IO => "Iō",
         IO_MOCHI_BUCKET => "Seau d'iō-mochi",
         crate::kori::KONAYUKI_BUCKET => "Seau de konayuki",
+        crate::jingu::RYUJIN_ME => "Œil de Ryūjin",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
         OMINOUS_BOTTLE => "Fiole du mauvais présage",
@@ -2355,6 +2358,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kori::AOGORI as Id => "Glace bleue aogōri",
             _ if id == crate::kori::KONAYUKI as Id => "Neige poudreuse konayuki",
             _ if id == crate::maizokin::MAIZOKIN as Id => "Maizōkin",
+            _ if id == crate::jingu::DAIZA as Id => "Daiza du sanctuaire",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

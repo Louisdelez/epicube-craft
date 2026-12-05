@@ -35,6 +35,8 @@ pub enum Kind {
     Camp,
     /// Yashiki hante d'Aokigahara (le manoir des bois sombres).
     Yashiki,
+    /// Chika-jingū, le sanctuaire souterrain du portail de lune (le fort).
+    Jingu,
 }
 
 impl Kind {
@@ -50,6 +52,7 @@ impl Kind {
             Kind::Yagura => "Yagura des rōnin",
             Kind::Camp => "Campement de rōnin abandonné",
             Kind::Yashiki => "Yashiki hanté",
+            Kind::Jingu => "Chika-jingū",
         }
     }
 }
@@ -1368,7 +1371,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -1438,11 +1441,12 @@ pub const P_MAKIWARA: u16 = 22;
 pub const P_TAKIGI: u16 = 23;
 pub const P_CAMP: u16 = 24;
 pub const P_YASHIKI: u16 = 25;
+pub const P_JINGU: u16 = 26;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 26] = [
+pub static PIECES: [Template; 27] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1469,6 +1473,7 @@ pub static PIECES: [Template; 26] = [
     piece([-2, 0, -1], [2, 2, 1], &[], true),
     piece([-6, 0, -6], [6, 4, 6], &[], true),
     Template { lo: [-1, -12, -1], hi: [YASHIKI_MAX * 8 + 1, 24, YASHIKI_MAX * 8 + 1], conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [crate::jingu::G * crate::jingu::S, 11, crate::jingu::G * crate::jingu::S], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1629,7 +1634,24 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 10] = [(haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 11] = [(JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+
+/// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
+pub const JINGU_SET: usize = 100;
+
+/// Les departs des structures de l'ensemble `set` dans les chunks [a0, a1] x [b0, b1].
+fn starts(seed: crate::gen::Seed, set: usize, a0: i32, b0: i32, a1: i32, b1: i32) -> Vec<(i32, i32)> {
+    if set != JINGU_SET {
+        return haichi::starts_in(seed.n, set, a0, b0, a1, b1);
+    }
+    // Le premier anneau commence a 88 chunks de l'origine, et un sanctuaire n'en glisse que de sept : pas la peine de
+    // calculer les anneaux pour un rectangle tout entier plus pres.
+    let (dx, dz) = (a0.abs().max(a1.abs()), b0.abs().max(b1.abs()));
+    if !seed.deep() || dx * dx + dz * dz < 78 * 78 {
+        return Vec::new();
+    }
+    haichi::rings(seed).iter().filter(|(x, z)| (a0..=a1).contains(x) && (b0..=b1).contains(z)).copied().collect()
+}
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
 pub fn village_land(p: crate::pays::Pays) -> bool {
@@ -1695,6 +1717,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
         haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
         haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
+        JINGU_SET => (Kind::Jingu, P_JINGU),
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -1714,6 +1737,16 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let p = ruin_piece(&mut rng, pays, [x, y, z], sea, &ground);
         let site = Site { kind, x, z, y: p.origin[1], seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays), pays });
+    }
+    // Le Chika-jingū : enfoui entre 60 et 30 blocs sous la mer, la salle de depart sur le chunk (sans rotation : ses
+    // daiza regardent leur centre).
+    if kind == Kind::Jingu {
+        let seed_p = rng.next();
+        let y0 = rng.range(sea - 60, sea - 29);
+        let half = crate::jingu::G * crate::jingu::S / 2;
+        let p = haichi::place(&VILLAGE_PLAN, P_JINGU, [x - half, y0, z - half], 0, 0, seed_p);
+        let site = Site { kind, x, z, y: y0, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     if y <= sea + 1 || y > H as i32 - 40 {
         return None;
@@ -1765,7 +1798,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
     let mut out = Vec::new();
     for (set, reach) in BUILT {
         let (a0, b0, a1, b1) = (x0.div_euclid(16) - reach, z0.div_euclid(16) - reach, x1.div_euclid(16) + reach, z1.div_euclid(16) + reach);
-        for (sx, sz) in haichi::starts_in(seed.n, set, a0, b0, a1, b1) {
+        for (sx, sz) in starts(seed, set, a0, b0, a1, b1) {
             if let Some(l) = layout_at(seed, set, sx, sz) {
                 let (lo, hi) = l.bounds();
                 if lo[0] - 7 <= x1 && hi[0] + 7 >= x0 && lo[1] - 7 <= z1 && hi[1] + 7 >= z0 {
@@ -1781,7 +1814,7 @@ pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> 
 /// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
 pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
     near.iter().any(|l| {
-        l.parts().any(|(p, t)| {
+        l.parts().filter(|(p, _)| p.t != P_JINGU).any(|(p, t)| {
             let m = if t.rigid && t.beard { 6 } else { 1 };
             x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
         })
@@ -1806,6 +1839,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Yagura => &[haichi::OUTPOSTS],
         Kind::Camp => &[haichi::CAMPS],
         Kind::Yashiki => &[haichi::MANSIONS],
+        Kind::Jingu => &[JINGU_SET],
     }
 }
 
@@ -1813,7 +1847,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
 pub fn sites_in(seed: crate::gen::Seed, sets: &[usize], x: i32, z: i32, r: i32) -> Vec<std::rc::Rc<Layout>> {
     let (c0, c1) = ((x - r).div_euclid(16), (x + r).div_euclid(16));
     let (d0, d1) = ((z - r).div_euclid(16), (z + r).div_euclid(16));
-    let mut out: Vec<_> = sets.iter().flat_map(|set| haichi::starts_in(seed.n, *set, c0, d0, c1, d1).into_iter().filter_map(move |(sx, sz)| layout_at(seed, *set, sx, sz))).collect();
+    let mut out: Vec<_> = sets.iter().flat_map(|set| starts(seed, *set, c0, d0, c1, d1).into_iter().filter_map(move |(sx, sz)| layout_at(seed, *set, sx, sz))).collect();
     let dist = |l: &Layout| ((l.site.x - x) as i64).pow(2) + ((l.site.z - z) as i64).pow(2);
     out.retain(|l| dist(l) <= (r as i64).pow(2));
     out.sort_by_key(|l| dist(l));
@@ -1966,6 +2000,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
         P_CAMP => camp(dx, dy, dz),
         P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
+        P_JINGU => crate::jingu::block(&crate::jingu::plan(p.seed), dx, dy, dz, p.seed),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),

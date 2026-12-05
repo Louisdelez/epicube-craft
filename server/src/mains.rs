@@ -226,7 +226,7 @@ impl Server {
         if !matches!(c.window, Win::Inventory | Win::Table) {
             return None;
         }
-        let out = craft::result(&c.craft)?;
+        let out = craft::result_in(&c.craft, self.world.graine().deep())?;
         // La banniere a motifs que l'on copie reste dans sa case.
         let kept = craft::kept(&c.craft);
         // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).

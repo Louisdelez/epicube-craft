@@ -652,6 +652,8 @@ fn builtin() -> &'static [Recipe] {
         add_any(&mut v, &[HOPPER as Id, CART], HOPPER_CART, 1);
         add_any(&mut v, &[EXPLOSIVE as Id, CART], TNT_CART, 1);
         add_any(&mut v, &[FURNACE as Id, CART], FURNACE_CART, 1);
+        // L'Œil de Ryūjin : une perle et un cristal de braise, n'importe ou.
+        add_any(&mut v, &[PEARL, EMBER_CRYSTAL], crate::jingu::RYUJIN_ME, 1);
         add(
             &mut v,
             &["PEP", "EDE", "PEP"],
@@ -715,6 +717,12 @@ fn same_set(need: &[Id], laid: &[Id]) -> bool {
         }
         None => false,
     })
+}
+
+/// Ce que donne la grille dans un monde de cette generation : dans la generation 2 (E7a), la porte de lune ne se
+/// fabrique plus, elle s'ouvre dans le Chika-jingū (voir `jingu`).
+pub fn result_in(grid: &[Slot], deep: bool) -> Option<Stack> {
+    result(grid).filter(|st| !(deep && st.id == ZENITH_PORTAL as Id))
 }
 
 /// Ce que donne la grille : une recette, ou la reparation de deux outils identiques uses,

@@ -278,6 +278,9 @@ pub mod sound {
     pub const KAGAMI: u8 = 122;
     /// Le yoroi-kake se pose (0), tressaille (1), se brise (2), prend ou rend une piece (3).
     pub const YOROI_KAKE: u8 = 123;
+    /// L'Œil de Ryūjin se loge dans un daiza (0) ; la porte de lune s'ouvre (1, entendu partout) ; un oeil s'envole (2),
+    /// se brise (3), retombe (4).
+    pub const JINGU: u8 = 124;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
