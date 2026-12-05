@@ -874,6 +874,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // La roche ardente : quatre cremes de braise.
     square(v, EMBER_CREAM, crate::awa::ARDENT as Id, 1);
     square(v, STALACTITE as Id, crate::shonyu::SHONYU as Id, 1);
+    // L'ashiba (D16b) : six tiges de bambou et une ficelle, six.
+    add(v, &["BSB", "B B", "B B"], &[('B', BAMBOO as Id), ('S', STRING)], crate::ashiba::ASHIBA as Id, 6);
     // Le hachi (D16a) : trois tuiles kawara en V.
     add(v, &["K K", " K "], &[('K', KAWARA_HEN)], crate::hachi::HACHI as Id, 1);
     // Le soufre (D15i) : quatre iō-toge font un iō, neuf iō une funki-ishi.
@@ -1008,7 +1010,7 @@ pub fn fuel(id: Id) -> f64 {
         COAL => 80.0,
         LAVA_BUCKET => 1000.0,
         STICK | BOWL => 5.0,
-        x if x == BAMBOO as Id => 2.5,
+        x if x == BAMBOO as Id || x == crate::ashiba::ASHIBA as Id => 2.5,
         // Les troncs et les planches de toutes les essences : 300 ticks.
         x if crate::woods::is_planks(x as B) || crate::woods::is_pillar(x as B) || x == crate::woods::mosaic(crate::woods::MOSAIC) as Id => 15.0,
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,

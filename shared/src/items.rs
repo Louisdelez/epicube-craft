@@ -2272,6 +2272,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kanketsu::TOGE as Id => "Iō-toge",
             _ if id == crate::kanketsu::FUNKI as Id => "Funki-ishi",
             _ if id == crate::hachi::HACHI as Id => "Hachi",
+            _ if id == crate::ashiba::ASHIBA as Id => "Ashiba",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

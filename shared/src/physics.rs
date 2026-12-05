@@ -7,6 +7,42 @@ use glam::{DVec3, Vec3};
 pub trait BlockSource {
     /// Le bloc et sa meta ; None pour une zone pas encore chargee, qui arrete tout.
     fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)>;
+    /// Le corps se baisse pour descendre : l'ashiba ne le porte pas (voir `crate::ashiba`).
+    fn descending(&self) -> bool {
+        false
+    }
+}
+
+/// Un monde vu par qui se baisse : l'ashiba le laisse descendre.
+pub struct Descending<'a, W: BlockSource>(pub &'a W);
+
+impl<W: BlockSource> BlockSource for Descending<'_, W> {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
+        self.0.cell(x, y, z)
+    }
+    fn descending(&self) -> bool {
+        true
+    }
+}
+
+/// Le plancher d'ashiba que le corps a traverse en tombant de `from` a `to` (ScaffoldingBlock.getCollisionShape :
+/// on tient dessus en arrivant d'en haut) : sa hauteur, la plus haute.
+fn ashiba_floor(w: &impl BlockSource, from: f64, to: DVec3, hw: f64) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for y in (to.y.floor() as i32)..=(from.floor() as i32) {
+        for z in ((to.z - hw + EPS).floor() as i32)..=((to.z + hw - EPS).floor() as i32) {
+            for x in ((to.x - hw + EPS).floor() as i32)..=((to.x + hw - EPS).floor() as i32) {
+                let Some((crate::ashiba::ASHIBA, m)) = w.cell(x, y, z) else { continue };
+                for f in crate::ashiba::floors(m) {
+                    let top = y as f64 + f;
+                    if from >= top - EPS && to.y < top && best.is_none_or(|b| top > b) {
+                        best = Some(top);
+                    }
+                }
+            }
+        }
+    }
+    best
 }
 
 const EPS: f64 = 1e-3;
@@ -121,7 +157,7 @@ pub fn step_drop(w: &impl BlockSource, pos: &mut Vec3, vel: &mut Vec3, dt: f32) 
 /// Les collisions en double precision, pour le serveur : a des dizaines de millions de blocs de l'origine,
 /// un flottant simple ne sait plus placer une creature a moins de deux blocs pres.
 pub mod d {
-    use super::{hits, BlockSource, EPS};
+    use super::{ashiba_floor, hits, BlockSource, EPS};
     use glam::DVec3;
 
     /// `pos` = centre des pieds, `hw` = demi-largeur, `h` = hauteur.
@@ -167,8 +203,17 @@ pub mod d {
         let sdt = dt / steps as f64;
         for _ in 0..steps {
             let falling = vel.y < 0.0;
+            let y0 = pos.y;
             if slide(w, pos, vel, hw, h, 1, vel.y * sdt) && falling {
                 res.on_ground = true;
+            }
+            // Sur un ashiba, sauf a se baisser.
+            if falling && !w.descending() {
+                if let Some(top) = ashiba_floor(w, y0, *pos, hw) {
+                    pos.y = top;
+                    vel.y = 0.0;
+                    res.on_ground = true;
+                }
             }
             let grounded = res.on_ground || overlaps(w, *pos - DVec3::Y * 0.02, hw, h);
             let (from, before) = (*pos, *vel);

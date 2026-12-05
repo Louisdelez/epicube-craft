@@ -45,6 +45,7 @@ mod suisho;
 mod goke;
 mod kanketsu;
 mod hachi;
+mod ashiba;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1036,6 +1037,7 @@ impl Server {
             Ok("goke") => srv.demo_goke(),
             Ok("kanketsu") => srv.demo_kanketsu(),
             Ok("hachi") => srv.demo_hachi(),
+            Ok("ashiba") => srv.demo_ashiba(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3591,6 +3593,20 @@ impl Server {
         let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]) else { return false };
         let Some(nb) = items::place_block(st.id) else { return false };
         let Some((target, tm)) = self.world.get(pos) else { return false };
+        // L'ashiba pose sur un ashiba va au bout de sa colonne, ou, vise par-dessus, au bout de sa rangee dans le
+        // sens du regard ; accroupi, contre la face visee (voir `shared::ashiba::extend`).
+        let (pos, place) = if nb == shared::ashiba::ASHIBA && target == shared::ashiba::ASHIBA && !self.clients.get(&id).is_some_and(|c| c.sneaking) {
+            let (sx, sz) = self.clients.get(&id).map_or((0.0, 1.0), |c| (c.yaw.sin(), c.yaw.cos()));
+            let facing = if sx.abs() > sz.abs() { [sx.signum() as i32, 0, 0] } else { [0, 0, sz.signum() as i32] };
+            let top = place == [pos[0], pos[1] + 1, pos[2]];
+            let d = if top { facing } else { [0, 1, 0] };
+            match shared::ashiba::extend(|q| self.world.get(q).unwrap_or((blocks::STONE, 0)), pos, top, facing, H as i32) {
+                Some(q) => ([q[0] - d[0], q[1] - d[1], q[2] - d[2]], q),
+                None => return false,
+            }
+        } else {
+            (pos, place)
+        };
         // Un demi-bloc pose sur son pareil, par la face libre, le complete en bloc plein ; de meme dans la case
         // voisine, si elle tient deja un demi-bloc pareil (SlabBlock.canBeReplaced).
         let face = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -3745,6 +3761,14 @@ impl Server {
             blocks::HOZUKI => self.rng.range(0, blocks::HOZUKI_AGE_MAX as i32) as u8,
             // La liane : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
             // Le lichen : la premiere face qui tient dans l'ordre du regard, ajoutee a celle deja la.
+            // L'ashiba prend sa distance ; trop loin de tout appui, il ne se pose pas.
+            shared::ashiba::ASHIBA => {
+                let m = shared::ashiba::state(|q| self.world.get(q).unwrap_or((AIR, 0)), cell);
+                if shared::ashiba::distance_of(m) >= shared::ashiba::FAR {
+                    return false;
+                }
+                m
+            }
             blocks::HOTARU | blocks::URUSHI_KAI | shared::goke::SUJI => {
                 let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
                 match shared::hotaru::placement_of(&get, cell, look, nb) {

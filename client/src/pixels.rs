@@ -3456,6 +3456,10 @@ fn ishi_tiles(img: &mut Img) {
     // Le hachi : la terre cuite de son flanc, son bord et sa terre vus d'en haut.
     hachi(false).blit(img, at(232), 255);
     hachi(true).blit(img, at(233), 255);
+    // L'ashiba : son plancher de lattes de bambou, son chant, ses croisillons noues de corde (ajoures).
+    ashiba(0).blit(img, at(234), 255);
+    ashiba(1).blit(img, at(235), 255);
+    ashiba(2).blit(img, at(236), 255);
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     funki(false).blit(img, at(229), 255);
     funki(true).blit(img, at(230), 255);
@@ -3589,6 +3593,57 @@ fn funki(top: bool) -> Canvas {
             tone(0xE0C030, 1.0 + bump + grain)
         };
         c
+    })
+}
+
+fn ashiba(k: u8) -> Canvas {
+    drawn(k != 2, move |x, y| {
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 3, 711) & 15) as f32 - 7.5) * 0.012;
+        let cane = |c: u32, k: f32| tone(c, k + grain);
+        match k {
+            // Le plancher : des lattes de bambou de quatre pixels, leurs noeuds, deux liens de corde.
+            0 => {
+                let lath = yi / 4;
+                let edge = yi % 4 == 3;
+                let knot = (xi + lath * 11) % 16 == 0;
+                if (xi == 5 || xi == 26) && yi % 4 != 3 {
+                    cane(0x9A7A4A, 1.0)
+                } else if edge {
+                    cane(0x7A8A3A, 0.8)
+                } else if knot {
+                    cane(0x8A9A40, 0.85)
+                } else {
+                    cane(if lath % 2 == 0 { 0xC8C060 } else { 0xB4B050 }, 1.0)
+                }
+            }
+            // Le chant du plancher : une tige couchee.
+            1 => {
+                let band = yi % 16;
+                if band < 3 || band > 12 {
+                    cane(0x7A8A3A, 0.85)
+                } else if (xi + yi / 16 * 7) % 12 == 0 {
+                    cane(0x8A9A40, 0.85)
+                } else {
+                    cane(0xBCB858, 1.0)
+                }
+            }
+            // Les croisillons : deux tiges en X, une traverse en bas, des noeuds de corde ; le reste a jour.
+            _ => {
+                let d1 = (x - y).abs();
+                let d2 = (x + y - 31.0).abs();
+                let rope = (d1 < 3.0 && d2 < 3.0) || ((xi < 3 || xi > 28) && (yi > 26 || yi < 3));
+                if rope {
+                    0xFFC8_B080
+                } else if d1 < 1.6 || d2 < 1.6 {
+                    0xFF00_0000 | cane(0xB8B455, 1.0)
+                } else if yi >= 26 && yi <= 28 {
+                    0xFF00_0000 | cane(0xA8A84A, 0.95)
+                } else {
+                    0
+                }
+            }
+        }
     })
 }
 

@@ -3380,9 +3380,11 @@ impl App {
             // Echelle de corde : on monte en sautant ou en avancant contre le mur, on reste accroche
             // accroupi, et sinon on descend doucement, sans prendre de vitesse.
             let ladder = [0.1, 1.2].into_iter().any(|dy| shared::blocks::climbable(self.world.block_at(self.pos + Vec3::Y * dy)));
+            // Dans l'ashiba, on monte de meme, mais accroupi on descend (sans prendre de vitesse).
+            let scaffold = [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == shared::ashiba::ASHIBA);
             if ladder && !in_fluid {
                 let climb = jump || (self.hit_wall && wish.length() > 0.1);
-                let vy = if climb { 3.0 } else if self.sneaking { 0.0 } else { self.vel.y.max(-3.0) };
+                let vy = if climb { 3.0 } else if self.sneaking && !scaffold { 0.0 } else { self.vel.y.max(-3.0) };
                 (self.vel.y, self.vel_end.y) = (vy, vy);
             }
             if bush && !in_fluid {
@@ -3406,7 +3408,9 @@ impl App {
             let walking = !self.fly && !self.gliding;
             let before = self.pos;
             let falling = self.vel.y;
-            let r = move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, if walking { shared::physics::STEP as f32 } else { 0.0 }, dt);
+            let step = if walking { shared::physics::STEP as f32 } else { 0.0 };
+            // Accroupi, l'ashiba ne porte pas : on descend au travers.
+            let r = if self.sneaking { move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt) } else { move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt) };
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             // Sur le mochi, on rebondit d'autant qu'on tombait (sauf accroupi), comme sur le slime de Minecraft.

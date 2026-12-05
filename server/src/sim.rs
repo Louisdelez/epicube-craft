@@ -176,6 +176,8 @@ impl Server {
             STALACTITE | shared::kanketsu::TOGE => self.shonyu_react(p, m),
             // La funki-ishi : son eau, sa chaleur (voir `kanketsu`).
             shared::kanketsu::FUNKI => self.funki_wake(p),
+            // L'ashiba reprend sa distance au tick suivant (voir `ashiba`).
+            shared::ashiba::ASHIBA => self.world.schedule(p, shared::ashiba::ASHIBA, 1, 0),
             // La neige sans appui disparait, sans rien laisser.
             SNOW_LAYER => {
                 if !self.snow_fits(p) {
@@ -374,6 +376,7 @@ impl Server {
             }
             WATER | LAVA => self.fluid(p, b, m),
             STALACTITE | shared::kanketsu::TOGE => self.shonyu_unsupported(p, m),
+            shared::ashiba::ASHIBA => self.ashiba_tick(p, m),
             FIRE => self.fire_tick(p, m),
             ICE if m > 0 => self.frosted_tick(p, m),
             KAMA => self.kama_drip(p),
