@@ -37,7 +37,7 @@ impl Server {
     /// La poudre de shikkui en `p` touche-t-elle l'eau (ConcretePowderBlock.touchesLiquid) ? Au-dessus ou sur un
     /// cote ; l'eau qui passe dessous ne compte pas.
     pub(crate) fn powder_wet(&self, p: [i32; 3]) -> bool {
-        [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get([p[0] + d[0], p[1] + d[1], p[2] + d[2]]).is_some_and(|x| x.0 == blocks::WATER))
+        [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.water([p[0] + d[0], p[1] + d[1], p[2] + d[2]]))
     }
 
     /// Le bloc `b` en `p` part en chute libre.
@@ -155,10 +155,15 @@ impl Server {
             } else if lands {
                 // La poudre de shikkui qui se pose dans l'eau, ou contre elle, durcit (ConcretePowderBlock.onLand).
                 let hard = shared::dyes::powder_color(b).filter(|_| self.world.get(cell).is_some_and(|x| x.0 == blocks::WATER) || self.powder_wet(cell));
+                // Tombe dans une source, ce qui peut garder l'eau s'en gorge (FallingBlockEntity).
+                let source = self.world.get(cell) == Some((blocks::WATER, 0));
                 match hard {
                     Some(c) => self.world.set(cell, shared::dyes::concrete(c), 0),
                     None => self.world.set(cell, b, m),
                 };
+                if source {
+                    self.world.set_wet(cell, true);
+                }
             } else {
                 self.spawn_drop(pos + Vec3::Y * 0.4, Vec3::ZERO, Stack::new(b as u16, 1), 0.5);
             }

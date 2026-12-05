@@ -2096,7 +2096,7 @@ impl Server {
             // de jour, au soleil, il oublie sa proie et s'eclipse de meme.
             // Le wanyudo aussi craint l'eau et la pluie (isSensitiveToWater).
             if matches!(m.kind, mk::SHADE | mk::BRAISIER | mk::YOGAN_GANI) {
-                let wet = self.world.get(head).is_some_and(|(b, _)| b == WATER) || self.world.get(c).is_some_and(|(b, _)| b == WATER) || self.precip_at(head) == crate::meteo::Precip::Rain;
+                let wet = self.world.water(head) || self.world.water(c) || self.precip_at(head) == crate::meteo::Precip::Rain;
                 if wet && m.hurt_cd <= 0.0 {
                     m.hp -= 1.0;
                     m.hurt_cd = 0.5;
@@ -2128,7 +2128,7 @@ impl Server {
                 want = Vec3::ZERO;
             }
             // Physique.
-            let body = self.world.get([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
+            let body = self.world.liquid([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
             let k = (8.0 * DT).min(1.0);
             if reins.is_none() {
                 m.vel.x += (want.x - m.vel.x) * k;
@@ -2138,7 +2138,7 @@ impl Server {
                     (m.vel.x, m.vel.z) = (0.0, 0.0);
                 }
                 // Les pieds dans l'eau, le funayurei qui veut monter nage encore (il se hisse ainsi sur la rive).
-                let wading = self.world.get(cell(m.pos + Vec3::Y * 0.1)).is_some_and(|(b, _)| b == WATER);
+                let wading = self.world.water(cell(m.pos + Vec3::Y * 0.1));
                 if wading && m.kind == mk::FUNAYUREI && want.y > 1e-6 {
                     m.vel.y += (want.y - m.vel.y) * k;
                 } else if body == WATER && m.kind == mk::UMIGAME {
@@ -2275,7 +2275,7 @@ impl Server {
                 m.vel.y = 4.0;
             } else if m.on_ground && want.length_squared() > 0.01 && (r.hit_wall || m.leap) {
                 m.vel.y = 8.2;
-            } else if (body == WATER || self.world.get(cell(m.pos + Vec3::Y * 0.1)).is_some_and(|(b, _)| b == WATER)) && r.hit_wall && want.length_squared() > 0.01 && !overlaps(&self.world, m.pos + Vec3::new(want.x, 0.0, want.z).normalize_or_zero() * 0.1 + Vec3::Y * 0.6, hw, h) {
+            } else if (body == WATER || self.world.water(cell(m.pos + Vec3::Y * 0.1))) && r.hit_wall && want.length_squared() > 0.01 && !overlaps(&self.world, m.pos + Vec3::new(want.x, 0.0, want.z).normalize_or_zero() * 0.1 + Vec3::Y * 0.6, hw, h) {
                 // Dans l'eau, contre un bord qu'il peut franchir, il s'en hisse (LivingEntity.travelInFluid : 0,3 bloc
                 // par tick).
                 m.vel.y = 6.0;
@@ -3045,7 +3045,7 @@ impl Server {
             }
             if !matches!(p.kind, 1 | kamaitachi::KAZEDAMA | kamaitachi::GUST | okubi::FIREBALL | ryujin::RYU_FIREBALL | sazae::BULLET) {
                 // Comme Minecraft : l'air freine de 1 % par tick (40 % dans l'eau), la pesanteur tire de 0,05.
-                wet = self.world.get(cell(p.pos)).is_some_and(|(b, _)| b == WATER);
+                wet = self.world.water(cell(p.pos));
                 // La lance garde son elan dans l'eau (ThrownTrident.getWaterInertia : 0,99).
                 p.vel *= if wet && p.kind != 2 { 0.6f64 } else { 0.99f64 }.powf(DT * 20.0);
                 p.vel.y -= items::proj_gravity(p.kind) * DT;

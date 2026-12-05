@@ -78,10 +78,14 @@ impl Server {
             let Some((p, b)) = self.world.ticks.remove(&key) else { break };
             self.world.ticked.remove(&(p, b));
             done += 1;
-            // Le bloc a pu changer depuis : le tick ne vaut que pour celui qui l'a demande.
+            // Le bloc a pu changer depuis : le tick ne vaut que pour celui qui l'a demande (l'eau, aussi pour le
+            // bloc qui la garde).
             if let Some((now, m)) = self.world.get(p).filter(|(now, _)| *now == b) {
                 self.scheduled_tick(p, now, m);
                 // Ce que le tick a change previent ses voisins tout de suite.
+                self.drain_updates(&mut budget);
+            } else if b == WATER && self.world.wet(p) {
+                self.fluid_out(p, WATER, 0, 7);
                 self.drain_updates(&mut budget);
             }
         }
@@ -107,6 +111,10 @@ impl Server {
     /// suite ; les fluides et le sable planifient leur prochain tick.
     pub(crate) fn react(&mut self, p: [i32; 3]) {
         let Some((b, m)) = self.world.get(p) else { return };
+        // L'eau gardee dans un bloc coule comme une source (voir `shared::mizu`).
+        if self.world.wet(p) {
+            self.world.schedule(p, WATER, 5, 0);
+        }
         match b {
             SAND | AKASUNA | GRAVEL | ANVIL => self.world.schedule(p, b, 2, 0),
             // La poudre de shikkui durcit des que l'eau la touche, dessus ou sur un cote (ConcretePowderBlock.updateShape) ;
@@ -146,7 +154,7 @@ impl Server {
             }
             LAVA => {
                 // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote).
-                let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get(add(p, *d)).is_some_and(|x| x.0 == WATER));
+                let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.water(add(p, *d)));
                 if wet {
                     self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
                 } else {
@@ -435,7 +443,16 @@ impl Server {
     fn fluid(&mut self, p: [i32; 3], b: B, m: u8) {
         let abyss = self.dim == 1;
         let max = if b == WATER || abyss { 7 } else { 3 };
-        let get = |w: &World, q: [i32; 3]| w.get(q).unwrap_or((BEDROCK, 0));
+        // Un bloc gorge d'eau compte pour une source d'eau, sauf du cote ou sa forme ferme la face.
+        let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
+        let from = |w: &World, d: [i32; 3]| {
+            let q = add(p, d);
+            if w.wet(q) && w.get(q).is_some_and(|(nb, nm)| shared::mizu::closed(nb, nm, [-d[0], -d[1], -d[2]])) {
+                w.get(q).unwrap_or((BEDROCK, 0))
+            } else {
+                get(w, q)
+            }
+        };
 
         if b == LAVA {
             let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| get(&self.world, add(p, *d)).0 == WATER);
@@ -448,14 +465,14 @@ impl Server {
         // L'eau qui porte du kombu est une source.
         let mut d = if blocks::fluid_source(b, m) { 0 } else { m };
         if !blocks::fluid_source(b, m) {
-            let sides: Vec<u8> = DIRS4.iter().map(|q| get(&self.world, add(p, *q))).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
+            let sides: Vec<u8> = DIRS4.iter().map(|q| from(&self.world, *q)).filter(|(nb, _)| *nb == b).map(|(_, nm)| if nm >= 8 { 0 } else { nm }).collect();
             let sources = sides.iter().filter(|&&s| s == 0).count();
             let (under, under_m) = get(&self.world, add(p, [0, -1, 0]));
             // Les regles sources_d_eau (vraie) et sources_de_lave (fausse).
             let converts = if b == WATER { self.game.on(shared::gamerules::WATER_SOURCE_CONVERSION) } else { self.game.on(shared::gamerules::LAVA_SOURCE_CONVERSION) };
             let new = if converts && sources >= 2 && (blocks::solid(under, under_m) || (under == b && under_m == 0)) {
                 0
-            } else if get(&self.world, add(p, [0, 1, 0])).0 == b {
+            } else if from(&self.world, [0, 1, 0]).0 == b {
                 8
             } else {
                 match sides.iter().min() {
@@ -477,11 +494,25 @@ impl Server {
             }
         }
 
+        self.fluid_out(p, b, d, max);
+    }
+
+    /// Le fluide `b` de niveau `d` en `p` coule : vers le bas d'abord, sinon sur les cotes (voir `fluid`). L'eau
+    /// gardee dans un bloc (voir `shared::mizu`) coule ainsi comme une source, sauf par les faces que sa forme ferme.
+    pub(crate) fn fluid_out(&mut self, p: [i32; 3], b: B, d: u8, max: u8) {
+        let get = |w: &World, q: [i32; 3]| w.liquid(q).unwrap_or((BEDROCK, 0));
         let below = add(p, [0, -1, 0]);
+        if self.shut(p, [0, -1, 0]) {
+            self.spread_sides(p, b, d, max);
+            return;
+        }
         let (under, under_m) = get(&self.world, below);
         if holds_fluid(under) && !(under == b && blocks::fluid_source(under, under_m)) {
             if b == LAVA && under == WATER {
-                self.world.set(below, STONE, 0);
+                // La lave qui tombe sur de l'eau libre la fige ; sur l'eau gardee dans un bloc, elle grésille seulement.
+                if !self.world.wet(below) {
+                    self.world.set(below, STONE, 0);
+                }
                 return;
             }
             if !(under == b && under_m == 8) && !(b == WATER && under == LAVA) {
@@ -498,9 +529,15 @@ impl Server {
         }
     }
 
-    /// Un trou pour le fluide `b` : une case ou il peut couler, ou deja de ce fluide.
+    /// Un trou pour le fluide `b` : une case ou il peut couler, ou deja de ce fluide (l'eau gardee dans un bloc
+    /// compte).
     fn fluid_hole(&self, q: [i32; 3], b: B) -> bool {
-        self.world.get(q).is_some_and(|(nb, _)| nb == b || holds_fluid(nb))
+        self.world.liquid(q).is_some_and(|(nb, _)| nb == b || holds_fluid(nb))
+    }
+
+    /// L'eau gardee dans le bloc en `p` ne passe pas par sa face `d`, que sa forme ferme (canPassThroughWall).
+    fn shut(&self, p: [i32; 3], d: [i32; 3]) -> bool {
+        self.world.wet(p) && self.world.get(p).is_some_and(|(b, m)| shared::mizu::closed(b, m, d))
     }
 
     /// Une case ou le fluide `b` peut passer : ou il peut couler, sauf une source du meme.
@@ -540,7 +577,7 @@ impl Server {
         let mut dirs = Vec::new();
         for q in DIRS4 {
             let t = add(p, q);
-            if !self.fluid_passes(t, b) {
+            if !self.fluid_passes(t, b) || self.shut(p, q) {
                 continue;
             }
             let dist = if self.fluid_hole(add(t, [0, -1, 0]), b) { 0 } else { self.slope(t, 1, [-q[0], 0, -q[2]], b, limit) };

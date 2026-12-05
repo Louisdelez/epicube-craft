@@ -14,7 +14,7 @@ impl Server {
     /// Rallume un foyer irori eteint. Vrai s'il s'est allume.
     pub(crate) fn light_irori(&mut self, p: [i32; 3]) -> bool {
         match self.world.get(p) {
-            Some((b, m)) if tm::is_irori(b) && m & 1 == 0 => {
+            Some((b, m)) if tm::is_irori(b) && m & 1 == 0 && !self.world.wet(p) => {
                 self.world.set(p, b, m | 1);
                 self.sound(p, sound::TAMASHII, 0);
                 true

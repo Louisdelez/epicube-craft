@@ -92,7 +92,7 @@ impl Server {
     }
 
     fn wet(&self, pos: Vec3) -> bool {
-        self.at(cell(pos + Vec3::Y * 0.2)).0 == WATER
+        self.world.water(cell(pos + Vec3::Y * 0.2))
     }
 
     /// Un tick d'umigame. Renvoie sa vitesse voulue (avec sa part verticale, dans l'eau) et son regard quand l'un

@@ -229,9 +229,18 @@ fn cuboid(v: &mut Vec<Vtx>, i: &mut Vec<u32>, o: [f32; 3], mn: [f32; 3], mx: [f3
 pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: Option<&Tints>) -> Option<MeshData> {
     let mut bl: Vec<B> = vec![0; LAYER * H];
     let mut me = vec![0u8; LAYER * H];
+    // Les cases dont le bloc garde de l'eau (voir `shared::mizu`), rares : par leur indice dans la grande grille.
+    let mut wet: std::collections::HashSet<usize> = std::collections::HashSet::new();
     for dz in 0..3usize {
         for dx in 0..3usize {
             let c = chunks.get(&(cx + dx as i32 - 1, cz + dz as i32 - 1))?;
+            for (&k, &a) in &c.art {
+                if a & shared::mizu::WET != 0 {
+                    let k = k as usize;
+                    let (x, z, y) = (k % 16, (k / 16) % 16, k / 256);
+                    wet.insert((y * P + dz * 16 + z) * P + dx * 16 + x);
+                }
+            }
             for y in 0..H {
                 for z in 0..16 {
                     let s = idx(0, y, z);
@@ -524,7 +533,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                         }
                         let above = if y + 1 < H { bl[i + LAYER] } else { AIR };
                         let hgt = if fluid {
-                            if above == b {
+                            if above == b || (b == WATER && y + 1 < H && wet.contains(&(i + LAYER))) {
                                 1.0
                             } else if m == 0 || m >= 8 {
                                 0.875
@@ -542,11 +551,10 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                             if ny < 0 {
                                 continue;
                             }
-                            let nb = if ny >= H as i32 {
-                                AIR
-                            } else {
-                                bl[(ny as usize * P + (pz as i32 + n[2]) as usize) * P + (px as i32 + n[0]) as usize]
-                            };
+                            let j = (ny.min(H as i32 - 1) as usize * P + (pz as i32 + n[2]) as usize) * P + (px as i32 + n[0]) as usize;
+                            let nb = if ny >= H as i32 { AIR } else { bl[j] };
+                            // L'eau ne se dessine pas contre l'eau gardee dans un bloc voisin.
+                            let nb = if b == WATER && ny < H as i32 && wet.contains(&j) { WATER } else { nb };
                             let visible = if opaque(b) {
                                 !opaque(nb)
                             } else {
@@ -663,6 +671,39 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                                 }
                                 quad(&mut out.ov, &mut out.oi2, pos, t::WIRE_V, [col; 4], [lit; 4]);
                             }
+                        }
+                    }
+                }
+                // L'eau gardee dans le bloc : une source autour de lui, teinte comme l'eau de son pays.
+                if wet.contains(&i) {
+                    let t1 = out.tv.len();
+                    let watery = |j: usize| bl[j] == WATER || wet.contains(&j);
+                    let hgt = if y + 1 < H && watery(i + LAYER) { 1.0 } else { 0.875 };
+                    for (f, (n, corners)) in FACES.iter().enumerate() {
+                        let ny = y as i32 + n[1];
+                        if ny < 0 {
+                            continue;
+                        }
+                        let j = (ny.min(H as i32 - 1) as usize * P + (pz as i32 + n[2]) as usize) * P + (px as i32 + n[0]) as usize;
+                        let (nb, nw) = if ny >= H as i32 { (AIR, false) } else { (bl[j], watery(j)) };
+                        if nw || (opaque(nb) && !(f == 2 && hgt < 1.0)) {
+                            continue;
+                        }
+                        let mut pos = [[0f32; 3]; 4];
+                        let mut light = [[0u8; 4]; 4];
+                        for k in 0..4 {
+                            let c = corners[k];
+                            pos[k] = [wx + c[0], wy + c[1] * hgt, wz + c[2]];
+                            let (s, bk) = corner(&bl, &sky, &blk, px as i32, y as i32, pz as i32, *n, c);
+                            light[k] = [s, bk.max(glow), 0, if c[1] > 0.5 && hgt < 1.0 { 255 } else { 0 }];
+                        }
+                        let sd = SHADE[f];
+                        quad(&mut out.tv, &mut out.ti, pos, tile(WATER, 0, f), [[sd, sd, sd, 255]; 4], light);
+                    }
+                    if let Some(tn) = tint {
+                        let col = tn.at(Tint::Water, x, z);
+                        for q in &mut out.tv[t1..] {
+                            q.tint = col;
                         }
                     }
                 }
@@ -813,6 +854,10 @@ mod tests {
         let c = chunks.get_mut(&(0, 0)).unwrap();
         c.set(3, 11, 3, GRASS);
         c.set(6, 11, 6, WATER);
+        // Une marche gorgee d'eau a cote de l'eau : son eau se dessine, teinte, et ne cache pas sa voisine par la
+        // face commune.
+        c.set(7, 11, 6, shared::woods::stairs(0));
+        c.set_wet_i(idx(7, 11, 6), true);
         c.set(9, 11, 9, shared::woods::leaves(shared::woods::HINOKI));
         let red = [200, 100, 50, 255];
         let tn = Tints { cols: [[[red; 16]; 16]; 3] };
@@ -822,6 +867,9 @@ mod tests {
         assert!(grass.iter().any(|g| g.0 > 11.9 && g.1 == red) && grass.iter().any(|g| g.0 < 11.1 && g.1 == crate::gfx::NO_TINT));
         assert!(at(&m.tv, 6.0, 6.0).iter().all(|w| w.1 == red) && !at(&m.tv, 6.0, 6.0).is_empty());
         assert!(at(&m.ov, 9.0, 9.0).iter().filter(|w| w.0 > 11.5).all(|w| w.1 == red));
+        let wet = m.tv.iter().filter(|q| q.pos[0] >= 7.0 && q.pos[0] <= 8.0 && q.pos[2] >= 6.0 && q.pos[2] <= 7.0 && q.pos[1] > 10.5).collect::<Vec<_>>();
+        assert!(!wet.is_empty() && wet.iter().all(|q| q.tint == red), "l'eau de la marche");
+        assert!(!m.tv.chunks(4).any(|q| q.iter().all(|v| v.pos[0] == 7.0 && v.pos[2] >= 6.0 && v.pos[2] <= 7.0)), "pas de face entre les deux eaux");
         assert!(m.ov.iter().filter(|q| q.pos[1] < 10.5).all(|q| q.tint == crate::gfx::NO_TINT));
         // Lues dans le monde : au coeur d'un marais, l'herbe brune ; pres du centre d'une plaine, telle quelle.
         let seed = shared::gen::Seed::current(7);

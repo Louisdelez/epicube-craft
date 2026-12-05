@@ -131,7 +131,7 @@ impl Server {
                     if b == hg::KUHAKU {
                         continue;
                     }
-                    cells.push(([x, y, z], b, m, self.world.text(p).map(str::to_string), self.world.chests.get(&p).cloned(), self.world.art(p)));
+                    cells.push(([x, y, z], b, m, self.world.text(p).map(str::to_string), self.world.chests.get(&p).cloned(), self.world.art(p) | if self.world.wet(p) { shared::mizu::WET } else { 0 }));
                 }
             }
         }
@@ -200,6 +200,8 @@ impl Server {
             if *art != 0 {
                 self.world.set_art(p, *art);
             }
+            // L'eau gardee dans le bloc suit le modele (voir `shared::mizu`).
+            self.world.set_wet(p, *art & shared::mizu::WET != 0);
         }
         if entities {
             for (kind, at, y, age) in &model.mobs {

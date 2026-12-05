@@ -1,6 +1,7 @@
 //! Un chunk : colonne de 16 x 384 x 16 blocs, avec une metadonnee par bloc.
 //! Comme dans Minecraft, le monde fait 384 blocs de haut : 120 sous le niveau de la mer, 264 au-dessus.
 use crate::blocks::B;
+use crate::mizu::WET;
 
 pub const H: usize = 384;
 /// Hauteur des chunks des premieres versions, encore lus dans les anciennes sauvegardes.
@@ -173,19 +174,53 @@ impl Chunk {
         }
     }
 
-    /// La parure du bloc de cette case (0 : aucune).
+    /// La parure du bloc de cette case (0 : aucune), sans le bit de l'eau.
     pub fn art_at(&self, x: usize, y: usize, z: usize) -> u64 {
-        self.art.get(&(idx(x, y, z) as u32)).copied().unwrap_or(0)
+        self.raw_art(idx(x, y, z)) & !WET
     }
 
-    /// Donne sa parure au bloc de cette case, ou la lui retire (0). Vrai si quelque chose a change.
+    /// Donne sa parure au bloc de cette case, ou la lui retire (0) ; l'eau qu'il garde reste. Vrai si quelque chose a
+    /// change.
     pub fn set_art(&mut self, x: usize, y: usize, z: usize, art: u64) -> bool {
-        let i = idx(x, y, z) as u32;
-        if art == 0 {
+        let i = idx(x, y, z);
+        self.put_raw(i, (art & !WET) | (self.raw_art(i) & WET))
+    }
+
+    /// La parure de la case d'indice `i` telle qu'elle est rangee, avec le bit de l'eau : ce que porte le message de
+    /// parure.
+    pub fn raw_art(&self, i: usize) -> u64 {
+        self.art.get(&(i as u32)).copied().unwrap_or(0)
+    }
+
+    /// Range la parure de la case d'indice `i` telle quelle (le bit de l'eau compris). Vrai si elle a change.
+    pub fn put_raw(&mut self, i: usize, raw: u64) -> bool {
+        let i = i as u32;
+        if raw == 0 {
             self.art.remove(&i).is_some()
         } else {
-            self.art.insert(i, art) != Some(art)
+            self.art.insert(i, raw) != Some(raw)
         }
+    }
+
+    /// La case garde de l'eau dans son bloc (voir `mizu`).
+    pub fn wet_at(&self, x: usize, y: usize, z: usize) -> bool {
+        self.wet_i(idx(x, y, z))
+    }
+
+    pub fn wet_i(&self, i: usize) -> bool {
+        self.raw_art(i) & WET != 0
+    }
+
+    /// Gorge d'eau le bloc de la case d'indice `i`, ou l'en vide. Vrai si quelque chose a change.
+    pub fn set_wet_i(&mut self, i: usize, wet: bool) -> bool {
+        let raw = self.raw_art(i);
+        self.put_raw(i, if wet { raw | WET } else { raw & !WET })
+    }
+
+    /// Un autre bloc prend la case d'indice `i` : sa parure s'en va, l'eau reste. Vrai si quelque chose a change.
+    pub fn clear_art(&mut self, i: usize) -> bool {
+        let raw = self.raw_art(i);
+        self.put_raw(i, raw & WET)
     }
 
     /// Lit un chunk de 128 blocs de haut et le replace dans un chunk actuel, remonte de `shift` blocs.
@@ -459,6 +494,18 @@ mod tests {
         assert_eq!((&c.b, &c.m, &c.art), (&d.b, &d.m, &d.art));
         // Une parure retiree, et le chunk s'ecrit de nouveau comme avant.
         assert!(c.set_art(4, 200, 9, 0) && c.set_art(15, 383, 15, 0) && !c.set_art(1, 1, 1, 0));
+        // L'eau gardee dans un bloc se range avec la parure, s'en distingue, et la survit.
+        {
+        let mut c = c.clone();
+        let i = idx(2, 130, 3);
+        assert!(c.set_wet_i(i, true) && !c.set_wet_i(i, true) && c.wet_at(2, 130, 3) && c.art_at(2, 130, 3) == 0);
+        assert!(c.set_art(2, 130, 3, 7) && c.wet_at(2, 130, 3) && c.art_at(2, 130, 3) == 7);
+        let d = Chunk::decode(&c.encode()).unwrap();
+        assert!(d.wet_at(2, 130, 3) && d.art_at(2, 130, 3) == 7 && !d.wet_at(2, 131, 3));
+        let mut d = d;
+        assert!(d.clear_art(i) && d.wet_at(2, 130, 3) && d.art_at(2, 130, 3) == 0);
+        assert!(d.set_wet_i(i, false) && d.art.is_empty());
+        }
         assert_eq!(c.encode(), plain);
         assert!(Chunk::decode(&plain).is_some_and(|d| d.art.is_empty()));
         // Une suite tronquee est refusee.

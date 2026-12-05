@@ -854,8 +854,10 @@ fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2
     let put = |c: &mut Chunk, y: i32, blk: B, m: u8| {
         if (2..H as i32 - 2).contains(&y) {
             let i = idx(lx, y as usize, lz);
+            let drowned = c.b[i] == WATER && c.m[i] == 0;
             c.b[i] = blk;
             c.m[i] = if blk == CHEST { m } else { crate::hinagata::turn_meta(blk, m, 0, p.rot) };
+            soak(c, i, drowned);
         }
     };
     let air = |y: i32| if kind.wet() && y <= sea { WATER } else { AIR };
@@ -1451,6 +1453,14 @@ fn ruin(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
 
 /// Inscrit dans le chunk (cx, cz) la part qui lui revient de la structure de sa region.
 /// `hs` : hauteur du sol de chaque colonne du chunk.
+/// Un bloc d'ouvrage pose la ou etait la mer garde son eau s'il le peut (voir `mizu`), comme les pieces de
+/// Minecraft posees dans l'eau.
+fn soak(c: &mut Chunk, i: usize, drowned: bool) {
+    if drowned && crate::mizu::holds(c.b[i], c.m[i]) {
+        c.set_wet_i(i, true);
+    }
+}
+
 pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     if seed.deep() {
         return build_deep(c, seed, cx, cz, hs);
@@ -1483,8 +1493,10 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                     if let Some((b, m)) = f(dy) {
                         let i = idx(lx, y as usize, lz);
+                        let drowned = c.b[i] == WATER && c.m[i] == 0;
                         c.b[i] = b;
                         c.m[i] = m;
+                        soak(c, i, drowned);
                     }
                 }
             };
@@ -2403,9 +2415,12 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                             // Le creux de l'epave s'emplit d'eau sous la mer.
                             let b = if b == AIR && p.t == P_EPAVE && y < sea { WATER } else { b };
                             let i = idx(lx, y as usize, lz);
+                            // Sous la mer, l'eau reste dans ce qui peut la garder.
+                            let drowned = (c.b[i] == WATER && c.m[i] == 0) || (b != AIR && p.t == P_EPAVE && y < sea);
                             c.b[i] = b;
                             // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
                             c.m[i] = if b == CHEST { m } else { crate::hinagata::turn_meta(b, m, 0, p.rot) };
+                            soak(c, i, drowned);
                         }
                     }
                     // Sous le Ryūgū-jō, son mur d'enceinte et ses piliers descendent jusqu'au fond.

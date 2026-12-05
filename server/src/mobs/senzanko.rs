@@ -59,7 +59,7 @@ pub(crate) fn shell(m: &Mob, d: f64) -> f64 {
 }
 
 fn in_water(world: &World, m: &Mob) -> bool {
-    world.get(cell(m.pos + Vec3::Y * 0.2)).is_some_and(|(b, _)| b == WATER)
+    world.water(cell(m.pos + Vec3::Y * 0.2))
 }
 
 /// Il peut se rouler : a terre, au sec, pas en feu, pas en laisse.

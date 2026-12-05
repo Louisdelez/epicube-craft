@@ -893,7 +893,11 @@ impl World {
         }
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
         let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
-        if c.c.b[i] == b && c.c.m[i] == m {
+        // Un bloc gorge d'eau qui s'en va laisse sa source (Level.removeBlock) ; celui qui le remplace et ne garde pas
+        // l'eau la chasse (voir `shared::mizu`).
+        let dried = c.c.wet_i(i) && !shared::mizu::holds(b, m);
+        let (b, m) = if dried && b == blocks::AIR { (blocks::WATER, 0) } else { (b, m) };
+        if c.c.b[i] == b && c.c.m[i] == m && !dried {
             return true;
         }
         let old = c.c.b[i];
@@ -903,9 +907,11 @@ impl World {
         c.c.b[i] = b;
         c.c.m[i] = m;
         c.modified = true;
-        // Un autre bloc a cette place : la parure de l'ancien (les motifs d'une banniere) s'en va avec lui.
-        if old != b && c.c.art.remove(&(i as u32)).is_some() {
-            self.art_changes.push((p, 0));
+        // Un autre bloc a cette place : la parure de l'ancien (les motifs d'une banniere) s'en va avec lui ; l'eau qu'il
+        // gardait reste si le nouveau la garde.
+        let art_gone = old != b && c.c.clear_art(i);
+        if (dried && c.c.set_wet_i(i, false)) || art_gone {
+            self.art_changes.push((p, c.c.raw_art(i)));
         }
         // De meme l'ecrit d'un panneau ; le kanban qui passe du pied au mur n'existe pas, tout autre bloc l'efface.
         if old != b && c.c.text.remove(&(i as u32)).is_some() {
@@ -950,8 +956,53 @@ impl World {
         let Some(c) = self.chunks.get_mut(&key_of(p)) else { return };
         if c.c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art) {
             c.modified = true;
-            self.art_changes.push((p, art));
+            self.art_changes.push((p, c.c.raw_art(idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))));
         }
+    }
+
+    /// Le bloc pose en `p` garde de l'eau dans sa case (voir `shared::mizu`).
+    pub fn wet(&self, p: [i32; 3]) -> bool {
+        if p[1] < 0 || p[1] >= H as i32 {
+            return false;
+        }
+        self.chunks.get(&key_of(p)).is_some_and(|c| c.c.wet_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize))
+    }
+
+    /// Gorge d'eau le bloc pose en `p`, s'il peut la garder, ou l'en vide. Ses voisins l'apprennent comme d'un bloc
+    /// change. Vrai si quelque chose a change.
+    pub fn set_wet(&mut self, p: [i32; 3], wet: bool) -> bool {
+        if p[1] < 1 || p[1] >= H as i32 {
+            return false;
+        }
+        let Some(c) = self.chunks.get_mut(&key_of(p)) else { return false };
+        let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+        if wet && !shared::mizu::holds(c.c.b[i], c.c.m[i]) {
+            return false;
+        }
+        if !c.c.set_wet_i(i, wet) {
+            return false;
+        }
+        c.modified = true;
+        self.art_changes.push((p, c.c.raw_art(i)));
+        if self.observed.len() < 8192 {
+            self.observed.push(p);
+        }
+        self.updates.push_back(p);
+        true
+    }
+
+    /// La case telle que les corps et les fluides la sentent : un bloc gorge d'eau y compte pour une source d'eau.
+    pub fn liquid(&self, p: [i32; 3]) -> Option<(blocks::B, u8)> {
+        if self.wet(p) {
+            Some((blocks::WATER, 0))
+        } else {
+            self.get(p)
+        }
+    }
+
+    /// De l'eau dans cette case, libre ou gardee dans un bloc.
+    pub fn water(&self, p: [i32; 3]) -> bool {
+        self.liquid(p).is_some_and(|(b, _)| b == blocks::WATER)
     }
 
     /// L'ecrit du bloc pose en `p` (le texte d'un panneau, voir `shared::kanban`), s'il en porte un.

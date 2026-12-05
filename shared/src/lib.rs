@@ -75,6 +75,7 @@ pub mod kurayami;
 pub mod shiren;
 pub mod yomi;
 pub mod tamashii;
+pub mod mizu;
 pub mod meido;
 pub mod takama;
 pub mod tenku;

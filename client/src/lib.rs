@@ -182,6 +182,18 @@ impl World {
         self.block(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32).0
     }
 
+    /// De l'eau en ce point : libre, ou gardee dans un bloc (voir `shared::mizu`).
+    fn water_at(&self, p: Vec3) -> bool {
+        let (x, y, z) = (p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
+        if y < 0 || y >= H as i32 {
+            return false;
+        }
+        self.chunks.get(&(x >> 4, z >> 4)).is_some_and(|c| {
+            let i = idx((x & 15) as usize, y as usize, (z & 15) as usize);
+            c.b[i] == WATER || c.wet_i(i)
+        })
+    }
+
     /// Le plus haut bloc d'une colonne (ce qui arrete la pluie), -1 s'il n'y en a pas ou pas encore.
     fn column_top(&self, x: i32, z: i32) -> i32 {
         let Some(c) = self.chunks.get(&(x >> 4, z >> 4)) else { return -1 };
@@ -1912,7 +1924,16 @@ impl App {
                     let p = self.loc_cell(pos);
                     if (0..H as i32).contains(&p[1]) {
                         if let Some(c) = self.world.chunks.get_mut(&(p[0] >> 4, p[2] >> 4)) {
-                            c.set_art((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize, art);
+                            // Telle quelle : avec le bit de l'eau gardee dans le bloc (voir `shared::mizu`), qui se
+                            // dessine avec le chunk, et ses voisins qui bordent la case.
+                            let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                            let was = c.wet_i(i);
+                            c.put_raw(i, art);
+                            if was != c.wet_i(i) {
+                                for d in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] {
+                                    self.urgent.insert(((p[0] + d[0]) >> 4, (p[2] + d[1]) >> 4));
+                                }
+                            }
                         }
                     }
                 }
@@ -2729,7 +2750,7 @@ impl App {
         c.m[i] = m;
         // Un autre bloc a cette place : les motifs de l'ancien s'en vont avec lui, comme sur le serveur.
         if old != b {
-            c.art.remove(&(i as u32));
+            c.clear_art(i);
             c.text.remove(&(i as u32));
         }
         if blocks::is_banner(old) != blocks::is_banner(b) {
@@ -3114,11 +3135,11 @@ impl App {
             self.step_n = n;
             let feet = self.world.block_at(self.pos + Vec3::Y * 0.1);
             let under = self.world.block_at(self.pos - Vec3::Y * 0.2);
-            let name = if feet == WATER { "eau" } else { sounds::material(if feet == shared::blocks::SNOW { feet } else { under }).0 };
+            let name = if feet == WATER || self.world.water_at(self.pos + Vec3::Y * 0.1) { "eau" } else { sounds::material(if feet == shared::blocks::SNOW { feet } else { under }).0 };
             audio::play(&format!("pas_{name}"), 0.45);
         }
         // Entree dans l'eau.
-        let wet = self.world.block_at(self.pos + Vec3::Y * 0.4) == WATER;
+        let wet = self.world.water_at(self.pos + Vec3::Y * 0.4);
         if wet && !self.wet && self.vel.y < -1.5 {
             audio::play("plouf", (0.35 - self.vel.y * 0.06).min(1.0));
         }
@@ -3892,8 +3913,7 @@ impl App {
         }
 
         // Les pieds comptent aussi : on reste "dans l'eau" tant qu'on n'en est pas vraiment sorti.
-        let in_water = self.world.block_at(self.pos + Vec3::Y * 0.1) == WATER
-            || self.world.block_at(self.pos + Vec3::Y * 1.2) == WATER;
+        let in_water = self.world.water_at(self.pos + Vec3::Y * 0.1) || self.world.water_at(self.pos + Vec3::Y * 1.2);
         // La lave est epaisse : on y avance a peine et l'on s'y enfonce lentement.
         let in_lava = !in_water && [0.1, 1.2].into_iter().any(|dy| self.world.block_at(self.pos + Vec3::Y * dy) == LAVA);
         let in_fluid = in_water || in_lava;
@@ -4793,7 +4813,7 @@ impl App {
                     o.acc -= 0.05;
                     o.prev = o.pos;
                     let target = players.iter().copied().filter(|p| p.distance_squared(o.pos) <= 64.0).min_by(|a, b| a.distance_squared(o.pos).total_cmp(&b.distance_squared(o.pos)));
-                    let wet = self.world.block_at((o.pos + glam::DVec3::Y * 0.25).as_vec3()) == WATER;
+                    let wet = self.world.water_at((o.pos + glam::DVec3::Y * 0.25).as_vec3());
                     shared::orb::step(&self.world, &mut o.pos, &mut o.vel, target, wet);
                 }
             }
@@ -4954,7 +4974,7 @@ impl App {
             p.pos += p.vel * dt;
             p.life -= dt;
             // Une bulle creve hors de l'eau.
-            if p.tile == t::BUBBLE && self.world.block_at(p.pos) != shared::blocks::WATER {
+            if p.tile == t::BUBBLE && !self.world.water_at(p.pos) {
                 p.life = 0.0;
             }
         }
@@ -5101,7 +5121,7 @@ impl App {
             fog_end = fog_end.min(16.0 + 10.0 * st.darkness_pulse * (self.clock * 1.6).sin().abs());
             fog[3] = fog[3].min(fog_end * 0.3);
         }
-        self.underwater = self.world.block_at(eye) == WATER;
+        self.underwater = self.world.water_at(eye);
         self.sound_frame(dt, eye, right);
         if self.underwater {
             horizon = [0.06, 0.2, 0.5];

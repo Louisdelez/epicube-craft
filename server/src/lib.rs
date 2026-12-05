@@ -77,6 +77,7 @@ pub mod party;
 mod rails;
 mod realms;
 mod tamashii;
+mod mizu;
 mod signal;
 mod tana;
 mod nouka;
@@ -2786,7 +2787,7 @@ impl Server {
         }
         // Le carnet : le chemin de ce pas, selon la facon d'avancer.
         if let Some(from) = self.clients.get(&id).map(|c| c.pos).filter(|f| Vec3::from(*f).distance(Vec3::from(pos)) <= 10.0) {
-            let head_wet = self.world.get([feet[0], (pos[1] + 1.62).floor() as i32, feet[2]]).is_some_and(|(b, _)| b == WATER);
+            let head_wet = self.world.water([feet[0], (pos[1] + 1.62).floor() as i32, feet[2]]);
             self.kiroku_move(id, from, pos, on_ground, in_water, head_wet, on_ladder);
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
@@ -3288,7 +3289,7 @@ impl Server {
         let tool_ench = c.inv[c.sel].map_or(shared::ench::Ench::NONE, |st| st.ench);
         let Some(time) = items::break_time_at(b, m, held, tool_ench.level(shared::ench::EFFICIENCY)) else { return };
         let eye = [c.pos[0].floor() as i32, (c.pos[1] + 1.62).floor() as i32, c.pos[2].floor() as i32];
-        let under = self.world.get(eye).is_some_and(|(w, _)| w == WATER);
+        let under = self.world.water(eye);
         // Un joueur suspendu (echelle) ou qui vient de sauter mine plus lentement : le client mesure de son
         // cote, la tolerance couvre l'ecart.
         let factor = items::dig_factor(c.effects.dig_factor(), true, under && c.wearing(0, shared::ench::AQUA_AFFINITY) == 0);
@@ -4077,6 +4078,17 @@ impl Server {
                 self.world.set(cell, shared::kori::KONAYUKI, 0);
                 items::BUCKET
             }
+            // Le seau vide reprend l'eau gardee dans un bloc (BucketPickup) ; le seau d'eau en gorge un bloc qui peut
+            // la garder (LiquidBlockContainer), et y eteint l'irori ou les bougies ; a Yomi, elle s'evapore avant.
+            items::BUCKET if self.world.wet(pos) => {
+                self.world.set_wet(pos, false);
+                self.sound(pos, shared::proto::sound::SPLASH, 0);
+                items::WATER_BUCKET
+            }
+            items::WATER_BUCKET if self.dim != 1 && !self.world.wet(pos) && shared::mizu::holds(b, m) => {
+                self.waterlog(pos);
+                items::BUCKET
+            }
             items::BUCKET => {
                 if !matches!(b, WATER | LAVA) || m != 0 {
                     return false;
@@ -4649,8 +4661,13 @@ impl Server {
             Some(c) if cur == WATER || self.powder_wet(cell) => shared::dyes::concrete(c),
             _ => nb,
         };
+        // Pose dans une source d'eau, un bloc qui peut la garder s'en gorge (voir `shared::mizu`).
+        let source = self.world.get(cell) == Some((WATER, 0));
         if !self.world.set(cell, nb, meta) {
             return false;
+        }
+        if source {
+            self.world.set_wet(cell, true);
         }
         if banner.is_some() {
             self.world.set_art(cell, st.art);
@@ -5532,7 +5549,7 @@ impl Server {
                 let flat = Vec3::new(p.x - q.x, 0.0, p.z - q.z).length();
                 let whole = (p - q).length();
                 let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
-                let wet = |dy: f64| self.world.get(at(dy)).is_some_and(|(b, _)| b == WATER);
+                let wet = |dy: f64| self.world.water(at(dy));
                 if whole < 2.0 && c.riding.is_none() {
                     c.exhaustion += if wet(1.62) {
                         0.01 * whole
@@ -5616,7 +5633,7 @@ impl Server {
                 let head = [p.x.floor() as i32, (p.y + 1.62).floor() as i32, p.z.floor() as i32];
                 let before = c.air;
                 // Sous l'eau sans souffle de kappa : le souffle s'use ; dans une colonne de bulles, il revient.
-                if self.world.get(head).is_some_and(|(b, m)| b == WATER && shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
+                if self.world.liquid(head).is_some_and(|(b, m)| b == WATER && shared::awa::column(b, m).is_none()) && !c.effects.breathes_water() {
                     c.air -= AIR_PER_SECOND * DT / (1.0 + c.worn(shared::ench::RESPIRATION) as f64);
                     if c.air <= -AIR_PER_SECOND {
                         c.air = 0.0;
@@ -5632,7 +5649,7 @@ impl Server {
             // Ce qui suit vaut aussi en creatif : les effets s'ecoulent, le feu brule (sans blesser), et le
             // vide tue tout le monde.
             let at = |dy: f64| [p.x.floor() as i32, (p.y + dy).floor() as i32, p.z.floor() as i32];
-            let block = |dy: f64| self.world.get(at(dy)).map(|x| x.0);
+            let block = |dy: f64| self.world.liquid(at(dy)).map(|x| x.0);
             let in_lava = block(0.2) == Some(LAVA);
             let wet = block(0.2) == Some(WATER) || block(1.62) == Some(WATER) || rainy.contains(id);
             // La carapace de kappa : hors de l'eau, dix secondes de souffle sous l'eau, sans cesse rendues.

@@ -1156,7 +1156,9 @@ impl Server {
             self.break_block(*p, true);
         }
         let blocks: Vec<([i32; 3], B, u8)> = mv.push.iter().filter_map(|p| self.world.get(*p).map(|(b, m)| (*p, b, m))).collect();
+        // Un bloc pousse perd l'eau qu'il gardait, et sa case n'en garde pas (PistonMovingBlockEntity).
         for (p, _, _) in &blocks {
+            self.world.set_wet(*p, false);
             self.world.set(*p, AIR, 0);
         }
         let mut cells = Vec::with_capacity(blocks.len());

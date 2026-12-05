@@ -95,7 +95,7 @@ impl Server {
     }
 
     fn in_water_at(&self, p: Vec3) -> bool {
-        self.world.get(cell(p)).is_some_and(|(b, _)| matches!(b, WATER | LAVA))
+        self.world.liquid(cell(p)).is_some_and(|(b, _)| matches!(b, WATER | LAVA))
     }
 
     /// Le maitre le garde-t-il sur son epaule ? Sa place, s'il l'y garde.

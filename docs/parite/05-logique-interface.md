@@ -24,9 +24,9 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 216 | 198 (92 %) | 15 (7 %) | 3 (1 %) |
+| A — Logique des blocs | 216 | 199 (92 %) | 15 (7 %) | 2 (1 %) |
 | B — Interface et contrôle | 236 | 144 (61 %) | 45 (19 %) | 47 (20 %) |
-| **Total** | **452** | **342 (76 %)** | **60 (13 %)** | **50 (11 %)** |
+| **Total** | **452** | **343 (76 %)** | **60 (13 %)** | **49 (11 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
 
@@ -35,7 +35,7 @@ Lecture rapide : la **logique des blocs** est presque entièrement calquée sur 
 en entités, feu de FireBlock, explosions par rayons, glace et neige, agriculture à 8 stades et à la lumière,
 élevage, abeilles, rails en pente et chariots dérivés : tout y est. Il reste surtout le **mouvement des
 poussoirs** (saut instantané, entités téléportées, pas de « crachat »), les **rails alimentés** à leurs
-chiffres, et les **blocs gorgés d'eau** (l'explosif amorcé est une entité depuis G3). Côté **interface**,
+chiffres (l'explosif amorcé est une entité depuis G3, les blocs gorgés d'eau sont venus avec G5). Côté **interface**,
 les lots F1 à F6 ont apporté les icônes d'effets, les titres, la liste des joueurs, l'écran de mort, les
 options et l'accessibilité de base, les sous-titres, les sons par catégorie, les particules, les exploits, la
 pipette, F1, F2 et F11. Ce qui manque est plus éparpillé : les **combinaisons de F3**, le **narrateur**, le
@@ -44,8 +44,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 
 ## Les 12 manques les plus importants (classés)
 
-1. **Blocs gorgés d'eau** (escaliers, demi-blocs, lanternes, barrières, coraux… dans une source) : ni sources
-   cachées, ni décor sous l'eau ; C1 l'a laissé de côté.
+1. ~~**Blocs gorgés d'eau**~~ : faits (G5, `shared/src/mizu.rs`) : sources cachées et décor sous l'eau.
 2. **Poussoirs en mouvement** : bloc en mouvement pendant 2 ticks, entités poussées progressivement, poussoir
    collant qui « crache » son bloc sur une impulsion d'un tick. C'est la base des portes rapides et des
    machines volantes.
@@ -218,7 +217,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Lave qui tombe dans l'eau → pierre lisse | générateur de pierre | pierre lisse (`fluid`, C1) | `identique` | — |
 | Lave sur sable des âmes + glace bleue → basalte | générateur de basalte | — (la glace bleue aogori existe depuis E2d, mais la règle n'est pas codée) | `absent` | Aogori + sable des âmes → basalte |
 | Lave qui allume des feux (tick aléatoire) | danger | `lava_ignites` (`server/src/feu.rs`, C3) | `identique` | — |
-| Blocs « gorgés d'eau » (escaliers, dalles, lanternes dans l'eau) | décor, sources cachées | — (C1 : « sans l'eau dans les demi-blocs ») | `absent` | Engawa et marches gorgées d'eau |
+| Blocs « gorgés d'eau » (escaliers, dalles, lanternes dans l'eau) | décor, sources cachées | posés dans une source, au seau ; source qui coule sauf par les faces fermées, nage, lave qui fige, casse qui laisse la source, piston qui la perd (`shared/src/mizu.rs`, `server/src/mizu.rs`, G5) | `identique` | Engawa et marches gorgées d'eau |
 | Courant qui pousse joueurs, créatures, objets | ascenseurs, canaux de tri | joueurs, objets au sol et barques (`fluid_flow`, C1) | `différent` : les créatures ne sont pas emportées | Canaux d'irrigation qui charrient |
 | Colonnes de bulles (sable des âmes monte, magma descend) | ascenseurs d'eau | colonnes de bulles : sable des âmes monte, roche ardente descend (`server/src/awa.rs`, D15e) | `identique` | Sable des âmes → bulles montantes ; bloc de braise → tourbillon |
 | Seau : prendre / poser une source | transport | `server/src/lib.rs:2298-2330` | `identique` | — |
@@ -674,7 +673,7 @@ résolution de rendu, barre de minage, chat vocal, police pixel.
 |---|---|---|---|
 | G1 | **Poussoirs et circuits, la fin** | bloc en mouvement 2 ticks et entités poussées en douceur, crachat du collant ; cadran solaire à la lumière du ciel ; cible des autres projectiles (8 ticks) ; plateaux lestés à 10 ticks ; balance sur le daiza et le cœur de kodama ; têtes sur le tambour ; recalcul du seul réseau touché ; compost mûr après 20 ticks | moyenne |
 | G2 | **Rails alimentés** | +0,06 bloc/tick à chaque tick, frein ×0,5 et arrêt sous 0,03, départ dos au mur | petite |
-| G3 | **Blocs gorgés d'eau** | escaliers, demi-blocs, lanternes, barrières… tenant une source, l'eau qui en coule | grosse |
+| G3 | **Blocs gorgés d'eau** | fait (lot G5 du plan) : escaliers, demi-blocs, lanternes, barrières… tenant une source, l'eau qui en coule | grosse |
 | G4 | **Fluides, feu, explosions : les restes** | courant qui emporte les créatures ; basalte ; brûlage accru des contrées humides et pluie qui bloque l'embrasement ; explosif amorcé en entité ; mèche de 80 ticks partout ; objets au sol détruits ; ancre de réapparition (puissance 5) | moyenne |
 | G5 | **Touches et F3** | P, G, C / X, caméra cinématique, spectateur (contours, barre, F4 aux effets), bascules attaquer/utiliser, double appui réglable, inversion X, molette, Ctrl + clic, onglet d'opérateur ; F3 + B, G, H, D, A, T, N, C, I, P, L, Q, F4, F6, graphiques, infos réduites ; capture panoramique | moyenne |
 | G6 | **Écran de jeu et inventaires** | vague/clignotement des cœurs, faim qui tremble, nom de l'objet 2 s, notifications des recettes, voile de portail, indicateur de sauvegarde, barre de localisation ; livre de recettes, créatif à onglets et recherche, renommage, clic hors de la fenêtre, aperçu de la carte à l'ezu-dai | moyenne |

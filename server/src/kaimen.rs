@@ -8,7 +8,7 @@ impl Server {
     /// Un kaimen dont un voisin (ou lui-meme) vient de changer.
     pub(crate) fn kaimen_react(&mut self, p: [i32; 3], b: B) {
         if b == KAIMEN {
-            let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
+            let get = |q: [i32; 3]| self.world.liquid(q).map_or(AIR, |x| x.0);
             if kaimen::touches_water(p, get) {
                 self.kaimen_absorb(p);
             }
@@ -22,13 +22,17 @@ impl Server {
     /// Le kaimen en `p` boit l'eau autour de lui et se gorge d'eau. Le kombu et l'amamo bus tombent (le kombu laisse
     /// sa piece), le corail sango reste a sec. Vrai s'il a bu.
     pub(crate) fn kaimen_absorb(&mut self, p: [i32; 3]) -> bool {
-        let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
+        let get = |q: [i32; 3]| self.world.liquid(q).map_or(AIR, |x| x.0);
         let cells = kaimen::absorb(p, get);
         if cells.is_empty() {
             return false;
         }
         let drops = self.game.on(shared::gamerules::BLOCK_DROPS);
         for q in cells {
+            // L'eau gardee dans un bloc se boit aussi (voir `shared::mizu`).
+            if self.world.set_wet(q, false) {
+                continue;
+            }
             let Some((b, m)) = self.world.get(q) else { continue };
             if let Some(c) = shared::sango::of(b, m).filter(|c| c.wet) {
                 let (nb, nm) = shared::sango::place(shared::sango::Coral { wet: false, ..c });

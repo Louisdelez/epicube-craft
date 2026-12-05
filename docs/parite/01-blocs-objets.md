@@ -68,15 +68,15 @@ remèdes, circuits, rangement, postes de métier, décoration et collection.
 Les **102 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
 16 coussins), les 17 bourses, les 16 harnais, les 16 cartes d'explorateur, et cinq blocs isolés (chemin de terre,
 trois lumières de grenouille, soupe suspecte). Les lumières murales, les blocs des âmes et le tōrō de rappel sont venus
-avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`). Les **282 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
+avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`), l'eau dans les blocs avec G5 (`shared/src/mizu.rs`). Les **282 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
 fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, carreaux d'Arita à quatre motifs).
 
 ### Écarts transversaux (valables pour tous les blocs)
 
-1. **Pas d'eau dans les blocs.** Aucun bloc ne garde de l'eau dans sa case (l'état `waterlogged` de Minecraft) : grilles,
-   barreaux, chaînes et tsuri-doro, hiraishin, racines du hirugi, propagule, bougies, tana, akita-buki, lichen hotaru,
-   échafaudage, kanju. Ces lignes restent « identique » si tout le reste concorde : l'écart est traité ici, une fois
-   pour toutes.
+1. **L'eau dans les blocs : réglée** (G5, `shared/src/mizu.rs`). Grilles, barreaux, chaînes et tsuri-doro, hiraishin,
+   racines du hirugi, propagule, bougies, tana, akita-buki, lichen hotaru, échafaudage, marches, demi-blocs, clôtures,
+   murets, trappes, échelles, kanban, rails, feuillages gardent une source dans leur case comme l'état `waterlogged` de
+   Minecraft (le kanju, le corail et les umi-hotaru avaient déjà la leur).
 2. **Résistance aux explosions : réglée** (A1b, C4). Chaque bloc a la sienne dans `props.rs` (pierre 6, planches 3,
    obsidienne, autel et enclume 1 200, roche-mère 3 600 000) et les explosions vont par rayons. Seul reste que l'explosif
    amorcé demeure un bloc qui luit, pas une entité qui tombe (ligne de la TNT).
@@ -99,7 +99,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | # | Manque | Éléments Minecraft | Pourquoi d'abord | Proposition japonaise |
 |---:|---|---|---|---|
-| 1 | **Eau dans les blocs** | état `waterlogged` (écart transversal 1) | ferme des dizaines de petits écarts d'un coup (lanternes, grilles, racines, bougies, échafaudages sous l'eau) | — |
+| 1 | ~~**Eau dans les blocs**~~ (fait, G5) | état `waterlogged` (écart transversal 1) | ferme des dizaines de petits écarts d'un coup (lanternes, grilles, racines, bougies, échafaudages sous l'eau) | — |
 | 2 | **Bourses** | `bundle` et ses 16 couleurs | rangement de poche, très utilisé en survie | bourse « kinchaku » |
 | 3 | **Cartes d'explorateur et étiquette de nom** | 15 `*_map`, `name_tag` | commerce du cartographe, nommer et garder ses bêtes | cartes de l'ezushi, plaque « nafuda » |
 | 4 | **Ghast heureux** | `dried_ghast`, 16 `*_harness`, son ema | monture volante de 26.x (la créature est dans la fiche 02) | « ittan-momen » desséché, harnais de nuage |
@@ -174,7 +174,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:purpur_*` (×4) | blocs, piliers, demi-blocs, marches des cités de l'End | Jade lilas `ishi::JADE` et son pilier `ishi::JADE_PILIER` (D13l) | identique : les cités célestes en sont bâties (E9b) | — |
 | `minecraft:sulfur` `minecraft:sulfur_slab` `minecraft:sulfur_stairs` `minecraft:sulfur_wall` `minecraft:polished_sulfur*` `minecraft:sulfur_brick*` `minecraft:chiseled_sulfur` (×13) | **nouveau en 26.3** : roche de soufre (1,5/6, pioche) et sa famille de 13 | Iō-ishi, poli, briques, sculpté, et leurs formes (D7c) | identique : blocs, formes et recettes (4 → 4 polis → 4 briques, sculpté de deux demi-blocs) ; soufre des pointes et soufre actif (D15i) ; grottes d'iō (E3) | soufre jaune des sources chaudes « iō » (Owakudani) |
 | `minecraft:potent_sulfur` | **26.3** : sous l'eau, devient geyser (sec, mouillé, dormant, éruption, continu) | Funki-ishi `kanketsu::FUNKI` (D15i) | identique : 9 iō, 1,5/6 à la pioche ; gaz de nausée, somnolence et jets sur la roche ardente, jet sans fin sur la lave, hauteur 5 × l'eau ; la vitesse du jet est la nôtre | « Kanketsusen », geyser d'onsen qui projette vers le haut |
-| `minecraft:sulfur_spike` | **26.3** : pointe de soufre (1,5/3), pousse comme une concrétion | Iō-toge `kanketsu::TOGE` (D15i), et l'iō `items::IO` (4 iō-toge) | identique : formes, soudure, chute et appui des concrétions, pousse sous l'iō-ishi (3 cases au plus) ; jamais gorgée d'eau | aiguille de soufre des fumerolles |
+| `minecraft:sulfur_spike` | **26.3** : pointe de soufre (1,5/3), pousse comme une concrétion | Iō-toge `kanketsu::TOGE` (D15i), et l'iō `items::IO` (4 iō-toge) | identique : formes, soudure, chute et appui des concrétions, pousse sous l'iō-ishi (3 cases au plus) ; gorgée d'eau dans une source | aiguille de soufre des fumerolles |
 | `minecraft:cinnabar` `minecraft:cinnabar_*` `minecraft:polished_cinnabar*` `minecraft:chiseled_cinnabar` (×13) | **26.3** : cinabre (1,5/6) et sa famille de 13 | Shinsha, poli, briques, sculpté, et leurs formes (D7c) | identique : blocs, formes et recettes ; grottes d'iō (E3) | cinabre « shu », le rouge des torii ; s'accorde avec le bois laqué vermillon |
 
 ### 2. Minerais et blocs de matière
@@ -444,7 +444,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:trial_spawner` `minecraft:vault` `minecraft:heavy_core` (×3) | générateur et coffre des salles d'épreuves ; cœur lourd (masse) | Autel des épreuves `shiren::SHIREN`, coffre scellé `shiren::HOKO`, cœur de fer `shiren::KAKU` (E7d) : l'autel s'éveille à 14 blocs à la vue d'un joueur, 6 créatures (+2 par joueur), 3 à la fois (+0,5), une par seconde à 4 blocs ; vaincues, un lot par joueur (clé une fois sur deux, sinon vivres), 30 minutes de sommeil ; maudit au présage de l'épreuve (double pour celles qui ne s'arment pas, une de plus à la fois, ofuda toutes les 8 s, clé maudite 3 fois sur 10) ; le coffre scellé s'éveille à 3 blocs, s'ouvre à la clé une fois par joueur (128 retenus), 2 à 5 lots à une seconde ; le cœur de fer 10/1 200, se rend toujours | différent : les créatures de l'autel maudit ne sont pas armées | « salle des épreuves du dōjō », coffre scellé, cœur de fer du tetsubō |
 | `minecraft:sculk` `minecraft:sculk_vein` `minecraft:sculk_catalyst` `minecraft:sculk_shrieker` (×4) | sculk qui se répand à la mort des créatures ; hurleur qui appelle le gardien | Sasayaki-goke `sasayaki::GOKE`, haha-goke `HAHA`, sakebi-goke `SAKEBI` (D13i) : avertissements, obscurité, appel de Kuraoni | identique : veines `goke::SUJI` et étalement à la mort par charges (D15h, `server/src/goke.rs`) ; charges non sauvegardées | « Encre des abysses » qui gagne les pierres ; gong qui réveille l'oni aveugle |
 | `minecraft:bee_nest` `minecraft:beehive` `minecraft:honeycomb_block` (×3) | nid et ruche (miel, rayons), bloc de rayons | Nid de mitsubachi `BEE_NEST`, su-bako `BEEHIVE`, bloc de cire `WAX_BLOCK` (`server/src/mobs/abeilles.rs`) | identique : 0,3 et 0,6 de dureté, trois abeilles, cinq miels, ciseaux (trois rayons) ou tokkuri, fumée de l'irori ; depuis D6a le nid pend sous le feuillage des sakura, des hinoki et des shirakaba comme le pose `BeehiveDecorator` (monde : 5 % des sakura des bois et des hinoki de la plaine, 0,2 % en forêt ; pousse entourée de fleurs : 5 %) | — |
-| `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | Ashiba `ashiba::ASHIBA` (D16b) | identique : recette, distance 0 à 6, plancher du bas, pose au bout de la colonne ou de la rangée, on tient dessus sauf accroupi, grimpable ; jamais gorgé d'eau | échafaudage de bambou « ashiba » |
+| `minecraft:scaffolding` | échafaudage : grimpe, se pose en porte-à-faux sur 6 | Ashiba `ashiba::ASHIBA` (D16b) | identique : recette, distance 0 à 6, plancher du bas, pose au bout de la colonne ou de la rangée, on tient dessus sauf accroupi, grimpable ; gorgé d'eau dans une source | échafaudage de bambou « ashiba » |
 | `minecraft:ladder` | 0,4 ; hache ; 7 bâtons → 3 | Échelle de corde `ROPE_LADDER` blocks.rs:414 | différent : 2 bâtons + 4 cordes → 3 (craft.rs), soit 6 objets au lieu de 7 bâtons ; dureté et usage identiques | — |
 | `minecraft:glass` | 0,3 ; ne rend rien ; sable cuit | Paroi shoji `GLASS` blocks.rs:271 | identique | — |
 | `minecraft:glass_pane` | 0,3 ; 6 → 16 ; ne rend rien sans Toucher de soie | Cloison shoji `SHOJI` blocks.rs:412 | identique : ne rend rien sans Toucher de soie (D5e) | — |
@@ -695,7 +695,7 @@ Les manques et les écarts qui restent, regroupés en lots ; « survie » : ce q
 |---|---|---|---|
 | G1. Lumières murales et feux des âmes | fait (lot G4 du plan) : torche murale et bonbori mural ; torche, lanterne et feu de camp des âmes ; l'irori qui blesse (1, 2 pour celui des âmes) et rend deux charbons | survie | moyenne |
 | G2. Réapparition à Yomi | fait (lot G4 du plan) : obsidienne en larmes (50/1 200, lumière 10) ; ancre (quatre charges de pierre lumineuse, explose à la surface et au Zénith) | survie | petite |
-| G3. Eau dans les blocs | l'état gorgé d'eau sur les blocs ajourés et non pleins (écart transversal 1) ; l'eau qui coule des demi-blocs et des marches | survie | grosse |
+| G3. Eau dans les blocs | fait (lot G5 du plan) : l'état gorgé d'eau sur les blocs ajourés et non pleins (écart transversal 1) ; l'eau qui coule des demi-blocs et des marches | survie | grosse |
 | G4. Bourses, cartes et étiquettes | bourse et ses 16 couleurs (64 places de poids, fenêtre) ; 15 cartes d'explorateur vendues par l'ezushi ; étiquette de nom (enclume) | survie | moyenne |
 | G5. Ghast heureux | ghast desséché qui se réhydrate, 16 harnais, la créature et son ema (avec la fiche 02) | survie | grosse |
 | G6. Laine de 26.3 et petits blocs | 32 marches et demi-blocs de laine, 16 coussins, arbuste rouge, trois lumières de grenouille, chemin de terre, bouton et plaque de sumi-ishi | survie (construction) | moyenne |
