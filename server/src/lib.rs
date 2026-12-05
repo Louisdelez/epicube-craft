@@ -1022,16 +1022,30 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
-                let back = if s.kind == Kind::Yagura { 30 } else { 12 };
+                let back = match s.kind {
+                    Kind::Yagura => 30,
+                    Kind::Yashiki => 40,
+                    _ => 12,
+                };
                 let (x, z) = (s.x + 2, s.z - back);
                 let h = gen::generate(0, seed, x.div_euclid(16), z.div_euclid(16)).top(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize).unwrap_or(s.y as usize);
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
+                // Le yashiki : dans la salle d'entree, ou devant la porte avec EPICUBE_DEHORS.
+                if s.kind == Kind::Yashiki {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let plan = st::yashiki_plan(p.seed);
+                    let out = std::env::var("EPICUBE_DEHORS").is_ok_and(|v| !v.is_empty());
+                    let at = p.world([plan.door * 8 + 4, 1, if out { -14 } else { 4 }]);
+                    let y = if out { gen::generate(0, seed, at[0].div_euclid(16), at[2].div_euclid(16)).top(at[0].rem_euclid(16) as usize, at[2].rem_euclid(16) as usize).map_or(at[1], |t| t as i32 + 1) } else { at[1] };
+                    srv.spawn = [at[0] as f64 + 0.5, y as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("yashiki en {:?}, rotation {}", p.origin, p.rot);
+                }
             }
         }
         // EPICUBE_DEMO=torii:<Surface|Underground|Buried|Overgrown|Sunken|Mountain|Drowned> : devant le plus proche torii en

@@ -2010,6 +2010,33 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::tool_id(items::SWORD, 2), 1, 1, 0.1),
         (items::MAKIMONO, 1, 1, 0.05),
     ];
+    // Les coffres du yashiki hante (woodland_mansion) : la tsuna, la pomme doree (et, rare, la divine), deux rekōdo, le
+    // makimono, l'armure de fer ou de diamant, la houe de diamant ; des vivres et des graines, du fer, de l'or, un seau,
+    // de la poudre de volt, du charbon ; des os, de la chair pourrie, du fil ; le gabarit maki-e du shikigami.
+    let mansion: [(u16, i32, i32, f32); 22] = [
+        (items::TSUNA, 1, 1, 0.3),
+        (items::KIN_RINGO, 1, 1, 0.25),
+        (items::KIN_RINGO_KAMI, 1, 1, 0.03),
+        (crate::chikuonki::id(0), 1, 1, 0.15),
+        (crate::chikuonki::id(1), 1, 1, 0.15),
+        (items::MAKIMONO, 1, 1, 0.15),
+        (items::armor_id(1, 2), 1, 1, 0.12),
+        (items::armor_id(1, 4), 1, 1, 0.05),
+        (items::tool_id(items::HOE, 3), 1, 1, 0.15),
+        (items::IRON_INGOT, 1, 4, 0.3),
+        (items::GOLD_INGOT, 1, 4, 0.15),
+        (items::BREAD, 1, 1, 0.4),
+        (items::WHEAT_ITEM, 1, 4, 0.4),
+        (items::BUCKET, 1, 1, 0.2),
+        (items::VOLT_DUST, 1, 4, 0.3),
+        (items::COAL, 1, 4, 0.3),
+        (items::SUIKA_SEEDS, 2, 4, 0.2),
+        (items::KABOCHA_SEEDS, 2, 4, 0.2),
+        (items::BONE, 1, 8, 0.4),
+        (items::ROTTEN, 1, 8, 0.4),
+        (items::STRING, 1, 8, 0.4),
+        (crate::makie::template(crate::makie::VEX), 1, 1, 0.5),
+    ];
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
@@ -2021,6 +2048,7 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, st::LOOT_RUIN) if seed.deep() => Some(&ruin2),
         (_, st::LOOT_RUIN) => Some(&ruin),
         (_, st::LOOT_CAMP) => Some(&camp),
+        (_, st::LOOT_MANSION) => Some(&mansion),
         (_, st::LOOT_IGLOO) => Some(&igloo),
         (_, st::LOOT_OUTPOST) => Some(&outpost),
         _ => None,

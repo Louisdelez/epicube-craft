@@ -33,6 +33,8 @@ pub enum Kind {
     Yagura,
     /// Campement de ronin abandonne (le campement abandonne des forets).
     Camp,
+    /// Yashiki hante d'Aokigahara (le manoir des bois sombres).
+    Yashiki,
 }
 
 impl Kind {
@@ -47,6 +49,7 @@ impl Kind {
             Kind::Kamakura => "Kamakura",
             Kind::Yagura => "Yagura des rōnin",
             Kind::Camp => "Campement de rōnin abandonné",
+            Kind::Yashiki => "Yashiki hanté",
         }
     }
 }
@@ -61,6 +64,7 @@ pub const LOOT_RUIN: u8 = 5;
 pub const LOOT_IGLOO: u8 = 6;
 pub const LOOT_OUTPOST: u8 = 7;
 pub const LOOT_CAMP: u8 = 8;
+pub const LOOT_MANSION: u8 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site {
@@ -470,6 +474,34 @@ pub fn residents(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)
                 P_HUT => {
                     put([0, 1, 0], crate::mobs::YAMAUBA);
                     put([0, 1, 1], crate::mobs::NEKO);
+                }
+                // Les gens du yashiki : les sanzoku du dojo (et d'ailleurs, parfois), l'onmyoji de l'oratoire (et parfois
+                // de la bibliotheque), les kesaran des geoles.
+                P_YASHIKI => {
+                    let plan = yashiki_plan(p.seed);
+                    for f in 0..plan.floors {
+                        for j in 0..plan.d {
+                            for i in 0..plan.w {
+                                let Some(room) = plan.room(f, i, j) else { continue };
+                                let (x, y, z) = (i * 8, f * 6 + 1, j * 8);
+                                let roll = hash(i, f, j, p.seed) % 100;
+                                match room {
+                                    Room::Dojo => {
+                                        put([x + 3, y, z + 3], crate::mobs::SANZOKU);
+                                        put([x + 5, y, z + 3], crate::mobs::SANZOKU);
+                                    }
+                                    Room::Shrine => put([x + 4, y, z + 4], crate::mobs::ONMYOJI),
+                                    Room::Library if roll < 15 => put([x + 4, y, z + 3], crate::mobs::ONMYOJI),
+                                    Room::Jail => {
+                                        put([x + 2, y, z + 6], crate::mobs::KESARAN);
+                                        put([x + 5, y, z + 6], crate::mobs::KESARAN);
+                                    }
+                                    Room::Hall | Room::Bedroom | Room::Storage if roll < 25 => put([x + 4, y, z + 4], crate::mobs::SANZOKU),
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
                 }
                 // Le Nio en cage et les kesaran en cage de l'avant-poste (feature_cage, feature_cage_with_allays).
                 P_ORI => put([0, 1, 0], crate::mobs::NIO),
@@ -922,6 +954,271 @@ fn camp(dx: i32, dy: i32, dz: i32) -> Cell {
     }
 }
 
+/// Le plus grand cote d'un yashiki, en cases de huit blocs.
+pub const YASHIKI_MAX: i32 = 6;
+
+/// Les pieces du yashiki hante (les salles du manoir des bois sombres).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Room {
+    /// Salle de passage, deux andon.
+    Hall,
+    /// Chambre : un futon.
+    Bedroom,
+    /// Bibliotheque : rayonnages, pupitre.
+    Library,
+    /// Reserve : tonneaux et coffre.
+    Storage,
+    /// Dojo : tatami et makiwara ; deux sanzoku s'y exercent.
+    Dojo,
+    /// Geole : barreaux, deux kesaran captifs.
+    Jail,
+    /// Salle aux toiles d'araignee, un coffre dedans.
+    Webs,
+    /// Oratoire : autel vermillon ; un onmyoji y officie.
+    Shrine,
+    /// Salle secrete, sans porte : un coffre.
+    Secret,
+}
+
+/// Le plan d'un yashiki : `w` x `d` cases de huit blocs, deux ou trois etages de six blocs ; la piece de chaque case a
+/// chaque etage ; la case de l'echelle et celle de l'entree (au sud, rangee 0).
+pub struct Yashiki {
+    pub w: i32,
+    pub d: i32,
+    pub floors: i32,
+    rooms: Vec<Option<Room>>,
+    pub stair: (i32, i32),
+    pub door: i32,
+}
+
+impl Yashiki {
+    pub fn room(&self, f: i32, i: i32, j: i32) -> Option<Room> {
+        if f < 0 || f >= self.floors || i < 0 || i >= self.w || j < 0 || j >= self.d {
+            return None;
+        }
+        self.rooms[((f * self.d + j) * self.w + i) as usize]
+    }
+
+    /// La colonne locale (x, z) est-elle sous le rez-de-chaussee (murs compris) ?
+    pub fn footprint(&self, x: i32, z: i32) -> bool {
+        let (i, j) = (x.div_euclid(8), z.div_euclid(8));
+        let xs: &[i32] = if x.rem_euclid(8) == 0 { &[i - 1, i] } else { &[i] };
+        let zs: &[i32] = if z.rem_euclid(8) == 0 { &[j - 1, j] } else { &[j] };
+        xs.iter().any(|a| zs.iter().any(|b| self.room(0, *a, *b).is_some()))
+    }
+
+    /// Le plus haut etage de la case (i, j).
+    fn top(&self, i: i32, j: i32) -> Option<i32> {
+        (0..self.floors).rev().find(|f| self.room(*f, i, j).is_some())
+    }
+}
+
+/// Le plan du yashiki de cette graine (garde en memoire).
+pub fn yashiki_plan(seed: u32) -> std::rc::Rc<Yashiki> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<u32, std::rc::Rc<Yashiki>>> = Default::default();
+    }
+    if let Some(p) = CACHE.with(|c| c.borrow().get(&seed).cloned()) {
+        return p;
+    }
+    let p = std::rc::Rc::new(make_yashiki(seed));
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 256 {
+            c.clear();
+        }
+        c.insert(seed, p.clone());
+    });
+    p
+}
+
+/// Les cases d'un etage que l'on rejoint depuis l'echelle, de porte en porte (une salle secrete ne laisse pas passer).
+fn reach(cells: &[bool], w: i32, d: i32, from: (i32, i32), wall: Option<(i32, i32)>) -> Vec<bool> {
+    let mut seen = vec![false; cells.len()];
+    let mut todo = vec![from];
+    while let Some((i, j)) = todo.pop() {
+        if i < 0 || j < 0 || i >= w || j >= d || Some((i, j)) == wall {
+            continue;
+        }
+        let k = (j * w + i) as usize;
+        if !cells[k] || seen[k] {
+            continue;
+        }
+        seen[k] = true;
+        todo.extend([(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]);
+    }
+    seen
+}
+
+fn make_yashiki(seed: u32) -> Yashiki {
+    let mut rng = Rng::new(seed as u64 ^ 0x5a5a_1234);
+    let (w, d) = (rng.range(4, YASHIKI_MAX + 1), rng.range(4, YASHIKI_MAX + 1));
+    let floors = if rng.f() < 0.5 { 3 } else { 2 };
+    let stair = (w / 2, d / 2);
+    let door = w / 2;
+    let n = (w * d) as usize;
+    let ring = |i: i32, j: i32| i == 0 || j == 0 || i == w - 1 || j == d - 1;
+    let mut levels: Vec<Vec<bool>> = Vec::new();
+    // Le rez-de-chaussee : le rectangle, moins quelques coins.
+    let mut ground = vec![true; n];
+    for (i, j) in [(0, 0), (w - 1, 0), (0, d - 1), (w - 1, d - 1)] {
+        if (i, j) != (door, 0) && rng.f() < 0.4 {
+            ground[(j * w + i) as usize] = false;
+        }
+    }
+    levels.push(ground);
+    // Les etages : moins de cases au bord, puis, au troisieme, le coeur seul ; tout reste relie a l'echelle.
+    for f in 1..floors {
+        let below = levels[f as usize - 1].clone();
+        let mut cells = below.clone();
+        for j in 0..d {
+            for i in 0..w {
+                let k = (j * w + i) as usize;
+                let drop = if f == 1 { ring(i, j) && rng.f() < 0.3 } else { ring(i, j) || rng.f() < 0.3 };
+                if drop && (i, j) != stair {
+                    cells[k] = false;
+                }
+            }
+        }
+        let linked = reach(&cells, w, d, stair, None);
+        levels.push(cells.iter().zip(&linked).map(|(a, b)| *a && *b).collect());
+    }
+    // Les pieces.
+    const DRAW: [(Room, i32); 8] = [(Room::Hall, 3), (Room::Bedroom, 3), (Room::Library, 2), (Room::Storage, 2), (Room::Dojo, 1), (Room::Jail, 1), (Room::Webs, 1), (Room::Shrine, 1)];
+    let total: i32 = DRAW.iter().map(|e| e.1).sum();
+    let mut rooms = vec![None; n * floors as usize];
+    for (f, cells) in levels.iter().enumerate() {
+        for j in 0..d {
+            for i in 0..w {
+                if !cells[(j * w + i) as usize] {
+                    continue;
+                }
+                let mut k = rng.range(0, total);
+                let pick = DRAW.iter().find(|e| {
+                    k -= e.1;
+                    k < 0
+                });
+                let room = if (i, j) == stair || (f == 0 && (i, j) == (door, 0)) { Room::Hall } else { pick.map_or(Room::Hall, |e| e.0) };
+                rooms[(f * n) + (j * w + i) as usize] = Some(room);
+            }
+        }
+    }
+    // Une salle secrete au premier etage, la ou la murer n'isole rien.
+    let upper = &levels[1];
+    let mut candidates: Vec<(i32, i32)> = (0..d).flat_map(|j| (0..w).map(move |i| (i, j))).filter(|&(i, j)| upper[(j * w + i) as usize] && (i, j) != stair).collect();
+    for k in (1..candidates.len()).rev() {
+        candidates.swap(k, rng.range(0, k as i32 + 1) as usize);
+    }
+    let count = upper.iter().filter(|c| **c).count();
+    if let Some(&(i, j)) = candidates.iter().find(|&&c| reach(upper, w, d, stair, Some(c)).iter().filter(|s| **s).count() == count - 1) {
+        rooms[n + (j * w + i) as usize] = Some(Room::Secret);
+    }
+    Yashiki { w, d, floors, rooms, stair, door }
+}
+
+/// Une case du yashiki hante d'Aokigahara (le manoir des bois sombres) : par cases de huit blocs, des salles de six de
+/// haut ; poteaux de keyaki, murs de shikkui blanc, poutres et planchers de keyaki, fenetres shoji ; des portes de deux
+/// cases entre salles voisines (jamais dans la salle secrete) ; l'entree au sud ; une echelle de corde d'etage en
+/// etage ; sur chaque case du haut, un toit de tuiles en pyramide.
+fn yashiki(y: &Yashiki, x: i32, ly: i32, z: i32, r: u32) -> Cell {
+    use crate::woods::{self as w, id};
+    if ly < 0 || x < 0 || z < 0 || x > y.w * 8 || z > y.d * 8 {
+        return None;
+    }
+    let (post, planks) = (id(w::LOG, w::KEYAKI), id(w::PLANKS, w::KEYAKI));
+    let plaster = crate::dyes::concrete(crate::dyes::WHITE);
+    let (i, j) = (x.div_euclid(8), z.div_euclid(8));
+    let (ox, oz) = (x.rem_euclid(8), z.rem_euclid(8));
+    let xs: Vec<i32> = if ox == 0 { vec![i - 1, i] } else { vec![i] };
+    let zs: Vec<i32> = if oz == 0 { vec![j - 1, j] } else { vec![j] };
+    let cells: Vec<(i32, i32)> = xs.iter().flat_map(|a| zs.iter().map(move |b| (*a, *b))).collect();
+    let (f, fy) = (ly.div_euclid(6), ly.rem_euclid(6));
+    let here: Vec<Option<Room>> = cells.iter().map(|&(a, b)| y.room(f, a, b)).collect();
+    let ladder = Some((ROPE_LADDER, crate::signal::attach_index([-1, 0, 0]) << 1));
+    if here.iter().any(|c| c.is_some()) {
+        let wall_x = ox == 0;
+        let wall_z = oz == 0;
+        if fy == 0 {
+            if wall_x && wall_z {
+                return some(post);
+            }
+            // Le trou de l'echelle.
+            if (i, j) == y.stair && (ox, oz) == (1, 6) && f > 0 {
+                return ladder;
+            }
+            let room = if wall_x || wall_z { None } else { y.room(f, i, j) };
+            return some(if room == Some(Room::Dojo) { TATAMI } else { planks });
+        }
+        if wall_x && wall_z {
+            return some(post);
+        }
+        if wall_x || wall_z {
+            let along = if wall_x { oz } else { ox };
+            if fy == 5 {
+                return some(planks);
+            }
+            if here.iter().all(|c| c.is_some()) {
+                let secret = here.iter().any(|c| *c == Some(Room::Secret));
+                return if !secret && (3..=4).contains(&along) && fy <= 2 { some(AIR) } else { some(plaster) };
+            }
+            // L'entree, au sud du rez-de-chaussee.
+            if f == 0 && wall_z && j == 0 && i == y.door && (3..=4).contains(&ox) && fy <= 3 {
+                return some(AIR);
+            }
+            let secret = here.iter().any(|c| *c == Some(Room::Secret));
+            return some(if !secret && (2..=5).contains(&along) && (2..=3).contains(&fy) { SHOJI } else { plaster });
+        }
+        // Dans la salle.
+        if (i, j) == y.stair && (ox, oz) == (1, 6) && y.room(f + 1, i, j).is_some() {
+            return ladder;
+        }
+        return yashiki_room(y.room(f, i, j).unwrap_or(Room::Hall), ox, fy, oz, r);
+    }
+    // Les toits : une pyramide de tuiles sur chaque case du haut, en retrait d'une case a chaque rang.
+    let mut out = None;
+    for &(a, b) in &cells {
+        let Some(t) = y.top(a, b) else { continue };
+        let k = ly - (t + 1) * 6;
+        if !(0..=4).contains(&k) {
+            continue;
+        }
+        let (ex, ez) = (x - a * 8, z - b * 8);
+        let edge = ex.min(8 - ex).min(ez).min(8 - ez);
+        if edge == k {
+            return some(if k == 4 { KAWARA_SLAB } else { BRICK });
+        }
+        if edge > k {
+            out = some(AIR);
+        }
+    }
+    out
+}
+
+/// Le mobilier d'une salle du yashiki (ox, oz de 1 a 7, fy de 1 a 5) ; les abords des portes restent libres.
+fn yashiki_room(room: Room, ox: i32, fy: i32, oz: i32, r: u32) -> Cell {
+    use crate::woods::{self as w, id};
+    let door = (ox == 1 || ox == 7) && (3..=4).contains(&oz) || (oz == 1 || oz == 7) && (3..=4).contains(&ox);
+    let andon = some(LANTERN);
+    match (room, ox, fy, oz) {
+        (Room::Hall | Room::Secret, 1, 1, 1) | (Room::Hall | Room::Secret, 7, 1, 7) => andon,
+        (Room::Bedroom, 6, 1, 1) => Some((BED, bed_meta(2, false))),
+        (Room::Bedroom, 6, 1, 2) => Some((BED, bed_meta(2, true))),
+        (Room::Bedroom, 1, 1, 7) => andon,
+        (Room::Library, 1 | 7, 1..=3, 1 | 2 | 5 | 6 | 7) => some(BOOKSHELF),
+        (Room::Library, 4, 1, 5) => some(KENDAI),
+        (Room::Storage, 1, 1, 1 | 2) | (Room::Storage, 1, 2, 1) | (Room::Storage, 7, 1, 6) => Some((TARU, 2)),
+        (Room::Storage | Room::Webs | Room::Secret, 6, 1, 7) | (Room::Secret, 4, 1, 4) => Some((CHEST, LOOT_MANSION)),
+        (Room::Dojo, 2 | 6, 1, 6) => some(WARA),
+        (Room::Dojo, 2 | 6, 2, 6) => some(TARGET),
+        (Room::Jail, _, 1..=3, 5) => some(IRON_BARS),
+        (Room::Shrine, 3..=5, 1, 7) => some(VERMILION),
+        (Room::Shrine, 3 | 5, 2, 7) => andon,
+        (Room::Shrine, 4, 2, 7) => some(id(w::PLANKS, w::KEYAKI)),
+        (Room::Webs, _, 1..=4, _) if !door && hash(ox, fy, oz, r) % 3 == 0 => some(COBWEB),
+        _ => some(AIR),
+    }
+}
+
 /// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
 /// dans le mur est ; une lanterne hitodama allumee, accrochee au support du levier du milieu, tient deploye un poussoir
 /// gluant dont la tete retient le bloc qui ferme une niche. Baisser le levier du milieu eteint la lanterne ; mais le
@@ -1071,7 +1368,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -1140,11 +1437,12 @@ pub const P_JINMAKU: u16 = 21;
 pub const P_MAKIWARA: u16 = 22;
 pub const P_TAKIGI: u16 = 23;
 pub const P_CAMP: u16 = 24;
+pub const P_YASHIKI: u16 = 25;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 25] = [
+pub static PIECES: [Template; 26] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1170,6 +1468,7 @@ pub static PIECES: [Template; 25] = [
     piece([-2, 0, -1], [2, 2, 1], &[], true),
     piece([-2, 0, -1], [2, 2, 1], &[], true),
     piece([-6, 0, -6], [6, 4, 6], &[], true),
+    Template { lo: [-1, -12, -1], hi: [YASHIKI_MAX * 8 + 1, 24, YASHIKI_MAX * 8 + 1], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1330,7 +1629,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 9] = [(haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 10] = [(haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
 pub fn village_land(p: crate::pays::Pays) -> bool {
@@ -1392,6 +1691,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::JUNGLE_TEMPLES if matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
         haichi::RUINED_PORTALS => (Kind::Ruin, P_RUIN),
         haichi::CAMPS if camp_land(pays) => (Kind::Camp, P_CAMP),
+        haichi::MANSIONS if matches!(pays, crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden) => (Kind::Yashiki, P_YASHIKI),
         haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
         haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
         haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
@@ -1417,6 +1717,21 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     }
     if y <= sea + 1 || y > H as i32 - 40 {
         return None;
+    }
+    // Le yashiki : son plan tire de sa graine, son milieu sur le depart, au plus bas des coins d'un carre de cinq
+    // (getLowestY), jamais trop bas.
+    if kind == Kind::Yashiki {
+        let seed_p = rng.next();
+        let plan = yashiki_plan(seed_p);
+        let rot = rng.range(0, 4) as u8;
+        let low = [(-2, -2), (-2, 2), (2, -2), (2, 2)].iter().map(|(a, b)| ground(x + a, z + b)).min().unwrap();
+        if low <= sea + 2 {
+            return None;
+        }
+        let half = crate::hinagata::transform([plan.w * 4, 0, plan.d * 4], 0, rot);
+        let p = haichi::place(&VILLAGE_PLAN, P_YASHIKI, [x - half[0], low, z - half[2]], rot, 0, seed_p);
+        let site = Site { kind, x, z, y: low, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
     let pieces = if kind == Kind::Yagura {
         yagura_pieces(&mut rng, [x, y, z], sea, &ground)
@@ -1490,6 +1805,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Kamakura => &[haichi::IGLOOS],
         Kind::Yagura => &[haichi::OUTPOSTS],
         Kind::Camp => &[haichi::CAMPS],
+        Kind::Yashiki => &[haichi::MANSIONS],
     }
 }
 
@@ -1649,6 +1965,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed, true),
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
         P_CAMP => camp(dx, dy, dz),
+        P_YASHIKI => yashiki(&yashiki_plan(p.seed), dx, dy, dz, r),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),
@@ -1707,6 +2024,19 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                             c.b[i] = b;
                             // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
                             c.m[i] = if b == CHEST { m } else { crate::hinagata::turn_meta(b, m, 0, p.rot) };
+                        }
+                    }
+                    // Sous le yashiki, un soubassement de pierre jusqu'au sol (le manoir pose sur ses fondations).
+                    if p.t == P_YASHIKI {
+                        let d = p.local([x, base, z]);
+                        if yashiki_plan(p.seed).footprint(d[0], d[2]) {
+                            for y in (base - 12).max(2)..base {
+                                let i = idx(lx, y as usize, lz);
+                                if y >= h || !solid(c.b[i], c.m[i]) {
+                                    c.b[i] = COBBLE;
+                                    c.m[i] = 0;
+                                }
+                            }
                         }
                     }
                 }
@@ -1872,6 +2202,68 @@ mod tests {
         assert_eq!(block_at(&mut cache, p.world([-4, 1, -5])), (CHEST, LOOT_CAMP));
         assert_eq!(block_at(&mut cache, p.world([-4, 2, -3])).0, crate::dyes::wool(crate::dyes::BROWN));
         assert!(crate::gen::chest_loot(0, DEEP, p.world([-4, 1, -5]), LOOT_CAMP).iter().flatten().count() >= 1);
+    }
+
+    /// E6f : le yashiki hante se dresse dans les bois sombres : deux ou trois etages de salles, toutes reliees a
+    /// l'echelle sauf la salle secrete ; l'entree au sud, l'echelle d'etage en etage, les toits de tuiles, les
+    /// fondations ; ses sanzoku, onmyoji et kesaran ; ses coffres.
+    #[test]
+    fn the_haunted_yashiki() {
+        let mut cache = HashMap::new();
+        let s = super::find(DEEP, Kind::Yashiki, 0, 0, 40000).expect("un yashiki");
+        assert!(matches!(crate::gen::pays_at(DEEP, s.x, s.z), crate::pays::Pays::DarkForest | crate::pays::Pays::PaleGarden));
+        let p = layout_of(DEEP, &s).unwrap().pieces[0];
+        let plan = yashiki_plan(p.seed);
+        assert!((2..=3).contains(&plan.floors) && (4..=YASHIKI_MAX).contains(&plan.w) && (4..=YASHIKI_MAX).contains(&plan.d));
+        let mut rooms = HashMap::new();
+        for f in 0..plan.floors {
+            assert!(plan.room(f, plan.stair.0, plan.stair.1).is_some(), "l'echelle a l'etage {f}");
+            let cells: Vec<bool> = (0..plan.d).flat_map(|j| (0..plan.w).map(move |i| (i, j))).map(|(i, j)| plan.room(f, i, j).is_some_and(|r| r != Room::Secret)).collect();
+            let linked = reach(&cells, plan.w, plan.d, plan.stair, None);
+            assert_eq!(cells, linked, "a l'etage {f}, tout est relie");
+            for j in 0..plan.d {
+                for i in 0..plan.w {
+                    if let Some(r) = plan.room(f, i, j) {
+                        *rooms.entry(r).or_insert(0) += 1;
+                        assert!(f == 0 || plan.room(f - 1, i, j).is_some(), "rien ne flotte");
+                    }
+                }
+            }
+        }
+        assert_eq!(rooms.get(&Room::Secret).copied(), Some(1), "{rooms:?}");
+        assert!(rooms.len() >= 5, "{rooms:?}");
+        let at = |c: &mut HashMap<(i32, i32), Chunk>, d: [i32; 3]| block_at(c, p.world(d));
+        let (dx, (sx, sz)) = (plan.door * 8, plan.stair);
+        assert_eq!(at(&mut cache, [dx + 3, 1, 0]).0, AIR, "l'entree");
+        assert_eq!(at(&mut cache, [dx + 1, 1, 0]).0, crate::dyes::concrete(crate::dyes::WHITE), "le shikkui");
+        assert_eq!(at(&mut cache, [dx, 2, 0]).0, crate::woods::id(crate::woods::LOG, crate::woods::KEYAKI), "le poteau");
+        for ly in 1..=(plan.floors - 1) * 6 {
+            assert_eq!(at(&mut cache, [sx * 8 + 1, ly, sz * 8 + 6]).0, ROPE_LADDER, "l'echelle a {ly}");
+        }
+        let top = plan.top(sx, sz).unwrap();
+        assert_eq!(at(&mut cache, [sx * 8 + 4, (top + 1) * 6 + 4, sz * 8 + 4]).0, KAWARA_SLAB, "le faite");
+        assert_eq!(at(&mut cache, [sx * 8 + 2, (top + 1) * 6 + 2, sz * 8 + 4]).0, BRICK, "le toit");
+        let below = at(&mut cache, [dx + 4, -1, 4]).0;
+        assert!(below == COBBLE || natural(below), "les fondations : {below}");
+        // Les gens.
+        let mut folk = HashMap::new();
+        for cz in p.lo[2].div_euclid(16)..=p.hi[2].div_euclid(16) {
+            for cx in p.lo[0].div_euclid(16)..=p.hi[0].div_euclid(16) {
+                for (q, k) in residents(DEEP, cx, cz) {
+                    *folk.entry(k).or_insert(0) += 1;
+                    let fl = block_at(&mut cache, [q[0].floor() as i32, q[1] as i32 - 1, q[2].floor() as i32]).0;
+                    assert!(matches!(fl, TATAMI) || crate::woods::form(fl) == Some(crate::woods::PLANKS), "debout sur le plancher : {fl}");
+                }
+            }
+        }
+        assert!(folk.keys().all(|k| matches!(*k, crate::mobs::SANZOKU | crate::mobs::ONMYOJI | crate::mobs::KESARAN)));
+        assert!(folk.get(&crate::mobs::SANZOKU).copied().unwrap_or(0) >= 1, "{folk:?}");
+        let (w, d) = (plan.w, plan.d);
+        let chest = (0..plan.floors).flat_map(|f| (0..d).flat_map(move |j| (0..w).map(move |i| (f, i, j)))).find(|&(f, i, j)| matches!(plan.room(f, i, j), Some(Room::Storage | Room::Webs))).map(|(f, i, j)| [i * 8 + 6, f * 6 + 1, j * 8 + 7]);
+        if let Some(c) = chest {
+            assert_eq!(at(&mut cache, c), (CHEST, LOOT_MANSION));
+            assert!(crate::gen::chest_loot(0, DEEP, p.world(c), LOOT_MANSION).iter().flatten().count() >= 1);
+        }
     }
 
     fn block_at(cache: &mut HashMap<(i32, i32), Chunk>, p: [i32; 3]) -> (B, u8) {
