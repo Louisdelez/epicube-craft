@@ -95,11 +95,7 @@ fn columns(pos: Vec3) -> impl Iterator<Item = (i32, i32)> {
 
 /// Glissance d'un bloc (Block.getFriction) : 0,98 pour la glace, 0,8 pour le mochi (le bloc de slime), 0,6 sinon.
 pub(crate) fn friction(b: B) -> f64 {
-    match b {
-        ICE => 0.98,
-        MOCHI_BLOCK => 0.8,
-        _ => 0.6,
-    }
+    shared::blocks::friction(b) as f64
 }
 
 /// Frottement du sol juste sous la barque (getGroundFriction) : la moyenne de ce qu'elle touche, 0 si rien.

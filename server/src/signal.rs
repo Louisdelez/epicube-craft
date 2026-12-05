@@ -59,7 +59,7 @@ pub(crate) fn instrument(below: B) -> u8 {
         CRYSTAL => 6,
         WOOL => 7,
         x if shared::dyes::wool_color(x).is_some() => 7,
-        ICE => 8,
+        ICE | shared::kori::ASSHUKU | shared::kori::AOGORI => 8,
         BONE_BLOCK => 9,
         IRON_BLOCK => 10,
         SOUL_SAND => 11,

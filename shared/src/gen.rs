@@ -1808,6 +1808,8 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         Beach | SnowyBeach | Desert => (SAND, SAND),
         WarmOcean | LukewarmOcean | DeepLukewarmOcean if under => (SAND, SAND),
         p if p.is_ocean() && under => (GRAVEL, GRAVEL),
+        // Les sommets geles : de la glace tassee par plaques dans la neige.
+        FrozenPeaks if n() > 0.2 => (crate::kori::ASSHUKU, crate::kori::ASSHUKU),
         FrozenPeaks | JaggedPeaks | SnowySlopes => (SNOW, STONE),
         MushroomFields if !under => (KINSHI, DIRT),
         // Le canyon : sable rouge au bas, terre cuite en strates sur les reliefs (le marqueur SUYAKI se change en
@@ -1986,6 +1988,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 } else {
                     STONE
                 };
+                // Les pics de pierre : des veines de calcite dans la roche du dessus.
+                if seed.deep() && pays == Pays::StonyPeaks && b == STONE && y > h - 10 && calcite_vein(seed, x, y, z) {
+                    b = crate::ishi::block(crate::ishi::HOKAI);
+                }
                 // Le canyon : les strates sous son sol et dans ses reliefs, jusqu'un peu sous la mer.
                 if mesa && solid && !bedrock && (b == SUYAKI || ((b == STONE || b == SLATE) && y >= sea - 8)) {
                     b = band(seed, x, y, z);
@@ -2804,10 +2810,71 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     jungle_vines(&mut c, seed, cx, cz, &biomes);
     surface_mushrooms(&mut c, seed, cx, cz);
     fruit_patches(&mut c, seed, cx, cz);
+    if seed.deep() {
+        ice_features(&mut c, seed, cx, cz, &lands, &hs);
+    }
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
     freeze_top(&mut c, seed, &biomes, &lands, &hs);
     c
+}
+
+/// Les veines de calcite des pics de pierre : des bandes inclinees qui ondulent.
+fn calcite_vein(seed: Seed, x: i32, y: i32, z: i32) -> bool {
+    let w = noise2(x as f64 / 28.0, z as f64 / 28.0, seed.wrapping_add(77)) * 6.0;
+    ((y as f32 + w + x as f32 * 0.15) as i32).rem_euclid(9) < 2
+}
+
+/// Les glaces des pays froids (generation 2) : les colonnes de glace tassee de la foret de juhyo (IceSpikeFeature :
+/// trois par chunk, une grande colonne sur soixante) et les icebergs des mers d'Okhotsk (IcebergFeature : un chunk sur
+/// seize, une glace bleue au coeur une fois sur douze), poses au milieu de leur chunk.
+fn ice_features(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, lands: &[[Pays; 16]; 16], hs: &[[i32; 16]; 16]) {
+    let mut rng = Rng::new(hash(cx, 19, cz, seed.wrapping_add(4711)) as u64);
+    let disc = |c: &mut Chunk, lx: i32, y: i32, lz: i32, r: f32, b: B, only_air: bool| {
+        let ri = r.ceil() as i32;
+        for dz in -ri..=ri {
+            for dx in -ri..=ri {
+                let (x, z) = (lx + dx, lz + dz);
+                if !(0..16).contains(&x) || !(0..16).contains(&z) || !(1..H as i32 - 1).contains(&y) || (dx * dx + dz * dz) as f32 > r * r + 0.3 {
+                    continue;
+                }
+                let cur = c.get(x as usize, y as usize, z as usize);
+                if !only_air || matches!(cur, AIR | SNOW_LAYER | TALLGRASS | WATER | ICE) {
+                    c.set(x as usize, y as usize, z as usize, b);
+                }
+            }
+        }
+    };
+    for _ in 0..3 {
+        let (lx, lz) = (rng.range(3, 13), rng.range(3, 13));
+        if lands[lz as usize][lx as usize] != Pays::IceSpikes {
+            continue;
+        }
+        let h = hs[lz as usize][lx as usize];
+        if h <= seed.sea() {
+            continue;
+        }
+        let big = rng.range(0, 60) == 0;
+        let (height, base) = if big { (rng.range(18, 46), 2.6) } else { (rng.range(5, 11), 1.6 + rng.range(0, 2) as f32 * 0.5) };
+        for dy in -2..height {
+            let k = 1.0 - dy.max(0) as f32 / height as f32;
+            disc(c, lx, h + 1 + dy, lz, (base * k).max(0.4), crate::kori::ASSHUKU, dy >= 0);
+        }
+    }
+    let (lx, lz) = (8, 8);
+    if matches!(lands[lz][lx], Pays::FrozenOcean | Pays::DeepFrozenOcean) && hs[lz][lx] < seed.sea() - 3 && rng.range(0, 16) == 0 {
+        let blue = rng.range(0, 12) == 0;
+        let (top, r0) = (rng.range(6, 16), 3.0 + rng.range(0, 3) as f32);
+        let sea = seed.sea();
+        for y in sea - 6..=sea + top {
+            let k = if y <= sea { 1.0 - (sea - y) as f32 / 8.0 } else { 1.0 - (y - sea) as f32 / (top + 1) as f32 };
+            let r = (r0 * k).max(0.5);
+            disc(c, lx as i32, y, lz as i32, r, crate::kori::ASSHUKU, false);
+            if blue && r > 1.5 {
+                disc(c, lx as i32, y, lz as i32, r - 1.5, crate::kori::AOGORI, false);
+            }
+        }
+    }
 }
 
 /// La neige du dessus (FreezeTopLayerFeature) : dans les plaines enneigees et sur les sommets, une couche de neige
@@ -2867,6 +2934,43 @@ mod tests {
         assert!(c.b.iter().filter(|b| **b == KINSHI).count() > 10);
         assert!(count(Pays::SunflowerPlains, &|b| b == crate::flowers::HIMAWARI) > 0);
         assert!((0..40).map(|y| band(seed, 0, 150 + y, 0)).any(|b| b != SUYAKI));
+    }
+
+    /// E2d : les pics de glace tassee dans la plaine des pics, la glace tassee sur les pics geles, la calcite dans les
+    /// pics pierreux, des icebergs dans les mers gelees.
+    #[test]
+    fn the_cold_pays_have_their_ice() {
+        use crate::kori::{AOGORI, ASSHUKU};
+        let hokai = crate::ishi::block(crate::ishi::HOKAI);
+        let seed = Seed::current(7);
+        let find = |want: Pays| (0..300).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| (-1..=1).all(|i| (-1..=1).all(|j| pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap_or_else(|| panic!("pas de {want:?}"));
+        let around = |want: Pays, n: i32, test: &dyn Fn(B) -> bool| {
+            let (x, z) = find(want);
+            (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i, j))).map(|(i, j)| generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j).b.iter().filter(|b| test(**b)).count()).sum::<usize>()
+        };
+        assert!(around(Pays::IceSpikes, 2, &|b| b == ASSHUKU) > 30);
+        assert!(around(Pays::FrozenPeaks, 1, &|b| b == ASSHUKU) > 10);
+        assert!(around(Pays::StonyPeaks, 1, &|b| b == hokai) > 0);
+        // Les icebergs : un troncon sur seize des mers gelees, au-dessus de l'eau.
+        let mut bergs = 0;
+        'scan: for i in -60..60 {
+            for j in -60..60 {
+                let (x, z) = (i * 16 * 7 + 8, j * 16 * 7 + 8);
+                if !matches!(pays_at(seed, x, z), Pays::FrozenOcean | Pays::DeepFrozenOcean) {
+                    continue;
+                }
+                for k in 0..4 {
+                    let c = generate(SURFACE, seed, (x >> 4) + k, z >> 4);
+                    if (0..16).any(|y| c.get(8, (seed.sea() + 2 + y) as usize, 8) == ASSHUKU || c.get(8, (seed.sea() + 2 + y) as usize, 8) == AOGORI) {
+                        bergs += 1;
+                        if bergs >= 2 {
+                            break 'scan;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bergs >= 2, "{bergs} icebergs");
     }
 
     /// E2a : les pays de la generation 2 suivent le climat : la plupart se rencontrent, les mers sont sous l'eau,

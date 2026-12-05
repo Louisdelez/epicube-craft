@@ -60,6 +60,7 @@ pub mod kumiki;
 pub mod kensa;
 pub mod chikei;
 pub mod pays;
+pub mod kori;
 pub mod ema;
 pub mod kakejiku;
 pub mod shinbitsu;

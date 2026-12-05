@@ -9587,6 +9587,40 @@ pub fn paint(img: &mut Img) {
         .blit(img, t::SHIKEN + state, 255);
     }
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
+    // La glace tassee : un bleu laiteux, mat, aux fines failles blanches ; la glace bleue : un bleu profond et lisse,
+    // aux reflets clairs.
+    let grain = |x: f32, y: f32, k: u32| {
+        let (a, b) = (x as u32, y as u32);
+        (a.wrapping_mul(73_856_093) ^ b.wrapping_mul(19_349_663) ^ k.wrapping_mul(83_492_791)) % 1000
+    };
+    drawn(true, move |x, y| {
+        let crack = ((x * 0.9 + y * 0.35) % 11.0 < 0.9 && (y as i32 / 4) % 3 != 1) || ((y * 1.1 - x * 0.3).rem_euclid(13.0) < 0.8 && (x as i32 / 5) % 2 == 0);
+        let g = grain(x, y, 1);
+        if crack {
+            0xFFE8_F2FC
+        } else if g < 140 {
+            0xFF8E_B4D8
+        } else if g < 320 {
+            0xFFA4_C4E4
+        } else {
+            0xFF98_BCE0
+        }
+    })
+    .blit(img, t::ASSHUKU, 255);
+    drawn(true, move |x, y| {
+        let shine = ((x + y) % 16.0 - 8.0).abs() < 1.0 && (x - y).abs() < 14.0;
+        let g = grain(x, y, 2);
+        if shine {
+            0xFFB8_E0FF
+        } else if g < 120 {
+            0xFF4E_86D8
+        } else if g < 300 {
+            0xFF68_9CE8
+        } else {
+            0xFF5A_92E0
+        }
+    })
+    .blit(img, t::AOGORI, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.
     let wet: &Pal = &[('a', 0x2A1C14), ('b', 0x3A281C), ('c', 0x4A3426)];
@@ -10085,6 +10119,31 @@ fn moon_phases(img: &mut Img) {
                 c = [c[0] / 8, c[1] / 8, c[2] / 7, c[3] / 3];
             }
             img.set_px(dx + x, dy + y, c);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    /// E2d : les glaces tassee et bleue sont peintes, bleutees pour les glaces, et rien ne les efface.
+    #[test]
+    fn the_new_ices_are_painted() {
+        use shared::blocks::t;
+        let mut img = crate::atlas::build();
+        let _ = crate::models::build(&mut img);
+        let _ = crate::items3d::build(&mut img);
+        let (at, tl) = (crate::atlas::AT, crate::atlas::TILE);
+        let px = |tile: u16| {
+            let (page, k) = (tile as usize / 1024, tile as usize % 1024);
+            let (ox, oy) = ((k % 32) * tl, (k / 32) * tl);
+            let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
+            [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
+        };
+        for tile in [t::ASSHUKU, t::AOGORI] {
+            assert!(px(tile)[3] > 0, "tuile {tile} vide");
+        }
+        for tile in [t::ASSHUKU, t::AOGORI] {
+            let p = px(tile);
+            assert!(p[2] > p[0], "tuile {tile} pas bleue : {p:?}");
         }
     }
 }

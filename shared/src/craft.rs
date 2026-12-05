@@ -476,6 +476,9 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["I I", " I "], &[('I', IRON_INGOT)], BUCKET, 1);
         add(&mut v, &["I ", " F"], &[('I', IRON_INGOT), ('F', FLINT)], LIGHTER, 1);
         add(&mut v, &["III", "III", "III"], &[('I', IRON_INGOT)], IRON_BLOCK as Id, 1);
+        // Neuf glaces font une glace tassee, neuf glaces tassees une glace bleue.
+        add(&mut v, &["III", "III", "III"], &[('I', ICE as Id)], crate::kori::ASSHUKU as Id, 1);
+        add(&mut v, &["III", "III", "III"], &[('I', crate::kori::ASSHUKU as Id)], crate::kori::AOGORI as Id, 1);
         // Le phare tōrō : trois verres, l'etoile d'Orochi entre deux, trois obsidiennes dessous.
         add(&mut v, &["GGG", "GSG", "OOO"], &[('G', crate::blocks::GLASS as Id), ('S', OROCHI_HOSHI), ('O', crate::blocks::OBSIDIAN as Id)], crate::toro::TORO as Id, 1);
         // Le shinbitsu : huit obsidiennes autour d'une perle d'esprit (l'oeil de Ryujin viendra avec E7).

@@ -133,7 +133,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:snow` | couche de neige de 1 à 8 étages ; 0,1 ; pelle | — | absent | couches de neige poudreuse « yuki » |
 | `minecraft:powder_snow` | on s'y enfonce et on gèle ; s'escalade en bottes de cuir | — | absent | « Neige de yuki-onna » |
 | `minecraft:ice` | 0,5 ; pioche ; ne donne rien ; glisse (0,98) ; devient eau si on la casse, fond à la lumière ≥ 12 | Glace `ICE` blocks.rs:21 | différent : glisse comme il faut (`client/src/lib.rs:2051`) mais ne fond pas et ne laisse pas d'eau | — |
-| `minecraft:packed_ice` `minecraft:blue_ice` (×2) | glace compacte (0,5, ne fond pas) ; glace bleue (2,8, glisse 0,989) | — | absent | glace du lac Suwa, glace bleue de la mer d'Okhotsk |
+| `minecraft:packed_ice` `minecraft:blue_ice` (×2) | glace compacte (0,5, ne fond pas) ; glace bleue (2,8, glisse 0,989) | glace tassée `kori::ASSHUKU` et glace bleue aogōri `kori::AOGORI` (E2d) | identique : 0,5 et 2,8, ne fondent pas, Toucher de soie seul, glissance 0,98 et 0,989, recettes de neuf | glace du lac Suwa, glace bleue de la mer d'Okhotsk |
 | `minecraft:frosted_ice` | glace temporaire des Semelles givrantes | — | absent | givre laissé par les waraji de yuki-onna |
 | `minecraft:obsidian` | 50/1 200 ; pioche diamant ; cadre de portail | `OBSIDIAN` blocks.rs:31 | identique | — |
 | `minecraft:crying_obsidian` | 50/1 200 ; lumière 10 ; sert à l'ancre de réapparition | — | absent | « Obsidienne en larmes » de Yomi |

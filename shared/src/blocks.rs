@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kensa::END;
+pub const HIGH_END: B = crate::kori::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1155,6 +1155,9 @@ pub mod t {
     /// echoue) : au bas de la sixieme page, juste avant l'archeologie.
     pub const KENSA: u16 = PAGE5 + 1024 + 26 * 32 + 12;
     pub const SHIKEN: u16 = KENSA + 4;
+    /// La glace tassee, la glace bleue (voir `crate::kori`).
+    pub const ASSHUKU: u16 = KENSA + 8;
+    pub const AOGORI: u16 = KENSA + 9;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -2084,6 +2087,17 @@ pub fn segmented(b: B) -> bool {
     crate::flowers::petals(b) || b == OCHIBA
 }
 
+/// La glissance d'un bloc (Block.getFriction) : 0,98 pour la glace et la glace tassee, 0,989 pour la glace bleue,
+/// 0,8 pour le mochi (le bloc de slime), 0,6 sinon.
+pub fn friction(b: B) -> f32 {
+    match b {
+        ICE | crate::kori::ASSHUKU => 0.98,
+        crate::kori::AOGORI => 0.989,
+        MOCHI_BLOCK => 0.8,
+        _ => 0.6,
+    }
+}
+
 /// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde, les lianes tsuta et hozuki.
 pub fn climbable(b: B) -> bool {
     matches!(b, ROPE_LADDER | TSUTA | HOZUKI | HOZUKI_PLANT | crate::ashiba::ASHIBA)
@@ -2481,6 +2495,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::hinagata::KUHAKU => t::KUHAKU_ICON,
         crate::kensa::KENSA => t::KENSA + crate::kensa::mode(m) as u16,
         crate::kensa::SHIKEN => t::SHIKEN + (m & 3) as u16,
+        crate::kori::ASSHUKU => t::ASSHUKU,
+        crate::kori::AOGORI => t::AOGORI,
         crate::kumiki::KUMIKI => {
             let front = crate::kumiki::front(m) as usize;
             t::KUMIKI + if f == front { 0 } else if f == (front ^ 1) { 2 } else { 1 }

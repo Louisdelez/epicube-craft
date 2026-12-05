@@ -3594,12 +3594,8 @@ impl App {
                 }
             } else if self.on_ground {
                 (
-                    match under {
-                        shared::blocks::ICE => 0.8918,
-                        // Le mochi glisse un peu (0,8 x 0,91).
-                        shared::blocks::MOCHI_BLOCK => 0.728,
-                        _ => 0.546,
-                    },
+                    // La glissance du sol, freinee par l'air (x 0,91) : 0,546 d'ordinaire, 0,8918 sur la glace.
+                    shared::blocks::friction(under) * 0.91,
                     speed,
                 )
             } else {
