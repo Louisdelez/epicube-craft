@@ -3466,6 +3466,24 @@ fn ishi_tiles(img: &mut Img) {
     ashiba(0).blit(img, at(234), 255);
     ashiba(1).blit(img, at(235), 255);
     ashiba(2).blit(img, at(236), 255);
+    // La tokonoma : un fond de soie tissee et un cadre de laque ; la hotaru-tokonoma : un fond de nuit pique de
+    // lueurs et un cadre d'un bleu-vert luisant.
+    for (k, (back, wood, glow)) in [(0xC8A878u32, 0x3A2418u32, false), (0x1A2E48, 0x2A8A8A, true)].into_iter().enumerate() {
+        drawn(true, move |x, y| {
+            let g = (shared::util::hash(x as i32, y as i32, k as i32, 451) & 15) as f32;
+            let weave = if (x as i32 / 2 + y as i32 / 2) % 2 == 0 { 1.04 } else { 0.94 };
+            let c = if glow && g > 13.5 { 0x9AF4E8 } else { tone(back, weave + g * 0.006) };
+            0xFF00_0000 | c
+        })
+        .blit(img, t::TOKONOMA + 2 * k as u16, 255);
+        drawn(true, move |x, y| {
+            let g = (shared::util::hash(x as i32, y as i32, k as i32, 452) & 15) as f32;
+            let grain = ((y * 0.7 + (x * 0.3).sin() * 2.0) as i32 % 5) as f32;
+            let c = if glow && (x as i32 + y as i32) % 9 == 0 { 0x8AF0E0 } else { tone(wood, 0.85 + grain * 0.05 + g * 0.004) };
+            0xFF00_0000 | c
+        })
+        .blit(img, t::TOKONOMA + 2 * k as u16 + 1, 255);
+    }
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     funki(false).blit(img, at(229), 255);
     funki(true).blit(img, at(230), 255);

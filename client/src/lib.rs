@@ -435,6 +435,11 @@ enum Tex<'a> {
 
 /// Repere (x, haut, avant) d'un objet tourne de `yaw` autour de la verticale.
 /// Il est direct, comme celui de Blockbench : un modele s'affiche tel qu'on l'y voit, sans effet miroir.
+/// Ce qui montre des objets a chaque image : les tanas, les tokonoma.
+fn shows_items(b: B) -> bool {
+    shared::woods::is_shelf(b) || shared::tokonoma::is(b)
+}
+
 fn yaw_basis(yaw: f32) -> [Vec3; 3] {
     [Vec3::new(yaw.cos(), 0.0, -yaw.sin()), Vec3::Y, Vec3::new(yaw.sin(), 0.0, yaw.cos())]
 }
@@ -1626,7 +1631,7 @@ impl App {
                                 list.push(cell(i));
                             } else if (slo..=shi).contains(b) && shared::woods::is_sign(*b) {
                                 signs.push(cell(i));
-                            } else if shared::woods::is_shelf(*b) {
+                            } else if shows_items(*b) {
                                 tanas.push(cell(i));
                             } else if *b == shared::flowers::KUSUDAMA {
                                 spores.push(cell(i));
@@ -2330,10 +2335,10 @@ impl App {
                 list.push(pos);
             }
         }
-        if shared::woods::is_shelf(old) != shared::woods::is_shelf(b) {
+        if shows_items(old) != shows_items(b) {
             let list = self.tanas.entry(key).or_default();
             list.retain(|p| *p != pos);
-            if shared::woods::is_shelf(b) {
+            if shows_items(b) {
                 list.push(pos);
             }
         }
@@ -4332,6 +4337,31 @@ impl App {
                 let (lx, ly, lz) = ((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
                 let i = idx(lx, ly, lz);
                 let (b, m) = (c.b[i], c.m[i]);
+                // La tokonoma : son objet a plat contre le fond, tourne de son huitieme ; celui de la
+                // hotaru-tokonoma luit.
+                if shared::tokonoma::is(b) {
+                    let id = c.art_at(lx, ly, lz) as u16;
+                    if id == 0 {
+                        continue;
+                    }
+                    let m3 = shared::tokonoma::face(m);
+                    let fwd = Vec3::new(m3[0] as f32, m3[1] as f32, m3[2] as f32);
+                    let up0 = if m3[1] != 0 { Vec3::new(0.0, 0.0, -(m3[1] as f32)) } else { Vec3::Y };
+                    let right0 = up0.cross(fwd);
+                    let a = shared::tokonoma::turn(m) as f32 * std::f32::consts::FRAC_PI_4;
+                    let (sa, ca) = a.sin_cos();
+                    let (right, up) = (right0 * ca - up0 * sa, up0 * ca + right0 * sa);
+                    let at = corner + Vec3::from(shared::tokonoma::item_center(m));
+                    let l = self.light_at(corner + Vec3::splat(0.5));
+                    let l = if b == shared::tokonoma::HOTARU { [l[0], 255, l[2], l[3]] } else { l };
+                    let solid = blocks::is_block_item(id) && matches!(blocks::shape(id), Shape::Cube | Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Gate | Shape::Shelf);
+                    let (at, size) = if solid { (at + fwd * 0.13, 0.3) } else { (at + fwd * 0.02, 0.5) };
+                    match shapes.get(&id) {
+                        Some(parts) => push_item(&mut ents, parts, at, [right, up, fwd], size, l),
+                        None => push_box(&mut ents, at, [right, up, fwd], Vec3::ZERO, Vec3::new(0.2, 0.2, 0.01), [255; 4], Tex::Tile(items::icon(id)), l),
+                    }
+                    continue;
+                }
                 if !shared::woods::is_shelf(b) {
                     continue;
                 }

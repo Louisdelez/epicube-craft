@@ -600,6 +600,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             0 => audio::play_tuned("plouf", Some(at), 1.0, 0.5, audio::RANGE * 1.5),
             _ => audio::play_tuned("plouf", Some(at), 0.5, 0.4, audio::RANGE),
         },
+        // Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).
+        kind::TOKONOMA => match pitch {
+            0 => audio::play_tuned("pose", Some(at), 0.6, 1.2, audio::RANGE),
+            1 => audio::play_tuned("pose", Some(at), 0.4, 1.7, audio::RANGE * 0.6),
+            _ => audio::play_tuned("casse_bois", Some(at), 0.5, 1.5, audio::RANGE),
+        },
         kind::GOKE => match pitch {
             0 => audio::play_tuned("plouf", Some(at), 0.25, 0.7, audio::RANGE * 0.5),
             1 => audio::play_tuned("gong", Some(at), 0.5, 0.45, audio::RANGE),

@@ -239,8 +239,8 @@ Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré u
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:item_frame` | montre un objet, rotation 8 positions → signal du comparateur, carte | — | absent | **Tokonoma** murale (niche de présentation) |
-| `minecraft:glow_item_frame` | idem, lumineux (encre luisante) | — | absent | Tokonoma à encre de hotaru-ika |
+| `minecraft:item_frame` | montre un objet, rotation 8 positions → signal du comparateur, carte | D16d : `tokonoma::TOKONOMA` | fait (un bloc et non une entité) | **Tokonoma** murale (niche de présentation) |
+| `minecraft:glow_item_frame` | idem, lumineux (encre luisante) | D16d : `tokonoma::HOTARU` | fait (un bloc et non une entité) | Tokonoma à encre de hotaru-ika |
 | `minecraft:painting` | 50+ motifs de tailles 1×1 à 4×4 | — | absent | **Kakejiku** (rouleaux suspendus) et estampes ukiyo-e originales |
 | `minecraft:armor_stand` | porte une armure complète, poses, petit/bras via commandes | — | absent | **Yoroi-kake** (présentoir d'armure de samouraï) |
 | `minecraft:leash_knot` | nœud de laisse sur une clôture ; laisse (10 blocs) | — | absent | Nœud de **shimenawa** ; laisse de corde de paille |

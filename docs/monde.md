@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## La tokonoma
+
+Huit baguettes autour d'un cuir font une **tokonoma**, la niche où l'on expose un objet ; avec une encre de hotaru-ika, une **hotaru-tokonoma**, dont l'objet luit dans le noir. Elle s'accroche contre une face pleine, dans les six sens (au mur, au sol, au plafond), ne retient pas les corps et tombe si on lui retire son appui. Vide, un clic droit y pose un exemplaire de l'objet tenu (en créatif, il reste en main) ; garnie, un clic droit le tourne d'un huitième de tour. Frappée garnie, elle laisse tomber son objet (en créatif, il disparaît) ; frappée vide, elle se décroche. Une balance onmyō dont l'entrée est un bloc plein lit la tokonoma accrochée de l'autre côté de ce bloc : 0 vide, sinon 1 à 8 selon le tour de l'objet. Vitrine : `EPICUBE_DEMO=tokonoma`.
+
 ## Les têtes
 
 Au crâne de gashadokuro s'ajoutent six **têtes** : le crâne de samourai squelette, la tête d'oni, la tête de joueur, la tête de chōchin-obake, la tête de Ryūjin et la tête d'inoshishi-bito. Comme le crâne, elles se posent au sol (en seize directions) ou contre un mur, tiennent sans appui, se cassent d'un coup et se portent sur la tête. Quand une chōchin-obake chargée par la foudre saute, la première créature à tête qu'elle tue y laisse la sienne (une seule par explosion) : le samourai squelette son crâne, l'oni sa tête, la chōchin-obake la sienne, le gashadokuro son crâne, l'inoshishi-bito la sienne. Une tête portée trompe les siens : un samourai squelette voit deux fois moins loin qui porte un crâne de samourai, un oni qui porte une tête d'oni, une chōchin-obake qui porte la sienne, les inoshishi-bito qui porte une tête d'inoshishi-bito. Seul le crâne de gashadokuro appelle Orochi. Vitrine : `EPICUBE_DEMO=kubi`.
@@ -1185,6 +1189,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- La tokonoma (D16d) : c'est un bloc et non une entité (on ne la pose pas là où il y a déjà un bloc, et elle ne se met pas dans la même case qu'une autre) ; les blocs exposés sont dessinés à plat ; un ezu exposé ne montre pas sa carte, et ne marque pas la tokonoma sur la carte ; les flèches la traversent ; pas de tokonoma invisible.
 - Les têtes (D16c) : la tête de joueur n'a pas de visage propre (pas de peau) ; les têtes de Ryūjin et d'inoshishi-bito ne bougent pas sous un signal ; une tête sur un taiko ne joue pas le cri de sa créature ; la tête de Ryūjin viendra avec le navire de la Fin ; les katagami du crâne et du chōchin attendent encore.
 - L'ashiba (D16b) : il n'est jamais gorgé d'eau ; une créature ne se baisse pas pour descendre ; un ashiba posé à sept qui tombe ne se repose pas en tombant sur un autre.
 - Le hachi (D16a) : le choix de la plante au clic du milieu donne le pot vide ; quelques plantes de Minecraft (racines de Yomi, propagule pendue) n'y vont pas encore.

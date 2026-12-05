@@ -47,6 +47,7 @@ mod kanketsu;
 mod hachi;
 mod ashiba;
 mod kubi;
+mod tokonoma;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1043,6 +1044,7 @@ impl Server {
             Ok("hachi") => srv.demo_hachi(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
+            Ok("tokonoma") => srv.demo_tokonoma(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2790,6 +2792,10 @@ impl Server {
         if b == blocks::TRIPWIRE && self.clients.get(&id).is_some_and(|c| c.held() != Some(items::SHEARS)) {
             self.trip_hooks(pos);
         }
+        // La tokonoma garnie frappee laisse tomber son objet, et reste (voir `tokonoma`).
+        if shared::tokonoma::is(b) && self.tokonoma_hit(id, pos, m) {
+            return;
+        }
         // La tama du Ryujin frappee saute ailleurs (DragonEggBlock.attack) ; seul le mode creatif la casse.
         if b == blocks::RYU_TAMA && self.clients.get(&id).is_some_and(|c| c.mode != shared::rules::CREATIVE) {
             self.egg_hop(pos);
@@ -3165,6 +3171,8 @@ impl Server {
                 blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
                 // Un hachi : la plante tenue y va, ou la sienne revient (voir `hachi`).
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
+                // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
+                _ if shared::tokonoma::is(b) && self.tokonoma_use(id, pos, b, bm) => return true,
                 // Le bonsho sonne.
                 blocks::BONSHO => {
                     self.ring_bell(pos);
@@ -3901,6 +3909,8 @@ impl Server {
             b if shared::copper::is_rod(b) => attach << 1,
             // Les pousses de suishō et le cristal pointent hors de la face visee (AmethystClusterBlock.getStateForPlacement).
             b if shared::suisho::is_crystal(b) => shared::suisho::facing(normal),
+            // La tokonoma regarde hors de la face visee (HangingEntityItem.useOn).
+            b if shared::tokonoma::is(b) => shared::tokonoma::meta(normal, 0),
             // La concretion pend si l'on regarde en haut et qu'elle le peut, sinon elle se dresse, et l'inverse ; son
             // epaisseur d'apres ses voisines, soudee a une pointe opposee sauf en se baissant
             // (PointedDripstoneBlock.getStateForPlacement).

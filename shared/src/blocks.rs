@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::dokuro::HEADS_END;
+pub const HIGH_END: B = crate::tokonoma::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -614,6 +614,7 @@ pub fn container_slots(b: B) -> usize {
         _ if crate::woods::is_shelf(b) => crate::tana::SLOTS,
         SHODANA => crate::shodana::SLOTS,
         KENDAI => 1,
+        _ if crate::tokonoma::is(b) => 1,
         _ => 27,
     }
 }
@@ -1102,6 +1103,10 @@ pub mod t {
     pub const ITEM_LATE4: u16 = KURA0 + 162;
     /// La suite encore (`items::LATE_BASE` + 72 et au-dela) : seize places, apres celles-ci.
     pub const ITEM_LATE5: u16 = KURA0 + 178;
+    /// La decoration (D16), apres les objets tardifs : d'abord la tokonoma (son fond de cuir, son cadre ; ceux de la
+    /// hotaru-tokonoma).
+    pub const DECOR0: u16 = KURA0 + 200;
+    pub const TOKONOMA: u16 = DECOR0;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1192,7 +1197,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1282,6 +1287,8 @@ pub fn solid(b: B, m: u8) -> bool {
     match shape(b) {
         // L'ashiba se traverse (on tient sur son dessus : voir `physics`).
         Shape::Pod if b == crate::ashiba::ASHIBA => false,
+        // La tokonoma ne retient rien.
+        Shape::Pod if crate::tokonoma::is(b) => false,
         // Le voile d'un torii allume (bit 1) se traverse.
         Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
         // Une seule couche de neige ne retient rien.
@@ -1599,6 +1606,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
         Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
         Shape::Pod if b == crate::ashiba::ASHIBA => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
+        Shape::Pod if crate::tokonoma::is(b) => vec![crate::tokonoma::frame(m)],
         Shape::Pod if crate::sasayaki::is(b) => vec![crate::sasayaki::SLAB],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
@@ -1770,6 +1778,10 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     // L'ashiba : ses planchers, ses poteaux, ses croisillons.
     if b == crate::ashiba::ASHIBA {
         return crate::ashiba::parts(m);
+    }
+    // La tokonoma : son fond, son cadre.
+    if crate::tokonoma::is(b) {
+        return crate::tokonoma::parts(b, m);
     }
     // Le phare tōrō : sa lanterne de verre, son socle d'obsidienne, son coeur.
     if b == crate::toro::TORO {

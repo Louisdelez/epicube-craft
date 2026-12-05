@@ -1263,6 +1263,7 @@ pub fn needs_support(b: B) -> bool {
     matches!(shape(b), Shape::Cross | Shape::Flat | Shape::Thin | Shape::Ladder | Shape::Mat | Shape::Candle | Shape::Banner | Shape::Bamboo)
         || matches!(b, CACTUS | SATSUKI | SATSUKI_HANA | AKITABUKI | AKITABUKI_E | KAKAO | SARU | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE | crate::umihotaru::UMIHOTARU)
         || crate::suisho::is_crystal(b)
+        || crate::tokonoma::is(b)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1281,6 +1282,8 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         STALACTITE | crate::kanketsu::TOGE if m & 1 == 1 => [0, 1, 0],
         // Les pousses de suishō et le cristal, a la face qu'ils touchent.
         _ if crate::suisho::is_crystal(b) => crate::suisho::support(m),
+        // La tokonoma, a la face qu'elle a dans le dos.
+        _ if crate::tokonoma::is(b) => crate::tokonoma::support(m),
         crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
@@ -1396,6 +1399,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     }
     // Les pousses de suishō et le cristal de roche, contre une face pleine (AmethystClusterBlock.canSurvive).
     if crate::suisho::is_crystal(b) {
+        return opaque(below);
+    }
+    // La tokonoma, contre un bloc plein (HangingEntity.survives).
+    if crate::tokonoma::is(b) {
         return opaque(below);
     }
     // Les umi-hotaru, sur un dessus qui les porte (SeaPickleBlock.mayPlaceOn).
@@ -2279,6 +2286,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::dokuro::CHOCHIN as Id => "Tête de chōchin-obake",
             _ if id == crate::dokuro::RYUJIN as Id => "Tête de Ryūjin",
             _ if id == crate::dokuro::INOSHISHI as Id => "Tête d'inoshishi-bito",
+            _ if id == crate::tokonoma::TOKONOMA as Id => "Tokonoma",
+            _ if id == crate::tokonoma::HOTARU as Id => "Hotaru-tokonoma",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
