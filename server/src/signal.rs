@@ -50,7 +50,7 @@ pub(crate) fn instrument(below: B) -> u8 {
         SAND | AKASUNA | GRAVEL => 2,
         // Les parois et les cloisons shoji, teintes ou non (le verre et les vitres : le hyoshigi).
         x if shared::dyes::is_glass(x) || shared::dyes::is_pane(x) => 3,
-        CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM | SHODANA | YUMISHI | KENDAI | KAJIBA => 4,
+        CHEST | TRAPPED_CHEST | CRAFT | BOOKSHELF | NOTE | VERMILION | LOOM | SHODANA | YUMISHI | KENDAI | KAJIBA | shared::chikuonki::CHIKUONKI => 4,
         // Les troncs, les planches et la menuiserie de toutes les essences.
         x if shared::woods::form(x).is_some_and(|f| !matches!(f, shared::woods::LEAVES | shared::woods::SAPLING)) => 4,
         // Les bannieres nobori sonnent le bois, comme le metier hataori.
@@ -124,6 +124,9 @@ impl Server {
             if self.world.burnt.len() != before {
                 self.world.signal_dirty = true;
             }
+        }
+        if !self.world.songs.is_empty() || rt % 200 == 0 {
+            self.chikuonki_tick(rt);
         }
         if rt % HOPPER_BEATS == 0 {
             self.tick_hoppers();
@@ -263,6 +266,7 @@ impl Server {
                 Some(self.world.chests.get(&src).and_then(|s| s.iter().flatten().next().copied()))
             }
             Some(FURNACE | SMOKER | TATARA) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
+            Some(shared::chikuonki::CHIKUONKI) => Some(self.chikuonki_disc(src)),
             // Un composteur plein donne son engrais a la tremie dessous.
             Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(items::FERTILIZER, 1))),
             _ => self.cargo_at(src).map(|v| self.world.cargo.get(&v).and_then(|s| s.iter().flatten().next().copied())),
@@ -275,6 +279,7 @@ impl Server {
             Some(COMPOSTER) => {
                 self.world.set(src, COMPOSTER, 0);
             }
+            Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
             Some(FURNACE | SMOKER | TATARA) => {
                 if let Some(f) = self.world.furnaces.get_mut(&src) {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
@@ -323,6 +328,8 @@ impl Server {
             }
             // Le shodana : un livre dans la premiere case vide.
             Some(SHODANA) => self.shodana_insert(to, st),
+            // Le chikuonki : une rekōdo, s'il est vide.
+            Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_insert(to, st),
             Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
@@ -571,6 +578,8 @@ impl Server {
                 SHODANA => self.world.art(q).min(6) as u8,
                 // Kendai : la page ouverte de son livre.
                 KENDAI => self.kendai_signal(q),
+                // Chikuonki : la force de sa rekōdo.
+                shared::chikuonki::CHIKUONKI => shared::chikuonki::comparator(self.chikuonki_disc(q).map(|s| s.id)),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.

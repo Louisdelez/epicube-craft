@@ -476,7 +476,7 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-pub const LATE_END: Id = LATE_BASE + 77;
+pub const LATE_END: Id = LATE_BASE + 100;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -945,7 +945,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::chikuonki::disc(id).is_some() {
         1
     } else {
         64
@@ -1204,6 +1204,8 @@ pub fn icon(id: Id) -> u16 {
         let k = id - LATE_BASE;
         if k < 16 {
             t::ITEM_LATE + k
+        } else if k >= 77 {
+            t::ITEM_LATE6 + (k - 77)
         } else if k >= 72 {
             t::ITEM_LATE5 + (k - 72)
         } else if k >= 56 {
@@ -1969,6 +1971,9 @@ pub fn name(id: Id) -> String {
             return n;
         }
     }
+    if let Some(n) = crate::chikuonki::name(id) {
+        return n;
+    }
     if let Some(n) = crate::copper::name(id) {
         return n;
     }
@@ -2291,6 +2296,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::tokonoma::TOKONOMA as Id => "Tokonoma",
             _ if id == crate::tokonoma::HOTARU as Id => "Hotaru-tokonoma",
             _ if id == crate::kakejiku::KAKEJIKU as Id => "Kakejiku",
+            _ if id == crate::chikuonki::CHIKUONKI as Id => "Chikuonki",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

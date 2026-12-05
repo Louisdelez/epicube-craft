@@ -20,6 +20,7 @@ mod hud;
 mod itemdefs;
 mod items3d;
 mod kakejiku;
+mod chikuonki;
 mod kanban;
 mod livre;
 mod library;
@@ -1264,6 +1265,8 @@ pub struct App {
     toros: HashMap<(i32, i32), Vec<[i32; 3]>>,
     /// Les bonsho frappes : quand (`clock`), et la face frappee (rien : le signal).
     bells: HashMap<[i32; 3], (f32, Option<[i32; 3]>)>,
+    /// Les chikuonki qui jouent (par case absolue) : l'air, quand il a commence, la prochaine croche.
+    songs: HashMap<[i32; 3], (chikuonki::Tune, f32, u32)>,
     /// Le phare ouvert : le niveau de sa pyramide et sa meta (`ServerMsg::ToroState`) ; et les pouvoirs choisis
     /// dans sa fenetre, pas encore payes.
     toro: (u8, u8),
@@ -1481,6 +1484,7 @@ impl App {
             fireflies: Vec::new(),
             toros: HashMap::new(),
             bells: HashMap::new(),
+            songs: HashMap::new(),
             toro: (0, 0),
             toro_pick: (None, 0),
             sign_edit: None,
@@ -2125,6 +2129,7 @@ impl App {
                     self.bushes.clear();
                     self.toros.clear();
                     self.bells.clear();
+                    self.songs.clear();
                     self.fireflies.clear();
                     self.sign_edit = None;
                     self.book = None;
@@ -2218,6 +2223,17 @@ impl App {
                         self.bells.retain(|_, b| self.clock - b.0 < 3.0);
                         self.bells.insert(self.loc_cell(pos), (self.clock, n));
                     }
+                    // Un chikuonki commence une rekōdo (on voit son titre a 64 blocs), ou se tait.
+                    if kind == shared::proto::sound::CHIKUONKI {
+                        if pitch == 0 {
+                            self.songs.remove(&pos);
+                        } else if let Some(d) = shared::chikuonki::DISCS.get(pitch as usize - 1) {
+                            self.songs.insert(pos, (chikuonki::tune(pitch as usize - 1), self.clock, 0));
+                            if self.pos.distance(at) <= shared::chikuonki::RANGE as f32 {
+                                self.info = Some((format!("En écoute : Rekōdo « {} »", d.title), 4.0));
+                            }
+                        }
+                    }
                     // Un villageois content (niveau, echange) : des eclats verts ; fache : des nuages rouges.
                     if kind == shared::proto::sound::FOLK && matches!(pitch, 1 | 4 | 5 | 6) {
                         let seed = (self.clock * 1000.0) as u32;
@@ -2277,6 +2293,45 @@ impl App {
 
     pub fn abs(&self, p: Vec3) -> [f64; 3] {
         [p.x as f64 + self.origin[0] as f64, p.y as f64, p.z as f64 + self.origin[1] as f64]
+    }
+
+    /// Les chikuonki qui jouent : les croches venues sonnent ; chaque seconde, une note s'echappe du chikuonki
+    /// (JukeboxSongPlayer.tick) ; l'air fini, il se tait.
+    fn play_songs(&mut self) {
+        if self.songs.is_empty() {
+            return;
+        }
+        let clock = self.clock;
+        let mut done = Vec::new();
+        let mut puffs = Vec::new();
+        for (cell, (tune, t0, next)) in self.songs.iter_mut() {
+            let at = IVec3::from([cell[0] - self.origin[0], cell[1], cell[2] - self.origin[1]]).as_vec3() + Vec3::splat(0.5);
+            let t = clock - *t0;
+            // Revenu d'une longue pause, on reprend la ou l'on en est, sans tout rejouer d'un coup.
+            if (t / tune.step) as u32 > *next + 8 {
+                *next = (t / tune.step) as u32;
+            }
+            while *next as f32 * tune.step <= t {
+                for (ins, pitch, vol) in tune.notes(*next) {
+                    audio::song_note(ins, pitch, at, vol, shared::chikuonki::RANGE as f32);
+                }
+                if *next > 0 && (*next as f32 * tune.step) as u32 != ((*next - 1) as f32 * tune.step) as u32 {
+                    puffs.push((at, *next));
+                }
+                *next += 1;
+            }
+            if *next >= tune.steps() {
+                done.push(*cell);
+            }
+        }
+        for cell in done {
+            self.songs.remove(&cell);
+        }
+        for (at, k) in puffs {
+            let r = |n: u32| (hash(k as i32, n as i32, at.x as i32, at.z as u32) & 0xFFFF) as f32 / 65535.0;
+            let off = Vec3::new(r(0) - 0.5, 0.0, r(1) - 0.5) * 0.4;
+            self.particles.push(Particle { pos: at + Vec3::Y * 0.7 + off, vel: Vec3::new(off.x, 0.9, off.z), life: 1.4, tile: blocks::t::ONPU, grav: -0.2 });
+        }
     }
 
     fn loc_cell(&self, p: [i32; 3]) -> [i32; 3] {
@@ -3588,6 +3643,7 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        self.play_songs();
         // Les etoffes des bannieres demandees a l'image d'avant entrent dans l'atlas.
         nobori::flush(gfx);
         // Les cartes ezu regardees qui ont change aussi.

@@ -273,6 +273,9 @@ pub struct Mob {
     pub(crate) yoroi_event: Option<u8>,
     /// Tuee par l'explosion d'un chōchin charge : elle laisse sa tete (voir `dokuro`).
     pub(crate) beheaded: bool,
+    /// La rekōdo qu'elle laissera, selon le coup qui l'a tuee : 1, celles d'un chōchin tue par la fleche d'un
+    /// samourai squelette ; 2, « Namida », l'okubi tue par sa boule renvoyee (voir `chikuonki`).
+    pub(crate) record: u8,
 }
 
 impl Mob {
@@ -325,7 +328,7 @@ pub struct Proj {
     /// Fleche tiree a pleine tension : un bonus critique de 0 a (degats / 2 + 1).
     crit: bool,
     /// Joueur qui a tire : son projectile blesse les creatures, pas lui.
-    owner: Option<u32>,
+    pub(crate) owner: Option<u32>,
     /// Objet a laisser au sol la ou le projectile s'arrete.
     pub(crate) stack: Option<Stack>,
     /// Enchantements de l'arc ou de la lance qui l'a lance (Frappe, Flamme, Loyaute, Canalisation).
@@ -333,7 +336,7 @@ pub struct Proj {
     /// Le remede d'une ya enduite.
     tip: Option<u16>,
     /// La creature qui a tire (le crachat d'une kamoshika) : il ne la touche pas, mais touche les autres.
-    by: Option<u32>,
+    pub(crate) by: Option<u32>,
     /// Perforation : combien de corps la fleche traverse encore, et ceux deja touches (les joueurs marques du bit
     /// fort).
     pub(crate) pierce: u8,
@@ -351,8 +354,8 @@ enum Act {
     /// La prochaine explosion est celle d'un chōchin charge : la premiere creature qu'elle tue y laisse sa tete.
     Charged,
     Shoot(Vec3, Vec3, u8),
-    /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
-    Arrow(Vec3, Vec3, f64, Option<u16>),
+    /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`), tireur.
+    Arrow(Vec3, Vec3, f64, Option<u16>, u32),
     /// Le nuppeppo qui meurt se divise (voir `nuppe`).
     Split(u8, Vec3, u8, Option<u32>),
     /// Un gros io-mochi meurt : deux petits.
@@ -813,6 +816,7 @@ impl Server {
             love_by: None,
             yoroi_event: None,
             beheaded: false,
+            record: 0,
         };
         let mut m = m;
         if kind == mk::NOBUSHI {
@@ -1240,6 +1244,8 @@ impl Server {
         let mut mobs = std::mem::take(&mut self.mobs);
         let mut acts: Vec<Act> = Vec::new();
         let mut wyrm_dead = false;
+        // Les poules des jockeys : le petit tue sur elle laisse « Yōgan-dori » (voir `chikuonki`).
+        let hens: Vec<u32> = mobs.iter().filter(|m| m.kind == mk::CHICKEN && m.jockey && m.hp > 0.0).map(|m| m.id).collect();
         // Les cristaux reiseki, que le Ryujin voit (voir `ryujin`).
         let crystals: Vec<(u32, Vec3)> = mobs.iter().filter(|m| m.kind == mk::REISEKI && m.hp > 0.0).map(|m| (m.id, m.pos)).collect();
 
@@ -1658,7 +1664,7 @@ impl Server {
                                 let spread = 0.0172275 * (14.0 - difficulty as f64 * 4.0).max(0.0);
                                 let noise = Vec3::new(self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d(), self.rng.d() - self.rng.d()) * spread;
                                 let base = bushi::arrow_base(&mut self.rng, difficulty);
-                                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind)));
+                                acts.push(Act::Arrow(from, (aim.normalize_or_zero() + noise).normalize_or_zero() * 32.0, base, bushi::tip_of(m.kind), m.id));
                             }
                         } else {
                             m.fuse = 0.0;
@@ -2217,6 +2223,18 @@ impl Server {
                         acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(h as u16, 1)));
                     }
                 }
+                // Une rekōdo : celle d'un chōchin tue d'une fleche, « Namida », « Yōgan-dori » (voir `chikuonki`).
+                if drops {
+                    use shared::chikuonki as ck;
+                    let disc = match m.record {
+                        1 => Some(self.rng.range(0, ck::STRUCK_BY_ARROW as i32) as usize),
+                        2 => Some(ck::NAMIDA),
+                        _ => m.seat.filter(|s| hens.contains(s)).map(|_| ck::YOGAN_DORI),
+                    };
+                    if let Some(k) = disc {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(ck::id(k), 1)));
+                    }
+                }
                 if let Some((who, _)) = m.slayer {
                     acts.push(Act::Support(m.id, who));
                     if m.kind == mk::VILLAGER {
@@ -2581,8 +2599,12 @@ impl Server {
                         p.by = Some(by);
                     }
                 }
-                Act::Arrow(from, vel, base, tip) => {
+                Act::Arrow(from, vel, base, tip, by) => {
                     self.spawn_shot(from, vel, 0, base, None, None);
+                    // Elle touche aussi les creatures, sauf son tireur (un chōchin qu'elle tue laisse une rekōdo).
+                    if let Some(p) = self.projs.last_mut() {
+                        p.by = Some(by);
+                    }
                     if let Some(t) = tip {
                         self.tip_last_proj(t);
                     }
@@ -2714,6 +2736,8 @@ impl Server {
         // Creatures touchees par le tir d'un joueur : (creature, tireur) ; par un crachat : (creature, kamoshika).
         let mut pet_hits: Vec<(u32, u32)> = Vec::new();
         let mut spat: Vec<(u32, u32)> = Vec::new();
+        // Les samourais squelettes : un chōchin tue par leur fleche laisse une rekōdo.
+        let archers: Vec<u32> = self.mobs.iter().filter(|m| mk::bone_kind(m.kind)).map(|m| m.id).collect();
         // Objets a laisser au sol : (position, pile).
         let mut left: Vec<(Vec3, Stack)> = Vec::new();
         let luck = self.rng.chance(0.5);
@@ -3019,6 +3043,12 @@ impl Server {
                             let d = taken(m, items::mitigate(raw, armor, tough));
                             m.hp -= d;
                             m.hurt_cd = 0.35;
+                            // Le coup qui tue decide de la rekōdo (voir `chikuonki`).
+                            if m.hp <= 0.0 && m.kind == mk::BOMBYX && p.kind == 0 && p.by.is_some_and(|b| archers.contains(&b)) {
+                                m.record = 1;
+                            } else if m.hp <= 0.0 && p.kind == okubi::FIREBALL && m.kind == mk::OKUBI && p.owner.is_some() {
+                                m.record = 2;
+                            }
                             if p.kind == okubi::FIREBALL {
                                 blasts.push(p.pos);
                             }

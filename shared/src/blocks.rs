@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kakejiku::END;
+pub const HIGH_END: B = crate::chikuonki::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -615,6 +615,7 @@ pub fn container_slots(b: B) -> usize {
         SHODANA => crate::shodana::SLOTS,
         KENDAI => 1,
         _ if crate::tokonoma::is(b) => 1,
+        crate::chikuonki::CHIKUONKI => 1,
         _ => 27,
     }
 }
@@ -1113,6 +1114,11 @@ pub mod t {
     /// soixante-quatre premieres tuiles dans la place libre des pierres, la suite apres le dos (`kakejiku::cell`).
     pub const PAINTINGS: u16 = ISHI0 + 128;
     pub const PAINTINGS2: u16 = DECOR0 + 5;
+    /// Les icones des rekōdo et de leur eclat (`items::LATE_BASE` + 77 et au-dela), apres les peintures.
+    pub const ITEM_LATE6: u16 = DECOR0 + 22;
+    /// Le chikuonki : son flanc, son dessus ; puis la note de musique qui s'en echappe.
+    pub const CHIKUONKI: u16 = DECOR0 + 45;
+    pub const ONPU: u16 = DECOR0 + 47;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -2402,6 +2408,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         GAMA_TAMAGO => t::GAMA_TAMAGO,
         BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
         BONSHO => t::BONSHO + matches!(f, 2 | 3) as u16,
+        crate::chikuonki::CHIKUONKI => t::CHIKUONKI + (f == 2) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {
             let nest = b == BEE_NEST;

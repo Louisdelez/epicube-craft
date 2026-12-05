@@ -519,6 +519,8 @@ pub struct World {
     pub plates: HashMap<[i32; 3], u64>,
     /// Lanternes hitodama grillees, jusqu'a quel battement.
     pub burnt: HashMap<[i32; 3], u64>,
+    /// Les chikuonki qui jouent, et les ticks qui restent a leur morceau (voir `chikuonki`).
+    pub songs: HashMap<[i32; 3], u64>,
     /// Extinctions recentes de chaque lanterne.
     pub toggles: HashMap<[i32; 3], Vec<u64>>,
     /// Blocs changes depuis le dernier battement, pour les daruma guetteurs.
@@ -598,6 +600,7 @@ impl World {
             pending: Vec::new(),
             plates: HashMap::new(),
             burnt: HashMap::new(),
+            songs: HashMap::new(),
             toggles: HashMap::new(),
             observed: Vec::new(),
             new_homes: Vec::new(),

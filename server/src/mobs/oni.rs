@@ -394,7 +394,7 @@ impl Server {
 
     /// Le petit oni monte une poule : la premiere qui n'est pas montee dans sa boite elargie de 5 blocs (3 en hauteur),
     /// ou une poule nee pour lui (`own`).
-    fn chicken_jockey(&mut self, id: u32, own: bool) {
+    pub(crate) fn chicken_jockey(&mut self, id: u32, own: bool) {
         let Some(at) = self.mobs.iter().find(|m| m.id == id).map(|m| m.pos) else { return };
         let (hw, h) = mk::size(mk::ZOMBIE);
         let (chw, ch) = mk::size(mk::CHICKEN);

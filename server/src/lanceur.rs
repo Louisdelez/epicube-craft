@@ -351,6 +351,11 @@ impl Server {
             if self.store_add(to, one).is_some() {
                 return;
             }
+        } else if into == Some(shared::chikuonki::CHIKUONKI) {
+            // Face a un chikuonki, une rekōdo y entre s'il est vide ; sinon rien ne bouge.
+            if !self.chikuonki_insert(to, one) {
+                return;
+            }
         } else if let Some(b) = into.filter(|b| matches!(*b, DROPPER | DISPENSER | HOPPER | ARTISAN)) {
             // Face a un conteneur, l'objet y entre directement ; s'il est plein, rien ne bouge.
             self.fit_container(to, b);

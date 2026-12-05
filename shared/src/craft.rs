@@ -880,6 +880,9 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     for c in 0..16 {
         add(v, &["SSS", "SWS", "SSS"], &[('S', STICK), ('W', crate::dyes::wool(c) as Id)], crate::kakejiku::KAKEJIKU as Id, 1);
     }
+    // Le chikuonki (D16g) : huit planches de toute essence autour d'un diamant ; neuf eclats font la rekōdo « Go ».
+    add(v, &["PPP", "PDP", "PPP"], &[('P', ANY_PLANKS), ('D', crate::items::DIAMOND)], crate::chikuonki::CHIKUONKI as Id, 1);
+    add_any(v, &[crate::chikuonki::KAKERA; 9], crate::chikuonki::id(crate::chikuonki::GO), 1);
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.
     add(v, &["SSS", "SLS", "SSS"], &[('S', STICK), ('L', LEATHER)], crate::tokonoma::TOKONOMA as Id, 1);
     add_any(v, &[crate::tokonoma::TOKONOMA as Id, crate::items::GLOW_INK], crate::tokonoma::HOTARU as Id, 1);
@@ -1023,7 +1026,7 @@ pub fn fuel(id: Id) -> f64 {
         // Les ouvrages de bois (FuelValues de Minecraft) : 300 ticks pour l'etabli, les malles, les marches, les trappes,
         // les dalles de pression, les palissades, la bibliotheque, le tambour taiko, le cadran, le composteur et
         // l'echelle de corde ; 150 pour un demi-bloc, 200 pour une porte, 100 pour un sceau de bois.
-        x if [CRAFT, CHEST, TRAPPED_CHEST, TARU, crate::blocks::SHODANA, crate::blocks::YUMISHI, crate::blocks::KENDAI, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER].contains(&(x as B)) => 15.0,
+        x if [CRAFT, CHEST, TRAPPED_CHEST, TARU, crate::blocks::SHODANA, crate::blocks::YUMISHI, crate::blocks::KENDAI, PALISADE, BOOKSHELF, NOTE, SUNDIAL, COMPOSTER, ROPE_LADDER, crate::chikuonki::CHIKUONKI].contains(&(x as B)) => 15.0,
         // La menuiserie de toutes les essences : 300 ticks pour les marches, le kakine, le kido, la trappe et le
         // plancher rossignol, 200 pour la porte, 150 pour le demi-plancher, 100 pour le sceau.
         x if matches!(crate::woods::form(x as B), Some(crate::woods::STAIRS | crate::woods::MOSAIC_STAIRS | crate::woods::FENCE | crate::woods::GATE | crate::woods::TRAPDOOR | crate::woods::PLATE)) => 15.0,

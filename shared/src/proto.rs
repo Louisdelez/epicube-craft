@@ -268,6 +268,8 @@ pub mod sound {
     /// Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2) ; un kakejiku s'accroche (3), se
     /// decroche (4).
     pub const TOKONOMA: u8 = 118;
+    /// Un chikuonki commence la rekōdo `k` (k + 1) ou se tait (0).
+    pub const CHIKUONKI: u8 = 119;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

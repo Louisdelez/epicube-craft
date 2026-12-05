@@ -57,6 +57,13 @@ fn binding(tier: u8) -> Mat {
     [m(0xE4D8B4), m(0x5E4A3A), m(0xC0362C), mp(0xE8B93A, Pat::Metal), m(0x9A6AE8), m(0x4FA88A), m(0xC0362C)][tier as usize]
 }
 
+/// Les etiquettes des vingt-deux rekōdo, et l'encre de leur titre.
+const DISC_LABELS: [u32; 22] = [
+    0xE8D8A0, 0x7EC86A, 0xE06A3C, 0xE8C83A, 0x5EC0B8, 0x8E6AD8, 0xD86AA8, 0x2E2A30, 0xF2F0EA, 0x4E9A3E, 0x6A4A30, 0x6AB0E8,
+    0xC83A2E, 0x2E4A8A, 0x2E9A8A, 0xC89A5A, 0x5A6A7A, 0xE8A23A, 0xF0C8D8, 0x8AC8E8, 0xF07A2A, 0xF0E06A,
+];
+const DISC_INKS: [u32; 2] = [0x1E1C28, 0xF6F4EE];
+
 /// Facon de presenter l'objet.
 pub fn pose(id: Id) -> Pose {
     if tool(id).is_some() {
@@ -74,6 +81,7 @@ pub fn pose(id: Id) -> Pose {
         STICK | FEATHER | BONE => Pose::Roll(-38.0),
         CARROT_ITEM => Pose::Roll(-34.0),
         _ if shared::nobori::katagami(id).is_some() => Pose::Flat,
+        _ if shared::chikuonki::disc(id).is_some() || id == shared::chikuonki::KAKERA => Pose::Flat,
         CART | FUGU | DIAMOND | RAW_MEAT | COOKED_MEAT | ROTTEN | SHIELD | KOBAN | HAGOROMO | LEATHER | STRING | WHEAT_ITEM | TEA_LEAF | RAW_FISH | COOKED_FISH | COOKED_SABA | RAW_SAKE | NETTAIGYO | EDAMAME | KABOCHA_SLICE | SUIKA_SLICE | ROAST_KABOCHA | LIGHTER | WASHI | EZU | EZU_SHIRO | BOOK | WRITABLE_BOOK | WRITTEN_BOOK | MAKIMONO | TOKKURI | POTION | SPLASH_POTION | LINGERING_POTION | GOLDEN_DAIKON | USAGI_FOOT | RAW_USAGI | COOKED_USAGI | USAGI_HIDE | HORAGAI | UMIGAME_UROKO | SENZANKO_UROKO | OKAMI_YOROI | EMBER_CREAM | KUROMITSU | KAPPA_SHELL | GOLDEN_KABOCHA | SPIDER_EYE | FERMENTED_EYE | YUREI_TEAR | YUREI_VEIL | MOCHI | RYUJIN_BREATH | HACHIMITSU | MITSURO | LOCKED_SLOT | XP_BOTTLE | FUNE | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | CHEST_FUNE => Pose::Flat,
         _ => Pose::Thing,
     }
@@ -1449,6 +1457,28 @@ pub fn design(id: Id) -> Kit {
             k.b([1.0, 9.0, 3.6], [2.4, 0.6, 0.2], m(0x9AE0F0));
             k.b([-0.6, 7.4, 3.6], [0.6, 2.4, 0.2], m(0x9AE0F0));
             k.b([-1.4, 10.0, 3.6], [0.8, 0.8, 0.2], m(0xFFFFFF));
+        }
+        // Une rekōdo : un disque de laque noire, ses sillons qui brillent, son etiquette de couleur (une par
+        // morceau) et son trou.
+        _ if shared::chikuonki::disc(id).is_some() => {
+            let k2 = shared::chikuonki::disc(id).unwrap_or(0);
+            let lacquer = mp(0x201C28, Pat::Metal);
+            k.b([0.0, 8.0, 0.0], [14.0, 6.0, 0.6], lacquer);
+            k.b([0.0, 8.0, 0.0], [6.0, 14.0, 0.6], lacquer);
+            k.b([0.0, 8.0, 0.0], [11.6, 11.6, 0.6], lacquer);
+            k.b([3.6, 11.6, 0.0], [2.6, 0.5, 0.7], m(0x5E5A70));
+            k.b([-3.8, 4.6, 0.0], [2.2, 0.5, 0.7], m(0x4A4658));
+            k.b([0.0, 8.0, 0.0], [5.0, 5.0, 0.8], m(DISC_LABELS[k2 % DISC_LABELS.len()]));
+            k.b([0.0, 9.4, 0.0], [3.0, 0.6, 0.9], m(DISC_INKS[k2 % DISC_INKS.len()]));
+            k.b([0.0, 8.0, 0.0], [1.0, 1.0, 1.0], INK);
+        }
+        // L'eclat de rekōdo : un morceau de laque noire, un coin d'etiquette.
+        _ if id == shared::chikuonki::KAKERA => {
+            let lacquer = mp(0x201C28, Pat::Metal);
+            k.b([-1.0, 9.0, 0.0], [8.0, 6.0, 0.6], lacquer);
+            k.b([1.4, 5.4, 0.0], [5.0, 5.0, 0.6], lacquer);
+            k.b([-3.0, 11.0, 0.0], [3.0, 2.0, 0.8], m(0x2E9A8A));
+            k.b([2.4, 6.2, 0.0], [2.0, 0.5, 0.7], m(0x5E5A70));
         }
         // La coquille d'omugai : un disque enroule, blanc raye de roux, son ombilic sombre.
         OMUGAI_KARA => {

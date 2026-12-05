@@ -621,6 +621,26 @@ pub fn note(instrument: u8, pitch: u8, at: Vec3) {
     });
 }
 
+/// Une note d'une rekōdo jouee par un chikuonki (voir `chikuonki`) : l'instrument, la hauteur, sa force (0 a 1),
+/// entendue a `range` blocs. Les timbres deja fabriques se gardent.
+pub fn song_note(instrument: u8, pitch: u8, at: Vec3, volume: f32, range: f32) {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<HashMap<(u8, u8), Vec<f32>>>> = OnceLock::new();
+    with(|a| {
+        let (l, r) = spatial(a.ear, a.right, at, range);
+        let k = a.vol.master * a.vol.sfx * volume;
+        if (l.max(r)) * k > 0.01 {
+            let samples = {
+                let mut made = MADE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
+                made.entry((instrument, pitch)).or_insert_with(|| note_samples(instrument, pitch)).clone()
+            };
+            let src = SamplesBuffer::new(1, RATE, samples);
+            let _ = a.handle.play_raw(ChannelVolume::new(src, vec![l * k, r * k]));
+        }
+    });
+}
+
 /// Les seize timbres du tambour taiko, fabriques par le programme (les instruments du bloc musical de
 /// Minecraft, a la japonaise) : 0 koto, 1 taiko, 2 kakko (caisse claire), 3 hyoshigi (claquoirs), 4 shamisen
 /// grave, 5 shakuhachi (flute de bambou), 6 kane (cloche), 7 shamisen, 8 furin (clochette de vent), 9 mokkin

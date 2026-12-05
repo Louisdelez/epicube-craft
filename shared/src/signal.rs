@@ -72,7 +72,7 @@ pub fn index6(v: [f64; 3]) -> u8 {
 /// Bloc qui peut etre charge et transmettre sa charge.
 pub fn conductor(b: B) -> bool {
     // L'ampoule d'akagane ne conduit pas le ki (comme dans Minecraft).
-    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | EXPLOSIVE | ICE | HOPPER | TARGET) && !crate::copper::is_bulb(b) && !crate::blocks::is_chest(b)
+    opaque(b) && !matches!(b, VOLT_BLOCK | PISTON | STICKY_PISTON | OBSERVER | EXPLOSIVE | ICE | HOPPER | TARGET | crate::chikuonki::CHIKUONKI) && !crate::copper::is_bulb(b) && !crate::blocks::is_chest(b)
 }
 
 /// Bit de la metadonnee d'un fil : seul, il se ramasse en point et n'alimente que le bloc qu'il recouvre
@@ -97,7 +97,7 @@ pub fn links(get: Get, p: P3) -> [u8; 4] {
         let q = add(p, *d);
         let (b, m) = get(q);
         let side = match b {
-            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI => true,
+            WIRE | LEVER | SIGTORCH | VOLT_BLOCK | SUNDIAL | COMPARATOR | HOOK | TARGET | DETECTOR_RAIL | TRAPPED_CHEST | KENDAI | crate::chikuonki::CHIKUONKI => true,
             _ if is_button(b) || is_plate(b) => true,
             REPEATER => facing4(m) == *d || facing4(m) == neg(*d),
             // Le daruma ne se relie que par son dos, d'ou sort le signal.
@@ -161,6 +161,8 @@ pub fn emit_to(get: Get, q: P3, d: P3) -> u8 {
         DETECTOR_RAIL if m & 8 != 0 => 15,
         // Le kendai bat quand on tourne sa page.
         KENDAI if m & crate::kendai::POWERED != 0 => 15,
+        // Le chikuonki qui joue : 15 tout autour.
+        crate::chikuonki::CHIKUONKI => crate::chikuonki::signal(m),
         TARGET => m & 15,
         // Le mimi-goke eveille : la force de ce qu'il a entendu ; l'accorde, pas vers son entree (le cote de son
         // regard).

@@ -164,7 +164,7 @@ impl Server {
     }
 
     /// Une boule de feu d'okubi.
-    pub(super) fn okubi_fireball(&mut self, pos: Vec3, vel: Vec3, by: u32) {
+    pub(crate) fn okubi_fireball(&mut self, pos: Vec3, vel: Vec3, by: u32) {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: FIREBALL }, None);

@@ -3511,6 +3511,61 @@ fn ishi_tiles(img: &mut Img) {
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     funki(false).blit(img, at(229), 255);
     funki(true).blit(img, at(230), 255);
+    // Le chikuonki : un coffre de keyaki laque, cadre clair et panneau sombre, clous de laiton aux coins ; dessus,
+    // le plateau noir a sillons, son bord de laiton et son axe.
+    drawn(true, |x, y| {
+        let g = (shared::util::hash(x as i32, y as i32, 0, 461) & 15) as f32;
+        let grain = ((y * 0.45 + (x * 0.35).sin() * 1.6) as i32 % 4) as f32;
+        let edge = x.min(y).min(32.0 - x).min(32.0 - y);
+        let corner = [(3.0, 3.0), (29.0, 3.0), (3.0, 29.0), (29.0, 29.0)].iter().any(|(cx, cy)| (x - cx).hypot(y - cy) < 1.6);
+        let c = if corner {
+            0xE8C060
+        } else if edge < 3.0 {
+            tone(0x8A5A34, 0.95 + grain * 0.04 + g * 0.004)
+        } else if edge < 4.0 {
+            0x3A2018
+        } else {
+            tone(0x5A3420, 0.9 + grain * 0.05 + g * 0.006)
+        };
+        0xFF00_0000 | c
+    })
+    .blit(img, t::CHIKUONKI, 255);
+    drawn(true, |x, y| {
+        let g = (shared::util::hash(x as i32, y as i32, 1, 461) & 15) as f32;
+        let r = (x - 16.0).hypot(y - 16.0);
+        let c = if r < 1.6 {
+            0xE8C060
+        } else if r < 4.0 {
+            0xC83A2E
+        } else if r < 12.5 {
+            if (r * 1.4) as i32 % 2 == 0 { 0x2A2632 } else { 0x1A1820 }
+        } else if r < 13.5 {
+            0xD8A848
+        } else {
+            let grain = ((x * 0.45 + (y * 0.35).sin() * 1.6) as i32 % 4) as f32;
+            tone(0x6A4028, 0.92 + grain * 0.05 + g * 0.005)
+        };
+        0xFF00_0000 | c
+    })
+    .blit(img, t::CHIKUONKI + 1, 255);
+    // La note qui s'echappe du chikuonki : une croche vermillon cernee d'encre.
+    drawn(false, |x, y| {
+        let head = |x: f32, y: f32| ((x - 11.0) / 5.2).powi(2) + ((y - 23.0) / 3.6).powi(2);
+        let stem = |x: f32, y: f32| (14.6..17.0).contains(&x) && (5.0..23.0).contains(&y);
+        let flag = |x: f32, y: f32| {
+            let t = (y - 5.0) / 9.0;
+            (0.0..1.0).contains(&t) && (x - (16.0 + 7.0 * t.sqrt())).abs() < 1.6
+        };
+        let fill = |x: f32, y: f32| head(x, y) < 1.0 || stem(x, y) || flag(x, y);
+        if fill(x, y) {
+            0xFFE8_4A3A
+        } else if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| fill(x + dx, y + dy)) {
+            0xFF1E_1C28
+        } else {
+            0
+        }
+    })
+    .blit(img, t::ONPU, 255);
     let upside: Vec<String> = DRIP.iter().rev().map(|r| r.to_string()).collect();
     let toge: &Pal = &[('a', 0xA88A18), ('b', 0xD8B828), ('c', 0xF8E070)];
     Canvas::cutout(&upside, toge).blit(img, at(231), 255);

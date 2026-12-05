@@ -48,6 +48,7 @@ mod hachi;
 mod ashiba;
 mod kubi;
 mod tokonoma;
+mod chikuonki;
 mod kakejiku;
 mod bonsho;
 mod shinbitsu;
@@ -1049,6 +1050,7 @@ impl Server {
             Ok("tokonoma") => srv.demo_tokonoma(),
             Ok("kakejiku") => srv.demo_kakejiku(),
             Ok("bonsho") => srv.demo_bonsho(),
+            Ok("chikuonki") => srv.demo_chikuonki(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -2908,6 +2910,10 @@ impl Server {
         if b == shared::kakejiku::KAKEJIKU {
             return self.break_kakejiku(pos, m, harvest);
         }
+        // Le chikuonki casse se tait ; sa rekōdo tombe avec le reste.
+        if b == shared::chikuonki::CHIKUONKI {
+            self.chikuonki_stop(pos);
+        }
         let mut loot: Vec<Stack> = Vec::new();
         // Un four casse rend l'experience de ce qu'il a cuit.
         if let Some(xp) = self.world.furnace_xp.remove(&pos) {
@@ -3181,6 +3187,8 @@ impl Server {
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
                 // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
                 _ if shared::tokonoma::is(b) && self.tokonoma_use(id, pos, b, bm) => return true,
+                // Un chikuonki : la rekōdo tenue y va, ou la sienne saute (voir `chikuonki`).
+                _ if b == shared::chikuonki::CHIKUONKI && self.chikuonki_use(id, pos) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
