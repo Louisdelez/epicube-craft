@@ -67,6 +67,7 @@ pub mod maizokin;
 pub mod jingu;
 pub mod kurayami;
 pub mod shiren;
+pub mod shukuba;
 pub mod ema;
 pub mod kakejiku;
 pub mod shinbitsu;

@@ -1029,11 +1029,11 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami|Dojo|Epave|Wako|Minasoko> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami|Dojo|Epave|Wako|Minasoko|Shukuba> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami, Kind::Dojo, Kind::Epave, Kind::Wako, Kind::Minasoko].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami, Kind::Dojo, Kind::Epave, Kind::Wako, Kind::Minasoko, Kind::Shukuba].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = match s.kind {
                     Kind::Yagura => 30,
@@ -1076,6 +1076,13 @@ impl Server {
                     let at = p.world([31, 1, 39]);
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("dojo en {:?}", p.origin);
+                }
+                // Le relais enseveli : sur la tete de sa tour, au ras du sol.
+                if s.kind == Kind::Shukuba {
+                    let p = st::layout_of(seed, &s).unwrap().pieces[0];
+                    let at = p.world([0, 16, 0]);
+                    srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
+                    eprintln!("relais enseveli en {:?}, rotation {}", p.origin, p.rot);
                 }
                 // Les torii engloutis : devant le torii du grand sanctuaire (ou au bord de la petite ruine), sous l'eau.
                 if s.kind == Kind::Minasoko {
