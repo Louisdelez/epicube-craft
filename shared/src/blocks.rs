@@ -1184,6 +1184,8 @@ pub mod t {
     pub const KAKU: u16 = MAIZOKIN + 20;
     /// Les icones de la clé du dōjō et de la clé maudite, apres celle de l'Œil de Ryūjin.
     pub const KAGI_ICON: u16 = ITEM_LATE7 + 28;
+    /// L'icone de la hotaru-ya, dans une tuile restee libre de la troisieme page (rangee 9, colonne 8).
+    pub const HOTARU_YA_ICON: u16 = PAGE3 + 296;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
     pub const RYUJIN_ME_ICON: u16 = ITEM_LATE7 + 27;
     pub const DESIGNS: u16 = PAGE4 + 704;

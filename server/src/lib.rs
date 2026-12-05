@@ -697,6 +697,8 @@ struct Drop {
     age: f64,
     /// Delai avant de pouvoir etre ramasse.
     delay: f64,
+    /// Sa vie : cinq points, que le feu ronge d'un par tick et la lave de quatre (ItemEntity.health).
+    hp: f64,
 }
 
 struct Server {
@@ -1606,7 +1608,9 @@ pub(crate) fn bonus_vs(ench: shared::ench::Ench, kind: u8) -> f64 {
     } else {
         0
     };
-    2.5 * l as f64
+    // L'Empalement : +2,5 par niveau contre les creatures de la mer (le tag aquatic).
+    let sea = shared::mobs::aquatic(kind) || kind == shared::mobs::UMIGAME || shared::mobs::shachi_kind(kind);
+    2.5 * (l + if sea { ench.level(e::IMPALING) } else { 0 }) as f64
 }
 
 /// Le coup plongeant du tetsubo, plus la Densite : un demi-point par bloc de chute et par niveau.
@@ -3029,14 +3033,15 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::DropSpawn { id, pos: pos.to_array(), vel: vel.to_array(), item: stack.id, art: stack.art }, None);
-        self.drops.push(Drop { id, pos, vel, stack, age: 0.0, delay });
+        self.drops.push(Drop { id, pos, vel, stack, age: 0.0, delay, hp: 5.0 });
     }
 
     /// Fait tomber une pile a l'emplacement d'un bloc.
     fn drop_at_block(&mut self, p: [i32; 3], stack: Stack) {
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.4, p[2] as f64 + 0.5);
         let vel = Vec3::new(self.rng.d() - 0.5, 2.0 + self.rng.d(), self.rng.d() - 0.5) * 1.5;
-        self.spawn_drop(pos, vel, stack, 0.4);
+        // Dix ticks avant de pouvoir le ramasser (ItemEntity : setDefaultPickUpDelay).
+        self.spawn_drop(pos, vel, stack, 0.5);
     }
 
     /// Donne une pile au joueur ; ce qui ne rentre pas tombe a ses pieds.
@@ -3062,7 +3067,8 @@ impl Server {
         c.kiroku.item(st.id, shared::kiroku::DROPPED, n as u32);
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let pos = c.eye() - Vec3::Y * 0.3;
-        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 1.5);
+        // Quarante ticks avant qu'on puisse le reprendre (Player.drop).
+        self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 2.0);
     }
 
     fn tick_drops(&mut self) {
@@ -3078,7 +3084,15 @@ impl Server {
             // Un objet qui touche un cactus est detruit, comme dans Minecraft.
             let in_lava_kama = self.in_kama(d.pos).is_some_and(|(_, km)| chaudron::kama_kind(km) == chaudron::KAMA_LAVA);
             // L'etoile d'Orochi ne disparait jamais (ItemEntity.setExtendedLifetime).
-            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || in_lava_kama || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
+            // Le feu et la lave le consument, sauf le tamahagane.
+            if !items::fireproof(d.stack.id) {
+                match self.world.get([d.pos.x.floor() as i32, d.pos.y.floor() as i32, d.pos.z.floor() as i32]).map(|x| x.0) {
+                    Some(blocks::LAVA) => d.hp -= 4.0,
+                    Some(blocks::FIRE | blocks::ONIBI) => d.hp -= 1.0,
+                    _ => {}
+                }
+            }
+            if (d.age > 300.0 && d.stack.id != items::OROCHI_HOSHI) || d.pos.y < -10.0 || d.hp <= 0.0 || (in_lava_kama && !items::fireproof(d.stack.id)) || self.touches_cactus(d.pos - Vec3::Y * 0.125, 0.125, 0.25) {
                 removed.push(d.id);
                 continue;
             }
@@ -3089,8 +3103,10 @@ impl Server {
                 if !c.ready || c.dead || c.dim != dim || !shared::rules::touches(c.mode) {
                     continue;
                 }
-                let center = Vec3::from(c.pos) + Vec3::Y * 0.9;
-                if center.distance(d.pos) < 1.5 {
+                // La boite du joueur elargie d'un bloc de cote et d'un demi en hauteur touche celle de l'objet
+                // (Player.aiStep, touch) : un quart de bloc de cote et de haut.
+                let p = Vec3::from(c.pos);
+                if (d.pos.x - p.x).abs() < 1.425 && (d.pos.z - p.z).abs() < 1.425 && d.pos.y < p.y + 2.3 && d.pos.y + 0.25 > p.y - 0.5 {
                     match c.add_item(d.stack) {
                         None => {
                             c.inv_dirty = true;
@@ -3105,6 +3121,30 @@ impl Server {
                         }
                         Some(_) => {}
                     }
+                }
+            }
+        }
+        // Deux piles pareilles qui se touchent n'en font qu'une, la petite versee dans la grande, tous les deux
+        // ticks (ItemEntity.mergeWithNeighbours : un demi-bloc de cote, jusqu'a la pile pleine).
+        if self.tick % 2 == 0 {
+            for i in 0..drops.len() {
+                for j in i + 1..drops.len() {
+                    if removed.contains(&drops[i].id) || removed.contains(&drops[j].id) {
+                        continue;
+                    }
+                    let (a, b) = (&drops[i], &drops[j]);
+                    let max = items::max_stack(a.stack.id);
+                    let near = (a.pos.x - b.pos.x).abs() < 0.75 && (a.pos.z - b.pos.z).abs() < 0.75 && (a.pos.y - b.pos.y).abs() < 0.25;
+                    if !near || !items::same(&a.stack, &b.stack) || a.stack.n as u16 + b.stack.n as u16 > max as u16 || a.age > 300.0 || b.age > 300.0 {
+                        continue;
+                    }
+                    let (big, small) = if b.stack.n > a.stack.n { (j, i) } else { (i, j) };
+                    let (n, age, delay) = (drops[small].stack.n, drops[small].age, drops[small].delay);
+                    let d = &mut drops[big];
+                    d.stack.n += n;
+                    d.age = d.age.min(age);
+                    d.delay = d.delay.max(delay);
+                    removed.push(drops[small].id);
                 }
             }
         }
@@ -4007,7 +4047,7 @@ impl Server {
                 if self.light_candle(pos) {
                     // Une bougie eteinte s'allume, avant tout feu (FlintAndSteelItem.useOn).
                 } else if b == blocks::EXPLOSIVE && m == 0 {
-                    self.prime(pos, 2.5);
+                    self.prime(pos, 4.0);
                 } else if !(b == blocks::OBSIDIAN && self.light_torii(place)) && !self.ignite(place) {
                     // Le briquet allume aussi un torii d'obsidienne, par l'interieur du cadre, et sinon un feu
                     // sur la face visee.
@@ -6404,6 +6444,52 @@ mod tests {
     }
 
     #[test]
+    fn drops_merge_and_burn() {
+        let mut srv = Server::new(7, None);
+        srv.world.ensure((0, 0));
+        for dz in -4..=4 {
+            for dx in -4..=4 {
+                srv.world.set([8 + dx, 300, 8 + dz], blocks::STONE, 0);
+                for dy in 1..=3 {
+                    srv.world.set([8 + dx, 300 + dy, 8 + dz], AIR, 0);
+                }
+            }
+        }
+        // Deux pierres pres l'une de l'autre n'en font qu'une pile ; une troisieme, loin, reste seule.
+        srv.spawn_drop(Vec3::new(8.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 3), 5.0);
+        srv.spawn_drop(Vec3::new(8.9, 301.0, 8.6), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 5), 5.0);
+        srv.spawn_drop(Vec3::new(11.5, 301.0, 8.5), Vec3::ZERO, Stack::new(blocks::COBBLE as items::Id, 1), 5.0);
+        for _ in 0..4 {
+            srv.tick_drops();
+        }
+        let mut n: Vec<u8> = srv.drops.iter().map(|d| d.stack.n).collect();
+        n.sort();
+        assert_eq!(n, vec![1, 8]);
+        assert!((srv.drops.iter().find(|d| d.stack.n == 8).unwrap().pos.x - 8.9).abs() < 1e-6, "versee dans la plus grande");
+        // Le feu consume un objet en cinq ticks ; la lave en deux ; le tamahagane n'y craint rien.
+        srv.drops.clear();
+        srv.world.set([5, 301, 5], blocks::FIRE, 0);
+        srv.world.set([11, 301, 11], LAVA, 0);
+        srv.spawn_drop(Vec3::new(5.5, 301.0, 5.5), Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
+        srv.spawn_drop(Vec3::new(11.5, 301.0, 11.5), Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
+        srv.spawn_drop(Vec3::new(11.5, 301.0, 11.5), Vec3::ZERO, Stack::new(items::TAMAHAGANE, 1), 5.0);
+        srv.tick_drops();
+        assert_eq!(srv.drops.len(), 3);
+        srv.tick_drops();
+        assert_eq!(srv.drops.len(), 2, "la lave a pris le charbon");
+        for _ in 0..3 {
+            srv.tick_drops();
+        }
+        assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<_>>(), vec![items::TAMAHAGANE]);
+        // Une explosion fait sauter les objets a decouvert ; l'etoile d'Orochi y resiste.
+        srv.drops.clear();
+        srv.spawn_drop(Vec3::new(7.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::COAL, 1), 5.0);
+        srv.spawn_drop(Vec3::new(9.5, 301.0, 8.5), Vec3::ZERO, Stack::new(items::OROCHI_HOSHI, 1), 5.0);
+        srv.explode(Vec3::new(8.5, 301.5, 8.5), 1.0);
+        assert_eq!(srv.drops.iter().map(|d| d.stack.id).collect::<Vec<_>>(), vec![items::OROCHI_HOSHI]);
+    }
+
+    #[test]
     fn physics_is_exact_at_the_world_border() {
         // Une dalle a 29 999 000 blocs de l'origine : la ou un flottant simple avance par pas de 2 blocs.
         let far = shared::WORLD_BORDER as i32 - 984;
@@ -7275,11 +7361,23 @@ mod dim_tests {
         srv.world.set(bomb, EXPLOSIVE, 0);
         srv.world.set(lever, LEVER, 1);
         settle(&mut srv);
-        assert_eq!(srv.world.get(bomb), Some((EXPLOSIVE, 1)), "amorce, pas encore explose");
-        for _ in 0..100 {
-            srv.tick_primed();
-        }
+        // Amorce : le bloc devient une charge qui saute un peu et retombe, et n'eclate qu'au bout de 80 ticks.
         assert_eq!(srv.world.get(bomb).unwrap().0, AIR);
+        assert!(srv.world.falling.iter().any(|f| f.fuse.is_some()), "amorce, pas encore explose");
+        for _ in 0..4 {
+            srv.tick_falling();
+        }
+        let f = srv.world.falling.iter().find(|f| f.fuse.is_some()).unwrap();
+        assert!(f.pos.y > y as f64 + 0.3, "elle saute : {}", f.pos.y);
+        for _ in 0..66 {
+            srv.tick_falling();
+        }
+        assert!(srv.world.falling.iter().any(|f| f.fuse.is_some()), "la meche brule encore");
+        assert_eq!(srv.world.get([c[0], c[1], c[2]]).unwrap().0, STONE);
+        for _ in 0..12 {
+            srv.tick_falling();
+        }
+        assert!(srv.world.falling.is_empty());
         assert_eq!(srv.world.get([c[0], c[1], c[2]]).unwrap().0, AIR, "la dalle sous l'explosif est detruite");
     }
 

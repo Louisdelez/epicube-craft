@@ -216,12 +216,13 @@ impl Server {
     /// pas : elle repousse, et fait jouer les portes, les leviers, les sceaux et les bougies (WindCharge.explode).
     pub(crate) fn wind_burst(&mut self, at: Vec3, gust: bool) {
         let (r, knock) = if gust { (3.0, 0.6) } else { (1.2, 1.22) };
-        self.wind_blast(at, r, knock, gust);
+        self.wind_blast(at, r, knock, gust, !gust);
     }
 
-    /// Une rafale de rayon `r` et de recul `knock` : celle d'un kazedama, d'un kamaitachi (`gust`), ou de qui meurt
-    /// charge de vent (voir `kusuri`).
-    pub(crate) fn wind_blast(&mut self, at: Vec3, r: f64, knock: f64, gust: bool) {
+    /// Une rafale de rayon `r` et de recul `knock` : celle d'un kazedama, d'un kamaitachi (`gust`), de qui meurt
+    /// charge de vent (voir `kusuri`), du tetsubo a Rafale (voir `mains`). `floor` : celle d'un kazedama, sous
+    /// laquelle seule on se blesse en retombant.
+    pub(crate) fn wind_blast(&mut self, at: Vec3, r: f64, knock: f64, gust: bool, floor: bool) {
         self.sound(cell(at), shared::proto::sound::WIND, gust as u8);
         let diameter = 2.0 * r;
         let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|(id, _)| *id).collect();
@@ -241,7 +242,7 @@ impl Server {
             let push = dir * impact * knock * 20.0 * (1.0 - 0.15 * steady).max(0.0);
             let c = self.clients.get_mut(&id).unwrap();
             let vel = c.known + push;
-            if !gust {
+            if floor {
                 // Envole par un kazedama : il ne se blessera qu'en retombant sous la rafale.
                 c.wind_floor = Some(at.y);
             }

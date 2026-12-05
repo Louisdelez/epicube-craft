@@ -467,6 +467,8 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["SKR"], &[('S', SPIDER_EYE), ('K', KUROMITSU), ('R', SHIITAKE as Id)], FERMENTED_EYE, 1);
         // Huit fleches autour d'une fiole de brume : huit ya enduites de son remede.
         add(&mut v, &["AAA", "ALA", "AAA"], &[('A', ARROW), ('L', LINGERING_POTION)], TIPPED_ARROW, 8);
+        // La hotaru-ya : une ya entre quatre cristaux de braise, deux de faites.
+        add(&mut v, &[" E ", "EAE", " E "], &[('E', EMBER_CRYSTAL), ('A', ARROW)], HOTARU_YA, 2);
         // La meule toishi : deux batons, une dalle de pierre, deux planches.
         add(&mut v, &["SLS", "P P"], &[('S', s), ('L', STONE_SLAB as Id), ('P', p)], TOISHI as Id, 1);
         // Le tamahagane se forge a la kajiba (voir `kajiba`) ; l'etabli recopie son gabarit : sept diamants autour,
@@ -1355,6 +1357,8 @@ mod tests {
                 assert_eq!(match_grid(&grid([h, 0, 0, h, 0, 0, 0, 0, 0])).map(|r| (r.out, r.n)), Some((k(cu::CHISELED), 1)));
                 assert_eq!(match_grid(&grid([0, b, 0, b, 0, b, 0, b, 0])).map(|r| (r.out, r.n)), Some((k(cu::GRATE), 4)));
                 assert_eq!(match_grid(&grid([0, b, 0, b, EMBER_CRYSTAL, b, 0, VOLT_DUST, 0])).map(|r| (r.out, r.n)), Some((k(cu::BULB), 4)));
+                let e = EMBER_CRYSTAL;
+                assert_eq!(match_grid(&grid([0, e, 0, e, ARROW, e, 0, e, 0])).map(|r| (r.out, r.n)), Some((HOTARU_YA, 2)));
             }
         }
         // Koshi, kusari, tsuri-doro, hiraishin et bonbori, de fer ou d'akagane neuf.

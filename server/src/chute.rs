@@ -19,6 +19,8 @@ pub struct Falling {
     pub top: f64,
     /// Les degats par bloc de chute de ce qu'il ecrase (la pointe d'une concretion ; zero : aucun).
     pub hurt: f64,
+    /// Un explosif amorce : le reste de sa meche, en secondes. Il ne se repose jamais, il eclate.
+    pub fuse: Option<f64>,
 }
 
 /// Les blocs qui tombent.
@@ -50,7 +52,15 @@ impl Server {
         self.next_drop += 1;
         let pos = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
         self.broadcast(ServerMsg::FallingSpawn { id, pos: pos.to_array(), b, m }, None);
-        self.world.falling.push(Falling { id, pos, vel: Vec3::ZERO, b, m, time: 0, top: pos.y, hurt });
+        self.world.falling.push(Falling { id, pos, vel: Vec3::ZERO, b, m, time: 0, top: pos.y, hurt, fuse: None });
+    }
+
+    /// Une charge d'explosif amorcee en `pos`, lancee a `vel`, qui eclate dans `fuse` secondes.
+    pub(crate) fn start_primed(&mut self, pos: Vec3, vel: Vec3, fuse: f64) {
+        let id = self.next_drop;
+        self.next_drop += 1;
+        self.broadcast(ServerMsg::FallingSpawn { id, pos: pos.to_array(), b: blocks::EXPLOSIVE, m: 1 }, None);
+        self.world.falling.push(Falling { id, pos, vel, b: blocks::EXPLOSIVE, m: 1, time: 0, top: pos.y, hurt: 0.0, fuse: Some(fuse) });
     }
 
     pub(crate) fn tick_falling(&mut self) {
@@ -59,8 +69,31 @@ impl Server {
         }
         let mut list = std::mem::take(&mut self.world.falling);
         let mut gone = Vec::new();
+        let mut booms: Vec<(u32, Vec3)> = Vec::new();
+        let mut moved: Vec<(u32, Vec3)> = Vec::new();
         for f in list.iter_mut() {
             f.time += 1;
+            // La charge amorcee : la pesanteur, l'air, un rebond amorti au sol (PrimedTnt.tick) ; sa meche brule.
+            if let Some(fuse) = f.fuse.as_mut() {
+                *fuse -= DT;
+                f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
+                // Le courant l'emporte, comme tout ce qui flotte (0,014 bloc par tick a chaque tick).
+                f.vel += shared::physics::fluid_flow(&self.world, f.pos.x.floor() as i32, (f.pos.y + 0.1).floor() as i32, f.pos.z.floor() as i32) * 5.6 * DT;
+                let before = f.pos;
+                let r = move_body(&self.world, &mut f.pos, &mut f.vel, 0.49, 0.98, 0.0, DT);
+                f.vel *= 0.98f64.powf(DT * 20.0);
+                if r.on_ground {
+                    f.vel.x *= 0.7;
+                    f.vel.z *= 0.7;
+                    f.vel.y *= -0.5;
+                }
+                if *fuse <= 0.0 {
+                    booms.push((f.id, f.pos));
+                } else if f.time % 2 == 0 && f.pos.distance_squared(before) > 1e-6 {
+                    moved.push((f.id, f.pos));
+                }
+                continue;
+            }
             f.vel.y -= 0.04 * 20.0 * 20.0 * DT;
             f.vel *= 0.98f64.powf(DT * 20.0);
             let from = f.pos.y;
@@ -91,10 +124,18 @@ impl Server {
             let lands = free(here) && !free(below) && !shared::shonyu::is_spike(f.b);
             gone.push((f.id, f.pos, f.b, f.m, lands, f.top - f.pos.y, f.hurt));
         }
-        let ids: HashSet<u32> = gone.iter().map(|g| g.0).collect();
+        let ids: HashSet<u32> = gone.iter().map(|g| g.0).chain(booms.iter().map(|b| b.0)).collect();
         list.retain(|f| !ids.contains(&f.id));
         list.append(&mut self.world.falling);
         self.world.falling = list;
+        for (id, pos) in moved {
+            self.broadcast(ServerMsg::FallingSpawn { id, pos: pos.to_array(), b: blocks::EXPLOSIVE, m: 1 }, None);
+        }
+        for (id, pos) in booms {
+            self.broadcast(ServerMsg::FallingRemove { id }, None);
+            self.blast = 1;
+            self.explode(pos + Vec3::Y * 0.06125, 4.0);
+        }
         for (id, pos, b, mut m, lands, fall, hurt) in gone {
             self.broadcast(ServerMsg::FallingRemove { id }, None);
             let cell = [pos.x.floor() as i32, (pos.y + 0.01).floor() as i32, pos.z.floor() as i32];

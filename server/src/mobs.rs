@@ -325,7 +325,7 @@ const PIERCED_PLAYER: u32 = 1 << 31;
 
 pub struct Proj {
     id: u32,
-    pos: Vec3,
+    pub(crate) pos: Vec3,
     pub(crate) vel: Vec3,
     age: f64,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai.
@@ -355,7 +355,16 @@ pub struct Proj {
     pub(crate) bolt: bool,
     /// La course d'une balle de sazae-oni vers sa proie (voir `sazae`).
     aim: Option<sazae::Homing>,
+    /// Plantee dans un bloc : depuis combien de temps, et ce bloc (AbstractArrow.inGround). Elle s'y voit, se
+    /// ramasse, et retombe si le bloc s'en va.
+    pub(crate) planted: Option<(f64, [i32; 3])>,
 }
+
+/// Le bit d'une course de projectile qui le dit plante (le client le fige, ses fleches ne tombent plus).
+pub(crate) const PLANTED: u8 = 0x80;
+
+/// La « pointe » d'une hotaru-ya : ce qu'elle touche luit dix secondes.
+pub(crate) const HOTARU_TIP: u16 = u16::MAX;
 
 /// Effets decides pendant la mise a jour des creatures, appliques ensuite.
 enum Act {
@@ -595,6 +604,96 @@ fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
 }
 
 impl Server {
+    /// Un trait (fleche, yari, kunai) qui croise une boule de feu d'okubi ou une rafale de kamaitachi la renvoie dans
+    /// sa propre direction, a un bloc par tick, et la fait sienne ; il brise la balle d'une sazae-oni. Dans les deux
+    /// cas il s'y perd (AbstractHurtingProjectile.hurtServer, ShulkerBullet.hurtServer, AbstractArrow.onHitEntity).
+    fn shots_meet(&mut self) {
+        let shots: Vec<(u32, Vec3, Vec3, Option<u32>)> = self.projs.iter().filter(|p| matches!(p.kind, 0 | 2 | 3) && p.planted.is_none()).map(|p| (p.id, p.pos, p.vel, p.owner)).collect();
+        if shots.is_empty() {
+            return;
+        }
+        // La plus courte distance entre la cible et le trajet du trait pendant ce tick.
+        let near = |at: Vec3, pos: Vec3, vel: Vec3| {
+            let from = pos - vel * DT;
+            let d = pos - from;
+            let t = if d.length_squared() > 0.0 { ((at - from).dot(d) / d.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+            (from + d * t).distance(at)
+        };
+        let (mut spent, mut popped, mut sent) = (Vec::new(), Vec::new(), Vec::new());
+        for p in self.projs.iter_mut().filter(|p| matches!(p.kind, okubi::FIREBALL | kamaitachi::GUST | sazae::BULLET)) {
+            let reach = if p.kind == sazae::BULLET { 0.45 } else { 0.75 };
+            let Some(&(id, _, vel, owner)) = shots.iter().find(|s| !spent.contains(&s.0) && near(p.pos, s.1, s.2) < reach) else { continue };
+            spent.push(id);
+            if p.kind == sazae::BULLET {
+                popped.push((p.id, p.pos));
+                continue;
+            }
+            p.vel = vel.normalize_or_zero() * 20.0;
+            p.owner = owner;
+            p.by = None;
+            p.age = 0.0;
+            sent.push(ServerMsg::ProjSpawn { id: p.id, pos: p.pos.to_array(), vel: p.vel.to_array(), kind: p.kind });
+        }
+        if spent.is_empty() {
+            return;
+        }
+        self.projs.retain(|p| !spent.contains(&p.id) && !popped.iter().any(|q: &(u32, Vec3)| q.0 == p.id));
+        for m in sent {
+            self.broadcast(m, None);
+        }
+        for id in spent {
+            self.broadcast(ServerMsg::ProjRemove { id }, None);
+        }
+        for (id, at) in popped {
+            self.broadcast(ServerMsg::ProjRemove { id }, None);
+            self.sound(cell(at), shared::proto::sound::SAZAE, 4);
+        }
+    }
+
+    /// Les fleches et les lances plantees se ramassent en passant tout pres, sept ticks apres s'etre plantees
+    /// (AbstractArrow.playerTouch, shakeTime) : celle d'un tir ordinaire rend son objet ; celle d'une creature ou d'un
+    /// arc a l'Infinite ne rend rien, et seul un joueur en mode creatif l'enleve.
+    fn pick_planted(&mut self) {
+        let dim = self.dim;
+        let mut taken: Vec<u32> = Vec::new();
+        for p in self.projs.iter_mut() {
+            let Some((t, _)) = p.planted else { continue };
+            if t < 0.35 {
+                continue;
+            }
+            for c in self.clients.values_mut() {
+                if !c.ready || c.dead || c.dim != dim || !shared::rules::touches(c.mode) {
+                    continue;
+                }
+                let d = p.pos - Vec3::from(c.pos);
+                if d.x.abs() >= 1.55 || d.z.abs() >= 1.55 || d.y <= -0.75 || d.y >= 2.55 {
+                    continue;
+                }
+                match p.stack {
+                    Some(st) => {
+                        if c.add_item(st).is_some() {
+                            continue;
+                        }
+                        c.inv_dirty = true;
+                        c.kiroku.item(st.id, shared::kiroku::PICKED_UP, st.n as u32);
+                    }
+                    None if p.owner.is_some() && c.mode == shared::rules::CREATIVE => {}
+                    None => continue,
+                }
+                p.stack = None;
+                taken.push(p.id);
+                break;
+            }
+        }
+        if taken.is_empty() {
+            return;
+        }
+        self.projs.retain(|p| !taken.contains(&p.id));
+        for id in taken {
+            self.broadcast(ServerMsg::ProjRemove { id }, None);
+        }
+    }
+
     /// Un petit de l'eau grandit (les creatures de l'eau ne passent pas par la vie des animaux de la terre) ;
     /// l'otamajakushi qui grandit devient gama.
     fn aquatic_growth(&mut self, m: &mut Mob, acts: &mut Vec<Act>) {
@@ -2665,7 +2764,7 @@ impl Server {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
                 }
                 Act::Explode(at, r) => {
                     self.blast = 2;
@@ -2682,7 +2781,7 @@ impl Server {
                     // aussi les creatures (autres que lui).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
                     let by = (kind == ryujin::RYU_FIREBALL).then(|| self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| m.id)).flatten();
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
@@ -2726,7 +2825,7 @@ impl Server {
                     self.next_drop += 1;
                     let kind = montures::SPIT;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -2880,9 +2979,27 @@ impl Server {
         let mut courses: Vec<(u32, Vec3, Vec3)> = Vec::new();
         let mut pops: Vec<Vec3> = Vec::new();
         let mut bullet_hits: Vec<(u32, Vec3)> = Vec::new();
+        let mut replant: Vec<(u32, Vec3, Vec3, u8)> = Vec::new();
         for p in self.projs.iter_mut() {
             // Les cranes d'Orochi vont a part (voir `orochi`).
             if orochi::is_skull(p.kind) {
+                continue;
+            }
+            // Plantee : elle attend qu'on la ramasse, une minute au plus (AbstractArrow.tickDespawn) ; le bloc parti,
+            // elle retombe (AbstractArrow.startFalling).
+            if let Some((t, b)) = p.planted.as_mut() {
+                *t += DT;
+                if *t > 60.0 {
+                    gone.push(p.id);
+                    continue;
+                }
+                if self.world.get(*b).is_none_or(|(bl, m)| blocks::solid(bl, m)) {
+                    continue;
+                }
+                p.planted = None;
+                p.age = 0.0;
+                p.vel = Vec3::new(self.rng.d() - 0.5, 0.0, self.rng.d() - 0.5) * 0.2;
+                replant.push((p.id, p.pos, p.vel, p.kind));
                 continue;
             }
             p.age += DT;
@@ -2937,6 +3054,7 @@ impl Server {
             // La balle de la sazae-oni vole tant qu'elle n'a rien touche.
             let mut done = (p.kind != sazae::BULLET && p.age > if matches!(p.kind, 1 | okubi::FIREBALL | ryujin::RYU_FIREBALL) { 20.0 } else { 6.0 }) || (wet && p.kind == montures::SPIT);
             let mut in_flesh = false;
+            let mut plant_at: Option<[i32; 3]> = None;
             for _ in 0..2 {
                 if done {
                     break;
@@ -2969,8 +3087,23 @@ impl Server {
                     if p.kind == ryujin::RYU_FIREBALL {
                         breaths.push(before);
                     }
-                    // Plante dans le bloc : l'objet retombe juste devant.
-                    p.pos = before;
+                    // La fleche et la lance se plantent : leur pointe s'enfonce, la hampe depasse (on cherche le bord
+                    // du bloc par petits pas). Le reste s'arrete juste devant.
+                    if p.kind == 0 || (p.kind == 2 && p.ench.level(shared::ench::LOYALTY) == 0) {
+                        let d = p.pos - before;
+                        let mut edge = before;
+                        for i in 1..=16 {
+                            let q = before + d * (i as f64 / 16.0);
+                            if self.world.get(cell(q)).is_none_or(|(b, m)| blocks::solid(b, m)) {
+                                plant_at = Some(cell(q));
+                                break;
+                            }
+                            edge = q;
+                        }
+                        p.pos = edge;
+                    } else {
+                        p.pos = before;
+                    }
                     done = true;
                     break;
                 }
@@ -3085,6 +3218,10 @@ impl Server {
                             if p.kind == sazae::BULLET && m.kind == mk::SAZAE_ONI {
                                 m.sazae.struck = true;
                             }
+                            // Les autres s'envolent dix secondes (ShulkerBullet.onHitEntity : la Levitation).
+                            if p.kind == sazae::BULLET && m.kind != mk::SAZAE_ONI && kusuri::can_take(m.kind, shared::effects::LEVITATION) {
+                                m.fx.add(shared::effects::Effect::new(shared::effects::LEVITATION, 0, sazae::LEVITATE));
+                            }
                             // La boule du Ryujin eclate en brume sur ce qu'elle touche.
                             if p.kind == ryujin::RYU_FIREBALL {
                                 breaths.push(p.pos);
@@ -3168,6 +3305,8 @@ impl Server {
                             let (armor, tough) = montures::defense(&self.world, m);
                             // La boule renvoyee par un joueur tue l'okubi ; elle explose sur ce qu'elle touche.
                             let raw = if p.kind == okubi::FIREBALL && m.kind == mk::OKUBI && p.owner.is_some() { okubi::RETURNED } else { impact(p, &mut crits) };
+                            // Le yari lance porte son Empalement.
+                            let raw = raw + if p.kind == 2 { crate::bonus_vs(p.ench, m.kind) } else { 0.0 };
                             let d = taken(m, items::mitigate(raw, armor, tough));
                             m.hp -= d;
                             m.hurt_cd = 0.35;
@@ -3258,6 +3397,13 @@ impl Server {
                     }
                 }
             }
+            if let Some(b) = plant_at.filter(|_| done && !in_flesh && p.age <= 6.0) {
+                p.planted = Some((0.0, b));
+                p.vel = p.vel.normalize_or_zero() * 0.01;
+                p.crit = false;
+                replant.push((p.id, p.pos, p.vel, p.kind | PLANTED));
+                continue;
+            }
             if done {
                 gone.push(p.id);
                 if p.kind == sazae::BULLET {
@@ -3287,6 +3433,11 @@ impl Server {
             }
         }
         self.projs.retain(|p| !gone.contains(&p.id));
+        self.shots_meet();
+        for (id, pos, vel, kind) in replant {
+            self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
+        }
+        self.pick_planted();
         for (id, pos, vel) in courses.into_iter().filter(|c| !gone.contains(&c.0)) {
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: sazae::BULLET }, None);
         }
@@ -3455,6 +3606,16 @@ impl Server {
             self.shatter(at, st, direct);
         }
         for (potion, player, mob) in tipped {
+            if potion == HOTARU_TIP {
+                let glow = shared::effects::Effect::new(shared::effects::GLOWING, 0, 200);
+                if let Some(id) = player {
+                    self.apply_effect(id, glow.clone(), 1.0);
+                }
+                if let Some(id) = mob {
+                    self.mob_effect(id, glow, 1.0);
+                }
+                continue;
+            }
             // L'effet entier d'une fleche de samourai.
             if let Some(e) = bushi::own_effect(potion) {
                 if let Some(id) = player {
@@ -3489,7 +3650,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -3536,7 +3697,7 @@ impl Server {
         if !owner.is_some_and(|o| self.clients.get(&o).is_some_and(|c| c.sneaking)) {
             self.vibrate(pos, shared::sasayaki::SHOOT, owner.map(crate::sasayaki::Who::Player));
         }
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.
@@ -3699,6 +3860,31 @@ impl Server {
             m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
             hurt_mobs.push(m.id);
         }
+        // Les charges amorcees sont soufflees, depuis leur base (ServerExplosion.hurtEntities : PrimedTnt).
+        let pushes: Vec<(usize, Vec3)> = self
+            .world
+            .falling
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| f.fuse.is_some() && f.pos.distance(at) < diameter)
+            .map(|(i, f)| (i, (f.pos - at).normalize_or_zero() * (1.0 - f.pos.distance(at) / diameter) * exposure(&self.world, at, f.pos, 0.49, 0.98) * 20.0))
+            .collect();
+        for (i, push) in pushes {
+            self.world.falling[i].vel += push;
+        }
+        // Les objets au sol a portee et a decouvert sautent, sauf l'etoile d'Orochi (ItemEntity.hurtServer).
+        let burst: Vec<u32> = self
+            .drops
+            .iter()
+            .filter(|d| d.stack.id != items::OROCHI_HOSHI && d.pos.distance(at) < diameter && exposure(&self.world, at, d.pos, 0.125, 0.25) > 0.0)
+            .map(|d| d.id)
+            .collect();
+        if !burst.is_empty() {
+            self.drops.retain(|d| !burst.contains(&d.id));
+            for id in burst {
+                self.broadcast(ServerMsg::DropRemove { id }, None);
+            }
+        }
         for id in hurt_mobs {
             self.broadcast(ServerMsg::MobHurt { id }, None);
         }
@@ -3733,8 +3919,9 @@ impl Server {
             if b == AIR {
                 continue;
             }
+            // L'explosif souffle s'amorce d'une meche courte : 10 a 29 ticks (TntBlock.wasExploded).
             if b == EXPLOSIVE {
-                let fuse = 0.5 + self.rng.d();
+                let fuse = self.rng.range(10, 30) as f64 / 20.0;
                 self.prime(*p, fuse);
                 continue;
             }

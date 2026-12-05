@@ -145,9 +145,9 @@ impl Server {
         if odds == 0 || self.rng.range(0, chance) >= odds {
             return;
         }
+        // Gagne par le feu, l'explosif s'amorce de sa meche entiere (FireBlock.checkBurnOut).
         if b == blocks::EXPLOSIVE {
-            let fuse = 0.5 + self.rng.d();
-            self.prime(q, fuse);
+            self.prime(q, 4.0);
             return;
         }
         if self.rng.range(0, age as i32 + 10) < 5 {

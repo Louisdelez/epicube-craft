@@ -20,8 +20,8 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1407** | 78 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **292** | 16 % | 160 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1410** | 78 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **289** | 16 % | 160 |
 | **absent** | **116** | 6 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 95 | | |
@@ -39,7 +39,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 7. Couleurs | 357 | 195 | 81 | 81 |
 | 8. Yomi (équivalent du Nether) | 20 | 17 | 2 | 1 |
 | 9. Zénith (équivalent de l'End) | 7 | 2 | 5 | 0 |
-| 10. Signal (redstone) | 31 | 26 | 4 | 1 |
+| 10. Signal (redstone) | 31 | 27 | 3 | 1 |
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
 | 12. Lumière | 14 | 2 | 7 | 5 |
 | 13. Utilitaires, stockage et postes de métier | 47 | 40 | 7 | 0 |
@@ -48,12 +48,12 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 16. Bois et menuiserie | 239 | 226 | 13 | 0 |
 | 17. Matériaux | 67 | 55 | 11 | 1 |
 | 18. Outils | 73 | 51 | 5 | 17 |
-| 19. Armes | 33 | 24 | 9 | 0 |
+| 19. Armes | 33 | 26 | 7 | 0 |
 | 20. Armures | 42 | 26 | 16 | 0 |
 | 21. Nourriture | 37 | 30 | 6 | 1 |
 | 22. Transport | 23 | 22 | 0 | 1 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1407** | **292** | **116** |
+| **Total** | **1815** | **1410** | **289** | **116** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -378,7 +378,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:moving_piston` | bloc technique du piston en mouvement (animation) | — | absent (technique) | — |
 | `minecraft:observer` | 3/3 ; pioche requise ; impulsion au changement | Daruma guetteur `OBSERVER` | identique : 3/3, pioche requise (`props.rs`) | — |
 | `minecraft:redstone_lamp` | 0,3 ; lumière 15 alimentée ; 4 poudres + 1 pierre lumineuse | Lanterne andon `LAMP` | différent : recette 4 shoji + 1 poudre de reiseki (au lieu de 4 poudres + 1 pierre lumineuse) ; 0,3, lumière 15 alimentée | — |
-| `minecraft:tnt` | 0 ; amorce 80 ticks (4 s) ; devient une entité qui tombe ; puissance 4 ; en chaîne 10–30 ticks | Feux d'artifice `EXPLOSIVE` (`server/src/sim.rs`) | différent : explosion par rayons, puissance 4 et réactions en chaîne de Minecraft (C4), mais l'explosif amorcé reste un bloc qui luit, pas une entité qui tombe | — |
+| `minecraft:tnt` | 0 ; amorce 80 ticks (4 s) ; devient une entité qui tombe ; puissance 4 ; en chaîne 10–30 ticks | Feux d'artifice `EXPLOSIVE` (`server/src/sim.rs`, `server/src/chute.rs`) | identique : explosion par rayons, puissance 4, réactions en chaîne (C4) ; amorcé, il devient une charge qui tombe et se laisse pousser, 80 ticks partout (G3) | — |
 | `minecraft:daylight_detector` | 0,2 ; signal selon le soleil, inversable | Cadran solaire `SUNDIAL` | identique : 0,2, verre, sekiei et demi-blocs de bois (`craft.rs`), inversable | — |
 | `minecraft:dropper` | 3,5 ; pioche requise ; éjecte un objet | Distributeur karakuri `DROPPER` | identique : 3,5, pioche requise, éjecte un objet | — |
 | `minecraft:dispenser` | lance flèches, seaux, feux, œufs… selon l'objet | Lanceur karakuri `DISPENSER` (C15a, `server/src/lanceur.rs`) | identique : un geste selon l'objet (flèches, fioles, seaux, bougies allumées…), comme le distributeur de Minecraft (`Server::dispense`) | « Lanceur karakuri » à part |
@@ -590,7 +590,7 @@ le bon outil des feuillages et de la cible ; la pelle ne trace pas encore de che
 | `minecraft:copper_sword` `minecraft:golden_sword` (×2) | cuivre 5 dégâts / 190 ; or 4 / 32 | Katana d'akagane, katana en or (D4b) | identique | — |
 | `minecraft:bow` | 384 ; puissance (t² + 2t) / 3 | Arc yumi `YUMI` | identique | — |
 | `minecraft:arrow` | flèche ; silex + bâton + plume → 4 | Flèche `ARROW` | identique | — |
-| `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | Ya enduites `TIPPED_ARROW` (C9) | différent : flèches à effet comme Minecraft ; la flèche lumineuse (silhouette 10 s) manque | flèche sifflante « kaburaya », flèches trempées dans un remède |
+| `minecraft:spectral_arrow` `minecraft:tipped_arrow` (×2) | flèche lumineuse (silhouette 10 s), flèches à effet | Hotaru-ya `HOTARU_YA` (G3), ya enduites `TIPPED_ARROW` (C9) | identique : la hotaru-ya fait luire 10 s ce qu'elle touche ; flèches à effet comme Minecraft | — |
 | `minecraft:crossbow` | 465 ; se charge, tir multiple, perforation | Dōkyū `items::DOKYU` (D11h, `server/src/combat.rs`) | identique : 465 d'usure, recette, 25 ticks à bander (Charge rapide), flèche gardée, 3,15 blocs par tick critique, Tir multiple, Perforation, deux mains, four 15 s, yumishi ; fusée de l'autre main avant les flèches, 1,6 bloc par tick, 3 d'usure (D13o) | arbalète « dōkyū » |
 | `minecraft:trident` | 9 dégâts, 1,1 coup/s, 250 ; se lance ; Loyauté, Impulsion ; non fabricable | Lance yari `YARI` | différent : 9 dégâts, 1,1 coup/s, 250, se lance comme le trident ; mais elle se fabrique (`craft.rs`) | — |
 | `minecraft:mace` | 6 dégâts, 0,6 coup/s, 500 ; frappe écrasante : bonus selon la chute | Massue tetsubō `TETSUBO` (`items::smash_bonus`) ; dans la génération 2, cœur de fer sur manche de kama (E7d) | identique : 6 dégâts, 0,6 coup/s, 500, frappe écrasante selon la chute | — |

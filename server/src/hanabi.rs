@@ -258,7 +258,7 @@ impl Server {
                 let lit = if self.light_candle(at) {
                     true
                 } else if b == blocks::EXPLOSIVE && m == 0 {
-                    self.prime(at, 2.5);
+                    self.prime(at, 4.0);
                     true
                 } else {
                     (b == blocks::OBSIDIAN && self.light_torii(place)) || self.ignite(place)

@@ -149,6 +149,9 @@ impl Server {
                     if arrow.id == items::TIPPED_ARROW {
                         self.tip_last_proj(arrow.dur);
                     }
+                    if arrow.id == items::HOTARU_YA {
+                        self.tip_last_proj(crate::mobs::HOTARU_TIP);
+                    }
                 }
                 self.sound(at, shared::proto::sound::DOKYU, 2);
                 self.emaki_event(id, shared::emaki::ev::OL_BETSY);
@@ -183,6 +186,9 @@ impl Server {
                 if arrow.id == items::TIPPED_ARROW {
                     self.tip_last_proj(arrow.dur);
                 }
+                if arrow.id == items::HOTARU_YA {
+                    self.tip_last_proj(crate::mobs::HOTARU_TIP);
+                }
                 return;
             }
             items::YARI => {
@@ -206,7 +212,7 @@ impl Server {
                     c.inv[c.sel] = None;
                 }
                 let left = st.dur.saturating_sub(1);
-                (dir * 26.0, 2, 8.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
+                (dir * 50.0, 2, 8.0, (left > 0 && !creative).then_some(Stack { dur: left, ..st }))
             }
             items::KUNAI => {
                 if !creative {
@@ -546,6 +552,60 @@ mod tests {
             srv.tick_projs();
         }
         assert!(srv.drops.iter().any(|d| d.stack.id == items::KUNAI));
+    }
+
+    #[test]
+    fn arrows_stick_and_are_picked_up() {
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::YUMI, 1));
+        srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::ARROW, 1));
+        // Tire vers le sol, devant soi.
+        srv.clients.get_mut(&1).unwrap().pitch = -0.7;
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.0);
+        assert_eq!(items::count(&srv.clients[&1].inv, items::ARROW), 0);
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        // Plantee dans la pierre, la pointe dedans : elle reste la, sans objet au sol.
+        assert_eq!(srv.projs.len(), 1);
+        let (pos, at) = (srv.projs[0].pos, srv.projs[0].planted.map(|p| p.1));
+        assert_eq!(at.map(|b| b[1]), Some(300), "{pos}");
+        assert!(pos.y > 300.9 && pos.y < 301.3, "{pos}");
+        assert!(srv.drops.is_empty());
+        // Le bloc casse, elle retombe ; elle se replante plus bas.
+        let b = at.unwrap();
+        srv.world.set(b, AIR, 0);
+        srv.tick_projs();
+        assert!(srv.projs[0].planted.is_none());
+        srv.world.set(b, STONE, 0);
+        for _ in 0..10 {
+            srv.tick_projs();
+        }
+        assert!(srv.projs[0].planted.is_some());
+        // On passe dessus : on la ramasse.
+        let p = srv.projs[0].pos;
+        srv.clients.get_mut(&1).unwrap().pos = [p.x + 1.0, 301.0, p.z];
+        srv.tick_projs();
+        assert!(srv.projs.is_empty());
+        assert_eq!(items::count(&srv.clients[&1].inv, items::ARROW), 1);
+    }
+
+    #[test]
+    fn hotaru_ya_makes_its_target_glow() {
+        let (mut srv, c) = lab();
+        let _rx = player(&mut srv, c, Stack::new(items::YUMI, 1));
+        let foe = target(&mut srv, c, 0.0, 5.0, mk::SKELETON);
+        srv.clients.get_mut(&1).unwrap().inv[5] = Some(Stack::new(items::HOTARU_YA, 1));
+        srv.clients.get_mut(&1).unwrap().pitch = -0.12;
+        rest(&mut srv, 5.0);
+        srv.shoot(1, 1.0);
+        assert_eq!(srv.projs[0].stack.map(|s| s.id), Some(items::HOTARU_YA));
+        for _ in 0..20 {
+            srv.tick_projs();
+        }
+        let m = srv.mobs.iter().find(|m| m.id == foe).unwrap();
+        assert!(m.fx.list.iter().any(|e| e.kind == shared::effects::GLOWING && e.ticks > 150));
     }
 
     #[test]

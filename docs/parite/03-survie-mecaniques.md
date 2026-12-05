@@ -22,8 +22,8 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **370 identiques (74 %)**, **78 différents (16 %)**,
-**53 absents (11 %)** (après G2). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **378 identiques (75 %)**, **73 différents (15 %)**,
+**50 absents (10 %)** (après G3). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
@@ -32,13 +32,13 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 3. Mort et réapparition | 11 | 10 | 0 | 1 | ancre de réapparition |
 | 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
-| 6. Combat (reste après la note 04) | 28 | 25 | 1 | 2 | contrecoup du coup en sprint ; recul additif ; flèche spectrale |
-| 7.1 Enchantements (les 43) | 43 | 40 | 3 | 0 | Empalement sans effet ; Vitesse des âmes, Rafale de vent approchés |
+| 6. Combat (reste après la note 04) | 28 | 28 | 0 | 0 | — |
+| 7.1 Enchantements (les 43) | 43 | 43 | 0 | 0 | — |
 | 7.2 Table, livres, enclume, meule | 18 | 16 | 1 | 1 | air entre autel et étagères ; renommage à l'enclume |
 | 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
 | 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
-| 11. Inventaire | 20 | 16 | 2 | 2 | sac ; fusion des objets au sol ; délai de ramassage ; onglets du créatif |
+| 11. Inventaire | 20 | 18 | 1 | 1 | sac ; onglets du créatif |
 | 12. Fabrication et livre de recettes | 10 | 6 | 3 | 1 | livre de recettes à débloquer ; fabrication limitée ; teinture du cuir ; nombre de recettes |
 | 13. Fours et combustibles | 11 | 7 | 3 | 1 | feu de camp complet et des âmes ; combustible à 120 s ; recettes de cuisson |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
@@ -50,7 +50,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 20. Commandes (≈ 90, regroupées) | 73 | 12 | 22 | 39 | 39 commandes absentes, 22 incomplètes |
 | 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
 | 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **354** | **92** | **55** | |
+| **Total** | **501** | **378** | **73** | **50** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -78,17 +78,15 @@ et une série de petits écarts chiffrés.
    d'exploration non vendues, échange coupé à 8 blocs au lieu de 7.
 5. **Livre de recettes et fabrication** : recettes toutes connues d'emblée, clic qui fabrique au lieu de remplir la
    grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
-6. **Inventaire** : pas de sac (bundle), pas de fusion des objets au sol, délai de ramassage de 1,5 s au lieu de 2 s,
+6. **Inventaire** : pas de sac (bundle),
    inventaire créatif sans onglets ni recherche.
 7. **Modes et difficultés** : le créatif consomme encore engrais, composteur et irori ; l'aventure ignore `can_break` et
    `can_place_on` ; le spectateur ne possède pas de créature et n'ouvre pas les coffres ; pas de verrou de difficulté ;
    la difficulté régionale ne compte pas le temps passé dans le chunk.
-8. **Combat** : ni ralentissement ×0,6 ni course coupée après un coup en sprint, recul qui remplace la vitesse au lieu
-   de s'y ajouter, pas de flèche spectrale ; Empalement sans effet.
+8. ~~**Combat**~~ : fait en G3 (contrecoup du coup en course, recul additif, hotaru-ya, Empalement).
 9. **Feu de camp** : l'irori ne s'éteint pas, ne brûle pas, ne fume pas ; pas d'irori des âmes ; pas de combustible à
    120 s (bâton de blaze).
-10. **Petits chiffres** : Vitesse des âmes (un niveau de trop), Rafale de
-    vent approchée, air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
+10. **Petits chiffres** : air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
     tremble.
 11. **Contenu isolé** : ancre de réapparition, renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
     œil d'araignée comestible, barre de repérage, ezu exposé dans le tokonoma.
@@ -218,8 +216,8 @@ dans `tick_projs` (`server/src/mobs.rs`) ; recalés aux lots B1 (bouclier, diffi
 | Critique ×1,5 en retombant, sans sprint | coup sauté | `hit_player` : `crit` (en l'air, en descente, charge > 0,85, sans sprint) | `identique` | — |
 | Balayage : 1 + dégâts × n/(n+1) aux voisins | Fauchage | `swept` (`server/src/lib.rs`) | `identique` | — |
 | Coup de recul en sprint | repousser | `hit_player` : recul 12,5 au lieu de 7 en courant, + 6 par niveau de Recul | `identique` | — |
-| Après un coup en sprint : attaquant ralenti ×0,6 et sprint coupé | contrepartie | rien : ni le client (`ClientMsg::Hit`, `ClientMsg::Attack`) ni le serveur ne coupent la course | `absent` | même règle |
-| Recul additif côté client (½ vitesse + recul) | enchaînements | `ServerMsg::Knock` (`client/src/lib.rs`) remplace la vitesse | `différent` | vitesse ÷ 2 + recul |
+| Après un coup en sprint : attaquant ralenti ×0,6 et sprint coupé | contrepartie | le client, au moment d'envoyer `ClientMsg::Hit` ou `ClientMsg::Attack` avec une charge au-dessus de 0,9 : vitesse horizontale × 0,6 et course coupée (`client/src/lib.rs`) (G3) | `identique` | — |
+| Recul additif (½ vitesse + recul) | enchaînements | `hurt` (`server/src/blessure.rs`) : vitesse ÷ 2 à l'horizontale plus le recul, la hauteur du recul au sol seulement ; l'explosion s'ajoute à la vitesse entière (G3) | `identique` | — |
 | Résistance au recul (netherite 0,1 par pièce) | armure lourde | `armor_steady` (`shared/src/items.rs`) : tamahagane 0,1 par pièce, appliquée dans `hurt` | `identique` | — |
 | La difficulté ne change que les dégâts des créatures | JcJ égal | `scale_damage` (`shared/src/rules.rs`) appelée pour les créatures, leurs tirs et explosions (`hurt_player_as`), pas dans `hit_player` (B1) | `identique` | — |
 | Invulnérabilité 0,5 s, un coup plus fort passe pour la différence | rythme | `hurt` (`server/src/blessure.rs`) : `inv_t` 0,5 s, `last_dmg` (A3) | `identique` | — |
@@ -231,7 +229,7 @@ dans `tick_projs` (`server/src/mobs.rs`) ; recalés aux lots B1 (bouclier, diffi
 | Arc : tension (t² + 2t)/3, tir refusé sous 0,1 | maîtrise de l'arc | `draw_power` (`shared/src/items.rs`), `shoot` (`server/src/combat.rs`) | `identique` | — |
 | Arc : flèche à 3 blocs/tick (60 blocs/s) | portée | `ARROW_SPEED` = 60 blocs/s × tension (`server/src/combat.rs`, B2) | `identique` | — |
 | Arc : dégâts ⌈vitesse × 2⌉ (6 à fond) + critique aléatoire jusqu'à +5 à pleine tension | puissance | `tick_projs` (`server/src/mobs.rs`) : ⌈vitesse en blocs/tick × 2⌉, critique à pleine tension 0 à ⌊d/2⌋ + 1 en plus comme `nextInt(d/2 + 2)` ; Puissance +0,5/niveau + 0,5 (B2) | `identique` | — |
-| Flèche spectrale (Surbrillance 10 s) | repérer | rien (l'effet de surbrillance existe, pas la flèche) | `absent` | « Ya de hotaru » : flèche-luciole |
+| Flèche spectrale (Surbrillance 10 s) | repérer | hotaru-ya `items::HOTARU_YA` : quatre cristaux de braise et une ya en font deux ; tirée à l'arc, au dōkyū ou au lanceur, elle fait luire ce qu'elle touche 200 ticks (`HOTARU_TIP`, `server/src/mobs.rs`) (G3) | `identique` | « Hotaru-ya » |
 | Arbalète (9 dégâts, charge 1,25 s, Tir multiple, Perforation, fusées) | arme lourde à distance | dōkyū `items::DOKYU`, `shoot` (`server/src/combat.rs`) : 25 ticks à bander, trait à 3,15 blocs/tick toujours critique, Tir multiple, Perforation (D11h), fusées hanabi (D13o) | `identique` | « Dōkyū » |
 | Trident : lancer 8, mêlée 9, 250 d'usure | arme marine | yari : mêlée 9 (`items::weapon`), lancer 8 (`shoot`), 250 d'usure (B2) | `identique` | — |
 | Lances de 26.3 (7 matières, estoc chargé, enchantement Élan) | allonge | hoko `HOKO_BASE` à `HOKO_GOLD` (`shared/src/items.rs`) : bois, pierre, akagane, fer, or, diamant, tamahagane ; estoc, charge (`server/src/mobs/hoko.rs`), Élan `ench::LUNGE` (D3f) | `identique` | — |
@@ -276,7 +274,7 @@ tirage, niveaux max, prix et incompatibilités des 43 enchantements sont ceux de
 | Agilité aquatique (minage ×5 sous l'eau) | miner sous l'eau | `AQUA_AFFINITY` annule le ×0,2 de `dig_factor` (`shared/src/items.rs`, `server/src/lib.rs`) (C8b) | `identique` | « Kappa no te » |
 | Agilité aquatique « Depth Strider » I-III | nager vite | `DEPTH_STRIDER` : frottement et poussée vers ceux du sol, ⅓ par niveau, moitié hors du fond (`client/src/lib.rs`) (C8b) | `identique` | « Mizugumo » |
 | Semelles givrantes I-II (trésor) | marcher sur l'eau gelée | `frost_walk` (`server/src/meteo.rs`), rayon 2 + niv, glace givrée ; pas de dégâts de roche ardente (C8b) | `identique` | « Yuki-onna no ashi » |
-| Vitesse des âmes I-III (trésor) | vite sur sable des âmes | `SOUL_SPEED` (`client/src/lib.rs`), usure 4 %/tick (`server/src/lib.rs`) (C8b) ; vitesse × (1,405 + 0,105 × niv) soit un cran de trop (×1,51 au niv I au lieu de ×1,405) | `différent` | « Tamashii-bashiri » ; × (1,3 + 0,105 × niv) |
+| Vitesse des âmes I-III (trésor) | vite sur sable des âmes | `SOUL_SPEED` (`client/src/lib.rs`) : vitesse × (1,3 + 0,105 × niv), usure 4 %/tick (`server/src/lib.rs`) (C8b, G3) | `identique` | « Tamashii-bashiri » |
 | Furtivité I-III (trésor, accroupi plus rapide) | discrétion | `SWIFT_SNEAK`, 0,3 + 0,15 × niv (`client/src/lib.rs`) (C8b) | `identique` | « Shinobi-ashi » |
 | Puissance I-V | flèches fortes | `POWER`, 2 + 0,5 × niv + 0,5 (`server/src/combat.rs`) | `identique` | — |
 | Frappe I-II (recul des flèches) | repousser à distance | `PUNCH`, 0,6 bloc/tick par niveau (`server/src/mobs.rs`) (C8b) | `identique` | « Oshi-ya » |
@@ -287,13 +285,13 @@ tirage, niveaux max, prix et incompatibilités des 43 enchantements sont ceux de
 | Loyauté I-III | trident qui revient | `LOYALTY` : le yari revient à son lanceur (`server/src/mobs.rs`) (C8b) | `identique` | « Chūgi » |
 | Impulsion I-III | se propulser dans l'eau | `RIPTIDE`, 3 × (1 + niv) / 4 blocs/tick, mouillé ou sous la pluie (`server/src/combat.rs`) (C8b) | `identique` | « Uzushio » |
 | Canalisation | foudre | `CHANNELING`, foudre sur la cible pendant l'orage (`server/src/mobs.rs`) (C8b) | `identique` | « Raijin » |
-| Empalement I-V (+2,5/niv contre créatures aquatiques) | arme marine | `IMPALING` se pose sur le yari mais n'ajoute aucun dégât (`bonus_vs` dit « il n'y en a pas encore », alors qu'ika, saba, fugu, umigame, iruka existent) | `différent` | « Mori » (harpon) : +2,5/niv contre les créatures marines |
+| Empalement I-V (+2,5/niv contre créatures aquatiques) | arme marine | `bonus_vs` (`server/src/lib.rs`) : +2,5 par niveau contre les créatures de l'eau, l'umigame et les shachi, en mêlée comme pour le yari lancé (G3) | `identique` | « Mori » (harpon) |
 | Tir multiple | 3 carreaux | `MULTISHOT`, trois traits à ±10°, trois d'usure (`server/src/combat.rs`) (D11h) | `identique` | « Sanbon-ya » |
 | Perforation I-IV | traverser | `PIERCING`, `Proj::pierce` (`server/src/combat.rs`, `server/src/mobs.rs`) (D11h) | `identique` | « Tsuranuki » |
 | Charge rapide I-III | recharger vite | `dokyu_charge` : 25 − 5 × niv ticks (`shared/src/items.rs`) (D11h) | `identique` | « Hayagake » |
 | Densité I-V (masse) | coup plongeant plus fort | `smash` : +0,5 × niv par bloc de chute (`server/src/lib.rs`) (C8b) | `identique` | « Omoshi » |
 | Brèche I-IV (masse, ignore 15 %/niv d'armure) | percer l'armure | `breach`, l'armure retient 15 %/niv de moins (`server/src/blessure.rs`) (C8b) | `identique` | « Kudaki » |
-| Rafale de vent I-III (trésor, masse) | rebondir après le coup | `after_blow` (`server/src/mains.rs`) : vitesse verticale fixe 23/30/36 blocs/s (environ 7, 12, 17 blocs), pas d'explosion de vent (rayon 3,5, recul 1,2/1,75/2,2) (C8b, chiffres approchés) | `différent` | « Fūjin no ibuki » : explosion de vent de Minecraft |
+| Rafale de vent I-III (trésor, masse) | rebondir après le coup | `after_blow` (`server/src/mains.rs`) : explosion de vent `wind_blast` de rayon 3,5 au point d'impact, recul 1,2/1,75/2,2, sans casser de blocs ; l'élan du porteur repart de là (C8b, G3) | `identique` | « Fūjin no ibuki » |
 | Élan I-III (lances, 26.3) | bond en avant | `lunge` (`server/src/mobs/hoko.rs`) : 0,458 × niv bloc/tick, 4 × niv d'épuisement, faim ≥ 7, 1 d'usure | `identique` | « Tsuki » (estoc) |
 | Malédiction du lien | on ne peut plus l'ôter | `BINDING_CURSE`, `bound` (`server/src/mains.rs`) et `slot_key` (`server/src/lib.rs`), sauf en créatif | `identique` | « Noroi no kizuna » |
 | Malédiction de disparition | disparaît à la mort | `VANISHING_CURSE`, filtré du butin de mort (`server/src/lib.rs`) | `identique` | « Kamikakushi » |
@@ -480,8 +478,8 @@ glisser, double-clic). Epicube : `Client.inv`/`armor`/`offhand`, `click`, `slot_
 | Touches 1-9 sur une case : échange avec la barre rapide | ranger vite | `ClientMsg::SlotKey` (1 à 9, et `F` pour la main gauche) (C6) | `identique` | — |
 | Clic molette : choisir le bloc visé (créatif / survie) | construire vite | pipette `items::pick`, `pick_item` (`server/src/lib.rs`), `ClientMsg::PickItem` ; `CloneSlot` en créatif dans les fenêtres (C6, F6) | `identique` | — |
 | Jeter (Q, Ctrl+Q pour la pile) | jeter | touche `jeter` (Q physique, réglable, `client/src/controls.rs`), Ctrl pour la pile, `drop_selected` ; `ThrowSlot` dans les fenêtres (C6) | `identique` | — |
-| Ramassage automatique, délai de 2 s pour ce qu'on jette | récolter | `tick_drops` (`server/src/lib.rs`) ; mais l'objet jeté (`drop_selected`) n'attend que 1,5 s au lieu de 2 s | `différent` | délai de 2 s (40 ticks) |
-| Fusion des objets au sol proches | moins d'entités | rien dans `tick_drops` | `absent` | même règle |
+| Ramassage automatique, délai de 2 s pour ce qu'on jette | récolter | `tick_drops` (`server/src/lib.rs`) : pris quand la boîte du joueur, élargie d'un bloc (½ en hauteur), touche l'objet ; l'objet jeté (`drop_selected`) attend 2 s, celui d'un bloc cassé ½ s (G3) | `identique` | — |
+| Fusion des objets au sol proches | moins d'entités | `tick_drops` (`server/src/lib.rs`) : tous les 2 ticks, deux piles pareilles à moins d'un demi-bloc de côté se réunissent, la petite dans la grande, âge le plus jeune et délai le plus long ; le feu (1 par tick) et la lave (4) consument un objet de 5 PV, sauf le tamahagane (G3) | `identique` | — |
 | Sac (bundle, 64 « poids ») | trier en voyage | rien | `absent` | « Furoshiki » (baluchon de tissu) |
 | Coffre de l'Ender (27 cases personnelles partagées) | stockage portable | shinbitsu (`shared/src/shinbitsu.rs`) : 27 cases à chaque joueur, les mêmes dans tous les shinbitsu et tous les mondes, huit obsidiennes autour d'une perle | `identique` | « Shinbitsu » |
 | Inventaire créatif (onglets, recherche, barres sauvegardées) | créer | palette défilante de tous les objets (`App::palette`, `client/src/hud.rs`) ; ni onglets, ni recherche, ni barres sauvegardées | `différent` | onglets, recherche, barres sauvegardées |

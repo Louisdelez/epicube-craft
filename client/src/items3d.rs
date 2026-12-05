@@ -50,6 +50,10 @@ const PAGE5_CELLS: usize = PER_ROW * 4;
 /// deux rangees (trois rangees de tuiles). Dessous viennent les tuiles de l'archeologie (`t::HORI`).
 const PAGE6_Y: usize = 5 * AT + 24 * TILE;
 const PAGE6_CELLS: usize = PER_ROW * 2;
+/// Et quatre cases restees libres sur la troisieme page : rangees de tuiles 17 a 19, colonnes 20 a 31.
+const SPARE_X: usize = 20 * TILE;
+const SPARE_Y: usize = 2 * AT + 17 * TILE;
+const SPARE_CELLS: usize = 4;
 /// Encre des contours.
 const INK: [u8; 3] = [28, 24, 36];
 
@@ -450,7 +454,12 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
                     // La deuxieme rangee laisse ses cases 8 a 15 aux tuiles du kensa, du shiken et des glaces
                     // (`t::KENSA`, rangee de tuiles 26, colonnes 12 a 23).
                     let j = if j >= PER_ROW + 8 { j + 8 } else { j };
-                    (j < PAGE6_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE6_Y + (j / PER_ROW) * ICELL, ICELL))
+                    if j < PAGE6_CELLS {
+                        Some(((j % PER_ROW) * ICELL, PAGE6_Y + (j / PER_ROW) * ICELL, ICELL))
+                    } else {
+                        let s = j - PAGE6_CELLS;
+                        (s < SPARE_CELLS).then_some((SPARE_X + s * ICELL, SPARE_Y, ICELL))
+                    }
                 }
             }
         }
@@ -830,7 +839,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS + SPARE_CELLS, "plus d'objets que de cases de texture libres");
         assert!(PAGE6_Y + 2 * ICELL <= 5 * AT + (shared::blocks::t::HORI as usize - 5 * 1024) / 32 * TILE, "les cases de la sixieme page passent sous les tuiles de l'archeologie");
         let mut names = std::collections::HashSet::new();
         for id in ids() {

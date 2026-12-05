@@ -168,7 +168,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: FIREBALL }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
     }
 
     /// Un coup dans le vide : la boule de feu d'un okubi (ou la rafale d'un kamaitachi) a portee du bras, sous le
@@ -288,6 +288,30 @@ mod tests {
             }
         }
         assert!(hp <= 14.0, "{hp}");
+    }
+
+    /// G3 : une fleche qui croise la boule la renvoie dans sa direction et la fait sienne ; elle brise la balle d'une
+    /// sazae-oni.
+    #[test]
+    fn an_arrow_returns_the_fireball_and_breaks_the_bullet() {
+        let mut srv = Server::new(31, None);
+        let y = ground(&mut srv) + 3.0;
+        srv.okubi_fireball(Vec3::new(11.0, y, 0.5), Vec3::new(-4.0, 0.0, 0.0), 4242);
+        srv.spawn_shot(Vec3::new(10.5, y, -6.0), Vec3::new(0.0, 0.0, 60.0), 0, 2.0, Some(7), None);
+        for _ in 0..4 {
+            srv.tick_projs();
+        }
+        let ball = srv.projs.iter().find(|p| p.kind == FIREBALL).expect("la boule vole encore");
+        assert_eq!(ball.owner, Some(7));
+        assert!(ball.vel.z > 15.0 && ball.vel.x.abs() < 1.0, "{}", ball.vel);
+        assert!(!srv.projs.iter().any(|p| p.kind == 0), "la fleche s'y perd");
+        srv.projs.clear();
+        srv.projs.push(Proj { id: 90, pos: Vec3::new(0.5, y, 0.5), vel: Vec3::ZERO, age: 0.0, kind: super::super::sazae::BULLET, dmg: 4.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(4243) });
+        srv.spawn_shot(Vec3::new(0.5, y, -6.0), Vec3::new(0.0, 0.0, 60.0), 0, 2.0, Some(7), None);
+        for _ in 0..4 {
+            srv.tick_projs();
+        }
+        assert!(srv.projs.is_empty());
     }
 
     /// D12b : un coup renvoie la boule ou l'on regarde ; renvoyee sur l'okubi, elle le tue, et le joueur en a le

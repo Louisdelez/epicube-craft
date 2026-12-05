@@ -371,7 +371,7 @@ impl Server {
         let kind = if blue { BLUE_SKULL } else { SKULL };
         let vel = (to - from).normalize_or_zero() * ACCEL;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: from.to_array(), vel: vel.to_array(), kind }, None);
-        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind, dmg: BITE, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
+        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind, dmg: BITE, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, planted: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
         self.sound(cell(from), shared::proto::sound::OROCHI, 3);
     }
 
@@ -454,6 +454,9 @@ impl Server {
                     m.hurt_cd = 0.35;
                     if m.hp <= 0.0 {
                         slain = Some(m.pos);
+                    } else if wither > 0 && super::kusuri::can_take(m.kind, shared::effects::WITHER) {
+                        // Le crane fletrit aussi les creatures (WitherSkull.onHitEntity).
+                        m.fx.add(shared::effects::Effect::new(shared::effects::WITHER, 1, wither));
                     }
                     self.broadcast(ServerMsg::MobHurt { id }, None);
                 }

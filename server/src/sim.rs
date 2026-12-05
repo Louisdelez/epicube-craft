@@ -20,17 +20,22 @@ impl Server {
         self.dim == 0 && (self.time * std::f64::consts::TAU).sin() * 3.0 + 0.5 > 0.3
     }
 
-    /// Amorce un explosif : il brille, puis saute.
+    /// Amorce un explosif : il quitte sa place et devient une charge qui brille, saute un peu, tombe, se laisse
+    /// pousser, puis eclate au bout de sa meche (TntBlock.prime, PrimedTnt : 80 ticks d'ordinaire).
     pub(crate) fn prime(&mut self, p: [i32; 3], delay: f64) {
         // La regle explosifs_actifs les rend inertes.
         if !self.game.on(shared::gamerules::TNT_EXPLODES) {
             return;
         }
-        if self.world.get(p) == Some((EXPLOSIVE, 0)) {
-            self.world.set(p, EXPLOSIVE, 1);
+        // (Une charge amorcee d'une ancienne partie, restee bloc, s'amorce encore.)
+        if self.world.get(p).is_some_and(|(b, _)| b == EXPLOSIVE) {
+            self.world.set(p, AIR, 0);
             self.vibrate_at(p, shared::sasayaki::OPEN, None);
-            self.world.primed.push((p, delay));
             self.sound(p, shared::proto::sound::FUSE, 0);
+            // Un petit bond : 0,2 bloc par tick vers le haut, 0,02 de cote au hasard.
+            let a = self.rng.d() * std::f64::consts::TAU;
+            let vel = Vec3::new(-a.sin() * 0.02, 0.2, -a.cos() * 0.02) * 20.0;
+            self.start_primed(Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5), vel, delay);
         }
     }
 
@@ -47,7 +52,7 @@ impl Server {
             *t > 0.0
         });
         for p in boom {
-            if self.world.get(p).is_some_and(|(b, _)| b == EXPLOSIVE) {
+            if self.world.get(p) == Some((EXPLOSIVE, 1)) {
                 self.world.set(p, AIR, 0);
                 self.blast = 1;
                 self.explode(Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5), 4.0);

@@ -217,7 +217,15 @@ impl Server {
         if kind.knocks() && knock != Vec3::ZERO {
             // L'armure (sa robustesse au recul) amortit la poussee.
             let steady = items::defense(&c.armor).2;
-            let vel = knock * (1.0 - steady).max(0.0);
+            let push = knock * (1.0 - steady).max(0.0);
+            // Le recul s'ajoute a l'elan (LivingEntity.knockback) : la moitie de l'elan au sol reste, plus la poussee ;
+            // en l'air, l'elan vertical ne change pas. Le souffle d'une explosion, lui, s'ajoute tout entier.
+            let was = c.known;
+            let vel = if kind == Dmg::Explosion {
+                was + push
+            } else {
+                Vec3::new(was.x * 0.5 + push.x, if c.on_ground { push.y } else { was.y }, was.z * 0.5 + push.z)
+            };
             c.garde.elan(vel.length());
             c.send(ServerMsg::Knock { vel: vel.to_array() });
         }

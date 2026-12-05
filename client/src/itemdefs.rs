@@ -1058,6 +1058,15 @@ pub fn design(id: Id) -> Kit {
                 }
             }
         }
+        HOTARU_YA => {
+            // La hotaru-ya : une hampe poudree d'or, sa pointe qui luit comme une luciole.
+            k.b([0.0, 7.4, 0.0], [0.7, 12.4, 0.7], ma(0xE8D47A, 0xA08A3A, Pat::Speck));
+            k.b([0.0, 14.2, 0.0], [1.6, 1.6, 0.5], m(0xF4E66A));
+            k.b([0.0, 15.4, 0.0], [0.9, 1.0, 0.45], m(0xFFF6B0));
+            let f = ma(0xF8F0C8, 0xC8A848, Pat::Bands);
+            k.b([0.0, 3.4, 0.0], [2.6, 3.6, 0.3], f);
+            k.b([0.0, 3.4, 0.0], [0.3, 3.6, 2.6], f);
+        }
         TIPPED_ARROW => {
             k.b([0.0, 7.4, 0.0], [0.7, 12.4, 0.7], ma(0xD8C48A, 0x8A7A44, Pat::Bands));
             k.b([0.0, 14.2, 0.0], [1.6, 1.6, 0.5], m(0xB060C0));

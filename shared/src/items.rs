@@ -477,7 +477,10 @@ pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
 /// Fin (exclue) : apres l'eclat de sekiei (`yomi::SEKIEI`).
-pub const LATE_END: Id = LATE_BASE + 235;
+pub const LATE_END: Id = LATE_BASE + 236;
+/// La hotaru-ya (la fleche spectrale) : une ya poudree de cristal de braise ; ce qu'elle touche luit dix secondes
+/// (SpectralArrow.doPostHurtEffects : 200 ticks de Lueur). Quatre cristaux et une ya en font deux.
+pub const HOTARU_YA: Id = crate::yomi::SEKIEI + 1;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -906,7 +909,7 @@ pub fn dokyu_charge(quick: u8) -> f64 {
 }
 
 /// Le trait que garde un dokyu bande, dans `Stack::art` : 0 s'il est vide ; sinon la fleche (1 simple, 2 enduite,
-/// 3 une fusee hanabi), son remede (bits 8 a 23) et le nombre de traits (bits 24 a 31 : trois avec Tir multiple).
+/// 3 une fusee hanabi, 4 une hotaru-ya), son remede (bits 8 a 23) et le nombre de traits (bits 24 a 31 : trois avec Tir multiple).
 /// Une fusee y garde sa duree de vol (bits 8-9) et le haut de sa cle d'etoiles (bits 32 a 63), qui la retrouve au
 /// registre des hanabi.
 pub fn dokyu_load(arrow: &Stack, n: u8) -> u64 {
@@ -914,7 +917,11 @@ pub fn dokyu_load(arrow: &Stack, n: u8) -> u64 {
     if arrow.id == HANABI {
         return 3 | (crate::hanabi::flight(arrow.art) as u64) << 8 | count | (arrow.art >> 32) << 32;
     }
-    let kind = if arrow.id == TIPPED_ARROW { 2 } else { 1 };
+    let kind = match arrow.id {
+        TIPPED_ARROW => 2,
+        HOTARU_YA => 4,
+        _ => 1,
+    };
     kind | (if arrow.id == TIPPED_ARROW { arrow.dur as u64 } else { 0 }) << 8 | count
 }
 
@@ -926,6 +933,7 @@ pub fn dokyu_loaded(st: &Stack) -> Option<(Stack, u8)> {
     let n = ((st.art >> 24) & 0xFF).max(1) as u8;
     let arrow = match st.art & 0xFF {
         2 => Stack { dur: ((st.art >> 8) & 0xFFFF) as u16, ..Stack::new(TIPPED_ARROW, 1) },
+        4 => Stack::new(HOTARU_YA, 1),
         3 => Stack { art: crate::hanabi::find((st.art >> 32) as u32, ((st.art >> 8) & 3) as u8), ..Stack::new(HANABI, 1) },
         _ => Stack::new(ARROW, 1),
     };
@@ -1220,6 +1228,8 @@ pub fn icon(id: Id) -> u16 {
             t::RYUJIN_ME_ICON
         } else if id == crate::yomi::SEKIEI {
             crate::yomi::SEKIEI_ICON
+        } else if id == HOTARU_YA {
+            t::HOTARU_YA_ICON
         } else if id == crate::shiren::KAGI || id == crate::shiren::KAGI_MAGA {
             t::KAGI_ICON + (id - crate::shiren::KAGI)
         } else if id == crate::yoroikake::YOROI_KAKE {
@@ -1249,6 +1259,16 @@ pub fn icon(id: Id) -> u16 {
     } else {
         t::ITEM_MISC + (id - 256)
     }
+}
+
+/// Ce que le feu et la lave ne brulent pas (Item.Properties.fireResistant) : le tamahagane sous toutes ses formes,
+/// ses eclats et le satetsu dont on les tire.
+pub fn fireproof(id: Id) -> bool {
+    matches!(id, TAMAHAGANE | TAMA_SHARD | BAJO_TAMAHAGANE | HOKO_TAMAHAGANE | OMUGAI_YOROI_TAMAHAGANE)
+        || id == SATETSU as Id
+        || id == crate::toro::TAMAHAGANE_BLOCK as Id
+        || tool(id).is_some_and(|(_, t)| t == 4)
+        || armor(id).is_some_and(|(_, t)| t == 5)
 }
 
 /// Bloc pose quand on utilise l'objet, s'il y en a un.
@@ -2181,6 +2201,7 @@ pub fn name(id: Id) -> String {
         SPLASH_POTION => "Fiole eclatante",
         LINGERING_POTION => "Fiole de brume",
         TIPPED_ARROW => "Ya enduite",
+        HOTARU_YA => "Hotaru-ya",
         GOLDEN_DAIKON => "Daikon dore",
         USAGI_FOOT => "Patte d'usagi",
         EMBER_CREAM => "Creme de braise",

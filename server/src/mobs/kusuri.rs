@@ -38,6 +38,8 @@ pub(crate) fn can_take(kind: u8, e: fx::Kind) -> bool {
         fx::POISON | fx::REGENERATION => !crate::undead(kind),
         fx::INFESTED => kind != mk::ISHI_MUSHI,
         fx::OOZING => !mk::nuppe_kind(kind),
+        // Le gashadokuro et Orochi ne se fletrissent pas (WitherSkeleton, WitherBoss : canBeAffected).
+        fx::WITHER => !matches!(kind, mk::GASHADOKURO | mk::OROCHI),
         _ => true,
     }
 }
@@ -129,7 +131,7 @@ impl Server {
     pub(crate) fn death_fx(&mut self, d: DeathFx) {
         if d.wind {
             let r = 3.0 + self.rng.d() * 2.0;
-            self.wind_blast(d.at + Vec3::Y * d.height / 2.0, r, 1.22, false);
+            self.wind_blast(d.at + Vec3::Y * d.height / 2.0, r, 1.22, false, false);
         }
         if d.weave && (d.player || self.game.on(shared::gamerules::MOB_GRIEFING)) {
             let want = self.rng.range(2, 4) as usize;

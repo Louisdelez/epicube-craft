@@ -66,9 +66,9 @@ impl Client {
     }
 
     /// La fleche que l'arc tirera (getProjectile) : celle de la main gauche d'abord, puis la premiere de
-    /// l'inventaire, simple ou enduite.
+    /// l'inventaire, simple, enduite ou hotaru-ya.
     pub(crate) fn next_arrow(&self) -> Option<Stack> {
-        let arrow = |s: &Stack| matches!(s.id, items::ARROW | items::TIPPED_ARROW);
+        let arrow = |s: &Stack| matches!(s.id, items::ARROW | items::TIPPED_ARROW | items::HOTARU_YA);
         self.offhand.filter(arrow).or_else(|| self.inv.iter().flatten().copied().find(arrow)).map(|s| Stack { n: 1, ..s })
     }
 
@@ -105,14 +105,17 @@ impl Server {
     /// Apres un coup : la Rafale du tetsubo relance en l'air qui vient d'asséner un coup plongeant (environ 7,
     /// 12 puis 17 blocs) ; l'Elan de la naginata le projette en avant (et creuse la faim).
     pub(crate) fn after_blow(&mut self, id: u32, held: Option<u16>, ench: shared::ench::Ench, smashed: bool, ready: bool) {
-        let Some(c) = self.clients.get_mut(&id) else { return };
+        let Some(c) = self.clients.get(&id) else { return };
         let burst = ench.level(shared::ench::WIND_BURST) as usize;
         if smashed && held == Some(items::TETSUBO) && burst > 0 {
-            let v = [0.0, 23.0, 30.0, 36.0][burst.min(3)];
-            let vel = Vec3::Y * v;
-            c.fall_peak = c.pos[1];
-            c.garde.elan(v);
-            c.send(ServerMsg::Knock { vel: vel.to_array() });
+            // Une rafale eclate a ses pieds (rayon 3,5, recul 1,2, 1,75, 2,2) : elle l'envole, repousse sa cible et ce
+            // qui l'entoure, et fait jouer portes et leviers ; sa chute repart de la (MaceItem.postHurtEnemy).
+            let at = Vec3::from(c.pos);
+            let knock = [0.0, 1.2, 1.75, 2.2][burst.min(3)];
+            self.wind_blast(at, 3.5, knock, true, false);
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.garde.elan(knock * 20.0);
+            }
         }
         // La naginata porte l'Elan comme un hoko : un coup en garde lance en avant (voir `mobs::hoko`).
         if ready && held == Some(items::NAGINATA) {

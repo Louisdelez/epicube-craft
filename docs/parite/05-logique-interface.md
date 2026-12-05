@@ -24,9 +24,9 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 216 | 194 (90 %) | 18 (8 %) | 4 (2 %) |
+| A — Logique des blocs | 216 | 197 (91 %) | 16 (7 %) | 3 (1 %) |
 | B — Interface et contrôle | 236 | 144 (61 %) | 45 (19 %) | 47 (20 %) |
-| **Total** | **452** | **338 (75 %)** | **63 (14 %)** | **51 (11 %)** |
+| **Total** | **452** | **341 (75 %)** | **61 (13 %)** | **50 (11 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
 
@@ -35,7 +35,7 @@ Lecture rapide : la **logique des blocs** est presque entièrement calquée sur 
 en entités, feu de FireBlock, explosions par rayons, glace et neige, agriculture à 8 stades et à la lumière,
 élevage, abeilles, rails en pente et chariots dérivés : tout y est. Il reste surtout le **mouvement des
 poussoirs** (saut instantané, entités téléportées, pas de « crachat »), les **rails alimentés** à leurs
-chiffres, les **blocs gorgés d'eau** et l'**explosif amorcé**, qui n'est pas une entité. Côté **interface**,
+chiffres, et les **blocs gorgés d'eau** (l'explosif amorcé est une entité depuis G3). Côté **interface**,
 les lots F1 à F6 ont apporté les icônes d'effets, les titres, la liste des joueurs, l'écran de mort, les
 options et l'accessibilité de base, les sous-titres, les sons par catégorie, les particules, les exploits, la
 pipette, F1, F2 et F11. Ce qui manque est plus éparpillé : les **combinaisons de F3**, le **narrateur**, le
@@ -49,8 +49,8 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 2. **Poussoirs en mouvement** : bloc en mouvement pendant 2 ticks, entités poussées progressivement, poussoir
    collant qui « crache » son bloc sur une impulsion d'un tick. C'est la base des portes rapides et des
    machines volantes.
-3. **Explosif amorcé en entité** (il tombe, l'eau et les explosions le poussent : canons), mèche de 80 ticks
-   partout (briquet et hidama 2,5 s, feu 0,5 à 1,5 s aujourd'hui), objets au sol détruits par l'explosion.
+3. ~~**Explosif amorcé en entité**~~ : fait en G3 (chute, poussée par l'eau et les explosions, mèche de 80 ticks
+   partout, objets au sol détruits par l'explosion).
 4. **Rails alimentés** aux chiffres de Minecraft : +0,06 bloc par tick à chaque tick, frein ×0,5 par tick, départ
    dos au mur.
 5. **Courant qui emporte les créatures** (fermes et tris à l'eau) et **générateur de basalte** (lave, sable des
@@ -351,10 +351,10 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Dégâts : ((p² + p)/2) × 7 × 2r + 1, p = (1 − d/2r) × exposition | danger | ((i² + i)/2) × 7 × 2r + 1 avec la part à découvert (`explode_with`, C4) | `identique` | — |
 | Exposition (les murs protègent) | se cacher | part à découvert (`exposure`, C4) | `identique` | — |
 | Recul proportionnel (1 − d) × exposition | canons à TNT | (1 − d) × exposition, −15 % par niveau de Protection contre les explosions (C4) | `identique` | — |
-| Mèche 80 ticks (redstone ou briquet) | délai | 4 s au signal et au lanceur ; 2,5 s au briquet et au hidama ; 0,5–1,5 s par le feu (`prime`) | `différent` : 4 s partout (le feu amorce aussi à 80 ticks) | 4 s partout |
-| Réaction en chaîne : mèche 10–29 ticks | chaînes de TNT | 0,5–1,5 s (`explode_with`, C4) | `identique` | — |
-| TNT amorcée = entité (tombe, poussée par l'eau et les explosions) | canons | l'explosif amorcé reste un bloc qui luit (`prime`, `server/src/sim.rs`) | `différent` : pas d'entité, ni chute ni poussée par l'eau ou les explosions | Hanabi amorcé qui roule et tombe |
-| Explosion qui détruit les objets au sol | nettoyage | — (les objets au sol restent) | `absent` | — |
+| Mèche 80 ticks (redstone ou briquet) | délai | 4 s au signal, au lanceur, au briquet, au hidama et au feu (`prime`, G3) | `identique` | — |
+| Réaction en chaîne : mèche 10–29 ticks | chaînes de TNT | 10 à 29 ticks (`explode_with`, C4, G3) | `identique` | — |
+| TNT amorcée = entité (tombe, poussée par l'eau et les explosions) | canons | charge amorcée `start_primed` (`server/src/chute.rs`) : petit bond, pesanteur 0,04, frein 0,98, rebond amorti au sol, poussée par le courant et soufflée par les explosions depuis sa base, éclat à 0,06 au-dessus (G3) | `identique` | — |
+| Explosion qui détruit les objets au sol | nettoyage | `explode_with` : les objets à portée et à découvert sautent, sauf l'étoile d'Orochi (G3) | `identique` | — |
 | Feu allumé par certaines explosions | danger | futon hors de la surface, boule de l'ōkubi (`explode_with(.., true)`, C4) | `identique` | — |
 
 ---

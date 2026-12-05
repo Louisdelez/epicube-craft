@@ -1313,9 +1313,10 @@ mod tests {
             srv.tick_signal();
         }
         let charge = at(&s, [0, -1, 0]);
-        assert_eq!(srv.world.get(charge), Some((EXPLOSIVE, 1)), "amorcee");
+        assert_eq!(srv.world.get(charge).map(|x| x.0), Some(AIR), "amorcee");
+        assert!(srv.world.falling.iter().any(|f| f.fuse.is_some()), "amorcee");
         for _ in 0..(5.0 / DT) as usize {
-            srv.tick_primed();
+            srv.tick_falling();
         }
         assert_eq!(srv.world.get(charge).map(|x| x.0), Some(AIR));
         assert_eq!(srv.world.get(chest).map(|x| x.0), Some(AIR), "le souffle detruit le tresor");

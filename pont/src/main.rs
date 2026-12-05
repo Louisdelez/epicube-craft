@@ -604,7 +604,7 @@ impl Session {
             ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                 // La boule de feu d'un okubi renvoyee repart d'ou elle est : elle est relancee.
                 // L'Œil de Ryūjin change de course en volant : chaque nouvelle course est relayee.
-                if self.projs.insert(id) || kind == 13 || kind == 20 {
+                if self.projs.insert(id) || kind == 13 || kind == 20 || kind & 0x80 != 0 {
                     self.out.push(json!(["pj", id, round(pos[0]), round(pos[1]), round(pos[2]), round(vel[0]), round(vel[1]), round(vel[2]), kind, p.dim]));
                 }
             }

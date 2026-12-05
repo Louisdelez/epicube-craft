@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 96 (60 %).** **Différents : 51 (32 %).** **Absents : 13 (8 %).** (Après G1b.)
+- **Identiques : 104 (65 %).** **Différents : 44 (28 %).** **Absents : 12 (8 %).** (Après G3.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 114 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -43,11 +43,11 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 9. Takamagahara (l'End) | 2 | 1 | 1 | 0 |
 | 10. Boss | 3 | 0 | 3 | 0 |
 | 11. PNJ et golems | 5 | 0 | 5 | 0 |
-| 12. Projectiles | 21 | 15 | 5 | 1 |
+| 12. Projectiles | 21 | 21 | 0 | 0 |
 | 13. Véhicules | 29 | 26 | 1 | 2 |
 | 14. Décorations-entités | 7 | 4 | 1 | 2 |
-| 15. Objets-entités et entités techniques | 13 | 5 | 3 | 5 |
-| **Total** | **160** | **96** | **51** | **13** |
+| 15. Objets-entités et entités techniques | 13 | 7 | 1 | 5 |
+| **Total** | **160** | **104** | **44** | **12** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -58,15 +58,13 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 3. **Variantes de climat** de la vache, du cochon et de la poule (tempérée, chaude, froide ; œufs bleus et bruns) :
    absentes du cerf, du sanglier et de la grue.
 4. **Ittan-momen** (le happy ghast) : la monture volante à quatre places, son harnais et la larme séchée.
-5. **Entités-objets** : objets au sol qui ne fusionnent pas et ne brûlent pas ; explosif amorcé qui reste un bloc
-   (ni chute ni poussée ; 2,5 s au briquet et 0,5 à 1,5 s au feu au lieu de 4 s).
-6. **Flèches** : elles ne restent pas plantées (retombent en objet) ; pas de **flèche spectrale** ; le yari vole à
-   26 b/s au lieu de 50.
+5. ~~**Entités-objets**~~ : fait en G3 (objets qui fusionnent et brûlent, explosif amorcé en entité).
+6. ~~**Flèches**~~ : fait en G3 (flèches et yari plantés, hotaru-ya, yari à 50 b/s).
 7. **Inimitiés manquantes** : les squelettes et les araignées ignorent le Niō ; le gashadokuro ignore les
    inoshishi-bito ; Kuraoni ignore les créatures ; l'ōsanshōuo ignore funayūrei et shachihoko ; personne (sauf
    kitsune et yamaneko) ne chasse les petits umigame.
-8. **Boss** : le Ryūjin prend ses dégâts pleins partout (Minecraft : un quart hors de la tête) ; les crânes
-   d'Orochi et les balles de la sazae-oni n'affectent que les joueurs ; la sazae-oni ne tient pas aux murs.
+8. **Boss** : le Ryūjin prend ses dégâts pleins partout (Minecraft : un quart hors de la tête) ; la sazae-oni ne
+   tient pas aux murs.
 9. **Gama** : la langue ne mange ni nuppeppō ni yōgan-nuppeppō, donc pas de lumière-grenouille.
 10. **Entités techniques** : marqueur, zone d'interaction, affichages de bloc, d'objet et de texte (utiles aux mods),
     wagonnets à stèle et à bloc de commande.
@@ -212,7 +210,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
 | `minecraft:ender_dragon` | 200 PV, phases, souffle, cristaux ; corps : dégâts ÷ 4 hors de la tête | Ryūjin `mk::WYRM` (`server/src/mobs/ryujin.rs`, D13b, D13c) | `différent` | dégâts pleins partout ; pas de rayon visible des cristaux |
-| `minecraft:wither` | 300 PV, 3 têtes, crânes, bouclier, casse les blocs ; rose du wither | Orochi `mk::OROCHI` (`server/src/mobs/orochi.rs`, D13g) | `différent` | les crânes ne flétrissent que les joueurs ; le kuro-higanbana ne pousse que pour un tué de plein fouet |
+| `minecraft:wither` | 300 PV, 3 têtes, crânes, bouclier, casse les blocs ; rose du wither | Orochi `mk::OROCHI` (`server/src/mobs/orochi.rs`, D13g, G3) | `différent` | le kuro-higanbana ne pousse que pour un tué de plein fouet |
 | `minecraft:warden` | 500 PV, 30, vibrations, colère contre toute créature, cri sonique | Kuraoni `mk::KURAONI` (`server/src/mobs/kuraoni.rs`, D13j, E7c) | `différent` | ne s'en prend qu'aux joueurs. Cité de Kurayami faite (E7c) |
 
 ## 11. PNJ et golems
@@ -229,9 +227,9 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
-| `minecraft:arrow` | 3 b/tick, gravité 0,05, dégâts ∝ vitesse, critique, reste plantée et se ramasse, effets | Ya, projectile 0 (`server/src/combat.rs`, `server/src/mobs.rs`) | `différent` | ne reste pas plantée : elle retombe aussitôt en objet (perdue si elle touche une chair ou si elle vole plus de 6 s). Vitesse 60 b/s, perforation, ya enduites identiques |
-| `minecraft:spectral_arrow` | fait luire la cible 10 s | — | `absent` | **Hotaru-ya** (flèche-luciole), avec la lueur déjà là (A3) |
-| `minecraft:trident` | 8, 2,5 b/tick, Loyauté, Impulsion, Canalisation | Yari, projectile 2 | `différent` | lancé à 26 b/s au lieu de 50. Dégâts, Loyauté, Impulsion, Canalisation identiques |
+| `minecraft:arrow` | 3 b/tick, gravité 0,05, dégâts ∝ vitesse, critique, reste plantée et se ramasse, effets | Ya, projectile 0 (`server/src/combat.rs`, `server/src/mobs.rs`, G3) | `identique` | plantée la pointe dans le bloc, elle se ramasse après 7 ticks (rien pour une flèche de créature ou d'Infinité, sauf en créatif), disparaît au bout d'une minute, retombe si le bloc s'en va |
+| `minecraft:spectral_arrow` | fait luire la cible 10 s | Hotaru-ya `items::HOTARU_YA` (G3) | `identique` | quatre cristaux de braise et une ya en font deux ; Lueur 200 ticks sur ce qu'elle touche |
+| `minecraft:trident` | 8, 2,5 b/tick, Loyauté, Impulsion, Canalisation | Yari, projectile 2 (G3) | `identique` | lancé à 50 b/s ; il se plante et se ramasse comme la flèche |
 | `minecraft:snowball` | 0 dégât (3 aux blazes), recul | Yukidama, projectile 6 (D2) | `identique` | — |
 | `minecraft:egg` | 1/8 poussin (1/32 : 4) | Œuf de grue, projectile 7 (D2) | `identique` | sans variantes d'œuf (voir la grue) |
 | `minecraft:ender_pearl` | téléporte, 5 dégâts, 5 % endermite | Perle d'esprit, projectile 8 (D2, D13a) | `identique` | — |
@@ -239,11 +237,11 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:experience_bottle` | 3 à 11 XP en orbes | Fiole d'expérience, projectile 9 (D2) | `identique` | — |
 | `minecraft:splash_potion` | effet de zone | Fiole jetée, projectile 5 (`server/src/remedes.rs`, C9) | `identique` | — |
 | `minecraft:lingering_potion` | laisse un nuage d'effet | Fiole de brume, projectile 5 (C9) | `identique` | — |
-| `minecraft:fireball` | boule du ghast, puissance 1, renvoyable | Boule de l'ōkubi, projectile 13 (D12b) | `différent` | un projectile ne la renvoie pas (le coup seul) |
+| `minecraft:fireball` | boule du ghast, puissance 1, renvoyable | Boule de l'ōkubi, projectile 13 (D12b, G3) | `identique` | renvoyée d'un coup ou d'un trait (flèche, yari, kunai) dans sa direction |
 | `minecraft:small_fireball` | blaze, distributeur : 5, enflamme | Petite boule de feu, projectile 1 (D12d, `server/src/lanceur.rs`) | `identique` | lancée aussi par le lanceur karakuri |
 | `minecraft:dragon_fireball` | nuage acide | Souffle du Ryūjin, projectile 14 (D13b) | `identique` | — |
-| `minecraft:wither_skull` | explosion, flétrissement ; crânes bleus | Crânes d'Orochi, projectiles 16 et 17 (D13g) | `différent` | le flétrissement ne touche que les joueurs |
-| `minecraft:shulker_bullet` | tête chercheuse, lévitation 10 s | Balle de la sazae-oni, projectile 15 (D13d) | `différent` | une flèche ne la détruit pas ; une créature touchée ne lévite pas |
+| `minecraft:wither_skull` | explosion, flétrissement ; crânes bleus | Crânes d'Orochi, projectiles 16 et 17 (D13g, G3) | `identique` | le flétrissement touche aussi les créatures (pas le gashadokuro ni Orochi) |
+| `minecraft:shulker_bullet` | tête chercheuse, lévitation 10 s | Balle de la sazae-oni, projectile 15 (D13d, G3) | `identique` | un trait la brise ; la créature touchée lévite 10 s |
 | `minecraft:llama_spit` | 1 dégât | Crachat de la kamoshika, projectile 10 (D3e) | `identique` | — |
 | `minecraft:wind_charge` | rafale du joueur, grand saut | Kazedama, projectile 11 (D10p) | `identique` | — |
 | `minecraft:breeze_wind_charge` | rafale du breeze | Rafale du kamaitachi, projectile 12 (D10p) | `identique` | — |
@@ -306,9 +304,9 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
-| `minecraft:item` | 6 000 ticks, délai 10/40, fusionne, brûle (lave, feu), détruit par cactus et explosions | Objet au sol (`Server::tick_drops`, `server/src/lib.rs`) | `différent` | ne fusionne pas ; ne brûle ni dans la lave ni dans le feu (seulement dans le kama de lave) ; ramassage à 1,5 bloc du centre du joueur |
+| `minecraft:item` | 6 000 ticks, délai 10/40, fusionne, brûle (lave, feu), détruit par cactus et explosions | Objet au sol (`Server::tick_drops`, `server/src/lib.rs`, G3) | `identique` | fusion tous les 2 ticks, 5 PV que le feu et la lave rongent (le tamahagane n'y craint rien), ramassé quand la boîte du joueur élargie d'un bloc (½ en hauteur) le touche |
 | `minecraft:experience_orb` | orbes attirées, fusion, Raccommodage | Hitodama vertes (C7) | `identique` | — |
-| `minecraft:tnt` | entité amorcée : 80 ticks, tombe, poussée ; 10-30 ticks si soufflée | Explosif amorcé (`Server::prime`, `server/src/sim.rs`) | `différent` | reste un bloc (ni chute ni poussée) ; 2,5 s au briquet et au hidama, 0,5-1,5 s au feu (4 s chez Minecraft). Puissance 4, 4 s par le signal, 0,5-1,5 s soufflé identiques |
+| `minecraft:tnt` | entité amorcée : 80 ticks, tombe, poussée ; 10-30 ticks si soufflée | Explosif amorcé (`Server::prime`, `server/src/sim.rs` ; `start_primed`, `server/src/chute.rs`, G3) | `identique` | une charge qui saute un peu, tombe, rebondit, se laisse souffler et clignote ; 4 s au briquet, au hidama, au feu et au signal, 10 à 29 ticks soufflée |
 | `minecraft:falling_block` | bloc qui tombe, enclume, concrétions | Chute (`server/src/chute.rs`, C2, D15f) | `identique` | — |
 | `minecraft:end_crystal` | soigne le dragon, explose (6) | Reiseki `mk::REISEKI` (D13b) | `identique` | pas de rayon visible (dessin) |
 | `minecraft:lightning_bolt` | 5 dégâts, feu, transformations, piège, paratonnerre | Foudre (`Server::lightning`, `server/src/meteo.rs`, C5, D4d) | `identique` | — |
@@ -353,7 +351,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | G1 | Sauvegarde des monstres | Enregistrer toutes les créatures avec leur chunk ; persistance de ceux qui ont ramassé un objet, des gardiens anciens, des gardes de bastion, des boss | petite |
 | G2 | Vitesses et variantes d'élevage | ~~Un seul barème~~ (fait en G1b) ; cerf, sanglier, grue en trois climats, œufs bleus et bruns ; soupe suspecte du koke-shika ; robes manquantes (ōkami 9, usagi Toast et tueur, tenues des villageois) | moyenne |
 | G3 | Inimitiés et cibles | Petits umigame chassés (oni, samouraïs, ōkami), Niō visé (squelettes, araignées), inoshishi-bito visés par le gashadokuro, Kuraoni contre les créatures, ōsanshōuo contre funayūrei et shachihoko, gaki fâché par toute créature, gyōshōnin qui fuit les illageois, yama-inoshishi qui fuit l'asagi, yagi qui évite la neige poudreuse, langue du gama et lumière-grenouille | moyenne |
-| G4 | Projectiles et entités-objets | Flèches plantées (et flèche spectrale hotaru-ya), yari à 50 b/s, renvoi des boules par projectile, crânes et balles sur les créatures, objets qui fusionnent et brûlent, explosif en entité (chute, poussée, mèches de 4 s), objet maudit visible | moyenne |
+| G4 | ~~Projectiles et entités-objets~~ (fait en G3) | Flèches plantées (et flèche spectrale hotaru-ya), yari à 50 b/s, renvoi des boules par projectile, crânes et balles sur les créatures, objets qui fusionnent et brûlent, explosif en entité (chute, poussée, mèches de 4 s), objet maudit visible | moyenne |
 | G5 | Boss et trésors | Dégâts du Ryūjin hors de la tête, sazae-oni aux murs et plafonds, iruka qui mène aux épaves, gabarit de l'o-shachihoko, armure d'ōmugai dans les coffres, fiole d'eau contre le yūrei | moyenne |
 | G6 | Ittan-momen | Le happy ghast : rouleau desséché, éclosion dans l'eau, harnais, vol à quatre places | grosse |
 | G7 | Entités de commande et décor | Marqueur, interaction, affichages (bloc, objet, texte), wagonnets à stèle et à commande, wara-ningyō, zabuton, daidarabotchi, kitsune-tsuki ; bras et poses du yoroi-kake | moyenne |

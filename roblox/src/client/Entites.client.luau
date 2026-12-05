@@ -108,13 +108,21 @@ end
 
 -- ---------------------------------------------------------------- les projectiles
 
-type Tir = { partie: BasePart, pos: Vector3, vel: Vector3, genre: number }
+type Tir = { partie: BasePart, pos: Vector3, vel: Vector3, genre: number, plantee: boolean? }
 local tirs: { [number]: Tir } = {}
 
 local function lancer(id: number, pos: Vector3, vel: Vector3, genre: number)
 	-- La balle de la sazae-oni : le serveur redit sa course a chaque tick, elle garde sa piece.
 	if tirs[id] and genre == 15 then
 		tirs[id].pos, tirs[id].vel = pos, vel
+		return
+	end
+	-- Une fleche ou une lance qui se plante (le bit 128) : elle se fige la ou elle est.
+	if genre >= 128 then
+		local t = tirs[id]
+		if t then
+			t.pos, t.plantee = pos, true
+		end
 		return
 	end
 	if tirs[id] then
@@ -238,7 +246,9 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	for _, t in tirs do
-		if t.genre == 1 or t.genre == 13 or t.genre == 14 then
+		if t.plantee then
+			-- Plantee : elle ne bouge plus.
+		elseif t.genre == 1 or t.genre == 13 or t.genre == 14 then
 			-- Les boules du wanyudo, de l'okubi et du Ryujin prennent de l'elan, comme dans le jeu.
 			local m = t.vel.Magnitude
 			if m > 0 then
@@ -253,7 +263,9 @@ RunService.RenderStepped:Connect(function(dt)
 		elseif t.genre ~= 1 and t.genre ~= 11 and t.genre ~= 12 and t.genre ~= 15 then
 			t.vel -= Vector3.new(0, 20 * T * dt, 0)
 		end
-		t.pos += t.vel * dt
+		if not t.plantee then
+			t.pos += t.vel * dt
+		end
 		table.insert(parties, t.partie)
 		table.insert(reperes, CFrame.new(t.pos) * CFrame.Angles(0, math.atan2(t.vel.X, t.vel.Z), 0))
 	end

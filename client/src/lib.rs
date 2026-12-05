@@ -349,6 +349,8 @@ struct ProjView {
     vel: Vec3,
     /// 0 = fleche, 1 = boule de feu, 2 = lance, 3 = kunai, 4 = lance qui revient, 5 = fiole.
     kind: u8,
+    /// Plantee dans un bloc : elle ne bouge plus.
+    stuck: bool,
 }
 
 /// Une brume de remede : ou, son rayon (il fond de 0,1 bloc par seconde), sa couleur.
@@ -2321,6 +2323,12 @@ impl App {
                         sounds::speak(m.kind, m.baby, m.shown, 2);
                     }
                 }
+                ServerMsg::ProjSpawn { id, pos, vel, kind } if kind & 0x80 != 0 => {
+                    // Une fleche ou une lance qui se plante : elle se fige, la pointe dans le bloc.
+                    let (at, kind) = (self.loc(pos), kind & 0x7f);
+                    audio::play_at(if kind == 0 { "fleche" } else { "casse_terre" }, at, 0.8);
+                    self.projs.insert(id, ProjView { pos: at, vel: v3(vel), kind, stuck: true });
+                }
                 ServerMsg::ProjSpawn { id, pos, vel, kind } => {
                     let at = self.loc(pos);
                     // La lance qui revient (Loyaute) : sa course est seulement mise a jour.
@@ -2341,11 +2349,13 @@ impl App {
                     } else {
                         audio::play_tuned("wanyudo", Some(at), 0.8, 1.3, 32.0);
                     }
-                    self.projs.insert(id, ProjView { pos: at, vel: v3(vel), kind });
+                    self.projs.insert(id, ProjView { pos: at, vel: v3(vel), kind, stuck: false });
                 }
                 ServerMsg::ProjRemove { id } => {
                     if let Some(p) = self.projs.remove(&id) {
                         let sound = match p.kind {
+                            // Plantee, elle s'en va ramassee (ou trop vieille).
+                            _ if p.stuck => if p.pos.distance(self.pos + Vec3::Y * 0.8) < 2.6 { "ramasse" } else { "" },
                             0 => "fleche",
                             5 | 9 => "casse_verre",
                             // Le crachat s'eclate sans bruit ; la rafale et la balle de la sazae-oni ont leur propre bruit.
@@ -3569,10 +3579,18 @@ impl App {
             self.dig = None;
             let ready = self.since_hit >= 1.0 / weapon.speed as f32;
             if !lance && !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
+                // Le coup en course, arme en garde, emporte la cible et coute l'elan : 0,6 de la vitesse, la course
+                // coupee (Player.attack).
+                let sprint = self.sprinting;
+                if sprint && self.since_hit * weapon.speed as f32 > 0.9 {
+                    self.vel.x *= 0.6;
+                    self.vel.z *= 0.6;
+                    self.sprinting = false;
+                }
                 self.since_hit = 0.0;
                 self.swing = SWING;
                 self.swing_told = true;
-                self.net.send(ClientMsg::Hit { id, sprint: self.sprinting });
+                self.net.send(ClientMsg::Hit { id, sprint });
             }
             return;
         }
@@ -3582,10 +3600,18 @@ impl App {
             // Clic : on frappe tout de suite, meme faiblement. Clic maintenu : on attend que l'arme soit revenue en garde.
             let ready = self.since_hit >= 1.0 / weapon.speed as f32;
             if !lance && !self.blocking && ((inp.lmb_click && self.since_hit > 0.12) || (inp.lmb && ready)) {
+                // Le coup en course, arme en garde, emporte la cible et coute l'elan : 0,6 de la vitesse, la course
+                // coupee (Player.attack).
+                let sprint = self.sprinting;
+                if sprint && self.since_hit * weapon.speed as f32 > 0.9 {
+                    self.vel.x *= 0.6;
+                    self.vel.z *= 0.6;
+                    self.sprinting = false;
+                }
                 self.since_hit = 0.0;
                 self.swing = SWING;
                 self.swing_told = true;
-                self.net.send(ClientMsg::Attack { id, sprint: self.sprinting });
+                self.net.send(ClientMsg::Attack { id, sprint });
             }
             if inp.rmb_click && !ranged {
                 self.net.send(ClientMsg::Interact { id });
@@ -3948,7 +3974,8 @@ impl App {
             if under == shared::blocks::SOUL_SAND {
                 match boots.level(shared::ench::SOUL_SPEED) {
                     0 => speed *= 0.58,
-                    l => speed *= 1.405 + 0.105 * l as f32,
+                    // +0,0405 d'attribut, +0,0105 par niveau au-dela du premier, sur 0,1 ; la lenteur du sable tombe.
+                    l => speed *= 1.3 + 0.105 * l as f32,
                 }
             }
             // Arc tendu ou bouclier leve : on avance a petits pas ; en mangeant, a 20 % (comme Minecraft).
@@ -4902,7 +4929,7 @@ impl App {
         }
         let world = &self.world;
         self.fireflies.retain(|f| f.age < f.life && world.block_at(f.pos) == AIR);
-        for p in self.projs.values_mut() {
+        for p in self.projs.values_mut().filter(|p| !p.stuck) {
             // Les boules de feu du wanyudo, de l'okubi et du Ryujin prennent de l'elan, comme sur le serveur.
             if p.kind == 18 {
                 // La fusee hanabi monte : a l'horizontale +15 % par tick, en hauteur +0,04 bloc par tick.
@@ -5356,7 +5383,11 @@ impl App {
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
         }
         for &(pos, _, b, m) in self.falling.values() {
-            let l = self.light_at(pos + Vec3::Y * 0.5);
+            let mut l = self.light_at(pos + Vec3::Y * 0.5);
+            // La charge amorcee clignote, blanche un quart de seconde sur deux (PrimedTnt).
+            if b == blocks::EXPLOSIVE && m == 1 && (self.clock * 4.0) as i64 % 2 == 0 {
+                l = [0, 0, 255, 0];
+            }
             push_box(&mut ents, pos, yaw_basis(0.0), Vec3::Y * 0.5, Vec3::splat(0.5), [255; 4], Tex::Tile(blocks::tile(b, m, 2)), l);
         }
         // Orbes d'experience : des hitodama, flammes d'ame vertes qui palpitent, la queue en arriere.

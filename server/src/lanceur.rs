@@ -79,7 +79,7 @@ impl Server {
         let mouth = Vec3::new(pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5) + dv * 0.7;
         // Ce que devient la case : (objet consomme ?, objet qui le remplace dans la case).
         let (used, back): (bool, Option<Stack>) = match st.id {
-            items::ARROW | items::TIPPED_ARROW | items::KUNAI => {
+            items::ARROW | items::TIPPED_ARROW | items::HOTARU_YA | items::KUNAI => {
                 let jitter = Vec3::new(self.rng.d() - 0.5, self.rng.d() - 0.5, self.rng.d() - 0.5) * 0.2;
                 let vel = (dv + Vec3::Y * 0.1 + jitter).normalize_or_zero() * 22.0;
                 if st.id == items::KUNAI {
@@ -90,6 +90,9 @@ impl Server {
                         if let Some(potion) = shared::potion::of(&st) {
                             self.tip_last_proj(potion);
                         }
+                    }
+                    if st.id == items::HOTARU_YA {
+                        self.tip_last_proj(crate::mobs::HOTARU_TIP);
                     }
                 }
                 (true, None)

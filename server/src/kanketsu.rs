@@ -219,7 +219,7 @@ mod tests {
             }
         }
         assert!(erupted, "le geyser jaillit apres sa somnolence");
-        srv.drops.push(Drop { id: 99, stack: Stack::new(items::IO, 1), pos: Vec3::new(8.5, 201.0, 8.5), vel: Vec3::ZERO, age: 0.0, delay: 0.0 });
+        srv.drops.push(Drop { id: 99, stack: Stack::new(items::IO, 1), pos: Vec3::new(8.5, 201.0, 8.5), vel: Vec3::ZERO, age: 0.0, delay: 0.0, hp: 5.0 });
         srv.tick_funki();
         assert!(srv.drops.last().is_some_and(|d| d.vel.y >= kk::LIFT as f64 - 0.01), "le jet porte les objets");
         // Le gaz : un joueur qui se baigne a la surface prend la nausee.
