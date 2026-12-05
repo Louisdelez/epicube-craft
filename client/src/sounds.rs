@@ -415,6 +415,8 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             1 => audio::play_tuned("grue", Some(at), 0.3, 3.0, audio::RANGE),
             2 => audio::play_tuned("coup_metal", Some(at), 0.4, 2.4, audio::RANGE),
             3 => audio::play_tuned("coup_metal", Some(at), 0.4, 1.8, audio::RANGE),
+            // Il se dedouble : le carillon du suishō.
+            5 => audio::play_tuned("gong", Some(at), 0.8, 2.8, audio::RANGE),
             _ => audio::play_tuned("coup_tissu", Some(at), 0.5, 1.6, audio::RANGE),
         },
         // L'oni : il frappe une porte en bois, la porte cede, il pietine des oeufs d'umigame ; le suna-oni noye devient

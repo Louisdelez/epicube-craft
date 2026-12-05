@@ -12,7 +12,10 @@
 //!   30 secondes (chaque coup les relance) : il y porte son sac, au-dessus du tambour, plutot qu'a son ami ;
 //! - sinon il reste a 4 blocs de celui qu'il aime, s'il est a 64 blocs ; sans ami, il vole au hasard ;
 //! - celui qu'il aime ne peut pas le blesser ; frappe par un autre, il s'envole ;
-//! - mort, il laisse ce qu'il tenait et son sac ; pas d'experience. Il ne s'en va pas.
+//! - mort, il laisse ce qu'il tenait et son sac ; pas d'experience. Il ne s'en va pas ;
+//! - a 10 blocs d'un chikuonki qui joue, il danse ; dansant, un eclat de suishō tendu le dedouble (le joueur perd
+//!   l'eclat, sauf en creatif) ; ni l'un ni l'autre ne se dedouble plus pendant 5 minutes (Allay.duplicateAllay,
+//!   DUPLICATION_COOLDOWN_TICKS).
 use super::*;
 use compagnons::owner_key;
 
@@ -22,6 +25,13 @@ pub const S_AMBIENT: u8 = 1;
 pub const S_GIVEN: u8 = 2;
 pub const S_TAKEN: u8 = 3;
 pub const S_THROW: u8 = 4;
+/// Il se dedouble : un carillon, des coeurs.
+pub const S_DUPLICATED: u8 = 5;
+
+/// Il danse a 10 blocs d'un chikuonki qui joue (la portee de JUKEBOX_PLAY).
+pub const DANCE_RANGE: f64 = 10.0;
+/// Le repos apres un dedoublement : 6 000 ticks.
+pub const DUPLICATION_REST: i32 = 6000;
 
 /// Le repos apres avoir lance son sac (ITEM_PICKUP_COOLDOWN_TICKS).
 pub const PICKUP_REST: i32 = 60;
@@ -53,6 +63,8 @@ pub(crate) struct Kesaran {
     pub(crate) note: Option<([i32; 3], i32)>,
     pub(crate) pickup_cd: i32,
     goal: Option<Vec3>,
+    /// Le temps avant de pouvoir se dedoubler encore.
+    pub(crate) dup_cd: i32,
 }
 
 /// Les objets qu'il juge pareils : de la meme sorte (allayConsidersItemEqual), quelle que soit leur parure.
@@ -153,6 +165,7 @@ impl Server {
     pub(super) fn kesaran_step(&mut self, m: &mut Mob, scene: &compagnons::Scene) {
         let (hw, h) = m.dims();
         m.kesaran.pickup_cd -= 1;
+        m.kesaran.dup_cd = (m.kesaran.dup_cd - 1).max(0);
         if let Some((_, t)) = &mut m.kesaran.note {
             *t -= 1;
             if *t <= 0 {
@@ -251,12 +264,33 @@ impl Server {
         m.kind == mk::KESARAN && m.kesaran.liked.as_ref().is_some_and(|k| self.clients.get(&player).is_some_and(|c| owner_key(&c.account) == *k))
     }
 
+    /// Le kesaran en `at` danse-t-il : un chikuonki joue a 10 blocs de lui.
+    pub(crate) fn kesaran_dancing(&self, at: Vec3) -> bool {
+        self.world.songs.keys().any(|p| Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5).distance(at) <= DANCE_RANGE)
+    }
+
     /// Clic droit sur un kesaran (Allay.mobInteract). Vrai s'il a ete traite.
     pub(crate) fn kesaran_interact(&mut self, id: u32, mob_id: u32) -> bool {
         let Some(c) = self.clients.get(&id) else { return false };
         let (key, creative, held) = (owner_key(&c.account), c.mode == shared::rules::CREATIVE, c.inv[c.sel]);
         let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && m.kind == mk::KESARAN && m.hp > 0.0) else { return false };
         let (at, holds) = (m.pos, m.hand);
+        // Dansant, un eclat de suishō le dedouble (Allay.duplicateAllay) : un nouveau kesaran, les mains vides.
+        if let Some(st) = held.filter(|s| s.id == items::SUISHO && m.kesaran.dup_cd == 0 && self.kesaran_dancing(at)) {
+            let twin = self.next_drop;
+            self.spawn_mob(mk::KESARAN, at, 0.0, mk::max_hp(mk::KESARAN));
+            for m in self.mobs.iter_mut().filter(|m| m.id == mob_id || m.id == twin) {
+                m.kesaran.dup_cd = DUPLICATION_REST;
+            }
+            if !creative {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                    c.inv_dirty = true;
+                }
+            }
+            self.sound(cell(at), shared::proto::sound::KESARAN, S_DUPLICATED);
+            return true;
+        }
         match (held, holds) {
             // Un objet tendu, les mains vides : il en prend un, et aime ce joueur.
             (Some(st), None) => {

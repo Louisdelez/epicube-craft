@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## La danse du mejiro et du kesaran
+
+Un mejiro à moins de 3,46 blocs d'un chikuonki qui joue danse, en se dandinant ; un kesaran-pasaran danse à 10 blocs. Tendre un éclat de suishō à un kesaran qui danse le dédouble : un second kesaran naît à côté de lui, un carillon sonne et des cœurs s'envolent ; l'éclat est pris (sauf en créatif), et ni l'un ni l'autre ne peut se dédoubler de nouveau avant cinq minutes (6 000 ticks). Hors de la danse, l'éclat ne fait rien. Vitrine : `EPICUBE_DEMO=chikuonki`.
+
 ## Le chikuonki et les rekōdo
 
 Le gramophone de l'ère Meiji tient lieu du tourne-disque de Minecraft (`shared/src/chikuonki.rs`, `server/src/chikuonki.rs`, `client/src/chikuonki.rs`). Huit planches de toute essence autour d'un diamant le font ; il a 2 de dureté, 6 de résistance, la hache va le plus vite, et il brûle 300 ticks au four. Une rekōdo en main, un clic droit l'y pose (en créatif, elle reste en main) et le morceau commence : on l'entend à 64 blocs, son titre s'affiche, « En écoute : Rekōdo « Neko » », et une note vermillon s'en échappe chaque seconde. Un clic droit sur un chikuonki garni fait sauter la rekōdo par-dessus et coupe le morceau. Tant qu'il joue, il donne un signal de 15 tout autour (la lanterne posée contre lui s'allume, le fil s'y relie) ; au bout du morceau, il se tait et la rekōdo reste dedans. La balance onmyo derrière lui lit la force de sa rekōdo, jouée ou non. Une trémie ou un lance-objets y met une rekōdo s'il est vide ; une trémie dessous la reprend une fois le morceau fini (son signal la bloque tant qu'il joue). Cassé, il la rend.
@@ -1199,7 +1203,8 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
-- Le chikuonki (D16g) : un joueur qui arrive pendant un morceau ne l'entend pas (il entendra le suivant) ; une partie relancée reprend le morceau à cinq secondes près ; les mejiro et les kesaran ne dansent pas encore ; les rekōdo et l'éclat ne sont pas encore dans les coffres des structures (E6) ; l'expérience Roblox n'en joue pas l'air et montre leurs icônes en cube.
+- La danse (D16h) : elle se voit au client seulement, comme un dandinement (pas les figures de Minecraft) ; elle dépend de la distance à un chikuonki qui joue plutôt que de l'annonce du morceau ; le repos de cinq minutes après un dédoublement n'est pas enregistré.
+- Le chikuonki (D16g) : un joueur qui arrive pendant un morceau ne l'entend pas (il entendra le suivant) ; une partie relancée reprend le morceau à cinq secondes près ; les rekōdo et l'éclat ne sont pas encore dans les coffres des structures (E6) ; l'expérience Roblox n'en joue pas l'air et montre leurs icônes en cube.
 - Le bonshō (D16f) : il ne tient qu'aux faces pleines (une barrière ou une chaîne ne le porte pas sous un plafond) ; sa cloche se balance d'un bloc, sans courbe ; l'expérience Roblox le montre accroché mais immobile.
 - Les kakejiku (D16e) : chaque case est un bloc (on ne le pose pas sur une case déjà prise, l'eau ne le traverse pas) ; on ne choisit pas la peinture (pas de kakejiku « peint d'avance » au créatif, et les quatre éléments ne s'obtiennent pas) ; les flèches le traversent.
 - La tokonoma (D16d) : c'est un bloc et non une entité (on ne la pose pas là où il y a déjà un bloc, et elle ne se met pas dans la même case qu'une autre) ; les blocs exposés sont dessinés à plat ; un ezu exposé ne montre pas sa carte, et ne marque pas la tokonoma sur la carte ; les flèches la traversent ; pas de tokonoma invisible.

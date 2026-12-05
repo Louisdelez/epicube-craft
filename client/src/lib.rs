@@ -2234,6 +2234,14 @@ impl App {
                             }
                         }
                     }
+                    // Un kesaran se dedouble : des coeurs.
+                    if kind == shared::proto::sound::KESARAN && pitch == 5 {
+                        for k in 0..7 {
+                            let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
+                            let off = Vec3::new(rnd(0) - 0.5, rnd(1) * 0.6, rnd(2) - 0.5);
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.6, off.z), life: 1.0, tile: blocks::t::HEART, grav: -0.6 });
+                        }
+                    }
                     // Un villageois content (niveau, echange) : des eclats verts ; fache : des nuages rouges.
                     if kind == shared::proto::sound::FOLK && matches!(pitch, 1 | 4 | 5 | 6) {
                         let seed = (self.clock * 1000.0) as u32;
@@ -4684,6 +4692,17 @@ impl App {
                     }
                     _ => {}
                 }
+            }
+            // Pres d'un chikuonki qui joue, le mejiro danse (a 3,46 blocs, Parrot.partyParrot), le kesaran aussi (a
+            // 10 blocs, Allay.isDancing) : ils sautillent et se dandinent.
+            let reach = match m.kind {
+                mk::MEJIRO => 3.46,
+                mk::KESARAN => 10.0,
+                _ => 0.0,
+            };
+            if reach > 0.0 && self.songs.keys().any(|c| (IVec3::from(self.loc_cell(*c)).as_vec3() + Vec3::splat(0.5)).distance(m.shown) <= reach) {
+                let t = self.clock * if m.kind == mk::MEJIRO { 9.0 } else { 6.0 } + m.yaw;
+                origin += Vec3::new((t * 0.5).sin() * 0.07, t.sin().abs() * 0.12, (t * 0.5).cos() * 0.03);
             }
             // Le kamaitachi flotte sur son tourbillon ; il se gonfle quand il inspire.
             if m.kind == mk::KAMAITACHI {

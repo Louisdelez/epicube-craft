@@ -145,6 +145,9 @@ impl Server {
         slots.push(Some(Stack::new(ck::KAKERA, 9)));
         slots.resize(27, None);
         self.world.chests.insert([o[0] + 2, o[1], o[2] + 2], slots);
+        // Un mejiro et un kesaran-pasaran qui dansent pres de lui.
+        self.spawn_mob(shared::mobs::MEJIRO, Vec3::new(o[0] as f64 + 1.5, o[1] as f64, o[2] as f64 + 2.5), 0.0, 6.0);
+        self.spawn_mob(shared::mobs::KESARAN, Vec3::new(o[0] as f64 - 1.5, o[1] as f64 + 1.0, o[2] as f64 + 2.5), 0.0, 20.0);
         self.time = 6000.0 / 24000.0;
     }
 }
@@ -229,6 +232,41 @@ mod tests {
     }
 
     const GO_K: usize = ck::GO;
+
+    /// D16h : a 10 blocs d'un chikuonki qui joue, le kesaran danse ; un eclat de suishō le dedouble, puis plus pendant
+    /// 5 minutes (il prend alors l'eclat, comme un objet tendu) ; loin du morceau, il ne danse pas.
+    #[test]
+    fn the_kesaran_dances_and_splits() {
+        let mut srv = Server::new(7, None);
+        srv.spawning = false;
+        let y = 200;
+        floor(&mut srv, y);
+        let yf = y as f64;
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = crate::Client::new(tx, [8.5, yf, 2.5]);
+        c.ready = true;
+        c.mode = shared::rules::SURVIVAL;
+        c.inv[0] = Some(Stack::new(items::SUISHO, 3));
+        srv.clients.insert(1, c);
+        let p = [8, y, 8];
+        srv.world.set(p, CHIKUONKI, 0);
+        srv.chikuonki_insert(p, Stack::new(ck::id(1), 1));
+        let near = srv.next_drop;
+        srv.spawn_mob(mk::KESARAN, Vec3::new(8.5, yf + 1.0, 3.5), 0.0, 20.0);
+        assert!(srv.kesaran_dancing(Vec3::new(8.5, yf + 1.0, 3.5)));
+        assert!(!srv.kesaran_dancing(Vec3::new(8.5, yf + 1.0, 25.0)));
+        assert!(srv.kesaran_interact(1, near));
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::KESARAN).count(), 2);
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(2));
+        assert!(srv.mobs.iter().all(|m| m.kesaran.dup_cd == crate::mobs::kesaran::DUPLICATION_REST));
+        // Au repos : il prend l'eclat comme un present.
+        assert!(srv.kesaran_interact(1, near));
+        assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::KESARAN).count(), 2);
+        assert_eq!(srv.mobs.iter().find(|m| m.id == near).unwrap().hand.map(|s| s.id), Some(items::SUISHO));
+        // Le morceau fini, il ne danse plus.
+        srv.chikuonki_stop(p);
+        assert!(!srv.kesaran_dancing(Vec3::new(8.5, yf + 1.0, 3.5)));
+    }
 
     fn step(srv: &mut Server, n: usize) {
         for _ in 0..n {
