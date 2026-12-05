@@ -301,6 +301,13 @@ impl Effects {
         self.amp(STRENGTH).map_or(0.0, |a| 3.0 * (a as f64 + 1.0)) - self.amp(WEAKNESS).map_or(0.0, |a| 4.0 * (a as f64 + 1.0))
     }
 
+    /// La cadence d'attaque `speed` (coups par seconde) sous Celerite (+10 % par niveau) et Fatigue de minage
+    /// (−10 % par niveau) : leurs modificateurs de l'attribut attack_speed (ADD_MULTIPLIED_BASE).
+    pub fn attack_speed(&self, speed: f64) -> f64 {
+        let lvl = |k| self.amp(k).map_or(0.0, |a| a as f64 + 1.0);
+        (speed * (1.0 + 0.1 * lvl(HASTE) - 0.1 * lvl(MINING_FATIGUE))).max(0.0)
+    }
+
     /// Part des degats retenue par la resistance (20 % par niveau, tout au niveau V).
     pub fn resistance_keep(&self) -> f64 {
         self.amp(RESISTANCE).map_or(1.0, |a| ((25 - 5 * (a as i32 + 1)).max(0) as f64) / 25.0)

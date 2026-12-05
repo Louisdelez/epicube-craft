@@ -2681,6 +2681,12 @@ impl App {
         self.effects.iter().find(|e| e.0 == kind).map(|e| e.1)
     }
 
+    /// La cadence d'attaque sous Celerite et Fatigue de minage (voir `Effects::attack_speed`).
+    fn attack_speed(&self, speed: f64) -> f64 {
+        let lvl = |k| self.fx(k).map_or(0.0, |a| a as f64 + 1.0);
+        (speed * (1.0 + 0.1 * lvl(shared::effects::HASTE) - 0.1 * lvl(shared::effects::MINING_FATIGUE))).max(0.0)
+    }
+
     /// Les effets comme le serveur les compte (pour les facteurs de vitesse et de minage).
     /// Est-on dans le jet d'une funki-ishi qui jaillit (sa colonne, de la pierre au sommet du jet) ?
     fn in_geyser(&self) -> bool {
@@ -3440,7 +3446,8 @@ impl App {
         self.use_off = !main_acts && off.is_some_and(special);
         let use_id = if self.use_off { off } else { held };
         // Arc, armes de jet et bouclier : le clic droit leur appartient.
-        let weapon = items::weapon(held);
+        let mut weapon = items::weapon(held);
+        weapon.speed = self.attack_speed(weapon.speed);
         let ranged = matches!(use_id, Some(items::YUMI | items::DOKYU | items::YARI | items::KUNAI | items::SHIELD | items::TOMEGANE)) || use_id.is_some_and(items::throwable);
         // La tōmegane : tant que le clic droit est tenu, on regarde dedans (grossi dix fois).
         let scope = if use_id == Some(items::TOMEGANE) && inp.rmb && self.cam == 0 { 1.0 } else { 0.0 };

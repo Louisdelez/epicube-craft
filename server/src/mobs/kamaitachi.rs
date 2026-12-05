@@ -216,6 +216,12 @@ impl Server {
     /// pas : elle repousse, et fait jouer les portes, les leviers, les sceaux et les bougies (WindCharge.explode).
     pub(crate) fn wind_burst(&mut self, at: Vec3, gust: bool) {
         let (r, knock) = if gust { (3.0, 0.6) } else { (1.2, 1.22) };
+        self.wind_blast(at, r, knock, gust);
+    }
+
+    /// Une rafale de rayon `r` et de recul `knock` : celle d'un kazedama, d'un kamaitachi (`gust`), ou de qui meurt
+    /// charge de vent (voir `kusuri`).
+    pub(crate) fn wind_blast(&mut self, at: Vec3, r: f64, knock: f64, gust: bool) {
         self.sound(cell(at), shared::proto::sound::WIND, gust as u8);
         let diameter = 2.0 * r;
         let ids: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == self.dim && c.mode != shared::rules::SPECTATOR).map(|(id, _)| *id).collect();

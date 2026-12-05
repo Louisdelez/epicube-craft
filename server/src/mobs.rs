@@ -8,6 +8,7 @@ use shared::physics::d::{move_body, overlaps};
 pub(crate) mod abeilles;
 pub(crate) mod compagnons;
 pub(crate) mod hoko;
+pub(crate) mod kusuri;
 pub(crate) mod karakuri;
 pub(crate) mod laisse;
 pub(crate) mod mer;
@@ -116,7 +117,8 @@ pub struct Mob {
     burn_t: f64,
     /// Ticks de feu (Aura de feu, Flamme) et secondes de lenteur IV (Fleau des arthropodes).
     pub(crate) fire: i32,
-    pub(crate) slow_t: f64,
+    /// Ses effets durables (voir `kusuri`).
+    pub(crate) fx: shared::effects::Effects,
     tp_cd: f64,
     sent: Vec3,
     sent_yaw: f64,
@@ -370,6 +372,10 @@ enum Act {
     Split(u8, Vec3, u8, Option<u32>),
     /// Un gros io-mochi meurt : deux petits.
     Bud(Vec3),
+    /// Une creature blessee sous Mushi-tsuki lache des ishi-mushi : (d'ou, son lacet).
+    Infested(Vec3, f64),
+    /// Ce que laisse la mort d'une creature sous effets (voir `kusuri`).
+    DeathFx(Box<kusuri::DeathFx>),
     /// La rafale d'un kamaitachi : depart, vitesse, qui la souffle (voir `kamaitachi`).
     Gust(Vec3, Vec3, u32),
     /// La fiole eclatante que jette un yamauba : depart, vitesse, remede, qui la jette.
@@ -537,6 +543,8 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
         m.kuraoni.struck = true;
     }
     m.shaken |= d > 0.0;
+    // La resistance retient 20 % par niveau.
+    let d = d * m.fx.resistance_keep();
     let d = senzanko::shell(m, d);
     let (d, event) = compagnons::yoroi_soak(m, d);
     if event.is_some() {
@@ -752,7 +760,7 @@ impl Server {
             fuse: 0.0,
             burn_t: 0.0,
             fire: 0,
-            slow_t: 0.0,
+            fx: Default::default(),
             tp_cd: 3.0,
             sent: pos,
             sent_yaw: 0.0,
@@ -1490,10 +1498,9 @@ impl Server {
                 self.aquatic_growth(m, &mut acts);
             }
             if !flying {
-            // Lenteur IV : 60 % de vitesse en moins.
-            m.slow_t = (m.slow_t - DT).max(0.0);
+            // Vitesse et lenteur : +20 % et -15 % par niveau (voir `kusuri`).
             // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * if m.slow_t > 0.0 { 0.4 } else { 1.0 } * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
+            let speed = mk::speed(m.kind) * m.fx.speed_factor() * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
@@ -2049,17 +2056,17 @@ impl Server {
                         m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
                     }
                 } else {
-                    m.vel.y = (m.vel.y - 28.0 * DT).max(-50.0);
+                    m.vel.y = kusuri::fall(m, m.vel.y);
                 }
             }
             // Le wanyudo et le gaki ne craignent pas la lave.
-            if body == LAVA && !mk::fire_immune(m.kind) {
+            if body == LAVA && !kusuri::fireproof(m) {
                 m.burn_t += DT * 4.0;
                 m.hp -= 6.0 * DT;
             }
             // Les pieds dans un kama : l'eau eteint, la lave brule.
             if let Some((_, km)) = self.in_kama(m.pos) {
-                if crate::chaudron::kama_kind(km) == crate::chaudron::KAMA_LAVA && !mk::fire_immune(m.kind) {
+                if crate::chaudron::kama_kind(km) == crate::chaudron::KAMA_LAVA && !kusuri::fireproof(m) {
                     m.burn_t += DT * 4.0;
                     m.hp -= 6.0 * DT;
                 } else {
@@ -2080,7 +2087,7 @@ impl Server {
             }
             // Dans le feu : un point par demi-seconde (le wanyudo, esprit de feu, n'en souffre pas).
             let feet = self.world.get(c).map_or(AIR, |x| x.0);
-            if (body == FIRE || feet == FIRE) && !mk::fire_immune(m.kind) {
+            if (body == FIRE || feet == FIRE) && !kusuri::fireproof(m) {
                 m.hp -= 2.0 * DT;
                 // Le yurei s'en echappe neuf fois sur dix.
                 if m.kind == mk::SHADE && m.hp > 0.0 && m.tp_cd <= 0.0 && self.rng.range(0, 10) != 0 {
@@ -2092,7 +2099,7 @@ impl Server {
                 m.fire -= 1;
                 if body == WATER || self.precip_at(c) == crate::meteo::Precip::Rain {
                     m.fire = 0;
-                } else if m.fire % 20 == 0 && !mk::fire_immune(m.kind) {
+                } else if m.fire % 20 == 0 && !kusuri::fireproof(m) {
                     // Le feu blesse l'io-mochi meme plein (voir `iomochi`).
                     let d = if iomochi::armored(m) { 1.0 } else { taken(m, 1.0) };
                     m.hp -= d;
@@ -2261,16 +2268,26 @@ impl Server {
                 acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
             }
             trims_change(m, &mut acts);
+            // Ses effets agissent et s'usent (voir `kusuri`).
+            self.kusuri_step(m, &mut acts);
             if m.hp <= 0.0 && kodama::invulnerable(m) {
                 m.hp = mk::max_hp(m.kind);
             }
             // Un coup recu fait vibrer (ENTITY_DAMAGE), au nom de qui l'a porte s'il est connu.
             if std::mem::take(&mut m.shaken) {
+                // Sous Mushi-tsuki, une blessure sur dix lache un ou deux ishi-mushi (voir `kusuri`).
+                if m.fx.has(shared::effects::INFESTED) && self.rng.d() < 0.1 {
+                    acts.push(Act::Infested(m.pos + Vec3::Y * m.dims().1 / 2.0, m.yaw));
+                }
                 let who = m.slayer.map_or(crate::sasayaki::Who::Mob(m.id), |s| crate::sasayaki::Who::Player(s.0));
                 self.vibrate(m.pos, shared::sasayaki::DAMAGE, Some(who));
             }
             if m.hp <= 0.0 && !ryujin::dying(m) {
                 m.dead = true;
+                // Charge de vent, Tissage, Suintement : ce que laisse sa mort (voir `kusuri`).
+                if let Some(d) = kusuri::DeathFx::of(&m.fx, m.pos, m.dims().1, false) {
+                    acts.push(Act::DeathFx(Box::new(d)));
+                }
                 if m.kind != mk::KURAONI {
                     self.vibrate(m.pos, shared::sasayaki::DIE, Some(crate::sasayaki::Who::Mob(m.id)));
                 }
@@ -2573,6 +2590,9 @@ impl Server {
                     // Une hache tenue abat le bouclier qui la pare (Mob.doHurtTarget, canDisableShield).
                     // Kuraoni aussi (Warden.canDisableShield).
                     let axe = self.mobs.iter().find(|m| m.id == mob).is_some_and(|m| m.kind == mk::KURAONI || m.hand.is_some_and(|st| matches!(items::tool(st.id), Some((items::AXE, _)))));
+                    // La force et la faiblesse de la creature (l'attribut attack_damage).
+                    let bonus = self.mobs.iter().find(|m| m.id == mob).map_or(0.0, |m| m.fx.melee_bonus());
+                    let dmg = if dmg > 0.0 { (dmg + bonus).max(0.0) } else { dmg };
                     let dmg = shared::rules::scale_damage(dmg, self.rules.difficulty);
                     let struck = if dmg > 0.0 { self.strike(id, dmg, knock, axe, shared::proto::blow::PLAIN) } else { Struck::Missed };
                     // L'ushi-oni pare au bouclier (voir `ushioni`).
@@ -2664,6 +2684,8 @@ impl Server {
                 Act::Murdered(at, by) => self.villager_murdered(at, by),
                 Act::Split(kind, at, size, target) => self.nuppe_split(kind, at, size, target),
                 Act::Bud(at) => self.io_split(at),
+                Act::Infested(at, yaw) => self.kusuri_hurt(at, yaw),
+                Act::DeathFx(d) => self.death_fx(*d),
                 Act::Gust(from, vel, by) => {
                     self.spawn_shot(from, vel, kamaitachi::GUST, 1.0, None, None);
                     if let Some(p) = self.projs.last_mut() {
@@ -3763,7 +3785,7 @@ impl Server {
                 return;
             }
             let w = items::weapon(c.held());
-            let power = items::charge(elapsed, w.speed);
+            let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
             let falling = !c.on_ground && !c.fly && c.fall_peak - c.pos[1] > 0.05;
             let amount = (w.dmg + c.effects.melee_bonus()).max(0.0) * power * if falling && power > 0.85 { 1.5 } else { 1.0 };
             let creative = c.mode == shared::rules::CREATIVE;
@@ -3793,7 +3815,7 @@ impl Server {
             c.last_hit = now;
             return self.kodama_struck(mob_id);
         }
-        let power = items::charge(elapsed, w.speed);
+        let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
         let ready = power > 0.85;
         // En courant, l'arme en garde : le coup repousse loin, mais n'est ni critique ni fauchant.
         let sprint = sprint && ready;
@@ -3861,7 +3883,7 @@ impl Server {
         }
         let bane = ench.level(shared::ench::BANE_OF_ARTHROPODS) as f64;
         if bane > 0.0 && crate::arthropod(m.kind) {
-            m.slow_t = m.slow_t.max(1.0 + self.rng.d() * 0.5 * bane);
+            m.fx.add(shared::effects::Effect::new(shared::effects::SLOWNESS, 3, (20.0 * (1.5 + self.rng.d() * 0.5 * (bane - 1.0))) as i32));
         }
         let hit_at = m.pos;
         // Une arme s'use a chaque coup, un outil deux fois plus vite.

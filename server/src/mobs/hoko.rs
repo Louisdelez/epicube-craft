@@ -300,7 +300,7 @@ impl Server {
                         }
                         let bane = ench.level(shared::ench::BANE_OF_ARTHROPODS) as f64;
                         if bane > 0.0 && crate::arthropod(m.kind) {
-                            m.slow_t = m.slow_t.max(1.0 + self.rng.d() * 0.5 * bane);
+                            m.fx.add(shared::effects::Effect::new(shared::effects::SLOWNESS, 3, (20.0 * (1.5 + self.rng.d() * 0.5 * (bane - 1.0))) as i32));
                         }
                         dealt = true;
                     }

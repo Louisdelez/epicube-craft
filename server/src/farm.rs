@@ -15,9 +15,11 @@ fn rng_dur(seed: u64) -> f64 {
 /// Ce que remonte la ligne, comme la table de peche de Minecraft : poissons (85), objets perdus (10),
 /// tresors (5) ; chaque niveau de Chance de la mer (`luck`) retire 1 aux poissons et 2 aux objets perdus, et
 /// ajoute 2 aux tresors.
-pub(crate) fn fishing_loot(rng: &mut Rng, luck: u8) -> Stack {
+/// `luck` : Chance de la mer, plus la Chance, moins la Malchance (les poids des tables de Minecraft : poisson 85 − l,
+/// rebut 10 − 2l, tresor 5 + 2l, jamais sous zero).
+pub(crate) fn fishing_loot(rng: &mut Rng, luck: i32) -> Stack {
     let l = luck as f64;
-    let (fish, junk, treasure) = (85.0 - l, (10.0 - 2.0 * l).max(0.0), 5.0 + 2.0 * l);
+    let (fish, junk, treasure) = ((85.0 - l).max(0.0), (10.0 - 2.0 * l).max(0.0), (5.0 + 2.0 * l).max(0.0));
     let (k, r) = (rng.d() * (fish + junk + treasure), rng.d());
     let kind = if k < fish { 0.0 } else if k < fish + junk { 0.9 } else { 1.0 };
     let id = if kind < 0.85 {

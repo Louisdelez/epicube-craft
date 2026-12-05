@@ -882,6 +882,29 @@ mod tests {
         assert_eq!(srv.clients[&1].hp, 20.0);
         srv.hurt(1, 4.0, Dmg::Void, Vec3::ZERO, false, 0);
         assert_eq!(srv.clients[&1].hp, 16.0);
+        // G2 : le vide aussi attend la demi-seconde.
+        srv.hurt(1, 4.0, Dmg::Void, Vec3::ZERO, false, 0);
+        assert_eq!(srv.clients[&1].hp, 16.0, "pas deux fois dans la demi-seconde");
+        // Un coup qui entame la vie fatigue de 0,1 ; une chute, non.
+        reset(&mut srv);
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::SURVIVAL;
+        let tired = srv.clients[&1].exhaustion;
+        srv.hurt(1, 3.0, Dmg::Attack, Vec3::ZERO, false, 0);
+        assert!((srv.clients[&1].exhaustion - tired - 0.1).abs() < 1e-9);
+        reset(&mut srv);
+        let tired = srv.clients[&1].exhaustion;
+        srv.hurt(1, 3.0, Dmg::Fall, Vec3::ZERO, false, 0);
+        assert!((srv.clients[&1].exhaustion - tired).abs() < 1e-9);
+        // La tete dans la pierre : un point par demi-seconde.
+        reset(&mut srv);
+        let p = srv.clients[&1].pos;
+        let head = [p[0].floor() as i32, (p[1] + 1.62).floor() as i32, p[2].floor() as i32];
+        srv.world.set(head, shared::blocks::STONE, 0);
+        for _ in 0..20 {
+            srv.tick_survival();
+        }
+        assert_eq!(srv.clients[&1].hp, 18.0, "deux points en une seconde");
+        srv.world.set(head, shared::blocks::AIR, 0);
     }
 
     /// Force II : +6 au coup ; faiblesse I : -4.
@@ -1160,7 +1183,7 @@ mod tests {
         let spider = target(&mut srv, c, 1.5, 1.5, mk::SPIDER);
         rest(&mut srv, 2.0);
         srv.attack(1, spider);
-        assert!(srv.mobs.iter().find(|m| m.id == spider).unwrap().slow_t >= 1.0);
+        assert!(srv.mobs.iter().find(|m| m.id == spider).unwrap().fx.amp(shared::effects::SLOWNESS) == Some(3));
     }
 
     #[test]
@@ -1259,7 +1282,7 @@ mod tests {
 
     #[test]
     fn luck_of_the_sea_brings_more_treasure() {
-        let treasures = |luck: u8| {
+        let treasures = |luck: i32| {
             let mut rng = shared::util::Rng::new(9);
             (0..20_000).filter(|_| {
                 let st = crate::farm::fishing_loot(&mut rng, luck);

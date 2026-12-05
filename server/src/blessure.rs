@@ -60,11 +60,23 @@ pub(crate) enum Dmg {
     Border,
     /// Degat sans genre (scripts des modes).
     Generic,
+    /// Etouffe dans un bloc plein (in_wall).
+    InWall,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall)
+    }
+
+    /// La fatigue que coute la blessure (`exhaustion` des damage_type) : 0,1, sauf ce qui vient de soi ou du monde
+    /// sans coup porte.
+    fn exhaustion(self) -> f64 {
+        if matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border | Dmg::InWall) {
+            0.0
+        } else {
+            0.1
+        }
     }
 
     /// Ni resistance ni enchantements.
@@ -118,8 +130,9 @@ impl Server {
             return Struck::Missed;
         }
         let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
-        // Encore invulnerable : seule la part qui depasse la blessure precedente passe, sans recul.
-        let fresh = c.inv_t <= 0.0 || kind.bypasses_invulnerability();
+        // Encore invulnerable : seule la part qui depasse la blessure precedente passe, sans recul. Le vide aussi
+        // attend la demi-seconde (aucun genre de Minecraft ne passe outre : `bypasses_cooldown` est vide).
+        let fresh = c.inv_t <= 0.0;
         let dealt = if fresh {
             amount
         } else if amount > c.last_dmg + 1e-9 {
@@ -174,6 +187,10 @@ impl Server {
         let soak = d.min(c.absorb).max(0.0);
         c.absorb -= soak;
         c.hp -= d - soak;
+        // Une blessure qui entame la vie fatigue (Player.actuallyHurt, causeFoodExhaustion).
+        if d - soak > 0.0 {
+            c.exhaustion += kind.exhaustion();
+        }
         c.stats_dirty = true;
         c.kiroku.add(shared::kiroku::DAMAGE_TAKEN, ((d - soak) * 10.0).round() as u64);
         // Ce qui a blesse en dernier dira la mort ; un coup reveille qui dort.

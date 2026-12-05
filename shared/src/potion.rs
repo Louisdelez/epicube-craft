@@ -243,9 +243,9 @@ fn base_ingredient(i: Id) -> Option<Potion> {
         items::YUREI_TEAR => REGENERATION,
         items::EMBER_CRYSTAL => STRENGTH,
         items::YUREI_VEIL => SLOW_FALLING,
-        items::FEATHER => WIND_CHARGED,
+        items::KAMA_E => WIND_CHARGED,
         x if x == crate::blocks::COBWEB as Id => WEAVING,
-        items::MOCHI => OOZING,
+        x if x == crate::blocks::MOCHI_BLOCK as Id => OOZING,
         x if x == crate::blocks::STONE as Id => INFESTED,
         _ => return None,
     })

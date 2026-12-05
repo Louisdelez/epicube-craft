@@ -93,7 +93,7 @@ impl Server {
     pub(super) fn nuppe_hop(&mut self, m: &mut Mob, prey: Option<(u32, Vec3)>, want: &mut Vec3, face: &mut Option<Vec3>, acts: &mut Vec<Act>) {
         let size = m.size.max(1);
         let magma = m.kind == mk::YOGAN_NUPPE;
-        let speed = nuppe::speed(size) * if m.slow_t > 0.0 { 0.4 } else { 1.0 };
+        let speed = nuppe::speed(size) * m.fx.speed_factor();
         // Son cap : vers sa proie, sinon au hasard, renouvele toutes les 40 a 99 ticks.
         let dir = match prey {
             Some((_, at)) => Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).normalize_or_zero(),

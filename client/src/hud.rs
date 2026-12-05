@@ -1397,7 +1397,8 @@ impl App {
             }
             // Jauge sous le viseur : tension de l'arc, ou retour en garde de l'arme. Doree quand le coup portera a fond.
             let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
-            let weapon = shared::items::weapon(held);
+            let mut weapon = shared::items::weapon(held);
+            weapon.speed = self.attack_speed(weapon.speed);
             let gauge = if self.draw_t > 0.0 {
                 Some(shared::items::draw_power(self.draw_t as f64) as f32)
             } else if self.shield_off > 0.0 && held == Some(shared::items::SHIELD) {
@@ -1437,7 +1438,8 @@ impl App {
         // L'indicateur d'attaque a cote de la barre rapide : une petite epee qui se remplit.
         if self.attack_indicator == 1 {
             let held = self.inv.get(self.sel).copied().flatten().map(|st| st.id);
-            let weapon = shared::items::weapon(held);
+            let mut weapon = shared::items::weapon(held);
+            weapon.speed = self.attack_speed(weapon.speed);
             let k = self.since_hit * weapon.speed as f32;
             if weapon.speed < 3.9 && k < 1.0 {
                 let (ix, iy) = (bx + 9.0 * cell + 8.0 * s, by + 2.0 * s);

@@ -22,21 +22,21 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **354 identiques (71 %)**, **92 différents (18 %)**,
-**55 absents (11 %)**. (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **370 identiques (74 %)**, **78 différents (16 %)**,
+**53 absents (11 %)** (après G2). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
-| 1. Vie, faim, saturation, régénération | 21 | 19 | 1 | 1 | fatigue des blessures reçues ; barre de faim qui tremble |
-| 2. Blessures de l'environnement | 9 | 5 | 3 | 1 | suffocation ; vide 10 fois trop rapide ; irori qui ne brûle pas ; messages de mort sans l'arme |
+| 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | barre de faim qui tremble |
+| 2. Blessures de l'environnement | 9 | 7 | 2 | 0 | irori qui ne brûle pas ; messages de mort sans l'arme |
 | 3. Mort et réapparition | 11 | 10 | 0 | 1 | ancre de réapparition |
 | 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
 | 6. Combat (reste après la note 04) | 28 | 25 | 1 | 2 | contrecoup du coup en sprint ; recul additif ; flèche spectrale |
-| 7.1 Enchantements (les 43) | 43 | 39 | 4 | 0 | Empalement sans effet ; Fléau (durée), Vitesse des âmes, Rafale de vent approchés |
+| 7.1 Enchantements (les 43) | 43 | 40 | 3 | 0 | Empalement sans effet ; Vitesse des âmes, Rafale de vent approchés |
 | 7.2 Table, livres, enclume, meule | 18 | 16 | 1 | 1 | air entre autel et étagères ; renommage à l'enclume |
-| 8. Effets de statut (40 effets + socle) | 43 | 35 | 8 | 0 | cadence d'attaque (Célérité, Fatigue) ; Malchance ; Chute lente et chute ; effets à la mort ; effets sur les créatures |
-| 9. Alambic et potions | 28 | 24 | 4 | 0 | potions sur les créatures (4 effets seulement) ; effets à la mort |
+| 8. Effets de statut (40 effets + socle) | 43 | 43 | 0 | 0 | — |
+| 9. Alambic et potions | 28 | 28 | 0 | 0 | — |
 | 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
 | 11. Inventaire | 20 | 16 | 2 | 2 | sac ; fusion des objets au sol ; délai de ramassage ; onglets du créatif |
 | 12. Fabrication et livre de recettes | 10 | 6 | 3 | 1 | livre de recettes à débloquer ; fabrication limitée ; teinture du cuir ; nombre de recettes |
@@ -57,7 +57,7 @@ lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ;
 et massue ; les 43 enchantements, la table, l'enclume et la meule ; les 40 effets ; l'alambic et les potions ; la
 nourriture ; la main secondaire et l'inventaire ; les postes de travail ; l'orientation ; progrès et statistiques ;
 raids. Ce qui manque est surtout **en bordure** : commandes d'administration et de cartes d'aventure, règles inertes,
-effets sur les créatures, et une série de petits écarts chiffrés.
+et une série de petits écarts chiffrés.
 
 ## Les manques les plus importants, classés
 
@@ -70,31 +70,27 @@ effets sur les créatures, et une série de petits écarts chiffrés.
    `max_entity_cramming`, `projectiles_can_break_blocks`, `max_minecart_speed`, `reduced_debug_info`, `universal_anger`,
    `ender_pearls_vanish_on_death`, `log_admin_commands`…) ; `raids`, `forgive_dead_players` et `spawner_blocks_work`
    n'agissent qu'en partie.
-3. **Effets sur les créatures** : potions jetables, persistantes et flèches à effet n'y appliquent que soin, dégâts,
-   lenteur et faiblesse ; Infesté ne vise que les joueurs ; Chargé de vent, Tissage et Suintement ne font rien à la mort.
-4. **Effets incomplets** : Célérité et Fatigue de minage ne changent pas la cadence d'attaque ; Malchance n'agit nulle
-   part ; Chute lente n'annule pas les dégâts de chute.
-5. **Blessures** : le vide frappe à chaque tick (le genre passe outre la pause de 0,5 s, ce que Minecraft ne fait pas) ;
-   pas de suffocation dans un bloc ; pas de fatigue quand on est blessé ; l'irori allumé ne brûle pas ; messages de mort
-   sans l'arme.
-6. **Villageois** : écarts dans les tables d'offres (18 kukki au lieu de 3, lanterne par 4, bannière du cartographe à 3,
+3. **Blessures** : l'irori allumé ne brûle pas ; messages de mort sans l'arme. (Effets sur les créatures, effets à la
+   mort, cadence sous Célérité et Fatigue, Malchance, Chute lente, vide, suffocation et fatigue des blessures : faits en
+   G2.)
+4. **Villageois** : écarts dans les tables d'offres (18 kukki au lieu de 3, lanterne par 4, bannière du cartographe à 3,
    multiplicateurs des objets enchantés, usages du katana, offres manquantes du boucher, du maçon, du berger…), cartes
    d'exploration non vendues, échange coupé à 8 blocs au lieu de 7.
-7. **Livre de recettes et fabrication** : recettes toutes connues d'emblée, clic qui fabrique au lieu de remplir la
+5. **Livre de recettes et fabrication** : recettes toutes connues d'emblée, clic qui fabrique au lieu de remplir la
    grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
-8. **Inventaire** : pas de sac (bundle), pas de fusion des objets au sol, délai de ramassage de 1,5 s au lieu de 2 s,
+6. **Inventaire** : pas de sac (bundle), pas de fusion des objets au sol, délai de ramassage de 1,5 s au lieu de 2 s,
    inventaire créatif sans onglets ni recherche.
-9. **Modes et difficultés** : le créatif consomme encore engrais, composteur et irori ; l'aventure ignore `can_break` et
+7. **Modes et difficultés** : le créatif consomme encore engrais, composteur et irori ; l'aventure ignore `can_break` et
    `can_place_on` ; le spectateur ne possède pas de créature et n'ouvre pas les coffres ; pas de verrou de difficulté ;
    la difficulté régionale ne compte pas le temps passé dans le chunk.
-10. **Combat** : ni ralentissement ×0,6 ni course coupée après un coup en sprint, recul qui remplace la vitesse au lieu
-    de s'y ajouter, pas de flèche spectrale ; Empalement sans effet.
-11. **Feu de camp** : l'irori ne s'éteint pas, ne brûle pas, ne fume pas ; pas d'irori des âmes ; pas de combustible à
-    120 s (bâton de blaze).
-12. **Petits chiffres** : Fléau des arthropodes (1 s au lieu de 1,5 s), Vitesse des âmes (un niveau de trop), Rafale de
+8. **Combat** : ni ralentissement ×0,6 ni course coupée après un coup en sprint, recul qui remplace la vitesse au lieu
+   de s'y ajouter, pas de flèche spectrale ; Empalement sans effet.
+9. **Feu de camp** : l'irori ne s'éteint pas, ne brûle pas, ne fume pas ; pas d'irori des âmes ; pas de combustible à
+   120 s (bâton de blaze).
+10. **Petits chiffres** : Vitesse des âmes (un niveau de trop), Rafale de
     vent approchée, air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
     tremble.
-13. **Contenu isolé** : ancre de réapparition, renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
+11. **Contenu isolé** : ancre de réapparition, renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
     œil d'araignée comestible, barre de repérage, ezu exposé dans le tokonoma.
 
 ---
@@ -119,7 +115,7 @@ Sources Minecraft : `world/food/FoodData.java`, `FoodConstants.java`, `Foods.jav
 | Saut 0,05 ; saut en sprint 0,2 | sauter coûte | `ClientMsg::Jump` dans `on_msg` (`server/src/lib.rs`) : 0,05, 0,2 en courant (B1) | `identique` | — |
 | Coup porté 0,1 | se battre coûte | `hit_player` (`server/src/lib.rs`), `attack_with` (`server/src/mobs.rs`), estoc du hoko (`server/src/mobs/hoko.rs`) | `identique` | — |
 | Bloc cassé 0,005 | miner coûte | `dig` (`server/src/lib.rs`) | `identique` | — |
-| Dégât reçu : épuisement du type de dégât (0,1 pour presque tous, 0 chute/faim) | encaisser fatigue | rien : `hurt` (`server/src/blessure.rs`) n'ajoute aucune fatigue | `absent` | 0,1 par blessure dans `hurt`, 0 pour chute, faim, noyade, magie, malédiction, feu sur soi, gel, vide, bordure, mur |
+| Dégât reçu : épuisement du type de dégât (0,1 pour presque tous, 0 chute/faim) | encaisser fatigue | `hurt` (`server/src/blessure.rs`) : `Dmg::exhaustion`, 0,1 par blessure encaissée, 0 pour chute, faim, noyade, magie, malédiction, feu sur soi, gel, vide, mur (G2) | `identique` | — |
 | Soin rapide : faim 20 et saturation > 0, toutes les 10 ticks, soigne min(saturation, 6)/6 PV | bien nourri on guérit vite | `tick_survival` : toutes les 0,5 s, min(saturation, 6)/6 PV pour autant de fatigue (B1) | `identique` | — |
 | Soin lent : faim ≥ 18, +1 PV toutes les 80 ticks, +6 d'épuisement | régénération normale | `tick_survival` : +1 PV toutes les 4 s, +6 de fatigue | `identique` | — |
 | Famine : faim 0, 1 dégât toutes les 80 ticks, plancher 10 PV (Facile) / 1 PV (Normal) / mort (Difficile) | punir le jeûne | `tick_survival`, genre `Dmg::Starve`, plancher `starve_floor` (`shared/src/rules.rs`) : 10 / 1 / 0 | `identique` | — |
@@ -143,8 +139,8 @@ genre `Dmg` (`server/src/blessure.rs`, chemin unique du lot A3), `tick_survival`
 | Lave : 4 dégâts (armure comprise) et feu 15 s | danger majeur | `tick_survival` : 4 points (`Dmg::Lava`, armure comprise) et `set_fire(300)` (A3) | `identique` | — |
 | État « en feu » : 1 dégât/s, éteint par l'eau, Résistance au feu | brûlure | `fire` du `Client`, `tick_survival` : 1 point toutes les 20 ticks (`Dmg::OnFire`), éteint par l'eau, la pluie et la neige poudreuse ; Résistance au feu dans `hurt` (A3, C3) | `identique` | — |
 | Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | `tick_survival` : feu 1 et onibi 2 (et 8 s en feu, C3), roche ardente 1 (`Dmg::HotFloor`), cactus 1, kokemomo 1 à qui y bouge (D6g) ; l'irori allumé (feu de camp) ne blesse pas | `différent` | irori allumé : 1 point (2 pour celui des âmes) à qui s'y tient |
-| Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | rien (aucun genre `in_wall` dans `Dmg`) | `absent` | « Oshitsubushi » (écrasé) |
-| Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | `tick_survival` : 4 points sous y = −64 (64 blocs sous le fond), sans armure, même en créatif ; mais `Dmg::Void` passe outre l'invulnérabilité de 0,5 s, donc 4 points à chaque tick, 10 fois trop vite | `différent` | soumettre le vide au délai de 10 ticks (seule l'immunité du créatif saute) |
+| Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | `tick_survival` : les yeux (1,62, 1,27 accroupi, 0,4 en vol plané) dans un bloc plein et opaque, aux quatre coins de ±0,24 : 1 point (`Dmg::InWall`, sans armure), au rythme de l'invulnérabilité de 0,5 s ; « X étouffe dans un mur » (G2) | `identique` | « Oshitsubushi » (écrasé) |
+| Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | `tick_survival` : 4 points sous y = −64 (64 blocs sous le fond), sans armure, même en créatif, au rythme de l'invulnérabilité de 0,5 s (G2) | `identique` | — |
 | Gel (poudreuse) : dégâts après 7 s | danger du froid | `shared::kori` (konayuki) : gelé après 140 ticks, 1 point toutes les 40 ticks (`Dmg::Freeze`), le cuir protège (E2e) | `identique` | — |
 | Toutes les blessures passent par le même chemin (invulnérabilité 0,5 s, Protection, « genre » de dégât) | cohérence | `Server::hurt` (`server/src/blessure.rs`) avec le genre `Dmg` : invulnérabilité, bouclier, armure, résistance, Protection, absorption (A3) | `identique` | — |
 | Messages de mort selon la cause (51 genres, « tué par X avec Y ») | récit de la mort | `death_message` (`server/src/sommeil.rs`) : une trentaine de tournures selon le genre et l'auteur du dernier coup (C10), sans l'arme (« avec Y ») | `différent` | ajouter l'arme nommée ; messages façon haïku (« X a rejoint ses ancêtres sous la lave ») |
@@ -260,7 +256,7 @@ tirage, niveaux max, prix et incompatibilités des 43 enchantements sont ceux de
 |---|---|---|---|---|
 | Tranchant I-V (+0,5 × niv + 0,5) | dégâts | `SHARPNESS`, `sharp` (`server/src/lib.rs`) | `identique` | — |
 | Châtiment I-V (+2,5/niv contre morts-vivants) | anti-morts-vivants | `SMITE`, `bonus_vs` avec `undead` (`server/src/lib.rs`), 2,5 par niveau (C8b) | `identique` | « Harai » (purification) |
-| Fléau des arthropodes I-V (+2,5/niv, Lenteur IV) | anti-insectes | `BANE_OF_ARTHROPODS`, `bonus_vs` et `arthropod` (`server/src/lib.rs`), lenteur IV dans `server/src/mobs.rs` (C8b) ; la lenteur dure 1 à 1 + 0,5 × niv s au lieu de 1,5 à 1 + 0,5 × niv s | `différent` | « Mushi-barai » ; minimum de lenteur à 1,5 s |
+| Fléau des arthropodes I-V (+2,5/niv, Lenteur IV) | anti-insectes | `BANE_OF_ARTHROPODS`, `bonus_vs` et `arthropod` (`server/src/lib.rs`), lenteur IV de 1,5 à 1 + 0,5 × niv s, effet durable de la créature (`server/src/mobs.rs`, `server/src/mobs/kusuri.rs`) (C8b, G2) | `identique` | « Mushi-barai » |
 | Recul I-II | repousser | `KNOCKBACK`, +6 blocs/s par niveau (`server/src/lib.rs`, `server/src/mobs.rs`) | `identique` | — |
 | Aura de feu I-II (enflamme 4 s/niv) | brûler la cible | `FIRE_ASPECT`, `set_fire(80 × niv)` pour les joueurs, `m.fire` pour les créatures (C8b) | `identique` | « Kagutsuchi » (dieu du feu) |
 | Butin I-III (+1 objet max/niv) | butin des créatures | `LOOTING` via `m.slayer` (`server/src/mobs.rs`), +0 à niv par objet et +1 % de rare par niveau (ex. `gaki::loot`) | `identique` | — |
@@ -331,7 +327,7 @@ Sources Minecraft : `world/effect/MobEffects.java` (40 effets), `*MobEffect.java
 effets avec niveau, durée et effet caché dessous, `Effects::add` selon la règle de Minecraft ; facteurs `speed_factor`,
 `dig_factor`, `melee_bonus`, `resistance_keep`, `max_hp`…), leur action par tick dans `server/src/lib.rs`, `give_effect`
 et `clear_effects` dans `server/src/blessure.rs`, les remèdes dans `server/src/remedes.rs` (A3, C9, C16). Les créatures
-ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et faiblesse seulement).
+portent leurs effets durables (`server/src/mobs/kusuri.rs`, G2).
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
@@ -339,8 +335,8 @@ ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et
 | Lait : efface tous les effets | remède | seau de lait (D9e), `clear_effects(id, None)` (`server/src/blessure.rs`) | `identique` | — |
 | Vitesse (+20 %/niv) | courir | `speed_factor` (`shared/src/effects.rs`), appliqué au pas (`client/src/lib.rs`) | `identique` | « Kaze no ashi » |
 | Lenteur (−15 %/niv) | entraver | `speed_factor` | `identique` | « Namari » |
-| Célérité (+10 %/niv d'attaque, +20 %/niv de minage) | travailler vite | `dig_factor` : minage +20 %/niv ; la cadence d'attaque (`items::charge`) ignore l'effet | `différent` | ajouter +10 %/niv à la cadence |
-| Fatigue de minage (×0,3^niv) | gêner le minage | `dig_factor` : ×0,3^(niv) ; la cadence d'attaque (−10 %/niv) n'est pas réduite | `différent` | ralentir la cadence de 10 %/niv |
+| Célérité (+10 %/niv d'attaque, +20 %/niv de minage) | travailler vite | `dig_factor` : minage +20 %/niv ; `attack_speed` : cadence +10 %/niv (`items::charge`, serveur et viseur du client) (G2) | `identique` | — |
+| Fatigue de minage (×0,3^niv) | gêner le minage | `dig_factor` : ×0,3^(niv) ; `attack_speed` : cadence −10 %/niv (G2) | `identique` | — |
 | Force (+3 dégâts/niv) | frapper fort | `melee_bonus` (`shared/src/effects.rs`) | `identique` | « Oni-chikara » |
 | Soin instantané (4 × 2^niv PV) | soigner | `give_effect`, `apply_effect` (`server/src/blessure.rs`, `server/src/remedes.rs`), inversé pour les morts-vivants | `identique` | « Iyashi » |
 | Dégâts instantanés (6 × 2^niv) | blesser | `give_effect`, `apply_effect`, `mob_effect` | `identique` | « Tatari » |
@@ -362,8 +358,8 @@ ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et
 | Saturation (+niv+1 faim et saturation par tick) | rassasier | `SATURATION` : +n faim, +2n saturation par tick (`server/src/lib.rs`) | `identique` | « Hara-hachi » |
 | Surbrillance | voir à travers les murs | `GLOWING`, silhouette à travers les murs (`act::GLOW`) (C16) | `identique` | « Hotaru » |
 | Lévitation (monte de 0,05 × (niv+1)) | soulever | `LEVITATION`, 1 bloc/s par niveau, approche ×0,8 (`client/src/lib.rs`) ; empêche le vol à la robe | `identique` | « Fuyū » |
-| Chance (+1) / Malchance (−1) | qualité du butin | `LUCK` compte à la pêche (`server/src/peche.rs`) ; `UNLUCK` existe mais n'agit nulle part | `différent` | Malchance −1 à la pêche |
-| Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | `SLOW_FALLING` : pesanteur 0,01 en descente (`client/src/lib.rs`), mais le serveur compte la chute (`fall_peak`) : les dégâts de chute ne sont pas annulés | `différent` | remettre `fall_peak` sous l'effet |
+| Chance (+1) / Malchance (−1) | qualité du butin | chance à la pêche = Chance − Malchance + Chance de la mer (`server/src/peche.rs`, `fishing_loot`), poids bornés à 0 (G2) | `identique` | — |
+| Chute lente (gravité plafonnée à 0,01, pas de dégâts de chute) | planer | `SLOW_FALLING` : pesanteur 0,01 en descente (`client/src/lib.rs`, `kusuri::fall` pour les créatures), `fall_peak` remis à chaque pas (`on_pos`) : aucun dégât de chute (G2) | `identique` | — |
 | Force du conduit | respirer, voir et miner sous l'eau | `CONDUIT_POWER` : souffle (`breathes_water`), minage comme la célérité (`dig_factor`), vision claire (`client/src/lib.rs`), donné par le kanju (D15d) | `identique` | « Ryūgū no kago » |
 | Grâce du dauphin | nager vite | `DOLPHINS_GRACE`, frottement de l'eau 0,96 (`client/src/lib.rs`) (D9r) | `identique` | « Iruka no megumi » |
 | Mauvais présage | déclenche un raid | `BAD_OMEN` → Présage de raid au village (`server/src/mobs/raid.rs`) (D11k) | `identique` | « Daikyō » |
@@ -371,10 +367,10 @@ ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et
 | Obscurité (pulsations) | angoisse | `DARKNESS` 260 ticks, `darkness_around` (`server/src/sasayaki.rs`), assombrissement pulsé (`client/src/lib.rs`) | `identique` | « Kurayami » |
 | Présage d'épreuve | chambres d'épreuve plus dures | `TRIAL_OMEN` (`server/src/shiren.rs`) | `identique` | « Shiren no kizashi » |
 | Présage de raid (30 s avant le raid) | compte à rebours | `RAID_OMEN` 600 ticks, le raid à son terme (D11k) | `identique` | « Ikusa no kizashi » |
-| Chargé de vent (rafale à la mort) | effet de potion | `WIND_CHARGED` donné par le remède « Souffle de Fujin » (C9), mais rien ne se passe à la mort | `différent` | « Fūjin no ibuki » : rafale à la mort |
-| Tissage (toiles à la mort) | effet de potion | `WEAVING` par le remède « Fil de jorogumo » (C9), sans toiles à la mort | `différent` | « Jorōgumo no ito » |
-| Suintement (2 slimes à la mort) | effet de potion | `OOZING` par le remède nuppeppō (C9), sans créatures à la mort | `différent` | « Nuppeppō » |
-| Infesté (poissons d'argent 10 %) | effet de potion | Mushi-tsuki : 1 ou 2 ishi-mushi, une blessure sur dix (`server/src/mobs/mushi.rs`) (D10j) ; joueurs seulement, les créatures ne portent pas l'effet | `différent` | « Mushi-tsuki » aussi sur les créatures |
+| Chargé de vent (rafale à la mort) | effet de potion | `WIND_CHARGED` (« Souffle de Fujin ») : à la mort, rafale de 3 à 5 à mi-hauteur, recul de kazedama (`death_fx`, `wind_blast`) (G2) | `identique` | « Fūjin no ibuki » |
+| Tissage (toiles à la mort) | effet de potion | `WEAVING` (« Fil de jorogumo ») : à la mort, 2 ou 3 toiles en 15 essais dans le cube de 3 autour, sur un dessus plein ; pas sans `mobGriefing` sauf pour un joueur (`death_fx`) (G2) | `identique` | « Jorōgumo no ito » |
+| Suintement (2 slimes à la mort) | effet de potion | `OOZING` (remède nuppeppō) : à la mort, 2 nuppeppō moyens, moins s'il y en a trop à 2 blocs (`maxEntityCramming`) ; le nuppeppō ne le prend pas (`death_fx`) (G2) | `identique` | « Nuppeppō » |
+| Infesté (poissons d'argent 10 %) | effet de potion | Mushi-tsuki : 1 ou 2 ishi-mushi, une blessure sur dix, joueurs (`server/src/mobs/mushi.rs`, D10j) et créatures sauf l'ishi-mushi (`kusuri_hurt`, G2) | `identique` | « Mushi-tsuki » |
 | Souffle du nautile (26.3) | respirer en montant un nautile | effet `BREATH` « Souffle de l'ōmugai » donné au cavalier de l'ōmugai (D9t) | `identique` | « Umigame no iki » |
 | Balise : 6 effets autour d'une pyramide (Vitesse, Célérité, Résistance, Saut, Force, Régénération) | effets de base | phare tōrō (`shared/src/toro.rs`, `server/src/toro.rs`) : pyramide de 4 étages, portée 10 × niv + 10, toutes les 80 ticks pour 9 + 2 × niv s, second pouvoir au niveau 4, paiement fer, or, koban, diamant, tamahagane | `identique` | « Tōrō » |
 | Conduit (Force du conduit en mer) | base sous-marine | kanju (`shared/src/kanju.rs`, `server/src/kanju.rs`) : cadre de 42 places, 16 blocs par 7 pierres, 260 ticks, 4 dégâts au monstre mouillé à 8 blocs (D15d) | `identique` | « Kanju » |
@@ -383,8 +379,8 @@ ne portent pas encore d'effets durables (soin, dégâts instantanés, lenteur et
 Sources Minecraft : `world/item/alchemy/Potions.java` (48 entrées), `data/minecraft/recipe/brewing/` (279 recettes),
 `BrewingStandBlockEntity` (20 s, poudre de blaze = 20 usages). Epicube (C9) : les 46 remèdes et leurs recettes
 dans `shared/src/potion.rs` (`DEFS`, `mix`, `brew`, `splashed`, `divided`), l'alambic yakuen, les fioles
-éclatantes, la brume et les ya enduites dans `server/src/remedes.rs` (`tick_brewers`, `tick_clouds`). Limite commune :
-une créature ne reçoit d'un remède que le soin, les dégâts, la lenteur et la faiblesse (`mob_effect`).
+éclatantes, la brume et les ya enduites dans `server/src/remedes.rs` (`tick_brewers`, `tick_clouds`). Les créatures
+gardent les effets reçus (`mob_effect`, `server/src/mobs/kusuri.rs`, G2).
 Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
@@ -396,9 +392,9 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Prolonger (poudre de redstone, ×8/3) | durée | poudre volt (`ing::EXTEND`), 3 600 → 9 600 ticks | `identique` | poudre de reiseki |
 | Renforcer (pierre lumineuse, niveau II, durée ÷2) | puissance | mousse lumineuse (`ing::AMPLIFY`), niveau II, 1 800 ticks | `identique` | — |
 | Inverser (œil d'araignée fermenté) | corrompre | œil de tsuchigumo fermenté (`ing::CORRUPT`), mêmes inversions | `identique` | « œil de tsuchigumo fermenté » |
-| Potion jetable (poudre à canon) | toucher les autres | fiole éclatante aux spores (`ing::SPLASH`, `splashed`) : 0,5 bloc/tick, 4 blocs, intensité 1 − d/4, l'eau éteint ; les créatures ne prennent que soin, dégâts, lenteur, faiblesse (`mob_effect`) | `différent` | effets durables sur les créatures |
-| Potion persistante (souffle du dragon, nuage) | zone | fiole de brume au souffle de Ryūjin (`ing::LINGER`, `tick_clouds`) : rayon 3, 30 s, ¼ de la durée, −0,5 par usage ; même limite pour les créatures | `différent` | effets durables sur les créatures |
-| Flèches à effet (potion persistante + 8 flèches, durée ÷8) | tir à effet | ya enduites (8 ya autour d'une fiole de brume, `divided(…, 8)`) ; même limite pour les créatures | `différent` | effets durables sur les créatures |
+| Potion jetable (poudre à canon) | toucher les autres | fiole éclatante aux spores (`ing::SPLASH`, `splashed`) : 0,5 bloc/tick, 4 blocs, intensité 1 − d/4, l'eau éteint ; les créatures gardent l'effet (`mob_effect`, G2) | `identique` | — |
+| Potion persistante (souffle du dragon, nuage) | zone | fiole de brume au souffle de Ryūjin (`ing::LINGER`, `tick_clouds`) : rayon 3, 30 s, ¼ de la durée, −0,5 par usage ; les créatures gardent l'effet (G2) | `identique` | — |
+| Flèches à effet (potion persistante + 8 flèches, durée ÷8) | tir à effet | ya enduites (8 ya autour d'une fiole de brume, `divided(…, 8)`), sur les joueurs et les créatures (G2) | `identique` | — |
 | Vision nocturne (carotte dorée) 3/8 min | voir la nuit | remède neko-me au daikon doré, 3 600 / 9 600 ticks | `identique` | « Neko-me » |
 | Invisibilité (vision nocturne + œil fermenté) 3/8 min | se cacher | remède kakure-mino, 3 600 / 9 600 ticks | `identique` | « Kakure-mino » |
 | Saut (patte de lapin) 3/8 min, II 1 min 30 | sauter | remède du tanuki, patte d'usagi (C9, D9d) | `identique` | — |
@@ -415,7 +411,7 @@ Durées : 3 min / 8 min (longue) / 1 min 30 (forte) sauf mention.
 | Faiblesse (œil fermenté seul) 1 min 30/4 min | affaiblir | remède de faiblesse, 1 800 / 4 800 ticks | `identique` | — |
 | Chance (créatif seulement) 5 min | butin | remède maneki, 6 000 ticks, hors des recettes | `identique` | « Maneki » |
 | Chute lente (membrane de fantôme) 1 min 30/4 min | planer | remède du voile (voile de makura-gaeshi, D10k), 1 800 / 4 800 ticks | `identique` | — |
-| Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | les quatre remèdes (3 600 ticks) ; chargé de vent à la plume (pas au manche de kama `KAMA_E`), suintement au mochi ; seul Infesté agit (`server/src/mobs/mushi.rs`), les trois autres ne font rien à la mort | `différent` | rafale, toiles et nuppeppō à la mort ; manche de kama |
+| Chargé de vent, Tissage, Suintement, Infesté (tige de breeze, toile, bloc de slime, pierre) 3 min | effets à la mort | les quatre remèdes (3 600 ticks) : manche de kama `KAMA_E`, toile, bloc de mochi, pierre ; rafale, toiles, nuppeppō et ishi-mushi (`server/src/mobs/kusuri.rs`, `server/src/mobs/mushi.rs`) (G2) | `identique` | — |
 | Bouteille sinistre (Mauvais présage I-V, 100 min) | lancer un raid | fiole du mauvais présage (`items::OMINOUS_BOTTLE`, force dans `art`), laissée par le chef hors raid | `identique` | tokkuri laqué au masque d'oni |
 
 ## 10. Nourriture

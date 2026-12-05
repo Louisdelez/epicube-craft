@@ -1877,7 +1877,7 @@ impl Server {
             return;
         }
         let Some(c) = self.clients.get_mut(&id) else { return };
-        let power = items::charge(elapsed, w.speed);
+        let power = items::charge(elapsed, c.effects.attack_speed(w.speed));
         let ready = power > 0.85;
         // En courant, l'arme en garde : le coup repousse loin, mais n'est ni critique ni fauchant.
         let sprint = sprint && ready;
@@ -2790,7 +2790,8 @@ impl Server {
             c.gliding = false;
         }
         let mut landed = 0.0;
-        if c.fly || in_water || on_ladder || in_powder || c.riding.is_some() || c.gliding {
+        // Sous Chute lente, la chute ne compte pas (LivingEntity.travel remet fallDistance a zero en descendant).
+        if c.fly || in_water || on_ladder || in_powder || c.riding.is_some() || c.gliding || c.effects.has(shared::effects::SLOW_FALLING) {
             c.fall_peak = pos[1];
             c.wind_floor = None;
         } else if on_ground {
@@ -5627,9 +5628,23 @@ impl Server {
             if out > 0.0 {
                 hurts.push((*id, out as f64, blessure::Dmg::Border));
             }
-            // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
+            // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick (que la demi-seconde d'invulnerabilite
+            // espace), sans armure ni resistance.
             if p.y < -64.0 {
                 hurts.push((*id, 4.0, blessure::Dmg::Void));
+            }
+            // La tete dans un bloc plein (LivingEntity.baseTick, isInWall) : 1 point, a la meme cadence. On regarde la
+            // tranche a hauteur des yeux, large de 0,8 fois le corps.
+            if c.mode != shared::rules::SPECTATOR && c.riding.is_none() && c.sleeping.is_none() {
+                let eye = p.y + if c.sneaking { 1.27 } else if c.gliding { 0.4 } else { 1.62 };
+                let f = 0.24;
+                let walled = [(-f, -f), (f, -f), (-f, f), (f, f)].iter().any(|(dx, dz)| {
+                    let q = [(p.x + dx).floor() as i32, eye.floor() as i32, (p.z + dz).floor() as i32];
+                    self.world.get(q).is_some_and(|(b, m)| blocks::opaque(b) && blocks::solid(b, m))
+                });
+                if walled {
+                    hurts.push((*id, 1.0, blessure::Dmg::InWall));
+                }
             }
             // La neige poudreuse (voir `shared::kori`) : le froid monte dedans et redescend dehors, sauf vetu de cuir ;
             // gele, un point toutes les 40 ticks ; qui y entre en feu s'y eteint, et elle fond.
@@ -5705,9 +5720,14 @@ impl Server {
         };
         println!("{} est mort", c.name);
         let name = c.name.clone();
+        // Charge de vent, Tissage, Suintement : ce que laisse sa mort (voir `mobs::kusuri`).
+        let death_fx = crate::mobs::kusuri::DeathFx::of(&c.effects, Vec3::from(c.pos), 1.8, true);
         for st in stuff {
             let vel = Vec3::new(self.rng.d() - 0.5, 1.0 + self.rng.d(), self.rng.d() - 0.5) * 3.0;
             self.spawn_drop(pos, vel, st, 1.5);
+        }
+        if let Some(d) = death_fx {
+            self.death_fx(d);
         }
         let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
         let message = sommeil::death_message(&name, cause.as_ref());

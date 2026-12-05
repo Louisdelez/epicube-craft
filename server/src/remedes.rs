@@ -11,8 +11,8 @@
 //!   fois ;
 //! - une ya enduite porte un huitieme de la duree de son remede.
 //!
-//! Les creatures n'ont pas encore d'effets durables : elles ne recoivent que le soin et les degats
-//! instantanes (inverses pour les morts-vivants), et la lenteur.
+//! Les creatures recoivent le soin et les degats instantanes (inverses pour les morts-vivants), et gardent les
+//! autres effets (voir `mobs::kusuri`).
 use super::*;
 use shared::effects as fx;
 use shared::potion::{self as pot, Potion};
@@ -212,7 +212,7 @@ impl Server {
         }
     }
 
-    /// Un effet de remede sur une creature : soin et degats (inverses pour les morts-vivants), lenteur.
+    /// Un effet de remede sur une creature : soin et degats (inverses pour les morts-vivants) ; les autres durent.
     pub(crate) fn mob_effect(&mut self, id: u32, e: fx::Effect, scale: f64) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
         let undead = crate::undead(m.kind);
@@ -229,10 +229,13 @@ impl Server {
                 let mid = m.id;
                 self.broadcast(ServerMsg::MobHurt { id: mid }, None);
             }
-            (fx::SLOWNESS, _) => m.slow_t = m.slow_t.max(e.ticks as f64 / 20.0),
             // La faiblesse : le tsukimono affaibli peut etre exorcise (voir `tsukimono`).
-            (fx::WEAKNESS, _) => m.tsuki.weak = m.tsuki.weak.max((e.ticks as f64 * scale) as i32),
-            _ => {}
+            (fx::WEAKNESS, _) => {
+                m.tsuki.weak = m.tsuki.weak.max((e.ticks as f64 * scale) as i32);
+                self.mob_take_effect(id, e);
+            }
+            // Les autres durent (voir `mobs::kusuri`).
+            _ => self.mob_take_effect(id, e),
         }
     }
 
