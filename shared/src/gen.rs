@@ -2485,7 +2485,10 @@ pub const PAGODA: [i32; 2] = [0, 380];
 const PAGODA_SAZAE: [[i32; 3]; 4] = [[4, 6, 4], [-4, 6, -4], [4, 11, -4], [-1, 11, 1]];
 
 /// Les sazae-oni de la pagode qui tombent dans ce chunk : (position, creature).
-pub fn pagoda_guards(cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+pub fn pagoda_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+    if seed.deep() {
+        return crate::takama::city_guards(seed, cx, cz);
+    }
     PAGODA_SAZAE
         .iter()
         .map(|d| [PAGODA[0] + d[0], 64 + d[1], PAGODA[1] + d[2]])
@@ -2524,6 +2527,9 @@ pub fn zenith_crystals(seed: Seed) -> Vec<[i32; 3]> {
 
 /// Le pied de l'autel du retour, au centre de l'ile du Ryujin (voir `ryujin`).
 pub fn podium(seed: Seed) -> [i32; 3] {
+    if seed.deep() {
+        return [0, crate::ryujin::podium_y(crate::takama::surface_y(seed, 0, 0).unwrap_or(60)), 0];
+    }
     [0, crate::ryujin::podium_y(zenith_column(seed, 0, 0).map_or(64, |t| t.0)), 0]
 }
 
@@ -2587,6 +2593,14 @@ fn pagoda_block(dx: i32, dy: i32, dz: i32) -> Option<B> {
 }
 
 fn zenith(seed: Seed, cx: i32, cz: i32) -> Chunk {
+    if seed.deep() {
+        let mut c = crate::takama::generate(seed, cx, cz);
+        crate::ryujin::paint_spikes(&mut c, seed, cx, cz);
+        if (-1..=0).contains(&cx) && (-1..=0).contains(&cz) {
+            crate::ryujin::paint_podium(&mut c, cx, cz, podium(seed)[1], false);
+        }
+        return c;
+    }
     let mut c = Chunk::new();
     for lz in 0..16usize {
         for lx in 0..16usize {

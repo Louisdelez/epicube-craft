@@ -839,7 +839,7 @@ impl World {
                     settled = true;
                 }
                 // Les sazae-oni de la pagode.
-                let sazae = shared::gen::pagoda_guards(key.0, key.1);
+                let sazae = shared::gen::pagoda_guards(seed, key.0, key.1);
                 settled |= !sazae.is_empty();
                 self.new_guards.extend(sazae);
             }

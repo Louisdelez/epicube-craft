@@ -3665,6 +3665,21 @@ impl Server {
                 self.world.ensure(((x >> 4) + dx, (z >> 4) + dz));
             }
         }
+        // Takamagahara de la generation 2 : on arrive sur la plate-forme d'obsidienne de cinq sur cinq, en (100, 49, 0),
+        // degagee de trois cases d'air (ServerPlayer.createEndPlatform).
+        if to == 2 && self.world.graine().deep() {
+            for dz in -2..=2 {
+                for dx in -2..=2 {
+                    self.world.ensure(((100 + dx) >> 4, dz >> 4));
+                    self.world.set([100 + dx, 48, dz], blocks::OBSIDIAN, 0);
+                    for dy in 1..=3 {
+                        self.world.set([100 + dx, 48 + dy, dz], AIR, 0);
+                    }
+                }
+            }
+            self.move_to_dim(id, to, [100.5, 49.05, 0.5]);
+            return;
+        }
         // Entre la surface et Yomi, on ressort par le torii le plus proche, ou par un torii neuf.
         if to == 1 || from == 1 {
             let pos = self.arrive_torii(x, z);

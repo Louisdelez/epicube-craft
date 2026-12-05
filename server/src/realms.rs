@@ -264,13 +264,78 @@ impl Server {
         }
     }
 
-    /// Porte celeste : de l'ile du Ryujin a celle de la pagode, et retour.
+    /// Porte celeste : de l'ile du Ryujin a celle de la pagode, et retour. Dans la generation 2, les portes du cercle
+    /// menent a 1024 blocs dans leur direction, sur la plus haute terre trouvee (un ilot s'il n'y en a pas), ou une
+    /// porte du retour attend dix blocs plus haut ; les portes lointaines ramenent sur l'ile du Ryujin.
     pub(crate) fn use_gateway(&mut self, id: u32) {
+        let seed = self.world.graine();
+        if seed.deep() {
+            self.use_far_gateway(id, seed);
+            return;
+        }
         let Some(c) = self.clients.get(&id) else { return };
         let far = Vec3::new(c.pos[0], 0.0, c.pos[2]).length() > 150.0;
         let (x, z) = if far { (0, -6) } else { (gen::PAGODA[0], gen::PAGODA[1] - 11) };
         self.warp(id, x, z);
         self.info(id, if far { "Retour sur l'ile du Ryujin" } else { "L'ile de la pagode celeste" });
+    }
+
+    fn use_far_gateway(&mut self, id: u32, seed: gen::Seed) {
+        let Some(c) = self.clients.get(&id) else { return };
+        let here = [c.pos[0].floor() as i32, c.pos[1].floor() as i32, c.pos[2].floor() as i32];
+        if Vec3::new(c.pos[0], 0.0, c.pos[2]).length() > 600.0 {
+            self.warp(id, 0, -6);
+            self.info(id, "Retour sur l'ile du Ryujin");
+            return;
+        }
+        let ([x, z], top) = shared::takama::exit_target(seed, here);
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                self.world.ensure(((x >> 4) + dx, (z >> 4) + dz));
+            }
+        }
+        // Pas de terre : un ilot neuf (EndIslandFeature), a 75 de haut.
+        let y = match top {
+            Some(y) => y,
+            None => {
+                let mut f = self.rng.range(0, 3) as f32 + 4.0;
+                let mut i = 0;
+                while f > 0.5 {
+                    let n = f.ceil() as i32;
+                    for ddz in -n..=n {
+                        for ddx in -n..=n {
+                            if (ddx * ddx + ddz * ddz) as f32 <= (f + 1.0).powi(2) {
+                                self.world.set([x + ddx, 75 - i, z + ddz], ZENITH_STONE, 0);
+                            }
+                        }
+                    }
+                    f -= self.rng.range(0, 2) as f32 + 0.5;
+                    i += 1;
+                }
+                75
+            }
+        };
+        // La porte du retour, dix blocs au-dessus du sol, dans son cadre de roche-mere.
+        let g = [x, y + 10, z];
+        if !self.world.get(g).is_some_and(|(b, _)| b == GATEWAY) {
+            for dy in -2..=2i32 {
+                for dz in -1..=1i32 {
+                    for dx in -1..=1i32 {
+                        let (fx, fy, fz, far) = (dx == 0, dy == 0, dz == 0, dy.abs() == 2);
+                        let b = if fx && fy && fz {
+                            GATEWAY
+                        } else if (far && fx && fz) || ((fx || fz) && !far && !fy) {
+                            BEDROCK
+                        } else {
+                            AIR
+                        };
+                        self.world.set([g[0] + dx, g[1] + dy, g[2] + dz], b, 0);
+                    }
+                }
+            }
+        }
+        self.place_player(id, [x as f64 + 1.5, y as f64 + 1.05, z as f64 + 0.5]);
+        self.info(id, "Les terres celestes lointaines");
     }
 
     /// Peche celeste : transporte a quelques pas, sur un sol ferme (seize essais, sinon rien).
@@ -450,25 +515,15 @@ mod tests {
         // Takamagahara : dix cristaux reiseki gardent les aiguilles (le combat est dans mobs::ryujin).
         srv.clients.get_mut(&1).unwrap().hp = 20.0;
         srv.travel(1, 2);
+        // Generation 2 : l'arrivee sur la plate-forme d'obsidienne, en (100, 49, 0).
+        assert_eq!(srv.clients[&1].pos, [100.5, 49.05, 0.5]);
+        assert_eq!(srv.world.get([102, 48, -2]).map(|x| x.0), Some(OBSIDIAN));
+        assert_eq!(srv.world.get([100, 51, 0]).map(|x| x.0), Some(AIR));
         for p in &gen::zenith_crystals(srv.world.graine()) {
             srv.world.ensure((p[0] >> 4, p[2] >> 4));
         }
         srv.spawn_cycle();
         assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::REISEKI).count(), 10);
-        // Quatre sazae-oni veillent sur la pagode, fermees, chacune sur un sol.
-        for dz in -1..=1 {
-            for dx in -1..=1 {
-                srv.world.ensure(((gen::PAGODA[0] >> 4) + dx, (gen::PAGODA[1] >> 4) + dz));
-            }
-        }
-        srv.spawn_cycle();
-        let sazae: Vec<Vec3> = srv.mobs.iter().filter(|m| m.kind == mk::SAZAE_ONI).map(|m| m.pos).collect();
-        assert_eq!(sazae.len(), 4);
-        for p in sazae {
-            let c = [p.x.floor() as i32, p.y as i32, p.z.floor() as i32];
-            assert_eq!(srv.world.get(c).map(|x| x.0), Some(AIR));
-            assert!(srv.world.get([c[0], c[1] - 1, c[2]]).is_some_and(|(b, _)| b != AIR), "{c:?}");
-        }
         // Le souffle du Ryujin se recueille au tokkuri, et sa brume y perd un demi-bloc.
         let at = Vec3::from(srv.clients[&1].pos);
         srv.breath_cloud(at, 3.0, 0.0, 600);
@@ -481,7 +536,8 @@ mod tests {
         assert!(srv.clients[&1].inv.iter().flatten().any(|s| s.id == items::RYUJIN_BREATH));
         srv.world.clouds.clear();
 
-        // Le dragon vaincu, une porte celeste s'ouvre ; elle mene a l'ile de la pagode, et en ramene.
+        // Le dragon vaincu, une porte celeste s'ouvre ; elle mene sur une terre lointaine, a plus de 900 blocs dans sa
+        // direction, pres d'une porte du retour, et en ramene.
         srv.mobs.iter_mut().find(|m| m.kind == mk::WYRM).unwrap().hp = 0.0;
         for _ in 0..(crate::mobs::ryujin::DEATH_TICKS + 2) {
             srv.tick += 1;
@@ -497,8 +553,10 @@ mod tests {
         srv.clients.get_mut(&1).unwrap().pos = [gate[0] as f64 + 0.5, gate[1] as f64, gate[2] as f64 + 0.5];
         srv.use_item(1, Some((gate, gate)));
         let p = srv.clients[&1].pos;
-        assert!((p[2] - gen::PAGODA[1] as f64).abs() < 20.0, "sur l'ile de la pagode : {p:?}");
+        assert!(Vec3::from(p).length() > 900.0, "loin : {p:?}");
         assert!(blocks::solid(srv.world.get([p[0].floor() as i32, p[1].floor() as i32 - 1, p[2].floor() as i32]).unwrap().0, 0));
+        let back = [p[0].floor() as i32 - 1, p[1].floor() as i32 - 1 + 10, p[2].floor() as i32];
+        assert_eq!(srv.world.get(back).map(|x| x.0), Some(GATEWAY), "la porte du retour");
         srv.use_gateway(1);
         assert!(Vec3::from(srv.clients[&1].pos).length() < 120.0);
     }

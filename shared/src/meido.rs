@@ -202,7 +202,7 @@ fn surface(c: &mut Chunk, seed: Seed, lx: usize, lz: usize, x: i32, z: i32, biom
 /// Le chunk de Yomi de la generation 2, decore : son relief et celui de ses huit voisins, ou l'on rejoue le decor
 /// de chacun (ce qui deborde d'un voisin tombe aussi ici), puis ses minerais et ses sources.
 pub fn generate(seed: Seed, cx: i32, cz: i32) -> Chunk {
-    let mut r = Region::new(seed, cx, cz);
+    let mut r = Region::with(cx, cz, TOP + 1, ABYSS_ROCK, |x, z| chunk(seed, x, z));
     // Les etapes de Minecraft : les ouvrages de surface (deltas, colonnes, piliers), les decorations souterraines
     // (amas, feu, braise, champignons), puis la vegetation.
     for stage in 0..3 {
@@ -227,24 +227,29 @@ pub fn generate(seed: Seed, cx: i32, cz: i32) -> Chunk {
     c
 }
 
-/// Trois chunks sur trois de Yomi, ou se pose le decor.
-struct Region {
+/// Trois chunks sur trois (de Yomi, de Takamagahara), ou se pose le decor : le chunk du milieu et ses huit voisins,
+/// sur `rh` blocs de haut.
+pub(crate) struct Region {
     x0: i32,
     z0: i32,
+    rh: i32,
+    /// Ce qu'on lit hors de la region (la roche en Yomi, ou rien ne pousse ; le vide au Zenith).
+    outside: B,
     b: Vec<B>,
     m: Vec<u8>,
 }
 
 const RW: i32 = 48;
-const RH: i32 = TOP + 1;
 
 impl Region {
-    fn new(seed: Seed, cx: i32, cz: i32) -> Region {
-        let mut r = Region { x0: (cx - 1) * 16, z0: (cz - 1) * 16, b: vec![AIR; (RW * RW * RH) as usize], m: vec![0; (RW * RW * RH) as usize] };
+    /// La region autour du chunk (cx, cz), chaque chunk fait par `make`.
+    pub(crate) fn with(cx: i32, cz: i32, rh: i32, outside: B, make: impl Fn(i32, i32) -> Chunk) -> Region {
+        let n = (RW * RW * rh) as usize;
+        let mut r = Region { x0: (cx - 1) * 16, z0: (cz - 1) * 16, rh, outside, b: vec![AIR; n], m: vec![0; n] };
         for dz in 0..3 {
             for dx in 0..3 {
-                let c = chunk(seed, cx - 1 + dx, cz - 1 + dz);
-                for y in 0..RH {
+                let c = make(cx - 1 + dx, cz - 1 + dz);
+                for y in 0..rh {
                     for lz in 0..16 {
                         for lx in 0..16 {
                             let i = r.idx(dx * 16 + lx, y, dz * 16 + lz);
@@ -256,25 +261,24 @@ impl Region {
         }
         r
     }
-    fn idx(&self, x: i32, y: i32, z: i32) -> usize {
+    pub(crate) fn idx(&self, x: i32, y: i32, z: i32) -> usize {
         ((y * RW + z) * RW + x) as usize
     }
     fn local(&self, p: [i32; 3]) -> Option<usize> {
         let (x, z) = (p[0] - self.x0, p[2] - self.z0);
-        ((0..RW).contains(&x) && (0..RH).contains(&p[1]) && (0..RW).contains(&z)).then(|| self.idx(x, p[1], z))
+        ((0..RW).contains(&x) && (0..self.rh).contains(&p[1]) && (0..RW).contains(&z)).then(|| self.idx(x, p[1], z))
     }
-    /// Hors de la region, tout est roche : rien n'y pousse.
-    fn get(&self, p: [i32; 3]) -> B {
-        self.local(p).map_or(if p[1] < 0 || p[1] > TOP { BEDROCK } else { ABYSS_ROCK }, |i| self.b[i])
+    pub(crate) fn get(&self, p: [i32; 3]) -> B {
+        self.local(p).map_or(if p[1] < 0 { BEDROCK } else { self.outside }, |i| self.b[i])
     }
-    fn set(&mut self, p: [i32; 3], b: B, m: u8) {
+    pub(crate) fn set(&mut self, p: [i32; 3], b: B, m: u8) {
         if let Some(i) = self.local(p) {
             self.b[i] = b;
             self.m[i] = m;
         }
     }
     /// L'acces des fonctions de `shared::yomi` : lire (None) ou poser.
-    fn world(&mut self) -> impl FnMut([i32; 3], Option<(B, u8)>) -> B + '_ {
+    pub(crate) fn world(&mut self) -> impl FnMut([i32; 3], Option<(B, u8)>) -> B + '_ {
         move |p, set| match set {
             Some((b, m)) => {
                 self.set(p, b, m);
@@ -283,9 +287,9 @@ impl Region {
             None => self.get(p),
         }
     }
-    fn center(&self) -> Chunk {
+    pub(crate) fn center(&self) -> Chunk {
         let mut c = Chunk::new();
-        for y in 0..RH {
+        for y in 0..self.rh {
             for lz in 0..16 {
                 for lx in 0..16 {
                     let i = self.idx(16 + lx, y, 16 + lz);
