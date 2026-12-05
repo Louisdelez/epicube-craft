@@ -132,15 +132,53 @@ impl Server {
     }
 
     /// /titre <joueurs> <texte>
+    /// /titre <joueurs> titre|soustitre|barre <texte> ; effacer ; reinitialiser ; delais <apparition> <maintien>
+    /// <depart> (en ticks) ; ou /titre <joueurs> <texte> : le titre seul.
     pub(crate) fn cmd_title(&mut self, id: u32, args: &[&str]) -> Result<String, String> {
+        use shared::proto::titles as t;
         let who = self.targets(id, args.first())?;
-        let text = args[1..].join(" ");
+        let rest = &args[1.min(args.len())..];
+        let (kind, text, times) = match rest.first().map(|w| cmd::plain(w)).as_deref() {
+            Some("titre" | "title") => (t::TITLE, rest[1..].join(" "), [0; 3]),
+            Some("soustitre" | "subtitle") => (t::SUBTITLE, rest[1..].join(" "), [0; 3]),
+            Some("barre" | "actionbar") => (t::ACTIONBAR, rest[1..].join(" "), [0; 3]),
+            Some("effacer" | "clear") => (t::CLEAR, String::new(), [0; 3]),
+            Some("reinitialiser" | "reset") => (t::RESET, String::new(), [0; 3]),
+            Some("delais" | "times") => {
+                let n = |k: usize| rest.get(k).and_then(|w| w.parse::<u16>().ok()).ok_or_else(|| "/titre <joueurs> delais <apparition> <maintien> <depart> (en ticks)".to_string());
+                (t::TIMES, String::new(), [n(1)?, n(2)?, n(3)?])
+            }
+            _ => (t::TITLE, rest.join(" "), [0; 3]),
+        };
+        if matches!(kind, t::TITLE | t::SUBTITLE | t::ACTIONBAR) && text.is_empty() {
+            return Err("Il manque le texte".into());
+        }
         for w in &who {
             if let Some(c) = self.clients.get(w) {
-                c.send(ServerMsg::Title { text: text.clone() });
+                c.send(ServerMsg::Titles { kind, text: text.clone(), times });
             }
         }
         Ok(String::new())
+    }
+
+    /// Le pouls de chacun toutes les cinq secondes, et la liste des joueurs (`Tab`) toutes les deux.
+    pub(crate) fn tab_tick(&mut self) {
+        if self.tick % 100 == 0 {
+            let n = (self.tick / 100) as u32;
+            for c in self.clients.values_mut().filter(|c| c.ready) {
+                // Un pouls reste sans reponse : on en relance un.
+                c.ping_sent = Some((n, Instant::now()));
+                c.send(ServerMsg::Ping { n });
+            }
+        }
+        if self.tick % 40 == 0 {
+            let mut players: Vec<(String, u8, i32, u8)> = self.clients.values().filter(|c| c.ready && !c.name.is_empty()).map(|c| (c.name.clone(), c.platform, c.ping_ms, c.mode)).collect();
+            // Comme le tableau de Minecraft : les spectateurs a la fin, puis par nom.
+            players.sort_by(|a, b| (a.3 == shared::rules::SPECTATOR).cmp(&(b.3 == shared::rules::SPECTATOR)).then(a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+            for c in self.clients.values().filter(|c| c.ready) {
+                c.send(ServerMsg::Tab { players: players.clone() });
+            }
+        }
     }
 
     /// /poser x y z bloc [remplacer|garder|detruire]
@@ -366,6 +404,39 @@ mod tests {
         cl.name = name.into();
         srv.clients.insert(id, cl);
         rx
+    }
+
+    /// F1 : /titre et ses genres, la liste des joueurs et leur latence, la cause et le score a la mort.
+    #[test]
+    fn titles_tab_list_and_death_screen() {
+        use shared::proto::titles as t;
+        let mut srv = lab();
+        let a = player(&mut srv, 1, [2.5, 301.0, 2.5], "Aiko");
+        let _b = player(&mut srv, 2, [4.5, 301.0, 2.5], "Ren");
+        srv.chat(1, "/titre @a soustitre Le pont".into());
+        srv.chat(1, "/titre @s delais 5 40 5".into());
+        srv.chat(1, "/titre @s Bonjour".into());
+        srv.chat(1, "/titre @s barre Bon vent".into());
+        let got: Vec<(u8, String, [u16; 3])> = a.try_iter().filter_map(|m| if let ServerMsg::Titles { kind, text, times } = m { Some((kind, text, times)) } else { None }).collect();
+        assert_eq!(got, vec![(t::SUBTITLE, "Le pont".into(), [0; 3]), (t::TIMES, String::new(), [5, 40, 5]), (t::TITLE, "Bonjour".into(), [0; 3]), (t::ACTIONBAR, "Bon vent".into(), [0; 3])]);
+        // Le pouls, sa reponse, la liste.
+        srv.tick = 100;
+        srv.tab_tick();
+        let n = a.try_iter().find_map(|m| if let ServerMsg::Ping { n } = m { Some(n) } else { None }).expect("un pouls");
+        srv.on_msg(1, ClientMsg::Pong { n });
+        assert!(srv.clients[&1].ping_ms >= 0);
+        srv.tick = 120;
+        srv.tab_tick();
+        let list = a.try_iter().find_map(|m| if let ServerMsg::Tab { players } = m { Some(players) } else { None }).expect("la liste");
+        assert_eq!(list.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["Aiko", "Ren"]);
+        assert!(list[0].2 >= 0 && list[1].2 == -1);
+        // La mort : la cause et le score.
+        srv.clients.get_mut(&1).unwrap().score = 37;
+        srv.kill(1);
+        let died = a.try_iter().find_map(|m| if let ServerMsg::Died { message, score } = m { Some((message, score)) } else { None }).expect("l'ecran de mort");
+        assert_eq!(died.1, 37);
+        assert!(died.0.contains("Aiko"));
+        assert_eq!(srv.clients[&1].score, 0);
     }
 
     #[test]

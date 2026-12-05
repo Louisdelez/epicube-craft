@@ -381,6 +381,12 @@ impl Session {
                     let _ = link.tx.send(ClientMsg::ModsReady);
                 }
             }
+            // Le pouls : on repond, le serveur connait ainsi la latence du joueur de l'experience.
+            ServerMsg::Ping { n } => {
+                if let Some(link) = &p.link {
+                    let _ = link.tx.send(ClientMsg::Pong { n });
+                }
+            }
             ServerMsg::Refused { .. } => {
                 p.gone = true;
                 // La raison est un texte libre de la partie : elle ne traverse pas.

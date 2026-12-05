@@ -372,7 +372,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Choisir le bloc (clic molette) | copier un bloc visé | — | `absent` | « Pipette » : clic molette |
 | Chat (T) | discuter | `controls.rs:44` | `identique` | — |
 | Commande (/) | chat sur commande | `lib.rs:1675` | `identique` | — |
-| Liste des joueurs (Tab, maintenue) | qui est là | — | `absent` | « Tableau des présences » (registre de temple) |
+| Liste des joueurs (Tab, maintenue) | qui est là | « Registre des présences » tant qu'on tient Tab : vingt noms par colonne, logo de plateforme, latence en cinq barres (pouls toutes les 5 s, lissée 3/4–1/4), spectateurs en gris à la fin — `ServerMsg::Tab`, `tab_tick`, `draw_tab` (F1) | `identique` | « Registre des présences » |
 | Amis (O) — nouveauté 26.x | liste d'amis | barre des amis `controls.rs:49` | `identique` | — |
 | Interactions sociales (P) | masquer, signaler | — | `absent` | — |
 | Capture d'écran (F2) | photo | — | `absent` | « Photo souvenir » (cadre polaroid manga) |
@@ -422,7 +422,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Case de main secondaire | double maniement | — | `absent` | — |
 | Barre d'usure des objets | entretien | `client/src/ui.rs:184-192` | `identique` | — |
 | Cœurs (10 × 2 PV) | vie | `hud.rs:706-737` | `identique` | — |
-| Cœurs qui tremblent à ≤ 4 PV | alerte | ≤ 6 PV `hud.rs:722-723` | `différent` | ≤ 4 PV |
+| Cœurs qui tremblent à ≤ 4 PV | alerte | ≤ 4 PV — `hud.rs` (F1) | `identique` | — |
 | Vague des cœurs à la régénération, clignotement aux dégâts | lisibilité | — | `absent` | — |
 | Cœurs d'absorption (dorés) | bonus | — | `absent` | — |
 | Cœurs empoisonnés / extrêmes | état | `hud.rs:728-736` | `identique` | — |
@@ -434,12 +434,12 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Barre et niveau d'expérience | progression | `hud.rs:683-693` | `identique` | — |
 | Nom de l'objet choisi (≈ 2 s puis fondu) | savoir ce qu'on tient | `hud.rs:759-765` | `identique` (à vérifier : durée de `name_t`) | — |
 | Barre de boss | combat | `hud.rs:767-774` | `identique` | — |
-| Icônes d'effets (haut droite) | durée des effets | — (seulement teinte des cœurs) | `absent` | Petits ofuda d'effet en haut à droite |
-| Titre / sous-titre au centre | annonces | message d'information `hud.rs:786-794` | `différent` (une ligne, pas de titre en grand) | Bandeau kakejiku |
-| Message au-dessus de la barre rapide (action bar) | infos brèves | même message, au quart de l'écran | `différent` | — |
+| Icônes d'effets (haut droite) | durée des effets | un ofuda par effet en haut à droite, bienfaits sur une rangée, maux sur l'autre, mon de la couleur de l'effet, niveau, qui palit les dix dernières secondes ; la liste écrite (nom, niveau, temps) avec l'inventaire ouvert — `draw_effects` (F1) | `identique` | ofuda |
+| Titre / sous-titre au centre | annonces | `/titre <joueurs> titre|soustitre|barre <texte>`, `effacer`, `reinitialiser`, `delais <apparition> <maintien> <depart>` ; titre ×4, sous-titre ×2, durées 10/70/20 ticks par défaut — `ServerMsg::Titles` (F1) | `identique` | — |
+| Message au-dessus de la barre rapide (action bar) | infos brèves | `/titre … barre` : au-dessus de la barre rapide, trois secondes, la dernière en s'effaçant (F1) | `identique` | — |
 | Sous-titres des sons | accessibilité | — | `absent` | Onomatopées manga (« goro goro », « shaa ») |
 | Chat (10 s affiché, 100 lignes) | discussion | `client/src/chatbox.rs:13-15` | `identique` | — |
-| Liste des joueurs (Tab) | qui est là | — | `absent` | — |
+| Liste des joueurs (Tab) | qui est là | voir plus haut (F1) | `identique` | — |
 | Tableau des scores latéral | mini-jeux | — | `absent` | Bannière nobori |
 | Notifications (toasts) | progrès, recettes | — | `absent` | Rouleaux emaki qui glissent |
 | Voile du sommeil | dormir | — | `absent` | — |
@@ -448,13 +448,13 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Longue-vue | zoom | — | `absent` | Lunette de bambou |
 | Citrouille portée | masque | — | `absent` | Masque de kitsune |
 | Givre (neige poudreuse) | froid | — | `absent` | — |
-| Vignette (selon la lumière) | ambiance | vignette fixe `hud.rs:607-612` | `différent` | — |
+| Vignette (selon la lumière) | ambiance | d'autant plus sombre que la lumière du ciel (selon l'heure) ou des blocs est faible — `draw_overlays` (F1) | `identique` | — |
 | Voile sous l'eau / dans la lave | immersion | `hud.rs:601-606` | `identique` | — |
-| Inclinaison à la blessure (sans voile rouge) | retour de coup | tête qui penche + voile rouge `hud.rs:613-616` | `différent` (voile rouge en plus) | — |
+| Inclinaison à la blessure (sans voile rouge) | retour de coup | la tête penche, sans voile (F1) | `identique` | — |
 | Indicateur de sauvegarde | confiance | — | `absent` | Petit éventail qui tourne |
 | Barre de localisation (26.x) | repérer les joueurs | — | `absent` | — |
 | Vie de la monture / barre de saut | équitation | — | `absent` | — |
-| Écran de mort (Réapparaître, Écran titre, score) | mort | message + Entrée `hud.rs:822-850` | `différent` (pas de boutons ni de score) | — |
+| Écran de mort (Réapparaître, Écran titre, score) | mort | « Vous êtes mort ! » (« Partie terminée ! » en extrême) sur un voile rouge qui monte, la cause, le score (l'expérience ramassée depuis l'apparition), « Réapparaître » (« Mode spectateur » en extrême) et « Écran titre » (à confirmer, sauf en extrême), actifs au bout d'une seconde ; Entrée réapparaît toujours — `ServerMsg::Died`, `draw_death` (F1) | `identique` | — |
 | Contour du bloc visé | viser | `client/src/lib.rs:680-687` | `identique` | — |
 | Fissures du minage | progression | `lib.rs:2689-2692` | `identique` | — |
 | Barre de minage sous le réticule | progression | `hud.rs:776-780` | `différent` (ajout propre à Epicube) | — |

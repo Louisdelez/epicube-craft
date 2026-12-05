@@ -1220,7 +1220,12 @@ impl App {
         if self.underlava {
             ui.rect(0.0, 0.0, w, h, [0.75, 0.2, 0.02, 0.55]);
         }
-        let (e, c) = ([0.0, 0.0, 0.0, 0.34], [0.0, 0.0, 0.0, 0.0]);
+        // La vignette assombrit d'autant plus les bords que l'on est dans le noir (Gui.renderVignette) : la lumiere du
+        // ciel, selon l'heure, ou celle des blocs.
+        let l = self.light_at(self.pos + Vec3::Y * 1.6);
+        let day = (((self.time - 12.0) / 24.0 * std::f32::consts::TAU).cos() * 1.5 + 0.5).clamp(0.2, 1.0);
+        let bright = (l[0] as f32 / 255.0 * if self.dim == 0 { day } else { 1.0 }).max(l[1] as f32 / 255.0);
+        let (e, c) = ([0.0, 0.0, 0.0, 0.16 + 0.3 * (1.0 - bright)], [0.0, 0.0, 0.0, 0.0]);
         let (bx, by) = (w * 0.2, h * 0.24);
         ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
         ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
@@ -1267,10 +1272,7 @@ impl App {
                 ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
             }
         }
-        if self.hurt_t > 0.0 {
-            let a = (self.hurt_t / 0.4).min(1.0) * 0.38;
-            ui.rect(0.0, 0.0, w, h, [0.85, 0.05, 0.05, a]);
-        }
+
         // En feu : des flammes montent du bas de l'ecran.
         if self.burning && !self.underlava {
             let flick = 0.42 + 0.12 * (self.clock * 11.0).sin();
@@ -1297,7 +1299,38 @@ impl App {
 
     /// Les effets en cours, en haut a droite : une pastille de leur couleur, leur nom, leur niveau et le
     /// temps qui reste (il clignote dans les dix dernieres secondes, comme dans Minecraft).
+    /// Les effets en cours, en haut a droite : un ofuda par effet (une rangee pour les bienfaits, une autre pour les
+    /// maux), son mon de la couleur de l'effet, son niveau ; il palit quand il lui reste moins de dix secondes. Avec
+    /// l'inventaire ouvert, la liste ecrite (nom, niveau, temps).
     fn draw_effects(&self, ui: &mut Ui, s: f32) {
+        if self.window == WindowKind::None {
+            let (mut good_x, mut bad_x) = (ui.w - 2.0 * s, ui.w - 2.0 * s);
+            for &(kind, amp, ticks) in &self.effects {
+                let Some(d) = shared::effects::def_of(kind) else { continue };
+                let good = d.category != shared::effects::Category::Bad;
+                let (x, y) = if good {
+                    good_x -= 16.0 * s;
+                    (good_x, 30.0 * s)
+                } else {
+                    bad_x -= 16.0 * s;
+                    (bad_x, 54.0 * s)
+                };
+                // Les dix dernieres secondes, l'ofuda palit et revient (EffectRenderingInventoryScreen).
+                let a = if ticks >= 0.0 && ticks < 200.0 { 0.35 + 0.65 * ((ticks / 20.0 * std::f32::consts::PI).cos().abs()) } else { 1.0 };
+                let col = [((d.color >> 16) & 255) as f32 / 255.0, ((d.color >> 8) & 255) as f32 / 255.0, (d.color & 255) as f32 / 255.0, a];
+                // Le papier, son liseré vermillon en haut et en bas, le mon au milieu, le niveau dessous.
+                ui.rect(x, y, 14.0 * s, 21.0 * s, [0.15, 0.1, 0.08, 0.7 * a]);
+                ui.rect(x + s, y + s, 12.0 * s, 19.0 * s, [0.97, 0.93, 0.82, a]);
+                ui.rect(x + s, y + s, 12.0 * s, 2.0 * s, [0.8, 0.12, 0.1, a]);
+                ui.rect(x + s, y + 18.0 * s, 12.0 * s, 2.0 * s, [0.8, 0.12, 0.1, a]);
+                ui.rect(x + 4.0 * s, y + 5.0 * s, 6.0 * s, 6.0 * s, col);
+                ui.rect(x + 3.0 * s, y + 6.0 * s, 8.0 * s, 4.0 * s, col);
+                ui.rect(x + 5.0 * s, y + 4.0 * s, 4.0 * s, 8.0 * s, col);
+                let lvl = shared::effects::roman(amp);
+                ui.text(x + ((14.0 * s - Ui::text_width(&lvl, s * 0.75)) / 2.0).floor(), y + 12.5 * s, s * 0.75, &lvl, [0.2, 0.12, 0.08, a]);
+            }
+            return;
+        }
         let mut y = 34.0 * s;
         for &(kind, amp, ticks) in &self.effects {
             let Some(d) = shared::effects::def_of(kind) else { continue };
@@ -1472,8 +1505,8 @@ impl App {
         for k in (0..hearts).filter(|_| mortal) {
             let (i, row) = (k % 10, k / 10);
             let y = iy - row as f32 * spacing;
-            // Les coeurs tremblent quand la vie est basse.
-            let shake = if self.hp <= 6.0 { ((self.clock * 14.0 + k as f32 * 1.7).sin() * s).round() } else { 0.0 };
+            // Les coeurs tremblent quand la vie est basse : 4 points au plus (Gui.renderHearts).
+            let shake = if self.hp <= 4.0 { ((self.clock * 14.0 + k as f32 * 1.7).sin() * s).round() } else { 0.0 };
             let x = bx + i as f32 * 8.0 * s;
             ui.hud(x, y + shake, s, t::HEART_EMPTY, 0, 9, WHITE);
             let fill = ((self.hp - k as f32 * 2.0) / 2.0).clamp(0.0, 1.0);
@@ -1626,14 +1659,35 @@ impl App {
             self.draw_window(ui, inp, models, s);
         }
 
-        // Le titre (/titre) : il apparait en une demi-seconde, reste trois secondes et demie, part en une.
+        // Le titre (/titre) et son sous-titre : ils apparaissent, restent et partent selon leurs trois durees (10, 70 et
+        // 20 ticks par defaut) ; le titre en quatre fois plus grand, au-dessus du milieu ; le sous-titre en deux fois.
         if let Some((text, t)) = &self.title {
-            let a = if *t < 0.5 { t / 0.5 } else if *t < 4.0 { 1.0 } else { (5.0 - t).max(0.0) };
-            let big = s * 3.0;
+            let [fin, stay, fout] = self.title_times;
+            let a = if *t < fin { t / fin.max(1e-3) } else if *t < fin + stay { 1.0 } else { ((fin + stay + fout - t) / fout.max(1e-3)).clamp(0.0, 1.0) };
+            let big = s * 4.0;
             let x = ((w - Ui::text_width(text, big)) / 2.0).floor();
-            let y = (h * 0.3).floor();
+            let y = (h / 2.0 - 12.0 * big).floor();
             ui.text(x + big * 0.5, y + big * 0.5, big, text, [0.0, 0.0, 0.0, 0.6 * a]);
             ui.text(x, y, big, text, [1.0, 1.0, 1.0, a]);
+            if let Some(sub) = &self.subtitle {
+                let mid = s * 2.0;
+                let x = ((w - Ui::text_width(sub, mid)) / 2.0).floor();
+                let y = (h / 2.0 + 2.0 * mid).floor();
+                ui.text(x + mid * 0.5, y + mid * 0.5, mid, sub, [0.0, 0.0, 0.0, 0.6 * a]);
+                ui.text(x, y, mid, sub, [1.0, 1.0, 1.0, a]);
+            }
+        }
+        // Le message au-dessus de la barre rapide (/titre ... barre) : trois secondes, la derniere en s'effacant.
+        if let Some((text, t)) = &self.actionbar {
+            let a = (3.0 - t).clamp(0.0, 1.0);
+            let x = ((w - Ui::text_width(text, s)) / 2.0).floor();
+            ui.text(x + s * 0.5, h - 68.0 * s + s * 0.5, s, text, [0.0, 0.0, 0.0, 0.6 * a]);
+            ui.text(x, h - 68.0 * s, s, text, [1.0, 1.0, 1.0, a]);
+        }
+        // La liste des joueurs, tant qu'on tient Tab (le registre du temple) : vingt noms par colonne, le logo de la
+        // plateforme, la latence en cinq barres ; les spectateurs en gris.
+        if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() {
+            self.draw_tab(ui, s);
         }
         // Le tableau des scores, sur la droite : le titre, puis les joueurs du plus haut score au plus bas.
         if let Some((title, lines)) = &self.sidebar {
@@ -1662,8 +1716,8 @@ impl App {
         } else if !self.joined {
             Some(("Connexion au serveur...".to_string(), ""))
         } else if dead {
-            let next = if self.rules.hardcore { "Mode extrême : Entrée pour continuer en spectateur" } else { "Appuyez sur Entrée pour réapparaître" };
-            Some(("Vous êtes mort".to_string(), next))
+            self.draw_death(ui, inp, s);
+            None
         } else {
             None
         };
@@ -1683,6 +1737,89 @@ impl App {
                 ui.text((w - Ui::text_width(line, ts)) / 2.0, top + 8.0 * s + step * k as f32, ts, line, WHITE);
             }
             ui.text((w - Ui::text_width(sub, s)) / 2.0, top + 12.0 * s + step * lines.len() as f32, s, sub, [0.9, 0.9, 0.9, 1.0]);
+        }
+    }
+}
+
+/// Les deux boutons de l'ecran de mort : (x, y, largeur, hauteur) de « Reapparaitre » et de « Ecran titre ».
+pub fn death_buttons(w: f32, h: f32, s: f32) -> [(f32, f32, f32, f32); 2] {
+    let (bw, bh) = (200.0 * s, 20.0 * s);
+    let x = ((w - bw) / 2.0).floor();
+    let y = (h / 4.0 + 72.0 * s).floor();
+    [(x, y, bw, bh), (x, y + 24.0 * s, bw, bh)]
+}
+
+impl App {
+    /// L'ecran de mort (DeathScreen) : le voile rouge qui monte, « Vous etes mort ! » en grand (« Partie terminee ! » en
+    /// extreme), la cause, le score, et les deux boutons, actifs au bout d'une seconde.
+    fn draw_death(&self, ui: &mut Ui, inp: &Input, s: f32) {
+        let (w, h) = (ui.w, ui.h);
+        let k = (self.death_t / 1.0).min(1.0);
+        ui.gradient(0.0, 0.0, w, h, [[0.31, 0.0, 0.0, 0.38 * k], [0.31, 0.0, 0.0, 0.38 * k], [0.63, 0.12, 0.12, 0.63 * k], [0.63, 0.12, 0.12, 0.63 * k]]);
+        let big = s * 2.0;
+        let head = if self.rules.hardcore { "Partie terminée !" } else { "Vous êtes mort !" };
+        let y = (h / 4.0 - 10.0 * s).floor();
+        ui.text(((w - Ui::text_width(head, big)) / 2.0).floor(), y, big, head, WHITE);
+        if let Some((cause, score)) = &self.died {
+            let lines = crate::chatbox::wrap(cause, s, w - 40.0 * s);
+            for (i, l) in lines.iter().enumerate() {
+                ui.text(((w - Ui::text_width(l, s)) / 2.0).floor(), y + 26.0 * s + i as f32 * 10.0 * s, s, l, WHITE);
+            }
+            let sc = format!("Score : {score}");
+            ui.text(((w - Ui::text_width(&sc, s)) / 2.0).floor(), y + 52.0 * s, s, &sc, [1.0, 1.0, 0.33, 1.0]);
+        }
+        let ready = self.death_t >= 1.0;
+        let again = if self.rules.hardcore { "Mode spectateur" } else { "Réapparaître" };
+        let out = if self.death_confirm { "Confirmer : écran titre ?" } else { "Écran titre" };
+        for ((x, y, bw, bh), label) in death_buttons(w, h, s).into_iter().zip([again, out]) {
+            let hot = ready && inp.mouse.0 >= x && inp.mouse.0 < x + bw && inp.mouse.1 >= y && inp.mouse.1 < y + bh;
+            let fill = if !ready { [0.2, 0.2, 0.22, 0.8] } else if hot { [0.45, 0.42, 0.62, 1.0] } else { [0.3, 0.3, 0.36, 1.0] };
+            ui.bevel(x, y, bw, bh, s, fill, PANEL_LIGHT, PANEL_DARK);
+            let col = if ready { WHITE } else { [0.72, 0.74, 0.8, 1.0] };
+            ui.text(((x + (bw - Ui::text_width(label, s)) / 2.0)).floor(), y + 6.0 * s, s, label, col);
+        }
+    }
+
+    /// Le registre des presences (PlayerTabOverlay).
+    fn draw_tab(&self, ui: &mut Ui, s: f32) {
+        let w = ui.w;
+        let n = self.tab.len();
+        let cols = n.div_ceil(20).max(1);
+        let rows = n.div_ceil(cols);
+        let name_w = self.tab.iter().map(|p| Ui::text_width(&p.0, s)).fold(0.0f32, f32::max);
+        let cw = (name_w + 32.0 * s).max(80.0 * s);
+        let (tw, lh) = (cw * cols as f32 + (cols as f32 - 1.0) * 5.0 * s, 9.0 * s);
+        let x0 = ((w - tw) / 2.0).floor();
+        let y0 = 12.0 * s;
+        let head = "Registre des présences";
+        ui.rect(x0 - 2.0 * s, y0 - 12.0 * s, tw + 4.0 * s, rows as f32 * lh + 14.0 * s, [0.0, 0.0, 0.0, 0.5]);
+        ui.text(((w - Ui::text_width(head, s)) / 2.0).floor(), y0 - 10.0 * s, s, head, [1.0, 0.86, 0.5, 1.0]);
+        for (i, (name, platform, ping, mode)) in self.tab.iter().enumerate() {
+            let (c, r) = (i / rows, i % rows);
+            let (x, y) = (x0 + c as f32 * (cw + 5.0 * s), y0 + r as f32 * lh);
+            ui.rect(x, y, cw, lh - s, [1.0, 1.0, 1.0, 0.12]);
+            platform_logo(ui, x + s, y, s, *platform);
+            let spectator = *mode == shared::rules::SPECTATOR;
+            ui.text(x + 11.0 * s, y + 0.5 * s, s, name, if spectator { [0.6, 0.6, 0.62, 1.0] } else { WHITE });
+            // La latence : cinq barres sous 150 ms, quatre sous 300, trois sous 600, deux sous 1000, une au-dela ;
+            // une croix rouge si on ne la connait pas.
+            let bars = match *ping {
+                p if p < 0 => 0,
+                p if p < 150 => 5,
+                p if p < 300 => 4,
+                p if p < 600 => 3,
+                p if p < 1000 => 2,
+                _ => 1,
+            };
+            let bx = x + cw - 11.0 * s;
+            if bars == 0 {
+                ui.rect(bx + 2.0 * s, y + 3.5 * s, 6.0 * s, s, [0.85, 0.2, 0.2, 1.0]);
+            }
+            for k in 0..5 {
+                let bh = (k + 1) as f32 * 1.4 * s;
+                let col = if k < bars { [0.35, 0.95, 0.35, 1.0] } else { [0.25, 0.25, 0.28, 1.0] };
+                ui.rect(bx + k as f32 * 2.0 * s, y + 7.5 * s - bh, s, bh, col);
+            }
         }
     }
 }

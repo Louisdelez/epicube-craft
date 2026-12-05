@@ -100,6 +100,9 @@ const REACH: f32 = 5.0;
 const CLOUD_Y: f32 = 250.0;
 const CLOUD_CELL: f32 = 12.0;
 
+/// Les durees d'un titre par defaut (10, 70 et 20 ticks).
+const TITLE_TIMES: [f32; 3] = [0.5, 3.5, 1.0];
+
 #[derive(Default, Clone)]
 pub struct Input {
     keys: HashSet<KeyCode>,
@@ -1265,6 +1268,21 @@ pub struct App {
     sleep_t: f32,
     /// Le titre en grand (/titre) et depuis quand il est la ; le tableau des scores affiche.
     title: Option<(String, f32)>,
+    /// Le sous-titre en attente ou montre avec le titre, les durees du titre (apparition, maintien, depart, en
+    /// secondes) et le message au-dessus de la barre rapide (/titre ... barre) avec son temps.
+    subtitle: Option<String>,
+    title_times: [f32; 3],
+    actionbar: Option<(String, f32)>,
+    /// La liste des joueurs (`Tab`) : nom, plateforme, latence (ms), mode.
+    tab: Vec<(String, u8, i32, u8)>,
+    /// L'ecran de mort : la cause et le score, le temps depuis la mort, « Ecran titre » a confirmer.
+    died: Option<(String, u32)>,
+    death_t: f32,
+    death_confirm: bool,
+    /// Quitter vers l'ecran titre (le bouton de l'ecran de mort).
+    pub to_title: bool,
+    /// La liste des joueurs montree sans tenir Tab (vitrine `EPICUBE_DEMO=ecran`).
+    show_tab: bool,
     sidebar: Option<(String, Vec<(String, i32)>)>,
     /// Pile du curseur qu'on glisse sur des cases : (0 gauche, 1 droit, 2 molette ; cases survolees).
     drag: Option<(u8, Vec<shared::proto::SlotRef>)>,
@@ -1517,6 +1535,15 @@ impl App {
             sleep_at: None,
             sleep_t: 0.0,
             title: None,
+            subtitle: None,
+            title_times: TITLE_TIMES,
+            actionbar: None,
+            tab: Vec::new(),
+            died: None,
+            death_t: 0.0,
+            death_confirm: false,
+            to_title: false,
+            show_tab: false,
             sidebar: None,
             drag: None,
             last_click: None,
@@ -2113,6 +2140,26 @@ impl App {
                     self.clouds.remove(&id);
                 }
                 ServerMsg::Title { text } => self.title = Some((text, 0.0)),
+                ServerMsg::Titles { kind, text, times } => {
+                    use shared::proto::titles as t;
+                    match kind {
+                        t::TITLE => self.title = Some((text, 0.0)),
+                        t::SUBTITLE => self.subtitle = Some(text),
+                        t::ACTIONBAR => self.actionbar = Some((text, 0.0)),
+                        t::CLEAR => self.title = None,
+                        t::RESET => {
+                            (self.title, self.subtitle) = (None, None);
+                            self.title_times = TITLE_TIMES;
+                        }
+                        _ => self.title_times = times.map(|k| k as f32 / 20.0),
+                    }
+                }
+                ServerMsg::Ping { n } => self.net.send(ClientMsg::Pong { n }),
+                ServerMsg::Tab { players } => self.tab = players,
+                ServerMsg::Died { message, score } => {
+                    self.died = Some((message, score));
+                    (self.death_t, self.death_confirm) = (0.0, false);
+                }
                 ServerMsg::Sidebar { title, lines } => self.sidebar = (!title.is_empty()).then_some((title, lines)),
                 ServerMsg::Sleep { bed } => {
                     self.sleep_at = bed.map(|b| self.loc(b));
@@ -4030,6 +4077,22 @@ impl App {
                     self.auto_walk = 1.5;
                 }
                 Some("marche") => self.auto_walk = 2.0,
+                // L'ecran de jeu garni sans le serveur : des ofuda d'effets, un titre et son sous-titre, la barre, la
+                // liste des joueurs ; ou l'ecran de mort.
+                Some("ecran") => {
+                    use shared::effects as fx;
+                    use shared::proto::titles as t;
+                    self.inbox.push_back(ServerMsg::Effects { list: vec![(fx::SPEED, 1, 1200), (fx::NIGHT_VISION, 0, 3600), (fx::REGENERATION, 2, 150), (fx::POISON, 0, 400), (fx::SLOWNESS, 0, -1)] });
+                    self.inbox.push_back(ServerMsg::Titles { kind: t::TIMES, text: String::new(), times: [10, 2000, 20] });
+                    self.inbox.push_back(ServerMsg::Titles { kind: t::SUBTITLE, text: "Le pont des nuages".into(), times: [0; 3] });
+                    self.inbox.push_back(ServerMsg::Titles { kind: t::TITLE, text: "Takamagahara".into(), times: [0; 3] });
+                    self.inbox.push_back(ServerMsg::Tab { players: vec![("Aiko".into(), 0, 42, 0), ("Ren".into(), 1, 230, 0), ("Kai".into(), 5, -1, 0), ("Hana".into(), 2, 1400, 3)] });
+                    self.show_tab = true;
+                }
+                Some("mort") => {
+                    self.inbox.push_back(ServerMsg::Died { message: "Aiko tombe de trop haut".into(), score: 42 });
+                    self.hp = 0.0;
+                }
                 // Fenetres de l'autel et de l'enclume, garnies sans passer par le serveur : pour en voir la mise en page.
                 Some(w @ ("autel" | "enclume")) => {
                     use shared::ench as e;
@@ -4199,6 +4262,23 @@ impl App {
                     self.kensa_outcome(out);
                 }
             }
+            // Les boutons de l'ecran de mort, actifs au bout d'une seconde : reapparaitre (en extreme, devenir
+            // spectateur), ou l'ecran titre (a confirmer d'un second clic, sauf en extreme).
+            if inp.lmb_click && self.dead() && self.death_t >= 1.0 {
+                let [again, out] = hud::death_buttons(w, h, s);
+                let hit = |b: (f32, f32, f32, f32)| inp.mouse.0 >= b.0 && inp.mouse.0 < b.0 + b.2 && inp.mouse.1 >= b.1 && inp.mouse.1 < b.1 + b.3;
+                if hit(again) {
+                    audio::play("clic", 0.6);
+                    self.net.send(ClientMsg::Respawn);
+                } else if hit(out) {
+                    audio::play("clic", 0.6);
+                    if self.rules.hardcore || self.death_confirm {
+                        self.to_title = true;
+                    } else {
+                        self.death_confirm = true;
+                    }
+                }
+            }
             // Les boutons du livre.
             if inp.lmb_click {
                 if let Some(b) = self.book.as_mut() {
@@ -4321,12 +4401,24 @@ impl App {
             d.age += dt;
             step_drop(&self.world, &mut d.pos, &mut d.vel, dt);
         }
-        // Le titre s'efface au bout de cinq secondes.
+        // Le titre s'efface au bout de ses trois durees (et son sous-titre avec lui) ; la barre, au bout de trois
+        // secondes.
         if let Some((_, t)) = self.title.as_mut() {
             *t += dt;
-            if *t > 5.0 {
-                self.title = None;
+            if *t > self.title_times.iter().sum::<f32>() {
+                (self.title, self.subtitle) = (None, None);
             }
+        }
+        if let Some((_, t)) = self.actionbar.as_mut() {
+            *t += dt;
+            if *t > 3.0 {
+                self.actionbar = None;
+            }
+        }
+        if self.dead() {
+            self.death_t += dt;
+        } else {
+            (self.died, self.death_t, self.death_confirm) = (None, 0.0, false);
         }
         // Les brumes fondent d'elles-memes (3 blocs en 30 secondes).
         for b in self.beams.values_mut() {
@@ -6558,6 +6650,10 @@ impl Shell {
             }
         }
 
+        // L'ecran de mort mene a l'ecran titre.
+        if self.game.as_ref().is_some_and(|g| g.to_title) {
+            self.leave(gfx);
+        }
         // Refuse avant d'etre entre : on revient au menu, qui affiche le motif.
         if let Some(reason) = self.game.as_ref().filter(|g| !g.joined).and_then(|g| g.lost.clone()) {
             let local = self.is_local();

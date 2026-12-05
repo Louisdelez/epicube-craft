@@ -463,6 +463,11 @@ struct Pending {
 struct Client {
     tx: Sender<ServerMsg>,
     name: String,
+    /// Le score de l'ecran de mort : les points d'experience ramasses depuis l'apparition.
+    score: u32,
+    /// Sa latence (ms, -1 inconnue), lissee comme celle de Minecraft ; le pouls en attente de reponse.
+    ping_ms: i32,
+    ping_sent: Option<(u32, Instant)>,
     /// D'ou il joue (voir `shared::proto::platform`).
     platform: u8,
     /// Identifiant du compte : celui du jeton, ou un identifiant hors ligne tire du pseudo.
@@ -1363,6 +1368,9 @@ impl Client {
         Client {
                         tx,
                         name: String::new(),
+                        score: 0,
+                        ping_ms: -1,
+                        ping_sent: None,
                         platform: 0,
                         account: [0; 16],
                         verified: false,
@@ -2221,6 +2229,17 @@ impl Server {
             }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
+            ClientMsg::Pong { n } => {
+                if let Some(c) = self.clients.get_mut(&id) {
+                    if let Some((sent, at)) = c.ping_sent.filter(|(k, _)| *k == n) {
+                        let _ = sent;
+                        let ms = at.elapsed().as_millis().min(60_000) as i32;
+                        // Comme Minecraft : trois quarts de l'ancienne, un quart de la nouvelle.
+                        c.ping_ms = if c.ping_ms < 0 { ms } else { (c.ping_ms * 3 + ms) / 4 };
+                        c.ping_sent = None;
+                    }
+                }
+            }
             ClientMsg::Respawn => {
                 let was_dead = self.clients.get(&id).is_some_and(|c| c.dead);
                 self.respawn(id);
@@ -2785,6 +2804,7 @@ impl Server {
         let Some(c) = self.clients.get_mut(&id).filter(|c| points > 0 && !c.dead) else { return };
         let left = points;
         c.xp = c.xp.saturating_add(left);
+        c.score = c.score.saturating_add(left);
         c.xp_dirty = true;
         let at = [c.pos[0].floor() as i32, c.pos[1].floor() as i32 + 1, c.pos[2].floor() as i32];
         c.send(ServerMsg::Sound { pos: at, kind: shared::proto::sound::XP, pitch: 0 });
@@ -5533,8 +5553,14 @@ impl Server {
             self.spawn_drop(pos, vel, st, 1.5);
         }
         let cause = self.clients.get(&id).and_then(|c| c.cause.clone());
+        let message = sommeil::death_message(&name, cause.as_ref());
         if self.game.on(shared::gamerules::SHOW_DEATH_MESSAGES) {
-            self.announce(&sommeil::death_message(&name, cause.as_ref()), shared::proto::chat::INFO);
+            self.announce(&message, shared::proto::chat::INFO);
+        }
+        // L'ecran de mort : la cause et le score ; le score repart de zero a l'apparition suivante.
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.send(ServerMsg::Died { message, score: c.score });
+            c.score = 0;
         }
         // La mort revient au dernier joueur qui l'a frappe, s'il l'a fait dans les dix dernieres secondes.
         let killer = self
@@ -5610,6 +5636,7 @@ impl Server {
         }
         self.tick_weather();
         self.border_tick();
+        self.tab_tick();
         self.tick_sleep();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);

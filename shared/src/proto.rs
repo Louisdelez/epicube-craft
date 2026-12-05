@@ -515,6 +515,8 @@ pub enum ClientMsg {
     /// L'ecran d'un shiken : son epreuve (`kensa::Trial::encode`), et ce qu'on lui demande (0 rien de plus, 1 la
     /// remettre, 2 la lancer).
     Shiken { pos: [i32; 3], data: String, action: u8 },
+    /// La reponse au pouls (`ServerMsg::Ping`).
+    Pong { n: u32 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -697,6 +699,25 @@ pub enum ServerMsg {
     /// La bordure reglable du monde, a l'echelle de la dimension du joueur (voir `kyokai`) ; le client fait avancer
     /// son mur de lui-meme.
     Border { b: crate::kyokai::Border },
+    /// Le pouls : le client repond `Pong` avec le meme numero, d'ou sa latence.
+    Ping { n: u32 },
+    /// La liste des joueurs (`Tab`) : nom, plateforme, latence en ms (-1 : inconnue), mode de jeu.
+    Tab { players: Vec<(String, u8, i32, u8)> },
+    /// Titres de /titre : genre (voir `titles`), texte, et pour `TIMES` les durees (apparition, maintien, depart)
+    /// en ticks.
+    Titles { kind: u8, text: String, times: [u16; 3] },
+    /// La mort du joueur : ce qui l'a emporte et son score (les points d'experience ramasses depuis l'apparition).
+    Died { message: String, score: u32 },
+}
+
+/// Les genres de `ServerMsg::Titles` (les actions de /title).
+pub mod titles {
+    pub const TITLE: u8 = 0;
+    pub const SUBTITLE: u8 = 1;
+    pub const ACTIONBAR: u8 = 2;
+    pub const CLEAR: u8 = 3;
+    pub const RESET: u8 = 4;
+    pub const TIMES: u8 = 5;
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud
