@@ -1006,9 +1006,16 @@ impl Server {
             }
         }
         // Aide au developpement : EPICUBE_DEMO=village fait apparaitre le joueur a l'entree du village le plus proche.
-        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "village") {
+        // EPICUBE_DEMO=village:<Plains|Desert|Savanna|Snowy|Taiga> : sur la place du plus proche village de ce style.
+        if let Some(v) = std::env::var("EPICUBE_DEMO").ok().filter(|v| v.starts_with("village")) {
+            use shared::structures::{self as st, Style};
             let seed = srv.world.graine();
-            if let Some(v) = shared::structures::find(seed, shared::structures::Kind::Village, 0, 0, 6000) {
+            let style = [Style::Plains, Style::Desert, Style::Savanna, Style::Snowy, Style::Taiga].into_iter().find(|s| v.ends_with(&format!(":{s:?}")));
+            let found = match style {
+                Some(style) if seed.deep() => st::find_village(seed, style, 0, 0, 12000),
+                _ => st::find(seed, st::Kind::Village, 0, 0, 6000),
+            };
+            if let Some(v) = found {
                 // Generation 1 : a l'entree, sous le torii ; generation 2 : sur la place du puits.
                 let (x, z) = if seed.deep() { (v.x + 3, v.z + 3) } else { (v.x + 7, v.z - 26) };
                 let h = gen::generate(0, seed, x.div_euclid(16), z.div_euclid(16)).top(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize).unwrap_or(v.y as usize);

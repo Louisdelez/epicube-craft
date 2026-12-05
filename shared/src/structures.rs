@@ -513,7 +513,7 @@ pub static PIECES: [Template; 16] = [
     piece([-1, 0, 0], [1, 2, 2], &[entry([0, 0, 0], STREET), exit([-1, 0, 1], W), exit([1, 0, 1], E), side([0, 0, 2], S)], false),
     piece([-1, 0, 0], [1, 2, 0], &[entry([0, 0, 0], STREET)], false),
     piece([-3, 0, 0], [3, 5, 0], &[entry([0, 0, 0], STREET)], true),
-    piece([-4, 0, -4], [4, 6, 4], &[entry([0, 0, -4], BUILDING)], true),
+    piece([-4, 0, -4], [4, 8, 4], &[entry([0, 0, -4], BUILDING)], true),
     piece([-3, 0, -3], [3, 3, 3], &[entry([0, 0, -3], BUILDING)], true),
     piece([0, 0, 0], [0, 3, 0], &[entry([0, 0, 0], BUILDING)], true),
     piece([-4, 0, -10], [4, 6, 4], &[], true),
@@ -535,7 +535,124 @@ pub static VILLAGE_PLAN: Plan = Plan { templates: &PIECES, pools: &POOLS, flat: 
 pub const VILLAGE_DEPTH: u8 = 6;
 pub const VILLAGE_REACH: i32 = 80;
 
-/// Une structure de la generation 2 : son site, ses pieces, et le dessus du sol que prend la terre qu'on y apporte.
+/// Le style d'un village, selon le pays de sa place (les villages des plaines, du desert, de la savane, de la neige et
+/// de la taiga de Minecraft).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Style {
+    /// Les minka des plaines : poteaux de hinoki, toits de tuiles.
+    Plains,
+    /// Les dunes de Tottori : maisons de gres a toit plat, rues de gres.
+    Desert,
+    /// Les eleveurs d'Aso : bois de matsu, toits de chaume.
+    Savanna,
+    /// Les gassho-zukuri de Shirakawa-go : grands toits de chaume en mains jointes.
+    Snowy,
+    /// Les bucherons de Kiso : sugi, toits lestes de pierres.
+    Taiga,
+}
+
+impl Style {
+    pub fn of(p: crate::pays::Pays) -> Style {
+        use crate::pays::Pays::*;
+        match p {
+            Desert => Style::Desert,
+            Savanna | SavannaPlateau | WindsweptSavanna => Style::Savanna,
+            SnowyPlains | SnowyTaiga | IceSpikes => Style::Snowy,
+            Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga => Style::Taiga,
+            _ => Style::Plains,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Style::Plains => "Village des plaines",
+            Style::Desert => "Village des dunes de Tottori",
+            Style::Savanna => "Village d'éleveurs d'Aso",
+            Style::Snowy => "Village de gasshō-zukuri",
+            Style::Taiga => "Village de bûcherons de Kiso",
+        }
+    }
+
+    /// Les materiaux : poteaux, murs, plancher, toit, pierre, rue, porte.
+    pub fn palette(self) -> Palette {
+        use crate::woods::{self as w, id};
+        let sagan = crate::ishi::block(crate::ishi::SAGAN);
+        let lisse = crate::ishi::block(crate::ishi::SAGAN_LISSE);
+        match self {
+            Style::Plains => Palette { post: LOG, wall: PLANKS, floor: PLANKS, roof: BRICK, stone: COBBLE, path: GRAVEL, door: DOOR },
+            Style::Desert => Palette { post: crate::ishi::block(crate::ishi::SAGAN_TAILLE), wall: sagan, floor: lisse, roof: lisse, stone: sagan, path: lisse, door: id(w::DOOR, w::MATSU) },
+            Style::Savanna => Palette { post: id(w::LOG, w::MATSU), wall: id(w::PLANKS, w::MATSU), floor: id(w::PLANKS, w::MATSU), roof: WARA, stone: COBBLE, path: GRAVEL, door: id(w::DOOR, w::MATSU) },
+            Style::Snowy => Palette { post: id(w::LOG, w::SUGI), wall: PLANKS, floor: id(w::PLANKS, w::SUGI), roof: WARA, stone: COBBLE, path: GRAVEL, door: id(w::DOOR, w::SUGI) },
+            Style::Taiga => Palette { post: id(w::LOG, w::SUGI), wall: id(w::PLANKS, w::SUGI), floor: id(w::PLANKS, w::SUGI), roof: MOSS, stone: COBBLE, path: GRAVEL, door: id(w::DOOR, w::SUGI) },
+        }
+    }
+}
+
+/// Les materiaux d'un style de village.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Palette {
+    pub post: B,
+    pub wall: B,
+    pub floor: B,
+    pub roof: B,
+    pub stone: B,
+    pub path: B,
+    pub door: B,
+}
+
+impl Palette {
+    /// Un bloc du modele des plaines, dans ce style.
+    fn swap(&self, c: Cell, dy: i32) -> Cell {
+        c.map(|(b, m)| {
+            let b = match b {
+                LOG => self.post,
+                PLANKS if dy == 0 => self.floor,
+                PLANKS => self.wall,
+                BRICK => self.roof,
+                COBBLE => self.stone,
+                GRAVEL => self.path,
+                DOOR => self.door,
+                b => b,
+            };
+            (b, m)
+        })
+    }
+}
+
+/// Une maison de village dans son style : la minka des plaines aux materiaux du style ; au desert, un toit plat a
+/// creneaux sans avant-toit ; a la neige, le grand toit de chaume en mains jointes (le faite suit l'axe des z).
+fn styled_house(dx: i32, dy: i32, dz: i32, variant: u8, style: Style) -> Cell {
+    let pal = style.palette();
+    let (ax, az) = (dx.abs(), dz.abs());
+    let m = ax.max(az);
+    match style {
+        Style::Desert if dy >= 4 || m == 4 => {
+            return match dy {
+                4 if m <= 3 => some(pal.roof),
+                5 if m == 3 && (dx + dz) % 2 == 0 => some(pal.wall),
+                1..=3 if m == 4 => some(AIR),
+                _ => None,
+            };
+        }
+        Style::Snowy if dy >= 4 => {
+            let ridge = 8 - ax;
+            return if ax <= 4 && az <= 4 && dy == ridge {
+                some(pal.roof)
+            } else if az == 3 && ax <= 3 && dy < ridge {
+                some(pal.wall)
+            } else if ax <= 4 && az <= 4 && dy < ridge {
+                some(AIR)
+            } else {
+                None
+            };
+        }
+        _ => {}
+    }
+    pal.swap(house(dx, dy, dz, variant, LOG, LOOT_HOUSE), dy)
+}
+
+/// Une structure de la generation 2 : son site, ses pieces, le dessus du sol que prend la terre qu'on y apporte, et le
+/// style d'un village.
 #[derive(Clone, Debug)]
 pub struct Layout {
     pub site: Site,
@@ -543,6 +660,7 @@ pub struct Layout {
     pub pieces: Vec<Placed>,
     pub top: B,
     pub sandy: bool,
+    pub style: Style,
 }
 
 impl Layout {
@@ -649,7 +767,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         vec![p]
     };
     let site = Site { kind, x, z, y: pieces[0].origin[1], seed: own };
-    Some(Layout { site, set, pieces, top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert })
+    Some(Layout { site, set, pieces, top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays) })
 }
 
 /// Les structures de la generation 2 dont les pieces ou la barbe touchent le chunk (cx, cz).
@@ -748,6 +866,11 @@ pub fn layout_of(seed: crate::gen::Seed, s: &Site) -> Option<std::rc::Rc<Layout>
     sites_in(seed, sets_for(s.kind), s.x, s.z, 1).into_iter().find(|l| l.site == *s)
 }
 
+/// Le plus proche village de ce style (generation 2), en anneaux de 512 blocs jusqu'a `r`.
+pub fn find_village(seed: crate::gen::Seed, style: Style, x: i32, z: i32, r: i32) -> Option<Site> {
+    (1..=r.max(512) / 512).find_map(|k| sites_in(seed, &[haichi::VILLAGES], x, z, k * 512).into_iter().find(|l| l.style == style).map(|l| l.site))
+}
+
 /// Les maisons d'un village, chacune comme une piece posee (origine, quart de tour, graine dont le numero sort).
 /// Generation 1 : les parcelles, sans tour.
 pub fn homes(seed: crate::gen::Seed, s: &Site) -> Vec<Placed> {
@@ -818,20 +941,32 @@ fn plant(b: B) -> bool {
 /// Une case d'une piece de la generation 2, en coordonnees de la piece.
 fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
     let [dx, dy, dz] = d;
+    let pal = l.style.palette();
     match p.t {
-        P_CENTER => well(dx, dy, dz).or(match dy {
-            0 if dx.abs().max(dz.abs()) >= 2 => some(GRAVEL),
-            1..=3 if dx.abs().max(dz.abs()) >= 2 => some(AIR),
-            _ => None,
-        }),
+        P_CENTER => pal.swap(
+            well(dx, dy, dz).or(match dy {
+                0 if dx.abs().max(dz.abs()) >= 2 => some(GRAVEL),
+                1..=3 if dx.abs().max(dz.abs()) >= 2 => some(AIR),
+                _ => None,
+            }),
+            dy,
+        ),
         P_GATE => match dy {
-            0 if dx.abs() <= 1 => some(GRAVEL),
+            0 if dx.abs() <= 1 => some(pal.path),
             _ => torii(dx, dy),
         },
-        P_HOUSE => house(dx, dy, dz, (p.seed % 60) as u8, LOG, LOOT_HOUSE),
-        P_FARM => farm(dx, dy, dz, (p.seed % 4) as u8, r),
+        P_HOUSE => styled_house(dx, dy, dz, (p.seed % 60) as u8, l.style),
+        // Au desert, des champs de ble ; a la neige et a la taiga, des kabu et du soja ; ailleurs, au hasard.
+        P_FARM => {
+            let crop = match l.style {
+                Style::Desert => 0,
+                Style::Snowy | Style::Taiga => [2, 3][(p.seed % 2) as usize],
+                _ => (p.seed % 4) as u8,
+            };
+            pal.swap(farm(dx, dy, dz, crop, r), 1)
+        }
         P_LAMP => match dy {
-            1 | 2 => some(LOG),
+            1 | 2 => some(pal.post),
             3 => some(TORCH),
             _ => None,
         },
@@ -857,14 +992,14 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                     let h = hs[lz][lx];
                     let street = (P_STRAIGHT..=P_END).contains(&p.t);
                     if street {
-                        // La rue suit le sol : du gravier, ou un ponton de planches au-dessus de l'eau.
+                        // La rue suit le sol : la rue du style, ou un ponton de planches au-dessus de l'eau.
                         let top = c.get(lx, h as usize, lz);
                         let y = if h < sea || matches!(top, WATER | ICE) {
                             c.set(lx, sea as usize, lz, PLANKS);
                             sea
                         } else {
                             if natural(top) && !matches!(top, LOG | PLANKS | COBBLE) {
-                                c.set(lx, h as usize, lz, GRAVEL);
+                                c.set(lx, h as usize, lz, l.style.palette().path);
                             }
                             h
                         };
@@ -968,9 +1103,10 @@ mod tests {
             assert_eq!(at(&mut cache, [2, 1, 1]), (BED, turn(BED, bed_meta(2, false))));
             assert_eq!(at(&mut cache, [2, 1, 2]), (BED, turn(BED, bed_meta(2, true))));
             assert_eq!(at(&mut cache, [-2, 1, 2]), (CHEST, LOOT_HOUSE));
-            assert_eq!(at(&mut cache, [0, 1, -3]), (DOOR, turn(DOOR, 2 << DOOR_FACING)));
-            assert_eq!(at(&mut cache, [0, 0, 0]).0, PLANKS);
-            assert_eq!(at(&mut cache, [0, 6, 0]).0, BRICK);
+            let pal = l.style.palette();
+            assert_eq!(at(&mut cache, [0, 1, -3]), (pal.door, turn(DOOR, 2 << DOOR_FACING)));
+            assert_eq!(at(&mut cache, [0, 0, 0]).0, pal.floor);
+            assert_eq!(at(&mut cache, roof_of(l.style)).0, pal.roof);
             assert!(natural(at(&mut cache, [0, -1, 0]).0), "rien de creux sous le plancher");
             // Le seuil est au niveau du plancher ; un pas plus loin, a un bloc pres.
             let door = h.world([0, 0, -4]);
@@ -987,6 +1123,46 @@ mod tests {
             }
         }
         assert_eq!(beds, houses * 2);
+    }
+
+    /// Le haut du toit d'une maison de ce style.
+    fn roof_of(style: Style) -> [i32; 3] {
+        match style {
+            Style::Desert => [0, 4, 0],
+            Style::Snowy => [0, 8, 0],
+            _ => [0, 6, 0],
+        }
+    }
+
+    /// E6a : chaque pays de village a son style : materiaux, toits (plat au desert, en mains jointes a la neige), rues.
+    #[test]
+    fn villages_take_the_style_of_their_land() {
+        let mut cache = HashMap::new();
+        let mut seen = std::collections::HashSet::new();
+        for l in sites_in(DEEP, &[haichi::VILLAGES], 0, 0, 9000) {
+            if !seen.insert(l.style) {
+                continue;
+            }
+            assert_eq!(l.style, Style::of(crate::gen::pays_at(DEEP, l.site.x, l.site.z)));
+            let pal = l.style.palette();
+            let Some(h) = l.pieces.iter().find(|p| p.t == P_HOUSE) else { continue };
+            let at = |c: &mut HashMap<(i32, i32), Chunk>, d: [i32; 3]| block_at(c, h.world(d)).0;
+            assert_eq!(at(&mut cache, roof_of(l.style)), pal.roof, "{:?}", l.style);
+            assert_eq!(at(&mut cache, [3, 2, 3]), pal.post);
+            assert_eq!(at(&mut cache, [3, 2, 1]), pal.wall);
+            match l.style {
+                Style::Desert => assert_eq!(at(&mut cache, [0, 5, 0]), AIR, "toit plat"),
+                Style::Snowy => {
+                    assert_eq!(at(&mut cache, [4, 4, 0]), pal.roof, "le chaume descend jusqu'a l'avant-toit");
+                    assert_eq!(at(&mut cache, [0, 5, 3]), pal.wall, "le pignon");
+                }
+                _ => assert_eq!(at(&mut cache, [4, 4, 4]), pal.roof),
+            }
+            // La place est pavee de la rue du style.
+            let c = l.pieces[0];
+            assert_eq!(block_at(&mut cache, c.world([3, 0, 3])).0, pal.path);
+        }
+        assert_eq!(seen.len(), 5, "{seen:?}");
     }
 
     /// E5 : les autres ouvrages de la generation 2 sortent de leurs ensembles, dans leurs pays, tournes avec leurs

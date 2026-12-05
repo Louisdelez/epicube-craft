@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 0 | 9 | 15 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **48** | **89** | **95** |
+| **Total** | **232** | **48** | **93** | **91** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -273,11 +273,11 @@ aléatoire, timidité).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `village_plains` (plaines, prairie) | commerce, lits, nourriture | Village : puits, 8 parcelles autour, ≥ 3 maisons minka, champs, torii d'entrée, un villageois par futon — `shared/src/structures.rs:103-131`, `:361-400`, `server/src/village.rs:15-22` | `différent` : plan fixe, pas de cloche ni de golem, présent aussi en forêt et érablière | — |
-| `village_desert` | village du désert | — | `absent` | « Village des dunes de Tottori » : maisons de terre, puits couvert |
-| `village_savanna` | village de savane | — | `absent` | « Village d'éleveurs d'Aso » |
-| `village_snowy` | village enneigé | — | `absent` | « Village de gasshō-zukuri » (Shirakawa-gō, toits de chaume) |
-| `village_taiga` | village de taïga | — | `absent` | « Village de bûcherons de Kiso » |
+| `village_plains` (plaines, prairie) | commerce, lits, nourriture | Village des plaines (génération 2) : assemblé par pièces autour de la place du puits et de son bonsho, rues, maisons minka tournées vers elles, champs, lanternes, torii au bout des rues ; un villageois par futon, un Nio près du bonsho — `shared/src/structures.rs` (`VILLAGE_PLAN`, `Style::Plains`), `server/src/village.rs`, `server/src/mobs/nio.rs` | `différent` : une seule maison (avec son métier) par style, là où Minecraft en a une vingtaine ; pas d'enclos à bêtes | — |
+| `village_desert` | village du désert | « Village des dunes de Tottori » : maisons de grès à toit plat crénelé, puits et rues de grès lisse, champs de blé — `Style::Desert` | `différent` : mêmes pièces que les plaines, aux matériaux du désert | « Village des dunes de Tottori » : maisons de terre, puits couvert |
+| `village_savanna` | village de savane | « Village d'éleveurs d'Aso » : bois de matsu, toits de chaume — `Style::Savanna` | `différent` : pas d'enclos ni de bêtes | « Village d'éleveurs d'Aso » |
+| `village_snowy` | village enneigé | « Village de gasshō-zukuri » : grands toits de chaume en mains jointes, poteaux de sugi, champs de kabu et de soja — `Style::Snowy` | `différent` : une seule forme de maison | « Village de gasshō-zukuri » (Shirakawa-gō, toits de chaume) |
+| `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` | `différent` : une seule forme de maison | « Village de bûcherons de Kiso » |
 | `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun : 4 coffres, charge de 5 explosifs sous une dalle — `shared/src/structures.rs:239-273` | `différent` : 5 charges au lieu de 9 ; aussi en plaine ; pas de sable suspect (archéologie) | — |
 | `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu : corde, 2 distributeurs de flèches, 1 coffre — `shared/src/structures.rs:275-306` | `différent` : pas d'énigme à leviers ni de coffre caché | — |
 | `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | — | `absent` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
