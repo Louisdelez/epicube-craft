@@ -547,7 +547,7 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 | Récompenses de progrès (XP, recettes, butin) | motiver | rien | `absent` | même règle |
 | Annonce des progrès dans le chat | partage | rien | `absent` | « X a obtenu le menkyo… » |
 | Déblocage des recettes par progrès | apprendre | rien | `absent` | voir § 12 |
-| Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | rien | `absent` | « Carnet du pèlerin » |
+| Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | carnet du pèlerin (F5a, `shared/src/kiroku.rs`, `server/src/kiroku.rs`) : 50 compteurs généraux (temps, 15 façons d'avancer en cm, sauts, coups donnés, reçus et parés, morts, coffres, 10 ateliers, échanges, nuits, pêche, élevage, taiko, rekōdo, bonshō), 6 colonnes par objet, tuées et « nous ont tués » par créature ; `kiroku/<compte>.json` ; écran à 3 onglets depuis la pause | `identique` | « Carnet du pèlerin » |
 | Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest`, sauvegardé (D10k) | `identique` | voir § 5 |
 
 ## 17. Modes de jeu

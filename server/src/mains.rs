@@ -227,6 +227,7 @@ impl Server {
             return None;
         }
         let out = craft::result_in(&c.craft, self.world.graine().deep())?;
+        c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
         // La banniere a motifs que l'on copie reste dans sa case.
         let kept = craft::kept(&c.craft);
         // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).
@@ -355,6 +356,8 @@ impl Server {
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let pos = c.eye() - Vec3::Y * 0.3;
         for st in out {
+            self.stat(id, shared::kiroku::DROP, 1);
+            self.stat_item(id, st.id, shared::kiroku::DROPPED, st.n as u32);
             self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, st, 1.5);
         }
     }

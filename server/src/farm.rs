@@ -68,6 +68,7 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&id) {
             if let Some(st) = c.inv[c.sel] {
                 c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
+                c.kiroku.item(st.id, shared::kiroku::USED, 1);
                 c.inv_dirty = true;
             }
         }

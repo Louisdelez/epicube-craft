@@ -52,6 +52,7 @@ mod haniwa;
 mod kagami;
 mod makie;
 mod kekkai;
+mod kiroku;
 mod kyokai;
 mod ema;
 mod hinagata;
@@ -508,6 +509,8 @@ struct Client {
     sleeping: Option<([i32; 3], u32)>,
     /// Ce qui l'a blesse en dernier (pour le message de mort).
     cause: Option<sommeil::Cause>,
+    /// Le carnet du pelerin (ses statistiques, voir `kiroku`).
+    kiroku: shared::kiroku::Stats,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
     off_sent: u16,
@@ -642,6 +645,10 @@ impl Client {
 
     /// Use l'objet tenu de `n` crans (il casse a zero). `roll` : un tirage de 0 a 1, pour la Solidite.
     fn wear(&mut self, n: u16, roll: f64) {
+        // Le carnet compte chaque service de l'outil (Item.mineBlock, hurtEnemy : « utilise »).
+        if let Some(st) = self.inv[self.sel].filter(|st| n > 0 && items::max_dur(st.id) > 0) {
+            self.kiroku.item(st.id, shared::kiroku::USED, 1);
+        }
         // En creatif, rien ne s'use (comme dans Minecraft).
         if self.mode == shared::rules::CREATIVE {
             return;
@@ -652,7 +659,9 @@ impl Client {
         }
         st.dur = st.dur.saturating_sub(n);
         if st.dur == 0 {
+            let gone = st.id;
             self.inv[self.sel] = None;
+            self.kiroku.item(gone, shared::kiroku::BROKEN, 1);
         }
         self.inv_dirty = true;
     }
@@ -1399,6 +1408,7 @@ impl Client {
                         off_sent: 0,
                         sleeping: None,
                         cause: None,
+                        kiroku: Default::default(),
                         gear_sent: [0; 4],
                         trims_sent: [0; 4],
                         xp: 0,
@@ -1820,6 +1830,9 @@ impl Server {
         }
         // Qui part en dormant se releve d'abord : le futon redevient libre, la natte goza se defait.
         self.wake(id);
+        if self.clients.get(&id).is_some_and(|c| c.ready) {
+            self.stat(id, shared::kiroku::LEAVE_GAME, 1);
+        }
         self.close_window(id);
         self.save_player(id);
         if let Some(c) = self.clients.remove(&id) {
@@ -2223,12 +2236,16 @@ impl Server {
             }
             // Un saut coute 0,05 de fatigue, 0,2 en courant.
             ClientMsg::Jump => {
+                if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::SPECTATOR) {
+                    c.kiroku.add(shared::kiroku::JUMP, 1);
+                }
                 if let Some(c) = self.clients.get_mut(&id).filter(|c| !shared::rules::invulnerable(c.mode)) {
                     c.exhaustion += if c.sprinting { 0.2 } else { 0.05 };
                 }
             }
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
+            ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::Pong { n } => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     if let Some((sent, at)) = c.ping_sent.filter(|(k, _)| *k == n) {
@@ -2453,6 +2470,8 @@ impl Server {
         c.ready = true;
         c.moved = true;
         c.xp_dirty = true;
+        self.load_kiroku(id);
+        let Some(c) = self.clients.get_mut(&id) else { return };
         // Aide au developpement : EPICUBE_DEMO=effets donne quelques effets a l'arrivee, et met le feu.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "effets") {
             use shared::effects::{self as fx, Effect};
@@ -2679,6 +2698,11 @@ impl Server {
             }
             return;
         }
+        // Le carnet : le chemin de ce pas, selon la facon d'avancer.
+        if let Some(from) = self.clients.get(&id).map(|c| c.pos).filter(|f| Vec3::from(*f).distance(Vec3::from(pos)) <= 10.0) {
+            let head_wet = self.world.get([feet[0], (pos[1] + 1.62).floor() as i32, feet[2]]).is_some_and(|(b, _)| b == WATER);
+            self.kiroku_move(id, from, pos, on_ground, in_water, head_wet, on_ladder);
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Un deplacement impossible en un seul message est refuse : le client est remis a sa place.
         if Vec3::from(c.pos).distance(Vec3::from(pos)) > 10.0 {
@@ -2871,6 +2895,7 @@ impl Server {
         }
         c.xp_seed = fresh;
         c.inv_dirty = true;
+        c.kiroku.add(shared::kiroku::ENCHANT_ITEM, 1);
         if !free {
             self.pay_levels(id, price);
         }
@@ -2979,6 +3004,8 @@ impl Server {
         let n = if all { st.n } else { 1 };
         c.inv[c.sel] = if st.n > n { Some(Stack { n: st.n - n, ..st }) } else { None };
         c.inv_dirty = true;
+        c.kiroku.add(shared::kiroku::DROP, 1);
+        c.kiroku.item(st.id, shared::kiroku::DROPPED, n as u32);
         let dir = Vec3::new(c.yaw.sin() * c.pitch.cos(), c.pitch.sin(), c.yaw.cos() * c.pitch.cos());
         let pos = c.eye() - Vec3::Y * 0.3;
         self.spawn_drop(pos, dir * 6.0 + Vec3::Y * 1.5, Stack { n, ..st }, 1.5);
@@ -3013,11 +3040,13 @@ impl Server {
                     match c.add_item(d.stack) {
                         None => {
                             c.inv_dirty = true;
+                            c.kiroku.item(d.stack.id, shared::kiroku::PICKED_UP, d.stack.n as u32);
                             removed.push(d.id);
                             break;
                         }
                         Some(left) if left.n < d.stack.n => {
                             c.inv_dirty = true;
+                            c.kiroku.item(d.stack.id, shared::kiroku::PICKED_UP, (d.stack.n - left.n) as u32);
                             d.stack = left;
                         }
                         Some(_) => {}
@@ -3166,6 +3195,7 @@ impl Server {
         self.dig_tool = held;
         self.digger = Some(id);
         self.break_block(pos, harvest);
+        self.stat_item(id, b, shared::kiroku::MINED, 1);
         self.dig_ench = shared::ench::Ench::NONE;
         self.dig_tool = None;
         self.digger = None;
@@ -3522,6 +3552,7 @@ impl Server {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
                     if shared::bonsho::proper_hit(bm, n, self.clients.get(&id).map_or(0.5, |c| c.hit[1])) {
                         self.ring_bell_from(pos, Some(n));
+                        self.stat(id, shared::kiroku::BELL_RING, 1);
                         return true;
                     }
                 }
@@ -3566,6 +3597,7 @@ impl Server {
                     let nm = (bm & 32) | ((bm & 31) + 1) % 25;
                     self.world.set(pos, b, nm);
                     self.drum(pos, nm);
+                    self.stat(id, shared::kiroku::PLAY_NOTEBLOCK, 1);
                     return true;
                 }
                 _ if shared::signal::is_rail(b) && self.place_cart(id, pos) => return true,
@@ -3667,7 +3699,11 @@ impl Server {
             if self.use_tool(id, pos, place) {
                 return true;
             }
+            let held = self.clients.get(&id).and_then(|c| c.held());
             if self.place(id, pos, place) {
+                if let Some(h) = held {
+                    self.stat_item(id, h, shared::kiroku::USED, 1);
+                }
                 self.vibrate_at(place, shared::sasayaki::PLACE, Some(sasayaki::Who::Player(id)));
                 return true;
             }
@@ -4537,6 +4573,7 @@ impl Server {
         }
         c.window = win;
         c.loom = None;
+        self.kiroku_window(id, win);
         // Un rangement ouvert sous les yeux des inoshishi-bito les fache (voir `mobs::inoshishibito`).
         let guarded = match win {
             Win::Chest(p) => self.world.get(p).is_some_and(|(b, _)| blocks::is_store(b)),
@@ -4806,6 +4843,7 @@ impl Server {
                         _ => break,
                     }
                 }
+                c.kiroku.item(out.id, shared::kiroku::CRAFTED, out.n as u32);
                 // La banniere a motifs que l'on copie reste dans sa case.
                 let kept = craft::kept(&c.craft);
                 for (k, s) in c.craft.iter_mut().enumerate() {
@@ -5115,6 +5153,7 @@ impl Server {
             return;
         }
         craft::take(r, &mut c.inv);
+        c.kiroku.item(r.out, shared::kiroku::CRAFTED, r.n as u32);
         self.give(id, Stack::new(r.out, r.n));
     }
 
@@ -5192,6 +5231,7 @@ impl Server {
         use shared::effects as fx;
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
         let border = self.border_in(dim);
+        self.kiroku_tick(dim);
         // Le temps sans repos court pour qui ne dort pas (Player.tick, TIME_SINCE_REST).
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
             c.rest = c.rest.saturating_add(1);
@@ -5563,14 +5603,21 @@ impl Server {
             c.score = 0;
         }
         // La mort revient au dernier joueur qui l'a frappe, s'il l'a fait dans les dix dernieres secondes.
-        let killer = self
-            .clients
-            .get(&id)
-            .and_then(|c| c.hit_by)
-            .filter(|(_, at)| at.elapsed().as_secs_f64() < 10.0)
-            .and_then(|(k, _)| self.clients.get(&k))
-            .map(|k| k.name.clone())
-            .unwrap_or_default();
+        let killer_id = self.clients.get(&id).and_then(|c| c.hit_by).filter(|(_, at)| at.elapsed().as_secs_f64() < 10.0).map(|(k, _)| k).filter(|k| self.clients.contains_key(k));
+        let killer = killer_id.and_then(|k| self.clients.get(&k)).map(|k| k.name.clone()).unwrap_or_default();
+        // Le carnet : une mort de plus, le temps depuis la mort repart, et la creature qui l'a emporte ; le joueur qui
+        // a frappe compte un joueur tue.
+        let by_mob = self.clients.get(&id).and_then(|c| c.cause.as_ref()).and_then(|c| c.who.clone()).and_then(|who| (0..=255u8).find(|k| sommeil::mob_label(*k) == who));
+        if let Some(c) = self.clients.get_mut(&id) {
+            c.kiroku.add(shared::kiroku::DEATHS, 1);
+            c.kiroku.set(shared::kiroku::TIME_SINCE_DEATH, 0);
+            if let Some(kind) = by_mob {
+                c.kiroku.mob(kind, true);
+            }
+        }
+        if let Some(k) = killer_id {
+            self.stat(k, shared::kiroku::PLAYER_KILLS, 1);
+        }
         self.mod_event("death", Some(id), &[mods::Arg::S(killer)]);
         // La regle reapparition_immediate saute l'ecran de la mort.
         if self.game.on(shared::gamerules::IMMEDIATE_RESPAWN) {
@@ -6014,6 +6061,7 @@ impl Server {
     }
 
     fn save_player(&self, id: u32) {
+        self.save_kiroku(id);
         let Some(c) = self.clients.get(&id).filter(|c| c.ready) else { return };
         let Some(path) = self.world.player_file(&c.account) else { return };
         // Un joueur mort reapparaitra au point de depart, en pleine forme.

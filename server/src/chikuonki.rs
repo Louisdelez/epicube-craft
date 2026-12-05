@@ -66,6 +66,7 @@ impl Server {
             return false;
         }
         self.chikuonki_set(pos, Some(Stack { n: 1, ..st }));
+        self.stat(id, shared::kiroku::PLAY_RECORD, 1);
         if let Some(c) = self.clients.get_mut(&id) {
             if !creative {
                 c.inv[c.sel] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

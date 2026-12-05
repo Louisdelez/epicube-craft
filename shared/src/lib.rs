@@ -65,6 +65,7 @@ pub mod kensa;
 pub mod chikei;
 pub mod pays;
 pub mod kori;
+pub mod kiroku;
 pub mod kyokai;
 pub mod maizokin;
 pub mod jingu;

@@ -517,6 +517,8 @@ pub enum ClientMsg {
     Shiken { pos: [i32; 3], data: String, action: u8 },
     /// La reponse au pouls (`ServerMsg::Ping`).
     Pong { n: u32 },
+    /// Le joueur ouvre son carnet du pelerin (ses statistiques).
+    AskStats,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -711,6 +713,8 @@ pub enum ServerMsg {
     /// Des tsubu (/particule) : le genre (voir `particle::NAMES`), le lieu, l'ecart (le tirage se fait autour du lieu,
     /// dans cet ecart), la vitesse, le nombre.
     Particles { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16 },
+    /// Le carnet du pelerin du joueur (ses statistiques), a sa demande.
+    Kiroku { stats: crate::kiroku::Stats },
 }
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.

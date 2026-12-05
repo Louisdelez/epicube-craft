@@ -2281,6 +2281,11 @@ impl Server {
                     }
                 }
                 if let Some((who, _)) = m.slayer {
+                    // Le carnet du tueur : une creature de plus, et laquelle.
+                    if let Some(c) = self.clients.get_mut(&who) {
+                        c.kiroku.add(shared::kiroku::MOB_KILLS, 1);
+                        c.kiroku.mob(m.kind, false);
+                    }
                     acts.push(Act::Support(m.id, who));
                     if m.kind == mk::VILLAGER {
                         acts.push(Act::Murdered(m.pos, who));
@@ -3744,6 +3749,7 @@ impl Server {
         let (armor, tough) = montures::defense(&self.world, m);
         let d = taken(m, items::mitigate(dmg, armor, tough));
         m.hp -= d;
+        c.kiroku.add(shared::kiroku::DAMAGE_DEALT, (d.max(0.0) * 10.0).round() as u64);
         // Un equide frappe se cabre une fois sur trois (pas le rakuda).
         if mk::rears(m.kind) && self.rng.range(0, 3) == 0 {
             m.steed.rear = 20;
@@ -4021,6 +4027,11 @@ impl Server {
             }
         }
         for (kind, pos, i, j) in born {
+            // Le carnet de qui les a nourris : un elevage de plus.
+            let by = self.mobs[i].love_by.clone().or_else(|| self.mobs[j].love_by.clone());
+            if let Some(c) = by.and_then(|key| self.clients.values_mut().find(|c| compagnons::owner_key(&c.account) == key)) {
+                c.kiroku.add(shared::kiroku::ANIMALS_BRED, 1);
+            }
             // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
             // Les gama non plus : l'un des deux porte son frai.
             // Les baku pondent un oeuf, a terre (voir `baku`).

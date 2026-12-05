@@ -161,6 +161,7 @@ impl Server {
         self.set_occupied(head, true);
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.sleeping = Some((head, 0));
+        c.kiroku.add(shared::kiroku::SLEEP, 1);
         // Se coucher remet a zero le temps sans repos (le makura-gaeshi ne vient plus).
         c.rest = 0;
         let at = sleep_spot(head, foot, b == blocks::GOZA);

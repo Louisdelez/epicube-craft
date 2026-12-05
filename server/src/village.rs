@@ -745,6 +745,7 @@ impl Server {
         }
         c.inv_dirty = true;
         self.give(id, offer.out);
+        self.stat(id, shared::kiroku::TRADED, 1);
         // L'offre sert, le villageois gagne son experience ; peut-etre monte-t-il de niveau.
         let mut leveled = false;
         let key = self.clients.get(&id).map(|c| mobs::compagnons::owner_key(&c.account)).unwrap_or_default();

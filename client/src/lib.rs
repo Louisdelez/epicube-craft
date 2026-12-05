@@ -1104,6 +1104,8 @@ pub struct App {
     pub mic_live: bool,
     /// Mode de jeu du joueur et regles du monde, annonces par le serveur.
     pub mode: u8,
+    /// Le carnet du pelerin, tel que le serveur l'a envoye a la derniere ouverture de l'ecran (voir `kiroku`).
+    pub kiroku: Option<shared::kiroku::Stats>,
     pub rules: shared::rules::Rules,
     /// Secondes depuis le dernier appui sur Espace (deux appuis rapproches : on s'envole, en creatif).
     space_t: f32,
@@ -1450,6 +1452,7 @@ impl App {
             chat: chatbox::Chat::default(),
             mic_live: false,
             mode: 0,
+            kiroku: None,
             rules: shared::rules::Rules::default(),
             space_t: 1.0,
             tap_t: 1.0,
@@ -1765,6 +1768,7 @@ impl App {
                 decoded += 1;
             }
             match msg {
+                ServerMsg::Kiroku { stats } => self.kiroku = Some(stats),
                 ServerMsg::Hook { id, pos, bite } => match pos {
                     Some(p) => {
                         let at = self.loc(p);
@@ -3169,6 +3173,11 @@ impl App {
     }
 
     /// Passe a la difficulte suivante (verrouillee en mode extreme).
+    /// Demande le carnet au serveur (l'ecran des statistiques s'ouvre).
+    pub fn ask_stats(&mut self) {
+        self.net.send(ClientMsg::AskStats);
+    }
+
     pub fn cycle_difficulty(&mut self) {
         if !self.rules.hardcore {
             self.net.send(ClientMsg::SetDifficulty((self.rules.difficulty + 1) % 4));
@@ -6407,6 +6416,8 @@ pub enum Screen {
     Game,
     Pause,
     PauseSettings,
+    /// Le carnet du pelerin (les statistiques), ouvert depuis la pause.
+    Stats,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -6428,6 +6439,9 @@ pub struct Shell {
     pub drag: Option<u8>,
     /// Dans les parametres : la page des volumes est-elle affichee ?
     pub sound_page: bool,
+    /// L'ecran des statistiques : l'onglet (general, objets, creatures) et la ligne du haut.
+    pub stats_tab: u8,
+    pub stats_scroll: usize,
     pub perf_page: bool,
     /// La page Accessibilite des parametres.
     pub access_page: bool,
@@ -6897,7 +6911,7 @@ impl Shell {
         } else if !active && inp.pressed.contains(&KeyCode::Escape) {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
-                Screen::PauseSettings => Screen::Pause,
+                Screen::PauseSettings | Screen::Stats => Screen::Pause,
                 Screen::Settings | Screen::Multi => Screen::Title,
                 s => s,
             };
@@ -7423,6 +7437,8 @@ pub fn run() {
         field: 0,
         drag: None,
         sound_page: false,
+        stats_tab: 0,
+        stats_scroll: 0,
         perf_page: false,
         access_page: false,
         keys_page: false,
@@ -7494,6 +7510,28 @@ pub fn run() {
         shell.start_solo();
     }
     match demo.as_deref() {
+        // Le carnet du pelerin, garni a la main (onglet general, objets ou creatures).
+        Some(d @ ("stats" | "stats-objets" | "stats-creatures")) => {
+            use shared::kiroku as k;
+            let mut st = k::Stats::default();
+            for (i, (id, _, _, unit)) in k::CUSTOM.iter().enumerate() {
+                let v = (i as u64 * 7919 + 13) % 997;
+                st.set(*id, match unit { k::Unit::Time => v * 2400, k::Unit::Distance => v * 1250, k::Unit::Damage => v * 3, k::Unit::Count => v });
+            }
+            for (n, id) in [shared::items::TOOL_BASE + 2, shared::items::BREAD, shared::blocks::STONE, shared::blocks::LOG, shared::items::ARROW].iter().enumerate() {
+                for col in 0..6 {
+                    st.item(*id, col, ((n * 37 + col * 11) % 60) as u32);
+                }
+            }
+            for (kind, a, b) in [(shared::mobs::ZOMBIE, 42, 3), (shared::mobs::SKELETON, 17, 5), (shared::mobs::PIG, 8, 0)] {
+                st.mobs.insert(kind, [a, b]);
+            }
+            if let Some(g) = shell.game.as_mut() {
+                g.kiroku = Some(st);
+            }
+            shell.screen = Screen::Stats;
+            shell.stats_tab = match d { "stats-objets" => 1, "stats-creatures" => 2, _ => 0 };
+        }
         Some("multijoueur") => shell.open_multi(),
         // L'ecran Jouer, la liste des parties sauvegardees ouverte.
         Some("sauvegardes") => {

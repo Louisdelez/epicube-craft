@@ -929,6 +929,16 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::PauseSettings;
             }
             y += bh + gap;
+            // Le carnet du pelerin (StatsScreen) : le serveur l'envoie a l'ouverture.
+            if let Some(g) = sh.game.as_mut() {
+                if wd.button(x, y, bw, bh, "Statistiques") {
+                    g.kiroku = None;
+                    g.ask_stats();
+                    sh.stats_scroll = 0;
+                    sh.screen = Screen::Stats;
+                }
+                y += bh + gap;
+            }
             // Regles de la partie : la difficulte se change ici ; le mode de jeu, si le monde l'autorise.
             if let Some(g) = sh.game.as_mut() {
                 if wd.button(x, y, bw, bh, &format!("Mode de jeu : {}", shared::rules::mode_name(g.mode))) {
@@ -960,6 +970,86 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
             }
         }
+        Screen::Stats => {
+            title(&mut wd, "Carnet du pèlerin", (h * 0.06).floor(), 2.0 * s);
+            let (pw, ty) = ((w * 0.7).clamp(300.0 * s, 520.0 * s).floor(), (h * 0.06 + 24.0 * s).floor());
+            let px = ((w - pw) / 2.0).floor();
+            let tw = ((pw - 2.0 * gap) / 3.0).floor();
+            for (k, name) in ["Général", "Objets", "Créatures"].iter().enumerate() {
+                let tx = px + k as f32 * (tw + gap);
+                if sh.stats_tab == k as u8 {
+                    wd.ui.bevel(tx, ty, tw, bh, s, [0.85, 0.65, 0.16, 1.0], [1.0, 0.89, 0.54, 1.0], [0.3, 0.07, 0.07, 1.0]);
+                    wd.label(tx, ty, tw, bh, name, WHITE);
+                } else if wd.button(tx, ty, tw, bh, name) {
+                    sh.stats_tab = k as u8;
+                    sh.stats_scroll = 0;
+                }
+            }
+            let (ly, lh) = (ty + bh + 6.0 * s, 11.0 * s);
+            let bottom = h - bh - 14.0 * s;
+            wd.ui.rect(px, ly, pw, bottom - ly - 4.0 * s, [0.0, 0.0, 0.02, 0.55]);
+            let room = (((bottom - ly - 8.0 * s) / lh).floor() as usize).max(2);
+            let stats = sh.game.as_ref().and_then(|g| g.kiroku.clone());
+            match stats {
+                None => wd.label(px, ly, pw, 30.0 * s, "Le carnet arrive...", [0.8, 0.8, 0.85, 1.0]),
+                Some(st) => {
+                    use shared::kiroku as k;
+                    // Chaque ligne : un nom, puis ses colonnes, alignees a droite.
+                    let (rows, heads): (Vec<(String, Vec<String>)>, Vec<&str>) = match sh.stats_tab {
+                        0 => (k::CUSTOM.iter().map(|(id, _, label, unit)| (label.to_string(), vec![k::format(*unit, st.get(*id))])).collect(), vec![]),
+                        1 => {
+                            let mut v: Vec<_> = st.items.iter().map(|(id, c)| (shared::items::name(*id), c.iter().map(|n| if *n == 0 { "-".into() } else { n.to_string() }).collect())).collect();
+                            v.sort_by(|a: &(String, Vec<String>), b| a.0.cmp(&b.0));
+                            (v, k::ITEM_COLUMNS.to_vec())
+                        }
+                        _ => {
+                            let mut v: Vec<_> = st.mobs.iter().map(|(id, c)| (bare(&shared::mobs::label(*id)), vec![c[0].to_string(), c[1].to_string()])).collect();
+                            v.sort_by(|a: &(String, Vec<String>), b| a.0.cmp(&b.0));
+                            (v, vec!["Tuées", "Nous ont tués"])
+                        }
+                    };
+                    let shown = room - (!heads.is_empty()) as usize;
+                    let most = rows.len().saturating_sub(shown);
+                    if wd.over(px, ly, pw, bottom - ly) && inp.scroll != 0.0 {
+                        sh.stats_scroll = (sh.stats_scroll as i32 - inp.scroll.signum() as i32 * 2).clamp(0, most as i32) as usize;
+                    }
+                    sh.stats_scroll = sh.stats_scroll.min(most);
+                    let cols = heads.len().max(1);
+                    let cw = if heads.is_empty() { 90.0 * s } else { ((pw * 0.7) / cols as f32).floor() };
+                    let col_x = |i: usize| px + pw - 6.0 * s - (cols - i) as f32 * cw;
+                    let mut y = ly + 4.0 * s;
+                    if !heads.is_empty() {
+                        for (i, hname) in heads.iter().enumerate() {
+                            let t = Ui::text_width(hname, s);
+                            wd.ui.text((col_x(i) + cw - t).floor(), y, s, hname, [1.0, 0.86, 0.36, 1.0]);
+                        }
+                        y += lh;
+                    }
+                    if rows.is_empty() {
+                        wd.ui.text(px + 6.0 * s, y, s, "Rien encore.", [0.7, 0.7, 0.75, 1.0]);
+                    }
+                    for (n, (name, vals)) in rows.iter().enumerate().skip(sh.stats_scroll).take(shown) {
+                        if n % 2 == 1 {
+                            wd.ui.rect(px + 2.0 * s, y - 1.5 * s, pw - 4.0 * s, lh, [1.0, 1.0, 1.0, 0.04]);
+                        }
+                        wd.ui.text(px + 6.0 * s, y, s, name, WHITE);
+                        for (i, v) in vals.iter().enumerate() {
+                            let t = Ui::text_width(v, s);
+                            wd.ui.text((col_x(i) + cw - t).floor(), y, s, v, [0.85, 0.9, 1.0, 1.0]);
+                        }
+                        y += lh;
+                    }
+                    if most > 0 {
+                        let track = bottom - ly - 8.0 * s;
+                        let knob = (track * shown as f32 / rows.len() as f32).max(6.0 * s);
+                        wd.ui.rect(px + pw - 3.0 * s, ly + 4.0 * s + (track - knob) * sh.stats_scroll as f32 / most as f32, 2.0 * s, knob, [0.85, 0.65, 0.16, 1.0]);
+                    }
+                }
+            }
+            if wd.button(x, bottom, bw, bh, "Retour") {
+                sh.screen = Screen::Pause;
+            }
+        }
         Screen::Game => {}
     }
     if let Some(err) = &sh.error {
@@ -973,6 +1063,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
     }
     action
+}
+
+/// Le nom d'une creature sans son article, avec sa majuscule : « un oni » donne « Oni ».
+fn bare(label: &str) -> String {
+    let t = ["un ", "une ", "des ", "le ", "la ", "l'"].iter().find_map(|a| label.strip_prefix(a)).unwrap_or(label);
+    let mut c = t.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
 /// Largeur de la barre des amis, en points d'interface.

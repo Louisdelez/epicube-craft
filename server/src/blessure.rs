@@ -131,6 +131,7 @@ impl Server {
         };
         if fresh {
             if kind.shieldable() && self.shield_blocks(id, amount, knock, axe) {
+                self.stat(id, shared::kiroku::DAMAGE_BLOCKED, (amount * 10.0).round() as u64);
                 return Struck::Blocked;
             }
             let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
@@ -171,6 +172,7 @@ impl Server {
         c.absorb -= soak;
         c.hp -= d - soak;
         c.stats_dirty = true;
+        c.kiroku.add(shared::kiroku::DAMAGE_TAKEN, ((d - soak) * 10.0).round() as u64);
         // Ce qui a blesse en dernier dira la mort ; un coup reveille qui dort.
         c.cause = Some(crate::sommeil::Cause { kind, who: blame, fall: if kind == Dmg::Fall { amount + 3.0 } else { 0.0 } });
         let woke = c.sleeping.is_some();
