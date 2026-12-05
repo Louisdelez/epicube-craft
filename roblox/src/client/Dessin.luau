@@ -515,6 +515,24 @@ local function particulier(groupe: Model, coin: Vector3, bloc: number, m: number
 		else
 			pave(groupe, coin, { 0.5, 9 / 16, 1 / 16 }, { 0.5, 1, 15 / 16 }, lame, bloc)
 		end
+	elseif info.forme == 25 and bloc == B.bonsho then
+		-- Bonsho (shared::bonsho) : le bois qui le porte, tourne dans son sens (bits 0-1, l'indice de DIRS4), selon son
+		-- accroche (bits 3-4) : au sol deux montants et une traverse ; sous un plafond une tige ; contre un mur une
+		-- potence ; entre deux murs une barre. La cloche de bronze pend au milieu (elle ne se balance pas ici).
+		local dir = bit32.band(m, 3)
+		local pendue = bit32.band(bit32.rshift(m, 3), 3)
+		local bois = table.create(6, S.kendaiPied)
+		local pieces = if pendue == 0
+			then { { 0, 0, 6, 2, 16, 10 }, { 14, 0, 6, 16, 16, 10 }, { 2, 13, 7, 14, 15, 9 } }
+			elseif pendue == 1 then { { 7, 13, 7, 9, 16, 9 } }
+			elseif pendue == 2 then { { 7, 13, 3, 9, 15, 16 } }
+			else { { 7, 13, 0, 9, 15, 16 } }
+		for _, p in pieces do
+			local mn, mx = tourner(p, dir)
+			pave(groupe, coin, mn, mx, bois, bloc, nil, true)
+		end
+		pave(groupe, coin, { 5 / 16, 6 / 16, 5 / 16 }, { 11 / 16, 13 / 16, 11 / 16 }, tuiles, bloc, nil, true)
+		pave(groupe, coin, { 4 / 16, 4 / 16, 4 / 16 }, { 12 / 16, 6 / 16, 12 / 16 }, tuiles, bloc, nil, true)
 	elseif info.forme == 25 and bloc == B.kendai then
 		-- Kendai (shared::kendai) : son socle, son pied, sa tablette, et le livre ouvert dessus (bit 2), plus large
 		-- qu'haut pour qui le lit (bits 0-1, l'indice de DIRS4).

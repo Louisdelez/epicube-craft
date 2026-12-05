@@ -1294,6 +1294,7 @@ mod palette_pont {
             ("tatara", bk::TATARA),
             ("ishikiri", bk::ISHIKIRI),
             ("kendai", bk::KENDAI),
+            ("bonsho", bk::BONSHO),
         ];
         out += " }\n\n-- Les blocs que le dessin traite a part.\nTextures.blocs = {";
         for (name, b) in speciaux_ids {

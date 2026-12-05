@@ -436,9 +436,9 @@ enum Tex<'a> {
 
 /// Repere (x, haut, avant) d'un objet tourne de `yaw` autour de la verticale.
 /// Il est direct, comme celui de Blockbench : un modele s'affiche tel qu'on l'y voit, sans effet miroir.
-/// Ce qui montre des objets a chaque image : les tanas, les tokonoma.
+/// Ce qui se dessine a chaque image : ce que portent les tanas et les tokonoma, les kakejiku, la cloche des bonsho.
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU
+    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || b == blocks::BONSHO
 }
 
 fn yaw_basis(yaw: f32) -> [Vec3; 3] {
@@ -1262,6 +1262,8 @@ pub struct App {
     fireflies: Vec<Firefly>,
     /// Les phares tōrō de chaque chunk : ceux qui sont allumes lancent leur faisceau.
     toros: HashMap<(i32, i32), Vec<[i32; 3]>>,
+    /// Les bonsho frappes : quand (`clock`), et la face frappee (rien : le signal).
+    bells: HashMap<[i32; 3], (f32, Option<[i32; 3]>)>,
     /// Le phare ouvert : le niveau de sa pyramide et sa meta (`ServerMsg::ToroState`) ; et les pouvoirs choisis
     /// dans sa fenetre, pas encore payes.
     toro: (u8, u8),
@@ -1478,6 +1480,7 @@ impl App {
             awa_scan: 0.0,
             fireflies: Vec::new(),
             toros: HashMap::new(),
+            bells: HashMap::new(),
             toro: (0, 0),
             toro_pick: (None, 0),
             sign_edit: None,
@@ -2121,6 +2124,7 @@ impl App {
                     self.spores.clear();
                     self.bushes.clear();
                     self.toros.clear();
+                    self.bells.clear();
                     self.fireflies.clear();
                     self.sign_edit = None;
                     self.book = None;
@@ -2208,6 +2212,12 @@ impl App {
                 ServerMsg::Sound { pos, kind, pitch } => {
                     let at = IVec3::from(self.loc_cell(pos)).as_vec3() + Vec3::splat(0.5);
                     sounds::server(kind, pitch, at);
+                    // Le bonsho frappe se balance (voir `shared::bonsho::swing`).
+                    if kind == shared::proto::sound::BONSHO {
+                        let n = (1..=4).contains(&pitch).then(|| shared::signal::DIRS4[pitch as usize - 1]);
+                        self.bells.retain(|_, b| self.clock - b.0 < 3.0);
+                        self.bells.insert(self.loc_cell(pos), (self.clock, n));
+                    }
                     // Un villageois content (niveau, echange) : des eclats verts ; fache : des nuages rouges.
                     if kind == shared::proto::sound::FOLK && matches!(pitch, 1 | 4 | 5 | 6) {
                         let seed = (self.clock * 1000.0) as u32;
@@ -4340,6 +4350,27 @@ impl App {
                 let (b, m) = (c.b[i], c.m[i]);
                 // La tokonoma : son objet a plat contre le fond, tourne de son huitieme ; celui de la
                 // hotaru-tokonoma luit.
+                // La cloche du bonsho, qui se balance quelques secondes apres le coup, autour du haut de la cloche.
+                if b == blocks::BONSHO {
+                    let (t, n) = self.bells.get(p).map_or((f32::MAX, None), |x| ((self.clock - x.0) * 20.0, x.1));
+                    let n = n.unwrap_or(shared::bonsho::face(m));
+                    let g = shared::bonsho::swing(t);
+                    let axis = Vec3::NEG_Y.cross(-Vec3::new(n[0] as f32, n[1] as f32, n[2] as f32));
+                    let q = if g != 0.0 && axis.length_squared() > 0.0 { Quat::from_axis_angle(axis.normalize(), g) } else { Quat::IDENTITY };
+                    let pivot = corner + Vec3::new(0.5, 0.75, 0.5);
+                    let rect = |tile: u16| {
+                        let (u, v) = atlas::tile_uv(tile);
+                        [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+                    };
+                    let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(if f == 2 || f == 3 { t::BONSHO + 1 } else { t::BONSHO }));
+                    let l = self.light_at(corner + Vec3::splat(0.5));
+                    for bx in shared::bonsho::bell() {
+                        let center = corner + Vec3::new((bx[0] + bx[3]) / 2.0, (bx[1] + bx[4]) / 2.0, (bx[2] + bx[5]) / 2.0);
+                        let half = Vec3::new(bx[3] - bx[0], bx[4] - bx[1], bx[5] - bx[2]) / 2.0;
+                        push_box(&mut ents, pivot + q * (center - pivot), [q * Vec3::X, q * Vec3::Y, q * Vec3::Z], Vec3::ZERO, half, [255; 4], Tex::Faces(&faces), l);
+                    }
+                    continue;
+                }
                 // Une case de kakejiku : sa part de la peinture devant, le dos et la tranche ailleurs.
                 if b == shared::kakejiku::KAKEJIKU {
                     let Some((k, col, row)) = shared::kakejiku::read(c.art_at(lx, ly, lz)) else { continue };

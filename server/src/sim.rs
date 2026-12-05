@@ -354,6 +354,17 @@ impl Server {
                     }
                 }
             }
+            // Le bonsho tient a son appui ; entre deux murs, a celui qui reste (voir `shared::bonsho::update`).
+            blocks::BONSHO => {
+                let sturdy = |d: [i32; 3]| self.world.get(add(p, d)).is_some_and(|(u, _)| blocks::opaque(u));
+                match shared::bonsho::update(m, sturdy) {
+                    None => self.break_block(p, true),
+                    Some(n) if n != m => {
+                        self.world.set(p, b, n);
+                    }
+                    _ => {}
+                }
+            }
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m)));

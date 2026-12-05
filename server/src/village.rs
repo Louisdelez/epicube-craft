@@ -528,7 +528,14 @@ impl Server {
 
     /// Le bonsho sonne : les villageois a 32 blocs se reveillent et courent se cacher a leur futon.
     pub(crate) fn ring_bell(&mut self, p: [i32; 3]) {
-        self.sound(p, shared::proto::sound::BONSHO, 0);
+        self.ring_bell_from(p, None);
+    }
+
+    /// Le bonsho sonne, frappe sur sa face `n` (hors de la case ; rien : par le signal) : le son dit aussi le sens
+    /// du coup (1 a 4, ceux de `DIRS4` ; 0, le sien), pour son balancement.
+    pub(crate) fn ring_bell_from(&mut self, p: [i32; 3], n: Option<[i32; 3]>) {
+        let dir = n.and_then(|n| shared::signal::DIRS4.iter().position(|d| *d == n)).map_or(0, |k| k as u8 + 1);
+        self.sound(p, shared::proto::sound::BONSHO, dir);
         // Des assaillants a portee : il resonne (voir `mobs::raid`).
         self.bell_rung(p);
         let at = Vec3::new(p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 0.5);

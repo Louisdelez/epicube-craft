@@ -1608,7 +1608,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
-        Shape::Pod if b == BONSHO => vec![crate::bonsho::hull(m)],
+        Shape::Pod if b == BONSHO => crate::bonsho::hull(m),
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
         Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
         Shape::Pod if b == crate::ashiba::ASHIBA => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]],
@@ -1768,15 +1768,9 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         }
         return v;
     }
-    // Le bonsho : ses montants et sa traverse de bois, sa cloche de bronze et sa levre.
+    // Le bonsho : le bois qui le porte ; sa cloche, qui se balance, se dessine a part (`bonsho::bell`).
     if b == BONSHO {
-        use crate::bonsho as bs;
-        let (wood, bronze) = ([t::KURA0 + 58; 6], [t::BONSHO, t::BONSHO, t::BONSHO + 1, t::BONSHO + 1, t::BONSHO, t::BONSHO]);
-        let mut v: Vec<([f32; 6], [u16; 6], bool)> = bs::POSTS.iter().map(|p| (bs::turned(*p, m), wood, false)).collect();
-        v.push((bs::turned(bs::BEAM, m), wood, false));
-        v.push((bs::turned(bs::BELL, m), bronze, false));
-        v.push((bs::turned(bs::LIP, m), bronze, false));
-        return v;
+        return crate::bonsho::frame(m).into_iter().map(|bx| (bx, [t::KURA0 + 58; 6], false)).collect();
     }
     // Le hachi : son pot, sa plante.
     if b == crate::hachi::HACHI {

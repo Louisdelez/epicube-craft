@@ -3135,6 +3135,14 @@ impl Server {
         for (c, at, owner) in struck {
             self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             self.hit_target(c, at);
+            // Le bonsho sonne sous la fleche qui le frappe la ou il le faut (BellBlock.onProjectileHit).
+            if let Some((shared::blocks::BONSHO, m)) = self.world.get(c) {
+                let local = [at.x - c[0] as f64, at.y - c[1] as f64, at.z - c[2] as f64];
+                let n = shared::signal::DIRS6[shared::signal::index6([local[0] - 0.5, local[1] - 0.5, local[2] - 0.5]) as usize];
+                if shared::bonsho::proper_hit(m, n, local[1]) {
+                    self.ring_bell_from(c, Some(n));
+                }
+            }
             // Le suishō carillonne sous la fleche (AmethystBlock.onProjectileHit).
             if self.world.get(c).is_some_and(|(b, _)| matches!(b, shared::suisho::SUISHO_BLOCK | shared::suisho::BUDDING)) {
                 self.sound(c, shared::proto::sound::SUISHO, 0);

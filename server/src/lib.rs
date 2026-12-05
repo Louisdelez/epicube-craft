@@ -49,6 +49,7 @@ mod ashiba;
 mod kubi;
 mod tokonoma;
 mod kakejiku;
+mod bonsho;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1047,6 +1048,7 @@ impl Server {
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
             Ok("kakejiku") => srv.demo_kakejiku(),
+            Ok("bonsho") => srv.demo_bonsho(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3179,10 +3181,13 @@ impl Server {
                 shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
                 // Une tokonoma : l'objet tenu y va, ou le sien tourne (voir `tokonoma`).
                 _ if shared::tokonoma::is(b) && self.tokonoma_use(id, pos, b, bm) => return true,
-                // Le bonsho sonne.
-                blocks::BONSHO => {
-                    self.ring_bell(pos);
-                    return true;
+                // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
+                blocks::BONSHO if place != pos => {
+                    let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
+                    if shared::bonsho::proper_hit(bm, n, self.clients.get(&id).map_or(0.5, |c| c.hit[1])) {
+                        self.ring_bell_from(pos, Some(n));
+                        return true;
+                    }
                 }
                 // Un bloc plein ou un neko assis sur un coffre l'empeche de s'ouvrir.
                 _ if blocks::is_chest(b) && self.store_blocked(pos) => return true,
@@ -3727,7 +3732,15 @@ impl Server {
             // Le shodana aussi.
             blocks::SHODANA => shared::shodana::meta(shared::signal::index4(back) as usize, 0),
             blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
-            blocks::BONSHO => shared::signal::index4(back),
+            // Le bonsho : sur un sol, sous un plafond, contre un ou entre deux murs (BellBlock.getStateForPlacement).
+            blocks::BONSHO => {
+                let l = shared::signal::DIRS4[shared::signal::index4(look) as usize];
+                let sturdy = |d: [i32; 3]| self.world.get(shared::signal::add(cell, d)).is_some_and(|(b, _)| blocks::opaque(b));
+                match shared::bonsho::placement(if cell == pos { [0, 1, 0] } else { normal }, l, sturdy) {
+                    Some(m) => m,
+                    None => return false,
+                }
+            }
             // Une lanterne ne tient pas au plafond.
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
