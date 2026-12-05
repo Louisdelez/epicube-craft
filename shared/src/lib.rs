@@ -65,6 +65,7 @@ pub mod pays;
 pub mod kori;
 pub mod maizokin;
 pub mod jingu;
+pub mod kozan;
 pub mod kurayami;
 pub mod shiren;
 pub mod shukuba;

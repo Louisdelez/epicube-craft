@@ -1029,11 +1029,11 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami|Dojo|Epave|Wako|Minasoko|Shukuba> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp|Yashiki|Jingu|Ryugu|Kurayami|Dojo|Epave|Wako|Minasoko|Shukuba|Kozan> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami, Kind::Dojo, Kind::Epave, Kind::Wako, Kind::Minasoko, Kind::Shukuba].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp, Kind::Yashiki, Kind::Jingu, Kind::Ryugu, Kind::Kurayami, Kind::Dojo, Kind::Epave, Kind::Wako, Kind::Minasoko, Kind::Shukuba, Kind::Kozan].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = match s.kind {
                     Kind::Yagura => 30,
@@ -1076,6 +1076,11 @@ impl Server {
                     let at = p.world([31, 1, 39]);
                     srv.spawn = [at[0] as f64 + 0.5, at[1] as f64 + 0.05, at[2] as f64 + 0.5];
                     eprintln!("dojo en {:?}", p.origin);
+                }
+                // Les galeries de mine : dans la salle de depart.
+                if s.kind == Kind::Kozan {
+                    srv.spawn = [s.x as f64 + 0.5, s.y as f64 + 1.05, s.z as f64 + 0.5];
+                    eprintln!("galeries de mine en {:?}", (s.x, s.y, s.z));
                 }
                 // Le relais enseveli : sur la tete de sa tour, au ras du sol.
                 if s.kind == Kind::Shukuba {
@@ -7034,7 +7039,11 @@ mod dim_tests {
         let mut srv = Server::new(SEED.n, None);
         let (cx, cz) = (0..40)
             .flat_map(|cx| (0..40).map(move |cz| (cx, cz)))
-            .find(|(cx, cz)| shared::gen::generate(0, SEED, *cx, *cz).b.contains(&SPAWNER))
+            .find(|(cx, cz)| {
+                // Une taniere : sa stele et ses deux coffres (pas le repaire de jorogumo d'une galerie de mine).
+                let c = shared::gen::generate(0, SEED, *cx, *cz);
+                c.b.contains(&SPAWNER) && c.b.iter().filter(|b| **b == shared::blocks::CHEST).count() >= 2
+            })
             .expect("une taniere");
         srv.world.ensure((cx, cz));
         // Les coffres poses par la generation sont garnis des que le chunk existe.

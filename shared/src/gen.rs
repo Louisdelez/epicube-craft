@@ -3100,7 +3100,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     }
 
     // Galeries de mine abandonnees : couloirs de 3 x 3, etais de bois, rails, toiles et coffres.
-    for g in mineshaft(seed, x0.div_euclid(MINE_REGION), z0.div_euclid(MINE_REGION)) {
+    // (Generation 2 : les galeries de `kozan`, posees avec les structures.)
+    let old_mines = if seed.deep() { Vec::new() } else { mineshaft(seed, x0.div_euclid(MINE_REGION), z0.div_euclid(MINE_REGION)) };
+    for g in old_mines {
         let y = g.from[1] as usize;
         let side = [g.dir[1], g.dir[0]];
         for t in 0..=g.len {

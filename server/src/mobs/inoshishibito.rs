@@ -164,8 +164,15 @@ impl Server {
             self.spawn_mob(kind, Vec3::from(p), 0.0, mk::max_hp(kind));
             // Les cristaux reiseki des aiguilles du Zenith, les sazae-oni de la pagode, le neko de la yamauba et le
             // villageois de la kamakura ne s'equipent pas.
-            if !matches!(kind, mk::REISEKI | mk::SAZAE_ONI | mk::NEKO | mk::VILLAGER) {
+            if !matches!(kind, mk::REISEKI | mk::SAZAE_ONI | mk::NEKO | mk::VILLAGER | mk::CHEST_CART) {
                 self.monster_finalize(id);
+            }
+            // Le daihachi a malle des galeries de mine garde le butin de la mine abandonnee.
+            if kind == mk::CHEST_CART {
+                let q = [p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32];
+                let mut loot = shared::gen::chest_loot(0, self.world.graine(), q, shared::structures::LOOT_MINE);
+                loot.resize(mk::cargo_slots(kind), None);
+                self.world.cargo.insert(id, loot);
             }
             if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
                 m.pet.kept = true;
