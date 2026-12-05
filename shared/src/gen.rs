@@ -1976,6 +1976,40 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::MAKIMONO, 1, 1, 0.1),
         (crate::makie::template(crate::makie::SENTRY), 2, 2, 0.25),
     ];
+    // Le torii en ruine de la generation 2 (ruined_portal) : obsidienne, silex, fer et or en pepites, briquet, l'or des
+    // armes, des outils et des armures, la pomme doree, et, rares, le bajo d'or, un bloc d'or, une cloche, la pomme divine.
+    let ruin2: [(u16, i32, i32, f32); 17] = [
+        (OBSIDIAN as u16, 1, 2, 0.5),
+        (items::FLINT, 1, 4, 0.5),
+        (items::IRON_NUGGET, 9, 18, 0.5),
+        (items::LIGHTER, 1, 1, 0.5),
+        (items::KIN_RINGO, 1, 1, 0.2),
+        (items::GOLD_NUGGET, 4, 24, 0.2),
+        (items::tool_id(items::SWORD, 6), 1, 1, 0.2),
+        (items::tool_id(items::AXE, 6), 1, 1, 0.15),
+        (items::tool_id(0, 6), 1, 1, 0.15),
+        (items::armor_id(0, 3), 1, 1, 0.15),
+        (items::armor_id(3, 3), 1, 1, 0.15),
+        (items::GOLD_INGOT, 2, 8, 0.1),
+        (items::BAJO_GOLD, 1, 1, 0.07),
+        (items::CARROT_ITEM, 4, 12, 0.05),
+        (crate::blocks::GOLD_BLOCK as u16, 1, 2, 0.02),
+        (crate::blocks::BONSHO as u16, 1, 1, 0.02),
+        (items::KIN_RINGO_KAMI, 1, 1, 0.02),
+    ];
+    // Le campement de ronin abandonne : ce que les ronin ont laisse en partant.
+    let camp: [(u16, i32, i32, f32); 10] = [
+        (items::BREAD, 1, 3, 0.5),
+        (items::COAL, 2, 6, 0.5),
+        (items::STRING, 1, 4, 0.4),
+        (items::ARROW, 3, 8, 0.4),
+        (TORCH as u16, 2, 5, 0.4),
+        (items::FLINT, 1, 3, 0.3),
+        (items::KOBAN, 1, 3, 0.3),
+        (items::armor_id(0, 0), 1, 1, 0.2),
+        (items::tool_id(items::SWORD, 2), 1, 1, 0.1),
+        (items::MAKIMONO, 1, 1, 0.05),
+    ];
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
@@ -1984,7 +2018,9 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, st::LOOT_SHRINE) => Some(&shrine),
         (_, st::LOOT_TOMB) => Some(&tomb),
         (_, st::LOOT_TEMPLE) => Some(&temple),
+        (_, st::LOOT_RUIN) if seed.deep() => Some(&ruin2),
         (_, st::LOOT_RUIN) => Some(&ruin),
+        (_, st::LOOT_CAMP) => Some(&camp),
         (_, st::LOOT_IGLOO) => Some(&igloo),
         (_, st::LOOT_OUTPOST) => Some(&outpost),
         _ => None,

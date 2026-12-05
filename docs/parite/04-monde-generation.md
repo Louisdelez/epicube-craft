@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 3 | 9 | 12 |
-| 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 10 | 10 |
+| 7c. Petits ouvrages de décoration | 6 | 1 | 2 | 3 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **51** | **93** | **88** |
+| **Total** | **232** | **53** | **94** | **85** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -284,15 +284,15 @@ aléatoire, timidité).
 | `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | « Kamakura » (ensemble des kamakura 32/8 ; plaines enneigées, taïga enneigée, pentes enneigées) : dôme de neige, tunnel, fenêtres de glace, futon, établi, four ; une sur deux a sa cave : trappe, puits à échelle de 12 à 33 cases, salle de pierre moussue (alambic, chaudron, coffre à la pomme dorée), deux geôles à barreaux avec un villageois et un tsukimono (`structures::kamakura`) | `différent` : l'alambic est vide (pas de fiole de faiblesse), pas de panneaux | « Kamakura » : hutte de neige à cave secrète |
 | `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | — | `absent` | « Yashiki hanté d'Aokigahara » : manoir de samouraï aux salles piégées |
 | `pillager_outpost` (fréquence 0,2, hors des villages) | pillards, raids | « Yagura des rōnin » (E6d) : tour de guet (socle de pierre, étages de shirakaba, poteaux de keyaki, plate-forme et coffre `LOOT_OUTPOST` : dokyu, vivres, keyaki, matériel d'archer, makimono, gabarits de la sentinelle, horagai à l'un des quatre airs calmes), deux à quatre abords (cages du Nio, cage de deux kesaran, jinmaku, makiwara, tas de bois), dans les pays de l'avant-poste ; le Nio de la cage n'est pas fabriqué ; seul le nobushi y naît (un sur seize est chef, sa hata donne le mauvais présage) — `structures::yagura`, `yagura_pieces`, `in_outpost` | `identique` : une seule forme de tour, des abords posés autour d'elle plutôt qu'assemblés par plaques | — |
-| `ruined_portal` (standard) | obsidienne, or, accès rapide au Nether | Torii en ruine : cadre d'obsidienne incomplet, coffre — `shared/src/structures.rs:308-322` | `différent` : un seul modèle, pas d'or ni d'obsidienne pleureuse, densité de la grille commune | — |
-| `ruined_portal_desert` / `_jungle` / `_swamp` / `_mountain` / `_ocean` | variantes selon le lieu | — | `absent` | torii en ruine ensablé, envahi de lianes, à demi noyé, perché, englouti |
+| `ruined_portal` (standard) | obsidienne, or, accès rapide au Nether | Torii en ruine (génération 2, ensemble 40/15, tous les pays) : cadre d'obsidienne toujours incomplet, un sur vingt géant ; sol de roche de Yomi qui s'éclaircit en s'éloignant, roche ardente, une case de lave (roche ardente au froid et sous l'eau), pierre moussue ; éclats d'obsidienne, blocs d'or, coffre au butin de l'or (`LOOT_RUIN` : obsidienne, silex, pépites, briquet, armes, outils et armures d'or, pomme dorée, bajo d'or, cloche, pomme divine) ; gravier à fouiller dessous — `structures::ruin_piece`, `ruin_column` | `différent` : pas d'obsidienne pleureuse (le bloc manque), un dessin de cadre (et sa forme géante) au lieu de treize, jamais couché | — |
+| `ruined_portal_desert` / `_jungle` / `_swamp` / `_mountain` / `_ocean` | variantes selon le lieu | Sortes du torii en ruine (`RuinKind`) selon le pays : ensablé au désert (une ou deux cases sous le sable), envahi de mousse et de lianes à la jungle, à demi noyé au marais, pris dans la montagne dans sa poche d'air (ou posé dessus), englouti au fond de la mer ; ailleurs à la surface ou sous terre dans sa poche d'air ; à la surface, posé là où trois coins touchent le sol — démo `torii:<sorte>` | `identique` | — |
 | `mineshaft` (fréquence 0,004/chunk) | rails, coffres, araignées de grotte | Galeries de mine : carrefour, 4 bras, embranchements, rails, coffres — `shared/src/gen.rs:282-310`, `:1053-1105` | `différent` : 1 région de 36 chunks sur 2,5 (≈ 1/90 chunks, 2,8× plus fréquent) mais bien plus petites ; coffres posés au sol, pas de chariots ni de stèle d'araignées | — |
 | `mineshaft_mesa` (badlands, bois sombre, affleure) | mine en surface | — | `absent` | « Galeries de Shigaraki » |
 | `stronghold` (128 forts en anneaux, portail de l'End à 12 cadres) | chemin vers l'End | — | `absent` | « Chika-jingū » : sanctuaire souterrain aux 12 socles de magatama, bibliothèque de rouleaux |
 | `ancient_city` (sombres profondeurs, Y −27) | butin rare, gardien | — | `absent` | « Cité engloutie de Kurayami » |
 | `trial_chambers` (34/12, Y ≤ −20, taille 20) | épreuves de combat, clés, coffres-forts | — | `absent` | « Dōjō des épreuves » : sceaux d'épreuve qui libèrent des vagues d'adversaires |
 | `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
-| `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | — (contenu MC lu seulement par les noms de pools : camp, tente, arbres) | `absent` | « Campement de rōnin abandonné » |
+| `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | « Campement de rōnin abandonné » (génération 2, ensemble 37/8, forêts et taïgas) : irori éteint sur la terre battue, deux troncs couchés, tente de toile brune et son coffre (`LOOT_CAMP` : pain, charbon, fil, flèches, torches, silex, koban, casque de cuir, katana de fer, makimono), tonneau, botte de paille — `structures::camp` | `différent` : le contenu de Minecraft n'est connu que par les noms de ses pools ; un seul campement, sans arbres propres | — |
 | `monument` (mer profonde ; gardiens, éponges, or) | donjon marin | — | `absent` | « Ryūgū-jō » : palais englouti du roi dragon, gardé par des umibōzu |
 | `ocean_ruin_cold` / `ocean_ruin_warm` | ruines sous-marines | — | `absent` | « Torii engloutis » (pierre froide / corail) |
 | `shipwreck` / `shipwreck_beached` | épaves, cartes au trésor | — | `absent` | « Épave de kitamaebune » échouée ou coulée |
@@ -305,7 +305,7 @@ aléatoire, timidité).
 | `monster_room` (10 essais/chunk + 4 profonds ; il faut 1 à 5 ouvertures sur une grotte ; 2 coffres max, stèle zombie/squelette/araignée) | donjon à stèle | Tanière : salle 7 × 7 × 5 de pierre moussue, stèle, 2 coffres, 1 chunk sur 14, Y 16..99 (MC −48..35) — `shared/src/gen.rs:1107-1131` | `différent` : posée même loin de toute grotte, toujours 2 coffres | — |
 | `amethyst_geode` (1 chunk sur 24, Y −58..30, 4 couches dont 8,3 % d'améthyste bourgeonnante, fissure 95 %) | cristaux qui repoussent | Géode : basalte + cristal + vide, rayon 5–7, 1 région de 16 chunks sur 3,3 (≈ 1/53 chunks), Y 12..96 (MC −52..32) — `shared/src/gen.rs:312-320`, `:1031-1051` | `différent` : 2× plus rare, pas de cristal qui pousse, pas de fissure ; la couche de calcite (hōkai-seki) y est depuis D7b | — |
 | `fossil_upper` / `fossil_lower` (1 chunk sur 64) | os, décor, charbon/diamant | — | `absent` | « Os de dragon » (ryūkotsu) enfouis |
-| `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | — | `absent` | « Puits des dunes » (ido de pierre) |
+| `desert_well` (1 chunk sur 1 000 dans le désert) | eau en désert, archéologie | Puits du désert (génération 2, un chunk du désert sur mille, sur le sable) : bassin de grès, eau en croix, margelle, quatre piliers, toit de demi-dalles ; deux cases de sable à fouiller sous l'eau (table du puits) — `structures::desert_well` | `identique` | — |
 | `iceberg_packed` (1/16) / `iceberg_blue` (1/200), `blue_ice` | glace, navigation | icebergs de glace tassée au centre d'un tronçon sur 16 des mers d'Okhotsk, cœur de glace bleue 1 fois sur 12 (≈ 1/192) — `gen::ice_features` (E2d) | `différent` : forme refaite à la main, l'iceberg reste dans son tronçon | « Ryūhyō » (glaces dérivantes) |
 | `ice_spike` (3/chunk) | pics de glace | — | `absent` | (vient avec la Forêt de juhyō) |
 

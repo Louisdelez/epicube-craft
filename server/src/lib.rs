@@ -1022,16 +1022,31 @@ impl Server {
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
-        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura> : devant le plus proche ouvrage de ce genre.
+        // EPICUBE_DEMO=ouvrage:<Shrine|Kofun|Temple|Ruin|Hut|Kamakura|Yagura|Camp> : devant le plus proche ouvrage de ce genre.
         if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("ouvrage:").map(str::to_string)) {
             use shared::structures::{self as st, Kind};
             let seed = srv.world.graine();
-            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura].into_iter().find(|k| format!("{k:?}") == v);
+            let kind = [Kind::Shrine, Kind::Kofun, Kind::Temple, Kind::Ruin, Kind::Hut, Kind::Kamakura, Kind::Yagura, Kind::Camp].into_iter().find(|k| format!("{k:?}") == v);
             if let Some(s) = kind.and_then(|k| st::find(seed, k, 0, 0, 12000)) {
                 let back = if s.kind == Kind::Yagura { 30 } else { 12 };
                 let (x, z) = (s.x + 2, s.z - back);
                 let h = gen::generate(0, seed, x.div_euclid(16), z.div_euclid(16)).top(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize).unwrap_or(s.y as usize);
                 srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
+            }
+        }
+        // EPICUBE_DEMO=torii:<Surface|Underground|Buried|Overgrown|Sunken|Mountain|Drowned> : devant le plus proche torii en
+        // ruine de cette sorte (generation 2), a hauteur de son cadre.
+        if let Some(v) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("torii:").map(str::to_string)) {
+            use shared::structures as st;
+            let seed = srv.world.graine();
+            let found = st::sites_in(seed, &[shared::haichi::RUINED_PORTALS], 0, 0, 12000).into_iter().find(|l| format!("{:?}", st::RUIN_KINDS[l.pieces[0].depth as usize]) == v);
+            if let Some(l) = found {
+                let p = l.pieces[0];
+                let pocket = st::RUIN_KINDS[p.depth as usize].pocket();
+                let at = p.world([0, 1, if pocket { -2 } else { -9 }]);
+                let y = if pocket { at[1] } else { gen::generate(0, seed, at[0].div_euclid(16), at[2].div_euclid(16)).top(at[0].rem_euclid(16) as usize, at[2].rem_euclid(16) as usize).map_or(at[1], |t| t as i32 + 1) };
+                srv.spawn = [at[0] as f64 + 0.5, y as f64 + 0.05, at[2] as f64 + 0.5];
+                eprintln!("torii {v} en {:?}, rotation {}", p.origin, p.rot);
             }
         }
         // Aide au developpement : EPICUBE_DEMO=lointain fait apparaitre le joueur tout pres de la bordure du monde.

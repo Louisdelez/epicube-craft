@@ -70,9 +70,11 @@ pub const SHRINES: usize = 16;
 pub const NETHER_COMPLEXES: usize = 17;
 pub const NETHER_FOSSILS: usize = 18;
 pub const END_CITIES: usize = 19;
+/// Les campements de ronin abandonnes (abandoned_camp, 26.x : 37/8).
+pub const CAMPS: usize = 20;
 
 /// Les ensembles de Minecraft (espacement, separation, sel), et les sanctuaires propres a Epicube.
-pub const SETS: [Set; 20] = [
+pub const SETS: [Set; 21] = [
     set("villages", 34, 8, 10387312),
     set("tombes du désert", 32, 8, 14357617),
     set("kamakura", 32, 8, 14357618),
@@ -93,6 +95,7 @@ pub const SETS: [Set; 20] = [
     set("forteresses de Yomi", 27, 4, 30084232),
     set("fossiles de Yomi", 2, 1, 14357921),
     tri(set("cités du Zénith", 20, 11, 10387313)),
+    set("campements abandonnés", 37, 8, 70254917),
 ];
 
 /// Le chunk de depart que tire la case de l'ensemble qui contient le chunk (cx, cz).

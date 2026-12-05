@@ -31,6 +31,8 @@ pub enum Kind {
     Kamakura,
     /// Yagura des ronin, la tour de guet des nobushi (l'avant-poste des pillards).
     Yagura,
+    /// Campement de ronin abandonne (le campement abandonne des forets).
+    Camp,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Hut => "Cabane de la yamauba",
             Kind::Kamakura => "Kamakura",
             Kind::Yagura => "Yagura des rōnin",
+            Kind::Camp => "Campement de rōnin abandonné",
         }
     }
 }
@@ -57,6 +60,7 @@ pub const LOOT_TEMPLE: u8 = 4;
 pub const LOOT_RUIN: u8 = 5;
 pub const LOOT_IGLOO: u8 = 6;
 pub const LOOT_OUTPOST: u8 = 7;
+pub const LOOT_CAMP: u8 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Site {
@@ -637,6 +641,287 @@ fn takigi(dx: i32, dy: i32, dz: i32) -> Cell {
     }
 }
 
+/// Les sortes de torii en ruine de la generation 2 (les placements des portails en ruine de Minecraft) : a la surface,
+/// sous terre dans sa poche d'air, ensable a demi au desert, envahi de mousse et de lianes a la jungle, a demi noye au
+/// marais, enfonce dans la montagne, englouti au fond de la mer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RuinKind {
+    Surface,
+    Underground,
+    Buried,
+    Overgrown,
+    Sunken,
+    Mountain,
+    Drowned,
+}
+
+pub const RUIN_KINDS: [RuinKind; 7] = [RuinKind::Surface, RuinKind::Underground, RuinKind::Buried, RuinKind::Overgrown, RuinKind::Sunken, RuinKind::Mountain, RuinKind::Drowned];
+
+impl RuinKind {
+    /// Le torii est-il pris dans la roche, dans sa poche d'air ?
+    pub fn pocket(self) -> bool {
+        matches!(self, RuinKind::Underground | RuinKind::Mountain)
+    }
+
+    /// Est-il sous l'eau (la lave y devient roche ardente) ?
+    pub fn wet(self) -> bool {
+        matches!(self, RuinKind::Sunken | RuinKind::Drowned)
+    }
+
+    /// La part des pierres qui moussent (mossiness).
+    pub fn moss(self) -> f32 {
+        match self {
+            RuinKind::Overgrown | RuinKind::Drowned => 0.8,
+            RuinKind::Sunken => 0.5,
+            RuinKind::Buried => 0.0,
+            _ => 0.2,
+        }
+    }
+
+    /// Des lianes pendent-elles a l'obsidienne (jungle, marais) ?
+    pub fn vines(self) -> bool {
+        matches!(self, RuinKind::Overgrown | RuinKind::Sunken)
+    }
+}
+
+/// La sorte que le pays demande (les setups de RuinedPortalStructure) ; la plaine et la montagne tirent a pile ou face.
+pub fn ruin_kind(p: crate::pays::Pays, roll: u32) -> RuinKind {
+    use crate::pays::Pays::*;
+    match p {
+        Desert => RuinKind::Buried,
+        Jungle | SparseJungle | BambooJungle => RuinKind::Overgrown,
+        Swamp | MangroveSwamp => RuinKind::Sunken,
+        _ if p.is_ocean() => RuinKind::Drowned,
+        Badlands | ErodedBadlands | WoodedBadlands | WindsweptHills | WindsweptGravellyHills | WindsweptForest | SavannaPlateau | WindsweptSavanna | StonyShore | Meadow | FrozenPeaks | JaggedPeaks | StonyPeaks | SnowySlopes | CherryGrove => {
+            if roll % 2 == 0 {
+                RuinKind::Mountain
+            } else {
+                RuinKind::Surface
+            }
+        }
+        _ if roll % 2 == 0 => RuinKind::Underground,
+        _ => RuinKind::Surface,
+    }
+}
+
+/// Le froid eteint la lave des ruines (can_be_cold) : la neige, les mers gelees, les cimes.
+fn ruin_cold(p: crate::pays::Pays) -> bool {
+    use crate::pays::Pays::*;
+    p.family() == Biome::Snow || matches!(p, FrozenOcean | DeepFrozenOcean | FrozenRiver | FrozenPeaks | JaggedPeaks | SnowySlopes | Grove | IceSpikes)
+}
+
+/// Un torii sur vingt est geant (giant_portal, 5 %).
+pub fn ruin_giant(p: &Placed) -> bool {
+    p.seed % 20 == 7
+}
+
+/// Le cadre d'un torii en ruine : de `a` a `b` en largeur, de 0 a `top` en hauteur ; (dx, dy) y a-t-il de
+/// l'obsidienne ? Il en manque toujours : jamais un cadre complet.
+fn ruin_frame(dx: i32, dy: i32, giant: bool, seed: u32) -> Option<bool> {
+    let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
+    if !(a..=b).contains(&dx) || !(0..=top).contains(&dy) {
+        return None;
+    }
+    let frame = dx == a || dx == b || dy == 0 || dy == top;
+    let missing = hash(dx, dy, 41, seed) % 4 == 0 || (dx == b && dy == top - 1);
+    Some(frame && !missing)
+}
+
+/// Pose un torii en ruine : sa sorte vient du pays, sa hauteur de sa sorte (au plus bas du sol sous lui, quelques cases
+/// sous le sable, au hasard sous terre ou dans la montagne, au fond de l'eau). La sorte va dans `depth`.
+fn ruin_piece(rng: &mut Rng, pays: crate::pays::Pays, at: [i32; 3], sea: i32, ground: &dyn Fn(i32, i32) -> i32) -> Placed {
+    let [x, g, z] = at;
+    let mut kind = ruin_kind(pays, rng.next() >> 3);
+    // A la surface, le torii repose la ou trois de ses quatre coins touchent le sol (findSuitableY) : au deuxieme plus
+    // bas des coins, a demi pris dans la pente.
+    let mut corners = [(-3, -3), (-3, 3), (3, -3), (3, 3)].map(|(a, b)| ground(x + a, z + b));
+    corners.sort();
+    let low = corners[1];
+    if !kind.wet() && low <= sea {
+        kind = RuinKind::Sunken;
+    }
+    let y = match kind {
+        RuinKind::Buried => g - rng.range(1, 3),
+        RuinKind::Underground if g - 12 > 24 => rng.range(20, g - 12),
+        RuinKind::Mountain if g - 15 > sea + 6 => rng.range(sea + 5, g - 15),
+        RuinKind::Underground | RuinKind::Mountain => {
+            kind = RuinKind::Surface;
+            low
+        }
+        _ => low,
+    };
+    let rot = rng.range(0, 4) as u8;
+    haichi::place(&VILLAGE_PLAN, P_RUIN, [x, y.clamp(4, H as i32 - 16), z], rot, kind as u8, rng.next())
+}
+
+/// La part d'un torii en ruine dans une colonne (x, z) du chunk : sa poche d'air, son sol de roche de Yomi (un peu de
+/// roche ardente, une case de lave sauf au froid ou sous l'eau) et de pierre moussue qui epouse le terrain, son cadre
+/// d'obsidienne, ses eclats, ses blocs d'or, son coffre, ses lianes ; dessous, du gravier a fouiller.
+fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2], h: i32, sea: i32) {
+    let [lx, lz] = at;
+    let [x, z] = w;
+    let kind = RUIN_KINDS[p.depth as usize % RUIN_KINDS.len()];
+    let giant = ruin_giant(p);
+    let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
+    let d = p.local([x, p.origin[1], z]);
+    let (dx, dz) = (d[0], d[2]);
+    let y0 = p.origin[1];
+    let roll = |k: i32| (hash(x, k, z, p.seed) % 1000) as f32 / 1000.0;
+    let put = |c: &mut Chunk, y: i32, blk: B, m: u8| {
+        if (2..H as i32 - 2).contains(&y) {
+            let i = idx(lx, y as usize, lz);
+            c.b[i] = blk;
+            c.m[i] = if blk == CHEST { m } else { crate::hinagata::turn_meta(blk, m, 0, p.rot) };
+        }
+    };
+    let air = |y: i32| if kind.wet() && y <= sea { WATER } else { AIR };
+    let near = (a - 2..=b + 2).contains(&dx) && dz.abs() <= 2;
+    // La poche d'air autour du torii pris dans la roche.
+    if kind.pocket() && near {
+        for y in y0 + 1..=y0 + top + 1 {
+            put(c, y, AIR, 0);
+        }
+    }
+    let fy = if kind.pocket() { y0 } else { h };
+    // Le sol : la roche de Yomi deborde du torii et s'eclaircit en s'eloignant ; au bord, de la pierre moussue.
+    let mid = (a + b) as f32 / 2.0;
+    let dist = ((dx as f32 - mid).powi(2) + (dz * dz) as f32).sqrt();
+    let reach = if giant { 6.0 } else { 4.5 };
+    if dist <= reach && roll(1) < 1.0 - dist / reach * 0.7 {
+        let blk = if (dx, dz) == (b, -2) {
+            if ruin_cold(l.pays) || kind.wet() { crate::awa::ARDENT } else { LAVA }
+        } else if dist > reach * 0.6 && roll(3) < 0.4 {
+            if roll(4) < kind.moss() { MOSS } else { COBBLE }
+        } else if roll(2) < 0.07 {
+            crate::awa::ARDENT
+        } else {
+            ABYSS_ROCK
+        };
+        put(c, fy, blk, 0);
+    }
+    // Dessous, du gravier a fouiller (les ruines enfouies), un sur vingt-trois de la table rare.
+    if near {
+        for y in fy - 2..fy {
+            let r = hash(x, y, z, l.site.seed);
+            if r % 4 == 1 && (2..H as i32).contains(&y) && natural(c.get(lx, y as usize, lz)) {
+                let table = if r % 23 == 2 { crate::hakkutsu::TRAIL_RARE } else { crate::hakkutsu::TRAIL };
+                put(c, y, crate::hakkutsu::HORI_JARI, crate::hakkutsu::meta(table));
+            }
+        }
+    }
+    // Le cadre, debout dans son plan ; le vide du cadre ne creuse pas le sable qui l'ensevelit.
+    if dz == 0 && (a..=b).contains(&dx) {
+        for dy in 0..=top {
+            let y = y0 + dy;
+            match ruin_frame(dx, dy, giant, p.seed) {
+                Some(true) => put(c, y, OBSIDIAN, 0),
+                Some(false) if dy > 0 && (y > h || kind.pocket()) => put(c, y, air(y), 0),
+                _ => {}
+            }
+        }
+    }
+    // Les lianes accrochees a l'obsidienne, de part et d'autre du cadre.
+    if kind.vines() && dz.abs() == 1 && (a..=b).contains(&dx) {
+        for dy in 1..=top {
+            let y = y0 + dy;
+            if ruin_frame(dx, dy, giant, p.seed) == Some(true) && roll(10 + dy) < 0.45 && (2..H as i32 - 2).contains(&y) && c.get(lx, y as usize, lz) == AIR {
+                put(c, y, TSUTA, crate::tsuta::bit([0, 0, -dz]));
+            }
+        }
+    }
+    // Les eclats d'obsidienne, l'or que le temps a laisse, le coffre.
+    let gold = if giant { [(a - 2, -1), (b + 2, 2)] } else { [(a - 2, -1), (a - 2, -1)] };
+    match (dx, dz) {
+        (_, _) if (dx, dz) == (b + 1, 1) => put(c, fy + 1, CHEST, LOOT_RUIN),
+        (_, _) if ((dx, dz) == (a - 1, 1) || (dx, dz) == (b - 1, -1)) && roll(5) < 0.5 => put(c, fy + 1, OBSIDIAN, 0),
+        (_, _) if gold.contains(&(dx, dz)) && roll(6) < 0.7 => put(c, fy + 1, GOLD_BLOCK, 0),
+        _ => {}
+    }
+}
+
+/// Le puits du desert (desert_well) : un chunk du desert sur mille, sur le sable. Un bassin de gres de cinq sur cinq,
+/// l'eau en croix au milieu, une margelle aux demi-dalles, quatre piliers sous un toit de demi-dalles ; sous l'eau,
+/// deux cases de sable a fouiller (la table du puits).
+fn desert_well(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let r = hash(cx, 1913, cz, seed.wrapping_add(1913));
+    if r % 1000 != 0 {
+        return;
+    }
+    let (lx, lz) = (4 + ((r >> 10) % 8) as usize, 4 + ((r >> 14) % 8) as usize);
+    let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
+    if crate::gen::pays_at(seed, x, z) != crate::pays::Pays::Desert {
+        return;
+    }
+    let y = hs[lz][lx];
+    if c.get(lx, y as usize, lz) != SAND || y + 5 >= H as i32 {
+        return;
+    }
+    let stone = crate::ishi::block(crate::ishi::SAGAN);
+    let slab = crate::ishi::id(crate::ishi::SAGAN, crate::ishi::SLAB).unwrap_or(stone);
+    let water = |dx: i32, dz: i32| dx.abs() + dz.abs() <= 1;
+    for dz in -2..=2i32 {
+        for dx in -2..=2i32 {
+            let (px, pz) = ((lx as i32 + dx) as usize, (lz as i32 + dz) as usize);
+            let m = dx.abs().max(dz.abs());
+            for dy in -2..=4 {
+                let b = match dy {
+                    -2 | -1 => stone,
+                    0 if water(dx, dz) => WATER,
+                    0 => stone,
+                    1 if m == 2 && (dx == 0 || dz == 0) => slab,
+                    1 if m == 2 => stone,
+                    1 | 2 if dx.abs() == 1 && dz.abs() == 1 => stone,
+                    3 if m <= 1 && (dx, dz) == (0, 0) => stone,
+                    3 if m <= 1 => slab,
+                    _ => AIR,
+                };
+                let i = idx(px, (y + dy) as usize, pz);
+                c.b[i] = b;
+                c.m[i] = 0;
+            }
+        }
+    }
+    // Le sable a fouiller, sous deux des cases d'eau.
+    let cross = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)];
+    let (k1, k2) = ((r >> 18) as usize % 5, ((r >> 18) as usize + 1 + (r >> 21) as usize % 4) % 5);
+    for (k, dy) in [(k1, -1), (k2, -2)] {
+        let (dx, dz) = cross[k];
+        let i = idx((lx as i32 + dx) as usize, (y + dy) as usize, (lz as i32 + dz) as usize);
+        c.b[i] = crate::hakkutsu::HORI_SUNA;
+        c.m[i] = crate::hakkutsu::meta(crate::hakkutsu::WELL);
+    }
+}
+
+/// Les pays des campements abandonnes : les forets et les taigas.
+fn camp_land(p: crate::pays::Pays) -> bool {
+    use crate::pays::Pays::*;
+    matches!(p, Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | DappledForest | Taiga | SnowyTaiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | CherryGrove | WindsweptForest | Grove)
+}
+
+/// Le campement de ronin abandonne : un irori eteint sur la terre battue, deux troncs couches pour s'asseoir, une
+/// tente de toile brune et le coffre oublie dedans, un tonneau vide et une botte de paille.
+fn camp(dx: i32, dy: i32, dz: i32) -> Cell {
+    use crate::woods::{self as w, id};
+    let log = id(w::LOG, w::HINOKI);
+    let cloth = crate::dyes::wool(crate::dyes::BROWN);
+    let flat = dx * dx + dz * dz;
+    match (dx, dy, dz) {
+        (_, 0, _) if flat <= 5 => some(ARETSUCHI),
+        (0, 1, 0) => some(IRORI),
+        (-1..=1, 1, 3) => Some((log, w::AXIS_X)),
+        (3, 1, -1..=1) => Some((log, w::AXIS_Z)),
+        // La tente : un toit a deux pans, ouvert aux deux bouts.
+        (-5 | -3, 1, -5..=-2) => some(cloth),
+        (-4, 2, -5..=-2) => some(cloth),
+        (-4, 1, -5) => Some((CHEST, LOOT_CAMP)),
+        (-4, 1, -4..=-2) => some(AIR),
+        (4, 1, 4) => Some((TARU, 2)),
+        (5, 1, 4) => some(WARA),
+        (_, 1..=3, _) if flat <= 25 => some(AIR),
+        _ => None,
+    }
+}
+
 /// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
 /// dans le mur est ; une lanterne hitodama allumee, accrochee au support du levier du milieu, tient deploye un poussoir
 /// gluant dont la tete retient le bloc qui ferme une niche. Baisser le levier du milieu eteint la lanterne ; mais le
@@ -786,7 +1071,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -854,11 +1139,12 @@ pub const P_KAGO: u16 = 20;
 pub const P_JINMAKU: u16 = 21;
 pub const P_MAKIWARA: u16 = 22;
 pub const P_TAKIGI: u16 = 23;
+pub const P_CAMP: u16 = 24;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 24] = [
+pub static PIECES: [Template; 25] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -874,7 +1160,7 @@ pub static PIECES: [Template; 24] = [
     piece([-4, 0, -10], [4, 6, 4], &[], true),
     piece([-7, -2, -7], [7, 5, 7], &[], true),
     piece([-3, 0, -8], [6, 5, 8], &[], true),
-    Template { lo: [-3, -2, -2], hi: [4, 4, 2], conns: &[], rigid: false, beard: false },
+    Template { lo: [-6, -3, -6], hi: [7, 9, 6], conns: &[], rigid: true, beard: false },
     Template { lo: [-3, -6, -4], hi: [3, 5, 4], conns: &[], rigid: true, beard: false },
     piece([-4, -38, -5], [4, 5, 7], &[], true),
     piece([-4, 0, -4], [4, 21, 4], &[], true),
@@ -883,6 +1169,7 @@ pub static PIECES: [Template; 24] = [
     piece([-3, 0, -3], [3, 3, 3], &[], true),
     piece([-2, 0, -1], [2, 2, 1], &[], true),
     piece([-2, 0, -1], [2, 2, 1], &[], true),
+    piece([-6, 0, -6], [6, 4, 6], &[], true),
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1024,6 +1311,8 @@ pub struct Layout {
     pub top: B,
     pub sandy: bool,
     pub style: Style,
+    /// Le pays du depart.
+    pub pays: crate::pays::Pays,
 }
 
 impl Layout {
@@ -1041,7 +1330,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 8] = [(haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 9] = [(haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// Les pays ou se dresse un village (ceux des villages de Minecraft).
 pub fn village_land(p: crate::pays::Pays) -> bool {
@@ -1101,7 +1390,8 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::VILLAGES if village_land(pays) => (Kind::Village, P_CENTER),
         haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
         haichi::JUNGLE_TEMPLES if matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
-        haichi::RUINED_PORTALS if haichi::ring_land(pays) => (Kind::Ruin, P_RUIN),
+        haichi::RUINED_PORTALS => (Kind::Ruin, P_RUIN),
+        haichi::CAMPS if camp_land(pays) => (Kind::Camp, P_CAMP),
         haichi::SWAMP_HUTS if pays == crate::pays::Pays::Swamp => (Kind::Hut, P_HUT),
         haichi::IGLOOS if matches!(pays, crate::pays::Pays::SnowyTaiga | crate::pays::Pays::SnowyPlains | crate::pays::Pays::SnowySlopes) => (Kind::Kamakura, P_KAMAKURA),
         haichi::OUTPOSTS if outpost_land(pays) => (Kind::Yagura, P_YAGURA),
@@ -1118,7 +1408,12 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         let rot = rng.range(0, 4) as u8;
         let p = haichi::place(&VILLAGE_PLAN, t, [x, y.max(sea) + 3, z], rot, 0, rng.next());
         let site = Site { kind, x, z, y: p.origin[1], seed: own };
-        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays) });
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
+    if kind == Kind::Ruin {
+        let p = ruin_piece(&mut rng, pays, [x, y, z], sea, &ground);
+        let site = Site { kind, x, z, y: p.origin[1], seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays), pays });
     }
     if y <= sea + 1 || y > H as i32 - 40 {
         return None;
@@ -1142,7 +1437,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         vec![p]
     };
     let site = Site { kind, x, z, y: pieces[0].origin[1], seed: own };
-    Some(Layout { site, set, pieces, top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays) })
+    Some(Layout { site, set, pieces, top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert, style: Style::of(pays), pays })
 }
 
 /// Les structures de la generation 2 dont les pieces ou la barbe touchent le chunk (cx, cz).
@@ -1194,6 +1489,7 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Hut => &[haichi::SWAMP_HUTS],
         Kind::Kamakura => &[haichi::IGLOOS],
         Kind::Yagura => &[haichi::OUTPOSTS],
+        Kind::Camp => &[haichi::CAMPS],
     }
 }
 
@@ -1352,7 +1648,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_SHRINE => shrine(dx, dy, dz),
         P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed, true),
         P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
-        P_RUIN => ruin(dx, dy, dz, hash(dx, dy, dz, p.seed)),
+        P_CAMP => camp(dx, dy, dz),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),
@@ -1367,6 +1663,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
 /// Inscrit dans le chunk la part qui lui revient des structures de la generation 2 qui le touchent.
 fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
     let sea = seed.sea();
+    desert_well(c, seed, cx, cz, hs);
     for l in near_chunk(seed, cx, cz) {
         for (p, t) in l.parts() {
             for lz in 0..16usize {
@@ -1376,6 +1673,10 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                         continue;
                     }
                     let h = hs[lz][lx];
+                    if p.t == P_RUIN {
+                        ruin_column(c, &l, p, [lx, lz], [x, z], h, sea);
+                        continue;
+                    }
                     let street = (P_STRAIGHT..=P_END).contains(&p.t);
                     if street {
                         // La rue suit le sol : la rue du style, ou un ponton de planches au-dessus de l'eau.
@@ -1496,6 +1797,81 @@ mod tests {
         assert!(in_outpost(DEEP, inside[0], inside[1], inside[2]));
         assert!(!in_outpost(DEEP, inside[0] + 60, inside[1], inside[2] + 60));
         assert!(!in_outpost(DEEP, inside[0], inside[1] + 40, inside[2]));
+    }
+
+    /// E6e : les torii en ruine de la generation 2 prennent la sorte de leur pays ; chacun a de l'obsidienne mais jamais
+    /// un cadre entier, son coffre au butin de l'or, son sol de roche de Yomi ; l'ensable a le pied sous le sable, le
+    /// souterrain est sous la terre dans sa poche d'air, l'englouti sous l'eau, l'envahi porte des lianes. Le puits du
+    /// desert garde son eau et son sable a fouiller ; le campement abandonne, son irori eteint et son coffre.
+    #[test]
+    fn ruins_wells_and_camps() {
+        let mut cache = HashMap::new();
+        let ruins = sites_in(DEEP, &[haichi::RUINED_PORTALS], 0, 0, 9000);
+        let mut seen = std::collections::HashSet::new();
+        for l in &ruins {
+            let p = l.pieces[0];
+            let kind = RUIN_KINDS[p.depth as usize];
+            assert!(kind == ruin_kind(l.pays, 0) || kind == ruin_kind(l.pays, 1) || matches!(kind, RuinKind::Surface | RuinKind::Sunken), "{kind:?} au pays {:?}", l.pays);
+            if !seen.insert(kind) {
+                continue;
+            }
+            let giant = ruin_giant(&p);
+            let mut count = HashMap::new();
+            let mut chest = None;
+            for y in p.origin[1] - 3..=p.origin[1] + 14 {
+                for x in p.lo[0]..=p.hi[0] {
+                    for z in p.lo[2]..=p.hi[2] {
+                        let (b, m) = block_at(&mut cache, [x, y, z]);
+                        *count.entry(b).or_insert(0) += 1;
+                        if b == CHEST && m == LOOT_RUIN {
+                            chest = Some([x, y, z]);
+                        }
+                    }
+                }
+            }
+            let obsidian = count.get(&OBSIDIAN).copied().unwrap_or(0);
+            let full = if giant { 22 } else { 14 };
+            assert!((4..full + 2).contains(&obsidian), "{kind:?} : {obsidian} obsidiennes");
+            assert!(count.get(&ABYSS_ROCK).copied().unwrap_or(0) >= 6, "{kind:?} : la roche de Yomi");
+            let chest = chest.unwrap_or_else(|| panic!("{kind:?} : le coffre"));
+            let loot = crate::gen::chest_loot(0, DEEP, chest, LOOT_RUIN);
+            assert!(loot.iter().flatten().count() >= 1);
+            let surface = crate::chikei::top_at(DEEP.n, p.origin[0], p.origin[2]);
+            match kind {
+                RuinKind::Buried => assert!(p.origin[1] < surface, "ensable"),
+                RuinKind::Underground | RuinKind::Mountain => {
+                    assert!(p.origin[1] + 8 < surface, "dans la roche");
+                    assert_eq!(block_at(&mut cache, p.world([0, 2, 1])).0, AIR, "la poche d'air");
+                }
+                RuinKind::Drowned => assert_eq!(block_at(&mut cache, p.world([0, 5, 0])).0, WATER, "sous l'eau"),
+                RuinKind::Overgrown => assert!(count.get(&TSUTA).copied().unwrap_or(0) >= 1, "des lianes"),
+                _ => {}
+            }
+        }
+        assert!(seen.len() >= 5, "sortes rencontrees : {seen:?}");
+
+        // Le puits du desert.
+        let well = (-400..400)
+            .flat_map(|cz| (-400..400).map(move |cx| (cx, cz)))
+            .filter(|&(cx, cz)| hash(cx, 1913, cz, DEEP.wrapping_add(1913)) % 1000 == 0)
+            .find_map(|(cx, cz)| {
+                let c = generate(0, DEEP, cx, cz);
+                (0..16 * 16 * H).find(|i| c.b[*i] == crate::hakkutsu::HORI_SUNA && c.m[*i] == crate::hakkutsu::meta(crate::hakkutsu::WELL)).map(|i| (c, i))
+            });
+        let (c, i) = well.expect("un puits du desert");
+        let (lx, y, lz) = (i % 16, i / 256, (i / 16) % 16);
+        let water = (0..4).filter_map(|k| y.checked_add(k)).any(|yy| c.get(lx, yy, lz) == WATER);
+        assert!(water, "de l'eau au-dessus du sable a fouiller");
+        assert!(c.b.iter().filter(|b| **b == crate::ishi::block(crate::ishi::SAGAN)).count() >= 40);
+
+        // Le campement abandonne.
+        let s = super::find(DEEP, Kind::Camp, 0, 0, 16000).expect("un campement");
+        let p = layout_of(DEEP, &s).unwrap().pieces[0];
+        assert!(camp_land(crate::gen::pays_at(DEEP, s.x, s.z)));
+        assert_eq!(block_at(&mut cache, p.world([0, 1, 0])), (IRORI, 0), "l'irori eteint");
+        assert_eq!(block_at(&mut cache, p.world([-4, 1, -5])), (CHEST, LOOT_CAMP));
+        assert_eq!(block_at(&mut cache, p.world([-4, 2, -3])).0, crate::dyes::wool(crate::dyes::BROWN));
+        assert!(crate::gen::chest_loot(0, DEEP, p.world([-4, 1, -5]), LOOT_CAMP).iter().flatten().count() >= 1);
     }
 
     fn block_at(cache: &mut HashMap<(i32, i32), Chunk>, p: [i32; 3]) -> (B, u8) {
