@@ -163,7 +163,9 @@ pub fn generate(seed: Seed, cx: i32, cz: i32) -> Chunk {
             decorate(&mut r, seed, ncx, ncz);
         }
     }
-    r.center()
+    let mut c = r.center();
+    crate::tenku::paint(&mut c, seed, cx, cz);
+    c
 }
 
 /// Le dessus de la pierre dans la region, s'il y en a.
@@ -295,9 +297,9 @@ pub fn exit_target(seed: Seed, gate: [i32; 3]) -> ([i32; 2], Option<i32>) {
     }
 }
 
-/// Les sazae-oni des cites celestes qui tombent dans ce chunk (les cites viennent avec E9b).
-pub fn city_guards(_seed: Seed, _cx: i32, _cz: i32) -> Vec<([f64; 3], u8)> {
-    Vec::new()
+/// Les sazae-oni des cites celestes qui tombent dans ce chunk.
+pub fn city_guards(seed: Seed, cx: i32, cz: i32) -> Vec<([f64; 3], u8)> {
+    crate::tenku::guards(seed, cx, cz)
 }
 
 #[cfg(test)]

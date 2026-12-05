@@ -12,7 +12,14 @@ pub(crate) const S_POP: u8 = 2;
 impl Server {
     /// L'objet expose dans la tokonoma en `pos`.
     pub(crate) fn tokonoma_item(&self, pos: [i32; 3]) -> Option<Stack> {
-        self.world.chests.get(&pos).and_then(|s| s.first().copied().flatten())
+        match self.world.chests.get(&pos) {
+            Some(s) => s.first().copied().flatten(),
+            // Une tokonoma garnie par la generation (la robe du navire celeste) : son objet n'est que dans la parure.
+            None => match self.world.art(pos) {
+                0 => None,
+                a => Some(Stack::new(a as shared::items::Id, 1)),
+            },
+        }
     }
 
     fn tokonoma_set(&mut self, pos: [i32; 3], st: Option<Stack>) {

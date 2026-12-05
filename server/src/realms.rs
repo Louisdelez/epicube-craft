@@ -524,6 +524,15 @@ mod tests {
         }
         srv.spawn_cycle();
         assert_eq!(srv.mobs.iter().filter(|m| m.kind == mk::REISEKI).count(), 10);
+        // E9b : la cite celeste au navire ; la robe dans sa tokonoma, le tresor celeste dans ses coffres.
+        let seed = srv.world.graine();
+        let city = (-300..300).flat_map(|cz| (-300..300).map(move |cx| (cx, cz))).find_map(|(cx, cz)| shared::tenku::city(seed, cx, cz).filter(|c| c.ship)).expect("une cite a navire");
+        let frame = city.frames[0].0;
+        srv.world.ensure((frame[0] >> 4, frame[2] >> 4));
+        assert_eq!(srv.tokonoma_item(frame).map(|s| s.id), Some(items::HAGOROMO));
+        let chest = *city.blocks.iter().find(|(_, b)| b.0 == CHEST).unwrap().0;
+        srv.world.ensure((chest[0] >> 4, chest[2] >> 4));
+        assert!(srv.world.chests[&chest].iter().flatten().count() >= 1);
         // Le souffle du Ryujin se recueille au tokkuri, et sa brume y perd un demi-bloc.
         let at = Vec3::from(srv.clients[&1].pos);
         srv.breath_cloud(at, 3.0, 0.0, 600);

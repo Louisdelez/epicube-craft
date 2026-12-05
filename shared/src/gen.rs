@@ -1800,6 +1800,10 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
     use crate::structures as st;
     let mut rng = Rng::new(hash(p[0], p[1], p[2], seed.wrapping_add(93)) as u64);
     let mut slots: Vec<Slot> = vec![None; 27];
+    // Les coffres des cites celestes (voir `tenku`).
+    if dim == ZENITH && table == crate::tenku::LOOT {
+        return crate::tenku::loot(&mut rng);
+    }
     // Les coffres du bastion (voir `onigashima`).
     if dim == ABYSS && (crate::onigashima::LOOT_TREASURE..=crate::onigashima::LOOT_STABLE).contains(&table) {
         return crate::onigashima::loot(table, &mut rng);
@@ -2199,8 +2203,8 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
             let free = (0..27).filter(|i| slots[*i].is_none()).nth(rng.range(0, 8) as usize).unwrap_or(26);
             slots[free] = Some(Stack { art: rng.range(0, 4) as _, ..Stack::new(items::HORAGAI, 1) });
         }
-        if dim == ZENITH {
-            // Le tresor de la pagode : la robe de plumes, a coup sur.
+        if dim == ZENITH && !seed.deep() {
+            // Le tresor de la pagode : la robe de plumes, a coup sur (la generation 2 la met dans le navire celeste).
             slots[13] = Some(Stack::new(items::HAGOROMO, 1));
         } else if slots.iter().all(|s| s.is_none()) {
             slots[13] = Some(Stack::new(table[0].0, table[0].1 as u8));

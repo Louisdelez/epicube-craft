@@ -771,7 +771,7 @@ impl World {
                     continue;
                 }
                 let poi = is_poi(b, c.m[i]);
-                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED))) {
+                if b == 0 || !(poi || blocks::is_signal(b) || (fresh && matches!(b, blocks::CHEST | blocks::BED | shared::tokonoma::TOKONOMA))) {
                     continue;
                 }
                 let (x, z, y) = ((i % 16) as i32, ((i / 16) % 16) as i32, (i / 256) as i32);
@@ -791,6 +791,11 @@ impl World {
                     blocks::CHEST => {
                         let table = c.m[i];
                         self.chests.entry(p).or_insert_with(|| gen::chest_loot(dim, seed, p, table));
+                    }
+                    // La tokonoma garnie par la generation (la robe du navire celeste) tient son objet.
+                    shared::tokonoma::TOKONOMA if c.art.get(&(i as u32)).is_some_and(|a| *a != 0) => {
+                        let a = c.art[&(i as u32)];
+                        self.chests.entry(p).or_insert_with(|| vec![Some(shared::items::Stack::new(a as shared::items::Id, 1))]);
                     }
                     // Les lanceurs des pieges des temples sont charges de fleches.
                     blocks::DISPENSER => {
