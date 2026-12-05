@@ -1134,7 +1134,7 @@ impl App {
                 let (ground, pays) = gen::column_pays(self.world_seed, bx, bz);
                 left.push(format!("Biome : {} - sol à {ground}", pays.name()));
                 if by < ground - 4 {
-                    left.push(format!("Sous-sol : {}", gen::cavern(self.world_seed, bx, bz).name()));
+                    left.push(format!("Sous-sol : {}", gen::cavern_at(self.world_seed, bx, by, bz, ground).name()));
                 }
                 // La structure de la region, comme le ferait une commande de localisation.
                 let (rx, rz) = (bx.div_euclid(shared::structures::REGION), bz.div_euclid(shared::structures::REGION));

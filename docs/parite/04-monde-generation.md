@@ -29,7 +29,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 2. Générateur de terrain | 21 | 1 | 11 | 9 |
 | 3. Mécanique des biomes | 7 | 0 | 3 | 4 |
 | 4. Biomes de la surface | 52 | 0 | 27 | 25 |
-| 5. Grottes et biomes souterrains | 13 | 2 | 6 | 5 |
+| 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 2 | 9 | 10 |
 | 7a. Placement des structures | 8 | 2 | 4 | 2 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
@@ -38,7 +38,7 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **27** | **95** | **109** |
+| **Total** | **231** | **30** | **97** | **104** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -131,7 +131,7 @@ monde).
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Choix du biome au plus proche voisin climatique (`Climate`, 7 paramètres, R-tree) | biomes voisins logiques, variantes rares | génération 2 (E2a) : le constructeur des biomes de la surface — bandes de température, d'humidité, d'érosion, continentalité et tranches de bizarrerie, tables du milieu, des plateaux, des pentes, des pics et des terres battues des vents avec leurs variantes — `shared/src/pays.rs` (`pick`) ; génération 1 : cascade de `if` | `différent` : les tables sont celles de Minecraft, lues comme des cases et non au plus proche voisin (mêmes pays dans les cases, sans les points en profondeur) ; pas de biome souterrain (E3) | — |
-| Biomes en 3D (un tous les 4 × 4 × 4 blocs, profondeur) | biomes souterrains réels | biome par colonne ; souterrain via un 2ᵉ bruit 2D `cavern` — `shared/src/gen.rs:219-228` | `différent` : grotte moussue ou concrétions sur toute la hauteur de la colonne | — |
+| Biomes en 3D (un tous les 4 × 4 × 4 blocs, profondeur) | biomes souterrains réels | pays de surface par colonne ; paysage souterrain case par case selon le climat et la profondeur sous le sol — `gen::cave_kind`, `gen::cavern_at` (génération 2) | `différent` : la profondeur se lit sous le sol réel, pas sous un sol moyen ; la génération 1 garde son bruit 2D | — |
 | Couleurs d'herbe, de feuillage et d'eau par biome (température, humidité, couleurs fixes ex. marais `#617b64`) | lire le paysage | teintes par pays (E2b) : herbe, feuillage et eau, d'un triangle de couleurs lu par la température et l'humidité, et les couleurs fixes (marais, mangrove, canyon, bois sombre, sakura, jardin pâle, érablière ; eaux des mers chaudes, froides, gelées, des marais) — `Pays::grass_color`, `foliage_color`, `water_color` ; mélangées sur huit blocs — `client/src/mesh.rs` (`Tints`) | `différent` : notre triangle plutôt que la palette de Minecraft ; le flanc du bloc d'herbe n'est pas teint | teintes propres : herbe dorée des susuki, eau émeraude des onsen, feuillage rouge des érables |
 | Température du biome, refroidie avec l'altitude (−0,05/40 par bloc au-dessus de la mer + 17) | neige en altitude, gel | génération 2 (E2a) : température de base par pays, refroidie de 0,00125 par bloc au-dessus de 144 (la cote 80) — `Pays::temperature_at` | `différent` : sans le bruit qui fait varier la hauteur de la limite | — (vient avec la météo, cat. 9) |
 | Précipitation par biome (`has_precipitation`, neige si T < 0,15) | désert sec, montagnes enneigées | génération 2 (E2a) : pluie par pays (`Pays::rains`), neige sous 0,15 — `gen::precip_at` ; glace et neige du dessus à la génération | `identique` | — (cat. 9) |
@@ -208,19 +208,19 @@ En plus chez Epicube (pas de modèle Minecraft) : **Terres volcaniques** (basalt
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Grottes « fromage » (`cave_cheese`, grandes salles) | exploration, minage | grandes cavernes sous Y 108 (MC 44), seuil qui baisse avec la profondeur — `shared/src/gen.rs:179-182` | `différent` : pas de couches étagées ; MC creuse jusqu'à la surface | — |
+| Grottes « fromage » (`cave_cheese`, grandes salles) | exploration, minage | génération 2 : grandes salles plus nombreuses en profondeur, en étages (bruit de couche), à plus de 8 blocs du sol — `gen::cave_deep` | `différent` : nos propres bruits et seuils | — |
 | Spaghetti 2D / 3D (tunnels où deux bruits valent ~0) | longues galeries | tunnels là où abs(n1) < 0,12 et abs(n2) < 0,12 — `shared/src/gen.rs:166-172` | `différent` : rareté non modulée (MC : 0,75/1/1,5/2), pas de rugosité des parois | — |
-| Nouilles (`noodle`, Y −60..320) | boyaux très fins | boyaux sous Y 116 (MC 52) — `shared/src/gen.rs:173-178` | `différent` : bornés à MC 52 au lieu de toute la hauteur | — |
-| Piliers (`pillars`) | colonnes dans les salles | — | `absent` | « Piliers de stalagmites » géants |
+| Nouilles (`noodle`, Y −60..320) | boyaux très fins | génération 2 : boyaux de 4 à 384 (MC −60 à 320) — `gen::cave_deep` | `identique` (hauteurs) ; bruit à nous | — |
+| Piliers (`pillars`) | colonnes dans les salles | génération 2 : bruit étiré en hauteur et bruit de rareté qui laissent la pierre dans les grandes salles — `gen::pillar` | `différent` : nos propres seuils | « Piliers de stalagmites » géants |
 | Entrées de grottes vers la surface (`cave_entrance`) | accès aux grottes | zones où un bruit 2D > 0,5 laissent percer — `shared/src/gen.rs:124-126`, `:959-966` | `identique` | — |
-| Carver `cave` (vers, proba 0,15/chunk, jusqu'à 14 départs, Y ≤ 180) | tunnels anciens | — | `absent` | (rôle couvert en partie par les spaghettis) « boyaux de taupe » |
-| Carver `canyon` / ravins (proba 0,01/chunk, épaisseur 0–6, ×3 en hauteur) | ravins à ciel ouvert | ravins par bande de bruit 2D, Y 40..h−7 (MC −24..) — `shared/src/gen.rs:187-198` | `différent` : tracé par bruit continu, pas d'événement rare par chunk | — |
+| Carver `cave` (vers, proba 0,15/chunk, jusqu'à 14 départs, Y ≤ 180) et `cave_extra_underground` (0,07, Y ≤ 47) | tunnels anciens | génération 2 : départs à 8 chunks à la ronde, salle ronde une fois sur 4, tunnels de 84 à 112 pas qui se fendent, plancher de −1 à −0,4 — `shared/src/anagura.rs` | `identique` (règles et chiffres) ; tirages à nous | « boyaux de taupe » |
+| Carver `canyon` / ravins (proba 0,01/chunk, épaisseur 0–6, ×3 en hauteur) | ravins à ciel ouvert | génération 2 : ravin d'un chunk sur cent, Y 74..131 (MC 10..67), parois en gradins (largeur qui change une hauteur sur trois) — `anagura::canyon` ; la génération 1 garde ses ravins de bruit | `identique` (règles et chiffres) | — |
 | Lichen lumineux (`glow_lichen`) | lumière naturelle des grottes | mousse lumineuse 1 plafond sur 70 — `shared/src/gen.rs:1021-1025` | `identique` | — |
-| `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues (bruit 2D > 0,3) — `shared/src/gen.rs:221-222`, `:1002-1012` | `différent` : mousse, herbes et mousse lumineuse seulement ; pas de baies, feuilles portantes ; les ōsanshōuo (axolotls) y naissent dans l'eau sur l'argile (D9s) ; fréquence non vérifiée | — |
-| `dripstone_caves` (continentalité ≥ 0,8) | spéléothèmes, eau/lave goutte à goutte | grottes à concrétions (bruit 2D < −0,3) — `shared/src/gen.rs:223-224`, `:1013-1019` | `différent` : stalactites d'un bloc, pas de grandes colonnes, pas d'égouttage dans un chaudron | — |
-| `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | — | `absent` | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
-| `sulfur_caves` (nouveau 26.x : côtes/intérieur, érosion haute, vallées) | soufre, sources, pointes de soufre | — | `absent` | « Grottes d'iō » : soufre jaune, sources fumantes comme à Owakudani |
-| Sculk (`sculk_vein`, `sculk_patch_deep_dark` 256/chunk) | détection du bruit | — | `absent` | « Mousse des murmures » (vient avec Kurayami) |
+| `lush_caves` (humidité ≥ 0,7, profondeur 0,2–0,9) | mousse, azalées, baies lumineuses, axolotls | grottes moussues : humidité ≥ 0,7, profondeur 0,2 à 1 (génération 2) ; mousse, satsuki, lianes hozuki, fuki et akita-buki, argile et mares, ōsanshōuo | `différent` : pas de plafonds de mousse ni de fleur à spores | — |
+| `dripstone_caves` (continentalité ≥ 0,8) | spéléothèmes, eau/lave goutte à goutte | grottes à concrétions : continentalité ≥ 0,8, profondeur 0,2 à 1 ; roche de shōnyū, concrétions, grandes concrétions (10 à 48 essais/chunk, cônes de rayon 2 à 6) — `gen::big_dripstones` ; funayurei 95 | `différent` : grandes concrétions dans leur chunk, sans vent ni émoussement ; pas de surplus de cuivre (E4) | — |
+| `deep_dark` (érosion la plus basse, tout au fond) | sculk, gardien aveugle, cités anciennes | gouffre de Kurayami : érosion < −0,375, 128 blocs sous le sol au moins ; aucun monstre — `gen::kurayami_decor` | `différent` : sasayaki-goke par plaques ; la cité vient avec E8 | « Gouffre de Kurayami » : mousse des murmures qui alerte un gardien aveugle |
+| `sulfur_caves` (nouveau 26.x : côtes/intérieur, érosion haute, vallées) | soufre, sources, pointes de soufre | grottes d'iō : bizarrerie −1,1..−0,85, continentalité −0,19..0,55, érosion ≥ 0,45, profondeur 0,2 à 1 ; iō-ishi et shinsha à parts égales, iō-toge, mares sur funki-ishi ; iō-mochi 100 (2 à 4) — `gen::io_decor` | `différent` : pas de brume ni d'eau verte, pas de source enracinée | « Grottes d'iō » : soufre jaune, sources fumantes comme à Owakudani |
+| Sculk (`sculk_vein`, `sculk_patch_deep_dark` 256/chunk) | détection du bruit | sasayaki-goke au sol et au plafond, veines de sasayaki, mimi-goke 1 %, sakebi-goke 0,4 % (appellent Kuraoni), haha-goke 0,3 % | `différent` : plaques par bruit, pas de charges | « Mousse des murmures » |
 
 ## 6. Minerais
 

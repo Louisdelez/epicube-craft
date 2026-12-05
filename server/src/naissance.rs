@@ -283,6 +283,37 @@ fn monsters(biome: shared::gen::Biome) -> Vec<Entry> {
     list
 }
 
+/// Les monstres d'un paysage souterrain (E3), au point de depart d'une naissance, en generation 2 : aucun dans le
+/// gouffre de Kurayami (deep_dark) ; dans les grottes d'iō, l'iō-mochi (100, par 2 a 4) devant les autres
+/// (sulfur_caves : creeper, squelette et zombie 50, slime 25, enderman 10, sorciere et villageois zombie 5) ; dans
+/// les grottes a concretions, le funayurei des nappes (95) a cote de l'oni (dripstone_caves). Ailleurs, ceux de la
+/// surface. `ground` : le haut de la colonne.
+fn cave_monsters(seed: shared::gen::Seed, p: [i32; 3], ground: i32) -> Option<Vec<Entry>> {
+    use shared::gen::Cavern;
+    let e = |kind, weight, min, max| Entry { kind, weight, min, max };
+    match shared::gen::cavern_at(seed, p[0], p[1], p[2], ground) {
+        Cavern::Kurayami => Some(vec![]),
+        Cavern::Io => Some(vec![
+            e(mk::IO_MOCHI, 100, 2, 4),
+            e(mk::BOMBYX, 50, 4, 4),
+            e(mk::SKELETON, 50, 4, 4),
+            e(mk::ZOMBIE, 50, 4, 4),
+            e(mk::NUPPEPPO, 25, 4, 4),
+            e(mk::SHADE, 10, 1, 4),
+            e(mk::YAMAUBA, 5, 1, 1),
+            e(mk::TSUKIMONO, 5, 1, 1),
+        ]),
+        Cavern::Dripstone => {
+            let mut list = MONSTERS.to_vec();
+            for x in list.iter_mut().filter(|x| x.kind == mk::FUNAYUREI) {
+                x.weight = 95;
+            }
+            Some(list)
+        }
+        _ => None,
+    }
+}
+
 fn monsters_of(seed: shared::gen::Seed, key: (i32, i32)) -> Vec<Entry> {
     // L'ile des shiitake : aucun monstre (MushroomFields n'en a pas).
     if seed.deep() && shared::gen::pays_at(seed, key.0 * 16 + 8, key.1 * 16 + 8) == shared::gen::Pays::MushroomFields {
@@ -495,11 +526,15 @@ impl Server {
     fn spawn_axolotls(&mut self, key: (i32, i32), players: &[Vec3], budget: &mut usize) -> usize {
         let x = key.0 * 16 + self.rng.range(0, 16);
         let z = key.1 * 16 + self.rng.range(0, 16);
-        if shared::gen::cavern(self.world.graine(), x, z) != shared::gen::Cavern::Mossy {
+        let seed = self.world.graine();
+        if !seed.deep() && shared::gen::cavern(seed, x, z) != shared::gen::Cavern::Mossy {
             return 0;
         }
         let Some(top) = (1..H as i32).rev().find(|&y| self.world.get([x, y, z]).is_some_and(|(b, _)| b != AIR)) else { return 0 };
         let y = self.rng.range(1, top + 1);
+        if seed.deep() && shared::gen::cavern_at(seed, x, y, z, top) != shared::gen::Cavern::Mossy {
+            return 0;
+        }
         let group = self.rng.range(4, 7);
         let mut born = 0;
         let (mut px, mut pz) = (x, z);
@@ -558,6 +593,10 @@ impl Server {
         // A Yomi, la liste est celle du point de depart : sa contree, ou la forteresse.
         let yomi = if self.dim == 1 { yomi_monsters(self.world.graine(), [x, y, z]) } else { Vec::new() };
         let list = if self.dim == 1 { &yomi[..] } else { list };
+        // Sous terre, en generation 2 : la liste du paysage souterrain du point de depart.
+        let seed = self.world.graine();
+        let cave = (self.dim == 0 && monster && seed.deep()).then(|| cave_monsters(seed, [x, y, z], top)).flatten();
+        let list = cave.as_deref().unwrap_or(list);
         if list.is_empty() {
             return 0;
         }
@@ -888,6 +927,16 @@ mod tests {
         assert!(creatures_of(seed, find(Pays::DeepOcean)).is_empty());
         assert!(fish_of(seed, find(Pays::WarmOcean)).iter().any(|e| e.kind == mk::NETTAIGYO));
         assert!(!monsters_of(seed, find(Pays::Plains)).is_empty());
+        // E3 : sous terre, les monstres du paysage souterrain : aucun a Kurayami, l'iō-mochi dans les grottes d'iō.
+        use shared::gen::{cave_kind, Cavern};
+        let under = |want: Cavern, depth: f32| (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| cave_kind(&shared::chikei::climate(seed.n, x, z), depth) == want).unwrap();
+        let (x, z) = under(Cavern::Kurayami, 1.2);
+        assert_eq!(cave_monsters(seed, [x, 20, z], 20 + 154).map(|l| l.len()), Some(0));
+        let (x, z) = under(Cavern::Io, 0.5);
+        assert!(cave_monsters(seed, [x, 60, z], 60 + 64).is_some_and(|l| l[0].kind == mk::IO_MOCHI && l[0].min == 2));
+        let (x, z) = under(Cavern::Dripstone, 0.5);
+        assert!(cave_monsters(seed, [x, 60, z], 60 + 64).is_some_and(|l| l.iter().any(|e| e.kind == mk::FUNAYUREI && e.weight == 95)));
+        assert!(cave_monsters(seed, [x, 60, z], 62).is_none(), "pres du sol, la liste de la surface");
     }
 
     use super::*;

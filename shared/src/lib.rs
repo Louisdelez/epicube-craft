@@ -41,6 +41,7 @@ pub mod kaimen;
 pub mod kanju;
 pub mod umihotaru;
 pub mod awa;
+pub mod anagura;
 pub mod shonyu;
 pub mod suisho;
 pub mod goke;

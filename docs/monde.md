@@ -21,7 +21,7 @@
 | Alpes | hauts reliefs |
 | Terres volcaniques | basalte, lave |
 
-Sous terre : grottes en galeries et en grandes salles (nues, moussues ou à concrétions), ravins, nappes d'eau, mines abandonnées avec leurs coffres, géodes de cristal. Sous la cote 64, la pierre laisse place à l'ardoise, où les minerais changent d'aspect.
+Sous terre : grottes en galeries, nouilles et grandes salles à piliers (nues, moussues, à concrétions, grottes d'iō, et tout au fond le gouffre de Kurayami), vers et ravins, nappes d'eau, mines abandonnées avec leurs coffres, géodes de cristal. Sous la cote 64, la pierre laisse place à l'ardoise, où les minerais changent d'aspect.
 
 ## Les arbres et leurs bois
 
@@ -775,8 +775,30 @@ kelp dans les mers ordinaires, froides (plus dense) et tièdes, pas dans les mer
 dru dans les mers chaudes et tièdes, plus rare dans le froid, absent sous la glace, souvent grand dans les fosses ;
 umi-hotaru sur les fonds chauds. Les hautes terres battues des vents d'Aso sont surtout de terre aretsuchi.
 
-La touche F3 montre le pays sous les pieds. `EPICUBE_DEMO=pays:CherryGrove` (le nom anglais du biome de Minecraft)
-fait apparaître au cœur du pays le plus proche.
+Sous terre (génération 2), les grottes sont celles de Minecraft : les mêmes tunnels sinueux ; des **nouilles**,
+boyaux étroits, à toute hauteur ; des **grandes salles** en étages, plus nombreuses en profondeur, que soutiennent
+par endroits des **piliers** de pierre ; et, creusés après le relief, des **vers** (des tunnels qui serpentent sur une
+centaine de blocs, se fendent en deux et s'ouvrent parfois sur une salle ronde, d'un chunk sur sept environ, plus
+un sur quatorze en profondeur) et des **ravins** (un chunk sur cent : une entaille trois fois plus haute que large, aux
+parois en gradins, qui peut s'ouvrir au ciel). Sous la lave, à moins de huit blocs du fond du monde, les galeries
+creusées se remplissent de lave.
+
+Le paysage souterrain dépend du climat et de la profondeur, case par case : entre 25 et 128 blocs sous le sol, les
+**grottes moussues** là où l'air est humide, les **grottes à concrétions** au cœur des terres, et les **grottes
+d'iō** sous certaines côtes érodées. Plus bas, sous les massifs les moins érodés, s'ouvre le **gouffre de Kurayami**.
+- **Grottes à concrétions** : en plus de la roche de shōnyū et des concrétions, de **grandes concrétions** (de 10 à 48
+  essais par chunk) : un cône pend du plafond et un autre monte du sol, d'un rayon de 2 à 6 ; quand ils se touchent,
+  ils font une colonne. Les monstres y sont ceux de partout, avec le funayurei des nappes.
+- **Gouffre de Kurayami** : la sasayaki-goke couvre le sol par larges plaques, et le plafond par endroits ; des veines
+  de sasayaki courent sur la roche nue ; sur la mousse, un mimi-goke une fois sur cent, un sakebi-goke une fois sur
+  250 (né de la profondeur, il appelle Kuraoni) et une haha-goke une fois sur 400. Aucun monstre n'y naît.
+- **Grottes d'iō** : le sol et le plafond sont d'iō-ishi jaune et de shinsha rouge, à parts égales, par plaques ; des
+  iō-toge se dressent sur l'iō-ishi et pendent dessous ; des mares de soufre (une case d'eau sur une funki-ishi) dans
+  les creux. L'iō-mochi y naît (par 2 à 4), avec les monstres de partout.
+
+La touche F3 montre le pays sous les pieds, et sous terre le paysage souterrain. `EPICUBE_DEMO=pays:CherryGrove` (le
+nom anglais du biome de Minecraft) fait apparaître au cœur du pays le plus proche ; `EPICUBE_DEMO=sous:Kurayami` (ou
+`Io`, `Dripstone`, `Mossy`) dans le paysage souterrain le plus proche.
 
 ## Le relief (génération 2)
 
@@ -1174,7 +1196,7 @@ Quarante-six familles de pierre, chacune avec jusqu'à quatre formes : le bloc, 
 | Hōkai-seki (calcite) | bloc | dans la paroi des géodes, entre le basalte et le cristal (0,75) |
 | Sagan et akasagan (grès, grès rouge) | les quatre ; taillé (bloc et demi-bloc), sculpté, lisse (sans muret) | 4 sables en carré → 1 ; 4 sagan → 4 taillés ; sculpté (deux demi-blocs) ; lisse au four. Le grès est tendre (0,8) mais ses demi-blocs durs (2) |
 | Briques de doro | les quatre | 4 boues tassées en carré → 4 |
-| Iō-ishi (le soufre) et shinsha (le cinabre), polis, en briques, sculptés | les quatre (sculptés : bloc) | 4 en carré → 4 polis → 4 briques ; sculptés de deux demi-blocs (l'iō-ishi d'un visage de mochi, le shinsha d'une araignée). Leurs grottes d'iō viendront avec les biomes souterrains |
+| Iō-ishi (le soufre) et shinsha (le cinabre), polis, en briques, sculptés | les quatre (sculptés : bloc) | 4 en carré → 4 polis → 4 briques ; sculptés de deux demi-blocs (l'iō-ishi d'un visage de mochi, le shinsha d'une araignée). On les trouve dans les grottes d'iō |
 | Briques d'urushi | les quatre ; sculptées | 4 briques d'urushi en carré → 1 |
 | Ardoise de muraille, polie, briques, carreaux, sculptée | les quatre (fendues et sculptée : bloc) | l'ardoise minée la rend (l'ardoise elle-même au Toucher de soie) ; 4 en carré → 4, de la muraille aux carreaux ; briques et carreaux fendus au four ; l'ardoise de muraille cuit en ardoise |
 | Kuro-renga (les briques du Nether), fendues, sculptées ; beni-renga (rouges) | kuro et beni : les quatre ; fendues et sculptées : bloc ; la palissade de kuro-renga | la roche de Yomi cuit en kuro-renga (la brique) ; 4 briques en carré → 1 bloc ; fendues au four ; sculptées de deux demi-blocs (un masque d'oni) ; 2 briques et 2 reishi en croix → 1 beni-renga ; 4 blocs et 2 briques → 6 palissades, qui ne se relient qu'entre elles (et aux kido, aux faces pleines). Dureté 2, résistance 6 |
@@ -1319,9 +1341,11 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les grottes (E3) : les bruits des nouilles, des salles, des étages et des piliers sont les nôtres (même rôle, pas les mêmes valeurs) ; les vers et les ravins suivent les règles des carvers de Minecraft, mais un ravin ne fait pas de lave au fond ; le paysage souterrain lit la profondeur sous le sol réel (Minecraft la lit sous un sol moyen), et la profondeur ne dépend pas de la bizarrerie ; les grandes concrétions restent dans leur chunk (rayon de 6 au plus) et ne s'émoussent pas ; la sasayaki-goke est posée par plaques, pas répandue par charges comme dans Minecraft ; les grottes d'iō n'ont pas leur brume verte ni leur eau verte, ni la source enracinée (`rooted_sulfur_spring`) ; le kumo des cavernes ne naît pas dans les grottes d'iō (il n'existe pas encore) ; Roblox ne génère pas encore ces grottes.
+
 - Les glaces (E2d) : les colonnes et les icebergs sont nos propres formes (disques qui s'amincissent), pas celles de Minecraft ; les icebergs se posent au centre d'un tronçon et ne débordent pas sur ses voisins ; la glace bleue ne se trouve qu'au cœur des icebergs.
 - La neige poudreuse (E2e) : les traînées suivent notre propre bruit ; ni le distributeur ni l'expérience Roblox n'en ont encore les règles (s'enfoncer, geler) ; on ne saute pas pour sortir d'une fosse d'un bloc sans bottes de cuir (on en sort en marchant si le bord est au même niveau).
-- Les pays (E2a) : les teintes sont tirées de notre propre triangle de couleurs (pas de la palette de Minecraft), et le flanc du bloc d'herbe reste tel quel ; le pays se lit par colonne, pas encore en trois dimensions (les biomes souterrains viennent avec les grottes, E3) ; l'île des shiitake est rendue plus rare que nos bruits ne la feraient.
+- Les pays (E2a) : les teintes sont tirées de notre propre triangle de couleurs (pas de la palette de Minecraft), et le flanc du bloc d'herbe reste tel quel ; le pays de surface se lit par colonne (le paysage souterrain, lui, case par case, E3) ; l'île des shiitake est rendue plus rare que nos bruits ne la feraient.
 - Le relief de la génération 2 (E1) : la graine reste réduite à 32 bits pour la génération ; les courbes de relief et le bruit 3D sont refaits à la main (même rôle, pas les mêmes valeurs) ; les nappes n'ont pas de parois entre elles ; les biomes, les grottes, les minerais et les structures gardent leurs règles d'avant en attendant E2 à E5 ; un monde de la génération 1 ne passe pas à la génération 2 (pas de raccord entre les deux).
 - Le kensa et le shiken (D17e) : pas de commande `/test` (les épreuves se lancent depuis le shiken, une à une) ; le shiken ne sait pas « Garder » sa région comme modèle (le hinagata le fait) ; pas de lot d'épreuves ni de fonctions d'épreuve, seulement des épreuves faites de blocs ; une note est annoncée à tout le monde ; l'expérience Roblox n'a pas les écrans du kensa et du shiken.
 - Le kumiki (D17d) : les réserves sont les modèles gardés sous un même chemin (pas de poids, de réserve de repli ni d'alias) ; une pièce ne peut pas s'accrocher à l'intérieur de la boîte d'une autre ; la face du kumiki ne montre pas son « haut » ; les générateurs du monde n'assemblent pas encore leurs bâtiments par kumiki.
@@ -1341,10 +1365,10 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Les têtes (D16c) : la tête de joueur n'a pas de visage propre (pas de peau) ; les têtes de Ryūjin et d'inoshishi-bito ne bougent pas sous un signal ; une tête sur un taiko ne joue pas le cri de sa créature ; la tête de Ryūjin viendra avec le navire de la Fin ; les katagami du crâne et du chōchin attendent encore.
 - L'ashiba (D16b) : il n'est jamais gorgé d'eau ; une créature ne se baisse pas pour descendre ; un ashiba posé à sept qui tombe ne se repose pas en tombant sur un autre.
 - Le hachi (D16a) : le choix de la plante au clic du milieu donne le pot vide ; quelques plantes de Minecraft (racines de Yomi, propagule pendue) n'y vont pas encore.
-- Le soufre (D15i) : l'iō-toge et la concrétion de shōnyū se soudent l'une à l'autre (deux blocs, une même forme) ; l'iō-toge n'est jamais gorgée d'eau ; la vitesse du geyser (10 blocs par seconde) est la nôtre ; les funki-ishi ne sont suivies qu'une fois réveillées (un voisin qui change, ou leur tic aléatoire) et ne sont pas sauvegardées ; les mimi-goke n'entendent pas le geyser ; les grottes d'iō viendront avec les biomes souterrains (E3).
+- Le soufre (D15i) : l'iō-toge et la concrétion de shōnyū se soudent l'une à l'autre (deux blocs, une même forme) ; l'iō-toge n'est jamais gorgée d'eau ; la vitesse du geyser (10 blocs par seconde) est la nôtre ; les funki-ishi ne sont suivies qu'une fois réveillées (un voisin qui change, ou leur tic aléatoire) et ne sont pas sauvegardées ; les mimi-goke n'entendent pas le geyser.
 - L'étalement de la sasayaki-goke (D15h) : les charges en route ne sont pas sauvegardées (elles s'éteignent si le serveur s'arrête) ; la haha-goke ne change pas d'aspect quand elle éclot ; les pousses ne naissent pas gorgées d'eau ; les veines ne s'étendent pas d'elles-mêmes au-delà de ce que posent les charges.
 - Le suishō (D15g) : les pousses ne poussent pas dans l'eau ; le cristal de roche des géodes d'un monde déjà exploré (autrefois un bloc plein) devient un cristal debout ; les géodes ne sont pas fendues ; on n'entend pas le suishō sous les pas.
-- Le shōnyū-seki (D15f) : on ne voit pas les gouttes tomber ; un trident ne casse pas les concrétions ; les créatures ne s'empalent pas sur les pointes dressées ; les grandes colonnes de concrétions des grottes ne sont pas générées.
+- Le shōnyū-seki (D15f) : on ne voit pas les gouttes tomber ; un trident ne casse pas les concrétions ; les créatures ne s'empalent pas sur les pointes dressées.
 - Les umi-hotaru, les colonnes et la roche ardente (D15e) : la roche ardente ne brûle que les joueurs (pas les créatures) ; les colonnes ne portent ni les objets, ni les bateaux, ni les créatures ; pas de remous à la surface ni de bruit de bulles ; les bulles se voient à seize blocs.
 - Le kanju (D15d) : l'umi-no-kokoro n'a pas encore de source (les trésors enfouis viendront avec les structures, E) ; le kanju ne tourne pas et son œil ne suit personne ; dans sa case, l'eau ne se voit pas (une bulle d'air autour de lui) et elle ne coule pas de lui.
 - Le kaimen (D15c) : pas encore les gouttes qui tombent d'un kaimen gorgé d'eau ; l'eau des blocs qui en portent (au-delà du corail, du kombu et de l'amamo) n'existe pas encore ; le palais englouti et ses salles de kaimen viendront avec les structures (E7).
@@ -1375,7 +1399,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 - Le yūrei ne crie pas à l'écran quand on le fixe, et les fioles d'eau éclaboussantes ne le blessent pas ; il ne porte que les blocs de Minecraft qui existent dans Epicube (pas de nylium, de racines du Yomi, de terre grossière ni de podzol).
 - La lanterne hantée chargée qui tue une créature ne lui fait pas lâcher sa tête (il n'y a pas de têtes), celle qu'un samouraï squelette abat ne laisse pas de disque (il n'y en a pas) ; son souffle ne laisse pas de brume de ses effets (les créatures n'en gardent pas), et les créatures ne se blessent pas en tombant.
 - Le shachihoko ne naît que d'une commande : le palais englouti de Ryūgū-jō (le monument) viendra avec les structures marines (E7), et avec lui les trois aînés qui le gardent et les retiennent chez eux. L'éclat et la perle de Ryūgū n'ont pas encore d'usage (la pierre et la lanterne de Ryūgū viendront avec l'océan, D15) ; l'aîné ne laisse pas encore l'éponge mouillée (D15) ni le gabarit d'ornement des marées ; l'aîné ne fait pas apparaître son fantôme à l'écran ; Roblox ne montre ni le rayon ni les épines.
-- L'iō-mochi ne naît que d'une commande : les grottes d'iō viendront avec les biomes (E3). La famille « chaude » (le bloc de magma) attend son bloc, comme le corail, l'éponge, la glace compactée et les autres blocs absents ; le distributeur ne le nourrit ni ne le tond ; un nom donné ne passe pas aux petits ; Roblox ne montre pas le bloc dans sa peau.
+- L'iō-mochi naît dans les grottes d'iō (E3). La famille « chaude » (le bloc de magma) attend son bloc, comme le corail, l'éponge, la glace compactée et les autres blocs absents ; le distributeur ne le nourrit ni ne le tond ; un nom donné ne passe pas aux petits ; Roblox ne montre pas le bloc dans sa peau.
 - Le kamaitachi ne naît que d'une commande (il n'y a pas encore de salles d'épreuves ni leurs générateurs) ; le manche de kama ne fait pas encore de tetsubō (il faudrait le cœur lourd de leurs coffres scellés), ni de fiole de vent ni de gabarit d'ornement ; la rafale ne fait sonner aucune cloche, ne brise ni pot ni fleur de chorus (il n'y en a pas), et ne pousse ni les objets au sol ni les véhicules.
 - Le kodama ne fait pas voler de particules entre lui et son cœur ; comme les autres monstres, il n'est pas enregistré avec la partie : au rechargement, son cœur éveillé en fait naître un autre.
 - Le tsukimono guéri ne fait pas de rabais à qui l'a exorcisé (les villageois n'ont pas encore de réputation), et les villageois ne fuient l'oni qu'une fois frappés. Le sous-sol de l'igloo, où un tsukimono attend, n'existe pas encore.

@@ -481,18 +481,19 @@ static SATSUKI_ROOTS: Wood = Wood { name: "Satsuki des grottes moussues", tries:
 
 /// La hauteur du sol sous un arbre-satsuki des grottes moussues, s'il en pousse un sur cette colonne.
 fn rooted_satsuki(seed: Seed, x: i32, z: i32) -> Option<i32> {
-    if hash(x, 23, z, seed.n) % 400 != 0 || cavern(seed, x, z) != Cavern::Mossy {
+    if hash(x, 23, z, seed.n) % 400 != 0 || (!seed.deep() && cavern(seed, x, z) != Cavern::Mossy) {
         return None;
     }
     let (h, _) = column(seed, x, z);
-    (h > seed.sea() + 1 && !entrance(seed, x, z) && cave_roof(seed, x, z, h).is_some()).then_some(h)
+    let roof = cave_roof(seed, x, z, h).filter(|&y| cavern_at(seed, x, y, z, h) == Cavern::Mossy);
+    (h > seed.sea() + 1 && !entrance(seed, x, z) && roof.is_some()).then_some(h)
 }
 
 /// La plus haute case de grotte d'une colonne, a moins de cent cases sous le sol `h` (la ou la grotte se creuse :
 /// cinq cases sous le sol au moins, au-dessus de la lave et de la nappe ; on ne connait pas ici la nappe, l'eau
 /// arretera simplement les racines).
 fn cave_roof(seed: Seed, x: i32, z: i32, h: i32) -> Option<i32> {
-    ((h - 100).max(12)..h - 5).rev().find(|y| cave(seed, x, *y, z))
+    ((h - 100).max(12)..h - 5).rev().find(|y| if seed.deep() { cave_deep(seed, x, *y, z, h) } else { cave(seed, x, *y, z) })
 }
 
 /// Les racines d'un arbre-satsuki des grottes moussues, depuis la grotte sous lui jusqu'a son sol (RootSystemFeature) :
@@ -716,6 +717,44 @@ fn cave(seed: Seed, x: i32, y: i32, z: i32) -> bool {
     false
 }
 
+/// Grotte de la generation 2 (E3, les grottes en bruit du routeur de Minecraft 26.3) : les memes tunnels sinueux ;
+/// les nouilles sur toute la hauteur (de 4 a 384, de −60 a 320 dans Minecraft) ; les grandes salles « fromage » en
+/// etages (un bruit de couche, rapide en hauteur, les resserre autour de quelques niveaux), plus nombreuses en
+/// profondeur, jamais a moins de huit cases du sol ; et dans ces salles, des piliers de pierre, la ou un bruit etire
+/// en hauteur et un bruit de rarete le veulent.
+fn cave_deep(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> bool {
+    let (fx, fy, fz) = (x as f64, y as f64, z as f64);
+    let n1 = noise3(fx * 0.035, fy * 0.05, fz * 0.035, seed.wrapping_add(20));
+    if n1.abs() < 0.12 && noise3(fx * 0.035, fy * 0.05, fz * 0.035, seed.wrapping_add(21)).abs() < 0.12 {
+        return true;
+    }
+    if y >= 4 {
+        let n3 = noise3(fx * 0.075, fy * 0.09, fz * 0.075, seed.wrapping_add(28));
+        if n3.abs() < 0.055 && noise3(fx * 0.075, fy * 0.09, fz * 0.075, seed.wrapping_add(29)).abs() < 0.055 {
+            return true;
+        }
+    }
+    let below = h - y;
+    if below <= 8 {
+        return false;
+    }
+    let depth = (below as f32 / 128.0).min(1.2);
+    let fade = ((below - 8) as f32 / 24.0).min(1.0);
+    let layer = noise3(fx * 0.004, fy * 0.06, fz * 0.004, seed.wrapping_add(90));
+    let cheese = noise3(fx * 0.018, fy * 0.03, fz * 0.018, seed.wrapping_add(22)) - 0.6 * layer * layer;
+    if cheese <= 0.6 - 0.17 * depth + (1.0 - fade) * 0.3 {
+        return false;
+    }
+    !pillar(seed, x, y, z)
+}
+
+/// Un pilier dans une grande salle : des colonnes etirees en hauteur, plus ou moins rares selon le coin.
+fn pillar(seed: Seed, x: i32, y: i32, z: i32) -> bool {
+    let (fx, fy, fz) = (x as f64, y as f64, z as f64);
+    let rare = noise2(fx * 0.02, fz * 0.02, seed.wrapping_add(92));
+    rare > 0.0 && noise3(fx * 0.12, fy * 0.015, fz * 0.12, seed.wrapping_add(91)) > 0.62 - rare * 0.2
+}
+
 /// Les lianes des jungles (VinesFeature) : 127 essais par chunk, entre 1 et 37 blocs au-dessus de la mer (64 a 100
 /// dans Minecraft, dont la mer est a 63) ; une case d'air y prend la premiere face qui la porte, le dessus d'abord,
 /// puis le nord, le sud, l'ouest et l'est. Les voisins hors du chunk ne comptent pas.
@@ -883,7 +922,8 @@ fn hozuki_columns(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 
     for _ in 0..188 {
         let (lx, lz) = (rng.range(0, 16) as usize, rng.range(0, 16) as usize);
         let start = rng.range(5, 127);
-        if start >= (hs[lz][lx] - 6).clamp(5, 126) || cavern(seed, cx * 16 + lx as i32, cz * 16 + lz as i32) != Cavern::Mossy || c.get(lx, start as usize, lz) != AIR {
+        let top = if seed.deep() { hs[lz][lx] - 6 } else { (hs[lz][lx] - 6).clamp(5, 126) };
+        if start >= top || cavern_at(seed, cx * 16 + lx as i32, start, cz * 16 + lz as i32, hs[lz][lx]) != Cavern::Mossy || c.get(lx, start as usize, lz) != AIR {
             continue;
         }
         let mut y = start as usize;
@@ -917,6 +957,146 @@ fn hozuki_columns(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 
         let age = rng.range(23, 26) as u8;
         let m = lit(&mut rng);
         set_m(c, lx, top - (room - 1), lz, HOZUKI, age | m);
+    }
+}
+
+/// Le gouffre de Kurayami autour d'une case d'air `p` (sculk_patch_deep_dark et sculk_vein de Minecraft) : la
+/// sasayaki-goke couvre le sol par larges plaques, et le plafond la ou elles se rejoignent ; des veines de sasayaki
+/// sur la roche nue ; sur la mousse, un mimi-goke une fois sur cent, un sakebi-goke ne de la profondeur (il appelle
+/// Kuraoni) une fois sur 250, une haha-goke une fois sur 400.
+fn kurayami_decor(c: &mut Chunk, seed: Seed, p: [usize; 3], w: [i32; 2], r: u32) {
+    use crate::sasayaki::{GOKE, HAHA, MIMI, SAKEBI, SUMMON};
+    let [lx, y, lz] = p;
+    let rock = |b: B| matches!(b, STONE | SLATE) || crate::ishi::natural(b);
+    let patch = noise3(w[0] as f64 * 0.11, y as f64 * 0.11, w[1] as f64 * 0.11, seed.wrapping_add(95));
+    let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
+    if rock(below) && patch > -0.3 {
+        c.set(lx, y - 1, lz, GOKE);
+        match (r >> 9) % 1000 {
+            0..10 => c.set(lx, y, lz, MIMI),
+            10..14 => set_m(c, lx, y, lz, SAKEBI, SUMMON),
+            14..17 => c.set(lx, y - 1, lz, HAHA),
+            _ => {}
+        }
+        return;
+    }
+    if rock(above) && patch > 0.15 {
+        c.set(lx, y + 1, lz, GOKE);
+        return;
+    }
+    if r % 5 == 0 {
+        let mut m = 0;
+        for d in [[0i32, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]] {
+            let (nx, ny, nz) = (lx as i32 + d[0], y as i32 + d[1], lz as i32 + d[2]);
+            if (0..16).contains(&nx) && (0..16).contains(&nz) && rock(c.get(nx as usize, ny as usize, nz as usize)) {
+                m |= crate::hotaru::bit(d);
+            }
+        }
+        if m != 0 {
+            set_m(c, lx, y, lz, crate::goke::SUJI, m);
+        }
+    }
+}
+
+/// Les grottes d'iō autour d'une case d'air `p` : le sol et le plafond d'iō-ishi et de shinsha, a parts egales, par
+/// plaques ; des iō-toge dressees sur l'iō-ishi (une fois sur six) et pendues sous lui (une sur cinq), d'une a trois
+/// cases ; et des mares de soufre, une case d'eau sur une funki-ishi, la ou le sol est clos.
+fn io_decor(c: &mut Chunk, seed: Seed, p: [usize; 3], w: [i32; 2], r: u32) {
+    use crate::kanketsu::{FUNKI, TOGE};
+    use crate::shonyu::{column as taper, meta as dmeta};
+    let [lx, y, lz] = p;
+    let rock = |b: B| matches!(b, STONE | SLATE) || crate::ishi::natural(b);
+    let (io, shinsha) = (crate::ishi::block(crate::ishi::IO), crate::ishi::block(crate::ishi::SHINSHA));
+    let pick = |dy: i32| {
+        let n = noise3(w[0] as f64 * 0.09, (y as i32 + dy) as f64 * 0.09, w[1] as f64 * 0.09, seed.wrapping_add(96));
+        if n > 0.0 {
+            io
+        } else {
+            shinsha
+        }
+    };
+    let below = c.get(lx, y - 1, lz);
+    if rock(below) {
+        for k in 1..=2 {
+            if y > k + 1 && rock(c.get(lx, y - k, lz)) {
+                c.set(lx, y - k, lz, pick(-(k as i32)));
+            }
+        }
+        let walled = (1..15).contains(&lx) && (1..15).contains(&lz) && [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dz)| c.get((lx as i32 + dx) as usize, y - 1, (lz as i32 + dz) as usize) != AIR);
+        let pool = noise2(w[0] as f64 * 0.1, w[1] as f64 * 0.1, seed.wrapping_add(97)) > 0.45;
+        if pool && walled {
+            c.set(lx, y - 1, lz, WATER);
+            c.set(lx, y - 2, lz, FUNKI);
+        } else if c.get(lx, y - 1, lz) == io && r % 6 == 0 {
+            let want = 1 + (r >> 8) as usize % 3;
+            let n = (0..want).take_while(|k| y + k + 2 < H && c.get(lx, y + k, lz) == AIR && c.get(lx, y + k + 1, lz) == AIR).count().max(1);
+            for (k, th) in taper(n).into_iter().enumerate() {
+                set_m(c, lx, y + k, lz, TOGE, dmeta(false, th));
+            }
+        }
+        return;
+    }
+    if rock(c.get(lx, y + 1, lz)) {
+        c.set(lx, y + 1, lz, pick(1));
+        if c.get(lx, y + 1, lz) == io && (r >> 4) % 5 == 0 {
+            let want = 1 + (r >> 12) as usize % 3;
+            let n = (0..want).take_while(|k| y > 5 + k && c.get(lx, y - k, lz) == AIR && c.get(lx, y - k - 1, lz) == AIR).count().max(1);
+            for (k, th) in taper(n).into_iter().enumerate() {
+                set_m(c, lx, y - k, lz, TOGE, dmeta(true, th));
+            }
+        }
+    }
+}
+
+/// Les grandes concretions des grottes a concretions (large_dripstone de Minecraft) : de 10 a 48 essais par chunk ;
+/// d'une case d'air, on cherche le sol et le plafond a trente cases au plus ; un cone de roche de shōnyū pend du
+/// plafond et un autre se dresse du sol, d'un rayon de 2 a 6 (un tiers de la hauteur au plus), d'une hauteur de 0,4
+/// a 2 fois leur rayon pour l'un, 0,4 a 1,5 pour l'autre ; quand ils se touchent, ils font une colonne. Le cone reste
+/// dans son chunk.
+fn big_dripstones(c: &mut Chunk, seed: Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    use crate::shonyu::SHONYU;
+    let mut rng = Rng::new((hash(cx, 67, cz, seed.n) as u64) << 32 | hash(cz, 71, cx, seed.n) as u64);
+    let rock = |b: B| matches!(b, STONE | SLATE | SHONYU) || crate::ishi::natural(b);
+    for _ in 0..rng.range(10, 49) {
+        let (lx, lz) = (rng.range(2, 14) as usize, rng.range(2, 14) as usize);
+        let y = rng.range(8, (hs[lz][lx] - 10).max(9)) as usize;
+        let (want, up, down) = (rng.range(2, 7), rng.f() * 1.6 + 0.4, rng.f() * 1.1 + 0.4);
+        if c.get(lx, y, lz) != AIR || cavern_at(seed, cx * 16 + lx as i32, y as i32, cz * 16 + lz as i32, hs[lz][lx]) != Cavern::Dripstone {
+            continue;
+        }
+        let Some(floor) = (1..=30).map(|k| y.saturating_sub(k)).take_while(|&q| q > 1).find(|&q| c.get(lx, q, lz) != AIR) else { continue };
+        let Some(ceil) = (1..=30).map(|k| y + k).take_while(|&q| q < H - 1).find(|&q| c.get(lx, q, lz) != AIR) else { continue };
+        if !rock(c.get(lx, floor, lz)) || !rock(c.get(lx, ceil, lz)) {
+            continue;
+        }
+        let gap = (ceil - floor) as f32;
+        let edge = lx.min(15 - lx).min(lz).min(15 - lz) as i32;
+        let radius = want.min((gap * 0.33) as i32).min(edge);
+        if radius < 1 {
+            continue;
+        }
+        for (base, dir, scale) in [(ceil as i32, -1i32, up), (floor as i32, 1, down)] {
+            let height = (radius as f32 * scale * 2.0).max(1.0);
+            for k in 0..height.ceil() as i32 {
+                let rr = radius as f32 * (1.0 - k as f32 / height);
+                let yy = base + dir * (k + 1);
+                if !(2..H as i32 - 1).contains(&yy) {
+                    break;
+                }
+                let span = rr.ceil() as i32;
+                for dz in -span..=span {
+                    for dx in -span..=span {
+                        if ((dx * dx + dz * dz) as f32) > rr * rr {
+                            continue;
+                        }
+                        let (qx, qz) = ((lx as i32 + dx) as usize, (lz as i32 + dz) as usize);
+                        if matches!(c.get(qx, yy as usize, qz), AIR | WATER) {
+                            set_m(c, qx, yy as usize, qz, SHONYU, 0);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -982,6 +1162,48 @@ pub enum Cavern {
     Mossy,
     /// Grottes a concretions : stalactites et stalagmites.
     Dripstone,
+    /// Le gouffre de Kurayami (le deep_dark) : la sasayaki-goke, et Kuraoni qui l'ecoute.
+    Kurayami,
+    /// Les grottes d'iō (les sulfur_caves de la 26.3) : soufre et cinabre, epines et mares de soufre.
+    Io,
+}
+
+/// Le paysage souterrain d'un climat a cette profondeur (en blocs sous le sol, divises par 128), en generation 2,
+/// comme les biomes souterrains de Minecraft : tout au fond (a 128 blocs sous le sol au moins) sous les massifs les
+/// moins erodes, Kurayami ; entre 0,2 et 1 de profondeur, les grottes d'iō (bizarrerie de −1,1 a −0,85,
+/// continentalite de −0,19 a 0,55, erosion de 0,45 a 1), puis les moussues (humidite de 0,7 au moins), puis les
+/// concretions (continentalite de 0,8 au moins) ; ailleurs, les grottes nues.
+pub fn cave_kind(cl: &crate::chikei::Climate, depth: f32) -> Cavern {
+    if depth >= 1.0 && cl.e < -0.375 {
+        Cavern::Kurayami
+    } else if !(0.2..1.0).contains(&depth) {
+        Cavern::Plain
+    } else if (-1.1..=-0.85).contains(&cl.w) && (-0.19..=0.55).contains(&cl.c) && cl.e >= 0.45 {
+        Cavern::Io
+    } else if cl.h >= 0.7 {
+        Cavern::Mossy
+    } else if cl.c >= 0.8 {
+        Cavern::Dripstone
+    } else {
+        Cavern::Plain
+    }
+}
+
+/// Le paysage souterrain de la case (`x`, `y`, `z`) sous un sol a `h` : en generation 2, selon le climat et la
+/// profondeur ; en generation 1, celui de la colonne.
+pub fn cavern_at(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> Cavern {
+    if !seed.deep() {
+        return cavern(seed, x, z);
+    }
+    cave_kind(&crate::chikei::climate(seed.n, x, z), (h - y) as f32 / 128.0)
+}
+
+/// Le meme, la hauteur du sol lue ici.
+pub fn cavern_here(seed: Seed, x: i32, y: i32, z: i32) -> Cavern {
+    if !seed.deep() {
+        return cavern(seed, x, z);
+    }
+    cavern_at(seed, x, y, z, column_pays(seed, x, z).0)
 }
 
 pub fn cavern(seed: Seed, x: i32, z: i32) -> Cavern {
@@ -1490,6 +1712,8 @@ impl Cavern {
             Cavern::Plain => "grottes nues",
             Cavern::Mossy => "grottes moussues",
             Cavern::Dripstone => "grottes à concrétions",
+            Cavern::Kurayami => "gouffre de Kurayami",
+            Cavern::Io => "grottes d'iō",
         }
     }
 }
@@ -2055,7 +2279,8 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                     } else {
                         h - 5
                     };
-                    if y < limit && (cave(seed, x, y, z) || ravine(seed, x, y, z, h)) {
+                    let hollow = if seed.deep() { cave_deep(seed, x, y, z, h) } else { cave(seed, x, y, z) || ravine(seed, x, y, z, h) };
+                    if y < limit && hollow {
                         // Lave au fond, nappe d'eau la ou le terrain est noye, air ailleurs ; en generation 2, la nappe
                         // locale.
                         b = if seed.deep() {
@@ -2091,15 +2316,27 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         }
     }
 
-    // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites.
+    // Generation 2 : les galeries creusees apres le relief (vers et ravins, voir `anagura`).
+    if seed.deep() {
+        crate::anagura::carve(&mut c, seed.n, cx, cz, &hs);
+    }
+
+    // Decor des grottes : mousse et mousse lumineuse, ou stalactites et stalagmites ; en generation 2, selon le
+    // paysage souterrain de chaque case (voir `cave_kind`), avec Kurayami et les grottes d'iō.
     for lz in 0..16usize {
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
-            let kind = cavern(seed, x, z);
-            for y in 5..(hs[lz][lx] - 6).clamp(5, 126) as usize {
+            let column_kind = cavern(seed, x, z);
+            let cl = seed.deep().then(|| crate::chikei::climate(seed.n, x, z));
+            let top = if seed.deep() { hs[lz][lx] - 6 } else { (hs[lz][lx] - 6).clamp(5, 126) };
+            for y in 5..top.max(5) as usize {
                 if c.get(lx, y, lz) != AIR {
                     continue;
                 }
+                let kind = match &cl {
+                    Some(cl) => cave_kind(cl, (hs[lz][lx] - y as i32) as f32 / 128.0),
+                    None => column_kind,
+                };
                 let rock = |b: B| b == STONE || b == SLATE;
                 let (below, above) = (c.get(lx, y - 1, lz), c.get(lx, y + 1, lz));
                 let r = hash(x, y as i32, z, seed.wrapping_add(33));
@@ -2176,6 +2413,8 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                             }
                         }
                     }
+                    Cavern::Kurayami => kurayami_decor(&mut c, seed, [lx, y, lz], [x, z], r),
+                    Cavern::Io => io_decor(&mut c, seed, [lx, y, lz], [x, z], r),
                     // Partout ailleurs, un peu de mousse lumineuse de loin en loin, et des champignons a l'ombre.
                     Cavern::Plain => {
                         if rock(above) && r % 70 == 0 {
@@ -2191,6 +2430,9 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
 
     hozuki_columns(&mut c, seed, cx, cz, &hs);
     hotaru_lichen(&mut c, seed, cx, cz, &hs);
+    if seed.deep() {
+        big_dripstones(&mut c, seed, cx, cz, &hs);
+    }
 
     // Geode : coquille de basalte, couche de hokai-seki (la calcite), paroi de cristal, coeur vide.
     if let Some((g, radius)) = geode(seed, x0.div_euclid(GEODE_REGION), z0.div_euclid(GEODE_REGION)) {
@@ -3055,6 +3297,66 @@ mod tests {
         assert!(count(Pays::WarmOcean, &amamo) > count(Pays::ColdOcean, &amamo) / 2 && count(Pays::FrozenOcean, &amamo) == 0);
         assert_eq!(sea_plants(Pays::Plains), (0, 0, 0));
         assert!(count(Pays::WindsweptSavanna, &|b, _| b == ARETSUCHI) > 50);
+    }
+
+    /// E3 : les grottes de la generation 2 : autant de vides qu'avant, des piliers ; les paysages souterrains selon
+    /// le climat et la profondeur, avec Kurayami (la sasayaki-goke, le sakebi-goke qui appelle Kuraoni) et les grottes
+    /// d'iō (iō-ishi, shinsha, iō-toge) ; les grandes concretions ; la generation 1 garde ses grottes.
+    #[test]
+    fn caves_have_pillars_and_their_own_lands() {
+        let seed = Seed::current(7);
+        let mut n = [0usize; 5];
+        let mut deep = 0;
+        for i in 0..100 {
+            for j in 0..100 {
+                let cl = crate::chikei::climate(seed.n, i * 80 - 4000, j * 80 - 4000);
+                n[cave_kind(&cl, 0.5) as usize] += 1;
+                deep += (cave_kind(&cl, 1.05) == Cavern::Kurayami) as usize;
+                assert_eq!(cave_kind(&cl, 0.1), Cavern::Plain, "pas de paysage souterrain pres du sol");
+            }
+        }
+        assert!(n[Cavern::Mossy as usize] > 1000 && n[Cavern::Dripstone as usize] > 400 && n[Cavern::Io as usize] > 50 && deep > 800, "{n:?} {deep}");
+        let (mut a, mut b, mut p, mut t) = (0, 0, 0, 0);
+        for i in 0..30 {
+            for j in 0..30 {
+                let (x, z) = (i * 37, j * 41);
+                let h = crate::chikei::top_at(seed.n, x, z);
+                for y in 10..h - 5 {
+                    t += 1;
+                    a += cave(seed, x, y, z) as usize;
+                    b += cave_deep(seed, x, y, z, h) as usize;
+                    p += pillar(seed, x, y, z) as usize;
+                }
+            }
+        }
+        let (a, b, p) = (a as f32 / t as f32, b as f32 / t as f32, p as f32 / t as f32);
+        assert!((b - a).abs() < 0.03 && p > 0.01, "vides {a} et {b}, piliers {p}");
+        // Un chunk de chaque paysage : on cherche une colonne, on genere son chunk.
+        let find = |want: Cavern, depth: f32| {
+            (0..4000).map(|k: i32| ((k % 63) * 48 - 1500, (k / 63) * 48 - 1500)).find(|&(x, z)| cave_kind(&crate::chikei::climate(seed.n, x, z), depth) == want && (-8..=8).step_by(8).all(|d| cave_kind(&crate::chikei::climate(seed.n, x + d, z - d), depth) == want)).unwrap_or_else(|| panic!("pas de {want:?}"))
+        };
+        let count = |x: i32, z: i32, what: &dyn Fn(B, u8) -> bool| {
+            let mut k = 0;
+            for (i, j) in [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)] {
+                let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
+                k += (0..16 * 16 * H).filter(|&q| what(c.b[q], c.m[q])).count();
+            }
+            k
+        };
+        let (x, z) = find(Cavern::Kurayami, 1.3);
+        use crate::sasayaki::{GOKE, SAKEBI, SUMMON};
+        assert!(count(x, z, &|b, _| b == GOKE) > 50, "de la sasayaki-goke");
+        assert!(count(x, z, &|b, m| b == SAKEBI && m & SUMMON != 0) > 0, "un sakebi-goke qui appelle Kuraoni");
+        let (x, z) = find(Cavern::Io, 0.4);
+        let (io, shinsha) = (crate::ishi::block(crate::ishi::IO), crate::ishi::block(crate::ishi::SHINSHA));
+        let (ni, ns) = (count(x, z, &|b, _| b == io), count(x, z, &|b, _| b == shinsha));
+        assert!(ni > 30 && ns > 30, "iō-ishi {ni}, shinsha {ns}");
+        assert!(count(x, z, &|b, _| b == crate::kanketsu::TOGE) > 0, "des iō-toge");
+        let (x, z) = find(Cavern::Dripstone, 0.4);
+        assert!(count(x, z, &|b, _| b == crate::shonyu::SHONYU) > 100, "de la roche de shōnyū");
+        // La generation 1 n'a que ses trois paysages, par colonne.
+        let old = Seed::v1(7);
+        assert!((0..200).all(|k| cavern_at(old, k * 31, 20, k * 17, 150) == cavern(old, k * 31, k * 17)));
     }
 
     /// E2e : les pentes de Hakuba et le bosquet de Hakkoda ont leurs trainees de neige poudreuse, sur deux blocs au

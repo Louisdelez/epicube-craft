@@ -930,7 +930,7 @@ impl Server {
             let seed = srv.world.graine();
             'search: for i in 0..4000 {
                 let (x, z) = ((i % 63) * 9 - 280, (i / 63) * 9 - 280);
-                if gen::cavern(seed, x, z) != gen::Cavern::Mossy {
+                if gen::cavern_here(seed, x, 28, z) != gen::Cavern::Mossy {
                     continue;
                 }
                 srv.world.ensure((x >> 4, z >> 4));
@@ -953,6 +953,54 @@ impl Server {
                             }
                         }
                         break 'search;
+                    }
+                }
+            }
+        }
+        // Aide au developpement : EPICUBE_DEMO=sous:Kurayami (ou Io, Dripstone, Mossy) fait apparaitre le joueur dans le
+        // paysage souterrain de ce nom le plus proche (generation 2), sur un sol, avec des lanternes autour.
+        if let Some(name) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("sous:").map(str::to_string)) {
+            let seed = srv.world.graine();
+            let kinds = [gen::Cavern::Plain, gen::Cavern::Mossy, gen::Cavern::Dripstone, gen::Cavern::Kurayami, gen::Cavern::Io];
+            if let Some(want) = kinds.into_iter().find(|k| format!("{k:?}") == name) {
+                // D'abord le climat seul (au coeur d'une tache, a 4 800 blocs au plus), puis les trente plus proches.
+                let fits = |x: i32, z: i32| {
+                    let cl = shared::chikei::climate(seed.n, x, z);
+                    gen::cave_kind(&cl, 0.5) == want || gen::cave_kind(&cl, 1.2) == want
+                };
+                let spots: Vec<(i32, i32)> = (0..200i32).flat_map(|r| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).map(|(a, b)| (a * 24, b * 24)).filter(|&(x, z)| fits(x, z) && [(24, 0), (-24, 0), (0, 24), (0, -24)].iter().all(|(dx, dz)| fits(x + dx, z + dz))).take(30).collect();
+                'found: for (x, z) in spots {
+                    {
+                        for (dx, dz) in [(-16, -16), (16, -16), (-16, 16), (16, 16)] {
+                            srv.world.ensure(((x + dx) >> 4, (z + dz) >> 4));
+                        }
+                        // On fouille tout le chunk, une colonne sur deux.
+                        let spot = (0..64).map(|k| ((x & !15) + (k % 8) * 2, (z & !15) + (k / 8) * 2)).find_map(|(x, z)| {
+                            let h = gen::column_pays(seed, x, z).0;
+                            (6..h - 20).find(|&y| {
+                                let at = |dy: i32| srv.world.get([x, y + dy, z]).map(|b| b.0);
+                                let floor = at(-1).is_some_and(blocks::opaque);
+                                let room = || (-2..=2).all(|dx| (-2..=2).all(|dz| (1..3).all(|dy| srv.world.get([x + dx, y + dy, z + dz]).is_some_and(|b| b.0 == AIR))));
+                                floor && (0..4).all(|dy| at(dy) == Some(AIR)) && gen::cavern_at(seed, x, y, z, h) == want && room()
+                            }).map(|y| (x, y, z))
+                        });
+                        if let Some((x, y, z)) = spot {
+                            {
+                                srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
+                                for (dx, dz) in [(0, 1), (2, 3), (-3, 5), (4, 8), (-2, 10), (1, 14), (6, 4), (-6, 7), (3, -3), (-4, -2)] {
+                                    for dy in -4..5 {
+                                        let q = [x + dx, y + dy, z + dz];
+                                        srv.world.ensure((q[0] >> 4, q[2] >> 4));
+                                        let solid = srv.world.get([q[0], q[1] - 1, q[2]]).is_some_and(|b| blocks::opaque(b.0));
+                                        if solid && srv.world.get(q).is_some_and(|b| b.0 == AIR) {
+                                            srv.world.set(q, blocks::TORCH, 0);
+                                            break;
+                                        }
+                                    }
+                                }
+                                break 'found;
+                            }
+                        }
                     }
                 }
             }
