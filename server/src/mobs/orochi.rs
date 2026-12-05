@@ -132,7 +132,7 @@ impl Server {
                 for c in 0..3 {
                     let a = [at[0] - r[0] * c, at[1] - r[1] * c, at[2] - r[2] * c];
                     let (skulls, sand, air, foot) = pattern(a, r, d);
-                    if skulls.iter().all(|q| shared::dokuro::is(get(*q))) && sand.iter().all(|q| get(*q) == blocks::SOUL_SAND) && air.iter().all(|q| get(*q) == AIR) {
+                    if skulls.iter().all(|q| get(*q) == shared::dokuro::GASHA) && sand.iter().all(|q| get(*q) == blocks::SOUL_SAND) && air.iter().all(|q| get(*q) == AIR) {
                         found = Some((skulls, sand, foot, r));
                         break 'search;
                     }

@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ashiba::END;
+pub const HIGH_END: B = crate::dokuro::HEADS_END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1076,6 +1076,8 @@ pub mod t {
     pub const HACHI: u16 = ISHI0 + 232;
     /// L'ashiba : son plancher (dessus), son chant, ses croisillons.
     pub const ASHIBA: u16 = ISHI0 + 234;
+    /// Les tetes (D16c) : pour chacune, son visage au sol, adosse, et le reste ; dans l'ordre de `dokuro::HONE`.
+    pub const HEADS: u16 = ISHI0 + 237;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -2535,11 +2537,14 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         RYU_TAMA => t::RYU_TAMA,
         _ if crate::jubako::is(b) => t::JUBAKO + (b - crate::jubako::START),
         // Le crane : son visage (au sol, adosse), son crane nu ailleurs.
-        _ if crate::dokuro::is(b) => match (f == crate::dokuro::front(m), m & crate::dokuro::WALL != 0) {
-            (true, false) => t::DOKURO,
-            (true, true) => t::DOKURO + 1,
-            _ => t::DOKURO + 2,
-        },
+        _ if crate::dokuro::is(b) => {
+            let base = if b == crate::dokuro::GASHA { t::DOKURO } else { t::HEADS + 3 * (b - crate::dokuro::HONE) };
+            match (f == crate::dokuro::front(m), m & crate::dokuro::WALL != 0) {
+                (true, false) => base,
+                (true, true) => base + 1,
+                _ => base + 2,
+            }
+        }
         crate::toro::KOBAN_BLOCK => t::TORO,
         crate::toro::TAMAHAGANE_BLOCK => t::TORO + 1,
         crate::toro::TORO => t::TORO + 2,

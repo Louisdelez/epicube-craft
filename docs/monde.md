@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Les têtes
+
+Au crâne de gashadokuro s'ajoutent six **têtes** : le crâne de samourai squelette, la tête d'oni, la tête de joueur, la tête de chōchin-obake, la tête de Ryūjin et la tête d'inoshishi-bito. Comme le crâne, elles se posent au sol (en seize directions) ou contre un mur, tiennent sans appui, se cassent d'un coup et se portent sur la tête. Quand une chōchin-obake chargée par la foudre saute, la première créature à tête qu'elle tue y laisse la sienne (une seule par explosion) : le samourai squelette son crâne, l'oni sa tête, la chōchin-obake la sienne, le gashadokuro son crâne, l'inoshishi-bito la sienne. Une tête portée trompe les siens : un samourai squelette voit deux fois moins loin qui porte un crâne de samourai, un oni qui porte une tête d'oni, une chōchin-obake qui porte la sienne, les inoshishi-bito qui porte une tête d'inoshishi-bito. Seul le crâne de gashadokuro appelle Orochi. Vitrine : `EPICUBE_DEMO=kubi`.
+
 ## L'ashiba
 
 Six tiges de bambou et une ficelle font six **ashiba**, l'échafaudage de bambou ; il se casse d'un coup et brûle (2,5 s de combustible). Il tient sur un dessus plein ou sur un autre ashiba ; à côté d'un ashiba, il s'avance en porte-à-faux, une case plus loin de son appui à chaque fois, six au plus : au-delà, il casse (et tout ce qu'il portait, de proche en proche). Un ashiba en porte-à-faux montre son plancher du bas. Posé sur un ashiba, il va au bout de la colonne, ou, visé par-dessus, au bout de la rangée dans le sens du regard ; accroupi, il se pose contre la face visée. On le traverse, mais on tient debout sur son dessus (et sur son plancher du bas) en arrivant d'en haut ; accroupi, on descend au travers ; dedans, on monte en sautant ou contre un mur, et l'on descend doucement. Les créatures et les objets y tiennent de même. Vitrine : `EPICUBE_DEMO=ashiba`.
@@ -1181,6 +1185,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les têtes (D16c) : la tête de joueur n'a pas de visage propre (pas de peau) ; les têtes de Ryūjin et d'inoshishi-bito ne bougent pas sous un signal ; une tête sur un taiko ne joue pas le cri de sa créature ; la tête de Ryūjin viendra avec le navire de la Fin ; les katagami du crâne et du chōchin attendent encore.
 - L'ashiba (D16b) : il n'est jamais gorgé d'eau ; une créature ne se baisse pas pour descendre ; un ashiba posé à sept qui tombe ne se repose pas en tombant sur un autre.
 - Le hachi (D16a) : le choix de la plante au clic du milieu donne le pot vide ; quelques plantes de Minecraft (racines de Yomi, propagule pendue) n'y vont pas encore.
 - Le soufre (D15i) : l'iō-toge et la concrétion de shōnyū se soudent l'une à l'autre (deux blocs, une même forme) ; l'iō-toge n'est jamais gorgée d'eau ; la vitesse du geyser (10 blocs par seconde) est la nôtre ; les funki-ishi ne sont suivies qu'une fois réveillées (un voisin qui change, ou leur tic aléatoire) et ne sont pas sauvegardées ; les mimi-goke n'entendent pas le geyser ; les grottes d'iō viendront avec les biomes souterrains (E3).

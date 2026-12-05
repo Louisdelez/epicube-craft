@@ -865,9 +865,17 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
         }
         bx([0.0, 1.63, 0.292], [0.14, 0.03, 0.006], hole, 0);
     }
-    if gear[0] == shared::dokuro::GASHA as u16 {
-        // Le crane de gashadokuro coiffe : l'os noirci, ses orbites, son nez et ses dents.
-        let (bone, hole) = ([60, 56, 54], [12, 10, 9]);
+    if shared::dokuro::is(gear[0] as shared::blocks::B) {
+        // Le crane ou la tete coiffee : sa teinte, ses orbites ou ses yeux, son nez, ses dents (voir `dokuro`).
+        let (bone, hole) = match shared::dokuro::rank(gear[0] as shared::blocks::B) {
+            1 => ([226, 218, 198], [26, 22, 20]),
+            2 => ([220, 62, 56], [255, 216, 72]),
+            3 => ([232, 180, 138], [58, 42, 96]),
+            4 => ([255, 238, 194], [255, 196, 60]),
+            5 => ([64, 176, 126], [244, 204, 92]),
+            6 => ([150, 92, 62], [236, 160, 156]),
+            _ => ([60, 56, 54], [12, 10, 9]),
+        };
         bx([0.0, 1.74, 0.0], [0.29, 0.29, 0.29], bone, 0);
         for x in [-0.11, 0.11] {
             bx([x, 1.81, 0.292], [0.07, 0.055, 0.006], hole, 0);

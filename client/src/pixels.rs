@@ -3387,6 +3387,12 @@ fn ishi_tiles(img: &mut Img) {
     skull(Some(16.0)).blit(img, at(79), 255);
     skull(Some(8.0)).blit(img, at(80), 255);
     skull(None).blit(img, at(81), 255);
+    // Les autres tetes (D16c), dans l'ordre de `dokuro::HONE` : leur visage au sol, adosse, puis le reste.
+    for k in 0..6u16 {
+        head(k, Some(16.0)).blit(img, at(237 + 3 * k), 255);
+        head(k, Some(8.0)).blit(img, at(238 + 3 * k), 255);
+        head(k, None).blit(img, at(239 + 3 * k), 255);
+    }
     // Le bloc de koban : des pieces d'or ovales empilees en quinconce ; le bloc de tamahagane : un acier sombre
     // aux vagues de trempe ; le coeur du phare tōrō : l'etoile d'Orochi, blanche et brulante.
     koban_block().blit(img, at(82), 255);
@@ -4405,6 +4411,111 @@ fn skull(face: Option<f32>) -> Canvas {
                     tone(c, 0.8)
                 } else {
                     c
+                };
+            }
+        }
+        0xFF00_0000 | c
+    })
+}
+
+/// Une tete (D16c) : 0 le crane de samourai squelette (l'os pale), 1 l'oni (la peau rouge, les yeux d'or, les
+/// crocs), 2 le joueur (la peau claire, les cheveux noirs), 3 la chōchin-obake (le papier et ses cotes rouges, l'oeil
+/// unique, la langue), 4 Ryūjin (les ecailles de jade, les yeux d'or, les crocs), 5 l'inoshishi-bito (le poil brun,
+/// le groin rose, les defenses). Avec `face`, la rangee du haut du visage, comme `skull`.
+fn head(kind: u16, face: Option<f32>) -> Canvas {
+    let base: u32 = [0xE2DAC6, 0xDC3E38, 0xE8B48A, 0xFFEEC2, 0x40B07E, 0x965C3E][kind as usize];
+    drawn(true, move |x, y| {
+        let grain = (shared::util::hash(x as i32, y as i32, kind as i32, 437) & 15) as f32;
+        let mut c = tone(base, 0.92 + grain * 0.011);
+        // Le dessus et les cotes : les cheveux du joueur, les cotes du papier, les ecailles du dragon, la soie du
+        // sanglier.
+        match kind {
+            2 if face.is_none() || y < face.unwrap_or(0.0) + 4.0 => c = tone(0x2A2220, 0.9 + grain * 0.012),
+            3 if (y as i32) % 8 == 0 => c = 0xA0342C,
+            4 if ((x as i32 / 4) + (y as i32 / 4)) % 2 == 0 => c = tone(0x2A8060, 0.95 + grain * 0.01),
+            5 if grain > 11.0 => c = tone(0x56342A, 1.0),
+            _ => {}
+        }
+        if let Some(top) = face {
+            let (u, v) = ((x - 8.0) / 2.0, (y - top) / 2.0);
+            if (0.0..8.0).contains(&u) && (0.0..8.0).contains(&v) {
+                let (i, j) = (u as i32, v as i32);
+                let side = matches!(i, 1 | 2) || matches!(i, 5 | 6);
+                c = match kind {
+                    0 => {
+                        if (2..=4).contains(&j) && side {
+                            0x1A1614
+                        } else if j == 5 && matches!(i, 3 | 4) {
+                            0x2A2420
+                        } else if j == 6 && (1..=6).contains(&i) {
+                            if i % 2 == 0 { 0xF4F0E4 } else { 0x4A4440 }
+                        } else {
+                            tone(base, 0.92 + grain * 0.011)
+                        }
+                    }
+                    1 => {
+                        if j == 3 && side {
+                            if matches!(i, 2 | 5) { 0x201010 } else { 0xFFD848 }
+                        } else if j == 1 && side {
+                            0x5A1410
+                        } else if j == 6 && (2..=5).contains(&i) {
+                            if matches!(i, 2 | 5) { 0xF6EED6 } else { 0x501412 }
+                        } else if j == 7 && matches!(i, 2 | 5) {
+                            0xF6EED6
+                        } else {
+                            tone(base, 0.92 + grain * 0.011)
+                        }
+                    }
+                    2 => {
+                        if j < 2 {
+                            tone(0x2A2220, 0.9 + grain * 0.012)
+                        } else if j == 4 && side {
+                            if matches!(i, 1 | 6) { 0xF8F8F8 } else { 0x3A2A60 }
+                        } else if j == 6 && (3..=4).contains(&i) {
+                            0xB87A60
+                        } else {
+                            tone(base, 0.95 + grain * 0.006)
+                        }
+                    }
+                    3 => {
+                        if (2..=4).contains(&j) && (2..=5).contains(&i) {
+                            if (3..=4).contains(&j) && (3..=4).contains(&i) { 0xFFC43C } else { 0xFFFFFF }
+                        } else if j >= 6 && (3..=4).contains(&i) {
+                            0xE0485A
+                        } else if j == 0 || j == 7 {
+                            0x2C2630
+                        } else if (y as i32) % 8 == 0 {
+                            0xA0342C
+                        } else {
+                            tone(base, 0.95 + grain * 0.005)
+                        }
+                    }
+                    4 => {
+                        if j == 2 && side {
+                            if matches!(i, 2 | 5) { 0x101010 } else { 0xF4CC5C }
+                        } else if j >= 5 && (1..=6).contains(&i) {
+                            if j == 5 && matches!(i, 1 | 6) {
+                                0xFAEECC
+                            } else if j == 6 {
+                                0xF4CC5C
+                            } else {
+                                0x286048
+                            }
+                        } else {
+                            tone(base, 0.92 + grain * 0.011)
+                        }
+                    }
+                    _ => {
+                        if j == 2 && side {
+                            if matches!(i, 2 | 5) { 0xFFC850 } else { 0x3A2018 }
+                        } else if (4..=6).contains(&j) && (2..=5).contains(&i) {
+                            if j == 5 && matches!(i, 3 | 4) { 0x6A3030 } else { 0xECA09C }
+                        } else if (5..=6).contains(&j) && matches!(i, 1 | 6) {
+                            0xF6EED6
+                        } else {
+                            tone(base, 0.92 + grain * 0.011)
+                        }
+                    }
                 };
             }
         }

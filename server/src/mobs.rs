@@ -271,6 +271,8 @@ pub struct Mob {
     pub(crate) love_by: Option<String>,
     /// Ce qui vient d'arriver a l'armure d'okami (fendue, brisee), a faire entendre.
     pub(crate) yoroi_event: Option<u8>,
+    /// Tuee par l'explosion d'un chōchin charge : elle laisse sa tete (voir `dokuro`).
+    pub(crate) beheaded: bool,
 }
 
 impl Mob {
@@ -346,6 +348,8 @@ enum Act {
     Hurt(u32, f64, Vec3, u32),
     /// La lanterne hantee saute : (ou, puissance).
     Explode(Vec3, f64),
+    /// La prochaine explosion est celle d'un chōchin charge : la premiere creature qu'elle tue y laisse sa tete.
+    Charged,
     Shoot(Vec3, Vec3, u8),
     /// La fleche d'un samourai squelette : depart, vitesse, base de degats, effet (voir `bushi`).
     Arrow(Vec3, Vec3, f64, Option<u16>),
@@ -808,6 +812,7 @@ impl Server {
             folk: crate::village::Folk::default(),
             love_by: None,
             yoroi_event: None,
+            beheaded: false,
         };
         let mut m = m;
         if kind == mk::NOBUSHI {
@@ -1190,7 +1195,7 @@ impl Server {
         // Accroupis : on les repere de moins loin.
         let sneakers: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.sneaking).map(|(id, _)| *id).collect();
         // Coiffes d'un crane de gashadokuro : les gashadokuro les voient deux fois moins loin.
-        let skulled: HashSet<u32> = self.clients.iter().filter(|(_, c)| c.armor[items::HEAD as usize].is_some_and(|st| st.id == shared::dokuro::GASHA as u16)).map(|(id, _)| *id).collect();
+        let skulled: HashMap<u32, shared::blocks::B> = self.clients.iter().filter_map(|(id, c)| c.armor[items::HEAD as usize].filter(|st| shared::dokuro::is(st.id as shared::blocks::B)).map(|st| (*id, st.id as shared::blocks::B))).collect();
         // Invisibles : de bien moins loin, 0,7 x la part d'armure portee (un dixieme au moins), comme
         // LivingEntity.getVisibilityPercent.
         let veiled: HashMap<u32, f64> = self
@@ -1503,7 +1508,7 @@ impl Server {
                 if m.target.is_none() && !shy && !matches!(m.kind, mk::SHADE | mk::GAKI | mk::KURAONI) && !inoshishi::boar(m.kind) && !mk::piglin_kind(m.kind) && !mk::raider_friend(m.kind) && self.rng.range(0, 10) == 0 {
                     m.target = players
                         .iter()
-                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0) * if m.kind == mk::GASHADOKURO && skulled.contains(&p.0) { 0.5 } else { 1.0 })
+                        .filter(|p| !p.3 && p.1.distance(m.pos) <= range * if sneakers.contains(&p.0) { 0.8 } else { 1.0 } * veiled.get(&p.0).copied().unwrap_or(1.0) * if skulled.get(&p.0).is_some_and(|h| shared::dokuro::fools(*h, m.kind)) { 0.5 } else { 1.0 })
                         .filter(|p| shared::path::sees(&self.world, eye, p.1 + Vec3::Y * 1.62))
                         .filter(|p| m.kind != mk::FUNAYUREI || self.funa_ok(day, p.1))
                         .min_by(|a, b| a.1.distance(m.pos).total_cmp(&b.1.distance(m.pos)))
@@ -2207,6 +2212,11 @@ impl Server {
                 self.mod_deaths.push((self.dim, m.kind, m.skin, m.pos));
                 let looting = m.slayer.map_or(0, |s| s.1 as i32);
                 let drops = self.game.on(shared::gamerules::MOB_DROPS);
+                if m.beheaded && drops {
+                    if let Some(h) = shared::dokuro::head_of(m.kind) {
+                        acts.push(Act::Drop(m.pos + Vec3::Y * 0.4, Stack::new(h as u16, 1)));
+                    }
+                }
                 if let Some((who, _)) = m.slayer {
                     acts.push(Act::Support(m.id, who));
                     if m.kind == mk::VILLAGER {
@@ -2533,7 +2543,9 @@ impl Server {
                 Act::Explode(at, r) => {
                     self.blast = 2;
                     self.explode(at, r);
+                    self.charged = false;
                 }
+                Act::Charged => self.charged = true,
                 Act::Breath(at, radius, grow, life) => self.breath_cloud(at, radius, grow, life),
                 Act::Shoot(pos, vel, kind) => {
                     let id = self.next_drop;
@@ -3424,6 +3436,7 @@ impl Server {
         let mut hurt_mobs = Vec::new();
         let mut hurt_vehicles = Vec::new();
         let mut shards = Vec::new();
+        let mut charged = self.charged;
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
             let dist = pos.distance(at) / diameter;
@@ -3453,6 +3466,11 @@ impl Server {
             let m = &mut self.mobs[i];
             let d = taken(m, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0);
             m.hp -= d;
+            // Le chōchin charge decapite la premiere creature a tete qu'il tue.
+            if charged && m.hp <= 0.0 && shared::dokuro::head_of(m.kind).is_some() {
+                m.beheaded = true;
+                charged = false;
+            }
             m.vel += (pos + Vec3::Y * h * 0.85 - at).normalize_or_zero() * impact * 20.0;
             hurt_mobs.push(m.id);
         }

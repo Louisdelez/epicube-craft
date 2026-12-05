@@ -446,7 +446,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f) | partiel : le crâne de squelette wither seul (sol en seize directions, mur, porté, vue des gashadokuro divisée par deux ; rendu au sol arrondi au quart de tour ; ni bloc musical ni distributeur) ; les six autres en D16 | masques de nō et têtes de yōkai |
+| `minecraft:*_skull` `minecraft:*_head` `minecraft:*_wall_skull` `minecraft:*_wall_head` (×14) | 7 têtes (squelette, wither, zombie, joueur, creeper, dragon, piglin), au sol et au mur ; se portent, réduisent la détection | crâne de gashadokuro `dokuro::GASHA` (D13f), crâne de samourai squelette, têtes d'oni, de joueur, de chōchin-obake, de Ryūjin, d'inoshishi-bito `dokuro::HONE`..`INOSHISHI` (D16c) | différent : les sept (sol en seize directions, mur, portées, vue des leurs divisée par deux, tombent du souffle d'une chōchin-obake chargée) ; rendu au sol arrondi au quart de tour ; ni bloc musical, ni distributeur, ni animation, tête de joueur sans peau | masques de nō et têtes de yōkai |
 | `minecraft:decorated_pot` | jarre décorée de 4 tessons ; se brise | — | absent | jarre « haniwa » ornée |
 | `minecraft:cake` | 7 parts de 2 / 0,4 | — | absent | gâteau de mochi « kagami-mochi » |
 

@@ -46,6 +46,7 @@ mod goke;
 mod kanketsu;
 mod hachi;
 mod ashiba;
+mod kubi;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -742,6 +743,8 @@ struct Server {
     blame: Option<String>,
     /// Le genre de l'explosion en cours : 0 un bloc (futon), 1 un explosif, 2 une creature, 3 rien ne casse.
     blast: u8,
+    /// L'explosion en cours est celle d'un chōchin charge (voir `dokuro`).
+    charged: bool,
     /// L'explosion d'Orochi ou d'un de ses cranes : 1 noir, 2 bleu (voir `mobs::orochi`).
     blast_skull: u8,
     /// La barre de vie d'Orochi est montree.
@@ -846,6 +849,7 @@ impl Server {
             breach: 0,
             blame: None,
             blast: 0,
+            charged: false,
             blast_skull: 0,
             orochi_shown: false,
             vibes: Vec::new(),
@@ -1038,6 +1042,7 @@ impl Server {
             Ok("kanketsu") => srv.demo_kanketsu(),
             Ok("hachi") => srv.demo_hachi(),
             Ok("ashiba") => srv.demo_ashiba(),
+            Ok("kubi") => srv.demo_kubi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),

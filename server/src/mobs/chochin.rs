@@ -77,6 +77,9 @@ impl Server {
         if m.chochin.swell >= MAX_SWELL {
             m.chochin.swell = MAX_SWELL;
             m.dead = true;
+            if m.chochin.powered {
+                acts.push(Act::Charged);
+            }
             acts.push(Act::Explode(m.pos, RADIUS * if m.chochin.powered { 2.0 } else { 1.0 }));
         }
         let state = m.chochin.state();

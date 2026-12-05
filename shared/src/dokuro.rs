@@ -15,9 +15,55 @@ pub const END: B = GASHA + 1;
 /// Adosse a un cote (bit 4 de la meta).
 pub const WALL: u8 = 16;
 
-/// Un crane.
+/// Les autres tetes (D16c : SkullBlock de Minecraft 26.3), apres l'ashiba : le crane de samourai squelette, la tete
+/// d'oni, la tete de joueur, la tete de chōchin-obake, la tete de Ryūjin, la tete d'inoshishi-bito.
+pub const HONE: B = crate::ashiba::END;
+pub const ONI: B = HONE + 1;
+pub const HITO: B = HONE + 2;
+pub const CHOCHIN: B = HONE + 3;
+pub const RYUJIN: B = HONE + 4;
+pub const INOSHISHI: B = HONE + 5;
+/// Fin (exclue) des tetes.
+pub const HEADS_END: B = HONE + 6;
+
+/// Un crane ou une tete.
 pub fn is(b: B) -> bool {
-    (GASHA..END).contains(&b)
+    (GASHA..END).contains(&b) || (HONE..HEADS_END).contains(&b)
+}
+
+/// Son rang parmi les tetes (0 le crane de gashadokuro, puis dans l'ordre de `HONE`).
+pub fn rank(b: B) -> usize {
+    if b == GASHA {
+        0
+    } else {
+        (b - HONE) as usize + 1
+    }
+}
+
+/// La tete que laisse la creature `kind` tuee par le souffle d'une chōchin-obake chargee (Creeper.canDropMobsSkull).
+pub fn head_of(kind: u8) -> Option<B> {
+    use crate::mobs as mk;
+    match kind {
+        mk::SKELETON => Some(HONE),
+        mk::ZOMBIE => Some(ONI),
+        mk::BOMBYX => Some(CHOCHIN),
+        mk::GASHADOKURO => Some(GASHA),
+        mk::INOSHISHI_BITO => Some(INOSHISHI),
+        _ => None,
+    }
+}
+
+/// La creature que trompe la tete portee : elle voit deux fois moins loin qui la porte.
+pub fn fools(head: B, kind: u8) -> bool {
+    use crate::mobs as mk;
+    match head {
+        GASHA => kind == mk::GASHADOKURO,
+        HONE => kind == mk::SKELETON,
+        ONI => kind == mk::ZOMBIE,
+        CHOCHIN => kind == mk::BOMBYX,
+        INOSHISHI => mk::piglin_kind(kind),
+        _ => false,
+    }
 }
 
 /// La meta d'un crane pose au sol, tourne vers `toward` (le vecteur du crane vers celui qui le pose).
@@ -74,5 +120,22 @@ mod tests {
         assert_eq!((front(wall_meta(0)), front(wall_meta(3))), (0, 5));
         assert_eq!(boxes(wall_meta(2))[0], [0.25, 0.25, 0.0, 0.75, 0.75, 0.5]);
         assert_eq!(boxes(5)[0][4], 0.5);
+    }
+
+    /// D16c : les tetes, leurs rangs, ce qui les laisse, ce qu'elles trompent ; leurs noms.
+    #[test]
+    fn the_heads_come_from_charged_blasts() {
+        use crate::mobs as mk;
+        assert!([GASHA, HONE, ONI, HITO, CHOCHIN, RYUJIN, INOSHISHI].iter().all(|b| is(*b)));
+        assert_eq!([GASHA, HONE, INOSHISHI].map(rank), [0, 1, 6]);
+        assert_eq!(head_of(mk::SKELETON), Some(HONE));
+        assert_eq!(head_of(mk::GASHADOKURO), Some(GASHA));
+        assert_eq!(head_of(mk::COW), None);
+        assert!(fools(HONE, mk::SKELETON) && !fools(HONE, mk::ZOMBIE) && fools(INOSHISHI, mk::INOSHISHI_MUSHA));
+        assert!(!fools(HITO, mk::ZOMBIE) && !fools(RYUJIN, mk::WYRM));
+        use crate::items::{self as it, Id};
+        assert_eq!(it::name(HONE as Id), "Crâne de samouraï squelette");
+        assert_eq!(it::name(RYUJIN as Id), "Tête de Ryūjin");
+        assert_eq!(it::armor_slot_of(ONI as Id), Some(it::HEAD));
     }
 }
