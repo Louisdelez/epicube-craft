@@ -9464,6 +9464,48 @@ pub fn paint(img: &mut Img) {
         }
     })
     .blit(img, t::EMA_SPOTS, 255);
+    // Le hinagata (D17c) : un bloc de laque indigo cerne d'or, son signe au milieu selon le mode : la fleche qui entre
+    // (Garder), celle qui sort (Charger), l'equerre (Coin), les lignes d'ecriture (Donnee).
+    for mode in 0..4u16 {
+        drawn(false, move |x, y| {
+            let edge = x < 2.0 || y < 2.0 || x >= 30.0 || y >= 30.0;
+            let rim = x < 4.0 || y < 4.0 || x >= 28.0 || y >= 28.0;
+            let (u, v) = (x - 16.0, y - 16.0);
+            let sign = match mode {
+                0 => (u.abs() < 1.6 && (-9.0..2.0).contains(&v)) || (v >= 0.0 && v < 6.0 && u.abs() < 6.0 - v) || ((8.0..10.0).contains(&v) && u.abs() < 9.0),
+                1 => (u.abs() < 1.6 && (-2.0..9.0).contains(&v)) || (v < -2.0 && v >= -8.0 && u.abs() < 6.0 + (v + 2.0)) || ((8.0..10.0).contains(&v) && u.abs() < 9.0),
+                2 => ((-9.0..-6.0).contains(&u) && (-9.0..9.0).contains(&v)) || ((6.0..9.0).contains(&v) && (-9.0..9.0).contains(&u)),
+                _ => u.abs() < 9.0 && [-7.0, -2.0, 3.0, 8.0].iter().any(|r| (v - r).abs() < 1.2) && !(v > 7.0 && u > 3.0),
+            };
+            if edge {
+                0xFF1E_1C28
+            } else if rim {
+                if ((x + y) as i32) % 6 < 3 { 0xFFC8_A040 } else { 0xFFA8_8030 }
+            } else if sign {
+                0xFFF4_E6C0
+            } else if ((x as i32) * 7 + (y as i32) * 3) % 11 == 0 {
+                0xFF2A_3466
+            } else {
+                0xFF22_2A55
+            }
+        })
+        .blit(img, t::HINAGATA + mode, 255);
+    }
+    // Le kuhaku : un petit cube rose en pointilles, le vide qu'on reserve.
+    drawn(false, |x, y| {
+        let (u, v) = ((x - 16.0).abs(), (y - 16.0).abs());
+        let ring = (u.max(v) - 9.0).abs() < 1.3;
+        let dash = (((x + y) / 3.0) as i32) % 2 == 0;
+        let core = u.max(v) < 3.0;
+        if ring && dash {
+            0xFFF0_8AA0
+        } else if core {
+            0xFFFF_C8D2
+        } else {
+            0
+        }
+    })
+    .blit(img, t::KUHAKU_ICON, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

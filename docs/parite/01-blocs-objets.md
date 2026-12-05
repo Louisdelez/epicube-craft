@@ -455,7 +455,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:command_block` `minecraft:repeating_command_block` `minecraft:chain_command_block` (×3) | blocs de commande (créatif) | — | absent (technique, les modes Epicube ont leurs scripts) | — |
-| `minecraft:structure_block` `minecraft:structure_void` `minecraft:jigsaw` `minecraft:test_block` `minecraft:test_instance_block` (×5) | outils de structures et de tests (créatif) | — | absent (technique) | — |
+| `minecraft:structure_block` `minecraft:structure_void` `minecraft:jigsaw` `minecraft:test_block` `minecraft:test_instance_block` (×5) | outils de structures et de tests (créatif) | — | en cours : bloc de structure et vide faits (D17c) | hinagata, kūhaku |
 | `minecraft:barrier` `minecraft:light` (×2) | bloc invisible et lumière invisible (créatif) | Kekkai `kekkai::KEKKAI`, akari `kekkai::AKARI` (D17a : `shared/src/kekkai.rs`, `server/src/kekkai.rs`) | identique : -1 / 3 600 000,8, rien laissé ; kekkai plein et invisible, fixe au poussoir ; akari 0 à 15, traversé, visé en main, un cran au clic droit en créatif, remplacé par un bloc ; repères en créatif ; pas l'eau dans l'akari ni son niveau sur l'icône | barrière « kekkai », lumière « akari » |
 
 ### 16. Bois et menuiserie

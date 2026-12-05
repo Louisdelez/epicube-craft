@@ -51,6 +51,7 @@ mod kagami;
 mod makie;
 mod kekkai;
 mod ema;
+mod hinagata;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -743,6 +744,8 @@ struct Server {
     /// Les panneaux a ouvrir a leur joueur (lui, la case, le derriere ?) : l'invitation part apres le bloc et son
     /// ecrit, pour que le client sache deja ce qu'il ouvre.
     sign_due: Vec<(u32, [i32; 3], bool)>,
+    /// Les modeles des hinagata, par nom complet (voir `hinagata`).
+    hinagata: HashMap<String, hinagata::Model>,
     /// Enchantements de l'outil qui casse le bloc en cours.
     dig_ench: shared::ench::Ench,
     /// L'objet que tient celui qui casse le bloc en cours (les ciseaux rendent le feuillage tel quel).
@@ -858,6 +861,7 @@ impl Server {
             mod_deaths: Vec::new(),
             xp_due: Vec::new(),
             sign_due: Vec::new(),
+            hinagata: HashMap::new(),
             breach: 0,
             blame: None,
             blast: 0,
@@ -1060,6 +1064,7 @@ impl Server {
             Ok("makie") => srv.demo_makie(),
             Ok("kekkai") => srv.demo_kekkai(),
             Ok("ema") => srv.demo_ema(),
+            Ok("hinagata") => srv.demo_hinagata(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -1797,6 +1802,7 @@ impl Server {
                 | ClientMsg::Cut { .. }
                 | ClientMsg::Toro { .. }
                 | ClientMsg::SignText { .. }
+                | ClientMsg::Hinagata { .. }
                 | ClientMsg::BookEdit { .. }
                 | ClientMsg::LecternPage { .. }
                 | ClientMsg::LecternTake
@@ -1922,6 +1928,7 @@ impl Server {
             ClientMsg::Loom { pattern } => self.loom_settle(id, Some(pattern)),
             ClientMsg::Cut { recipe } => self.cut_settle(id, Some(recipe)),
             ClientMsg::Toro { primary, secondary } => self.toro_choose(id, primary, secondary),
+            ClientMsg::Hinagata { pos, mode, data, action } => self.hinagata_msg(id, pos, mode, &data, action),
             ClientMsg::SignText { pos, back, lines } => self.sign_write(id, pos, back, lines),
             ClientMsg::BookEdit { pages, title } => self.book_edit(id, pages, title),
             ClientMsg::LecternPage { page } => self.kendai_page(id, page),
@@ -2313,6 +2320,12 @@ impl Server {
             for (k, kind) in ema::DEMO_BAR.iter().enumerate() {
                 c.inv[k] = shared::ema::ema(*kind).map(|e| Stack::new(e, 1));
             }
+        }
+        // EPICUBE_DEMO=hinagata : en creatif, un hinagata et un kuhaku en main.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "hinagata") {
+            c.mode = shared::rules::CREATIVE;
+            c.inv[0] = Some(Stack::new(shared::hinagata::HINAGATA as items::Id, 1));
+            c.inv[1] = Some(Stack::new(shared::hinagata::KUHAKU as items::Id, 64));
         }
         // EPICUBE_DEMO=kekkai : en creatif, un akari en main (ses reperes et ceux des kekkai se voient).
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kekkai") {
@@ -3235,6 +3248,8 @@ impl Server {
                 _ if shared::kagami::is(b) && self.kagami_use(id, pos, b, bm) => return true,
                 // Un akari, un akari en main, en creatif : un cran de lumiere de plus (voir `kekkai`).
                 shared::kekkai::AKARI if self.akari_use(id, pos, bm) => return true,
+                // Un hinagata, en creatif : son ecran (voir `hinagata`).
+                shared::hinagata::HINAGATA if self.hinagata_use(id, pos) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -3785,6 +3800,9 @@ impl Server {
         let meta = match nb {
             // L'akari pose eclaire de 15.
             shared::kekkai::AKARI => shared::kekkai::PLACED,
+            // Le hinagata ne se pose qu'en creatif (GameMasterBlockItem), en mode Charger.
+            shared::hinagata::HINAGATA if !self.clients.get(&id).is_some_and(|c| c.mode == shared::rules::CREATIVE) => return false,
+            shared::hinagata::HINAGATA => shared::hinagata::LOAD,
             _ if banner.is_some() => banner.map_or(0, |s| s.1),
             _ if sign.is_some() => sign.map_or(0, |s| s.1),
             // Le tana tourne sa facade vers qui le pose.
@@ -4148,6 +4166,9 @@ impl Server {
         // La jarre haniwa garde les ornements de son objet.
         if nb == shared::haniwa::HANIWA {
             self.world.set_art(cell, st.art);
+        }
+        if nb == shared::hinagata::HINAGATA {
+            self.hinagata_placed(id, cell);
         }
         // Le dernier crane d'un T de sable des ames eveille Orochi.
         if shared::dokuro::is(nb) {

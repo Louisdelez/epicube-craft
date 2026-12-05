@@ -25,6 +25,7 @@ mod chikuonki;
 mod hakkutsu;
 mod kanban;
 mod livre;
+mod hinagata;
 mod library;
 mod menu;
 mod mesh;
@@ -1316,6 +1317,8 @@ pub struct App {
     sign_edit: Option<kanban::Editor>,
     /// Le livre ouvert (voir `livre`), et les titres et auteurs des soshi que le serveur nous a nommes.
     book: Option<livre::BookScreen>,
+    /// L'ecran d'un hinagata ouvert.
+    hinagata: Option<hinagata::Screen>,
     book_titles: HashMap<u64, (String, String)>,
     cont: Vec<Slot>,
     cont_prog: [f32; 2],
@@ -1533,6 +1536,7 @@ impl App {
             toro_pick: (None, 0),
             sign_edit: None,
             book: None,
+            hinagata: None,
             book_titles: HashMap::new(),
             cont: Vec::new(),
             cont_prog: [0.0; 2],
@@ -1583,7 +1587,7 @@ impl App {
 
     /// Le clavier sert a ecrire (le tchat, un panneau) : ses touches ne sont plus des commandes de jeu.
     fn typing(&self) -> bool {
-        self.chat.open || self.sign_edit.is_some() || self.book.is_some()
+        self.chat.open || self.sign_edit.is_some() || self.book.is_some() || self.hinagata.is_some()
     }
 
     /// Ce que demande l'ecran du livre : le fermer, envoyer les pages ou la signature.
@@ -1599,6 +1603,19 @@ impl App {
             livre::Outcome::Take => {
                 self.book = None;
                 self.net.send(ClientMsg::LecternTake);
+            }
+        }
+    }
+
+    /// Ce que demande l'ecran du hinagata : le fermer, ou envoyer son mode et ses champs (et ce qu'on lui demande).
+    fn hinagata_outcome(&mut self, out: hinagata::Outcome) {
+        match out {
+            hinagata::Outcome::Stay => {}
+            hinagata::Outcome::Close => self.hinagata = None,
+            hinagata::Outcome::Send(action) => {
+                if let Some(sc) = self.hinagata.take() {
+                    self.net.send(ClientMsg::Hinagata { pos: self.abs_cell(sc.pos), mode: sc.mode, data: sc.collect().encode(), action });
+                }
             }
         }
     }
@@ -1772,6 +1789,16 @@ impl App {
                     if shared::woods::is_sign(b) && self.window == WindowKind::None && !self.dead() {
                         let text = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).and_then(|c| c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize));
                         self.sign_edit = Some(kanban::Editor::open(p, back, b, &shared::kanban::Sign::decode(text.unwrap_or(""))));
+                        self.chat.open = false;
+                    }
+                }
+                ServerMsg::EditHinagata { pos } => {
+                    // Le serveur nous ouvre l'ecran d'un hinagata : ses champs sont l'ecrit de sa case.
+                    let p = self.loc_cell(pos);
+                    let (b, m) = self.world.block(p[0], p[1], p[2]);
+                    if b == shared::hinagata::HINAGATA && self.window == WindowKind::None && !self.dead() {
+                        let text = self.world.chunks.get(&(p[0] >> 4, p[2] >> 4)).and_then(|c| c.text_at((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize));
+                        self.hinagata = Some(hinagata::Screen::open(p, shared::hinagata::mode(m), shared::hinagata::Data::decode(text.unwrap_or(""))));
                         self.chat.open = false;
                     }
                 }
@@ -2187,6 +2214,7 @@ impl App {
                     self.fireflies.clear();
                     self.sign_edit = None;
                     self.book = None;
+                    self.hinagata = None;
                     gfx.meshes.clear();
                     self.dirty.clear();
                     self.urgent.clear();
@@ -2843,6 +2871,12 @@ impl App {
             if ed.keys(inp) {
                 self.sign_done();
             }
+            return false;
+        }
+        // L'ecran d'un hinagata : le clavier va a ses champs.
+        if let Some(sc) = self.hinagata.as_mut() {
+            let out = sc.keys(inp);
+            self.hinagata_outcome(out);
             return false;
         }
         // Un livre ouvert : le clavier y ecrit, ou tourne ses pages.
@@ -3930,6 +3964,12 @@ impl App {
                 self.sign_done();
             }
         }
+        // Le hinagata dont l'ecran est ouvert n'est plus la : l'ecran se ferme.
+        if let Some(sc) = &self.hinagata {
+            if self.dead() || self.world.block(sc.pos[0], sc.pos[1], sc.pos[2]).0 != shared::hinagata::HINAGATA {
+                self.hinagata = None;
+            }
+        }
         // Le kendai dont on lit le livre n'est plus garni, ou l'on s'en est eloigne : l'ecran se ferme (LecternMenu.stillValid).
         if let Some(p) = self.book.as_ref().and_then(|b| b.lectern) {
             let (b, m) = self.world.block(p[0], p[1], p[2]);
@@ -3950,6 +3990,13 @@ impl App {
             // Le bouton « Terminé » de l'ecran d'ecriture.
             if self.sign_edit.is_some() && inp.lmb_click && kanban::Editor::done_hit(inp.mouse, w, h, s) {
                 self.sign_done();
+            }
+            // Les champs et les boutons de l'ecran du hinagata.
+            if inp.lmb_click {
+                if let Some(sc) = self.hinagata.as_mut() {
+                    let out = sc.click(inp.mouse, w, h, s);
+                    self.hinagata_outcome(out);
+                }
             }
             // Les boutons du livre.
             if inp.lmb_click {
@@ -5417,6 +5464,50 @@ impl App {
             let tile = if *b == shared::kekkai::KEKKAI { t::KEKKAI_ICON } else { t::AKARI_ICON };
             push_box(&mut ents, p.as_vec3() + Vec3::splat(0.5), yaw_basis(self.yaw), Vec3::ZERO, Vec3::new(0.5, 0.5, 0.002), [255; 4], Tex::Tile(tile), [255, 255, 0, 0]);
         }
+        // Les boites des hinagata (StructureBlockRenderer) : douze aretes blanches ; en mode Garder, les blocs
+        // invisibles de la region, l'air en petits cubes bleutes, les kuhaku en petits cubes roses.
+        let eye_cell = self.pos.floor().as_ivec3();
+        let master = matches!(self.mode, shared::rules::CREATIVE | shared::rules::SPECTATOR);
+        for (&(cx, cz), ch) in self.world.chunks.iter().filter(|_| master) {
+            if (cx * 16 - eye_cell.x).abs() > 160 || (cz * 16 - eye_cell.z).abs() > 160 {
+                continue;
+            }
+            for (&i, text) in &ch.text {
+                let i = i as usize;
+                if ch.b[i] != shared::hinagata::HINAGATA {
+                    continue;
+                }
+                let pos = [cx * 16 + (i % 16) as i32, (i / 256) as i32, cz * 16 + (i / 16 % 16) as i32];
+                let mode = shared::hinagata::mode(ch.m[i]);
+                let d = shared::hinagata::Data::decode(text);
+                let Some((lo, hi)) = hinagata::shown_box(pos, mode, &d) else { continue };
+                for (a, b) in hinagata::edges(lo, hi) {
+                    let (a, b) = (Vec3::from(a), Vec3::from(b));
+                    let half = ((b - a) / 2.0).abs().max(Vec3::splat(0.02));
+                    push_box(&mut ents, (a + b) / 2.0, yaw_basis(0.0), Vec3::ZERO, half, [250, 250, 250, 255], Tex::Flat, [255, 255, 0, 0]);
+                }
+                if mode == shared::hinagata::SAVE && d.show_air {
+                    let mut shown = 0;
+                    'cells: for x in lo[0]..hi[0] {
+                        for y in lo[1]..hi[1] {
+                            for z in lo[2]..hi[2] {
+                                let (b, _) = self.world.block(x, y, z);
+                                let color = match b {
+                                    AIR => [128, 128, 255, 255],
+                                    shared::hinagata::KUHAKU => [255, 190, 190, 255],
+                                    _ => continue,
+                                };
+                                push_box(&mut ents, Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5), yaw_basis(0.0), Vec3::ZERO, Vec3::splat(0.12), color, Tex::Flat, [255, 255, 0, 0]);
+                                shown += 1;
+                                if shown >= 4096 {
+                                    break 'cells;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         for p in &self.particles {
             let l = self.light_at(p.pos);
             // Une bulle : une petite perle claire.
@@ -5707,7 +5798,7 @@ impl App {
             }
             if m.ready && self.joined {
                 let screen = m.screen_open();
-                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && (grabbed || screen) {
+                if active && !self.chat.open && self.sign_edit.is_none() && self.book.is_none() && self.hinagata.is_none() && (grabbed || screen) {
                     for k in inp.pressed.iter().filter(|k| **k != KeyCode::Escape) {
                         m.key(&format!("{k:?}"));
                     }

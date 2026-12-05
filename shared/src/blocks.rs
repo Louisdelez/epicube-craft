@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kekkai::END;
+pub const HIGH_END: B = crate::hinagata::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1146,6 +1146,9 @@ pub mod t {
     /// L'ema d'invocation : sa plaque et ses motifs, que le client teinte aux couleurs de chaque creature.
     pub const EMA_ICON: u16 = MAKIE_ICON + 20;
     pub const EMA_SPOTS: u16 = MAKIE_ICON + 21;
+    /// Le hinagata, une face par mode (Garder, Charger, Coin, Donnee) ; le kuhaku.
+    pub const HINAGATA: u16 = MAKIE_ICON + 22;
+    pub const KUHAKU_ICON: u16 = MAKIE_ICON + 26;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1236,7 +1239,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA | crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::KUHAKU => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1328,6 +1331,8 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Pod if b == crate::ashiba::ASHIBA => false,
         // L'akari se traverse.
         Shape::Pod if b == crate::kekkai::AKARI => false,
+        // Le kuhaku se traverse.
+        Shape::Pod if b == crate::hinagata::KUHAKU => false,
         // La tokonoma ne retient rien.
         Shape::Pod if crate::tokonoma::is(b) || b == crate::kakejiku::KAKEJIKU => false,
         // Le voile d'un torii allume (bit 1) se traverse.
@@ -1647,6 +1652,8 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if crate::kagami::is(b) => crate::kagami::hull(b, m),
         // Le kekkai, plein ; l'akari, rien (on ne le vise qu'en le tenant : voir le client).
         Shape::Pod if crate::kekkai::is(b) => crate::kekkai::hull(b),
+        // Le kuhaku ne retient rien ; on vise son petit cube du milieu.
+        Shape::Pod if b == crate::hinagata::KUHAKU => if collide { Vec::new() } else { vec![crate::hinagata::VOID_BOX] },
         Shape::Pod if b == BONSHO => crate::bonsho::hull(m),
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
         Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
@@ -1816,7 +1823,7 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         return crate::haniwa::parts();
     }
     // Le kekkai et l'akari ne se voient pas.
-    if crate::kekkai::is(b) {
+    if crate::kekkai::is(b) || b == crate::hinagata::KUHAKU {
         return Vec::new();
     }
     // Le kagami-mochi, entame ou portant sa bougie.
@@ -2462,6 +2469,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kagami::KAGAMI | crate::kagami::KAGAMI_ROSOKU => t::KAGAMI + [0, 0, 1, 3, 0, 0][f.min(5)],
         crate::kekkai::KEKKAI => t::KEKKAI_ICON,
         crate::kekkai::AKARI => t::AKARI_ICON,
+        crate::hinagata::HINAGATA => t::HINAGATA + crate::hinagata::mode(m) as u16,
+        crate::hinagata::KUHAKU => t::KUHAKU_ICON,
         crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as u16 + crate::hakkutsu::dusted(m) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {

@@ -282,7 +282,7 @@ pub enum Push {
 pub fn push_kind(b: B, m: u8) -> Push {
     match b {
         AIR | WATER | LAVA => Push::Empty,
-        BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD | crate::kekkai::KEKKAI => Push::Fixed,
+        BEDROCK | OBSIDIAN | CHEST | TRAPPED_CHEST | YAKUEN | FURNACE | DROPPER | DISPENSER | ARTISAN | HOPPER | SUNDIAL | SPAWNER | GATEWAY | ABYSS_PORTAL | ZENITH_PORTAL | PISTON_HEAD | crate::kekkai::KEKKAI | crate::hinagata::HINAGATA => Push::Fixed,
         _ if crate::blocks::is_chest(b) => Push::Fixed,
         PISTON | STICKY_PISTON if m & 8 != 0 => Push::Fixed,
         // Feux d'artifice deja amorces.

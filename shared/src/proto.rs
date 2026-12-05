@@ -499,6 +499,9 @@ pub enum ClientMsg {
     LecternTake,
     /// Les pouvoirs choisis au phare tōrō ouvert (voir `toro::meta`) : l'effet premier, le second pouvoir.
     Toro { primary: Option<u8>, secondary: u8 },
+    /// L'ecran d'un hinagata : son mode, ses champs (`hinagata::Data::encode`), et ce qu'on lui demande (0 rien de
+    /// plus, 1 garder, 2 charger, 3 detecter).
+    Hinagata { pos: [i32; 3], mode: u8, data: String, action: u8 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -669,6 +672,8 @@ pub enum ServerMsg {
     /// Les garnitures maki-e que porte un joueur (`mob` faux) ou une creature : tete, torse, jambes, pieds (voir
     /// `makie::code`, 0 : aucune).
     Trims { id: u32, mob: bool, trims: [u16; 4] },
+    /// Ouvre l'ecran du hinagata pose en `pos` (ses champs sont l'ecrit de sa case).
+    EditHinagata { pos: [i32; 3] },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

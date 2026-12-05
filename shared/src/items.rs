@@ -1151,6 +1151,8 @@ pub fn icon(id: Id) -> u16 {
         crate::kagami::KAGAMI => return t::KAGAMI_ICON,
         crate::kekkai::KEKKAI => return t::KEKKAI_ICON,
         crate::kekkai::AKARI => return t::AKARI_ICON,
+        crate::hinagata::HINAGATA => return t::HINAGATA + crate::hinagata::DATA as u16,
+        crate::hinagata::KUHAKU => return t::KUHAKU_ICON,
         // Le cristal de roche et les pousses de suishō, dresses.
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as u16,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
@@ -1447,7 +1449,7 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
 }
 
 pub fn replaceable(b: B) -> bool {
-    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA) || b == crate::goke::SUJI || b == crate::kekkai::AKARI
+    matches!(b, AIR | WATER | LAVA | TALLGRASS | TSUTA | HOTARU | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | OCHIBA) || b == crate::goke::SUJI || b == crate::kekkai::AKARI || b == crate::hinagata::KUHAKU
 }
 
 /// Durete : < 0 incassable, 0 instantane.
@@ -1828,7 +1830,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return v;
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::hinagata::KUHAKU => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
@@ -2334,6 +2336,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kagami::KAGAMI_ROSOKU as Id => "Kagami-mochi à la bougie",
             _ if id == crate::kekkai::KEKKAI as Id => "Kekkai",
             _ if id == crate::kekkai::AKARI as Id => "Akari",
+            _ if id == crate::hinagata::HINAGATA as Id => "Hinagata",
+            _ if id == crate::hinagata::KUHAKU as Id => "Kūhaku",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",
