@@ -195,6 +195,14 @@ impl Ui {
 
     /// Icone d'un objet, sans quantite.
     pub fn icon(&mut self, x: f32, y: f32, size: f32, id: u16, tint: [f32; 4]) {
+        // Un ema d'invocation : sa plaque et ses motifs, aux deux couleurs de sa creature.
+        if let Some(kind) = shared::ema::kind_of(id) {
+            let [a, b] = crate::ema::colors(kind);
+            let mul = |c: [f32; 3]| [c[0] * tint[0], c[1] * tint[1], c[2] * tint[2], tint[3]];
+            self.tile(x, y, size, blocks::t::EMA_ICON, 1.0, mul(a));
+            self.tile(x, y, size, blocks::t::EMA_SPOTS, 1.0, mul(b));
+            return;
+        }
         let sh = if blocks::is_block_item(id) { blocks::shape(id) } else { Shape::None };
         if sh == Shape::Cube && tint[0] > 0.9 {
             self.cube(x, y, size, id);

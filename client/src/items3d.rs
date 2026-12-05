@@ -421,8 +421,14 @@ pub fn block_model(b: shared::blocks::B) -> Model {
 }
 
 /// Case de texture d'un objet dans l'atlas : coin haut-gauche et cote.
+/// Les objets qui ont chacun leur case : tous, sauf les ema d'invocation, qui partagent celle du premier.
+fn cell_ids() -> Vec<u16> {
+    ids().into_iter().filter(|id| shared::ema::kind_of(*id).is_none() || *id == shared::ema::FIRST).collect()
+}
+
 pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
-    let k = ids().iter().position(|i| *i == id)?;
+    let id = if shared::ema::kind_of(id).is_some() { shared::ema::FIRST } else { id };
+    let k = cell_ids().iter().position(|i| *i == id)?;
     if k < MAIN_CELLS {
         Some(((k % PER_ROW) * ICELL, ITEM_Y + (k / PER_ROW) * ICELL, ICELL))
     } else if k < MAIN_CELLS + PER_ROW {
@@ -732,6 +738,10 @@ pub fn draw_icon(img: &Img, id: u16, model: &Model) -> Vec<[u8; 4]> {
 pub fn icons(img: &mut Img, shapes: &Shapes) {
     let k = TILE / N;
     for id in ids() {
+        // Les ema gardent leur icone dessinee, que l'on teinte.
+        if shared::ema::kind_of(id).is_some() {
+            continue;
+        }
         let Some(model) = shapes.get(&id) else { continue };
         let icon = draw_icon(img, id, model);
         let o = tile_origin(id);
@@ -817,7 +827,7 @@ mod tests {
         let shapes = build(&mut img);
         icons(&mut img, &shapes);
         // La derniere rangee de cases partage sa hauteur avec des tuiles, a partir de la douzieme case.
-        assert!(ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS, "plus d'objets que de cases de texture libres");
+        assert!(cell_ids().len() <= MAIN_CELLS + PER_ROW + PAGE3_CELLS + PAGE4_CELLS + PAGE5_CELLS + PAGE6_CELLS, "plus d'objets que de cases de texture libres");
         assert!(PAGE6_Y + 2 * ICELL <= 5 * AT + (shared::blocks::t::HORI as usize - 5 * 1024) / 32 * TILE, "les cases de la sixieme page passent sous les tuiles de l'archeologie");
         let mut names = std::collections::HashSet::new();
         for id in ids() {

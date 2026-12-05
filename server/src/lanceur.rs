@@ -252,6 +252,8 @@ impl Server {
                 (true, None)
             }
             _ if items::armor_slot_of(st.id).is_some() && self.dress_in_front(front, st) => (true, None),
+            // Un ema d'invocation : sa creature parait devant le lanceur.
+            _ if shared::ema::kind_of(st.id).is_some_and(|k| self.ema_dispense(front, k, d[1] > 0)) => (true, None),
             _ => {
                 self.drop_front(mouth, dv, st);
                 (true, None)

@@ -9431,6 +9431,39 @@ pub fn paint(img: &mut Img) {
         None => 0,
     })
     .blit(img, t::AKARI_ICON, 255);
+    // L'ema d'invocation (D17b), en clair pour etre teint : la plaque a toit pointu et sa cordelette, cernees d'encre ;
+    // puis ses motifs seuls, une creature stylisee peinte au milieu.
+    let plaque = |x: f32, y: f32| -> Option<u32> {
+        let roof = y >= 6.0 && y < 12.0 && (x - 16.0).abs() <= 12.0 - (12.0 - y) * 1.6;
+        let board = (4.0..28.0).contains(&x) && (11.0..27.0).contains(&y);
+        if (15.0..17.0).contains(&x) && (2.0..7.0).contains(&y) {
+            Some(0x8A8A8A)
+        } else if roof {
+            Some(0xC8C8C8)
+        } else if board {
+            Some(if (y as i32) % 5 == 0 { 0xE6E6E6 } else { 0xFFFFFF })
+        } else {
+            None
+        }
+    };
+    drawn(false, move |x, y| match plaque(x, y) {
+        Some(c) => 0xFF00_0000 | c,
+        None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| plaque(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
+        None => 0,
+    })
+    .blit(img, t::EMA_ICON, 255);
+    drawn(false, |x, y| {
+        let head = (x - 20.0).hypot(y - 16.0) < 3.2;
+        let body = ((x - 14.0) / 6.0).powi(2) + ((y - 19.0) / 3.6).powi(2) < 1.0;
+        let legs = ((10.5..12.0).contains(&x) || (16.0..17.5).contains(&x)) && (21.0..25.0).contains(&y);
+        let spots = [(7.0, 13.5), (25.0, 13.5), (7.0, 24.5), (25.0, 24.5)].iter().any(|(cx, cy)| (x - cx).hypot(y - cy) < 1.4);
+        if head || body || legs || spots {
+            0xFFFF_FFFF
+        } else {
+            0
+        }
+    })
+    .blit(img, t::EMA_SPOTS, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

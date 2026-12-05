@@ -50,6 +50,7 @@ mod haniwa;
 mod kagami;
 mod makie;
 mod kekkai;
+mod ema;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -1058,6 +1059,7 @@ impl Server {
             Ok("yoroi-kake") => srv.demo_yoroi_kake(),
             Ok("makie") => srv.demo_makie(),
             Ok("kekkai") => srv.demo_kekkai(),
+            Ok("ema") => srv.demo_ema(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -2304,6 +2306,13 @@ impl Server {
         // Aide au developpement : EPICUBE_DEMO=creatif ouvre la partie en mode creatif.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "creatif") {
             c.mode = shared::rules::CREATIVE;
+        }
+        // EPICUBE_DEMO=ema : en creatif, neuf ema dans la barre.
+        if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "ema") {
+            c.mode = shared::rules::CREATIVE;
+            for (k, kind) in ema::DEMO_BAR.iter().enumerate() {
+                c.inv[k] = shared::ema::ema(*kind).map(|e| Stack::new(e, 1));
+            }
         }
         // EPICUBE_DEMO=kekkai : en creatif, un akari en main (ses reperes et ceux des kekkai se voient).
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "kekkai") {
@@ -3563,6 +3572,8 @@ impl Server {
             items::REISEKI => return self.place_crystal(id, pos),
             // Le yoroi-kake se pose sur la face visee (voir `mobs::yoroikake`).
             shared::yoroikake::YOROI_KAKE => return self.place_yoroi(id, pos, place),
+            // Un ema d'invocation : sa creature parait (voir `ema`).
+            _ if shared::ema::kind_of(st.id).is_some() => return self.ema_use(id, pos, place, shared::ema::kind_of(st.id).unwrap_or(0)),
             // Une fiole d'eau versee sur la terre, par-dessus ou par un cote, la change en boue et rend le tokkuri vide
             // (PotionItem.useOn).
             items::POTION if place[1] >= pos[1] && shared::hirugi::to_mud(b) && shared::potion::of(&st) == Some(shared::potion::WATER) => {

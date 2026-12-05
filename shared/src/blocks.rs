@@ -1143,6 +1143,9 @@ pub mod t {
     /// Les icones du kekkai et de l'akari (et leurs reperes), a la suite.
     pub const KEKKAI_ICON: u16 = MAKIE_ICON + 18;
     pub const AKARI_ICON: u16 = MAKIE_ICON + 19;
+    /// L'ema d'invocation : sa plaque et ses motifs, que le client teinte aux couleurs de chaque creature.
+    pub const EMA_ICON: u16 = MAKIE_ICON + 20;
+    pub const EMA_SPOTS: u16 = MAKIE_ICON + 21;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

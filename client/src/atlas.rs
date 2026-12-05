@@ -1791,8 +1791,17 @@ mod palette_pont {
                 items::armor_toughness(*id)
             );
         }
+        // Les ema d'invocation : leurs deux couleurs, tirees du modele de leur creature (crate::ema).
+        let models = crate::models::build(&mut img);
+        out += "}\n\n-- Les ema d'invocation : { couleur de la plaque, couleur des motifs }.\nObjets.ema = {\n";
+        for kind in shared::ema::KINDS {
+            let (Some(id), Some(m)) = (shared::ema::ema(kind), models.get(crate::models::model_index(kind, 0))) else { continue };
+            let [a, b] = crate::ema::colors_of(&img, m);
+            out += &format!("\t[{id}] = {{ Color3.fromRGB({}, {}, {}), Color3.fromRGB({}, {}, {}) }},\n", a[0], a[1], a[2], b[0], b[1], b[2]);
+        }
+        out += &format!("}}\n\n-- La tuile des motifs d'un ema.\nObjets.motifsEma = {}\n\n", blocks::t::EMA_SPOTS);
         // La palette du mode creatif (App::palette), sans les objets des mods.
-        out += "}\n\n-- La palette du mode creatif, dans l'ordre du jeu.\nObjets.palette = { ";
+        out += "-- La palette du mode creatif, dans l'ordre du jeu.\nObjets.palette = { ";
         let palette: Vec<String> = blocks::all_ids().filter(|id| items::place_block(*id) == Some(*id)).chain(crate::items3d::ids()).map(|id| id.to_string()).collect();
         let mut seen = std::collections::HashSet::new();
         let palette: Vec<String> = palette.into_iter().filter(|id| seen.insert(id.clone())).collect();

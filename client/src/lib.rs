@@ -18,6 +18,7 @@ mod sounds;
 mod gfx;
 mod hud;
 mod itemdefs;
+mod ema;
 mod items3d;
 mod kakejiku;
 mod chikuonki;
@@ -5837,6 +5838,8 @@ fn build_assets() -> (atlas::Img, Vec<Model>, items3d::Shapes, Vec<String>) {
     nobori::set_shield_icon(&shapes);
     // Les cartes ezu : la couleur de chaque bloc, tiree de sa texture.
     ezu::set_palette(&img);
+    // Les ema d'invocation : les couleurs de leur creature, tirees de son modele.
+    ema::set_colors(&img, &models);
     // Le joueur a l'apparence de son skin.
     models[models::PLAYER] = skin::model(skin::OWN);
     (img, models, shapes, log)

@@ -660,6 +660,16 @@ pub fn design(id: Id) -> Kit {
         hoko_model(k, tier);
         return kit;
     }
+    if shared::ema::kind_of(id).is_some() {
+        // Un ema d'invocation : une plaque de bois clair a toit pointu, sa cordelette vermillon, ses motifs peints.
+        let (wood, roof, cord, paint) = (ma(0xE8D8B8, 0xD8C4A0, Pat::Grain), m(0xB89868), m(0xC0392B), m(0x5A4A3A));
+        k.b([0.0, 6.0, 0.0], [10.0, 7.0, 1.2], wood);
+        k.r([-2.6, 10.6, 0.0], [6.2, 1.4, 1.6], roof, [0.0, 0.0, 28.0]);
+        k.r([2.6, 10.6, 0.0], [6.2, 1.4, 1.6], roof, [0.0, 0.0, -28.0]);
+        k.b([0.0, 13.0, 0.0], [0.8, 2.4, 0.8], cord);
+        k.b([0.0, 6.4, 0.7], [5.0, 3.6, 0.3], paint);
+        return kit;
+    }
     if let Some(p) = shared::makie::pattern_of(id) {
         // Un gabarit maki-e : une plaque de laque bordee de vermillon, son motif en relief d'or.
         let (plate, rim, gold) = (ma(MAKIE_PLATES[p % MAKIE_PLATES.len()], 0x18141A, Pat::Speck), m(0xC0392B), m(0xE8B83A));

@@ -3810,6 +3810,10 @@ impl Server {
         if self.yoroi_use(id, mob_id) {
             return;
         }
+        // Un ema de son genre : un petit parait (voir `ema`).
+        if self.ema_on_mob(id, mob_id) {
+            return;
+        }
         // Un vehicule : on y monte, ou l'on en descend.
         if self.mobs.iter().any(|m| m.id == mob_id && mk::vehicle(m.kind)) {
             return self.vehicle_use(id, mob_id);

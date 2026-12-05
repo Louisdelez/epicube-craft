@@ -476,7 +476,7 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-pub const LATE_END: Id = LATE_BASE + 143;
+pub const LATE_END: Id = LATE_BASE + 230;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1211,6 +1211,9 @@ pub fn icon(id: Id) -> u16 {
         } else if id == crate::yoroikake::YOROI_KAKE {
             // Le yoroi-kake, apres l'icone du kagami-mochi.
             t::YOROI_KAKE_ICON
+        } else if crate::ema::kind_of(id).is_some() {
+            // Les ema d'invocation : une plaque, peinte aux couleurs de sa creature par le client.
+            t::EMA_ICON
         } else if let Some(k) = crate::makie::pattern_of(id) {
             // Les gabarits maki-e, dans une rangee libre de la troisieme page.
             t::MAKIE_ICON + k as u16
@@ -1998,7 +2001,7 @@ pub fn name(id: Id) -> String {
             return n;
         }
     }
-    if let Some(n) = crate::chikuonki::name(id).or_else(|| crate::hakkutsu::name(id)).or_else(|| crate::yoroikake::name(id)).or_else(|| crate::makie::name(id)) {
+    if let Some(n) = crate::chikuonki::name(id).or_else(|| crate::hakkutsu::name(id)).or_else(|| crate::yoroikake::name(id)).or_else(|| crate::makie::name(id)).or_else(|| crate::ema::name(id)) {
         return n;
     }
     if let Some(n) = crate::copper::name(id) {

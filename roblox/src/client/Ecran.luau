@@ -238,6 +238,17 @@ end
 
 -- L'icone d'un objet (Ui::icon) : un petit cube pour un bloc plein, sa tuile sinon.
 function Ecran.icone(parent: Instance, x: number, y: number, taille: number, id: number, teinte: C?): ImageLabel?
+	local ema = Objets.ema[id]
+	if ema then
+		-- Un ema d'invocation : sa plaque et ses motifs, aux deux couleurs de sa creature.
+		local t = teinte or { 1, 1, 1, 1 }
+		local function fois(c: Color3): C
+			return { c.R * t[1], c.G * t[2], c.B * t[3], t[4] }
+		end
+		local plaque = image(parent, x, y, taille, taille, Textures.icones[id], fois(ema[1]))
+		image(parent, x, y, taille, taille, Objets.motifsEma, fois(ema[2]))
+		return plaque
+	end
 	local tuile = Textures.icones[id]
 	if not tuile and id >= 160 and id < 256 then
 		-- Un bloc d'un mode livre : le dessus du bloc.
