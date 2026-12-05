@@ -241,9 +241,9 @@ fn gate(x: i32, y: i32, z: i32, r: u32) -> Option<(B, u8)> {
 /// La cite se bati-t-elle ici ? La case de depart, a la cote du plancher, est du gouffre de Kurayami, et la roche
 /// couvre largement la voute tout autour.
 pub fn land(seed: crate::gen::Seed, x: i32, z: i32) -> bool {
-    let h = crate::chikei::top_at(seed.n, x, z);
+    let h = crate::chikei::top_at(seed, x, z);
     crate::gen::cavern_at(seed, x, FLOOR, z, h) == crate::gen::Cavern::Kurayami
-        && (-40..=40).step_by(40).all(|a| (-40..=40).step_by(40).all(|b| crate::chikei::top_at(seed.n, x + a, z + b) > FLOOR + HEIGHT + 12))
+        && (-40..=40).step_by(40).all(|a| (-40..=40).step_by(40).all(|b| crate::chikei::top_at(seed, x + a, z + b) > FLOOR + HEIGHT + 12))
 }
 
 #[cfg(test)]

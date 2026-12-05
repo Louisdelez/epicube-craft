@@ -41,9 +41,25 @@ impl Seed {
     pub fn wrapping_add(self, k: u32) -> u32 {
         self.n.wrapping_add(k)
     }
+    /// La version de generation (les quatre bits du bas de `v`).
+    pub fn gen(self) -> u8 {
+        self.v & 15
+    }
+    /// Le type de monde (les quatre bits du haut de `v`, voir `sekai`) : 0, le monde ordinaire.
+    pub fn kind(self) -> u8 {
+        self.v >> 4
+    }
+    /// La meme graine, d'un autre type de monde.
+    pub const fn with_kind(self, kind: u8) -> Seed {
+        Seed { n: self.n, v: (self.v & 15) | (kind << 4) }
+    }
     /// Le relief 3D ?
     pub fn deep(self) -> bool {
-        self.v >= 2
+        self.gen() >= 2
+    }
+    /// Un monde tatami (plat) ?
+    pub fn flat(self) -> bool {
+        crate::sekai::flat(self.kind()).is_some()
     }
     /// Le niveau de la mer : 120, puis 127 (63 dans Minecraft) depuis la generation 2.
     pub fn sea(self) -> i32 {
@@ -142,6 +158,9 @@ pub fn precipitation(biome: Biome, y: i32) -> u8 {
 
 /// Hauteur du sol et biome d'une colonne de la surface.
 pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
+    if let Some(f) = crate::sekai::flat(seed.kind()) {
+        return (crate::sekai::flat_top(f), f.pays.family());
+    }
     if seed.deep() {
         let (h, p) = column_pays(seed, x, z);
         return (h, p.family());
@@ -199,8 +218,11 @@ pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
 
 /// Hauteur du sol et pays d'une colonne de la surface.
 pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
+    if let Some(f) = crate::sekai::flat(seed.kind()) {
+        return (crate::sekai::flat_top(f), f.pays);
+    }
     if seed.deep() {
-        (crate::chikei::top_at(seed.n, x, z), pays_at(seed, x, z))
+        (crate::chikei::top_at(seed, x, z), pays_at(seed, x, z))
     } else {
         let (h, b) = column(seed, x, z);
         (h, Pays::of_family(b))
@@ -210,10 +232,13 @@ pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
 /// Le pays d'une colonne : en generation 2, celui de son climat (les terres volcaniques prennent la moitie des pics
 /// de pierre) ; en generation 1, le pays type de son biome.
 pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
+    if let Some(f) = crate::sekai::flat(seed.kind()) {
+        return f.pays;
+    }
     if !seed.deep() {
         return Pays::of_family(column(seed, x, z).1);
     }
-    let cl = crate::chikei::climate(seed.n, x, z);
+    let cl = crate::chikei::climate(seed, x, z);
     match crate::pays::pick(cl.c, cl.e, cl.w, cl.t, cl.h) {
         Pays::StonyPeaks if noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.0 => Pays::Volcano,
         p => p,
@@ -1572,7 +1597,7 @@ pub fn cavern_at(seed: Seed, x: i32, y: i32, z: i32, h: i32) -> Cavern {
     if !seed.deep() {
         return cavern(seed, x, z);
     }
-    cave_kind(&crate::chikei::climate(seed.n, x, z), (h - y) as f32 / 128.0)
+    cave_kind(&crate::chikei::climate(seed, x, z), (h - y) as f32 / 128.0)
 }
 
 /// Le meme, la hauteur du sol lue ici.
@@ -2257,6 +2282,7 @@ pub fn generate(dim: u8, seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = match dim {
         ABYSS => abyss(seed, cx, cz),
         ZENITH => zenith(seed, cx, cz),
+        _ if seed.flat() => crate::sekai::flat_chunk(seed.kind(), cx, cz),
         _ => surface(seed, cx, cz),
     };
     let content = crate::mods::content();
@@ -2847,7 +2873,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
             // La generation 2 lit sa densite : pierre la ou elle est positive, de haut en bas, chaque masse pleine avec son
             // dessus ; la generation 1 remplit jusqu'a sa hauteur.
             let sea = seed.sea();
-            let dens = seed.deep().then(|| crate::chikei::column_density(seed.n, x, z));
+            let dens = seed.deep().then(|| crate::chikei::column_density(seed, x, z));
             let mut run_top = h;
             let mut was_solid = false;
             for y in (0..=h.max(sea)).rev() {
@@ -2976,7 +3002,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
             let column_kind = cavern(seed, x, z);
-            let cl = seed.deep().then(|| crate::chikei::climate(seed.n, x, z));
+            let cl = seed.deep().then(|| crate::chikei::climate(seed, x, z));
             let top = if seed.deep() { hs[lz][lx] - 6 } else { (hs[lz][lx] - 6).clamp(5, 126) };
             for y in 5..top.max(5) as usize {
                 if c.get(lx, y, lz) != AIR {
@@ -4035,7 +4061,7 @@ mod tests {
         let mut deep = 0;
         for i in 0..100 {
             for j in 0..100 {
-                let cl = crate::chikei::climate(seed.n, i * 80 - 4000, j * 80 - 4000);
+                let cl = crate::chikei::climate(seed, i * 80 - 4000, j * 80 - 4000);
                 n[cave_kind(&cl, 0.5) as usize] += 1;
                 deep += (cave_kind(&cl, 1.05) == Cavern::Kurayami) as usize;
                 assert_eq!(cave_kind(&cl, 0.1), Cavern::Plain, "pas de paysage souterrain pres du sol");
@@ -4046,7 +4072,7 @@ mod tests {
         for i in 0..30 {
             for j in 0..30 {
                 let (x, z) = (i * 37, j * 41);
-                let h = crate::chikei::top_at(seed.n, x, z);
+                let h = crate::chikei::top_at(seed, x, z);
                 for y in 10..h - 5 {
                     t += 1;
                     a += cave(seed, x, y, z) as usize;
@@ -4059,7 +4085,7 @@ mod tests {
         assert!((b - a).abs() < 0.03 && p > 0.01, "vides {a} et {b}, piliers {p}");
         // Un chunk de chaque paysage : on cherche une colonne, on genere son chunk.
         let find = |want: Cavern, depth: f32| {
-            (0..4000).map(|k: i32| ((k % 63) * 48 - 1500, (k / 63) * 48 - 1500)).find(|&(x, z)| cave_kind(&crate::chikei::climate(seed.n, x, z), depth) == want && (-8..=8).step_by(8).all(|d| cave_kind(&crate::chikei::climate(seed.n, x + d, z - d), depth) == want)).unwrap_or_else(|| panic!("pas de {want:?}"))
+            (0..4000).map(|k: i32| ((k % 63) * 48 - 1500, (k / 63) * 48 - 1500)).find(|&(x, z)| cave_kind(&crate::chikei::climate(seed, x, z), depth) == want && (-8..=8).step_by(8).all(|d| cave_kind(&crate::chikei::climate(seed, x + d, z - d), depth) == want)).unwrap_or_else(|| panic!("pas de {want:?}"))
         };
         let count = |x: i32, z: i32, what: &dyn Fn(B, u8) -> bool| {
             let mut k = 0;
@@ -4124,7 +4150,7 @@ mod tests {
                 let e = seen.entry(p).or_default();
                 e.0 += 1;
                 if e.0 <= 40 {
-                    e.1 += crate::chikei::top_at(seed.n, x, z) as i64;
+                    e.1 += crate::chikei::top_at(seed, x, z) as i64;
                 }
             }
         }
@@ -4166,7 +4192,7 @@ mod tests {
                             sea += (c.get(lx, 127, lz) == WATER || c.get(lx, 127, lz) == ICE) as i32;
                             assert!(!matches!(c.get(lx, 128, lz), WATER | ICE), "eau au-dessus de la mer en {x}, {z}");
                         }
-                        let d = crate::chikei::column_density(seed.n, x, z);
+                        let d = crate::chikei::column_density(seed, x, z);
                         overhang += (h - 20..h).any(|y| d[y as usize] <= 0.0 && d[y as usize + 1] > 0.0) as i32;
                     }
                 }

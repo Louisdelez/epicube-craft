@@ -511,7 +511,7 @@ pub fn dojo(x: i32, y: i32, z: i32, seed: u32) -> Cell {
 
 /// Le dōjō se creuse-t-il ici ? Partout, sauf si son depart tombe dans le gouffre de Kurayami.
 pub fn dojo_land(seed: crate::gen::Seed, x: i32, y: i32, z: i32) -> bool {
-    let h = crate::chikei::top_at(seed.n, x, z);
+    let h = crate::chikei::top_at(seed, x, z);
     h > y + HEIGHT + 8 && crate::gen::cavern_at(seed, x, y, z, h) != crate::gen::Cavern::Kurayami
 }
 

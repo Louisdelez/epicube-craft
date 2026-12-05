@@ -247,6 +247,10 @@ Les **champignons géants** sont ceux de Minecraft, le shiitake pour le brun et 
 
 Le monde de départ, avec son cycle du jour et de la nuit. Les créatures hostiles sortent la nuit et dans l'obscurité des grottes.
 
+**Les types de monde.** À la création d'une partie d'un mode sans fin, le bouton « Type de monde » (`shared/src/sekai.rs`) choisit, comme les types de monde de Minecraft : **Ordinaire** ; le **Grand archipel**, aux pays quatre fois plus grands ; le **Monde des kami**, aux montagnes démultipliées ; et le **monde tatami**, plat, en neuf préréglages : tatami classique (roche-mère, deux de terre, l'herbe), rêve du mineur (230 de pierre), monde des eaux (90 d'eau sur le sable, l'ardoise et la pierre), tatami de la surface, royaume de neige, puits sans fond (sans roche-mère), dunes et prêt pour les shikake (de sagan), et le vide céleste, où l'on apparaît sur une plate-forme de pierre de 33 sur 33. Le type reste au monde ; le Yomi et Takamagahara n'en changent pas.
+
+**Le kyōkai.** La bordure réglable du monde (`shared/src/kyokai.rs`), comme celle de Minecraft : `/bordure fixer 500` en fait un carré de 500 blocs autour de son centre (`/bordure centre x z`), `/bordure fixer 50 600` le resserre en dix minutes, `/bordure ajouter 100 60` l'élargit. Son mur est un voile de shimenawa, bleu au repos, rouge quand il se resserre, vert quand il s'élargit ; on ne le franchit pas de l'intérieur, et l'on ne creuse ni ne pose rien au-delà. Qui se trouve dehors, plus loin que la marge (5 blocs, `/bordure marge`), perd 0,2 point par bloc de trop (`/bordure degats`) ; le bord de l'écran rougit à 5 blocs du mur, ou 15 secondes avant que le mur qui se resserre n'arrive (`/bordure alerte distance|temps`). Au Yomi, elle est huit fois plus petite.
+
 ### Yomi, le pays des morts
 
 On y entre par un **torii** : un cadre d'obsidienne dressé (intérieur de 2 × 3 au moins), allumé au briquet. Un voile s'y lève ; y rester quatre secondes emporte de l'autre côté. Un pas dans Yomi en vaut huit à la surface, ce qui en fait un raccourci pour voyager loin.

@@ -95,6 +95,13 @@ pub const COMMANDS: &[Spec] = &[
         help: "Copie un pave : /cloner x1 y1 z1 x2 y2 z2 x y z [masque]",
         cheat: true,
     },
+    Spec {
+        name: "bordure",
+        alias: "worldborder",
+        args: &[(Arg::Text, false)],
+        help: "La bordure du monde : /bordure voir|fixer <taille> [s]|ajouter <n> [s]|centre <x> <z>|degats <n>|marge <n>|alerte distance|temps <n>",
+        cheat: true,
+    },
     Spec { name: "pointmonde", alias: "setworldspawn", args: &[(Arg::Coord, false), (Arg::Coord, false), (Arg::Coord, false)], help: "Fixe le point d'apparition du monde (ici par défaut)", cheat: true },
     Spec { name: "tableau", alias: "scoreboard", args: &[(Arg::Text, true)], help: "Tableau des scores : /tableau objectif ajouter|retirer|afficher <nom> ; /tableau score fixer|ajouter|retirer <joueur> <nom> <n> ; /tableau liste", cheat: true },
     Spec { name: "graine", alias: "seed", args: &[], help: "Affiche la graine du monde", cheat: false },

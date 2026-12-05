@@ -694,6 +694,9 @@ pub enum ServerMsg {
     /// Ouvre l'ecran du kensa, du shiken, pose en `pos`.
     EditKensa { pos: [i32; 3] },
     EditShiken { pos: [i32; 3] },
+    /// La bordure reglable du monde, a l'echelle de la dimension du joueur (voir `kyokai`) ; le client fait avancer
+    /// son mur de lui-meme.
+    Border { b: crate::kyokai::Border },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

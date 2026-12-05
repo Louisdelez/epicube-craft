@@ -968,7 +968,7 @@ mod tests {
         assert!(!monsters_of(seed, find(Pays::Plains)).is_empty());
         // E3 : sous terre, les monstres du paysage souterrain : aucun a Kurayami, l'iō-mochi dans les grottes d'iō.
         use shared::gen::{cave_kind, Cavern};
-        let under = |want: Cavern, depth: f32| (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| cave_kind(&shared::chikei::climate(seed.n, x, z), depth) == want).unwrap();
+        let under = |want: Cavern, depth: f32| (0..20000).map(|k: i32| ((k % 141) * 40, (k / 141) * 40)).find(|&(x, z)| cave_kind(&shared::chikei::climate(seed, x, z), depth) == want).unwrap();
         let (x, z) = under(Cavern::Kurayami, 1.2);
         assert_eq!(cave_monsters(seed, [x, 20, z], 20 + 154).map(|l| l.len()), Some(0));
         let (x, z) = under(Cavern::Io, 0.5);

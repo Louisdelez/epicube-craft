@@ -1254,6 +1254,19 @@ impl App {
         if self.underpowder {
             ui.rect(0.0, 0.0, w, h, [0.9, 0.95, 1.0, 0.35]);
         }
+        // L'alerte du kyokai : le bord de l'ecran rougit a l'approche du mur (ou du mur qui se resserre).
+        if !self.border.untouched() {
+            let me = self.abs(self.pos);
+            let warn = self.border.warning(me[0], me[2]);
+            if warn > 0.0 {
+                let (e, c) = ([0.85, 0.05, 0.05, warn * 0.5], [0.85, 0.05, 0.05, 0.0]);
+                let (bx, by) = (w * 0.24, h * 0.28);
+                ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
+                ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
+                ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
+                ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
+            }
+        }
         if self.hurt_t > 0.0 {
             let a = (self.hurt_t / 0.4).min(1.0) * 0.38;
             ui.rect(0.0, 0.0, w, h, [0.85, 0.05, 0.05, a]);

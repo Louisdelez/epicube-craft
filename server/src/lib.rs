@@ -52,6 +52,7 @@ mod haniwa;
 mod kagami;
 mod makie;
 mod kekkai;
+mod kyokai;
 mod ema;
 mod hinagata;
 mod kumiki;
@@ -788,6 +789,8 @@ struct Server {
     /// Les regles de jeu (`/regle`), et le tableau des scores (`/tableau`).
     game: shared::gamerules::GameRules,
     scores: commandes::Scoreboard,
+    /// La bordure reglable (`/bordure`, voir `kyokai`).
+    border: shared::kyokai::Border,
 }
 
 /// Tout ce qui appartient a une dimension.
@@ -890,6 +893,7 @@ impl Server {
             spare_rails: false,
             game: save_dir_rules(&save_dir_for_rules),
             scores: save_dir_scores(&save_dir_for_rules),
+            border: kyokai::load(&save_dir_for_rules),
             dig_ench: shared::ench::Ench::NONE,
             dig_tool: None,
             digger: None,
@@ -973,7 +977,7 @@ impl Server {
             if let Some(want) = kinds.into_iter().find(|k| format!("{k:?}") == name) {
                 // D'abord le climat seul (au coeur d'une tache, a 4 800 blocs au plus), puis les trente plus proches.
                 let fits = |x: i32, z: i32| {
-                    let cl = shared::chikei::climate(seed.n, x, z);
+                    let cl = shared::chikei::climate(seed, x, z);
                     gen::cave_kind(&cl, 0.5) == want || gen::cave_kind(&cl, 1.2) == want
                 };
                 let spots: Vec<(i32, i32)> = (0..200i32).flat_map(|r| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)])).map(|(a, b)| (a * 24, b * 24)).filter(|&(x, z)| fits(x, z) && [(24, 0), (-24, 0), (0, 24), (0, -24)].iter().all(|(dx, dz)| fits(x + dx, z + dz))).take(30).collect();
@@ -2007,6 +2011,14 @@ impl Server {
             return;
         }
         if let Some(dim) = self.clients.get(&id).map(|c| c.dim) {
+            // Au-dela de la bordure, on ne creuse ni ne touche aucun bloc (Level.mayInteract).
+            let border = self.border_in(dim);
+            let outside = |p: [i32; 3]| !border.untouched() && !border.holds(p);
+            match &msg {
+                ClientMsg::Dig { pos } if outside(*pos) => return,
+                ClientMsg::Use { target: Some((a, b)), .. } if outside(*a) || outside(*b) => return,
+                _ => {}
+            }
             self.enter(dim);
         }
         match msg {
@@ -2542,10 +2554,15 @@ impl Server {
             c.mode = shared::rules::CREATIVE;
             c.inv[c.sel] = Some(Stack::new(shared::kekkai::AKARI as items::Id, 1));
         }
+        let border = self.border_in(dim);
+        let Some(c) = self.clients.get_mut(&id) else { return };
         c.send(ServerMsg::Welcome { id, seed, spawn: c.pos, time, dim, gen: self.world.gen });
         c.send(ServerMsg::Rules { mode: c.mode, rules });
         c.send(ServerMsg::Time { time, day: self.day });
         c.send(ServerMsg::Weather { rain: self.weather.rain, thunder: self.weather.thunder && self.weather.rain });
+        if !border.untouched() {
+            c.send(ServerMsg::Border { b: border });
+        }
         for m in others.into_iter().chain(drops) {
             c.send(m);
         }
@@ -2634,6 +2651,16 @@ impl Server {
             c.send(ServerMsg::Teleport { pos: c.pos });
             return;
         }
+        // La bordure reglable : qui etait dedans n'en sort pas.
+        let (cdim, cpos) = (c.dim, c.pos);
+        if let Some(back) = self.border_blocks(cdim, cpos, pos) {
+            if let Some(c) = self.clients.get_mut(&id) {
+                c.pos = back;
+                c.send(ServerMsg::Teleport { pos: back });
+            }
+            return;
+        }
+        let Some(c) = self.clients.get_mut(&id) else { return };
         // Un deplacement impossible en un seul message est refuse : le client est remis a sa place.
         if Vec3::from(c.pos).distance(Vec3::from(pos)) > 10.0 {
             c.send(ServerMsg::Teleport { pos: c.pos });
@@ -3773,7 +3800,7 @@ impl Server {
         c.send(ServerMsg::Boss { hp: None, kind: 0 });
         for m in msgs {
             c.send(m);
-        }
+        }        self.send_border(id);
     }
 
     /// Dormir : fixe le point de reapparition et, la nuit, passe au matin.
@@ -5144,6 +5171,7 @@ impl Server {
         let (difficulty, second, half) = (self.rules.difficulty, self.tick % TPS as u64 == 0, self.tick % (TPS as u64 / 2) == 0);
         use shared::effects as fx;
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
+        let border = self.border_in(dim);
         // Le temps sans repos court pour qui ne dort pas (Player.tick, TIME_SINCE_REST).
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
             c.rest = c.rest.saturating_add(1);
@@ -5416,6 +5444,12 @@ impl Server {
                 hurts.push((*id, if soul { 2.0 } else { 1.0 }, blessure::Dmg::InFire));
                 c.set_fire(160);
             }
+            // Dehors, au-dela de la marge de la bordure : 0,2 point par bloc de trop, au moins 1 (l'invulnerabilite
+            // n'en laisse passer qu'un par demi-seconde).
+            let out = border.hurt(p.x, p.z);
+            if out > 0.0 {
+                hurts.push((*id, out as f64, blessure::Dmg::Border));
+            }
             // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
             if p.y < -64.0 {
                 hurts.push((*id, 4.0, blessure::Dmg::Void));
@@ -5575,6 +5609,7 @@ impl Server {
             }
         }
         self.tick_weather();
+        self.border_tick();
         self.tick_sleep();
         for dim in 0..3u8 {
             let used = self.clients.values().any(|c| c.ready && c.dim == dim);
@@ -6017,6 +6052,10 @@ impl Server {
 
     /// Cherche un point d'apparition sur la terre ferme pres de l'origine.
     fn find_spawn(&mut self) -> [f64; 3] {
+        // Un monde tatami : au milieu du premier chunk, sur ses couches (ou sur la plate-forme du vide).
+        if let Some(y) = shared::sekai::flat_spawn(self.world.graine().kind()) {
+            return [8.5, y as f64 + 1.05, 8.5];
+        }
         for i in 0..400 {
             let (x, z) = (8 + i * 13, 8 + (i * 7) % 31);
             let (h, _) = gen::column(self.world.graine(), x, z);

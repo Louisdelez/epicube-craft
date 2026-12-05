@@ -1247,6 +1247,8 @@ pub struct App {
     pub world_seed: shared::gen::Seed,
     /// Lignes des frontieres de chunks (F6).
     chunk_borders: bool,
+    /// La bordure reglable du monde (`/bordure`), a l'echelle de la dimension ; son mur avance de lui-meme.
+    pub border: shared::kyokai::Border,
     send_acc: f32,
     /// Secondes ecoulees depuis le debut de la partie (animations).
     clock: f32,
@@ -1505,6 +1507,7 @@ impl App {
             born: Instant::now(),
             world_seed: shared::gen::Seed::default(),
             chunk_borders: false,
+            border: Default::default(),
             send_acc: 0.0,
             clock: 0.0,
             spin: 0.0,
@@ -1953,6 +1956,7 @@ impl App {
                     self.day = day;
                 }
                 ServerMsg::Bearings { spawn, death } => self.bearings = (spawn, death),
+                ServerMsg::Border { b } => self.border = b,
                 ServerMsg::Weather { rain, thunder } => {
                     (self.rain_on, self.thunder_on) = (rain, thunder);
                 }
@@ -2668,6 +2672,50 @@ impl App {
 
     /// La pluie et la neige autour du joueur, comme dans Minecraft : dans un rayon de dix blocs, sur chaque
     /// colonne a ciel ouvert, des gouttes qui filent (ou des flocons qui flottent) jusqu'au premier toit.
+    /// Le mur du kyokai : un voile de shimenawa, bleu au repos, rouge s'il se resserre, vert s'il s'elargit, qui ne
+    /// se voit qu'a portee de vue ; des cordes claires tous les quatre blocs, qui glissent vers le haut.
+    fn push_border(&self, out: &mut Vec<Vtx>, fog_end: f32) {
+        let me = self.abs(self.pos);
+        let b = self.border.bounds();
+        let reach = (fog_end as f64).min(64.0);
+        let col = match self.border.moving() {
+            -1 => [255, 90, 70],
+            1 => [90, 255, 120],
+            _ => [80, 170, 255],
+        };
+        let light = [0, 0, 255, 0];
+        let drift = (self.clock * 0.6).fract() * 4.0;
+        // Les quatre murs : (x fixe ?, coordonnee du mur).
+        for (along_x, at) in [(false, b[0]), (false, b[2]), (true, b[1]), (true, b[3])] {
+            let d = if along_x { (me[2] - at).abs() } else { (me[0] - at).abs() };
+            if d > reach {
+                continue;
+            }
+            let fade = (1.0 - d / reach) as f32;
+            let a = (fade * 110.0) as u8;
+            // Le long du mur, a portee : de part et d'autre du joueur, sans depasser les coins.
+            let (lo, hi) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
+            let m = if along_x { me[0] } else { me[2] };
+            let (s0, s1) = ((m - reach).max(lo), (m + reach).min(hi));
+            if s1 <= s0 {
+                continue;
+            }
+            let mid = (s0 + s1) / 2.0;
+            let half = ((s1 - s0) / 2.0) as f32;
+            let y = self.pos.y;
+            let at_local = |u: f64, y: f32| if along_x { self.loc([u, y as f64, at]) } else { self.loc([at, y as f64, u]) };
+            let thin = 0.02;
+            let size = if along_x { Vec3::new(half, 48.0, thin) } else { Vec3::new(thin, 48.0, half) };
+            push_box(out, at_local(mid, y), yaw_basis(0.0), Vec3::ZERO, size, [col[0], col[1], col[2], a / 2], Tex::Flat, light);
+            // Les cordes : horizontales, tous les quatre blocs, qui montent doucement.
+            for k in -12..=12 {
+                let ry = (y / 4.0).floor() * 4.0 + k as f32 * 4.0 + drift;
+                let size = if along_x { Vec3::new(half, 0.06, thin * 2.0) } else { Vec3::new(thin * 2.0, 0.06, half) };
+                push_box(out, at_local(mid, ry), yaw_basis(0.0), Vec3::ZERO, size, [255, 245, 220, a], Tex::Flat, light);
+            }
+        }
+    }
+
     fn push_weather(&mut self, out: &mut Vec<Vtx>, eye: Vec3) {
         let r = 10;
         let (cx, cz) = (eye.x.floor() as i32, eye.z.floor() as i32);
@@ -3754,6 +3802,22 @@ impl App {
             };
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
+            // La bordure reglable : qui etait dedans n'en sort pas (le mur arrete comme un bloc).
+            if !self.border.untouched() {
+                let (a, b) = (self.abs(before), self.abs(self.pos));
+                if self.border.distance(a[0], a[2]) >= 0.0 && self.border.distance(b[0], b[2]) < HALF_W as f64 {
+                    let (x, z) = self.border.clamp(b[0], b[2], HALF_W as f64);
+                    let back = self.loc([x, b[1], z]);
+                    if (back.x - self.pos.x).abs() > 1e-4 {
+                        self.vel.x = 0.0;
+                    }
+                    if (back.z - self.pos.z).abs() > 1e-4 {
+                        self.vel.z = 0.0;
+                    }
+                    (self.pos.x, self.pos.z) = (back.x, back.z);
+                    self.hit_wall = true;
+                }
+            }
             // Sur le mochi, on rebondit d'autant qu'on tombait (sauf accroupi), comme sur le slime de Minecraft.
             if r.on_ground && falling < -2.0 && !self.sneaking && self.world.block_at(self.pos - Vec3::Y * 0.1) == shared::blocks::MOCHI_BLOCK {
                 self.vel.y = -falling;
@@ -3908,6 +3972,7 @@ impl App {
         self.poll_net(gfx);
         prof::mark("jeu");
         self.clock += dt;
+        self.border.tick((dt * 1000.0) as i64);
         self.play_songs();
         // Les etoffes des bannieres demandees a l'image d'avant entrent dans l'atlas.
         nobori::flush(gfx);
@@ -5726,6 +5791,9 @@ impl App {
         if st.clouds && self.dim == 0 && !self.underwater {
             self.push_clouds(&mut overlay, eye, right, up, fog_end);
         }
+        if !self.border.untouched() {
+            self.push_border(&mut overlay, fog_end);
+        }
         if self.rain > 0.0 && self.dim == 0 && !self.underwater && !self.underlava {
             self.push_weather(&mut overlay, eye);
         }
@@ -6071,6 +6139,8 @@ pub struct HostForm {
     /// Monde, pour les modes qui le gardent d'une partie a l'autre, et graine d'un monde neuf.
     pub world: String,
     pub seed: String,
+    /// Le type d'un monde neuf (`shared::sekai`).
+    pub kind: u8,
 }
 
 /// Construit textures et modeles, puis applique le dossier de ressources s'il existe.
@@ -6284,6 +6354,10 @@ impl Shell {
             let n = shared::seed::parse(&self.host.seed).unwrap_or_else(shared::seed::random);
             let _ = std::fs::write(&note, n.to_string());
             let _ = std::fs::write(dir.join("regles.txt"), mode.rules.to_text());
+            // Le type de monde choisi accompagne la version de generation (les quatre bits du haut).
+            if mode.keep_world && self.host.kind != 0 {
+                let _ = std::fs::write(dir.join("generation"), shared::gen::Seed::current(0).with_kind(self.host.kind).v.to_string());
+            }
         }
         let label = std::fs::read_to_string(&note).ok().map(|t| t.trim().to_string());
         let seed = label.as_deref().and_then(|t| t.parse::<i64>().ok()).map(shared::seed::fold).unwrap_or(1337);
@@ -7023,7 +7097,7 @@ pub fn run() {
         browser: None,
         modes: Vec::new(),
         friends: friends::Friends::new(None),
-        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new() },
+        host: HostForm { pick: 0, name: String::new(), visibility: 0, places: 0, world: String::new(), seed: String::new(), kind: 0 },
         party: None,
         party_dir: None,
     };

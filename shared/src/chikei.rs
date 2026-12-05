@@ -11,6 +11,7 @@
 //!   fond), ou reste seche ;
 //! - la roche-mere en degrade : pleine au fond, puis 80, 60, 40 et 20 % sur les quatre blocs du dessus.
 use crate::chunk::H;
+use crate::gen::Seed;
 use crate::util::{fbm2, hash, noise2, noise3};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -50,21 +51,24 @@ pub fn peaks_valleys(w: f32) -> f32 {
     -((w.abs() - 2.0 / 3.0).abs() - 1.0 / 3.0) * 3.0
 }
 
-pub fn climate(seed: u32, x: i32, z: i32) -> Climate {
+pub fn climate(world: Seed, x: i32, z: i32) -> Climate {
+    let seed = world.n;
+    // Le grand archipel (large_biomes) : les bruits du climat, sauf la bizarrerie, quatre fois plus lents.
+    let big = if world.kind() == crate::sekai::ARCHIPEL { 4.0 } else { 1.0 };
     let (fx, fz) = (x as f64, z as f64);
     // Le decalage des bruits (shift) : un peu de houle sur les coordonnees, pour casser les lignes droites.
     let sx = fx + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(400)) as f64 * 16.0;
     let sz = fz + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(401)) as f64 * 16.0;
-    let mut c = (field(seed, 410, sx, sz, 900.0, 5) + 0.06).min(1.2);
+    let mut c = (field(seed, 410, sx, sz, 900.0 * big, 5) + 0.06).min(1.2);
     // L'ile des shiitake : nos bruits descendent plus souvent que ceux de Minecraft au fond de leur echelle ; une
     // tache lente sur cinq environ garde ses iles, ailleurs le fond reste une fosse.
-    if c < -1.05 && noise2(sx / 700.0, sz / 700.0, seed.wrapping_add(460)) < 0.6 {
+    if c < -1.05 && noise2(sx / 700.0 / big, sz / 700.0 / big, seed.wrapping_add(460)) < 0.6 {
         c = -1.04;
     }
-    let e = field(seed, 420, sx, sz, 700.0, 4);
+    let e = field(seed, 420, sx, sz, 700.0 * big, 4);
     let w = field(seed, 430, sx, sz, 300.0, 3).clamp(-1.0, 1.0);
-    let t = field(seed, 440, sx, sz, 1400.0, 3).clamp(-1.0, 1.0);
-    let h = field(seed, 450, sx, sz, 1000.0, 3).clamp(-1.0, 1.0);
+    let t = field(seed, 440, sx, sz, 1400.0 * big, 3).clamp(-1.0, 1.0);
+    let h = field(seed, 450, sx, sz, 1000.0 * big, 3).clamp(-1.0, 1.0);
     Climate { c, e, w, pv: peaks_valleys(w), t, h }
 }
 
@@ -121,6 +125,11 @@ pub fn shape(cl: &Climate) -> Shape {
     Shape { offset, factor, jagged }
 }
 
+/// Le monde des kami (amplified) : le decalage positif double, la raideur s'adoucit vers 1,25, le dentele double.
+pub fn amplify(s: Shape) -> Shape {
+    Shape { offset: if s.offset > 0.0 { s.offset * 2.0 } else { s.offset }, factor: 1.25 - 6.25 / (s.factor + 5.0), jagged: s.jagged * 2.0 }
+}
+
 /// La hauteur ou le relief se poserait sans le bruit 3D (la surface preliminaire).
 pub fn preliminary(s: &Shape) -> i32 {
     ((1.5 - (0.50375 - s.offset)) * (H as f32 / 3.0)) as i32
@@ -168,15 +177,19 @@ fn density(seed: u32, x: i32, y: i32, z: i32, s: &Shape, jag: f32) -> f32 {
 }
 
 /// Les densites d'une colonne de coins, de 8 en 8 blocs.
-fn corner(seed: u32, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
+fn corner(world: Seed, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
     thread_local! {
-        static CACHE: RefCell<HashMap<(u32, i32, i32), Rc<[f32; LEVELS]>>> = RefCell::new(HashMap::new());
+        static CACHE: RefCell<HashMap<(Seed, i32, i32), Rc<[f32; LEVELS]>>> = RefCell::new(HashMap::new());
     }
-    if let Some(c) = CACHE.with(|m| m.borrow().get(&(seed, ix, iz)).cloned()) {
+    if let Some(c) = CACHE.with(|m| m.borrow().get(&(world, ix, iz)).cloned()) {
         return c;
     }
+    let seed = world.n;
     let (x, z) = (ix * CELL_W, iz * CELL_W);
-    let s = shape(&climate(seed, x, z));
+    let mut s = shape(&climate(world, x, z));
+    if world.kind() == crate::sekai::KAMI {
+        s = amplify(s);
+    }
     let jag = noise2(x as f64 / 9.0, z as f64 / 9.0, seed.wrapping_add(470));
     let mut d = [0.0f32; LEVELS];
     for (k, v) in d.iter_mut().enumerate() {
@@ -188,13 +201,13 @@ fn corner(seed: u32, ix: i32, iz: i32) -> Rc<[f32; LEVELS]> {
         if m.len() > 1 << 14 {
             m.clear();
         }
-        m.insert((seed, ix, iz), d.clone());
+        m.insert((world, ix, iz), d.clone());
     });
     d
 }
 
 /// Les densites d'une colonne aux niveaux des coins, interpolees entre ses quatre coins.
-fn levels(seed: u32, x: i32, z: i32) -> [f32; LEVELS] {
+fn levels(seed: Seed, x: i32, z: i32) -> [f32; LEVELS] {
     let (ix, iz) = (x.div_euclid(CELL_W), z.div_euclid(CELL_W));
     let (kx, kz) = (x.rem_euclid(CELL_W) as f32 / CELL_W as f32, z.rem_euclid(CELL_W) as f32 / CELL_W as f32);
     let (a, b, c, d) = (corner(seed, ix, iz), corner(seed, ix + 1, iz), corner(seed, ix, iz + 1), corner(seed, ix + 1, iz + 1));
@@ -218,7 +231,7 @@ fn at(col: &[f32; LEVELS], y: usize) -> f32 {
 }
 
 /// La densite interpolee de chaque bloc d'une colonne.
-pub fn column_density(seed: u32, x: i32, z: i32) -> Vec<f32> {
+pub fn column_density(seed: Seed, x: i32, z: i32) -> Vec<f32> {
     let col = levels(seed, x, z);
     (0..H).map(|y| at(&col, y)).collect()
 }
@@ -229,7 +242,7 @@ pub fn top(dens: &[f32]) -> i32 {
 }
 
 /// Le plus haut bloc plein de la colonne en (x, z), sans calculer toute la colonne.
-pub fn top_at(seed: u32, x: i32, z: i32) -> i32 {
+pub fn top_at(seed: Seed, x: i32, z: i32) -> i32 {
     let col = levels(seed, x, z);
     (0..H).rev().find(|y| at(&col, *y) > 0.0).unwrap_or(0) as i32
 }
@@ -291,7 +304,7 @@ mod tests {
         let (mut wet, mut high, mut n) = (0, 0, 0);
         for i in -20..20 {
             for j in -20..20 {
-                let d = column_density(7, i * 97, j * 89);
+                let d = column_density(Seed::current(7), i * 97, j * 89);
                 let t = top(&d);
                 assert!(t > 40 && t < H as i32 - 60, "sommet {t}");
                 wet += (t < SEA) as i32;
@@ -300,8 +313,8 @@ mod tests {
             }
         }
         assert!(wet > n / 10 && wet < n * 7 / 10 && high > 0, "mers {wet}, sommets {high} sur {n}");
-        let (a, b) = (top(&column_density(7, 100, 100)), top(&column_density(7, 101, 100)));
-        assert!((a - b).abs() < 12 && top_at(7, 100, 100) == a);
+        let (a, b) = (top(&column_density(Seed::current(7), 100, 100)), top(&column_density(Seed::current(7), 101, 100)));
+        assert!((a - b).abs() < 12 && top_at(Seed::current(7), 100, 100) == a);
         // La roche-mere : 80 % en 1, 20 % en 4, rien en 5.
         let count = |y| (0..1000).filter(|k| bedrock(7, *k, y, 0)).count();
         assert!((720..880).contains(&count(1)) && (140..260).contains(&count(4)) && count(5) == 0);

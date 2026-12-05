@@ -326,6 +326,7 @@ impl Server {
             "remplir" => self.cmd_fill(id, args),
             "cloner" => self.cmd_clone(id, args),
             "pointmonde" => self.cmd_world_spawn(id, args),
+            "bordure" => self.cmd_border(args),
             "tableau" => self.cmd_scoreboard(id, args),
             "invoquer" => {
                 let kind = cmd::mob_from(args[0]).ok_or_else(|| format!("Créature inconnue : {}. Choix : {}", args[0], cmd::MOBS.map(|m| m.0).join(", ")))?;

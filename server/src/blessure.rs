@@ -56,13 +56,15 @@ pub(crate) enum Dmg {
     FlyIntoWall,
     /// Le gel de la neige poudreuse (`freeze`) : l'armure ne le retient pas.
     Freeze,
+    /// Hors de la bordure, au-dela de sa marge (`outside_border`) : l'armure ne le retient pas.
+    Border,
     /// Degat sans genre (scripts des modes).
     Generic,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze | Dmg::Border)
     }
 
     /// Ni resistance ni enchantements.

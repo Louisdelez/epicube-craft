@@ -1893,7 +1893,7 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
     let mut rng = Rng::new(own as u64 | (set as u64) << 40);
     let pays = crate::gen::pays_at(seed, x, z);
     let sea = seed.sea();
-    let ground = |x: i32, z: i32| crate::chikei::top_at(seed.n, x, z);
+    let ground = |x: i32, z: i32| crate::chikei::top_at(seed, x, z);
     let (kind, t) = match set {
         haichi::VILLAGES if village_land(pays) => (Kind::Village, P_CENTER),
         haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
@@ -2557,7 +2557,7 @@ mod tests {
             let chest = chest.unwrap_or_else(|| panic!("{kind:?} : le coffre"));
             let loot = crate::gen::chest_loot(0, DEEP, chest, LOOT_RUIN);
             assert!(loot.iter().flatten().count() >= 1);
-            let surface = crate::chikei::top_at(DEEP.n, p.origin[0], p.origin[2]);
+            let surface = crate::chikei::top_at(DEEP, p.origin[0], p.origin[2]);
             match kind {
                 RuinKind::Buried => assert!(p.origin[1] < surface, "ensable"),
                 RuinKind::Underground | RuinKind::Mountain => {
@@ -2846,7 +2846,7 @@ mod tests {
         assert!(!all.is_empty(), "une cite");
         let l = &all[0];
         assert_eq!(l.site.y, crate::kurayami::FLOOR);
-        let h = crate::chikei::top_at(DEEP.n, l.site.x, l.site.z);
+        let h = crate::chikei::top_at(DEEP, l.site.x, l.site.z);
         assert_eq!(crate::gen::cavern_at(DEEP, l.site.x, l.site.y, l.site.z, h), crate::gen::Cavern::Kurayami);
         let p = l.pieces[0];
         let mut cache = HashMap::new();

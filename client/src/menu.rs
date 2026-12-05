@@ -264,6 +264,16 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 y += bh + 2.0 * s;
             }
+            // Le type du monde neuf d'un mode sans fin (ordinaire, grand archipel, kami, tatami) : un clic passe au
+            // suivant, un clic droit revient au precedent.
+            if !crate::plat::WEB && sh.modes.iter().any(|m| m.id == b.mode && m.keep_world) {
+                let ty = bottom - 26.0 * s - bh - 14.0 * s;
+                wd.ui.text(ix, ty, s, "Type de monde", GREY);
+                let name = shared::sekai::name(sh.host.kind);
+                if wd.button(ix, ty + 10.0 * s, iw, bh, name) {
+                    sh.host.kind = (sh.host.kind + 1) % shared::sekai::COUNT;
+                }
+            }
             if wd.button(ix, bottom - 26.0 * s, iw, bh, "Retour") {
                 sh.screen = Screen::Title;
                 sh.browser = None;
