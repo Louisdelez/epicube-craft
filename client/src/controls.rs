@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 27;
+pub const COUNT: usize = 30;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -29,6 +29,9 @@ pub enum Act {
     Camera,
     SwapHands,
     Emaki,
+    HideHud,
+    Screenshot,
+    Fullscreen,
     Slot1,
 }
 
@@ -53,6 +56,9 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("vue", "Changer de vue", KeyCode::F5),
     ("mains", "Échanger les mains", KeyCode::KeyF),
     ("exploits", "Emaki des exploits", KeyCode::KeyL),
+    ("interface", "Masquer l'interface", KeyCode::F1),
+    ("capture", "Capture d'écran", KeyCode::F2),
+    ("plein_ecran", "Plein écran", KeyCode::F11),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),
@@ -235,6 +241,9 @@ mod tests {
         let mut c = Controls::default();
         assert_eq!((c.key(Act::Forward), c.slot(8), c.slot_of(KeyCode::Digit3)), (KeyCode::KeyW, KeyCode::Digit9, Some(2)));
         assert_eq!((c.shown_for(Act::Forward), c.shown_for(Act::Sprint), c.shown_for(Act::Info)), ("W".to_string(), "Ctrl gauche".to_string(), "F3".to_string()));
+        // Comme Minecraft : F1 masque l'interface, F2 prend une capture, F11 passe en plein ecran.
+        assert_eq!((c.key(Act::HideHud), c.key(Act::Screenshot), c.key(Act::Fullscreen)), (KeyCode::F1, KeyCode::F2, KeyCode::F11));
+        assert!((0..COUNT).all(|i| !c.clash(i)), "deux actions par defaut sur la meme touche");
         // Les anciennes touches par defaut passent a celles de Minecraft, une fois.
         let mut old = Controls::default();
         old.set(Act::Sprint as usize, KeyCode::ShiftLeft, None);

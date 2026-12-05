@@ -369,19 +369,19 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Jeter (Q), toute la pile (Ctrl + Q) | lâcher | `lib.rs:1712` | `identique` | — |
 | Attaquer / casser (clic gauche) | action | `lib.rs:4040` | `identique` | — |
 | Utiliser / poser (clic droit) | action | `lib.rs:4044` | `identique` | — |
-| Choisir le bloc (clic molette) | copier un bloc visé | — | `absent` | « Pipette » : clic molette |
+| Choisir le bloc (clic molette) | copier un bloc visé | l'objet qui pose le bloc ; sa case s'il est dans la barre, sinon il vient du sac dans la première case vide (puis sans enchantement) ; pièce neuve en créatif — `items::pick`, `pick_slot`, `ClientMsg::PickItem` (F6) | `identique` | « Pipette » : clic molette |
 | Chat (T) | discuter | `controls.rs:44` | `identique` | — |
 | Commande (/) | chat sur commande | `lib.rs:1675` | `identique` | — |
 | Liste des joueurs (Tab, maintenue) | qui est là | « Registre des présences » tant qu'on tient Tab : vingt noms par colonne, logo de plateforme, latence en cinq barres (pouls toutes les 5 s, lissée 3/4–1/4), spectateurs en gris à la fin — `ServerMsg::Tab`, `tab_tick`, `draw_tab` (F1) | `identique` | « Registre des présences » |
 | Amis (O) — nouveauté 26.x | liste d'amis | barre des amis `controls.rs:49` | `identique` | — |
 | Interactions sociales (P) | masquer, signaler | — | `absent` | — |
-| Capture d'écran (F2) | photo | — | `absent` | « Photo souvenir » (cadre polaroid manga) |
+| Capture d'écran (F2) | photo | PNG dans `captures/` nommé par la date et l'heure, numéroté s'il existe déjà, annoncé dans le chat — `capture_path`, `Gfx::capture` (F6) | `identique` | — |
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
 | Caméra cinématique (sans touche par défaut) | vidéos | — | `absent` | — |
-| Plein écran (F11) | fenêtre | option seulement `client/src/settings.rs:18` | `différent` | Ajouter F11 |
+| Plein écran (F11) | fenêtre | touche F11 (réglable), même réglage que l'option « Plein écran » (F6) | `identique` | — |
 | Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
 | Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | — | `absent` | — |
-| Masquer l'interface (F1) | captures propres | — | `absent` | « Mode estampe » (F1) |
+| Masquer l'interface (F1) | captures propres | plus de barre, viseur, pseudos, chat, main, contour du bloc ni bouton des amis ; les fenêtres restent (F6) | `identique` | « Mode estampe » (F1) |
 | Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu `lib.rs:1692` | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
 | Barre rapide 1 à 9 | choisir une case | `controls.rs:51-59` | `identique` | — |
 | Molette sur la barre rapide | choisir une case | `lib.rs:1732` | `identique` | — |

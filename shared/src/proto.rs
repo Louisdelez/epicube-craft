@@ -521,6 +521,9 @@ pub enum ClientMsg {
     AskStats,
     /// Le joueur ouvre son emaki des exploits.
     AskEmaki,
+    /// Pipette (clic molette sur un bloc) : l'objet voulu dans la case tenue. Le joueur a deja choisi la case
+    /// (`items::pick_slot`) ; le serveur y met l'objet pris dans le sac, ou, en creatif, une pile neuve.
+    PickItem { id: u16 },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

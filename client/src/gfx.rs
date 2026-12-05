@@ -188,6 +188,9 @@ pub struct Gfx {
     window: Arc<Window>,
     /// L'application est a l'arriere-plan : rien ne se dessine.
     pub asleep: bool,
+    /// F2 : l'image a enregistrer apres la prochaine trame, et ce qu'il en est advenu.
+    pub capture: Option<std::path::PathBuf>,
+    pub captured: Option<(std::path::PathBuf, bool)>,
     /// Premiere erreur signalee par le moteur graphique depuis la derniere lecture.
     fault: Arc<Mutex<Option<String>>>,
     atlas_tex: wgpu::Texture,
@@ -406,7 +409,8 @@ impl Gfx {
         let caps = surface.get_capabilities(&adapter);
         let format = caps.formats.iter().copied().find(|f| !f.is_srgb()).unwrap_or(caps.formats[0]);
         // Aide au developpement : EPICUBE_PHOTO=fichier.png enregistre l'image du jeu (voir `photo`).
-        let copy = if photo_path().is_some() && caps.usages.contains(wgpu::TextureUsages::COPY_SRC) { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
+        // La touche F2 (capture d'ecran) en a besoin aussi : on la garde des que la carte le permet.
+        let copy = if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | copy,
             format,
@@ -666,6 +670,8 @@ impl Gfx {
             instance,
             window,
             asleep: false,
+            capture: None,
+            captured: None,
         }
     }
 
@@ -1054,7 +1060,9 @@ impl Gfx {
             }
         }
         crate::prof::mark("gpu:envoi");
-        let shot = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) && photo_due();
+        let asked = self.capture.take();
+        let dev = photo_path().is_some() && photo_due();
+        let shot = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC) && (dev || asked.is_some());
         let (bw, bh) = (self.config.width, self.config.height);
         let row = (bw * 4).div_ceil(256) * 256;
         let buf = shot.then(|| {
@@ -1070,7 +1078,19 @@ impl Gfx {
         if let Some(b) = buf {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| ());
             self.device.poll(wgpu::Maintain::Wait);
-            photo(&b.slice(..).get_mapped_range(), bw, bh, row, self.config.format);
+            let rgba = to_rgba(&b.slice(..).get_mapped_range(), bw, bh, row, self.config.format);
+            if dev {
+                let path = photo_path().unwrap_or_default();
+                let ok = save_png(std::path::Path::new(&path), &rgba, bw, bh);
+                eprintln!("Photo {} : {path}", if ok { "enregistree" } else { "ratee" });
+                std::process::exit(0);
+            }
+            if let Some(path) = asked {
+                let ok = path.parent().is_none_or(|d| std::fs::create_dir_all(d).is_ok()) && save_png(&path, &rgba, bw, bh);
+                self.captured = Some((path, ok));
+            }
+        } else if let Some(path) = asked {
+            self.captured = Some((path, false));
         }
         crate::prof::mark("gpu:present");
         frame.present();
@@ -1090,7 +1110,8 @@ fn photo_due() -> bool {
     start.elapsed().as_secs_f32() >= wait
 }
 
-fn photo(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) {
+/// L'image lue sur la carte, en RVBA sans les octets de bourrage des lignes.
+fn to_rgba(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) -> Vec<u8> {
     let bgra = matches!(format, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb);
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
@@ -1098,13 +1119,17 @@ fn photo(data: &[u8], w: u32, h: u32, row: u32, format: wgpu::TextureFormat) {
             rgba.extend_from_slice(&if bgra { [px[2], px[1], px[0], 255] } else { [px[0], px[1], px[2], 255] });
         }
     }
-    let path = photo_path().unwrap_or_default();
-    let ok = std::fs::File::create(&path).ok().and_then(|f| {
-        let mut e = png::Encoder::new(std::io::BufWriter::new(f), w, h);
-        e.set_color(png::ColorType::Rgba);
-        e.set_depth(png::BitDepth::Eight);
-        e.write_header().ok()?.write_image_data(&rgba).ok()
-    });
-    eprintln!("Photo {} : {path}", if ok.is_some() { "enregistree" } else { "ratee" });
-    std::process::exit(0);
+    rgba
+}
+
+pub fn save_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) -> bool {
+    std::fs::File::create(path)
+        .ok()
+        .and_then(|f| {
+            let mut e = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+            e.set_color(png::ColorType::Rgba);
+            e.set_depth(png::BitDepth::Eight);
+            e.write_header().ok()?.write_image_data(rgba).ok()
+        })
+        .is_some()
 }

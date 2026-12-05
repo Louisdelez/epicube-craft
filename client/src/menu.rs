@@ -705,11 +705,14 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             if sh.keys_page {
                 // Page des controles : une touche par action, que l'on change d'un clic puis d'une touche.
                 use crate::controls::{self, Controls};
-                let (rh, kw) = (17.0 * s, 78.0 * s);
+                let kw = 78.0 * s;
                 let colw = 232.0 * s;
                 let cols = [(w / 2.0 - colw - 6.0 * s).floor(), (w / 2.0 + 6.0 * s).floor()];
                 let per_col = controls::COUNT.div_ceil(2);
                 let top = y0 - 8.0 * s;
+                // Les rangees se serrent pour que les boutons du bas restent a l'ecran.
+                let step = ((h - top - 20.0 * s - bh) / per_col as f32).clamp(12.0 * s, 19.0 * s).floor();
+                let rh = step - 2.0 * s;
                 // La touche enfoncee va a l'action qui l'attend.
                 if let Some(index) = sh.rebinding {
                     if let Some(key) = inp.pressed.iter().copied().find(|k| controls::bindable(*k)) {
@@ -719,9 +722,9 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                     }
                 }
                 for index in 0..controls::COUNT {
-                    let (cx, y) = (cols[index / per_col], top + (index % per_col) as f32 * (rh + 2.0 * s));
+                    let (cx, y) = (cols[index / per_col], top + (index % per_col) as f32 * step);
                     wd.ui.rect(cx, y, colw, rh, [0.07, 0.07, 0.1, 0.85]);
-                    wd.ui.text(cx + 5.0 * s, y + 4.5 * s, s, Controls::title(index), WHITE);
+                    wd.ui.text(cx + 5.0 * s, (y + (rh - 8.0 * s) / 2.0).floor(), s, Controls::title(index), WHITE);
                     let waiting = sh.rebinding == Some(index);
                     let (kx, hot) = (cx + colw - kw - 2.0 * s, wd.over(cx + colw - kw - 2.0 * s, y + s, kw, rh - 2.0 * s));
                     let fill = match (waiting, hot) {
@@ -744,7 +747,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                         sh.rebinding = if waiting { None } else { Some(index) };
                     }
                 }
-                let by = top + per_col as f32 * (rh + 2.0 * s) + 4.0 * s;
+                let by = top + per_col as f32 * step + 2.0 * s;
                 let note = if sh.rebinding.is_some() { "Appuyez sur la nouvelle touche" } else { "" };
                 wd.ui.text(((w - Ui::text_width(note, s)) / 2.0).floor(), by, s, note, GREY);
                 let half = (bw / 2.0 - 2.0 * s).floor();

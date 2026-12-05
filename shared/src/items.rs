@@ -1292,6 +1292,49 @@ pub fn place_block(id: Id) -> Option<B> {
     }
 }
 
+/// Pipette (clic molette) : l'objet qui pose ce bloc. Le bloc lui-meme s'il est un objet ; sinon la graine de
+/// la plante, le kanban d'un kanban au mur, la banniere debout d'une banniere pendue... Rien pour l'air, l'eau.
+pub fn pick(b: B) -> Option<Id> {
+    if place_block(b as Id) == Some(b) {
+        return Some(b as Id);
+    }
+    if let Some(item) = crate::woods::sign_item(b) {
+        return Some(item as Id);
+    }
+    if let Some(color) = crate::dyes::wall_banner_color(b) {
+        return Some(crate::dyes::banner(color) as Id);
+    }
+    if b == TAKENOKO {
+        return Some(BAMBOO as Id);
+    }
+    static PLANTED: std::sync::OnceLock<std::collections::HashMap<B, Id>> = std::sync::OnceLock::new();
+    let map = PLANTED.get_or_init(|| {
+        let mut m = std::collections::HashMap::new();
+        for id in 1..crate::blocks::HIGH.end {
+            if let Some(placed) = place_block(id).filter(|p| *p as Id != id) {
+                m.entry(placed).or_insert(id);
+            }
+        }
+        m
+    });
+    map.get(&b).copied()
+}
+
+/// Pipette : la case de la barre rapide qui recoit l'objet pris (Inventory.getSuitableHotbarSlot). D'abord une
+/// case vide, en partant de celle qu'on tient ; sinon une case sans enchantement ; sinon celle qu'on tient.
+pub fn pick_slot(inv: &[Slot], sel: usize) -> usize {
+    let order = || (0..9).map(|i| (sel + i) % 9);
+    order()
+        .find(|k| inv.get(*k).is_some_and(|s| s.is_none()))
+        .or_else(|| order().find(|k| inv.get(*k).copied().flatten().is_some_and(|s| s.ench.0 == 0 && s.ench.1 == 0)))
+        .unwrap_or(sel)
+}
+
+/// Ou trouver l'objet `id` : la premiere case qui le tient (barre rapide d'abord, puis le sac).
+pub fn find_slot(inv: &[Slot], id: Id) -> Option<usize> {
+    inv.iter().take(36).position(|s| s.is_some_and(|s| s.id == id))
+}
+
 /// Blocs qui disparaissent quand leur support est retire.
 pub fn needs_support(b: B) -> bool {
     // Des panneaux, l'ema a sa potence reste en place quand son mur s'en va (WallHangingSignBlock).
@@ -2637,6 +2680,46 @@ pub fn remove(slots: &mut [Slot], id: Id, mut n: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot F6 : la pipette prend l'objet qui pose le bloc, et choisit sa case comme Minecraft.
+    #[test]
+    fn the_pick_block_finds_the_item() {
+        assert_eq!(pick(crate::blocks::STONE), Some(crate::blocks::STONE as Id));
+        assert_eq!(pick(WHEAT), Some(SEEDS));
+        assert_eq!(pick(CARROT), Some(CARROT_ITEM));
+        assert_eq!(pick(WIRE), Some(VOLT_DUST));
+        assert_eq!(pick(crate::blocks::AIR), None);
+        assert_eq!(pick(crate::blocks::WATER), None);
+        let red = 14;
+        assert_eq!(pick(crate::dyes::wall_banner(red)), Some(crate::dyes::banner(red) as Id));
+        // Chaque bloc pris donne un objet qui le pose (ou sa forme debout).
+        for b in crate::blocks::base_ids() {
+            if let Some(item) = pick(b) {
+                assert!(place_block(item).is_some(), "le bloc {b} donne {item}, qui ne pose rien");
+            }
+        }
+        // La case : la premiere vide depuis celle qu'on tient, puis une sans enchantement, sinon celle qu'on tient.
+        let full = |enchanted: bool| {
+            let mut st = Stack::new(crate::blocks::STONE as Id, 1);
+            if enchanted {
+                st.ench.0 = 1;
+            }
+            st
+        };
+        let mut inv: Vec<Slot> = vec![Some(full(false)); 36];
+        inv[2] = None;
+        inv[7] = None;
+        assert_eq!(pick_slot(&inv, 4), 7);
+        assert_eq!(pick_slot(&inv, 8), 2);
+        let mut inv: Vec<Slot> = vec![Some(full(true)); 36];
+        inv[5] = Some(full(false));
+        assert_eq!(pick_slot(&inv, 6), 5);
+        let inv: Vec<Slot> = vec![Some(full(true)); 36];
+        assert_eq!(pick_slot(&inv, 3), 3);
+        let mut inv: Vec<Slot> = vec![None; 36];
+        inv[20] = Some(Stack::new(SEEDS, 3));
+        assert_eq!((find_slot(&inv, SEEDS), find_slot(&inv, CARROT_ITEM)), (Some(20), None));
+    }
 
     /// Lot D5h : les bannieres nobori, debout et accrochees, le metier hataori et les katagami.
     #[test]

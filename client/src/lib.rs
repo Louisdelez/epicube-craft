@@ -1268,6 +1268,8 @@ pub struct App {
     /// Pseudos a afficher : (x, y a l'ecran, texte).
     labels: Vec<(f32, f32, String, u8)>,
     debug: bool,
+    /// F1 : l'interface et la main sont masquees.
+    hide_hud: bool,
     fps: f32,
     /// Durees des dernieres images, en millisecondes (les plus recentes a la fin).
     pub frames: Vec<f32>,
@@ -1560,6 +1562,7 @@ impl App {
             raid: None,
             labels: Vec::new(),
             debug: false,
+            hide_hud: false,
             fps: 60.0,
             frames: Vec::with_capacity(121),
             ping_ms: 0.0,
@@ -3239,6 +3242,21 @@ impl App {
         self.net.send(ClientMsg::CloseWindow);
     }
 
+    /// Pipette : l'objet du bloc vise passe dans la main. Deja dans la barre rapide : on choisit sa case. Dans le
+    /// sac (ou en creatif) : on choisit la case qui le recevra, et le serveur l'y met.
+    fn pick_block(&mut self, b: B) {
+        let Some(item) = items::pick(b) else { return };
+        match items::find_slot(&self.inv, item) {
+            Some(k) if k < 9 => self.select(k),
+            found if found.is_some() || self.mode == shared::rules::CREATIVE => {
+                let slot = items::pick_slot(&self.inv, self.sel);
+                self.select(slot);
+                self.net.send(ClientMsg::PickItem { id: item });
+            }
+            _ => {}
+        }
+    }
+
     fn select(&mut self, sel: usize) {
         if sel != self.sel {
             self.sel = sel;
@@ -3311,6 +3329,7 @@ impl App {
         for k in &inp.pressed {
             match k {
                 k if *k == keys.key(Act::Info) => self.debug = !self.debug,
+                k if *k == keys.key(Act::HideHud) => self.hide_hud = !self.hide_hud,
                 k if *k == keys.key(Act::Borders) => self.chunk_borders = !self.chunk_borders,
                 k if *k == keys.key(Act::Camera) => self.cam = (self.cam + 1) % 3,
                 k if *k == keys.key(Act::Mode) => self.cycle_mode(),
@@ -4338,6 +4357,10 @@ impl App {
                 // liste des joueurs ; ou l'ecran de mort.
                 // Une rangee de tsubu devant soi, entretenue a chaque image : fumees, flammes, ki, portail, petales...
                 // Un exploit qui glisse en haut a droite, tenu a sa premiere seconde.
+                Some("sans-interface") => {
+                    self.hide_hud = true;
+                    self.demo = Some("sans-interface".into());
+                }
                 Some("exploit-annonce") => {
                     if let Some(e) = shared::emaki::find("story/mine_diamond") {
                         self.exploit_toasts = vec![(e, self.now() - 1.0)];
@@ -4580,6 +4603,13 @@ impl App {
                 let before = self.swing;
                 self.swing_told = false;
                 self.interact(dt, inp, self.pos + Vec3::Y * self.eye_h(), look);
+                // Clic molette : la pipette prend l'objet du bloc vise.
+                if inp.mmb_click {
+                    if let Some((p, _)) = self.target {
+                        let b = self.world.block(p.x, p.y, p.z).0;
+                        self.pick_block(b);
+                    }
+                }
                 // Miner, poser, utiliser : les autres joueurs voient le bras bouger.
                 if self.swing > before && !self.swing_told {
                     self.net.send(ClientMsg::Swing { miss: false });
@@ -6204,7 +6234,7 @@ impl App {
         if self.rain > 0.0 && self.dim == 0 && !self.underwater && !self.underlava {
             self.push_weather(&mut overlay, eye);
         }
-        if let Some((p, _)) = self.target {
+        if let Some((p, _)) = self.target.filter(|_| !self.hide_hud) {
             push_outline(&mut ents, p, st.outline);
             if let Some(frac) = self.dig_frac {
                 // Fissures de plus en plus marquees sur le bloc vise.
@@ -6216,7 +6246,7 @@ impl App {
 
         // Objet tenu en main, en bas a droite de l'ecran : il suit le coup de bras, s'abaisse quand on en
         // change ou que l'arme revient en garde, traine un peu derriere le regard.
-        if grabbed && self.cam == 0 && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
+        if grabbed && self.cam == 0 && !self.hide_hud && !self.dead() && self.mode != shared::rules::SPECTATOR && self.scope == 0.0 {
             let pi = std::f32::consts::PI;
             let p = frozen_swing().unwrap_or(if self.swing > 0.0 { 1.0 - self.swing / SWING } else { 0.0 });
             let (g, f) = ((p.sqrt() * pi).sin(), (p * p * pi).sin());
@@ -7034,6 +7064,13 @@ impl Shell {
         // La barre des amis, par-dessus tout, sur tous les ecrans. En partie, sa touche la deplie.
         let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.typing());
         let friends_key = self.settings.controls.key(controls::Act::Friends);
+        // F2 : capture d'ecran dans le dossier « captures ». F11 : plein ecran, partout.
+        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Screenshot)) {
+            gfx.capture = Some(capture_path(std::path::Path::new("captures"), std::time::SystemTime::now()));
+        }
+        if raw.pressed.contains(&self.settings.controls.key(controls::Act::Fullscreen)) {
+            self.settings.fullscreen = !self.settings.fullscreen;
+        }
         // La touche de l'emaki l'ouvre en partie, et le referme.
         let emaki_key = self.settings.controls.key(controls::Act::Emaki);
         if raw.pressed.contains(&emaki_key) && !closing {
@@ -7048,7 +7085,8 @@ impl Shell {
         }
         if playing && !self.friends.open && !closing && raw.pressed.contains(&friends_key) {
             self.friends.toggle();
-        } else {
+        } else if !(playing && !self.friends.open && self.game.as_ref().is_some_and(|g| g.hide_hud)) {
+            // F1 masque aussi le bouton des amis.
             menu::draw_friends(&mut self.friends, &mut ui, raw, s, self.t, !grabbed);
         }
         // Sans clavier : celui de l'ecran monte des qu'un champ attend du texte. Et le curseur de la manette.
@@ -7074,6 +7112,14 @@ impl Shell {
                 };
                 gfx.render(&u, Post { tan_half: 1.0, ink: 0.0 }, [0.05, 0.05, 0.07], Vec3::ZERO, Vec3::Z, &[], &[], &[], &[], &ui.v);
             }
+        }
+        if let Some((path, ok)) = gfx.captured.take() {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let line = if ok { format!("Capture d'écran enregistrée : {name}") } else { "La capture d'écran a échoué.".to_string() };
+            if let Some(g) = self.game.as_mut() {
+                g.chat.push(line, shared::proto::chat::INFO);
+            }
+            audio::play("clic", 0.6);
         }
         prof::mark("boucle");
         self.act(action, gfx);
@@ -7138,12 +7184,37 @@ fn ensure_vulkan_loader() {
 #[cfg(not(target_os = "macos"))]
 fn ensure_vulkan_loader() {}
 
+/// Nom d'une capture d'ecran : la date et l'heure (temps universel), et un numero si elle existe deja.
+fn capture_path(dir: &std::path::Path, now: std::time::SystemTime) -> std::path::PathBuf {
+    let secs = now.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Jours depuis 1970 -> date civile (algorithme de Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + (month <= 2) as i64;
+    let stem = format!("{year:04}-{month:02}-{day:02}_{:02}.{:02}.{:02}", rest / 3600, rest / 60 % 60, rest % 60);
+    let mut path = dir.join(format!("{stem}.png"));
+    let mut n = 1;
+    while path.exists() {
+        path = dir.join(format!("{stem}_{n}.png"));
+        n += 1;
+    }
+    path
+}
+
 /// macOS : quand le jeu dessine plus petit que la fenetre (reglage « Resolution »), le systeme agrandit
 /// l'image. Par defaut il la lisse, ce qui rend le texte et le pixel art flous ; on lui demande de
 /// repeter les pixels tels quels. A la resolution « auto » d'un ecran a haute densite, chaque pixel du
 /// jeu couvre exactement deux pixels d'ecran sur deux : l'image est aussi nette qu'en resolution native.
 #[cfg(target_os = "macos")]
 #[allow(unexpected_cfgs)] // les macros d'objc testent une option de clippy que ce paquet ne declare pas
+
 fn crisp_scaling(window: &Window) {
     use objc::runtime::Object;
     use objc::{class, msg_send, sel, sel_impl};
@@ -8063,5 +8134,26 @@ fn drive(mut event_loop: EventLoop<()>, mut handler: impl FnMut(Event<()>, &wini
         if let PumpStatus::Exit(_) = event_loop.pump_events(Some(Duration::ZERO), &mut handler) {
             break;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lot F6 : une capture d'ecran porte sa date et son heure, et ne recouvre jamais la precedente.
+    #[test]
+    fn screenshots_are_named_by_date() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../target/essai-captures-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 5 decembre 2026, 14:03:22 (temps universel).
+        let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_479_402);
+        let first = capture_path(&dir, t);
+        assert_eq!(first.file_name().unwrap(), "2026-12-05_14.03.22.png");
+        std::fs::write(&first, b"x").unwrap();
+        assert_eq!(capture_path(&dir, t).file_name().unwrap(), "2026-12-05_14.03.22_1.png");
+        assert_eq!(capture_path(&dir, std::time::UNIX_EPOCH).file_name().unwrap(), "1970-01-01_00.00.00.png");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

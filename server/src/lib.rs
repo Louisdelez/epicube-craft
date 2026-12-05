@@ -2023,6 +2023,7 @@ impl Server {
                 | ClientMsg::Trade { .. }
                 | ClientMsg::OpenInventory
                 | ClientMsg::Pick { .. }
+                | ClientMsg::PickItem { .. }
                 | ClientMsg::Loom { .. }
                 | ClientMsg::Cut { .. }
                 | ClientMsg::Toro { .. }
@@ -2254,6 +2255,7 @@ impl Server {
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
             ClientMsg::AskStats => self.send_kiroku(id),
             ClientMsg::AskEmaki => self.send_emaki(id),
+            ClientMsg::PickItem { id: item } => self.pick_item(id, item),
             ClientMsg::Pong { n } => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     if let Some((sent, at)) = c.ping_sent.filter(|(k, _)| *k == n) {
@@ -4702,6 +4704,28 @@ impl Server {
     }
 
     /// Ferme la fenetre : la grille d'artisanat et le curseur retournent a l'inventaire.
+    /// Pipette (clic molette) : l'objet voulu passe dans la case tenue (le client l'a deja choisie, voir
+    /// `items::pick_slot`). Pris dans le sac, il y echange sa place ; en creatif, une piece neuve s'il manque,
+    /// et ce que la case tenait part dans une case libre du sac (Inventory.addAndPickItem).
+    fn pick_item(&mut self, id: u32, item: u16) {
+        let Some(c) = self.clients.get_mut(&id).filter(|c| c.window == Win::None && !c.dead && item != 0) else { return };
+        let sel = c.sel;
+        match items::find_slot(&c.inv, item) {
+            Some(k) if k < 9 => return,
+            Some(k) => c.inv.swap(sel, k),
+            None if c.mode == shared::rules::CREATIVE && (items::place_block(item).is_some() || !blocks::is_block_item(item)) => {
+                if let Some(old) = c.inv[sel] {
+                    if let Some(free) = (9..36).find(|k| c.inv[*k].is_none()) {
+                        c.inv[free] = Some(old);
+                    }
+                }
+                c.inv[sel] = Some(Stack::new(item, 1));
+            }
+            None => return,
+        }
+        c.inv_dirty = true;
+    }
+
     fn close_window(&mut self, id: u32) {
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.window == Win::None && c.cursor.is_none() {
@@ -6309,6 +6333,34 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lot F6 : la pipette prend dans le sac en survie, cree en creatif, ne cree rien en survie.
+    #[test]
+    fn the_pick_block_swaps_and_creates() {
+        let mut srv = Server::new(7, None);
+        let (tx, _rx) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [0.5, 300.0, 0.5]);
+        c.ready = true;
+        c.mode = shared::rules::SURVIVAL;
+        c.inv = [None; 36];
+        c.inv[0] = Some(Stack::new(items::SEEDS, 4));
+        c.inv[20] = Some(Stack::new(blocks::STONE, 30));
+        c.sel = 0;
+        srv.clients.insert(1, c);
+        // Survie : la pierre du sac vient dans la case tenue, les graines prennent sa place.
+        srv.on_msg(1, ClientMsg::PickItem { id: blocks::STONE });
+        let c = &srv.clients[&1];
+        assert_eq!((c.inv[0].map(|s| (s.id, s.n)), c.inv[20].map(|s| s.id)), (Some((blocks::STONE, 30)), Some(items::SEEDS)));
+        // Rien a prendre en survie : rien ne change.
+        srv.on_msg(1, ClientMsg::PickItem { id: items::CARROT_ITEM });
+        assert!(items::find_slot(&srv.clients[&1].inv, items::CARROT_ITEM).is_none());
+        // Creatif : une carotte neuve dans la case tenue ; la pierre part dans une case libre du sac.
+        srv.clients.get_mut(&1).unwrap().mode = shared::rules::CREATIVE;
+        srv.on_msg(1, ClientMsg::PickItem { id: items::CARROT_ITEM });
+        let c = &srv.clients[&1];
+        assert_eq!(c.inv[0].map(|s| (s.id, s.n)), Some((items::CARROT_ITEM, 1)));
+        assert_eq!(items::find_slot(&c.inv, blocks::STONE).map(|k| k >= 9), Some(true));
+    }
 
     #[test]
     fn physics_is_exact_at_the_world_border() {

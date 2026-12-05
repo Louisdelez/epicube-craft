@@ -1353,10 +1353,14 @@ impl App {
     pub fn draw_ui(&self, ui: &mut Ui, inp: &Input, grabbed: bool, backend: &str, meshes: usize, models: &[Model], s: f32) {
         let (w, h) = (ui.w, ui.h);
         self.draw_overlays(ui);
-        self.draw_effects(ui, s);
+        // F1 : en jeu, plus rien par-dessus le monde (ni barre, ni viseur, ni pseudos, ni chat).
+        let bare = self.hide_hud && grabbed;
+        if !bare {
+            self.draw_effects(ui, s);
+        }
 
         // Pseudos des autres joueurs, precedes du logo de leur plateforme.
-        for (x, y, name, platform) in &self.labels {
+        for (x, y, name, platform) in self.labels.iter().filter(|_| !bare) {
             let tw = Ui::text_width(name, s) + 11.0 * s;
             let left = (x - tw / 2.0).floor();
             ui.rect(left - 2.0 * s, y - 5.0 * s, tw + 4.0 * s, 10.0 * s, [0.0, 0.0, 0.0, 0.4]);
@@ -1380,6 +1384,9 @@ impl App {
                 y += step;
             }
             ui.rect(cx - 0.5 * s, cy - 0.5 * s, s, s, [1.0, 1.0, 1.0, 0.35]);
+        }
+        if bare {
+            return;
         }
         if grabbed && self.scope == 0.0 {
             // Viseur : croix blanche cernee de noir, lisible sur tous les fonds.
