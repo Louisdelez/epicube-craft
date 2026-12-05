@@ -351,6 +351,11 @@ impl Server {
             if self.store_add(to, one).is_some() {
                 return;
             }
+        } else if into == Some(shared::haniwa::HANIWA) {
+            // Face a une jarre haniwa, l'objet y entre si elle l'accepte ; sinon rien ne bouge.
+            if !self.haniwa_insert(to, one) {
+                return;
+            }
         } else if into == Some(shared::chikuonki::CHIKUONKI) {
             // Face a un chikuonki, une rekōdo y entre s'il est vide ; sinon rien ne bouge.
             if !self.chikuonki_insert(to, one) {

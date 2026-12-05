@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::hakkutsu::END;
+pub const HIGH_END: B = crate::haniwa::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -616,6 +616,7 @@ pub fn container_slots(b: B) -> usize {
         KENDAI => 1,
         _ if crate::tokonoma::is(b) => 1,
         crate::chikuonki::CHIKUONKI => 1,
+        crate::haniwa::HANIWA => 1,
         _ => 27,
     }
 }
@@ -1125,6 +1126,11 @@ pub mod t {
     /// L'archeologie, au bas de la sixieme page (sous les modeles de creatures) : le sable a fouiller a ses quatre
     /// usures, puis le gravier.
     pub const HORI: u16 = PAGE5 + 1024 + 28 * 32;
+    /// La jarre haniwa : son flanc nu, son dessus, son dessous ; puis ses vingt-trois flancs ornes, un par tesson.
+    pub const HANIWA: u16 = HORI + 8;
+    pub const HANIWA_FACES: u16 = HANIWA + 3;
+    /// L'icone de la jarre, apres celles des tessons.
+    pub const HANIWA_ICON: u16 = ITEM_LATE7 + 24;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1215,7 +1221,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI | crate::ashiba::ASHIBA | crate::tokonoma::TOKONOMA | crate::tokonoma::HOTARU | crate::kakejiku::KAKEJIKU | crate::haniwa::HANIWA => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1620,6 +1626,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == KENDAI => crate::kendai::BOXES.iter().map(|bx| bx.map(|v| v / 16.0)).collect(),
         Shape::Pod if b == UMIGAME_TAMAGO => vec![crate::umigame::collision(m).map(|v| v / 16.0)],
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
+        Shape::Pod if b == crate::haniwa::HANIWA => vec![crate::haniwa::HULL.map(|v| v / 16.0)],
         Shape::Pod if b == BONSHO => crate::bonsho::hull(m),
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
         Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
@@ -1783,6 +1790,10 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
     // Le bonsho : le bois qui le porte ; sa cloche, qui se balance, se dessine a part (`bonsho::bell`).
     if b == BONSHO {
         return crate::bonsho::frame(m).into_iter().map(|bx| (bx, [t::KURA0 + 58; 6], false)).collect();
+    }
+    // La jarre haniwa : son corps, son col, sa levre (ses tessons se dessinent a part).
+    if b == crate::haniwa::HANIWA {
+        return crate::haniwa::parts();
     }
     // Le hachi : son pot, sa plante.
     if b == crate::hachi::HACHI {
@@ -2415,6 +2426,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         BAKU_TAMAGO => t::BAKU_TAMAGO + 2 * baku_cracks(m) as u16 + matches!(f, 2 | 3) as u16,
         BONSHO => t::BONSHO + matches!(f, 2 | 3) as u16,
         crate::chikuonki::CHIKUONKI => t::CHIKUONKI + (f == 2) as u16,
+        crate::haniwa::HANIWA => t::HANIWA + [0, 0, 1, 2, 0, 0][f.min(5)],
         crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as u16 + crate::hakkutsu::dusted(m) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {

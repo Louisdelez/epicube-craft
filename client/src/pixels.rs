@@ -9226,6 +9226,43 @@ pub fn paint(img: &mut Img) {
             c.blit(img, t::HORI + 4 * k as u16 + d, 255);
         }
     }
+    // La jarre haniwa (D16j) : la terre cuite, deux filets sombres en haut et en bas du flanc ; le dessus, la levre
+    // autour de l'ouverture sombre ; le dessous ; puis le flanc orne de chaque tesson, son motif grave au milieu.
+    let clay = |x: f32, y: f32, s: u32| {
+        let g = (hash(x as i32, y as i32, s as i32, 481) & 15) as f32;
+        tone(0xC4693E, 0.92 + g * 0.008)
+    };
+    let side = move |x: f32, y: f32, motif: Option<usize>| {
+        let band = (2.0..3.5).contains(&y) || (28.5..30.0).contains(&y);
+        let inner = motif.is_some_and(|k| (4.0..28.0).contains(&x) && (4.5..27.5).contains(&y) && crate::hakkutsu::motif(k, (x - 4.0) / 24.0, (y - 4.5) / 23.0));
+        0xFF00_0000 | if band { 0x7A3A22 } else if inner { 0x4A2216 } else { clay(x, y, 0) }
+    };
+    drawn(true, move |x, y| side(x, y, None)).blit(img, t::HANIWA, 255);
+    drawn(true, move |x, y| {
+        let r = (x - 16.0).hypot(y - 16.0);
+        0xFF00_0000 | if r < 8.0 { 0x2A1610 } else if r < 10.0 { 0x7A3A22 } else { clay(x, y, 1) }
+    })
+    .blit(img, t::HANIWA + 1, 255);
+    drawn(true, move |x, y| 0xFF00_0000 | tone(clay(x, y, 2), 0.85)).blit(img, t::HANIWA + 2, 255);
+    for k in 0..shared::hakkutsu::MOTIFS.len() {
+        drawn(true, move |x, y| side(x, y, Some(k))).blit(img, t::HANIWA_FACES + k as u16, 255);
+    }
+    // L'icone de la jarre : le corps arrondi, le col, la levre, cernes d'encre.
+    drawn(false, move |x, y| {
+        let body = ((x - 16.0) / 12.0).powi(2) + ((y - 19.0) / 10.5).powi(2) < 1.0;
+        let neck = (11.0..21.0).contains(&x) && (6.0..10.0).contains(&y);
+        let lip = (9.0..23.0).contains(&x) && (3.0..6.0).contains(&y);
+        let fill = |x: f32, y: f32| ((x - 16.0) / 12.0).powi(2) + ((y - 19.0) / 10.5).powi(2) < 1.0 || ((11.0..21.0).contains(&x) && (6.0..10.0).contains(&y)) || ((9.0..23.0).contains(&x) && (3.0..6.0).contains(&y));
+        if body || neck || lip {
+            let band = body && ((12.0..13.5).contains(&y) || (25.0..26.5).contains(&y));
+            0xFF00_0000 | if band || lip && y < 4.0 { 0x7A3A22 } else { tone(0xC4693E, 1.0 - (x - 16.0).abs() * 0.012) }
+        } else if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| fill(x + dx, y + dy)) {
+            0xFF1E_1C28
+        } else {
+            0
+        }
+    })
+    .blit(img, t::HANIWA_ICON, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

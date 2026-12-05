@@ -611,6 +611,12 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             3 => audio::play_tuned("casse_terre", Some(at), 0.6, 0.9, audio::RANGE),
             _ => audio::play_tuned("pose", Some(at), 0.5, 1.6, audio::RANGE * 0.6),
         },
+        // La jarre haniwa refuse (0, un toc sourd), prend un objet (plus aigu a mesure qu'elle s'emplit), eclate (65).
+        kind::HANIWA => match pitch {
+            0 => audio::play_tuned("pose", Some(at), 0.5, 0.8, audio::RANGE * 0.6),
+            65 => audio::play_tuned("casse_verre", Some(at), 0.8, 0.7, audio::RANGE),
+            p => audio::play_tuned("pose", Some(at), 0.6, 0.7 + 0.5 * (p - 1) as f32 / 63.0, audio::RANGE * 0.6),
+        },
         // Un objet se pose dans une tokonoma (0), y tourne (1), en tombe (2).
         kind::TOKONOMA => match pitch {
             0 => audio::play_tuned("pose", Some(at), 0.6, 1.2, audio::RANGE),

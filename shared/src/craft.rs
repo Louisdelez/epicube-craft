@@ -736,6 +736,10 @@ pub fn result(grid: &[Slot]) -> Option<Stack> {
     if let Some(map) = crate::ezu::craft(grid) {
         return Some(map);
     }
+    // La jarre haniwa : quatre tuiles ou tessons en croix, qui l'ornent.
+    if let Some(pot) = crate::haniwa::craft(grid) {
+        return Some(pot);
+    }
     match_grid(grid).map(|r| {
         let mut st = Stack::new(r.out, r.n);
         // Le jūbako teint garde son contenu (ShulkerBoxColoring).
@@ -883,6 +887,9 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // Le chikuonki (D16g) : huit planches de toute essence autour d'un diamant ; neuf eclats font la rekōdo « Go ».
     add(v, &["PPP", "PDP", "PPP"], &[('P', ANY_PLANKS), ('D', crate::items::DIAMOND)], crate::chikuonki::CHIKUONKI as Id, 1);
     add_any(v, &[crate::chikuonki::KAKERA; 9], crate::chikuonki::id(crate::chikuonki::GO), 1);
+    // La jarre haniwa nue (D16j) : quatre tuiles en croix (pour le livre de recettes ; les tessons passent par
+    // `haniwa::craft`).
+    add(v, &[" K ", "K K", " K "], &[('K', crate::items::KAWARA_HEN)], crate::haniwa::HANIWA as Id, 1);
     // Le hake (D16i) : une plume, un lingot d'akagane, un baton, l'un sur l'autre.
     add(v, &["F", "C", "S"], &[('F', crate::items::FEATHER), ('C', crate::items::COPPER_INGOT), ('S', crate::items::STICK)], crate::hakkutsu::HAKE, 1);
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.

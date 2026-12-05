@@ -50,6 +50,7 @@ pub mod ashiba;
 pub mod tokonoma;
 pub mod chikuonki;
 pub mod hakkutsu;
+pub mod haniwa;
 pub mod kakejiku;
 pub mod shinbitsu;
 pub mod hotaru;

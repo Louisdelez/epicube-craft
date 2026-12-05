@@ -46,6 +46,7 @@ mod goke;
 mod kanketsu;
 mod hachi;
 mod hakkutsu;
+mod haniwa;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -1047,6 +1048,7 @@ impl Server {
             Ok("kanketsu") => srv.demo_kanketsu(),
             Ok("hachi") => srv.demo_hachi(),
             Ok("hakkutsu") => srv.demo_hakkutsu(),
+            Ok("haniwa") => srv.demo_haniwa(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -2994,6 +2996,10 @@ impl Server {
             for st in won.iter_mut().filter(|st| blocks::is_banner(b) && shared::nobori::banner(st.id).is_some()) {
                 st.art = art;
             }
+            // La jarre haniwa eclate sous ce qui la brise, ou tombe entiere avec ses ornements.
+            if b == shared::haniwa::HANIWA {
+                won = shared::haniwa::drops(art, self.dig_tool, self.dig_ench.level(shared::ench::SILK_TOUCH) > 0);
+            }
             loot.extend(won);
         }
         // La glace cassee sans Toucher de soie laisse de l'eau, si quelque chose la portait.
@@ -3195,6 +3201,8 @@ impl Server {
                 _ if shared::tokonoma::is(b) && self.tokonoma_use(id, pos, b, bm) => return true,
                 // Un chikuonki : la rekōdo tenue y va, ou la sienne saute (voir `chikuonki`).
                 _ if b == shared::chikuonki::CHIKUONKI && self.chikuonki_use(id, pos) => return true,
+                // Une jarre haniwa : l'objet tenu y entre, ou elle tressaille de refus (voir `haniwa`).
+                shared::haniwa::HANIWA if self.haniwa_use(id, pos) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];
@@ -3746,6 +3754,8 @@ impl Server {
             // Le shodana aussi.
             blocks::SHODANA => shared::shodana::meta(shared::signal::index4(back) as usize, 0),
             blocks::KENDAI => shared::kendai::meta(shared::signal::index4(back) as usize, false, false),
+            // La jarre haniwa tourne sa face vers qui la pose.
+            shared::haniwa::HANIWA => shared::signal::index4(back),
             // Le bonsho : sur un sol, sous un plafond, contre un ou entre deux murs (BellBlock.getStateForPlacement).
             blocks::BONSHO => {
                 let l = shared::signal::DIRS4[shared::signal::index4(look) as usize];
@@ -4096,6 +4106,10 @@ impl Server {
         }
         if shared::jubako::is(nb) {
             self.jubako_placed(cell, st.art);
+        }
+        // La jarre haniwa garde les ornements de son objet.
+        if nb == shared::haniwa::HANIWA {
+            self.world.set_art(cell, st.art);
         }
         // Le dernier crane d'un T de sable des ames eveille Orochi.
         if shared::dokuro::is(nb) {

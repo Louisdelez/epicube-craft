@@ -438,9 +438,10 @@ enum Tex<'a> {
 
 /// Repere (x, haut, avant) d'un objet tourne de `yaw` autour de la verticale.
 /// Il est direct, comme celui de Blockbench : un modele s'affiche tel qu'on l'y voit, sans effet miroir.
-/// Ce qui se dessine a chaque image : ce que portent les tanas et les tokonoma, les kakejiku, la cloche des bonsho.
+/// Ce qui se dessine a chaque image : ce que portent les tanas et les tokonoma, les kakejiku, la cloche des bonsho,
+/// les tessons des jarres haniwa.
 fn shows_items(b: B) -> bool {
-    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || b == blocks::BONSHO
+    shared::woods::is_shelf(b) || shared::tokonoma::is(b) || b == shared::kakejiku::KAKEJIKU || b == blocks::BONSHO || b == shared::haniwa::HANIWA
 }
 
 fn yaw_basis(yaw: f32) -> [Vec3; 3] {
@@ -2243,6 +2244,14 @@ impl App {
                             let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], seed) & 0xFFFF) as f32 / 65535.0;
                             let off = Vec3::new(rnd(0) - 0.5, rnd(1) - 0.5, rnd(2) - 0.5) * 1.1;
                             self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.8, off.z), life: 0.5 + rnd(3) * 0.3, tile, grav: 1.0 });
+                        }
+                    }
+                    // Une jarre haniwa eclate : des eclats de terre cuite.
+                    if kind == shared::proto::sound::HANIWA && pitch == 65 {
+                        for k in 0..10 {
+                            let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
+                            let off = Vec3::new(rnd(0) - 0.5, rnd(1) * 0.8 - 0.3, rnd(2) - 0.5);
+                            self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x * 2.0, 1.4, off.z * 2.0), life: 0.7 + rnd(3) * 0.3, tile: blocks::t::HANIWA, grav: 1.2 });
                         }
                     }
                     // Un kesaran se dedouble : des coeurs.
@@ -4443,6 +4452,24 @@ impl App {
                         let center = corner + Vec3::new((bx[0] + bx[3]) / 2.0, (bx[1] + bx[4]) / 2.0, (bx[2] + bx[5]) / 2.0);
                         let half = Vec3::new(bx[3] - bx[0], bx[4] - bx[1], bx[5] - bx[2]) / 2.0;
                         push_box(&mut ents, pivot + q * (center - pivot), [q * Vec3::X, q * Vec3::Y, q * Vec3::Z], Vec3::ZERO, half, [255; 4], Tex::Faces(&faces), l);
+                    }
+                    continue;
+                }
+                // Une jarre haniwa : le tesson de chaque flanc orne, a fleur de son corps.
+                if b == shared::haniwa::HANIWA {
+                    let rect = |tile: u16| {
+                        let (u, v) = atlas::tile_uv(tile);
+                        [u + 0.02 / 32.0, v + 0.02 / 32.0, u + 0.98 / 32.0, v + 0.98 / 32.0]
+                    };
+                    let l = self.light_at(corner + Vec3::splat(0.5));
+                    for (s, k) in shared::haniwa::sides(c.art_at(lx, ly, lz)).into_iter().enumerate() {
+                        let Some(k) = k else { continue };
+                        let d = shared::haniwa::side_dir(m, s);
+                        let fwd = Vec3::new(d[0] as f32, 0.0, d[2] as f32);
+                        let right = Vec3::Y.cross(fwd);
+                        let faces: [[f32; 4]; 6] = std::array::from_fn(|f| rect(if f == 4 { t::HANIWA_FACES + k as u16 } else { t::HANIWA }));
+                        let at = corner + Vec3::new(0.5, 6.0 / 16.0, 0.5) + fwd * (7.0 / 16.0 + 0.002);
+                        push_box(&mut ents, at, [right, Vec3::Y, fwd], Vec3::ZERO, Vec3::new(7.0 / 16.0, 6.0 / 16.0, 0.002), [255; 4], Tex::Faces(&faces), l);
                     }
                     continue;
                 }

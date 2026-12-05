@@ -272,6 +272,8 @@ pub mod sound {
     pub const CHIKUONKI: u8 = 119;
     /// Le hake brosse le sable (0) ou le gravier (1) a fouiller ; l'objet en sort (2, 3) ; il brosse un senzankō (4).
     pub const HAKE: u8 = 120;
+    /// La jarre haniwa refuse (0), prend un objet, sa pile remplie de 1 a 64 sur 64 (1 a 64) ; elle eclate (65).
+    pub const HANIWA: u8 = 121;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

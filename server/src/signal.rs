@@ -270,6 +270,7 @@ impl Server {
             }
             Some(FURNACE | SMOKER | TATARA) => Some(self.world.furnaces.get(&src).and_then(|f| f.output)),
             Some(shared::chikuonki::CHIKUONKI) => Some(self.chikuonki_disc(src)),
+            Some(shared::haniwa::HANIWA) => Some(self.haniwa_inside(src)),
             // Un composteur plein donne son engrais a la tremie dessous.
             Some(COMPOSTER) if top.is_some_and(|(_, cm)| cm >= 8) => Some(Some(Stack::new(items::FERTILIZER, 1))),
             _ => self.cargo_at(src).map(|v| self.world.cargo.get(&v).and_then(|s| s.iter().flatten().next().copied())),
@@ -283,6 +284,7 @@ impl Server {
                 self.world.set(src, COMPOSTER, 0);
             }
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_take(src),
+            Some(shared::haniwa::HANIWA) => self.haniwa_take(src),
             Some(FURNACE | SMOKER | TATARA) => {
                 if let Some(f) = self.world.furnaces.get_mut(&src) {
                     f.output = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
@@ -333,6 +335,8 @@ impl Server {
             Some(SHODANA) => self.shodana_insert(to, st),
             // Le chikuonki : une rekōdo, s'il est vide.
             Some(shared::chikuonki::CHIKUONKI) => self.chikuonki_insert(to, st),
+            // La jarre haniwa : un objet pareil au sien, tant qu'elle n'est pas pleine.
+            Some(shared::haniwa::HANIWA) => self.haniwa_insert(to, Stack { n: 1, ..st }),
             Some(b) if matches!(b, DROPPER | DISPENSER | HOPPER) || shared::woods::is_shelf(b) => {
                 self.fit_container(to, b);
                 add_to(self.world.chests.get_mut(&to).expect("conteneur"), st).is_none()
@@ -583,6 +587,8 @@ impl Server {
                 KENDAI => self.kendai_signal(q),
                 // Chikuonki : la force de sa rekōdo.
                 shared::chikuonki::CHIKUONKI => shared::chikuonki::comparator(self.chikuonki_disc(q).map(|s| s.id)),
+                // Jarre haniwa : sa pile.
+                shared::haniwa::HANIWA => shared::haniwa::comparator(self.haniwa_inside(q)),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.
