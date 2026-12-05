@@ -795,7 +795,7 @@ pub fn ruin_giant(p: &Placed) -> bool {
 
 /// Le cadre d'un torii en ruine : de `a` a `b` en largeur, de 0 a `top` en hauteur ; (dx, dy) y a-t-il de
 /// l'obsidienne ? Il en manque toujours : jamais un cadre complet.
-fn ruin_frame(dx: i32, dy: i32, giant: bool, seed: u32) -> Option<bool> {
+pub(crate) fn ruin_frame(dx: i32, dy: i32, giant: bool, seed: u32) -> Option<bool> {
     let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
     if !(a..=b).contains(&dx) || !(0..=top).contains(&dy) {
         return None;

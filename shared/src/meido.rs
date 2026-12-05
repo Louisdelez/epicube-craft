@@ -212,6 +212,15 @@ pub fn generate(seed: Seed, cx: i32, cz: i32) -> Chunk {
             }
         }
     }
+    // Les ouvrages : les torii en ruine et les fossiles de la vallee des ames.
+    for ncz in cz - 1..=cz + 1 {
+        for ncx in cx - 1..=cx + 1 {
+            if let Some(ruin) = ruin_at(seed, ncx, ncz) {
+                place_ruin(&mut r, &ruin);
+            }
+            fossil(&mut r, seed, ncx, ncz);
+        }
+    }
     let mut c = r.center();
     ores(&mut c, seed, cx, cz);
     springs(&mut c, seed, cx, cz);
@@ -654,6 +663,177 @@ fn weeping(r: &mut Region, rng: &mut crate::util::Rng, p: [i32; 3]) {
     }
 }
 
+/// Un torii en ruine de Yomi (ruined_portal_nether) : sa place, s'il est geant, son orientation, sa poche d'air.
+#[derive(Clone, Copy, Debug)]
+pub struct Ruin {
+    pub origin: [i32; 3],
+    pub giant: bool,
+    pub turned: bool,
+    pub pocket: bool,
+    pub seed: u32,
+}
+
+/// Le torii en ruine dont la place tombe dans ce chunk : un par region de 40 chunks, a 15 au moins de ses voisins
+/// (le placement des portails en ruine), sa hauteur tiree comme dans le Nether (IN_NETHER) : dans sa poche d'air de
+/// 32 a 100 une fois sur deux, sinon de 27 a 29 ou de 29 a 100.
+pub fn ruin_at(seed: Seed, cx: i32, cz: i32) -> Option<Ruin> {
+    let (rx, rz) = (cx.div_euclid(40), cz.div_euclid(40));
+    let mut rng = crate::util::Rng::new((hash(rx, 690, rz, seed.wrapping_add(34222645)) as u64) << 12 | 7);
+    let (ox, oz) = (rx * 40 + rng.range(0, 25), rz * 40 + rng.range(0, 25));
+    if (ox, oz) != (cx, cz) {
+        return None;
+    }
+    let (x, z) = (cx * 16 + rng.range(4, 12), cz * 16 + rng.range(4, 12));
+    let pocket = rng.f() < 0.5;
+    let y = if pocket {
+        rng.range(32, 101)
+    } else if rng.f() < 0.5 {
+        rng.range(27, 30)
+    } else {
+        rng.range(29, 101)
+    };
+    Some(Ruin { origin: [x, y, z], giant: rng.range(0, 20) == 0, turned: rng.range(0, 2) == 0, pocket, seed: rng.next() })
+}
+
+/// Pose un torii en ruine de Yomi : sa poche d'air, son sol de roche de Yomi semee de roche ardente, de sumi-ishi
+/// au bord (les pierres que Minecraft change en pierre noire), sa case de lave, un pied de roche qui descend
+/// jusqu'au sol s'il flotte ; son cadre d'obsidienne incomplet, ses eclats, son or et son coffre.
+fn place_ruin(r: &mut Region, ruin: &Ruin) {
+    let (a, b, top) = if ruin.giant { (-2, 3, 7) } else { (-1, 2, 4) };
+    let [x0, y0, z0] = ruin.origin;
+    // (along, across) -> monde : le cadre court le long de x, ou de z s'il est tourne.
+    let w = |u: i32, v: i32, y: i32| if ruin.turned { [x0 + v, y, z0 + u] } else { [x0 + u, y, z0 + v] };
+    let roll = |u: i32, v: i32, k: i32| (hash(u, k, v, ruin.seed) % 1000) as f32 / 1000.0;
+    if ruin.pocket {
+        for v in -2..=2 {
+            for u in a - 2..=b + 2 {
+                for dy in 1..=top + 1 {
+                    let p = w(u, v, y0 + dy);
+                    if r.get(p) != BEDROCK {
+                        r.set(p, AIR, 0);
+                    }
+                }
+            }
+        }
+    }
+    let mid = (a + b) as f32 / 2.0;
+    let reach = if ruin.giant { 6.0 } else { 4.5 };
+    let sumi = crate::ishi::block(crate::ishi::SUMI);
+    let bricks = crate::ishi::block(crate::ishi::SUMI_BRIQUES);
+    for v in -7..=7 {
+        for u in a - 7..=b + 7 {
+            let dist = ((u as f32 - mid).powi(2) + (v * v) as f32).sqrt();
+            if dist > reach || roll(u, v, 1) >= 1.0 - dist / reach * 0.7 {
+                continue;
+            }
+            let blk = if (u, v) == (b, -2) {
+                LAVA
+            } else if dist > reach * 0.6 && roll(u, v, 3) < 0.4 {
+                if roll(u, v, 4) < 0.5 { sumi } else { bricks }
+            } else if roll(u, v, 2) < 0.07 {
+                crate::awa::ARDENT
+            } else {
+                ABYSS_ROCK
+            };
+            let p = w(u, v, y0);
+            if r.get(p) == BEDROCK {
+                continue;
+            }
+            r.set(p, blk, 0);
+            // Le pied : la roche descend jusqu'au sol (ou la mer de lave), en s'amincissant.
+            let depth = ((reach - dist) * 2.0) as i32 + 1;
+            for k in 1..=depth {
+                let q = w(u, v, y0 - k);
+                if !matches!(r.get(q), AIR | LAVA) {
+                    break;
+                }
+                r.set(q, ABYSS_ROCK, 0);
+            }
+        }
+    }
+    for u in a..=b {
+        for dy in 0..=top {
+            let p = w(u, 0, y0 + dy);
+            match crate::structures::ruin_frame(u, dy, ruin.giant, ruin.seed) {
+                Some(true) => r.set(p, OBSIDIAN, 0),
+                Some(false) if dy > 0 && r.get(p) != BEDROCK => r.set(p, AIR, 0),
+                _ => {}
+            }
+        }
+    }
+    let gold = if ruin.giant { [(a - 2, -1), (b + 2, 2)] } else { [(a - 2, -1), (a - 2, -1)] };
+    for (u, v) in [(b + 1, 1), (a - 1, 1), (b - 1, -1), gold[0], gold[1]] {
+        let p = w(u, v, y0 + 1);
+        if r.get(p) != AIR {
+            continue;
+        }
+        if (u, v) == (b + 1, 1) {
+            r.set(p, CHEST, crate::structures::LOOT_RUIN);
+        } else if gold.contains(&(u, v)) {
+            if roll(u, v, 6) < 0.7 {
+                r.set(p, GOLD_BLOCK, 0);
+            }
+        } else if roll(u, v, 5) < 0.5 {
+            r.set(p, OBSIDIAN, 0);
+        }
+    }
+}
+
+/// Un fossile de la vallee des ames (nether_fossil : une place tous les deux chunks, a un pres) : sur un sol de
+/// sable ou de terre des ames entre 32 et 120, un squelette d'os a demi enfoui — une echine, des cotes en arceaux,
+/// parfois un crane — de l'une de six formes, tourne au hasard.
+fn fossil(r: &mut Region, seed: Seed, cx: i32, cz: i32) {
+    let (rx, rz) = (cx.div_euclid(2), cz.div_euclid(2));
+    let mut rng = crate::util::Rng::new((hash(rx, 700, rz, seed.wrapping_add(14357921)) as u64) << 12 | 9);
+    let (ox, oz) = (rx * 2 + rng.range(0, 1), rz * 2 + rng.range(0, 1));
+    if (ox, oz) != (cx, cz) {
+        return;
+    }
+    let (x, z) = (cx * 16 + rng.range(0, 16), cz * 16 + rng.range(0, 16));
+    if biome(seed, x, z) != Yomi::Souls {
+        return;
+    }
+    // Le sol : en descendant d'une hauteur tiree de 32 a 120, la premiere case d'air sur un bloc plein.
+    let mut y = rng.range(32, 121);
+    while y > 32 && !(r.get([x, y, z]) == AIR && solid_ground(r.get([x, y - 1, z]))) {
+        y -= 1;
+    }
+    if y <= 32 {
+        return;
+    }
+    let shape = rng.range(0, 6);
+    let len = 3 + shape % 3 * 2;
+    let (dx, dz) = if rng.range(0, 2) == 0 { (1, 0) } else { (0, 1) };
+    let sunk = rng.range(0, 2);
+    let mut bone = |p: [i32; 3]| {
+        if matches!(r.get(p), AIR | ABYSS_ROCK | SOUL_SAND) || r.get(p) == crate::yomi::TAMA_TSUCHI {
+            r.set(p, BONE_BLOCK, 0);
+        }
+    };
+    let base = y - sunk;
+    for k in 0..len {
+        let s = [x + dx * k, base + 1, z + dz * k];
+        bone(s);
+        // Les cotes : un arceau sur deux pas, de deux ou trois de haut.
+        if k % 2 == 1 && shape != 5 {
+            let h = 2 + (shape % 2);
+            for side in [-1, 1] {
+                for up in 0..h {
+                    let off = if up == h - 1 { side } else { side * 2 };
+                    bone([s[0] + dz * off, base + 1 + up - (up == 0) as i32, s[2] + dx * off]);
+                }
+            }
+        }
+    }
+    // Le crane, au bout de l'echine, une fois sur deux.
+    if shape % 2 == 0 {
+        let e = [x + dx * len, base + 1, z + dz * len];
+        for (a, b, c) in [(0, 0, 0), (0, 1, 0), (dx, 0, dz), (dx, 1, dz)] {
+            bone([e[0] + a, e[1] + b, e[2] + c]);
+        }
+    }
+}
+
 /// Les minerais de Yomi, dans la roche du chunk (les ore_*_nether de Minecraft) : sekiei (16, taille 14 ; 32 dans
 /// les coulees), or (10, taille 10 ; 20), sable de fer (un amas de 3 vers le fond et un de 2, caches), roche ardente
 /// (4 de 33 autour de la mer de lave), gravier (2 de 33), sumi-ishi (2 de 33), sable des ames (12 de 12, la vallee).
@@ -807,12 +987,41 @@ mod tests {
         assert!(count(Yomi::Wastes, &|b| b == y::SEKIEI_ORE) > 100, "sekiei");
         assert!(count(Yomi::Wastes, &|b| b == EMBER) > 0, "braise");
         println!("{:?} pour 54 chunks", t.elapsed());
+        // Des fossiles dans la vallee des ames : bien des places restent vides (pas de sol entre 32 et la hauteur
+        // tiree), mais pas toutes.
+        let bones = (0..400)
+            .map(|k| (k % 20 * 2, k / 20 * 2))
+            .filter(|&(cx, cz)| biome(SEED, cx * 16 + 8, cz * 16 + 8) == Yomi::Souls)
+            .take(12)
+            .map(|(cx, cz)| generate(SEED, cx, cz).b.iter().filter(|b| **b == BONE_BLOCK).count())
+            .sum::<usize>();
+        assert!(bones > 10, "fossiles {bones}");
         // Le meme chunk se refait a l'identique.
         let (x, z) = find(Yomi::Crimson);
         let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
         let a = generate(SEED, cx, cz);
         let b = generate(SEED, cx, cz);
         assert!(a.b == b.b && a.m == b.m);
+    }
+
+    /// E8d : un torii en ruine par region de 40 chunks, son cadre incomplet, son coffre, sa lave.
+    #[test]
+    fn yomi_has_ruined_torii() {
+        let mut found = 0;
+        for rx in -2..2 {
+            for rz in -2..2 {
+                let hits: Vec<Ruin> = (0..40).flat_map(|i| (0..40).map(move |k| (rx * 40 + i, rz * 40 + k))).filter_map(|(cx, cz)| ruin_at(SEED, cx, cz)).collect();
+                assert_eq!(hits.len(), 1);
+                let ruin = hits[0];
+                assert!((27..=100).contains(&ruin.origin[1]));
+                if found < 3 {
+                    let c = generate(SEED, ruin.origin[0].div_euclid(16), ruin.origin[2].div_euclid(16));
+                    let n = |b: B| c.b.iter().filter(|x| **x == b).count();
+                    assert!(n(OBSIDIAN) >= 4, "obsidienne {}", n(OBSIDIAN));
+                    found += 1;
+                }
+            }
+        }
     }
 
     /// Une coupe de Yomi et la carte de ses contrees, pour les regarder : SORTIE=dossier
@@ -849,8 +1058,14 @@ mod tests {
         };
         let (w, h) = (768usize, 128usize);
         let mut out = format!("P6 {w} {h} 255\n").into_bytes();
-        let z0: i32 = std::env::var("Z").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-        let x0: i32 = std::env::var("X").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut z0: i32 = std::env::var("Z").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut x0: i32 = std::env::var("X").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        // RUINE : la coupe passe par le torii en ruine de la premiere region.
+        if std::env::var("RUINE").is_ok() {
+            let ruin = (0..40).flat_map(|i| (0..40).map(move |k| (i, k))).find_map(|(cx, cz)| ruin_at(SEED, cx, cz)).unwrap();
+            println!("{ruin:?}");
+            (x0, z0) = (ruin.origin[0] - 384, ruin.origin[2]);
+        }
         let chunks: Vec<Chunk> = (0..w as i32 / 16).map(|cx| generate(SEED, x0.div_euclid(16) + cx, z0.div_euclid(16))).collect();
         for y in (0..h).rev() {
             for x in 0..w {
