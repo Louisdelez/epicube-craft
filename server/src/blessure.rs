@@ -132,6 +132,9 @@ impl Server {
         if fresh {
             if kind.shieldable() && self.shield_blocks(id, amount, knock, axe) {
                 self.stat(id, shared::kiroku::DAMAGE_BLOCKED, (amount * 10.0).round() as u64);
+                if kind == Dmg::Projectile {
+                    self.emaki_event(id, shared::emaki::ev::DEFLECT_ARROW);
+                }
                 return Struck::Blocked;
             }
             let Some(c) = self.clients.get_mut(&id) else { return Struck::Missed };
@@ -277,6 +280,7 @@ impl Server {
         self.give_effect(id, fx::Effect::new(fx::ABSORPTION, 1, 100));
         self.give_effect(id, fx::Effect::new(fx::FIRE_RESISTANCE, 0, 800));
         self.sound([at[0].floor() as i32, at[1].floor() as i32 + 1, at[2].floor() as i32], shared::proto::sound::OMAMORI, 0);
+        self.emaki_event(id, shared::emaki::ev::TOTEM);
         true
     }
 

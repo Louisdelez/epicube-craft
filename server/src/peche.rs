@@ -67,6 +67,7 @@ impl Server {
                 let vel = Vec3::new(d.x * 0.1, d.y * 0.1 + d.length().sqrt() * 0.08, d.z * 0.1) * 20.0;
                 self.spawn_drop(h.pos, vel, catch, 0.0);
                 self.stat(id, shared::kiroku::FISH_CAUGHT, 1);
+                self.emaki_event(id, shared::emaki::ev::FISH);
                 let xp = self.rng.range(1, 7) as u32;
                 self.spawn_xp(me + Vec3::Y * 0.5, xp);
                 1

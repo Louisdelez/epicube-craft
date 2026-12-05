@@ -929,9 +929,15 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::PauseSettings;
             }
             y += bh + gap;
-            // Le carnet du pelerin (StatsScreen) : le serveur l'envoie a l'ouverture.
+            // L'emaki des exploits et le carnet du pelerin (AdvancementsScreen, StatsScreen) : le serveur les envoie a
+            // l'ouverture.
             if let Some(g) = sh.game.as_mut() {
-                if wd.button(x, y, bw, bh, "Statistiques") {
+                let half = ((bw - gap) / 2.0).floor();
+                if wd.button(x, y, half, bh, "Exploits") {
+                    g.ask_emaki();
+                    sh.screen = Screen::Emaki;
+                }
+                if wd.button(x + half + gap, y, bw - half - gap, bh, "Statistiques") {
                     g.kiroku = None;
                     g.ask_stats();
                     sh.stats_scroll = 0;
@@ -1050,6 +1056,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 sh.screen = Screen::Pause;
             }
         }
+        Screen::Emaki => {
+            title(&mut wd, "Emaki des exploits", (h * 0.05).floor(), 2.0 * s);
+            emaki_screen(&mut wd, sh, inp, (h * 0.05 + 22.0 * s).floor(), bh);
+            if wd.button(x, h - bh - 8.0 * s, bw, bh, "Retour") {
+                sh.screen = Screen::Game;
+            }
+        }
         Screen::Game => {}
     }
     if let Some(err) = &sh.error {
@@ -1063,6 +1076,192 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
     }
     action
+}
+
+/// La place de chaque exploit d'un rouleau : (colonne, rangee), l'arbre couche de gauche a droite ; un parent
+/// se tient a la hauteur de son premier enfant (comme l'arbre des progres de Minecraft).
+fn emaki_layout(tab: u8) -> Vec<(&'static shared::emaki::Exploit, f32, f32)> {
+    use shared::emaki as em;
+    let list: Vec<&'static em::Exploit> = em::ALL.iter().filter(|e| e.tab == tab).collect();
+    let mut out = Vec::new();
+    let mut row = 0.0;
+    fn walk(e: &'static em::Exploit, depth: f32, list: &[&'static em::Exploit], row: &mut f32, out: &mut Vec<(&'static em::Exploit, f32, f32)>) {
+        let kids: Vec<&'static em::Exploit> = list.iter().copied().filter(|k| k.parent == Some(e.key)).collect();
+        let here = *row;
+        out.push((e, depth, here));
+        if kids.is_empty() {
+            *row += 1.0;
+        }
+        for k in kids {
+            walk(k, depth + 1.0, list, row, out);
+        }
+    }
+    for root in list.iter().copied().filter(|e| e.parent.is_none()) {
+        walk(root, 0.0, &list, &mut row, &mut out);
+    }
+    out
+}
+
+/// L'ecran de l'emaki : les onglets des rouleaux ouverts, l'arbre (qu'on fait glisser a la souris), et la bulle de
+/// l'exploit survole.
+fn emaki_screen(wd: &mut W, sh: &mut Shell, inp: &Input, top: f32, bh: f32) {
+    use shared::emaki::{self as em, Frame};
+    let (w, h, s) = (wd.ui.w, wd.ui.h, wd.s);
+    let (pw, ph) = ((w * 0.8).clamp(320.0 * s, 560.0 * s).floor(), (h - top - bh * 2.0 - 30.0 * s).max(120.0 * s).floor());
+    let (px, py) = (((w - pw) / 2.0).floor(), top + bh + 6.0 * s);
+    let Some(prog) = sh.game.as_ref().and_then(|g| g.emaki.clone()) else {
+        wd.label(px, py, pw, 30.0 * s, "Le rouleau se déroule...", [0.8, 0.8, 0.85, 1.0]);
+        return;
+    };
+    // Les rouleaux dont la racine est tombee.
+    let open: Vec<u8> = (0..5u8).filter(|t| em::ALL.iter().any(|e| e.tab == *t && e.parent.is_none() && prog.has(e.key))).collect();
+    if open.is_empty() {
+        wd.ui.rect(px, py, pw, ph, [0.06, 0.05, 0.09, 0.92]);
+        wd.label(px, py, pw, ph, "Rien encore : tout commence avec un établi.", [0.8, 0.8, 0.85, 1.0]);
+        return;
+    }
+    if !open.contains(&sh.emaki_tab) {
+        sh.emaki_tab = open[0];
+        sh.emaki_pan = (0.0, 0.0);
+    }
+    // Les onglets : l'objet de la racine et le nom du rouleau.
+    let tw = ((pw - 4.0 * s * 4.0) / 5.0).floor();
+    for (k, t) in open.iter().enumerate() {
+        let tx = px + k as f32 * (tw + 4.0 * s);
+        let root = em::ALL.iter().find(|e| e.tab == *t && e.parent.is_none());
+        let on = sh.emaki_tab == *t;
+        let hot = wd.over(tx, top, tw, bh);
+        let (fill, light) = if on || hot { ([0.85, 0.65, 0.16, 1.0], [1.0, 0.89, 0.54, 1.0]) } else { ([0.72, 0.2, 0.165, 1.0], [0.91, 0.42, 0.29, 1.0]) };
+        wd.ui.bevel(tx, top, tw, bh, s, fill, light, [0.3, 0.07, 0.07, 1.0]);
+        if let Some(r) = root {
+            wd.ui.icon(tx + 3.0 * s, top + (bh - 14.0 * s) / 2.0, 14.0 * s, r.icon, WHITE);
+        }
+        let name = em::TABS[*t as usize];
+        wd.ui.text(tx + 20.0 * s, top + (bh - 8.0 * s) / 2.0, s, name, WHITE);
+        if hot && wd.click && !on {
+            sh.emaki_tab = *t;
+            sh.emaki_pan = (0.0, 0.0);
+            crate::audio::play("clic", 0.6);
+        }
+    }
+    // Le fond du rouleau : papier sombre et vagues seigaiha a peine visibles.
+    wd.ui.bevel(px - 2.0 * s, py - 2.0 * s, pw + 4.0 * s, ph + 4.0 * s, 2.0 * s, [0.07, 0.06, 0.1, 0.96], [0.55, 0.42, 0.2, 1.0], [0.25, 0.16, 0.08, 1.0]);
+    let size = 32.0 * s;
+    let (nx, ny) = ((pw / size).floor() as i32, (ph / size).floor() as i32);
+    for j in 0..ny {
+        for i in 0..nx {
+            wd.ui.tile(px + i as f32 * size, py + j as f32 * size, size, t::SEIGAIHA, 1.0, [1.0, 1.0, 1.0, 0.05]);
+        }
+    }
+    let nodes = emaki_layout(sh.emaki_tab);
+    let (colw, rowh, box_) = (34.0 * s, 27.0 * s, 22.0 * s);
+    let (cols, rows) = nodes.iter().fold((0.0f32, 0.0f32), |a, n| (a.0.max(n.1), a.1.max(n.2)));
+    let (cw, ch) = ((cols + 1.0) * colw + 16.0 * s, (rows + 1.0) * rowh + 16.0 * s);
+    // On fait glisser le rouleau en tenant le clic.
+    if inp.lmb && (wd.over(px, py, pw, ph) || sh.emaki_drag.is_some()) {
+        if let Some((mx, my)) = sh.emaki_drag {
+            sh.emaki_pan.0 += inp.mouse.0 - mx;
+            sh.emaki_pan.1 += inp.mouse.1 - my;
+        }
+        sh.emaki_drag = Some(inp.mouse);
+    } else {
+        sh.emaki_drag = None;
+    }
+    sh.emaki_pan.0 = sh.emaki_pan.0.clamp(-(cw - pw).max(0.0), 0.0);
+    sh.emaki_pan.1 = sh.emaki_pan.1.clamp(-(ch - ph).max(0.0), 0.0);
+    let at = |col: f32, row: f32| (px + 8.0 * s + col * colw + box_ / 2.0 + sh.emaki_pan.0, py + 8.0 * s + row * rowh + box_ / 2.0 + sh.emaki_pan.1);
+    let shown = |e: &em::Exploit| prog.has(e.key) || (!e.hidden && e.parent.is_none_or(|p| prog.has(p)));
+    // Un trait coupe au bord du rouleau.
+    let clip = |ui: &mut crate::ui::Ui, x: f32, y: f32, w0: f32, h0: f32, c: [f32; 4]| {
+        let (x0, y0, x1, y1) = (x.max(px), y.max(py), (x + w0).min(px + pw), (y + h0).min(py + ph));
+        if x1 > x0 && y1 > y0 {
+            ui.rect(x0, y0, x1 - x0, y1 - y0, c);
+        }
+    };
+    // Les liens, en coude, d'abord : sombres sous clairs.
+    for (e, col, row) in &nodes {
+        let Some(p) = e.parent.and_then(|k| nodes.iter().find(|n| n.0.key == k)) else { continue };
+        if !shown(e) || !shown(p.0) {
+            continue;
+        }
+        let (a, b) = (at(p.1, p.2), at(*col, *row));
+        let mid = a.0 + colw / 2.0;
+        let c = if prog.has(e.key) { [0.95, 0.85, 0.6, 1.0] } else { [0.45, 0.43, 0.52, 1.0] };
+        let t = 2.0 * s;
+        clip(wd.ui, a.0, a.1 - t / 2.0, mid - a.0, t, c);
+        clip(wd.ui, mid - t / 2.0, a.1.min(b.1) - t / 2.0, t, (b.1 - a.1).abs() + t, c);
+        clip(wd.ui, mid, b.1 - t / 2.0, b.0 - mid, t, c);
+    }
+    // Les cadres : carre (ouvrage), arrondi (but), a pointes (epreuve) ; dores une fois tombes.
+    let mut hover = None;
+    for (e, col, row) in &nodes {
+        if !shown(e) {
+            continue;
+        }
+        let (cx, cy) = at(*col, *row);
+        let (x0, y0) = ((cx - box_ / 2.0).floor(), (cy - box_ / 2.0).floor());
+        if x0 < px || y0 < py || x0 + box_ > px + pw || y0 + box_ > py + ph {
+            continue;
+        }
+        let done = prog.has(e.key);
+        let (fill, light, dark) = if done {
+            ([0.85, 0.62, 0.16, 1.0], [1.0, 0.88, 0.5, 1.0], [0.45, 0.25, 0.05, 1.0])
+        } else {
+            ([0.3, 0.29, 0.38, 1.0], [0.5, 0.49, 0.6, 1.0], [0.12, 0.11, 0.17, 1.0])
+        };
+        match e.frame {
+            Frame::Task => wd.ui.bevel(x0, y0, box_, box_, s, fill, light, dark),
+            Frame::Goal => {
+                // Les coins arrondis : deux bandes croisees.
+                wd.ui.rect(x0 + 3.0 * s, y0, box_ - 6.0 * s, box_, dark);
+                wd.ui.rect(x0, y0 + 3.0 * s, box_, box_ - 6.0 * s, dark);
+                wd.ui.rect(x0 + 3.0 * s, y0 + s, box_ - 6.0 * s, box_ - 2.0 * s, fill);
+                wd.ui.rect(x0 + s, y0 + 3.0 * s, box_ - 2.0 * s, box_ - 6.0 * s, fill);
+                wd.ui.rect(x0 + 3.0 * s, y0 + s, box_ - 6.0 * s, s, light);
+            }
+            Frame::Challenge => {
+                // Quatre pointes aux coins, comme un sceau etoile.
+                for (dx, dy) in [(-2.0, -2.0), (box_ - 2.0 * s, -2.0), (-2.0, box_ - 2.0 * s), (box_ - 2.0 * s, box_ - 2.0 * s)] {
+                    let (qx, qy) = (x0 + if dx < 0.0 { -2.0 * s } else { dx }, y0 + if dy < 0.0 { -2.0 * s } else { dy });
+                    wd.ui.rect(qx, qy, 4.0 * s, 4.0 * s, dark);
+                    wd.ui.rect(qx + s, qy + s, 2.0 * s, 2.0 * s, light);
+                }
+                wd.ui.bevel(x0, y0, box_, box_, s, fill, light, dark);
+            }
+        }
+        wd.ui.icon(x0 + 3.0 * s, y0 + 3.0 * s, 16.0 * s, e.icon, if done { WHITE } else { [0.62, 0.62, 0.68, 1.0] });
+        if wd.over(x0, y0, box_, box_) && sh.emaki_drag.is_none_or(|_| !inp.lmb) {
+            hover = Some((*e, x0, y0));
+        }
+    }
+    // La bulle : le titre, ce qu'il faut faire, ou l'on en est.
+    if let Some((e, x0, y0)) = hover {
+        let done = prog.has(e.key);
+        let need = em::needed(&e.crit);
+        let have = if done { need } else { prog.bits.get(e.key).map_or(0, |b| b.count_ones() as usize) };
+        let mut lines = vec![(e.title.to_string(), if e.frame == Frame::Challenge { [0.85, 0.55, 1.0, 1.0] } else { [1.0, 0.86, 0.36, 1.0] })];
+        lines.push((e.desc.to_string(), [0.85, 0.85, 0.9, 1.0]));
+        if need > 1 {
+            lines.push((format!("{have} / {need}"), [0.7, 0.9, 0.7, 1.0]));
+        }
+        if done {
+            lines.push(("Accompli".to_string(), [0.6, 1.0, 0.6, 1.0]));
+        }
+        let tw = lines.iter().map(|l| Ui::text_width(&l.0, s)).fold(0.0, f32::max) + 10.0 * s;
+        let th = lines.len() as f32 * 11.0 * s + 6.0 * s;
+        let bx = (x0 + box_ + 4.0 * s).min(w - tw - 4.0 * s);
+        let by = y0.min(h - th - 4.0 * s);
+        wd.ui.rect(bx, by, tw, th, [0.05, 0.03, 0.09, 0.96]);
+        wd.ui.rect(bx, by, tw, s, [0.55, 0.42, 0.2, 1.0]);
+        for (k, (l, c)) in lines.iter().enumerate() {
+            wd.ui.text(bx + 5.0 * s, by + 4.0 * s + k as f32 * 11.0 * s, s, l, *c);
+        }
+    }
+    // Ou l'on en est de ce rouleau.
+    let tab_all: Vec<_> = em::ALL.iter().filter(|e| e.tab == sh.emaki_tab).collect();
+    let got = tab_all.iter().filter(|e| prog.has(e.key)).count();
+    let line = format!("{got} / {} exploits", tab_all.len());
+    wd.ui.text(px + pw - Ui::text_width(&line, s) - 4.0 * s, py + ph + 6.0 * s, s, &line, [0.8, 0.8, 0.85, 1.0]);
 }
 
 /// Le nom d'une creature sans son article, avec sa majuscule : « un oni » donne « Oni ».

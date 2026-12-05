@@ -40,6 +40,7 @@ impl Server {
             c.inv[c.sel] = Some(one);
         }
         self.sound(pos, shared::proto::sound::HOIBAN, 0);
+        self.emaki_event(id, shared::emaki::ev::LODESTONE);
         true
     }
 

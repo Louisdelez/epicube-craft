@@ -583,6 +583,7 @@ impl Server {
             }
         }
         self.sound(cell(at), shared::proto::sound::HITO, 0);
+        self.emaki_event(id, shared::emaki::ev::DISTRACT_PIGLIN);
         true
     }
 

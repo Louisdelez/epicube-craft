@@ -457,6 +457,7 @@ impl Server {
             _ => 0,
         };
         let pos = m.pos;
+        let caught = m.kind;
         let filled = Stack { art, ..Stack::new(bucket, 1) };
         self.mobs.retain(|m| m.id != mob_id);
         self.broadcast(ServerMsg::MobRemove { id: mob_id }, None);
@@ -471,6 +472,13 @@ impl Server {
             c.inv_dirty = true;
         }
         self.sound(cell(pos), shared::proto::sound::FISH, BUCKETED);
+        // L'emaki : un poisson au seau (tactical_fishing), un otama, un osanshouo.
+        use shared::emaki::ev;
+        self.emaki_event(id, match caught {
+            mk::OTAMA => ev::TADPOLE_BUCKET,
+            mk::OSANSHOUO => ev::BUCKET_AXOLOTL,
+            _ => ev::BUCKET_FISH,
+        });
         true
     }
 

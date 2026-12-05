@@ -318,6 +318,7 @@ impl Server {
         self.world.vault_runs.insert(pos, Run { items, next: now + 14 + 20 });
         self.world.set(pos, sh::HOKO, sh::vault_meta(m & 3, sh::vault_ominous(m), sh::V_UNLOCKING));
         self.sound(pos, shared::proto::sound::SHIREN, 6);
+        self.emaki_event(id, if sh::vault_ominous(m) { shared::emaki::ev::REVAULTING } else { shared::emaki::ev::UNDER_LOCK });
         true
     }
 }

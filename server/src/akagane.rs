@@ -60,6 +60,16 @@ impl Server {
             return false;
         }
         self.sound(pos, shared::proto::sound::COPPER, what);
+        // L'emaki : cire posee, cire otee, lampe de cuivre ravivee.
+        let feat = match what {
+            0 => Some(shared::emaki::ev::WAX_ON),
+            1 => Some(shared::emaki::ev::WAX_OFF),
+            _ if copper::of(b).is_some_and(|k| k.form == copper::BULB) => Some(shared::emaki::ev::LIGHTEN_UP),
+            _ => None,
+        };
+        if let Some(f) = feat {
+            self.emaki_event(id, f);
+        }
         if axe {
             self.wear_held(id);
         } else if let Some(c) = self.clients.get_mut(&id).filter(|c| c.mode != shared::rules::CREATIVE) {

@@ -683,7 +683,7 @@ pub const FEET: u8 = 3;
 /// Matieres d'armure : cuir, bambou, fer, or, diamant, tamahagane, akagane.
 pub const ARMOR_TIERS: u8 = 7;
 
-pub fn armor_id(slot: u8, tier: u8) -> Id {
+pub const fn armor_id(slot: u8, tier: u8) -> Id {
     if tier == 6 {
         COPPER_ARMOR_BASE + slot as Id
     } else if tier == KUSARI_TIER {
@@ -764,7 +764,7 @@ pub fn armor_wear(dmg: f64) -> u16 {
     (dmg / 4.0).floor().max(1.0) as u16
 }
 
-pub fn tool_id(kind: u8, tier: u8) -> Id {
+pub const fn tool_id(kind: u8, tier: u8) -> Id {
     match tier {
         0..=3 => TOOL_BASE + kind as Id * 4 + tier as Id,
         5 => COPPER_TOOL_BASE + kind as Id,

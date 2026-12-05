@@ -746,6 +746,10 @@ impl Server {
         c.inv_dirty = true;
         self.give(id, offer.out);
         self.stat(id, shared::kiroku::TRADED, 1);
+        self.emaki_event(id, shared::emaki::ev::TRADE);
+        if self.clients.get(&id).is_some_and(|c| c.pos[1] >= shared::chunk::H as f64 - 2.0) {
+            self.emaki_event(id, shared::emaki::ev::TRADE_AT_HEIGHT);
+        }
         // L'offre sert, le villageois gagne son experience ; peut-etre monte-t-il de niveau.
         let mut leveled = false;
         let key = self.clients.get(&id).map(|c| mobs::compagnons::owner_key(&c.account)).unwrap_or_default();

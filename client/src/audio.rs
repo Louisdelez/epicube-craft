@@ -57,7 +57,7 @@ pub fn category(name: &str) -> Cat {
         "tonnerre" | "pluie" => Cat::Weather,
         "oni" | "squelette" | "araignee" | "yurei" | "wanyudo" | "ryujin" => Cat::Hostile,
         "abeille" | "cerf" | "sanglier" | "tanuki" | "grue" | "villageois" => Cat::Neutral,
-        "clic" | "case" => Cat::Ui,
+        "clic" | "case" | "exploit" | "epreuve" => Cat::Ui,
         "grotte_echo" => Cat::Ambient,
         "blessure" | "mange" | "ramasse" | "frappe" | "lame" | "tir" | "parade" | "plouf" | "fleche" | "pieces" => Cat::Players,
         g if g.starts_with("pas_") => Cat::Players,
@@ -131,6 +131,38 @@ pub fn track_title(path: &Path) -> String {
 }
 
 /// Les bruits des grottes (fabriques par le programme) : un souffle grave qui glisse, des echos.
+/// Le son d'un exploit, fabrique : deux cordes de koto pincees (une quinte) ; pour une epreuve, trois cordes
+/// montantes et un coup de rin (petite cloche de temple) qui tient.
+pub fn exploit_samples(challenge: bool) -> Vec<f32> {
+    let rate = 22_050.0f32;
+    let dur = if challenge { 2.6 } else { 1.4 };
+    let n = (rate * dur) as usize;
+    let mut out = vec![0.0f32; n];
+    // Gamme hirajoshi : la, si, do, mi, fa.
+    let notes: &[(f32, f32)] = if challenge { &[(440.0, 0.0), (523.25, 0.12), (659.25, 0.24), (880.0, 0.36)] } else { &[(523.25, 0.0), (783.99, 0.11)] };
+    for (f, at) in notes {
+        let start = (at * rate) as usize;
+        for i in start..n {
+            let t = (i - start) as f32 / rate;
+            // Une corde : la fondamentale, deux harmoniques qui s'eteignent plus vite, une attaque seche.
+            let env = (t / 0.004).min(1.0) * (-t * 3.2).exp();
+            let w = std::f32::consts::TAU * f * t;
+            out[i] += (w.sin() + 0.45 * (2.0 * w).sin() * (-t * 6.0).exp() + 0.2 * (3.0 * w).sin() * (-t * 9.0).exp()) * env * 0.22;
+        }
+    }
+    if challenge {
+        // Le rin : partiels inharmoniques, longue tenue.
+        let start = (0.5 * rate) as usize;
+        for i in start..n {
+            let t = (i - start) as f32 / rate;
+            let env = (t / 0.003).min(1.0) * (-t * 1.3).exp();
+            let w = std::f32::consts::TAU * 1318.5 * t;
+            out[i] += (w.sin() + 0.5 * (w * 2.76).sin() + 0.25 * (w * 5.4).sin()) * env * 0.12;
+        }
+    }
+    out
+}
+
 pub fn cave_samples(v: u32) -> Vec<f32> {
     let rate = 22_050.0f32;
     let dur = 3.2f32;
@@ -413,6 +445,8 @@ pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
     for v in 0..4 {
         clips.entry("grotte_echo".to_string()).or_default().push(Clip { rate: 22_050, data: cave_samples(v) });
     }
+    clips.entry("exploit".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(false) });
+    clips.entry("epreuve".to_string()).or_default().push(Clip { rate: 22_050, data: exploit_samples(true) });
     let mut loops = HashMap::new();
     #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("ambiance")) {

@@ -40,7 +40,7 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 13. Fours et combustibles | 11 | 5 | 3 | 3 |
 | 14. Postes de travail | 8 | 1 | 1 | 6 |
 | 15. Cartes, boussoles, horloges | 9 | 1 | 0 | 8 |
-| 16. Progrès et statistiques | 6 | 0 | 0 | 6 |
+| 16. Progrès et statistiques | 6 | 4 | 1 | 1 |
 | 17. Modes de jeu | 8 | 5 | 3 | 0 |
 | 18. Difficultés | 6 | 3 | 1 | 2 |
 | 19. Règles de jeu (59) | 59 | 3 | 23 | 33 |
@@ -543,9 +543,9 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | rien | `absent` | « Emaki des exploits » (rouleau illustré) |
-| Récompenses de progrès (XP, recettes, butin) | motiver | rien | `absent` | même règle |
-| Annonce des progrès dans le chat | partage | rien | `absent` | « X a obtenu le menkyo… » |
+| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 120 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 22, Takamagahara 9, aventure 45, élevage 28), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; manquent les 5 qui portent sur ce que le jeu n'a pas (obsidienne pleureuse, ancre, lumières de grenouille, ghast séché) ; 11 attendent encore leur déclencheur (tōmegane ×3, kesaran ×2, foudre ×2, kazedama ×2, karakuri, haniwa de tessons, mimi-goke, osanshōuo) |
+| Récompenses de progrès (XP, recettes, butin) | motiver | l'expérience des épreuves (50 à 1 000) | `différent` | le butin et les recettes ne sont pas donnés |
+| Annonce des progrès dans le chat | partage | « X a accompli l'exploit [..] », « a atteint le but », « a relevé l'épreuve » ; rouleau qui glisse et son de koto | `identique` | — |
 | Déblocage des recettes par progrès | apprendre | rien | `absent` | voir § 12 |
 | Statistiques (distances, blocs minés, objets fabriqués, créatures tuées, morts, temps de jeu…) | mémoire du joueur | carnet du pèlerin (F5a, `shared/src/kiroku.rs`, `server/src/kiroku.rs`) : 50 compteurs généraux (temps, 15 façons d'avancer en cm, sauts, coups donnés, reçus et parés, morts, coffres, 10 ateliers, échanges, nuits, pêche, élevage, taiko, rekōdo, bonshō), 6 colonnes par objet, tuées et « nous ont tués » par créature ; `kiroku/<compte>.json` ; écran à 3 onglets depuis la pause | `identique` | « Carnet du pèlerin » |
 | Statistique « temps depuis le repos » (fantômes) | nuits blanches | `Client.rest`, sauvegardé (D10k) | `identique` | voir § 5 |
@@ -632,7 +632,7 @@ proposition est le nom français de la règle.
 | `reduced_debug_info` (non) | cacher F3 | toujours complet | `différent` | `infos_reduites` |
 | `respawn_radius` (10) | dispersion à l'apparition | 0 | `différent` | `rayon_apparition` |
 | `send_command_feedback` (oui) | retour des commandes | toujours | `différent` | `retour_commandes` |
-| `show_advancement_messages` (oui) | annonces de progrès | pas de progrès | `absent` | `annonces_exploits` |
+| `show_advancement_messages` (oui) | annonces de progrès | `messages_de_progres` annonce les exploits (F5b) | `identique` | — |
 | `show_death_messages` (oui) | messages de mort | toujours (`server/src/lib.rs:2810`) | `différent` | `messages_mort` |
 | `spawner_blocks_work` (oui) | générateurs actifs | toujours | `différent` | `generateurs_actifs` |
 | `spawn_mobs` (oui) | apparition des créatures | règle « mobs » par script (`server/src/mods.rs:1473`) | `identique` | — |
@@ -684,7 +684,7 @@ Source : `commands/Commands.java:152-306` et `server/commands/*.java`. Les comma
 | `/teammsg`, `/tm` | message d'équipe | rien (les modes ont leurs équipes) | `absent` | `/equipe_msg` |
 | `/effect give/clear` | effets | rien | `absent` | `/effet` |
 | `/gamerule` | règles | rien (script de mode seulement) | `absent` | `/regle` |
-| `/advancement` | progrès | rien | `absent` | `/exploit` |
+| `/advancement` | progrès | `/exploit donner|retirer <cible> tout|<rouleau>|<clé>` (F5b) | `identique` | `from`/`through`/`until` remplacés par le rouleau entier |
 | `/recipe give/take` | recettes | rien | `absent` | `/recette` |
 | `/attribute` | attributs | pas d'attributs | `absent` | `/attribut` |
 | `/damage` | blesser | rien | `absent` | `/blesser` |

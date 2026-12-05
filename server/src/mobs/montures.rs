@@ -595,6 +595,7 @@ impl Server {
                         _ => "Le raba vous fait confiance",
                     };
                     self.info(r.id, text);
+                    self.emaki_due.push((r.id, shared::emaki::ev::TAMED));
                     return Lead::Free;
                 }
                 s.temper = (s.temper + 5).min(max);

@@ -168,7 +168,7 @@ impl Server {
         let id = self.next_drop;
         self.next_drop += 1;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: FIREBALL }, None);
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind: FIREBALL, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
     }
 
     /// Un coup dans le vide : la boule de feu d'un okubi a portee du bras, sous le regard, repart ou il regarde a un

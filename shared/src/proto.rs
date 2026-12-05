@@ -519,6 +519,8 @@ pub enum ClientMsg {
     Pong { n: u32 },
     /// Le joueur ouvre son carnet du pelerin (ses statistiques).
     AskStats,
+    /// Le joueur ouvre son emaki des exploits.
+    AskEmaki,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -715,6 +717,10 @@ pub enum ServerMsg {
     Particles { kind: u8, pos: [f64; 3], delta: [f32; 3], speed: f32, count: u16 },
     /// Le carnet du pelerin du joueur (ses statistiques), a sa demande.
     Kiroku { stats: crate::kiroku::Stats },
+    /// L'emaki des exploits du joueur, a sa demande.
+    Emaki { progress: crate::emaki::Progress },
+    /// Un exploit vient de tomber pour ce joueur (son rouleau glisse a l'ecran).
+    Exploit { key: String },
 }
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.

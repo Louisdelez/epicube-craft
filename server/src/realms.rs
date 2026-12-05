@@ -268,6 +268,7 @@ impl Server {
     /// menent a 1024 blocs dans leur direction, sur la plus haute terre trouvee (un ilot s'il n'y en a pas), ou une
     /// porte du retour attend dix blocs plus haut ; les portes lointaines ramenent sur l'ile du Ryujin.
     pub(crate) fn use_gateway(&mut self, id: u32) {
+        self.emaki_event(id, shared::emaki::ev::GATEWAY);
         let seed = self.world.graine();
         if seed.deep() {
             self.use_far_gateway(id, seed);

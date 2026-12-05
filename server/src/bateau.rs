@@ -319,8 +319,27 @@ impl Server {
                     m.ride.seats.push(Seat::Player(id));
                 }
                 self.announce_seats(v);
+                self.emaki_boarded(v);
             }
             None => self.broadcast(ServerMsg::Seat { id, vehicle: None, seat: 0, of: 0 }, None),
+        }
+    }
+
+    /// L'emaki de ceux qui montent : un yogan-gani (ride_strider), une barque ou un yagi a pris place
+    /// (ride_a_boat_with_a_goat).
+    pub(crate) fn emaki_boarded(&mut self, v: u32) {
+        let Some(m) = self.mobs.iter().find(|m| m.id == v) else { return };
+        let players: Vec<u32> = m.ride.seats.iter().filter_map(|s| if let Seat::Player(p) = s { Some(*p) } else { None }).collect();
+        let goat = m.ride.seats.iter().any(|s| matches!(s, Seat::Mob(g) if self.mobs.iter().any(|x| x.id == *g && x.kind == mk::YAGI)));
+        let feat = match m.kind {
+            mk::YOGAN_GANI => Some(shared::emaki::ev::RIDE_STRIDER),
+            mk::BOAT | mk::CHEST_BOAT if goat => Some(shared::emaki::ev::BOAT_GOAT),
+            _ => None,
+        };
+        if let Some(f) = feat {
+            for p in players {
+                self.emaki_event(p, f);
+            }
         }
     }
 
@@ -579,6 +598,7 @@ impl Server {
         // Les joueurs deja assis changent de place quand une creature monte.
         for v in boarded_in {
             self.announce_seats(v);
+            self.emaki_boarded(v);
         }
         // Les creatures assises suivent leur vehicule.
         for &i in &vehicles {

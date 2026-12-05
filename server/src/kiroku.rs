@@ -114,6 +114,12 @@ impl Server {
 
     /// Ce qu'une fenetre ouverte compte : coffres, shinbitsu, ateliers (Player.awardStat a l'ouverture).
     pub(crate) fn kiroku_window(&mut self, id: u32, win: Win) {
+        // L'emaki : un coffre d'Onigashima ouvert (loot_bastion).
+        if let Win::Chest(p) = win {
+            if self.dim == shared::gen::ABYSS && shared::onigashima::inside(self.world.graine(), p) {
+                self.emaki_event(id, shared::emaki::ev::LOOT_BASTION);
+            }
+        }
         let key = match win {
             Win::Chest(p) if self.world.get(p).is_some_and(|(b, _)| shared::blocks::is_store(b)) => k::OPEN_CHEST,
             Win::Shinbitsu(_) => k::OPEN_ENDERCHEST,

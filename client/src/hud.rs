@@ -1734,6 +1734,8 @@ impl App {
                 ui.text(x + 7.0 * s, 7.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
             }
         }
+        // Les exploits tombes : un rouleau glisse en haut a droite, cinq secondes chacun, l'un apres l'autre.
+        self.draw_exploit_toasts(ui, s);
         // La liste des joueurs, tant qu'on tient Tab (le registre du temple) : vingt noms par colonne, le logo de la
         // plateforme, la latence en cinq barres ; les spectateurs en gris.
         if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() {
@@ -1831,6 +1833,38 @@ impl App {
     }
 
     /// Le registre des presences (PlayerTabOverlay).
+    /// Les rouleaux des exploits tombes (ToastComponent) : 160 de large, l'objet a gauche, la sorte et le titre.
+    fn draw_exploit_toasts(&self, ui: &mut Ui, s: f32) {
+        use shared::emaki::Frame;
+        let now = self.now();
+        let mut free_at = 0.0f32;
+        let (tw, th) = (160.0 * s, 32.0 * s);
+        for (e, t) in &self.exploit_toasts {
+            let start = t.max(free_at);
+            free_at = start + 5.0;
+            let age = now - start;
+            if !(0.0..5.0).contains(&age) {
+                continue;
+            }
+            let slide = (age / 0.3).min(1.0).min((5.0 - age) / 0.3).clamp(0.0, 1.0);
+            let x = (ui.w - 4.0 * s - tw * slide).floor();
+            // Sous la languette des amis.
+            let y = 26.0 * s;
+            let (head, col) = match e.frame {
+                Frame::Task => ("Exploit accompli !", [1.0, 0.86, 0.36, 1.0]),
+                Frame::Goal => ("But atteint !", [1.0, 0.86, 0.36, 1.0]),
+                Frame::Challenge => ("Épreuve relevée !", [0.85, 0.55, 1.0, 1.0]),
+            };
+            ui.bevel(x, y, tw, th, s, [0.1, 0.07, 0.12, 0.95], [0.55, 0.42, 0.2, 1.0], [0.25, 0.16, 0.08, 1.0]);
+            // Les deux baguettes du rouleau, a ses bords.
+            ui.rect(x, y - s, 3.0 * s, th + 2.0 * s, [0.6, 0.2, 0.15, 1.0]);
+            ui.rect(x + tw - 3.0 * s, y - s, 3.0 * s, th + 2.0 * s, [0.6, 0.2, 0.15, 1.0]);
+            ui.icon(x + 8.0 * s, y + 8.0 * s, 16.0 * s, e.icon, WHITE);
+            ui.text(x + 30.0 * s, y + 6.0 * s, s, head, col);
+            ui.text(x + 30.0 * s, y + 18.0 * s, s, e.title, WHITE);
+        }
+    }
+
     fn draw_tab(&self, ui: &mut Ui, s: f32) {
         let w = ui.w;
         let n = self.tab.len();

@@ -142,6 +142,9 @@ impl Server {
             if let Some(what) = applied {
                 self.world.set_text(pos, &sign.encode());
                 self.sound(pos, shared::proto::sound::SIGN, what);
+                if what == 1 {
+                    self.emaki_event(id, shared::emaki::ev::GLOW_SIGN);
+                }
                 if let Some(c) = self.clients.get_mut(&id).filter(|_| !creative) {
                     c.inv[c.sel] = held.and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
                     c.inv_dirty = true;

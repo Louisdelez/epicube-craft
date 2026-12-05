@@ -164,6 +164,8 @@ impl Server {
         c.kiroku.add(shared::kiroku::SLEEP, 1);
         // Se coucher remet a zero le temps sans repos (le makura-gaeshi ne vient plus).
         c.rest = 0;
+        self.emaki_event(id, shared::emaki::ev::SLEEP);
+        let Some(c) = self.clients.get_mut(&id) else { return };
         let at = sleep_spot(head, foot, b == blocks::GOZA);
         c.pos = at;
         c.prev = at;

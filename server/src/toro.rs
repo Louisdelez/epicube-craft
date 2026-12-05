@@ -62,6 +62,11 @@ impl Server {
             .collect();
         let ticks = toro::duration(levels);
         for id in near {
+            // L'emaki de ceux qu'il baigne : un tōrō allume, et a pleine puissance (construct_beacon).
+            self.emaki_event(id, shared::emaki::ev::BEACON);
+            if levels >= 4 {
+                self.emaki_event(id, shared::emaki::ev::FULL_BEACON);
+            }
             for (kind, amp) in &fx_list {
                 self.give_effect(id, fx::Effect::new(*kind, *amp, ticks));
             }

@@ -317,6 +317,11 @@ impl Server {
 
     /// Le Ryujin est mort : l'autel s'emplit du voile du retour, la porte celeste suivante s'ouvre.
     pub(super) fn ryujin_slain(&mut self) {
+        // L'emaki de chacun de ceux qui etaient la-haut (EndDragonFight : tous les joueurs du combat).
+        let there: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && c.dim == 2).map(|(id, _)| *id).collect();
+        for id in there {
+            self.emaki_event(id, shared::emaki::ev::KILL_DRAGON);
+        }
         let first = !self.world.boss_dead;
         self.world.set_boss_dead();
         let pod = gen::podium(self.world.graine());
@@ -432,6 +437,9 @@ impl Server {
         }
         self.spawn_mob(mk::REISEKI, at, 0.0, 1.0);
         self.try_recall();
+        if self.world.recall.is_some() {
+            self.emaki_event(id, shared::emaki::ev::RESPAWN_DRAGON);
+        }
         true
     }
 

@@ -592,6 +592,7 @@ impl Server {
             }
             self.give_effect(id, fx::Effect::new(fx::REGENERATION, 0, 200));
         }
+        self.emaki_eat(id, st.id);
         true
     }
 }

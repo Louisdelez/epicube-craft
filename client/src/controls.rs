@@ -6,7 +6,7 @@
 use winit::keyboard::KeyCode;
 
 /// Nombre d'actions.
-pub const COUNT: usize = 26;
+pub const COUNT: usize = 27;
 
 /// Les actions, dans l'ordre de la page des controles.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -28,6 +28,7 @@ pub enum Act {
     Friends,
     Camera,
     SwapHands,
+    Emaki,
     Slot1,
 }
 
@@ -51,6 +52,7 @@ const TABLE: [(&str, &str, KeyCode); COUNT] = [
     ("amis", "Barre des amis", KeyCode::KeyO),
     ("vue", "Changer de vue", KeyCode::F5),
     ("mains", "Échanger les mains", KeyCode::KeyF),
+    ("exploits", "Emaki des exploits", KeyCode::KeyL),
     ("case1", "Barre rapide : case 1", KeyCode::Digit1),
     ("case2", "Barre rapide : case 2", KeyCode::Digit2),
     ("case3", "Barre rapide : case 3", KeyCode::Digit3),

@@ -113,6 +113,7 @@ impl Server {
         for e in pot::effects(potion) {
             self.give_effect(id, e);
         }
+        self.emaki_eat(id, items::POTION);
         true
     }
 
@@ -362,6 +363,11 @@ impl Server {
                     slots[3] = slots[3].filter(|s| s.n > 1).map(|s| Stack { n: s.n - 1, ..s });
                     changed = true;
                     self.sound(p, shared::proto::sound::ENCHANT, 1);
+                    // L'emaki de ceux qui regardent l'alambic : une potion preparee (brewed_potion).
+                    let watching: Vec<u32> = self.clients.iter().filter(|(_, c)| matches!(c.window, crate::Win::Brewing(q) if q == p)).map(|(id, _)| *id).collect();
+                    for id in watching {
+                        self.emaki_event(id, shared::emaki::ev::BREW);
+                    }
                 }
             } else if can && fuel > 0 {
                 fuel -= 1;

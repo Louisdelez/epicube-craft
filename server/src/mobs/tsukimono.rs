@@ -205,6 +205,9 @@ impl Server {
         let id = self.next_drop;
         // Celui qui l'a gueri : une grande et une petite faveur (ZOMBIE_VILLAGER_CURED), ses prix baissent.
         let key = by.and_then(|b| self.clients.get(&b)).map(|c| super::compagnons::owner_key(&c.account));
+        if let Some(b) = by {
+            self.emaki_event(b, shared::emaki::ev::CURE_ZOMBIE);
+        }
         self.spawn_mob(mk::VILLAGER, at, 0.0, mk::max_hp(mk::VILLAGER));
         if let Some(v) = self.mobs.iter_mut().find(|m| m.id == id) {
             (v.yaw, v.home) = (yaw, at);

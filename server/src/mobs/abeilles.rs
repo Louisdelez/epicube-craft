@@ -344,6 +344,8 @@ impl Server {
         }
         if !self.smoked(p) {
             self.rouse_hive(p, Some(id));
+        } else {
+            self.emaki_event(id, shared::emaki::ev::HONEY);
         }
         true
     }

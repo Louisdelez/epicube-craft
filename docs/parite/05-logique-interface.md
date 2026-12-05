@@ -379,7 +379,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Changer de vue (F5, 3 vues) | 1re / 3e personne | `controls.rs:50`, `lib.rs:1691` | `identique` | — |
 | Caméra cinématique (sans touche par défaut) | vidéos | — | `absent` | — |
 | Plein écran (F11) | fenêtre | option seulement `client/src/settings.rs:18` | `différent` | Ajouter F11 |
-| Progrès (L) | objectifs | — | `absent` | Carnet de sceaux goshuin-chō |
+| Progrès (L) | objectifs | touche L (réglable) : l'emaki des exploits, onglets, arbre qu'on fait glisser, bulle de l'exploit survolé et son avancement (F5b) | `identique` | Emaki des exploits |
 | Actions rapides (G) — nouveauté 26.x | raccourcis de serveur | — | `absent` | — |
 | Masquer l'interface (F1) | captures propres | — | `absent` | « Mode estampe » (F1) |
 | Effets de spectateur (F4) | vue des créatures | F4 = changer de mode de jeu `lib.rs:1692` | `différent` | Laisser F4 au spectateur, mode via F3 + F4 |
@@ -441,7 +441,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Chat (10 s affiché, 100 lignes) | discussion | `client/src/chatbox.rs:13-15` | `identique` | — |
 | Liste des joueurs (Tab) | qui est là | voir plus haut (F1) | `identique` | — |
 | Tableau des scores latéral | mini-jeux | — | `absent` | Bannière nobori |
-| Notifications (toasts) | progrès, recettes | — | `absent` | Rouleaux emaki qui glissent |
+| Notifications (toasts) | progrès, recettes | rouleau qui glisse en haut à droite, 5 s chacun, l'un après l'autre, son de koto (rin pour une épreuve) (F5b) | `différent` | les recettes débloquées n'en ont pas encore |
 | Voile du sommeil | dormir | — | `absent` | — |
 | Voile de portail | téléportation | — | `absent` | Voile de torii qui ondule |
 | Nausée (distorsion) | effet | — | `absent` | — |
@@ -501,7 +501,7 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 | Liste des mondes (créer, supprimer, reprendre) | solo | `menu.rs:201-219` | `identique` | — |
 | Liste de serveurs, connexion directe | multijoueur | parties en ligne `menu.rs:238-299` | `différent` (annuaire Epicube, pas de liste locale) | — |
 | Menu pause : Reprendre | reprendre | `menu.rs:855` | `identique` | — |
-| Menu pause : Progrès, Statistiques | suivi | — | `absent` | Goshuin-chō et registre |
+| Menu pause : Progrès, Statistiques | suivi | boutons Exploits et Statistiques (F5) | `identique` | Emaki des exploits et carnet du pèlerin |
 | Menu pause : Ouvrir en LAN | réseau local | option « Réseau local » `settings.rs:24-25` | `différent` | — |
 | Menu pause : Options | réglages | `menu.rs:849-860` | `identique` | — |
 | Menu pause : Sauvegarder et quitter | sortir | `menu.rs:878` | `identique` | — |

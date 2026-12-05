@@ -52,6 +52,9 @@ impl Server {
         let item = hk::roll(hk::table(m), &mut self.rng);
         let at = Vec3::new((pos[0] + face[0]) as f64 + 0.5, (pos[1] + face[1]) as f64 + 0.625, (pos[2] + face[2]) as f64 + 0.5);
         self.spawn_drop(at, Vec3::ZERO, item, 0.5);
+        if (hk::TESSON..hk::TESSON_END).contains(&item.id) {
+            self.emaki_event(id, shared::emaki::ev::SALVAGE_SHERD);
+        }
         self.world.set(pos, hk::turns_into(b), 0);
         self.sound(pos, sound::HAKE, S_DONE + gravel);
         self.wear_held(id);
@@ -97,6 +100,7 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&id) {
             c.wear(hk::SCUTE_WEAR, roll);
         }
+        self.emaki_event(id, shared::emaki::ev::BRUSH_ARMADILLO);
         true
     }
 

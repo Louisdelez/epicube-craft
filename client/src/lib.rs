@@ -1106,6 +1106,10 @@ pub struct App {
     pub mode: u8,
     /// Le carnet du pelerin, tel que le serveur l'a envoye a la derniere ouverture de l'ecran (voir `kiroku`).
     pub kiroku: Option<shared::kiroku::Stats>,
+    /// L'emaki des exploits, tel que le serveur l'a envoye (voir `shared::emaki`).
+    pub emaki: Option<shared::emaki::Progress>,
+    /// Les exploits tombes qui glissent a l'ecran, et depuis quand (en secondes de partie).
+    pub exploit_toasts: Vec<(&'static shared::emaki::Exploit, f32)>,
     pub rules: shared::rules::Rules,
     /// Secondes depuis le dernier appui sur Espace (deux appuis rapproches : on s'envole, en creatif).
     space_t: f32,
@@ -1453,6 +1457,8 @@ impl App {
             mic_live: false,
             mode: 0,
             kiroku: None,
+            emaki: None,
+            exploit_toasts: Vec::new(),
             rules: shared::rules::Rules::default(),
             space_t: 1.0,
             tap_t: 1.0,
@@ -1769,6 +1775,21 @@ impl App {
             }
             match msg {
                 ServerMsg::Kiroku { stats } => self.kiroku = Some(stats),
+                ServerMsg::Emaki { progress } => self.emaki = Some(progress),
+                ServerMsg::Exploit { key } => {
+                    if let Some(e) = shared::emaki::find(&key) {
+                        if let Some(p) = self.emaki.as_mut() {
+                            p.done.insert(key.clone(), true);
+                        }
+                        // Les racines ouvrent un rouleau sans bruit ; les epreuves sonnent plus fort.
+                        if e.parent.is_some() {
+                            let now = self.now();
+                            self.exploit_toasts.retain(|t| now - t.1 < 120.0);
+                            self.exploit_toasts.push((e, now));
+                            crate::audio::play(if e.frame == shared::emaki::Frame::Challenge { "epreuve" } else { "exploit" }, 0.8);
+                        }
+                    }
+                }
                 ServerMsg::Hook { id, pos, bite } => match pos {
                     Some(p) => {
                         let at = self.loc(p);
@@ -3178,6 +3199,21 @@ impl App {
         self.net.send(ClientMsg::AskStats);
     }
 
+    /// Demande l'emaki au serveur (l'ecran des exploits s'ouvre).
+    pub fn ask_emaki(&mut self) {
+        self.net.send(ClientMsg::AskEmaki);
+    }
+
+    /// Le moment present, en secondes depuis l'ouverture de la partie.
+    pub fn now(&self) -> f32 {
+        self.born.elapsed().as_secs_f32()
+    }
+
+    /// La souris est-elle libre pour un ecran du programme (pas de fenetre de jeu, pas de tchat) ?
+    pub fn free_for_screen(&self) -> bool {
+        self.joined && self.window == WindowKind::None && !self.dead() && !self.typing()
+    }
+
     pub fn cycle_difficulty(&mut self) {
         if !self.rules.hardcore {
             self.net.send(ClientMsg::SetDifficulty((self.rules.difficulty + 1) % 4));
@@ -4301,6 +4337,13 @@ impl App {
                 // L'ecran de jeu garni sans le serveur : des ofuda d'effets, un titre et son sous-titre, la barre, la
                 // liste des joueurs ; ou l'ecran de mort.
                 // Une rangee de tsubu devant soi, entretenue a chaque image : fumees, flammes, ki, portail, petales...
+                // Un exploit qui glisse en haut a droite, tenu a sa premiere seconde.
+                Some("exploit-annonce") => {
+                    if let Some(e) = shared::emaki::find("story/mine_diamond") {
+                        self.exploit_toasts = vec![(e, self.now() - 1.0)];
+                    }
+                    self.demo = Some("exploit-annonce".into());
+                }
                 Some("tsubu") => {
                     let look = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
                     let right = Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin());
@@ -6418,6 +6461,8 @@ pub enum Screen {
     PauseSettings,
     /// Le carnet du pelerin (les statistiques), ouvert depuis la pause.
     Stats,
+    /// L'emaki des exploits (touche L, ou depuis la pause).
+    Emaki,
 }
 
 /// Le programme autour de la partie : menus, parametres, ressources.
@@ -6442,6 +6487,10 @@ pub struct Shell {
     /// L'ecran des statistiques : l'onglet (general, objets, creatures) et la ligne du haut.
     pub stats_tab: u8,
     pub stats_scroll: usize,
+    /// L'emaki : le rouleau ouvert, son decalage (glisse a la souris) et le point d'ou l'on tire.
+    pub emaki_tab: u8,
+    pub emaki_pan: (f32, f32),
+    pub emaki_drag: Option<(f32, f32)>,
     pub perf_page: bool,
     /// La page Accessibilite des parametres.
     pub access_page: bool,
@@ -6912,6 +6961,7 @@ impl Shell {
             self.screen = match self.screen {
                 Screen::Pause => Screen::Game,
                 Screen::PauseSettings | Screen::Stats => Screen::Pause,
+                Screen::Emaki => Screen::Game,
                 Screen::Settings | Screen::Multi => Screen::Title,
                 s => s,
             };
@@ -6984,6 +7034,18 @@ impl Shell {
         // La barre des amis, par-dessus tout, sur tous les ecrans. En partie, sa touche la deplie.
         let playing = self.screen == Screen::Game && self.game.as_ref().is_some_and(|g| g.joined && !g.typing());
         let friends_key = self.settings.controls.key(controls::Act::Friends);
+        // La touche de l'emaki l'ouvre en partie, et le referme.
+        let emaki_key = self.settings.controls.key(controls::Act::Emaki);
+        if raw.pressed.contains(&emaki_key) && !closing {
+            if playing && self.game.as_ref().is_some_and(|g| g.free_for_screen()) {
+                if let Some(g) = self.game.as_mut() {
+                    g.ask_emaki();
+                }
+                self.screen = Screen::Emaki;
+            } else if self.screen == Screen::Emaki {
+                self.screen = Screen::Game;
+            }
+        }
         if playing && !self.friends.open && !closing && raw.pressed.contains(&friends_key) {
             self.friends.toggle();
         } else {
@@ -7439,6 +7501,9 @@ pub fn run() {
         sound_page: false,
         stats_tab: 0,
         stats_scroll: 0,
+        emaki_tab: 0,
+        emaki_pan: (0.0, 0.0),
+        emaki_drag: None,
         perf_page: false,
         access_page: false,
         keys_page: false,
@@ -7510,6 +7575,23 @@ pub fn run() {
         shell.start_solo();
     }
     match demo.as_deref() {
+        // L'emaki, deroule a moitie (rouleau de l'histoire, ou de l'aventure).
+        Some(d @ ("emaki" | "emaki-aventure")) => {
+            use shared::emaki as em;
+            let mut p = em::Progress::default();
+            for (i, e) in em::ALL.iter().enumerate() {
+                if e.parent.is_none() || (i % 3 != 2 && !e.key.ends_with("enter_the_end") && !e.key.ends_with("kill_all_mobs")) {
+                    p.done.insert(e.key.to_string(), true);
+                }
+            }
+            p.done.remove("story/follow_ender_eye");
+            p.bits.insert("adventure/kill_all_mobs".into(), 0x3F_FFFF);
+            if let Some(g) = shell.game.as_mut() {
+                g.emaki = Some(p);
+            }
+            shell.screen = Screen::Emaki;
+            shell.emaki_tab = if d == "emaki" { 0 } else { 1 };
+        }
         // Le carnet du pelerin, garni a la main (onglet general, objets ou creatures).
         Some(d @ ("stats" | "stats-objets" | "stats-creatures")) => {
             use shared::kiroku as k;

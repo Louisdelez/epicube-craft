@@ -406,6 +406,9 @@ impl Server {
                     m.omugai.foe = None;
                 }
                 self.sound(cell(at), shared::proto::sound::OMUGAI, if won { S_TAME } else { S_EAT });
+                if won {
+                    self.emaki_tame(id, mk::OMUGAI);
+                }
                 self.info(id, &format!("{name} {}", if won { "vous fait confiance" } else { "se méfie encore" }));
                 true
             } else {

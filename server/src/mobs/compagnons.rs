@@ -739,6 +739,7 @@ impl Server {
                 self.spawn_drop(at + Vec3::Y * 0.6, Vec3::Y * 2.0, y, 0.5);
                 self.sound(cell(at), shared::proto::sound::YOROI, YOROI_OFF);
                 self.wear_held(id);
+                self.emaki_event(id, shared::emaki::ev::REMOVE_WOLF_ARMOR);
                 return true;
             }
             // Une ecaille de senzankō repare son armure usee de 8 points.
@@ -747,6 +748,7 @@ impl Server {
                     y.dur = (y.dur + 8).min(items::max_dur(items::OKAMI_YOROI));
                 }
                 self.sound(cell(at), shared::proto::sound::YOROI, YOROI_REPAIRED);
+                self.emaki_event(id, shared::emaki::ev::REPAIR_WOLF_ARMOR);
                 true
             }
             // Blesse, il se soigne : l'okami de deux fois la valeur nourrissante (de n'importe qui), le neko d'une
@@ -798,6 +800,8 @@ impl Server {
     /// L'apprivoisement reussi : le maitre, assis, plus de cible, un collier rouge ; l'okami monte a 40 PV.
     pub(crate) fn tame_pet_mob(&mut self, mob_id: u32, key: String) {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob_id) else { return };
+        let (kind, variant) = (m.kind, m.pet.variant);
+        let tamer = self.clients.iter().find(|(_, c)| owner_key(&c.account) == key).map(|(id, _)| *id);
         m.pet.owner = Some(key);
         m.pet.sitting = true;
         m.pet.collar = RED_COLLAR;
@@ -812,6 +816,15 @@ impl Server {
         m.pet.kept = true;
         if m.kind == mk::OKAMI {
             m.hp = mk::OKAMI_TAME_HP;
+        }
+        // L'emaki du maitre : un animal apprivoise, et les robes des neko et des okami.
+        if let Some(t) = tamer {
+            self.emaki_tame(t, kind);
+            match kind {
+                mk::NEKO => self.emaki_set(t, shared::emaki::set::NEKO, variant as usize),
+                mk::OKAMI => self.emaki_set(t, shared::emaki::set::OKAMI, variant as usize),
+                _ => {}
+            }
         }
     }
 

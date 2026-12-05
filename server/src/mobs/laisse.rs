@@ -264,6 +264,11 @@ impl Server {
                 c.inv_dirty = true;
             }
             self.leash_sound(center, 0);
+            // L'emaki : un gama de chaque robe en laisse (leash_all_frog_variants).
+            if self.mobs[ti].kind == mk::GAMA {
+                let v = self.mobs[ti].pet.variant.min(2) as usize;
+                self.emaki_set(p, shared::emaki::set::GAMA, v);
+            }
             return true;
         }
         false

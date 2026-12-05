@@ -52,6 +52,7 @@ mod haniwa;
 mod kagami;
 mod makie;
 mod kekkai;
+mod emaki;
 mod kiroku;
 mod kyokai;
 mod ema;
@@ -511,6 +512,8 @@ struct Client {
     cause: Option<sommeil::Cause>,
     /// Le carnet du pelerin (ses statistiques, voir `kiroku`).
     kiroku: shared::kiroku::Stats,
+    /// Son emaki des exploits (voir `emaki`).
+    emaki: shared::emaki::Progress,
     /// La main secondaire (la gauche), et ce que les autres en ont vu.
     offhand: Slot,
     off_sent: u16,
@@ -715,6 +718,8 @@ struct Server {
     cont_dirty: HashSet<[i32; 3]>,
     mobs: Vec<mobs::Mob>,
     projs: Vec<mobs::Proj>,
+    /// Les exploits gagnes pendant une mise a jour ou l'on ne peut pas les donner tout de suite (joueur, evenement).
+    emaki_due: Vec<(u32, u16)>,
     /// Heure du jour, commune a toutes les dimensions.
     time: f64,
     /// Jours ecoules (la phase de la lune), et la meteo (voir `meteo`).
@@ -886,6 +891,7 @@ impl Server {
             cont_dirty: HashSet::new(),
             mobs: Vec::new(),
             projs: Vec::new(),
+            emaki_due: Vec::new(),
             mods,
             mod_kicks: Vec::new(),
             mod_deaths: Vec::new(),
@@ -1409,6 +1415,7 @@ impl Client {
                         sleeping: None,
                         cause: None,
                         kiroku: Default::default(),
+                        emaki: Default::default(),
                         gear_sent: [0; 4],
                         trims_sent: [0; 4],
                         xp: 0,
@@ -2246,6 +2253,7 @@ impl Server {
             ClientMsg::Interact { id: mob } => self.interact(id, mob),
             ClientMsg::RideJump { power } => self.ride_jump(id, power),
             ClientMsg::AskStats => self.send_kiroku(id),
+            ClientMsg::AskEmaki => self.send_emaki(id),
             ClientMsg::Pong { n } => {
                 if let Some(c) = self.clients.get_mut(&id) {
                     if let Some((sent, at)) = c.ping_sent.filter(|(k, _)| *k == n) {
@@ -2471,6 +2479,7 @@ impl Server {
         c.moved = true;
         c.xp_dirty = true;
         self.load_kiroku(id);
+        self.load_emaki(id);
         let Some(c) = self.clients.get_mut(&id) else { return };
         // Aide au developpement : EPICUBE_DEMO=effets donne quelques effets a l'arrivee, et met le feu.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "effets") {
@@ -2678,6 +2687,29 @@ impl Server {
         let under_block = self.world.get([feet[0], (pos[1] - 0.2).floor() as i32, feet[2]]).map_or(AIR, |x| x.0);
         // Une pointe de concretion dressee sous les pieds (PointedDripstoneBlock.fallOn).
         let spike = self.world.get(feet).is_some_and(|s| s.0 == blocks::STALACTITE && shared::shonyu::pointed(s, false) && shared::shonyu::thickness(s.1) == shared::shonyu::TIP);
+        // L'emaki : glisser contre un bloc de mizuame (honey_block_slide), marcher sur la konayuki en bottes de cuir.
+        let mut feats: Vec<u16> = Vec::new();
+        if let Some(c) = self.clients.get(&id).filter(|c| !c.dead) {
+            if !on_ground && pos[1] < c.pos[1] - 0.05 {
+                let side = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d: &[i32; 3]| {
+                    let q = [(pos[0] + d[0] as f64 * 0.35).floor() as i32, feet[1], (pos[2] + d[2] as f64 * 0.35).floor() as i32];
+                    q != feet && self.world.get(q).is_some_and(|(b, _)| b == blocks::MIZUAME_BLOCK)
+                });
+                if side {
+                    feats.push(shared::emaki::ev::HONEY_SLIDE);
+                }
+            }
+            if on_ground && under_block == shared::kori::KONAYUKI && c.armor[3].is_some_and(|st| st.id == items::armor_id(items::FEET, 0)) {
+                feats.push(shared::emaki::ev::POWDER_SNOW_BOOTS);
+            }
+            // Du plafond du monde a son plancher (fall_from_height : 379 blocs dans Minecraft ; ici, 320).
+            if (on_ground || in_water) && !c.fly && c.fall_peak >= H as f64 - 34.0 && pos[1] <= 30.0 {
+                feats.push(shared::emaki::ev::FALL_FROM_HEIGHT);
+            }
+        }
+        for f in feats {
+            self.emaki_event(id, f);
+        }
         let Some(c) = self.clients.get_mut(&id) else { return };
         if c.dead {
             return;
@@ -2899,6 +2931,7 @@ impl Server {
         if !free {
             self.pay_levels(id, price);
         }
+        self.emaki_event(id, shared::emaki::ev::ENCHANT);
         self.sound(at, shared::proto::sound::ENCHANT, 0);
     }
 
@@ -3266,6 +3299,11 @@ impl Server {
         // Une ruche cassee libere ses abeilles, furieuses contre qui l'a cassee.
         if matches!(b, blocks::BEE_NEST | blocks::BEEHIVE) {
             let who = self.digger;
+            // L'emaki : un nid emporte au Toucher de soie (silk_touch_nest).
+            let silk = who.and_then(|w| self.clients.get(&w)).and_then(|c| c.inv[c.sel]).is_some_and(|st| st.ench.level(shared::ench::SILK_TOUCH) > 0);
+            if let Some(w) = who.filter(|_| silk && b == blocks::BEE_NEST) {
+                self.emaki_due.push((w, shared::emaki::ev::SILK_NEST));
+            }
             self.rouse_hive(pos, who);
         }
         if let Some(grid) = self.world.irori.remove(&pos) {
@@ -3856,7 +3894,9 @@ impl Server {
         c.send(ServerMsg::Boss { hp: None, kind: 0 });
         for m in msgs {
             c.send(m);
-        }        self.send_border(id);
+        }
+        self.send_border(id);
+        self.emaki_enter(id, to);
     }
 
     /// Dormir : fixe le point de reapparition et, la nuit, passe au matin.
@@ -4555,11 +4595,29 @@ impl Server {
             c.inv_dirty = true;
         }
         // Une kabocha sculptee sur un bloc d'akagane : un karakuri s'eveille.
+        let mut feats: Vec<u16> = Vec::new();
         if matches!(nb, blocks::CARVED_KABOCHA | blocks::KABOCHA_LANTERN) {
-            if !self.try_daruma(cell) && !self.try_nio(cell) {
+            if self.try_nio(cell) {
+                feats.push(shared::emaki::ev::SUMMON_GOLEM);
+            } else if !self.try_daruma(cell) {
                 self.try_karakuri(cell);
             }
         }
+        // L'emaki : Orochi appele (le T est parti), un coeur de kodama entre deux yanagi, une balance qui lit un shodana.
+        if shared::dokuro::is(nb) && self.world.get(cell).map(|x| x.0) != Some(nb) {
+            feats.push(shared::emaki::ev::SUMMON_WITHER);
+        }
+        let get = |q: [i32; 3]| self.world.get(q).map_or(AIR, |x| x.0);
+        if nb == blocks::KODAMA && [[1, 0, 0], [0, 1, 0], [0, 0, 1]].iter().any(|d| shared::kodama::yanagi_log(get(shared::signal::add(cell, *d))) && shared::kodama::yanagi_log(get(shared::signal::add(cell, shared::signal::neg(*d))))) {
+            feats.push(shared::emaki::ev::HEART_TRANSPLANT);
+        }
+        if nb == blocks::COMPARATOR && shared::signal::DIRS4.iter().any(|d| get(shared::signal::add(cell, *d)) == blocks::SHODANA) {
+            feats.push(shared::emaki::ev::CHISELED_BOOKSHELF);
+        }
+        for f in feats {
+            self.emaki_event(id, f);
+        }
+        self.emaki_place(id, nb);
         true
     }
 
@@ -4794,10 +4852,18 @@ impl Server {
                 } else {
                     return;
                 }
+                let pattern = c.craft[0].and_then(|t| shared::makie::pattern_of(t.id));
                 for k in 0..3 {
                     c.craft[k] = c.craft[k].and_then(|st| (st.n > 1).then_some(Stack { n: st.n - 1, ..st }));
                 }
                 self.sound(at, shared::proto::sound::SMITH, 0);
+                // L'emaki : une armure ornee d'un maki-e, et les huit rares.
+                if let Some(k) = pattern {
+                    self.emaki_event(id, shared::emaki::ev::ARMOR_TRIM);
+                    if let Some(bit) = shared::emaki::set::RARE_TRIMS.iter().position(|r| *r == k) {
+                        self.emaki_set(id, shared::emaki::set::TRIMS, bit);
+                    }
+                }
                 return;
             }
             // L'ezu-dai : on prend l'ezu obtenu ; l'ezu et ce qu'on y a ajoute s'en vont, un de chaque
@@ -5232,6 +5298,12 @@ impl Server {
         let mut hurts: Vec<(u32, f64, blessure::Dmg)> = Vec::new();
         let border = self.border_in(dim);
         self.kiroku_tick(dim);
+        for (who, e) in std::mem::take(&mut self.emaki_due) {
+            self.emaki_event(who, e);
+        }
+        if second {
+            self.emaki_second(dim);
+        }
         // Le temps sans repos court pour qui ne dort pas (Player.tick, TIME_SINCE_REST).
         for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim && c.sleeping.is_none()) {
             c.rest = c.rest.saturating_add(1);
@@ -5618,6 +5690,13 @@ impl Server {
         if let Some(k) = killer_id {
             self.stat(k, shared::kiroku::PLAYER_KILLS, 1);
         }
+        // Tuer ou etre tue ouvre le rouleau de l'aventure.
+        if by_mob.is_some() || killer_id.is_some() {
+            self.emaki_event(id, shared::emaki::ev::KILL_ANY);
+        }
+        if let Some(k) = killer_id {
+            self.emaki_event(k, shared::emaki::ev::KILL_ANY);
+        }
         self.mod_event("death", Some(id), &[mods::Arg::S(killer)]);
         // La regle reapparition_immediate saute l'ecran de la mort.
         if self.game.on(shared::gamerules::IMMEDIATE_RESPAWN) {
@@ -5961,6 +6040,11 @@ impl Server {
                 c.send(ServerMsg::Offers { offers, shelves });
             }
         }
+        // Ce qui change dans les sacs : les exploits « avoir » (inventory_changed).
+        let changed: Vec<u32> = self.clients.iter().filter(|(_, c)| c.inv_dirty && c.ready).map(|(id, _)| *id).collect();
+        for id in changed {
+            self.emaki_inventory(id);
+        }
         let mut looks: Vec<(u32, u8, u8)> = Vec::new();
         for (id, c) in self.clients.iter_mut() {
             if c.inv_dirty {
@@ -6062,6 +6146,7 @@ impl Server {
 
     fn save_player(&self, id: u32) {
         self.save_kiroku(id);
+        self.save_emaki(id);
         let Some(c) = self.clients.get(&id).filter(|c| c.ready) else { return };
         let Some(path) = self.world.player_file(&c.account) else { return };
         // Un joueur mort reapparaitra au point de depart, en pleine forme.

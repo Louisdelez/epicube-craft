@@ -144,12 +144,14 @@ impl Server {
                     self.enchant_last_proj(st.ench);
                     if let Some(p) = self.projs.last_mut() {
                         p.pierce = pierce;
+                        p.bolt = true;
                     }
                     if arrow.id == items::TIPPED_ARROW {
                         self.tip_last_proj(arrow.dur);
                     }
                 }
                 self.sound(at, shared::proto::sound::DOKYU, 2);
+                self.emaki_event(id, shared::emaki::ev::OL_BETSY);
                 return;
             }
             items::YUMI => {
@@ -222,6 +224,9 @@ impl Server {
         }
         self.spawn_shot(from, vel, kind, dmg, Some(id), stack);
         self.enchant_last_proj(st.ench);
+        if st.id == items::YARI {
+            self.emaki_event(id, shared::emaki::ev::THROW_TRIDENT);
+        }
     }
 
     /// Bouclier leve : pare ce qui vient de face. `knock` indique d'ou vient le coup.

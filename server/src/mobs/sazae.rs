@@ -237,7 +237,7 @@ impl Server {
         turn(&self.world, &mut self.rng, from, &mut aim, goal, Some(1));
         let vel = Vec3::ZERO;
         self.broadcast(ServerMsg::ProjSpawn { id, pos: from.to_array(), vel: vel.to_array(), kind: BULLET }, None);
-        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: Some(aim), by: Some(by) });
+        self.projs.push(Proj { id, pos: from, vel, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: Some(aim), by: Some(by) });
         self.sound(cell(from), shared::proto::sound::SAZAE, 2);
     }
 
@@ -507,7 +507,7 @@ mod tests {
         srv.tick += 1;
         srv.tick_mobs();
         // Fermee : la fleche rebondit.
-        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-2.0, 0.5, 0.0), vel: Vec3::X * 40.0, age: 0.0, kind: 0, dmg: 2.0, crit: false, owner: Some(4242), stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
+        srv.projs.push(Proj { id: 77, pos: at + Vec3::new(-2.0, 0.5, 0.0), vel: Vec3::X * 40.0, age: 0.0, kind: 0, dmg: 2.0, crit: false, owner: Some(4242), stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
         for _ in 0..3 {
             srv.tick_projs();
         }
@@ -520,7 +520,7 @@ mod tests {
             }
             srv.mobs.retain(|m| m.id == id);
             srv.projs.clear();
-            srv.projs.push(Proj { id: 78 + k, pos: at + Vec3::new(-1.5, 0.5, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(999) });
+            srv.projs.push(Proj { id: 78 + k, pos: at + Vec3::new(-1.5, 0.5, 0.0), vel: Vec3::X * 10.0, age: 0.0, kind: BULLET, dmg: HIT, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(999) });
             for _ in 0..4 {
                 srv.tick_projs();
             }

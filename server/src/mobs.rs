@@ -347,6 +347,10 @@ pub struct Proj {
     /// fort).
     pub(crate) pierce: u8,
     pierced: Vec<u32>,
+    /// Les creatures que ce trait a abattues (pour les exploits du dokyu).
+    slain: Vec<u8>,
+    /// Un carreau de dokyu.
+    pub(crate) bolt: bool,
     /// La course d'une balle de sazae-oni vers sa proie (voir `sazae`).
     aim: Option<sazae::Homing>,
 }
@@ -407,6 +411,8 @@ enum Act {
     Pod(Vec3, u32),
     /// Un joueur a tue cette creature : les osanshouo qui la combattaient le soignent (voir `osanshouo`).
     Support(u32, u32),
+    /// Le joueur a tue cette creature (ou, et si c'etait un chef de bande) : son emaki l'apprend.
+    Slain(u32, u8, Vec3, bool),
     /// Le funayurei lance son yari : (d'ou, vitesse).
     Lance(Vec3, Vec3),
     /// Un ishi-mushi entre dans cette pierre (voir `mushi`).
@@ -2287,6 +2293,7 @@ impl Server {
                         c.kiroku.mob(m.kind, false);
                     }
                     acts.push(Act::Support(m.id, who));
+                    acts.push(Act::Slain(who, m.kind, m.pos, m.kind == mk::NOBUSHI && m.nob.captain));
                     if m.kind == mk::VILLAGER {
                         acts.push(Act::Murdered(m.pos, who));
                     }
@@ -2606,7 +2613,7 @@ impl Server {
                     let id = self.next_drop;
                     self.next_drop += 1;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind: 6 }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind: 6, dmg: 0.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
                 }
                 Act::Explode(at, r) => {
                     self.blast = 2;
@@ -2623,11 +2630,12 @@ impl Server {
                     // aussi les creatures (autres que lui).
                     let dmg = if kind == 1 { 5.0 } else { 2.0 };
                     let by = (kind == ryujin::RYU_FIREBALL).then(|| self.mobs.iter().find(|m| m.kind == mk::WYRM).map(|m| m.id)).flatten();
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by });
                 }
                 Act::Startle(at) => self.panda_startle(at),
                 Act::Pod(at, who) => self.iruka_pod(at, who),
                 Act::Support(victim, who) => self.osanshouo_support(victim, who),
+                Act::Slain(who, kind, at, captain) => self.emaki_slain(who, kind, at, captain),
                 // Le yari d'un funayurei : 8 de degats, il ne se ramasse pas.
                 Act::Lance(from, vel) => self.spawn_shot(from, vel, 2, 8.0, None, None),
                 Act::Infest(p) => self.mushi_merge(p),
@@ -2664,7 +2672,7 @@ impl Server {
                     self.next_drop += 1;
                     let kind = montures::SPIT;
                     self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: vel.to_array(), kind }, None);
-                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: Some(by) });
+                    self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg: 1.0, crit: false, owner: None, stack: None, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: Some(by) });
                 }
                 Act::Drop(pos, st) => {
                     let vel = Vec3::new(self.rng.d() - 0.5, 2.5, self.rng.d() - 0.5);
@@ -3115,6 +3123,38 @@ impl Server {
                             // Le tir d'un joueur : la creature lui revient s'il l'abat (lastHurtByPlayer).
                             if let Some(o) = p.owner.filter(|o| self.clients.contains_key(o)) {
                                 m.slayer = Some((o, 0));
+                                // L'emaki : le trait qui touche, celui qui abat (de loin, a plusieurs, la boule
+                                // rendue).
+                                use shared::emaki::ev;
+                                if p.kind == 0 {
+                                    self.emaki_due.push((o, ev::SHOOT_ARROW));
+                                }
+                                if m.hp <= 0.0 {
+                                    if p.kind == okubi::FIREBALL && m.kind == mk::OKUBI {
+                                        self.emaki_due.push((o, ev::RETURN_TO_SENDER));
+                                    }
+                                    if p.kind == 0 {
+                                        p.slain.push(m.kind);
+                                        let far = self.clients.get(&o).is_some_and(|c| (Vec3::from(c.pos) - m.pos).length() >= 50.0);
+                                        if far && mk::bone_kind(m.kind) {
+                                            self.emaki_due.push((o, ev::SNIPER_DUEL));
+                                        }
+                                    }
+                                    if p.bolt {
+                                        if m.kind == mk::NOBUSHI {
+                                            self.emaki_due.push((o, ev::WHO_PILLAGER));
+                                        }
+                                        if p.slain.iter().filter(|k| **k == mk::MAKURA).count() >= 2 {
+                                            self.emaki_due.push((o, ev::TWO_BIRDS));
+                                        }
+                                        let mut kinds = p.slain.clone();
+                                        kinds.sort_unstable();
+                                        kinds.dedup();
+                                        if kinds.len() >= 5 {
+                                            self.emaki_due.push((o, ev::ARBALISTIC));
+                                        }
+                                    }
+                                }
                             }
                             // L'okami ne fuit pas : il se fache (voir `compagnons`).
                             if m.kind != mk::OKAMI && !mk::hostile(m.kind) {
@@ -3225,6 +3265,12 @@ impl Server {
         for (c, at, owner) in struck {
             self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
             self.hit_target(c, at);
+            // L'emaki : le centre d'une cible, de trente blocs au moins (bullseye).
+            if let Some(o) = owner.filter(|_| self.world.get(c) == Some((shared::blocks::TARGET, 15))) {
+                if self.clients.get(&o).is_some_and(|p| (Vec3::from(p.pos) - at).length() >= 30.0) {
+                    self.emaki_event(o, shared::emaki::ev::BULLSEYE);
+                }
+            }
             // Le bonsho sonne sous la fleche qui le frappe la ou il le faut (BellBlock.onProjectileHit).
             if let Some((shared::blocks::BONSHO, m)) = self.world.get(c) {
                 let local = [at.x - c[0] as f64, at.y - c[1] as f64, at.z - c[2] as f64];
@@ -3377,7 +3423,7 @@ impl Server {
             self.next_drop += 1;
             self.broadcast(ServerMsg::ProjSpawn { id, pos: pos.to_array(), vel: [0.0; 3], kind: 4 }, None);
             let ench = st.ench;
-            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
+            self.projs.push(Proj { id, pos, vel: Vec3::ZERO, age: 0.0, kind: 4, dmg: 0.0, crit: false, owner: Some(owner), stack: Some(st), ench, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
         }
         // Les lances qui reviennent : leur cap change, les joueurs le suivent.
         if self.tick % 4 == 0 {
@@ -3424,7 +3470,7 @@ impl Server {
         if !owner.is_some_and(|o| self.clients.get(&o).is_some_and(|c| c.sneaking)) {
             self.vibrate(pos, shared::sasayaki::SHOOT, owner.map(crate::sasayaki::Who::Player));
         }
-        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), aim: None, by: None });
+        self.projs.push(Proj { id, pos, vel, age: 0.0, kind, dmg, crit, owner, stack, ench: shared::ench::Ench::NONE, tip: None, pierce: 0, pierced: Vec::new(), slain: Vec::new(), bolt: false, aim: None, by: None });
     }
 
     /// Le dernier projectile lance est une ya enduite de ce remede.
@@ -3750,6 +3796,10 @@ impl Server {
         let d = taken(m, items::mitigate(dmg, armor, tough));
         m.hp -= d;
         c.kiroku.add(shared::kiroku::DAMAGE_DEALT, (d.max(0.0) * 10.0).round() as u64);
+        // L'emaki : cinquante coeurs d'un seul coup de tetsubo (overoverkill).
+        if smash > 0.0 && d >= 100.0 {
+            self.emaki_due.push((id, shared::emaki::ev::OVEROVERKILL));
+        }
         // Un equide frappe se cabre une fois sur trois (pas le rakuda).
         if mk::rears(m.kind) && self.rng.range(0, 3) == 0 {
             m.steed.rear = 20;
@@ -3957,6 +4007,9 @@ impl Server {
             m.age *= 0.9;
             c.inv[c.sel] = if st.n > 1 { Some(Stack { n: st.n - 1, ..st }) } else { None };
             c.inv_dirty = true;
+            if m.kind == mk::BAKU {
+                self.emaki_due.push((id, shared::emaki::ev::FEED_SNIFFLET));
+            }
             return;
         }
         if m.love > 0.0 || m.breed_cd > 0.0 {
@@ -4029,8 +4082,13 @@ impl Server {
         for (kind, pos, i, j) in born {
             // Le carnet de qui les a nourris : un elevage de plus.
             let by = self.mobs[i].love_by.clone().or_else(|| self.mobs[j].love_by.clone());
-            if let Some(c) = by.and_then(|key| self.clients.values_mut().find(|c| compagnons::owner_key(&c.account) == key)) {
+            let mut breeder = None;
+            if let Some((cid, c)) = by.and_then(|key| self.clients.iter_mut().find(|(_, c)| compagnons::owner_key(&c.account) == key)) {
                 c.kiroku.add(shared::kiroku::ANIMALS_BRED, 1);
+                breeder = Some(*cid);
+            }
+            if let Some(cid) = breeder {
+                self.emaki_breed(cid, kind);
             }
             // Les umigame n'ont pas de petit : l'une des deux porte ses oeufs (TurtleBreedGoal).
             // Les gama non plus : l'un des deux porte son frai.
