@@ -58,9 +58,12 @@ pub struct Site {
     pub seed: u32,
 }
 
-/// Structure de la region (rx, rz), s'il y en a une : le biome du site decide de ce qui peut s'y dresser,
+/// Structure de la region (rx, rz), s'il y en a une (generation 1 ; la generation 2 suit `haichi`) : le biome du site decide de ce qui peut s'y dresser,
 /// et le terrain doit etre assez plat.
 pub fn site(seed: crate::gen::Seed, rx: i32, rz: i32) -> Option<Site> {
+    if seed.deep() {
+        return None;
+    }
     let own = hash(rx, 19, rz, seed.wrapping_add(96));
     let mut rng = Rng::new(own as u64);
     let (x, z) = (rx * REGION + rng.range(40, 121), rz * REGION + rng.range(40, 121));
@@ -344,6 +347,9 @@ fn ruin(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
 /// Inscrit dans le chunk (cx, cz) la part qui lui revient de la structure de sa region.
 /// `hs` : hauteur du sol de chaque colonne du chunk.
 pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    if seed.deep() {
+        return build_deep(c, seed, cx, cz, hs);
+    }
     let (x0, z0) = (cx * 16, cz * 16);
     let Some(s) = site(seed, x0.div_euclid(REGION), z0.div_euclid(REGION)) else { return };
     // Rien a faire si la structure est trop loin de ce chunk.
@@ -444,6 +450,449 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Generation 2 (E5) : les ensembles de `haichi`, le village assemble par pieces, et le terrain qui epouse les ouvrages.
+
+use crate::haichi::{self, Conn, Placed, Plan, Pool, Template, EMPTY, NO_POOL};
+
+const N: [i32; 3] = [0, 0, -1];
+const S: [i32; 3] = [0, 0, 1];
+const E: [i32; 3] = [1, 0, 0];
+const W: [i32; 3] = [-1, 0, 0];
+/// Les noms des connecteurs : une rue, un batiment.
+const STREET: u8 = 0;
+const BUILDING: u8 = 1;
+const NONE: u8 = 0xFF;
+/// Les reservoirs du village.
+const POOL_STREETS: u8 = 1;
+const POOL_ENDS: u8 = 2;
+const POOL_HOMES: u8 = 3;
+const POOL_NOTHING: u8 = 4;
+
+const fn entry(at: [i32; 3], name: u8) -> Conn {
+    Conn { at, dir: N, name, target: NONE, pool: NO_POOL }
+}
+const fn exit(at: [i32; 3], dir: [i32; 3]) -> Conn {
+    Conn { at, dir, name: NONE, target: STREET, pool: POOL_STREETS }
+}
+const fn side(at: [i32; 3], dir: [i32; 3]) -> Conn {
+    Conn { at, dir, name: NONE, target: BUILDING, pool: POOL_HOMES }
+}
+const fn piece(lo: [i32; 3], hi: [i32; 3], conns: &'static [Conn], rigid: bool) -> Template {
+    Template { lo, hi, conns, rigid, beard: rigid }
+}
+
+/// Les genres de pieces (indices de `PIECES`).
+pub const P_CENTER: u16 = 0;
+pub const P_STRAIGHT: u16 = 1;
+pub const P_SHORT: u16 = 2;
+pub const P_LEFT: u16 = 3;
+pub const P_RIGHT: u16 = 4;
+pub const P_CROSS: u16 = 5;
+pub const P_TEE: u16 = 6;
+pub const P_END: u16 = 7;
+pub const P_GATE: u16 = 8;
+pub const P_HOUSE: u16 = 9;
+pub const P_FARM: u16 = 10;
+pub const P_LAMP: u16 = 11;
+pub const P_SHRINE: u16 = 12;
+pub const P_KOFUN: u16 = 13;
+pub const P_TEMPLE: u16 = 14;
+pub const P_RUIN: u16 = 15;
+
+/// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
+/// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
+/// seule piece.
+pub static PIECES: [Template; 16] = [
+    piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
+    piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
+    piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
+    piece([-1, 0, 0], [1, 2, 2], &[entry([0, 0, 0], STREET), exit([-1, 0, 1], W), side([1, 0, 1], E), side([0, 0, 2], S)], false),
+    piece([-1, 0, 0], [1, 2, 2], &[entry([0, 0, 0], STREET), exit([1, 0, 1], E), side([-1, 0, 1], W), side([0, 0, 2], S)], false),
+    piece([-1, 0, 0], [1, 2, 2], &[entry([0, 0, 0], STREET), exit([-1, 0, 1], W), exit([1, 0, 1], E), exit([0, 0, 2], S)], false),
+    piece([-1, 0, 0], [1, 2, 2], &[entry([0, 0, 0], STREET), exit([-1, 0, 1], W), exit([1, 0, 1], E), side([0, 0, 2], S)], false),
+    piece([-1, 0, 0], [1, 2, 0], &[entry([0, 0, 0], STREET)], false),
+    piece([-3, 0, 0], [3, 5, 0], &[entry([0, 0, 0], STREET)], true),
+    piece([-4, 0, -4], [4, 6, 4], &[entry([0, 0, -4], BUILDING)], true),
+    piece([-3, 0, -3], [3, 3, 3], &[entry([0, 0, -3], BUILDING)], true),
+    piece([0, 0, 0], [0, 3, 0], &[entry([0, 0, 0], BUILDING)], true),
+    piece([-4, 0, -10], [4, 6, 4], &[], true),
+    piece([-7, -2, -7], [7, 5, 7], &[], true),
+    piece([-3, 0, -8], [3, 5, 8], &[], true),
+    Template { lo: [-3, -2, -2], hi: [4, 4, 2], conns: &[], rigid: false, beard: false },
+];
+
+static POOLS: [Pool; 5] = [
+    Pool { entries: &[(P_CENTER, 1)], fallback: None },
+    Pool { entries: &[(P_STRAIGHT, 6), (P_SHORT, 2), (P_LEFT, 2), (P_RIGHT, 2), (P_CROSS, 2), (P_TEE, 2)], fallback: Some(POOL_ENDS) },
+    Pool { entries: &[(P_END, 3), (P_GATE, 1)], fallback: None },
+    Pool { entries: &[(P_HOUSE, 6), (P_FARM, 3), (P_LAMP, 1), (EMPTY, 4)], fallback: Some(POOL_NOTHING) },
+    Pool { entries: &[(EMPTY, 1)], fallback: None },
+];
+
+pub static VILLAGE_PLAN: Plan = Plan { templates: &PIECES, pools: &POOLS, flat: true };
+/// Profondeur et rayon de l'assemblage d'un village (size 6, max_distance_from_center 80).
+pub const VILLAGE_DEPTH: u8 = 6;
+pub const VILLAGE_REACH: i32 = 80;
+
+/// Une structure de la generation 2 : son site, ses pieces, et le dessus du sol que prend la terre qu'on y apporte.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    pub site: Site,
+    pub set: usize,
+    pub pieces: Vec<Placed>,
+    pub top: B,
+    pub sandy: bool,
+}
+
+impl Layout {
+    /// Les pieces et leur genre.
+    pub fn parts(&self) -> impl Iterator<Item = (&Placed, &'static Template)> {
+        self.pieces.iter().map(|p| (p, &PIECES[p.t as usize]))
+    }
+
+    fn bounds(&self) -> ([i32; 2], [i32; 2]) {
+        let lo = [self.pieces.iter().map(|p| p.lo[0]).min().unwrap(), self.pieces.iter().map(|p| p.lo[2]).min().unwrap()];
+        let hi = [self.pieces.iter().map(|p| p.hi[0]).max().unwrap(), self.pieces.iter().map(|p| p.hi[2]).max().unwrap()];
+        (lo, hi)
+    }
+}
+
+/// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
+/// chunk de depart.
+const BUILT: [(usize, i32); 5] = [(haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2)];
+
+/// Les pays ou se dresse un village (ceux des villages de Minecraft).
+pub fn village_land(p: crate::pays::Pays) -> bool {
+    use crate::pays::Pays::*;
+    matches!(p, Plains | SunflowerPlains | Meadow | Savanna | SnowyPlains | Taiga | Desert)
+}
+
+/// Les pays des sanctuaires (et des tombes kofun hors du desert) : forets, plaines, prairies, taigas.
+fn shrine_land(p: crate::pays::Pays) -> Option<bool> {
+    use crate::pays::Pays::*;
+    match p {
+        Plains | SunflowerPlains | Meadow | Savanna => Some(true),
+        Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | DappledForest | CherryGrove | Taiga | SnowyTaiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | Grove | SnowyPlains | WindsweptForest => Some(false),
+        _ => None,
+    }
+}
+
+/// Le dessus de la terre sur le sec, selon le pays.
+fn dry_top(p: crate::pays::Pays) -> B {
+    match p.family() {
+        Biome::Desert => SAND,
+        Biome::Snow => SNOW,
+        _ => GRASS,
+    }
+}
+
+/// La structure que l'ensemble `set` dresse a partir du chunk (cx, cz), s'il y en a une : le pays au depart decide,
+/// les ouvrages d'une piece se posent au plus bas de leurs coins (getLowestY), le village a la hauteur du sol.
+pub fn layout_at(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<std::rc::Rc<Layout>> {
+    type Key = (u32, usize, i32, i32);
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<Key, Option<std::rc::Rc<Layout>>>> = Default::default();
+    }
+    let key = (seed.n, set, cx, cz);
+    if let Some(l) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return l;
+    }
+    let l = make_layout(seed, set, cx, cz).map(std::rc::Rc::new);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() > 4096 {
+            c.clear();
+        }
+        c.insert(key, l.clone());
+    });
+    l
+}
+
+fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<Layout> {
+    let (x, z) = (cx * 16 + 8, cz * 16 + 8);
+    let own = hash(cx, set as i32, cz, seed.wrapping_add(97));
+    let mut rng = Rng::new(own as u64 | (set as u64) << 40);
+    let pays = crate::gen::pays_at(seed, x, z);
+    let sea = seed.sea();
+    let ground = |x: i32, z: i32| crate::chikei::top_at(seed.n, x, z);
+    let (kind, t) = match set {
+        haichi::VILLAGES if village_land(pays) => (Kind::Village, P_CENTER),
+        haichi::PYRAMIDS if pays == crate::pays::Pays::Desert => (Kind::Kofun, P_KOFUN),
+        haichi::JUNGLE_TEMPLES if matches!(pays, crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle) => (Kind::Temple, P_TEMPLE),
+        haichi::RUINED_PORTALS if haichi::ring_land(pays) => (Kind::Ruin, P_RUIN),
+        haichi::SHRINES => match shrine_land(pays) {
+            Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
+            Some(_) => (Kind::Shrine, P_SHRINE),
+            None => return None,
+        },
+        _ => return None,
+    };
+    let y = ground(x, z);
+    if y <= sea + 1 || y > H as i32 - 40 {
+        return None;
+    }
+    let pieces = if kind == Kind::Village {
+        let mut g = |x: i32, z: i32| ground(x, z).max(sea);
+        haichi::assemble(&VILLAGE_PLAN, t, [x, y, z], VILLAGE_DEPTH, VILLAGE_REACH, &mut rng, &mut g)
+    } else {
+        let rot = rng.range(0, 4) as u8;
+        let mut p = haichi::place(&VILLAGE_PLAN, t, [x, y, z], rot, 0, rng.next());
+        if PIECES[t as usize].rigid {
+            // Au plus bas des quatre coins.
+            let low = [(p.lo[0], p.lo[2]), (p.lo[0], p.hi[2]), (p.hi[0], p.lo[2]), (p.hi[0], p.hi[2])].iter().map(|(a, b)| ground(*a, *b)).min().unwrap();
+            if low <= sea + 1 {
+                return None;
+            }
+            p = haichi::place(&VILLAGE_PLAN, t, [x, low, z], rot, 0, p.seed);
+        }
+        vec![p]
+    };
+    let site = Site { kind, x, z, y: pieces[0].origin[1], seed: own };
+    Some(Layout { site, set, pieces, top: dry_top(pays), sandy: pays == crate::pays::Pays::Desert })
+}
+
+/// Les structures de la generation 2 dont les pieces ou la barbe touchent le chunk (cx, cz).
+pub fn near_chunk(seed: crate::gen::Seed, cx: i32, cz: i32) -> Vec<std::rc::Rc<Layout>> {
+    near_area(seed, cx * 16, cz * 16, cx * 16 + 15, cz * 16 + 15)
+}
+
+/// Les structures de la generation 2 dont les pieces ou la barbe touchent le rectangle de blocs [x0, x1] x [z0, z1].
+pub fn near_area(seed: crate::gen::Seed, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<std::rc::Rc<Layout>> {
+    let mut out = Vec::new();
+    for (set, reach) in BUILT {
+        let (a0, b0, a1, b1) = (x0.div_euclid(16) - reach, z0.div_euclid(16) - reach, x1.div_euclid(16) + reach, z1.div_euclid(16) + reach);
+        for (sx, sz) in haichi::starts_in(seed.n, set, a0, b0, a1, b1) {
+            if let Some(l) = layout_at(seed, set, sx, sz) {
+                let (lo, hi) = l.bounds();
+                if lo[0] - 7 <= x1 && hi[0] + 7 >= x0 && lo[1] - 7 <= z1 && hi[1] + 7 >= z0 {
+                    out.push(l);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// La colonne est-elle prise par une structure (ses pieces, et la barbe autour des pieces rigides) ? Les arbres n'y
+/// poussent pas : dans Minecraft, les structures se posent avant la vegetation.
+pub fn claimed(near: &[std::rc::Rc<Layout>], x: i32, z: i32) -> bool {
+    near.iter().any(|l| {
+        l.parts().any(|(p, t)| {
+            let m = if t.rigid && t.beard { 6 } else { 1 };
+            x >= p.lo[0] - m && x <= p.hi[0] + m && z >= p.lo[2] - m && z <= p.hi[2] + m
+        })
+    })
+}
+
+/// Les structures de la generation 2 a `r` blocs au plus de (x, z), les plus proches d'abord.
+pub fn sites_near(seed: crate::gen::Seed, x: i32, z: i32, r: i32) -> Vec<std::rc::Rc<Layout>> {
+    sites_in(seed, &BUILT.map(|b| b.0), x, z, r)
+}
+
+/// Les ensembles d'ou peut sortir un ouvrage de ce genre.
+fn sets_for(kind: Kind) -> &'static [usize] {
+    match kind {
+        Kind::Village => &[haichi::VILLAGES],
+        Kind::Kofun => &[haichi::PYRAMIDS, haichi::SHRINES],
+        Kind::Temple => &[haichi::JUNGLE_TEMPLES],
+        Kind::Ruin => &[haichi::RUINED_PORTALS],
+        Kind::Shrine => &[haichi::SHRINES],
+    }
+}
+
+fn sites_in(seed: crate::gen::Seed, sets: &[usize], x: i32, z: i32, r: i32) -> Vec<std::rc::Rc<Layout>> {
+    let (c0, c1) = ((x - r).div_euclid(16), (x + r).div_euclid(16));
+    let (d0, d1) = ((z - r).div_euclid(16), (z + r).div_euclid(16));
+    let mut out: Vec<_> = sets.iter().flat_map(|set| haichi::starts_in(seed.n, *set, c0, d0, c1, d1).into_iter().filter_map(move |(sx, sz)| layout_at(seed, *set, sx, sz))).collect();
+    let dist = |l: &Layout| ((l.site.x - x) as i64).pow(2) + ((l.site.z - z) as i64).pow(2);
+    out.retain(|l| dist(l) <= (r as i64).pow(2));
+    out.sort_by_key(|l| dist(l));
+    out
+}
+
+/// La structure la plus proche de (x, z) a `r` blocs au plus, quelle que soit la generation.
+pub fn nearest(seed: crate::gen::Seed, x: i32, z: i32, r: i32) -> Option<Site> {
+    if seed.deep() {
+        return sites_near(seed, x, z, r).first().map(|l| l.site);
+    }
+    let (rx, rz) = (x.div_euclid(REGION), z.div_euclid(REGION));
+    (-2..=2)
+        .flat_map(|a| (-2..=2).map(move |b| (rx + a, rz + b)))
+        .filter_map(|(a, b)| site(seed, a, b))
+        .map(|s| (((s.x - x) as i64).pow(2) + ((s.z - z) as i64).pow(2), s))
+        .filter(|(d, _)| *d <= (r as i64).pow(2))
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, s)| s)
+}
+
+/// Le plus proche ouvrage de ce genre, cherche en anneaux de 512 blocs jusqu'a `r` (la commande de localisation).
+pub fn find(seed: crate::gen::Seed, kind: Kind, x: i32, z: i32, r: i32) -> Option<Site> {
+    if !seed.deep() {
+        return (0..=r / REGION)
+            .flat_map(|k: i32| (-k..=k).flat_map(move |a| [(a, -k), (a, k), (-k, a), (k, a)]))
+            .find_map(|(a, b)| site(seed, x.div_euclid(REGION) + a, z.div_euclid(REGION) + b).filter(|s| s.kind == kind));
+    }
+    let mut step = 512;
+    while step <= r.max(512) {
+        if let Some(l) = sites_in(seed, sets_for(kind), x, z, step).into_iter().find(|l| l.site.kind == kind) {
+            return Some(l.site);
+        }
+        step += 512;
+    }
+    None
+}
+
+/// La structure de la generation 2 de ce site.
+pub fn layout_of(seed: crate::gen::Seed, s: &Site) -> Option<std::rc::Rc<Layout>> {
+    sites_in(seed, sets_for(s.kind), s.x, s.z, 1).into_iter().find(|l| l.site == *s)
+}
+
+/// Les maisons d'un village, chacune comme une piece posee (origine, quart de tour, graine dont le numero sort).
+/// Generation 1 : les parcelles, sans tour.
+pub fn homes(seed: crate::gen::Seed, s: &Site) -> Vec<Placed> {
+    if !seed.deep() {
+        return lots(seed, s)
+            .into_iter()
+            .filter_map(|(lot, x, z, y)| if let Lot::House(v) = lot { Some(haichi::place(&VILLAGE_PLAN, P_HOUSE, [x, y, z], 0, 1, v as u32)) } else { None })
+            .collect();
+    }
+    layout_of(seed, s).map(|l| l.pieces.iter().filter(|p| p.t == P_HOUSE).copied().collect()).unwrap_or_default()
+}
+
+fn natural(b: B) -> bool {
+    !matches!(b, AIR | WATER | LAVA | ICE) && crate::blocks::solid(b, 0)
+}
+
+/// Le terrain qui epouse les ouvrages (generation 2) : sous et autour de chaque piece rigide, le sol monte ou descend
+/// vers son plancher (voir `haichi::beard_target`). Appele avant le decor, pour que les arbres poussent sur le terrain
+/// adapte. Met `hs` a jour.
+pub fn beard(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &mut [[i32; 16]; 16]) {
+    let near = near_chunk(seed, cx, cz);
+    if near.is_empty() {
+        return;
+    }
+    let sea = seed.sea();
+    for lz in 0..16usize {
+        for lx in 0..16usize {
+            let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
+            let mut best: Option<(i32, f32, B)> = None;
+            for l in &near {
+                if let Some((t, w)) = haichi::beard_target(l.parts(), x, z) {
+                    if best.is_none_or(|b| w > b.1) {
+                        best = Some((t, w, l.top));
+                    }
+                }
+            }
+            let Some((t, w, dry)) = best else { continue };
+            let h = hs[lz][lx];
+            let new = (h as f32 + (t - h) as f32 * w).round() as i32;
+            let new = new.clamp(2, H as i32 - 3);
+            if new == h {
+                continue;
+            }
+            let top = c.get(lx, h as usize, lz);
+            let under = c.get(lx, (h - 1).max(0) as usize, lz);
+            let top = if !natural(top) || (h <= sea && new > sea) { dry } else { top };
+            if new > h {
+                let fill = if matches!(top, GRASS | SNOW) || !natural(under) { DIRT } else { under };
+                for y in h..new {
+                    c.set(lx, y as usize, lz, fill);
+                }
+            } else {
+                for y in new + 1..=h {
+                    c.set(lx, y as usize, lz, if y <= sea { WATER } else { AIR });
+                }
+            }
+            c.set(lx, new as usize, lz, top);
+            hs[lz][lx] = new;
+        }
+    }
+}
+
+/// Une plante qu'une rue arrache.
+fn plant(b: B) -> bool {
+    matches!(b, TALLGRASS | BAMBOO | TEA) || crate::flowers::small(b) || crate::flowers::any(b)
+}
+
+/// Une case d'une piece de la generation 2, en coordonnees de la piece.
+fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
+    let [dx, dy, dz] = d;
+    match p.t {
+        P_CENTER => well(dx, dy, dz).or(match dy {
+            0 if dx.abs().max(dz.abs()) >= 2 => some(GRAVEL),
+            1..=3 if dx.abs().max(dz.abs()) >= 2 => some(AIR),
+            _ => None,
+        }),
+        P_GATE => match dy {
+            0 if dx.abs() <= 1 => some(GRAVEL),
+            _ => torii(dx, dy),
+        },
+        P_HOUSE => house(dx, dy, dz, (p.seed % 60) as u8, LOG, LOOT_HOUSE),
+        P_FARM => farm(dx, dy, dz, (p.seed % 4) as u8, r),
+        P_LAMP => match dy {
+            1 | 2 => some(LOG),
+            3 => some(TORCH),
+            _ => None,
+        },
+        P_SHRINE => shrine(dx, dy, dz),
+        P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed),
+        P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed)),
+        P_RUIN => ruin(dx, dy, dz, hash(dx, dy, dz, p.seed)),
+        _ => None,
+    }
+}
+
+/// Inscrit dans le chunk la part qui lui revient des structures de la generation 2 qui le touchent.
+fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32; 16]; 16]) {
+    let sea = seed.sea();
+    for l in near_chunk(seed, cx, cz) {
+        for (p, t) in l.parts() {
+            for lz in 0..16usize {
+                for lx in 0..16usize {
+                    let (x, z) = (cx * 16 + lx as i32, cz * 16 + lz as i32);
+                    if !p.covers(x, z) {
+                        continue;
+                    }
+                    let h = hs[lz][lx];
+                    let street = (P_STRAIGHT..=P_END).contains(&p.t);
+                    if street {
+                        // La rue suit le sol : du gravier, ou un ponton de planches au-dessus de l'eau.
+                        let top = c.get(lx, h as usize, lz);
+                        let y = if h < sea || matches!(top, WATER | ICE) {
+                            c.set(lx, sea as usize, lz, PLANKS);
+                            sea
+                        } else {
+                            if natural(top) && !matches!(top, LOG | PLANKS | COBBLE) {
+                                c.set(lx, h as usize, lz, GRAVEL);
+                            }
+                            h
+                        };
+                        for dy in 1..=2 {
+                            if plant(c.get(lx, (y + dy) as usize, lz)) {
+                                c.set(lx, (y + dy) as usize, lz, AIR);
+                            }
+                        }
+                        continue;
+                    }
+                    let base = if t.rigid { p.origin[1] } else { h };
+                    let r = hash(x, 23, z, l.site.seed);
+                    for y in (base + t.lo[1]).max(2)..=(base + t.hi[1]).min(H as i32 - 2) {
+                        let d = p.local([x, y - base + p.origin[1], z]);
+                        let d = [d[0], y - base, d[2]];
+                        if let Some((b, m)) = cell(&l, p, d, r) {
+                            let i = idx(lx, y as usize, lz);
+                            c.b[i] = b;
+                            // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
+                            c.m[i] = if b == CHEST { m } else { crate::hinagata::turn_meta(b, m, 0, p.rot) };
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +920,105 @@ mod tests {
             }
         }
         n
+    }
+
+    const DEEP: crate::gen::Seed = crate::gen::Seed::current(20251);
+
+    /// Un bloc et sa meta, en engendrant (et gardant) son chunk.
+    fn block_at(cache: &mut HashMap<(i32, i32), Chunk>, p: [i32; 3]) -> (B, u8) {
+        let c = cache.entry((p[0].div_euclid(16), p[2].div_euclid(16))).or_insert_with(|| generate(0, DEEP, p[0].div_euclid(16), p[2].div_euclid(16)));
+        let i = idx(p[0].rem_euclid(16) as usize, p[1] as usize, p[2].rem_euclid(16) as usize);
+        (c.b[i], c.m[i])
+    }
+
+    /// Le plus haut bloc plein sous `y` de la colonne.
+    fn ground_at(cache: &mut HashMap<(i32, i32), Chunk>, x: i32, y: i32, z: i32) -> i32 {
+        (0..=y).rev().find(|yy| natural(block_at(cache, [x, *yy, z]).0) || block_at(cache, [x, *yy, z]).0 == PLANKS).unwrap()
+    }
+
+    /// E5 : le village de la generation 2 est assemble par pieces autour de son puits : des rues, des maisons tournees
+    /// vers elles, aucune piece sur une autre, toutes dans le rayon ; chaque maison est entiere, tournee avec ses
+    /// metas, et le sol affleure son plancher.
+    #[test]
+    fn deep_village_is_assembled_from_pieces() {
+        let s = super::find(DEEP, Kind::Village, 0, 0, 6000).expect("un village");
+        assert!(village_land(crate::gen::pays_at(DEEP, s.x, s.z)));
+        let l = layout_of(DEEP, &s).unwrap();
+        assert_eq!(l.pieces[0].t, P_CENTER);
+        let count = |t: &[u16]| l.pieces.iter().filter(|p| t.contains(&p.t)).count();
+        let houses = count(&[P_HOUSE]);
+        assert!(count(&[P_STRAIGHT, P_SHORT, P_LEFT, P_RIGHT, P_CROSS, P_TEE]) >= 4, "{:?}", l.pieces);
+        assert!(houses >= 3, "{houses} maisons");
+        assert!(l.pieces.iter().all(|p| p.depth <= VILLAGE_DEPTH + 1));
+        for (i, a) in l.pieces.iter().enumerate() {
+            assert!((a.lo[0] - s.x).abs().max((a.hi[0] - s.x).abs()).max((a.lo[2] - s.z).abs()).max((a.hi[2] - s.z).abs()) <= VILLAGE_REACH);
+            for b in &l.pieces[i + 1..] {
+                assert!(!(a.lo[0] <= b.hi[0] && b.lo[0] <= a.hi[0] && a.lo[2] <= b.hi[2] && b.lo[2] <= a.hi[2]), "{a:?} sur {b:?}");
+            }
+        }
+        let rots: std::collections::HashSet<u8> = l.pieces.iter().filter(|p| p.t == P_HOUSE).map(|p| p.rot).collect();
+        assert!(rots.len() >= 2, "des maisons tournees de plusieurs cotes");
+        let mut cache = HashMap::new();
+        for h in homes(DEEP, &s) {
+            // La porte donne sur une rue (ou la place).
+            let front = h.world([0, 0, -5]);
+            assert!(l.pieces.iter().any(|p| p.t < P_GATE && p.covers(front[0], front[2])), "maison sans rue : {h:?}");
+            let at = |c: &mut HashMap<(i32, i32), Chunk>, d: [i32; 3]| block_at(c, h.world(d));
+            let turn = |b: B, m: u8| crate::hinagata::turn_meta(b, m, 0, h.rot);
+            assert_eq!(at(&mut cache, [2, 1, 1]), (BED, turn(BED, bed_meta(2, false))));
+            assert_eq!(at(&mut cache, [2, 1, 2]), (BED, turn(BED, bed_meta(2, true))));
+            assert_eq!(at(&mut cache, [-2, 1, 2]), (CHEST, LOOT_HOUSE));
+            assert_eq!(at(&mut cache, [0, 1, -3]), (DOOR, turn(DOOR, 2 << DOOR_FACING)));
+            assert_eq!(at(&mut cache, [0, 0, 0]).0, PLANKS);
+            assert_eq!(at(&mut cache, [0, 6, 0]).0, BRICK);
+            assert!(natural(at(&mut cache, [0, -1, 0]).0), "rien de creux sous le plancher");
+            // Le seuil est au niveau du plancher ; un pas plus loin, a un bloc pres.
+            let door = h.world([0, 0, -4]);
+            assert_eq!(ground_at(&mut cache, door[0], h.origin[1] + 3, door[2]), h.origin[1]);
+            let g = ground_at(&mut cache, front[0], h.origin[1] + 3, front[2]);
+            assert!((g - h.origin[1]).abs() <= 1 || h.origin[1] <= DEEP.sea() + 1, "{g} {:?} {:?} {:?}", h, block_at(&mut cache, [front[0], g, front[2]]), (0..6).map(|k| block_at(&mut cache, [front[0], h.origin[1] - 3 + k, front[2]]).0).collect::<Vec<_>>());
+        }
+        // Les futons font les foyers : deux cases par maison dans les chunks du village.
+        let (lo, hi) = l.bounds();
+        let mut beds = 0;
+        for cz in lo[1].div_euclid(16)..=hi[1].div_euclid(16) {
+            for cx in lo[0].div_euclid(16)..=hi[0].div_euclid(16) {
+                beds += cache.entry((cx, cz)).or_insert_with(|| generate(0, DEEP, cx, cz)).b.iter().filter(|b| **b == BED).count();
+            }
+        }
+        assert_eq!(beds, houses * 2);
+    }
+
+    /// E5 : les autres ouvrages de la generation 2 sortent de leurs ensembles, dans leurs pays, tournes avec leurs
+    /// metas : la tombe du desert, le temple de la jungle et son piege, le sanctuaire, le torii en ruine.
+    #[test]
+    fn deep_structures_turn_with_their_metas() {
+        let mut cache = HashMap::new();
+        let t = super::find(DEEP, Kind::Temple, 0, 0, 12000).expect("un temple");
+        assert!(matches!(crate::gen::pays_at(DEEP, t.x, t.z), crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle));
+        let p = layout_of(DEEP, &t).unwrap().pieces[0];
+        assert_eq!(block_at(&mut cache, p.world([0, 1, 7])), (CHEST, LOOT_TEMPLE));
+        assert_eq!(block_at(&mut cache, p.world([-2, 1, -2])), (HOOK, crate::hinagata::turn_meta(HOOK, 2 << 1, 0, p.rot)));
+        for (dx, face) in [(-3, [1, 0, 0]), (3, [-1, 0, 0])] {
+            let (b, m) = block_at(&mut cache, p.world([dx, 2, -2]));
+            assert_eq!(b, DISPENSER);
+            assert_eq!(crate::signal::DIRS6[(m & 7) as usize], crate::hinagata::transform(face, 0, p.rot), "le lanceur vise la salle");
+        }
+        let k = super::find(DEEP, Kind::Kofun, 0, 0, 8000).expect("une tombe");
+        let l = layout_of(DEEP, &k).unwrap();
+        let p = l.pieces[0];
+        assert_eq!(block_at(&mut cache, p.world([0, 1, 0])).0, PLATE);
+        assert_eq!(block_at(&mut cache, p.world([0, -1, 0])).0, EXPLOSIVE);
+        assert_eq!(l.sandy, l.set == crate::haichi::PYRAMIDS);
+        for kind in [Kind::Shrine, Kind::Ruin] {
+            let s = super::find(DEEP, kind, 0, 0, 6000).unwrap_or_else(|| panic!("{kind:?}"));
+            assert_eq!(nearest(DEEP, s.x + 3, s.z - 2, 64).map(|n| n.kind), Some(kind));
+        }
+        let s = super::find(DEEP, Kind::Shrine, 0, 0, 6000).unwrap();
+        let p = layout_of(DEEP, &s).unwrap().pieces[0];
+        assert_eq!(block_at(&mut cache, p.world([2, 1, -10])).0, VERMILION, "le torii du sanctuaire");
+        // La generation 1 n'en sait rien : ses regions restent les memes.
+        assert_eq!(site(DEEP, 0, 0), None);
     }
 
     #[test]

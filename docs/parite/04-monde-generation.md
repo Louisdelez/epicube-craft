@@ -31,14 +31,14 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 4. Biomes de la surface | 52 | 0 | 27 | 25 |
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
-| 7a. Placement des structures | 8 | 2 | 4 | 2 |
+| 7a. Placement des structures | 9 | 7 | 2 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 0 | 5 | 19 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **231** | **43** | **91** | **97** |
+| **Total** | **232** | **48** | **89** | **95** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -259,14 +259,15 @@ aléatoire, timidité).
 
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `random_spread` par set (espacement / séparation / sel propres, ex. villages 34/8, pyramides 32/8, manoirs 80/20) | densité réglée par type, jamais deux trop proches | une grille unique de 160 blocs (10 chunks), site dans [40,121) — `shared/src/structures.rs:15`, `:63-66` | `différent` : une structure au plus par région pour tous les types ; villages ≈ 1 pour 294 chunks de plaine contre 1 pour 1 156 | — |
-| `exclusion_zone` (avant-postes à ≥ 10 chunks des villages) | éviter les conflits | — | `absent` | — |
-| `concentric_rings` (128 forts, 1ᵉʳ anneau à 32 chunks, biomes préférés) | forts à chercher | — | `absent` | (vient avec le Chika-jingū) |
-| Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | tirage selon le biome du centre — `shared/src/structures.rs:73-80` | `identique` | — |
-| Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | refus si pente > 5 (village, 20 blocs) ou > 4 (autres, 7 blocs) sur 8 points — `shared/src/structures.rs:82-88` | `différent` : règle propre à Epicube | — |
-| Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | plans fixes décrits par fonctions — `shared/src/structures.rs:139-322` | `différent` : chaque ouvrage a toujours la même forme | — |
+| `random_spread` par set (espacement / séparation / sel propres, ex. villages 34/8, pyramides 32/8, manoirs 80/20) | densité réglée par type, jamais deux trop proches | génération 2 : les vingt ensembles de Minecraft (villages 34/8, tombes du désert 32/8, manoirs 80/20 triangulaire, palais de Ryūgū 32/5 triangulaire, torii en ruine 40/15…) et les sanctuaires d'Epicube (28/8), avec leurs fréquences (avant-postes 0,2, trésors 0,01, mines 0,004) — `shared/src/haichi.rs` (`SETS`, `potential`, `is_start`, `starts_in`) ; la génération 1 garde sa grille de 160 blocs | `identique` : nos tirages, pas ceux de Minecraft | — |
+| `exclusion_zone` (avant-postes à ≥ 10 chunks des villages) | éviter les conflits | `Set::exclusion` (avant-postes, 10 chunks des villages) — `haichi::is_start` | `identique` (les avant-postes se bâtiront en E6) | — |
+| `concentric_rings` (128 forts, 1ᵉʳ anneau à 32 chunks, biomes préférés) | forts à chercher | `haichi::rings` : 128 positions, 3 puis 6, 10, 15, 21, 28, 36 et 9 par anneau, glissées vers une terre à 112 blocs | `identique` (le Chika-jingū s'y bâtira en E7) | (vient avec le Chika-jingū) |
+| Vérification du biome au point de départ (`biomes`) | structures adaptées au lieu | le pays du chunk de départ — `structures::make_layout` (villages : plaines, tournesols, prairie, savane, plaines enneigées, taïga, désert) | `identique` | — |
+| Vérification du terrain (hauteur projetée, `start_height`) | pas de structure en l'air | génération 2 : au plus bas des quatre coins pour les ouvrages d'une pièce (`getLowestY`), au sol pour le village ; aucune pente refusée, le terrain épouse | `identique` | — |
+| Assemblage jigsaw (pools, taille 2 à 20, rayon 80 ou 116) | villages et donjons variés | `haichi::assemble` : connecteurs face à face, quatre quarts de tour, réservoirs pondérés et repli, profondeur 6 et rayon 80 pour le village, pièces rigides au sol sous leur connecteur ; le village : place du puits, rues (droite, courte, coudes, carrefour, T), culs-de-sac et torii, maisons, champs, lanternes — `structures::VILLAGE_PLAN` | `identique` : la mécanique ; les pièces sont les nôtres | — |
+| Le terrain qui épouse les pièces (`Beardifier`, `beard_thin`) | pas de maison sur pilotis ni dans la pente | `structures::beard` : sous une pièce rigide le sol affleure son plancher, autour il s'en rapproche sur six blocs ; avant la végétation, et les arbres évitent les ouvrages | `différent` : la colonne est remontée ou creusée après le relief, pas la densité | — |
 | Monstres propres à la structure (`spawn_overrides` : forteresse, monument, cabane, avant-poste) | gardiens attitrés | la forteresse de Yomi, dans ses pièces (`shared::toride::inside`, `yomi_monsters` de `server/src/naissance.rs`, D12a, D12h) | `différent` : la forteresse seule ; ni monument, ni cabane, ni avant-poste | zones où n'apparaissent que les gardiens du lieu |
-| Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | `shared/src/structures.rs:3-8` | `identique` | — |
+| Structure identique quel que soit l'ordre des chunks | cohérence multijoueur | chaque chunk relit les structures qui le touchent (`structures::near_chunk`), assemblées d'après la seule graine | `identique` | — |
 
 ### 7b. Ouvrages de la surface (Overworld)
 

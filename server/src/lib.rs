@@ -1008,13 +1008,11 @@ impl Server {
         // Aide au developpement : EPICUBE_DEMO=village fait apparaitre le joueur a l'entree du village le plus proche.
         if std::env::var("EPICUBE_DEMO").is_ok_and(|v| v == "village") {
             let seed = srv.world.graine();
-            let found = (0..40)
-                .flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)]))
-                .find_map(|(rx, rz)| shared::structures::site(seed, rx, rz).filter(|s| s.kind == shared::structures::Kind::Village));
-            if let Some(v) = found {
-                let (x, z) = (v.x + 7, v.z - 26);
-                let (h, _) = gen::column(seed, x, z);
-                srv.spawn = [x as f64 + 0.5, h as f64 + 3.0, z as f64 + 0.5];
+            if let Some(v) = shared::structures::find(seed, shared::structures::Kind::Village, 0, 0, 6000) {
+                // Generation 1 : a l'entree, sous le torii ; generation 2 : sur la place du puits.
+                let (x, z) = if seed.deep() { (v.x + 3, v.z + 3) } else { (v.x + 7, v.z - 26) };
+                let h = gen::generate(0, seed, x.div_euclid(16), z.div_euclid(16)).top(x.rem_euclid(16) as usize, z.rem_euclid(16) as usize).unwrap_or(v.y as usize);
+                srv.spawn = [x as f64 + 0.5, h as f64 + 1.05, z as f64 + 0.5];
             }
         }
         // Aide au developpement : EPICUBE_DEMO=lointain fait apparaitre le joueur tout pres de la bordure du monde.

@@ -1136,14 +1136,13 @@ impl App {
                 if by < ground - 4 {
                     left.push(format!("Sous-sol : {}", gen::cavern_at(self.world_seed, bx, by, bz, ground).name()));
                 }
-                // La structure de la region, comme le ferait une commande de localisation.
-                let (rx, rz) = (bx.div_euclid(shared::structures::REGION), bz.div_euclid(shared::structures::REGION));
-                left.push(match shared::structures::site(self.world_seed, rx, rz) {
+                // La structure la plus proche, comme le ferait une commande de localisation.
+                left.push(match shared::structures::nearest(self.world_seed, bx, bz, 256) {
                     Some(site) => {
                         let d = ((site.x - bx) as f64).hypot((site.z - bz) as f64);
-                        format!("Structure de la région : {} à {:.0} blocs ({} {})", site.kind.name(), d, site.x, site.z)
+                        format!("Structure proche : {} à {:.0} blocs ({} {})", site.kind.name(), d, site.x, site.z)
                     }
-                    None => "Structure de la région : aucune".to_string(),
+                    None => "Structure proche : aucune".to_string(),
                 });
             }
             1 => left.push(format!("Contrée : {}", gen::yomi_biome(self.world_seed, bx, bz).name())),

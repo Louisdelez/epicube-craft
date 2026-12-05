@@ -56,6 +56,7 @@ pub mod kagami;
 pub mod yoroikake;
 pub mod makie;
 pub mod kekkai;
+pub mod haichi;
 pub mod hinagata;
 pub mod kumiki;
 pub mod kensa;

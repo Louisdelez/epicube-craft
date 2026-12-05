@@ -848,17 +848,19 @@ mod tests {
     const SEED: shared::gen::Seed = shared::gen::Seed::current(20251);
 
     fn find(kind: Kind) -> st::Site {
-        (0..60)
-            .flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a, -r), (a, r), (-r, a), (r, a)]))
-            .find_map(|(rx, rz)| st::site(SEED, rx, rz).filter(|s| s.kind == kind))
-            .unwrap()
+        st::find(SEED, kind, 0, 0, 12000).unwrap()
     }
 
-    /// Serveur dont les chunks autour du site sont charges.
-    fn around(s: &st::Site) -> Server {
+    /// La case du monde d'une case de l'ouvrage (sa premiere piece, tournee).
+    fn at(s: &st::Site, d: [i32; 3]) -> [i32; 3] {
+        st::layout_of(SEED, s).unwrap().pieces[0].world(d)
+    }
+
+    /// Serveur dont les chunks a `r` blocs du site sont charges.
+    fn around(s: &st::Site, r: i32) -> Server {
         let mut srv = Server::new(SEED.n, None);
-        for cz in (s.z - 40).div_euclid(16)..=(s.z + 40).div_euclid(16) {
-            for cx in (s.x - 40).div_euclid(16)..=(s.x + 40).div_euclid(16) {
+        for cz in (s.z - r).div_euclid(16)..=(s.z + r).div_euclid(16) {
+            for cx in (s.x - r).div_euclid(16)..=(s.x + r).div_euclid(16) {
                 srv.world.ensure((cx, cz));
             }
         }
@@ -878,8 +880,8 @@ mod tests {
     #[test]
     fn villagers_are_born_once_with_a_job_site() {
         let s = find(Kind::Village);
-        let mut srv = around(&s);
-        let houses = st::lots(SEED, &s).iter().filter(|l| matches!(l.0, st::Lot::House(_))).count();
+        let mut srv = around(&s, st::VILLAGE_REACH + 8);
+        let houses = st::homes(SEED, &s).len();
         assert_eq!(srv.world.new_homes.len(), houses);
         srv.settle_villagers();
         let folk: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| m.kind == mk::VILLAGER).collect();
@@ -889,11 +891,12 @@ mod tests {
         let sites: usize = srv.world.pois.values().flatten().filter(|p| srv.world.get(**p).is_some_and(|(b, _)| crate::world::is_job_site(b))).count();
         assert!(sites >= houses, "{sites} postes pour {houses} maisons");
         // Les coffres des maisons sont garnis du butin des maisons, pas de celui des mines.
-        let home = st::lots(SEED, &s).into_iter().find(|l| matches!(l.0, st::Lot::House(_))).unwrap();
-        let chest = [home.1 - 2, home.3 + 1, home.2 + 2];
+        let home = st::homes(SEED, &s)[0];
+        let chest = home.world([-2, 1, 2]);
         assert_eq!(srv.world.chests[&chest], shared::gen::chest_loot(0, SEED, chest, st::LOOT_HOUSE));
         // Recharger le chunk ne fait pas renaitre les habitants : il est marque comme modifie.
-        let key = ((home.1 + 2).div_euclid(16), (home.2 + 2).div_euclid(16));
+        let bed = home.world([2, 1, 2]);
+        let key = (bed[0].div_euclid(16), bed[2].div_euclid(16));
         assert!(srv.world.chunks[&key].modified);
     }
 
@@ -1222,8 +1225,8 @@ mod tests {
     fn temple_trap_shoots_and_tomb_trap_explodes() {
         // Temple : franchir la corde fait tirer les deux distributeurs.
         let s = find(Kind::Temple);
-        let mut srv = around(&s);
-        let droppers = [[s.x - 3, s.y + 2, s.z - 2], [s.x + 3, s.y + 2, s.z - 2]];
+        let mut srv = around(&s, 40);
+        let droppers = [at(&s, [-3, 2, -2]), at(&s, [3, 2, -2])];
         for d in droppers {
             assert_eq!(items::count(&srv.world.chests[&d], items::ARROW), 16, "distributeur charge");
         }
@@ -1231,7 +1234,8 @@ mod tests {
             srv.tick_signal();
         }
         assert!(srv.projs.is_empty(), "au repos, rien ne part");
-        let _rx = player(&mut srv, [s.x as f64 + 0.5, s.y as f64 + 1.0, s.z as f64 - 1.5]);
+        let wire = at(&s, [0, 1, -2]);
+        let _rx = player(&mut srv, [wire[0] as f64 + 0.5, wire[1] as f64, wire[2] as f64 + 0.5]);
         for _ in 0..8 {
             srv.tick_signal();
         }
@@ -1247,19 +1251,21 @@ mod tests {
 
         // Tombe : marcher sur la dalle amorce la charge, qui emporte les coffres.
         let s = find(Kind::Kofun);
-        let mut srv = around(&s);
-        let chest = [s.x + 2, s.y + 1, s.z + 2];
+        let mut srv = around(&s, 40);
+        let chest = at(&s, [2, 1, 2]);
         assert_eq!(srv.world.get(chest).map(|x| x.0), Some(CHEST));
         assert!(srv.world.chests[&chest].iter().flatten().count() >= 1);
-        let _rx = player(&mut srv, [s.x as f64 + 0.5, s.y as f64 + 1.0, s.z as f64 + 0.5]);
+        let plate = at(&s, [0, 1, 0]);
+        let _rx = player(&mut srv, [plate[0] as f64 + 0.5, plate[1] as f64, plate[2] as f64 + 0.5]);
         for _ in 0..4 {
             srv.tick_signal();
         }
-        assert_eq!(srv.world.get([s.x, s.y - 1, s.z]), Some((EXPLOSIVE, 1)), "amorcee");
+        let charge = at(&s, [0, -1, 0]);
+        assert_eq!(srv.world.get(charge), Some((EXPLOSIVE, 1)), "amorcee");
         for _ in 0..(5.0 / DT) as usize {
             srv.tick_primed();
         }
-        assert_eq!(srv.world.get([s.x, s.y - 1, s.z]).map(|x| x.0), Some(AIR));
+        assert_eq!(srv.world.get(charge).map(|x| x.0), Some(AIR));
         assert_eq!(srv.world.get(chest).map(|x| x.0), Some(AIR), "le souffle detruit le tresor");
     }
 }

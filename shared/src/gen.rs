@@ -2704,8 +2704,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
         }
     }
 
-    // Generation 2 : les galeries creusees apres le relief (vers et ravins, voir `anagura`).
+    // Generation 2 : le terrain epouse les structures (la barbe, E5), puis les galeries creusees apres le relief (vers
+    // et ravins, voir `anagura`).
     if seed.deep() {
+        crate::structures::beard(&mut c, seed, cx, cz, &mut hs);
         crate::anagura::carve(&mut c, seed.n, cx, cz, &hs);
     }
 
@@ -3272,9 +3274,14 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
 
     // Arbres : on parcourt aussi les colonnes voisines, aussi loin que le plus large des arbres peut s'etendre.
     let grounds = Grounds::new(seed, x0, z0);
+    // Generation 2 : pas d'arbre sur les structures ni sur le terrain qui les epouse.
+    let built = if seed.deep() { crate::structures::near_area(seed, x0 - FAR, z0 - FAR, x0 + 15 + FAR, z0 + 15 + FAR) } else { Vec::new() };
     for z in z0 - FAR..z0 + 16 + FAR {
         for x in x0 - FAR..x0 + 16 + FAR {
             let Some((h, kind, wood, r)) = sprout(seed, x, z) else { continue };
+            if !built.is_empty() && crate::structures::claimed(&built, x, z) {
+                continue;
+            }
             // Les arbres tombes se posent a part (`fallen_trees`).
             if fallen_of(seed, x, z, kind).is_some() {
                 continue;
@@ -4406,6 +4413,18 @@ mod tests {
                 }
             }
             println!("monde {dim} : {:.1} ms par chunk, {:.1} ms au pire", began.elapsed().as_secs_f64() * 1000.0 / 81.0, worst.as_secs_f64() * 1000.0);
+        }
+        // La generation 2, a l'origine puis autour d'un village (les structures et leur barbe).
+        let deep = Seed::current(7);
+        let v = crate::structures::find(deep, crate::structures::Kind::Village, 0, 0, 6000).unwrap();
+        for (name, (x, z)) in [("origine", (0, 0)), ("village", (v.x, v.z))] {
+            let began = std::time::Instant::now();
+            for cz in -4..=4 {
+                for cx in -4..=4 {
+                    std::hint::black_box(generate(0, deep, (x >> 4) + cx, (z >> 4) + cz));
+                }
+            }
+            println!("generation 2, {name} : {:.1} ms par chunk", began.elapsed().as_secs_f64() * 1000.0 / 81.0);
         }
     }
 
