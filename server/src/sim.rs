@@ -365,6 +365,8 @@ impl Server {
                     _ => {}
                 }
             }
+            // Les lianes de Yomi : leur appui, leur bout et leur corps (voir `yomi`).
+            _ if shared::yomi::is_vine(b) => self.yomi_vine_react(p, b),
             _ if items::needs_support(b) => {
                 // Le support est dessous, ou sur le cote pour ce qui s'accroche aux murs.
                 let support = self.world.get(add(p, items::support_dir(b, m)));
@@ -659,6 +661,13 @@ impl Server {
         // Le bouton de glycine celeste monte, se ramifie ou fane.
         if b == shared::glycine::BUD {
             return self.glycine_grow(p, m);
+        }
+        // Les mousses de Yomi redeviennent roche sous un bloc qui cache la lumiere ; le bout des lianes de Yomi pousse.
+        if shared::yomi::is_nylium(b) {
+            return self.tick_nylium(p);
+        }
+        if matches!(b, shared::yomi::SHIDARE | shared::yomi::NEJIRE) {
+            return self.tick_yomi_vine(p, b, m);
         }
         // Le kombu pousse dans l'eau.
         if blocks::is_kelp(b, m) {

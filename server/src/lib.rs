@@ -79,6 +79,7 @@ mod nouka;
 mod sommeil;
 mod sim;
 mod village;
+mod yomi;
 mod wagons;
 mod world;
 
@@ -4238,7 +4239,7 @@ impl Server {
             // La chaine suit l'axe de la face visee ; le hiraishin s'y adosse et pointe vers le joueur.
             // Le tronc prolonge la face visee : debout sur un sol ou sous un plafond, couche contre un cote
             // (RotatedPillarBlock.getStateForPlacement).
-            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || b == shared::ishi::block(shared::ishi::JADE_PILIER) => shared::woods::axis_meta(normal),
+            b if shared::woods::is_pillar(b) || b == blocks::DORO_NE || b == blocks::WARA || shared::ishi::is_pillar(b) => shared::woods::axis_meta(normal),
             // Le shakujo celeste pointe vers la face visee ; sur le bout d'un shakujo tourne de meme, a l'inverse.
             shared::shakujo::SHAKUJO => {
                 let behind = self.world.get(shared::signal::add(cell, shared::signal::neg(normal))).filter(|(b, _)| *b == shared::shakujo::SHAKUJO).map(|x| x.1);

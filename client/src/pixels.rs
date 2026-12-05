@@ -740,8 +740,9 @@ pub(crate) fn planks_rgb(essence: u8) -> [u32; 4] {
 
 /// Les dix essences, dans l'ordre de `shared::woods` : hinoki, sugi, shirakaba, kusu, matsu, keyaki, hirugi,
 /// sakura, yanagi, kaede ; puis le bambou, dont seules les planches servent telles quelles (ses autres tuiles sont
-/// dessinees a part, `bamboo_tiles`).
-const WOOD_LOOKS: [WoodLook; 11] = [
+/// dessinees a part, `bamboo_tiles`) ; puis les deux tiges de Yomi, kurenai et asagi (leurs places de feuillage et
+/// de pousse sont repeintes par `yomi_tiles`).
+const WOOD_LOOKS: [WoodLook; 13] = [
     // Hinoki : l'ecorce rousse et le parquet clair de toujours, un feuillage vert franc.
     WoodLook {
         bark: (&BARK, BARK_PAL, false),
@@ -830,6 +831,22 @@ const WOOD_LOOKS: [WoodLook; 11] = [
         leaves: BAMBOO_LEAF_PAL,
         sapling: (&TAKENOKO_SHOOT, TAKENOKO_PAL),
     },
+    // Kurenai : une tige rouge sang aux veines roses, un bois pourpre.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x3A0C16), ('b', 0x5E1626), ('c', 0x7E2236), ('d', 0xB0405A)], false),
+        rings: &[('a', 0x3A0C16), ('b', 0x6A1A2C), ('c', 0x8C3A52), ('d', 0xA6506A)],
+        planks: &[('a', 0x4A1A2C), ('b', 0x6C2A44), ('c', 0x823650), ('d', 0x5A2238)],
+        leaves: &[('a', 0x5E0E14), ('b', 0x8A1A1E), ('c', 0xB02A2C), ('p', 0x8A1A1E), ('q', 0xB02A2C)],
+        sapling: (&SPROUT, &[('p', 0x8A1A1E), ('q', 0xB02A2C), ('t', 0x6A1A2C)]),
+    },
+    // Asagi : une tige bleu-vert, sombre, veinee de lueurs claires ; un bois sarcelle.
+    WoodLook {
+        bark: (&BARK, &[('a', 0x0E2A2C), ('b', 0x184444), ('c', 0x226060), ('d', 0x3FB0A0)], false),
+        rings: &[('a', 0x0E2A2C), ('b', 0x226060), ('c', 0x3A8A86), ('d', 0x52A89E)],
+        planks: &[('a', 0x1C4A4A), ('b', 0x2A6A66), ('c', 0x36807A), ('d', 0x245C58)],
+        leaves: &[('a', 0x0C4E48), ('b', 0x167A72), ('c', 0x22A496), ('p', 0x167A72), ('q', 0x22A496)],
+        sapling: (&SPROUT, &[('p', 0x167A72), ('q', 0x22A496), ('t', 0x184444)]),
+    },
 ];
 /// Les feuillages orange et dore du kaede.
 const KAEDE_ORANGE_PAL: &Pal = &[('a', 0x9A3E10), ('b', 0xC45A18), ('c', 0xE07A28), ('p', 0xF0A030), ('q', 0xFFD070)];
@@ -874,6 +891,7 @@ fn woods(img: &mut Img) {
     foliage(KAEDE_ORANGE_PAL, w::KAEDE, 870).blit(img, w::tile_of(w::KAEDE, w::T_ORANGE), 255);
     foliage(KAEDE_GOLD_PAL, w::KAEDE, 880).blit(img, w::tile_of(w::KAEDE, w::T_GOLD), 255);
     bamboo_tiles(img);
+    yomi_tiles(img);
 }
 
 /// La botte de bambou : des tiges vertes serrees, leurs noeuds decales (la palissade, en vert) ; ecorcee, les
@@ -10399,4 +10417,208 @@ mod tests {
             assert!(p[2] > p[0], "tuile {tile} pas bleue : {p:?}");
         }
     }
+}
+
+// ---------------------------------------------------------------- Yomi (E8a)
+
+/// Le champignon kurenai : un chapeau rouge pique de jaune, un pied pale ; l'asagi, sarcelle pique d'orange.
+const YOMI_FUNGUS: Map = [
+    "................",
+    "................",
+    "................",
+    ".....cccccc.....",
+    "...ccsccccscc...",
+    "..cccccccccccc..",
+    "..ccsccccsccdc..",
+    "...ddccccccdd...",
+    ".....dd..dd.....",
+    ".......pp.......",
+    ".......pp.......",
+    "......ppqp......",
+    ".......pp.......",
+    ".......pq.......",
+    "......pppp......",
+    "................",
+];
+/// Les racines : des brins qui montent du sol et se courbent.
+const YOMI_ROOTS: Map = [
+    "................",
+    "................",
+    "....r.......r...",
+    "...r.....r...r..",
+    "...r....r....r..",
+    "....r...r...r...",
+    "....r...r...r...",
+    ".r..rr..r..rr...",
+    "..r..r..r..r..r.",
+    "..r..r.rr..r..r.",
+    "..rr.r.r...r.rr.",
+    "...r.rrr..rr.r..",
+    "...rr.rr..r.rr..",
+    "....r.rr.rr.r...",
+    "....rrrrrrrrr...",
+    "................",
+];
+/// Les pousses de Yomi : de courtes pointes sarcelle.
+const YOMI_SPROUTS: Map = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "..s.........s...",
+    "..s...s.....s...",
+    ".ss...s..s..ss..",
+    ".s...ss..s...s..",
+    ".s..s.s..ss..s..",
+    "ss..s.s.s.s.ss..",
+    "s..ss.ss..s..s.s",
+    "s.ss..s...ss.s.s",
+    "................",
+];
+/// La liane qui pend (ou monte) : son bout, son corps.
+const YOMI_VINE_TIP: Map = [
+    "...v.....v...v..",
+    "...v.....vv..v..",
+    "..vv......v..vv.",
+    "..v......vv...v.",
+    "..vl.....v...lv.",
+    "...v.....vl...v.",
+    "...vv.....v...v.",
+    "....v.....v..vv.",
+    "...lv....vv..v..",
+    "....v....l...v..",
+    "....l.........l.",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+];
+const YOMI_VINE: Map = [
+    "...v.....v...v..",
+    "...v.....vv..v..",
+    "..vv......v..vv.",
+    "..v......vv...v.",
+    "..vl.....v...lv.",
+    "...v.....vl...v.",
+    "...vv.....v...v.",
+    "....v.....v..vv.",
+    "...lv....vv..v..",
+    "...v.....v...v..",
+    "..vv.....vv..vl.",
+    "..v.......v...v.",
+    "..v......lv...v.",
+    "..vv......v..vv.",
+    "...v.....vv..v..",
+    "...v.....v...v..",
+];
+/// L'eclat de sekiei : un cristal blanc, ses faces.
+const SEKIEI_SHARD: Map = [
+    "................",
+    "................",
+    "..........kk....",
+    ".........kwwk...",
+    "........kwhwk...",
+    ".......kwhwwk...",
+    "......kwhwwk....",
+    ".....kwwhwk.....",
+    "....kwwwwk......",
+    "...kwwgwk.......",
+    "..kwwggk........",
+    "..kwggk.........",
+    "...kkk..........",
+    "................",
+    "................",
+    "................",
+];
+
+/// Les tuiles des blocs de Yomi (`shared::yomi::tile`) et des familles du sekiei et du basalte.
+fn yomi_tiles(img: &mut Img) {
+    use shared::woods as w;
+    let rock = Canvas::tiled(&STONE, ABYSS_PAL).sprinkle(&["c"], ABYSS_PAL, 26, 1167).sprinkle(&["a"], ABYSS_PAL, 20, 1168).sprinkle(&["cc", "c."], ABYSS_PAL, 5, 1169).sprinkle(&["d"], ABYSS_PAL, 10, 1170);
+    // La mousse asagi ; les flancs des deux mousses, la roche frangee.
+    const ASAGI_MOSS: &Pal = &[('a', 0x0E4A46), ('b', 0x16645E), ('c', 0x1F8A7E), ('d', 0x34B8A4)];
+    Canvas::tiled(&GRASS, ASAGI_MOSS).sprinkle(&["c", "b", "a"], ASAGI_MOSS, 30, 1161).sprinkle(&["d"], ASAGI_MOSS, 14, 1162).blit(img, t::YOMI0, 255);
+    rock.clone().over(&Canvas::cutout(&CAP, &[('g', 0x8E1E2A), ('h', 0xB42E34), ('d', 0x6A1420)])).blit(img, t::YOMI0 + 1, 255);
+    rock.clone().over(&Canvas::cutout(&CAP, &[('g', 0x16645E), ('h', 0x1F8A7E), ('d', 0x0E4A46)])).blit(img, t::YOMI0 + 2, 255);
+    // La terre des ames : une terre brune et sombre ou affleurent des visages.
+    plain(0x4A3A30, 0.14, 40, 1171).sprinkle(&["a.a", "...", ".a."], &[('a', 0x2A201A)], 5, 1172).blit(img, t::YOMI0 + 3, 255);
+    // Le chōchin-take : une lanterne de papier orange, ses cotes sombres, sa lumiere qui perce.
+    drawn(true, |x, y| {
+        let rib = (x as i32 % 8 == 0) || (y as i32 % 11 == 0);
+        let glow = shared::util::hash(x as i32 / 2, y as i32 / 2, 0, 1173) % 9 == 0;
+        0xFF00_0000 | if rib { 0xB45A24 } else if glow { 0xFFE4A0 } else { tone(0xF0A048, 1.0 + ((shared::util::hash(x as i32, y as i32, 0, 1174) & 7) as f32 - 3.5) * 0.02) }
+    })
+    .blit(img, t::YOMI0 + 4, 255);
+    Canvas::cutout(&YOMI_SPROUTS, &[('s', 0x1F8A7E)]).blit(img, t::YOMI0 + 5, 255);
+    // Le minerai de sekiei : des eclats blancs dans la roche de Yomi.
+    rock.clone().over(&Canvas::cutout(&ORE, &[('o', 0xE8E2DA), ('h', 0xFFFFFF), ('k', 0xB8ACA4)])).blit(img, t::YOMI0 + 6, 255);
+    Canvas::item(&SEKIEI_SHARD, &[('k', 0x8A8280), ('w', 0xEEE8E2), ('h', 0xFFFFFF), ('g', 0xCFC6C0)]).blit(img, shared::yomi::SEKIEI_ICON, 255);
+    // Les blocs de reishi (les chapeaux), les champignons, les racines, les lianes de chaque tige.
+    for (e, base, light, dark, spot, stem) in [(w::KURENAI, 0x8A1A1E, 0xB02A2C, 0x5E0E14, 0xF0C040, 0xE8D8C0), (w::ASAGI, 0x167A72, 0x22A496, 0x0C4E48, 0xF08A30, 0xD8E0D0)] {
+        drawn(true, move |x, y| {
+            let bump = shared::util::hash(x as i32 / 3, y as i32 / 3, e as i32, 1180) % 5;
+            let fine = ((shared::util::hash(x as i32, y as i32, e as i32, 1181) & 7) as f32 - 3.5) * 0.03;
+            0xFF00_0000 | tone(match bump { 0 => light, 1 => dark, _ => base }, 1.0 + fine)
+        })
+        .blit(img, w::tile_of(e, w::T_LEAVES), 255);
+        Canvas::cutout(&YOMI_FUNGUS, &[('c', base), ('d', dark), ('s', spot), ('p', stem), ('q', tone(stem, 0.85))]).blit(img, w::tile_of(e, w::T_SAPLING), 255);
+        Canvas::cutout(&YOMI_ROOTS, &[('r', light)]).blit(img, w::tile_of(e, w::T_MOSAIC), 255);
+        let vine: &Pal = &[('v', light), ('l', if e == w::KURENAI { 0xF07050 } else { 0x7AF0D8 })];
+        // La nejire-zuru monte : son bout est en haut.
+        let tip: Vec<&str> = if e == w::KURENAI { YOMI_VINE_TIP.to_vec() } else { YOMI_VINE_TIP.iter().rev().copied().collect() };
+        Canvas::cutout(&tip, vine).blit(img, w::tile_of(e, w::T_ORANGE), 255);
+        Canvas::cutout(&YOMI_VINE, vine).blit(img, w::tile_of(e, w::T_GOLD), 255);
+    }
+    // Le sekiei : un blanc laiteux a peine veine ; sculpte, en pilier, en briques ; le basalte poli et lisse.
+    let at = |k: u16| t::ISHI0 + k;
+    let grain = |x: f32, y: f32, seed: u32| ((shared::util::hash(x as i32, y as i32, 0, seed) & 7) as f32 - 3.5) * 0.012;
+    const QUARTZ: u32 = 0xECE6DE;
+    for (k, seed) in [(439u16, 1190u32), (440, 1191), (441, 1192)] {
+        drawn(true, move |x, y| 0xFF00_0000 | tone(QUARTZ, 1.0 + grain(x, y, seed))).blit(img, at(k), 255);
+    }
+    let n = N as f32;
+    drawn(true, move |x, y| {
+        let ring = (x - n * 0.5 + 0.5).abs().max((y - n * 0.5 + 0.5).abs());
+        let k = if ring > n * 0.5 - 1.5 || (ring > n * 0.3 - 1.0 && ring < n * 0.3 + 1.0) { 0.82 } else { 1.0 };
+        0xFF00_0000 | tone(QUARTZ, k + grain(x, y, 1193))
+    })
+    .blit(img, at(442), 255);
+    drawn(true, move |x, y| {
+        let band = y < 2.0 || y > n - 3.0 || (y > n * 0.5 - 2.0 && y < n * 0.5 + 1.0) || ((y > 6.0 && y < n - 7.0) && (x < 2.0 || x > n - 3.0));
+        0xFF00_0000 | tone(QUARTZ, if band { 0.8 } else { 1.0 } + grain(x, y, 1194))
+    })
+    .blit(img, at(443), 255);
+    drawn(true, move |x, y| {
+        let ring = (x - n * 0.5 + 0.5).abs().max((y - n * 0.5 + 0.5).abs());
+        0xFF00_0000 | tone(QUARTZ, if (ring / 3.0) as i32 % 2 == 1 { 0.9 } else { 1.0 } + grain(x, y, 1195))
+    })
+    .blit(img, at(444), 255);
+    drawn(true, move |x, y| {
+        let u = x % 8.0;
+        0xFF00_0000 | tone(QUARTZ, if u < 1.0 { 0.84 } else if u > 6.5 { 1.04 } else { 1.0 } + grain(x, y, 1196))
+    })
+    .blit(img, at(445), 255);
+    drawn(true, move |x, y| {
+        let row = (y / 8.0).floor() as i32;
+        let shift = if row % 2 == 0 { 0.0 } else { 8.0 };
+        let (u, v) = ((x + shift) % 16.0, y % 8.0);
+        0xFF00_0000 | tone(QUARTZ, if u < 1.0 || v < 1.0 { 0.8 } else { 1.0 } + grain(x, y, 1197))
+    })
+    .blit(img, at(446), 255);
+    const BASALT: u32 = 0x4A4A50;
+    drawn(true, move |x, y| {
+        let ring = (x - n * 0.5 + 0.5).abs().max((y - n * 0.5 + 0.5).abs());
+        0xFF00_0000 | tone(BASALT, if ring > n * 0.5 - 1.5 { 0.7 } else if (ring / 4.0) as i32 % 2 == 1 { 0.92 } else { 1.04 } + grain(x, y, 1198) * 3.0)
+    })
+    .blit(img, at(447), 255);
+    drawn(true, move |x, y| {
+        let u = x % 6.0;
+        0xFF00_0000 | tone(BASALT, if u < 1.0 { 0.78 } else { 1.0 } + grain(x, y, 1199) * 3.0)
+    })
+    .blit(img, at(448), 255);
+    plain(0x48484C, 0.08, 30, 1200).blit(img, at(449), 255);
 }

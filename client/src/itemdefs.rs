@@ -868,6 +868,8 @@ pub fn design(id: Id) -> Kit {
             }
         }
         EMBER_CRYSTAL => crystals(k, mp(0xF08A24, Pat::Glow), mp(0x4A2E2E, Pat::Speck)),
+        // L'eclat de sekiei : un cristal laiteux sur un caillou de roche de Yomi.
+        shared::yomi::SEKIEI => crystals(k, mp(0xEEE8E2, Pat::Speck), mp(0x5A2A2E, Pat::Speck)),
         // L'Œil de Ryūjin : une bille d'ambre qui luit, sa pupille fendue d'encre, un reflet clair.
         shared::jingu::RYUJIN_ME => {
             k.ball([0.0, 4.4, 0.0], 4.4, mp(0xECA828, Pat::Glow));

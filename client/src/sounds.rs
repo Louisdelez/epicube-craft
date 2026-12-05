@@ -66,6 +66,11 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         // Les essences de bois : le feuillage et la pousse bruissent, le tronc et les planches sonnent le bois.
         _ if shared::woods::is_leaves(b) || shared::woods::is_sapling(b) => ("herbe", "terre"),
         _ if shared::woods::of(b).is_some() => ("bois", "bois"),
+        // Yomi : la mousse, la terre des ames, les champignons, les racines, les pousses et les lianes, la terre et
+        // l'herbe ; les blocs de reishi et le chōchin-take, un bois tendre.
+        _ if shared::yomi::is_nylium(b) || shared::yomi::is_floor_plant(b) || shared::yomi::is_vine(b) => ("herbe", "terre"),
+        shared::yomi::TAMA_TSUCHI => ("sable", "terre"),
+        shared::yomi::KOBU | shared::yomi::KOBU_ASAGI | shared::yomi::CHOCHIN => ("herbe", "bois"),
         // L'akagane ouvrage sonne le metal.
         _ if shared::copper::of(b).is_some() => ("pierre", "metal"),
         _ => ("pierre", "pierre"),

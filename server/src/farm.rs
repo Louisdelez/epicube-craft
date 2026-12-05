@@ -265,6 +265,10 @@ impl Server {
 
     /// L'engrais fait pousser d'un coup ce qui prendrait des minutes.
     pub(crate) fn fertilize(&mut self, pos: [i32; 3], b: B, m: u8) -> bool {
+        // Les champignons, les mousses, la roche et les lianes de Yomi (voir `yomi`).
+        if let Some(took) = self.yomi_fertilize(pos, b, m) {
+            return took;
+        }
         match b {
             // Comme la poudre d'os : 2 a 5 stades d'un coup.
             WHEAT | CARROT | SOY | STEM | SUIKA_STEM if crop_stage(m) < CROP_RIPE => {

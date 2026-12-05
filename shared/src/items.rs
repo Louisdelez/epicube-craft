@@ -476,8 +476,8 @@ pub const EZU: Id = LATE_BASE + 74;
 pub const UMI_KOKORO: Id = LATE_BASE + 75;
 /// L'iō, le soufre (quatre iō-toge ; neuf font une funki-ishi).
 pub const IO: Id = LATE_BASE + 76;
-/// Fin (exclue) : apres la clé maudite (`shiren::KAGI_MAGA`).
-pub const LATE_END: Id = LATE_BASE + 234;
+/// Fin (exclue) : apres l'eclat de sekiei (`yomi::SEKIEI`).
+pub const LATE_END: Id = LATE_BASE + 235;
 
 /// La matiere d'une armure d'omugai, au rang des bajo (`bajo`) : fer 2, or 3, diamant 4, tamahagane 5, akagane 6.
 pub fn omugai_yoroi(id: Id) -> Option<u8> {
@@ -1218,6 +1218,8 @@ pub fn icon(id: Id) -> u16 {
             t::KONAYUKI_BUCKET_ICON
         } else if id == crate::jingu::RYUJIN_ME {
             t::RYUJIN_ME_ICON
+        } else if id == crate::yomi::SEKIEI {
+            crate::yomi::SEKIEI_ICON
         } else if id == crate::shiren::KAGI || id == crate::shiren::KAGI_MAGA {
             t::KAGI_ICON + (id - crate::shiren::KAGI)
         } else if id == crate::yoroikake::YOROI_KAKE {
@@ -1282,6 +1284,8 @@ pub fn place_block(id: Id) -> Option<B> {
         _ if id == HAIGOKE_SHIKI_UE as Id => None,
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
         _ if id == HIRUGI_TSURI as Id => None,
+        // Le corps d'une liane de Yomi vient de lui-meme ; on pose son bout.
+        _ if id == crate::yomi::SHIDARE_PLANT as Id || id == crate::yomi::NEJIRE_PLANT as Id => None,
         _ if crate::blocks::is_hozuki(id as B) => None,
         _ if crate::blocks::is_block_item(id) && !matches!(id as B, WATER | LAVA | WHEAT | CARROT | WIRE | PISTON_HEAD | TRIPWIRE | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | FIRE) => Some(id as B),
         _ => None,
@@ -1318,7 +1322,7 @@ pub fn support_dir(b: B, m: u8) -> [i32; 3] {
         // La tokonoma, a la face qu'elle a dans le dos.
         _ if crate::tokonoma::is(b) => crate::tokonoma::support(m),
         crate::kakejiku::KAKEJIKU => crate::signal::neg(crate::kakejiku::face(m)),
-        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI => [0, 1, 0],
+        crate::flowers::KUSUDAMA | HOZUKI | HOZUKI_PLANT | HIGENE | HAIGOKE_TARE | HIRUGI_TSURI | crate::yomi::SHIDARE | crate::yomi::SHIDARE_PLANT => [0, 1, 0],
         // La cabosse tient au tronc qu'elle touche.
         KAKAO => crate::signal::DIRS4[crate::kakao::dir(m) as usize],
         // Le saru-no-koshikake tient au flanc qu'il touche.
@@ -1380,6 +1384,10 @@ pub fn support_ok(b: B, below: B) -> bool {
         _ if crate::flowers::tall(b) => matches!(below, GRASS | DIRT | MOSS | NE_TSUCHI | DORO | DORO_NE | ARETSUCHI | FUYODO | KINSHI | CRIMSON_MOSS | FARMLAND) || below == b,
         _ if crate::kusa::any(b) => crate::kusa::holds(b, below),
         ONIBI | REISHI => below == SOUL_SAND,
+        // Les champignons, racines et pousses de Yomi (FungusBlock, RootsBlock, NetherSproutsBlock.mayPlaceOn) ; les
+        // lianes sous (ou sur) une face pleine ou leur pareille.
+        _ if crate::yomi::is_floor_plant(b) => crate::yomi::plant_soil(below),
+        _ if crate::yomi::is_vine(b) => crate::yomi::vine_holds(b, below, 0),
         STALACTITE => opaque(below) || below == STALACTITE,
         crate::kanketsu::TOGE => opaque(below) || below == b,
         LOTUS => below == WATER,
@@ -1589,7 +1597,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA | CRIMSON_MOSS | crate::yomi::ASAGI_KOKE | crate::yomi::SEKIEI_ORE | crate::yomi::ME)
         || crate::mods::with(b, |_| ()).is_some();
     // Les oeufs d'umigame ne se prennent qu'au Toucher de soie, tous ensemble.
     if b == UMIGAME_TAMAGO {
@@ -1617,6 +1625,12 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     }
     if ench.level(e::SILK_TOUCH) > 0 && silky {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Les lianes de Yomi : leur bout au Toucher de soie ; sinon une chance sur trois, plus avec la Fortune.
+    if crate::yomi::is_vine(b) {
+        let head = vec![Stack::new(crate::yomi::vine_head(b) as Id, 1)];
+        let fortune = ench.level(e::FORTUNE);
+        return if ench.level(e::SILK_TOUCH) > 0 || rng.chance(crate::yomi::vine_drop_chance(fortune)) { head } else { vec![] };
     }
     // La liane tsuta ne se recolte qu'aux ciseaux, Toucher de soie ou non (`drops_by`).
     if matches!(b, TSUTA | HOTARU | HIGENE | HAIGOKE_TARE) {
@@ -1672,6 +1686,11 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     }
     if held == Some(SHEARS) && matches!(b, HIGENE | HAIGOKE_TARE) {
         return vec![Stack::new(b as Id, 1)];
+    }
+    // Les pousses de Yomi et les lianes de Yomi (leur bout) aux ciseaux.
+    if held == Some(SHEARS) && (b == crate::yomi::ME || crate::yomi::is_vine(b)) {
+        let item = if b == crate::yomi::ME { b } else { crate::yomi::vine_head(b) };
+        return vec![Stack::new(item as Id, 1)];
     }
     // Le sable et le gravier a fouiller ne rendent rien (leur objet ne sort qu'au hake).
     if crate::hakkutsu::is(b) {
@@ -1767,6 +1786,8 @@ pub fn block_xp(b: B, m: u8, rng: &mut Rng) -> u32 {
         DIAMOND_ORE => rng.range(3, 8) as u32,
         // Le gunjo, comme le lapis-lazuli : 2 a 5.
         GUNJO_ORE => rng.range(2, 6) as u32,
+        // Le sekiei, comme le quartz du Nether : 2 a 5.
+        crate::yomi::SEKIEI_ORE => rng.range(2, 6) as u32,
         // Le maizōkin, comme le minerai d'emeraude : 3 a 7.
         crate::maizokin::MAIZOKIN => rng.range(3, 8) as u32,
         SPAWNER => rng.range(15, 44) as u32,
@@ -1847,7 +1868,17 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
         ABYSS_PORTAL if m & 2 != 0 => vec![],
-        CRIMSON_MOSS => one(ABYSS_ROCK as Id, 1),
+        CRIMSON_MOSS | crate::yomi::ASAGI_KOKE => one(ABYSS_ROCK as Id, 1),
+        crate::yomi::SEKIEI_ORE => one(crate::yomi::SEKIEI, 1),
+        // Les pousses de Yomi ne se prennent qu'a la cisaille ; les lianes, une fois sur trois (leur bout).
+        crate::yomi::ME => vec![],
+        _ if crate::yomi::is_vine(b) => {
+            if rng.chance(crate::yomi::vine_drop_chance(0)) {
+                one(crate::yomi::vine_head(b) as Id, 1)
+            } else {
+                vec![]
+            }
+        }
         crate::shinbitsu::SHINBITSU => one(OBSIDIAN as Id, 8),
         // La tige de glycine celeste donne une peche une fois sur deux (0 ou 1, comme le chorus).
         WISTERIA => {
@@ -2024,6 +2055,9 @@ pub fn name(id: Id) -> String {
     }
     if let Some(n) = crate::woods::name(id as B) {
         return n;
+    }
+    if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::yomi::name(id as B)).flatten() {
+        return n.to_string();
     }
     if let Some(n) = crate::mushi::name(id as B) {
         return n.to_string();
@@ -2232,6 +2266,7 @@ pub fn name(id: Id) -> String {
         crate::jingu::RYUJIN_ME => "Œil de Ryūjin",
         crate::shiren::KAGI => "Clé du dōjō",
         crate::shiren::KAGI_MAGA => "Clé du dōjō maudite",
+        crate::yomi::SEKIEI => "Éclat de sekiei",
         DOKYU => "Arbalète dōkyū",
         OMAMORI => "Omamori d'immortalité",
         OMINOUS_BOTTLE => "Fiole du mauvais présage",

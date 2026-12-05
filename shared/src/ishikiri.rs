@@ -36,6 +36,7 @@ fn children(fam: usize) -> &'static [usize] {
         SUMI => &[SUMI_POLI, SUMI_SCULPTE, SUMI_BRIQUES],
         SUMI_POLI => &[SUMI_BRIQUES, SUMI_SCULPTE],
         JADE => &[JADE_PILIER],
+        SEKIEI => &[SEKIEI_PILIER, SEKIEI_SCULPTE, SEKIEI_BRIQUES],
         _ => &[],
     }
 }
@@ -75,6 +76,9 @@ pub fn cuts(id: Id) -> Vec<(Id, u8)> {
         out.push((STONE_SLAB as Id, 2));
         out.push((STONE_STAIRS as Id, 1));
         family_cuts(ISHIGAKI, &mut out, false);
+    } else if b == crate::blocks::BASALT {
+        // Le basalte : le basalte poli.
+        family_cuts(BASALTE_POLI, &mut out, false);
     } else if b == crate::blocks::ZENITH_STONE {
         // La pierre celeste : les briques celestes et leurs formes.
         family_cuts(CELESTE, &mut out, false);

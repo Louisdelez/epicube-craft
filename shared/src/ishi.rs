@@ -133,6 +133,15 @@ pub const FAMS: &[Fam] = &[
     one("pierre_de_ryugu", "Pierre de Ryūgū", B4, 1.5, 6.0, 112),
     one("briques_de_ryugu", "Briques de Ryūgū", B3, 1.5, 6.0, 113),
     one("pierre_de_ryugu_sombre", "Pierre de Ryūgū sombre", B3, 1.5, 6.0, 114),
+    // 62 a 68 (numerotes apres les blocs de Yomi) : le sekiei (le quartz du Nether), sculpte, en pilier (qui se
+    // couche comme un tronc), en briques, lisse ; le basalte poli (couche lui aussi) et le basalte lisse.
+    fam("sekiei", "Sekiei", B3, 0.8, 0.8, 439, 440, 441),
+    fam("sekiei_sculpte", "Sekiei sculpté", B1, 0.8, 0.8, 442, 443, 442),
+    fam("pilier_sekiei", "Pilier de sekiei", B1, 0.8, 0.8, 444, 445, 444),
+    one("briques_sekiei", "Briques de sekiei", B1, 0.8, 0.8, 446),
+    one("sekiei_lisse", "Sekiei lisse", B3, 2.0, 6.0, 441),
+    fam("basalte_poli", "Basalte poli", B1, 1.25, 4.2, 447, 448, 447),
+    one("basalte_lisse", "Basalte lisse", B1, 1.25, 4.2, 449),
 ];
 
 /// Les familles par leur nom, pour les recettes et le monde.
@@ -198,6 +207,13 @@ pub const JADE_PILIER: usize = 58;
 pub const RYUGU: usize = 59;
 pub const RYUGU_BRIQUES: usize = 60;
 pub const RYUGU_SOMBRE: usize = 61;
+pub const SEKIEI: usize = 62;
+pub const SEKIEI_SCULPTE: usize = 63;
+pub const SEKIEI_PILIER: usize = 64;
+pub const SEKIEI_BRIQUES: usize = 65;
+pub const SEKIEI_LISSE: usize = 66;
+pub const BASALTE_POLI: usize = 67;
+pub const BASALTE_LISSE: usize = 68;
 
 /// Les familles de la premiere plage de numeros ; les suivantes viennent apres le sable rouge.
 pub const FIRST: usize = 38;
@@ -221,7 +237,11 @@ pub const END5: B = START5 + (FIFTH - FOURTH) as B * FORMS as B;
 /// Les familles de la cinquieme plage s'arretent ici ; la sixieme vient apres les coraux sango.
 pub const FIFTH: usize = 59;
 pub const START6: B = crate::sango::END;
-pub const END6: B = START6 + (FAMS.len() - FIFTH) as B * FORMS as B;
+pub const END6: B = START6 + (SIXTH - FIFTH) as B * FORMS as B;
+/// Les familles de la sixieme plage s'arretent ici ; la septieme vient apres les blocs de Yomi.
+pub const SIXTH: usize = 62;
+pub const START7: B = crate::yomi::END;
+pub const END7: B = START7 + (FAMS.len() - SIXTH) as B * FORMS as B;
 
 /// Le numero de la premiere forme (le bloc) d'une famille.
 fn base(fam: usize) -> B {
@@ -235,8 +255,10 @@ fn base(fam: usize) -> B {
         START4 + (fam - THIRD) as B * FORMS as B
     } else if fam < FIFTH {
         START5 + (fam - FOURTH) as B * FORMS as B
-    } else {
+    } else if fam < SIXTH {
         START6 + (fam - FIFTH) as B * FORMS as B
+    } else {
+        START7 + (fam - SIXTH) as B * FORMS as B
     }
 }
 
@@ -271,6 +293,8 @@ pub fn of(b: B) -> Option<(usize, u8)> {
         (FOURTH + ((b - START5) / FORMS as B) as usize, ((b - START5) % FORMS as B) as u8)
     } else if (START6..END6).contains(&b) {
         (FIFTH + ((b - START6) / FORMS as B) as usize, ((b - START6) % FORMS as B) as u8)
+    } else if (START7..END7).contains(&b) {
+        (SIXTH + ((b - START7) / FORMS as B) as usize, ((b - START7) % FORMS as B) as u8)
     } else {
         return None;
     };
@@ -281,6 +305,12 @@ pub fn of(b: B) -> Option<(usize, u8)> {
 /// l'ardoise) : le mikage-ishi, le senryoku-gan, l'anzan-gan et l'oya-ishi.
 pub fn natural(b: B) -> bool {
     [MIKAGE, SENRYOKU, ANZAN, OYA].iter().any(|f| block(*f) == b)
+}
+
+/// Les piliers, qui se posent selon la face visee et montrent leurs bouts selon leur axe, comme un tronc : le pilier
+/// de jade lilas, le pilier de sekiei, le basalte poli.
+pub fn is_pillar(b: B) -> bool {
+    [JADE_PILIER, SEKIEI_PILIER, BASALTE_POLI].iter().any(|f| block(*f) == b)
 }
 
 pub fn is_wall(b: B) -> bool {
@@ -349,7 +379,11 @@ pub fn hardness(fam: usize, form: u8) -> (f32, f32) {
 /// Ce que le four fait d'un bloc de pierre : l'ishigaki, les briques et les carreaux d'ardoise se fendent ; la pierre
 /// et les gres se lissent ; l'ardoise de muraille redevient de l'ardoise.
 pub fn smelt(b: B) -> Option<B> {
-    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU), (SUMI_BRIQUES, SUMI_FENDU)];
+    let pairs = [(ISHIGAKI, ISHIGAKI_FENDU), (SAGAN, SAGAN_LISSE), (AKASAGAN, AKASAGAN_LISSE), (ARDOISE_BRIQUES, ARDOISE_BRIQUES_FENDUES), (ARDOISE_CARREAUX, ARDOISE_CARREAUX_FENDUS), (KURO, KURO_FENDU), (SUMI_BRIQUES, SUMI_FENDU), (SEKIEI, SEKIEI_LISSE)];
+    // Le basalte se lisse au four.
+    if b == crate::blocks::BASALT {
+        return Some(block(BASALTE_LISSE));
+    }
     if b == crate::blocks::STONE {
         return Some(block(LISSE));
     }

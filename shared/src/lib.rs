@@ -1,4 +1,6 @@
 //! Code partage entre le client et le serveur d'Epicube Craft.
+// Les plages de blocs s'enchainent (chacune commence a la fin de la precedente) : le compilateur en remonte la chaine.
+#![recursion_limit = "512"]
 pub mod account;
 pub mod blocks;
 pub mod nettaigyo;
@@ -68,6 +70,7 @@ pub mod jingu;
 pub mod kozan;
 pub mod kurayami;
 pub mod shiren;
+pub mod yomi;
 pub mod shukuba;
 pub mod ema;
 pub mod kakejiku;

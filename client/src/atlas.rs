@@ -1099,6 +1099,39 @@ mod palette_pont {
     /// Les tuiles de l'atlas que rien ne peint (entierement transparentes une fois tout dessine : textures, modeles,
     /// icones), par plages, pour savoir ou ranger de nouveaux blocs. Les etoffes des bannieres (`t::DESIGNS`), peintes
     /// en jeu, en font partie mais restent reservees.
+    /// Une planche des tuiles de l'atlas, pour les regarder : TUILES="2760-2815,4535" SORTIE=fichier.png
+    /// cargo test -p client --lib planche_de_tuiles -- --ignored
+    #[test]
+    #[ignore]
+    fn planche_de_tuiles() {
+        let img = super::build();
+        let list: Vec<usize> = std::env::var("TUILES")
+            .unwrap_or_default()
+            .split(',')
+            .filter(|p| !p.is_empty())
+            .flat_map(|p| match p.split_once('-') {
+                Some((a, b)) => (a.trim().parse::<usize>().unwrap()..=b.trim().parse::<usize>().unwrap()).collect::<Vec<_>>(),
+                None => vec![p.trim().parse().unwrap()],
+            })
+            .collect();
+        let (n, cols) = (super::TILE, 8usize);
+        let rows = list.len().div_ceil(cols).max(1);
+        let (w, h) = (cols * n, rows * n);
+        let mut px = vec![40u8; w * h * 4];
+        for (k, t) in list.iter().enumerate() {
+            let (ox, oy) = ((k % cols) * n, (k / cols) * n);
+            for y in 0..n {
+                for x in 0..n {
+                    let i = (((t / 32) * n + y) * super::AT + (t % 32) * n + x) * 4;
+                    if img.0[i + 3] > 0 {
+                        px[((oy + y) * w + ox + x) * 4..][..4].copy_from_slice(&[img.0[i], img.0[i + 1], img.0[i + 2], 255]);
+                    }
+                }
+            }
+        }
+        std::fs::write(std::env::var("SORTIE").unwrap(), crate::assets::encode_png(&px, w as u32, h as u32).unwrap()).unwrap();
+    }
+
     /// cargo test -p client --lib lister_les_tuiles_libres -- --ignored --nocapture
     #[test]
     #[ignore]

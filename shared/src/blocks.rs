@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::shiren::END;
+pub const HIGH_END: B = crate::ishi::END7;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1164,6 +1164,14 @@ pub mod t {
     /// Le maizōkin, dans la pierre et dans l'ardoise : la rangee libre sous les cases d'objets de la sixieme page,
     /// juste au-dessus de l'archeologie (`HORI`).
     pub const MAIZOKIN: u16 = PAGE5 + 1024 + 27 * 32;
+    /// Les blocs de Yomi (`crate::yomi`), dans la place libre de la troisieme page (rangee 22, colonnes 8 a 31) : la
+    /// mousse asagi (dessus), les flancs des deux mousses, la terre des ames, le chōchin-take, les pousses, le
+    /// minerai de sekiei ; l'icone de l'eclat de sekiei.
+    pub const YOMI0: u16 = PAGE3 + 712;
+    /// Les tuiles des deux tiges de Yomi (`woods::tile_of`), seize chacune (rangee 23) : leurs places de feuillage, de
+    /// pousse, de mosaique et de feuillages de plus portent leurs blocs de reishi (les chapeaux), leurs champignons, leurs racines,
+    /// le bout et le corps de leurs lianes.
+    pub const YOMI_WOOD: u16 = PAGE3 + 736;
     pub const SLATE_MAIZOKIN: u16 = MAIZOKIN + 1;
     /// Le daiza du Chika-jingū : son flanc, son dessus vide, son dessus a l'oeil, son dessous.
     pub const DAIZA: u16 = MAIZOKIN + 2;
@@ -1263,6 +1271,7 @@ pub fn shape(b: B) -> Shape {
         SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
         b if crate::sango::is(b) && b >= crate::sango::START + 10 => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
+        _ if crate::yomi::is_floor_plant(b) || crate::yomi::is_vine(b) => Shape::Cross,
         _ if crate::flowers::index(b).is_some() || crate::flowers::tall(b) => Shape::Cross,
         BAMBOO => Shape::Bamboo,
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
@@ -2124,7 +2133,7 @@ pub fn friction(b: B) -> f32 {
 
 /// Ce a quoi l'on grimpe (l'etiquette `climbable`) : l'echelle de corde, les lianes tsuta et hozuki.
 pub fn climbable(b: B) -> bool {
-    matches!(b, ROPE_LADDER | TSUTA | HOZUKI | HOZUKI_PLANT | crate::ashiba::ASHIBA)
+    matches!(b, ROPE_LADDER | TSUTA | HOZUKI | HOZUKI_PLANT | crate::ashiba::ASHIBA) || crate::yomi::is_vine(b)
 }
 
 /// Cube plein qui cache les faces voisines et bloque la lumiere.
@@ -2180,6 +2189,8 @@ pub fn washed_away(b: B) -> bool {
         || crate::flowers::any(b)
         || crate::dyes::carpet_color(b).is_some()
         || crate::woods::is_sapling(b)
+        || crate::yomi::is_floor_plant(b)
+        || crate::yomi::is_vine(b)
 }
 
 /// Ou un fluide peut couler : l'air, un fluide, ou ce qu'il emporte.
@@ -2264,6 +2275,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     if let Some(tile) = crate::woods::tile(b, m, f) {
         return tile;
     }
+    // Les blocs de Yomi.
+    if let Some(tile) = crate::yomi::tile(b, m, f) {
+        return tile;
+    }
     // Une pierre a ishi-mushi a l'air de sa pierre hote.
     if let Some(h) = crate::mushi::host(b) {
         return tile(h, 0, f);
@@ -2272,6 +2287,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     // Le pilier de jade lilas montre ses bouts selon son axe, comme un tronc.
     if b == crate::ishi::block(crate::ishi::JADE_PILIER) {
         return if crate::woods::log_end(m, f) { t::JADE_PILIER } else { t::JADE_PILIER + 1 };
+    }
+    if crate::ishi::is_pillar(b) {
+        let fam = crate::ishi::of(b).map_or(0, |x| x.0);
+        return crate::ishi::FAMS[fam].tiles[if crate::woods::log_end(m, f) { 0 } else { 1 }];
     }
     if let Some((fam, form)) = crate::ishi::of(b) {
         return if crate::ishi::FAMS[fam].tiles[0] != 0 { crate::ishi::tile(fam, f) } else if form == crate::ishi::BLOCK { 0 } else { tile(material(b), 0, f) };
@@ -2618,13 +2637,12 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,
         SPAWNER => t::SPAWNER,
-        CRIMSON_MOSS => {
-            if f == 2 {
-                t::CRIMSON_MOSS
-            } else {
-                t::ABYSS_ROCK
-            }
-        }
+        // Les mousses de Yomi : la mousse dessus, la roche dessous, la roche frangee de mousse sur les flancs.
+        CRIMSON_MOSS => match f {
+            2 => t::CRIMSON_MOSS,
+            3 => t::ABYSS_ROCK,
+            _ => t::YOMI0 + 1,
+        },
         SOUL_SAND => t::SOUL_SAND,
         ONIBI => t::ONIBI,
         FIRE => t::FIRE,
