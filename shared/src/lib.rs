@@ -71,6 +71,7 @@ pub mod kozan;
 pub mod kurayami;
 pub mod shiren;
 pub mod yomi;
+pub mod meido;
 pub mod shukuba;
 pub mod ema;
 pub mod kakejiku;

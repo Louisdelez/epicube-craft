@@ -2299,6 +2299,8 @@ pub enum Yomi {
     Souls,
     /// Coulees de basalte.
     Basalt,
+    /// Bois d'asagi : mousse bleu-vert, champignons asagi (generation 2).
+    Warped,
 }
 
 impl Yomi {
@@ -2308,6 +2310,7 @@ impl Yomi {
             Yomi::Crimson => "Bois de higanbana",
             Yomi::Souls => "Vallée des âmes",
             Yomi::Basalt => "Coulées de basalte",
+            Yomi::Warped => "Bois d'asagi",
         }
     }
 }
@@ -2325,6 +2328,9 @@ impl Cavern {
 }
 
 pub fn yomi_biome(seed: Seed, x: i32, z: i32) -> Yomi {
+    if seed.deep() {
+        return crate::meido::biome(seed, x, z);
+    }
     let (fx, fz) = (x as f64, z as f64);
     let n = noise2(fx * 0.008, fz * 0.008, seed.wrapping_add(45));
     if n > 0.3 {
@@ -2345,6 +2351,12 @@ pub fn in_fortress(seed: Seed, p: [i32; 3]) -> bool {
 }
 
 fn abyss(seed: Seed, cx: i32, cz: i32) -> Chunk {
+    if seed.deep() {
+        let mut c = crate::meido::chunk(seed, cx, cz);
+        crate::toride::build(&mut c, seed, cx, cz);
+        crate::onigashima::build(&mut c, seed, cx, cz);
+        return c;
+    }
     let mut c = Chunk::new();
     let top = YOMI_TOP;
     let rockish = |b: B| b == ABYSS_ROCK || b == BASALT;

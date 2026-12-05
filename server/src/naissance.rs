@@ -46,6 +46,8 @@ fn yomi_monsters(seed: shared::gen::Seed, p: [i32; 3]) -> Vec<Entry> {
         Yomi::Souls => vec![e(mk::SKELETON, 20, 5, 5), e(mk::OKUBI, 50, 4, 4), e(mk::SHADE, 1, 4, 4)],
         Yomi::Crimson => vec![e(mk::YAMA_INOSHISHI, 9, 3, 4), e(mk::INOSHISHI_BITO, 5, 3, 4), e(mk::GAKI, 1, 2, 4)],
         Yomi::Basalt => vec![e(mk::YOGAN_NUPPE, 100, 2, 5), e(mk::OKUBI, 40, 1, 1)],
+        // Le bois d'asagi : seuls les yurei y naissent (les yogan-gani viennent avec les animaux).
+        Yomi::Warped => vec![e(mk::SHADE, 1, 4, 4)],
     }
 }
 
