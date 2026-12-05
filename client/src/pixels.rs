@@ -9506,6 +9506,31 @@ pub fn paint(img: &mut Img) {
         }
     })
     .blit(img, t::KUHAKU_ICON, 255);
+    // Le kumiki (D17d) : du hinoki clair veine ; son devant porte le tenon en queue d'aronde, ses flancs les traits des
+    // assemblages, son dos la mortaise.
+    for face in 0..3u16 {
+        drawn(false, move |x, y| {
+            let edge = x < 1.5 || y < 1.5 || x >= 30.5 || y >= 30.5;
+            let (u, v) = (x - 16.0, y - 16.0);
+            let grain = ((y * 0.9 + (x * 0.35).sin() * 2.0) as i32) % 5 == 0;
+            let mark = match face {
+                // La queue d'aronde : plus large en haut, son col en bas.
+                0 => (-10.0..4.0).contains(&v) && u.abs() < 4.0 + (4.0 - v) * 0.45 || ((4.0..10.0).contains(&v) && u.abs() < 3.0),
+                1 => (u.abs() < 1.0 && v.abs() < 12.0) || (v.abs() < 1.0 && u.abs() < 12.0 && ((u / 4.0) as i32) % 2 == 0),
+                _ => u.abs() < 5.0 && v.abs() < 5.0 && !(u.abs() < 3.5 && v.abs() < 3.5),
+            };
+            if edge {
+                0xFF3A_2A1C
+            } else if mark {
+                if face == 0 { 0xFF8A_5A30 } else { 0xFF6E_4A2A }
+            } else if grain {
+                0xFFC8_A070
+            } else {
+                0xFFE0_BC88
+            }
+        })
+        .blit(img, t::KUMIKI + face, 255);
+    }
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

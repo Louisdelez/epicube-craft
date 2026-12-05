@@ -262,6 +262,9 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
     if mirror == 0 && rotation & 3 == 0 {
         return m;
     }
+    if b == crate::kumiki::KUMIKI {
+        return crate::kumiki::turn(m, mirror, rotation);
+    }
     let odd = rotation & 1 == 1;
     let swap_axis = |m: u8| if odd { (m & !3) | [0, 2, 1, 3][(m & 3) as usize] } else { m };
     match shape(b) {

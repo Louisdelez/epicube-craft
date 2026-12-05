@@ -502,6 +502,8 @@ pub enum ClientMsg {
     /// L'ecran d'un hinagata : son mode, ses champs (`hinagata::Data::encode`), et ce qu'on lui demande (0 rien de
     /// plus, 1 garder, 2 charger, 3 detecter).
     Hinagata { pos: [i32; 3], mode: u8, data: String, action: u8 },
+    /// L'ecran d'un kumiki : ses champs (`kumiki::Joint::encode`), et « Generer » (niveaux, garder les kumiki).
+    Kumiki { pos: [i32; 3], data: String, generate: Option<(u8, bool)> },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -674,6 +676,8 @@ pub enum ServerMsg {
     Trims { id: u32, mob: bool, trims: [u16; 4] },
     /// Ouvre l'ecran du hinagata pose en `pos` (ses champs sont l'ecrit de sa case).
     EditHinagata { pos: [i32; 3] },
+    /// Ouvre l'ecran du kumiki pose en `pos`.
+    EditKumiki { pos: [i32; 3] },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

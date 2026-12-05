@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::hinagata::END;
+pub const HIGH_END: B = crate::kumiki::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1149,6 +1149,8 @@ pub mod t {
     /// Le hinagata, une face par mode (Garder, Charger, Coin, Donnee) ; le kuhaku.
     pub const HINAGATA: u16 = MAKIE_ICON + 22;
     pub const KUHAKU_ICON: u16 = MAKIE_ICON + 26;
+    /// Le kumiki : son devant (le tenon), ses flancs, son dos.
+    pub const KUMIKI: u16 = MAKIE_ICON + 27;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -2471,6 +2473,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kekkai::AKARI => t::AKARI_ICON,
         crate::hinagata::HINAGATA => t::HINAGATA + crate::hinagata::mode(m) as u16,
         crate::hinagata::KUHAKU => t::KUHAKU_ICON,
+        crate::kumiki::KUMIKI => {
+            let front = crate::kumiki::front(m) as usize;
+            t::KUMIKI + if f == front { 0 } else if f == (front ^ 1) { 2 } else { 1 }
+        }
         crate::hakkutsu::HORI_SUNA | crate::hakkutsu::HORI_JARI => t::HORI + 4 * (b == crate::hakkutsu::HORI_JARI) as u16 + crate::hakkutsu::dusted(m) as u16,
         // La face avant (celle de la meta) montre l'entree, coulante de miel quand il y en a cinq.
         BEE_NEST | BEEHIVE => {

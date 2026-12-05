@@ -63,7 +63,7 @@ impl Server {
     }
 
     /// Le modele de ce nom : en memoire, sinon sur le disque.
-    fn hinagata_model(&mut self, name: &str) -> Option<Model> {
+    pub(crate) fn hinagata_model(&mut self, name: &str) -> Option<Model> {
         let full = hg::full_name(name);
         if let Some(m) = self.hinagata.get(&full) {
             return Some(m.clone());
@@ -176,15 +176,23 @@ impl Server {
         }
         let o = d.origin(pos);
         let mut rng = if d.seed == 0 { Rng::new(self.rng.next() as u64) } else { Rng::new(d.seed as u64) };
+        self.model_place(&model, o, d.mirror, d.rotation, d.integrity, &mut rng, d.entities);
+        Ok(format!("Modèle « {} » chargé", d.name))
+    }
+
+    /// Pose un modele en `o` (StructureTemplate.placeInWorld) : miroir, rotation, integrite ; ses creatures si
+    /// `entities`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn model_place(&mut self, model: &Model, o: [i32; 3], mirror: u8, rotation: u8, integrity: f32, rng: &mut Rng, entities: bool) {
         for (rel, b, m, text, slots, art) in &model.cells {
-            if !hg::kept(d.integrity, rng.f()) {
+            if !hg::kept(integrity, rng.f()) {
                 continue;
             }
-            let t = hg::transform(*rel, d.mirror, d.rotation);
+            let t = hg::transform(*rel, mirror, rotation);
             let p = [o[0] + t[0], o[1] + t[1], o[2] + t[2]];
             self.world.ensure((p[0] >> 4, p[2] >> 4));
             self.world.chests.remove(&p);
-            self.world.set(p, *b, hg::turn_meta(*b, *m, d.mirror, d.rotation));
+            self.world.set(p, *b, hg::turn_meta(*b, *m, mirror, rotation));
             self.world.set_text(p, text.as_deref().unwrap_or(""));
             if let Some(s) = slots {
                 self.world.chests.insert(p, s.clone());
@@ -193,17 +201,39 @@ impl Server {
                 self.world.set_art(p, *art);
             }
         }
-        if d.entities {
+        if entities {
             for (kind, at, y, age) in &model.mobs {
-                let q = point(*at, d.mirror, d.rotation);
+                let q = point(*at, mirror, rotation);
                 let mob = self.next_drop;
                 self.spawn_mob(*kind, Vec3::new(o[0] as f64 + q[0], o[1] as f64 + q[1], o[2] as f64 + q[2]), *age, shared::mobs::max_hp(*kind));
                 if let Some(m) = self.mobs.iter_mut().find(|m| m.id == mob) {
-                    m.yaw = yaw(*y, d.mirror, d.rotation);
+                    m.yaw = yaw(*y, mirror, rotation);
                 }
             }
         }
-        Ok(format!("Modèle « {} » chargé", d.name))
+    }
+
+    /// Les modeles d'une reserve (voir `shared::kumiki::in_pool`) : ceux en memoire et ceux du disque.
+    pub(crate) fn hinagata_pool(&mut self, pool: &str) -> Vec<String> {
+        let mut names: Vec<String> = self.hinagata.keys().filter(|n| shared::kumiki::in_pool(pool, n)).cloned().collect();
+        let full = hg::full_name(pool.trim_end_matches('/'));
+        if let (Some(dir), Some((ns, path))) = (self.hinagata_dir(), full.split_once(':')) {
+            let mut todo = vec![(dir.join(ns).join(path), format!("{ns}:{path}"))];
+            while let Some((d, prefix)) = todo.pop() {
+                let Ok(entries) = std::fs::read_dir(&d) else { continue };
+                for e in entries.flatten() {
+                    let file = e.file_name().to_string_lossy().to_string();
+                    if e.path().is_dir() {
+                        todo.push((e.path(), format!("{prefix}/{file}")));
+                    } else if let Some(stem) = file.strip_suffix(".bin") {
+                        names.push(format!("{prefix}/{stem}"));
+                    }
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
     }
 
     /// Cale la region entre les coins du meme nom (StructureBlockEntity.detectSize), a 80 blocs au plus.
