@@ -23,8 +23,143 @@ use web_time::Instant;
 
 pub const DIR: &str = "audio";
 const RATE: u32 = 44_100;
-/// Portee par defaut d'un bruitage, en blocs.
-pub const RANGE: f32 = 24.0;
+/// Portee par defaut d'un bruitage, en blocs : comme dans Minecraft, il s'eteint en ligne droite sur 16 blocs.
+pub const RANGE: f32 = 16.0;
+
+/// Les categories de bruitages, chacune son curseur (les sound sources de Minecraft) : la cle dans les parametres et
+/// le nom a l'ecran. La musique, l'ambiance et les voix ont leur propre curseur.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cat {
+    Records,
+    Weather,
+    Blocks,
+    Hostile,
+    Neutral,
+    Players,
+    Ui,
+    Ambient,
+}
+
+pub const CATS: [(Cat, &str, &str); 7] = [
+    (Cat::Records, "disques", "Rekōdo et taiko"),
+    (Cat::Weather, "meteo", "Météo"),
+    (Cat::Blocks, "blocs", "Blocs"),
+    (Cat::Hostile, "hostiles", "Créatures hostiles"),
+    (Cat::Neutral, "amicales", "Créatures amicales"),
+    (Cat::Players, "joueurs", "Joueurs"),
+    (Cat::Ui, "interface_son", "Interface"),
+];
+
+/// La categorie d'un bruitage d'apres son nom (les cris des creatures passent par `play_as`, qui la donne).
+pub fn category(name: &str) -> Cat {
+    let g = name.rsplit(':').next().unwrap_or(name);
+    match g {
+        "tonnerre" | "pluie" => Cat::Weather,
+        "oni" | "squelette" | "araignee" | "yurei" | "wanyudo" | "ryujin" => Cat::Hostile,
+        "abeille" | "cerf" | "sanglier" | "tanuki" | "grue" | "villageois" => Cat::Neutral,
+        "clic" | "case" => Cat::Ui,
+        "grotte_echo" => Cat::Ambient,
+        "blessure" | "mange" | "ramasse" | "frappe" | "lame" | "tir" | "parade" | "plouf" | "fleche" | "pieces" => Cat::Players,
+        g if g.starts_with("pas_") => Cat::Players,
+        _ => Cat::Blocks,
+    }
+}
+
+/// Le sous-titre d'un bruitage (rien pour l'interface).
+pub fn caption(name: &str) -> Option<&'static str> {
+    let g = name.rsplit(':').next().unwrap_or(name);
+    Some(match g {
+        g if g.starts_with("pas_") => "Pas",
+        "casse_bois" => "Bois brisé",
+        "casse_pierre" => "Pierre brisée",
+        "casse_terre" => "Terre creusée",
+        "casse_metal" => "Métal brisé",
+        "casse_tissu" => "Étoffe déchirée",
+        "casse_verre" => "Verre brisé",
+        "casse_outil" => "Outil brisé",
+        "coup_bois" => "Bois qui cogne",
+        "coup_pierre" => "Pierre qui cogne",
+        "coup_terre" => "Terre remuée",
+        "coup_metal" => "Métal qui tinte",
+        "coup_tissu" => "Froissement",
+        "coup_verre" => "Verre qui tinte",
+        "pose" => "Bloc posé",
+        "bouton" => "Bouton pressé",
+        "levier" => "Levier actionné",
+        "piston" => "Piston",
+        "coffre_ouvre" => "Coffre ouvert",
+        "coffre_ferme" => "Coffre fermé",
+        "ouvre" => "Ouverture",
+        "ferme" => "Fermeture",
+        "distributeur" => "Distributeur",
+        "explosion" => "Explosion",
+        "tonnerre" => "Tonnerre",
+        "gong" => "Gong",
+        "grincement" => "Grincement",
+        "lanterne" => "Tintement",
+        "plouf" => "Éclaboussure",
+        "blessure" => "Blessure",
+        "mange" => "On mange",
+        "ramasse" => "Objet ramassé",
+        "frappe" => "Coup",
+        "lame" => "Coup de lame",
+        "parade" => "Coup paré",
+        "tir" => "Tir",
+        "fleche" => "Flèche",
+        "pieces" => "Tintement de pièces",
+        "fabrique" => "Fabrication",
+        "grotte_echo" => "Bruits inquiétants",
+        "abeille" => "Bourdonnement",
+        _ => return None,
+    })
+}
+
+/// Le titre d'un morceau, pour l'annonce (« ♪ titre — auteur »), d'apres audio/CREDITS.md.
+pub fn track_title(path: &Path) -> String {
+    let n = path.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    match n.as_str() {
+        "menu_1" => "Treacherous Path — beardalaxy",
+        "ciel_1" => "Zen Theme — beardalaxy",
+        "yomi_1" => "Dark Zen — Tsorthan Grove",
+        "boss_1" => "Bosskoto — G_P",
+        "mort_1" => "Death of a Ninja — Joth",
+        "jour_5" => "Hot Spring Town — Kistol",
+        n if n.starts_with("jour_") => "Airs de la surface — Tozan",
+        _ => return n,
+    }
+    .to_string()
+}
+
+/// Les bruits des grottes (fabriques par le programme) : un souffle grave qui glisse, des echos.
+pub fn cave_samples(v: u32) -> Vec<f32> {
+    let rate = 22_050.0f32;
+    let dur = 3.2f32;
+    let n = (rate * dur) as usize;
+    let mut out = vec![0.0f32; n];
+    let mut seed = 0x9e37_79b9u32.wrapping_mul(v + 1) | 1;
+    let f0 = [55.0, 62.0, 49.0, 73.0][v as usize % 4];
+    let (mut ph, mut lp) = (0.0f32, 0.0f32);
+    for (i, o) in out.iter_mut().enumerate() {
+        let t = i as f32 / rate;
+        let env = (t / 0.6).min(1.0) * (-(t - 0.6).max(0.0) * 1.1).exp();
+        ph += std::f32::consts::TAU * f0 * (1.0 - 0.18 * t / dur) / rate;
+        let tone = ph.sin() * 0.5 + (ph * 1.5 + (t * 3.0).sin()).sin() * 0.25 + (ph * 2.01).sin() * 0.15;
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let white = (seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0;
+        lp += (white - lp) * 0.02;
+        *o = (tone * 0.6 + lp * 1.5 * (0.5 + 0.5 * (t * 1.7).sin())) * env * 0.5;
+    }
+    for d in [0.23f32, 0.41] {
+        let k = (d * rate) as usize;
+        for i in (k..n).rev() {
+            out[i] += out[i - k] * 0.35;
+        }
+    }
+    out.iter_mut().for_each(|x| *x = x.clamp(-1.0, 1.0));
+    out
+}
 
 /// Ce que la musique doit accompagner.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -36,6 +171,9 @@ pub enum Mood {
     Yomi,
     Boss,
     Death,
+    /// Sous l'eau, dans une mer ou une riviere ; en mode creatif a la surface.
+    Water,
+    Creative,
 }
 
 impl Mood {
@@ -49,6 +187,16 @@ impl Mood {
             Mood::Yomi => "yomi",
             Mood::Boss => "boss",
             Mood::Death => "mort",
+            Mood::Water => "sous_eau",
+            Mood::Creative => "creatif",
+        }
+    }
+
+    /// Le lieu dont on reprend les morceaux quand celui-ci n'en a pas.
+    fn fallback(self) -> &'static str {
+        match self {
+            Mood::Water | Mood::Creative => "jour",
+            m => m.prefix(),
         }
     }
 
@@ -64,9 +212,30 @@ pub struct Volumes {
     /// Voix des autres joueurs.
     pub voice: f32,
     pub master: f32,
-    pub sfx: f32,
+    /// Les categories de bruitages, dans l'ordre de `CATS`.
+    pub cats: [f32; 7],
     pub ambience: f32,
     pub music: f32,
+    /// Les sous-titres ; la frequence de la musique (0 ordinaire, 1 frequente, 2 continue).
+    pub subtitles: bool,
+    pub music_freq: u8,
+}
+
+impl Volumes {
+    /// Le niveau d'une categorie (sans le volume general).
+    pub fn of(&self, c: Cat) -> f32 {
+        match c {
+            Cat::Ambient => self.ambience,
+            c => self.cats[c as usize],
+        }
+    }
+}
+
+/// Un sous-titre affiche : le texte, d'ou vient le son, quand il a sonne pour la derniere fois.
+struct Sub {
+    text: String,
+    at: Option<Vec3>,
+    t: Instant,
 }
 
 /// Bruitage decode, en mono.
@@ -170,6 +339,11 @@ struct Audio {
     right: Vec3,
     seed: u32,
     recent: HashMap<String, Instant>,
+    subs: Vec<Sub>,
+    /// La contree ou l'on se trouve (son nom de fichier de musique).
+    region: Option<String>,
+    /// Le morceau qui joue, et quand il a commence.
+    now: Option<(String, Instant)>,
 }
 
 thread_local! {
@@ -236,6 +410,9 @@ pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
             clips.entry(group(&name_of(&p)).to_string()).or_default().push(c);
         }
     }
+    for v in 0..4 {
+        clips.entry("grotte_echo".to_string()).or_default().push(Clip { rate: 22_050, data: cave_samples(v) });
+    }
     let mut loops = HashMap::new();
     #[cfg(not(target_arch = "wasm32"))]
     for p in audio_files(&dir.join("ambiance")) {
@@ -276,6 +453,9 @@ pub fn init(dir: &Path, vol: Volumes) -> Option<String> {
             right: Vec3::X,
             seed,
             recent: HashMap::new(),
+            subs: Vec::new(),
+            region: None,
+            now: None,
         });
     });
     Some(report)
@@ -289,7 +469,7 @@ fn with<R>(f: impl FnOnce(&mut Audio) -> R) -> Option<R> {
 pub fn spatial(ear: Vec3, right: Vec3, at: Vec3, range: f32) -> (f32, f32) {
     let to = at - ear;
     let d = to.length();
-    let gain = (1.0 - d / range).clamp(0.0, 1.0).powf(1.6);
+    let gain = (1.0 - d / range).clamp(0.0, 1.0);
     let pan = if d > 0.5 { (to / d).dot(right) } else { 0.0 };
     (gain * (1.0 - 0.65 * pan.max(0.0)), gain * (1.0 + 0.65 * pan.min(0.0)))
 }
@@ -302,9 +482,9 @@ impl Audio {
         (self.seed >> 8) as f32 / (1u32 << 24) as f32
     }
 
-    fn emit(&mut self, name: &str, at: Option<Vec3>, volume: f32, pitch: f32, range: f32) {
+    fn emit(&mut self, name: &str, at: Option<Vec3>, volume: f32, pitch: f32, range: f32, cat: Cat, sub: Option<String>) {
         let (mut l, mut r) = at.map_or((1.0, 1.0), |p| spatial(self.ear, self.right, p, range));
-        let k = volume * self.vol.master * self.vol.sfx;
+        let k = volume * self.vol.master * self.vol.of(cat);
         l *= k;
         r *= k;
         if l.max(r) < 0.004 {
@@ -321,19 +501,40 @@ impl Audio {
         let src = SamplesBuffer::new(1, clip.rate, clip.data.clone()).speed((pitch * (0.94 + 0.12 * jitter)).clamp(0.3, 3.0));
         let _ = self.handle.play_raw(ChannelVolume::new(src, vec![l.min(1.5), r.min(1.5)]));
         self.recent.insert(name.to_string(), now);
+        if let Some(text) = sub.or_else(|| caption(name).map(str::to_string)) {
+            self.subtitle(text, at);
+        }
+    }
+
+    /// Note un sous-titre (le meme texte deja affiche reprend sa place et son temps).
+    fn subtitle(&mut self, text: String, at: Option<Vec3>) {
+        if !self.vol.subtitles {
+            return;
+        }
+        let now = Instant::now();
+        self.subs.retain(|s| now.duration_since(s.t).as_secs_f32() < SUB_TIME);
+        match self.subs.iter_mut().find(|s| s.text == text) {
+            Some(s) => (s.at, s.t) = (at, now),
+            None => self.subs.push(Sub { text, at, t: now }),
+        }
+        if self.subs.len() > 12 {
+            self.subs.remove(0);
+        }
     }
 
     fn next_track(&mut self) -> Option<PathBuf> {
         let pick = self.rand();
-        let list = self.tracks.get(self.mood.prefix())?;
+        // Les morceaux de la contree s'il y en a (musique/<contree>_<n>), sinon ceux du lieu, sinon ceux de la surface.
+        let region = self.region.as_ref().filter(|_| matches!(self.mood, Mood::Day | Mood::Yomi | Mood::Sky)).and_then(|r| self.tracks.get(r));
+        let list = region.or_else(|| self.tracks.get(self.mood.prefix())).or_else(|| self.tracks.get(self.mood.fallback()))?;
         let fresh: Vec<&PathBuf> = list.iter().filter(|p| list.len() == 1 || Some(*p) != self.last_track.as_ref()).collect();
         fresh.get(((pick * fresh.len() as f32) as usize).min(fresh.len().saturating_sub(1))).map(|p| (*p).clone())
     }
 
     fn update(&mut self, dt: f32) {
-        // Ambiances : chaque boucle glisse vers son niveau, et se tait tout a fait a zero.
-        let k = self.vol.master * self.vol.ambience;
-        for l in self.loops.values_mut() {
+        // Ambiances : chaque boucle glisse vers son niveau, et se tait tout a fait a zero. La pluie est de la meteo.
+        for (name, l) in self.loops.iter_mut() {
+            let k = self.vol.master * self.vol.of(if name == "pluie" { Cat::Weather } else { Cat::Ambient });
             let step = dt / 1.2;
             l.cur = if l.cur < l.target { (l.cur + step).min(l.target) } else { (l.cur - step).max(l.target) };
             if l.cur * k > 0.001 {
@@ -388,10 +589,13 @@ impl Audio {
                             self.music = Some(sink);
                             self.fade = 0.0;
                         }
+                        self.now = Some((track_title(&path), Instant::now()));
                         self.last_track = Some(path);
                     }
-                    // Entre deux morceaux, un long silence : la musique vient et repart, comme le vent.
-                    self.gap = if self.mood.loops() { 0.0 } else { 40.0 + 80.0 * self.rand() };
+                    // Entre deux morceaux, un long silence : la musique vient et repart, comme le vent. Plus court si
+                    // le joueur la veut frequente, aucun s'il la veut continue.
+                    let freq = [1.0, 0.5, 0.0][self.vol.music_freq.min(2) as usize];
+                    self.gap = if self.mood.loops() { 0.0 } else { (40.0 + 80.0 * self.rand()) * freq };
                 }
             }
         }
@@ -404,19 +608,71 @@ impl Audio {
     }
 }
 
+/// Combien de temps un sous-titre reste a l'ecran (il palit sur la fin).
+pub const SUB_TIME: f32 = 3.0;
+
 /// Bruitage sans position (interface, sons du joueur lui-meme).
 pub fn play(name: &str, volume: f32) {
-    with(|a| a.emit(name, None, volume, 1.0, RANGE));
+    with(|a| a.emit(name, None, volume, 1.0, RANGE, category(name), None));
 }
 
 /// Bruitage emis a un endroit du monde.
 pub fn play_at(name: &str, at: Vec3, volume: f32) {
-    with(|a| a.emit(name, Some(at), volume, 1.0, RANGE));
+    with(|a| a.emit(name, Some(at), volume, 1.0, RANGE, category(name), None));
 }
 
 /// Comme `play_at`, avec la hauteur (1 = normale) et la portee choisies.
 pub fn play_tuned(name: &str, at: Option<Vec3>, volume: f32, pitch: f32, range: f32) {
-    with(|a| a.emit(name, at, volume, pitch, range));
+    with(|a| a.emit(name, at, volume, pitch, range, category(name), None));
+}
+
+/// Comme `play_tuned`, dans la categorie et avec le sous-titre donnes (le cri d'une creature).
+pub fn play_as(name: &str, at: Vec3, volume: f32, pitch: f32, range: f32, cat: Cat, sub: String) {
+    with(|a| a.emit(name, Some(at), volume, pitch, range, cat, Some(sub)));
+}
+
+/// Les sous-titres a afficher, du plus ancien au plus recent : le texte, le cote d'ou vient le son (-1 a gauche,
+/// 1 a droite, 0 devant, derriere ou sans lieu) et son age en secondes.
+pub fn subtitles() -> Vec<(String, i8, f32)> {
+    with(|a| {
+        let now = Instant::now();
+        a.subs.retain(|s| now.duration_since(s.t).as_secs_f32() < SUB_TIME);
+        if !a.vol.subtitles {
+            a.subs.clear();
+        }
+        a.subs
+            .iter()
+            .map(|s| {
+                let side = s.at.map_or(0, |p| {
+                    let to = p - a.ear;
+                    let d = if to.length() > 0.5 { to.normalize().dot(a.right) } else { 0.0 };
+                    if d > 0.5 {
+                        1
+                    } else if d < -0.5 {
+                        -1
+                    } else {
+                        0
+                    }
+                });
+                (s.text.clone(), side, now.duration_since(s.t).as_secs_f32())
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Note un sous-titre sans jouer de son (vitrines).
+pub fn show_subtitle(text: &str, at: Option<Vec3>) {
+    with(|a| a.subtitle(text.to_string(), at));
+}
+
+/// Le morceau qui joue (« titre — auteur ») et depuis combien de secondes.
+pub fn now_playing() -> Option<(String, f32)> {
+    with(|a| {
+        let playing = a.music.as_ref().is_some_and(|s| !s.empty());
+        a.now.as_ref().filter(|_| playing).map(|(t, at)| (t.clone(), at.elapsed().as_secs_f32()))
+    })
+    .flatten()
 }
 
 /// Place l'oreille : la position des yeux et la direction de la droite.
@@ -439,7 +695,13 @@ pub fn hush() {
 }
 
 pub fn music(mood: Mood) {
-    with(|a| a.mood = mood);
+    // Sans morceau a lui (sous l'eau, en creatif), le lieu garde la musique de la surface sans la couper.
+    with(|a| a.mood = if a.tracks.contains_key(mood.prefix()) || mood.fallback() == mood.prefix() { mood } else { Mood::Day });
+}
+
+/// La contree ou l'on se trouve : ses morceaux passent avant ceux du lieu (comme les musiques des biomes).
+pub fn music_region(region: Option<String>) {
+    with(|a| a.region = region);
 }
 
 pub fn volumes(vol: Volumes) {
@@ -600,10 +862,11 @@ pub fn voice_drop(id: u32) {
 pub fn drum(pitch: u8, at: Vec3) {
     with(|a| {
         let (l, r) = spatial(a.ear, a.right, at, 32.0);
-        let k = a.vol.master * a.vol.sfx;
+        let k = a.vol.master * a.vol.of(Cat::Records);
         if (l.max(r)) * k > 0.01 {
             let src = SamplesBuffer::new(1, RATE, drum_samples(pitch, 1.0));
             let _ = a.handle.play_raw(ChannelVolume::new(src, vec![l * k, r * k]));
+            a.subtitle("Taiko".to_string(), Some(at));
         }
     });
 }
@@ -613,10 +876,11 @@ pub fn drum(pitch: u8, at: Vec3) {
 pub fn note(instrument: u8, pitch: u8, at: Vec3) {
     with(|a| {
         let (l, r) = spatial(a.ear, a.right, at, 48.0);
-        let k = a.vol.master * a.vol.sfx;
+        let k = a.vol.master * a.vol.of(Cat::Records);
         if (l.max(r)) * k > 0.01 {
             let src = SamplesBuffer::new(1, RATE, note_samples(instrument, pitch));
             let _ = a.handle.play_raw(ChannelVolume::new(src, vec![l * k, r * k]));
+            a.subtitle("Note de taiko".to_string(), Some(at));
         }
     });
 }
@@ -629,7 +893,7 @@ pub fn song_note(instrument: u8, pitch: u8, at: Vec3, volume: f32, range: f32) {
     static MADE: OnceLock<Mutex<HashMap<(u8, u8), Vec<f32>>>> = OnceLock::new();
     with(|a| {
         let (l, r) = spatial(a.ear, a.right, at, range);
-        let k = a.vol.master * a.vol.sfx * volume;
+        let k = a.vol.master * a.vol.of(Cat::Records) * volume;
         if (l.max(r)) * k > 0.01 {
             let samples = {
                 let mut made = MADE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap_or_else(|e| e.into_inner());
@@ -637,6 +901,7 @@ pub fn song_note(instrument: u8, pitch: u8, at: Vec3, volume: f32, range: f32) {
             };
             let src = SamplesBuffer::new(1, RATE, samples);
             let _ = a.handle.play_raw(ChannelVolume::new(src, vec![l * k, r * k]));
+            a.subtitle("Rekōdo qui joue".to_string(), Some(at));
         }
     });
 }
@@ -797,10 +1062,28 @@ mod tests {
         assert!((l - r).abs() < 1e-5 && l > 0.8, "devant : centre et fort");
         let (l, r) = spatial(ear, right, Vec3::new(6.0, 0.0, 0.0), RANGE);
         assert!(r > l * 2.0, "a droite : surtout dans l'oreille droite ({l}, {r})");
-        let far = spatial(ear, right, Vec3::new(0.0, 0.0, 20.0), RANGE).0;
-        let near = spatial(ear, right, Vec3::new(0.0, 0.0, 5.0), RANGE).0;
-        assert!(far < near * 0.3 && far > 0.0);
+        // En ligne droite sur 16 blocs, comme dans Minecraft : la moitie a 8 blocs.
+        let far = spatial(ear, right, Vec3::new(0.0, 0.0, 12.0), RANGE).0;
+        let half = spatial(ear, right, Vec3::new(0.0, 0.0, 8.0), RANGE).0;
+        assert!((half - 0.5).abs() < 1e-5 && far < half && far > 0.0);
+        assert_eq!(spatial(ear, right, Vec3::new(0.0, 0.0, 17.0), RANGE), (0.0, 0.0));
         assert_eq!(spatial(ear, right, Vec3::new(0.0, 0.0, 30.0), RANGE), (0.0, 0.0), "hors de portee : silence");
+    }
+
+    /// F3 : chaque bruitage a sa categorie, les sons du monde ont un sous-titre, les bruits des grottes s'entendent.
+    #[test]
+    fn categories_captions_and_cave_sounds() {
+        assert_eq!((category("tonnerre"), category("oni"), category("cerf"), category("clic")), (Cat::Weather, Cat::Hostile, Cat::Neutral, Cat::Ui));
+        assert_eq!((category("pas_herbe"), category("casse_pierre"), category("mod:truc")), (Cat::Players, Cat::Blocks, Cat::Blocks));
+        for name in crate::sounds::SFX {
+            assert!(caption(name).is_some() || category(name) == Cat::Ui || matches!(category(name), Cat::Hostile | Cat::Neutral), "sans sous-titre : {name}");
+        }
+        let v = Volumes { voice: 1.0, master: 1.0, cats: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], ambience: 0.8, music: 1.0, subtitles: true, music_freq: 0 };
+        assert_eq!((v.of(Cat::Records), v.of(Cat::Ui), v.of(Cat::Ambient)), (0.1, 0.7, 0.8));
+        let c = cave_samples(1);
+        let peak = c.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(peak > 0.05 && peak <= 1.0 && c[c.len() - 1].abs() < peak * 0.2, "pic {peak}");
+        assert_eq!(track_title(Path::new("musique/jour_5.ogg")), "Hot Spring Town — Kistol");
     }
 
     /// Tous les sons que le jeu demande existent dans le dossier audio, et se decodent.

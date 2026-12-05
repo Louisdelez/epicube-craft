@@ -35,11 +35,16 @@ pub struct Settings {
     /// Niveau sonore a partir duquel la voix declenche la transmission (mode 2).
     pub mic_gate: f32,
     pub vol_voice: f32,
-    /// Volumes de 0 a 1 : general, musique, bruitages, ambiance.
+    /// Volumes de 0 a 1 : general, musique, ambiance, et les sept categories de bruitages (`audio::CATS`).
     pub vol_master: f32,
     pub vol_music: f32,
-    pub vol_sfx: f32,
+    pub vol_cats: [f32; 7],
     pub vol_ambience: f32,
+    /// Les sous-titres des sons ; la frequence de la musique (0 ordinaire, 1 frequente, 2 continue) ; l'annonce du
+    /// morceau (0 jamais, 1 au menu de pause, 2 au menu et en jeu).
+    pub subtitles: bool,
+    pub music_freq: u8,
+    pub music_toast: u8,
     pub name: String,
     pub address: String,
     /// Touches du jeu.
@@ -88,7 +93,10 @@ impl Default for Settings {
             vol_voice: 1.0,
             vol_master: 1.0,
             vol_music: 0.6,
-            vol_sfx: 1.0,
+            vol_cats: [1.0; 7],
+            subtitles: false,
+            music_freq: 0,
+            music_toast: 2,
             vol_ambience: 0.7,
             name: "Joueur".to_string(),
             address: "127.0.0.1".to_string(),
@@ -157,7 +165,15 @@ impl Settings {
                 "voix" => s.vol_voice = v.parse().unwrap_or(s.vol_voice).clamp(0.0, 1.0),
                 "volume" => s.vol_master = v.parse().unwrap_or(s.vol_master).clamp(0.0, 1.0),
                 "musique" => s.vol_music = v.parse().unwrap_or(s.vol_music).clamp(0.0, 1.0),
-                "bruitages" => s.vol_sfx = v.parse().unwrap_or(s.vol_sfx).clamp(0.0, 1.0),
+                // L'ancien reglage unique des bruitages vaut pour toutes les categories.
+                "bruitages" => s.vol_cats = [v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0); 7],
+                k if crate::audio::CATS.iter().any(|c| c.1 == k) => {
+                    let i = crate::audio::CATS.iter().position(|c| c.1 == k).unwrap_or(0);
+                    s.vol_cats[i] = v.parse().unwrap_or(1.0f32).clamp(0.0, 1.0);
+                }
+                "sous_titres" => s.subtitles = flag,
+                "frequence_musique" => s.music_freq = v.parse().unwrap_or(0).min(2),
+                "annonce_musique" => s.music_toast = v.parse().unwrap_or(2).min(2),
                 "ambiance" => s.vol_ambience = v.parse().unwrap_or(s.vol_ambience).clamp(0.0, 1.0),
                 "pseudo" if !v.is_empty() => s.name = v.chars().take(16).collect(),
                 "adresse" if !v.is_empty() => s.address = v.chars().take(40).collect(),
@@ -173,7 +189,7 @@ impl Settings {
 
     pub fn save(&self) {
         let text = format!(
-            "vue={}\nchamp={}\nsensibilite={}\ninterface={}\nvsync={}\nplein_ecran={}\nnuages={}\nbalancement={}\ncontours={}\nreseau_local={}\nresolution={}\ninterface_basse_resolution={}\nimages_max={}\nmicro={}\nseuil_micro={}\nvoix={}\nvolume={}\nmusique={}\nbruitages={}\nambiance={}\npseudo={}\nadresse={}\n",
+            "vue={}\nchamp={}\nsensibilite={}\ninterface={}\nvsync={}\nplein_ecran={}\nnuages={}\nbalancement={}\ncontours={}\nreseau_local={}\nresolution={}\ninterface_basse_resolution={}\nimages_max={}\nmicro={}\nseuil_micro={}\nvoix={}\nvolume={}\nmusique={}\nambiance={}\npseudo={}\nadresse={}\n",
             self.view,
             self.fov,
             self.sens,
@@ -192,7 +208,6 @@ impl Settings {
             self.vol_voice,
             self.vol_master,
             self.vol_music,
-            self.vol_sfx,
             self.vol_ambience,
             self.name,
             self.address
@@ -215,6 +230,8 @@ impl Settings {
                 self.attack_indicator,
                 self.outline as u8
             )
+            + &format!("sous_titres={}\nfrequence_musique={}\nannonce_musique={}\n", self.subtitles as u8, self.music_freq, self.music_toast)
+            + &crate::audio::CATS.iter().zip(self.vol_cats).map(|(c, v)| format!("{}={v}\n", c.1)).collect::<String>()
             + &self.controls.to_text();
         if let Err(e) = crate::plat::store(FILE, text.as_bytes()) {
             eprintln!("Parametres non enregistres : {e}");
@@ -231,7 +248,15 @@ impl Settings {
     }
 
     pub fn volumes(&self) -> crate::audio::Volumes {
-        crate::audio::Volumes { voice: self.vol_voice, master: self.vol_master, sfx: self.vol_sfx, ambience: self.vol_ambience, music: self.vol_music }
+        crate::audio::Volumes {
+            voice: self.vol_voice,
+            master: self.vol_master,
+            cats: self.vol_cats,
+            ambience: self.vol_ambience,
+            music: self.vol_music,
+            subtitles: self.subtitles,
+            music_freq: self.music_freq,
+        }
     }
 
     /// Facteur d'echelle de l'interface pour un ecran de `w` x `h` pixels. Sur un ecran etroit (une fenetre

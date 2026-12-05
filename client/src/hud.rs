@@ -1699,6 +1699,41 @@ impl App {
             ui.text(x + s * 0.5, h - 68.0 * s + s * 0.5, s, text, [0.0, 0.0, 0.0, 0.6 * a]);
             ui.text(x, h - 68.0 * s, s, text, [1.0, 1.0, 1.0, a]);
         }
+        // Les sous-titres des sons, en bas a droite (Minecraft les y met aussi) : le plus recent en bas, une fleche
+        // du cote d'ou vient le son, le texte qui palit en trois secondes.
+        let subs = crate::audio::subtitles();
+        if !subs.is_empty() && self.joined {
+            let lh = 10.0 * s;
+            let tw = subs.iter().map(|(t, _, _)| Ui::text_width(t, s)).fold(0.0f32, f32::max);
+            let aw = Ui::text_width("<", s);
+            let bw = (tw + 2.0 * aw + 14.0 * s).floor();
+            let x = w - bw - 2.0 * s;
+            let y0 = h - 36.0 * s - lh * subs.len() as f32;
+            for (k, (text, side, age)) in subs.iter().enumerate() {
+                let y = (y0 + k as f32 * lh).floor();
+                let c = 0.55 + 0.45 * (1.0 - age / crate::audio::SUB_TIME).clamp(0.0, 1.0);
+                ui.rect(x, y, bw, lh, [0.0, 0.0, 0.0, 0.8 * self.text_bg.max(0.25)]);
+                let col = [c, c, c, 1.0];
+                ui.text((x + (bw - Ui::text_width(text, s)) / 2.0).floor(), y + 1.5 * s, s, text, col);
+                match side {
+                    -1 => ui.text(x + 3.0 * s, y + 1.5 * s, s, "<", col),
+                    1 => ui.text(x + bw - aw - 3.0 * s, y + 1.5 * s, s, ">", col),
+                    _ => {}
+                }
+            }
+        }
+        // L'annonce du morceau qui commence, en haut a gauche, cinq secondes (en glissant a l'entree et a la sortie).
+        if self.music_toast == 2 && self.joined && !self.debug {
+            if let Some((title, age)) = crate::audio::now_playing().filter(|n| n.1 < 5.0) {
+                let line = format!("♪ {title}");
+                let tw = Ui::text_width(&line, s) + 12.0 * s;
+                let slide = (age / 0.4).min(1.0).min((5.0 - age) / 0.4).clamp(0.0, 1.0);
+                let x = (4.0 * s - (1.0 - slide) * (tw + 8.0 * s)).floor();
+                ui.rect(x, 4.0 * s, tw, 14.0 * s, [0.08, 0.06, 0.12, 0.85]);
+                ui.rect(x, 4.0 * s, 2.0 * s, 14.0 * s, [0.85, 0.2, 0.2, 1.0]);
+                ui.text(x + 7.0 * s, 7.5 * s, s, &line, [1.0, 0.92, 0.7, 1.0]);
+            }
+        }
         // La liste des joueurs, tant qu'on tient Tab (le registre du temple) : vingt noms par colonne, le logo de la
         // plateforme, la latence en cinq barres ; les spectateurs en gris.
         if (inp.down(winit::keyboard::KeyCode::Tab) || self.show_tab) && !self.typing() && self.joined && !self.tab.is_empty() {

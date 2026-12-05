@@ -541,19 +541,22 @@ ni de plusieurs touches de base (main secondaire, choisir le bloc, liste des jou
 |---|---|---|---|---|
 | Volume général | réglage | `menu.rs:637` | `identique` | — |
 | Musique | réglage | `menu.rs:638` | `identique` | — |
-| Disques (juke-box) | réglage | — | `absent` | — |
-| Météo | réglage | — | `absent` | — |
-| Blocs | réglage | réunis dans « Bruitages » `menu.rs:639` | `différent` | Séparer en catégories |
-| Créatures hostiles | réglage | réunis dans « Bruitages » | `différent` | — |
-| Créatures amicales | réglage | réunis dans « Bruitages » | `différent` | — |
-| Joueurs | réglage | réunis dans « Bruitages » | `différent` | — |
+| Disques (juke-box) | réglage | « Rekōdo et taiko » : chikuonki, taiko et blocs à notes `audio.rs` `Cat::Records` | `identique` | — |
+| Météo | réglage | pluie et tonnerre `Cat::Weather` | `identique` | — |
+| Blocs | réglage | casse, pose, coups, mécanismes `Cat::Blocks` | `identique` | — |
+| Créatures hostiles | réglage | cris des créatures hostiles (`mobs::hostile`) | `identique` | — |
+| Créatures amicales | réglage | cris des autres créatures | `identique` | — |
+| Joueurs | réglage | pas, coups, blessures, repas, ramassage `Cat::Players` | `identique` | — |
 | Ambiance | réglage | `menu.rs:640` | `identique` | — |
 | Voix | réglage | voix des joueurs `menu.rs:649` | `identique` | — |
-| Interface (UI) — 26.x | réglage | — | `absent` | — |
+| Interface (UI) — 26.x | réglage | clics des boutons et des cases `Cat::Ui` | `identique` | — |
 | Périphérique de sortie | réglage | — | `absent` | — |
-| Afficher les sous-titres | accessibilité | — | `absent` | — |
+| Afficher les sous-titres | accessibilité | « Sous-titres » : en bas à droite, flèche du côté du son, trois secondes ; chaque bruitage et chaque cri a le sien | `identique` | — |
 | Audio directionnel (HRTF) | immersion | stéréo gauche/droite `client/src/audio.rs:289` | `différent` | — |
-| Fréquence de la musique, annonce du morceau | confort | — | `absent` | Petit cartouche « ♪ titre » façon karaoké |
+| Fréquence de la musique, annonce du morceau | confort | ordinaire / fréquente / continue ; « ♪ titre — auteur » jamais, au menu de pause, ou aussi en jeu (cartouche en haut à gauche) | `identique` | — |
+| Atténuation des sons (en ligne droite sur 16 blocs) | où est le bruit | `audio::spatial`, portée 16 par défaut, plus pour les sons forts | `identique` | — |
+| Humeur des grottes (`ambient.cave`) | inquiétude dans le noir | 20 fois par seconde un bloc d'air à 8 blocs ; monte de (1 − lumière)/6000 dans le noir, baisse au ciel ; pleine : « Bruits inquiétants » au-delà du bloc — `lib.rs` `cave_sounds` | `identique` (règles) ; sons fabriqués par le programme | — |
+| Musiques par biome, sous l'eau, en créatif | ambiance des lieux | `musique/<contrée>_<n>` d'abord, `sous_eau` dans une mer ou une rivière, `creatif` ; à défaut la musique de la surface | `différent` : le mécanisme y est, les morceaux propres aux contrées restent à composer | — |
 
 ## B8. Contrôles et souris
 

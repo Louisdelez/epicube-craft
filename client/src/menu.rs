@@ -641,25 +641,32 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
             }
             let st = &mut sh.settings;
             if sh.sound_page {
-                // Page du son : quatre volumes.
-                let xm = (w / 2.0 - cw / 2.0).floor();
-                let rows: [(u8, &str, &mut f32); 4] = [
-                    (5, "Volume général", &mut st.vol_master),
-                    (6, "Musique", &mut st.vol_music),
-                    (7, "Bruitages", &mut st.vol_sfx),
-                    (8, "Ambiance", &mut st.vol_ambience),
-                ];
+                // Page du son, comme celle de Minecraft : le volume general, la musique, les sept categories de
+                // bruitages, l'ambiance et les voix, sur deux colonnes.
+                let mut rows: Vec<(u8, &str, &mut f32)> = vec![(5, "Volume général", &mut st.vol_master), (6, "Musique", &mut st.vol_music)];
+                for (i, v) in st.vol_cats.iter_mut().enumerate() {
+                    rows.push((30 + i as u8, crate::audio::CATS[i].2, v));
+                }
+                rows.push((8, "Ambiance", &mut st.vol_ambience));
+                rows.push((10, "Voix des joueurs", &mut st.vol_voice));
                 for (k, (id, label, value)) in rows.into_iter().enumerate() {
+                    let (cx, cy) = (if k % 2 == 0 { x1 } else { x2 }, row((k / 2) as f32));
                     let mut v = *value;
-                    wd.slider(id, xm, row(k as f32), cw, bh, &format!("{label} : {:.0} %", v * 100.0), &mut v, &mut sh.drag);
+                    wd.slider(id, cx, cy, cw, bh, &format!("{label} : {:.0} %", v * 100.0), &mut v, &mut sh.drag);
                     *value = (v * 20.0).round() / 20.0;
                 }
-                // Chat vocal : volume des voix, micro, sensibilite et test.
-                let mut v = st.vol_voice;
-                wd.slider(10, xm, row(4.0), cw, bh, &format!("Voix des joueurs : {:.0} %", v * 100.0), &mut v, &mut sh.drag);
-                st.vol_voice = (v * 20.0).round() / 20.0;
+                wd.toggle(x2, row(5.0), cw, bh, "Sous-titres", &mut st.subtitles);
+                let freq = ["ordinaire", "fréquente", "continue"][st.music_freq.min(2) as usize];
+                if wd.button(x1, row(6.0), cw, bh, &format!("Musique : {freq}")) {
+                    st.music_freq = (st.music_freq + 1) % 3;
+                }
+                let toast = ["jamais", "au menu de pause", "au menu et en jeu"][st.music_toast.min(2) as usize];
+                if wd.button(x2, row(6.0), cw, bh, &format!("Annonce : {toast}")) {
+                    st.music_toast = (st.music_toast + 1) % 3;
+                }
+                // Chat vocal : micro, sensibilite et test.
                 let mode = ["coupé", "appuyer sur V pour parler", "se déclenche à la voix", "ouvert en permanence"][st.mic.min(3) as usize];
-                if wd.button(xm, row(5.0), cw, bh, &format!("Micro : {mode}")) {
+                if wd.button(x1, row(7.0), cw, bh, &format!("Micro : {mode}")) {
                     // Dans l'ordre : coupe, appuyer pour parler, ouvert en permanence, declenchement a la voix.
                     st.mic = match st.mic {
                         0 => 1,
@@ -671,13 +678,13 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 }
                 if st.mic == 2 {
                     let mut v = ((st.mic_gate - 0.002) / 0.098).clamp(0.0, 1.0);
-                    wd.slider(11, xm, row(6.0), cw, bh, &format!("Seuil de la voix : {:.0} %", v * 100.0), &mut v, &mut sh.drag);
+                    wd.slider(11, x2, row(7.0), cw, bh, &format!("Seuil de la voix : {:.0} %", v * 100.0), &mut v, &mut sh.drag);
                     st.mic_gate = 0.002 + v * 0.098;
                 }
                 if st.mic != 0 {
-                    wd.toggle(xm, row(7.0), cw, bh, "S'entendre (test du micro)", &mut sh.mic_echo);
+                    wd.toggle(x1, row(8.0), cw, bh, "S'entendre (test du micro)", &mut sh.mic_echo);
                     // Niveau capte : une barre, verte quand la voix passe.
-                    let (bx, by) = (xm, row(8.0));
+                    let (bx, by) = (x2, row(8.0) + 4.0 * s);
                     let (level, live) = sh.mic.as_ref().map_or((0.0, false), |m| ((m.level() * 6.0).min(1.0), m.talking()));
                     wd.ui.rect(bx, by, cw, 5.0 * s, [0.05, 0.06, 0.12, 1.0]);
                     wd.ui.rect(bx, by, (cw * level).floor(), 5.0 * s, if live { [0.3, 0.85, 0.4, 1.0] } else { [0.6, 0.62, 0.7, 1.0] });
@@ -690,7 +697,7 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
                 } else {
                     sh.mic_echo = false;
                 }
-                if wd.button(x, row(10.0), bw, bh, "Retour") {
+                if wd.button(x, row(9.0) + 12.0 * s, bw, bh, "Retour") {
                     sh.sound_page = false;
                 }
                 return action;
@@ -907,6 +914,12 @@ pub fn draw(sh: &mut Shell, ui: &mut Ui, inp: &Input, s: f32) -> Action {
         }
         Screen::Pause => {
             title(&mut wd, "Pause", (h * 0.14).floor(), 3.0 * s);
+            // Le morceau qui joue, en bas a gauche (l'annonce de la musique, si on la veut).
+            if sh.settings.music_toast >= 1 {
+                if let Some((track, _)) = crate::audio::now_playing() {
+                    wd.ui.text(6.0 * s, h - 14.0 * s, s, &format!("♪ {track}"), [1.0, 0.92, 0.7, 1.0]);
+                }
+            }
             let mut y = (h * 0.34).floor();
             if wd.button(x, y, bw, bh, "Reprendre") {
                 sh.screen = Screen::Game;

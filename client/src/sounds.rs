@@ -234,7 +234,13 @@ pub fn speak(kind: u8, baby: bool, at: Vec3, stress: u8) {
         };
         // Le dragon s'entend de tres loin.
         let range = if kind == mk::WYRM { 90.0 } else { range };
-        audio::play_tuned(name, Some(at), vol, pitch * bend, range);
+        let cat = if shared::mobs::hostile(kind) { audio::Cat::Hostile } else { audio::Cat::Neutral };
+        let mut who = shared::mobs::label(kind);
+        if let Some(c) = who.get(..1) {
+            who = c.to_uppercase() + &who[1..];
+        }
+        let sub = format!("{who} {}", if cat == audio::Cat::Hostile { "grogne" } else { "crie" });
+        audio::play_as(name, at, vol, pitch * bend, range, cat, sub);
     }
 }
 

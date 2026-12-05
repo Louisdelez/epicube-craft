@@ -1117,6 +1117,13 @@ pub struct App {
     /// Reglages qu'on lit en dessinant l'interface : l'indicateur d'attaque, l'opacite du fond des textes.
     pub attack_indicator: u8,
     pub text_bg: f32,
+    /// L'annonce du morceau (0 jamais, 1 au menu de pause, 2 aussi en jeu).
+    pub music_toast: u8,
+    /// L'humeur des grottes (de 0 a 1) : pleine, un bruit inquietant sonne ; et le pas de son tick (1/20 s).
+    cave_mood: f32,
+    cave_tick: f32,
+    /// Dans une mer ou une riviere (pour la musique sous l'eau).
+    sea: bool,
     jump_cd: f32,
     /// Vitesse qu'aura le corps a la fin de l'image en cours (il se deplace a sa vitesse moyenne).
     vel_end: Vec3,
@@ -1449,6 +1456,10 @@ impl App {
             part_mark: 0,
             attack_indicator: 0,
             text_bg: 0.5,
+            music_toast: 2,
+            cave_mood: 0.0,
+            cave_tick: 0.0,
+            sea: false,
             jump_cd: 0.0,
             vel_end: Vec3::ZERO,
             leap: None,
@@ -2919,6 +2930,39 @@ impl App {
         }
     }
 
+    /// Les bruits des grottes (l'humeur de Minecraft) : vingt fois par seconde, un bloc d'air au hasard a 8 blocs
+    /// au plus ; s'il voit le ciel, l'humeur baisse un peu ; sinon elle monte d'autant plus qu'il est sombre (cinq
+    /// minutes dans le noir complet). Pleine, un bruit inquietant sonne au-dela de ce bloc, et tout recommence.
+    fn cave_sounds(&mut self, dt: f32, eye: Vec3) {
+        if self.dim == 2 || self.dead() {
+            return;
+        }
+        self.cave_tick += dt.min(0.25);
+        while self.cave_tick >= 0.05 {
+            self.cave_tick -= 0.05;
+            let mut r = || (self.spark_rand() * 17.0).floor() as i32 - 8;
+            let d = IVec3::new(r(), r(), r());
+            let p = eye.floor().as_ivec3() + d;
+            if self.world.block(p.x, p.y, p.z).0 != AIR {
+                continue;
+            }
+            let l = self.light_at(p.as_vec3() + Vec3::splat(0.5));
+            let (sky, block) = (l[0] as f32 / 17.0, l[1] as f32 / 17.0);
+            if sky > 0.0 {
+                self.cave_mood -= sky / 15.0 * 0.001;
+            } else {
+                self.cave_mood -= (block - 1.0) / 6000.0;
+            }
+            if self.cave_mood >= 1.0 {
+                let to = p.as_vec3() + Vec3::splat(0.5) - eye;
+                let at = eye + to.normalize_or_zero() * (to.length() + 2.0);
+                audio::play_tuned("grotte_echo", Some(at), 0.9, 0.8 + self.spark_rand() as f32 * 0.4, audio::RANGE);
+                self.cave_mood = 0.0;
+            }
+            self.cave_mood = self.cave_mood.clamp(0.0, 1.0);
+        }
+    }
+
     /// Le son d'une image : l'oreille, les pas, les eclaboussures, la voix des creatures, l'ambiance et la musique.
     fn sound_frame(&mut self, dt: f32, eye: Vec3, right: Vec3) {
         audio::listener(eye, right);
@@ -2972,11 +3016,23 @@ impl App {
                 }
             }
             self.near = [(1.0 - best[0] / 6.0).max(0.0) * 0.8, (1.0 - best[1] / 8.0).max(0.0) * 0.5, (1.0 - best[2] / 8.0).max(0.0) * 0.8];
+            // La contree, pour sa musique ; sous l'eau, est-on dans une mer ou une riviere ?
+            let (bx, bz) = (eye.x.floor() as i32, eye.z.floor() as i32);
+            let (region, sea) = match self.dim {
+                0 => {
+                    let p = shared::gen::column_pays(self.world_seed, bx, bz).1;
+                    (Some(format!("{p:?}").to_lowercase()), p.is_ocean() || format!("{p:?}").contains("River"))
+                }
+                1 => (Some(format!("{:?}", shared::gen::yomi_biome(self.world_seed, bx, bz)).to_lowercase()), false),
+                _ => (None, false),
+            };
+            audio::music_region(region);
+            self.sea = sea;
         }
         let dead = self.dead();
         let under = self.underwater;
         // A ciel ouvert ou sous terre ? On regarde la lumiere du ciel qui arrive jusqu'a nous.
-        let sky = self.light_at(eye)[1] as f32 / 255.0;
+        let sky = self.light_at(eye)[0] as f32 / 255.0;
         let night = { let t = (self.time / shared::DAY_SECONDS as f32).fract(); !(0.23..0.77).contains(&t) };
         let surface = self.dim == 0 && !under;
         let high = ((eye.y - 170.0) / 60.0).clamp(0.0, 1.0);
@@ -2992,12 +3048,17 @@ impl App {
         // La pluie s'entend dehors, et moins sous un toit.
         let rain = if self.dim == 0 && !under { self.rain * (0.35 + sky * 0.65) } else { 0.0 };
         audio::ambience("pluie", rain * 0.8);
+        self.cave_sounds(dt, eye);
         audio::music(if dead {
             audio::Mood::Death
         } else if self.boss.is_some() {
             audio::Mood::Boss
         } else {
-            [audio::Mood::Day, audio::Mood::Yomi, audio::Mood::Sky][self.dim.min(2) as usize]
+            match self.dim {
+                0 if under && self.sea => audio::Mood::Water,
+                0 if self.mode == shared::rules::CREATIVE => audio::Mood::Creative,
+                d => [audio::Mood::Day, audio::Mood::Yomi, audio::Mood::Sky][d.min(2) as usize],
+            }
         });
     }
 
@@ -4119,6 +4180,15 @@ impl App {
                 Some("marche") => self.auto_walk = 2.0,
                 // L'ecran de jeu garni sans le serveur : des ofuda d'effets, un titre et son sous-titre, la barre, la
                 // liste des joueurs ; ou l'ecran de mort.
+                // Les sous-titres des sons (muets) : un bloc casse a gauche, un oni a droite, le tonnerre partout.
+                Some("sons") => {
+                    let (eye, right) = (self.pos + Vec3::Y * 1.6, Vec3::new(-self.yaw.cos(), 0.0, self.yaw.sin()));
+                    audio::show_subtitle("Pierre brisée", Some(eye - right * 5.0));
+                    audio::show_subtitle("Un oni grogne", Some(eye + right * 6.0));
+                    audio::show_subtitle("Tonnerre", None);
+                    audio::show_subtitle("Pas", Some(eye - Vec3::Y));
+                    self.demo = Some("sons".into());
+                }
                 Some("ecran") => {
                     use shared::effects as fx;
                     use shared::proto::titles as t;
@@ -4226,7 +4296,7 @@ impl App {
                 _ => {}
             }
         }
-        (self.attack_indicator, self.text_bg) = (st.attack_indicator, st.text_bg);
+        (self.attack_indicator, self.text_bg, self.music_toast) = (st.attack_indicator, st.text_bg, st.music_toast);
         if st.view != self.view {
             self.view = st.view;
             self.net.send(ClientMsg::SetView(st.view as u8));
@@ -7285,7 +7355,7 @@ pub fn run() {
             }
             None => eprintln!("Mode de jeu inconnu : {mode}"),
         }
-    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie")) {
+    } else if flag("--solo") || demo.as_deref().is_some_and(|d| !matches!(d, "parametres" | "accessibilite" | "son" | "controles" | "skin" | "skins" | "multijoueur" | "sauvegardes" | "prive" | "amis" | "heberger" | "pause-partie")) {
         shell.start_solo();
     }
     match demo.as_deref() {
@@ -7314,6 +7384,14 @@ pub fn run() {
         }
         Some("pause") => shell.screen = Screen::Pause,
         Some("parametres") => shell.screen = Screen::Settings,
+        Some("son") => {
+            shell.screen = Screen::Settings;
+            shell.sound_page = true;
+        }
+        Some("sons") => {
+            shell.settings.subtitles = true;
+            shell.settings.vol_master = 0.0;
+        }
         Some("accessibilite") => {
             shell.screen = Screen::Settings;
             shell.access_page = true;

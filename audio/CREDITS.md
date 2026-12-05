@@ -37,7 +37,10 @@ La licence de chaque page a ete relevee au moment du telechargement, le 27 novem
 
 - `sfx/<nom>_<n>` : bruitages ; les variantes d'un meme nom sont tirees au hasard.
 - `ambiance/<nom>` : boucles d'ambiance.
-- `musique/<lieu>_<n>` : `menu`, `jour`, `ciel`, `yomi`, `boss`, `mort`.
+- `musique/<lieu>_<n>` : `menu`, `jour`, `ciel`, `yomi`, `boss`, `mort`, et s'il y en a `sous_eau` (sous l'eau, dans une
+  mer ou une riviere) et `creatif` (en mode creatif) ; sinon ces deux-la reprennent ceux de `jour`.
+- `musique/<contree>_<n>` : les morceaux propres a une contree, joues de preference quand on s'y trouve ; la contree
+  porte le nom anglais de son pays en minuscules (`cherrygrove_1.ogg`, `meadow_1.ogg`...).
 
 Pour remplacer ou ajouter un son, deposez un fichier ogg, wav, mp3 ou flac en gardant le nom :
 une variante de plus (`pas_herbe_6.ogg`) ou un morceau de plus (`jour_7.ogg`) sont pris en compte au lancement.
