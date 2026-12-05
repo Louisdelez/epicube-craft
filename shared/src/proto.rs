@@ -666,6 +666,9 @@ pub enum ServerMsg {
     Ezu { id: u32, scale: u8, locked: bool, x0: u8, w: u8, data: Vec<u8> },
     /// Les marques de la carte ezu `id` (genre, x, z, rotation ; voir `ezu::mark`).
     EzuMarks { id: u32, marks: Vec<[u8; 4]> },
+    /// Les garnitures maki-e que porte un joueur (`mob` faux) ou une creature : tete, torse, jambes, pieds (voir
+    /// `makie::code`, 0 : aucune).
+    Trims { id: u32, mob: bool, trims: [u16; 4] },
 }
 
 /// Ce qui tient une laisse (Leashable.LeashData.leashHolder) : un joueur, une creature ou une barque, ou le noeud

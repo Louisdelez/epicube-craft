@@ -464,6 +464,11 @@ fn builtin() -> &'static [Recipe] {
         // Le tamahagane se forge a la kajiba (voir `kajiba`) ; l'etabli recopie son gabarit : sept diamants autour,
         // de la roche de Yomi dessous.
         add(&mut v, &["DTD", "DRD", "DDD"], &[('D', DIAMOND), ('T', TAMA_GABARIT), ('R', ABYSS_ROCK as Id)], TAMA_GABARIT, 2);
+        // Les gabarits maki-e se recopient de meme, chacun sur son bloc.
+        for k in 0..crate::makie::PATTERNS {
+            let tp = crate::makie::template(k);
+            add(&mut v, &["DTD", "DRD", "DDD"], &[('D', DIAMOND), ('T', tp), ('R', crate::makie::base(k))], tp, 2);
+        }
         // L'ezu-dai : deux washi sur quatre planches.
         add(&mut v, &["WW", "PP", "PP"], &[('W', WASHI), ('P', p)], crate::ezu::EZUDAI as Id, 1);
         // La kajiba : deux lingots de fer sur quatre planches.

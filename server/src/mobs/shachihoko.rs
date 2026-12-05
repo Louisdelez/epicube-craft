@@ -90,6 +90,10 @@ pub(crate) fn loot(kind: u8, by_player: bool, burning: bool, looting: i32, rng: 
     // L'o-shachihoko laisse toujours un kaimen gorge d'eau.
     if kind == mk::O_SHACHIHOKO {
         out.push(Stack::new(shared::kaimen::NURE as items::Id, 1));
+        // Le gabarit maki-e de la maree, une fois sur cinq.
+        if rng.chance(0.2) {
+            out.push(Stack::new(shared::makie::template(shared::makie::TIDE), 1));
+        }
     }
     out
 }

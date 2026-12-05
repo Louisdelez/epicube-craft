@@ -201,6 +201,7 @@ impl Server {
             m.shown_gear = gear;
             acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
         }
+        super::trims_change(m, acts);
         if m.pos.distance_squared(m.sent) > 0.0009 || (m.yaw - m.sent_yaw).abs() > 0.02 {
             m.sent = m.pos;
             m.sent_yaw = m.yaw;

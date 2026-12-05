@@ -1096,7 +1096,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         return slots;
     }
     // (objet, minimum, maximum, chance)
-    let yomi: [(u16, i32, i32, f32); 17] = [
+    let yomi: [(u16, i32, i32, f32); 18] = [
         (crate::blocks::REISHI as u16, 2, 6, 0.5),
         (items::GOLD_INGOT, 1, 4, 0.7),
         (items::EMBER_CRYSTAL, 2, 6, 0.6),
@@ -1117,8 +1117,10 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::BAJO_COPPER, 1, 1, 0.08),
         // Le gabarit du tamahagane : celui des vestiges de bastion, en attendant les bastions de Yomi (D12).
         (items::TAMA_GABARIT, 1, 1, 0.1),
+        // Le gabarit maki-e des cotes, comme dans la forteresse du Nether (une fois sur quinze).
+        (crate::makie::template(crate::makie::RIB), 1, 1, 0.067),
     ];
-    let sky: [(u16, i32, i32, f32); 7] = [
+    let sky: [(u16, i32, i32, f32); 8] = [
         (items::PEARL, 2, 5, 0.8),
         (items::DIAMOND, 2, 6, 0.7),
         (items::PEACH, 2, 5, 0.7),
@@ -1127,6 +1129,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (CRYSTAL as u16, 2, 4, 0.4),
         // Comme le tresor de la cite de l'End : le hoko de diamant.
         (items::HOKO_DIAMOND, 1, 1, 0.1),
+        // Le gabarit maki-e de la fleche, comme dans la cite de l'End (une fois sur quinze).
+        (crate::makie::template(crate::makie::SPIRE), 1, 1, 0.067),
     ];
     let house: [(u16, i32, i32, f32); 15] = [
         (items::BREAD, 1, 4, 0.7),
@@ -1155,7 +1159,7 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::PEARL, 1, 1, 0.2),
         (items::MAKIMONO, 1, 1, 0.15),
     ];
-    let tomb: [(u16, i32, i32, f32); 15] = [
+    let tomb: [(u16, i32, i32, f32); 16] = [
         (items::GOLD_INGOT, 2, 6, 0.7),
         (items::KOBAN, 3, 8, 0.7),
         (items::BONE, 2, 6, 0.6),
@@ -1173,8 +1177,10 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         // Comme le donjon : la pomme doree, parfois l'enchantee.
         (items::KIN_RINGO, 1, 1, 0.2),
         (items::KIN_RINGO_KAMI, 1, 1, 0.03),
+        // Le gabarit maki-e de la dune, comme dans la pyramide (deux tirages d'un septieme).
+        (crate::makie::template(crate::makie::DUNE), 1, 1, 0.265),
     ];
-    let temple: [(u16, i32, i32, f32); 16] = [
+    let temple: [(u16, i32, i32, f32); 17] = [
         (items::GOLD_INGOT, 2, 5, 0.6),
         (items::KOBAN, 2, 6, 0.6),
         (items::KUNAI, 4, 8, 0.5),
@@ -1192,6 +1198,8 @@ pub fn chest_loot(dim: u8, seed: u32, p: [i32; 3], table: u8) -> Vec<Slot> {
         // Comme la pyramide du desert : la pomme doree, parfois l'enchantee.
         (items::KIN_RINGO, 1, 1, 0.2),
         (items::KIN_RINGO_KAMI, 1, 1, 0.03),
+        // Le gabarit maki-e de la foret, comme dans le temple de la jungle (un sur trois).
+        (crate::makie::template(crate::makie::WILD), 1, 1, 0.333),
     ];
     let ruin: [(u16, i32, i32, f32); 6] = [
         (OBSIDIAN as u16, 1, 3, 0.8),

@@ -31,6 +31,10 @@ pub fn upgrade(id: Id) -> Option<Id> {
 /// Ce que forge la kajiba avec ce gabarit, cette piece et ce metal.
 pub fn result(template: Option<Stack>, base: Option<Stack>, addition: Option<Stack>) -> Option<Stack> {
     let (t, b, a) = (template?, base?, addition?);
+    // Un gabarit maki-e laque son motif (voir `makie`).
+    if crate::makie::pattern_of(t.id).is_some() {
+        return crate::makie::smith(t, b, a);
+    }
     if t.id != TAMA_GABARIT || a.id != TAMAHAGANE {
         return None;
     }
@@ -43,9 +47,9 @@ pub fn result(template: Option<Stack>, base: Option<Stack>, addition: Option<Sta
 /// La case `k` de la kajiba (0 le gabarit, 1 la piece, 2 le metal) accepte-t-elle cet objet ?
 pub fn accepts(k: u8, id: Id) -> bool {
     match k {
-        0 => id == TAMA_GABARIT,
-        1 => upgrade(id).is_some(),
-        2 => id == TAMAHAGANE,
+        0 => id == TAMA_GABARIT || crate::makie::pattern_of(id).is_some(),
+        1 => upgrade(id).is_some() || crate::makie::trimmable(id),
+        2 => id == TAMAHAGANE || crate::makie::material_of(id).is_some(),
         _ => false,
     }
 }

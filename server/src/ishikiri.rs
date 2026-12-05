@@ -141,9 +141,9 @@ mod tests {
         assert_eq!(cl.cursor.map(|s| (s.id, s.ench)), Some((tool_id(SWORD, 4), sword.ench)));
         assert_eq!((cl.craft[0].map(|s| s.n), cl.craft[1], cl.craft[2]), (Some(1), None, None));
         assert!(rx.try_iter().any(|m| matches!(m, ServerMsg::Sound { kind: shared::proto::sound::SMITH, .. })));
-        // Un lingot de fer ne va pas dans la case du metal.
+        // Un baton ne va pas dans la case du metal (un lingot de fer, si : il laque une garniture maki-e).
         let cl = srv.clients.get_mut(&1).unwrap();
-        cl.cursor = Some(Stack::new(items::IRON_INGOT, 1));
+        cl.cursor = Some(Stack::new(items::STICK, 1));
         srv.on_msg(1, ClientMsg::Click { slot: SlotRef::Craft(2), right: false, shift: false });
         assert!(srv.clients[&1].craft[2].is_none());
     }

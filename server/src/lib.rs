@@ -48,6 +48,7 @@ mod hachi;
 mod hakkutsu;
 mod haniwa;
 mod kagami;
+mod makie;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -498,6 +499,8 @@ struct Client {
     off_sent: u16,
     /// Derniere tenue annoncee aux autres joueurs.
     gear_sent: [u16; 4],
+    /// Les garnitures maki-e annoncees de sa tenue (`makie::code`).
+    trims_sent: [u16; 4],
     /// Points d'experience, et la graine des offres de l'autel (elle change a chaque enchantement pose).
     xp: u32,
     xp_dirty: bool,
@@ -1052,6 +1055,7 @@ impl Server {
             Ok("haniwa") => srv.demo_haniwa(),
             Ok("kagami") => srv.demo_kagami(),
             Ok("yoroi-kake") => srv.demo_yoroi_kake(),
+            Ok("makie") => srv.demo_makie(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -1183,6 +1187,7 @@ impl Client {
                         sleeping: None,
                         cause: None,
                         gear_sent: [0; 4],
+                        trims_sent: [0; 4],
                         xp: 0,
                         xp_dirty: false,
                         xp_seed: 0,
@@ -2147,6 +2152,10 @@ impl Server {
             .filter(|(oid, c)| **oid != id && c.ready)
             .flat_map(|(oid, c)| {
                 let mut msgs = vec![ServerMsg::PlayerJoin { id: *oid, name: c.name.clone(), account: c.account, platform: c.platform }, ServerMsg::Gear { id: *oid, armor: c.armor.map(|s| s.map_or(0, |st| st.id)), held: c.held().unwrap_or(0), off: c.offhand.map_or(0, |st| st.id), art: c.held_art() }];
+                let trims = c.armor.map(shared::makie::code);
+                if trims != [0; 4] {
+                    msgs.push(ServerMsg::Trims { id: *oid, mob: false, trims });
+                }
                 // Invisible ou lumineux : le nouveau venu le sait tout de suite.
                 if c.look & 1 != 0 {
                     msgs.push(ServerMsg::PlayerAct { id: *oid, act: act::VEIL });
@@ -5480,6 +5489,11 @@ impl Server {
             if worn != c.gear_sent || held != c.held_sent || off != c.off_sent || art != c.art_sent {
                 (c.gear_sent, c.held_sent, c.off_sent, c.art_sent) = (worn, held, off, art);
                 gear.push(ServerMsg::Gear { id: *id, armor: worn, held, off, art });
+            }
+            let trims = c.armor.map(shared::makie::code);
+            if trims != c.trims_sent {
+                c.trims_sent = trims;
+                gear.push(ServerMsg::Trims { id: *id, mob: false, trims });
             }
         }
         for msg in gear {

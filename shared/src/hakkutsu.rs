@@ -180,7 +180,7 @@ const COLD_TABLE: Table = &[s(BLADE, 1), s(EXPLORER, 1), s(MOURNER, 1), s(PLENTY
 const WARM_TABLE: Table = &[s(ANGLER, 1), s(SHELTER, 1), s(SNORT, 1), t(crate::blocks::BAKU_TAMAGO as Id, 1), t(IRON_AXE, 1), t(it::KOBAN, 2), t(it::WHEAT_ITEM, 2), t(WOOD_HOE, 2), t(it::COAL, 2), t(it::GOLD_NUGGET, 2)];
 /// Les ruines enfouies, rares (trail_ruins_rare) : sept tessons et la rekōdo « Ibutsu » ; les garnitures d'armure
 /// viendront avec elles.
-const TRAIL_RARE_TABLE: Table = &[s(BURN, 1), s(DANGER, 1), s(FRIEND, 1), s(HEART, 1), s(HEARTBREAK, 1), s(HOWL, 1), s(SHEAF, 1), (crate::chikuonki::FIRST + 15, 1, 1)];
+const TRAIL_RARE_TABLE: Table = &[s(BURN, 1), s(DANGER, 1), s(FRIEND, 1), s(HEART, 1), s(HEARTBREAK, 1), s(HOWL, 1), s(SHEAF, 1), (crate::chikuonki::FIRST + 15, 1, 1), (crate::makie::template(crate::makie::WAYFINDER), 1, 1), (crate::makie::template(crate::makie::RAISER), 1, 1), (crate::makie::template(crate::makie::SHAPER), 1, 1), (crate::makie::template(crate::makie::HOST), 1, 1)];
 
 /// Les ruines enfouies, communes (trail_ruins_common) : koban, ble, houe de bois, argile, tuile, quatre teintures,
 /// quatre bougies, sept vitres teintes, deux panneaux, pepite d'or, charbon, graines, graines de kabu, buisson sec,

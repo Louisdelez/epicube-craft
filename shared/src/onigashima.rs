@@ -609,6 +609,11 @@ pub fn loot(table: u8, rng: &mut Rng) -> Vec<Slot> {
             slots[at] = Some(st);
         }
     }
+    // Le gabarit maki-e du groin, une fois sur douze (tire en dernier : le reste du butin ne change pas).
+    if rng.range(0, 12) == 0 {
+        let at = (0..8).map(|_| rng.range(0, 27) as usize).find(|i| slots[*i].is_none()).unwrap_or(13);
+        slots[at] = Some(Stack::new(crate::makie::template(crate::makie::SNOUT), 1));
+    }
     slots
 }
 
@@ -670,11 +675,13 @@ mod tests {
     #[test]
     fn bastion_chests_follow_their_tables() {
         let mut rng = Rng::new(9);
-        let mut gabarits = 0;
+        let (mut gabarits, mut snouts) = (0, 0);
+        let snout = crate::makie::template(crate::makie::SNOUT);
         for _ in 0..2000 {
             let t = loot(LOOT_TREASURE, &mut rng);
             assert!(t.iter().flatten().any(|s| s.id == items::TAMA_GABARIT));
-            let n = t.iter().flatten().count();
+            snouts += t.iter().flatten().filter(|s| s.id == snout).count();
+            let n = t.iter().flatten().filter(|s| s.id != snout).count();
             assert!((5..=8).contains(&n), "{n}");
             let o = loot(LOOT_OTHER, &mut rng);
             gabarits += o.iter().flatten().filter(|s| s.id == items::TAMA_GABARIT).count();
@@ -682,5 +689,7 @@ mod tests {
             assert!(loot(LOOT_STABLE, &mut rng).iter().flatten().count() >= 4);
         }
         assert!((140..260).contains(&gabarits), "{gabarits}");
+        // D16m : le gabarit maki-e du groin, une fois sur douze.
+        assert!((110..230).contains(&snouts), "{snouts}");
     }
 }

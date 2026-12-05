@@ -1137,6 +1137,9 @@ pub mod t {
     pub const KAGAMI_ICON: u16 = HANIWA_ICON + 1;
     /// L'icone du yoroi-kake (`items::LATE_BASE` + 124, dont la place ordinaire est celle de la jarre).
     pub const YOROI_KAKE_ICON: u16 = ITEM_LATE7 + 26;
+    /// Les dix-huit gabarits maki-e (`makie`) : la rangee libre de la troisieme page, entre les cases d'objets et les
+    /// modeles de creatures qui les suivent (2528 a 2545).
+    pub const MAKIE_ICON: u16 = PAGE3 + 15 * 32;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

@@ -262,6 +262,8 @@ struct Remote {
     walk: f32,
     /// Pieces d'armure portees (tete, torse, jambes, pieds), 0 = rien.
     gear: [u16; 4],
+    /// Leurs garnitures maki-e (`makie::code`).
+    trims: [u16; 4],
     /// Secondes pendant lesquelles on le considere encore en train de parler.
     talk: f32,
     /// Temps restant du flash rouge apres un coup.
@@ -324,6 +326,8 @@ struct MobView {
     state: f32,
     /// Ce qu'elle tient en main et porte sur la tete (0 : rien).
     gear: (u16, u16, [u16; 3]),
+    /// Les garnitures maki-e de ce qu'elle porte (`makie::code`).
+    trims: [u16; 4],
     /// Secondes pendant lesquelles elle luit a travers les murs (le bonsho qui resonne).
     glow: f32,
     /// L'ouverture de la sazae-oni, de 0 a 1, qui suit son etat de 0,05 par tick (Shulker.clientPeekAmount).
@@ -635,6 +639,8 @@ struct Person {
     /// Les motifs de ce que tiennent la main droite puis la gauche (une banniere), 0 sans.
     art: [u64; 2],
     gear: [u16; 4],
+    /// Les garnitures maki-e de sa tenue (`makie::code`).
+    trims: [u16; 4],
     hurt: bool,
     breath: f32,
     /// Invisible : seuls son armure et ce qu'il tient se dessinent.
@@ -747,7 +753,7 @@ fn push_person_standing(out: &mut Vec<Vtx>, model: &Model, shapes: &items3d::Sha
     if !p.veiled {
         push_player(out, model, feet, p.body_yaw, &st, if p.hurt { [255, 110, 110, 255] } else { [255; 4] }, light);
     }
-    push_gear(out, feet, p.body_yaw, &st, p.gear, light);
+    push_gear(out, feet, p.body_yaw, &st, p.gear, p.trims, light);
     // L'objet tenu, dans la main droite : un outil se tient par le manche, pointe en avant.
     if let Some(parts) = shapes.get(&p.held).filter(|_| p.held != 0) {
         let (hand, q) = st.hand();
@@ -819,12 +825,12 @@ fn push_player(out: &mut Vec<Vtx>, m: &Model, origin: Vec3, yaw: f32, st: &Stanc
 }
 
 /// Armure portee par un joueur : des plaques posees sur son modele, qui suivent sa posture.
-fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16; 4], light: [u8; 4]) {
+fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16; 4], trims: [u16; 4], light: [u8; 4]) {
     let basis = yaw_basis(yaw);
     let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;
     // `gear_boxes` balance les jambes de 0,6 x sin(walk) : on lui donne le pas qui rend notre angle.
     let walk = (st.swing / 0.6).clamp(-1.0, 1.0).asin();
-    gear_boxes(walk, st.sit, gear, &mut |center, q, h, col| {
+    gear_boxes(walk, st.sit, gear, trims, &mut |center, q, h, col| {
         let (center, q) = st.upper(center, q, center.y > 1.5);
         let axes = [world(q * Vec3::X), world(q * Vec3::Y), world(q * Vec3::Z)];
         push_box(out, origin + world(center), axes, Vec3::ZERO, h, [col[0], col[1], col[2], 255], Tex::Flat, light);
@@ -832,7 +838,7 @@ fn push_gear(out: &mut Vec<Vtx>, origin: Vec3, yaw: f32, st: &Stance, gear: [u16
 }
 
 /// Les plaques d'une tenue, dans le repere du modele du joueur : centre, orientation, demi-tailles, couleur.
-pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
+pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], trims: [u16; 4], emit: &mut dyn FnMut(Vec3, Quat, Vec3, [u8; 3])) {
     // (plaques, lacage, garniture) de chaque matiere.
     const LOOK: [[[u8; 3]; 3]; 9] = [
         [[160, 106, 62], [228, 216, 180], [110, 70, 48]],
@@ -944,6 +950,31 @@ pub(crate) fn gear_boxes(walk: f32, sit: bool, gear: [u16; 4], emit: &mut dyn Fn
             bx([sx * 0.12, 0.17, 0.0], [0.13, 0.12, 0.14], plate, leg);
             bx([sx * 0.12, 0.27, 0.0], [0.135, 0.02, 0.145], lace, leg);
             bx([sx * 0.12, 0.03, 0.03], [0.13, 0.03, 0.18], trim, leg);
+        }
+    }
+    // Les garnitures maki-e : le motif laque sur l'avant (et le dos du torse), dans la couleur de sa matiere.
+    let kasa = items::armor(gear[0]).is_some_and(|a| a.1 == 0);
+    let faces: [&[([f32; 3], [f32; 2], f32, i8)]; 4] = [
+        if gear[0] == items::KAPPA_SHELL {
+            &[([0.0, 1.96, 0.27], [0.28, 0.12], 1.0, 0)]
+        } else if kasa {
+            &[([0.0, 2.07, 0.27], [0.27, 0.05], 1.0, 0)]
+        } else {
+            &[([0.0, 1.95, 0.26], [0.27, 0.12], 1.0, 0), ([0.0, 1.95, -0.28], [0.27, 0.12], -1.0, 0)]
+        },
+        &[([0.0, 1.1, 0.165], [0.275, 0.33], 1.0, 0), ([0.0, 1.1, -0.165], [0.275, 0.33], -1.0, 0)],
+        &[([0.12, 0.5, 0.135], [0.125, 0.22], 1.0, 1), ([-0.12, 0.5, 0.135], [0.125, 0.22], 1.0, -1)],
+        &[([0.12, 0.17, 0.14], [0.13, 0.12], 1.0, 1), ([-0.12, 0.17, 0.14], [0.13, 0.12], 1.0, -1)],
+    ];
+    for slot in 0..4 {
+        let Some((p, m)) = shared::makie::unpack(trims[slot] as u64).filter(|_| shared::makie::trimmable(gear[slot])) else { continue };
+        let col = shared::makie::color(m, gear[slot]);
+        for &(c, [hu, hv], side, leg) in faces[slot] {
+            for r in shared::makie::MOTIFS[p] {
+                // Vu de dos, le motif se lit a l'endroit.
+                let u = r[0] * side;
+                bx([c[0] + u * hu, c[1] + r[1] * hv, c[2] + side * 0.012], [r[2] * hu, r[3] * hv, 0.006], col, leg);
+            }
         }
     }
 }
@@ -1774,7 +1805,7 @@ impl App {
                     if slot != skin::DEFAULT {
                         self.skin_out.push((slot, skin::default_skin()));
                     }
-                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
+                    self.others.insert(id, Remote { name, platform, target: Vec3::ZERO, shown: Vec3::ZERO, yaw: 0.0, walk: 0.0, gear: [0; 4], trims: [0; 4], talk: 0.0, hurt: 0.0, slot, body_yaw: 0.0, glide: Glide::new(), yaw_goal: 0.0, pitch_goal: 0.0, held: 0, off: 0, art: [0; 2], swing: 0.0, guard: false, aim: false, charge: false, sneak: false, sleeping: false, seat: None, veiled: false, glow: false, sneak_k: 0.0, air_k: 0.0, speed: 0.0, pitch: 0.0 });
                 }
                 ServerMsg::PlayerPos { id, pos, yaw, pitch } => {
                     let p = self.loc(pos);
@@ -1995,11 +2026,12 @@ impl App {
                     let voice = 3.0 + (id % 13) as f32;
                     let state = old.as_ref().map_or(-1.0, |m| m.state);
                     let gear = old.as_ref().map_or((0, 0, [0; 3]), |m| m.gear);
+                    let trims = old.as_ref().map_or([0; 4], |m| m.trims);
                     // Le lissage part de sa place : une creature immobile (un cristal reiseki) ne recevra jamais
                     // d'autre position, et ne doit pas glisser vers l'origine du monde.
                     let mut glide = Glide::new();
                     glide.aim(p, true);
-                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, glow: 0.0, peek: 0.0 });
+                    self.mobs.insert(id, MobView { kind, skin, target: p, shown, yaw, baby, hurt: 0.0, walk: 0.0, glide, yaw_goal: yaw, trail, voice, state, gear, trims, glow: 0.0, peek: 0.0 });
                 }
                 ServerMsg::MobPos { id, pos, yaw } => {
                     let p = self.loc(pos);
@@ -2020,6 +2052,15 @@ impl App {
                 ServerMsg::MobGear { id, hand, head, wear } => {
                     if let Some(m) = self.mobs.get_mut(&id) {
                         m.gear = (hand, head, wear);
+                    }
+                }
+                ServerMsg::Trims { id, mob, trims } => {
+                    if mob {
+                        if let Some(m) = self.mobs.get_mut(&id) {
+                            m.trims = trims;
+                        }
+                    } else if let Some(r) = self.others.get_mut(&id) {
+                        r.trims = trims;
                     }
                 }
                 ServerMsg::MobHurt { id } => {
@@ -4383,7 +4424,7 @@ impl App {
                 m.shown + Vec3::new(off[0] as f32, off[1] as f32 - drop, off[2] as f32)
             }));
             let lain = if r.sleeping { bed_yaw(&self.world, r.shown) } else { None };
-            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
+            let who = Person { feet: seated.unwrap_or(r.shown), yaw: r.yaw, body_yaw: lain.unwrap_or(r.body_yaw), pitch: r.pitch, walk: r.walk, speed: r.speed, air: if seated.is_some() { 0.0 } else { r.air_k }, sneak: r.sneak_k, hit, guard: r.guard, aim: r.aim, charge: r.charge, lying: r.sleeping, sit: seated.is_some(), held: r.held, off: r.off, art: r.art, gear: r.gear, trims: r.trims, hurt: r.hurt > 0.0, breath: self.clock, veiled: r.veiled };
             push_person(&mut ents, &self.skin_models[r.slot], shapes, &who, l);
             if r.glow {
                 push_person(&mut glow, &self.skin_models[r.slot], shapes, &Person { veiled: false, ..who }, l);
@@ -4572,6 +4613,7 @@ impl App {
                 off: self.offhand.map_or(0, |st| st.id),
                 art: [hand.map_or(0, |st| st.art), self.offhand.map_or(0, |st| st.art)],
                 gear,
+                trims: [0, 1, 2, 3].map(|i| shared::makie::code(self.armor.get(i).copied().flatten())),
                 hurt: self.hurt_t > 0.0,
                 breath: self.clock,
                 veiled: false,
@@ -5052,7 +5094,7 @@ impl App {
                 let pieces = [m.gear.1, m.gear.2[0], m.gear.2[1], m.gear.2[2]];
                 // L'oni est plus large que le joueur et a le torse plus haut : ses plaques suivent sa carrure.
                 let oni = mk::oni_kind(m.kind);
-                gear_boxes(walk, false, pieces, &mut |center, q, h, col| {
+                gear_boxes(walk, false, pieces, m.trims, &mut |center, q, h, col| {
                     let (center, h) = match (oni, center.y > 1.6) {
                         (true, true) => (Vec3::new(center.x * 1.05, center.y + 0.06, center.z * 1.05), h * 1.05),
                         (true, false) => (center * Vec3::new(1.18, 1.1, 1.12), h * Vec3::new(1.18, 1.1, 1.12)),

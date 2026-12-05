@@ -221,6 +221,8 @@ pub struct Mob {
     /// Le raid dont il est (voir `raid`).
     pub(crate) raid: Option<u32>,
     shown_gear: (u16, u16, [u16; 3]),
+    /// Les garnitures maki-e annoncees de ce qu'elle porte (`makie::code`).
+    shown_trims: [u16; 4],
     /// La charge d'une creature armee d'un hoko (SpearUseGoal), les cibles qu'elle a touchees recemment, et si les
     /// joueurs la voient charger.
     pub(crate) spear: Option<hoko::SpearUse>,
@@ -534,6 +536,15 @@ pub(crate) fn taken(m: &mut Mob, d: f64) -> f64 {
     d
 }
 
+/// Les garnitures maki-e de ce qu'elle porte, annoncees quand elles changent.
+fn trims_change(m: &mut Mob, acts: &mut Vec<Act>) {
+    let trims = [m.head, m.wear[0], m.wear[1], m.wear[2]].map(shared::makie::code);
+    if trims != m.shown_trims {
+        m.shown_trims = trims;
+        acts.push(Act::Send(ServerMsg::Trims { id: m.id, mob: true, trims }));
+    }
+}
+
 fn loot(kind: u8, rng: &mut Rng) -> Vec<Stack> {
     let some = |id: u16, lo: i32, hi: i32, rng: &mut Rng| {
         let n = rng.range(lo, hi + 1);
@@ -630,6 +641,7 @@ impl Server {
                     .filter(|s| *s > 0)
                     .map(|state| ServerMsg::MobState { id: m.id, state });
                 let gear = (m.shown_gear != (0, 0, [0; 3])).then(|| ServerMsg::MobGear { id: m.id, hand: m.shown_gear.0, head: m.shown_gear.1, wear: m.shown_gear.2 });
+                let gear = gear.into_iter().chain((m.shown_trims != [0; 4]).then(|| ServerMsg::Trims { id: m.id, mob: true, trims: m.shown_trims }));
                 let leash = m.leash.shown.map(|t| ServerMsg::Leash { id: m.id, to: Some(t) });
                 let beam = shachihoko::shown_beam(m);
                 std::iter::once(Self::mob_msg(m)).chain(state).chain(gear).chain(leash).chain(beam)
@@ -790,6 +802,7 @@ impl Server {
             ryu: ryujin::Ryu::default(),
             raid: None,
             shown_gear: (0, 0, [0; 3]),
+            shown_trims: [0; 4],
             spear: None,
             stabbed: Vec::new(),
             shown_charge: false,
@@ -2206,6 +2219,7 @@ impl Server {
                 m.shown_gear = gear;
                 acts.push(Act::Send(ServerMsg::MobGear { id: m.id, hand: gear.0, head: gear.1, wear: gear.2 }));
             }
+            trims_change(m, &mut acts);
             if m.hp <= 0.0 && kodama::invulnerable(m) {
                 m.hp = mk::max_hp(m.kind);
             }

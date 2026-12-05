@@ -1683,7 +1683,7 @@ mod palette_pont {
             let mut gear = [0u16; 4];
             gear[slot] = id;
             let mut boxes = Vec::new();
-            crate::gear_boxes(0.0, false, gear, &mut |c, _q, h, col| {
+            crate::gear_boxes(0.0, false, gear, [0; 4], &mut |c, _q, h, col| {
                 let leg = if slot >= 2 { if c.x > 0.0 { 1 } else { -1 } } else { 0 };
                 boxes.push(format!("{{ c = {}, h = {}, k = {{ {}, {}, {} }}, l = {leg} }}", v3(c), v3(h), col[0], col[1], col[2]));
             });

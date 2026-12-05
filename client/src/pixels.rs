@@ -9367,6 +9367,30 @@ pub fn paint(img: &mut Img) {
         None => 0,
     })
     .blit(img, t::YOROI_KAKE_ICON, 255);
+    // Les icones des gabarits maki-e (D16m) : une plaque de laque bordee de vermillon, le motif en or, cernes d'encre.
+    for k in 0..shared::makie::PATTERNS {
+        let plate = crate::itemdefs::MAKIE_PLATES[k % crate::itemdefs::MAKIE_PLATES.len()];
+        let motif = shared::makie::MOTIFS[k];
+        let shape = move |x: f32, y: f32| -> Option<u32> {
+            if !(5.0..27.0).contains(&x) || !(5.0..27.0).contains(&y) {
+                return None;
+            }
+            let on = |r: &[f32; 4]| (x - (16.0 + r[0] * 8.5)).abs() <= (r[2] * 8.5).max(0.9) && (y - (16.0 - r[1] * 8.5)).abs() <= (r[3] * 8.5).max(0.9);
+            Some(if motif.iter().any(on) {
+                0xE8B83A
+            } else if !(6.5..25.5).contains(&x) || !(6.5..25.5).contains(&y) {
+                0xC0392B
+            } else {
+                plate
+            })
+        };
+        drawn(false, move |x, y| match shape(x, y) {
+            Some(c) => 0xFF00_0000 | c,
+            None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| shape(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
+            None => 0,
+        })
+        .blit(img, t::MAKIE_ICON + k as u16, 255);
+    }
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

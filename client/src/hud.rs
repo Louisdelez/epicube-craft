@@ -551,7 +551,8 @@ impl App {
             }
             add(p.pivot + q * (p.c - p.pivot), q, p.h, Some(&p.uv), [1.0; 3]);
         }
-        crate::gear_boxes(walk, false, gear, &mut |center, q, half, col| {
+        let trims = [0, 1, 2, 3].map(|i| shared::makie::code(self.armor.get(i).copied().flatten()));
+        crate::gear_boxes(walk, false, gear, trims, &mut |center, q, half, col| {
             add(center, q, half, None, [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0]);
         });
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -662,6 +663,8 @@ impl App {
                         None => tip.push(items::label(&st)),
                     }
                     tip.extend(st.ench.list().into_iter().map(|(e, l)| format!("  {}", shared::ench::label(e, l))));
+                    // Un gabarit maki-e, une piece garnie : a quoi il sert, son motif et sa matiere.
+                    tip.extend(shared::makie::lines(&st).into_iter().map(|l| format!("  {l}")));
                     // Une fusee ou une etoile de hanabi : sa duree de vol, ses etoiles.
                     tip.extend(shared::hanabi::lines(&st).into_iter().map(|l| format!("  {l}")));
                     // Un dokyu bande : son trait.

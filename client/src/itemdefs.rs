@@ -642,6 +642,9 @@ fn hoko_model(k: &mut Kit, tier: u8) {
     k.b([0.0, 15.6, 0.0], [0.7, 0.8, 0.4], head(tier));
 }
 
+/// La laque des plaques des gabarits maki-e, d'un motif a l'autre.
+pub const MAKIE_PLATES: [u32; 6] = [0x2A2228, 0x3A1E22, 0x1E2A34, 0x23302A, 0x34283A, 0x3A3020];
+
 pub fn design(id: Id) -> Kit {
     let mut kit = Kit::default();
     let k = &mut kit;
@@ -655,6 +658,21 @@ pub fn design(id: Id) -> Kit {
     }
     if let Some(tier) = hoko(id) {
         hoko_model(k, tier);
+        return kit;
+    }
+    if let Some(p) = shared::makie::pattern_of(id) {
+        // Un gabarit maki-e : une plaque de laque bordee de vermillon, son motif en relief d'or.
+        let (plate, rim, gold) = (ma(MAKIE_PLATES[p % MAKIE_PLATES.len()], 0x18141A, Pat::Speck), m(0xC0392B), m(0xE8B83A));
+        k.b([0.0, 1.0, 0.0], [11.0, 1.6, 11.0], plate);
+        for z in [-5.3, 5.3] {
+            k.b([0.0, 1.9, z], [11.2, 0.4, 0.6], rim);
+        }
+        for x in [-5.3, 5.3] {
+            k.b([x, 1.9, 0.0], [0.6, 0.4, 11.2], rim);
+        }
+        for r in shared::makie::MOTIFS[p] {
+            k.b([r[0] * 4.8, 2.1, -r[1] * 4.8], [(r[2] * 9.6).max(1.2), 0.6, (r[3] * 9.6).max(1.2)], gold);
+        }
         return kit;
     }
     match id {
