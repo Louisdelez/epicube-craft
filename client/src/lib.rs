@@ -2653,7 +2653,7 @@ impl App {
         let top = self.world.column_top(x, z);
         // Le climat se lit en coordonnees du monde (le client dessine autour de son origine).
         let [ax, _, az] = self.abs_cell([x, 0, z]);
-        let kind = if top < 0 { 0 } else { shared::gen::precipitation(shared::gen::column(self.world_seed, ax, az).1, top + 1) };
+        let kind = if top < 0 { 0 } else { shared::gen::precip_at(self.world_seed, ax, top + 1, az) };
         let c = ((top + 1) as f32, kind);
         self.sky_cols.insert((x, z), c);
         c

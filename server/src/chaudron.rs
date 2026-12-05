@@ -290,7 +290,7 @@ mod tests {
         for r in 0..400 {
             for (x, z) in [(r * 16, 0), (0, r * 16), (-r * 16, 0), (0, -r * 16), (r * 16, r * 16), (-r * 16, r * 16)] {
                 let (x, z) = (x + 8, z + 8);
-                if shared::gen::precipitation(shared::gen::column(seed, x, z).1, y) == 2 {
+                if shared::gen::precip_at(seed, x, y, z) == 2 {
                     return (x, z);
                 }
             }

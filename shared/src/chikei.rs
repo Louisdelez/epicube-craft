@@ -55,7 +55,12 @@ pub fn climate(seed: u32, x: i32, z: i32) -> Climate {
     // Le decalage des bruits (shift) : un peu de houle sur les coordonnees, pour casser les lignes droites.
     let sx = fx + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(400)) as f64 * 16.0;
     let sz = fz + noise2(fx / 260.0, fz / 260.0, seed.wrapping_add(401)) as f64 * 16.0;
-    let c = (field(seed, 410, sx, sz, 900.0, 5) + 0.06).min(1.2);
+    let mut c = (field(seed, 410, sx, sz, 900.0, 5) + 0.06).min(1.2);
+    // L'ile des shiitake : nos bruits descendent plus souvent que ceux de Minecraft au fond de leur echelle ; une
+    // tache lente sur cinq environ garde ses iles, ailleurs le fond reste une fosse.
+    if c < -1.05 && noise2(sx / 700.0, sz / 700.0, seed.wrapping_add(460)) < 0.6 {
+        c = -1.04;
+    }
     let e = field(seed, 420, sx, sz, 700.0, 4);
     let w = field(seed, 430, sx, sz, 300.0, 3).clamp(-1.0, 1.0);
     let t = field(seed, 440, sx, sz, 1400.0, 3).clamp(-1.0, 1.0);
@@ -99,7 +104,8 @@ pub fn shape(cl: &Climate) -> Shape {
     let ridge = curve(&[(-1.0, 0.5), (-0.4, 0.34), (0.0, 0.18), (0.5, 0.05), (1.0, 0.02)], e);
     let far = curve(&[(0.03, 0.7), (0.3, 1.0), (0.6, 1.3)], c);
     let inland = base + pv.max(0.0) * ridge * far - (-pv).max(0.0) * 0.04;
-    let mut offset = curve(&[(-1.05, -0.26), (-0.455, -0.26), (-0.19, -0.15), (-0.11, 0.0), (0.03, 0.02)], c);
+    // Les iles des shiitake au-dessus de l'eau, les fosses, les mers, puis la cote qui remonte au ras de l'eau.
+    let mut offset = curve(&[(-1.12, 0.03), (-1.05, -0.22), (-0.51, -0.22), (-0.44, -0.12), (-0.18, -0.12), (-0.16, 0.0), (-0.11, 0.008), (0.03, 0.02)], c);
     if c > -0.11 {
         // Du rivage aux terres : la cote, puis les terres pleines.
         let k = ((c + 0.11) / 0.25).clamp(0.0, 1.0);

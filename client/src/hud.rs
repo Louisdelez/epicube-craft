@@ -1131,8 +1131,8 @@ impl App {
         ];
         match self.dim {
             0 => {
-                let (ground, biome) = gen::column(self.world_seed, bx, bz);
-                left.push(format!("Biome : {} - sol à {ground}", biome.name()));
+                let (ground, pays) = gen::column_pays(self.world_seed, bx, bz);
+                left.push(format!("Biome : {} - sol à {ground}", pays.name()));
                 if by < ground - 4 {
                     left.push(format!("Sous-sol : {}", gen::cavern(self.world_seed, bx, bz).name()));
                 }

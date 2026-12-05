@@ -13,6 +13,7 @@ use crate::chunk::{idx, Chunk, H, SEA};
 
 use crate::items::{self, Slot, Stack};
 use crate::trees as tr;
+pub use crate::pays::Pays;
 use crate::util::{fbm2, hash, noise2, noise3, Rng};
 
 /// La version de generation des mondes neufs : 1 le relief en carte de hauteurs, 2 le relief 3D du chikei.
@@ -142,8 +143,8 @@ pub fn precipitation(biome: Biome, y: i32) -> u8 {
 /// Hauteur du sol et biome d'une colonne de la surface.
 pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
     if seed.deep() {
-        let h = crate::chikei::top_at(seed.n, x, z);
-        return (h, biome3d(seed, x, z, h));
+        let (h, p) = column_pays(seed, x, z);
+        return (h, p.family());
     }
     let (fx, fz) = (x as f64, z as f64);
     let cont = fbm2(fx * 0.004, fz * 0.004, seed.n, 4);
@@ -196,35 +197,35 @@ pub fn column(seed: Seed, x: i32, z: i32) -> (i32, Biome) {
     (h, biome)
 }
 
-/// Le biome d'une colonne de la generation 2, tire de son climat (en attendant le choix au plus proche climat) :
-/// les massifs erodes et hauts, les marais des basses terres humides et plates, puis la chaleur et l'humidite.
-fn biome3d(seed: Seed, x: i32, z: i32, h: i32) -> Biome {
-    let cl = crate::chikei::climate(seed.n, x, z);
-    let sea = seed.sea();
-    if h > sea + 45 && cl.e < -0.2 {
-        if noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.25 {
-            Biome::Volcano
-        } else {
-            Biome::Mountain
-        }
-    } else if cl.e > 0.35 && cl.h > 0.25 && (-0.45..=0.45).contains(&cl.t) && (sea - 2..=sea + 4).contains(&h) {
-        Biome::Swamp
-    } else if cl.t > 0.45 {
-        if cl.h > 0.0 {
-            Biome::Bamboo
-        } else {
-            Biome::Desert
-        }
-    } else if cl.t < -0.45 {
-        Biome::Snow
-    } else if cl.h > 0.3 {
-        Biome::Cedar
-    } else if cl.h > 0.05 {
-        Biome::Forest
-    } else if cl.h < -0.3 {
-        Biome::Maple
+/// Hauteur du sol et pays d'une colonne de la surface.
+pub fn column_pays(seed: Seed, x: i32, z: i32) -> (i32, Pays) {
+    if seed.deep() {
+        (crate::chikei::top_at(seed.n, x, z), pays_at(seed, x, z))
     } else {
-        Biome::Plains
+        let (h, b) = column(seed, x, z);
+        (h, Pays::of_family(b))
+    }
+}
+
+/// Le pays d'une colonne : en generation 2, celui de son climat (les terres volcaniques prennent la moitie des pics
+/// de pierre) ; en generation 1, le pays type de son biome.
+pub fn pays_at(seed: Seed, x: i32, z: i32) -> Pays {
+    if !seed.deep() {
+        return Pays::of_family(column(seed, x, z).1);
+    }
+    let cl = crate::chikei::climate(seed.n, x, z);
+    match crate::pays::pick(cl.c, cl.e, cl.w, cl.t, cl.h) {
+        Pays::StonyPeaks if noise2(x as f64 * 0.005, z as f64 * 0.005, seed.wrapping_add(8)) > 0.0 => Pays::Volcano,
+        p => p,
+    }
+}
+
+/// Ce qui tombe du ciel quand il pleut, a ce point de la surface : 0 rien, 1 la pluie, 2 la neige.
+pub fn precip_at(seed: Seed, x: i32, y: i32, z: i32) -> u8 {
+    if seed.deep() {
+        pays_at(seed, x, z).precipitation(y)
+    } else {
+        precipitation(column(seed, x, z).1, y)
     }
 }
 
@@ -304,6 +305,9 @@ impl Wood {
 /// Le bois d'une colonne : chaque biome boise se partage en bois, par grandes taches (deux bruits lents), comme
 /// les forets de Minecraft se partagent en biomes voisins.
 pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
+    if seed.deep() {
+        return wood_of(pays_at(seed, x, z));
+    }
     let (fx, fz) = (x as f64, z as f64);
     let patch = |k: u32, scale: f64| noise2(fx * scale, fz * scale, seed.wrapping_add(k));
     let warm = || fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2);
@@ -369,6 +373,32 @@ pub fn wood(seed: Seed, x: i32, z: i32, biome: Biome) -> Option<&'static Wood> {
     })
 }
 
+/// Le bois d'un pays de la generation 2 : chaque foret de Minecraft a le sien.
+pub fn wood_of(p: Pays) -> Option<&'static Wood> {
+    use Pays::*;
+    Some(match p {
+        Plains | SunflowerPlains | Meadow | WoodedBadlands => &OPEN_PLAIN,
+        Savanna | SavannaPlateau | WindsweptSavanna => &MATSU_SAVANNA,
+        Forest | FlowerForest => &MIXED_FOREST,
+        BirchForest => &SHIRAKABA_GROVE,
+        OldGrowthBirchForest => &OLD_SHIRAKABA_GROVE,
+        DarkForest => &KEYAKI_WOOD,
+        PaleGarden => &YANAGI_GARDEN,
+        DappledForest => &KAEDE_WOOD,
+        CherryGrove => &SAKURA_GROVE,
+        Taiga | WindsweptForest => &SUGI_FOREST,
+        OldGrowthPineTaiga => &OLD_SLIM_FOREST,
+        OldGrowthSpruceTaiga => &OLD_SUGI_FOREST,
+        SnowyTaiga | Grove => &SNOWY_SUGI_FOREST,
+        SnowyPlains => &SNOW_FIELD,
+        Swamp => &MARSH,
+        MangroveSwamp => &HIRUGI_MANGROVE,
+        Jungle => &KUSU_JUNGLE,
+        SparseJungle | BambooJungle => &BAMBOO_GROVE,
+        _ => return None,
+    })
+}
+
 /// Le sol des vieilles forets de sugi (surface des old_growth_*_taiga) : la terre aretsuchi la ou le bruit de
 /// surface est haut, l'humus fuyodo au milieu, l'herbe ailleurs. None hors de ces forets.
 fn old_growth_floor(seed: Seed, x: i32, z: i32) -> Option<B> {
@@ -390,11 +420,16 @@ fn old_growth_floor(seed: Seed, x: i32, z: i32) -> Option<B> {
 /// Le recif d'une colonne sous l'eau : dans les mers chaudes (les climats des savanes et des deserts), a moins de
 /// douze blocs de fond, par taches ; la couleur de sa tache.
 pub fn reef(seed: Seed, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
-    if h + 3 > seed.sea() || h + 12 < seed.sea() || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
+    // En generation 2, les recifs d'Okinawa jusqu'a vingt-cinq blocs de fond (les recifs des mers chaudes).
+    if seed.deep() {
+        if h + 3 > seed.sea() || h + 25 < seed.sea() || pays_at(seed, x, z) != Pays::WarmOcean {
+            return None;
+        }
+    } else if h + 3 > seed.sea() || h + 12 < seed.sea() || matches!(biome, Biome::Snow | Biome::Swamp | Biome::Volcano) {
         return None;
     }
     let (fx, fz) = (x as f64, z as f64);
-    if fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2) <= 0.09 && biome != Biome::Desert {
+    if !seed.deep() && fbm2(fx * 0.0025, fz * 0.0025, seed.wrapping_add(3), 2) <= 0.09 && biome != Biome::Desert {
         return None;
     }
     if noise2(fx * 0.09, fz * 0.09, seed.wrapping_add(92)) < 0.25 {
@@ -404,6 +439,9 @@ pub fn reef(seed: Seed, x: i32, z: i32, h: i32, biome: Biome) -> Option<u8> {
 }
 
 fn mangrove_warmth(seed: Seed, x: i32, z: i32) -> bool {
+    if seed.deep() {
+        return pays_at(seed, x, z) == Pays::MangroveSwamp;
+    }
     fbm2(x as f64 * 0.0025, z as f64 * 0.0025, seed.wrapping_add(3), 2) > 0.06
 }
 
@@ -1752,23 +1790,62 @@ fn zenith(seed: Seed, cx: i32, cz: i32) -> Chunk {
     c
 }
 
+/// Le sol d'un pays de la generation 2 qui ne suit pas sa famille : (dessus, remplissage).
+fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)> {
+    use Pays::*;
+    let under = h < seed.sea();
+    // Le bruit de surface, pour les taches de pierre et de gravier.
+    let n = || noise2(x as f64 / 24.0, z as f64 / 24.0, seed.wrapping_add(57));
+    Some(match pays {
+        StonyShore | StonyPeaks => (STONE, STONE),
+        Beach | SnowyBeach | Desert => (SAND, SAND),
+        WarmOcean | LukewarmOcean | DeepLukewarmOcean if under => (SAND, SAND),
+        p if p.is_ocean() && under => (GRAVEL, GRAVEL),
+        FrozenPeaks | JaggedPeaks | SnowySlopes => (SNOW, STONE),
+        WindsweptGravellyHills => {
+            let k = n();
+            if k.abs() > 0.25 {
+                (GRAVEL, GRAVEL)
+            } else if k > 0.1 {
+                (STONE, STONE)
+            } else {
+                (GRASS, DIRT)
+            }
+        }
+        WindsweptHills => {
+            if n() > 0.15 {
+                (STONE, STONE)
+            } else {
+                (GRASS, DIRT)
+            }
+        }
+        _ => return None,
+    })
+}
+
 fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     let mut c = Chunk::new();
     let (x0, z0) = (cx * 16, cz * 16);
     let mut hs = [[0i32; 16]; 16];
     let mut biomes = [[Biome::Plains; 16]; 16];
+    let mut lands = [[Pays::Plains; 16]; 16];
     // Terrain, eau et grottes.
     for lz in 0..16usize {
         for lx in 0..16usize {
             let (x, z) = (x0 + lx as i32, z0 + lz as i32);
-            let (h, biome) = column(seed, x, z);
+            let (h, pays) = column_pays(seed, x, z);
+            let biome = pays.family();
             hs[lz][lx] = h;
             biomes[lz][lx] = biome;
+            lands[lz][lx] = pays;
             let ent = entrance(seed, x, z);
             let shore = h <= seed.sea() + 1;
             // La mangrove : de la boue jusqu'a quatre cases sous le sol, sous l'eau comme au sec.
             let mud = biome == Biome::Swamp && mangrove_warmth(seed, x, z);
+            // Les sols propres aux pays de la generation 2 : (dessus, remplissage).
+            let own = if seed.deep() { pays_ground(seed, pays, x, z, h) } else { None };
             let top = match biome {
+                _ if own.is_some() => own.unwrap().0,
                 Biome::Swamp if mud => DORO,
                 Biome::Cedar if !shore => old_growth_floor(seed, x, z).unwrap_or(GRASS),
                 Biome::Swamp => {
@@ -1798,6 +1875,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 _ => GRASS,
             };
             let filler = match biome {
+                _ if own.is_some() => own.unwrap().1,
                 Biome::Swamp if mud => DORO,
                 Biome::Swamp => DIRT,
                 _ if shore => SAND,
@@ -1843,7 +1921,7 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 let mut b = if bedrock {
                     BEDROCK
                 } else if !solid && (y > h || dens.is_none()) {
-                    if y == sea && biome == Biome::Snow {
+                    if y == sea && (if seed.deep() { pays.temperature_at(sea) < crate::pays::FREEZING } else { biome == Biome::Snow }) {
                         ICE
                     } else if y <= sea {
                         WATER
@@ -2666,25 +2744,30 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
     fruit_patches(&mut c, seed, cx, cz);
     // Villages, sanctuaires, tombes, temples, ruines : par-dessus le paysage.
     crate::structures::build(&mut c, seed, cx, cz, &hs);
-    freeze_top(&mut c, &biomes, &hs);
+    freeze_top(&mut c, seed, &biomes, &lands, &hs);
     c
 }
 
 /// La neige du dessus (FreezeTopLayerFeature) : dans les plaines enneigees et sur les sommets, une couche de neige
 /// sur ce qui depasse le sol enneige, la ou elle tient et ou l'air est libre (les feuillages, les troncs, la roche) ;
 /// pas sur les herbes, qui prennent la place.
-fn freeze_top(c: &mut Chunk, biomes: &[[Biome; 16]; 16], hs: &[[i32; 16]; 16]) {
+fn freeze_top(c: &mut Chunk, seed: Seed, biomes: &[[Biome; 16]; 16], lands: &[[Pays; 16]; 16], hs: &[[i32; 16]; 16]) {
     for lz in 0..16 {
         for lx in 0..16 {
-            let cold = match biomes[lz][lx] {
-                Biome::Snow => true,
-                Biome::Mountain => hs[lz][lx] > 200,
-                _ => false,
+            let Some(y) = (1..H - 1).rev().find(|y| c.get(lx, *y, lz) != AIR) else { continue };
+            // En generation 2, la ou l'air gele a cette hauteur ; en generation 1, le pays de neige et le haut des Alpes.
+            let cold = if seed.deep() {
+                lands[lz][lx].temperature_at(y as i32 + 1) < crate::pays::FREEZING
+            } else {
+                match biomes[lz][lx] {
+                    Biome::Snow => true,
+                    Biome::Mountain => hs[lz][lx] > 200,
+                    _ => false,
+                }
             };
             if !cold {
                 continue;
             }
-            let Some(y) = (1..H - 1).rev().find(|y| c.get(lx, *y, lz) != AIR) else { continue };
             let top = c.get(lx, y, lz);
             if top != SNOW && top != SNOW_LAYER && crate::items::support_ok(SNOW_LAYER, top) && (opaque(top) || foliage(top)) {
                 set_m(c, lx, y + 1, lz, SNOW_LAYER, 0);
@@ -2696,6 +2779,34 @@ fn freeze_top(c: &mut Chunk, biomes: &[[Biome; 16]; 16], hs: &[[i32; 16]; 16]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// E2a : les pays de la generation 2 suivent le climat : la plupart se rencontrent, les mers sont sous l'eau,
+    /// les plages au ras, les pics en haut ; la generation 1 garde ses biomes.
+    #[test]
+    fn the_pays_follow_the_climate() {
+        let seed = Seed::current(7);
+        let mut seen: std::collections::HashMap<Pays, (u32, i64)> = std::collections::HashMap::new();
+        for i in -120..120 {
+            for j in -120..120 {
+                let (x, z) = (i * 56 + 13, j * 56 + 29);
+                let p = pays_at(seed, x, z);
+                let e = seen.entry(p).or_default();
+                e.0 += 1;
+                if e.0 <= 40 {
+                    e.1 += crate::chikei::top_at(seed.n, x, z) as i64;
+                }
+            }
+        }
+        let mut list: Vec<_> = seen.iter().map(|(p, (n, h))| (*p, *n, *h / (*n).min(40) as i64)).collect();
+        list.sort();
+        eprintln!("{list:?}");
+        let mean = |p: Pays| list.iter().find(|l| l.0 == p).map(|l| l.2 as i32);
+        assert!(list.len() >= 38, "{} pays", list.len());
+        assert!(mean(Pays::Ocean).unwrap() < seed.sea() - 5 && mean(Pays::DeepOcean).unwrap() < mean(Pays::Ocean).unwrap());
+        assert!((seed.sea() - 4..seed.sea() + 8).contains(&mean(Pays::Beach).unwrap()));
+        assert!(mean(Pays::JaggedPeaks).unwrap() > seed.sea() + 60);
+        assert_eq!(pays_at(Seed::v1(7), 0, 0), Pays::of_family(column(Seed::v1(7), 0, 0).1));
+    }
 
     /// E1 : la generation 2 pose la mer a 127, la roche-mere au fond, son sol au sommet de la densite, avec des
     /// surplombs ; la generation 1 garde sa mer.

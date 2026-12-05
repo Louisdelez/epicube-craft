@@ -1,0 +1,604 @@
+//! Les pays de la surface (les biomes de Minecraft 26.3, en nos propres mots et sous des noms japonais) :
+//! - en generation 2, le pays d'une colonne se lit dans son climat, comme le constructeur des biomes de la surface :
+//!   cinq bandes de temperature et cinq d'humidite, sept d'erosion, la continentalite (ile des shiitake, fosses,
+//!   mers, cote, terres proches, moyennes, lointaines) et la bizarrerie en tranches (vallees, basses, moyennes,
+//!   hautes terres, pics) ; dans chaque case, le pays du milieu, du plateau, des pentes, des pics ou des terres
+//!   battues des vents, et leurs variantes quand la bizarrerie est positive ;
+//! - chaque pays se rattache a une famille (`Biome`) qui porte encore le sol, les plantes et les creatures, et a sa
+//!   temperature de base (refroidie de 0,00125 par bloc au-dessus de 144, la cote 80 de Minecraft), son humidite et
+//!   sa pluie : il neige ou la temperature tombe sous 0,15 ;
+//! - en generation 1, le pays d'une colonne est le pays type de sa famille.
+use crate::gen::Biome;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Pays {
+    Plains,
+    SunflowerPlains,
+    SnowyPlains,
+    IceSpikes,
+    Desert,
+    Swamp,
+    MangroveSwamp,
+    Forest,
+    FlowerForest,
+    BirchForest,
+    OldGrowthBirchForest,
+    DarkForest,
+    PaleGarden,
+    DappledForest,
+    CherryGrove,
+    Taiga,
+    SnowyTaiga,
+    OldGrowthPineTaiga,
+    OldGrowthSpruceTaiga,
+    Savanna,
+    SavannaPlateau,
+    WindsweptSavanna,
+    WindsweptHills,
+    WindsweptGravellyHills,
+    WindsweptForest,
+    Jungle,
+    SparseJungle,
+    BambooJungle,
+    Badlands,
+    ErodedBadlands,
+    WoodedBadlands,
+    Meadow,
+    Grove,
+    SnowySlopes,
+    FrozenPeaks,
+    JaggedPeaks,
+    StonyPeaks,
+    River,
+    FrozenRiver,
+    Beach,
+    SnowyBeach,
+    StonyShore,
+    Ocean,
+    DeepOcean,
+    WarmOcean,
+    LukewarmOcean,
+    DeepLukewarmOcean,
+    ColdOcean,
+    DeepColdOcean,
+    FrozenOcean,
+    DeepFrozenOcean,
+    MushroomFields,
+    /// Les terres volcaniques, a nous : la moitie des pics de pierre.
+    Volcano,
+}
+
+use Pays::*;
+
+pub const ALL: [Pays; 53] = [
+    Plains,
+    SunflowerPlains,
+    SnowyPlains,
+    IceSpikes,
+    Desert,
+    Swamp,
+    MangroveSwamp,
+    Forest,
+    FlowerForest,
+    BirchForest,
+    OldGrowthBirchForest,
+    DarkForest,
+    PaleGarden,
+    DappledForest,
+    CherryGrove,
+    Taiga,
+    SnowyTaiga,
+    OldGrowthPineTaiga,
+    OldGrowthSpruceTaiga,
+    Savanna,
+    SavannaPlateau,
+    WindsweptSavanna,
+    WindsweptHills,
+    WindsweptGravellyHills,
+    WindsweptForest,
+    Jungle,
+    SparseJungle,
+    BambooJungle,
+    Badlands,
+    ErodedBadlands,
+    WoodedBadlands,
+    Meadow,
+    Grove,
+    SnowySlopes,
+    FrozenPeaks,
+    JaggedPeaks,
+    StonyPeaks,
+    River,
+    FrozenRiver,
+    Beach,
+    SnowyBeach,
+    StonyShore,
+    Ocean,
+    DeepOcean,
+    WarmOcean,
+    LukewarmOcean,
+    DeepLukewarmOcean,
+    ColdOcean,
+    DeepColdOcean,
+    FrozenOcean,
+    DeepFrozenOcean,
+    MushroomFields,
+    Volcano,
+];
+
+/// La hauteur au-dessus de laquelle l'air se refroidit (la cote 80 de Minecraft, decalee de 64).
+pub const COOLING_Y: i32 = 144;
+/// Sous cette temperature, il neige et l'eau gele.
+pub const FREEZING: f32 = 0.15;
+
+impl Pays {
+    pub fn name(self) -> &'static str {
+        match self {
+            Plains => "Plaine de susuki",
+            SunflowerPlains => "Plaine de himawari",
+            SnowyPlains => "Champs de neige",
+            IceSpikes => "Forêt de juhyō",
+            Desert => "Dunes",
+            Swamp => "Marais de lotus",
+            MangroveSwamp => "Mangrove d'Iriomote",
+            Forest => "Forêt mêlée",
+            FlowerForest => "Jardin de Hitachi",
+            BirchForest => "Forêt de shirakaba",
+            OldGrowthBirchForest => "Vieille forêt de shirakaba",
+            DarkForest => "Aokigahara",
+            PaleGarden => "Jardin pâle de yanagi",
+            DappledForest => "Érablière rouge",
+            CherryGrove => "Bois de sakura",
+            Taiga => "Forêt de cèdres",
+            SnowyTaiga => "Forêt de sugi enneigée",
+            OldGrowthPineTaiga => "Forêt de Yakusugi",
+            OldGrowthSpruceTaiga => "Futaie de Yakusugi",
+            Savanna => "Prairies d'Aso",
+            SavannaPlateau => "Caldera d'Aso",
+            WindsweptSavanna => "Hautes terres d'Aso",
+            WindsweptHills => "Monts battus des vents",
+            WindsweptGravellyHills => "Éboulis de Kamikōchi",
+            WindsweptForest => "Crêtes de pins tordus",
+            Jungle => "Forêt de Yanbaru",
+            SparseJungle => "Lisière de Yanbaru",
+            BambooJungle => "Bambouseraie",
+            Badlands => "Canyon de Shigaraki",
+            ErodedBadlands => "Canyon de Shigaraki érodé",
+            WoodedBadlands => "Plateau de Shigaraki boisé",
+            Meadow => "Alpage de Kirigamine",
+            Grove => "Bosquet de Hakkōda",
+            SnowySlopes => "Pentes de Hakuba",
+            FrozenPeaks => "Sommets gelés",
+            JaggedPeaks => "Pics dentelés",
+            StonyPeaks => "Pics de pierre",
+            River => "Rivière",
+            FrozenRiver => "Rivière gelée",
+            Beach => "Plage",
+            SnowyBeach => "Plage enneigée",
+            StonyShore => "Falaises de Tōjinbō",
+            Ocean => "Mer intérieure de Seto",
+            DeepOcean => "Fosse du Japon",
+            WarmOcean => "Récifs d'Okinawa",
+            LukewarmOcean => "Mer du Kuroshio",
+            DeepLukewarmOcean => "Fosse du Kuroshio",
+            ColdOcean => "Mer du Japon",
+            DeepColdOcean => "Fosse du Japon nord",
+            FrozenOcean => "Mer d'Okhotsk",
+            DeepFrozenOcean => "Fosse d'Okhotsk",
+            MushroomFields => "Île des shiitake",
+            Volcano => "Terres volcaniques",
+        }
+    }
+
+    /// La famille qui porte encore le sol, les plantes et les creatures.
+    pub fn family(self) -> Biome {
+        match self {
+            Plains | SunflowerPlains | Meadow | Savanna | SavannaPlateau | WindsweptSavanna | River | Beach | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | MushroomFields => Biome::Plains,
+            Forest | FlowerForest | BirchForest | OldGrowthBirchForest | DarkForest | PaleGarden | CherryGrove => Biome::Forest,
+            DappledForest => Biome::Maple,
+            Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | WindsweptForest => Biome::Cedar,
+            SnowyPlains | IceSpikes | SnowyTaiga | Grove | SnowySlopes | FrozenRiver | SnowyBeach | FrozenOcean | DeepFrozenOcean => Biome::Snow,
+            WindsweptHills | WindsweptGravellyHills | FrozenPeaks | JaggedPeaks | StonyPeaks | StonyShore => Biome::Mountain,
+            Volcano => Biome::Volcano,
+            Desert | Badlands | ErodedBadlands | WoodedBadlands => Biome::Desert,
+            Jungle | SparseJungle | BambooJungle => Biome::Bamboo,
+            Swamp | MangroveSwamp => Biome::Swamp,
+        }
+    }
+
+    /// Le pays type d'une famille (la generation 1).
+    pub fn of_family(b: Biome) -> Pays {
+        match b {
+            Biome::Plains => Plains,
+            Biome::Forest => Forest,
+            Biome::Desert => Desert,
+            Biome::Snow => SnowyPlains,
+            Biome::Mountain => WindsweptHills,
+            Biome::Cedar => Taiga,
+            Biome::Maple => DappledForest,
+            Biome::Bamboo => BambooJungle,
+            Biome::Swamp => Swamp,
+            Biome::Volcano => Volcano,
+        }
+    }
+
+    /// La temperature de base.
+    pub fn temperature(self) -> f32 {
+        match self {
+            Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano => 2.0,
+            StonyPeaks => 1.0,
+            Jungle | SparseJungle | BambooJungle => 0.95,
+            MushroomFields => 0.9,
+            Plains | SunflowerPlains | Swamp | MangroveSwamp | Beach => 0.8,
+            Forest | FlowerForest | DarkForest | PaleGarden => 0.7,
+            BirchForest | OldGrowthBirchForest | DappledForest => 0.6,
+            CherryGrove | Meadow | River | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean => 0.5,
+            OldGrowthPineTaiga => 0.3,
+            Taiga | OldGrowthSpruceTaiga => 0.25,
+            WindsweptHills | WindsweptGravellyHills | WindsweptForest | StonyShore => 0.2,
+            SnowyBeach => 0.05,
+            SnowyPlains | IceSpikes | FrozenRiver | FrozenOcean | DeepFrozenOcean => 0.0,
+            Grove => -0.2,
+            SnowySlopes => -0.3,
+            SnowyTaiga => -0.5,
+            FrozenPeaks | JaggedPeaks => -0.7,
+        }
+    }
+
+    /// L'humidite (downfall).
+    pub fn downfall(self) -> f32 {
+        match self {
+            Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano => 0.0,
+            MushroomFields => 1.0,
+            Swamp | MangroveSwamp | Jungle | SnowySlopes | FrozenPeaks | JaggedPeaks => 0.9,
+            Forest | FlowerForest | DarkForest | PaleGarden | DappledForest | Taiga | OldGrowthPineTaiga | OldGrowthSpruceTaiga | SparseJungle | BambooJungle | Meadow | Grove | CherryGrove => 0.8,
+            BirchForest | OldGrowthBirchForest => 0.6,
+            SnowyPlains | IceSpikes | River | FrozenRiver | Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean => 0.5,
+            Plains | SunflowerPlains | Beach | SnowyTaiga => 0.4,
+            StonyPeaks | WindsweptHills | WindsweptGravellyHills | WindsweptForest | SnowyBeach | StonyShore => 0.3,
+        }
+    }
+
+    /// Il pleut (ou neige) dans ce pays.
+    pub fn rains(self) -> bool {
+        !matches!(self, Desert | Savanna | SavannaPlateau | WindsweptSavanna | Badlands | ErodedBadlands | WoodedBadlands | Volcano)
+    }
+
+    /// La temperature a la hauteur `y` : l'air se refroidit au-dessus de 144.
+    pub fn temperature_at(self, y: i32) -> f32 {
+        self.temperature() - (y - COOLING_Y).max(0) as f32 * 0.00125
+    }
+
+    /// Ce qui tombe du ciel quand il pleut : 0 rien, 1 la pluie, 2 la neige.
+    pub fn precipitation(self, y: i32) -> u8 {
+        if !self.rains() {
+            0
+        } else if self.temperature_at(y) < FREEZING {
+            2
+        } else {
+            1
+        }
+    }
+
+    pub fn is_ocean(self) -> bool {
+        matches!(self, Ocean | DeepOcean | WarmOcean | LukewarmOcean | DeepLukewarmOcean | ColdOcean | DeepColdOcean | FrozenOcean | DeepFrozenOcean)
+    }
+}
+
+/// Les bornes des bandes de temperature, d'humidite et d'erosion.
+const TEMPS: [f32; 4] = [-0.45, -0.15, 0.2, 0.55];
+const HUMID: [f32; 4] = [-0.35, -0.1, 0.1, 0.3];
+const EROS: [f32; 6] = [-0.78, -0.375, -0.2225, 0.05, 0.45, 0.55];
+
+fn band(v: f32, bounds: &[f32]) -> usize {
+    bounds.iter().take_while(|b| v >= **b).count()
+}
+
+/// Les pays du milieu, par temperature (lignes) et humidite (colonnes), et leurs variantes (bizarrerie positive).
+const MIDDLE: [[Pays; 5]; 5] = [
+    [SnowyPlains, SnowyPlains, SnowyPlains, SnowyTaiga, Taiga],
+    [Plains, Plains, Forest, Taiga, OldGrowthSpruceTaiga],
+    [FlowerForest, Plains, Forest, BirchForest, DarkForest],
+    [Savanna, Savanna, Forest, Jungle, Jungle],
+    [Desert, Desert, Desert, Desert, Desert],
+];
+const MIDDLE_VARIANT: [[Option<Pays>; 5]; 5] = [
+    [Some(IceSpikes), None, Some(SnowyTaiga), None, None],
+    [Some(DappledForest), None, None, None, Some(OldGrowthPineTaiga)],
+    [Some(SunflowerPlains), None, None, Some(OldGrowthBirchForest), Some(PaleGarden)],
+    [None, None, Some(Plains), Some(SparseJungle), Some(BambooJungle)],
+    [None, None, None, None, None],
+];
+const PLATEAU: [[Pays; 5]; 5] = [
+    [SnowyPlains, SnowyPlains, SnowyPlains, SnowyTaiga, SnowyTaiga],
+    [Meadow, Meadow, Forest, Taiga, OldGrowthSpruceTaiga],
+    [Meadow, Meadow, Meadow, Meadow, DarkForest],
+    [SavannaPlateau, SavannaPlateau, Forest, Forest, Jungle],
+    [Badlands, Badlands, Badlands, WoodedBadlands, WoodedBadlands],
+];
+const PLATEAU_VARIANT: [[Option<Pays>; 5]; 5] = [
+    [Some(IceSpikes), None, None, None, None],
+    [Some(CherryGrove), None, Some(Meadow), Some(Meadow), Some(OldGrowthPineTaiga)],
+    [Some(CherryGrove), Some(CherryGrove), Some(Forest), Some(BirchForest), None],
+    [None, None, None, None, None],
+    [Some(ErodedBadlands), Some(ErodedBadlands), None, None, None],
+];
+const SHATTERED: [[Option<Pays>; 5]; 5] = [
+    [Some(WindsweptGravellyHills), Some(WindsweptGravellyHills), Some(WindsweptHills), Some(WindsweptForest), Some(WindsweptForest)],
+    [Some(WindsweptGravellyHills), Some(WindsweptGravellyHills), Some(WindsweptHills), Some(WindsweptForest), Some(WindsweptForest)],
+    [Some(WindsweptHills), Some(WindsweptHills), Some(WindsweptHills), Some(WindsweptForest), Some(WindsweptForest)],
+    [None, None, None, None, None],
+    [None, None, None, None, None],
+];
+const OCEANS: [[Pays; 5]; 2] = [[DeepFrozenOcean, DeepColdOcean, DeepOcean, DeepLukewarmOcean, WarmOcean], [FrozenOcean, ColdOcean, Ocean, LukewarmOcean, WarmOcean]];
+
+/// Une case du constructeur : temperature, humidite, et la bizarrerie negative (pas de variante).
+#[derive(Clone, Copy)]
+struct Cell {
+    t: usize,
+    h: usize,
+    neg: bool,
+}
+
+impl Cell {
+    fn middle(self) -> Pays {
+        if self.neg {
+            MIDDLE[self.t][self.h]
+        } else {
+            MIDDLE_VARIANT[self.t][self.h].unwrap_or(MIDDLE[self.t][self.h])
+        }
+    }
+    fn badlands(self) -> Pays {
+        if self.h < 2 {
+            if self.neg {
+                Badlands
+            } else {
+                ErodedBadlands
+            }
+        } else if self.h < 3 {
+            Badlands
+        } else {
+            WoodedBadlands
+        }
+    }
+    fn middle_or_badlands(self) -> Pays {
+        if self.t == 4 {
+            self.badlands()
+        } else {
+            self.middle()
+        }
+    }
+    fn middle_or_badlands_or_slope(self) -> Pays {
+        if self.t == 0 {
+            self.slope()
+        } else {
+            self.middle_or_badlands()
+        }
+    }
+    fn plateau(self) -> Pays {
+        match PLATEAU_VARIANT[self.t][self.h] {
+            Some(v) if !self.neg => v,
+            _ => PLATEAU[self.t][self.h],
+        }
+    }
+    fn slope(self) -> Pays {
+        if self.t >= 3 {
+            self.plateau()
+        } else if self.h <= 1 {
+            SnowySlopes
+        } else {
+            Grove
+        }
+    }
+    fn peak(self) -> Pays {
+        if self.t <= 2 {
+            if self.neg {
+                JaggedPeaks
+            } else {
+                FrozenPeaks
+            }
+        } else if self.t == 3 {
+            StonyPeaks
+        } else {
+            self.badlands()
+        }
+    }
+    fn shattered(self) -> Pays {
+        SHATTERED[self.t][self.h].unwrap_or_else(|| self.middle())
+    }
+    fn windswept_savanna(self, under: Pays) -> Pays {
+        if self.t > 1 && self.h < 4 && !self.neg {
+            WindsweptSavanna
+        } else {
+            under
+        }
+    }
+    fn beach(self) -> Pays {
+        match self.t {
+            0 => SnowyBeach,
+            4 => Desert,
+            _ => Beach,
+        }
+    }
+    fn shattered_coast(self) -> Pays {
+        let under = if self.neg { self.beach() } else { self.middle() };
+        self.windswept_savanna(under)
+    }
+    fn river(self) -> Pays {
+        if self.t == 0 {
+            FrozenRiver
+        } else {
+            River
+        }
+    }
+    /// Les eaux basses de l'erosion la plus forte : marais, mangrove, ou le pays du milieu dans le froid.
+    fn wetland(self, cold: Pays) -> Pays {
+        match self.t {
+            0 => cold,
+            1 | 2 => Swamp,
+            _ => MangroveSwamp,
+        }
+    }
+}
+
+/// La continentalite des terres : la cote, les terres proches, moyennes et lointaines.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Land {
+    Coast,
+    Near,
+    Mid,
+    Far,
+}
+
+/// Le pays d'un climat (continentalite, erosion, bizarrerie, temperature, humidite).
+pub fn pick(c: f32, e: f32, w: f32, t: f32, h: f32) -> Pays {
+    let ti = band(t, &TEMPS);
+    if c < -1.05 {
+        return MushroomFields;
+    }
+    if c < -0.19 {
+        return OCEANS[(c >= -0.455) as usize][ti];
+    }
+    let land = if c < -0.11 {
+        Land::Coast
+    } else if c < 0.03 {
+        Land::Near
+    } else if c < 0.3 {
+        Land::Mid
+    } else {
+        Land::Far
+    };
+    let k = Cell { t: ti, h: band(h, &HUMID), neg: w < 0.0 };
+    let ei = band(e, &EROS);
+    let a = w.abs();
+    let inland = land != Land::Coast;
+    let deep = matches!(land, Land::Mid | Land::Far);
+    use Land::*;
+    if a < 0.05 {
+        // Les vallees : rivieres partout, marais au bas des terres rabotees, et les terres hautes qui restent.
+        return match (land, ei) {
+            (Mid | Far, 0 | 1) => k.middle_or_badlands(),
+            (_, 6) if inland => k.wetland(FrozenRiver),
+            _ => k.river(),
+        };
+    }
+    if a < 0.26666668 {
+        // Les basses terres.
+        return match (land, ei) {
+            (Coast, 0..=2) => StonyShore,
+            (_, 6) if inland => k.wetland(k.middle()),
+            (Coast, 3 | 4) => k.beach(),
+            (Near, 0 | 1) => k.middle_or_badlands(),
+            (_, 0 | 1) => k.middle_or_badlands_or_slope(),
+            (Near, 2 | 3) => k.middle(),
+            (_, 2 | 3) => k.middle_or_badlands(),
+            (_, 4) => k.middle(),
+            (Coast, 5) => k.shattered_coast(),
+            (Near, 5) => k.windswept_savanna(k.middle()),
+            (_, 5) => k.middle(),
+            _ => k.beach(),
+        };
+    }
+    if a < 0.4 || a >= 0.93333334 {
+        // Les terres moyennes.
+        return match (land, ei) {
+            (Coast, 0..=2) => StonyShore,
+            (_, 6) if inland => k.wetland(k.middle()),
+            (_, 0) => k.slope(),
+            (Near | Mid, 1) => k.middle_or_badlands_or_slope(),
+            (Far, 1) => {
+                if k.t == 0 {
+                    k.slope()
+                } else {
+                    k.plateau()
+                }
+            }
+            (Near, 2) => k.middle(),
+            (Mid, 2) => k.middle_or_badlands(),
+            (Far, 2) => k.plateau(),
+            (Coast | Near, 3) => k.middle(),
+            (_, 3) => k.middle_or_badlands(),
+            (Coast, 4) if k.neg => k.beach(),
+            (_, 4) => k.middle(),
+            (Coast, 5) => k.shattered_coast(),
+            (Near, 5) => k.windswept_savanna(k.shattered()),
+            (_, 5) => k.shattered(),
+            _ => {
+                if k.neg {
+                    k.beach()
+                } else {
+                    k.middle()
+                }
+            }
+        };
+    }
+    let peaks = (0.56666666..0.7666667).contains(&a);
+    // Les hautes terres et les pics.
+    match (land, ei) {
+        (Coast, 0) if !peaks => k.middle(),
+        (Near, 0) if !peaks => k.slope(),
+        (_, 0) => k.peak(),
+        (Coast, 1) if !peaks => k.middle(),
+        (Coast | Near, 1) => k.middle_or_badlands_or_slope(),
+        (_, 1) => {
+            if peaks {
+                k.peak()
+            } else {
+                k.slope()
+            }
+        }
+        (Coast | Near, 2 | 3) => k.middle(),
+        (_, 2) => k.plateau(),
+        (Mid, 3) => k.middle_or_badlands(),
+        (_, 3) => k.plateau(),
+        (_, 5) if deep => k.shattered(),
+        (_, 5) => k.windswept_savanna(k.shattered()),
+        _ => k.middle(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// E2a : le constructeur des pays, case par case.
+    #[test]
+    fn each_climate_has_its_pays() {
+        // Mers, fosses, ile des shiitake.
+        assert_eq!(pick(-1.1, 0.0, 0.3, 0.0, 0.0), MushroomFields);
+        assert_eq!(pick(-0.6, 0.0, 0.3, -0.8, 0.0), DeepFrozenOcean);
+        assert_eq!(pick(-0.3, 0.0, 0.3, 0.8, 0.0), WarmOcean);
+        assert_eq!(pick(-0.3, 0.0, 0.3, 0.3, 0.0), LukewarmOcean);
+        // Rivieres et marais au fond des vallees.
+        assert_eq!(pick(0.1, 0.0, 0.01, -0.6, 0.0), FrozenRiver);
+        assert_eq!(pick(0.1, 0.0, -0.01, 0.0, 0.0), River);
+        assert_eq!(pick(0.1, 0.7, 0.01, 0.0, 0.0), Swamp);
+        assert_eq!(pick(0.1, 0.7, 0.1, 0.6, 0.0), MangroveSwamp);
+        // Cotes : falaises, plages.
+        assert_eq!(pick(-0.15, -0.5, 0.1, 0.0, 0.0), StonyShore);
+        assert_eq!(pick(-0.15, 0.2, 0.1, 0.0, 0.0), Beach);
+        assert_eq!(pick(-0.15, 0.2, -0.1, -0.6, 0.0), SnowyBeach);
+        // Le milieu et ses variantes.
+        assert_eq!(pick(0.1, 0.2, -0.3, 0.0, -0.5), FlowerForest);
+        assert_eq!(pick(0.1, 0.2, 0.3, 0.0, -0.5), SunflowerPlains);
+        assert_eq!(pick(0.1, 0.2, 0.3, -0.3, -0.5), DappledForest);
+        assert_eq!(pick(0.1, 0.2, 0.3, 0.0, 0.5), PaleGarden);
+        assert_eq!(pick(0.1, 0.2, -0.3, 0.0, 0.5), DarkForest);
+        assert_eq!(pick(0.1, 0.2, -0.3, 0.8, 0.0), Desert);
+        // Pics, pentes, plateaux, terres battues des vents.
+        assert_eq!(pick(0.5, -0.9, -0.6, 0.0, 0.0), JaggedPeaks);
+        assert_eq!(pick(0.5, -0.9, 0.6, 0.0, 0.0), FrozenPeaks);
+        assert_eq!(pick(0.5, -0.9, 0.6, 0.3, 0.0), StonyPeaks);
+        assert_eq!(pick(0.5, -0.9, 0.6, 0.8, -0.5), ErodedBadlands);
+        assert_eq!(pick(0.0, -0.9, 0.45, 0.0, -0.5), SnowySlopes);
+        assert_eq!(pick(0.0, -0.9, 0.45, 0.0, 0.5), Grove);
+        assert_eq!(pick(0.5, -0.3, 0.45, -0.3, -0.5), CherryGrove);
+        assert_eq!(pick(0.5, -0.3, -0.45, -0.3, -0.5), Meadow);
+        assert_eq!(pick(0.5, 0.5, -0.45, -0.3, -0.5), WindsweptGravellyHills);
+        assert_eq!(pick(0.0, 0.5, 0.45, 0.3, 0.0), WindsweptSavanna);
+        // Chaque pays a son nom, sa famille ; il neige en altitude.
+        assert!(ALL.iter().all(|p| !p.name().is_empty() && Pays::of_family(p.family()).family() == p.family()));
+        assert_eq!((Plains.precipitation(130), Plains.precipitation(900), Desert.precipitation(130), Taiga.precipitation(230)), (1, 2, 0, 2));
+    }
+}

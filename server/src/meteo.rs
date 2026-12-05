@@ -12,7 +12,6 @@
 //! - la lune a huit phases, une par jour.
 use super::*;
 use serde::{Deserialize, Serialize};
-use shared::gen::Biome;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Weather {
@@ -105,7 +104,7 @@ impl Server {
         if self.dim != 0 {
             return Precip::None;
         }
-        precip_of(shared::gen::column(self.world.graine(), x, z).1, y)
+        precip_of(shared::gen::precip_at(self.world.graine(), x, y, z))
     }
 
     /// Ce qui tombe sur le point `p` en ce moment : rien hors de la pluie, sous un toit ou dans un climat sec.
@@ -305,8 +304,8 @@ impl Server {
 }
 
 /// Ce qui tombe du ciel dans ce biome, a cette hauteur.
-pub fn precip_of(biome: Biome, y: i32) -> Precip {
-    match shared::gen::precipitation(biome, y) {
+pub fn precip_of(kind: u8) -> Precip {
+    match kind {
         0 => Precip::None,
         2 => Precip::Snow,
         _ => Precip::Rain,
@@ -324,7 +323,7 @@ mod tests {
         for r in 0..400 {
             for (x, z) in [(r * 16, 0), (0, r * 16), (-r * 16, 0), (0, -r * 16), (r * 16, r * 16), (-r * 16, r * 16)] {
                 // Le carre de 6 x 6 qui part de la colonne, tout entier.
-                if [(0, 0), (2, 2), (5, 0), (0, 5), (5, 5)].iter().all(|(dx, dz)| shared::gen::precipitation(shared::gen::column(seed, x + dx, z + dz).1, y) == want) {
+                if [(0, 0), (2, 2), (5, 0), (0, 5), (5, 5)].iter().all(|(dx, dz)| shared::gen::precip_at(seed, x + dx, y, z + dz) == want) {
                     return (x, z);
                 }
             }
@@ -377,7 +376,7 @@ mod tests {
         srv.world.ensure((x >> 4, z >> 4));
         let top = srv.top_solid_any(x, z).unwrap();
         let p = [x, top + 1, z];
-        assert_eq!(precip_of(shared::gen::column(srv.world.graine(), x, z).1, p[1]), Precip::Rain);
+        assert_eq!(precip_of(shared::gen::precip_at(srv.world.graine(), x, p[1], z)), Precip::Rain);
         assert_eq!(srv.precip_at(p), Precip::None, "pas de pluie par beau temps");
         srv.set_weather(1, 1000);
         assert_eq!(srv.precip_at(p), Precip::Rain);

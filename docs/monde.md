@@ -708,6 +708,33 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Les pays (génération 2)
+
+Dans les mondes de la génération 2, chaque colonne de la surface a son **pays**, lu dans son climat comme les biomes
+de Minecraft : cinq bandes de température et d'humidité, sept d'érosion, la continentalité (île des shiitake, fosses,
+mers, côte, terres proches, moyennes, lointaines) et la bizarrerie en tranches (vallées, basses terres, terres
+moyennes, hautes terres, pics). Les variantes (plaine de himawari, érablière rouge, jardin pâle de yanagi, vieille
+forêt de shirakaba, bois de sakura…) prennent les cases où la bizarrerie est positive.
+
+| Famille | Pays |
+|---|---|
+| Mers | Mer intérieure de Seto, Fosse du Japon, Récifs d'Okinawa, Mer et Fosse du Kuroshio, Mer du Japon, Fosse du Japon nord, Mer et Fosse d'Okhotsk (banquise) |
+| Côtes et eaux douces | Plage, Plage enneigée, Falaises de Tōjinbō (côte de pierre), Rivière, Rivière gelée, Marais de lotus, Mangrove d'Iriomote, Île des shiitake |
+| Plaines et forêts | Plaine de susuki, Plaine de himawari, Jardin de Hitachi, Forêt mêlée, Forêt de shirakaba et sa vieille forêt, Aokigahara, Jardin pâle de yanagi, Érablière rouge, Bois de sakura |
+| Froid | Champs de neige, Forêt de juhyō, Forêt de cèdres, Forêt de sugi enneigée, Forêt et Futaie de Yakusugi |
+| Chaud | Dunes, Prairies, Caldera et Hautes terres d'Aso, Forêt et Lisière de Yanbaru, Bambouseraie, Canyon de Shigaraki (érodé, boisé) |
+| Reliefs | Alpage de Kirigamine, Bosquet de Hakkōda, Pentes de Hakuba, Sommets gelés, Pics dentelés, Pics de pierre, Terres volcaniques (la moitié des pics de pierre), Monts battus des vents, Éboulis de Kamikōchi, Crêtes de pins tordus |
+
+Chaque pays a son bois (le bois sombre de keyaki pour Aokigahara, la futaie de sugi géants pour les Yakusugi…) et son
+sol : sable des plages, pierre des falaises et des pics de pierre, gravier des fonds de mer froids, sable des mers
+chaudes (et leurs récifs), neige des pentes et des sommets, éboulis de gravier, monts mi-pierre mi-herbe. La
+température de chaque pays se refroidit au-dessus de la cote 144 (0,00125 par bloc) : il neige, l'eau gèle et la
+neige tient là où elle passe sous 0,15. Les dunes, les prairies d'Aso, le canyon de Shigaraki et les terres
+volcaniques ne voient jamais la pluie.
+
+La touche F3 montre le pays sous les pieds. `EPICUBE_DEMO=pays:CherryGrove` (le nom anglais du biome de Minecraft)
+fait apparaître au cœur du pays le plus proche.
+
 ## Le relief (génération 2)
 
 Les mondes neufs suivent la **génération 2**, celle de Minecraft : un relief en trois dimensions. Six grandeurs se lisent dans des bruits lents — la continentalité (des fosses océanes au cœur des terres), l'érosion (des massifs aux plaines rabotées), la bizarrerie et ses « pics et vallées », la température et l'humidité. Trois courbes en tirent la hauteur moyenne, la raideur et le dentelé des sommets ; puis la pierre est là où la densité est positive : le gradient de la hauteur, fort sous le sol et doux au-dessus, plus un bruit 3D qui creuse surplombs et falaises dans les massifs peu raides et dresse des aiguilles sur les pics. La densité se calcule aux coins de cellules de 4 × 8 × 4 blocs, puis s'interpole. La mer est à 127 (63 dans Minecraft) ; les fleuves coulent au fond des vallées ; la roche-mère est pleine au fond, puis à 80, 60, 40 et 20 % sur quatre blocs. Sous terre, chaque cellule de 16 × 12 × 16 blocs a sa **nappe** : sous la mer, le niveau de la mer ; près de la surface, sèche ; plus bas, une fois sur trois un niveau à elle ; sous 10, de la lave. Chaque monde garde sa version de génération (le fichier `generation` de son dossier) : ceux d'avant restent à la génération 1 et à sa mer à 120. Vitrine : `EPICUBE_DEMO=relief` (le plus haut sommet des environs).
@@ -1249,6 +1276,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Les pays (E2a) : ils portent encore le sol, les plantes et les créatures de leur famille (le canyon de Shigaraki est encore de sable, l'île des shiitake d'herbe, la forêt de juhyō sans colonnes de glace) ; pas de teinte d'herbe, de feuillage ni d'eau par pays ; le pays se lit par colonne, pas encore en trois dimensions (les biomes souterrains viennent avec les grottes, E3) ; l'île des shiitake est rendue plus rare que nos bruits ne la feraient.
 - Le relief de la génération 2 (E1) : la graine reste réduite à 32 bits pour la génération ; les courbes de relief et le bruit 3D sont refaits à la main (même rôle, pas les mêmes valeurs) ; les nappes n'ont pas de parois entre elles ; les biomes, les grottes, les minerais et les structures gardent leurs règles d'avant en attendant E2 à E5 ; un monde de la génération 1 ne passe pas à la génération 2 (pas de raccord entre les deux).
 - Le kensa et le shiken (D17e) : pas de commande `/test` (les épreuves se lancent depuis le shiken, une à une) ; le shiken ne sait pas « Garder » sa région comme modèle (le hinagata le fait) ; pas de lot d'épreuves ni de fonctions d'épreuve, seulement des épreuves faites de blocs ; une note est annoncée à tout le monde ; l'expérience Roblox n'a pas les écrans du kensa et du shiken.
 - Le kumiki (D17d) : les réserves sont les modèles gardés sous un même chemin (pas de poids, de réserve de repli ni d'alias) ; une pièce ne peut pas s'accrocher à l'intérieur de la boîte d'une autre ; la face du kumiki ne montre pas son « haut » ; les générateurs du monde n'assemblent pas encore leurs bâtiments par kumiki.

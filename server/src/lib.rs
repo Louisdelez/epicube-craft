@@ -1109,8 +1109,8 @@ impl Server {
             if snow {
                 let seed = srv.world.graine();
                 let found = (0..200).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| {
-                    let (h, b) = gen::column(seed, x, z);
-                    gen::precipitation(b, h + 1) == 2
+                    let h = gen::column(seed, x, z).0;
+                    gen::precip_at(seed, x, h + 1, z) == 2
                 });
                 if let Some((x, z)) = found {
                     srv.world.ensure((x >> 4, z >> 4));
@@ -1128,6 +1128,18 @@ impl Server {
                 let (x, z) = (x - 24, z - 24);
                 srv.world.ensure((x >> 4, z >> 4));
                 let y = srv.arrival_y(x, z);
+                srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
+            }
+        }
+        // Aide au developpement : EPICUBE_DEMO=pays:CherryGrove fait apparaitre le joueur dans le pays le plus proche
+        // de ce nom (a moins de 4 000 blocs, au coeur d'une tache de 80 blocs), au-dessus du sol.
+        if let Some(name) = std::env::var("EPICUBE_DEMO").ok().and_then(|v| v.strip_prefix("pays:").map(str::to_string)) {
+            let seed = srv.world.graine();
+            let want = shared::pays::ALL.into_iter().find(|p| format!("{p:?}") == name);
+            let spot = want.and_then(|want| (0..125).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 32, -r * 32), (a * 32, r * 32), (-r * 32, a * 32), (r * 32, a * 32)])).find(|&(x, z)| [(0, 0), (40, 0), (-40, 0), (0, 40), (0, -40)].iter().all(|(dx, dz)| gen::pays_at(seed, x + dx, z + dz) == want)));
+            if let Some((x, z)) = spot {
+                srv.world.ensure((x >> 4, z >> 4));
+                let y = srv.top_solid_any(x, z).map_or(seed.sea(), |y| y + 1).max(seed.sea() + 1);
                 srv.spawn = [x as f64 + 0.5, y as f64 + 0.05, z as f64 + 0.5];
             }
         }
