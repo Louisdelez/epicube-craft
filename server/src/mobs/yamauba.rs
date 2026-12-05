@@ -116,9 +116,11 @@ impl Server {
                 self.sound(cell(m.pos), shared::proto::sound::YAMAUBA, 0);
             }
         }
-        let mut k = if m.yama.drink.is_some() { 0.75 } else { 1.0 };
+        // En buvant, son attribut perd 0,25 et tombe a 0 : elle s'arrete ; la rapidite I lui donne 20 % d'attribut,
+        // soit 44 % de pas (voir `mk::pace`).
+        let mut k = if m.yama.drink.is_some() { 0.0 } else { 1.0 };
         if m.yama.speed_t > 0 {
-            k *= 1.2;
+            k *= mk::pace(1.2);
         }
         k
     }
@@ -237,7 +239,7 @@ mod tests {
             let k = srv.yama_step(&mut m, None);
             if m.yama.drink.is_some() && drank.is_none() {
                 drank = Some(t);
-                assert_eq!(k, 0.75);
+                assert_eq!(k, 0.0);
                 assert_eq!(m.hand.map(|s| s.id), Some(items::POTION));
             }
             if drank.is_some() && m.yama.drink.is_none() {

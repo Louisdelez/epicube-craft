@@ -209,7 +209,7 @@ impl Server {
             m.kama.slide_t = 40;
         }
         let goal = m.kama.slide.unwrap_or(ppos);
-        Some(steer(&self.world, m, goal, speed * 0.6, difficulty, &mut self.rng, paths))
+        Some(steer(&self.world, m, goal, speed * mk::pace(0.6), difficulty, &mut self.rng, paths))
     }
 
     /// Une rafale eclate en `at` : celle d'un kazedama (`gust` faux) ou d'un kamaitachi. Elle n'abime rien et ne blesse

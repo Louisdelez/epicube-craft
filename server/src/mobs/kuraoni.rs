@@ -349,7 +349,7 @@ impl Server {
             m.kuraoni.disturbance = None;
             return None;
         }
-        let want = steer(&self.world, m, spot, speed * 0.7, self.rules.difficulty, &mut self.rng, paths);
+        let want = steer(&self.world, m, spot, speed * mk::pace(0.7), self.rules.difficulty, &mut self.rng, paths);
         Some((want, Some(want)))
     }
 

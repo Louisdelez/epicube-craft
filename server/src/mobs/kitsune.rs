@@ -179,7 +179,7 @@ impl Server {
             m.kitsune.sitting = 0;
             let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
             let pace = if t.distance(m.pos) < 7.0 { 1.6 } else { 1.4 };
-            return Some((away * speed * pace, Some(away)));
+            return Some((away * speed * mk::pace(pace), Some(away)));
         }
         if busy {
             return None;
@@ -216,7 +216,8 @@ impl Server {
                 let bite = if self.rules.difficulty >= shared::rules::HARD { 3.0 } else { mk::melee(m.kind) };
                 acts.push(Act::Bite(b.id, bite, dir, m.id));
             }
-            let want = if flat > 0.5 { steer(&self.world, m, b.pos, speed, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+            // FoxMeleeAttackGoal : 1,2.
+            let want = if flat > 0.5 { steer(&self.world, m, b.pos, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
             return Some((want, Some(dir)));
         }
         // Les baies d'un buisson de kokemomo mur.
@@ -282,7 +283,8 @@ impl Server {
             m.kitsune.bush = None;
             return Some((Vec3::ZERO, Some(flat.normalize_or_zero())));
         }
-        Some((steer(&self.world, m, goal, speed, self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())))
+        // FoxEatBerriesGoal : 1,2.
+        Some((steer(&self.world, m, goal, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths), Some(flat.normalize_or_zero())))
     }
 
     /// FoxSearchForItemsGoal et Fox.pickUpItem : la gueule vide, il va prendre ce qui traine a 8 blocs ; tenant

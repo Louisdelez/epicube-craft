@@ -129,7 +129,7 @@ impl Server {
             u.raid_cd = 10;
             return Some((Vec3::ZERO, None));
         }
-        let want = steer(&self.world, m, goal, speed * 0.7, self.rules.difficulty, &mut self.rng, paths);
+        let want = steer(&self.world, m, goal, speed * mk::pace(0.7), self.rules.difficulty, &mut self.rng, paths);
         Some((want, None))
     }
 

@@ -445,9 +445,9 @@ impl Server {
             let far = (m.pos.distance_squared(goal) > 64.0 || m.nob.seen < 5) && !waiting;
             let want = if far {
                 let k = if m.nob.bow == nobushi::Bow::Empty { 1.0 } else { 0.5 };
-                steer(&self.world, m, goal, speed * k, self.rules.difficulty, &mut self.rng, paths)
+                steer(&self.world, m, goal, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths)
             } else if flat.length() < BACK_OFF {
-                -dir * speed * 0.75
+                -dir * speed * mk::pace(0.75)
             } else {
                 Vec3::ZERO
             };

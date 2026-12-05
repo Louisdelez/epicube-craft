@@ -274,7 +274,7 @@ impl Server {
         if m.peddle.scared > 0.0 {
             m.peddle.scared -= DT;
             let dir = away(m.peddle.from);
-            return Some((dir * speed * 1.43, Some(dir)));
+            return Some((dir * speed * mk::pace(0.5), Some(dir)));
         }
         // AvoidEntityGoal : un oni a 8 blocs, un nobushi a 15, il s'en eloigne.
         let dread = |k: u8| match k {
@@ -287,7 +287,7 @@ impl Server {
         let oni = scene.bodies.iter().filter(|b| b.pos.distance(m.pos) < dread(b.kind)).min_by(|a, b| a.pos.distance(m.pos).total_cmp(&b.pos.distance(m.pos)));
         if let Some(o) = oni {
             let dir = away(o.pos);
-            return Some((dir * speed * 1.43, Some(dir)));
+            return Some((dir * speed * mk::pace(0.5), Some(dir)));
         }
         // Trop loin de son but : il y revient.
         if let Some(h) = m.peddle.home.filter(|h| h.distance(m.pos) > ROAM) {

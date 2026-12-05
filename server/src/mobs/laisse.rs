@@ -573,7 +573,7 @@ pub(super) fn follow(world: &World, m: &mut Mob, to: Vec3, pace: f64, speed: f64
         return (Vec3::ZERO, None);
     }
     let goal = m.pos + dir * (d - NEAR);
-    (steer(world, m, goal, speed * pace, difficulty, rng, paths), Some(face))
+    (steer(world, m, goal, speed * mk::pace(pace), difficulty, rng, paths), Some(face))
 }
 
 #[cfg(test)]
@@ -843,7 +843,8 @@ mod tests {
         assert_eq!(mob(&srv, c).leash.head, Some(b));
         assert_eq!(mob(&srv, lead).leash.tail, Some(b));
         // Le joueur s'en va pas a pas, toujours a 5 blocs de celle qu'il mene : toute la file suit.
-        for _ in 0..30 {
+        // (Menee a 2,0, elle va a 5,4 blocs par seconde : douze pas suffisent, la prairie a un bord.)
+        for _ in 0..12 {
             let pos = mob(&srv, lead).pos;
             put(&mut srv, [pos.x - 5.0, 300.0, pos.z]);
             run(&mut srv, 10);

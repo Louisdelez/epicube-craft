@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 92 (58 %).** **Différents : 55 (34 %).** **Absents : 13 (8 %).**
+- **Identiques : 96 (60 %).** **Différents : 51 (32 %).** **Absents : 13 (8 %).** (Après G1b.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 114 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -32,9 +32,9 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Catégorie | Éléments | Identiques | Différents | Absents |
 |---|---:|---:|---:|---:|
-| 1. Animaux de ferme et d'élevage | 11 | 2 | 9 | 0 |
-| 2. Compagnons apprivoisables | 6 | 2 | 4 | 0 |
-| 3. Montures | 11 | 9 | 1 | 1 |
+| 1. Animaux de ferme et d'élevage | 11 | 3 | 8 | 0 |
+| 2. Compagnons apprivoisables | 6 | 4 | 2 | 0 |
+| 3. Montures | 11 | 10 | 0 | 1 |
 | 4. Faune sauvage et d'ambiance | 5 | 3 | 2 | 0 |
 | 5. Créatures aquatiques | 13 | 6 | 7 | 0 |
 | 6. Monstres de la Surface et des grottes | 19 | 11 | 7 | 1 |
@@ -47,15 +47,14 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 13. Véhicules | 29 | 26 | 1 | 2 |
 | 14. Décorations-entités | 7 | 4 | 1 | 2 |
 | 15. Objets-entités et entités techniques | 13 | 5 | 3 | 5 |
-| **Total** | **160** | **92** | **55** | **13** |
+| **Total** | **160** | **96** | **51** | **13** |
 
 ### Les 15 manques les plus importants (classés)
 
 1. ~~**Les monstres ne sont pas sauvegardés**~~ : fait en G1a (5 décembre), `Server::mob_saves` garde les monstres
    avec leur équipement, ce qu'ils ont ramassé et leur persistance.
-2. **Vitesses sur une seule échelle** : `mk::sheet` mêle trois conversions (×10,4 « à la mesure de l'oni », ×8,8,
-   et des valeurs plus basses) ; les animaux de ferme marchent à moitié de leur vitesse, le kitsune et le yamaneko à
-   1,8 b/s quand l'ōkami et le neko, de même attribut 0,3, vont à 3,2.
+2. ~~**Vitesses sur une seule échelle**~~ : fait en G1b (5 décembre), `mk::attr`, `mk::ground` et `mk::goals` :
+   44,05 × (attribut × modificateur du but)² pour tous ceux qui marchent.
 3. **Variantes de climat** de la vache, du cochon et de la poule (tempérée, chaude, froide ; œufs bleus et bruns) :
    absentes du cerf, du sanglier et de la grue.
 4. **Ittan-momen** (le happy ghast) : la monture volante à quatre places, son harnais et la larme séchée.
@@ -85,11 +84,11 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Écart restant / proposition |
 |---|---|---|---|---|
-| `minecraft:cow` | 10 PV, s 0,2, blé, bœuf 1-3 + cuir 0-2, se trait ; 3 variantes de climat | Cerf sika `mk::COW` (`server/src/mobs.rs`, élevage C14b) | `différent` | 1,2 b/s (≈1,7 attendu) ; pas de variantes tempérée/chaude/froide. Butin, traite, élevage (petit 1 200 s) identiques |
-| `minecraft:mooshroom` | vache des champignons : bol → soupe, ciseaux → vache + 5 champignons, foudre, soupe suspecte | Koke-shika `mk::KOKE_SHIKA` (`server/src/mobs/koke.rs`) | `différent` | pas de soupe suspecte (brune + fleur) ; vitesse du cerf (1,2 b/s). Île des shiitake 8 (4-8) identique |
-| `minecraft:pig` | 10 PV, s 0,25, carotte/patate/betterave, porc 1-3, selle et carotte au bâton, foudre → piglin zombifié | Sanglier `mk::PIG` (sellé D3d, `mk::stick_steed`) | `différent` | 1,3 b/s (≈2,7 attendu) ; pas de variantes de climat. Selle, daikon au bâton, foudre → gaki identiques |
-| `minecraft:sheep` | 8 PV, s 0,23, tonte 1-3, repousse en broutant, 16 couleurs | Tanuki `mk::SHEEP` (`shared/src/dyes.rs`, D5a) | `différent` | 1,2 b/s (≈2,3 attendu). Tonte, couleurs, naissance par climat, teinture, repousse identiques |
-| `minecraft:chicken` | 4 PV, s 0,25, graines, œuf toutes les 300-600 s, chute lente, jockey ; 3 variantes de climat | Grue `mk::CHICKEN` | `différent` | 1,0 b/s (≈2,7 attendu) ; pas de variantes ni d'œufs bleus/bruns. Ponte 300-600 s, chute lente, jockey identiques |
+| `minecraft:cow` | 10 PV, s 0,2, blé, bœuf 1-3 + cuir 0-2, se trait ; 3 variantes de climat | Cerf sika `mk::COW` (`server/src/mobs.rs`, élevage C14b) | `différent` | pas de variantes tempérée/chaude/froide. Marche à 1,76 b/s (G1b) ; Butin, traite, élevage (petit 1 200 s) identiques |
+| `minecraft:mooshroom` | vache des champignons : bol → soupe, ciseaux → vache + 5 champignons, foudre, soupe suspecte | Koke-shika `mk::KOKE_SHIKA` (`server/src/mobs/koke.rs`) | `différent` | pas de soupe suspecte (brune + fleur). Île des shiitake 8 (4-8) identique |
+| `minecraft:pig` | 10 PV, s 0,25, carotte/patate/betterave, porc 1-3, selle et carotte au bâton, foudre → piglin zombifié | Sanglier `mk::PIG` (sellé D3d, `mk::stick_steed`) | `différent` | pas de variantes de climat. Marche à 2,75 b/s (G1b) ; Selle, daikon au bâton, foudre → gaki identiques |
+| `minecraft:sheep` | 8 PV, s 0,23, tonte 1-3, repousse en broutant, 16 couleurs | Tanuki `mk::SHEEP` (`shared/src/dyes.rs`, D5a) | `identique` | 2,33 b/s (G1b). Tonte, couleurs, naissance par climat, teinture, repousse identiques |
+| `minecraft:chicken` | 4 PV, s 0,25, graines, œuf toutes les 300-600 s, chute lente, jockey ; 3 variantes de climat | Grue `mk::CHICKEN` | `différent` | pas de variantes ni d'œufs bleus/bruns. Marche à 2,75 b/s (G1b) ; Ponte 300-600 s, chute lente, jockey identiques |
 | `minecraft:rabbit` | 3 PV, bonds, fuite, grignote les carottes, 6 robes par biome, variante tueuse | Usagi `mk::USAGI` (`server/src/mobs/usagi.rs`, D9d) | `différent` | ni robe « Toast » (étiquette), ni usagi tueur. Bonds, fuites, butin, robes, naissances par pays (E2f), pied léger (E2e) identiques |
 | `minecraft:goat` | 10 PV, charge, corne, grand saut, criarde, traite ; évite la neige poudreuse | Yagi `mk::YAGI` (`server/src/mobs/yagi.rs`, D9e) | `différent` | ne contourne pas la neige poudreuse (malus de chemin −1). Le reste identique |
 | `minecraft:turtle` | 30 PV, plage natale, œufs, écaille ; foudre → bol ; chassée petite par zombies, squelettes, loups, renards, chats | Umigame `mk::UMIGAME` (`server/src/mobs/umigame.rs`, D9f) | `différent` | la foudre ne laisse pas de bol ; les petits ne sont chassés que par le kitsune et le yamaneko. Plage, retour, ponte, éclosion, écaille identiques |
@@ -103,9 +102,9 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 |---|---|---|---|---|
 | `minecraft:wolf` | 8 PV (40 apprivoisé), 4, os 1/3, suit, téléporte à 12, s'assoit ; collier, armure ; 9 robes par biome | Ōkami `mk::OKAMI` (`server/src/mobs/compagnons.rs`, D3c, D9n) | `différent` | 3 robes au lieu de 9 (`mk::OKAMI_VARIANTS`) |
 | `minecraft:cat` | 10 PV, poisson 1/3, fait fuir lanternes et phantoms, cadeau au réveil, 11 robes ; villages, hutte de sorcière | Neko `mk::NEKO` (D3c, E6c) | `identique` | neko noir de la cabane de la yamauba (E6c) ; le makura-gaeshi le fuit |
-| `minecraft:ocelot` | 10 PV, s 0,3, jungle, confiance au poisson | Yamaneko `mk::YAMANEKO` (`server/src/mobs/yamaneko.rs`, D9q) | `différent` | 1,8 b/s quand le neko, même attribut, va à 3,2. Jungles par pays (E2f) |
+| `minecraft:ocelot` | 10 PV, s 0,3, jungle, confiance au poisson | Yamaneko `mk::YAMANEKO` (`server/src/mobs/yamaneko.rs`, D9q) | `identique` | 2,54 b/s au flâner, bond à 1,33 en chasse (G1b). Jungles par pays (E2f) |
 | `minecraft:parrot` | 6 PV, vole, épaule, imite les monstres, danse ; le cookie le tue | Mejiro `mk::MEJIRO` (`server/src/mobs/mejiro.rs`, D9p, D16h) | `identique` | jungles 40 par pays ; Roblox sans robe |
-| `minecraft:fox` | 10 PV, s 0,3, dort le jour, objet en gueule, chasse, confiance par l'élevage | Kitsune `mk::KITSUNE` (`server/src/mobs/kitsune.rs`, D9o) | `différent` | 1,8 b/s quand l'ōkami, même attribut, va à 3,2. Sommeil, gueule, chasse, confiance, taïgas (E2f) identiques |
+| `minecraft:fox` | 10 PV, s 0,3, dort le jour, objet en gueule, chasse, confiance par l'élevage | Kitsune `mk::KITSUNE` (`server/src/mobs/kitsune.rs`, D9o) | `identique` | 3,96 b/s au flâner, 19,2 en panique (G1b). Sommeil, gueule, chasse, confiance, taïgas (E2f) identiques |
 | `minecraft:allay` | 20 PV, rapporte les objets pareils, aime un bloc musical, danse, se dédouble ; avant-postes et manoirs | Kesaran-pasaran `mk::KESARAN` (`server/src/mobs/kesaran.rs`, D9u, D16h) | `différent` | la laine entre lui et le taiko n'étouffe pas l'appel. Cages de la yagura (E6d) et geôle du yashiki (E6f) identiques |
 
 ## 3. Montures
@@ -118,7 +117,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:llama` | 15-30 PV, coffre 3-15, caravane, crache, tapis | Kamoshika `mk::KAMOSHIKA` (D3e, D3h) | `identique` | collines venteuses 5 (4-6), plateau de savane 8 (E2f) |
 | `minecraft:trader_llama` | lama du marchand, défend son maître | Kamoshika du gyōshōnin (`server/src/mobs/gyoshonin.rs`, D11g) | `identique` | pas de tapis bleu (dessin) |
 | `minecraft:camel` | 32 PV, 2 cavaliers, ruée, assis ; désert | Rakuda `mk::RAKUDA` (D3e) | `identique` | — |
-| `minecraft:camel_husk` | dromadaire mort-vivant monté par un desséché et un parched | Miira-rakuda `mk::MIIRA_RAKUDA` (`server/src/mobs/miira.rs`, D10r) | `différent` | pas de vitesse de ruée propre au cavalier |
+| `minecraft:camel_husk` | dromadaire mort-vivant monté par un desséché et un parched | Miira-rakuda `mk::MIIRA_RAKUDA` (`server/src/mobs/miira.rs`, D10r) | `identique` | ruée à 4 sous son cavalier (`charge_speed`, G1b) |
 | `minecraft:skeleton_horse` | 15 PV, piège d'orage (4 cavaliers), nage | Hone-uma `mk::HONE_UMA` (D3g, `server/src/meteo.rs`) | `identique` | — |
 | `minecraft:zombie_horse` | 25 PV, cavalier zombie à lance (plaines) | Kusare-uma `mk::KUSARE_UMA` (D3g, D3f) | `identique` | — |
 | `minecraft:strider` | 20 PV, marche sur la lave, champignon tordu au bâton, grelotte | Yōgan-gani `mk::YOGAN_GANI` (`server/src/mobs/yogangani.rs`, D12g) | `identique` | reishi au bout d'un bâton |
@@ -159,7 +158,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:zombie` | 20 PV, 3, armure 2, portes, renforts, bébés, vise villageois, golems et petites tortues, brûle au soleil | Oni `mk::ZOMBIE` (`server/src/mobs/oni.rs`, D10a-c) | `différent` | ne vise pas les petits umigame. Équipement, horde, chefs, portes, œufs, jockeys, villageois, Niō identiques |
 | `minecraft:husk` | zombie du désert, ne brûle pas, faim ; devient zombie sous l'eau ; monte le dromadaire mort-vivant | Suna-oni `mk::SUNA_ONI` (D10d, D10r) | `identique` | ne tremble pas en changeant (dessin) |
 | `minecraft:zombie_villager` | villageois infecté ; faiblesse + pomme dorée → réductions | Tsukimono `mk::TSUKIMONO` (`server/src/mobs/tsukimono.rs`, D10l) | `identique` | faveurs « guéri » et baisse des prix ; geôle de la kamakura (E6c) |
-| `minecraft:skeleton` | 20 PV, arc, tir latéral, fuit les loups, brûle ; épée sans arc ; vise golems et petites tortues ; devient stray dans la neige poudreuse | Samouraï squelette `mk::SKELETON` (`server/src/mobs/bushi.rs`) | `différent` | pas de combat au sabre sans arc ; ne vise ni le Niō ni les petits umigame ; 2,0 b/s (≈2,7 attendu). Conversion en yuki-bushi faite (E2e) |
+| `minecraft:skeleton` | 20 PV, arc, tir latéral, fuit les loups, brûle ; épée sans arc ; vise golems et petites tortues ; devient stray dans la neige poudreuse | Samouraï squelette `mk::SKELETON` (`server/src/mobs/bushi.rs`) | `différent` | pas de combat au sabre sans arc ; ne vise ni le Niō ni les petits umigame. 2,75 b/s et pas de côté à 7,8 b/s (G1b). Conversion en yuki-bushi faite (E2e) |
 | `minecraft:stray` | squelette des neiges, flèches de lenteur | Yuki-bushi `mk::YUKI_BUSHI` (D10f, E2e) | `identique` | — |
 | `minecraft:bogged` | 16 PV, marais et chambres, flèches empoisonnées, tonte | Doro-bushi `mk::DORO_BUSHI` (D10f) | `identique` | — |
 | `minecraft:parched` | 16 PV, désert, flèches de faiblesse ; monte le dromadaire mort-vivant | Kare-bushi `mk::KARE_BUSHI` (D10f, D10r) | `identique` | en croupe du miira-rakuda |
@@ -329,12 +328,14 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 - **Sauvegarde** : `Server::mob_saves` (`server/src/mobs.rs`) enregistre toutes les créatures (G1a), monstres compris,
   avec leur équipement et leur persistance ; restent à part les créatures de mods, le Ryūjin et ses cristaux (que
   leur combat fait renaître), le kodama de son cœur, le shikigami et les assaillants d'un raid.
-- **Vitesses** : `mk::sheet` donne des blocs par seconde, convertis de l'attribut `MOVEMENT_SPEED` de trois façons :
-  ×10,4 (« à la mesure de l'oni » : oni, ōkami, neko, tsuchigumo, panda, gaki, ishi-mushi), ×8,8 (karakuri, Niō,
-  nobushi, onmyōji, yōgan-gani), et plus bas (animaux de ferme ×4 à ×6, kitsune et yamaneko ×6). Minecraft n'est pas
-  linéaire : au sol, la vitesse réelle est d'environ 43 × s² b/s (s = attribut × modificateur du but), soit 2,3 b/s
-  pour l'oni (0,23), 2,7 pour 0,25, 3,9 pour 0,3. Seuls les écarts nets sont comptés ci-dessus ; une mesure en jeu
-  sur un seul barème reste à faire.
+- **Vitesses** (G1b) : un seul barème, la loi du sol de Minecraft (MoveControl, LivingEntity.travel) :
+  44,05 × x² b/s, x = attribut × modificateur du but (`mk::ground`, linéaire passé 1). `mk::attr` donne l'attribut de
+  ceux qui marchent, `mk::goals` les modificateurs de flâner, paniquer, suivre la nourriture ou un parent, rejoindre un
+  partenaire, attaquer ; tout ce qui change l'attribut ou le but compte au carré (`mk::pace` : effets, petits,
+  yūrei fâché, fuites, charges, caravanes, laisse). Le pas de côté du samouraï squelette suit la loi linéaire
+  (44,05 × attribut × 0,707) et cède s'il n'y a pas de sol. Ceux qui volent, nagent ou bondissent ont leurs allures
+  propres, calées sur les mêmes formules (abeille 2,67, mejiro 1,78, kesaran 2,22/6,8/11,2, iruka 4,8/5,76/19,2,
+  ōsanshōuo 5,0/7,2, ōmugai 2,2/2,86) ; l'usagi bondit encore à son pas.
 - **Apparitions** : `server/src/naissance.rs` suit NaturalSpawner (plafonds, lumière, groupes, 128/32 blocs) ; en
   génération 2, les animaux et les poissons suivent les pays (`pays_creatures`, `fish_of`), mais les monstres
   suivent encore la famille du pays (`monsters`), d'où l'absence du poids des rivières pour le funayūrei.
@@ -350,7 +351,7 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 | # | Lot | Contenu | Ampleur |
 |---|---|---|---|
 | G1 | Sauvegarde des monstres | Enregistrer toutes les créatures avec leur chunk ; persistance de ceux qui ont ramassé un objet, des gardiens anciens, des gardes de bastion, des boss | petite |
-| G2 | Vitesses et variantes d'élevage | Un seul barème (43 × s², mesuré en jeu) pour toutes les fiches ; cerf, sanglier, grue en trois climats, œufs bleus et bruns ; soupe suspecte du koke-shika ; robes manquantes (ōkami 9, usagi Toast et tueur, tenues des villageois) | moyenne |
+| G2 | Vitesses et variantes d'élevage | ~~Un seul barème~~ (fait en G1b) ; cerf, sanglier, grue en trois climats, œufs bleus et bruns ; soupe suspecte du koke-shika ; robes manquantes (ōkami 9, usagi Toast et tueur, tenues des villageois) | moyenne |
 | G3 | Inimitiés et cibles | Petits umigame chassés (oni, samouraïs, ōkami), Niō visé (squelettes, araignées), inoshishi-bito visés par le gashadokuro, Kuraoni contre les créatures, ōsanshōuo contre funayūrei et shachihoko, gaki fâché par toute créature, gyōshōnin qui fuit les illageois, yama-inoshishi qui fuit l'asagi, yagi qui évite la neige poudreuse, langue du gama et lumière-grenouille | moyenne |
 | G4 | Projectiles et entités-objets | Flèches plantées (et flèche spectrale hotaru-ya), yari à 50 b/s, renvoi des boules par projectile, crânes et balles sur les créatures, objets qui fusionnent et brûlent, explosif en entité (chute, poussée, mèches de 4 s), objet maudit visible | moyenne |
 | G5 | Boss et trésors | Dégâts du Ryūjin hors de la tête, sazae-oni aux murs et plafonds, iruka qui mène aux épaves, gabarit de l'o-shachihoko, armure d'ōmugai dans les coffres, fiole d'eau contre le yūrei | moyenne |

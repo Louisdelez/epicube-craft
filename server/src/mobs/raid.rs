@@ -595,7 +595,7 @@ impl Server {
             });
         }
         let goal = m.nob.goal?;
-        Some((steer(&self.world, m, goal, speed * 1.05, self.rules.difficulty, &mut self.rng, paths), None))
+        Some((steer(&self.world, m, goal, speed * mk::pace(1.05), self.rules.difficulty, &mut self.rng, paths), None))
     }
 
     /// Le bonsho sonne : des assaillants a 32 blocs, il resonne, et deux secondes plus tard les fait luire.

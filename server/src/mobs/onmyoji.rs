@@ -186,7 +186,7 @@ impl Server {
         if let Some(p) = close {
             let away = Vec3::new(m.pos.x - p.1.x, 0.0, m.pos.z - p.1.z).normalize_or_zero();
             let k = if p.1.distance(m.pos) < 7.0 { 1.0 } else { 0.6 };
-            let want = steer(&self.world, m, m.pos + away * 8.0, speed * k, self.rules.difficulty, &mut self.rng, paths);
+            let want = steer(&self.world, m, m.pos + away * 8.0, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths);
             return Some((want, Some(away)));
         }
         self.raid_walk(m, speed, paths)

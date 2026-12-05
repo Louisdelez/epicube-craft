@@ -189,7 +189,7 @@ impl Server {
             let far = (m.pos.distance_squared(goal) > RANGE * RANGE || m.nob.seen < 5) && !waiting;
             let want = if far {
                 let k = if m.nob.bow == Bow::Empty { 1.0 } else { 0.5 };
-                steer(&self.world, m, goal, speed * k, self.rules.difficulty, &mut self.rng, paths)
+                steer(&self.world, m, goal, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths)
             } else {
                 Vec3::ZERO
             };
@@ -245,7 +245,7 @@ impl Server {
         }
         let step = m.nob.step?;
         let k = if m.nob.leader { 0.595 } else { 0.7 };
-        let want = steer(&self.world, m, step, speed * k, self.rules.difficulty, &mut self.rng, paths);
+        let want = steer(&self.world, m, step, speed * mk::pace(k), self.rules.difficulty, &mut self.rng, paths);
         Some((want, Some(Vec3::new(step.x - m.pos.x, 0.0, step.z - m.pos.z).normalize_or_zero())))
     }
 

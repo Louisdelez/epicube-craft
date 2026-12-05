@@ -107,7 +107,7 @@ impl Server {
         if let (Some(&(pid, ppos, _, _)), true) = (target, m.bee.anger > 0.0 && !m.bee.stung) {
             // En colere : droit sur la tete du joueur, et piquer.
             let aim = ppos + Vec3::Y * 1.2;
-            want = (aim - m.pos).normalize_or_zero() * speed * 1.6;
+            want = (aim - m.pos).normalize_or_zero() * speed * 1.4;
             if aim.distance(m.pos + Vec3::Y * 0.3) < 1.1 && m.atk_cd <= 0.0 {
                 m.atk_cd = 1.0;
                 acts.push(Act::Sting(pid, m.id));
@@ -196,7 +196,7 @@ impl Server {
                 m.bee.goal = Some(g);
             }
             if let Some(g) = m.bee.goal {
-                want = (g - m.pos).clamp_length_max(1.0) * speed * 0.6;
+                want = (g - m.pos).clamp_length_max(1.0) * speed;
             }
         }
         m.atk_cd -= DT;

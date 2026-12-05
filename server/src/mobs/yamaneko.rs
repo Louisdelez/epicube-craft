@@ -65,9 +65,10 @@ impl Server {
                 acts.push(Act::Bite(b.id, mk::melee(m.kind), dir, m.id));
                 self.sound(cell(m.pos), shared::proto::sound::YAMANEKO, S_HISS);
             }
-            // OcelotAttackGoal : a pas de loup (0,6) a 15 blocs ; plus loin, au pas (0,8).
-            let pace = if flat < 15.0 { 0.6 } else { 0.8 };
-            return Some((steer(&self.world, m, b.pos, speed * pace, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
+            // OcelotAttackGoal : il bondit (1,33) a moins de 4 blocs, hors de portee de griffe ; a pas de loup (0,6)
+            // a 15 blocs ; plus loin, au pas (0,8).
+            let pace = if flat > reach && flat < 4.0 { 1.33 } else if flat < 15.0 { 0.6 } else { 0.8 };
+            return Some((steer(&self.world, m, b.pos, speed * mk::pace(pace), self.rules.difficulty, &mut self.rng, paths), Some(dir)));
         }
         if m.yamaneko.trusting || busy {
             return None;
@@ -90,7 +91,7 @@ impl Server {
                     m.yamaneko.seen = Some((p.0, p.1, yaw, pitch));
                 }
                 let dir = Vec3::new(p.1.x - m.pos.x, 0.0, p.1.z - m.pos.z).normalize_or_zero();
-                let want = if p.1.distance(m.pos) > 2.5 { steer(&self.world, m, p.1, speed * 0.6, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+                let want = if p.1.distance(m.pos) > 2.5 { steer(&self.world, m, p.1, speed * mk::pace(0.6), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
                 return Some((want, Some(dir)));
             }
         } else {
@@ -101,7 +102,7 @@ impl Server {
         if let Some(t) = threat {
             let away = Vec3::new(m.pos.x - t.x, 0.0, m.pos.z - t.z).normalize_or_zero();
             let pace = if t.distance(m.pos) < 7.0 { 1.33 } else { 0.8 };
-            return Some((away * speed * pace, Some(away)));
+            return Some((away * speed * mk::pace(pace), Some(away)));
         }
         None
     }

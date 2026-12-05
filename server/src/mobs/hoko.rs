@@ -80,7 +80,7 @@ pub(super) fn spear_step(world: &World, m: &mut Mob, target: Vec3, speed: f64, m
     let k = items::hoko_stats(tier);
     // La charge dure le delai et la fenetre des degats, comptes en ticks de but (un sur deux).
     let span = (k.delay + k.damage.ticks).div_ceil(2) * 2;
-    let pace = speed * mount.map_or(1.0, |(_, kind, _)| mk::charge_speed(kind));
+    let pace = speed * mk::pace(mount.map_or(1.0, |(_, kind, _)| mk::charge_speed(kind)));
     let saddle = if mount.is_some() { 2.0 } else { 0.0 };
     let dist = m.pos.distance(target);
     let mut st = m.spear.take().unwrap_or_default();

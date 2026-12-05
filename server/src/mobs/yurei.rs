@@ -23,8 +23,8 @@ pub(crate) struct Yurei {
     pub(crate) held: i32,
 }
 
-/// Fache, son pas (0,3 + 0,15).
-pub(crate) const ANGRY_SPEED: f64 = 1.5;
+/// Fache, son attribut passe de 0,3 a 0,45 : son pas, de (0,45 / 0,3)².
+pub(crate) const ANGRY_SPEED: f64 = 2.25;
 
 /// Les blocs qu'il emporte (le tag `enderman_holdable`).
 pub(crate) fn holdable(b: B) -> bool {

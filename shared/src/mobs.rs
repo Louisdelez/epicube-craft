@@ -468,7 +468,8 @@ pub fn sheet(kind: u8) -> Sheet {
         WYRM => sh(WYRM_HP, 4.0, 10.0, 0.0, 128.0, (1.5, 2.0)),
         CART => sh(1.0, 0.0, 0.0, 0.0, 0.0, (0.5, 0.75)),
         VILLAGER => sh(20.0, 1.0, 0.0, 0.0, 16.0, (0.3, 1.95)),
-        BEE => sh(10.0, 2.4, 2.0, 0.0, 16.0, (0.35, 0.6)),
+        // L'abeille vole a 4,44 × 0,6 (FlyingMoveControl).
+        BEE => sh(10.0, 2.67, 2.0, 0.0, 16.0, (0.35, 0.6)),
         // Le loup : 8 PV (40 apprivoise), vitesse 0,3, 4 de morsure, 0,6 x 0,85.
         OKAMI => sh(8.0, 3.2, 4.0, 0.0, 16.0, (0.3, 0.85)),
         // Le chat : 10 PV, vitesse 0,3, 3 de griffes, 0,6 x 0,7.
@@ -538,7 +539,7 @@ pub fn sheet(kind: u8) -> Sheet {
         // La chevre : 10 PV, vitesse 0,2, 2 de charge, 0,9 x 1,3.
         YAGI => sh(10.0, 1.7, 2.0, 0.0, 16.0, (0.45, 1.3)),
         // La tortue : 30 PV, 1,2 x 0,4 ; lente a terre, vive dans l'eau (voir `server::mobs::umigame`).
-        UMIGAME => sh(30.0, 1.0, 0.0, 0.0, 16.0, (0.6, 0.4)),
+        UMIGAME => sh(30.0, 0.31, 0.0, 0.0, 16.0, (0.6, 0.4)),
         // Le panda : 20 PV (10 pour le faible), vitesse 0,15 (0,07 pour le paresseux), 2 de degats (6 pour le
         // bagarreur), 1,3 x 1,25.
         PANDA => sh(20.0, 1.56, 2.0, 0.0, 16.0, (0.65, 1.25)),
@@ -875,10 +876,11 @@ pub fn wears_bajo(kind: u8) -> bool {
 
 /// L'elan d'une monture menee par une creature qui charge (chargeSpeedModifier) : 1,4 pour le kusare-uma.
 pub fn charge_speed(kind: u8) -> f64 {
-    if kind == KUSARE_UMA {
-        1.4
-    } else {
-        1.0
+    match kind {
+        KUSARE_UMA => 1.4,
+        // Le miira-rakuda, si lent, s'elance a 4 (CamelHusk.chargeSpeedModifier).
+        MIIRA_RAKUDA => 4.0,
+        _ => 1.0,
     }
 }
 
@@ -1240,9 +1242,99 @@ pub fn max_hp(kind: u8) -> f64 {
     sheet(kind).hp
 }
 
-/// Vitesse de marche en blocs par seconde.
+/// Vitesse de marche en blocs par seconde, au modificateur de but 1 : pour qui marche comme un mob de Minecraft,
+/// celle de son attribut (`attr`, `ground`) ; pour les autres (qui volent, nagent, bondissent), celle de sa fiche.
 pub fn speed(kind: u8) -> f64 {
-    sheet(kind).speed
+    attr(kind).map_or(sheet(kind).speed, ground)
+}
+
+/// La vitesse au sol, en blocs par seconde, d'une creature dont l'attribut de vitesse fois le modificateur du but
+/// vaut `x` (MoveControl, LivingEntity.travel) : elle avance de x par tick d'une entree qui vaut elle-meme x, freinee
+/// de 0,546 par tick, d'ou 44,05·x² ; passe 1, l'entree est ramenee a 1 et la vitesse ne croit plus que comme x.
+pub fn ground(x: f64) -> f64 {
+    44.05 * x * x.min(1.0)
+}
+
+/// Ce que vaut un modificateur de but `k` (ou un attribut multiplie par `k`) sur la vitesse au sol : son carre.
+pub fn pace(k: f64) -> f64 {
+    k * k
+}
+
+/// L'attribut de vitesse (MOVEMENT_SPEED de Minecraft) de ceux qui marchent ; None pour qui vole, nage ou bondit.
+/// La grenouille a terre : 1,0 × 0,1.
+pub fn attr(kind: u8) -> Option<f64> {
+    Some(match kind {
+        COW | KOKE_SHIKA | HONE_UMA | KARAKURI | YUKI_DARUMA | YAGI => 0.2,
+        PIG | CHICKEN | SKELETON | YUKI_BUSHI | DORO_BUSHI | KARE_BUSHI | GASHADOKURO | BOMBYX | NIO | YAMAUBA | ISHI_MUSHI | TAMA_MUSHI | HIGUMA => 0.25,
+        SHEEP | ZOMBIE | SUNA_ONI | FUNAYUREI | TSUKIMONO | BRAISIER | GAKI => 0.23,
+        SPIDER | JOROGUMO | SHADE | OKAMI | NEKO | YAMANEKO | USHI_ONI | YAMA_INOSHISHI | TATARIGAMI | KURAONI | KITSUNE => 0.3,
+        VILLAGER | ONMYOJI => 0.5,
+        UMA => 0.225,
+        ROBA | RABA | KAMOSHIKA | YOGAN_GANI => 0.175,
+        RAKUDA | MIIRA_RAKUDA => 0.09,
+        KUSARE_UMA => 0.249,
+        GYOSHONIN => 0.7,
+        NOBUSHI | SANZOKU | INOSHISHI_BITO | INOSHISHI_MUSHA => 0.35,
+        KODAMA_MOB => 0.4,
+        KAMAITACHI => 0.63,
+        PANDA => 0.15,
+        GAMA | BAKU => 0.1,
+        SENZANKO => 0.14,
+        _ => return None,
+    })
+}
+
+/// Les modificateurs des buts d'une creature qui marche (`speedModifier` de ses Goal) : flaner, paniquer, suivre la
+/// nourriture, suivre un parent, rejoindre un partenaire, attaquer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Goals {
+    pub wander: f64,
+    pub panic: f64,
+    pub tempt: f64,
+    pub parent: f64,
+    pub mate: f64,
+    pub attack: f64,
+}
+
+pub fn goals(kind: u8) -> Goals {
+    let g = |wander, panic, tempt, parent, mate, attack| Goals { wander, panic, tempt, parent, mate, attack };
+    match kind {
+        COW | KOKE_SHIKA => g(1.0, 2.0, 1.25, 1.25, 1.0, 1.0),
+        PIG => g(1.0, 1.25, 1.2, 1.1, 1.0, 1.0),
+        SHEEP => g(1.0, 1.25, 1.1, 1.1, 1.0, 1.0),
+        CHICKEN => g(1.0, 1.4, 1.0, 1.1, 1.0, 1.0),
+        GASHADOKURO => g(1.0, 1.0, 1.0, 1.0, 1.0, 1.2),
+        SPIDER | JOROGUMO | BOMBYX => g(0.8, 1.0, 1.0, 1.0, 1.0, 1.0),
+        VILLAGER => g(0.5, 0.75, 1.0, 1.0, 0.5, 1.0),
+        OKAMI => g(1.0, 1.5, 1.0, 1.0, 1.0, 1.0),
+        NEKO => g(0.8, 1.5, 0.6, 1.0, 0.8, 0.8),
+        YAMANEKO => g(0.8, 1.33, 0.6, 1.0, 0.8, 0.8),
+        UMA | ROBA | RABA | KAMOSHIKA => g(0.7, 1.2, 1.25, 1.0, 1.0, 1.0),
+        RAKUDA | MIIRA_RAKUDA => g(2.0, 4.0, 2.5, 2.5, 1.0, 1.0),
+        HONE_UMA => g(0.7, 1.0, 1.0, 1.0, 1.0, 1.0),
+        KUSARE_UMA => g(0.7, 1.0, 1.25, 1.0, 1.0, 1.0),
+        KARAKURI => g(1.0, 1.5, 1.0, 1.0, 1.0, 1.0),
+        NIO => g(0.6, 1.0, 1.0, 1.0, 1.0, 1.0),
+        YUKI_DARUMA => g(1.0, 1.0, 1.0, 1.0, 1.0, 1.25),
+        GYOSHONIN => g(0.35, 0.5, 1.0, 1.0, 1.0, 1.0),
+        NOBUSHI | SANZOKU | ONMYOJI | INOSHISHI_BITO | INOSHISHI_MUSHA | KAMAITACHI => g(0.6, 1.0, 1.0, 1.0, 1.0, 1.0),
+        USHI_ONI | TATARIGAMI => g(0.4, 1.0, 1.0, 1.0, 1.0, 1.0),
+        YAMA_INOSHISHI => g(0.4, 1.3, 1.0, 0.6, 0.6, 1.0),
+        YOGAN_GANI => g(1.0, 1.65, 1.4, 1.0, 1.0, 1.0),
+        KURAONI => g(0.5, 1.0, 1.0, 1.0, 1.0, 1.2),
+        KODAMA_MOB => g(0.3, 1.0, 1.0, 1.0, 1.0, 1.0),
+        YAGI => g(1.0, 2.0, 1.25, 1.25, 1.0, 1.0),
+        PANDA => g(1.0, 2.0, 1.0, 1.25, 1.0, 1.2),
+        HIGUMA => g(1.0, 2.0, 1.0, 1.25, 1.0, 1.25),
+        GAMA => g(1.0, 2.0, 1.25, 1.0, 1.0, 1.0),
+        BAKU => g(1.0, 2.0, 1.25, 1.0, 1.0, 1.0),
+        SENZANKO => g(1.0, 2.0, 1.25, 1.25, 1.0, 1.0),
+        KITSUNE => g(1.0, 2.2, 1.0, 1.25, 1.0, 1.2),
+        UMIGAME => g(1.0, 1.2, 1.1, 1.0, 1.0, 1.0),
+        // Le lapin, par bonds : flaner 0,6, s'accoupler 0,8 (sa fuite a 2,2 est dans `usagi`).
+        USAGI => g(0.6, 2.2, 1.0, 1.0, 0.8, 1.0),
+        _ => g(1.0, 1.25, 1.0, 1.0, 1.0, 1.0),
+    }
 }
 
 /// Points d'armure.
@@ -1339,20 +1431,9 @@ pub fn tempts(kind: u8, id: Id) -> bool {
     }
 }
 
-/// Vitesse d'un animal qui suit la nourriture (TemptGoal) : 1,25 pour le cerf, 1,2 pour le sanglier, 1,1 pour
-/// le tanuki, 1 pour la grue.
+/// Le modificateur d'un animal qui suit la nourriture (TemptGoal) : voir `goals`.
 pub fn tempt_speed(kind: u8) -> f64 {
-    match kind {
-        COW | KOKE_SHIKA | BAKU | SENZANKO => 1.25,
-        PIG => 1.2,
-        // Le yōgan-gani suit le reishi a 1,4.
-        YOGAN_GANI => 1.4,
-        SHEEP | UMIGAME => 1.1,
-        // Le neko sauvage approche a pas comptes ; les equides suivent le daikon dore a 1,25.
-        NEKO => 0.6,
-        UMA | ROBA | RABA | KAMOSHIKA | RAKUDA | MIIRA_RAKUDA | KUSARE_UMA | YAGI => 1.25,
-        _ => 1.0,
-    }
+    goals(kind).tempt
 }
 
 /// Elevage, comme Animal de Minecraft : 30 s d'envie, 5 min de repos pour les parents, 20 min pour qu'un petit
@@ -1375,4 +1456,33 @@ pub fn follow_range(kind: u8) -> f64 {
 /// Degats infliges au joueur au contact.
 pub fn melee(kind: u8) -> f64 {
     sheet(kind).melee
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 0.02
+    }
+
+    /// G1b : un seul bareme, la loi du sol de Minecraft (44,05 × (attribut × but)²).
+    #[test]
+    fn walkers_follow_the_ground_law() {
+        // Au flaner : vache 1,76, cochon et poule 2,75, mouton et oni 2,33, villageois 2,75, renard 3,96.
+        let wander = |k: u8| speed(k) * pace(goals(k).wander);
+        for (k, v) in [(COW, 1.76), (PIG, 2.75), (CHICKEN, 2.75), (SHEEP, 2.33), (ZOMBIE, 2.33), (VILLAGER, 2.75), (KITSUNE, 3.96), (YAMA_INOSHISHI, 0.63), (USHI_ONI, 0.63), (KODAMA_MOB, 0.63), (NIO, 0.99), (GYOSHONIN, 2.64), (RAKUDA, 1.43), (KAMAITACHI, 6.29)] {
+            assert!(close(wander(k), v), "{k} {} {v}", wander(k));
+        }
+        // En panique : vache 7,05, renard 19,2 ; la chevre qui charge (3,0) 15,9 ; le gardien en combat 5,71.
+        assert!(close(speed(COW) * pace(goals(COW).panic), 7.05));
+        assert!(close(speed(KITSUNE) * pace(goals(KITSUNE).panic), 19.19));
+        assert!(close(speed(YAGI) * pace(3.0), 15.86));
+        assert!(close(speed(KURAONI) * pace(goals(KURAONI).attack), 5.71));
+        // Passe 1, l'entree est ramenee a 1 : la vitesse ne croit plus que lineairement.
+        assert!(close(ground(1.2), 52.86));
+        // Ceux qui volent, nagent ou bondissent gardent l'allure de leur fiche.
+        assert_eq!(attr(BEE), None);
+        assert_eq!(speed(BEE), 2.67);
+    }
 }

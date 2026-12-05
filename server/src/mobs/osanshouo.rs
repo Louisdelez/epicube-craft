@@ -32,11 +32,12 @@ pub const PLAY_DEAD: i32 = 200;
 pub const HUNT_REST: i32 = 2400;
 /// La portee de la chasse (AxolotlAttackablesSensor).
 const HUNT_RANGE: f64 = 8.0;
-/// Ses allures, en fractions de sa vitesse : nage, chasse, tentation, a terre.
-const SWIM: f64 = 0.4;
-const CHASE: f64 = 0.6;
-const TEMPT: f64 = 0.5;
-const WALK: f64 = 0.15;
+/// Ses allures, en fractions de sa vitesse (6 blocs par seconde) : nage 5,0, chasse 7,2, tentation 5,0 (dans l'eau,
+/// 200 × 0,1·k × k), a terre 0,25 (44,05 × (0,5 × 0,15)²).
+const SWIM: f64 = 5.0 / 6.0;
+const CHASE: f64 = 7.2 / 6.0;
+const TEMPT: f64 = 5.0 / 6.0;
+const WALK: f64 = 0.25 / 6.0;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Osanshouo {

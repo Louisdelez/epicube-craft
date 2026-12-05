@@ -18,6 +18,9 @@
 use super::*;
 use shared::panda as pg;
 
+/// La roulade : 0,2 bloc par tick devant lui (0,1 pour un petit), soit 4 blocs par seconde.
+const ROLL: f64 = 4.0;
+
 /// Les bruits du panda (`sound::PANDA`) : il mange, il eternue, il gemit dans l'orage, il mord.
 pub const S_EAT: u8 = 0;
 pub const S_SNEEZE: u8 = 1;
@@ -109,7 +112,7 @@ impl Server {
     /// partenaire ou le bambou tenu l'appellent.
     pub(super) fn panda_step(&mut self, m: &mut Mob, scene: &compagnons::Scene, players: &[(u32, Vec3, Option<u16>, bool)], speed: f64, paths: &mut u32, acts: &mut Vec<Act>, busy: bool) -> Option<(Vec3, Option<Vec3>)> {
         let t = temper(m);
-        let speed = if t == pg::LAZY { speed * 0.07 / 0.15 } else { speed };
+        let speed = if t == pg::LAZY { speed * mk::pace(0.07 / 0.15) } else { speed };
         let wet = self.world.get(cell(m.pos + Vec3::Y * 0.3)).is_some_and(|(b, _)| b == WATER);
         let p = &mut m.panda;
         p.sit_cd -= 1;
@@ -148,7 +151,7 @@ impl Server {
                 }
                 return Some((Vec3::ZERO, Some(dir)));
             }
-            return Some((steer(&self.world, m, to, speed * 1.2, self.rules.difficulty, &mut self.rng, paths), Some(dir)));
+            return Some((steer(&self.world, m, to, speed * mk::pace(1.2), self.rules.difficulty, &mut self.rng, paths), Some(dir)));
         }
         // L'inquiet dans l'orage : il s'assied et se cache les yeux.
         if self.panda_scared(m) {
@@ -165,14 +168,14 @@ impl Server {
                 let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
                 let p = &mut m.panda;
                 (p.sit, p.eating, p.lie) = (false, false, false);
-                return Some((away * speed * 2.0, Some(away)));
+                return Some((away * speed * mk::pace(2.0), Some(away)));
             }
         }
         // Il roule en avant.
         let p = &mut m.panda;
         if p.roll > 0 {
             p.roll -= 1;
-            return Some((p.roll_dir * speed * 1.5, Some(p.roll_dir)));
+            return Some((p.roll_dir * if m.age < 0.0 { ROLL / 2.0 } else { ROLL }, Some(p.roll_dir)));
         }
         if busy {
             (p.sit, p.eating, p.lie) = (false, false, false);
@@ -222,7 +225,7 @@ impl Server {
             let a = m.yaw;
             p.roll = 32;
             p.roll_dir = Vec3::new(a.sin(), 0.0, a.cos());
-            return Some((p.roll_dir * speed * 1.5, Some(p.roll_dir)));
+            return Some((p.roll_dir * if m.age < 0.0 { ROLL / 2.0 } else { ROLL }, Some(p.roll_dir)));
         }
         // Un adulte (pas l'inquiet) cherche le bambou pose a 6 blocs, le prend, et s'assied pour le manger.
         if m.age >= 0.0 && t != pg::WORRIED && !wet && p.sit_cd <= 0 {

@@ -109,7 +109,7 @@ impl Server {
         if sees && flat.length() <= RANGE && m.daruma.seen >= 20 {
             return Some((Vec3::ZERO, Some(dir)));
         }
-        Some((steer(&self.world, m, foe.pos, speed * 1.25, self.rules.difficulty, &mut self.rng, paths), Some(dir)))
+        Some((steer(&self.world, m, foe.pos, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 
     /// Les cisailles lui otent sa kabocha sculptee, qui tombe de sa tete (SnowGolem.shear).

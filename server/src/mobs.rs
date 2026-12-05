@@ -1498,9 +1498,12 @@ impl Server {
                 self.aquatic_growth(m, &mut acts);
             }
             if !flying {
-            // Vitesse et lenteur : +20 % et -15 % par niveau (voir `kusuri`).
-            // Le petit oni va une fois et demie plus vite (0,345 au lieu de 0,23).
-            let speed = mk::speed(m.kind) * m.fx.speed_factor() * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
+            // Le pas au modificateur 1 (voir `mk::ground`) ; ce qui change l'attribut le change au carre (`mk::pace`) :
+            // vitesse et lenteur (+20 % et -15 % par niveau, voir `kusuri`), le petit oni (+50 %), le petit
+            // inoshishi-bito (+20 %), le yōgan-gani qui grelotte (-34 %).
+            let attr_k = m.fx.speed_factor() * if (mk::oni_kind(m.kind) || m.kind == mk::GAKI) && m.age < 0.0 { 1.5 } else if m.kind == mk::INOSHISHI_BITO && m.age < 0.0 { 1.2 } else { 1.0 } * if m.kind == mk::YOGAN_GANI && m.gani.cold { 0.66 } else { 1.0 };
+            let speed = mk::speed(m.kind) * mk::pace(attr_k);
+            let goals = mk::goals(m.kind);
             // L'ishi-mushi reveille ses freres, ou se glisse dans la pierre (voir `mushi`).
             self.mushi_step(m, &mut acts);
             // Le tsukimono qu'on exorcise (voir `tsukimono`).
@@ -1685,7 +1688,8 @@ impl Server {
             }
             if let Some(from) = fear {
                 let away = Vec3::new(m.pos.x - from.x, 0.0, m.pos.z - from.z).normalize_or_zero();
-                want = away * speed * if from.distance(m.pos) < 7.0 { 1.2 } else { 1.0 };
+                // AvoidEntityGoal : 1,0, et 1,2 a moins de 7 blocs.
+                want = away * speed * if from.distance(m.pos) < 7.0 { mk::pace(1.2) } else { 1.0 };
                 face = Some(away);
                 if mk::bone_kind(m.kind) {
                     m.fuse = 0.0;
@@ -1714,7 +1718,16 @@ impl Server {
                             }
                             let side = Vec3::new(dir.z, 0.0, -dir.x) * if m.phase == 0 { 1.0 } else { -1.0 };
                             let back = if flat < RANGE * 0.75 { -dir } else { Vec3::ZERO };
-                            want = (back + side * 0.5).normalize_or_zero() * speed * 0.5;
+                            // Le pas de cote (MoveControl.strafe) : une entree de 0,5 et 0,5 sans le carre du but,
+                            // soit 44,05 × attribut × 0,707.
+                            let strafe = mk::attr(m.kind).map_or(speed * 0.5, |a| 44.05 * a * attr_k * 0.5f64.hypot(0.5));
+                            let way = (back + side * 0.5).normalize_or_zero();
+                            // Ou le pas de cote mene, il faut un sol ou marcher (MoveControl.isWalkable) ; sinon il avance
+                            // vers sa cible.
+                            let ahead = m.pos + way * 0.8;
+                            let floor = self.world.get(cell(ahead - Vec3::Y * 0.5)).is_some_and(|(b, bm)| blocks::solid(b, bm));
+                            let free = self.world.get(cell(ahead + Vec3::Y * 0.1)).is_some_and(|(b, bm)| !blocks::solid(b, bm));
+                            want = if floor && free { way * strafe } else { dir * speed };
                         }
                         if seen && dist < RANGE {
                             m.fuse += DT;
@@ -1761,7 +1774,7 @@ impl Server {
                         // Le funayurei nage vers qui est dans l'eau.
                         // Le gashadokuro court sur sa proie (MeleeAttackGoal, 1,2).
                         // Kuraoni aussi (WardenAi, 1,2).
-                        let speed = if matches!(m.kind, mk::GASHADOKURO | mk::KURAONI) { speed * 1.2 } else { speed };
+                        let speed = speed * mk::pace(goals.attack);
                         if m.kind == mk::FUNAYUREI {
                             want = self.funa_move(m, *ppos, speed, &mut paths);
                         } else if flat > 0.8 {
@@ -1799,8 +1812,8 @@ impl Server {
                 m.kitsune.sleeping = false;
                 m.kitsune.sitting = 0;
                 let away = Vec3::new(m.pos.x - m.flee_from.x, 0.0, m.pos.z - m.flee_from.z).normalize_or_zero();
-                // Le karakuri ne panique qu'a une fois et demie son pas (CopperGolemAi, PanicGoal 1.5).
-                want = away * speed * if m.kind == mk::KARAKURI { 1.5 } else { 2.2 };
+                // PanicGoal, au modificateur de chacun (le karakuri : CopperGolemAi, 1,5).
+                want = away * speed * mk::pace(goals.panic);
             } else if let Some((w, f)) = pet {
                 want = w;
                 face = f;
@@ -1881,14 +1894,14 @@ impl Server {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
                         if to.distance(m.pos) > 1.5 {
-                            want = dir * speed;
+                            want = dir * speed * mk::pace(goals.mate);
                         }
                     }
                     (None, Some(((_, ppos, _, _), d)), _) => {
                         let dir = Vec3::new(ppos.x - m.pos.x, 0.0, ppos.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
                         if d > 2.5 {
-                            want = dir * speed * mk::tempt_speed(m.kind);
+                            want = dir * speed * mk::pace(goals.tempt);
                         }
                     }
                     // En laisse lache, elle marche vers ce qui la tient (la laisse passe avant la promenade et le parent).
@@ -1899,9 +1912,9 @@ impl Server {
                     (None, None, Some(to)) if m.leash.head.is_none() && (3.0..16.0).contains(&to.distance(m.pos)) => {
                         let dir = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero();
                         face = Some(dir);
-                        want = dir * speed * 1.1;
+                        want = dir * speed * mk::pace(goals.parent);
                     }
-                    _ => want = m.wander * speed * if hostile { 0.5 } else { 0.8 },
+                    _ => want = m.wander * speed * mk::pace(goals.wander),
                 }
             }
 
@@ -4610,7 +4623,8 @@ mod especes_tests {
             srv.tick_mobs();
         }
         assert!(srv.mobs[0].target.is_none(), "on ne le regarde pas : il nous ignore");
-        // On le fixe (il s'est arrete de flaner) : il se fache.
+        // On le fixe (il s'est arrete de flaner, revenu au milieu du champ) : il se fache.
+        srv.mobs[0].pos = c;
         srv.mobs[0].wander = Vec3::ZERO;
         srv.mobs[0].timer = 1000.0;
         srv.mobs[0].vel = Vec3::ZERO;

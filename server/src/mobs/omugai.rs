@@ -47,8 +47,9 @@ pub const LAND_MAX: f64 = 0.88;
 /// L'elan gagne par tick en ligne droite sous l'eau.
 const SWIM_GAIN: f64 = 0.2;
 /// L'allure de la nage au hasard et de la suite.
-const CRUISE: f64 = 1.5;
-const FOLLOW: f64 = 2.5;
+/// (2,2 × k, k valant 1,0 et 1,3.)
+const CRUISE: f64 = 2.2;
+const FOLLOW: f64 = 2.86;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Omugai {

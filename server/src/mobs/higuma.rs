@@ -150,7 +150,7 @@ impl Server {
         } else {
             m.higuma.standing = false;
         }
-        Some((steer(&self.world, m, to, speed * 1.25, self.rules.difficulty, &mut self.rng, paths), Some(dir)))
+        Some((steer(&self.world, m, to, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 
     /// Sans joueur a poursuivre, l'adulte chasse le kitsune : une chance sur dix par tick de choisir le plus proche
@@ -171,7 +171,7 @@ impl Server {
             m.atk_cd = 1.0;
             acts.push(Act::Bite(b.id, mk::melee(mk::HIGUMA), dir, m.id));
         }
-        Some((steer(&self.world, m, b.pos, speed * 1.25, self.rules.difficulty, &mut self.rng, paths), Some(dir)))
+        Some((steer(&self.world, m, b.pos, speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths), Some(dir)))
     }
 
     /// EPICUBE_DEMO=higuma : une plaine de neige devant le joueur, deux adultes (l'un fige, dresse) a plus de 10 blocs,

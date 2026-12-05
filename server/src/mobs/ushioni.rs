@@ -96,7 +96,7 @@ impl Server {
             m.nob.foe = self.raider_pick(m, scene, players, FOLLOW, true).filter(|f| !matches!(f, Foe::Mob(id) if scene.body(*id).is_some_and(|b| b.baby)));
         }
         let Some(foe) = m.nob.foe else {
-            return if still { Some((Vec3::ZERO, None)) } else { self.raid_walk(m, speed * 0.35 / 0.3, paths) };
+            return if still { Some((Vec3::ZERO, None)) } else { self.raid_walk(m, speed * mk::pace(0.35 / 0.3), paths) };
         };
         let (goal, h, thw) = at(foe)?;
         let (hw, mh) = m.dims();
@@ -106,7 +106,7 @@ impl Server {
             return Some((Vec3::ZERO, Some(dir)));
         }
         let reach = flat.x.abs() < hw + thw + 0.78 && flat.z.abs() < hw + thw + 0.78 && goal.y < m.pos.y + mh && goal.y + h > m.pos.y;
-        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed * 0.35 / 0.3, self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
+        let want = if flat.length() > hw + thw + 0.3 { steer(&self.world, m, goal, speed * mk::pace(0.35 / 0.3), self.rules.difficulty, &mut self.rng, paths) } else { Vec3::ZERO };
         if reach && m.ushi.hit_cd <= 0 && shared::path::sees(&self.world, m.pos + Vec3::Y * mh * 0.85, goal + Vec3::Y * h * 0.85) {
             m.ushi.hit_cd = SWING;
             m.ushi.attack = AFTER_HIT;

@@ -402,7 +402,7 @@ impl Server {
                 if Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z).length() <= AT_MEETING {
                     return None;
                 }
-                return Some((mobs::steer(&self.world, m, at, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None));
+                return Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None));
             }
             _ => {}
         }
@@ -452,7 +452,7 @@ impl Server {
             return Some((Vec3::ZERO, Some(Vec3::new(site.x - m.pos.x, 0.0, site.z - m.pos.z))));
         }
         let goal = site;
-        Some((mobs::steer(&self.world, m, goal, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), None))
+        Some((mobs::steer(&self.world, m, goal, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None))
     }
 
     /// Les postes que tiennent les villageois et les tsukimono, les futons des villageois, au debut du tick des
@@ -515,7 +515,7 @@ impl Server {
             }
             return Some((Vec3::ZERO, None));
         }
-        Some((mobs::steer(&self.world, m, at, speed * 0.6, self.rules.difficulty, &mut self.rng, paths), None))
+        Some((mobs::steer(&self.world, m, at, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), None))
     }
 
     /// Le reveil : il se releve sur le pied de son futon.
@@ -574,7 +574,7 @@ impl Server {
         }
         let to = Vec3::new(hero.x - m.pos.x, 0.0, hero.z - m.pos.z);
         if hero.distance(m.pos) > 5.0 {
-            return Some((mobs::steer(&self.world, m, hero, speed * 0.5, self.rules.difficulty, &mut self.rng, paths), Some(to)));
+            return Some((mobs::steer(&self.world, m, hero, speed * mk::pace(0.5), self.rules.difficulty, &mut self.rng, paths), Some(to)));
         }
         let gift = mobs::raid::hero_gift(m.folk.prof, m.age < 0.0, &mut self.rng);
         m.folk.gift = Some(600 + self.rng.range(0, 6001));

@@ -571,9 +571,15 @@ mod tests {
         m.folk.pack.clear();
         m.folk.stow(Stack::new(WHEAT_ITEM, 10));
         m.folk.stow(Stack::new(SEEDS, 25));
+        // (Le composteur vide : il a pu le remplir en travaillant.)
+        let bin = srv.world.get(site).unwrap().0;
+        srv.world.set(site, bin, 0);
         let mut m = srv.mobs.swap_remove(srv.mobs.iter().position(|m| m.id == v).unwrap());
         srv.farmer_compost(&mut m, site);
-        assert_eq!((m.folk.count(BREAD), m.folk.count(WHEAT_ITEM), m.folk.count(SEEDS)), (3, 1, 10));
+        // (Il s'arrete plus tot si le composteur se remplit, selon le hasard des graines.)
+        assert_eq!((m.folk.count(BREAD), m.folk.count(WHEAT_ITEM)), (3, 1));
+        let seeds = m.folk.count(SEEDS);
+        assert!(seeds == 10 || (seeds < 25 && srv.world.get(site).unwrap().1 >= 7), "{seeds}");
         assert!(srv.world.get(site).unwrap().1 >= 1, "le composteur monte");
         srv.mobs.push(m);
 

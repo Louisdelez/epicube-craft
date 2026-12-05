@@ -29,9 +29,10 @@ const LOW_AIR: i32 = 140;
 /// Hors de l'eau, il seche en 2 400 ticks (Dolphin.TOTAL_MOISTNESS_LEVEL).
 pub const MOIST: i32 = 2400;
 /// Ses allures : au hasard, a la poursuite, avec un nageur.
-const CRUISE: f64 = 3.0;
-const CHASE: f64 = 6.0;
-const ESCORT: f64 = 9.0;
+/// (SmoothSwimmingMoveControl : 4 × 1,2 × k dans l'eau, k valant 1,0, 1,2 et 4,0.)
+const CRUISE: f64 = 4.8;
+const CHASE: f64 = 5.76;
+const ESCORT: f64 = 19.2;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Iruka {

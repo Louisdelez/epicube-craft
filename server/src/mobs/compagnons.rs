@@ -531,7 +531,7 @@ impl Server {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((p, d)) = threat {
                 let away = Vec3::new(m.pos.x - p.x, 0.0, m.pos.z - p.z).normalize_or_zero();
-                return Some((away * speed * if d < 7.0 { 1.33 } else { 0.8 }, None));
+                return Some((away * speed * mk::pace(if d < 7.0 { 1.33 } else { 0.8 }), None));
             }
             return None;
         }
@@ -549,7 +549,7 @@ impl Server {
                     return Some((Vec3::ZERO, (m.pet.on_bed <= 16).then_some(to)));
                 }
                 m.pet.on_bed = 0;
-                let want = steer(&self.world, m, o.pos, speed * 1.1, difficulty, &mut self.rng, paths);
+                let want = steer(&self.world, m, o.pos, speed * mk::pace(1.1), difficulty, &mut self.rng, paths);
                 return Some((want, None));
             }
         }
@@ -565,7 +565,7 @@ impl Server {
             }
         }
         if m.pet.perch.is_some_and(|q| q.lie) {
-            if let Some(w) = self.perch_step(m, speed * 1.1, paths) {
+            if let Some(w) = self.perch_step(m, speed * mk::pace(1.1), paths) {
                 return Some(w);
             }
         }
@@ -583,7 +583,7 @@ impl Server {
             }
         }
         if m.pet.perch.is_some() {
-            return self.perch_step(m, speed * 0.8, paths);
+            return self.perch_step(m, speed * mk::pace(0.8), paths);
         }
         None
     }
@@ -1148,10 +1148,12 @@ mod tests {
         srv.mobs.iter_mut().find(|m| m.id == w).unwrap().pet.sitting = false;
         // Le maitre s'eloigne a 11 blocs : il le suit.
         srv.clients.get_mut(&1).unwrap().pos = [8.5, 300.0, -2.5];
+        // (Arrive a 2 blocs, il peut repartir flaner : on garde le plus pres.)
+        let mut d = f64::MAX;
         for _ in 0..80 {
             srv.tick_mobs();
+            d = d.min(mob(&srv, w).pos.distance(Vec3::new(8.5, 300.0, -2.5)));
         }
-        let d = mob(&srv, w).pos.distance(Vec3::new(8.5, 300.0, -2.5));
         assert!(d < 5.0, "il a suivi son maitre ({d})");
         // A plus de 12 blocs, il le rejoint d'un bond.
         srv.clients.get_mut(&1).unwrap().pos = [8.5, 300.0, 30.5];

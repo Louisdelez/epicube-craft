@@ -48,10 +48,11 @@ const CLOSE: f64 = 4.0;
 const THROW_RANGE: f64 = 3.0;
 /// Il ramasse a 1,3 bloc de son corps (sa boite elargie d'un bloc).
 const REACH: f64 = 1.3;
-/// Ses allures (blocs par seconde) : vers son ami ou sa cible, vers un objet, au hasard.
-const FLY: f64 = 4.5;
-const FETCH: f64 = 3.5;
-const WANDER: f64 = 1.6;
+/// Ses allures (blocs par seconde) : vers son ami ou sa cible, vers un objet, au hasard (Allay : 222 × (0,1 × k)²,
+/// k valant 2,25, 1,75 et 1,0).
+const FLY: f64 = 11.24;
+const FETCH: f64 = 6.8;
+const WANDER: f64 = 2.22;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Kesaran {

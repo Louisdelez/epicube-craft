@@ -31,9 +31,9 @@ pub const S_IMITATE: u8 = 16;
 
 /// 5 secondes avant de se reposer sur une epaule (ShoulderRidingEntity.canSitOnShoulder : 100 ticks).
 const LAND_COOLDOWN: i32 = 100;
-/// En vol : vers son maitre, ou au hasard.
-const FLY: f64 = 4.0;
-const WANDER: f64 = 2.4;
+/// En vol : vers son maitre, ou au hasard (FlyingMoveControl : 4,44 × 0,4 de vitesse de vol × 1,0).
+const FLY: f64 = 1.78;
+const WANDER: f64 = 1.78;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Mejiro {

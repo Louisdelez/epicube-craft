@@ -24,7 +24,7 @@ pub const S_MILK: u8 = 4;
 const RAM_MIN: f64 = 4.0;
 const RAM_MAX: f64 = 7.0;
 const RAM_PREPARE: i32 = 20;
-const RAM_SPEED: f64 = 3.0;
+const RAM_SPEED: f64 = 3.0 * 3.0;
 const RAM_LIMIT: i32 = 200;
 /// Le grand saut : 5 blocs alentour, 5 de haut ou de bas ; 13 blocs par seconde d'elan au plus.
 const JUMP_REACH: i32 = 5;
@@ -192,7 +192,7 @@ impl Server {
                         return None;
                     }
                     let spot = at - dir * ((RAM_MIN + RAM_MAX) * 0.5);
-                    let want = steer(&self.world, m, Vec3::new(spot.x, m.pos.y, spot.z), speed * 1.25, self.rules.difficulty, &mut self.rng, paths);
+                    let want = steer(&self.world, m, Vec3::new(spot.x, m.pos.y, spot.z), speed * mk::pace(1.25), self.rules.difficulty, &mut self.rng, paths);
                     return Some((want, Some(dir)));
                 }
                 if t == 0 {

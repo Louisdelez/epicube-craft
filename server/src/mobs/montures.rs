@@ -197,10 +197,10 @@ pub(crate) fn defense(world: &World, m: &Mob) -> (f64, f64) {
     (mk::armor(m.kind) + magma + shell + a + points, t + tough)
 }
 
-/// La marche d'une monture, en blocs par seconde : son attribut de vitesse, a l'echelle de celle de l'uma.
+/// La marche d'une monture, en blocs par seconde : celle de son attribut de vitesse (voir `mk::ground`).
 pub(crate) fn walk_speed(m: &Mob) -> f64 {
     if mk::equine(m.kind) && m.steed.stats[1] > 0.0 {
-        m.steed.stats[1] * mk::speed(mk::UMA) / 0.225
+        mk::ground(m.steed.stats[1])
     } else {
         mk::speed(m.kind)
     }
@@ -579,7 +579,7 @@ impl Server {
                 s.crazy = Some(m.pos + Vec3::new(a.sin() * d, 0.0, a.cos() * d));
             }
             let to = s.crazy.unwrap_or(m.pos);
-            let want = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero() * speed * 1.2;
+            let want = Vec3::new(to.x - m.pos.x, 0.0, to.z - m.pos.z).normalize_or_zero() * speed * mk::pace(1.2);
             if self.rng.range(0, 50) == 0 {
                 let max = mk::max_temper(m.kind);
                 if s.temper > 0 && self.rng.range(0, max) < s.temper {
@@ -683,7 +683,7 @@ impl Server {
         let flat = Vec3::new(at.x - m.pos.x, 0.0, at.z - m.pos.z);
         let dir = flat.normalize_or_zero();
         let near = at.distance(m.pos) <= SPIT_RANGE && s.seen >= 5;
-        let want = if near { Vec3::ZERO } else { dir * speed * 1.25 };
+        let want = if near { Vec3::ZERO } else { dir * speed * mk::pace(1.25) };
         s.spit -= 1;
         if s.spit == 0 {
             if sees {
