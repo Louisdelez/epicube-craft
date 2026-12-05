@@ -74,7 +74,7 @@ mod tests {
     /// la creature.
     #[test]
     fn each_creature_has_its_ema() {
-        assert_eq!(END, it::LATE_END);
+        assert_eq!(END, crate::kori::KONAYUKI_BUCKET);
         let mut seen = std::collections::HashSet::new();
         for (i, k) in KINDS.iter().enumerate() {
             assert!(seen.insert(*k), "deux ema pour {k}");

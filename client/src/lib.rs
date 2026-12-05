@@ -1349,6 +1349,8 @@ pub struct App {
     sky_cols_t: f32,
     /// Le joueur brule.
     burning: bool,
+    /// Ticks de froid (la neige poudreuse), que dit le serveur.
+    frozen: u16,
     // Interaction.
     sel: usize,
     target: Option<(IVec3, IVec3)>,
@@ -1365,6 +1367,8 @@ pub struct App {
     // Habillage.
     hurt_t: f32,
     underwater: bool,
+    /// La tete dans la neige poudreuse.
+    underpowder: bool,
     /// La tete dans la lave : on n'y voit presque rien.
     underlava: bool,
     /// Avancement du pas (balancement de la camera et de la main).
@@ -1563,6 +1567,7 @@ impl App {
             sky_cols: HashMap::new(),
             sky_cols_t: 0.0,
             burning: false,
+            frozen: 0,
             sel: 0,
             target: None,
             hit: [128; 3],
@@ -1575,6 +1580,7 @@ impl App {
             name_t: 0.0,
             hurt_t: 0.0,
             underwater: false,
+            underpowder: false,
             underlava: false,
             bob: 0.0,
             swing: 0.0,
@@ -2047,9 +2053,9 @@ impl App {
                     self.cont = slots;
                     self.cont_prog = [progress[0] as f32, progress[1] as f32];
                 }
-                ServerMsg::Stats { hp, hunger, air, absorb, fire } => {
+                ServerMsg::Stats { hp, hunger, air, absorb, fire, frozen } => {
                     let (hp, hunger, air) = (hp as f32, hunger as f32, air as f32);
-                    (self.absorb, self.burning) = (absorb as f32, fire);
+                    (self.absorb, self.burning, self.frozen) = (absorb as f32, fire, frozen);
                     if hp < self.hp - 0.01 && self.joined {
                         self.hurt_t = 0.4;
                         audio::play("blessure", 0.9);
@@ -3546,6 +3552,8 @@ impl App {
             if bush {
                 speed *= 0.8 * (1.0 - 0.546);
             }
+            // Le froid de la neige poudreuse ralentit, jusqu'a moitie (voir `shared::kori`).
+            speed *= shared::kori::chill_speed(self.frozen) as f32;
             // Le sable des ames retient les pas ; l'Agilite des ames y fait au contraire filer : 40,5 % plus vite,
             // et 10,5 % de plus par niveau.
             let boots = self.armor.get(3).copied().flatten().map_or(shared::ench::Ench::NONE, |st| st.ench);
@@ -3703,6 +3711,18 @@ impl App {
             if bush && !in_fluid {
                 (self.vel.y, self.vel_end.y) = (self.vel.y.max(-1.2), self.vel_end.y.max(-1.2));
             }
+            // Dans la neige poudreuse (PowderSnowBlock.entityInside, makeStuckInBlock 0,9 et 1,5) : aucun elan d'un tick a
+            // l'autre ; chaque pas ne vaut que 0,9 de la poussee (1,8 bloc par seconde au fond, 0,36 en s'enfoncant) ; on
+            // coule a 2,35 blocs par seconde ; avec des bottes de cuir, sauter fait remonter, comme a une echelle.
+            let powder = shared::kori::in_powder(|q| self.world.block(q[0], q[1], q[2]).0, [self.pos.x as f64, self.pos.y as f64, self.pos.z as f64], HALF_W as f64, HEIGHT as f64);
+            if powder && !in_fluid && !self.fly {
+                let pace = speed / 4.317 * if self.on_ground { 1.8 } else { 0.36 };
+                let flat = Vec3::new(wish.x, 0.0, wish.z) * pace;
+                let boots = shared::kori::boots_walk(self.armor.get(3).copied().flatten());
+                let vy = if boots && jump { 6.0 } else { -2.35 };
+                self.vel = Vec3::new(flat.x, vy, flat.z);
+                self.vel_end = self.vel;
+            }
         }
         if self.mode == shared::rules::SPECTATOR {
             // Un spectateur traverse les murs.
@@ -3722,8 +3742,15 @@ impl App {
             let before = self.pos;
             let falling = self.vel.y;
             let step = if walking { shared::physics::STEP as f32 } else { 0.0 };
-            // Accroupi, l'ashiba ne porte pas : on descend au travers.
-            let r = if self.sneaking { move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt) } else { move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt) };
+            // Accroupi, l'ashiba ne porte pas : on descend au travers ; debout, des bottes de cuir tiennent sur la neige
+            // poudreuse.
+            let r = if self.sneaking {
+                move_body(&shared::physics::Descending(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+            } else if shared::kori::boots_walk(self.armor.get(3).copied().flatten()) {
+                move_body(&shared::physics::PowderWalker(&self.world), &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+            } else {
+                move_body(&self.world, &mut self.pos, &mut self.vel, HALF_W, HEIGHT, step, dt)
+            };
             self.on_ground = r.on_ground;
             self.hit_wall = r.hit_wall;
             // Sur le mochi, on rebondit d'autant qu'on tombait (sauf accroupi), comme sur le slime de Minecraft.
@@ -4559,6 +4586,14 @@ impl App {
                 ambient = ambient.max(1.0);
                 fog_end = 64.0;
             }
+        }
+        // La tete dans la neige poudreuse : on n'y voit qu'a deux blocs, dans un blanc bleute (FogRenderer).
+        self.underpowder = self.world.block_at(eye) == shared::kori::KONAYUKI;
+        if self.underpowder {
+            horizon = [0.623, 0.734, 0.785];
+            zenith = horizon;
+            fog = [0.623, 0.734, 0.785, 0.0];
+            fog_end = 2.0;
         }
         self.underlava = self.world.block_at(eye) == LAVA;
         if self.underlava {

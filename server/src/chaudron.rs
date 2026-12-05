@@ -177,6 +177,9 @@ impl Server {
             items::LAVA_BUCKET if level == 0 => (kama_meta(KAMA_LAVA, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
             items::BUCKET if level == 3 && kind == KAMA_WATER => (0, Stack::new(items::WATER_BUCKET, 1), shared::proto::sound::SPLASH),
             items::BUCKET if level == 3 && kind == KAMA_LAVA => (0, Stack::new(items::LAVA_BUCKET, 1), shared::proto::sound::SPLASH),
+            // La neige poudreuse : un kama plein se vide dans un seau, un seau de konayuki remplit un kama vide.
+            items::BUCKET if level == 3 && kind == KAMA_SNOW => (0, Stack::new(shared::kori::KONAYUKI_BUCKET, 1), shared::proto::sound::SPLASH),
+            shared::kori::KONAYUKI_BUCKET if level == 0 => (kama_meta(KAMA_SNOW, 3), Stack::new(items::BUCKET, 1), shared::proto::sound::SPLASH),
             items::TOKKURI if level > 0 && kind == KAMA_WATER => (kama_meta(KAMA_WATER, level - 1), pot::stack(items::POTION, pot::WATER), shared::proto::sound::SPLASH),
             _ if water_bottle && (level == 0 || (kind == KAMA_WATER && level < 3)) => (kama_meta(KAMA_WATER, level + 1), Stack::new(items::TOKKURI, 1), shared::proto::sound::SPLASH),
             _ => return false,

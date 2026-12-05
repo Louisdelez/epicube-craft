@@ -559,6 +559,8 @@ struct Client {
     dim: u8,
     /// Secondes de souffle restantes sous l'eau.
     air: f64,
+    /// Ticks de froid pris dans la neige poudreuse (voir `shared::kori`).
+    frozen: u16,
     /// Invulnerabilite juste apres un coup.
     inv_t: f64,
     home: Option<[f64; 3]>,
@@ -1266,6 +1268,7 @@ impl Client {
                         stats_dirty: false,
                         dim: 0,
                         air: 10.0,
+                        frozen: 0,
                         inv_t: 0.0,
                         home: None,
                         last_hit: now,
@@ -2438,6 +2441,8 @@ impl Server {
         let in_water = self.world.get(feet).is_some_and(|(b, _)| matches!(b, WATER | LAVA));
         // Une echelle retient : on n'y prend pas de vitesse de chute.
         let on_ladder = [feet, [feet[0], feet[1] + 1, feet[2]]].into_iter().any(|p| self.world.get(p).is_some_and(|(b, _)| blocks::climbable(b)));
+        // La neige poudreuse efface la chute (PowderSnowBlock.fallOn ne blesse pas).
+        let in_powder = shared::kori::in_powder(|q| self.world.get(q).map_or(AIR, |x| x.0), pos, 0.3, 1.8);
         // Retomber sur une terre labouree la pietine : chance = hauteur de chute - 0,5.
         let fall = self.clients.get(&id).filter(|c| on_ground && !c.on_ground && !c.fly && !c.dead).map(|c| c.fall_peak - pos[1]);
         if let Some(fall) = fall {
@@ -2508,7 +2513,7 @@ impl Server {
             c.gliding = false;
         }
         let mut landed = 0.0;
-        if c.fly || in_water || on_ladder || c.riding.is_some() || c.gliding {
+        if c.fly || in_water || on_ladder || in_powder || c.riding.is_some() || c.gliding {
             c.fall_peak = pos[1];
             c.wind_floor = None;
         } else if on_ground {
@@ -3646,6 +3651,20 @@ impl Server {
             items::POTION if place[1] >= pos[1] && shared::hirugi::to_mud(b) && shared::potion::of(&st) == Some(shared::potion::WATER) => {
                 self.world.set(pos, blocks::DORO, 0);
                 items::TOKKURI
+            }
+            // La neige poudreuse se prend au seau (PowderSnowBlock.pickupBlock).
+            items::BUCKET if b == shared::kori::KONAYUKI => {
+                self.world.set(pos, AIR, 0);
+                shared::kori::KONAYUKI_BUCKET
+            }
+            // Le seau de konayuki la repose (SolidBucketItem), sur la case visee si elle se remplace, sinon devant.
+            shared::kori::KONAYUKI_BUCKET => {
+                let cell = if items::replaceable(b) { pos } else { place };
+                if !self.world.get(cell).is_some_and(|(cb, _)| items::replaceable(cb)) {
+                    return false;
+                }
+                self.world.set(cell, shared::kori::KONAYUKI, 0);
+                items::BUCKET
             }
             items::BUCKET => {
                 if !matches!(b, WATER | LAVA) || m != 0 {
@@ -4960,6 +4979,7 @@ impl Server {
             .filter_map(|(id, c)| self.in_kama(Vec3::from(c.pos)).map(|k| (*id, k)))
             .collect();
         let mut doused: Vec<[i32; 3]> = Vec::new();
+        let mut melted: Vec<[i32; 3]> = Vec::new();
         // Ceux qui touchent un cactus (en mode qui peut etre blesse).
         let cactus: HashSet<u32> = self
             .clients
@@ -5214,6 +5234,28 @@ impl Server {
             // Le vide, 64 blocs sous le fond du monde : 4 points a chaque tick, rien n'en protege.
             if p.y < -64.0 {
                 hurts.push((*id, 4.0, blessure::Dmg::Void));
+            }
+            // La neige poudreuse (voir `shared::kori`) : le froid monte dedans et redescend dehors, sauf vetu de cuir ;
+            // gele, un point toutes les 40 ticks ; qui y entre en feu s'y eteint, et elle fond.
+            let powder = shared::kori::powder_at(|q| self.world.get(q).map_or(AIR, |x| x.0), [p.x, p.y, p.z], 0.3, 1.8);
+            let can_freeze = !shared::rules::invulnerable(c.mode) && !shared::kori::warm(&c.armor);
+            let was = c.frozen;
+            c.frozen = shared::kori::chill(c.frozen, powder.is_some(), can_freeze);
+            if was / 10 != c.frozen / 10 || (was == 0) != (c.frozen == 0) || shared::kori::frozen(was) != shared::kori::frozen(c.frozen) {
+                c.stats_dirty = true;
+            }
+            if shared::kori::frozen(c.frozen) && self.tick % shared::kori::FREEZE_EVERY == 0 {
+                hurts.push((*id, shared::kori::FREEZE_DAMAGE, blessure::Dmg::Freeze));
+            }
+            if let Some(q) = powder.filter(|_| c.fire > 0) {
+                c.fire = 0;
+                c.stats_dirty = true;
+                melted.push(q);
+            }
+        }
+        for q in melted {
+            if self.world.get(q).is_some_and(|(b, _)| b == shared::kori::KONAYUKI) {
+                self.world.set(q, AIR, 0);
             }
         }
         for (id, amount, kind) in hurts {
@@ -5659,7 +5701,7 @@ impl Server {
             }
             if c.stats_dirty {
                 c.stats_dirty = false;
-                c.send(ServerMsg::Stats { hp: c.hp.max(0.0), hunger: c.hunger, air: c.air, absorb: c.absorb, fire: c.fire > 0 });
+                c.send(ServerMsg::Stats { hp: c.hp.max(0.0), hunger: c.hunger, air: c.air, absorb: c.absorb, fire: c.fire > 0, frozen: c.frozen });
             }
             if c.effects_dirty {
                 c.effects_dirty = false;

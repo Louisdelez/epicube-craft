@@ -9621,6 +9621,20 @@ pub fn paint(img: &mut Img) {
         }
     })
     .blit(img, t::AOGORI, 255);
+    // La neige poudreuse : un blanc plus doux que la neige tassee, poudre de grains bleutes et de paillettes.
+    drawn(true, move |x, y| {
+        let g = grain(x, y, 4);
+        if g < 12 {
+            0xFFFF_FFFF
+        } else if g < 150 {
+            0xFFD6_E2EE
+        } else if g < 380 {
+            0xFFE6_EEF6
+        } else {
+            0xFFF2_F6FA
+        }
+    })
+    .blit(img, t::KONAYUKI, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.
     let wet: &Pal = &[('a', 0x2A1C14), ('b', 0x3A281C), ('c', 0x4A3426)];
@@ -10038,6 +10052,8 @@ pub fn paint(img: &mut Img) {
     for (id, map, x, light, dark, content) in list {
         Canvas::item(map, &item_pal(x, light, dark, content)).blit(img, items::icon(id), 255);
     }
+    // Le seau de konayuki : un seau plein de neige poudreuse.
+    Canvas::item(&PAIL, &item_pal(0xB07A56, 0xD0A070, 0x7A5038, 0xEEF4FA)).blit(img, items::icon(shared::kori::KONAYUKI_BUCKET), 255);
 
     // ---- Cuisine et ferme : (objet, forme, teinte, reflet, ombre, contenu).
     let (wood, wood_l, wood_d) = (0x86583F, 0xB07A56, 0x5A3A28);
@@ -10138,9 +10154,12 @@ mod tests {
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
             [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
         };
-        for tile in [t::ASSHUKU, t::AOGORI] {
+        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON] {
             assert!(px(tile)[3] > 0, "tuile {tile} vide");
         }
+        // La neige poudreuse est presque blanche.
+        assert!(px(t::KONAYUKI)[..3].iter().all(|c| *c > 200), "{:?}", px(t::KONAYUKI));
+        assert_eq!(shared::items::icon(shared::kori::KONAYUKI_BUCKET), t::KONAYUKI_BUCKET_ICON);
         for tile in [t::ASSHUKU, t::AOGORI] {
             let p = px(tile);
             assert!(p[2] > p[0], "tuile {tile} pas bleue : {p:?}");

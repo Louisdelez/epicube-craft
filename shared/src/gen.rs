@@ -1810,7 +1810,10 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         p if p.is_ocean() && under => (GRAVEL, GRAVEL),
         // Les sommets geles : de la glace tassee par plaques dans la neige.
         FrozenPeaks if n() > 0.2 => (crate::kori::ASSHUKU, crate::kori::ASSHUKU),
+        // Les pentes et le bosquet : des trainees de neige poudreuse ou l'on s'enfonce (la bande du bruit `powder_snow`).
+        SnowySlopes | Grove if powder_band(seed, x, z, pays == SnowySlopes) => (crate::kori::KONAYUKI, crate::kori::KONAYUKI),
         FrozenPeaks | JaggedPeaks | SnowySlopes => (SNOW, STONE),
+        Grove => (SNOW, DIRT),
         MushroomFields if !under => (KINSHI, DIRT),
         // Le canyon : sable rouge au bas, terre cuite en strates sur les reliefs (le marqueur SUYAKI se change en
         // strate a sa hauteur) ; le plateau boise porte de l'herbe et de la terre aretsuchi.
@@ -1836,6 +1839,17 @@ fn pays_ground(seed: Seed, pays: Pays, x: i32, z: i32, h: i32) -> Option<(B, B)>
         }
         _ => return None,
     })
+}
+
+/// Les trainees de neige poudreuse : une bande etroite d'un bruit lent (0,35 a 0,6 dans les pentes, 0,45 a 0,58 dans
+/// le bosquet, comme la regle de surface `powder_snow`).
+pub fn powder_band(seed: Seed, x: i32, z: i32, slopes: bool) -> bool {
+    let v = noise2(x as f64 / 20.0, z as f64 / 20.0, seed.wrapping_add(461));
+    if slopes {
+        (0.35..0.6).contains(&v)
+    } else {
+        (0.45..0.58).contains(&v)
+    }
 }
 
 /// La strate de terre cuite du canyon de Shigaraki a la hauteur `y` (les bandes des badlands) : par paquets de trois
@@ -1988,6 +2002,10 @@ fn surface(seed: Seed, cx: i32, cz: i32) -> Chunk {
                 } else {
                     STONE
                 };
+                // La neige poudreuse ne descend qu'a deux blocs ; dessous, la roche des pentes ou la terre du bosquet.
+                if b == crate::kori::KONAYUKI && depth > 1 {
+                    b = if pays == Pays::Grove { DIRT } else { STONE };
+                }
                 // Les pics de pierre : des veines de calcite dans la roche du dessus.
                 if seed.deep() && pays == Pays::StonyPeaks && b == STONE && y > h - 10 && calcite_vein(seed, x, y, z) {
                     b = crate::ishi::block(crate::ishi::HOKAI);
@@ -2971,6 +2989,32 @@ mod tests {
             }
         }
         assert!(bergs >= 2, "{bergs} icebergs");
+    }
+
+    /// E2e : les pentes de Hakuba et le bosquet de Hakkoda ont leurs trainees de neige poudreuse, sur deux blocs au
+    /// plus, jamais sous une couche de neige.
+    #[test]
+    fn the_slopes_hide_powder_snow() {
+        use crate::kori::KONAYUKI;
+        let seed = Seed::current(7);
+        for want in [Pays::SnowySlopes, Pays::Grove] {
+            let (x, z) = (0..400).flat_map(|r: i32| (-r..=r).flat_map(move |a| [(a * 16, -r * 16), (a * 16, r * 16), (-r * 16, a * 16), (r * 16, a * 16)])).find(|&(x, z)| (-1..=1).all(|i| (-1..=1).all(|j| pays_at(seed, x + 16 * i, z + 16 * j) == want))).unwrap_or_else(|| panic!("pas de {want:?}"));
+            let mut found = 0;
+            for (i, j) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
+                let c = generate(SURFACE, seed, (x >> 4) + i, (z >> 4) + j);
+                for lz in 0..16 {
+                    for lx in 0..16 {
+                        let run = (0..H).filter(|y| c.get(lx, *y, lz) == KONAYUKI).count();
+                        assert!(run <= 2, "{run} blocs de neige poudreuse");
+                        if let Some(y) = (0..H - 1).find(|y| c.get(lx, *y, lz) == KONAYUKI) {
+                            assert_ne!(c.get(lx, y + run, lz), SNOW_LAYER);
+                        }
+                        found += run;
+                    }
+                }
+            }
+            assert!(found > 20, "{want:?} : {found}");
+        }
     }
 
     /// E2a : les pays de la generation 2 suivent le climat : la plupart se rencontrent, les mers sont sous l'eau,

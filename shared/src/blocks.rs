@@ -1158,6 +1158,9 @@ pub mod t {
     /// La glace tassee, la glace bleue (voir `crate::kori`).
     pub const ASSHUKU: u16 = KENSA + 8;
     pub const AOGORI: u16 = KENSA + 9;
+    /// La neige poudreuse, et l'image de son seau.
+    pub const KONAYUKI: u16 = KENSA + 10;
+    pub const KONAYUKI_BUCKET_ICON: u16 = KENSA + 11;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.
@@ -1346,8 +1349,9 @@ pub fn solid(b: B, m: u8) -> bool {
         Shape::Pod if b == crate::hinagata::KUHAKU => false,
         // La tokonoma ne retient rien.
         Shape::Pod if crate::tokonoma::is(b) || b == crate::kakejiku::KAKEJIKU => false,
-        // Le voile d'un torii allume (bit 1) se traverse.
-        Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0),
+        // Le voile d'un torii allume (bit 1) se traverse ; on s'enfonce dans la neige poudreuse (on ne tient sur son
+        // dessus qu'avec des bottes de cuir : voir `physics`).
+        Shape::Cube => !(b == ABYSS_PORTAL && m & 2 != 0) && b != crate::kori::KONAYUKI,
         // Une seule couche de neige ne retient rien.
         Shape::Mat => b != SNOW_LAYER || m & 7 > 0,
         Shape::Slab | Shape::Stairs | Shape::Fence | Shape::Wall | Shape::Pane | Shape::Model | Shape::Door | Shape::Trapdoor | Shape::Bed | Shape::Candle | Shape::Shelf | Shape::Bamboo | Shape::Bush | Shape::Pod => true,
@@ -2114,6 +2118,7 @@ pub fn opaque(b: B) -> bool {
         && !crate::copper::is_grate(b)
         && crate::dyes::glass_color(b).is_none()
         && b != crate::suisho::KAGE_SHOJI
+        && b != crate::kori::KONAYUKI
 }
 
 /// Attenuation supplementaire de la lumiere (15 = bloque tout).
@@ -2123,6 +2128,8 @@ pub fn opacity(b: B) -> u8 {
         _ if foliage(b) => 1,
         // Les racines du hirugi, ajourees, comme un feuillage.
         HIRUGI_NE => 1,
+        // La neige poudreuse, comme un feuillage.
+        crate::kori::KONAYUKI => 1,
         LAVA => 15,
         // Le kage-shōji laisse voir mais arrete la lumiere.
         crate::suisho::KAGE_SHOJI => 15,
@@ -2497,6 +2504,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kensa::SHIKEN => t::SHIKEN + (m & 3) as u16,
         crate::kori::ASSHUKU => t::ASSHUKU,
         crate::kori::AOGORI => t::AOGORI,
+        crate::kori::KONAYUKI => t::KONAYUKI,
         crate::kumiki::KUMIKI => {
             let front = crate::kumiki::front(m) as usize;
             t::KUMIKI + if f == front { 0 } else if f == (front ^ 1) { 2 } else { 1 }

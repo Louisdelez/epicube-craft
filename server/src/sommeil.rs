@@ -49,6 +49,7 @@ pub fn death_message(name: &str, cause: Option<&Cause>) -> String {
         (Dmg::InFire, _) => format!("{name} part en fumée"),
         (Dmg::OnFire, _) => format!("Les flammes emportent {name}"),
         (Dmg::Drown, _) => format!("{name} se noie"),
+        (Dmg::Freeze, _) => format!("{name} meurt de froid"),
         (Dmg::Starve, _) => format!("{name} meurt de faim"),
         (Dmg::Magic, Some(w)) => format!("La magie de {w} emporte {name}"),
         (Dmg::Magic, None) => format!("La magie emporte {name}"),

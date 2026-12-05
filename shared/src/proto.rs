@@ -545,8 +545,9 @@ pub enum ServerMsg {
     /// Contenu du conteneur ouvert ; `progress` = (flamme, cuisson) du four, de 0 a 1.
     Container { slots: Vec<Slot>, progress: [f64; 2] },
     /// `air` : bulles de souffle restantes sous l'eau (10 = plein, une bulle par seconde et demie).
-    /// `absorb` : coeurs dores en plus de la vie (effet d'absorption) ; `fire` : le joueur brule.
-    Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool },
+    /// `absorb` : coeurs dores en plus de la vie (effet d'absorption) ; `fire` : le joueur brule ; `frozen` : ses ticks
+    /// de froid (voir `kori`).
+    Stats { hp: f64, hunger: f64, air: f64, absorb: f64, fire: bool, frozen: u16 },
     Teleport { pos: [f64; 3] },
     /// Un objet tombe au sol ; `art` : ses motifs (une banniere), 0 sans.
     DropSpawn { id: u32, pos: [f64; 3], vel: [f64; 3], item: u16, art: u64 },

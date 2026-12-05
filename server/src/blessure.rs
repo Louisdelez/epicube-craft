@@ -54,13 +54,15 @@ pub(crate) enum Dmg {
     Sonic,
     /// Un mur heurte en volant a la robe de plumes (`fly_into_wall`) : l'armure ne le retient pas.
     FlyIntoWall,
+    /// Le gel de la neige poudreuse (`freeze`) : l'armure ne le retient pas.
+    Freeze,
     /// Degat sans genre (scripts des modes).
     Generic,
 }
 
 impl Dmg {
     fn bypasses_armor(self) -> bool {
-        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall)
+        matches!(self, Dmg::OnFire | Dmg::Drown | Dmg::Starve | Dmg::Fall | Dmg::Stalagmite | Dmg::Magic | Dmg::Wither | Dmg::Void | Dmg::Generic | Dmg::Sonic | Dmg::FlyIntoWall | Dmg::Freeze)
     }
 
     /// Ni resistance ni enchantements.
@@ -106,6 +108,7 @@ impl Server {
         let rule = match kind {
             Dmg::Drown => Some(shared::gamerules::DROWNING_DAMAGE),
             Dmg::Fall | Dmg::Stalagmite => Some(shared::gamerules::FALL_DAMAGE),
+            Dmg::Freeze => Some(shared::gamerules::FREEZE_DAMAGE),
             k if k.is_fire() => Some(shared::gamerules::FIRE_DAMAGE),
             _ => None,
         };

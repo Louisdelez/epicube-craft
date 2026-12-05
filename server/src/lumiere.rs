@@ -19,7 +19,7 @@ use shared::signal::DIRS6;
 /// l'eau, la glace, les feuillages, la toile, les blocs collants et le cactus, rien sinon.
 pub(crate) fn damp(b: B) -> u8 {
     match b {
-        WATER | ICE | COBWEB | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS => 1,
+        WATER | ICE | COBWEB | MOCHI_BLOCK | MIZUAME_BLOCK | CACTUS | shared::kori::KONAYUKI => 1,
         _ if blocks::foliage(b) => 1,
         _ if blocks::opacity(b) >= 15 => 15,
         _ => 0,

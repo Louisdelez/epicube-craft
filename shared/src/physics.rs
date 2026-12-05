@@ -11,6 +11,25 @@ pub trait BlockSource {
     fn descending(&self) -> bool {
         false
     }
+    /// Le corps tient sur la neige poudreuse (bottes de cuir, pied leger), s'il ne se baisse pas.
+    fn powder_walker(&self) -> bool {
+        false
+    }
+}
+
+/// Un monde vu par qui a le pied sur la neige poudreuse (voir `crate::kori`).
+pub struct PowderWalker<'a, W: BlockSource>(pub &'a W);
+
+impl<W: BlockSource> BlockSource for PowderWalker<'_, W> {
+    fn cell(&self, x: i32, y: i32, z: i32) -> Option<(B, u8)> {
+        self.0.cell(x, y, z)
+    }
+    fn descending(&self) -> bool {
+        self.0.descending()
+    }
+    fn powder_walker(&self) -> bool {
+        true
+    }
 }
 
 /// Un monde vu par qui se baisse : l'ashiba le laisse descendre.
@@ -23,17 +42,26 @@ impl<W: BlockSource> BlockSource for Descending<'_, W> {
     fn descending(&self) -> bool {
         true
     }
+    fn powder_walker(&self) -> bool {
+        self.0.powder_walker()
+    }
 }
 
 /// Le plancher d'ashiba que le corps a traverse en tombant de `from` a `to` (ScaffoldingBlock.getCollisionShape :
-/// on tient dessus en arrivant d'en haut) : sa hauteur, la plus haute.
+/// on tient dessus en arrivant d'en haut) : sa hauteur, la plus haute. Pour qui a le pied sur la neige poudreuse,
+/// son dessus aussi (PowderSnowBlock.getCollisionShape).
 fn ashiba_floor(w: &impl BlockSource, from: f64, to: DVec3, hw: f64) -> Option<f64> {
+    let powder = w.powder_walker();
     let mut best: Option<f64> = None;
     for y in (to.y.floor() as i32)..=(from.floor() as i32) {
         for z in ((to.z - hw + EPS).floor() as i32)..=((to.z + hw - EPS).floor() as i32) {
             for x in ((to.x - hw + EPS).floor() as i32)..=((to.x + hw - EPS).floor() as i32) {
-                let Some((crate::ashiba::ASHIBA, m)) = w.cell(x, y, z) else { continue };
-                for f in crate::ashiba::floors(m) {
+                let floors = match w.cell(x, y, z) {
+                    Some((crate::ashiba::ASHIBA, m)) => crate::ashiba::floors(m),
+                    Some((crate::kori::KONAYUKI, _)) if powder => &[1.0][..],
+                    _ => continue,
+                };
+                for f in floors {
                     let top = y as f64 + f;
                     if from >= top - EPS && to.y < top && best.is_none_or(|b| top > b) {
                         best = Some(top);

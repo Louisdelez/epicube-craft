@@ -756,6 +756,16 @@ juhyō** dresse ses colonnes de glace tassée, de 5 à 10 blocs, et parfois (une
 veinés de calcite (le hokai-seki des géodes) ; un tronçon sur seize des **mers d'Okhotsk** porte un iceberg de glace
 tassée, au cœur de glace bleue une fois sur douze.
 
+Les **pentes de Hakuba** et le **bosquet de Hakkōda** cachent des traînées de **neige poudreuse konayuki**, sur deux
+blocs. On s'y enfonce : elle ne porte que qui a aux pieds des bottes de cuir et ne se baisse pas (et l'usagi, le
+kitsune) ; dedans, on n'avance qu'à petits pas et l'on coule doucement ; avec des bottes de cuir, sauter fait
+remonter. Elle gèle : après 140 ticks dedans (sept secondes), on perd un point toutes les deux secondes (cinq pour
+les créatures de feu) et le froid ralentit jusqu'à moitié ; le givre gagne les bords de l'écran, les cœurs bleuissent,
+la tête dedans on n'y voit qu'à deux blocs. Une seule pièce de cuir en garde ; le yuki-bushi, le higuma et le
+yuki-daruma n'y craignent rien. Elle éteint qui y entre en feu, et fond alors ; elle efface la chute. Elle ne laisse
+rien : on la prend au seau (le seau de konayuki la repose, vide ou remplit un kama). Un samouraï squelette qui y
+reste sept secondes devient quinze secondes plus tard un yuki-bushi.
+
 La touche F3 montre le pays sous les pieds. `EPICUBE_DEMO=pays:CherryGrove` (le nom anglais du biome de Minecraft)
 fait apparaître au cœur du pays le plus proche.
 
@@ -1301,7 +1311,8 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 ## Limites connues
 
 - Les glaces (E2d) : les colonnes et les icebergs sont nos propres formes (disques qui s'amincissent), pas celles de Minecraft ; les icebergs se posent au centre d'un tronçon et ne débordent pas sur ses voisins ; la glace bleue ne se trouve qu'au cœur des icebergs.
-- Les pays (E2a) : les sommets n'ont pas encore de neige poudreuse (E2e) ; les teintes sont tirées de notre propre triangle de couleurs (pas de la palette de Minecraft), et le flanc du bloc d'herbe reste tel quel ; le pays se lit par colonne, pas encore en trois dimensions (les biomes souterrains viennent avec les grottes, E3) ; l'île des shiitake est rendue plus rare que nos bruits ne la feraient.
+- La neige poudreuse (E2e) : les traînées suivent notre propre bruit ; ni le distributeur ni l'expérience Roblox n'en ont encore les règles (s'enfoncer, geler) ; on ne saute pas pour sortir d'une fosse d'un bloc sans bottes de cuir (on en sort en marchant si le bord est au même niveau).
+- Les pays (E2a) : les teintes sont tirées de notre propre triangle de couleurs (pas de la palette de Minecraft), et le flanc du bloc d'herbe reste tel quel ; le pays se lit par colonne, pas encore en trois dimensions (les biomes souterrains viennent avec les grottes, E3) ; l'île des shiitake est rendue plus rare que nos bruits ne la feraient.
 - Le relief de la génération 2 (E1) : la graine reste réduite à 32 bits pour la génération ; les courbes de relief et le bruit 3D sont refaits à la main (même rôle, pas les mêmes valeurs) ; les nappes n'ont pas de parois entre elles ; les biomes, les grottes, les minerais et les structures gardent leurs règles d'avant en attendant E2 à E5 ; un monde de la génération 1 ne passe pas à la génération 2 (pas de raccord entre les deux).
 - Le kensa et le shiken (D17e) : pas de commande `/test` (les épreuves se lancent depuis le shiken, une à une) ; le shiken ne sait pas « Garder » sa région comme modèle (le hinagata le fait) ; pas de lot d'épreuves ni de fonctions d'épreuve, seulement des épreuves faites de blocs ; une note est annoncée à tout le monde ; l'expérience Roblox n'a pas les écrans du kensa et du shiken.
 - Le kumiki (D17d) : les réserves sont les modèles gardés sous un même chemin (pas de poids, de réserve de repli ni d'alias) ; une pièce ne peut pas s'accrocher à l'intérieur de la boîte d'une autre ; la face du kumiki ne montre pas son « haut » ; les générateurs du monde n'assemblent pas encore leurs bâtiments par kumiki.

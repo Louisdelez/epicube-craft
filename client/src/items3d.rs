@@ -447,6 +447,9 @@ pub fn cell(id: u16) -> Option<(usize, usize, usize)> {
                     Some(((j % PER_ROW) * ICELL, PAGE5_Y + (j / PER_ROW) * ICELL, ICELL))
                 } else {
                     let j = j - PAGE5_CELLS;
+                    // La deuxieme rangee laisse ses cases 8 a 15 aux tuiles du kensa, du shiken et des glaces
+                    // (`t::KENSA`, rangee de tuiles 26, colonnes 12 a 23).
+                    let j = if j >= PER_ROW + 8 { j + 8 } else { j };
                     (j < PAGE6_CELLS).then_some(((j % PER_ROW) * ICELL, PAGE6_Y + (j / PER_ROW) * ICELL, ICELL))
                 }
             }

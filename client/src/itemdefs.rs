@@ -872,6 +872,8 @@ pub fn design(id: Id) -> Kit {
         WATER_BUCKET => pail(k, Some(ma(0x3F86D6, 0xA8D4FF, Pat::Dots))),
         LAVA_BUCKET => pail(k, Some(ma(0xF08A24, 0xFFE070, Pat::Dots))),
         MILK_BUCKET => pail(k, Some(ma(0xFAF8F2, 0xE8E2D6, Pat::Dots))),
+        // Le seau de konayuki : de la neige poudreuse, blanche et bleutee.
+        shared::kori::KONAYUKI_BUCKET => pail(k, Some(ma(0xEEF4FA, 0xC8DCEC, Pat::Speck))),
         HORAGAI => {
             // La conque des yamabushi : sa coquille rayee, sa pointe, l'embouchure de laiton et son cordon rouge.
             let shell = ma(0xF2E2C8, 0xC88A5A, Pat::Bands);

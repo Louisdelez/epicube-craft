@@ -66,6 +66,7 @@ pub(crate) mod ryujin;
 pub(crate) mod raid;
 pub(crate) mod komori;
 pub(crate) mod panda;
+pub(crate) mod konayuki;
 
 pub struct Mob {
     /// Dernier joueur a l'avoir frappee, et le niveau de Butin de son arme : a sa mort, il recoit
@@ -178,6 +179,8 @@ pub struct Mob {
     pub(crate) yurei: yurei::Yurei,
     /// Le kodama et son coeur (voir `kodama`).
     pub(crate) kodama: kodama::Kodama,
+    /// Le froid de la neige poudreuse (voir `konayuki`).
+    pub(crate) chill: konayuki::Chill,
     /// Ce que fait le kamaitachi (voir `kamaitachi`).
     pub(crate) kama: kamaitachi::Kama,
     /// Ce que fait le shachihoko (voir `shachihoko`).
@@ -780,6 +783,7 @@ impl Server {
             chochin: chochin::Chochin::default(),
             yurei: yurei::Yurei::default(),
             kodama: kodama::Kodama::default(),
+            chill: konayuki::Chill::default(),
             kama: kamaitachi::Kama::default(),
             shachi: shachihoko::Shachi::default(),
             io: iomochi::Io::default(),
@@ -2074,6 +2078,14 @@ impl Server {
                     }
                 }
             }
+            // La neige poudreuse : le froid, le feu eteint (voir `konayuki`) ; qui n'y a pas le pied leger s'y enfonce
+            // lentement, a petits pas, sans elan (makeStuckInBlock 0,9 ; 2,35 blocs par seconde vers le bas).
+            let walker = shared::kori::light_foot(m.kind) || shared::kori::boots_walk(m.wear[2]);
+            if self.powder_step(m, hw, h, &mut acts) && !walker && reins.is_none() && m.seat.is_none() {
+                let keep = if m.on_ground { 0.42 } else { 0.08 };
+                (m.vel.x, m.vel.z) = (m.vel.x * keep, m.vel.z * keep);
+                m.vel.y = -2.35;
+            }
             let before = m.pos;
             // La grue retombe doucement en battant des ailes, le wanyudo en flottant (sa chute ralentit de 40 % par tick).
             if matches!(m.kind, mk::CHICKEN | mk::BRAISIER) && !m.on_ground && m.vel.y < 0.0 {
@@ -2098,7 +2110,11 @@ impl Server {
                     k if mk::equine(k) || k == mk::KARAKURI => 1.0,
                     _ => shared::physics::STEP,
                 };
-                move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
+                if walker {
+                    move_body(&shared::physics::PowderWalker(&self.world), &mut m.pos, &mut m.vel, hw, h, step, DT)
+                } else {
+                    move_body(&self.world, &mut m.pos, &mut m.vel, hw, h, step, DT)
+                }
             };
             // La lave porte le yōgan-gani (voir `yogangani`).
             let r = if m.kind == mk::YOGAN_GANI && m.seat.is_none() && yogangani::stand(&self.world, m) { shared::physics::d::MoveResult { on_ground: true, hit_wall: r.hit_wall } } else { r };

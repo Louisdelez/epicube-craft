@@ -1241,6 +1241,20 @@ impl App {
             ui.gradient(bx, by, w * 0.08, h - 2.0 * by, [rind, soft, soft, rind]);
             ui.gradient(w - bx - w * 0.08, by, w * 0.08, h - 2.0 * by, [soft, rind, rind, soft]);
         }
+        // Le froid de la neige poudreuse : le givre gagne les bords de l'ecran a mesure qu'on gele (la tete dedans, un
+        // voile blanc en plus).
+        if self.frozen > 0 {
+            let a = (self.frozen as f32 / shared::kori::FREEZE_TICKS as f32).min(1.0) * 0.75;
+            let (e, c) = ([0.86, 0.94, 1.0, a], [0.86, 0.94, 1.0, 0.0]);
+            let (bx, by) = (w * 0.22, h * 0.26);
+            ui.gradient(0.0, 0.0, bx, h, [e, c, c, e]);
+            ui.gradient(w - bx, 0.0, bx, h, [c, e, e, c]);
+            ui.gradient(0.0, 0.0, w, by, [e, e, c, c]);
+            ui.gradient(0.0, h - by, w, by, [c, c, e, e]);
+        }
+        if self.underpowder {
+            ui.rect(0.0, 0.0, w, h, [0.9, 0.95, 1.0, 0.35]);
+        }
         if self.hurt_t > 0.0 {
             let a = (self.hurt_t / 0.4).min(1.0) * 0.38;
             ui.rect(0.0, 0.0, w, h, [0.85, 0.05, 0.05, a]);
@@ -1462,7 +1476,14 @@ impl App {
                 } else {
                     t::HEART
                 };
-                let tint = if self.rules.hardcore && heart == t::HEART { [0.72, 0.42, 0.62, 1.0] } else { WHITE };
+                // Gele tout a fait (la neige poudreuse) : des coeurs de givre.
+                let tint = if shared::kori::frozen(self.frozen) && heart == t::HEART {
+                    [0.55, 0.82, 1.0, 1.0]
+                } else if self.rules.hardcore && heart == t::HEART {
+                    [0.72, 0.42, 0.62, 1.0]
+                } else {
+                    WHITE
+                };
                 ui.hud(x, y + shake, s, heart, 0, if fill < 1.0 { 5 } else { 9 }, tint);
             }
         }
