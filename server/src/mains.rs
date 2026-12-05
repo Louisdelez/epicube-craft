@@ -229,15 +229,28 @@ impl Server {
         let out = craft::result(&c.craft)?;
         // La banniere a motifs que l'on copie reste dans sa case.
         let kept = craft::kept(&c.craft);
+        // Ce qu'un ingredient laisse (le seau vide du lait) reprend sa case, ou va dans le sac (Item.getCraftingRemainder).
+        let mut spare = Vec::new();
         for (k, s) in c.craft.iter_mut().enumerate() {
             if let Some(st) = s.as_mut().filter(|_| kept != Some(k)) {
+                let rest = craft::remainder(st.id);
                 st.n -= 1;
                 if st.n == 0 {
                     *s = None;
                 }
+                if let Some(r) = rest {
+                    if s.is_none() {
+                        *s = Some(Stack::new(r, 1));
+                    } else {
+                        spare.push(Stack::new(r, 1));
+                    }
+                }
             }
         }
         c.inv_dirty = true;
+        for st in spare {
+            self.give(id, st);
+        }
         Some(out)
     }
 

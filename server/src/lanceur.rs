@@ -421,10 +421,13 @@ impl Server {
             self.sound(pos, shared::proto::sound::BUTTON, 0);
             return;
         };
+        // Ce que laissent les ingredients (les seaux vides) sort avec l'objet (CrafterBlock.dispenseFrom).
+        let mut rests = Vec::new();
         if let Some(slots) = self.world.chests.get_mut(&pos) {
             for s in slots.iter_mut() {
                 if let Some(x) = s.filter(|x| x.id != items::LOCKED_SLOT) {
                     *s = (x.n > 1).then_some(Stack { n: x.n - 1, ..x });
+                    rests.extend(shared::craft::remainder(x.id).map(|r| Stack::new(r, 1)));
                 }
             }
         }
@@ -435,7 +438,7 @@ impl Server {
         // Ce que la recette laisse dans la grille sort aussi (CrafterBlock.dispenseFrom) : la banniere a motifs que
         // l'on vient de copier.
         let spare = shared::craft::kept(&grid).and_then(|k| grid[k]).map(|st| Stack { n: 1, ..st });
-        for out in std::iter::once(out).chain(spare) {
+        for out in std::iter::once(out).chain(spare).chain(rests) {
             let mut left = Some(out);
             if self.world.get(to).is_some_and(|x| blocks::is_store(x.0)) {
                 for q in crate::rangement::chest_parts(&self.world, to) {

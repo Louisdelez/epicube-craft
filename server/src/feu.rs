@@ -47,7 +47,7 @@ impl Server {
     /// se sont allumees.
     pub(crate) fn light_candle(&mut self, p: [i32; 3]) -> bool {
         match self.world.get(p) {
-            Some((b, m)) if blocks::is_candle(b) && m & blocks::CANDLE_LIT == 0 => {
+            Some((b, m)) if (blocks::is_candle(b) || b == shared::kagami::KAGAMI_ROSOKU) && m & blocks::CANDLE_LIT == 0 => {
                 self.world.set(p, b, m | blocks::CANDLE_LIT);
                 self.sound(p, shared::proto::sound::CANDLE, 1);
                 true
@@ -59,7 +59,7 @@ impl Server {
     /// Mouche les bougies de la case, si elles brulent.
     pub(crate) fn snuff_candle(&mut self, p: [i32; 3]) -> bool {
         match self.world.get(p) {
-            Some((b, m)) if blocks::is_candle(b) && m & blocks::CANDLE_LIT != 0 => {
+            Some((b, m)) if (blocks::is_candle(b) || b == shared::kagami::KAGAMI_ROSOKU) && m & blocks::CANDLE_LIT != 0 => {
                 self.world.set(p, b, m & !blocks::CANDLE_LIT);
                 self.sound(p, shared::proto::sound::CANDLE, 0);
                 true

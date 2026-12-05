@@ -9263,6 +9263,87 @@ pub fn paint(img: &mut Img) {
         }
     })
     .blit(img, t::HANIWA_ICON, 255);
+    // Le kagami-mochi (D16k) : le flanc, un mochi blanc ceint d'un papier rouge et d'un cordon dore ; le dessus, le
+    // petit mochi pose sur le grand, une orange daidai et sa feuille au milieu ; la coupe, la peau du mochi autour
+    // de l'anko ; le dessous, le papier. Le mochi ne fait que la moitie basse du bloc : le flanc se peint en bas.
+    let mochi = |x: f32, y: f32, s: i32| {
+        let g = (hash(x as i32, y as i32, s, 491) & 7) as f32;
+        tone(0xF2EEE2, 0.97 + g * 0.006)
+    };
+    drawn(true, move |x, y| {
+        0xFF00_0000
+            | if y < 17.0 {
+                0xFAF8F0
+            } else if (25.0..26.5).contains(&y) {
+                if (x as i32) % 4 == 0 { 0xB08A2A } else { 0xE0B84A }
+            } else if y >= 27.0 {
+                if (x as i32 + y as i32) % 9 == 0 { 0xA81E26 } else { 0xC8282E }
+            } else {
+                mochi(x, y, 0)
+            }
+    })
+    .blit(img, t::KAGAMI, 255);
+    drawn(true, move |x, y| {
+        let r = (x - 16.0).hypot(y - 16.0);
+        let leaf = ((x - 19.5) / 3.0).powi(2) + ((y - 12.0) / 1.6).powi(2) < 1.0;
+        0xFF00_0000
+            | if r < 3.8 {
+                if r < 1.2 { 0xB8561A } else { tone(0xF0902A, 1.05 - r * 0.04) }
+            } else if leaf {
+                0x3E7A2E
+            } else if r < 10.0 {
+                tone(0xFFFDF6, 1.0 - r * 0.004)
+            } else if r < 11.0 {
+                0xD8D2C2
+            } else {
+                mochi(x, y, 1)
+            }
+    })
+    .blit(img, t::KAGAMI + 1, 255);
+    drawn(true, move |x, y| {
+        let g = hash(x as i32, y as i32, 2, 493);
+        0xFF00_0000
+            | if y < 18.0 || y >= 28.0 {
+                mochi(x, y, 2)
+            } else if g % 9 == 0 {
+                0x3A1A1A
+            } else if g % 7 == 1 {
+                0x7A3A36
+            } else {
+                0x5A2828
+            }
+    })
+    .blit(img, t::KAGAMI + 2, 255);
+    drawn(true, move |x, y| 0xFF00_0000 | tone(mochi(x, y, 3), 0.9)).blit(img, t::KAGAMI + 3, 255);
+    // Son icone : deux mochi l'un sur l'autre sur leur papier rouge, l'orange daidai et sa feuille, cernes d'encre.
+    drawn(false, move |x, y| {
+        let low = ((x - 16.0) / 13.0).powi(2) + ((y - 21.0) / 5.5).powi(2) < 1.0;
+        let high = ((x - 16.0) / 9.5).powi(2) + ((y - 14.5) / 4.5).powi(2) < 1.0;
+        let orange = (x - 16.0).hypot(y - 8.0) < 4.0;
+        let leaf = ((x - 20.5) / 3.0).powi(2) + ((y - 4.5) / 1.5).powi(2) < 1.0;
+        let paper = (2.0..30.0).contains(&x) && (25.0..29.0).contains(&y);
+        let fill = |x: f32, y: f32| {
+            ((x - 16.0) / 13.0).powi(2) + ((y - 21.0) / 5.5).powi(2) < 1.0
+                || ((x - 16.0) / 9.5).powi(2) + ((y - 14.5) / 4.5).powi(2) < 1.0
+                || (x - 16.0).hypot(y - 8.0) < 4.0
+                || ((x - 20.5) / 3.0).powi(2) + ((y - 4.5) / 1.5).powi(2) < 1.0
+                || ((2.0..30.0).contains(&x) && (25.0..29.0).contains(&y))
+        };
+        if orange {
+            0xFF00_0000 | tone(0xF0902A, 1.1 - (x - 14.0).hypot(y - 6.0) * 0.05)
+        } else if leaf {
+            0xFF3E_7A2E
+        } else if high || low {
+            0xFF00_0000 | tone(0xFAF6EA, 1.0 - (y - 12.0).max(0.0) * 0.008)
+        } else if paper {
+            0xFFC8_282E
+        } else if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| fill(x + dx, y + dy)) {
+            0xFF1E_1C28
+        } else {
+            0
+        }
+    })
+    .blit(img, t::KAGAMI_ICON, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

@@ -945,7 +945,7 @@ pub fn max_stack(id: Id) -> u8 {
     if matches!(id, KUNAI | EGG | PEARL | BUCKET | HACHIMITSU | SNOWBALL | WRITTEN_BOOK) || id == GOZA as Id || crate::blocks::is_banner(id as B) || crate::woods::is_sign(id as B) {
         // La natte goza aussi (le lit de paille), et les bannieres nobori.
         16
-    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id {
+    } else if max_dur(id) > 0 || bajo(id).is_some() || fune_of(id).is_some() || matches!(id, WATER_BUCKET | LAVA_BUCKET | CART | CHEST_CART | HOPPER_CART | TNT_CART | FURNACE_CART | SADDLE | MISO_SOUP | KINOKO_JIRU | KABU_JIRU | NABE | GREEN_TEA | MAKIMONO | WRITABLE_BOOK | SABA_BUCKET | SAKE_BUCKET | FUGU_BUCKET | NETTAIGYO_BUCKET | OTAMA_BUCKET | OSANSHOUO_BUCKET | IO_MOCHI_BUCKET | OMUGAI_YOROI_COPPER | OMUGAI_YOROI_IRON | OMUGAI_YOROI_GOLD | OMUGAI_YOROI_DIAMOND | OMUGAI_YOROI_TAMAHAGANE | MILK_BUCKET | HORAGAI | OMAMORI | TOMEGANE | POTION | SPLASH_POTION | LINGERING_POTION) || crate::dyes::futon_color(id as B).is_some() || crate::nobori::katagami(id).is_some() || crate::jubako::is_item(id) || crate::chikuonki::disc(id).is_some() || id == crate::haniwa::HANIWA as Id || id == crate::kagami::KAGAMI as Id {
         1
     } else {
         64
@@ -1148,6 +1148,7 @@ pub fn icon(id: Id) -> u16 {
         STALACTITE => return t::STALAGMITE,
         crate::kanketsu::TOGE => return t::TOGE_ICON,
         crate::haniwa::HANIWA => return t::HANIWA_ICON,
+        crate::kagami::KAGAMI => return t::KAGAMI_ICON,
         // Le cristal de roche et les pousses de suishō, dresses.
         CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => return t::BUD_ICONS + crate::suisho::stage(id as B).unwrap_or(0) as u16,
         // Le futon se montre plie, la natte goza roulee, la bougie seule sur sa coupelle.
@@ -1252,6 +1253,8 @@ pub fn place_block(id: Id) -> Option<B> {
         // La feve pose la cabosse ; la cabosse n'est pas un objet.
         KAKAO_MAME => Some(KAKAO),
         _ if id == KAKAO as Id => None,
+        // Le kagami-mochi a la bougie se fait en piquant la bougie sur le kagami-mochi pose.
+        _ if id == crate::kagami::KAGAMI_ROSOKU as Id => None,
         // Le haut d'un tapis de haigoke vient de lui-meme ; on pose le tapis.
         _ if id == HAIGOKE_SHIKI_UE as Id => None,
         // La pousse pendue ne nait que de la poudre d'os sur un feuillage de hirugi.
@@ -1270,6 +1273,7 @@ pub fn needs_support(b: B) -> bool {
         || crate::suisho::is_crystal(b)
         || crate::tokonoma::is(b)
         || b == crate::kakejiku::KAKEJIKU
+        || crate::kagami::is(b)
         || crate::blocks::is_lantern(b)
         || (crate::woods::is_sign(b) && crate::woods::form(b) != Some(crate::woods::WALL_EMA))
 }
@@ -1415,6 +1419,10 @@ pub fn support_ok_at(b: B, below: B, bm: u8) -> bool {
     // Les umi-hotaru, sur un dessus qui les porte (SeaPickleBlock.mayPlaceOn).
     if b == crate::umihotaru::UMIHOTARU {
         return crate::blocks::solid(below, bm);
+    }
+    // Le kagami-mochi, sur un bloc massif (CakeBlock.canSurvive, isSolid).
+    if crate::kagami::is(b) {
+        return crate::blocks::massive(below, bm);
     }
     // Le corail et l'eventail tiennent sur une face pleine (BaseCoralPlantTypeBlock.canSurvive).
     if crate::sango::is(b) {
@@ -1645,6 +1653,10 @@ pub fn drops_by(b: B, m: u8, rng: &mut Rng, ench: Ench, held: Option<Id>) -> Vec
     // Le sable et le gravier a fouiller ne rendent rien (leur objet ne sort qu'au hake).
     if crate::hakkutsu::is(b) {
         return vec![];
+    }
+    // Le kagami-mochi ne rend rien ; a la bougie, sa bougie.
+    if crate::kagami::is(b) {
+        return crate::kagami::drops(b, m).map(|c| Stack::new(c, 1)).into_iter().collect();
     }
     // La roche-mere de suishō ne rend rien ; une pousse, elle-meme au Toucher de soie seulement ; le kage-shōji,
     // toujours lui-meme.
@@ -2307,6 +2319,8 @@ pub fn name(id: Id) -> String {
             _ if id == crate::hakkutsu::HORI_SUNA as Id => "Sable à fouiller",
             _ if id == crate::hakkutsu::HORI_JARI as Id => "Gravier à fouiller",
             _ if id == crate::haniwa::HANIWA as Id => "Jarre haniwa",
+            _ if id == crate::kagami::KAGAMI as Id => "Kagami-mochi",
+            _ if id == crate::kagami::KAGAMI_ROSOKU as Id => "Kagami-mochi à la bougie",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

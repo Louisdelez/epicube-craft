@@ -589,6 +589,8 @@ impl Server {
                 shared::chikuonki::CHIKUONKI => shared::chikuonki::comparator(self.chikuonki_disc(q).map(|s| s.id)),
                 // Jarre haniwa : sa pile.
                 shared::haniwa::HANIWA => shared::haniwa::comparator(self.haniwa_inside(q)),
+                // Kagami-mochi : deux par part qui reste ; 14 a la bougie.
+                x if shared::kagami::is(x) => shared::kagami::comparator(x, get(q).1),
                 // Artisan : le nombre de cases pleines ou condamnees.
                 ARTISAN => self.world.chests.get(&q).map_or(0, |s| s.iter().flatten().count() as u8),
                 // Tana : 1, 2 et 4 pour ses places de gauche, du milieu, de droite ; seulement par son dos.

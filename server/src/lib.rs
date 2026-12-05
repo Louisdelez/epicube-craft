@@ -47,6 +47,7 @@ mod kanketsu;
 mod hachi;
 mod hakkutsu;
 mod haniwa;
+mod kagami;
 mod ashiba;
 mod kubi;
 mod tokonoma;
@@ -1049,6 +1050,7 @@ impl Server {
             Ok("hachi") => srv.demo_hachi(),
             Ok("hakkutsu") => srv.demo_hakkutsu(),
             Ok("haniwa") => srv.demo_haniwa(),
+            Ok("kagami") => srv.demo_kagami(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -3203,6 +3205,8 @@ impl Server {
                 _ if b == shared::chikuonki::CHIKUONKI && self.chikuonki_use(id, pos) => return true,
                 // Une jarre haniwa : l'objet tenu y entre, ou elle tressaille de refus (voir `haniwa`).
                 shared::haniwa::HANIWA if self.haniwa_use(id, pos) => return true,
+                // Un kagami-mochi : une part mangee, une bougie piquee, mouchee (voir `kagami`).
+                _ if shared::kagami::is(b) && self.kagami_use(id, pos, b, bm) => return true,
                 // Le bonsho sonne, frappe la ou il le faut (BellBlock.isProperHit) ; ailleurs, rien.
                 blocks::BONSHO if place != pos => {
                     let n = [place[0] - pos[0], place[1] - pos[1], place[2] - pos[2]];

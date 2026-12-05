@@ -295,7 +295,7 @@ impl Server {
                 self.world.set(q, b, bm ^ 1);
             }
             _ if blocks::is_button(b) => self.press_button(q, bm),
-            _ if blocks::is_candle(b) => {
+            _ if blocks::is_candle(b) || b == shared::kagami::KAGAMI_ROSOKU => {
                 self.snuff_candle(q);
             }
             _ => {}

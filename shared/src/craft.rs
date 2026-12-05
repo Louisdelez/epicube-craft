@@ -762,6 +762,16 @@ pub fn kept(grid: &[Slot]) -> Option<usize> {
     crate::nobori::duplicate(grid).or_else(|| crate::soshi::copy(grid)).map(|(_, at)| at)
 }
 
+/// Ce qu'un ingredient laisse dans la grille (Item.getCraftingRemainder) : le seau vide d'un seau plein, le tokkuri
+/// vide du miel.
+pub fn remainder(id: Id) -> Option<Id> {
+    match id {
+        MILK_BUCKET | WATER_BUCKET | LAVA_BUCKET => Some(BUCKET),
+        HACHIMITSU => Some(TOKKURI),
+        _ => None,
+    }
+}
+
 /// Ingredients regroupes par objet.
 pub fn ingredients(r: &Recipe) -> Vec<(Id, u32)> {
     let mut out: Vec<(Id, u32)> = Vec::new();
@@ -890,6 +900,9 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // La jarre haniwa nue (D16j) : quatre tuiles en croix (pour le livre de recettes ; les tessons passent par
     // `haniwa::craft`).
     add(v, &[" K ", "K K", " K "], &[('K', crate::items::KAWARA_HEN)], crate::haniwa::HANIWA as Id, 1);
+    // Le kagami-mochi (D16k) : trois seaux de lait, deux de kuromitsu autour d'un oeuf, trois de ble (les seaux vides
+    // restent, voir `remainder`).
+    add(v, &["MMM", "SES", "WWW"], &[('M', crate::items::MILK_BUCKET), ('S', crate::items::KUROMITSU), ('E', crate::items::EGG), ('W', crate::items::WHEAT_ITEM)], crate::kagami::KAGAMI as Id, 1);
     // Le hake (D16i) : une plume, un lingot d'akagane, un baton, l'un sur l'autre.
     add(v, &["F", "C", "S"], &[('F', crate::items::FEATHER), ('C', crate::items::COPPER_INGOT), ('S', crate::items::STICK)], crate::hakkutsu::HAKE, 1);
     // La tokonoma (D16d) : huit baguettes autour d'un cuir ; avec une encre de hotaru-ika, la hotaru-tokonoma.

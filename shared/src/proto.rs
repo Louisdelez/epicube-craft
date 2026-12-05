@@ -274,6 +274,8 @@ pub mod sound {
     pub const HAKE: u8 = 120;
     /// La jarre haniwa refuse (0), prend un objet, sa pile remplie de 1 a 64 sur 64 (1 a 64) ; elle eclate (65).
     pub const HANIWA: u8 = 121;
+    /// Une bougie se pique dans un kagami-mochi (0).
+    pub const KAGAMI: u8 = 122;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;
