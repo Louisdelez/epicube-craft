@@ -2079,6 +2079,46 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (items::MAKIMONO, 1, 1, 0.8),
         (crate::makie::template(crate::makie::EYE), 1, 1, 0.1),
     ];
+    // La Cite de Kurayami (ancient_city, ancient_city_ice_box) : l'eclat de hibiki, le makimono de la Marche furtive,
+    // l'eclat de rekōdo et les rekōdo « Jūsan », « Neko » et « Kanata », la pomme divine, les gabarits maki-e de la
+    // garde et du silence, la mousse et ses capteurs, les jambieres enchantees ; dans les himuro, de quoi manger et de
+    // la glace tassee.
+    let city: [(u16, i32, i32, f32); 26] = [
+        (items::KIN_RINGO_KAMI, 1, 2, 0.03),
+        (crate::chikuonki::id(13), 1, 1, 0.03),
+        (crate::chikuonki::id(0), 1, 1, 0.06),
+        (crate::chikuonki::id(1), 1, 1, 0.06),
+        (items::HOIBAN, 1, 1, 0.06),
+        (crate::sasayaki::HAHA as u16, 1, 2, 0.06),
+        (items::TSUNA, 1, 1, 0.06),
+        (items::tool_id(items::HOE, 3), 1, 1, 0.06),
+        (items::BAJO_DIAMOND, 1, 1, 0.06),
+        (items::SADDLE, 1, 1, 0.08),
+        (items::armor_id(items::LEGS, 4), 1, 1, 0.06),
+        (items::armor_id(items::LEGS, 2), 1, 1, 0.1),
+        (items::HIBIKI, 1, 3, 0.15),
+        (items::MAKIMONO, 1, 1, 0.15),
+        (crate::sasayaki::GOKE as u16, 4, 10, 0.1),
+        (crate::sasayaki::MIMI as u16, 1, 3, 0.1),
+        (ROSOKU as u16, 1, 4, 0.1),
+        (items::SUISHO, 1, 15, 0.1),
+        (items::XP_BOTTLE, 1, 3, 0.1),
+        (crate::chikuonki::KAKERA, 1, 3, 0.15),
+        (items::BONE, 1, 15, 0.2),
+        (items::BREAD, 1, 3, 0.1),
+        (items::KIN_RINGO, 1, 1, 0.05),
+        (crate::makie::template(crate::makie::WARD), 1, 1, 0.05),
+        (crate::makie::template(crate::makie::SILENCE), 1, 1, 0.012),
+        (items::BOOK, 1, 3, 0.1),
+    ];
+    let icebox: [(u16, i32, i32, f32); 5] = [
+        (items::CARROT_ITEM, 1, 10, 0.6),
+        (items::BREAD, 1, 6, 0.5),
+        (crate::kori::ASSHUKU as u16, 2, 6, 0.6),
+        (items::SNOWBALL, 2, 6, 0.6),
+        (items::APPLE, 1, 4, 0.4),
+    ];
+    let ancient = table == crate::kurayami::LOOT_CITY;
     let horn = table == st::LOOT_OUTPOST && dim != ABYSS && dim != ZENITH;
     let special: Option<&[(u16, i32, i32, f32)]> = match (dim, table) {
         (ABYSS, _) => Some(&yomi),
@@ -2096,6 +2136,8 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         (_, crate::jingu::LOOT_CORRIDOR) => Some(&jingu_corridor),
         (_, crate::jingu::LOOT_CROSSING) => Some(&jingu_crossing),
         (_, crate::jingu::LOOT_LIBRARY) => Some(&jingu_library),
+        (_, crate::kurayami::LOOT_CITY) => Some(&city),
+        (_, crate::kurayami::LOOT_ICEBOX) => Some(&icebox),
         _ => None,
     };
     if let Some(table) = special {
@@ -2105,6 +2147,16 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
                 // Un makimono trouve porte un enchantement au hasard, tresors compris.
                 if *id == items::MAKIMONO {
                     st.ench = crate::ench::random_any(rng.range(0, i32::MAX) as u64);
+                }
+                // A Kurayami, le makimono porte la Marche furtive, les jambieres et la houe un enchantement de 20 a 50.
+                if ancient {
+                    if *id == items::MAKIMONO {
+                        st.ench = crate::ench::Ench::NONE.with(crate::ench::SWIFT_SNEAK, rng.range(1, 4) as u8);
+                    } else if *id == items::armor_id(items::LEGS, 4) || *id == items::tool_id(items::HOE, 3) {
+                        st.ench = crate::ench::with_levels(*id, rng.range(30, 51) as u32, rng.range(0, i32::MAX) as u64);
+                    } else if *id == items::armor_id(items::LEGS, 2) {
+                        st.ench = crate::ench::with_levels(*id, rng.range(20, 40) as u32, rng.range(0, i32::MAX) as u64);
+                    }
                 }
                 slots[rng.range(0, 27) as usize] = Some(st);
             }

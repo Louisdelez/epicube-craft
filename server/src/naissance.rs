@@ -609,6 +609,8 @@ impl Server {
         let guard = [Entry { kind: mk::SHACHIHOKO, weight: 1, min: 2, max: 4 }];
         let monument = self.dim == 0 && monster && shared::structures::in_monument(seed, x, y, z);
         let list = if monument { &guard[..] } else { list };
+        // Sous la voute d'une Cite de Kurayami, rien ne nait (le gouffre).
+        let list = if self.dim == 0 && monster && shared::structures::in_city(seed, x, y, z) { &[][..] } else { list };
         if list.is_empty() {
             return 0;
         }
@@ -1016,6 +1018,31 @@ mod tests {
         let inside = |m: &&&mobs::Mob| st::in_outpost(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
         assert!(hostile.iter().filter(inside).count() >= 2, "des nobushi naissent a la yagura : {:?}", hostile.iter().map(|m| m.kind).collect::<Vec<_>>());
         assert!(hostile.iter().filter(inside).all(|m| m.kind == mk::NOBUSHI));
+    }
+
+    /// E7c : sous la voute d'une Cite de Kurayami, aucun monstre ne nait, meme dans le noir.
+    #[test]
+    fn nothing_is_born_in_the_city_of_kurayami() {
+        use shared::structures as st;
+        let seed = shared::gen::Seed::current(20251);
+        let l = st::sites_in(seed, &[shared::haichi::ANCIENT_CITIES], 0, 0, 20000).into_iter().next().expect("une cite");
+        let mut srv = Server::new(seed.n, None);
+        let (lo, hi) = l.bounds();
+        for cz in (lo[1] - 40).div_euclid(16)..=(hi[1] + 40).div_euclid(16) {
+            for cx in (lo[0] - 40).div_euclid(16)..=(hi[0] + 40).div_euclid(16) {
+                srv.world.ensure((cx, cz));
+            }
+        }
+        let _rx = join(&mut srv, [l.site.x as f64 + 0.5, l.site.y as f64 + 3.0, l.site.z as f64 + 0.5]);
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.time = 0.75;
+        for t in 0..1500 {
+            srv.tick = t;
+            srv.natural_spawn();
+        }
+        let inside = |m: &&mobs::Mob| st::in_city(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
+        let born: Vec<u8> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).filter(inside).map(|m| m.kind).collect();
+        assert!(born.is_empty(), "{born:?}");
     }
 
     /// E7b : au Ryūgū-jō, les trois o-shachihoko sont la des que le palais existe ; seul le shachihoko y nait, dans

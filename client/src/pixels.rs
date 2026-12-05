@@ -7778,6 +7778,48 @@ fn drawn(wrap: bool, f: impl Fn(f32, f32) -> u32) -> Canvas {
 /// Le daiza du Chika-jingū (E7a) : un socle de pierre de jade pale, ceint d'un filet d'or et d'une bande vermillon ;
 /// dessus, une coupe de laque noire bordee d'or, vide ou portant l'Œil de Ryūjin (une bille d'ambre, pupille fendue) ;
 /// dessous, la pierre nue. Puis l'icone de l'oeil.
+/// L'ardoise scellee de la Cite de Kurayami (E7c) : une ardoise presque noire, cerclee d'un cadre de fer sombre ; sur
+/// le dessus, un sceau carre grave dont les traits luisent d'un bleu de sasayaki ; sur le flanc, des blocs epais lies
+/// par une bande de fer a rivets.
+fn fuin_tiles(img: &mut Img) {
+    let slate = |x: f32, y: f32, s: i32| {
+        let g = (hash(x as i32 / 2, y as i32 / 2, s, 811) & 15) as f32;
+        tone(0x2C2F36, 0.85 + g * 0.02)
+    };
+    let frame = |x: f32, y: f32| x < 2.0 || y < 2.0 || x > 30.0 || y > 30.0;
+    drawn(true, move |x, y| {
+        let (dx, dy) = ((x - 16.0).abs(), (y - 16.0).abs());
+        let ring = dx.max(dy);
+        0xFF00_0000
+            | if frame(x, y) {
+                0x18191E
+            } else if (8.5..10.0).contains(&ring) || (ring < 4.5 && (dx < 1.0 || dy < 1.0)) {
+                0x3FB8C8
+            } else if (7.5..11.0).contains(&ring) {
+                0x15171C
+            } else {
+                slate(x, y, 0)
+            }
+    })
+    .blit(img, t::FUIN, 255);
+    drawn(true, move |x, y| {
+        let band = (14.0..18.0).contains(&y);
+        let rivet = band && ((x - 6.0).abs() < 1.2 || (x - 26.0).abs() < 1.2) && (y - 16.0).abs() < 1.2;
+        let joint = (x as i32 % 16 == 0 && !band) || y as i32 == 7 || y as i32 == 24;
+        0xFF00_0000
+            | if rivet {
+                0x8A8F98
+            } else if band || frame(x, y) {
+                0x18191E
+            } else if joint {
+                0x1E2026
+            } else {
+                slate(x, y, 1)
+            }
+    })
+    .blit(img, t::FUIN + 1, 255);
+}
+
 fn daiza_tiles(img: &mut Img) {
     let jade = |x: f32, y: f32, s: i32| {
         let g = (hash(x as i32, y as i32, s, 733) & 15) as f32;
@@ -10006,6 +10048,7 @@ pub fn paint(img: &mut Img) {
     stone.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::MAIZOKIN, 255);
     slate.clone().over(&Canvas::cutout(&KOBAN_ORE, KOBAN_ORE_PAL)).blit(img, t::SLATE_MAIZOKIN, 255);
     daiza_tiles(img);
+    fuin_tiles(img);
     Canvas::tiled(&STEEL, GUNJO_BLOCK_PAL).lock(GUNJO_BLOCK_PAL, "as").sprinkle(&["d"], GUNJO_BLOCK_PAL, 30, 177).sprinkle(&["c"], GUNJO_BLOCK_PAL, 12, 178).blit(img, t::GUNJO_BLOCK, 255);
     // L'argile nendo, grise et bleutee, petrie en mottes ; la terre cuite suyaki, cuite sans email.
     plain(0xA1A6B3, 0.06, 22, 181).sprinkle(&[".cc.", "cbbc", ".aa."], &[('a', 0x8D93A2), ('b', 0xA1A6B3), ('c', 0xB4B8C3)], 6, 182).blit(img, t::NENDO, 255);
@@ -10245,7 +10288,7 @@ mod tests {
             let i = ((page * at + oy + tl / 2) * at + ox + tl / 2) * 4;
             [img.0[i], img.0[i + 1], img.0[i + 2], img.0[i + 3]]
         };
-        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN, t::DAIZA, t::DAIZA + 1, t::DAIZA + 2, t::DAIZA + 3, t::RYUJIN_ME_ICON] {
+        for tile in [t::ASSHUKU, t::AOGORI, t::KONAYUKI, t::KONAYUKI_BUCKET_ICON, t::MAIZOKIN, t::SLATE_MAIZOKIN, t::DAIZA, t::DAIZA + 1, t::DAIZA + 2, t::DAIZA + 3, t::RYUJIN_ME_ICON, t::FUIN, t::FUIN + 1] {
             assert!(px(tile)[3] > 0, "tuile {tile} vide");
         }
         // La neige poudreuse est presque blanche.

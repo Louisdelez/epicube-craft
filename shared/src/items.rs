@@ -1840,7 +1840,7 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
         return v;
     }
     match b {
-        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI => vec![],
+        AIR | WATER | LAVA | BEDROCK | GLASS | ICE | PISTON_HEAD | SPAWNER | ONIBI | GATEWAY | FIRE | AMAMO | UMIGAME_TAMAGO | GAMA_TAMAGO | crate::kekkai::KEKKAI | crate::kekkai::AKARI | crate::hinagata::HINAGATA | crate::hinagata::KUHAKU | crate::kumiki::KUMIKI | crate::kensa::KENSA | crate::kensa::SHIKEN | crate::kori::ASSHUKU | crate::kori::AOGORI | crate::kori::KONAYUKI | crate::kurayami::FUIN => vec![],
         // Les parois et les cloisons shoji, teintes ou non, se dechirent : il faut le Toucher de soie (le verre et
         // les vitres de Minecraft).
         _ if crate::dyes::is_glass(b) || crate::dyes::is_pane(b) => vec![],
@@ -2359,6 +2359,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::kori::KONAYUKI as Id => "Neige poudreuse konayuki",
             _ if id == crate::maizokin::MAIZOKIN as Id => "Maizōkin",
             _ if id == crate::jingu::DAIZA as Id => "Daiza du sanctuaire",
+            _ if id == crate::kurayami::FUIN as Id => "Ardoise scellée",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

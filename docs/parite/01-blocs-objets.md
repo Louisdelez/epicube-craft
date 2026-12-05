@@ -17,15 +17,15 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | | éléments | part |
 |---|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **89** | 5 % |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **90** | 5 % |
 | **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **157** | 9 % |
-| **absent** | **1569** | 86 % |
+| **absent** | **1568** | 86 % |
 | dont éléments techniques ou créatifs (air de grotte, blocs de commande, œufs d'apparition…) | 104 | |
 | absents qui comptent en survie (hors techniques) | 1467 | |
 
 | Catégorie | éléments | identique | différent | absent |
 |---|---:|---:|---:|---:|
-| 1. Terrains et roches naturelles | 169 | 9 | 10 | 150 |
+| 1. Terrains et roches naturelles | 169 | 10 | 10 | 149 |
 | 2. Minerais et blocs de matière | 30 | 4 | 10 | 16 |
 | 3. Cuivre | 120 | 0 | 0 | 120 |
 | 4. Végétation, arbres et cultures | 169 | 6 | 26 | 137 |
@@ -48,7 +48,7 @@ aucun n'est oublié. Le nombre entre parenthèses (×n) dit combien de noms la l
 | 21. Nourriture | 37 | 16 | 6 | 15 |
 | 22. Transport | 23 | 0 | 0 | 23 |
 | 23. Objets de collection et créatif | 167 | 0 | 0 | 167 |
-| **Total** | **1815** | **88** | **156** | **1571** |
+| **Total** | **1815** | **89** | **156** | **1570** |
 
 Epicube possède aujourd'hui **111 identifiants de blocs** (0 à 110, air compris, `blocks.rs:6-168`) et **116 objets**
 (`items.rs:69-169`, dont 25 outils, 7 armes et 24 pièces d'armure). La plupart de ce qui existe est fidèle : les dégâts et
@@ -144,7 +144,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 | `minecraft:*tuff*` (×14) | tuf et sa famille (poli, briques, sculpté, demi-blocs, marches, murets) ; 1,5/6 | Ōya-ishi, poli, briques, sculpté, briques sculptées, et leurs formes (D7a) | identique (blocs, formes, recettes, amas de l'ardoise : 2 par chunk, D7b) | pierre d'Ōya, tuf vert taillé en briques |
 | `minecraft:deepslate` | 3,0/6 ; pioche ; donne l'ardoise taillée ; sous y = 0 | Ardoise `SLATE` blocks.rs:113 | identique : rend l'ardoise de muraille (elle-même au Toucher de soie), ne cuit pas (D7b) ; commence sous la cote 64 du monde d'Epicube | — |
 | `minecraft:cobbled_deepslate*` `minecraft:polished_deepslate*` `minecraft:deepslate_brick*` `minecraft:deepslate_tile*` `minecraft:chiseled_deepslate` `minecraft:cracked_deepslate_*` (×19) | ardoise taillée, polie, briques, carreaux, fendue, sculptée, avec demi-blocs, marches, murets ; 3,5/6 | Ardoise de muraille, polie, briques, carreaux, fendus, sculptée, et leurs formes (D7a) | identique : blocs, formes, recettes et four ; l'ardoise minée rend l'ardoise de muraille (D7b) | ardoise d'Ogatsu « suzuri-ishi » (pierre à encre) en dalles et carreaux |
-| `minecraft:reinforced_deepslate` | 55/1 200, insensible aux pistons ; cités anciennes | — | absent | ardoise scellée des cités englouties |
+| `minecraft:reinforced_deepslate` | 55/1 200, insensible aux pistons ; cités anciennes | Ardoise scellée `kurayami::FUIN` (E7c) : 55 à la main, 1 200 aux explosions, aucun poussoir ne la bouge, ne rend rien ; l'Ōmon des Cités de Kurayami | identique | — |
 | `minecraft:infested_*` (×7) | blocs piégés : un poisson d'argent en sort | 7 pierres à ishi-mushi (`shared/src/mushi.rs`, D10j) | fait | pierre hantée par les « mushi » |
 | `minecraft:pointed_dripstone` | 1,5/3 ; stalactite qui tombe et blesse, stalagmite qui double les dégâts de chute ; goutte vers un chaudron | Concrétion `STALACTITE` (D15f, module `shonyu`) : sens et épaisseur, soudure, chute et pointe qui blesse, pointe dressée, pousse, gouttes vers le kama, boue en argile | conforme (ni trident, ni créatures empalées, ni gouttes visibles) | concrétion de shōnyū |
 | `minecraft:dripstone_block` | 1,5/1 ; fait pousser les concrétions sous l'eau | Roche de shōnyū `shonyu::SHONYU` (D15f) : quatre concrétions, grottes à concrétions, pousse sous une source | conforme | roche de grotte calcaire « shōnyū-seki » |

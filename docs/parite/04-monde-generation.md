@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 13 | 7 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 4 | 14 | 6 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 2 | 3 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 2 | 9 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **55** | **95** | **82** |
+| **Total** | **232** | **55** | **96** | **81** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -289,7 +289,7 @@ aléatoire, timidité).
 | `mineshaft` (fréquence 0,004/chunk) | rails, coffres, araignées de grotte | Galeries de mine : carrefour, 4 bras, embranchements, rails, coffres — `shared/src/gen.rs:282-310`, `:1053-1105` | `différent` : 1 région de 36 chunks sur 2,5 (≈ 1/90 chunks, 2,8× plus fréquent) mais bien plus petites ; coffres posés au sol, pas de chariots ni de stèle d'araignées | — |
 | `mineshaft_mesa` (badlands, bois sombre, affleure) | mine en surface | — | `absent` | « Galeries de Shigaraki » |
 | `stronghold` (128 forts en anneaux, portail de l'End à 12 cadres) | chemin vers l'End | « Chika-jingū » (E7a, génération 2) aux 128 places des anneaux, enfoui entre 60 et 30 blocs sous la mer (`shared/src/jingu.rs`) : quadrillage de neuf cases sur neuf, un arbre de couloirs de trois de large tiré au hasard puis élagué à trente ou quarante-huit cases ; pierre taillée fendue, moussue, parfois habitée d'ishi-mushi ; croisements à fontaine, à pilier et à réserve, geôles aux portes de fer, couloirs à coffre, bibliothèque de rouleaux à balcon (sept fois sur dix) ; salle du portail au bout d'un seul couloir : estrade, bassin de lave, douze daiza tournés vers le centre (un œil sur dix), stèle d'ishi-mushi ; coffres `LOOT_CORRIDOR`, `LOOT_CROSSING`, `LOOT_LIBRARY` | `différent` : un seul niveau et des pièces à nous (pas d'escalier en colimaçon au départ, pas de « cinq voies »), la bibliothèque n'a qu'une taille | — |
-| `ancient_city` (sombres profondeurs, Y −27) | butin rare, gardien | — | `absent` | « Cité engloutie de Kurayami » |
+| `ancient_city` (sombres profondeurs, Y −27) | butin rare, gardien | « Cité de Kurayami » (E7c, génération 2, ensemble 24/8, là où la case de départ, à la cote 37, est du gouffre de Kurayami) : voûte creusée sur 80 blocs de côté, le grand Ōmon d'ardoise scellée sur son estrade (masque d'oni sculpté, sasayaki-goke sous l'arche, sakebi-goke qui appellent Kuraoni, haha-goke), deux avenues, seize parcelles (maisons d'ardoise aux feux d'onibi, tours crénelées, himuro de glace tassée, ruines, jardins de sasayaki-goke), mousse par plaques, bougies ; coffres `LOOT_CITY` (hibiki, Marche furtive, éclat et rekōdo, pomme divine, gabarits de la garde et du silence, jambières enchantées) et `LOOT_ICEBOX` ; aucun monstre n'y naît — `shared/src/kurayami.rs` | `différent` : un plan à nous, d'un seul tenant (pas de pièces assemblées), pas de salles de signal ni de mécanisme caché | « Cité engloutie de Kurayami » |
 | `trial_chambers` (34/12, Y ≤ −20, taille 20) | épreuves de combat, clés, coffres-forts | — | `absent` | « Dōjō des épreuves » : sceaux d'épreuve qui libèrent des vagues d'adversaires |
 | `trail_ruins` (taïga, jungle ; enfouies Y −15) | archéologie, poteries | — | `absent` | « Relais de poste enseveli » (shukuba) : tessons, pinceau d'archéologue |
 | `abandoned_camp` (nouveau 26.x, 18 variantes forestières, 37/8) | petit campement à piller | « Campement de rōnin abandonné » (génération 2, ensemble 37/8, forêts et taïgas) : irori éteint sur la terre battue, deux troncs couchés, tente de toile brune et son coffre (`LOOT_CAMP` : pain, charbon, fil, flèches, torches, silex, koban, casque de cuir, katana de fer, makimono), tonneau, botte de paille — `structures::camp` | `différent` : le contenu de Minecraft n'est connu que par les noms de ses pools ; un seul campement, sans arbres propres | — |

@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::jingu::END;
+pub const HIGH_END: B = crate::kurayami::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1167,6 +1167,8 @@ pub mod t {
     pub const SLATE_MAIZOKIN: u16 = MAIZOKIN + 1;
     /// Le daiza du Chika-jingū : son flanc, son dessus vide, son dessus a l'oeil, son dessous.
     pub const DAIZA: u16 = MAIZOKIN + 2;
+    /// L'ardoise scellee de la Cite de Kurayami : son dessus (et dessous), son flanc.
+    pub const FUIN: u16 = MAIZOKIN + 6;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
     pub const RYUJIN_ME_ICON: u16 = ITEM_LATE7 + 27;
     pub const DESIGNS: u16 = PAGE4 + 704;
@@ -2514,6 +2516,7 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kori::AOGORI => t::AOGORI,
         crate::kori::KONAYUKI => t::KONAYUKI,
         crate::maizokin::MAIZOKIN => t::MAIZOKIN + (m & 1) as u16,
+        crate::kurayami::FUIN => t::FUIN + (f != 2 && f != 3) as u16,
         crate::jingu::DAIZA => t::DAIZA + match f {
             2 => 1 + crate::jingu::has_eye(m) as u16,
             3 => 3,
