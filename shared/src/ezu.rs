@@ -29,6 +29,9 @@ pub const HIGH: u16 = 2;
 pub const GROW: u64 = 1 << 32;
 /// La parure d'un ezu dessine a figer (MapPostProcessing.LOCK) : le serveur lui donne une copie figee.
 pub const LOCK: u64 = 1 << 33;
+/// La parure d'un ezu vierge trouve dans un coffre de l'epave ou des torii engloutis : une carte au tresor que le
+/// serveur trace vers le plus proche coffre des wako (ExplorationMapFunction), ou un ezu vierge s'il n'y en a pas.
+pub const TREASURE: u64 = 1 << 34;
 
 /// L'ezu-dai, la table de cartographie, apres la jishaku-ishi.
 pub const EZUDAI: B = crate::hoiban::END;
@@ -49,6 +52,10 @@ pub struct Banner {
 pub const PLAYER: u8 = 0;
 pub const PLAYER_OFF_MAP: u8 = 1;
 pub const PLAYER_OFF_LIMITS: u8 = 2;
+/// La croix rouge des cartes au tresor (MapDecorationTypes.RED_X).
+pub const TARGET_X: u8 = 3;
+/// Une marque fixe se range parmi les bannieres, sa couleur a `FIXED` + son genre : la serveur ne l'efface pas.
+pub const FIXED: u8 = 64;
 
 /// Une carte : son centre, son echelle, son monde, si elle est figee, et ses points (bloc | ombre << 14, ligne par
 /// ligne du nord au sud ; 0 : pas encore vu).
@@ -113,7 +120,47 @@ impl MapData {
 
     /// Les marques des bannieres (tournees d'un demi-tour, comme dans Minecraft).
     pub fn banner_marks(&self) -> Vec<[u8; 4]> {
-        self.banners.iter().filter_map(|b| mark(self, b.pos[0] as f64 + 0.5, b.pos[2] as f64 + 0.5, std::f64::consts::PI, None).filter(|m| m[0] == PLAYER).map(|m| [BANNER + (b.color & 15), m[1], m[2], m[3]])).collect()
+        self.banners.iter().filter_map(|b| mark(self, b.pos[0] as f64 + 0.5, b.pos[2] as f64 + 0.5, std::f64::consts::PI, None).filter(|m| m[0] == PLAYER).map(|m| [if b.color >= FIXED { b.color - FIXED } else { BANNER + (b.color & 15) }, m[1], m[2], m[3]])).collect()
+    }
+
+    /// L'apercu des eaux d'une carte d'explorateur (MapItem.renderBiomePreviewMap) : l'eau en orange, ondulee au
+    /// large, la cote en brun, le reste blanc. `water` : le pays de ce bloc a-t-il ses eaux tracees (mers, rivieres,
+    /// marais) ?
+    pub fn preview(&mut self, water: impl Fn(i32, i32) -> bool) {
+        let i = 1 << self.scale;
+        let (l, m) = (self.center[0] / i - 64, self.center[1] / i - 64);
+        let wet: Vec<bool> = (0..SIZE * SIZE).map(|k| water((l + (k % SIZE) as i32) * i, (m + (k / SIZE) as i32) * i)).collect();
+        let at = |n: i32, o: i32| (0..SIZE as i32).contains(&n) && (0..SIZE as i32).contains(&o) && wet[n as usize * SIZE + o as usize];
+        let (orange, brown) = (crate::woods::planks(crate::woods::MATSU), crate::woods::planks(crate::woods::KEYAKI));
+        for n in 1..127i32 {
+            for o in 1..127i32 {
+                let p = (-1..2).flat_map(|q| (-1..2).map(move |r| (q, r))).filter(|&(q, r)| (q, r) != (0, 0) && at(n + q, o + r)).count();
+                let mut shade = 3u16;
+                let mut color = None;
+                if at(n, o) {
+                    color = Some(orange);
+                    if p > 7 && o % 2 == 0 {
+                        shade = match ((n + ((o as f32).sin() * 7.0) as i32) / 8).rem_euclid(5) {
+                            0 | 4 => 0,
+                            1 | 3 => 1,
+                            _ => 2,
+                        };
+                    } else if p > 7 {
+                        color = None;
+                    } else if p > 5 {
+                        shade = 1;
+                    } else if p > 1 {
+                        shade = 0;
+                    }
+                } else if p > 0 {
+                    color = Some(brown);
+                    shade = if p > 3 { 1 } else { 3 };
+                }
+                if let Some(c) = color {
+                    self.px[n as usize * SIZE + o as usize] = c | shade << 14;
+                }
+            }
+        }
     }
 
     /// Le point de la carte (colonne, ligne) ou tombe le bloc (`x`, `z`), s'il y est.

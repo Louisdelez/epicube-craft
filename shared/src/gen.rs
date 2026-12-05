@@ -1835,6 +1835,12 @@ pub fn chest_loot(dim: u8, seed: Seed, p: [i32; 3], table: u8) -> Vec<Slot> {
         }
         return slots;
     }
+    // L'epave et le coffre des wako (voir `nanpa`).
+    if dim == SURFACE {
+        if let Some(s) = crate::nanpa::loot(table, &mut rng) {
+            return s;
+        }
+    }
     // (objet, minimum, maximum, chance)
     let yomi: [(u16, i32, i32, f32); 18] = [
         (crate::blocks::REISHI as u16, 2, 6, 0.5),

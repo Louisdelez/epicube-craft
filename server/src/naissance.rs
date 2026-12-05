@@ -1010,9 +1010,12 @@ mod tests {
         let _rx = join(&mut srv, [px as f64 + 0.5, py as f64, pz as f64 + 0.5]);
         srv.rules.difficulty = shared::rules::NORMAL;
         srv.time = 0.25;
+        // Ceux qui naissent ailleurs (la cale sombre d'une epave echouee, a cote) s'en vont, pour ne pas remplir le plafond.
+        let far = |m: &mobs::Mob| mk::hostile(m.kind) && !st::in_outpost(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);
         for t in 0..1500 {
             srv.tick = t;
             srv.natural_spawn();
+            srv.mobs.retain(|m| !far(m));
         }
         let hostile: Vec<&mobs::Mob> = srv.mobs.iter().filter(|m| mk::hostile(m.kind)).collect();
         let inside = |m: &&&mobs::Mob| st::in_outpost(seed, m.pos.x.floor() as i32, m.pos.y as i32, m.pos.z.floor() as i32);

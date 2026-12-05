@@ -43,6 +43,10 @@ pub enum Kind {
     Kurayami,
     /// Dōjō des épreuves, sous terre (les chambres d'epreuves).
     Dojo,
+    /// Épave de kitamaebune, au fond de la mer ou echouee sur une plage (l'epave).
+    Epave,
+    /// Coffre des wakō, enterre sur une plage (le tresor enfoui).
+    Wako,
 }
 
 impl Kind {
@@ -62,6 +66,8 @@ impl Kind {
             Kind::Ryugu => "Ryūgū-jō",
             Kind::Kurayami => "Cité de Kurayami",
             Kind::Dojo => "Dōjō des épreuves",
+            Kind::Epave => "Épave de kitamaebune",
+            Kind::Wako => "Coffre des wakō",
         }
     }
 }
@@ -1512,7 +1518,7 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                     }
                 }
                 // La generation 1 n'en a pas.
-                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu | Kind::Ryugu | Kind::Kurayami | Kind::Dojo => {}
+                Kind::Hut | Kind::Kamakura | Kind::Yagura | Kind::Camp | Kind::Yashiki | Kind::Jingu | Kind::Ryugu | Kind::Kurayami | Kind::Dojo | Kind::Epave | Kind::Wako => {}
                 Kind::Ruin => {
                     if (-3..=4).contains(&dx) && dz.abs() <= 2 {
                         put(c, h, -2, 4, false, &|dy| ruin(dx, dy, dz, hash(x, dy, z, s.seed)));
@@ -1586,11 +1592,13 @@ pub const P_JINGU: u16 = 26;
 pub const P_RYUGU: u16 = 27;
 pub const P_KURAYAMI: u16 = 28;
 pub const P_DOJO: u16 = 29;
+pub const P_EPAVE: u16 = 30;
+pub const P_WAKO: u16 = 31;
 
 /// Les pieces : la place du puits et ses quatre rues ; les rues (droite, courte, a gauche, a droite, carrefour, en T),
 /// leurs bouts (un cul-de-sac, un torii) ; maisons, champs et lanternes au bord des rues ; puis les ouvrages d'une
 /// seule piece.
-pub static PIECES: [Template; 30] = [
+pub static PIECES: [Template; 32] = [
     piece([-4, -3, -4], [4, 3, 4], &[exit([0, 0, -4], N), exit([0, 0, 4], S), exit([4, 0, 0], E), exit([-4, 0, 0], W)], true),
     piece([-1, 0, 0], [1, 2, 8], &[entry([0, 0, 0], STREET), exit([0, 0, 8], S), side([1, 0, 2], E), side([1, 0, 6], E), side([-1, 0, 2], W), side([-1, 0, 6], W)], false),
     piece([-1, 0, 0], [1, 2, 4], &[entry([0, 0, 0], STREET), exit([0, 0, 4], S), side([1, 0, 2], E), side([-1, 0, 2], W)], false),
@@ -1621,6 +1629,8 @@ pub static PIECES: [Template; 30] = [
     Template { lo: [-29, 0, -29], hi: [28, 22, 28], conns: &[], rigid: true, beard: false },
     Template { lo: [-40, 0, -40], hi: [39, crate::kurayami::HEIGHT, 39], conns: &[], rigid: true, beard: false },
     Template { lo: [0, 0, 0], hi: [crate::shiren::SIZE - 1, crate::shiren::HEIGHT, crate::shiren::SIZE - 1], conns: &[], rigid: true, beard: false },
+    Template { lo: crate::nanpa::LO, hi: crate::nanpa::HI, conns: &[], rigid: true, beard: false },
+    Template { lo: [0, 0, 0], hi: [0, 0, 0], conns: &[], rigid: true, beard: false },
 ];
 
 static POOLS: [Pool; 5] = [
@@ -1781,7 +1791,7 @@ impl Layout {
 
 /// Les ensembles que la generation 2 sait deja batir, et jusqu'ou (en chunks) leurs pieces et leur barbe debordent du
 /// chunk de depart.
-const BUILT: [(usize, i32); 14] = [(haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
+const BUILT: [(usize, i32); 16] = [(haichi::SHIPWRECKS, 2), (haichi::BURIED_TREASURES, 0), (haichi::TRIAL_CHAMBERS, 3), (haichi::ANCIENT_CITIES, 3), (haichi::MONUMENTS, 3), (JINGU_SET, 3), (haichi::MANSIONS, 4), (haichi::CAMPS, 1), (haichi::OUTPOSTS, 3), (haichi::VILLAGES, 7), (haichi::PYRAMIDS, 2), (haichi::JUNGLE_TEMPLES, 2), (haichi::RUINED_PORTALS, 1), (haichi::SHRINES, 2), (haichi::SWAMP_HUTS, 1), (haichi::IGLOOS, 1)];
 
 /// L'ensemble des Chika-jingū : leurs departs sont les chunks des anneaux (`haichi::rings`), pas une grille.
 pub const JINGU_SET: usize = 100;
@@ -1868,6 +1878,17 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         haichi::MONUMENTS if ryugu_land(seed, pays, x, z) => (Kind::Ryugu, P_RYUGU),
         haichi::ANCIENT_CITIES if crate::kurayami::land(seed, x, z) => (Kind::Kurayami, P_KURAYAMI),
         haichi::TRIAL_CHAMBERS => (Kind::Dojo, P_DOJO),
+        haichi::SHIPWRECKS if pays.is_ocean() || matches!(pays, crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) => (Kind::Epave, P_EPAVE),
+        haichi::BURIED_TREASURES => {
+            // Le coffre des wako : au neuvieme bloc du chunk, sur une plage (BuriedTreasureStructure).
+            let (bx, bz) = (cx * 16 + 9, cz * 16 + 9);
+            if !matches!(crate::gen::pays_at(seed, bx, bz), crate::pays::Pays::Beach | crate::pays::Pays::SnowyBeach) {
+                return None;
+            }
+            let p = haichi::place(&VILLAGE_PLAN, P_WAKO, [bx, ground(bx, bz), bz], 0, 0, rng.next());
+            let site = Site { kind: Kind::Wako, x: bx, z: bz, y: p.origin[1], seed: own };
+            return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: true, style: Style::of(pays), pays });
+        }
         haichi::SHRINES => match shrine_land(pays) {
             Some(open) if open && rng.f() < 0.4 => (Kind::Kofun, P_KOFUN),
             Some(_) => (Kind::Shrine, P_SHRINE),
@@ -1914,6 +1935,20 @@ fn make_layout(seed: crate::gen::Seed, set: usize, cx: i32, cz: i32) -> Option<L
         }
         let half = crate::shiren::SIZE / 2;
         let p = haichi::place(&VILLAGE_PLAN, P_DOJO, [x - half, y0, z - half], 0, 0, rng.next());
+        let site = Site { kind, x, z, y: y0, seed: own };
+        return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
+    }
+    // L'epave : au fond de la mer, a la hauteur moyenne du fond sous sa coque ; sur la plage, enfouie a mi-hauteur sous
+    // le plus bas du sable (ShipwreckPieces : getHeight moyen, ou le plus bas moins la moitie de la hauteur et 0 a 2).
+    if kind == Kind::Epave {
+        let beached = !pays.is_ocean();
+        let variant = if beached { crate::nanpa::BEACHED[rng.range(0, 11) as usize] } else { rng.range(0, 20) as u8 };
+        let rot = rng.range(0, 4) as u8;
+        let probe = haichi::place(&VILLAGE_PLAN, P_EPAVE, [x, 0, z], rot, variant, 0);
+        let hull = [probe.world([0, 0, 0]), probe.world([3, 0, 2]), probe.world([-3, 0, 2]), probe.world([0, 0, 13]), probe.world([3, 0, 18]), probe.world([-3, 0, 18]), probe.world([0, 0, 26])];
+        let tops: Vec<i32> = hull.iter().map(|w| ground(w[0], w[2]) + 1).collect();
+        let y0 = if beached { tops.iter().min().unwrap() - 5 - rng.range(0, 3) } else { tops.iter().sum::<i32>() / tops.len() as i32 };
+        let p = haichi::place(&VILLAGE_PLAN, P_EPAVE, [x, y0, z], rot, variant, rng.next());
         let site = Site { kind, x, z, y: y0, seed: own };
         return Some(Layout { site, set, pieces: vec![p], top: dry_top(pays), sandy: false, style: Style::of(pays), pays });
     }
@@ -2020,6 +2055,8 @@ fn sets_for(kind: Kind) -> &'static [usize] {
         Kind::Ryugu => &[haichi::MONUMENTS],
         Kind::Kurayami => &[haichi::ANCIENT_CITIES],
         Kind::Dojo => &[haichi::TRIAL_CHAMBERS],
+        Kind::Epave => &[haichi::SHIPWRECKS],
+        Kind::Wako => &[haichi::BURIED_TREASURES],
     }
 }
 
@@ -2138,6 +2175,29 @@ pub fn beard(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &mut [
     }
 }
 
+/// Le coffre des wako dans sa colonne : au bas du sable, pose sur la pierre ; autour de lui, ce qui est vide devient
+/// du sable, ou du gres s'il n'a rien dessous (BuriedTreasurePieces.postProcess).
+fn wako_column(c: &mut Chunk, [lx, lz]: [usize; 2], h: i32) {
+    let Some(y) = crate::nanpa::wako_depth(|y| c.get(lx, y as usize, lz), h.min(H as i32 - 2)) else { return };
+    let above = c.get(lx, y as usize, lz);
+    let fill = if above == AIR || above == WATER { SAND } else { above };
+    for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0)] {
+        let (px, py, pz) = (lx as i32 + dx, y + dy, lz as i32 + dz);
+        if !(0..16).contains(&px) || !(0..16).contains(&pz) {
+            continue;
+        }
+        let n = c.get(px as usize, py as usize, pz as usize);
+        if n == AIR || n == WATER {
+            let under = c.get(px as usize, (py - 1) as usize, pz as usize);
+            let b = if (under == AIR || under == WATER) && dy != 1 { crate::ishi::block(crate::ishi::SAGAN) } else { fill };
+            c.set(px as usize, py as usize, pz as usize, b);
+        }
+    }
+    let i = idx(lx, y as usize, lz);
+    c.b[i] = CHEST;
+    c.m[i] = crate::nanpa::LOOT_WAKO;
+}
+
 /// Une plante qu'une rue arrache.
 fn plant(b: B) -> bool {
     matches!(b, TALLGRASS | BAMBOO | TEA) || crate::flowers::small(b) || crate::flowers::any(b)
@@ -2184,6 +2244,7 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
         P_RYUGU => ryugu(dx + 29, dy, dz + 29, p.seed),
         P_KURAYAMI => crate::kurayami::cell(dx + 40, dy, dz + 40, p.seed),
         P_DOJO => crate::shiren::dojo(dx, dy, dz, p.seed),
+        P_EPAVE => crate::nanpa::cell(dx, dy, dz, p.depth, p.seed),
         P_HUT => hut(dx, dy, dz),
         P_KAMAKURA => kamakura(dx, dy, dz, kamakura_depth(p), r),
         P_YAGURA => yagura(dx, dy, dz),
@@ -2212,6 +2273,10 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                         ruin_column(c, &l, p, [lx, lz], [x, z], h, sea);
                         continue;
                     }
+                    if p.t == P_WAKO {
+                        wako_column(c, [lx, lz], h);
+                        continue;
+                    }
                     let street = (P_STRAIGHT..=P_END).contains(&p.t);
                     if street {
                         // La rue suit le sol : la rue du style, ou un ponton de planches au-dessus de l'eau.
@@ -2238,6 +2303,8 @@ fn build_deep(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i3
                         let d = p.local([x, y - base + p.origin[1], z]);
                         let d = [d[0], y - base, d[2]];
                         if let Some((b, m)) = cell(&l, p, d, r) {
+                            // Le creux de l'epave s'emplit d'eau sous la mer.
+                            let b = if b == AIR && p.t == P_EPAVE && y < sea { WATER } else { b };
                             let i = idx(lx, y as usize, lz);
                             c.b[i] = b;
                             // Les coffres gardent leur table de butin ; le reste tourne avec la piece.
@@ -2537,6 +2604,57 @@ mod tests {
         let breeze = block_at(&mut cache, p.world([31, 2, 31]));
         assert_eq!(breeze, (crate::shiren::SHIREN, crate::shiren::spawner_meta(crate::shiren::BREEZE, false)));
         assert_eq!(block_at(&mut cache, p.world([31, 3, 18])).0, AIR, "un couloir");
+    }
+
+    /// E7e : les epaves de kitamaebune, au fond de la mer (pleines d'eau) ou echouees sur la plage, leurs coffres selon
+    /// la part qui reste ; le coffre des wako, enterre au bas du sable d'une plage.
+    #[test]
+    fn the_wrecks_and_the_wako_chest() {
+        let all = sites_in(DEEP, &[haichi::SHIPWRECKS], 0, 0, 3000);
+        assert!(all.len() >= 8, "{} epaves", all.len());
+        let mut cache = HashMap::new();
+        let mut kinds = std::collections::HashSet::new();
+        for l in all.iter().filter(|l| {
+            let (lo, hi) = l.bounds();
+            near_area(DEEP, lo[0], lo[1], hi[0], hi[1]).len() == 1
+        }).take(6) {
+            let p = l.pieces[0];
+            let v = crate::nanpa::VARIANTS[p.depth as usize];
+            kinds.insert(l.pays.is_ocean());
+            let (mut chests, mut water) = (0, 0);
+            for x in crate::nanpa::LO[0]..=crate::nanpa::HI[0] {
+                for y in crate::nanpa::LO[1]..=crate::nanpa::HI[1] {
+                    for z in crate::nanpa::LO[2]..=crate::nanpa::HI[2] {
+                        let w = p.world([x, y, z]);
+                        if !(1..H as i32).contains(&w[1]) {
+                            continue;
+                        }
+                        let (b, m) = block_at(&mut cache, w);
+                        if b == CHEST && (crate::nanpa::LOOT_MAP..=crate::nanpa::LOOT_TREASURE).contains(&m) {
+                            chests += 1;
+                        }
+                        water += (b == WATER && crate::nanpa::cell(x, y, z, p.depth, p.seed).is_some()) as u32;
+                    }
+                }
+            }
+            let want = match v.part {
+                crate::nanpa::Part::Full => 3,
+                crate::nanpa::Part::Front => 1,
+                crate::nanpa::Part::Back => 2,
+            };
+            assert_eq!(chests, want, "{v:?} en {:?}", p.origin);
+            if l.pays.is_ocean() && p.origin[1] + 10 < DEEP.sea() {
+                assert!(water > 20, "une coque noyee : {water}");
+            }
+        }
+        assert!(kinds.contains(&true));
+        let wako = sites_in(DEEP, &[haichi::BURIED_TREASURES], 0, 0, 3000);
+        assert!(!wako.is_empty());
+        let s = wako[0].site;
+        let found = (2..=s.y).find(|y| block_at(&mut cache, [s.x, *y, s.z]) == (CHEST, crate::nanpa::LOOT_WAKO));
+        let y = found.expect("le coffre des wako");
+        assert!(y < s.y, "enterre");
+        assert_eq!(super::find(DEEP, Kind::Wako, s.x + 40, s.z, 800).map(|f| (f.x, f.z)), Some((s.x, s.z)));
     }
 
     /// E7c : la Cite de Kurayami s'etend au fond du gouffre, son plancher a la cote 37 : l'ardoise scellee de l'Ōmon,

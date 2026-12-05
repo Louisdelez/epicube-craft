@@ -123,7 +123,7 @@ impl Server {
                 let changed = ezu::explore(&mut m.data, c.pos[0], c.pos[2], c.ezu_step, ceiling, &ground);
                 // Les bannieres marquees qui ne sont plus la s'effacent (MapItemSavedData.checkBanners).
                 if c.ezu_step % 20 == 0 {
-                    m.data.banners.retain(|b| world.get(b.pos).is_none_or(|(x, _)| banner_color(x) == Some(b.color)));
+                    m.data.banners.retain(|b| b.color >= ezu::FIXED || world.get(b.pos).is_none_or(|(x, _)| banner_color(x) == Some(b.color)));
                 }
                 if !changed.is_empty() {
                     m.rev += 1;
@@ -133,12 +133,54 @@ impl Server {
                 }
             }
         }
+        if self.tick % 20 == 7 {
+            self.draw_treasure_maps();
+        }
         if self.tick % 10 == 3 {
             self.settle_maps();
             self.send_maps();
         }
         if self.tick % 5 == 1 {
             self.send_marks();
+        }
+    }
+
+    /// Les cartes au tresor (`ezu::TREASURE`) que l'on vient de trouver se tracent (ExplorationMapFunction) : vers le
+    /// plus proche coffre des wako a 50 chunks de celui qui la porte, a l'echelle 1:2, l'apercu de ses eaux et la
+    /// croix rouge ; sans coffre a portee (ou hors du monde d'en haut), un ezu vierge.
+    pub(crate) fn draw_treasure_maps(&mut self) {
+        let seed = self.world.graine();
+        let dim = self.dim;
+        let ids: Vec<u32> = self.clients.keys().copied().collect();
+        for id in ids {
+            let Some(c) = self.clients.get(&id).filter(|c| c.ready && c.dim == dim) else { continue };
+            let pos = c.pos;
+            let slots: Vec<usize> = (0..=c.inv.len()).filter(|k| {
+                let st = if *k < c.inv.len() { c.inv[*k] } else { c.offhand };
+                st.is_some_and(|s| s.id == items::EZU_SHIRO && s.art & ezu::TREASURE != 0)
+            }).collect();
+            for k in slots {
+                let (x, z) = (pos[0].floor() as i32, pos[2].floor() as i32);
+                let target = (dim == 0 && seed.deep()).then(|| shared::structures::sites_in(seed, &[shared::haichi::BURIED_TREASURES], x, z, 800).first().map(|l| l.site)).flatten();
+                let st = match target {
+                    Some(t) => {
+                        let mut data = MapData::fresh(t.x, t.z, 1, dim);
+                        data.preview(|x, z| {
+                            use shared::pays::Pays::*;
+                            let p = shared::gen::pays_at(seed, x, z);
+                            p.is_ocean() || matches!(p, River | FrozenRiver | Swamp | MangroveSwamp)
+                        });
+                        data.banners.push(ezu::Banner { pos: [t.x, t.y, t.z], color: ezu::FIXED + ezu::TARGET_X });
+                        let map = self.new_map(data);
+                        Stack { art: map as u64, ..Stack::new(items::EZU, 1) }
+                    }
+                    None => Stack::new(items::EZU_SHIRO, 1),
+                };
+                let Some(c) = self.clients.get_mut(&id) else { break };
+                let slot = if k < c.inv.len() { &mut c.inv[k] } else { &mut c.offhand };
+                *slot = Some(st);
+                c.inv_dirty = true;
+            }
         }
     }
 
@@ -329,6 +371,30 @@ mod tests {
         assert_eq!(back.next, srv.maps.next);
         assert_eq!(back.all[&mid].data, srv.maps.all[&mid].data);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// E7e : la carte au tresor trouvee dans l'epave se trace vers le plus proche coffre des wako : apercu des eaux,
+    /// croix rouge qui ne s'efface pas.
+    #[test]
+    fn the_treasure_map_points_to_the_wako_chest() {
+        let mut srv = Server::new(7, None);
+        let seed = srv.world.graine();
+        let t = shared::structures::sites_in(seed, &[shared::haichi::BURIED_TREASURES], 0, 0, 4000)[0].site;
+        let (tx, _) = std::sync::mpsc::channel();
+        let mut c = Client::new(tx, [t.x as f64 + 150.5, 150.0, t.z as f64 + 0.5]);
+        c.ready = true;
+        c.inv[3] = Some(Stack { art: ezu::TREASURE, ..Stack::new(items::EZU_SHIRO, 1) });
+        srv.clients.insert(1, c);
+        srv.draw_treasure_maps();
+        let st = srv.clients[&1].inv[3].unwrap();
+        assert_eq!(st.id, items::EZU);
+        let m = &srv.maps.all[&(st.art as u32)].data;
+        assert_eq!(m.scale, 1);
+        assert!(m.covers(t.x, t.z));
+        assert!(m.px.iter().any(|v| *v != 0), "l'apercu des eaux");
+        let marks = m.banner_marks();
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0][0], ezu::TARGET_X);
     }
 
     /// D14c : l'ezu-dai fige une copie (au nouveau numero) et en donne deux d'un ezu vierge ; l'ezu marque une

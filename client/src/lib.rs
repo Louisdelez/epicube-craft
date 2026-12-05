@@ -5810,6 +5810,13 @@ impl App {
                                 push_box(&mut ents, q - mn * 0.001, b, Vec3::ZERO, Vec3::new((w + 0.7) * s, 0.001, 1.5 * s), [44, 32, 30, 255], Tex::Flat, l);
                                 push_box(&mut ents, q, b, Vec3::ZERO, Vec3::new(w * s, 0.001, 0.8 * s), [250, 248, 240, 255], Tex::Flat, l);
                             }
+                        } else if kind == shared::ezu::TARGET_X {
+                            // La croix rouge de la carte au tresor : deux traits croises, cernes de sombre.
+                            let (d1, d2) = ((right + md) * std::f32::consts::FRAC_1_SQRT_2, (right - md) * std::f32::consts::FRAC_1_SQRT_2);
+                            for b in [[d1, mn, d2], [d2, mn, -d1]] {
+                                push_box(&mut ents, c - mn * 0.001, b, Vec3::ZERO, Vec3::new(3.0 * s, 0.001, 1.1 * s), [44, 32, 30, 255], Tex::Flat, l);
+                                push_box(&mut ents, c, b, Vec3::ZERO, Vec3::new(2.5 * s, 0.001, 0.6 * s), [196, 40, 32, 255], Tex::Flat, l);
+                            }
                         } else if kind >= shared::ezu::BANNER {
                             // Une banniere marquee : sa hampe et son etoffe, de sa couleur.
                             let rgb = shared::dyes::WOOL_RGB[(kind - shared::ezu::BANNER) as usize & 15];
