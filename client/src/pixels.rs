@@ -3453,6 +3453,9 @@ fn ishi_tiles(img: &mut Img) {
     }
     // La sasayaki-suji, les veines de la mousse des murmures.
     suji().blit(img, at(228), 255);
+    // Le hachi : la terre cuite de son flanc, son bord et sa terre vus d'en haut.
+    hachi(false).blit(img, at(232), 255);
+    hachi(true).blit(img, at(233), 255);
     // La funki-ishi (flanc, dessus troue d'un event) ; l'iō-toge en main, dressee.
     funki(false).blit(img, at(229), 255);
     funki(true).blit(img, at(230), 255);
@@ -3586,6 +3589,29 @@ fn funki(top: bool) -> Canvas {
             tone(0xE0C030, 1.0 + bump + grain)
         };
         c
+    })
+}
+
+fn hachi(top: bool) -> Canvas {
+    drawn(true, move |x, y| {
+        let (xi, yi) = (x as i32, y as i32);
+        let grain = ((shared::util::hash(xi, yi, 3, 701) & 15) as f32 - 7.5) * 0.008;
+        if top {
+            // Vu d'en haut, la case du pot va de 10 a 22 : le bord de terre cuite, puis la terre.
+            let d = (x - 15.5).abs().max((y - 15.5).abs());
+            if d < 4.5 {
+                let crumb = shared::util::hash(xi, yi, 4, 702) % 5 == 0;
+                tone(if crumb { 0x5A3A22 } else { 0x3C2614 }, 1.0 + grain)
+            } else {
+                tone(0xB4602E, 1.06 + grain)
+            }
+        } else {
+            // Le flanc : la terre cuite, un liseré clair sous le bord, des traces de tour.
+            let band = (yi % 16) < 2;
+            let ring = (yi % 16) == 6 || (yi % 16) == 11;
+            let c = if band { 0xE09058 } else if ring { 0xA85A30 } else { 0xC8703A };
+            tone(c, 1.0 + grain)
+        }
     })
 }
 

@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::kanketsu::END;
+pub const HIGH_END: B = crate::hachi::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1072,6 +1072,8 @@ pub mod t {
     /// La funki-ishi : son flanc, son dessus ; l'iō-toge en main.
     pub const FUNKI: u16 = ISHI0 + 229;
     pub const TOGE_ICON: u16 = ISHI0 + 231;
+    /// Le hachi : son flanc, son dessus (le bord et la terre).
+    pub const HACHI: u16 = ISHI0 + 232;
     /// Le rangement (`crate::kura`), au milieu de la cinquieme page : la face du tansu seule, de sa moitie de
     /// gauche, de droite (vues de face), son flanc ; de meme pour le tansu a clochette ; le taru (dessus ferme,
     /// ouvert, flanc, dessous).
@@ -1186,7 +1188,7 @@ pub fn shape(b: B) -> Shape {
         TSUTA | HOTARU | URUSHI_KAI | crate::goke::SUJI => Shape::Vine,
         SATSUKI | SATSUKI_HANA => Shape::Bush,
         AKITABUKI | AKITABUKI_E => Shape::Leaf,
-        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI => Shape::Pod,
+        KAKAO | SARU | ISHIKIRI | KENDAI | UMIGAME_TAMAGO | BAKU_TAMAGO | BONSHO | crate::toro::TORO | crate::sasayaki::MIMI | crate::sasayaki::MIMI_CHOSEI | crate::sasayaki::SAKEBI | crate::hachi::HACHI => Shape::Pod,
         HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE => Shape::MossyMat,
         // Les essences de bois : la pousse en croix, la menuiserie selon sa forme.
         _ if (crate::woods::START..crate::woods::END).contains(&b) => match crate::woods::form(b) {
@@ -1589,6 +1591,7 @@ fn boxes_near(b: B, m: u8, collide: bool, near: Near) -> Vec<Box6> {
         Shape::Pod if b == BAKU_TAMAGO => vec![BAKU_EGG_BOX.map(|v| v / 16.0)],
         Shape::Pod if b == BONSHO => vec![crate::bonsho::hull(m)],
         Shape::Pod if b == crate::toro::TORO => vec![crate::toro::SHELL],
+        Shape::Pod if b == crate::hachi::HACHI => vec![crate::hachi::POT],
         Shape::Pod if crate::sasayaki::is(b) => vec![crate::sasayaki::SLAB],
         Shape::Pod => vec![crate::kakao::pod_box(m)],
         Shape::MossyMat if b == HAIGOKE_SHIKI => vec![[0.0, 0.0, 0.0, 1.0, 0.0625, 1.0]],
@@ -1752,6 +1755,10 @@ pub fn parts(b: B, m: u8) -> Vec<Piece> {
         v.push((bs::turned(bs::BELL, m), bronze, false));
         v.push((bs::turned(bs::LIP, m), bronze, false));
         return v;
+    }
+    // Le hachi : son pot, sa plante.
+    if b == crate::hachi::HACHI {
+        return crate::hachi::parts(m);
     }
     // Le phare tōrō : sa lanterne de verre, son socle d'obsidienne, son coeur.
     if b == crate::toro::TORO {
@@ -2424,6 +2431,8 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
         crate::kanketsu::TOGE => t::ISHI0 + 42,
         crate::kanketsu::FUNKI if f == 2 => t::FUNKI + 1,
         crate::kanketsu::FUNKI => t::FUNKI,
+        crate::hachi::HACHI if f == 2 => t::HACHI + 1,
+        crate::hachi::HACHI => t::HACHI,
         BASALT => t::BASALT,
         COBWEB => t::COBWEB,
         LOTUS => t::LOTUS,

@@ -44,6 +44,7 @@ mod shonyu;
 mod suisho;
 mod goke;
 mod kanketsu;
+mod hachi;
 mod shinbitsu;
 mod meteo;
 mod naissance;
@@ -1034,6 +1035,7 @@ impl Server {
             Ok("suisho") => srv.demo_suisho(),
             Ok("goke") => srv.demo_goke(),
             Ok("kanketsu") => srv.demo_kanketsu(),
+            Ok("hachi") => srv.demo_hachi(),
             Ok("raid") => srv.demo_raid(),
             Ok("kesaran") => srv.demo_kesaran(),
             Ok("oni") => srv.demo_oni(),
@@ -3154,6 +3156,8 @@ impl Server {
                 blocks::SHODANA if self.shodana_use(id, pos, bm) => return true,
                 // Un kendai : le livre tenu s'y pose, ou son livre s'ouvre.
                 blocks::KENDAI if self.kendai_use(id, pos, bm) => return true,
+                // Un hachi : la plante tenue y va, ou la sienne revient (voir `hachi`).
+                shared::hachi::HACHI if self.hachi_use(id, pos, bm) => return true,
                 // Le bonsho sonne.
                 blocks::BONSHO => {
                     self.ring_bell(pos);

@@ -708,6 +708,10 @@ Huit washi autour d'un ezu dessiné l'**agrandissent** : une carte neuve et vier
 
 Les **éclats de Ryūgū** que laissent les shachihoko se taillent en pierre : quatre en carré font la **pierre de Ryūgū**, neuf les **briques de Ryūgū**, huit autour d'une teinture noire la **pierre de Ryūgū sombre**. Chacune se fait en demi-blocs et en marches (à l'établi ou à l'ishikiri-dai), la pierre aussi en muret. Quatre éclats aux coins et cinq **perles de Ryūgū** font la **lanterne de Ryūgū**, qui luit comme une torche de plein jour ; cassée, elle rend deux ou trois perles (la Fortune en ajoute, cinq au plus), elle-même au Toucher de soie.
 
+## Le hachi
+
+Trois tuiles kawara en V font un **hachi**, le pot de bonsai, qui se pose partout et se casse d'un coup. Vide, il prend la plante qu'on y met d'un clic droit : une jeune pousse de chaque essence, une fleur (pas les grandes), un shiitake, un beni-tengu-take, un onibi, un reishi, une fougère, un buisson sec, un cactus, du bambou, un satsuki fleuri ou non. Garni, un clic droit d'une main qui ne tient pas de plante la reprend (dans l'inventaire) ; une autre plante n'y fait rien. Cassé, il rend son pot et sa plante. Vitrine : `EPICUBE_DEMO=hachi`.
+
 ## L'iō-toge et la funki-ishi
 
 L'**iō-toge**, l'épine de soufre, a les formes d'une concrétion de shōnyū : elle pend sous un dessous plein ou se dresse sur un dessus plein, s'affine de sa base à sa pointe, se soude à une pointe opposée (sauf en se baissant pour la poser), tombe sans appui et blesse ce qu'elle écrase ; tomber sur sa pointe ne fait pas plus mal qu'une chute. Elle ne pousse que pendue sous un bloc d'**iō-ishi**, trois cases au plus : une chance sur 88 par tic, sa pointe s'allonge ou une épine pousse du sol, dix cases au plus sous elle. Quatre iō-toge font un **iō** (le soufre), neuf iō une **funki-ishi** (1,5, à la pioche).
@@ -1173,6 +1177,7 @@ La **fune à malle** (malle + fune, du bois de la fune) n'a qu'une place, un peu
 
 ## Limites connues
 
+- Le hachi (D16a) : le choix de la plante au clic du milieu donne le pot vide ; quelques plantes de Minecraft (racines de Yomi, propagule pendue) n'y vont pas encore.
 - Le soufre (D15i) : l'iō-toge et la concrétion de shōnyū se soudent l'une à l'autre (deux blocs, une même forme) ; l'iō-toge n'est jamais gorgée d'eau ; la vitesse du geyser (10 blocs par seconde) est la nôtre ; les funki-ishi ne sont suivies qu'une fois réveillées (un voisin qui change, ou leur tic aléatoire) et ne sont pas sauvegardées ; les mimi-goke n'entendent pas le geyser ; les grottes d'iō viendront avec les biomes souterrains (E3).
 - L'étalement de la sasayaki-goke (D15h) : les charges en route ne sont pas sauvegardées (elles s'éteignent si le serveur s'arrête) ; la haha-goke ne change pas d'aspect quand elle éclot ; les pousses ne naissent pas gorgées d'eau ; les veines ne s'étendent pas d'elles-mêmes au-delà de ce que posent les charges.
 - Le suishō (D15g) : les pousses ne poussent pas dans l'eau ; le cristal de roche des géodes d'un monde déjà exploré (autrefois un bloc plein) devient un cristal debout ; les géodes ne sont pas fendues ; on n'entend pas le suishō sous les pas.

@@ -45,6 +45,7 @@ pub mod shonyu;
 pub mod suisho;
 pub mod goke;
 pub mod kanketsu;
+pub mod hachi;
 pub mod shinbitsu;
 pub mod hotaru;
 pub mod ench;

@@ -1554,6 +1554,10 @@ pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     if crate::sasayaki::is(b) {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, 1)] } else { vec![] };
     }
+    // Le hachi : son pot, et sa plante.
+    if b == crate::hachi::HACHI {
+        return std::iter::once(Stack::new(b as Id, 1)).chain(crate::hachi::plant(m).map(|p| Stack::new(p as Id, 1))).collect();
+    }
     // La sasayaki-suji : une piece par face, au Toucher de soie seulement.
     if b == crate::goke::SUJI {
         return if ench.level(e::SILK_TOUCH) > 0 { vec![Stack::new(b as Id, crate::hotaru::count(m).max(1) as u8)] } else { vec![] };
@@ -2267,6 +2271,7 @@ pub fn name(id: Id) -> String {
             _ if id == crate::goke::SUJI as Id => "Sasayaki-suji",
             _ if id == crate::kanketsu::TOGE as Id => "Iō-toge",
             _ if id == crate::kanketsu::FUNKI as Id => "Funki-ishi",
+            _ if id == crate::hachi::HACHI as Id => "Hachi",
             _ if id == crate::kaimen::NURE as Id => "Kaimen gorgé d'eau",
             ABYSS_ROCK => "Roche de Yomi",
             EMBER => "Bloc de braise",

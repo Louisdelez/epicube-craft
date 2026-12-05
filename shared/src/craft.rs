@@ -874,6 +874,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // La roche ardente : quatre cremes de braise.
     square(v, EMBER_CREAM, crate::awa::ARDENT as Id, 1);
     square(v, STALACTITE as Id, crate::shonyu::SHONYU as Id, 1);
+    // Le hachi (D16a) : trois tuiles kawara en V.
+    add(v, &["K K", " K "], &[('K', KAWARA_HEN)], crate::hachi::HACHI as Id, 1);
     // Le soufre (D15i) : quatre iō-toge font un iō, neuf iō une funki-ishi.
     square(v, crate::kanketsu::TOGE as Id, crate::items::IO, 1);
     add(v, &["SSS", "SSS", "SSS"], &[('S', crate::items::IO)], crate::kanketsu::FUNKI as Id, 1);

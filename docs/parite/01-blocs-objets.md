@@ -207,7 +207,7 @@ essences de bois, le cuivre, les potions, l'océan et la décoration.
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| `minecraft:flower_pot` `minecraft:potted_*` (×40) | pot de fleurs et ses états garnis (une plante par état) | — | absent | pot de bonsaï « hachi » |
+| `minecraft:flower_pot` `minecraft:potted_*` (×40) | pot de fleurs et ses états garnis (une plante par état) | Hachi `hachi::HACHI` (D16a) | identique : 3 briques en V, plante mise et reprise, rend pot et plante ; 44 plantes (pas encore les racines de Yomi ni la propagule) | pot de bonsaï « hachi » |
 | `minecraft:cherry_leaves` | 0,2 ; cisailles ; donne des pousses (5 %) et des bâtons ; se désagrège sans tronc à ≤ 6 | Feuillage de sakura `LEAVES` (essences de `woods.rs`, D6a) | identique : pousse 5 %, un ou deux bâtons 2 %, chances de la Fortune (`leaf_drops`, items.rs) ; venu d'un arbre, il tombe à plus de six feuillages d'un tronc (`server/src/arbres.rs`) ; posé à la main, il reste ; les ciseaux le rendent tel quel | — |
 | `minecraft:oak_leaves` | idem, plus 0,5 % de pomme | Feuillage de hinoki (D6a) | identique : comme le feuillage de sakura, plus 0,5 % de pomme | — |
 | `minecraft:spruce_leaves` | 0,2 ; pousse 5 %, bâtons 2 % | Feuillage de sugi `CEDAR_LEAVES` (D6a) | identique : pousse 5 %, bâtons 2 %, se désagrège loin d'un tronc | — |
