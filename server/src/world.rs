@@ -492,6 +492,13 @@ pub struct World {
     pub now: u64,
     /// Blocs en chute libre (voir `chute`).
     pub falling: Vec<crate::chute::Falling>,
+    /// Le battement ou chaque poussoir a fini de sortir : rentre au battement suivant, le poussoir gluant crache son
+    /// bloc (voir `signal::move_piston`).
+    pub piston_out: HashMap<[i32; 3], u64>,
+    /// Les blocs qu'un poussoir vient de deplacer (case d'arrivee, sens, bloc, meta), que les clients voient glisser.
+    pub slides: Vec<([i32; 3], [i32; 3], blocks::B, u8)>,
+    /// La seconde moitie des poussees de poussoir (tick, joueurs, creatures, sens).
+    pub shoves: Vec<(u64, Vec<u32>, Vec<u32>, [i32; 3])>,
     /// Orbes d'experience (voir `orbes`).
     pub orbs: Vec<crate::orbes::Orb>,
     /// Brumes de remede (voir `remedes`), et alambics : (chaleur, infusion en cours).
@@ -593,6 +600,9 @@ impl World {
             tick_seq: 0,
             now: 0,
             falling: Vec::new(),
+            piston_out: HashMap::new(),
+            slides: Vec::new(),
+            shoves: Vec::new(),
             orbs: Vec::new(),
             furnace_xp: HashMap::new(),
             clouds: Vec::new(),

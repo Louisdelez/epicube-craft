@@ -729,6 +729,8 @@ pub enum ServerMsg {
     Emaki { progress: crate::emaki::Progress },
     /// Un exploit vient de tomber pour ce joueur (son rouleau glisse a l'ecran).
     Exploit { key: String },
+    /// Un poussoir vient de deplacer ce bloc d'une case dans le sens `d` : il glisse en deux ticks jusqu'a `pos`.
+    Slide { pos: [i32; 3], d: [i32; 3], b: crate::blocks::B, m: u8 },
 }
 
 /// Les genres de `ServerMsg::Particles` : les tsubu courantes du client, dans l'ordre.

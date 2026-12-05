@@ -129,14 +129,29 @@ pub(crate) fn cart_step(world: &World, pos: &mut Vec3, vel: &mut Vec3, yaw: &mut
     let mut dir = (speed > 0.01).then(|| cardinal(Vec3::new(vel.x, 0.0, vel.z)));
     // Bras du rail vers lequel le passager regarde.
     let want = look.and_then(|l| arms.into_iter().map(|a| (a.dot(l), a)).filter(|(k, _)| *k > 0.3).max_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1));
+    // Le rail de reiseki (PoweredRailBlock, OldMinecartBehavior) : alimente, il ajoute 0,06 bloc par tick a chaque
+    // tick au chariot qui roule (plus de 0,01 bloc par tick) ; arrete, il le lance a 0,02 bloc par tick dos au bloc
+    // plein qui borne la voie (l'ouest, sinon l'est ; le nord, sinon le sud). Eteint, il divise la vitesse par deux
+    // a chaque tick, et l'arrete sous 0,03 bloc par tick.
     if b == POWERED_RAIL {
         if m & 8 != 0 {
-            if dir.is_none() {
-                dir = Some(want.unwrap_or(arms[0]));
+            if speed > 0.01 / DT {
+                speed = (speed + 0.06 / DT).min(roll.top.max(speed));
+            } else if rise.is_none() {
+                let wall = |a: Vec3| world.get([c[0] + a.x as i32, c[1], c[2] + a.z as i32]).is_some_and(|(nb, _)| sg::conductor(nb));
+                let (first, second) = if arms.iter().any(|a| a.x != 0.0) { (Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)) } else { (Vec3::new(0.0, 0.0, -1.0), Vec3::new(0.0, 0.0, 1.0)) };
+                if wall(first) {
+                    dir = Some(-first);
+                    speed = 0.02 / DT;
+                } else if wall(second) {
+                    dir = Some(-second);
+                    speed = 0.02 / DT;
+                }
             }
-            speed = (speed + 8.0 * DT).min(roll.top.max(speed));
+        } else if speed < 0.03 / DT {
+            speed = 0.0;
         } else {
-            speed = (speed - 12.0 * DT).max(0.0);
+            speed *= 0.5;
         }
     }
     if roll.engine {
@@ -361,8 +376,10 @@ mod tests {
         for i in -5..=5 {
             lay(&mut srv, [c[0] + i, c[1], c[2]], if i <= -3 { POWERED_RAIL } else { RAIL });
         }
-        // Rail de reiseki alimente par un levier : le chariot demarre seul.
+        // Rail de reiseki alimente par un levier : le chariot arrete repart dos au bloc qui borne la voie.
         let lever = [c[0] - 5, c[1], c[2] + 1];
+        srv.world.set([c[0] - 6, c[1], c[2]], STONE, 0);
+        srv.world.set([c[0] + 6, c[1], c[2]], STONE, 0);
         srv.world.set(lever, LEVER, 1);
         for _ in 0..4 {
             srv.tick_signal();
@@ -377,7 +394,6 @@ mod tests {
         }
         assert!(pos.x > c[0] as f64, "lance vers +X : x = {}", pos.x);
         // Au bout de la voie, contre un bloc, il s'arrete sans derailler.
-        srv.world.set([c[0] + 6, c[1], c[2]], STONE, 0);
         for _ in 0..200 {
             cart_step(&srv.world, &mut pos, &mut vel, &mut yaw, None, Roll::RIDDEN, &mut Loose::default());
         }

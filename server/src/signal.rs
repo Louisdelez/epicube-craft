@@ -171,6 +171,12 @@ impl Server {
 
     /// Une fleche vient de se planter dans une cible : plus elle est pres du centre, plus le signal est fort.
     pub(crate) fn hit_target(&mut self, cell: [i32; 3], at: Vec3) {
+        self.hit_target_by(cell, at, true);
+    }
+
+    /// Un projectile touche le bloc `cell` en `at` : une fleche (ou une lance), ou un autre (boule de neige,
+    /// oeuf, fiole...), qui n'enfonce pas les sceaux de bois et ne tient la cible que 8 ticks (TargetBlock).
+    pub(crate) fn hit_target_by(&mut self, cell: [i32; 3], at: Vec3, arrow: bool) {
         // Une fleche fait basculer une feuille d'akita-buki d'un coup (BigDripleafBlock.onProjectileHit).
         if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| *b == AKITABUKI) {
             self.world.set(cell, AKITABUKI, shared::fuki::with_tilt(m, shared::fuki::FULL));
@@ -178,7 +184,7 @@ impl Server {
             return;
         }
         // Une fleche enfonce un sceau de bois.
-        if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| shared::woods::is_button(*b)) {
+        if let Some((_, m)) = self.world.get(cell).filter(|(b, _)| arrow && shared::woods::is_button(*b)) {
             self.press_button(cell, m);
             return;
         }
@@ -193,7 +199,7 @@ impl Server {
         let strength = ((15.0 * ((0.5 - a[1]) / 0.5).clamp(0.0, 1.0)).ceil() as u8).max(1);
         self.world.set(cell, TARGET, strength);
         self.world.pending.retain(|e| e.pos != cell);
-        let due = self.world.rt + 10;
+        let due = self.world.rt + if arrow { 10 } else { 4 };
         self.schedule(due, cell, K_TARGET_OFF, 0);
     }
 
@@ -353,7 +359,7 @@ impl Server {
                     false
                 } else {
                     if level == 0 || self.rng.d() < chance {
-                        self.world.set(to, COMPOSTER, if level + 1 >= 7 { 8 } else { level + 1 });
+                        self.compost_to(to, level + 1);
                     }
                     true
                 }
@@ -548,7 +554,9 @@ impl Server {
         if self.world.plates.is_empty() {
             return;
         }
-        let old: Vec<[i32; 3]> = self.world.plates.iter().filter(|(_, t)| rt - **t >= PLATE_BEATS).map(|(p, _)| *p).collect();
+        // Les plateaux lestes se relachent deux fois plus vite (getPressedTime : 10 ticks au lieu de 20).
+        let beats = |p: [i32; 3]| if self.world.get(p).is_some_and(|(b, _)| matches!(b, LIGHT_PLATE | HEAVY_PLATE)) { PLATE_BEATS / 2 } else { PLATE_BEATS };
+        let old: Vec<[i32; 3]> = self.world.plates.iter().filter(|(p, t)| rt - **t >= beats(**p)).map(|(p, _)| *p).collect();
         for p in old {
             self.world.plates.remove(&p);
             match self.world.get(p) {
@@ -610,6 +618,17 @@ impl Server {
                 FURNACE | SMOKER | TATARA => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
+                // Daiza : 15 avec son oeil, rien sans (EndPortalFrameBlock).
+                shared::jingu::DAIZA => {
+                    if shared::jingu::has_eye(get(q).1) {
+                        15
+                    } else {
+                        0
+                    }
+                }
+                // Coeur de kodama : 15 moins sa distance a son kodama sur 32 blocs, rien sans lui
+                // (CreakingHeartBlockEntity.computeAnalogOutputSignal).
+                KODAMA => self.kodama_out.get(&q).copied().unwrap_or(0),
                 // Tōrō de rappel : 0, 3, 7, 11 ou 15 selon sa charge (RespawnAnchorBlock.getAnalogOutputSignal).
                 shared::tamashii::ANCHOR => shared::tamashii::anchor_signal(get(q).1),
                 // Ampoule d'akagane : 15 allumee, 0 eteinte.
@@ -1112,7 +1131,9 @@ impl Server {
 
     /// Sort ou rentre la tete d'un poussoir karakuri.
     fn move_piston(&mut self, pos: [i32; 3], b: B, m: u8, extend: bool) {
-        if extend == (m & 8 != 0) || extend != self.piston_powered(pos, m) {
+        // La sortie decidee a lieu (Minecraft la traite dans le tick ou le courant arrive) ; le retrait, seulement si
+        // le courant est toujours coupe.
+        if extend == (m & 8 != 0) || (!extend && self.piston_powered(pos, m)) {
             return;
         }
         let d = sg::facing6(m);
@@ -1123,7 +1144,10 @@ impl Server {
                 self.world.set(head, AIR, 0);
             }
             self.world.set(pos, b, m & !8);
-            if b == STICKY_PISTON {
+            // Rentre un battement a peine apres etre sorti (une impulsion d'un battement), le poussoir gluant crache
+            // son bloc : il le laisse ou il l'a pousse, encore en mouvement (PistonBaseBlock.triggerEvent).
+            let spit = self.world.piston_out.remove(&pos).is_some_and(|t| t + 1 >= self.world.rt);
+            if b == STICKY_PISTON && !spit {
                 // La glu de riz ramene le bloc qui touchait la tete, et tout ce que les blocs collants entrainent.
                 let moved = {
                     let get = |q: [i32; 3]| self.world.get(q).unwrap_or((AIR, 0));
@@ -1145,6 +1169,7 @@ impl Server {
         cells.push(head);
         self.world.set(head, PISTON_HEAD, (m & 7) | if b == STICKY_PISTON { 8 } else { 0 });
         self.world.set(pos, b, m | 8);
+        self.world.piston_out.insert(pos, self.world.rt);
         self.sound(pos, shared::proto::sound::PISTON, 0);
         self.shove(&cells, d);
     }
@@ -1165,6 +1190,7 @@ impl Server {
         for (p, b, m) in blocks {
             let to = add(p, d);
             self.world.set(to, b, m);
+            self.world.slides.push((to, d, b, m));
             cells.push(to);
             if b == OBSERVER {
                 // Un daruma deplace sursaute.
@@ -1175,7 +1201,9 @@ impl Server {
         cells
     }
 
-    /// Ecarte les joueurs et les creatures des cases ou un bloc vient d'arriver.
+    /// Ecarte les joueurs et les creatures des cases ou un bloc vient d'arriver : la moitie d'un bloc tout de suite,
+    /// l'autre au tick suivant, comme le bloc en mouvement de Minecraft les pousse en deux ticks
+    /// (PistonMovingBlockEntity.moveCollidedEntities).
     fn shove(&mut self, cells: &[[i32; 3]], d: [i32; 3]) {
         let inside = |p: Vec3, half: f64, height: f64| {
             cells.iter().any(|c| {
@@ -1187,28 +1215,52 @@ impl Server {
                     && p.z - half < c[2] as f64 + 1.0
             })
         };
-        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64);
         let dim = self.dim;
-        for c in self.clients.values_mut().filter(|c| c.ready && !c.dead && c.dim == dim) {
-            if inside(Vec3::from(c.pos), 0.3, 1.8) {
-                // Un peu plus qu'un bloc vers le haut, pour retomber dessus et non dedans.
-                let to = Vec3::from(c.pos) + dv * if d[1] > 0 { 1.02 } else { 1.0 };
-                c.pos = to.to_array();
+        let players: Vec<u32> = self.clients.iter().filter(|(_, c)| c.ready && !c.dead && c.dim == dim && inside(Vec3::from(c.pos), 0.3, 1.8)).map(|(id, _)| *id).collect();
+        let mobs: Vec<u32> = self.mobs.iter().filter(|m| inside(m.pos, 0.3, 0.9)).map(|m| m.id).collect();
+        if players.is_empty() && mobs.is_empty() {
+            return;
+        }
+        self.push_bodies(&players, &mobs, d);
+        self.world.shoves.push((self.tick + 1, players, mobs, d));
+    }
+
+    /// Pousse d'un demi-bloc dans le sens `d` ces joueurs et ces creatures (un peu plus vers le haut, pour retomber
+    /// dessus et non dedans).
+    fn push_bodies(&mut self, players: &[u32], mobs: &[u32], d: [i32; 3]) {
+        let dv = Vec3::new(d[0] as f64, d[1] as f64, d[2] as f64) * if d[1] > 0 { 0.51 } else { 0.5 };
+        for id in players {
+            if let Some(c) = self.clients.get_mut(id) {
+                c.pos = (Vec3::from(c.pos) + dv).to_array();
                 c.prev = c.pos;
                 c.fall_peak = c.pos[1];
                 c.send(ServerMsg::Teleport { pos: c.pos });
             }
         }
-        for mob in self.mobs.iter_mut() {
-            if inside(mob.pos, 0.3, 0.9) {
-                mob.pos += dv * if d[1] > 0 { 1.02 } else { 1.0 };
-            }
+        for mob in self.mobs.iter_mut().filter(|m| mobs.contains(&m.id)) {
+            mob.pos += dv;
+        }
+    }
+
+    /// La seconde moitie des poussees de poussoir arrivees a leur tick.
+    pub(crate) fn tick_shoves(&mut self) {
+        if self.world.shoves.is_empty() {
+            return;
+        }
+        let now = self.tick;
+        let (due, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.world.shoves).into_iter().partition(|s| s.0 <= now);
+        self.world.shoves = later;
+        for (_, players, mobs, d) in due {
+            self.push_bodies(&players, &mobs, d);
         }
     }
 
     /// Le cadran solaire suit la hauteur du soleil (une fois par seconde).
     pub(crate) fn tick_sundials(&mut self) {
-        let sun = if self.dim == 0 { ((self.time * std::f64::consts::TAU).sin().max(0.0) * 15.0).round() as u8 } else { 0 };
+        // Comme DaylightDetectorBlock : la lumiere du ciel sur le cadran moins l'assombrissement, ponderee par la
+        // hauteur du soleil (l'angle ramene d'un cinquieme vers midi), ou son inverse en mode nuit.
+        use std::f64::consts::{PI, TAU};
+        let (darken, angle) = (self.sky_darken() as i32, self.sun_angle());
         let list: Vec<([i32; 3], u8)> = self
             .world
             .signal
@@ -1219,8 +1271,15 @@ impl Server {
             })
             .collect();
         for (p, m) in list {
+            let mut i = self.light_levels(p, true, 0).0 as i32 - darken;
             // Bit 4 : mode nuit, le cadran donne l'inverse.
-            let s = if m & 16 != 0 { 15 - sun } else { sun };
+            if m & 16 != 0 {
+                i = 15 - i;
+            } else if i > 0 {
+                let goal = if angle < PI { 0.0 } else { TAU };
+                i = (i as f64 * (angle + (goal - angle) * 0.2).cos()).round() as i32;
+            }
+            let s = i.clamp(0, 15) as u8;
             if m & 15 != s {
                 self.world.set(p, SUNDIAL, (m & 16) | s);
             }
@@ -1961,6 +2020,40 @@ mod tests {
         assert_eq!(meta(&srv, t), 8, "15 x 0,5 arrondi au-dessus");
     }
 
+    /// Une impulsion d'un battement : le poussoir gluant sort et crache son bloc, qu'il laisse la ou il l'a pousse ;
+    /// une boule de neige tient la cible 8 ticks, une fleche 20.
+    #[test]
+    fn sticky_spits_and_every_projectile_hits_the_target() {
+        let (mut srv, c) = lab();
+        let (piston, lever) = (at(c, 0, 0), at(c, 1, 0));
+        let up = |n: i32| [c[0], c[1] + n, c[2]];
+        srv.world.set(piston, STICKY_PISTON, 2);
+        srv.world.set(up(1), PLANKS, 0);
+        srv.world.set(lever, LEVER, 1);
+        beats(&mut srv, 1);
+        srv.world.set(lever, LEVER, 0);
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, piston) & 8, 0, "rentre");
+        assert_eq!(srv.world.get(up(1)), Some((AIR, 0)));
+        assert_eq!(srv.world.get(up(2)), Some((PLANKS, 0)), "le bloc crache reste pousse");
+        assert!(srv.world.slides.contains(&(up(2), [0, 1, 0], PLANKS, 0)), "il a glisse");
+
+        let t = at(c, 3, 3);
+        srv.world.set(t, TARGET, 0);
+        let face = Vec3::new(t[0] as f64 + 0.5, t[1] as f64 + 0.5, t[2] as f64 + 1.0);
+        srv.hit_target_by(t, face, false);
+        assert_eq!(meta(&srv, t), 15);
+        beats(&mut srv, 3);
+        assert_eq!(meta(&srv, t), 15);
+        beats(&mut srv, 1);
+        assert_eq!(meta(&srv, t), 0, "huit ticks pour une boule de neige");
+        srv.hit_target_by(t, face, true);
+        beats(&mut srv, 9);
+        assert_eq!(meta(&srv, t), 15, "vingt pour une fleche");
+        beats(&mut srv, 1);
+        assert_eq!(meta(&srv, t), 0);
+    }
+
     #[test]
     fn weighted_plates_buttons_trapped_chest_iron_door_ore_and_notes() {
         // Plateaux : le leger compte un cran par objet pose, le lourd un cran par dix.
@@ -1987,9 +2080,12 @@ mod tests {
         assert_eq!(meta(&srv, stone) & 1, 1, "mais pas les betes");
         srv.drops.clear();
         srv.mobs.clear();
-        beats(&mut srv, PLATE_BEATS as usize + 2);
+        // Les plateaux lestes se relachent en 10 ticks, la dalle en 20 (getPressedTime).
+        beats(&mut srv, PLATE_BEATS as usize / 2 + 1);
         assert_eq!(meta(&srv, light) & 15, 0);
         assert_eq!(meta(&srv, heavy) & 15, 0);
+        assert_eq!(meta(&srv, stone) & 1, 1, "la dalle tient encore");
+        beats(&mut srv, PLATE_BEATS as usize / 2 + 1);
         assert_eq!(meta(&srv, stone) & 1, 0);
 
         // Sceaux : le hanko de pierre tient 10 battements, le sceau de kiri 15 ; une fleche enfonce le kiri.

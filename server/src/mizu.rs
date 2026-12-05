@@ -127,6 +127,30 @@ mod tests {
         assert_eq!(srv.world.get([8, 200, 9]).map(|x| x.0), Some(shared::blocks::OBSIDIAN));
     }
 
+    /// G6 : sur la terre des ames, la lave qui touche l'aogori devient basalte ; ailleurs, non. Le feu se consume
+    /// plus vite dans les contrees humides.
+    #[test]
+    fn soul_soil_and_blue_ice_make_basalt() {
+        let mut srv = pool();
+        let lava = [8, 200, 8];
+        srv.world.set([8, 199, 8], shared::yomi::TAMA_TSUCHI, 0);
+        srv.world.set([9, 200, 8], shared::kori::AOGORI, 0);
+        srv.world.set(lava, shared::blocks::LAVA, 0);
+        srv.run_updates(2);
+        assert_eq!(srv.world.get(lava).map(|x| x.0), Some(shared::blocks::BASALT));
+        let mut srv = pool();
+        srv.world.set([9, 200, 8], shared::kori::AOGORI, 0);
+        srv.world.set(lava, shared::blocks::LAVA, 0);
+        srv.run_updates(2);
+        assert_eq!(srv.world.get(lava).map(|x| x.0), Some(shared::blocks::LAVA), "sans la terre des ames, rien");
+
+        let seed = srv.world.graine();
+        let find = |want: shared::gen::Pays| (0..600).flat_map(|r: i32| (-r..=r).map(move |a| (a * 16, r * 16))).find(|&(x, z)| shared::gen::pays_at(seed, x, z) == want).unwrap();
+        let (sx, sz) = find(shared::gen::Pays::Swamp);
+        let (px, pz) = find(shared::gen::Pays::Plains);
+        assert!(srv.humid([sx, 100, sz]) && !srv.humid([px, 100, pz]));
+    }
+
     /// L'irori allume que l'eau gorge s'eteint, et ne se rallume pas tant qu'il la garde ; le kaimen l'asseche.
     #[test]
     fn water_douses_and_the_kaimen_drinks() {

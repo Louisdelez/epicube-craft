@@ -612,7 +612,9 @@ mod tests {
         for _ in 0..60 {
             srv.tick_hoppers();
         }
-        assert_eq!(srv.world.get([8, 301, 8]), Some((COMPOSTER, 8)), "le composteur est mur");
+        assert_eq!(srv.world.get([8, 301, 8]), Some((COMPOSTER, 7)), "le composteur est plein");
+        srv.run_updates(20);
+        assert_eq!(srv.world.get([8, 301, 8]), Some((COMPOSTER, 8)), "puis mur");
         // Une tremie sous un composteur mur en tire l'engrais.
         let (mut srv, _) = lab(STONE);
         srv.world.set([8, 302, 8], COMPOSTER, 8);

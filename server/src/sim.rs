@@ -153,11 +153,9 @@ impl Server {
                 }
             }
             LAVA => {
-                // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote).
-                let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.water(add(p, *d)));
-                if wet {
-                    self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
-                } else {
+                // Comme Minecraft, la lave fige des que l'eau la touche (dessus ou sur un cote) ; sur la terre des
+                // ames, l'aogori qui la touche en fait du basalte.
+                if !self.lava_sets(p, m) {
                     self.world.schedule(p, b, if self.dim == 1 { 10 } else { 30 }, 0);
                 }
             }
@@ -401,6 +399,10 @@ impl Server {
                 }
             }
             WATER | LAVA => self.fluid(p, b, m),
+            // Le compost du septieme cran est mur (ComposterBlock.tick).
+            COMPOSTER if m == 7 => {
+                self.world.set(p, COMPOSTER, 8);
+            }
             STALACTITE | shared::kanketsu::TOGE => self.shonyu_unsupported(p, m),
             shared::ashiba::ASHIBA => self.ashiba_tick(p, m),
             FIRE => self.fire_tick(p, m),
@@ -454,12 +456,8 @@ impl Server {
             }
         };
 
-        if b == LAVA {
-            let wet = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| get(&self.world, add(p, *d)).0 == WATER);
-            if wet {
-                self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
-                return;
-            }
+        if b == LAVA && self.lava_sets(p, m) {
+            return;
         }
 
         // L'eau qui porte du kombu est une source.
@@ -527,6 +525,25 @@ impl Server {
         if d == 0 || !self.fluid_hole(below, b) {
             self.spread_sides(p, b, d, max);
         }
+    }
+
+    /// La lave en `p` touche l'eau (dessus ou un cote) : obsidienne pour une source, pierre taillee sinon ; posee sur
+    /// la terre des ames, elle touche l'aogori : basalte (LiquidBlock.shouldSpreadLiquid, dans son ordre : dessus,
+    /// nord, sud, ouest, est). Vrai si elle a fige.
+    pub(crate) fn lava_sets(&mut self, p: [i32; 3], m: u8) -> bool {
+        let soul = self.world.get(add(p, [0, -1, 0])).is_some_and(|(u, _)| u == shared::yomi::TAMA_TSUCHI);
+        for d in [[0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]] {
+            let q = add(p, d);
+            if self.world.water(q) {
+                self.world.set(p, if m == 0 { OBSIDIAN } else { COBBLE }, 0);
+                return true;
+            }
+            if soul && self.world.get(q).is_some_and(|(b, _)| b == shared::kori::AOGORI) {
+                self.world.set(p, blocks::BASALT, 0);
+                return true;
+            }
+        }
+        false
     }
 
     /// Un trou pour le fluide `b` : une case ou il peut couler, ou deja de ce fluide (l'eau gardee dans un bloc

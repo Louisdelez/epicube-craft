@@ -61,6 +61,15 @@ pub(crate) fn fishing_loot(rng: &mut Rng, luck: i32) -> Stack {
 }
 
 impl Server {
+    /// Le composteur en `pos` passe au cran `level` ; au septieme, il murit en vingt ticks (ComposterBlock.addItem,
+    /// puis son tick planifie).
+    pub(crate) fn compost_to(&mut self, pos: [i32; 3], level: u8) {
+        self.world.set(pos, COMPOSTER, level.min(7));
+        if level >= 7 {
+            self.world.schedule(pos, COMPOSTER, 20, 0);
+        }
+    }
+
     fn held_id(&self, id: u32) -> Option<u16> {
         self.clients.get(&id).and_then(|c| c.held())
     }
@@ -119,10 +128,14 @@ impl Server {
                 if chance <= 0.0 {
                     return false;
                 }
+                // Plein, il murit : il ne prend plus rien (ComposterBlock.useItemOn).
+                if m == 7 {
+                    return true;
+                }
                 self.consume_held(id);
-                // Le premier dechet prend toujours ; a 7 crans, le compost est mur.
+                // Le premier dechet prend toujours ; au septieme cran, le compost murit en vingt ticks.
                 if m == 0 || self.rng.d() < chance {
-                    self.world.set(pos, COMPOSTER, if m + 1 >= 7 { 8 } else { m + 1 });
+                    self.compost_to(pos, m + 1);
                 }
                 return true;
             }
@@ -1945,8 +1958,16 @@ mod tests {
             let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(items::BENTO, 1)));
             let m = meta(&srv, bin);
             assert!(srv.farm_use(1, bin, bin, COMPOSTER, m));
-            assert_eq!(meta(&srv, bin), if step == 7 { 8 } else { step });
+            assert_eq!(meta(&srv, bin), step);
         }
+        // Plein, il ne prend plus rien, et murit en vingt ticks (ComposterBlock.tick).
+        let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(items::BENTO, 1)));
+        assert!(srv.farm_use(1, bin, bin, COMPOSTER, 7));
+        assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(1), "rien n'est pris");
+        srv.run_updates(19);
+        assert_eq!(meta(&srv, bin), 7);
+        srv.run_updates(1);
+        assert_eq!(meta(&srv, bin), 8);
         let _ = srv.clients.get_mut(&1).map(|cl| cl.inv[0] = Some(Stack::new(STONE as u16, 1)));
         assert!(srv.farm_use(1, bin, bin, COMPOSTER, 8));
         assert_eq!(meta(&srv, bin), 0);

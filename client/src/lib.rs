@@ -1183,6 +1183,9 @@ pub struct App {
     orbs: HashMap<u32, OrbView>,
     /// Blocs en chute libre : position, vitesse, bloc et metadonnee.
     falling: HashMap<u32, (Vec3, Vec3, B, u8)>,
+    /// Les blocs qu'un poussoir deplace : leur case d'arrivee, cachee le temps qu'ils y glissent (sens, bloc, meta,
+    /// debut).
+    slides: HashMap<[i32; 3], (Vec3, B, u8, f32)>,
     mobs: HashMap<u32, MobView>,
     /// Vehicule (chariot, barque) dans lequel on est assis, notre place et le nombre de passagers.
     riding: Option<u32>,
@@ -1517,6 +1520,7 @@ impl App {
             drops: HashMap::new(),
             orbs: HashMap::new(),
             falling: HashMap::new(),
+            slides: HashMap::new(),
             mobs: HashMap::new(),
             riding: None,
             seat: (0, 1),
@@ -2198,6 +2202,21 @@ impl App {
                 ServerMsg::FallingSpawn { id, pos, b, m } => {
                     self.falling.insert(id, (self.loc(pos), Vec3::ZERO, b, m));
                 }
+                // Un bloc pousse : sa case d'arrivee se vide le temps qu'il y glisse (deux ticks).
+                ServerMsg::Slide { pos, d, b, m } => {
+                    let p = self.loc_cell(pos);
+                    if (0..H as i32).contains(&p[1]) {
+                        let key = (p[0] >> 4, p[2] >> 4);
+                        if let Some(c) = self.world.chunks.get_mut(&key) {
+                            let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                            if (c.b[i], c.m[i]) == (b, m) {
+                                (c.b[i], c.m[i]) = (AIR, 0);
+                                self.urgent.insert(key);
+                                self.slides.insert(p, (Vec3::new(d[0] as f32, d[1] as f32, d[2] as f32), b, m, self.clock));
+                            }
+                        }
+                    }
+                }
                 ServerMsg::FallingRemove { id } => {
                     self.falling.remove(&id);
                 }
@@ -2738,6 +2757,8 @@ impl App {
     }
 
     fn block_change(&mut self, pos: [i32; 3], b: B, m: u8) {
+        // Ce qui arrive dans la case d'un bloc qui y glissait le remplace.
+        self.slides.remove(&pos);
         let key = (pos[0] >> 4, pos[2] >> 4);
         let Some(c) = self.world.chunks.get_mut(&key) else { return };
         if !(0..H as i32).contains(&pos[1]) {
@@ -4818,6 +4839,22 @@ impl App {
                 }
             }
         }
+        // Les blocs pousses ont fini de glisser : ils reprennent leur case.
+        if !self.slides.is_empty() {
+            let clock = self.clock;
+            let done: Vec<[i32; 3]> = self.slides.iter().filter(|(_, s)| clock - s.3 >= 0.1).map(|(p, _)| *p).collect();
+            for p in done {
+                let Some((_, b, m, _)) = self.slides.remove(&p) else { continue };
+                let key = (p[0] >> 4, p[2] >> 4);
+                if let Some(c) = self.world.chunks.get_mut(&key) {
+                    let i = idx((p[0] & 15) as usize, p[1] as usize, (p[2] & 15) as usize);
+                    if c.b[i] == AIR {
+                        (c.b[i], c.m[i]) = (b, m);
+                        self.urgent.insert(key);
+                    }
+                }
+            }
+        }
         // Les blocs en chute, comme sur le serveur : 0,04 bloc par tick a chaque tick, l'air freine de 2 %.
         for (pos, vel, _, _) in self.falling.values_mut() {
             vel.y -= 0.04 * 20.0 * 20.0 * dt;
@@ -5401,6 +5438,13 @@ impl App {
                 veiled: false,
             };
             push_person(&mut ents, &self.skin_models[skin::OWN], shapes, &who, self.light_at(self.pos + Vec3::Y));
+        }
+        // Un bloc pousse glisse de sa case de depart a sa case d'arrivee.
+        for (p, &(d, b, m, t0)) in &self.slides {
+            let k = ((self.clock - t0) / 0.1).clamp(0.0, 1.0);
+            let pos = Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5) - d * (1.0 - k);
+            let l = self.light_at(pos + Vec3::Y * 0.5);
+            push_box(&mut ents, pos, yaw_basis(0.0), Vec3::Y * 0.5, Vec3::splat(0.5), [255; 4], Tex::Tile(blocks::tile(b, m, 2)), l);
         }
         for &(pos, _, b, m) in self.falling.values() {
             let mut l = self.light_at(pos + Vec3::Y * 0.5);

@@ -428,12 +428,12 @@ impl Server {
                 m.folk.take(id, 1);
                 budget -= 1;
                 if level == 0 || self.rng.d() < items::compost_chance(id) {
-                    level = if level + 1 >= 7 { 8 } else { level + 1 };
+                    level = (level + 1).min(7);
                 }
             }
         }
         if self.world.get(job).map(|x| x.1) != Some(level) {
-            self.world.set(job, COMPOSTER, level);
+            self.compost_to(job, level);
             self.sound(job, shared::proto::sound::FOLK, 7);
         }
     }

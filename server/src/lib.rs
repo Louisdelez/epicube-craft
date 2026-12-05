@@ -791,6 +791,8 @@ struct Server {
     spawning: bool,
     /// Les coeurs de kodama au repos apres avoir fait suinter l'urushi : le tick ou ils le peuvent de nouveau.
     kodama_rest: HashMap<[i32; 3], u64>,
+    /// Ce que chaque coeur de kodama donne au kanshi (voir `mobs::kodama`).
+    kodama_out: HashMap<[i32; 3], u8>,
     /// Les ticks avant que le makura-gaeshi ne cherche qui ne dort pas (voir `mobs::makura`).
     makura_tick: i32,
     /// Le compte a rebours des bandes de nobushi (PatrolSpawner.nextTick), et le pas que chaque chef donne aux siens
@@ -968,6 +970,7 @@ impl Server {
             regen: true,
             spawning: true,
             kodama_rest: HashMap::new(),
+            kodama_out: HashMap::new(),
             makura_tick: 0,
             patrol_next: 0,
             patrol_marks: HashMap::new(),
@@ -6032,6 +6035,7 @@ impl Server {
         if self.tick % 2 == 0 {
             self.tick_signal();
         }
+        self.tick_shoves();
         self.tick_primed();
         if self.tick % TPS as u64 == 0 {
             self.tick_sundials();
@@ -6175,6 +6179,15 @@ impl Server {
             for c in self.clients.values() {
                 if c.dim == self.dim && c.sent.contains(&key) {
                     c.send(ServerMsg::Art { pos, art });
+                }
+            }
+        }
+        // Les blocs qu'un poussoir vient de deplacer glissent, apres leur arrivee.
+        for (pos, d, b, m) in std::mem::take(&mut self.world.slides) {
+            let key = (pos[0] >> 4, pos[2] >> 4);
+            for c in self.clients.values() {
+                if c.dim == self.dim && c.sent.contains(&key) {
+                    c.send(ServerMsg::Slide { pos, d, b, m });
                 }
             }
         }

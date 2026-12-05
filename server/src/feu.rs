@@ -121,9 +121,11 @@ impl Server {
         if !near {
             return;
         }
-        // Il consume ses voisins : 300 sur les cotes, 250 dessus et dessous.
+        // Il consume ses voisins : 300 sur les cotes, 250 dessus et dessous ; 50 de moins dans les contrees humides
+        // (jungles, marais, ile des shiitake, pentes et pics enneiges : INCREASED_FIRE_BURNOUT).
+        let humid = self.humid(p);
         for d in FACES {
-            let chance = if d[1] != 0 { 250 } else { 300 };
+            let chance = if d[1] != 0 { 250 } else { 300 } - if humid { 50 } else { 0 };
             self.burn_out(add(p, d), chance, age);
         }
         // Il embrase l'air autour de lui, jusqu'a 4 blocs au-dessus.
@@ -143,14 +145,21 @@ impl Server {
                     if odds <= 0 {
                         continue;
                     }
-                    let adjusted = (odds + 40 + difficulty * 7) / (age as i32 + 30);
-                    if adjusted > 0 && self.rng.range(0, chance) <= adjusted {
+                    // Deux fois moins dans les contrees humides ; jamais la ou il pleut.
+                    let adjusted = (odds + 40 + difficulty * 7) / (age as i32 + 30) / if humid { 2 } else { 1 };
+                    if adjusted > 0 && self.rng.range(0, chance) <= adjusted && !self.rain_near(q) {
                         let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
                         self.place_fire(q, new_age);
                     }
                 }
             }
         }
+    }
+
+    /// Une contree ou le feu se consume plus vite (EnvironmentAttributes.INCREASED_FIRE_BURNOUT).
+    pub(crate) fn humid(&self, p: [i32; 3]) -> bool {
+        use shared::gen::Pays::*;
+        self.dim == 0 && matches!(shared::gen::pays_at(self.world.graine(), p[0], p[2]), Jungle | BambooJungle | MushroomFields | Swamp | MangroveSwamp | SnowySlopes | FrozenPeaks | JaggedPeaks)
     }
 
     /// Le feu ronge le bloc `q` : il part en fumee, ou prend feu ; l'explosif s'amorce.

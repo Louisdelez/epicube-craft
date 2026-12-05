@@ -2130,6 +2130,12 @@ impl Server {
             // Physique.
             let body = self.world.liquid([c[0], (m.pos.y + h * 0.5).floor() as i32, c[2]]).map(|x| x.0).unwrap_or(AIR);
             let k = (8.0 * DT).min(1.0);
+            // Le courant les emporte comme les joueurs : 0,014 bloc par tick a chaque tick, sous le frein de l'eau
+            // (0,8 par tick), soit 0,07 bloc par tick de plus vers l'aval (Entity.updateFluidHeightAndDoFluidPushing).
+            if body == WATER || self.world.water(cell(m.pos + Vec3::Y * 0.1)) {
+                let flow = shared::physics::fluid_flow(&self.world, c[0], (m.pos.y + 0.1).floor() as i32, c[2]);
+                want += Vec3::new(flow.x, 0.0, flow.z) * (0.014 / 0.2 * 20.0);
+            }
             if reins.is_none() {
                 m.vel.x += (want.x - m.vel.x) * k;
                 m.vel.z += (want.z - m.vel.z) * k;
@@ -2944,7 +2950,7 @@ impl Server {
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
         // Blocs touches par une fleche : (case, point d'impact).
-        let mut struck: Vec<([i32; 3], Vec3, Option<u32>)> = Vec::new();
+        let mut struck: Vec<([i32; 3], Vec3, Option<u32>, bool)> = Vec::new();
         let mut hurt: Vec<u32> = Vec::new();
         // Creatures touchees par le tir d'un joueur : (creature, tireur) ; par un crachat : (creature, kamoshika).
         let mut pet_hits: Vec<(u32, u32)> = Vec::new();
@@ -3063,9 +3069,9 @@ impl Server {
                 p.pos += p.vel * DT * 0.5;
                 let c = cell(p.pos);
                 if self.world.get(c).is_none_or(|(b, m)| blocks::solid(b, m)) {
-                    if p.kind == 0 {
-                        struck.push((c, p.pos, p.owner));
-                    }
+                    // Tout projectile touche le bloc (la cible, le bonsho, l'akita-buki) ; fleche et lance comptent
+                    // comme des fleches.
+                    struck.push((c, p.pos, p.owner, matches!(p.kind, 0 | 2)));
                     if p.kind == 1 || (p.kind == 0 && p.ench.level(shared::ench::FLAME) > 0) {
                         kindled.push(c);
                     }
@@ -3479,9 +3485,9 @@ impl Server {
                 }
             }
         }
-        for (c, at, owner) in struck {
+        for (c, at, owner, arrow) in struck {
             self.vibrate(at, shared::sasayaki::LAND, owner.map(crate::sasayaki::Who::Shot));
-            self.hit_target(c, at);
+            self.hit_target_by(c, at, arrow);
             // L'emaki : le centre d'une cible, de trente blocs au moins (bullseye).
             if let Some(o) = owner.filter(|_| self.world.get(c) == Some((shared::blocks::TARGET, 15))) {
                 if self.clients.get(&o).is_some_and(|p| (Vec3::from(p.pos) - at).length() >= 30.0) {

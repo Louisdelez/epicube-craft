@@ -135,15 +135,21 @@ impl Server {
 
     /// Assombrissement du ciel (Level.updateSkyBrightness) : 0 en plein jour, 11 au coeur de la nuit, un peu
     /// plus sous la pluie et l'orage.
-    pub(crate) fn sky_darken(&self) -> u8 {
-        if self.dim != 0 {
-            return 0;
-        }
+    /// L'angle du soleil, en radians (Level.getSunAngle) : 0 a midi... comme le tick 0 de Minecraft au lever.
+    pub(crate) fn sun_angle(&self) -> f64 {
         use std::f64::consts::{PI, TAU};
         // Notre jour commence au lever du soleil, comme le tick 0 de Minecraft.
         let d0 = (self.time.rem_euclid(1.0) - 0.25).rem_euclid(1.0);
         let d1 = 0.5 - (d0 * PI).cos() / 2.0;
-        let angle = (d0 * 2.0 + d1) / 3.0;
+        (d0 * 2.0 + d1) / 3.0 * TAU
+    }
+
+    pub(crate) fn sky_darken(&self) -> u8 {
+        if self.dim != 0 {
+            return 0;
+        }
+        use std::f64::consts::TAU;
+        let angle = self.sun_angle() / TAU;
         let rain = if self.weather.rain { 1.0 } else { 0.0 };
         let thunder = if self.weather.rain && self.weather.thunder { 1.0 } else { 0.0 };
         let d2 = 0.5 + 2.0 * (angle * TAU).cos().clamp(-0.25, 0.25);

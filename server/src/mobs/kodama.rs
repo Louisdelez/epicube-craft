@@ -68,13 +68,22 @@ impl Server {
             let beats = self.world.get(h).is_some_and(|(b, bm)| b == KODAMA && shared::kodama::state(bm) == shared::kodama::AWAKE);
             let near = Vec3::new(h[0] as f64 + 0.5, h[1] as f64 + 0.5, h[2] as f64 + 0.5).distance(m.pos) <= 34.0;
             if !beats || !near {
-                // Il tombe en poussiere, sans rien laisser.
+                // Il tombe en poussiere, sans rien laisser ; son coeur ne donne plus rien au kanshi.
+                if self.kodama_out.remove(&h).is_some_and(|s| s > 0) {
+                    self.world.signal_dirty = true;
+                }
                 m.dead = true;
                 self.sound(cell(m.pos), shared::proto::sound::KODAMA, 2);
                 return true;
             }
             // Invulnerable : rien ne l'entame.
             m.hp = mk::max_hp(mk::KODAMA_MOB);
+            // Son coeur donne au kanshi 15 moins sa distance sur 32 blocs.
+            let foot = Vec3::new(h[0] as f64 + 0.5, h[1] as f64, h[2] as f64 + 0.5);
+            let s = 15 - ((foot.distance(m.pos).clamp(0.0, 32.0) / 32.0) * 15.0).floor() as u8;
+            if self.kodama_out.insert(h, s) != Some(s) {
+                self.world.signal_dirty = true;
+            }
         }
         m.kodama.twitch = (m.kodama.twitch - 1).max(0);
         let range = m.follow_range();
