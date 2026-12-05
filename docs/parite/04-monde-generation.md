@@ -32,13 +32,13 @@ des quatre biomes des îles extérieures de l'End compte pour quatre).
 | 5. Grottes et biomes souterrains | 13 | 5 | 8 | 0 |
 | 6. Minerais | 21 | 15 | 3 | 3 |
 | 7a. Placement des structures | 9 | 7 | 2 | 0 |
-| 7b. Ouvrages de la surface et souterrains | 24 | 0 | 9 | 15 |
+| 7b. Ouvrages de la surface et souterrains | 24 | 1 | 8 | 15 |
 | 7c. Petits ouvrages de décoration | 6 | 0 | 2 | 4 |
 | 8a. Nether ↔ Yomi | 27 | 9 | 12 | 6 |
 | 8b. End ↔ Takamagahara | 16 | 1 | 10 | 5 |
 | 9. Météo | 10 | 0 | 0 | 10 |
 | 10. Jour, nuit et lune | 6 | 2 | 1 | 3 |
-| **Total** | **232** | **48** | **93** | **91** |
+| **Total** | **232** | **49** | **92** | **91** |
 
 Lecture : les règles des **portails, de l'échelle 1:8, de la hauteur du monde, de la bordure fixe, du
 jour de 20 minutes** sont déjà celles de Minecraft. Le gros de l'écart est dans la **variété** (biomes,
@@ -278,8 +278,8 @@ aléatoire, timidité).
 | `village_savanna` | village de savane | « Village d'éleveurs d'Aso » : bois de matsu, toits de chaume — `Style::Savanna` | `différent` : pas d'enclos ni de bêtes | « Village d'éleveurs d'Aso » |
 | `village_snowy` | village enneigé | « Village de gasshō-zukuri » : grands toits de chaume en mains jointes, poteaux de sugi, champs de kabu et de soja — `Style::Snowy` | `différent` : une seule forme de maison | « Village de gasshō-zukuri » (Shirakawa-gō, toits de chaume) |
 | `village_taiga` | village de taïga | « Village de bûcherons de Kiso » : sugi, toits lestés de pierres moussues — `Style::Taiga` | `différent` : une seule forme de maison | « Village de bûcherons de Kiso » |
-| `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun : 4 coffres, charge de 5 explosifs sous une dalle — `shared/src/structures.rs:239-273` | `différent` : 5 charges au lieu de 9 ; aussi en plaine ; pas de sable suspect (archéologie) | — |
-| `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu : corde, 2 distributeurs de flèches, 1 coffre — `shared/src/structures.rs:275-306` | `différent` : pas d'énigme à leviers ni de coffre caché | — |
+| `desert_pyramid` (désert ; 4 coffres, 9 TNT sous une plaque) | trésor piégé | Tombe kofun du désert (génération 2, ensemble des tombes du désert 32/8) : tertre de sable, couloir, 4 coffres autour d'une dalle, 9 charges en carré dessous, sable à fouiller dans le tertre — `structures::kofun` | `identique` : le tertre kofun remplace la pyramide | — |
+| `jungle_pyramid` (jungle, bambous ; fils, 2 distributeurs, énigme de 3 leviers, 2 coffres) | trésor piégé | Temple moussu (génération 2, jungle et bambouseraie) : corde tendue et 2 distributeurs de flèches, coffre au fond ; une cache derrière une niche : 3 leviers, le levier du milieu l'ouvre si le premier reste levé (lanterne hitodama, poussoir gluant) ; second coffre — `structures::temple`, `temple_cache` | `différent` : un seul piège à fil (Minecraft en a deux), énigme à notre façon | — |
 | `swamp_hut` (marais ; sorcière, chat noir) | sorcière, chaudron | — | `absent` | « Cabane de la yamauba » sur pilotis, avec un bakeneko |
 | `igloo` (neige ; sous-sol secret, villageois zombie) | abri, secret de guérison | — | `absent` | « Kamakura » : hutte de neige à cave secrète |
 | `mansion` (forêt sombre, jardin pâle ; espacement 80/20) | gros donjon de surface | — | `absent` | « Yashiki hanté d'Aokigahara » : manoir de samouraï aux salles piégées |

@@ -1221,6 +1221,39 @@ mod tests {
         assert!(told.reputation_of(&key) >= -125 + 50, "affaibli par la redite");
     }
 
+    /// E6b : la cache du temple : le dernier levier ne fait rien ; celui du milieu ne l'ouvre que si le premier est
+    /// leve ; le poussoir rentre alors et tire le bloc de la niche ; derriere, le second coffre, garni.
+    #[test]
+    fn temple_secret_opens_with_the_middle_lever() {
+        let s = find(Kind::Temple);
+        let mut srv = around(&s, 40);
+        let (door, chest) = (at(&s, st::TEMPLE_DOOR), at(&s, st::TEMPLE_SECRET));
+        assert_eq!(srv.world.get(chest).map(|x| x.0), Some(CHEST));
+        assert!(srv.world.chests[&chest].iter().flatten().count() >= 1, "le coffre cache est garni");
+        let levers = st::TEMPLE_LEVERS.map(|d| at(&s, d));
+        let pull = |srv: &mut Server, p: [i32; 3], on: bool| {
+            let (b, m) = srv.world.get(p).unwrap();
+            assert_eq!(b, LEVER);
+            srv.world.set(p, LEVER, if on { m | 1 } else { m & !1 });
+            for _ in 0..10 {
+                srv.tick_signal();
+            }
+        };
+        for _ in 0..10 {
+            srv.tick_signal();
+        }
+        let closed = |srv: &Server| srv.world.get(door).map(|x| x.0) == Some(COBBLE);
+        assert!(closed(&srv), "au repos, la niche est fermee");
+        pull(&mut srv, levers[2], true);
+        assert!(closed(&srv), "le dernier levier est un leurre");
+        pull(&mut srv, levers[0], true);
+        pull(&mut srv, levers[1], true);
+        assert!(closed(&srv), "le premier levier baisse retient le poussoir");
+        pull(&mut srv, levers[0], false);
+        assert_eq!(srv.world.get(door).map(|x| x.0), Some(AIR), "le levier du milieu seul ouvre la cache");
+        assert_eq!(srv.world.get(at(&s, [4, 3, 0])).map(|x| x.0), Some(COBBLE), "le bloc tire par le poussoir");
+    }
+
     #[test]
     fn temple_trap_shoots_and_tomb_trap_explodes() {
         // Temple : franchir la corde fait tirer les deux distributeurs.

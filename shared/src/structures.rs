@@ -251,7 +251,7 @@ fn shrine(dx: i32, dy: i32, dz: i32) -> Cell {
 /// Tertre funeraire : dome de terre, chambre de pierre, quatre coffres, et sous la dalle
 /// centrale une charge de feux d'artifice qui n'attend qu'un pas. Au desert (la pyramide du desert de Minecraft),
 /// le sable du tertre cache, autour de la chambre, du sable a fouiller (D16i).
-fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool, seed: u32) -> Cell {
+fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool, seed: u32, nine: bool) -> Cell {
     let (ax, az) = (dx.abs(), dz.abs());
     let m = ax.max(az);
     let inside = |y: i32| dx * dx + dz * dz + (y * 8 / 5).pow(2) <= 49;
@@ -265,7 +265,8 @@ fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool, seed: u32) -> Cell {
     if m <= 3 && dy <= 4 {
         return match dy {
             -2 => some(COBBLE),
-            -1 if m == 0 || (ax + az == 1) => some(EXPLOSIVE),
+            // Cinq charges en croix (generation 1), ou neuf en carre comme la pyramide de Minecraft.
+            -1 if m == 0 || (ax + az == 1) || (nine && m == 1) => some(EXPLOSIVE),
             -1 => some(COBBLE),
             0 => some(COBBLE),
             1..=3 if m <= 2 => match (ax, dy, az) {
@@ -292,7 +293,12 @@ fn kofun(dx: i32, dy: i32, dz: i32, sandy: bool, seed: u32) -> Cell {
 
 /// Temple moussu : une longue salle de pierre. A mi-chemin, une corde tendue entre deux piquets
 /// declenche deux distributeurs charges de fleches ; le coffre est au fond.
-fn temple(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
+fn temple(dx: i32, dy: i32, dz: i32, r: u32, deep: bool) -> Cell {
+    if deep {
+        if let Some(c) = temple_cache(dx, dy, dz, r) {
+            return c;
+        }
+    }
     let (ax, az) = (dx.abs(), dz.abs());
     if ax > 3 || az > 8 || !(0..=5).contains(&dy) {
         return None;
@@ -321,6 +327,37 @@ fn temple(dx: i32, dy: i32, dz: i32, r: u32) -> Cell {
         (-2 | 2, 1, 7) => some(TORCH),
         _ => some(AIR),
     }
+}
+
+/// La cache du temple de la generation 2 (l'enigme des leviers du temple de la jungle de Minecraft) : trois leviers
+/// dans le mur est ; une lanterne hitodama allumee, accrochee au support du levier du milieu, tient deploye un poussoir
+/// gluant dont la tete retient le bloc qui ferme une niche. Baisser le levier du milieu eteint la lanterne ; mais le
+/// support du premier levier touche aussi le poussoir : il faut que celui-la reste leve. Le poussoir rentre alors et
+/// tire le bloc : derriere la niche, un second coffre. L'annexe de pierre (x de 4 a 6) cache le mecanisme.
+pub const TEMPLE_LEVERS: [[i32; 3]; 3] = [[2, 3, 1], [2, 3, 2], [2, 3, 3]];
+pub const TEMPLE_SECRET: [i32; 3] = [5, 3, -1];
+pub const TEMPLE_DOOR: [i32; 3] = [4, 3, -1];
+
+fn temple_cache(dx: i32, dy: i32, dz: i32, r: u32) -> Option<Cell> {
+    use crate::signal::attach_index;
+    let piston = 5 | 8;
+    Some(match (dx, dy, dz) {
+        // Les leviers, accroches au mur (vers +x), leves.
+        (2, 3, 1..=3) => Some((LEVER, attach_index([1, 0, 0]) << 1)),
+        // Les supports des leviers conduisent.
+        (3, 3, 1..=3) => some(COBBLE),
+        // La niche dans le mur, et le bloc qui la ferme.
+        (3, 3, -1) => some(AIR),
+        (4, 3, -1) => some(COBBLE),
+        // Le poussoir gluant deploye vers -z et sa tete ; la lanterne qui le tient, allumee, accrochee au support du
+        // levier du milieu (pas au-dessus du poussoir : la case du dessus compte aussi, la quasi-connexion).
+        (4, 3, 0) => Some((PISTON_HEAD, piston)),
+        (4, 3, 1) => Some((STICKY_PISTON, piston)),
+        (4, 3, 2) => Some((SIGTORCH, 1 | attach_index([-1, 0, 0]) << 1)),
+        (5, 3, -1) => Some((CHEST, LOOT_TEMPLE)),
+        (4..=6, 0..=5, -1..=3) => some(if r % 3 == 0 { MOSS } else { COBBLE }),
+        _ => return None,
+    })
 }
 
 /// Torii d'obsidienne effondre : un cadre incomplet, des eclats au sol, un coffre ; enfoui dessous, du gravier a
@@ -432,12 +469,12 @@ pub fn build(c: &mut Chunk, seed: crate::gen::Seed, cx: i32, cz: i32, hs: &[[i32
                 }
                 Kind::Kofun => {
                     if dx.abs().max(dz.abs()) <= 7 {
-                        put(c, s.y, -2, 5, dx * dx + dz * dz <= 49, &|dy| kofun(dx, dy, dz, sandy, s.seed));
+                        put(c, s.y, -2, 5, dx * dx + dz * dz <= 49, &|dy| kofun(dx, dy, dz, sandy, s.seed, false));
                     }
                 }
                 Kind::Temple => {
                     if dx.abs() <= 3 && dz.abs() <= 8 {
-                        put(c, s.y, 0, 5, true, &|dy| temple(dx, dy, dz, hash(x, dy, z, s.seed)));
+                        put(c, s.y, 0, 5, true, &|dy| temple(dx, dy, dz, hash(x, dy, z, s.seed), false));
                     }
                 }
                 Kind::Ruin => {
@@ -518,7 +555,7 @@ pub static PIECES: [Template; 16] = [
     piece([0, 0, 0], [0, 3, 0], &[entry([0, 0, 0], BUILDING)], true),
     piece([-4, 0, -10], [4, 6, 4], &[], true),
     piece([-7, -2, -7], [7, 5, 7], &[], true),
-    piece([-3, 0, -8], [3, 5, 8], &[], true),
+    piece([-3, 0, -8], [6, 5, 8], &[], true),
     Template { lo: [-3, -2, -2], hi: [4, 4, 2], conns: &[], rigid: false, beard: false },
 ];
 
@@ -971,8 +1008,8 @@ fn cell(l: &Layout, p: &Placed, d: [i32; 3], r: u32) -> Cell {
             _ => None,
         },
         P_SHRINE => shrine(dx, dy, dz),
-        P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed),
-        P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed)),
+        P_KOFUN => kofun(dx, dy, dz, l.sandy, l.site.seed, true),
+        P_TEMPLE => temple(dx, dy, dz, hash(dx, dy, dz, p.seed), true),
         P_RUIN => ruin(dx, dy, dz, hash(dx, dy, dz, p.seed)),
         _ => None,
     }
@@ -1174,6 +1211,17 @@ mod tests {
         assert!(matches!(crate::gen::pays_at(DEEP, t.x, t.z), crate::pays::Pays::Jungle | crate::pays::Pays::BambooJungle));
         let p = layout_of(DEEP, &t).unwrap().pieces[0];
         assert_eq!(block_at(&mut cache, p.world([0, 1, 7])), (CHEST, LOOT_TEMPLE));
+        // E6b : la cache, ses trois leviers tournes avec le temple, le poussoir gluant deploye et sa lanterne.
+        assert_eq!(block_at(&mut cache, p.world(TEMPLE_SECRET)), (CHEST, LOOT_TEMPLE));
+        for l in TEMPLE_LEVERS {
+            let (b, m) = block_at(&mut cache, p.world(l));
+            assert_eq!((b, m & 1), (LEVER, 0));
+            assert_eq!(crate::signal::attach_of(m), crate::hinagata::transform([1, 0, 0], 0, p.rot), "accroche au mur");
+        }
+        let (b, m) = block_at(&mut cache, p.world([4, 3, 1]));
+        assert_eq!((b, m & 8), (STICKY_PISTON, 8));
+        assert_eq!(crate::signal::DIRS6[(m & 7) as usize], crate::hinagata::transform([0, 0, -1], 0, p.rot));
+        assert_eq!(block_at(&mut cache, p.world([4, 3, 0])).0, PISTON_HEAD);
         assert_eq!(block_at(&mut cache, p.world([-2, 1, -2])), (HOOK, crate::hinagata::turn_meta(HOOK, 2 << 1, 0, p.rot)));
         for (dx, face) in [(-3, [1, 0, 0]), (3, [-1, 0, 0])] {
             let (b, m) = block_at(&mut cache, p.world([dx, 2, -2]));
@@ -1184,7 +1232,10 @@ mod tests {
         let l = layout_of(DEEP, &k).unwrap();
         let p = l.pieces[0];
         assert_eq!(block_at(&mut cache, p.world([0, 1, 0])).0, PLATE);
-        assert_eq!(block_at(&mut cache, p.world([0, -1, 0])).0, EXPLOSIVE);
+        // E6b : neuf charges en carre sous la dalle, comme la pyramide du desert.
+        for (dx, dz) in (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))) {
+            assert_eq!(block_at(&mut cache, p.world([dx, -1, dz])).0, EXPLOSIVE);
+        }
         assert_eq!(l.sandy, l.set == crate::haichi::PYRAMIDS);
         for kind in [Kind::Shrine, Kind::Ruin] {
             let s = super::find(DEEP, kind, 0, 0, 6000).unwrap_or_else(|| panic!("{kind:?}"));
@@ -1289,7 +1340,7 @@ mod tests {
         }
         assert_eq!(tomb(0, 2, -6).0, AIR, "le couloir d'entree");
         // Au desert, le tertre cache du sable a fouiller, jamais ailleurs.
-        let count = |sandy: bool| (-7..=7).flat_map(|dx| (-2..=5).flat_map(move |dy| (-7..=7).map(move |dz| (dx, dy, dz)))).filter(|&(dx, dy, dz)| kofun(dx, dy, dz, sandy, 5).is_some_and(|c| c.0 == crate::hakkutsu::HORI_SUNA)).count();
+        let count = |sandy: bool| (-7..=7).flat_map(|dx| (-2..=5).flat_map(move |dy| (-7..=7).map(move |dz| (dx, dy, dz)))).filter(|&(dx, dy, dz)| kofun(dx, dy, dz, sandy, 5, false).is_some_and(|c| c.0 == crate::hakkutsu::HORI_SUNA)).count();
         assert!(count(true) >= 10 && count(false) == 0, "{}", count(true));
         // Sous le torii en ruine, du gravier a fouiller.
         let s = find(Kind::Ruin);

@@ -295,7 +295,7 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
         let a = (m >> 1) & 7;
         return if (1..=4).contains(&a) { (m & !(7 << 1)) | (turn4(a - 1, mirror, rotation) + 1) << 1 } else { m };
     }
-    let six = matches!(b, crate::blocks::TARU | PISTON | STICKY_PISTON | DROPPER | DISPENSER | ARTISAN | OBSERVER) || crate::jubako::is(b);
+    let six = matches!(b, crate::blocks::TARU | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | DISPENSER | ARTISAN | OBSERVER) || crate::jubako::is(b);
     if six {
         return (m & !7) | turn6(m & 7, mirror, rotation);
     }
