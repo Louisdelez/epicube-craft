@@ -51,9 +51,8 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 ### Les 15 manques les plus importants (classés)
 
-1. **Les monstres ne sont pas sauvegardés** (`Server::mob_saves`, `server/src/mobs.rs`) : au redémarrage, les
-   gardiens du Ryūgū-jō, les inoshishi-musha des bastions, les monstres qui ont ramassé un objet disparaissent ;
-   Minecraft les garde avec le chunk (ceux qui sont « persistants » ne s'en vont jamais).
+1. ~~**Les monstres ne sont pas sauvegardés**~~ : fait en G1a (5 décembre), `Server::mob_saves` garde les monstres
+   avec leur équipement, ce qu'ils ont ramassé et leur persistance.
 2. **Vitesses sur une seule échelle** : `mk::sheet` mêle trois conversions (×10,4 « à la mesure de l'oni », ×8,8,
    et des valeurs plus basses) ; les animaux de ferme marchent à moitié de leur vitesse, le kitsune et le yamaneko à
    1,8 b/s quand l'ōkami et le neko, de même attribut 0,3, vont à 3,2.
@@ -327,9 +326,9 @@ Toutes les barques ont la physique de `server/src/bateau.rs` (D3a) ; une par ess
 
 ## Notes transverses
 
-- **Sauvegarde** : `Server::mob_saves` (`server/src/mobs.rs`) n'enregistre ni les monstres (sauf le tsukimono gardé
-  et la sazae-oni) ni les créatures de mods. Minecraft enregistre toutes les créatures avec leur chunk ; celles qui
-  ont ramassé un objet, les gardiens anciens, les gardes de bastion ne s'en vont jamais.
+- **Sauvegarde** : `Server::mob_saves` (`server/src/mobs.rs`) enregistre toutes les créatures (G1a), monstres compris,
+  avec leur équipement et leur persistance ; restent à part les créatures de mods, le Ryūjin et ses cristaux (que
+  leur combat fait renaître), le kodama de son cœur, le shikigami et les assaillants d'un raid.
 - **Vitesses** : `mk::sheet` donne des blocs par seconde, convertis de l'attribut `MOVEMENT_SPEED` de trois façons :
   ×10,4 (« à la mesure de l'oni » : oni, ōkami, neko, tsuchigumo, panda, gaki, ishi-mushi), ×8,8 (karakuri, Niō,
   nobushi, onmyōji, yōgan-gani), et plus bas (animaux de ferme ×4 à ×6, kitsune et yamaneko ×6). Minecraft n'est pas

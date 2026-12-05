@@ -863,9 +863,20 @@ impl Server {
             return;
         }
         let id = self.next_drop;
-        self.spawn_mob(s.kind, Vec3::from(s.pos), s.age, s.hp);
+        // Telle qu'elle etait : sans tirer a nouveau l'habit d'un mod.
+        self.spawn_skin(s.kind, 0, Vec3::from(s.pos), s.age, s.hp);
         self.world.restored.push(id);
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else { return };
+        // Un monstre : son equipement, ce qu'il a ramasse, s'il doit rester.
+        if mk::hostile(s.kind) && s.gear.len() == 5 {
+            for (k, g) in s.gear.iter().enumerate() {
+                m.set_gear(k, *g);
+            }
+            m.loot.picked = (s.temper & 31) as u8;
+            m.loot.can_pick = s.temper & (1 << 8) != 0;
+            m.pet.kept |= s.temper & (1 << 9) != 0;
+            m.yaw = if s.yaw.is_finite() { s.yaw } else { m.yaw };
+        }
         // La laisse se renoue au premier tick (voir `laisse::relink`).
         m.leash.saved = s.leash.clone();
         // Le metier d'un villageois, que garde le tsukimono.
@@ -905,7 +916,8 @@ impl Server {
         // Le metier d'un tsukimono, et son exorcisme.
         if s.kind == mk::TSUKIMONO {
             m.pet.variant = s.variant.min(4);
-            m.pet.kept = true;
+            // Avant que tous les monstres soient gardes, seul le tsukimono qui devait rester l'etait.
+            m.pet.kept = s.gear.len() != 5 || s.temper & (1 << 9) != 0;
             m.tsuki.cure = s.fuel.max(0);
         }
         // La couleur d'un koke-shika.
@@ -1043,12 +1055,16 @@ impl Server {
         }
     }
 
-    /// Les animaux et les vehicules survivent aux redemarrages ; les monstres non.
+    /// Les creatures survivent aux redemarrages, avec leur chunk comme dans Minecraft : animaux, vehicules, et
+    /// monstres (leur equipement, ce qu'ils ont ramasse, et s'ils doivent rester) ; ceux qui peuvent partir partent
+    /// ensuite selon les regles habituelles (`Mob.checkDespawn`).
     pub(crate) fn mob_saves(&self) -> Vec<MobSave> {
         // Les creatures de mods ne sont pas enregistrees : leur mod peut ne plus etre la.
         // Le kusare-uma sauvage s'en irait comme un monstre ; le hone-uma du piege pas encore declenche, de meme.
-        // Le tsukimono garde (ne d'un villageois, ou qu'on exorcise) est enregistre.
-        let kept = |m: &&Mob| !mk::spectral(m.kind) && (!mk::hostile(m.kind) || (m.kind == mk::TSUKIMONO && m.pet.kept) || m.kind == mk::SAZAE_ONI) && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
+        // Ne sont pas gardes non plus : le Ryujin et ses cristaux (son combat les fait renaitre), le kodama ne de son
+        // coeur (le coeur le rappelle), le shikigami qui ne vit que quelques secondes, les assaillants d'un raid.
+        let reborn = |k: u8| matches!(k, mk::WYRM | mk::REISEKI | mk::KODAMA_MOB | mk::SHIKIGAMI);
+        let kept = |m: &&Mob| !mk::spectral(m.kind) && !reborn(m.kind) && m.raid.is_none() && m.skin == 0 && m.hp > 0.0 && !montures::fleeting(m) && !m.jockey;
         // Le rang de chacune, pour renouer les laisses d'une creature a l'autre.
         let rank: HashMap<u32, u32> = self.mobs.iter().filter(kept).enumerate().map(|(k, m)| (m.id, k as u32)).collect();
         self.mobs
@@ -1096,7 +1112,6 @@ impl Server {
                 // Le karakuri garde sa patine dans `variant`, sa prochaine patine (ou sa cire) dans `stats`, et ce
                 // qu'il porte dans `gear`.
                 variant: if m.kind == mk::KARAKURI { m.karakuri.age } else { m.pet.variant },
-                temper: m.steed.temper,
                 // Le nettaigyo garde sa robe dans `stats`.
                 stats: match m.kind {
                     mk::KARAKURI => [m.karakuri.weather as f64, 0.0, 0.0],
@@ -1113,9 +1128,13 @@ impl Server {
                     vec![m.head, m.wear[0], m.wear[1], m.wear[2]]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
+                } else if mk::hostile(m.kind) {
+                    (0..5).map(|k| m.gear(k)).collect()
                 } else {
                     Vec::new()
                 },
+                // Un monstre : ce qu'il a ramasse (5 bits), s'il ramasse (bit 8), s'il doit rester (bit 9).
+                temper: if mk::hostile(m.kind) { m.loot.picked as i32 | (m.loot.can_pick as i32) << 8 | (m.pet.kept as i32) << 9 } else { m.steed.temper },
                 ..Default::default()
             })
             .map(|mut s| {
@@ -4346,6 +4365,46 @@ mod elevage_tests {
 
     /// La tanpopo doree garde un petit petit (il ne grandit plus, la nourriture n'y fait rien), le relache la seconde
     /// fois (deux secondes plus tard au moins) ; jamais un adulte. Garde petit, il le reste a la sauvegarde.
+    /// G1 : les monstres sont gardes d'une session a l'autre, avec leur equipement, ce qu'ils ont ramasse et s'ils
+    /// doivent rester ; le Ryujin et le shikigami ne le sont pas.
+    #[test]
+    fn monsters_survive_a_restart() {
+        let (mut srv, c) = meadow();
+        srv.rules.difficulty = shared::rules::NORMAL;
+        srv.spawn_mob(mk::ZOMBIE, c + Vec3::X * 3.0, 0.0, 20.0);
+        let picker = srv.mobs.last().unwrap().id;
+        srv.spawn_mob(mk::ZOMBIE, c + Vec3::Z * 3.0, 0.0, 14.0);
+        let plain = srv.mobs.last().unwrap().id;
+        srv.spawn_mob(mk::SHIKIGAMI, c + Vec3::Y * 3.0, 0.0, 14.0);
+        {
+            let m = srv.mobs.iter_mut().find(|m| m.id == picker).unwrap();
+            m.set_gear(0, Some(Stack::new(items::tool_id(items::SWORD, 2), 1)));
+            m.set_gear(1, None);
+            m.loot.picked = 1;
+            m.loot.can_pick = true;
+            m.pet.kept = true;
+        }
+        {
+            let m = srv.mobs.iter_mut().find(|m| m.id == plain).unwrap();
+            m.set_gear(0, None);
+            m.set_gear(1, Some(Stack::new(items::armor_id(items::HEAD, 1), 1)));
+        }
+        let saves = srv.mob_saves();
+        assert!(saves.iter().all(|s| s.kind != mk::SHIKIGAMI), "le shikigami ne se garde pas");
+        let (mut other, _) = meadow();
+        other.rules.difficulty = shared::rules::NORMAL;
+        let before = other.mobs.len();
+        for s in saves.into_iter().filter(|s| s.kind == mk::ZOMBIE) {
+            other.restore_mob(s);
+        }
+        let back: Vec<&Mob> = other.mobs[before..].iter().collect();
+        assert_eq!(back.len(), 2);
+        let sword = back.iter().find(|m| m.hand.is_some()).expect("le sabre ramasse revient");
+        assert_eq!((sword.hand.map(|s| s.id), sword.loot.picked, sword.loot.can_pick, sword.pet.kept, sword.hp), (Some(items::tool_id(items::SWORD, 2)), 1, true, true, 20.0));
+        let helm = back.iter().find(|m| m.hand.is_none()).unwrap();
+        assert_eq!((helm.head.map(|s| s.id), helm.pet.kept, helm.hp), (Some(items::armor_id(items::HEAD, 1)), false, 14.0));
+    }
+
     #[test]
     fn a_golden_tanpopo_keeps_a_baby_small() {
         let (mut srv, c) = meadow();
