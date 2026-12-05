@@ -2246,6 +2246,14 @@ impl App {
                             self.particles.push(Particle { pos: at + off, vel: Vec3::new(off.x, 0.8, off.z), life: 0.5 + rnd(3) * 0.3, tile, grav: 1.0 });
                         }
                     }
+                    // Un yoroi-kake se brise : des eclats de bois.
+                    if kind == shared::proto::sound::YOROI_KAKE && pitch == 2 {
+                        for k in 0..12 {
+                            let rnd = |n: i32| (hash(k, n, pos[0] ^ pos[2], pos[1] as u32) & 0xFFFF) as f32 / 65535.0;
+                            let off = Vec3::new(rnd(0) * 0.6 - 0.3, rnd(1) * 1.8, rnd(2) * 0.6 - 0.3);
+                            self.particles.push(Particle { pos: at + off - Vec3::Y * 0.5, vel: Vec3::new(off.x * 2.0, 1.2, off.z * 2.0), life: 0.6 + rnd(3) * 0.3, tile: blocks::t::PLANKS, grav: 1.2 });
+                        }
+                    }
                     // Une jarre haniwa eclate : des eclats de terre cuite.
                     if kind == shared::proto::sound::HANIWA && pitch == 65 {
                         for k in 0..10 {
@@ -4654,8 +4662,8 @@ impl App {
                 };
                 push_box(&mut ents, *tr, yaw_basis(m.yaw), Vec3::Y, Vec3::splat(half), col, Tex::Flat, l);
             }
-            // Flash rouge quand la creature vient d'etre touchee.
-            let mut col = if m.hurt > 0.0 { [255, 110, 110, 255] } else { [255; 4] };
+            // Flash rouge quand la creature vient d'etre touchee (pas le yoroi-kake, de bois, qui tressaille).
+            let mut col = if m.hurt > 0.0 && m.kind != mk::YOROI_KAKE { [255, 110, 110, 255] } else { [255; 4] };
             if let Some((_, tint)) = look {
                 for i in 0..3 {
                     col[i] = (col[i] as u16 * tint[i] as u16 / 255) as u8;
@@ -5037,7 +5045,7 @@ impl App {
             }
             // Ce qu'elle porte sur la tete : le kabuto de fer des cavaliers du piege.
             // L'oni et le samourai squelette portent une armure entiere, comme un joueur.
-            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind)) && own.is_none();
+            let suited = (mk::oni_kind(m.kind) || mk::bone_kind(m.kind) || mk::piglin_kind(m.kind) || m.kind == mk::YOROI_KAKE) && own.is_none();
             if suited && (m.gear.1 != 0 || m.gear.2 != [0; 3]) {
                 let basis = yaw_basis(m.yaw);
                 let world = |v: Vec3| basis[0] * v.x + basis[1] * v.y + basis[2] * v.z;

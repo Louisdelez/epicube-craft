@@ -1135,6 +1135,8 @@ pub mod t {
     /// icone, apres celle de la jarre.
     pub const KAGAMI: u16 = HANIWA_FACES + 23;
     pub const KAGAMI_ICON: u16 = HANIWA_ICON + 1;
+    /// L'icone du yoroi-kake (`items::LATE_BASE` + 124, dont la place ordinaire est celle de la jarre).
+    pub const YOROI_KAKE_ICON: u16 = ITEM_LATE7 + 26;
     pub const DESIGNS: u16 = PAGE4 + 704;
     pub const DESIGN_SLOTS: usize = 128;
     /// Phases de la lune (eclairees a droite) ; la pleine lune est MOON.

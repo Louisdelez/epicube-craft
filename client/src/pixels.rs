@@ -9344,6 +9344,29 @@ pub fn paint(img: &mut Img) {
         }
     })
     .blit(img, t::KAGAMI_ICON, 255);
+    // L'icone du yoroi-kake (D16l) : le socle laque, les montants de bois, la barre d'epaules vermillon, le pommeau,
+    // cernes d'encre.
+    let stand = |x: f32, y: f32| -> Option<u32> {
+        if (5.0..27.0).contains(&x) && (27.0..30.0).contains(&y) {
+            Some(if y < 28.0 { 0xC0392B } else { 0x2A2228 })
+        } else if (6.0..26.0).contains(&x) && (8.0..11.0).contains(&y) {
+            Some(0xC0392B)
+        } else if (11.0..21.0).contains(&x) && (17.0..19.0).contains(&y) {
+            Some(0x704828)
+        } else if (14.5..17.5).contains(&x) && (3.0..27.0).contains(&y) {
+            Some(if y < 5.5 { 0x2A2228 } else { 0x96643A })
+        } else if ((11.5..13.5).contains(&x) || (18.5..20.5).contains(&x)) && (19.0..27.0).contains(&y) {
+            Some(0x96643A)
+        } else {
+            None
+        }
+    };
+    drawn(false, move |x, y| match stand(x, y) {
+        Some(c) => 0xFF00_0000 | c,
+        None if [(-1.2, 0.0), (1.2, 0.0), (0.0, -1.2), (0.0, 1.2)].iter().any(|(dx, dy)| stand(x + dx, y + dy).is_some()) => 0xFF1E_1C28,
+        None => 0,
+    })
+    .blit(img, t::YOROI_KAKE_ICON, 255);
     Canvas::tiled(&ICE, ICE_PAL).sprinkle(&["c.", ".c"], ICE_PAL, 6, 65).sprinkle(&["a"], ICE_PAL, 10, 66).blit(img, t::ICE, 255);
     Canvas::tiled(&FARMLAND, FARMLAND_PAL).sprinkle(&["c"], FARMLAND_PAL, 18, 67).sprinkle(&["a"], FARMLAND_PAL, 18, 68).blit(img, t::FARMLAND, 255);
     // La terre labouree humide, plus sombre.

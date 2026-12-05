@@ -269,6 +269,8 @@ pub const OROCHI_ARMORED: i16 = 300;
 /// Kuraoni, l'oni aveugle des abimes qu'appelle le sakebi-goke (le gardien, Warden) : 500 PV, 30 de coup, 0,9 x 2,9 ;
 /// il entend, flaire, rugit, et crie a travers les murs (voir le serveur, `kuraoni`).
 pub const KURAONI: u8 = 113;
+/// Le yoroi-kake, le porte-armure (l'armor stand) : immobile, il porte ce qu'on lui donne (voir `yoroikake`).
+pub const YOROI_KAKE: u8 = 114;
 /// Les postures visibles de Kuraoni : l'etat vaut la posture plus les ticks ecoules (sortir de terre, y rentrer,
 /// rugir, flairer, charger son cri).
 pub const KURAONI_EMERGE: i16 = 1000;
@@ -452,6 +454,8 @@ pub fn sheet(kind: u8) -> Sheet {
         OROCHI => sh(300.0, 0.0, 0.0, 4.0, 40.0, (0.45, 3.5)),
         // Le gardien : 500 PV, vitesse 0,3, 30 de coup, 24 blocs de suivi, 0,9 x 2,9.
         KURAONI => sh(500.0, 3.1, 30.0, 0.0, 24.0, (0.45, 2.9)),
+        // Le porte-armure : 20 PV, immobile, 0,5 x 1,975.
+        YOROI_KAKE => sh(crate::yoroikake::HP, 0.0, 0.0, 0.0, 0.0, (crate::yoroikake::HALF, crate::yoroikake::HEIGHT)),
         // Le fantome : 20 PV, 6 de morsure, 0,9 x 0,5 ; il vole (voir le serveur, `makura`).
         MAKURA => sh(20.0, 0.0, 6.0, 0.0, 64.0, (0.45, 0.5)),
         // Le creaking : 1 PV, vitesse 0,4, 3 de coup, 32 blocs, 0,9 x 2,7.

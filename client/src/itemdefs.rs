@@ -1482,6 +1482,14 @@ pub fn design(id: Id) -> Kit {
             k.b([0.0, 12.0, 0.0], [5.4, 4.6, 1.8], ma(0xEAD8B0, 0xC8B088, Pat::Grain));
             k.b([0.0, 14.6, 0.0], [5.0, 0.8, 1.4], m(0xB8A078));
         }
+        // Le yoroi-kake : son socle laque, ses montants, sa barre d'epaules vermillon, son pommeau.
+        shared::yoroikake::YOROI_KAKE => {
+            k.b([0.0, 0.6, 0.0], [11.0, 1.2, 5.0], m(0x2A2228));
+            k.b([0.0, 6.5, 0.0], [1.6, 11.0, 1.6], m(0x96643A));
+            k.b([0.0, 6.0, 0.0], [7.0, 1.2, 1.4], m(0x704828));
+            k.b([0.0, 12.6, 0.0], [12.0, 1.8, 1.8], m(0xC0392B));
+            k.b([0.0, 15.0, 0.0], [2.4, 2.2, 2.4], m(0x2A2228));
+        }
         // Un tesson de haniwa : un eclat de terre cuite, son motif grave en brun sur la face, ses bords casses.
         _ if shared::hakkutsu::motif(id).is_some() => {
             let k2 = shared::hakkutsu::motif(id).unwrap_or(0) as u8;

@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn the_dig_follows_minecraft() {
         assert_eq!(MOTIFS.len(), 23);
-        assert_eq!(TESSON_END, it::LATE_END);
+        assert_eq!(TESSON_END, crate::yoroikake::YOROI_KAKE);
         assert_eq!((motif(tesson(22)), motif(HAKE), motif(TESSON_END)), (Some(22), None, None));
         assert_eq!(it::name(tesson(MINER)), "Tesson « Kōfu »");
         assert_eq!(it::name(HAKE), "Hake");

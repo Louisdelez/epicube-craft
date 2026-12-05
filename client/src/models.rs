@@ -13,7 +13,7 @@ pub const CELL: usize = 256;
 /// Indice du modele du joueur (les creatures utilisent leur genre).
 pub const PLAYER: usize = 11;
 /// Noms des fichiers de modeles, dans l'ordre des genres de creatures.
-pub const NAMES: [&str; 114] = [
+pub const NAMES: [&str; 115] = [
     "cerf_sika",
     "sanglier",
     "tanuki",
@@ -128,6 +128,7 @@ pub const NAMES: [&str; 114] = [
     "sazae_oni",
     "orochi",
     "kuraoni",
+    "yoroi_kake",
 ];
 
 /// Le modele du radeau de bambou (l'ikada) : une barque du bambou n'est pas une fune (`model_index`).
@@ -3472,6 +3473,23 @@ fn kesaran(v: &mut Vec<Raw>) {
     pair(v, [0.09, 0.22, 0.16], [0.03, 0.03, 0.05], shade);
 }
 
+/// Le yoroi-kake : un socle de laque noire filete de vermillon, deux pieds et deux montants de bois, la traverse des
+/// hanches, la barre des epaules laquee de vermillon, le col et son pommeau noir (les pieces d'armure se posent
+/// dessus comme sur un joueur).
+fn yoroi_kake(v: &mut Vec<Raw>) {
+    let (lacquer, vermilion, wood, dark) = ([40, 34, 40], [192, 57, 43], [150, 100, 58], [112, 72, 40]);
+    b(v, [0.0, 0.03, 0.0], [0.375, 0.03, 0.375], lacquer);
+    b(v, [0.0, 0.062, 0.0], [0.33, 0.004, 0.33], vermilion);
+    b(v, [0.0, 0.065, 0.0], [0.3, 0.004, 0.3], lacquer);
+    pair(v, [0.12, 0.41, 0.0], [0.055, 0.345, 0.055], wood);
+    b(v, [0.0, 0.79, 0.0], [0.25, 0.055, 0.06], dark);
+    pair(v, [0.09, 1.08, 0.0], [0.05, 0.29, 0.05], wood);
+    b(v, [0.0, 1.42, 0.0], [0.375, 0.08, 0.085], vermilion);
+    pair(v, [0.375, 1.42, 0.0], [0.012, 0.085, 0.09], lacquer);
+    b(v, [0.0, 1.66, 0.0], [0.055, 0.17, 0.055], wood);
+    b(v, [0.0, 1.88, 0.0], [0.075, 0.07, 0.075], lacquer);
+}
+
 fn kitsune(v: &mut Vec<Raw>, pose: u8) {
     kitsune_fur(v, pose);
     kitsune_marks(v, pose);
@@ -3584,6 +3602,7 @@ pub fn raw(index: usize) -> Vec<Raw> {
         SAZAE_ONI => sazae_oni(&mut v),
         OROCHI => orochi(&mut v),
         KURAONI => kuraoni(&mut v),
+        YOROI_KAKE => yoroi_kake(&mut v),
         MAKURA => makura_gaeshi(&mut v),
         TSUKIMONO => tsukimono(&mut v),
         KODAMA_MOB => kodama(&mut v),

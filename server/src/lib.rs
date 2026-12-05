@@ -1051,6 +1051,7 @@ impl Server {
             Ok("hakkutsu") => srv.demo_hakkutsu(),
             Ok("haniwa") => srv.demo_haniwa(),
             Ok("kagami") => srv.demo_kagami(),
+            Ok("yoroi-kake") => srv.demo_yoroi_kake(),
             Ok("ashiba") => srv.demo_ashiba(),
             Ok("kubi") => srv.demo_kubi(),
             Ok("tokonoma") => srv.demo_tokonoma(),
@@ -3542,6 +3543,8 @@ impl Server {
             }
             items::TOKKURI => return self.fill_tokkuri(id, b),
             items::REISEKI => return self.place_crystal(id, pos),
+            // Le yoroi-kake se pose sur la face visee (voir `mobs::yoroikake`).
+            shared::yoroikake::YOROI_KAKE => return self.place_yoroi(id, pos, place),
             // Une fiole d'eau versee sur la terre, par-dessus ou par un cote, la change en boue et rend le tokkuri vide
             // (PotionItem.useOn).
             items::POTION if place[1] >= pos[1] && shared::hirugi::to_mud(b) && shared::potion::of(&st) == Some(shared::potion::WATER) => {

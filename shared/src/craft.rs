@@ -900,6 +900,8 @@ fn stone_recipes(v: &mut Vec<Recipe>) {
     // La jarre haniwa nue (D16j) : quatre tuiles en croix (pour le livre de recettes ; les tessons passent par
     // `haniwa::craft`).
     add(v, &[" K ", "K K", " K "], &[('K', crate::items::KAWARA_HEN)], crate::haniwa::HANIWA as Id, 1);
+    // Le yoroi-kake (D16l) : six baguettes autour d'un demi-bloc de pierre lisse.
+    add(v, &["SSS", " S ", "SLS"], &[('S', STICK), ('L', crate::ishi::id(crate::ishi::LISSE, crate::ishi::SLAB).unwrap_or(0) as Id)], crate::yoroikake::YOROI_KAKE, 1);
     // Le kagami-mochi (D16k) : trois seaux de lait, deux de kuromitsu autour d'un oeuf, trois de ble (les seaux vides
     // restent, voir `remainder`).
     add(v, &["MMM", "SES", "WWW"], &[('M', crate::items::MILK_BUCKET), ('S', crate::items::KUROMITSU), ('E', crate::items::EGG), ('W', crate::items::WHEAT_ITEM)], crate::kagami::KAGAMI as Id, 1);

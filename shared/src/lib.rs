@@ -52,6 +52,7 @@ pub mod chikuonki;
 pub mod hakkutsu;
 pub mod haniwa;
 pub mod kagami;
+pub mod yoroikake;
 pub mod kakejiku;
 pub mod shinbitsu;
 pub mod hotaru;

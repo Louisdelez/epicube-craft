@@ -20,6 +20,7 @@ pub(crate) mod higuma;
 pub(crate) mod koke;
 pub(crate) mod baku;
 pub(crate) mod senzanko;
+pub(crate) mod yoroikake;
 pub(crate) mod kitsune;
 pub(crate) mod mejiro;
 pub(crate) mod yamaneko;
@@ -893,6 +894,13 @@ impl Server {
             m.pet.variant = s.variant.min(2);
             m.gama.pregnant = s.fuel == 1;
         }
+        // Ce que porte le yoroi-kake : sa tete, son torse, ses jambes, ses pieds.
+        if s.kind == mk::YOROI_KAKE {
+            m.head = s.gear.first().copied().flatten();
+            for k in 0..3 {
+                m.wear[k] = s.gear.get(k + 1).copied().flatten();
+            }
+        }
         // Les genes d'un panda, et ce qu'il tient en gueule.
         if s.kind == mk::PANDA {
             m.pet.variant = s.variant & 63;
@@ -1078,6 +1086,8 @@ impl Server {
                     vec![m.hand]
                 } else if m.kind == mk::KESARAN {
                     vec![m.hand, m.kesaran.bag]
+                } else if m.kind == mk::YOROI_KAKE {
+                    vec![m.head, m.wear[0], m.wear[1], m.wear[2]]
                 } else if m.kind == mk::OKAMI && m.pet.yoroi.is_some() {
                     vec![m.pet.yoroi]
                 } else {
@@ -1267,6 +1277,11 @@ impl Server {
             // Les kiba sortent, mordent, rentrent (voir `onmyoji`).
             if m.kind == mk::KIBA {
                 self.kiba_step(m, &players, &scene, &mut acts);
+                continue;
+            }
+            // Le yoroi-kake ne fait que tomber et bruler (voir `yoroikake`).
+            if m.kind == mk::YOROI_KAKE {
+                self.yoroi_step(m, &mut acts);
                 continue;
             }
             if mk::is_cart(m.kind) {
@@ -2727,6 +2742,8 @@ impl Server {
         // Les boules du Ryujin eclatees en brume, les cristaux touches et qui les a touches (voir `ryujin`).
         let mut breaths: Vec<Vec3> = Vec::new();
         let mut shards: Vec<(u32, Option<u32>)> = Vec::new();
+        // Les yoroi-kake qu'une fleche ou un yari brise (voir `yoroikake`).
+        let mut stands: Vec<u32> = Vec::new();
         // Lancers qui retombent (boule de neige, oeuf, perle, fiole d'experience) : (genre, point, lanceur).
         let mut landed: Vec<(u8, Vec3, Option<u32>)> = Vec::new();
         let mut gone = Vec::new();
@@ -2949,6 +2966,14 @@ impl Server {
                             // Le cristal reiseki eclate au moindre tir, meme d'une boule de neige (voir `ryujin`).
                             if m.kind == mk::REISEKI {
                                 shards.push((m.id, p.owner));
+                                done = true;
+                                break;
+                            }
+                            // Le yoroi-kake : la fleche, le yari, le kunai le brisent ; le reste s'y arrete.
+                            if m.kind == mk::YOROI_KAKE {
+                                if matches!(p.kind, 0 | 2 | 3) {
+                                    stands.push(m.id);
+                                }
                                 done = true;
                                 break;
                             }
@@ -3188,6 +3213,9 @@ impl Server {
         }
         for (id, by) in shards {
             self.crystal_struck(id, by, false);
+        }
+        for id in stands {
+            self.yoroi_break(id, true, true);
         }
         // La boule du Ryujin : une brume de 3 blocs qui gagne jusqu'a 7 en 600 ticks (DragonFireball.onHit).
         for at in breaths {
@@ -3478,6 +3506,7 @@ impl Server {
         let mut hurt_mobs = Vec::new();
         let mut hurt_vehicles = Vec::new();
         let mut shards = Vec::new();
+        let mut stands = Vec::new();
         let mut charged = self.charged;
         for i in 0..self.mobs.len() {
             let (pos, kind) = (self.mobs[i].pos, self.mobs[i].kind);
@@ -3501,6 +3530,13 @@ impl Server {
             }
             let (hw, h) = mk::size(kind);
             let impact = (1.0 - dist) * exposure(&self.world, at, pos, hw, h);
+            // Le yoroi-kake souffle se brise, sans rendre l'objet (ArmorStand.hurtServer, IS_EXPLOSION).
+            if kind == mk::YOROI_KAKE {
+                if impact > 0.0 && self.mobs[i].hp > 0.0 {
+                    stands.push(self.mobs[i].id);
+                }
+                continue;
+            }
             if mk::vehicle(kind) {
                 hurt_vehicles.push((self.mobs[i].id, (impact * impact + impact) / 2.0 * 7.0 * diameter + 1.0));
                 continue;
@@ -3524,6 +3560,9 @@ impl Server {
         }
         for id in shards {
             self.crystal_struck(id, None, true);
+        }
+        for id in stands {
+            self.yoroi_break(id, false, true);
         }
         // Les blocs sautent, dans le desordre.
         for k in (1..blown.len()).rev() {
@@ -3601,6 +3640,10 @@ impl Server {
         }
         if self.mobs.iter().any(|m| m.id == mob_id && ryujin::dying(m)) {
             return;
+        }
+        // Le yoroi-kake tressaille, ou se brise (voir `yoroikake`).
+        if self.mobs.iter().any(|m| m.id == mob_id && m.kind == mk::YOROI_KAKE) {
+            return self.yoroi_hit(id, mob_id);
         }
         // Un vehicule s'use sous les coups (dix fois leurs degats) et se brise au-dela de 40 : il redevient un objet.
         if let Some(m) = self.mobs.iter().find(|m| m.id == mob_id && mk::vehicle(m.kind) && m.hp > 0.0) {
@@ -3747,6 +3790,10 @@ impl Server {
     pub(crate) fn interact(&mut self, id: u32, mob_id: u32) {
         // La tsuna passe avant tout le reste (Mob.interact appelle Entity.interact d'abord).
         if self.leash_interact(id, mob_id) {
+            return;
+        }
+        // Le yoroi-kake : la piece tenue s'y pose, la main vide la reprend (voir `yoroikake`).
+        if self.yoroi_use(id, mob_id) {
             return;
         }
         // Un vehicule : on y monte, ou l'on en descend.

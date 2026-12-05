@@ -242,7 +242,7 @@ Propre à Epicube : le **kunai** lancé (projectile 3, 4 dégâts, récupéré u
 | `minecraft:item_frame` | montre un objet, rotation 8 positions → signal du comparateur, carte | D16d : `tokonoma::TOKONOMA` | fait (un bloc et non une entité) | **Tokonoma** murale (niche de présentation) |
 | `minecraft:glow_item_frame` | idem, lumineux (encre luisante) | D16d : `tokonoma::HOTARU` | fait (un bloc et non une entité) | Tokonoma à encre de hotaru-ika |
 | `minecraft:painting` | 50+ motifs de tailles 1×1 à 4×4 | D16e : `kakejiku::KAKEJIKU` | fait (des blocs ; 51 peintures originales) | **Kakejiku** (rouleaux suspendus) et estampes ukiyo-e originales |
-| `minecraft:armor_stand` | porte une armure complète, poses, petit/bras via commandes | — | absent | **Yoroi-kake** (présentoir d'armure de samouraï) |
+| `minecraft:armor_stand` | porte une armure complète, poses, petit/bras via commandes | Yoroi-kake `mobs::YOROI_KAKE` (D16l : `shared/src/yoroikake.rs`, `server/src/mobs/yoroikake.rs`) | différent : 20 PV, 0,5 × 1,975, posé face à qui le pose, armure posée et reprise selon la hauteur du clic, deux coups en cinq ticks, créatif d'un coup, flèche, explosion et feu comme Minecraft ; ni bras, ni poses, ni petite taille (pas de commandes pour les régler), pas de tressaillement visible | **Yoroi-kake** (présentoir d'armure de samouraï) |
 | `minecraft:leash_knot` | nœud de laisse sur une clôture ; laisse (10 blocs) | — | absent | Nœud de **shimenawa** ; laisse de corde de paille |
 | `minecraft:mannequin` | personnage figé à apparence de joueur (commandes, cartes) | — | absent | **Wara-ningyō** (poupée de paille) configurable |
 | `minecraft:cushion` | coussin posé sur un bloc, 16 couleurs, s'asseoir | — | absent | **Zabuton** coloré (s'asseoir sur le tatami) |
