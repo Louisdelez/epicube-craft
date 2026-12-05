@@ -1,6 +1,6 @@
 //! La liste des exploits, rouleau par rouleau, dans l'ordre de l'arbre : les cles et l'arbre de Minecraft 26.3, nos
-//! titres et nos objets. Manquent les cinq qui portent sur ce que le jeu n'a pas (obsidienne pleureuse, ancre de
-//! reapparition, lumieres de grenouille, ghast seche, et son petit).
+//! titres et nos objets. Manquent les trois qui portent sur ce que le jeu n'a pas (lumieres de grenouille, ghast
+//! seche, et son petit).
 use super::{ev, set, Crit, Exploit, Frame};
 use crate::blocks as b;
 use crate::effects as fx;
@@ -90,6 +90,8 @@ pub static ALL: &[Exploit] = &[
     x("nether/uneasy_alliance", Some("nether/return_to_sender"), i::EMBER_CRYSTAL, C, 100, Crit::Event(ev::UNEASY_ALLIANCE), "Un ōkubi chez nous", "Abattre un ōkubi sous le ciel de la surface"),
     x("nether/loot_bastion", Some("nether/find_bastion"), b::CHEST as Id, T, 0, Crit::Event(ev::LOOT_BASTION), "Le butin des oni", "Ouvrir un coffre d'Onigashima"),
     x("nether/use_lodestone", Some("nether/obtain_ancient_debris"), crate::hoiban::JISHAKU as Id, T, 0, Crit::Event(ev::LODESTONE), "Le nord, c'est ici", "Aimanter un hōiban sur une jishaku-ishi"),
+    x("nether/obtain_crying_obsidian", Some("nether/root"), crate::tamashii::NAMIDA as Id, T, 0, Crit::Have(&[crate::tamashii::NAMIDA as Id]), "Qui coupe des oignons ?", "Obtenir de l'obsidienne en larmes"),
+    x("nether/charge_respawn_anchor", Some("nether/obtain_crying_obsidian"), crate::tamashii::ANCHOR as Id, T, 0, Crit::Event(ev::CHARGE_ANCHOR), "Pas tout à fait neuf vies", "Charger un tōrō de rappel au plus haut"),
     x("nether/netherite_armor", Some("nether/obtain_ancient_debris"), i::armor_id(1, 5), C, 100, Crit::HaveAll(&TAMA_ARMOR), "Couvert de tamahagane", "Réunir une armure complète de tamahagane"),
     x("nether/get_wither_skull", Some("nether/find_fortress"), crate::dokuro::GASHA as Id, T, 0, Crit::Have(&[crate::dokuro::GASHA as Id]), "Crâne de géant", "Obtenir un crâne de gashadokuro"),
     x("nether/obtain_blaze_rod", Some("nether/find_fortress"), i::EMBER_CRYSTAL, T, 0, Crit::Have(&[i::EMBER_CRYSTAL]), "Cristal de braise", "Arracher un cristal à un braisier"),

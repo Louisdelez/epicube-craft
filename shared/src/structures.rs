@@ -795,6 +795,12 @@ pub fn ruin_giant(p: &Placed) -> bool {
 
 /// Le cadre d'un torii en ruine : de `a` a `b` en largeur, de 0 a `top` en hauteur ; (dx, dy) y a-t-il de
 /// l'obsidienne ? Il en manque toujours : jamais un cadre complet.
+/// Le bloc d'une case du cadre d'un torii en ruine : de l'obsidienne, en larmes une fois sur sept (les gabarits des
+/// portails en ruine en melent a leur cadre).
+pub(crate) fn ruin_frame_block(dx: i32, dy: i32, seed: u32) -> B {
+    if hash(dx, dy, 43, seed) % 7 == 0 { crate::tamashii::NAMIDA } else { OBSIDIAN }
+}
+
 pub(crate) fn ruin_frame(dx: i32, dy: i32, giant: bool, seed: u32) -> Option<bool> {
     let (a, b, top) = if giant { (-2, 3, 7) } else { (-1, 2, 4) };
     if !(a..=b).contains(&dx) || !(0..=top).contains(&dy) {
@@ -892,7 +898,7 @@ fn ruin_column(c: &mut Chunk, l: &Layout, p: &Placed, at: [usize; 2], w: [i32; 2
         for dy in 0..=top {
             let y = y0 + dy;
             match ruin_frame(dx, dy, giant, p.seed) {
-                Some(true) => put(c, y, OBSIDIAN, 0),
+                Some(true) => put(c, y, ruin_frame_block(dx, dy, p.seed), 0),
                 Some(false) if dy > 0 && (y > h || kind.pocket()) => put(c, y, air(y), 0),
                 _ => {}
             }

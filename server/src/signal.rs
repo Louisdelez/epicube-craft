@@ -610,6 +610,8 @@ impl Server {
                 FURNACE | SMOKER | TATARA => self.world.furnaces.get(&q).map(|x| sg::fullness(&[x.input, x.fuel, x.output])).unwrap_or(0),
                 // Bac a compost : son niveau, de 0 a 8.
                 COMPOSTER => get(q).1.min(8),
+                // Tōrō de rappel : 0, 3, 7, 11 ou 15 selon sa charge (RespawnAnchorBlock.getAnalogOutputSignal).
+                shared::tamashii::ANCHOR => shared::tamashii::anchor_signal(get(q).1),
                 // Ampoule d'akagane : 15 allumee, 0 eteinte.
                 x if shared::copper::is_bulb(x) => {
                     if get(q).1 & 1 != 0 {

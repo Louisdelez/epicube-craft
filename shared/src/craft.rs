@@ -548,6 +548,14 @@ fn builtin() -> &'static [Recipe] {
         add(&mut v, &["N", "I", "N"], &[('N', COPPER_NUGGET), ('I', COPPER_INGOT)], COPPER_CHAIN as Id, 1);
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', TORCH as Id)], LANTERN as Id, 1);
         add(&mut v, &["NNN", "NTN", "NNN"], &[('N', COPPER_NUGGET), ('T', COPPER_TORCH as Id)], COPPER_LANTERN as Id, 1);
+        // Les blocs des âmes (G4) : la lanterne d'onibi (le charbon et le baton sur le sable ou la terre des âmes), son
+        // tsuri-dōrō, l'irori d'onibi ; le tōrō de rappel (six obsidiennes en larmes autour de trois blocs de braise).
+        for soul in [SOUL_SAND as Id, crate::yomi::TAMA_TSUCHI as Id] {
+            add(&mut v, &["C", "S", "A"], &[('C', COAL), ('S', s), ('A', soul)], crate::tamashii::TORCH as Id, 4);
+            add(&mut v, &[" S ", "SAS", "LLL"], &[('S', s), ('A', soul), ('L', ANY_LOG)], crate::tamashii::IRORI as Id, 1);
+        }
+        add(&mut v, &["NNN", "NTN", "NNN"], &[('N', IRON_NUGGET), ('T', crate::tamashii::TORCH as Id)], crate::tamashii::TORO as Id, 1);
+        add(&mut v, &["CCC", "GGG", "CCC"], &[('C', crate::tamashii::NAMIDA as Id), ('G', EMBER as Id)], crate::tamashii::ANCHOR as Id, 1);
         add(&mut v, &["I", "I", "I"], &[('I', COPPER_INGOT)], LIGHTNING_ROD as Id, 1);
         // Trappes et porte de metal : quatre lingots de fer ou d'akagane en carre, une trappe ; six lingots
         // d'akagane, trois portes. Celles de bois sont plus bas, avec la menuiserie de chaque essence.
@@ -1374,6 +1382,15 @@ mod tests {
         assert_eq!(match_grid(&grid([n, n, n, n, COPPER_TORCH as Id, n, n, n, n])).map(|r| r.out), Some(COPPER_LANTERN as Id));
         assert_eq!(match_grid(&grid([0, ci, 0, 0, ci, 0, 0, ci, 0])).map(|r| r.out), Some(LIGHTNING_ROD as Id));
         assert_eq!(match_grid(&grid([0, 0, n, 0, 0, COAL, 0, 0, STICK])).map(|r| (r.out, r.n)), Some((COPPER_TORCH as Id, 4)));
+        // Les blocs des âmes.
+        let soul = crate::yomi::TAMA_TSUCHI as Id;
+        assert_eq!(match_grid(&grid([COAL, 0, 0, STICK, 0, 0, soul, 0, 0])).map(|r| (r.out, r.n)), Some((crate::tamashii::TORCH as Id, 4)));
+        assert_eq!(match_grid(&grid([COAL, 0, 0, STICK, 0, 0, SOUL_SAND as Id, 0, 0])).map(|r| r.out), Some(crate::tamashii::TORCH as Id));
+        let t = crate::tamashii::TORCH as Id;
+        let n = IRON_NUGGET;
+        assert_eq!(match_grid(&grid([n, n, n, n, t, n, n, n, n])).map(|r| r.out), Some(crate::tamashii::TORO as Id));
+        let (c, g) = (crate::tamashii::NAMIDA as Id, EMBER as Id);
+        assert_eq!(match_grid(&grid([c, c, c, g, g, g, c, c, c])).map(|r| r.out), Some(crate::tamashii::ANCHOR as Id));
         let pl = PLANKS as Id;
         assert_eq!(match_grid(&grid([pl, pl, pl, pl, pl, pl, 0, 0, 0])).map(|r| (r.out, r.n)), Some((TRAPDOOR as Id, 2)));
         assert_eq!(match_grid(&grid([ii, ii, 0, ii, ii, 0, 0, 0, 0])).map(|r| r.out), Some(IRON_TRAPDOOR as Id));

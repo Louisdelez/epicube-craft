@@ -20,28 +20,28 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | | éléments | part | au 1er décembre |
 |---|---:|---:|---:|
 | Noms internes Minecraft 26.3 (blocs 1288 + objets seuls 527) | **1815** | 100 % | 1815 |
-| **identique** (même rôle et mêmes chiffres, au thème près) | **1410** | 78 % | 92 |
-| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **289** | 16 % | 160 |
-| **absent** | **116** | 6 % | 1563 |
+| **identique** (même rôle et mêmes chiffres, au thème près) | **1421** | 78 % | 92 |
+| **différent** (présent, mais au moins un chiffre ou une règle s'écarte) | **282** | 16 % | 160 |
+| **absent** | **112** | 6 % | 1563 |
 | dont éléments techniques ou créatifs (ema, blocs de structure, kekkai, air de grotte, blocs de commande…) | 105 | | 104 |
 | — identiques | 95 | | |
 | — absents | 10 | | |
-| absents qui comptent en survie (hors techniques) | **106** | | 1467 |
+| absents qui comptent en survie (hors techniques) | **102** | | 1467 |
 
 | Catégorie | éléments | identique | différent | absent |
 |---|---:|---:|---:|---:|
-| 1. Terrains et roches naturelles | 169 | 145 | 20 | 4 |
+| 1. Terrains et roches naturelles | 169 | 146 | 20 | 3 |
 | 2. Minerais et blocs de matière | 30 | 29 | 1 | 0 |
 | 3. Cuivre | 120 | 120 | 0 | 0 |
 | 4. Végétation, arbres et cultures | 168 | 95 | 73 | 0 |
 | 5. Eau, lave et océan | 67 | 62 | 5 | 0 |
 | 6. Maçonnerie | 68 | 67 | 0 | 1 |
 | 7. Couleurs | 357 | 195 | 81 | 81 |
-| 8. Yomi (équivalent du Nether) | 20 | 17 | 2 | 1 |
+| 8. Yomi (équivalent du Nether) | 20 | 18 | 2 | 0 |
 | 9. Zénith (équivalent de l'End) | 7 | 2 | 5 | 0 |
 | 10. Signal (redstone) | 31 | 27 | 3 | 1 |
 | 11. Rails et chariots | 9 | 9 | 0 | 0 |
-| 12. Lumière | 14 | 2 | 7 | 5 |
+| 12. Lumière | 14 | 11 | 0 | 3 |
 | 13. Utilitaires, stockage et postes de métier | 47 | 40 | 7 | 0 |
 | 14. Décoration et divers | 16 | 2 | 14 | 0 |
 | 15. Blocs techniques et créatif | 10 | 7 | 0 | 3 |
@@ -53,7 +53,7 @@ entre parenthèses (×n) dit combien de noms la ligne regroupe.
 | 21. Nourriture | 37 | 30 | 6 | 1 |
 | 22. Transport | 23 | 22 | 0 | 1 |
 | 23. Objets de collection et créatif | 168 | 155 | 13 | 0 |
-| **Total** | **1815** | **1410** | **289** | **116** |
+| **Total** | **1815** | **1421** | **282** | **112** |
 
 (Les catégories 4, 5, 17, 21 et 23 ont bougé d'un ou deux noms depuis le 1er décembre : un doublon de `cooked_cod` est
 retiré, les éclats et cristaux de prismarine et la brique de résine sont rangés avec les matériaux, l'éclat de disque
@@ -65,10 +65,10 @@ armures, nourriture, teintures, fioles, rekōdo, tessons, gabarits, ema…). Les
 largeur qui manquait : couleurs, dix essences et les deux bois de Yomi, cuivre, pierres, océan, Yomi, Takamagahara,
 remèdes, circuits, rangement, postes de métier, décoration et collection.
 
-Les **106 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
-16 coussins), les 17 bourses, les 16 harnais, les 16 cartes d'explorateur, et neuf blocs isolés (chemin de terre,
-obsidienne en larmes, ancre de réapparition, torche murale, feu de camp des âmes, trois lumières de grenouille, soupe
-suspecte). Les **292 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
+Les **102 absents de survie** tiennent en peu de familles : les nouveautés de 26.3 en laine (32 marches et demi-blocs,
+16 coussins), les 17 bourses, les 16 harnais, les 16 cartes d'explorateur, et cinq blocs isolés (chemin de terre,
+trois lumières de grenouille, soupe suspecte). Les lumières murales, les blocs des âmes et le tōrō de rappel sont venus
+avec le lot G4 (`shared/src/tamashii.rs`, `server/src/tamashii.rs`). Les **282 « différent »** sont pour moitié des familles où un seul membre manque ou s'écarte (pots garnis,
 fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, carreaux d'Arita à quatre motifs).
 
 ### Écarts transversaux (valables pour tous les blocs)
@@ -91,7 +91,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
    elle s'écarte pour le gravier (silex 10 / 14 / 25 / 100 %), le bloc de braise (2 à 4, plafonné à 4) et le minerai
    de reiseki (4 à 5, plus 0 à n), où Minecraft ajoute un bonus.
 8. **Orientation** : troncs, bois, piliers, bottes de wara et marches ont leurs axes et leurs coins ; restent sans axe
-   le basalte, et sans pose murale la lanterne de papier et le bonbori d'akagane (la torche murale).
+   le basalte. La lanterne de papier, le bonbori d'akagane et la lanterne d'onibi se posent au sol ou au mur (G4).
 9. **Fusions voulues** (comptées « différent ») : charbon et charbon de bois ; bœuf, porc et mouton dans la même viande ;
    poudre de pierre lumineuse et poudre de blaze dans le cristal de braise ; verre en papier shoji opaque.
 
@@ -99,14 +99,12 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 
 | # | Manque | Éléments Minecraft | Pourquoi d'abord | Proposition japonaise |
 |---:|---|---|---|---|
-| 1 | **Torches murales et feux des âmes** | `wall_torch`, `copper_wall_torch`, `soul_torch`, `soul_wall_torch`, `soul_lantern`, `soul_campfire` ; le feu de camp qui blesse et rend du charbon de bois | éclairer une galerie sans poser au sol ; Yomi a déjà son onibi | lanterne murale « kabe-chōchin », lanternes et irori d'onibi |
-| 2 | **Réapparition à Yomi** | `crying_obsidian`, `respawn_anchor` | sans elle, mourir à Yomi renvoie toujours à la surface | « obsidienne en larmes », « stèle des ancêtres » |
-| 3 | **Eau dans les blocs** | état `waterlogged` (écart transversal 1) | ferme des dizaines de petits écarts d'un coup (lanternes, grilles, racines, bougies, échafaudages sous l'eau) | — |
-| 4 | **Bourses** | `bundle` et ses 16 couleurs | rangement de poche, très utilisé en survie | bourse « kinchaku » |
-| 5 | **Cartes d'explorateur et étiquette de nom** | 15 `*_map`, `name_tag` | commerce du cartographe, nommer et garder ses bêtes | cartes de l'ezushi, plaque « nafuda » |
-| 6 | **Ghast heureux** | `dried_ghast`, 16 `*_harness`, son ema | monture volante de 26.x (la créature est dans la fiche 02) | « ittan-momen » desséché, harnais de nuage |
-| 7 | **Nouveautés de laine de 26.3** | 32 `*_wool_stairs` / `*_wool_slab`, 16 `*_cushion`, `red_shrub` | familles mécaniques, déjà prévues par la table des couleurs | coussins « zabuton », arbuste rouge |
-| 8 | **Petits manques de l'herboriste** | `suspicious_stew`, `spectral_arrow`, `dirt_path`, trois `*_froglight` | effets de fleurs, silhouette des cibles, sentiers des villages | soupe de l'herboriste, flèche « kaburaya », sentier « sandō », lanternes de luciole |
+| 1 | **Eau dans les blocs** | état `waterlogged` (écart transversal 1) | ferme des dizaines de petits écarts d'un coup (lanternes, grilles, racines, bougies, échafaudages sous l'eau) | — |
+| 2 | **Bourses** | `bundle` et ses 16 couleurs | rangement de poche, très utilisé en survie | bourse « kinchaku » |
+| 3 | **Cartes d'explorateur et étiquette de nom** | 15 `*_map`, `name_tag` | commerce du cartographe, nommer et garder ses bêtes | cartes de l'ezushi, plaque « nafuda » |
+| 4 | **Ghast heureux** | `dried_ghast`, 16 `*_harness`, son ema | monture volante de 26.x (la créature est dans la fiche 02) | « ittan-momen » desséché, harnais de nuage |
+| 5 | **Nouveautés de laine de 26.3** | 32 `*_wool_stairs` / `*_wool_slab`, 16 `*_cushion`, `red_shrub` | familles mécaniques, déjà prévues par la table des couleurs | coussins « zabuton », arbuste rouge |
+| 6 | **Petits manques de l'herboriste** | `suspicious_stew`, `spectral_arrow`, `dirt_path`, trois `*_froglight` | effets de fleurs, silhouette des cibles, sentiers des villages | soupe de l'herboriste, flèche « kaburaya », sentier « sandō », lanternes de luciole |
 
 ---
 
@@ -148,7 +146,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:packed_ice` `minecraft:blue_ice` (×2) | glace compacte (0,5, ne fond pas) ; glace bleue (2,8, glisse 0,989) | glace tassée `kori::ASSHUKU` et glace bleue aogōri `kori::AOGORI` (E2d) | identique : 0,5 et 2,8, ne fondent pas, Toucher de soie seul, glissance 0,98 et 0,989, recettes de neuf | glace du lac Suwa, glace bleue de la mer d'Okhotsk |
 | `minecraft:frosted_ice` | glace temporaire des Semelles givrantes | Glace givrée : `ICE` méta 1 à 4 (`Server::frosted_tick`, `server/src/meteo.rs`) | identique : posée par les Semelles givrantes (C8), vieillit une fois sur trois et fond, entraîne ses voisines | givre laissé par les waraji de yuki-onna |
 | `minecraft:obsidian` | 50/1 200 ; pioche diamant ; cadre de portail | `OBSIDIAN` blocks.rs:279 | identique | — |
-| `minecraft:crying_obsidian` | 50/1 200 ; lumière 10 ; sert à l'ancre de réapparition | — | absent | « Obsidienne en larmes » de Yomi |
+| `minecraft:crying_obsidian` | 50/1 200 ; lumière 10 ; sert à l'ancre de réapparition | Obsidienne en larmes `tamashii::NAMIDA` (G4) | identique : 50/1 200, pioche de diamant, lumière 10, larmes qui tombent ; troc des inoshishi-bito (1 à 3, 40/459), cadres des torii en ruine ; six autour de trois blocs de braise font le tōrō de rappel | « Obsidienne en larmes » de Yomi |
 | `minecraft:granite` `minecraft:polished_granite` `minecraft:granite_*` `minecraft:polished_granite_*` (×7) | granite, poli, demi-blocs, marches, muret ; 1,5/6 | Mikage-ishi et mikage-ishi poli, leurs demi-blocs, marches, muret (`shared/src/ishi.rs`, D7a) | identique : blocs, formes, dureté, poli (4 → 4), amas du monde (D7b) ; recette senryoku-gan + éclat de sekiei (E8a) | granit « mikage » rose de Kobe |
 | `minecraft:diorite` `minecraft:polished_diorite` `minecraft:diorite_*` `minecraft:polished_diorite_*` (×7) | idem | Senryoku-gan et senryoku-gan poli, et leurs formes (D7a) | identique : comme le granite, en amas dans le monde (D7b) ; recette deux pierres de muraille et deux éclats de sekiei en damier → 2 (E8a) | diorite tachetée « senryoku-gan » |
 | `minecraft:andesite` `minecraft:polished_andesite` `minecraft:andesite_*` `minecraft:polished_andesite_*` (×7) | idem | Anzan-gan et anzan-gan poli, et leurs formes (D7a) | identique : diorite + muraille → 2, poli 4 → 4, amas du monde (D7b) | andésite d'Izu « anzan-gan » |
@@ -347,7 +345,7 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | `minecraft:shroomlight` | 1,0 ; lumière 15 ; sur les champignons géants | Chōchin-take `yomi::CHOCHIN` (E8a) | identique : 1,0 à la houe, lumière 15, posé sous les chapeaux des champignons géants, compost 65 % | lampion-champignon « chōchin-take » |
 | `minecraft:nether_wart` `minecraft:nether_wart_block` `minecraft:warped_wart_block` (×3) | verrue (culture de Yomi, base des potions) ; blocs de verrue | Reishi `REISHI` (culture, D12) ; bloc de reishi `yomi::KOBU` et bloc de reishi asagi `yomi::KOBU_ASAGI` (E8a) | identique : 1,0 à la houe, neuf reishi → un bloc, chapeaux des champignons géants, compost 85 % | reishi (champignon de longévité) |
 | `minecraft:crimson_fungus` `minecraft:warped_fungus` `minecraft:crimson_roots` `minecraft:warped_roots` `minecraft:nether_sprouts` `minecraft:weeping_vines*` `minecraft:twisting_vines*` (×9) | champignons qui font des arbres à l'engrais, racines, pousses, lianes pleureuses et tordues | Champignons kurenai et asagi, racines kurenai et asagi, pousses de Yomi, shidare-zuru et nejire-zuru (bout et corps) (`shared/src/yomi.rs`, `server/src/yomi.rs`, E8a) | identique : sols (mousses, terre des âmes, terre, terre labourée), champignon géant à l'engrais quatre fois sur dix sur sa mousse (HugeFungusFeature : tige, chapeau, chōchin-take, lianes sous le kurenai), lianes qui poussent (âge 25, 10 %), engrais (plusieurs blocs), bout et corps, appuis, butin 33 % (Fortune), ciseaux, Toucher de soie, escalade ; végétation du monde avec E8c | champignons « kurenai-take » et « asagi-take », lianes « shidare » et « nejire » |
-| `minecraft:respawn_anchor` | ancre : réapparition à Yomi, 4 charges ; explose à la surface | — | absent | « Stèle des ancêtres » chargée d'obsidienne en larmes |
+| `minecraft:respawn_anchor` | ancre : réapparition à Yomi, 4 charges ; explose à la surface | Tōrō de rappel `tamashii::ANCHOR` (G4, `server/src/tamashii.rs`) | identique : 50/1 200, pioche de diamant ; un bloc de braise (la pierre lumineuse) par charge, quatre au plus ; lumière 0/3/7/11/15 et balance ⌊15·c/4⌋ ; chargé, il garde le point à Yomi et y ramène (une charge par retour, à côté de lui, les cases sûres d'abord) ; ailleurs, il explose (puissance 5, feu, sans dégâts aux blocs si de l'eau le touche) | tōrō de pierre chargé de braise |
 | `minecraft:lodestone` | magnétite : aimante une boussole | Jishaku-ishi `hoiban::JISHAKU` (D14a, `shared/src/hoiban.rs`, `server/src/hoiban.rs`) | identique : 3,5, pioche, recette (pierre d'ishigaki sculptée × 8 et un lingot de fer), aimante un hōi-ban (un seul d'une pile), l'affole quand elle disparaît | pierre d'aimant « jishaku-ishi » |
 | `minecraft:bone_block` | 2/2 ; pioche ; 9 poudres d'os | Bloc d'ossements `BONE_BLOCK` | identique : 2/2, pioche requise (`props.rs`), neuf os | — |
 
@@ -407,11 +405,11 @@ fleurs sans soupe suspecte, têtes sans bloc musical, verre en papier opaque, ca
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | `minecraft:torch` | torche : lumière 14, 0 ; charbon + bâton → 4 | Lanterne de papier `TORCH` | identique | — |
-| `minecraft:wall_torch` | torche au mur | — | absent : la lanterne de papier ne se pose qu'au sol (`items::support_dir`) | lanterne murale « kabe-chōchin » |
-| `minecraft:soul_torch` `minecraft:soul_wall_torch` `minecraft:copper_torch` `minecraft:copper_wall_torch` (×4) | torche des âmes (10), torche de cuivre (14, flamme verte) | Bonbori d'akagane `COPPER_TORCH` (D4d) : 14, flamme verte, pépite/charbon/bâton → 4 | différent : le bonbori d'akagane `COPPER_TORCH` (14, flamme verte, pépite/charbon/bâton → 4) ne s'accroche pas aux murs ; la torche des âmes manque | lanterne d'onibi |
-| `minecraft:lantern` `minecraft:soul_lantern` (×2) | lanterne (3,5 ; lumière 15 / 10), suspendue ou posée | Tsuri-doro `LANTERN` (D4d) : 3,5, lumière 15, posé ou pendu selon le regard, appui central, cassé par le poussoir | différent : tsuri-doro identique (3,5, lumière 15, posé ou pendu) ; la lanterne des âmes manque | lanterne de pierre « tōrō » posée |
-| `minecraft:campfire` | 2/2 ; lumière 15 ; cuit 4 aliments en 30 s sans combustible ; blesse ; fumée-signal ; donne 2 charbons de bois | Foyer irori `IRORI` (`server/src/farm.rs`) | différent : lumière 15, cuit 4 aliments en 30 s ; mais ne blesse pas et se rend lui-même (pas 2 charbons de bois) | — |
-| `minecraft:soul_campfire` | feu de camp des âmes (10) | — | absent | irori d'onibi |
+| `minecraft:wall_torch` | torche au mur | Lanterne de papier `TORCH`, posée contre un mur (G4) | identique : au mur, penchée, sa flamme décalée ; tombe sans son appui (`items::support_dir`) | — |
+| `minecraft:soul_torch` `minecraft:soul_wall_torch` `minecraft:copper_torch` `minecraft:copper_wall_torch` (×4) | torche des âmes (10), torche de cuivre (14, flamme verte) | Bonbori d'akagane `COPPER_TORCH` (D4d) ; lanterne d'onibi `tamashii::TORCH` (G4) | identique : le bonbori (14, flamme verte, pépite/charbon/bâton → 4) et la lanterne d'onibi (10, flamme bleue, charbon/bâton/sable ou terre des âmes → 4), au sol ou au mur | lanterne d'onibi |
+| `minecraft:lantern` `minecraft:soul_lantern` (×2) | lanterne (3,5 ; lumière 15 / 10), suspendue ou posée | Tsuri-doro `LANTERN` (D4d) ; tsuri-dōrō d'onibi `tamashii::TORO` (G4) | identique : 3,5, lumière 15 et 10, posé ou pendu selon le regard, appui central, cassé par le poussoir ; huit pépites autour de la lanterne | lanterne de pierre « tōrō » posée |
+| `minecraft:campfire` | 2/2 ; lumière 15 ; cuit 4 aliments en 30 s sans combustible ; blesse ; fumée-signal ; donne 2 charbons de bois | Foyer irori `IRORI` (`server/src/farm.rs`, `server/src/tamashii.rs`) | identique : posé allumé (éteint dans l'eau), lumière 15 allumé, cuit 4 aliments en 30 s tant qu'il brûle (rien en créatif), 1 point à qui marche dessus sans mettre le feu, fumée-signal sur une botte de wara, éteint à la pelle ou à l'eau jetée (les aliments tombent), rallumé au briquet, au hidama ou d'une flèche enflammée, deux charbons (le charbon de bois est fondu dans le charbon, écart 9), lui-même au Toucher de soie ; enfume les ruches | — |
+| `minecraft:soul_campfire` | feu de camp des âmes (10) | Irori d'onibi `tamashii::IRORI` (G4) | identique : comme l'irori, lumière 10, 2 points, braises bleues ; rend sa terre des âmes | irori d'onibi |
 | `minecraft:ochre_froglight` `minecraft:verdant_froglight` `minecraft:pearlescent_froglight` (×3) | lumières de grenouille (15) | — | absent | « lanternes de luciole » de trois couleurs |
 | `minecraft:beacon` | balise : effets à 20–50 blocs sur pyramide de minerais | Phare tōrō `toro::TORO` (D13h) : pyramide, faisceau teint, cinq effets premiers et second pouvoir, paiement | identique : pyramide, faisceau teint, cinq effets et second pouvoir, paiement (le faisceau et la fenêtre ne se voient pas sur Roblox) | « Phare de sanctuaire » au sommet d'une pyramide d'or |
 
@@ -695,8 +693,8 @@ Les manques et les écarts qui restent, regroupés en lots ; « survie » : ce q
 
 | Lot | Contenu | Genre | Ampleur |
 |---|---|---|---|
-| G1. Lumières murales et feux des âmes | torche murale et bonbori mural ; torche, lanterne et feu de camp des âmes ; l'irori qui blesse (1, 2 pour celui des âmes) et rend deux charbons de bois | survie | moyenne |
-| G2. Réapparition à Yomi | obsidienne en larmes (50/1 200, lumière 10) ; ancre (quatre charges de pierre lumineuse, explose à la surface et au Zénith) | survie | petite |
+| G1. Lumières murales et feux des âmes | fait (lot G4 du plan) : torche murale et bonbori mural ; torche, lanterne et feu de camp des âmes ; l'irori qui blesse (1, 2 pour celui des âmes) et rend deux charbons | survie | moyenne |
+| G2. Réapparition à Yomi | fait (lot G4 du plan) : obsidienne en larmes (50/1 200, lumière 10) ; ancre (quatre charges de pierre lumineuse, explose à la surface et au Zénith) | survie | petite |
 | G3. Eau dans les blocs | l'état gorgé d'eau sur les blocs ajourés et non pleins (écart transversal 1) ; l'eau qui coule des demi-blocs et des marches | survie | grosse |
 | G4. Bourses, cartes et étiquettes | bourse et ses 16 couleurs (64 places de poids, fenêtre) ; 15 cartes d'explorateur vendues par l'ezushi ; étiquette de nom (enclume) | survie | moyenne |
 | G5. Ghast heureux | ghast desséché qui se réhydrate, 16 harnais, la créature et son ema (avec la fiche 02) | survie | grosse |

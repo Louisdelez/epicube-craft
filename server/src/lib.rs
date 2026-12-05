@@ -76,6 +76,7 @@ mod remedes;
 pub mod party;
 mod rails;
 mod realms;
+mod tamashii;
 mod signal;
 mod tana;
 mod nouka;
@@ -216,6 +217,30 @@ struct PlayerSave {
     ender: Vec<Slot>,
     /// Le lieu de la derniere mort (x, y, z, monde), pour la boussole des ames, depuis VX70.
     death: Option<[i32; 4]>,
+    /// Le monde du point de reapparition (0 : un futon a la surface ; 1 : un tōrō de rappel a Yomi), depuis VX71.
+    home_dim: u8,
+}
+
+/// Format d'avant le monde du point de reapparition (en-tete VX70).
+#[derive(Deserialize)]
+struct PlayerSaveV10 {
+    pos: [f64; 3],
+    hp: f64,
+    hunger: f64,
+    inv: Vec<Slot>,
+    home: Option<[f64; 3]>,
+    dim: u8,
+    xp: u32,
+    saturation: f64,
+    exhaustion: f64,
+    air: f64,
+    effects: shared::effects::Effects,
+    fire: i32,
+    absorb: f64,
+    rest: u32,
+    warning: shared::sasayaki::Warning,
+    ender: Vec<Slot>,
+    death: Option<[i32; 4]>,
 }
 
 /// Format d'avant le lieu de la derniere mort (en-tete VX69).
@@ -311,7 +336,7 @@ struct PlayerSaveV5 {
 impl PlayerSave {
     /// Un joueur d'un ancien format : le reste prend les valeurs d'un joueur neuf.
     fn base(pos: [f64; 3], hp: f64, hunger: f64, inv: Vec<Slot>, home: Option<[f64; 3]>, dim: u8, xp: u32) -> PlayerSave {
-        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None }
+        PlayerSave { pos, hp, hunger, inv, home, dim, xp, saturation: 5.0, exhaustion: 0.0, air: 10.0, effects: Default::default(), fire: 0, absorb: 0.0, rest: 0, warning: Default::default(), ender: Vec::new(), death: None, home_dim: 0 }
     }
 }
 
@@ -329,8 +354,10 @@ struct PlayerSaveV4 {
 /// En-tete des mondes (monde.bin) en double precision.
 pub(crate) const SAVE_MAGIC: &[u8; 4] = b"VX65";
 /// En-tete des joueurs : avec les effets depuis VX66, le compte du repos depuis VX67, l'avertissement depuis VX68,
-/// le shinbitsu depuis VX69. Les fichiers sans en-tete sont les anciens.
-const PLAYER_MAGIC: &[u8; 4] = b"VX70";
+/// le shinbitsu depuis VX69, le lieu de la mort depuis VX70, le monde du point de reapparition depuis VX71. Les
+/// fichiers sans en-tete sont les anciens.
+const PLAYER_MAGIC: &[u8; 4] = b"VX71";
+const PLAYER_MAGIC_V10: &[u8; 4] = b"VX70";
 const PLAYER_MAGIC_V9: &[u8; 4] = b"VX69";
 const PLAYER_MAGIC_V8: &[u8; 4] = b"VX68";
 const PLAYER_MAGIC_V7: &[u8; 4] = b"VX67";
@@ -415,6 +442,11 @@ fn lift_players(world: &World) {
 fn read_player(data: &[u8]) -> Option<PlayerSave> {
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC) {
         return bincode::deserialize::<PlayerSave>(body).ok();
+    }
+    if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V10) {
+        let v: PlayerSaveV10 = bincode::deserialize(body).ok()?;
+        let base = PlayerSave::base(v.pos, v.hp, v.hunger, v.inv, v.home, v.dim, v.xp);
+        return Some(PlayerSave { saturation: v.saturation, exhaustion: v.exhaustion, air: v.air, effects: v.effects, fire: v.fire, absorb: v.absorb, rest: v.rest, warning: v.warning, ender: v.ender, death: v.death, ..base });
     }
     if let Some(body) = data.strip_prefix(PLAYER_MAGIC_V9) {
         let v: PlayerSaveV9 = bincode::deserialize(body).ok()?;
@@ -579,6 +611,8 @@ struct Client {
     /// Invulnerabilite juste apres un coup.
     inv_t: f64,
     home: Option<[f64; 3]>,
+    /// Le monde de `home` : 0 pour un futon, 1 pour un tōrō de rappel a Yomi.
+    home_dim: u8,
     last_hit: Instant,
     /// Vehicule (chariot, barque) dans lequel le joueur est assis.
     riding: Option<u32>,
@@ -1463,6 +1497,7 @@ impl Client {
                         frozen: 0,
                         inv_t: 0.0,
                         home: None,
+                        home_dim: 0,
                         last_hit: now,
                         riding: None,
                         steer: 0,
@@ -2459,6 +2494,7 @@ impl Server {
         c.dim = dim;
         if let Some(s) = save {
             c.home = s.home;
+            c.home_dim = s.home_dim;
             if s.pos.iter().all(|v| v.is_finite()) {
                 c.pos = s.pos;
             }
@@ -3611,6 +3647,9 @@ impl Server {
                     self.snuff_candle(pos);
                     return true;
                 }
+                // Le tōrō de rappel : la braise le charge ; charge, il garde le point de reapparition a Yomi, et
+                // explose ailleurs (voir `tamashii`).
+                shared::tamashii::ANCHOR if self.anchor_use(id, pos, bm) => return true,
                 // La statue de karakuri : une autre pose, ou la hache qui la ranime (voir `mobs::karakuri`).
                 _ if shared::copper::form(b) == Some(shared::copper::STATUE) && self.statue_use(id, pos, b, bm) => return true,
                 _ if blocks::is_button(b) => {
@@ -3989,6 +4028,12 @@ impl Server {
         let up = [pos[0], pos[1] + 1, pos[2]];
         let mut wear = false;
         let new_item = match st.id {
+            // La pelle eteint le foyer irori allume (ShovelItem.useOn).
+            _ if matches!(items::tool(st.id), Some((items::SHOVEL, _))) && shared::tamashii::is_irori(b) && m & 1 == 1 => {
+                self.douse_irori(pos);
+                wear = true;
+                st.id
+            }
             _ if matches!(items::tool(st.id), Some((items::HOE, _))) => {
                 // La terre nebari redevient terre et lache ses racines higene, sans demander d'air dessus
                 // (HoeItem.TILLABLES).
@@ -4267,9 +4312,13 @@ impl Server {
                     None => return false,
                 }
             }
-            // Une lanterne ne tient pas au plafond.
+            // Une lanterne ne tient pas au plafond ; contre un mur, elle s'y accroche (WallTorchBlock).
             blocks::SIGTORCH if attach == 5 => return false,
             blocks::SIGTORCH => 1 | attach << 1,
+            // Le foyer irori se pose allume, sauf dans l'eau (CampfireBlock.getStateForPlacement).
+            b if shared::tamashii::is_irori(b) => (self.world.get(cell).map_or(AIR, |x| x.0) != WATER) as u8,
+            blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH if attach == 5 => return false,
+            blocks::TORCH | blocks::COPPER_TORCH | shared::tamashii::TORCH => attach << 1,
             blocks::LEVER => attach << 1,
             // Un sceau, de pierre ou de bois, se colle au sol, au mur ou au plafond.
             _ if blocks::is_button(nb) => attach << 1,
@@ -5428,6 +5477,16 @@ impl Server {
             .filter(|(_, c)| self.world.get([c.pos[0].floor() as i32, (c.pos[1] - 0.5).floor() as i32, c.pos[2].floor() as i32]).is_some_and(|(b, _)| b == shared::awa::ARDENT))
             .map(|(id, _)| *id)
             .collect();
+        // Ceux qui marchent sur un foyer irori allume : 1 point, 2 sur celui d'onibi (CampfireBlock.entityInside).
+        let campfire: HashMap<u32, f64> = self
+            .clients
+            .iter()
+            .filter(|(_, c)| c.ready && !c.dead && c.dim == dim && !shared::rules::invulnerable(c.mode))
+            .filter_map(|(id, c)| {
+                let (b, m) = self.world.get([c.pos[0].floor() as i32, (c.pos[1] - 0.5).floor() as i32, c.pos[2].floor() as i32])?;
+                (shared::tamashii::is_irori(b) && m & 1 == 1).then(|| (*id, shared::tamashii::irori_damage(b) as f64))
+            })
+            .collect();
         // Ceux qui sont dans un buisson de kokemomo epineux.
         let thorns: HashSet<u32> = self
             .clients
@@ -5651,6 +5710,9 @@ impl Server {
             if hot.contains(id) {
                 hurts.push((*id, 1.0, blessure::Dmg::HotFloor));
             }
+            if let Some(d) = campfire.get(id) {
+                hurts.push((*id, *d, blessure::Dmg::InFire));
+            }
             // Les epines du kokemomo : 1 point a qui y bouge d'au moins 0,003 bloc en x ou en z dans le tick.
             if thorns.contains(id) && ((p.x - q.x).abs() >= 0.003 || (p.z - q.z).abs() >= 0.003) {
                 hurts.push((*id, 1.0, blessure::Dmg::Kokemomo));
@@ -5824,7 +5886,11 @@ impl Server {
             return self.set_mode(id, shared::rules::SPECTATOR);
         }
         let _ = spawn;
-        let spawn = self.respawn_point(id);
+        // Un tōrō de rappel charge a Yomi d'abord, sinon le futon ou le point d'apparition du monde.
+        let (spawn, to) = match self.anchor_respawn(id) {
+            Some(at) => (at, tamashii::ANCHOR_DIM),
+            None => (self.respawn_point(id), 0),
+        };
         let Some(c) = self.clients.get_mut(&id) else { return };
         c.cause = None;
         c.air = 10.0;
@@ -5844,13 +5910,13 @@ impl Server {
         c.on_ground = true;
         c.moved = true;
         c.stats_dirty = true;
-        if c.dim == 0 {
+        if c.dim == to {
             c.send(ServerMsg::Teleport { pos: spawn });
             return;
         }
-        // Mort dans une autre dimension : retour a la surface.
-        self.enter(0);
-        self.move_to_dim(id, 0, spawn);
+        // Mort dans un autre monde : retour a celui du point de reapparition.
+        self.enter(to);
+        self.move_to_dim(id, to, spawn);
     }
 
     // ---------------------------------------------------------------- boucle
@@ -6257,7 +6323,8 @@ impl Server {
         // Un joueur mort reapparaitra au point de depart, en pleine forme.
         let save = if c.dead {
             let pos = c.home.unwrap_or(self.spawn);
-            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, (c.mode + 1) << 4, 0) }
+            let dim = if c.home.is_some() { c.home_dim } else { 0 };
+            PlayerSave { warning: c.warning, ender: c.ender.clone(), death: c.death, home_dim: c.home_dim, ..PlayerSave::base(pos, 20.0, 20.0, c.inv.iter().chain(c.armor.iter()).chain(std::iter::once(&c.offhand)).copied().collect(), c.home, dim | (c.mode + 1) << 4, 0) }
         } else {
             PlayerSave {
                 pos: c.pos,
@@ -6277,6 +6344,7 @@ impl Server {
                 warning: c.warning,
                 ender: c.ender.clone(),
                 death: c.death,
+                home_dim: c.home_dim,
             }
         };
         match encode_player(&save) {

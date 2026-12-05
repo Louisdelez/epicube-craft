@@ -138,15 +138,18 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 puff(pos, Vec3::new(r() - 0.5, -0.1, r() - 0.5) * 0.3, 4.0 + r() * 3.0, if r() < 0.3 { WHITE_ASH } else { ASH }, 0.0);
             }
         }
-        bk::TORCH => {
-            let top = c + Vec3::Y * 0.2;
+        bk::TORCH | bk::COPPER_TORCH | shared::tamashii::TORCH => {
+            // Au mur, la flamme est plus haut, contre lui.
+            let at = shared::signal::attach_of(m);
+            let low = if b == bk::TORCH { 0.2 } else { 0.1 };
+            let top = c + if at == [0, -1, 0] { Vec3::Y * low } else { Vec3::new(at[0] as f32 * 0.3, low + 0.2, at[2] as f32 * 0.3) };
+            let flame = match b {
+                bk::TORCH => FLAME,
+                bk::COPPER_TORCH => GREEN_FLAME,
+                _ => SOUL_FLAME,
+            };
             puff(top, Vec3::ZERO, 0.6 + r() * 0.8, SMOKE, -0.4);
-            puff(top, Vec3::ZERO, 0.4 + r() * 0.4, FLAME, -0.05);
-        }
-        bk::COPPER_TORCH => {
-            let top = c + Vec3::Y * 0.1;
-            puff(top, Vec3::ZERO, 0.6 + r() * 0.8, SMOKE, -0.4);
-            puff(top, Vec3::ZERO, 0.4 + r() * 0.4, GREEN_FLAME, -0.05);
+            puff(top, Vec3::ZERO, 0.4 + r() * 0.4, flame, -0.05);
         }
         bk::SIGTORCH if m & 1 == 1 => {
             let at = shared::signal::attach_of(m);
@@ -167,12 +170,25 @@ pub fn animate(p: IVec3, a: &Around, r: &mut dyn FnMut() -> f32, out: &mut Vec<P
                 puff(p.as_vec3() + Vec3::new(r(), r() * 0.5 + 0.5, r()), Vec3::ZERO, 0.8 + r() * 0.6, BIG_SMOKE, -0.6);
             }
         }
-        // L'irori allume (le feu de camp) : une colonne de fumee qui monte haut, et parfois une braise.
-        bk::IRORI if m & 1 == 1 => {
-            puff(c + Vec3::new((r() - 0.5) * 0.6, 0.4, (r() - 0.5) * 0.6), Vec3::new(0.0, 1.2, 0.0), 5.0 + r() * 3.0, BIG_SMOKE, -0.05);
+        // L'irori allume (le feu de camp) : une colonne de fumee qui monte haut, et parfois une braise ; sur une botte
+        // de paille, c'est un signal, sa fumee monte bien plus haut (CampfireBlock.SIGNAL_FIRE).
+        _ if shared::tamashii::is_irori(b) && m & 1 == 1 => {
+            let signal = (a.get)(p.x, p.y - 1, p.z).0 == bk::WARA;
+            let life = if signal { 12.0 + r() * 6.0 } else { 5.0 + r() * 3.0 };
+            puff(c + Vec3::new((r() - 0.5) * 0.6, 0.4, (r() - 0.5) * 0.6), Vec3::new(0.0, 1.2, 0.0), life, BIG_SMOKE, -0.05);
             if r() < 0.3 {
-                puff(c + Vec3::Y * 0.4, Vec3::new(r() - 0.5, 2.0, r() - 0.5), 1.0, LAVA, 4.0);
+                let ember = if b == shared::tamashii::IRORI { SOUL_FLAME } else { LAVA };
+                puff(c + Vec3::Y * 0.4, Vec3::new(r() - 0.5, 2.0, r() - 0.5), 1.0, ember, 4.0);
             }
+        }
+        // L'obsidienne en larmes : une larme violette tombe parfois de son dessous (DRIPPING_OBSIDIAN_TEAR).
+        shared::tamashii::NAMIDA if r() < 0.1 && (a.get)(p.x, p.y - 1, p.z).0 == bk::AIR => {
+            let life = fall_time(a, p.x, p.y, p.z, 10.0);
+            puff(p.as_vec3() + Vec3::new(0.2 + r() * 0.6, -0.05, 0.2 + r() * 0.6), Vec3::ZERO, life, PORTAL, 10.0);
+        }
+        // Le tōrō de rappel charge : des volutes violettes qui montent (RespawnAnchorBlock.animateTick).
+        shared::tamashii::ANCHOR if shared::tamashii::charge(m) > 0 && r() < 0.3 => {
+            puff(p.as_vec3() + Vec3::new(r(), 1.0, r()), Vec3::new(0.0, 0.6 + r() * 0.4, 0.0), 1.0 + r(), PORTAL, 0.0);
         }
         // Fourneau, tatara et shichirin allumes : de la fumee et une flamme devant la gueule.
         _ if shared::ro::is_oven(b) && m & shared::ro::LIT != 0 && r() < 0.6 => {

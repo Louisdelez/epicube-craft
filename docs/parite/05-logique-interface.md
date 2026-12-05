@@ -24,9 +24,9 @@ F6…) renvoie au lot du Suivi qui a fait la chose.
 
 | Domaine | Éléments | `identique` | `différent` | `absent` |
 |---|---:|---:|---:|---:|
-| A — Logique des blocs | 216 | 197 (91 %) | 16 (7 %) | 3 (1 %) |
+| A — Logique des blocs | 216 | 198 (92 %) | 15 (7 %) | 3 (1 %) |
 | B — Interface et contrôle | 236 | 144 (61 %) | 45 (19 %) | 47 (20 %) |
-| **Total** | **452** | **341 (75 %)** | **61 (13 %)** | **50 (11 %)** |
+| **Total** | **452** | **342 (76 %)** | **60 (13 %)** | **50 (11 %)** |
 
 (Inventaire du 1er décembre : 141 identiques, 101 différents, 203 absents sur 445.)
 
@@ -135,7 +135,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Comparateur : lecture d'un conteneur ⌊1 + moyenne × 14⌋ | mesurer un stock | `fullness` `shared/src/signal.rs:260` | `identique` | — |
 | Comparateur : entrées latérales = toute source forte (levier, torche…) | comparer à n'importe quoi | de côté, tout ce qui émet : fil, relais, balance, levier, lanterne, sceau… (`comparator_inputs`, C12a) | `identique` | — |
 | Comparateur : lecture à travers un bloc plein | lire un coffre derrière un mur | conteneur ou tokonoma lus derrière un bloc plein (`comparator_inputs`, C12a) | `identique` | — |
-| Comparateur : blocs lus (gâteau, chaudron, cadre, ruche, lutrin, bibliothèque sculptée…) | nombreuses horloges et serrures | coffres, distributeurs, trémie, alambic, shodana, kendai, chikuonki, haniwa, kagami-mochi, artisan, tana, fours, compost, ampoule, karakuri, mimi-goke, kama, ruches, rail guetteur, tokonoma (`comparator_inputs`) | `différent` : manquent le daiza (cadre de portail avec œil : 15) et le cœur de kodama ; l'ancre de réapparition n'existe pas | Ajouter cadre kakejiku, ruche, pupitre… |
+| Comparateur : blocs lus (gâteau, chaudron, cadre, ruche, lutrin, bibliothèque sculptée…) | nombreuses horloges et serrures | coffres, distributeurs, trémie, alambic, shodana, kendai, chikuonki, haniwa, kagami-mochi, artisan, tana, fours, compost, ampoule, karakuri, mimi-goke, kama, ruches, rail guetteur, tokonoma (`comparator_inputs`) | `différent` : manquent le daiza (cadre de portail avec œil : 15) et le cœur de kodama ; le tōrō de rappel est lu (0 à 15 selon sa charge, G4) | Ajouter cadre kakejiku, ruche, pupitre… |
 | Observateur : 2 ticks puis impulsion 2 ticks | détecter un changement de bloc | daruma guetteur `signal.rs:250-265,545-551` | `identique` | — |
 | Observateur déplacé par un piston : impulsion | machines volantes | `signal.rs:627-632` | `identique` | — |
 
@@ -343,7 +343,7 @@ recettes** et les **onglets du créatif**, et quelques touches de l'écran de je
 | Puissance TNT 4 | minage, piège | feux d'artifice 4 `sim.rs:47` | `identique` | — |
 | Puissance creeper 3, mèche 1,5 s | danger | bombyx 3, 1,5 s `mobs.rs:376-381,550` | `identique` | — |
 | Lit hors de l'Overworld : puissance 5 | piège de dimension | futon hors de la surface : 5, avec le feu (`server/src/lib.rs`, C4) | `identique` | — |
-| Autres puissances (cristal 6, wither 7, ancre 5, boule de feu 1 avec feu) | contenus | cristal du Ryūjin 6, Orochi 7, boule de l'ōkubi 1 avec feu (`explode_with`) | `différent` : pas d'ancre de réapparition (5) | — |
+| Autres puissances (cristal 6, wither 7, ancre 5, boule de feu 1 avec feu) | contenus | cristal du Ryūjin 6, Orochi 7, boule de l'ōkubi 1 avec feu (`explode_with`) ; tōrō de rappel 5 avec feu, sans dégâts aux blocs si de l'eau le touche (`anchor_blow`, `server/src/tamashii.rs`, G4) | `identique` | — |
 | Rayons 16×16×16, puissance × (0,7–1,3), pas de 0,3, perte (résistance + 0,3) × 0,3 | forme du cratère | 1 352 rayons, force r × (0,7–1,3), perte (résistance + 0,3) × 0,3 + 0,225 par pas de 0,3 (`explode_with`, `server/src/mobs.rs`, C4) | `identique` | — |
 | Résistance aux explosions par bloc (pierre 6, obsidienne 1 200, eau 100) | abris, murs | résistance de la fiche de chaque bloc (`shared/src/props.rs`, C4) | `identique` | — |
 | Pas de dégâts aux blocs dans l'eau | canons, minage sous l'eau | rien sous l'eau (C4) | `identique` | — |

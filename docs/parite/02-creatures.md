@@ -24,7 +24,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 
 - **161 types d'entités** dans `world/entity/EntityTypeIds.java`, dont `minecraft:player` mis à part (domaine
   « joueur »). **160 éléments comptés.**
-- **Identiques : 104 (65 %).** **Différents : 44 (28 %).** **Absents : 12 (8 %).** (Après G3.)
+- **Identiques : 105 (66 %).** **Différents : 43 (27 %).** **Absents : 12 (8 %).** (Après G4.)
   (Le 1er décembre : 0 / 23 / 137.)
 - Epicube numérote aujourd'hui ses créatures de 0 à 114 (`shared/src/mobs.rs` ; certains numéros ne sont que des
   modèles ou des poses : 11, 26-29, 35, 37, 42-43…), plus 5 véhicules dérivés (200 à 204) et 18 genres de
@@ -39,7 +39,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 5. Créatures aquatiques | 13 | 6 | 7 | 0 |
 | 6. Monstres de la Surface et des grottes | 19 | 11 | 7 | 1 |
 | 7. Illageois et raids | 6 | 4 | 1 | 1 |
-| 8. Yomi (le Nether) | 9 | 4 | 5 | 0 |
+| 8. Yomi (le Nether) | 9 | 5 | 4 | 0 |
 | 9. Takamagahara (l'End) | 2 | 1 | 1 | 0 |
 | 10. Boss | 3 | 0 | 3 | 0 |
 | 11. PNJ et golems | 5 | 0 | 5 | 0 |
@@ -47,7 +47,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | 13. Véhicules | 29 | 26 | 1 | 2 |
 | 14. Décorations-entités | 7 | 4 | 1 | 2 |
 | 15. Objets-entités et entités techniques | 13 | 7 | 1 | 5 |
-| **Total** | **160** | **104** | **44** | **12** |
+| **Total** | **160** | **105** | **43** | **12** |
 
 ### Les 15 manques les plus importants (classés)
 
@@ -194,7 +194,7 @@ suivi, taille) est `mk::sheet`. Les projectiles sont des genres de `Proj` (`serv
 | `minecraft:piglin` | 16 PV, troc, colère collective, danse, petits montés sur hoglin | Inoshishi-bito `mk::INOSHISHI_BITO` (`server/src/mobs/inoshishibito.rs`, D12f) | `différent` | ne s'intéresse qu'au lingot ; table de troc avec substitutions ; ni danse, ni petits en jockey |
 | `minecraft:piglin_brute` | 50 PV, hache d'or, gardes des bastions | Inoshishi-musha `mk::INOSHISHI_MUSHA` (D12f, D12i) | `identique` | non sauvegardé (voir notes) |
 | `minecraft:zombified_piglin` | 20 PV, neutre, colère de groupe contre tout agresseur | Gaki `mk::GAKI` (`server/src/mobs/gaki.rs`, D12a) | `différent` | seuls les joueurs le fâchent (une créature qui le frappe, non) |
-| `minecraft:hoglin` | 40 PV, élevable, fuit les champignons tordus, portails, ancres | Yama-inoshishi `mk::YAMA_INOSHISHI` (`server/src/mobs/inoshishi.rs`, D12e) | `différent` | ne fuit que le voile des portails : ni l'asagi (le champignon tordu, E8a) ni l'ancre |
+| `minecraft:hoglin` | 40 PV, élevable, fuit les champignons tordus, portails, ancres | Yama-inoshishi `mk::YAMA_INOSHISHI` (`server/src/mobs/inoshishi.rs`, D12e) | `identique` | fuit le voile des portails, le champignon asagi et le tōrō de rappel (G4) |
 | `minecraft:zoglin` | hoglin zombifié, attaque tout | Tatari-gami `mk::TATARIGAMI` (D12e) | `identique` | — |
 | `minecraft:wither_skeleton` | 20 PV, épée, flétrissement, crâne ; vise les piglins | Gashadokuro `mk::GASHADOKURO` (`server/src/mobs/gashadokuro.rs`, D12d, D13f) | `différent` | ne s'en prend pas aux inoshishi-bito |
 

@@ -290,7 +290,7 @@ pub fn turn_meta(b: B, m: u8, mirror: u8, rotation: u8) -> u8 {
         return (m & !15) | turn16(m, mirror, rotation);
     }
     // Ce qui pend a un support (bits 1 a 3, l'ordre de `signal::ATTACH`) : seuls les murs tournent.
-    let attached = matches!(b, SIGTORCH | LEVER | HOOK | ROPE_LADDER) || is_button(b) || crate::copper::is_rod(b);
+    let attached = matches!(b, SIGTORCH | LEVER | HOOK | ROPE_LADDER | TORCH | COPPER_TORCH | crate::tamashii::TORCH) || is_button(b) || crate::copper::is_rod(b);
     if attached {
         let a = (m >> 1) & 7;
         return if (1..=4).contains(&a) { (m & !(7 << 1)) | (turn4(a - 1, mirror, rotation) + 1) << 1 } else { m };

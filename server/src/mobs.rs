@@ -3939,7 +3939,7 @@ impl Server {
                 let air = self.world.get(*p).is_some_and(|x| x.0 == AIR);
                 let floor = self.world.get(below).is_some_and(|(b, m)| blocks::solid(b, m));
                 if air && floor && self.rng.range(0, 3) == 0 {
-                    self.world.set(*p, FIRE, 0);
+                    self.place_fire(*p, 0);
                 }
             }
         }

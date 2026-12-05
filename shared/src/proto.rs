@@ -284,6 +284,9 @@ pub mod sound {
     /// L'autel des épreuves et le coffre scellé : eveil (0), lot rendu (1), autel maudit (2), sommeil (3), naissance (4),
     /// ofuda qui lache (5), clé tournee (6), lot du coffre (7), refus (8).
     pub const SHIREN: u8 = 125;
+    /// Les blocs des âmes : un irori s'allume (0), s'eteint (1) ; le tōrō de rappel se charge (2), garde le point de
+    /// reapparition (3), en perd une charge (4).
+    pub const TAMASHII: u8 = 126;
 }
 /// Taille maximale d'un skin envoye au serveur, en octets (une image PNG de 64 x 64).
 pub const MAX_SKIN: usize = 24 << 10;

@@ -24,7 +24,7 @@ Conventions :
 
 ## Résumé chiffré
 
-**231 éléments Minecraft** comparés : **134 identiques** (58 %), **90 différents** (39 %), **7 absents** (3 %).
+**231 éléments Minecraft** comparés : **137 identiques** (59 %), **88 différents** (38 %), **6 absents** (3 %) (après G4).
 Comptage fait par script sur les lignes des tableaux ci-dessous (la ligne des quatre biomes des îles extérieures
 de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » sont rangés en identique ou différent.
 
@@ -39,11 +39,11 @@ de l'End compte pour quatre). Les anciens statuts « proche » et « partiel » 
 | 7a. Placement des structures | 9 | 8 | 1 | 0 |
 | 7b. Ouvrages de la surface et souterrains | 24 | 8 | 16 | 0 |
 | 7c. Petits ouvrages de décoration | 6 | 1 | 5 | 0 |
-| 8a. Nether ↔ Yomi | 27 | 21 | 5 | 1 |
+| 8a. Nether ↔ Yomi | 27 | 24 | 3 | 0 |
 | 8b. End ↔ Takamagahara | 16 | 15 | 0 | 1 |
 | 9. Météo | 10 | 10 | 0 | 0 |
 | 10. Jour, nuit et lune | 6 | 6 | 0 | 0 |
-| **Total** | **231** | **134** | **90** | **7** |
+| **Total** | **231** | **137** | **88** | **6** |
 
 Lecture : tous les systèmes existent désormais (océans, météo, lune, types de monde, bordure réglable, Yomi et
 Zénith complets, structures de Minecraft). Les minerais, la météo, la lune, le Zénith et presque tout Yomi sont aux
@@ -69,8 +69,8 @@ des gabarits.
    bornés à leur chunk ; pas d'étapes de décoration nommées.
 7. **Vie et ambiance par contrée** : monstres de la surface par famille et non par pays, pas d'ours sur la banquise,
    ni ciel, ni brouillard, ni particules par contrée.
-8. **Yomi** : ancre de réapparition absente, torii qui ne s'allume qu'au briquet, recherche du torii d'arrivée à 16
-   blocs côté surface (Minecraft : 128).
+8. ~~**Yomi**~~ : fait en G4 (tōrō de rappel, torii ouvert par tout feu né dans le cadre, torii d'arrivée cherché à
+   128 blocs côté surface).
 9. **Types de monde** : monde d'un seul pays, monde-grotte et monde des nuages, grille de débogage ; le monde tatami
    sans structures ni décor ; première apparition sans recherche climatique.
 
@@ -319,10 +319,10 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | Élément Minecraft (nom interne) | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Portail : cadre d'obsidienne, intérieur 2..21 × 3..21 (`PortalShape`) | accès | torii — `torii_interior` de `server/src/realms.rs` | `identique` | — |
-| Allumage (briquet, boule de feu, feu) | ouvrir le portail | au briquet et aux hanabi — `light_torii` de `server/src/realms.rs`, appelé par `server/src/lib.rs` et `server/src/hanabi.rs` | `différent` : un feu né dans le cadre (propagation, lave, boule de feu) ne l'ouvre pas | — |
+| Allumage (briquet, boule de feu, feu) | ouvrir le portail | `light_torii` de `server/src/realms.rs` : au briquet et aux hanabi, et tout feu qui naît dans le cadre (`place_fire`, `fire_in_torii` de `server/src/feu.rs` : propagation, lave, boule de feu, explosion ; G4) | `identique` | — |
 | Temps de passage 80 ticks (4 s) en survie | éviter les passages involontaires | règles delai_torii (80 ticks) et delai_torii_creatif (0) — `tick_veils` de `server/src/realms.rs` | `identique` | — |
 | Échelle des coordonnées 1:8 (`coordinate_scale 8`) | voyage rapide | `YOMI_SCALE = 8` — `server/src/realms.rs` | `identique` | — |
-| Recherche du portail d'arrivée : rayon 128 côté surface, 16 côté Nether | relier deux portails | rayon 16 dans les deux sens — `arrive_torii` de `server/src/realms.rs` | `différent` : à la surface on recrée un torii là où MC aurait trouvé l'ancien | — |
+| Recherche du portail d'arrivée : rayon 128 côté surface, 16 côté Nether | relier deux portails | `arrive_torii` de `server/src/realms.rs` : 128 côté surface, 16 à Yomi, parmi les voiles recensés (`world::is_poi`) des chunks proches et de ceux déjà vus (chargés ou sauvés), le plus proche puis le plus bas (G4) | `identique` | — |
 | Portail créé s'il n'y en a pas (cadre 4 × 5, plateforme) | ne jamais rester bloqué | `arrive_torii` de `server/src/realms.rs` | `identique` | — |
 | Portail qui s'éteint si le cadre est cassé | règle du cadre | `veil_holds`, `tick_veils` — `server/src/realms.rs` | `identique` | — |
 | Hauteur logique 128, plafond | monde fermé | `gen::YOMI_TOP = 127` ; génération 2 : 128 blocs — `shared/src/meido.rs` (E8b) | `identique` | — |
@@ -330,7 +330,7 @@ Minecraft (`rock_blob`) ; la génération 1 garde ses filons en marche au hasard
 | Mer de lave (`sea_level 32`, lave jusqu'à Y 31) | danger, paysage | génération 2 : le vide sous 32 est de lave — `meido::LAVA_SEA` (E8b) | `identique` (génération 2) | — |
 | L'eau s'évapore (`water_evaporates`) | règle propre | le seau s'y vide sans rien poser — `server/src/lib.rs` | `identique` | — |
 | Les lits explosent (puissance 5, avec feu) | règle propre | futon : explosion de puissance 5, avec le feu, hors de la surface — `sleep` de `server/src/lib.rs` ; la natte goza s'y défait sans exploser | `identique` | — |
-| Ancre de réapparition (`respawn_anchor_works`) | réapparaître dans le Nether | — | `absent` | « Lanterne d'ancrage » (tōrō d'âmes) chargée de pierres d'âme |
+| Ancre de réapparition (`respawn_anchor_works`) | réapparaître dans le Nether | tōrō de rappel `tamashii::ANCHOR` : il ne sert qu'à Yomi et explose ailleurs (`server/src/tamashii.rs`, G4) | `identique` | « Lanterne d'ancrage » (tōrō d'âmes) chargée de pierres d'âme |
 | Lave rapide (`fast_lava` : 10 ticks au lieu de 30, coule sur 7 blocs au lieu de 3) | danger accru | à Yomi, la lave s'écoule en 10 ticks (30 à la surface), cherche la pente à 4 blocs et ne perd qu'un niveau par bloc — `server/src/sim.rs` (`fluid`) | `identique` | — |
 | Temps fixe, pas de lumière du ciel, pas de cycle | ambiance | `is_day` faux hors surface — `server/src/sim.rs` | `identique` | — |
 | Boussole et horloge folles | règle propre | hōi-ban, boussole des âmes et wadokei aux aiguilles affolées hors de leur monde (D14a, `server/src/hoiban.rs`) | `identique` | — |

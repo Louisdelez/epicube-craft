@@ -10,7 +10,7 @@ pub type B = u16;
 pub const HIGH: std::ops::Range<u16> = 2048..16384;
 
 /// Fin (exclue) des numeros deja donnes dans `HIGH` : chaque bloc ajoute prend le suivant.
-pub const HIGH_END: B = crate::ishi::END7;
+pub const HIGH_END: B = crate::tamashii::END;
 
 /// La tama du Ryujin (l'oeuf de dragon, DragonEggBlock) : posee sur le pilier de l'autel a la premiere victoire.
 /// Frappee ou touchee, elle saute ailleurs (jusqu'a 15 blocs de cote, 7 en hauteur) ; elle tombe comme le sable, et
@@ -1186,6 +1186,11 @@ pub mod t {
     pub const KAGI_ICON: u16 = ITEM_LATE7 + 28;
     /// L'icone de la hotaru-ya, dans une tuile restee libre de la troisieme page (rangee 9, colonne 8).
     pub const HOTARU_YA_ICON: u16 = PAGE3 + 296;
+    /// Les blocs des âmes : la lanterne d'onibi, le tsuri-dōrō d'onibi, l'obsidienne en larmes (rangee 9, colonnes
+    /// 9 a 11) ; l'irori d'onibi allume, le flanc du tōrō de rappel, son dessus a chaque charge et son dessous
+    /// (rangee 9, colonnes 16 a 23).
+    pub const TAMASHII0: u16 = PAGE3 + 297;
+    pub const TAMASHII1: u16 = PAGE3 + 304;
     /// L'icone de l'Œil de Ryūjin, apres celle du yoroi-kake.
     pub const RYUJIN_ME_ICON: u16 = ITEM_LATE7 + 27;
     pub const DESIGNS: u16 = PAGE4 + 704;
@@ -1270,7 +1275,7 @@ pub fn shape(b: B) -> Shape {
     match b {
         AIR => Shape::None,
         WATER | LAVA => Shape::Fluid,
-        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT => Shape::Cross,
+        SAPLING | WHEAT | CARROT | TORCH | COPPER_TORCH | LEVER | SIGTORCH | TALLGRASS | FLOWER | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | TEA | STEM | SUIKA_STEM | TAKENOKO | COBWEB | ONIBI | FIRE | REISHI | SATOKIBI | SHIITAKE | BENITENGU | CACTUS_FLOWER | KOMBU | AMAMO | HOZUKI | HOZUKI_PLANT | crate::tamashii::TORCH => Shape::Cross,
         b if crate::sango::is(b) && b >= crate::sango::START + 10 => Shape::Cross,
         WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO | HIGENE | FUKI | HAIGOKE_TARE | HIRUGI_TSURI => Shape::Cross,
         _ if crate::yomi::is_floor_plant(b) || crate::yomi::is_vine(b) => Shape::Cross,
@@ -1317,7 +1322,7 @@ pub fn shape(b: B) -> Shape {
         TRAPDOOR | IRON_TRAPDOOR => Shape::Trapdoor,
         _ if crate::copper::form(b) == Some(crate::copper::DOOR) => Shape::Door,
         _ if crate::copper::form(b) == Some(crate::copper::TRAPDOOR) => Shape::Trapdoor,
-        IRON_CHAIN | LANTERN | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::shiren::KAKU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
+        IRON_CHAIN | LANTERN | crate::tamashii::TORO | RYU_TAMA | crate::shakujo::SHAKUJO | WISTERIA | crate::glycine::BUD | crate::kanju::KANJU | crate::shiren::KAKU | crate::umihotaru::UMIHOTARU | STALACTITE | crate::kanketsu::TOGE | CRYSTAL | crate::suisho::BUD_S | crate::suisho::BUD_M | crate::suisho::BUD_L => Shape::Model,
         _ if crate::jubako::is(b) => crate::jubako::shape(),
         _ if crate::dokuro::is(b) => Shape::Model,
         _ if crate::copper::form(b) == Some(crate::copper::BARS) => Shape::Pane,
@@ -2085,7 +2090,7 @@ pub fn massive(b: B, m: u8) -> bool {
 pub fn model_kind(b: B) -> u8 {
     match b {
         IRON_CHAIN => crate::copper::CHAIN,
-        LANTERN => crate::copper::LANTERN,
+        LANTERN | crate::tamashii::TORO => crate::copper::LANTERN,
         RYU_TAMA => crate::copper::EGG,
         _ if crate::jubako::is(b) => crate::copper::JUBAKO,
         _ if crate::dokuro::is(b) => crate::copper::SKULL,
@@ -2183,7 +2188,7 @@ pub fn is_dirt(b: B) -> bool {
 pub fn washed_away(b: B) -> bool {
     matches!(
         b,
-        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
+        TALLGRASS | FLOWER | SAPLING | WHEAT | CARROT | SOY | KABU | KOKEMOMO | KAGARI_NAE | UTSUBO_NAE | STEM | SUIKA_STEM | TEA | LOTUS | TORCH | COPPER_TORCH | crate::tamashii::TORCH | SIGTORCH | WIRE | LEVER | BUTTON | REPEATER | COMPARATOR
             | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL | TRIPWIRE | HOOK | COBWEB | TATAMI | ONIBI | FIRE | REISHI
             | SHIITAKE | BENITENGU | SARU | CACTUS_FLOWER | SNOW_LAYER | TSUTA | HOZUKI | HOZUKI_PLANT | MOSS_CARPET | HAIGOKE_SHIKI | HAIGOKE_SHIKI_UE
             | WARABI | KAYA | ZENMAI | KAREKI | SASA | KARESHIBA | KARE_SUSUKI | HOTARUBUKURO
@@ -2224,6 +2229,9 @@ pub const CROP_RIPE: u8 = 7;
 pub fn emit(b: B, m: u8) -> u8 {
     match b {
         FURNACE | SMOKER | TATARA | LAMP | SIGTORCH if m & 1 == 0 => 0,
+        // Le foyer irori n'eclaire qu'allume (CampfireBlock.LIT) ; le tōrō de rappel selon sa charge.
+        IRORI if m & 1 == 0 => 0,
+        crate::tamashii::IRORI | crate::tamashii::ANCHOR => crate::tamashii::emit(b, m).unwrap_or(0),
         // La liane hozuki n'eclaire que par ses lanternes mures (CaveVines.emission).
         HOZUKI | HOZUKI_PLANT if m & HOZUKI_LIT == 0 => 0,
         // L'ampoule d'akagane n'eclaire qu'allumee : 15, 12, 8 ou 4 selon sa patine (sa fiche).
@@ -2279,6 +2287,10 @@ pub fn tile(b: B, m: u8, f: usize) -> u16 {
     }
     // Les blocs de Yomi.
     if let Some(tile) = crate::yomi::tile(b, m, f) {
+        return tile;
+    }
+    // Les blocs des âmes.
+    if let Some(tile) = crate::tamashii::tile(b, m, f) {
         return tile;
     }
     // Une pierre a ishi-mushi a l'air de sa pierre hote.

@@ -586,7 +586,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                     Shape::Cross => {
                         let tl = tile(b, m, 0);
                         // Levier et lanterne hitodama s'accrochent aussi aux murs (et le levier au plafond).
-                        let a = if matches!(b, LEVER | SIGTORCH) { shared::signal::attach_of(m) } else { [0, -1, 0] };
+                        let a = if matches!(b, LEVER | SIGTORCH | TORCH | COPPER_TORCH | shared::tamashii::TORCH) { shared::signal::attach_of(m) } else { [0, -1, 0] };
                         let (ox, oz) = (a[0] as f32 * 0.3, a[2] as f32 * 0.3);
                         let lift = if a[1] == 0 { 0.2 } else { 0.0 };
                         let (y0, y1) = if a[1] > 0 { (wy + 1.0, wy) } else { (wy + lift, wy + 1.0 + lift) };
@@ -598,7 +598,7 @@ pub fn mesh_chunk(chunks: &HashMap<(i32, i32), Chunk>, cx: i32, cz: i32, tint: O
                                 [wx + p0.0 + ox, y1, wz + p0.1 + oz],
                             ];
                             // Seul le haut des plantes se balance ; lanternes et leviers restent fixes.
-                            let sway = if matches!(b, TORCH | SIGTORCH | LEVER) { 0 } else { 128 };
+                            let sway = if matches!(b, TORCH | COPPER_TORCH | shared::tamashii::TORCH | SIGTORCH | LEVER) { 0 } else { 128 };
                             let top = [own[0], own[1], 0, sway];
                             quad(&mut out.ov, &mut out.oi2, pos, tl, [[255; 4]; 4], [own, own, top, top]);
                         }

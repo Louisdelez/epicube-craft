@@ -759,7 +759,7 @@ fn place_ruin(r: &mut Region, ruin: &Ruin) {
         for dy in 0..=top {
             let p = w(u, 0, y0 + dy);
             match crate::structures::ruin_frame(u, dy, ruin.giant, ruin.seed) {
-                Some(true) => r.set(p, OBSIDIAN, 0),
+                Some(true) => r.set(p, crate::structures::ruin_frame_block(u, dy, ruin.seed), 0),
                 Some(false) if dy > 0 && r.get(p) != BEDROCK => r.set(p, AIR, 0),
                 _ => {}
             }

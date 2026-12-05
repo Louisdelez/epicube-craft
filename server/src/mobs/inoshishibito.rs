@@ -89,7 +89,7 @@ pub(crate) fn golden(id: u16) -> bool {
 }
 
 /// La table de troc (barter.json) : le poids de chaque lot, sur 459. Ce qui n'existe pas encore chez nous est
-/// remplace : le quartz et la charge de feu par le cristal de braise, l'obsidienne pleureuse par l'obsidienne, la
+/// remplace : le quartz et la charge de feu par le cristal de braise, la
 /// fleche spectrale par la fleche, la pierre noire par la roche de Yomi. La brique du Nether est le kuro-renga.
 pub(crate) fn barter(rng: &mut Rng) -> Stack {
     let soul = |rng: &mut Rng| shared::ench::Ench::NONE.with(shared::ench::SOUL_SPEED, rng.range(1, 4) as u8);
@@ -117,7 +117,7 @@ pub(crate) fn barter(rng: &mut Rng) -> Stack {
         7 => Stack::new(items::STRING, n(rng, 3, 9)),
         8 => Stack::new(items::EMBER_CRYSTAL, n(rng, 5, 12)),
         9 => Stack::new(OBSIDIAN as u16, 1),
-        10 => Stack::new(OBSIDIAN as u16, n(rng, 1, 3)),
+        10 => Stack::new(shared::tamashii::NAMIDA as u16, n(rng, 1, 3)),
         11 => Stack::new(items::EMBER_CRYSTAL, 1),
         12 => Stack::new(items::LEATHER, n(rng, 2, 4)),
         13 => Stack::new(SOUL_SAND as u16, n(rng, 2, 8)),

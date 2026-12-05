@@ -320,7 +320,18 @@ impl Server {
 
     /// Un irori a 5 blocs au plus sous la ruche l'enfume (CampfireBlock.isSmokeyPos).
     pub(crate) fn smoked(&self, p: [i32; 3]) -> bool {
-        (1..=5).any(|d| self.world.get([p[0], p[1] - d, p[2]]).is_some_and(|(b, _)| b == IRORI))
+        // Un foyer allume, ordinaire ou d'onibi ; un bloc plein arrete la fumee, sauf celle du foyer juste dessous.
+        let lit = |q: Option<(blocks::B, u8)>| q.is_some_and(|(b, m)| shared::tamashii::is_irori(b) && m & 1 == 1);
+        for d in 1..=5 {
+            let q = self.world.get([p[0], p[1] - d, p[2]]);
+            if lit(q) {
+                return true;
+            }
+            if q.is_some_and(|(b, m)| blocks::solid(b, m)) {
+                return lit(self.world.get([p[0], p[1] - d - 1, p[2]]));
+            }
+        }
+        false
     }
 
     /// Clic droit sur un nid ou une su-bako plein de miel : cisailles ou tokkuri. Vrai s'il s'est passe quelque chose.
@@ -462,9 +473,9 @@ mod tests {
         assert!(srv.clients[&1].effects.list.iter().any(|e| e.kind == shared::effects::POISON));
         assert!(srv.mobs.iter().any(|b| b.bee.stung));
 
-        // Avec un irori dessous, la recolte au tokkuri se fait en paix.
+        // Avec un irori allume dessous, la recolte au tokkuri se fait en paix.
         let (mut srv, hive) = meadow();
-        srv.world.set([8, 300, 8], IRORI, 0);
+        srv.world.set([8, 300, 8], IRORI, 1);
         srv.world.set(hive, BEEHIVE, blocks::hive_meta(0, 5));
         srv.world.hives.insert(hive, vec![Occupant { nectar: false, ticks: 0, min: 600, hp: 10.0 }]);
         let _rx = player(&mut srv, [10.5, 301.0, 8.5], Some(Stack::new(items::TOKKURI, 2)));

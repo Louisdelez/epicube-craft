@@ -39,12 +39,12 @@ pub fn material(b: B) -> (&'static str, &'static str) {
         BEE_NEST | BEEHIVE | WAX_BLOCK => ("bois", "bois"),
         SAND | AKASUNA | GRAVEL | SOUL_SAND | shared::hakkutsu::HORI_SUNA | shared::hakkutsu::HORI_JARI => ("sable", "terre"),
         SNOW | SNOW_LAYER | shared::kori::KONAYUKI => ("neige", "terre"),
-        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
+        PLANKS | LOG | CRAFT | CHEST | BAMBOO | COMPOSTER | NOTE | TARGET | DOOR | TRAPDOOR | LEVER | TORCH | COPPER_TORCH | shared::tamashii::TORCH | shared::tamashii::IRORI | SIGTORCH | SUNDIAL | VERMILION | BOOKSHELF | EXPLOSIVE
         | BONE_BLOCK | HOOK | TRAPPED_CHEST | WOOD_BUTTON | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | KAKAO | SARU | KODAMA => ("bois", "bois"),
         GLASS | ICE | shared::kori::ASSHUKU | shared::kori::AOGORI | LAMP | CRYSTAL | ONIBI | ABYSS_PORTAL | ZENITH_PORTAL | GATEWAY => ("pierre", "verre"),
         IRON_BLOCK | VOLT_BLOCK | SATETSU | ANVIL | PISTON | STICKY_PISTON | PISTON_HEAD | DROPPER | HOPPER | OBSERVER | RAIL | POWERED_RAIL | ACTIVATOR_RAIL
         | DETECTOR_RAIL | SPAWNER | REPEATER | COMPARATOR | BUTTON | PLATE | LIGHT_PLATE | HEAVY_PLATE | IRON_DOOR | IRON_TRAPDOOR | KAMA | GOLD_BLOCK | DIAMOND_BLOCK
-        | IRON_BARS | IRON_CHAIN | LANTERN => ("pierre", "metal"),
+        | IRON_BARS | IRON_CHAIN | LANTERN | shared::tamashii::TORO => ("pierre", "metal"),
         WOOL | COBWEB | TRIPWIRE | WIRE => ("sable", "tissu"),
         // Le futon est d'etoffe ; la natte goza, de paille ; la bougie se pose comme un petit objet de bois.
         GOZA => ("herbe", "terre"),
@@ -80,7 +80,8 @@ pub fn material(b: B) -> (&'static str, &'static str) {
 /// Bloc qui fait du bruit en continu : 0 = feu, 1 = eau, 2 = lave.
 pub fn emitter(b: B, m: u8) -> Option<usize> {
     match b {
-        TORCH | COPPER_TORCH | IRORI | EMBER | ONIBI => Some(0),
+        TORCH | COPPER_TORCH | shared::tamashii::TORCH | EMBER | ONIBI => Some(0),
+        IRORI | shared::tamashii::IRORI if m & 1 == 1 => Some(0),
         FURNACE | SMOKER | TATARA if m & 1 == 1 => Some(0),
         WATER => Some(1),
         LAVA => Some(2),
@@ -656,6 +657,15 @@ pub fn server(kind: u8, pitch: u8, at: Vec3) {
             6 => audio::play_tuned("pose", Some(at), 0.8, 0.7, audio::RANGE),
             7 => audio::play_tuned("pose", Some(at), 0.6, 1.2, audio::RANGE),
             _ => audio::play_tuned("pose", Some(at), 0.5, 0.5, audio::RANGE * 0.6),
+        },
+        // Les blocs des âmes : l'irori s'allume (0, un souffle de flamme) ou s'eteint (1, un gresillement) ; le tōrō de
+        // rappel se charge (2, un gong qui monte), garde le point (3, un gong grave), perd une charge (4).
+        kind::TAMASHII => match pitch {
+            0 => audio::play_tuned("wanyudo", Some(at), 0.6, 1.1, audio::RANGE),
+            1 => audio::play_tuned("lame", Some(at), 0.6, 1.7, audio::RANGE),
+            2 => audio::play_tuned("gong", Some(at), 0.7, 1.2, audio::RANGE),
+            3 => audio::play_tuned("gong", Some(at), 0.8, 0.7, audio::RANGE),
+            _ => audio::play_tuned("gong", Some(at), 0.6, 0.9, audio::RANGE),
         },
         // Une bougie se pique dans un kagami-mochi (0) : un petit bruit mou.
         kind::KAGAMI => audio::play_tuned("pose", Some(at), 0.6, 1.3, audio::RANGE * 0.6),

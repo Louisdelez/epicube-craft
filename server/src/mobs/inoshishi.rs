@@ -4,8 +4,8 @@
 //!   plus 0 a 5) et projette sa victime en l'air (HoglinBase.throwTarget) ; le petit ne frappe que d'un demi-point,
 //!   sans projeter, et n'attaque pas ;
 //! - frappe, l'adulte s'en prend a qui l'a frappe et y entraine les adultes qui le voient ; le petit s'enfuit ;
-//! - il fuit le voile d'un portail de Yomi a 8 blocs (4 en hauteur) et n'attaque pas tant qu'il en est pres
-//!   (hoglin_repellents) ;
+//! - il fuit le voile d'un portail de Yomi, le champignon asagi (en pot aussi) et le tōrō de rappel a 8 blocs (4 en
+//!   hauteur), et n'attaque pas tant qu'il en est pres (hoglin_repellents) ;
 //! - le lycoris rouge (le champignon carmin) le fait suivre et s'accoupler ; un sur cinq nait petit ;
 //! - hors de Yomi, au bout de 15 s, il se change en tatari-gami (Hoglin.finishConversion) ;
 //! - il laisse 2 a 4 viandes (cuites s'il brulait) et 0 a 1 cuir, plus 0 a 1 par niveau de Butin chacun ; le petit,
@@ -89,7 +89,8 @@ impl Server {
         }
     }
 
-    /// Le voile de portail le plus proche, a 8 blocs (4 en hauteur), cherche toutes les secondes.
+    /// Ce qu'il fuit le plus proche, a 8 blocs (4 en hauteur), cherche toutes les secondes : le voile d'un portail, le
+    /// champignon asagi (en pot aussi), le tōrō de rappel.
     fn boar_repellent(&self, at: Vec3) -> Option<Vec3> {
         let c = cell(at);
         let mut best: Option<(f64, Vec3)> = None;
@@ -97,7 +98,13 @@ impl Server {
             for dz in -8..=8 {
                 for dx in -8..=8 {
                     let p = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    if self.world.get(p).is_some_and(|(b, m)| b == ABYSS_PORTAL && m & 2 != 0) {
+                    let repels = |(b, m): (blocks::B, u8)| {
+                        (b == ABYSS_PORTAL && m & 2 != 0)
+                            || b == shared::yomi::ASAGI_TAKE
+                            || b == shared::tamashii::ANCHOR
+                            || (b == shared::hachi::HACHI && shared::hachi::plant(m) == Some(shared::yomi::ASAGI_TAKE))
+                    };
+                    if self.world.get(p).is_some_and(repels) {
                         let v = Vec3::new(p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5);
                         let d = v.distance_squared(at);
                         if best.is_none_or(|(bd, _)| d < bd) {

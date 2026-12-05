@@ -694,6 +694,11 @@ impl World {
         }
     }
 
+    /// Un chunk deja sauve sur le disque (sans le charger).
+    pub fn on_disk(&self, key: (i32, i32)) -> bool {
+        self.chunk_path(key).is_some_and(|p| p.exists())
+    }
+
     fn chunk_path(&self, key: (i32, i32)) -> Option<PathBuf> {
         let prefix = if self.dim == 0 { String::new() } else { format!("d{}_", self.dim) };
         self.dir.as_ref().map(|d| d.join(format!("{prefix}c_{}_{}.bin", key.0, key.1)))
@@ -1160,7 +1165,8 @@ mod tests {
 /// n'est plus connue quand il est remplace : 255 laisse passer tout futon) ; et le phare tōrō, qui agit dans les
 /// chunks charges (voir `toro`).
 pub fn is_poi(b: blocks::B, m: u8) -> bool {
-    shared::trade::profession_of_site(b).is_some() || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
+    // Le voile des torii aussi, que l'on cherche en arrivant d'un autre monde (PoiTypes.NETHER_PORTAL).
+    shared::trade::profession_of_site(b).is_some() || b == blocks::ABYSS_PORTAL || b == blocks::BONSHO || b == shared::toro::TORO || b == shared::kanju::KANJU || shared::sasayaki::is_sensor(b) || b == shared::sasayaki::SAKEBI || (shared::dyes::futon_color(b).is_some() || b == blocks::BED) && (m == 255 || m & blocks::BED_HEAD != 0 || m & blocks::BED_PAIR == 0)
 }
 
 /// Un lieu de travail recense de ce bloc.

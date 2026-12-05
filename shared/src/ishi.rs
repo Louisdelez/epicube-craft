@@ -406,7 +406,7 @@ pub fn wall_meta(above: B, am: u8) -> u8 {
         return 0;
     }
     let tall = crate::tsuta::full_face(above, am, [0, -1, 0]);
-    let forced = is_wall(above) || matches!(above, TORCH | SIGTORCH | COPPER_TORCH | TRIPWIRE | PLATE) || is_plate(above) || is_banner(above) || crate::woods::is_sign(above);
+    let forced = is_wall(above) || matches!(above, TORCH | SIGTORCH | COPPER_TORCH | crate::tamashii::TORCH | TRIPWIRE | PLATE) || is_plate(above) || is_banner(above) || crate::woods::is_sign(above);
     let centered = boxes(above, am, true, |_, _| AIR).iter().any(|x| x[1] <= 0.0 && x[0] <= 0.4375 && x[3] >= 0.5625 && x[2] <= 0.4375 && x[5] >= 0.5625);
     (tall as u8) | ((forced || (centered && !tall)) as u8) << 1
 }

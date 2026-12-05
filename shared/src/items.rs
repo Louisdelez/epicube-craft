@@ -1376,7 +1376,7 @@ fn center_support(b: B) -> bool {
 /// Direction du bloc qui porte `b` : le sol, sauf pour ce qui s'accroche aux murs.
 pub fn support_dir(b: B, m: u8) -> [i32; 3] {
     match b {
-        LEVER | SIGTORCH | HOOK | ROPE_LADDER => crate::signal::attach_of(m),
+        LEVER | SIGTORCH | HOOK | ROPE_LADDER | TORCH | COPPER_TORCH | crate::tamashii::TORCH => crate::signal::attach_of(m),
         _ if is_button(b) => crate::signal::attach_of(m),
         // La stalactite tient au plafond.
         STALACTITE | crate::kanketsu::TOGE if m & 1 == 1 => [0, 1, 0],
@@ -1476,7 +1476,7 @@ pub fn support_ok(b: B, below: B) -> bool {
         TATAMI => solid(below, 0),
         // Le mosen tient sur tout ce qui n'est pas de l'air (CarpetBlock.canSurvive).
         _ if crate::dyes::carpet_color(b).is_some() || b == MOSS_CARPET => below != AIR,
-        TORCH | COPPER_TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
+        TORCH | COPPER_TORCH | crate::tamashii::TORCH | LEVER | SIGTORCH | WIRE | REPEATER | COMPARATOR | HOOK | RAIL | POWERED_RAIL | DETECTOR_RAIL | ACTIVATOR_RAIL => opaque(below) || crate::dyes::is_glass(below),
         _ if is_button(b) || is_plate(b) => opaque(below) || crate::dyes::is_glass(below),
         // Le tsuri-doro veut un appui en son milieu : un bloc plein, une cloison, des barreaux, une palissade, une
         // chaine ou un hiraishin (LanternBlock.canSurvive) ; les bougies aussi (CandleBlock.canSurvive).
@@ -1660,7 +1660,7 @@ pub fn break_time_at(b: B, m: u8, held: Option<Id>, efficiency: u8) -> Option<f6
 /// la Fortune multiplie ce que donnent les minerais.
 pub fn drops_with(b: B, m: u8, rng: &mut Rng, ench: Ench) -> Vec<Stack> {
     use crate::ench as e;
-    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA | CRIMSON_MOSS | crate::yomi::ASAGI_KOKE | crate::yomi::SEKIEI_ORE | crate::yomi::ME)
+    let silky = crate::dyes::is_glass(b) || crate::dyes::is_pane(b) || foliage(b) || crate::kori::is_ice(b) || matches!(b, STONE | SLATE | GRASS | GLASS | ICE | SNOW | SNOW_LAYER | SNOW_BLOCK | COAL_ORE | DIAMOND_ORE | VOLT_ORE | GOLD_ORE | IRON_ORE | COPPER_ORE | GUNJO_ORE | crate::maizokin::MAIZOKIN | CRYSTAL | GLOW_MOSS | BOOKSHELF | COBWEB | BEE_NEST | NENDO | FUYODO | KINSHI | SUIKA | ONI_SHIITAKE | ONI_BENITENGU | KINOKO_E | SASA | KARESHIBA | KARE_SUSUKI | HIGENE | HAIGOKE_TARE | KODAMA | CRIMSON_MOSS | crate::yomi::ASAGI_KOKE | crate::yomi::SEKIEI_ORE | crate::yomi::ME | IRORI | crate::tamashii::IRORI)
         || crate::mods::with(b, |_| ()).is_some();
     // Les oeufs d'umigame ne se prennent qu'au Toucher de soie, tous ensemble.
     if b == UMIGAME_TAMAGO {
@@ -1943,6 +1943,9 @@ pub fn drops(b: B, m: u8, rng: &mut Rng) -> Vec<Stack> {
             }
         }
         crate::shinbitsu::SHINBITSU => one(OBSIDIAN as Id, 8),
+        // Le foyer irori rend deux charbons, celui d'onibi sa terre des âmes (CampfireBlock : sauf au Toucher de soie).
+        IRORI => one(COAL, 2),
+        crate::tamashii::IRORI => one(crate::yomi::TAMA_TSUCHI as Id, 1),
         // La tige de glycine celeste donne une peche une fois sur deux (0 ou 1, comme le chorus).
         WISTERIA => {
             if rng.chance(0.5) {
@@ -2120,6 +2123,9 @@ pub fn name(id: Id) -> String {
         return n;
     }
     if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::yomi::name(id as B)).flatten() {
+        return n.to_string();
+    }
+    if let Some(n) = crate::blocks::is_block_item(id).then(|| crate::tamashii::name(id as B)).flatten() {
         return n.to_string();
     }
     if let Some(n) = crate::mushi::name(id as B) {

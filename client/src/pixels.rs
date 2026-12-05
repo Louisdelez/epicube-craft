@@ -892,6 +892,83 @@ fn woods(img: &mut Img) {
     foliage(KAEDE_GOLD_PAL, w::KAEDE, 880).blit(img, w::tile_of(w::KAEDE, w::T_GOLD), 255);
     bamboo_tiles(img);
     yomi_tiles(img);
+    tamashii_tiles(img);
+}
+
+/// Les blocs des âmes (G4) : la lanterne et le tsuri-dōrō d'onibi a flamme bleue, l'obsidienne en larmes et ses
+/// coulees violettes, l'irori d'onibi allume, le tōrō de rappel (son flanc d'obsidienne fendu de lumiere, son dessus
+/// a quatre fenetres qui s'allument une a une avec sa charge, son dessous).
+fn tamashii_tiles(img: &mut Img) {
+    Canvas::tiled(&BONBORI, &[('k', 0x2E3A5E), ('y', 0xD8F4FF), ('f', 0x5AD8FF), ('t', 0x3A2A22)]).blit(img, t::TAMASHII0, 255);
+    let mut soul = STEEL_PAL.to_vec();
+    soul.push(('l', 0x5AD8FF));
+    soul.push(('f', 0xD8F8FF));
+    Canvas::tiled(&TSURIDORO, &soul).blit(img, t::TAMASHII0 + 1, 255);
+    let obsidian = || {
+        Canvas::tiled(&STONE, OBSIDIAN_PAL)
+            .sprinkle(&["c"], OBSIDIAN_PAL, 26, 41)
+            .sprinkle(&["a"], OBSIDIAN_PAL, 20, 42)
+            .sprinkle(&["cc", "c."], OBSIDIAN_PAL, 5, 43)
+            .sprinkle(&["d"], OBSIDIAN_PAL, 10, 44)
+            .sprinkle(&["m.", "mm"], OBSIDIAN_PAL, 3, 45)
+    };
+    // Les larmes : des coulees d'un violet vif, plus claires a leur tete, sur une colonne sur quatre.
+    let tears = drawn(true, |x, y| {
+        let col = x as i32 / 2;
+        let h = hash(col, 0, 0, 1301);
+        if h % 4 != 0 {
+            return 0;
+        }
+        let start = ((h >> 8) % 32) as f32;
+        let len = 4.0 + ((h >> 4) % 9) as f32;
+        let d = (y - start).rem_euclid(32.0);
+        if d < len {
+            0xFF00_0000 | if d < 1.5 { 0xE2A8FF } else if d < len * 0.5 { 0xA24CF0 } else { 0x7A2AC8 }
+        } else {
+            0
+        }
+    });
+    obsidian().over(&tears).blit(img, t::TAMASHII0 + 2, 255);
+    irori_fire(true, [0xFFD8_F8FF, 0xFF5A_D8FF, 0xFF1E_6E9E]).blit(img, t::TAMASHII1, 255);
+    // Le tōrō de rappel : l'obsidienne en larmes, ceinte d'un cadre de pierre sombre ; une fente de lumiere au flanc.
+    let frame = drawn(true, |x, y| {
+        let edge = x.min(y).min(32.0 - x).min(32.0 - y);
+        if edge < 2.0 {
+            0xFF22_1A2E
+        } else if edge < 3.0 {
+            0xFF4A_3A66
+        } else {
+            0
+        }
+    });
+    let slit = drawn(true, |x, y| if (14.0..18.0).contains(&x) && (8.0..24.0).contains(&y) { if (15.0..17.0).contains(&x) { 0xFFFF_C46A } else { 0xFF7A_2AC8 } } else { 0 });
+    obsidian().over(&tears).over(&frame).over(&slit).blit(img, t::TAMASHII1 + 1, 255);
+    for c in 0..=4u16 {
+        let top = drawn(true, move |x, y| {
+            let edge = x.min(y).min(32.0 - x).min(32.0 - y);
+            // Quatre fenetres, une par charge : en haut a gauche, en haut a droite, en bas a droite, en bas a gauche.
+            let (qx, qy) = ((x >= 16.0) as u16, (y >= 16.0) as u16);
+            let order = match (qx, qy) {
+                (0, 0) => 0,
+                (1, 0) => 1,
+                (1, 1) => 2,
+                _ => 3,
+            };
+            let (lx, ly) = (x % 16.0, y % 16.0);
+            let window = (5.0..11.0).contains(&lx) && (5.0..11.0).contains(&ly);
+            if edge < 2.0 {
+                0xFF22_1A2E
+            } else if window && order < c {
+                if (7.0..9.0).contains(&lx) && (7.0..9.0).contains(&ly) { 0xFFFF_F0C0 } else { 0xFFFF_A63A }
+            } else if window {
+                0xFF14_0E1E
+            } else {
+                0
+            }
+        });
+        obsidian().over(&top).blit(img, t::TAMASHII1 + 2 + c, 255);
+    }
+    obsidian().over(&frame).blit(img, t::TAMASHII1 + 7, 255);
 }
 
 /// La botte de bambou : des tiges vertes serrees, leurs noeuds decales (la palissade, en vert) ; ecorcee, les
@@ -8360,6 +8437,11 @@ fn kabocha_top() -> Canvas {
 
 /// Dessus du foyer irori : cadre de bois, lit de cendres, braises au centre quand il cuit.
 fn irori_top(lit: bool) -> Canvas {
+    irori_fire(lit, [0xFFFF_D95A, 0xFFF0_8A24, 0xFFB8_320E])
+}
+
+/// Le dessus du foyer, sa flamme de trois couleurs (claire, vive, sombre) : orange, ou bleue pour celui d'onibi.
+fn irori_fire(lit: bool, fire: [u32; 3]) -> Canvas {
     drawn(true, move |x, y| {
         let edge = x.min(y).min(32.0 - x).min(32.0 - y);
         let r = (x - 16.0).hypot(y - 16.0);
@@ -8369,11 +8451,11 @@ fn irori_top(lit: bool) -> Canvas {
         } else if edge < 5.0 {
             0xFF86_583F
         } else if lit && r < 4.0 {
-            if speck < 4 { 0xFFFF_D95A } else { 0xFFF0_8A24 }
+            if speck < 4 { fire[0] } else { fire[1] }
         } else if r < 7.0 {
             match (lit, speck) {
-                (true, 0..=2) => 0xFFF0_8A24,
-                (true, 3..=5) => 0xFFB8_320E,
+                (true, 0..=2) => fire[1],
+                (true, 3..=5) => fire[2],
                 _ => 0xFF2E_2A30,
             }
         } else if speck == 0 {

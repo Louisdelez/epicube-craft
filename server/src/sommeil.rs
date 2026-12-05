@@ -143,8 +143,9 @@ impl Server {
         // Le futon devient le point de reapparition, de jour comme de nuit ; pas la natte goza.
         if b != blocks::GOZA {
             let Some(c) = self.clients.get_mut(&id) else { return };
-            let fresh = c.home != Some(bed_spot(head));
+            let fresh = c.home != Some(bed_spot(head)) || c.home_dim != 0;
             c.home = Some(bed_spot(head));
+            c.home_dim = 0;
             if fresh {
                 self.info(id, "Point de réapparition défini");
             }
@@ -211,7 +212,7 @@ impl Server {
     /// Ou se tenir debout dans la case `cell` (DismountHelper.findSafeDismountLocation) : sur ce qu'elle contient
     /// de bas, sinon sur le bloc du dessous ; il faut un appui, la place d'un joueur, et, avec `safe`, rien qui
     /// brule ou pique.
-    fn stand_in(&self, cell: [i32; 3], safe: bool) -> Option<[f64; 3]> {
+    pub(crate) fn stand_in(&self, cell: [i32; 3], safe: bool) -> Option<[f64; 3]> {
         let danger = |b: blocks::B| matches!(b, LAVA | blocks::FIRE | blocks::CACTUS | blocks::EMBER | blocks::ONIBI);
         let (b, m) = self.world.get(cell)?;
         if safe && danger(b) {
@@ -319,7 +320,7 @@ impl Server {
     /// Ou reapparaitre : a cote du futon s'il est encore la et qu'on peut s'y relever, sinon pres du point
     /// d'apparition du monde.
     pub(crate) fn respawn_point(&mut self, id: u32) -> [f64; 3] {
-        let (home, yaw) = self.clients.get(&id).map_or((None, 0.0), |c| (c.home, c.yaw));
+        let (home, yaw) = self.clients.get(&id).map_or((None, 0.0), |c| (c.home.filter(|_| c.home_dim == 0), c.yaw));
         if let Some(h) = home {
             self.enter(0);
             let bed = [h[0].floor() as i32, (h[1] - 0.6).round() as i32, h[2].floor() as i32];

@@ -178,6 +178,9 @@ impl Server {
                 if self.world.get(q).is_some_and(|(b, _)| b == blocks::FIRE) {
                     self.world.set(q, AIR, 0);
                 }
+                // Et les bougies et les foyers irori qu'elle touche (ThrownSplashPotion.dowseFire).
+                self.snuff_candle(q);
+                self.douse_irori(q);
             }
             return;
         }

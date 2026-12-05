@@ -22,14 +22,14 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 
 ## Résumé chiffré
 
-**501 éléments** passés en revue dans 23 tableaux : **378 identiques (75 %)**, **73 différents (15 %)**,
-**50 absents (10 %)** (après G3). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
+**501 éléments** passés en revue dans 23 tableaux : **382 identiques (76 %)**, **71 différents (14 %)**,
+**48 absents (10 %)** (après G4). (Le 1er décembre : 127 identiques, 107 différents, 267 absents.)
 
 | Catégorie | Éléments | Identiques | Différents | Absents | Ce qui reste |
 |---|---|---|---|---|---|
 | 1. Vie, faim, saturation, régénération | 21 | 20 | 1 | 0 | barre de faim qui tremble |
-| 2. Blessures de l'environnement | 9 | 7 | 2 | 0 | irori qui ne brûle pas ; messages de mort sans l'arme |
-| 3. Mort et réapparition | 11 | 10 | 0 | 1 | ancre de réapparition |
+| 2. Blessures de l'environnement | 9 | 8 | 1 | 0 | messages de mort sans l'arme |
+| 3. Mort et réapparition | 11 | 11 | 0 | 0 | — |
 | 4. Expérience | 15 | 14 | 1 | 0 | son de palier tous les 5 niveaux |
 | 5. Lit et sommeil | 9 | 9 | 0 | 0 | — |
 | 6. Combat (reste après la note 04) | 28 | 28 | 0 | 0 | — |
@@ -40,17 +40,17 @@ Unités : 20 ticks = 1 seconde ; « PV » = points de vie (2 par cœur).
 | 10. Nourriture | 33 | 29 | 0 | 4 | mouton, œil d'araignée, ragoût suspect, carotte dorée |
 | 11. Inventaire | 20 | 18 | 1 | 1 | sac ; onglets du créatif |
 | 12. Fabrication et livre de recettes | 10 | 6 | 3 | 1 | livre de recettes à débloquer ; fabrication limitée ; teinture du cuir ; nombre de recettes |
-| 13. Fours et combustibles | 11 | 7 | 3 | 1 | feu de camp complet et des âmes ; combustible à 120 s ; recettes de cuisson |
+| 13. Fours et combustibles | 11 | 9 | 2 | 0 | combustible à 120 s ; recettes de cuisson |
 | 14. Postes de travail | 8 | 8 | 0 | 0 | — |
 | 15. Cartes, boussoles, horloges | 9 | 6 | 2 | 1 | ezu exposé ; cartes d'exploration ; barre de repérage |
 | 16. Progrès et statistiques | 6 | 5 | 0 | 1 | déblocage des recettes |
-| 17. Modes de jeu | 8 | 5 | 3 | 0 | créatif qui consomme ; aventure sans `can_break` ; spectateur limité |
+| 17. Modes de jeu | 8 | 5 | 3 | 0 | créatif qui consomme engrais et compost ; aventure sans `can_break` ; spectateur limité |
 | 18. Difficultés | 6 | 3 | 3 | 0 | verrou ; difficulté régionale ; araignées à effets |
 | 19. Règles de jeu (59) | 59 | 40 | 19 | 0 | 16 règles sans effet, 3 partielles |
 | 20. Commandes (≈ 90, regroupées) | 73 | 12 | 22 | 39 | 39 commandes absentes, 22 incomplètes |
 | 21. Villageois et commerce | 24 | 14 | 10 | 0 | écarts d'offres et de prix ; portée 8 au lieu de 7 |
 | 22. Raids et présages | 9 | 7 | 2 | 0 | yamauba qui ne soignent pas ; cloche non sonnée |
-| **Total** | **501** | **378** | **73** | **50** | |
+| **Total** | **501** | **382** | **71** | **48** | |
 
 Ce qui est fidèle : faim, saturation, soin et Paisible ; blessures par genre avec invulnérabilité et Protection ; feu,
 lave et gel ; mort, réapparition, sommeil et fantômes ; expérience en orbes ; combat, bouclier, arcs, arbalète, lances
@@ -70,7 +70,7 @@ et une série de petits écarts chiffrés.
    `max_entity_cramming`, `projectiles_can_break_blocks`, `max_minecart_speed`, `reduced_debug_info`, `universal_anger`,
    `ender_pearls_vanish_on_death`, `log_admin_commands`…) ; `raids`, `forgive_dead_players` et `spawner_blocks_work`
    n'agissent qu'en partie.
-3. **Blessures** : l'irori allumé ne brûle pas ; messages de mort sans l'arme. (Effets sur les créatures, effets à la
+3. **Blessures** : messages de mort sans l'arme (l'irori allumé brûle depuis G4). (Effets sur les créatures, effets à la
    mort, cadence sous Célérité et Fatigue, Malchance, Chute lente, vide, suffocation et fatigue des blessures : faits en
    G2.)
 4. **Villageois** : écarts dans les tables d'offres (18 kukki au lieu de 3, lanterne par 4, bannière du cartographe à 3,
@@ -80,15 +80,15 @@ et une série de petits écarts chiffrés.
    grille, règle `fabrication_limitee` inerte, pas de teinture du cuir ; 38 recettes de cuisson sur 73.
 6. **Inventaire** : pas de sac (bundle),
    inventaire créatif sans onglets ni recherche.
-7. **Modes et difficultés** : le créatif consomme encore engrais, composteur et irori ; l'aventure ignore `can_break` et
+7. **Modes et difficultés** : le créatif consomme encore engrais et composteur ; l'aventure ignore `can_break` et
    `can_place_on` ; le spectateur ne possède pas de créature et n'ouvre pas les coffres ; pas de verrou de difficulté ;
    la difficulté régionale ne compte pas le temps passé dans le chunk.
 8. ~~**Combat**~~ : fait en G3 (contrecoup du coup en course, recul additif, hotaru-ya, Empalement).
-9. **Feu de camp** : l'irori ne s'éteint pas, ne brûle pas, ne fume pas ; pas d'irori des âmes ; pas de combustible à
-   120 s (bâton de blaze).
+9. **Combustible** : pas de combustible à 120 s (bâton de blaze) ; l'irori brûle, s'éteint et fume, et celui d'onibi
+   existe, depuis G4.
 10. **Petits chiffres** : air entre l'autel et les étagères non testé, son de palier tous les 5 niveaux, barre de faim qui
     tremble.
-11. **Contenu isolé** : ancre de réapparition, renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
+11. **Contenu isolé** : renommage à l'enclume, mouton, ragoût suspect, carotte dorée comestible,
     œil d'araignée comestible, barre de repérage, ezu exposé dans le tokonoma.
 
 ---
@@ -136,7 +136,7 @@ genre `Dmg` (`server/src/blessure.rs`, chemin unique du lot A3), `tick_survival`
 | Chute : distance cumulée, 3 blocs sûrs, Protection et Chute amortie, blocs amortisseurs (foin ×0,2, slime 0) | danger du relief | `on_pos` et `fall_hurt` (`server/src/lib.rs`) : point le plus haut − sol, 3 blocs sûrs, arrondi par défaut ; Protection et 3 × Chute amortie (`hurt`) ; botte de wara et mizuame ×0,2, mochi 0 (sauf accroupi), futon moitié | `identique` | — |
 | Lave : 4 dégâts (armure comprise) et feu 15 s | danger majeur | `tick_survival` : 4 points (`Dmg::Lava`, armure comprise) et `set_fire(300)` (A3) | `identique` | — |
 | État « en feu » : 1 dégât/s, éteint par l'eau, Résistance au feu | brûlure | `fire` du `Client`, `tick_survival` : 1 point toutes les 20 ticks (`Dmg::OnFire`), éteint par l'eau, la pluie et la neige poudreuse ; Résistance au feu dans `hurt` (A3, C3) | `identique` | — |
-| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | `tick_survival` : feu 1 et onibi 2 (et 8 s en feu, C3), roche ardente 1 (`Dmg::HotFloor`), cactus 1, kokemomo 1 à qui y bouge (D6g) ; l'irori allumé (feu de camp) ne blesse pas | `différent` | irori allumé : 1 point (2 pour celui des âmes) à qui s'y tient |
+| Bloc de feu, feu de camp, magma (1 dégât), baies sucrées, cactus (1 dégât) | blocs qui blessent | `tick_survival` : feu 1 et onibi 2 (et 8 s en feu, C3), roche ardente 1 (`Dmg::HotFloor`), cactus 1, kokemomo 1 à qui y bouge (D6g) ; l'irori allumé (feu de camp) : 1 point, 2 celui d'onibi, sans mettre le feu (G4) | `identique` | irori allumé : 1 point (2 pour celui des âmes) à qui s'y tient |
 | Suffocation dans un bloc : 1 dégât / 0,5 s | ne pas rester dans un mur | `tick_survival` : les yeux (1,62, 1,27 accroupi, 0,4 en vol plané) dans un bloc plein et opaque, aux quatre coins de ±0,24 : 1 point (`Dmg::InWall`, sans armure), au rythme de l'invulnérabilité de 0,5 s ; « X étouffe dans un mur » (G2) | `identique` | « Oshitsubushi » (écrasé) |
 | Vide : 4 dégâts toutes les 10 ticks sous le monde | sortie du monde | `tick_survival` : 4 points sous y = −64 (64 blocs sous le fond), sans armure, même en créatif, au rythme de l'invulnérabilité de 0,5 s (G2) | `identique` | — |
 | Gel (poudreuse) : dégâts après 7 s | danger du froid | `shared::kori` (konayuki) : gelé après 140 ticks, 1 point toutes les 40 ticks (`Dmg::Freeze`), le cuir protège (E2e) | `identique` | — |
@@ -153,7 +153,7 @@ genre `Dmg` (`server/src/blessure.rs`, chemin unique du lot A3), `tick_survival`
 | Réapparition : 20 PV, faim 20, saturation 5, effets effacés | repartir neuf | `respawn` (`server/src/lib.rs`) : 20 / 20 / 5, effets, feu et absorption effacés | `identique` | — |
 | Lit = point de réapparition ; lit détruit ou bouché → point du monde (avec message) | base sûre | `respawn_point` (`server/src/sommeil.rs`) : on se relève à côté du futon s'il a encore ses deux moitiés et de la place autour ; sinon le point est perdu, avec son message (C10, D5g) | `identique` | — |
 | Rayon de réapparition autour du point du monde (règle, 10 blocs) | éparpiller les nouveaux | `spawn_spot` (`server/src/sommeil.rs`), règle `rayon_apparition` (C10) | `identique` | — |
-| Ancre de réapparition (Nether, chargée à la pierre lumineuse, explose ailleurs) | réapparaître hors surface | rien : mourir dans l'Abîme ramène à la surface (`respawn`, `server/src/lib.rs`) | `absent` | « Tōrō de rappel » : lanterne de pierre de l'Abîme chargée de cristal de braise |
+| Ancre de réapparition (Nether, chargée à la pierre lumineuse, explose ailleurs) | réapparaître hors surface | tōrō de rappel `tamashii::ANCHOR` (G4, `server/src/tamashii.rs`) : un bloc de braise par charge (4 au plus) ; chargé, il garde le point à Yomi (`home_dim`, sauvé depuis VX71) et y ramène à la mort, une charge par retour, à côté de lui ; vide ou disparu, on revient à la surface et le point est oublié ; ailleurs qu'à Yomi, il explose (puissance 5, feu) | `identique` | « Tōrō de rappel » : lanterne de pierre de l'Abîme chargée de cristal de braise |
 | Mort dans une autre dimension : retour au point de réapparition | — | `respawn` (`server/src/lib.rs`) : `move_to_dim` vers la surface, au `respawn_point` | `identique` | — |
 | Écran de mort : « Réapparaître » / « Écran titre » et score (XP totale) | — | `ServerMsg::Died { message, score }` (`kill`) et écran de `client/src/hud.rs` : cause, « Score », « Réapparaître » et « Écran titre » à confirmer (C10) | `identique` | — |
 | Extrême : spectateur après la mort | une seule vie | `respawn` (`server/src/lib.rs`) : `set_mode` spectateur là où l'on est tombé | `identique` | — |
@@ -523,8 +523,8 @@ dans les fours rapides). Epicube : `tick_furnaces` (`server/src/lib.rs`), `smelt
 | Recettes de cuisson : 73 | — | 38 règles dans `smelt` (`shared/src/craft.rs`), dont certaines par famille (16 carreaux d'Arita, pépites des objets de métal, troncs, maçonnerie de `ishi::smelt`) | `différent` | (contenu) |
 | Fumoir : nourriture seulement, 2× plus vite, combustible brûlé 2× plus vite | cuisine rapide | gril shichirin : cuisine seulement, `ro::speed` 2 (5 s, combustible brûlé d'autant) | `identique` | — |
 | Haut fourneau : minerais et objets en métal, 2× plus vite | métallurgie rapide | tatara (`ro::blasts`, `ro::speed` 2) : minerais, métaux bruts, objets de fer, d'or et d'akagane (D8b) | `identique` | « Tatara » |
-| Feu de camp : 4 aliments, 30 s, sans combustible ; s'allume et s'éteint (eau, pelle), brûle (1 dégât), fumée signal | cuisine de camp | irori : 4 aliments, 30 s, sans combustible (`tick_irori`, `IRORI_TIME`) ; allumé seulement pendant la cuisson ; à 5 blocs sous une ruche il l'enfume (`smoked`, `server/src/mobs/abeilles.rs`) ; ni extinction, ni brûlure, ni fumée signal | `différent` | braises qui brûlent, s'éteignent à l'eau |
-| Feu de camp des âmes | lumière bleue | rien | `absent` | irori à « onibi » bleu |
+| Feu de camp : 4 aliments, 30 s, sans combustible ; s'allume et s'éteint (eau, pelle), brûle (1 dégât), fumée signal | cuisine de camp | irori : 4 aliments, 30 s, sans combustible (`tick_irori`, `IRORI_TIME`) ; posé allumé, il cuit tant qu'il brûle ; la pelle ou l'eau jetée l'éteignent (les aliments tombent), le briquet, le hidama ou une flèche enflammée le rallument (`server/src/tamashii.rs`) ; 1 point à qui s'y tient ; fumée-signal sur une botte de wara ; allumé à 5 blocs sous une ruche il l'enfume (`smoked`, `server/src/mobs/abeilles.rs`) (G4) | `identique` | braises qui brûlent, s'éteignent à l'eau |
+| Feu de camp des âmes | lumière bleue | irori d'onibi `tamashii::IRORI` (G4) : lumière 10, 2 points, braises bleues, terre des âmes à la casse | `identique` | irori à « onibi » bleu |
 | Barre de flamme et flèche de progression | lire la cuisson | `ServerMsg::Container.progress` (flamme, cuisson) (`shared/src/proto.rs`) | `identique` | — |
 
 ## 14. Postes de travail
@@ -562,7 +562,7 @@ End 8, élevage 30 ; 1 740 déblocages de recettes), `advancements/triggers/Crit
 
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
-| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 120 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 22, Takamagahara 9, aventure 45, élevage 28), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; manquent les 5 qui portent sur ce que le jeu n'a pas (obsidienne pleureuse, ancre, lumières de grenouille, ghast séché) ; tous les autres ont leur déclencheur, dont les derniers branchés le 5 décembre : tōmegane (mejiro, ōkubi, Ryūjin), kesaran (objet rapporté, kagami-mochi au taiko), foudre (hiraishin sans feu, villageois au yari), kazedama (envol de 7 blocs, rafale renvoyée), artisan qui fait un artisan, haniwa de quatre tessons, pas accroupi près d'un mimi-goke ou de Kuraoni, victoire avec l'ōsanshōuo |
+| Progrès : arbre en 5 onglets, objectifs et défis | guider le joueur | emaki des exploits (F5b, `shared/src/emaki.rs`, `shared/src/emaki/list.rs`, `server/src/emaki.rs`) : 122 exploits aux clés de Minecraft en 5 rouleaux (histoire 16, Yomi 24, Takamagahara 9, aventure 45, élevage 28), ouvrage / but / épreuve, critères « un de » et « tous » (créatures, nourritures, contrées, effets, robes, maki-e) ; `emaki/<compte>.json` | `identique` | « Emaki des exploits » ; manquent les 3 qui portent sur ce que le jeu n'a pas (lumières de grenouille, ghast séché et son petit) ; l'obsidienne en larmes et le tōrō de rappel chargé ont les leurs depuis G4 ; tous les autres ont leur déclencheur, dont les derniers branchés le 5 décembre : tōmegane (mejiro, ōkubi, Ryūjin), kesaran (objet rapporté, kagami-mochi au taiko), foudre (hiraishin sans feu, villageois au yari), kazedama (envol de 7 blocs, rafale renvoyée), artisan qui fait un artisan, haniwa de quatre tessons, pas accroupi près d'un mimi-goke ou de Kuraoni, victoire avec l'ōsanshōuo |
 | Récompenses de progrès (XP, recettes, butin) | motiver | `Exploit.xp` (`shared/src/emaki.rs`), donnée par `server/src/emaki.rs` : l'expérience des 23 épreuves (50 à 1 000), comme les `rewards` des progrès visibles de Minecraft, qui ne donnent ni butin ni recette (F5b) | `identique` | — |
 | Annonce des progrès dans le chat | partage | « X a accompli l'exploit [..] », « a atteint le but », « a relevé l'épreuve », selon la règle `messages_de_progres` ; rouleau qui glisse et son de koto (`server/src/emaki.rs`, F5b) | `identique` | — |
 | Déblocage des recettes par progrès | apprendre | rien : toutes les recettes sont connues d'emblée (`recipe_list`, `client/src/hud.rs`) | `absent` | voir § 12 |
@@ -576,7 +576,7 @@ Sources Minecraft : `world/level/GameType.java`, `Abilities`. Epicube : `shared/
 | Élément Minecraft | Rôle de jeu | Équivalent Epicube | État | Proposition japonaise |
 |---|---|---|---|---|
 | Survie | jeu normal | `SURVIVAL` | `identique` | — |
-| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` : repas, blocs posés, fioles ne se consomment pas (B2) ; mais l'engrais, ce qu'on verse au composteur et ce qu'on pose sur l'irori partent encore (`consume_held`, `server/src/farm.rs`, sans test du mode) | `différent` | rien ne se consomme |
+| Créatif : tout à volonté, casse instantanée, vol, invulnérable, **rien ne se consomme** | construire | `CREATIVE` : repas, blocs posés, fioles ne se consomment pas (B2) ; mais l'engrais et ce qu'on verse au composteur partent encore (`consume_held`, `server/src/farm.rs`, sans test du mode) ; l'irori ne prend plus rien en créatif (G4) | `différent` | rien ne se consomme |
 | Aventure : casse/pose seulement avec les outils autorisés (`can_break`, `can_place_on`) | cartes d'aventure | `ADVENTURE` : rien ne se casse ni ne se pose (`builds`, `shared/src/rules.rs`) ; pas de `can_break` / `can_place_on` | `différent` | outils « autorisés » par les modes |
 | Spectateur : traverse, invisible, voit par les yeux d'une créature, regarde les coffres | observer | `SPECTATOR` : vol à travers les murs, invisible aux autres, rien ne touche au monde (`touches`) ; ni vue « dans » une créature, ni regard dans les coffres | `différent` | « Yūrei » qui possède une créature |
 | Extrême : Difficile verrouillé, une vie, cœurs spéciaux | défi | `Rules.hardcore` (`shared/src/rules.rs`) : difficulté forcée à Difficile par `checked`, spectateur après la mort (`server/src/lib.rs`) | `identique` | — |

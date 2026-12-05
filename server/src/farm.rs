@@ -131,13 +131,17 @@ impl Server {
                 self.open_window(id, Win::Furnace(pos));
                 return true;
             }
-            IRORI => {
-                let Some(st) = self.clients.get(&id).and_then(|c| c.inv[c.sel]).filter(|s| craft::grills(s.id)) else { return false };
+            // Le foyer irori allume : quatre aliments au plus, que le mode creatif ne depense pas
+            // (CampfireBlock.useItemOn, CampfireBlockEntity.placeFood).
+            _ if shared::tamashii::is_irori(b) && m & 1 == 1 => {
+                let Some((st, creative)) = self.clients.get(&id).and_then(|c| c.inv[c.sel].map(|s| (s, c.mode == shared::rules::CREATIVE))).filter(|(s, _)| craft::grills(s.id)) else { return false };
                 let grid = self.world.irori.entry(pos).or_default();
-                if grid.len() < 4 {
-                    grid.push((Stack { n: 1, ..st }, 0.0));
+                if grid.len() >= 4 {
+                    return false;
+                }
+                grid.push((Stack { n: 1, ..st }, 0.0));
+                if !creative {
                     self.consume_held(id);
-                    self.world.set(pos, IRORI, 1);
                 }
                 return true;
             }
@@ -500,14 +504,19 @@ impl Server {
     }
 
     /// Canne a peche : un clic sur l'eau lance la ligne, un autre la remonte.
-    /// Foyers irori : ce qui est pose dessus cuit en trente secondes, sans combustible.
+    /// Foyers irori : ce qui est pose sur un foyer allume cuit en trente secondes, sans combustible ; eteint, la
+    /// cuisson s'arrete.
     pub(crate) fn tick_irori(&mut self) {
         if self.world.irori.is_empty() {
             return;
         }
         let mut done: Vec<([i32; 3], Stack)> = Vec::new();
         let mut cold: Vec<[i32; 3]> = Vec::new();
+        let lit: HashSet<[i32; 3]> = self.world.irori.keys().copied().filter(|p| self.world.get(*p).is_some_and(|(b, m)| shared::tamashii::is_irori(b) && m & 1 == 1)).collect();
         for (pos, grid) in self.world.irori.iter_mut() {
+            if !lit.contains(pos) {
+                continue;
+            }
             grid.retain_mut(|(st, t)| {
                 *t += DT;
                 if *t >= IRORI_TIME {
@@ -524,9 +533,6 @@ impl Server {
         }
         for pos in cold {
             self.world.irori.remove(&pos);
-            if self.world.get(pos).is_some_and(|x| x.0 == IRORI) {
-                self.world.set(pos, IRORI, 0);
-            }
         }
     }
 
@@ -2049,12 +2055,14 @@ mod tests {
         }
         assert_eq!(srv.world.furnaces[&blast].input.map(|s| s.id), Some(items::RAW_FISH));
 
-        // Foyer irori : quatre aliments au plus, cuits en trente secondes, sans rien bruler.
+        // Foyer irori : quatre aliments au plus, cuits en trente secondes, sans rien bruler ; il reste allume.
         let hearth = [c[0] - 3, c[1], c[2]];
         srv.world.set(hearth, IRORI, 0);
         let _rx = player(&mut srv, [hearth[0] + 1, hearth[1], hearth[2]], Some(Stack::new(items::RAW_BIRD, 6)));
-        for _ in 0..6 {
-            assert!(srv.farm_use(1, hearth, hearth, IRORI, 0));
+        assert!(!srv.farm_use(1, hearth, hearth, IRORI, 0), "eteint, il ne cuit rien");
+        srv.world.set(hearth, IRORI, 1);
+        for k in 0..6 {
+            assert_eq!(srv.farm_use(1, hearth, hearth, IRORI, 1), k < 4);
         }
         assert_eq!(srv.clients[&1].inv[0].map(|s| s.n), Some(2), "quatre places seulement");
         assert_eq!(meta(&srv, hearth), 1);
@@ -2062,7 +2070,7 @@ mod tests {
             srv.tick_irori();
         }
         assert_eq!(srv.drops.iter().filter(|d| d.stack.id == items::YAKITORI).count(), 4);
-        assert_eq!(meta(&srv, hearth), 0);
+        assert_eq!(meta(&srv, hearth), 1);
     }
 
     #[test]

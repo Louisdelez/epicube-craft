@@ -37,10 +37,24 @@ impl Server {
     /// Allume un feu en `p` s'il y a de l'air et qu'il peut y tenir (briquet, lave, boule de feu).
     pub(crate) fn ignite(&mut self, p: [i32; 3]) -> bool {
         if self.world.get(p).is_some_and(|(b, _)| b == AIR) && self.fire_holds(p) {
-            self.world.set(p, FIRE, 0);
+            self.place_fire(p, 0);
             return true;
         }
         false
+    }
+
+    /// Pose un feu neuf en `p` ; dans un torii d'obsidienne, c'est le voile qui se leve (BaseFireBlock.onPlace :
+    /// n'importe quel feu, du briquet, de la lave, d'une boule de feu ou qui s'etend).
+    pub(crate) fn place_fire(&mut self, p: [i32; 3], age: u8) {
+        if !self.fire_in_torii(p) {
+            self.world.set(p, FIRE, age);
+        }
+    }
+
+    /// Un feu qui nait dans un torii l'allume. On ne cherche le cadre que pres d'une obsidienne.
+    pub(crate) fn fire_in_torii(&mut self, p: [i32; 3]) -> bool {
+        let near = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].iter().any(|d| self.world.get(add(p, *d)).is_some_and(|(b, _)| b == blocks::OBSIDIAN));
+        near && self.light_torii(p)
     }
 
     /// Allume les bougies rosoku de la case, si elles sont eteintes (briquet, lanceur, tir enflamme). Vrai si elles
@@ -52,7 +66,8 @@ impl Server {
                 self.sound(p, shared::proto::sound::CANDLE, 1);
                 true
             }
-            _ => false,
+            // Le foyer irori eteint se rallume de meme (CampfireBlock.canLight).
+            _ => self.light_irori(p),
         }
     }
 
@@ -131,7 +146,7 @@ impl Server {
                     let adjusted = (odds + 40 + difficulty * 7) / (age as i32 + 30);
                     if adjusted > 0 && self.rng.range(0, chance) <= adjusted {
                         let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
-                        self.world.set(q, FIRE, new_age);
+                        self.place_fire(q, new_age);
                     }
                 }
             }
@@ -152,7 +167,7 @@ impl Server {
         }
         if self.rng.range(0, age as i32 + 10) < 5 {
             let new_age = (age as i32 + self.rng.range(0, 5) / 4).min(15) as u8;
-            self.world.set(q, FIRE, new_age);
+            self.place_fire(q, new_age);
         } else {
             self.world.set(q, AIR, 0);
         }
@@ -168,7 +183,7 @@ impl Server {
                 match self.world.get(q) {
                     Some((AIR, _)) => {
                         if self.burnable_near(q) {
-                            self.world.set(q, FIRE, 0);
+                            self.place_fire(q, 0);
                             return;
                         }
                     }
@@ -181,7 +196,7 @@ impl Server {
                 let q = add(p, [self.rng.range(-1, 2), 0, self.rng.range(-1, 2)]);
                 let up = add(q, [0, 1, 0]);
                 if self.world.get(up).is_some_and(|(b, _)| b == AIR) && self.world.get(q).is_some_and(|(b, _)| flame(b).0 > 0) {
-                    self.world.set(up, FIRE, 0);
+                    self.place_fire(up, 0);
                 }
             }
         }

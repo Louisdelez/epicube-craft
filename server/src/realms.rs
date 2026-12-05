@@ -194,27 +194,38 @@ impl Server {
     /// Trouve le torii le plus proche de (x, z) dans la dimension active, ou en dresse un neuf.
     /// Renvoie la position ou poser le voyageur, dans le voile.
     pub(crate) fn arrive_torii(&mut self, x: i32, z: i32) -> [f64; 3] {
-        let radius = 16;
+        // On cherche a 128 blocs a la surface, a 16 a Yomi (PortalForcer.findClosestPortalPosition). Les chunks tout
+        // pres sont charges, ou crees ; plus loin, seulement ceux qui existent deja (charges ou sauves) : un torii
+        // ne se trouve pas dans un chunk que personne n'a vu.
+        let radius = if self.dim == 0 { 128 } else { 16 };
+        let near = 16;
         for cz in (z - radius) >> 4..=(z + radius) >> 4 {
             for cx in (x - radius) >> 4..=(x + radius) >> 4 {
-                self.world.ensure((cx, cz));
+                let close = (cx << 4) + 15 >= x - near && cx << 4 <= x + near && (cz << 4) + 15 >= z - near && cz << 4 <= z + near;
+                if close || self.world.chunks.contains_key(&(cx, cz)) || self.world.on_disk((cx, cz)) {
+                    self.world.ensure((cx, cz));
+                }
             }
         }
-        // Le voile le plus proche, pris par sa case la plus basse.
-        let mut best: Option<(i32, [i32; 3], u8)> = None;
-        for qz in z - radius..=z + radius {
-            for qx in x - radius..=x + radius {
-                for qy in 2..H as i32 - 2 {
-                    if let Some((ABYSS_PORTAL, m)) = self.world.get([qx, qy, qz]) {
-                        let d2 = (qx - x).pow(2) + (qz - z).pow(2);
-                        if best.is_none_or(|b| d2 < b.0) {
-                            best = Some((d2, [qx, qy, qz], m));
+        // Le voile le plus proche (les lieux recenses), pris par sa case la plus basse.
+        let mut best: Option<(i32, i32, [i32; 3], u8)> = None;
+        for cz in (z - radius) >> 4..=(z + radius) >> 4 {
+            for cx in (x - radius) >> 4..=(x + radius) >> 4 {
+                let Some(list) = self.world.pois.get(&(cx, cz)) else { continue };
+                for p in list {
+                    if (p[0] - x).abs() > radius || (p[2] - z).abs() > radius || !(2..H as i32 - 2).contains(&p[1]) {
+                        continue;
+                    }
+                    if let Some((ABYSS_PORTAL, m)) = self.world.get(*p) {
+                        let d2 = (p[0] - x).pow(2) + (p[2] - z).pow(2);
+                        if best.is_none_or(|b| (d2, p[1]) < (b.0, b.1)) {
+                            best = Some((d2, p[1], *p, m));
                         }
-                        break;
                     }
                 }
             }
         }
+        let best = best.map(|(d2, _, p, m)| (d2, p, m));
         if let Some((_, p, m)) = best {
             // Ancien portail d'un seul bloc : on arrive a cote.
             let off = if m & VEIL != 0 { 0.5 } else { -0.5 };
@@ -395,6 +406,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// G4 : un feu qui nait dans le cadre leve le voile (BaseFireBlock.onPlace) ; a la surface, on arrive au torii le
+    /// plus proche dans 128 blocs, s'il est dans un chunk deja la.
+    #[test]
+    fn fire_lights_the_torii_and_arrivals_look_far() {
+        let (mut srv, c) = lab();
+        let o = [c[0], c[1] + 1, c[2]];
+        frame(&mut srv, o, 2, 3);
+        srv.place_fire([o[0] + 1, o[1] + 2, o[2]], 0);
+        assert_eq!(srv.world.get(o), Some((ABYSS_PORTAL, 2)));
+        // Un second torii, a cent blocs.
+        srv.world.ensure((6, 0));
+        let far = [o[0] + 100, o[1], o[2]];
+        for i in -1..=2 {
+            for j in -1..=3 {
+                srv.world.set([far[0] + i, far[1] + j, far[2]], AIR, 0);
+            }
+        }
+        frame(&mut srv, far, 2, 3);
+        assert!(srv.light_torii(far));
+        let at = srv.arrive_torii(o[0] + 70, o[2]);
+        assert!((at[0] - far[0] as f64).abs() < 3.0 && (at[1] - far[1] as f64).abs() < 1.0, "{at:?}");
     }
 
     #[test]
